@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/pages/document/document_pages.dart';
 import 'package:saber/data/spell_check.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -150,6 +151,38 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     _markDirty();
   }
 
+  Future<void> _editHeaderFooter() async {
+    final h = TextEditingController(text: _doc.header);
+    final f = TextEditingController(text: _doc.footer);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Kopf- und Fußzeile'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: h, decoration: const InputDecoration(labelText: 'Kopfzeile')),
+            TextField(
+              controller: f,
+              decoration: const InputDecoration(
+                labelText: 'Fußzeile',
+                helperText: '{Seite} und {Seiten} werden ersetzt',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('OK')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    _doc.header = h.text.trim();
+    _doc.footer = f.text.trim();
+    _markDirty();
+  }
+
   void _syncDoc() {
     _doc.delta = _controller!.document.toDelta().toJson();
   }
@@ -169,6 +202,14 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           await SharePlus.instance.share(
             ShareParams(files: [XFile(file.path)]),
           );
+        case 'pages':
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => DocumentPagesPage(title: _title, doc: _doc),
+            ),
+          );
+        case 'hf':
+          await _editHeaderFooter();
         case 'spell':
           await _spell(_controller!.document.toPlainText());
         case 'spelltest':
@@ -242,6 +283,8 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'word', child: Text('Als Word (.docx) teilen')),
               PopupMenuItem(value: 'pdf', child: Text('Drucken / PDF speichern')),
+              PopupMenuItem(value: 'pages', child: Text('Seitenansicht')),
+              PopupMenuItem(value: 'hf', child: Text('Kopf- und Fußzeile …')),
               PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
               PopupMenuItem(value: 'spell', child: Text('Rechtschreibung prüfen (Test)')),
               PopupMenuItem(value: 'spelltest', child: Text('Prüfer mit Testsatz testen')),

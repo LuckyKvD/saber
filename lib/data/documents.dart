@@ -36,16 +36,25 @@ class DocMargins {
 
 /// Inhalt eines Feder-Dokuments: Quill-Delta plus Seitenränder.
 class FederDoc {
-  FederDoc({List<dynamic>? delta, this.margins = const DocMargins()})
-    : delta = delta ?? const [];
+  FederDoc({
+    List<dynamic>? delta,
+    this.margins = const DocMargins(),
+    this.header = '',
+    this.footer = '',
+  }) : delta = delta ?? const [];
 
   List<dynamic> delta;
   DocMargins margins;
+
+  /// Kopf-/Fußzeile; `{Seite}` und `{Seiten}` werden ersetzt. Leer = keine.
+  String header, footer;
 
   String toJsonString() => jsonEncode({
     'v': 1,
     'm': margins.toJson(),
     'd': delta,
+    if (header.isNotEmpty) 'h': header,
+    if (footer.isNotEmpty) 'f': footer,
   });
 
   static FederDoc fromJsonString(String source) {
@@ -53,6 +62,8 @@ class FederDoc {
     return FederDoc(
       delta: (json['d'] as List?) ?? const [],
       margins: DocMargins.fromJson(json['m']),
+      header: (json['h'] as String?) ?? '',
+      footer: (json['f'] as String?) ?? '',
     );
   }
 }
