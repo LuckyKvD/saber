@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_quill/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
@@ -42,8 +43,9 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   final _repaint = ValueNotifier<int>(0);
 
   DocLayout? _layout;
-  var _docVersion = 0, _layoutVersion = -1;
-  StreamSubscription<dynamic>? _changes;
+  Delta? _lastDelta;
+  String _plain = '';
+  var _applying = false, _dragging = false;
 
   TextInputConnection? _conn;
   String _imeText = '';
@@ -66,7 +68,6 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void initState() {
     super.initState();
     c.addListener(_onController);
-    _changes = c.document.changes.listen((_) => _docVersion++);
     _focus.addListener(_onFocus);
     _blink = Timer.periodic(const Duration(milliseconds: 530), (_) {
       if (_focus.hasFocus) {
@@ -83,12 +84,11 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (old.controller != widget.controller) {
       old.controller.removeListener(_onController);
       c.addListener(_onController);
-      _changes?.cancel();
-      _changes = c.document.changes.listen((_) => _docVersion++);
+      _lastDelta = null;
     }
     if (old.margins != widget.margins || old.header != widget.header || old.footer != widget.footer) {
       _cache.clear();
-      _docVersion++;
+      _lastDelta = null;
       _relayout();
     }
   }
@@ -96,7 +96,6 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   @override
   void dispose() {
     _blink?.cancel();
-    _changes?.cancel();
     c.removeListener(_onController);
     _closeConnection();
     _focus.removeListener(_onFocus);
@@ -110,25 +109,27 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   // ------------------------------------------------------------ Layout
 
   void _relayout() {
+    final delta = c.document.toDelta();
+    _lastDelta = delta;
+    _plain = c.document.toPlainText();
     final d = FederDoc(
-      delta: c.document.toDelta().toJson(),
+      delta: delta.toJson(),
       margins: widget.margins,
       header: widget.header,
       footer: widget.footer,
     );
     _layout = DocLayout.build(d, cache: _cache);
-    _layoutVersion = _docVersion;
     widget.onLayout?.call(_layout!);
   }
 
   void _onController() {
     if (!mounted) return;
-    if (_layoutVersion != _docVersion) {
+    if (_lastDelta == null || c.document.toDelta() != _lastDelta) {
       _relayout();
       setState(() {});
     }
     _caretOn = true;
-    _syncIme();
+    if (!_applying && !_dragging) _syncIme();
     _repaint.value++;
     _ensureCaretVisible();
   }
@@ -213,7 +214,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final l = _layout!;
     final start = l.starts[para];
     final len = l.paras[para].length;
-    return c.document.toPlainText().substring(start, start + len);
+    return _plain.substring(start, start + len);
   }
 
   void _pushIme({bool force = false}) {
@@ -246,8 +247,26 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void updateEditingValue(TextEditingValue value) {
     final l = _layout;
     if (l == null) return;
+    _applying = true;
+    try {
+      _applyIme(l, value);
+    } finally {
+      _applying = false;
+    }
+    final v = _buildValue();
+    if (v.text != value.text) {
+      _lastSent = v;
+      _conn?.setEditingState(v);
+    } else {
+      _lastSent = value;
+    }
+    _repaint.value++;
+  }
+
+  void _applyIme(DocLayout l, TextEditingValue value) {
     final old = _imeText;
     final nw = value.text;
+    final total = l.docLength - 1; // letztes Absatzende bleibt
     if (nw != old) {
       var p = 0;
       final maxP = math.min(old.length, nw.length);
@@ -255,59 +274,38 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         p++;
       }
       var s = 0;
-      while (s < old.length - p && s < nw.length - p && old.codeUnitAt(old.length - 1 - s) == nw.codeUnitAt(nw.length - 1 - s)) {
+      while (s < old.length - p &&
+          s < nw.length - p &&
+          old.codeUnitAt(old.length - 1 - s) == nw.codeUnitAt(nw.length - 1 - s)) {
         s++;
       }
-      final removed = old.length - p - s;
-      final added = nw.substring(p, nw.length - s);
+      var delLen = old.length - p - s;
+      final insert = nw.substring(p, nw.length - s).replaceAll(_sentinel, '');
       var docStart = _imeParaStart + p - 1;
-      var delLen = removed;
       if (docStart < 0) {
         delLen += docStart;
         docStart = 0;
+        if (delLen < 0) delLen = 0;
       }
-      final total = l.docLength - 1; // letztes Absatzende bleibt
       if (docStart + delLen > total) delLen = math.max(0, total - docStart);
-      var insert = added.replaceAll(_sentinel, '');
-      // Auswahl über mehrere Absätze wird durch die Eingabe ersetzt
       final sel = c.selection;
-      if (!sel.isCollapsed && (sel.start < _imeParaStart || sel.end > _imeParaStart + l.paras[l.paraIndexAt(_imeParaStart)].length)) {
-        final newCaret = sel.start + insert.length;
-        c.replaceText(sel.start, sel.end - sel.start, insert, TextSelection.collapsed(offset: newCaret));
+      final paraEnd = _imeParaStart + l.paras[l.paraIndexAt(_imeParaStart)].length;
+      if (!sel.isCollapsed && (sel.start < _imeParaStart || sel.end > paraEnd)) {
+        // Auswahl über mehrere Absätze wird durch die Eingabe ersetzt
+        c.replaceText(sel.start, sel.end - sel.start, insert, TextSelection.collapsed(offset: sel.start + insert.length));
         _keepX = null;
         return;
       }
-      var caret = _imeParaStart - 1 + value.selection.extentOffset;
-      caret = caret.clamp(0, math.max(0, total));
-      // Zeichen vor dem Fenster wurde gelöscht → Cursor liegt entsprechend vorne
-      if (delLen == 0 && insert.isEmpty) {
-        _syncIme();
-        return;
-      }
-      final newOffset = (docStart + insert.length).clamp(0, total);
-      c.replaceText(
-        docStart,
-        delLen,
-        insert,
-        TextSelection.collapsed(offset: value.selection.isValid ? caret.clamp(0, total + insert.length) : newOffset),
-      );
+      if (delLen == 0 && insert.isEmpty) return;
+      final caret = (_imeParaStart - 1 + value.selection.extentOffset).clamp(0, math.max(0, total - delLen + insert.length));
+      c.replaceText(docStart, delLen, insert, TextSelection.collapsed(offset: caret));
       _keepX = null;
-      // Fenster neu aufbauen, falls Absatzgrenzen verändert wurden
-      final v = _buildValue();
-      if (v.text == value.text) {
-        _lastSent = value.copyWith(text: v.text);
-        _imeText = v.text;
-      } else {
-        _lastSent = v;
-        _conn?.setEditingState(v);
-      }
       return;
     }
     // nur Auswahl geändert
-    final newBase = (_imeParaStart - 1 + value.selection.baseOffset).clamp(0, l.docLength - 1);
-    final newExt = (_imeParaStart - 1 + value.selection.extentOffset).clamp(0, l.docLength - 1);
+    final newBase = (_imeParaStart - 1 + value.selection.baseOffset).clamp(0, total);
+    final newExt = (_imeParaStart - 1 + value.selection.extentOffset).clamp(0, total);
     c.updateSelection(TextSelection(baseOffset: newBase, extentOffset: newExt), ChangeSource.local);
-    _lastSent = value;
   }
 
   @override
@@ -361,6 +359,26 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final ctrl = HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
     final shift = HardwareKeyboard.instance.isShiftPressed;
     final sel = c.selection;
+
+    if (k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.delete) {
+      if (!sel.isCollapsed) {
+        _deleteSelection();
+        return KeyEventResult.handled;
+      }
+      final back = k == LogicalKeyboardKey.backspace;
+      final pos = sel.extentOffset;
+      var a = pos, b = pos;
+      if (back) {
+        if (pos <= 0) return KeyEventResult.handled;
+        a = ctrl ? _wordStart(pos) : pos - 1;
+      } else {
+        if (pos >= l.docLength - 1) return KeyEventResult.handled;
+        b = ctrl ? _wordEnd(pos) : pos + 1;
+      }
+      c.replaceText(a, b - a, '', TextSelection.collapsed(offset: a));
+      _keepX = null;
+      return KeyEventResult.handled;
+    }
 
     if (ctrl) {
       if (k == LogicalKeyboardKey.keyA) {
@@ -449,6 +467,32 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     return KeyEventResult.ignored;
   }
 
+  static final _wordChar = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
+  bool _isWord(int i) => i >= 0 && i < _plain.length && _wordChar.hasMatch(_plain[i]);
+
+  int _wordStart(int pos) {
+    var a = pos;
+    while (a > 0 && !_isWord(a - 1) && _plain[a - 1] != '\n') {
+      a--;
+    }
+    while (a > 0 && _isWord(a - 1)) {
+      a--;
+    }
+    return a;
+  }
+
+  int _wordEnd(int pos) {
+    var b = pos;
+    while (b < _plain.length - 1 && _isWord(b)) {
+      b++;
+    }
+    while (b < _plain.length - 1 && !_isWord(b) && _plain[b] != '\n') {
+      b++;
+    }
+    return b == pos ? pos + 1 : b;
+  }
+
   void _toggle(Attribute a) {
     final active = c.getSelectionStyle().attributes.containsKey(a.key);
     c.formatSelection(active ? Attribute.clone(a, null) : a);
@@ -459,7 +503,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   String _selectedText() {
     final s = c.selection;
     if (s.isCollapsed) return '';
-    return c.document.toPlainText().substring(s.start, s.end);
+    return _plain.substring(s.start, s.end);
   }
 
   void _copy() {
@@ -510,7 +554,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (l == null) return;
     final o = l.offsetAtPoint(page, _toPt(local));
     // Wort unter dem Finger
-    final text = c.document.toPlainText();
+    final text = _plain;
     var a = o.clamp(0, text.length), b = a;
     bool isWord(int i) => i >= 0 && i < text.length && RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text[i]);
     while (isWord(a - 1)) {
@@ -520,6 +564,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       b++;
     }
     _dragAnchor = a;
+    _dragging = true;
     c.updateSelection(TextSelection(baseOffset: a, extentOffset: b == a ? math.min(b + 1, text.length - 1) : b), ChangeSource.local);
     _focusAndKeyboard();
   }
@@ -532,6 +577,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   }
 
   Future<void> _longEnd(Offset global) async {
+    _dragging = false;
+    _syncIme();
     final choice = await showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(global.dx, global.dy, global.dx + 1, global.dy + 1),

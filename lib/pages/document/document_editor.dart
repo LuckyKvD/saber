@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/documents.dart';
-import 'package:saber/pages/document/document_pages.dart';
 import 'package:saber/pages/document/paged_editor.dart';
 import 'package:saber/data/spell_check.dart';
 import 'package:share_plus/share_plus.dart';
@@ -98,7 +97,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     context,
   ).showSnackBar(SnackBar(content: Text(text)));
 
-  Future<void> _editMargins() async {
+  Future<void> _pageSetup() async {
     final m = _doc.margins;
     final fields = {
       'Oben': TextEditingController(text: m.top.toString()),
@@ -106,32 +105,49 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       'Links': TextEditingController(text: m.left.toString()),
       'Rechts': TextEditingController(text: m.right.toString()),
     };
+    final h = TextEditingController(text: _doc.header);
+    final f = TextEditingController(text: _doc.footer);
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Ränder (cm)'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final e in fields.entries)
+        title: const Text('Seite einrichten'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Ränder (cm)', style: Theme.of(c).textTheme.titleSmall),
+              Row(
+                children: [
+                  for (final e in fields.entries)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: TextField(
+                          controller: e.value,
+                          decoration: InputDecoration(labelText: e.key),
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text('Kopf- und Fußzeile', style: Theme.of(c).textTheme.titleSmall),
+              TextField(controller: h, decoration: const InputDecoration(labelText: 'Kopfzeile')),
               TextField(
-                controller: e.value,
-                decoration: InputDecoration(labelText: e.key),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+                controller: f,
+                decoration: const InputDecoration(
+                  labelText: 'Fußzeile',
+                  helperText: '{Seite} = Seitenzahl, {Seiten} = Gesamtzahl',
                 ),
               ),
-          ],
+            ],
+          ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(c).pop(false),
-            child: const Text('Abbrechen'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(c).pop(true),
-            child: const Text('OK'),
-          ),
+          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('OK')),
         ],
       ),
     );
@@ -148,39 +164,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
         left: v('Links', m.left),
         right: v('Rechts', m.right),
       );
+      _doc.header = h.text.trim();
+      _doc.footer = f.text.trim();
     });
-    _markDirty();
-  }
-
-  Future<void> _editHeaderFooter() async {
-    final h = TextEditingController(text: _doc.header);
-    final f = TextEditingController(text: _doc.footer);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Kopf- und Fußzeile'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: h, decoration: const InputDecoration(labelText: 'Kopfzeile')),
-            TextField(
-              controller: f,
-              decoration: const InputDecoration(
-                labelText: 'Fußzeile',
-                helperText: '{Seite} und {Seiten} werden ersetzt',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
-          TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('OK')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    _doc.header = h.text.trim();
-    _doc.footer = f.text.trim();
     _markDirty();
   }
 
@@ -203,21 +189,6 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           await SharePlus.instance.share(
             ShareParams(files: [XFile(file.path)]),
           );
-        case 'pages':
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => DocumentPagesPage(title: _title, doc: _doc),
-            ),
-          );
-        case 'hf':
-          await _editHeaderFooter();
-        case 'spell':
-          await _spell(_controller!.document.toPlainText());
-        case 'spelltest':
-          await _spell(
-            'Das ist ein Tehst mit Fehlren, einem Hauptbahnhofsvorplatz '
-            'und einem Donaudampfschifffahrtskapitän. Ich habe es geshen.',
-          );
         case 'words':
           final n = countWords(_doc.delta);
           _snack('$n Wörter');
@@ -225,6 +196,11 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     } catch (e) {
       _snack('Export fehlgeschlagen: $e');
     }
+  }
+
+  Future<void> _checkSpelling() async {
+    final c = _controller;
+    if (c != null) await _spell(c.document.toPlainText());
   }
 
   Future<void> _spell(String text) async {
@@ -273,22 +249,29 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             ),
           ),
           IconButton(
-            tooltip: 'Ränder',
-            icon: const Icon(Icons.aspect_ratio),
-            onPressed: c == null ? null : _editMargins,
+            tooltip: 'Seite einrichten (Ränder, Kopf- und Fußzeile)',
+            icon: const Icon(Icons.tune),
+            onPressed: c == null ? null : _pageSetup,
+          ),
+          IconButton(
+            tooltip: 'Rechtschreibung prüfen',
+            icon: const Icon(Icons.spellcheck),
+            onPressed: c == null ? null : _checkSpelling,
           ),
           PopupMenuButton<String>(
-            tooltip: 'Exportieren',
+            tooltip: 'Exportieren und teilen',
             icon: const Icon(Icons.ios_share),
             onSelected: _export,
             itemBuilder: (_) => const [
-              PopupMenuItem(value: 'word', child: Text('Als Word (.docx) teilen')),
-              PopupMenuItem(value: 'pdf', child: Text('Drucken / PDF speichern')),
-              PopupMenuItem(value: 'pages', child: Text('Seitenansicht')),
-              PopupMenuItem(value: 'hf', child: Text('Kopf- und Fußzeile …')),
+              PopupMenuItem(value: 'word', child: Text('Als Word-Datei (.docx) teilen')),
+              PopupMenuItem(value: 'pdf', child: Text('Drucken / als PDF speichern')),
+            ],
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'Mehr',
+            onSelected: _export,
+            itemBuilder: (_) => const [
               PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
-              PopupMenuItem(value: 'spell', child: Text('Rechtschreibung prüfen (Test)')),
-              PopupMenuItem(value: 'spelltest', child: Text('Prüfer mit Testsatz testen')),
             ],
           ),
         ],
@@ -316,7 +299,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                     showClipboardPaste: false,
                     showJustifyAlignment: true,
                     showIndent: true,
-                    showSearchButton: true,
+                    showSearchButton: false,
                     buttonOptions: QuillSimpleToolbarButtonOptions(
                       fontFamily: const QuillToolbarFontFamilyButtonOptions(
                         items: {
