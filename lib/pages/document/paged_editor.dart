@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_quill/dart_quill_delta.dart';
+import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
@@ -297,7 +297,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         return;
       }
       if (delLen == 0 && insert.isEmpty) return;
-      final caret = (_imeParaStart - 1 + value.selection.extentOffset).clamp(0, math.max(0, total - delLen + insert.length));
+      final caret = (_imeParaStart - 1 + value.selection.extentOffset).clamp(0, math.max(0, total - delLen + insert.length)).toInt();
       c.replaceText(docStart, delLen, insert, TextSelection.collapsed(offset: caret));
       _keepX = null;
       return;
