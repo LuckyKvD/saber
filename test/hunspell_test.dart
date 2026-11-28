@@ -33,5 +33,7 @@ void main() {
     expect(hs.suggest('Tehst'), contains('Test'));
     expect(hs.suggest('geshen'), contains('gesehen'));
     expect(hs.suggest('Fehlren'), contains('Fehlern'));
+    expect(hs.suggest('Spass').first, 'Spaß');
+    expect(hs.suggest('gutHaus'), contains('gut Haus'));
   });
 }

@@ -52,6 +52,7 @@ class Hunspell {
   final _sfx = <String, _Group>{};
   final _pfx = <String, _Group>{};
   final _opt = <String, String>{};
+  final _rep = <List<String>>[];
   final _d = <String, List<String>>{};
   final _sfxByApp = <String, List<_Rule>>{};
   final _pfxByApp = <String, List<_Rule>>{};
@@ -93,6 +94,8 @@ class Hunspell {
           }
           tbl[p[1]]!.rules.add(_Rule(p[1], strip, app, cont, rx));
         }
+      } else if (kind == 'REP' && p.length >= 3) {
+        _rep.add([p[1], p[2]]);
       } else if (p.length >= 2 && RegExp(r'^[A-Z]+$').hasMatch(kind) && kind != 'TRY' && kind != 'MAP' && kind != 'REP' && kind != 'KEY' && kind != 'SET') {
         _opt[kind] = p[1];
       }
@@ -271,26 +274,48 @@ class Hunspell {
 
   static const _alphabet = 'esijanrtolcdugmphbyfvkwqxzäüößESIJANRTOLCDUGMPHBYFVKWQXZÄÜÖ';
 
-  /// Vorschläge mit genau einer Änderung (Löschen, Vertauschen, Ersetzen, Einfügen).
+  /// Vorschläge: Ersetzungsregeln (REP, z. B. ss→ß), Groß-/Kleinschreibung,
+  /// Trennen in zwei Wörter, dann genau eine Änderung (Löschen, Vertauschen,
+  /// Ersetzen, Einfügen).
   List<String> suggest(String word, {int max = 6}) {
+    final first = <String>{};
     final found = <String>{};
-    void tryIt(String c) {
-      if (c != word && c.length > 1 && !found.contains(c) && check(c)) found.add(c);
+    void tryIt(String c, Set<String> into) {
+      if (c != word && c.length > 1 && !first.contains(c) && !found.contains(c) && check(c)) into.add(c);
+    }
+
+    for (final r in _rep) {
+      var from = 0;
+      while (true) {
+        final i = word.indexOf(r[0], from);
+        if (i < 0) break;
+        tryIt(word.substring(0, i) + r[1] + word.substring(i + r[0].length), first);
+        from = i + 1;
+      }
+    }
+    if (word.isNotEmpty) {
+      tryIt(word[0].toUpperCase() + word.substring(1), first);
+      tryIt(word[0].toLowerCase() + word.substring(1), first);
+    }
+    for (var i = 2; i <= word.length - 2; i++) {
+      final l = word.substring(0, i);
+      final r = word.substring(i);
+      if (check(l) && check(r)) first.add('$l $r');
     }
 
     for (var i = 0; i <= word.length; i++) {
-      if (i < word.length) tryIt(word.substring(0, i) + word.substring(i + 1));
+      if (i < word.length) tryIt(word.substring(0, i) + word.substring(i + 1), found);
       if (i < word.length - 1) {
-        tryIt(word.substring(0, i) + word[i + 1] + word[i] + word.substring(i + 2));
+        tryIt(word.substring(0, i) + word[i + 1] + word[i] + word.substring(i + 2), found);
       }
       for (final c in _alphabet.split('')) {
-        if (i < word.length) tryIt(word.substring(0, i) + c + word.substring(i + 1));
-        tryIt(word.substring(0, i) + c + word.substring(i));
+        if (i < word.length) tryIt(word.substring(0, i) + c + word.substring(i + 1), found);
+        tryIt(word.substring(0, i) + c + word.substring(i), found);
       }
       if (found.length >= max * 3) break;
     }
-    final list = found.toList()
+    final rest = found.toList()
       ..sort((a, b) => (a.length - word.length).abs().compareTo((b.length - word.length).abs()));
-    return list.take(max).toList();
+    return [...first, ...rest].take(max).toList();
   }
 }
