@@ -349,7 +349,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void removeTextPlaceholder() {}
 
   @override
-  void onFocusReceived() {}
+  bool onFocusReceived() => false;
 
   // ------------------------------------------------------- Hardware-Tasten
 
