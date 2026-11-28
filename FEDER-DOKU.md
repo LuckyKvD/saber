@@ -404,3 +404,6 @@ Im Textmodus gibt es in der Leiste neben „Textfeld hinzufügen" ein Wolken-Sym
 - Export: Word (.docx, eigener Minimal-Writer) und PDF/Druck.
 - Rechtschreibprüfung: im Quill-Editor nicht verfügbar (Option fehlt). Offen.
 - Testdokument mit ca. 100 Seiten über das Menü der Dokumentenliste.
+
+### Offene Wünsche (Notiz)
+- Tagebuch: Zeitstempel an beliebiger Stelle im Eintrag einfügen (später).
