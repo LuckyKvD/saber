@@ -6,6 +6,7 @@ import 'package:printing/printing.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/pages/document/document_pages.dart';
+import 'package:saber/pages/document/paged_editor.dart';
 import 'package:saber/data/spell_check.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -344,62 +345,11 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   }
 
   Widget _sheet(QuillController c) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final sheetW = (box.maxWidth - 16).clamp(200.0, 860.0).toDouble();
-        final k = sheetW / a4WidthPt;
-        final m = _doc.margins;
-        TextStyle base([double size = DocDefaults.fontSize, bool bold = false]) =>
-            TextStyle(
-              fontFamily: DocDefaults.defaultFont,
-              fontSize: size,
-              height: 1.15,
-              color: const Color(0xFF000000),
-              fontWeight: bold ? FontWeight.bold : FontWeight.normal,
-            );
-        DefaultTextBlockStyle block(TextStyle st) => DefaultTextBlockStyle(
-          st,
-          HorizontalSpacing.zero,
-          const VerticalSpacing(0, 6),
-          VerticalSpacing.zero,
-          null,
-        );
-        return Container(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          alignment: Alignment.topCenter,
-          child: Container(
-            width: sheetW,
-            margin: const EdgeInsets.symmetric(vertical: 8),
-            color: const Color(0xFFFFFFFF),
-            child: MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.linear(k),
-              ),
-              child: QuillEditor(
-                controller: c,
-                focusNode: _focus,
-                scrollController: _scroll,
-                config: QuillEditorConfig(
-                  expands: true,
-                  scrollable: true,
-                  padding: EdgeInsets.fromLTRB(
-                    m.left * ptPerCm * k,
-                    m.top * ptPerCm * k,
-                    m.right * ptPerCm * k,
-                    m.bottom * ptPerCm * k,
-                  ),
-                  customStyles: DefaultStyles(
-                    paragraph: block(base()),
-                    h1: block(base(DocDefaults.headerSizes[1]!, true)),
-                    h2: block(base(DocDefaults.headerSizes[2]!, true)),
-                    h3: block(base(DocDefaults.headerSizes[3]!, true)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+    return PagedEditor(
+      controller: c,
+      margins: _doc.margins,
+      header: _doc.header,
+      footer: _doc.footer,
     );
   }
 }
