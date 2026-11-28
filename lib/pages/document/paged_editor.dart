@@ -342,6 +342,15 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   @override
   void hideToolbar() {}
 
+  @override
+  void insertTextPlaceholder(Size size) {}
+
+  @override
+  void removeTextPlaceholder() {}
+
+  @override
+  void onFocusReceived() {}
+
   // ------------------------------------------------------- Hardware-Tasten
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
