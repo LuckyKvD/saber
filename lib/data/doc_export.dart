@@ -24,6 +24,7 @@ class DocRun {
     this.font,
     this.color,
     this.image,
+    this.row,
   });
 
   final String text;
@@ -37,6 +38,9 @@ class DocRun {
   /// Bild-ID, wenn dieses Zeichen ein eingebettetes Bild ist.
   final String? image;
 
+  /// Kodierte Tabellenzeile ([DocTableRow]), wenn dieses Zeichen eine ist.
+  final String? row;
+
   DocRun withText(String t) => DocRun(
     t,
     bold: bold,
@@ -47,6 +51,20 @@ class DocRun {
     font: font,
     color: color,
     image: image,
+    row: row,
+  );
+
+  DocRun withBold() => DocRun(
+    text,
+    bold: true,
+    italic: italic,
+    underline: underline,
+    strike: strike,
+    size: size,
+    font: font,
+    color: color,
+    image: image,
+    row: row,
   );
 }
 
@@ -68,6 +86,9 @@ class DocPara {
   String? list; // bullet, ordered, checked, unchecked
   int indent = 0;
   double? lineHeight; // Zeilenabstand (Vielfaches der Schrifthöhe), null = Standard 1,15
+
+  /// Kodierte Tabellenzeile, wenn der Absatz nur aus einer solchen besteht.
+  String? get row => runs.length == 1 ? runs.first.row : null;
 }
 
 /// Gemeinsame Zahlen für Bildschirm und Export.
@@ -99,6 +120,8 @@ List<DocPara> parseDelta(List<dynamic> ops) {
     if (insert is Map) {
       final id = insert[docImageEmbed];
       if (id is String) cur.runs.add(DocRun('\uFFFC', image: id));
+      final row = insert[docRowEmbed];
+      if (row is String) cur.runs.add(DocRun('\uFFFC', row: row));
       continue;
     }
     if (insert is! String) continue;
@@ -300,11 +323,35 @@ abstract class DocxExport {
     _DocxCtx ctx,
     _Rels rels, {
     bool hf = false,
+    bool tight = false,
     double maxImageW = 10000,
   }) {
     final body = StringBuffer();
     var counter = 0;
+    String? tableId;
+    StringBuffer? tbl;
+    void closeTable() {
+      final t = tbl;
+      if (t == null) return;
+      t.write('</w:tbl><w:p/>');
+      body.write(t);
+      tbl = null;
+      tableId = null;
+    }
+
     for (final para in paras) {
+      final rw = para.row;
+      if (rw != null && !hf && !tight) {
+        final row = DocTableRow.parse(rw);
+        if (tbl == null || tableId != row.table) {
+          closeTable();
+          tableId = row.table;
+          tbl = StringBuffer(_tableStart(row, maxImageW));
+        }
+        tbl!.write(_tableRow(row, ctx, rels, maxImageW));
+        continue;
+      }
+      closeTable();
       String? prefix;
       if (!hf && para.list == 'ordered') {
         counter++;
@@ -324,7 +371,7 @@ abstract class DocxExport {
       };
       final ppr = StringBuffer('<w:pPr>')
         ..write(
-          hf
+          (hf || tight)
               ? '<w:spacing w:before="0" w:after="0" w:line="${((para.lineHeight ?? 1.15) * 240).round()}" w:lineRule="auto"/>'
               : '<w:spacing w:after="120" w:line="${((para.lineHeight ?? 1.15) * 240).round()}" w:lineRule="auto"/>',
         );
@@ -375,8 +422,53 @@ abstract class DocxExport {
       }
       body.write('</w:p>');
     }
+    closeTable();
     if (paras.isEmpty) body.write('<w:p/>');
     return body.toString();
+  }
+
+  static String _tableStart(DocTableRow row, double widthPt) {
+    var sum = 0.0;
+    for (final w in row.widths) {
+      sum += w;
+    }
+    if (sum <= 0) sum = 1;
+    const b = '<w:{0} w:val="single" w:sz="4" w:space="0" w:color="6B7280"/>';
+    String border(String n) => b.replaceFirst('{0}', n);
+    const mar = '<w:{0} w:w="80" w:type="dxa"/>';
+    String cm(String n) => mar.replaceFirst('{0}', n);
+    return '<w:tbl><w:tblPr><w:tblW w:w="${(widthPt * 20).round()}" w:type="dxa"/>'
+        '<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(border).join()}</w:tblBorders>'
+        '<w:tblLayout w:type="fixed"/>'
+        '<w:tblCellMar>${['top', 'left', 'bottom', 'right'].map(cm).join()}</w:tblCellMar></w:tblPr>'
+        '<w:tblGrid>${row.widths.map((w) => '<w:gridCol w:w="${(widthPt * 20 * w / sum).round()}"/>').join()}</w:tblGrid>';
+  }
+
+  static String _tableRow(DocTableRow row, _DocxCtx ctx, _Rels rels, double widthPt) {
+    var sum = 0.0;
+    for (final w in row.widths) {
+      sum += w;
+    }
+    if (sum <= 0) sum = 1;
+    final out = StringBuffer('<w:tr><w:trPr><w:cantSplit/>${row.header ? '<w:tblHeader/>' : ''}</w:trPr>');
+    for (var i = 0; i < row.cells.length; i++) {
+      final cw = widthPt * row.widths[i] / sum;
+      final paras = parseDelta(row.cells[i]);
+      if (row.header) {
+        for (final p in paras) {
+          for (var k = 0; k < p.runs.length; k++) {
+            p.runs[k] = p.runs[k].withBold();
+          }
+        }
+      }
+      out.write(
+        '<w:tc><w:tcPr><w:tcW w:w="${(cw * 20).round()}" w:type="dxa"/>'
+        '${row.header ? '<w:shd w:val="clear" w:color="auto" w:fill="EAEEF3"/>' : ''}</w:tcPr>'
+        '${_paragraphs(paras, ctx, rels, tight: true, maxImageW: cw)}</w:tc>',
+      );
+    }
+    out.write('</w:tr>');
+    return out.toString();
   }
 
   static String documentXml(
@@ -567,8 +659,25 @@ abstract class PdfExport {
       final decos = <({PlacedDeco d, double x, double y})>[];
       final marks = <({String text, double x, double y})>[];
       final imgs = <({DocImage meta, Rect rect})>[];
+      final cellRects = <({Rect rect, bool fill})>[];
 
       void addPara(LaidPara lp, int from, int to, double ox, double oy) {
+        final tl = lp.table;
+        if (tl != null && from == 0) {
+          for (final c in tl.cells) {
+            cellRects.add((rect: c.rect.shift(Offset(ox, oy)), fill: tl.header));
+            for (var i = 0; i < c.paras.length; i++) {
+              final cp = c.paras[i];
+              addPara(
+                cp,
+                0,
+                cp.lineHeights.length,
+                ox + c.rect.left + TableLayout.pad,
+                oy + c.rect.top + TableLayout.pad + c.ys[i],
+              );
+            }
+          }
+        }
         final pt = paraText(lp, from, to);
         for (final w in pt.words) {
           texts.add((t: w, x: ox, y: oy));
@@ -638,6 +747,20 @@ abstract class PdfExport {
                   pw.CustomPaint(
                     size: const PdfPoint(DocLayout.pageW, DocLayout.pageH),
                     painter: (canvas, size) {
+                      for (final c in cellRects) {
+                        final r = c.rect;
+                        if (c.fill) {
+                          canvas
+                            ..setFillColor(PdfColor.fromInt(0xFFEAEEF3))
+                            ..drawRect(r.left, size.y - r.bottom, r.width, r.height)
+                            ..fillPath();
+                        }
+                        canvas
+                          ..setStrokeColor(PdfColor.fromInt(0xFF6B7280))
+                          ..setLineWidth(0.6)
+                          ..drawRect(r.left, size.y - r.bottom, r.width, r.height)
+                          ..strokePath();
+                      }
                       for (final e in texts) {
                         final r = e.t.run;
                         canvas.setFillColor(r.color == null ? PdfColors.black : PdfColor.fromInt(r.color!));

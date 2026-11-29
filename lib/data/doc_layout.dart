@@ -91,6 +91,9 @@ class LaidPara {
   /// Der gesetzte Absatz (für den PDF-Export).
   final DocPara? src;
 
+  /// Gesetzt, wenn der Absatz eine Tabellenzeile ist.
+  TableLayout? table;
+
   /// Gesetzt nur bei Absätzen, die um Bilder herumlaufen (zeilenweise gesetzt).
   final List<FlowLine>? flow;
 
@@ -165,6 +168,7 @@ class LaidPara {
   }
 
   void paintText(Canvas canvas) {
+    table?.paint(canvas);
     final f = flow;
     if (f == null) {
       tp.paint(canvas, Offset.zero);
@@ -201,6 +205,46 @@ class LaidPara {
       h += x;
     }
     return h;
+  }
+}
+
+/// Eine gesetzte Tabellenzelle (Koordinaten relativ zur Zeile).
+class TableCellLayout {
+  TableCellLayout(this.rect, this.paras, this.ys);
+  final Rect rect;
+  final List<LaidPara> paras;
+
+  /// Oberkante jedes Absatzes, relativ zum Zelleninhalt.
+  final List<double> ys;
+}
+
+/// Eine gesetzte Tabellenzeile.
+class TableLayout {
+  TableLayout(this.tableId, this.cells, this.height, this.header);
+  final String tableId;
+  final List<TableCellLayout> cells;
+  final double height;
+  final bool header;
+
+  /// Innenabstand der Zellen in Punkt.
+  static const pad = 4.0;
+
+  void paint(Canvas canvas) {
+    final fill = Paint()..color = const Color(0xFFEAEEF3);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.6
+      ..color = const Color(0xFF6B7280);
+    for (final c in cells) {
+      if (header) canvas.drawRect(c.rect, fill);
+      for (var i = 0; i < c.paras.length; i++) {
+        canvas.save();
+        canvas.translate(c.rect.left + pad, c.rect.top + pad + c.ys[i]);
+        c.paras[i].paintText(canvas);
+        canvas.restore();
+      }
+      canvas.drawRect(c.rect, line);
+    }
   }
 }
 
@@ -475,6 +519,7 @@ class DocLayout {
         final im = images[id];
         key.write('\u0004$id:${im?.wPt}:${im?.hPt}:${im?.mode}');
       }
+      if (r.row != null) key.write('\u0005${r.row}');
       key.write('\u0002');
     }
     final k = key.toString();
@@ -841,8 +886,8 @@ class DocLayout {
 
     for (var i = 0; i < laid.length; i++) {
       final lp = laid[i];
-      var needFlow = hasWrap(lp);
-      if (!needFlow) {
+      var needFlow = lp.table == null && hasWrap(lp);
+      if (!needFlow && lp.table == null) {
         final obs = obstacles[pages.length - 1];
         if (obs != null) {
           final absY = topOf(pages.length - 1) + y;
@@ -897,7 +942,8 @@ class DocLayout {
           page: pg,
         ),
       );
-      y += paraGap;
+      final nxt = i + 1 < laid.length ? laid[i + 1].table : null;
+      y += (lp.table != null && nxt != null && nxt.tableId == lp.table!.tableId) ? 0 : paraGap;
     }
 
     // Frei platzierte Bilder den Seiten zuordnen
@@ -1135,9 +1181,15 @@ class DocLayout {
     final dims = <PlaceholderDimensions>[];
     final refs = <(String, int, bool)>[];
     var length = 0;
+    TableLayout? table;
     for (final r in p.runs) {
       final id = r.image;
-      if (id != null) {
+      if (r.row != null) {
+        table = _layoutTable(DocTableRow.parse(r.row!), avail);
+        spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
+        dims.add(PlaceholderDimensions(size: Size(avail, table.height), alignment: PlaceholderAlignment.bottom));
+        length += 1;
+      } else if (id != null) {
         final im = images[id];
         final free = im == null || im.isFree;
         var w = 0.0, h = 0.0;
@@ -1190,7 +1242,54 @@ class DocLayout {
       imgs.add(InlineImg(r.$1, r.$2, rect, r.$3));
     }
     final listPad = p.list != null ? _listPad : 0.0;
-    return LaidPara(tp, x, marker, x - listPad + 2, tops, hs, length, imgs, src: p);
+    final lp = LaidPara(tp, x, marker, x - listPad + 2, tops, hs, length, imgs, src: p);
+    lp.table = table;
+    return lp;
+  }
+
+  /// Tabellenzeile in Breite [avail] setzen: Zellen nebeneinander, Höhe der
+  /// höchsten Zelle.
+  static TableLayout _layoutTable(DocTableRow row, double avail) {
+    final n = row.cells.length;
+    var sum = 0.0;
+    for (final w in row.widths) {
+      sum += w;
+    }
+    if (sum <= 0) sum = 1;
+    final laidCells = <(double, double, List<LaidPara>, List<double>)>[];
+    var x = 0.0;
+    var maxH = 0.0;
+    for (var i = 0; i < n; i++) {
+      final w = i == n - 1 ? avail - x : avail * row.widths[i] / sum;
+      final paras = parseDelta(row.cells[i]);
+      if (paras.isEmpty) paras.add(DocPara());
+      final ps = <LaidPara>[];
+      final ys = <double>[];
+      var y = 0.0;
+      for (final p in paras) {
+        if (row.header) {
+          for (var k = 0; k < p.runs.length; k++) {
+            p.runs[k] = p.runs[k].withBold();
+          }
+        }
+        final lp = _layoutPara(p, 0, null, math.max(20.0, w - 2 * TableLayout.pad), const {});
+        ys.add(y);
+        ps.add(lp);
+        y += lp.height + 2;
+      }
+      maxH = math.max(maxH, y - 2);
+      laidCells.add((x, w, ps, ys));
+      x += w;
+    }
+    final h = math.max(18.0, maxH + 2 * TableLayout.pad);
+    return TableLayout(
+      row.table,
+      [
+        for (final c in laidCells) TableCellLayout(Rect.fromLTWH(c.$1, 0, c.$2, h), c.$3, c.$4),
+      ],
+      h,
+      row.header,
+    );
   }
 
   // ------------------------------------------------------------ Abfragen
@@ -1443,6 +1542,25 @@ class DocLayout {
       for (final f in hf.free)
         PlacedImage(f.id, f.rect.shift(Offset(0, originY)), f.rot, -1, inline: false),
     ];
+  }
+
+  /// Tabellenzeile unter dem Punkt [pt] (Seitenkoordinaten) auf Seite [page]:
+  /// Dokumentposition der Zeile und Spaltennummer.
+  ({int offset, int col})? tableAt(int page, Offset pt) {
+    if (page < 0 || page >= pages.length) return null;
+    for (final part in pages[page].parts) {
+      final lp = paras[part.para];
+      final t = lp.table;
+      if (t == null) continue;
+      final x0 = left + lp.x;
+      if (pt.dy < part.y || pt.dy > part.y + part.height || pt.dx < x0 - 4 || pt.dx > x0 + contentW + 4) continue;
+      var col = 0;
+      for (var k = 0; k < t.cells.length; k++) {
+        if (pt.dx - x0 >= t.cells[k].rect.left) col = k;
+      }
+      return (offset: starts[part.para], col: col);
+    }
+    return null;
   }
 
   /// Gesetzte Kopf- (oder Fuß-)zeile für Seite [page].

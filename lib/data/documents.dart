@@ -106,6 +106,67 @@ class DocImage {
 /// Art der Bild-Einbettung im Quill-Delta.
 const docImageEmbed = 'fimg';
 
+/// Art der Tabellenzeilen-Einbettung im Quill-Delta. Eine Tabelle besteht aus
+/// aufeinanderfolgenden Absätzen mit je einer solchen Zeile (gleiche `t`-ID);
+/// jede Zeile ist damit eine Einheit für den Seitenumbruch.
+const docRowEmbed = 'frow';
+
+/// Eine Tabellenzeile: Spaltenbreiten (Anteile) und der Inhalt jeder Zelle
+/// als Quill-Delta.
+class DocTableRow {
+  DocTableRow({required this.table, required this.widths, required this.cells, this.header = false});
+
+  /// Gemeinsame ID aller Zeilen einer Tabelle.
+  final String table;
+  final List<double> widths;
+  final List<List<dynamic>> cells;
+  final bool header;
+
+  static final _parsed = <String, DocTableRow>{};
+
+  /// Leere Zeile mit [cols] gleich breiten Spalten.
+  factory DocTableRow.empty(String table, int cols, {bool header = false}) => DocTableRow(
+    table: table,
+    widths: List.filled(cols, 1.0 / cols),
+    cells: List.generate(cols, (_) => <dynamic>[]),
+    header: header,
+  );
+
+  factory DocTableRow.parse(String s) {
+    final hit = _parsed[s];
+    if (hit != null) return hit;
+    DocTableRow row;
+    try {
+      final j = jsonDecode(s) as Map<String, dynamic>;
+      final cells = [
+        for (final c in (j['c'] as List)) List<dynamic>.from(c as List),
+      ];
+      var widths = [for (final w in (j['w'] as List)) (w as num).toDouble()];
+      if (cells.isEmpty) cells.add(<dynamic>[]);
+      if (widths.length != cells.length) widths = List.filled(cells.length, 1.0 / cells.length);
+      row = DocTableRow(table: '${j['t']}', widths: widths, cells: cells, header: j['h'] == 1);
+    } catch (_) {
+      row = DocTableRow.empty('?', 1);
+    }
+    if (_parsed.length > 2000) _parsed.clear();
+    return _parsed[s] = row;
+  }
+
+  String encode() => jsonEncode({
+    't': table,
+    'w': widths,
+    'c': cells,
+    if (header) 'h': 1,
+  });
+
+  DocTableRow copyWith({List<double>? widths, List<List<dynamic>>? cells, bool? header}) => DocTableRow(
+    table: table,
+    widths: widths ?? this.widths,
+    cells: cells ?? this.cells,
+    header: header ?? this.header,
+  );
+}
+
 /// Alle Bild-IDs, die in [delta] vorkommen.
 Set<String> docImageIds(List<dynamic> delta) {
   final out = <String>{};

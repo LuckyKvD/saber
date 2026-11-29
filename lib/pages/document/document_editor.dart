@@ -7,6 +7,7 @@ import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/pages/document/table_edit.dart';
 import 'package:saber/pages/document/doc_image_picker.dart';
 import 'package:saber/pages/document/doc_toolbar.dart';
 import 'package:saber/pages/document/hf_editor.dart';
@@ -341,6 +342,11 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             tooltip: 'Bild einfügen',
             icon: const Icon(Icons.add_photo_alternate_outlined),
             onPressed: c == null ? null : _insertImage,
+          ),
+          IconButton(
+            tooltip: 'Tabelle einfügen',
+            icon: const Icon(Icons.table_chart_outlined),
+            onPressed: c == null ? null : () => askAndInsertTable(context, c),
           ),
           IconButton(
             tooltip: 'Rechtschreibung prüfen',

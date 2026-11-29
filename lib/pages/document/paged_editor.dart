@@ -12,6 +12,7 @@ import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/pages/document/bg_remove.dart';
 import 'package:saber/pages/document/image_props.dart';
+import 'package:saber/pages/document/table_edit.dart';
 
 /// Seitenbasierter Editor: zeigt das Dokument als A4-Seiten (WYSIWYG) und
 /// bearbeitet das Dokument eines [QuillController] (Format, Undo, Speichern
@@ -295,6 +296,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final old = _imeText;
     final nw = value.text;
     final total = l.docLength - 1; // letztes Absatzende bleibt
+    // In eine Tabellenzeile wird nicht getippt (Zellen werden im Blatt bearbeitet)
+    if (nw != old && l.paras[l.paraIndexAt(_imeParaStart)].table != null) return;
     if (nw != old) {
       var p = 0;
       final maxP = math.min(old.length, nw.length);
@@ -627,6 +630,12 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final hit = l.imageAt(page, _toPt(local));
     if (hit != null) {
       _selectImage(hit.docOffset);
+      return;
+    }
+    final tb = l.tableAt(page, _toPt(local));
+    if (tb != null) {
+      _showToolbar(false);
+      editTableCell(context, c, tb.offset, tb.col);
       return;
     }
     final o = l.offsetAtPoint(page, _toPt(local));
