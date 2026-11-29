@@ -146,6 +146,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     if (wb == null || !_dirty || _saving) return;
     if (!widget.persist) {
       _dirty = false;
+      if (mounted) setState(() {});
       return;
     }
     _saving = true;
