@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -34,36 +35,185 @@ class DocMargins {
   }
 }
 
-/// Inhalt eines Feder-Dokuments: Quill-Delta plus Seitenränder.
+/// Ein Bild im Dokument. Die Bytes liegen im Dokument selbst (damit sind sie
+/// mit dem Dokument verschlüsselt, synchronisiert und gesichert).
+class DocImage {
+  DocImage({
+    required this.data,
+    required this.ext,
+    required this.wPt,
+    required this.hPt,
+    this.rot = 0,
+    this.mode = 'inline',
+    this.hrel = 'margin',
+    this.vrel = 'para',
+    this.x = 0,
+    this.y = 0,
+  });
+
+  /// JPEG- oder PNG-Bytes.
+  final Uint8List data;
+  final String ext; // jpg | png
+
+  /// Größe in Punkt (ohne Drehung).
+  double wPt, hPt;
+
+  /// Drehung in Grad.
+  double rot;
+
+  /// `inline` = wie ein Zeichen im Text, `free` = frei platziert.
+  String mode;
+
+  /// Bezug bei freier Platzierung: waagerecht `page`|`margin`, senkrecht
+  /// `page`|`margin`|`para`. [x], [y] sind Abstände in Punkt.
+  String hrel, vrel;
+  double x, y;
+
+  bool get isFree => mode == 'free';
+
+  Map<String, dynamic> toJson() => {
+    'd': base64Encode(data),
+    'e': ext,
+    'w': wPt,
+    'h': hPt,
+    if (rot != 0) 'r': rot,
+    'm': mode,
+    'hr': hrel,
+    'vr': vrel,
+    'x': x,
+    'y': y,
+  };
+
+  static DocImage fromJson(Map<String, dynamic> j) => DocImage(
+    data: base64Decode(j['d'] as String),
+    ext: (j['e'] as String?) ?? 'jpg',
+    wPt: (j['w'] as num).toDouble(),
+    hPt: (j['h'] as num).toDouble(),
+    rot: (j['r'] as num?)?.toDouble() ?? 0,
+    mode: (j['m'] as String?) ?? 'inline',
+    hrel: (j['hr'] as String?) ?? 'margin',
+    vrel: (j['vr'] as String?) ?? 'para',
+    x: (j['x'] as num?)?.toDouble() ?? 0,
+    y: (j['y'] as num?)?.toDouble() ?? 0,
+  );
+}
+
+/// Art der Bild-Einbettung im Quill-Delta.
+const docImageEmbed = 'fimg';
+
+/// Alle Bild-IDs, die in [delta] vorkommen.
+Set<String> docImageIds(List<dynamic> delta) {
+  final out = <String>{};
+  for (final op in delta) {
+    if (op is Map && op['insert'] is Map) {
+      final id = (op['insert'] as Map)[docImageEmbed];
+      if (id is String) out.add(id);
+    }
+  }
+  return out;
+}
+
+/// Delta für einen einfachen Text (z. B. umgewandelte alte Kopfzeile).
+List<dynamic> textDelta(String text, {String? align, double? size}) => text.isEmpty
+    ? const []
+    : [
+        {
+          'insert': text,
+          if (size != null) 'attributes': {'size': '${size.round()}'},
+        },
+        {
+          'insert': '\n',
+          if (align != null) 'attributes': {'align': align},
+        },
+      ];
+
+/// Inhalt eines Feder-Dokuments: Quill-Delta, Seitenränder, Kopf-/Fußzeilen
+/// (ebenfalls Deltas) und Bilder.
 class FederDoc {
   FederDoc({
     List<dynamic>? delta,
     this.margins = const DocMargins(),
-    this.header = '',
-    this.footer = '',
-  }) : delta = delta ?? const [];
+    List<dynamic>? header,
+    List<dynamic>? headerFirst,
+    List<dynamic>? footer,
+    List<dynamic>? footerFirst,
+    this.firstDiff = false,
+    Map<String, DocImage>? images,
+  }) : delta = delta ?? const [],
+       header = header ?? const [],
+       headerFirst = headerFirst ?? const [],
+       footer = footer ?? const [],
+       footerFirst = footerFirst ?? const [],
+       images = images ?? <String, DocImage>{};
 
   List<dynamic> delta;
   DocMargins margins;
 
-  /// Kopf-/Fußzeile; `{Seite}` und `{Seiten}` werden ersetzt. Leer = keine.
-  String header, footer;
+  /// Kopf-/Fußzeile (Deltas); `{Seite}` und `{Seiten}` werden ersetzt.
+  /// Die `…First`-Varianten gelten für Seite 1, wenn [firstDiff] gesetzt ist.
+  List<dynamic> header, headerFirst, footer, footerFirst;
+  bool firstDiff;
+  Map<String, DocImage> images;
+
+  /// Gleiches Dokument mit anderem Text (teilt Kopfzeilen und Bilder).
+  FederDoc withDelta(List<dynamic> d) => FederDoc(
+    delta: d,
+    margins: margins,
+    header: header,
+    headerFirst: headerFirst,
+    footer: footer,
+    footerFirst: footerFirst,
+    firstDiff: firstDiff,
+    images: images,
+  );
+
+  /// Entfernt Bilder, die nirgends mehr vorkommen.
+  void pruneImages() {
+    final used = {
+      ...docImageIds(delta),
+      ...docImageIds(header),
+      ...docImageIds(headerFirst),
+      ...docImageIds(footer),
+      ...docImageIds(footerFirst),
+    };
+    images.removeWhere((k, _) => !used.contains(k));
+  }
 
   String toJsonString() => jsonEncode({
-    'v': 1,
+    'v': 2,
     'm': margins.toJson(),
     'd': delta,
-    if (header.isNotEmpty) 'h': header,
-    if (footer.isNotEmpty) 'f': footer,
+    if (header.isNotEmpty) 'hd': header,
+    if (headerFirst.isNotEmpty) 'h1': headerFirst,
+    if (footer.isNotEmpty) 'fd': footer,
+    if (footerFirst.isNotEmpty) 'f1': footerFirst,
+    if (firstDiff) 'fx': true,
+    if (images.isNotEmpty) 'im': {for (final e in images.entries) e.key: e.value.toJson()},
   });
+
+  static List<dynamic> _list(Object? o) => o is List ? List<dynamic>.from(o) : const [];
 
   static FederDoc fromJsonString(String source) {
     final json = jsonDecode(source) as Map<String, dynamic>;
+    // Alte Fassung (v1): Kopf-/Fußzeile waren einfache Texte.
+    final oldH = json['h'];
+    final oldF = json['f'];
+    final im = <String, DocImage>{};
+    final raw = json['im'];
+    if (raw is Map) {
+      for (final e in raw.entries) {
+        im['${e.key}'] = DocImage.fromJson((e.value as Map).cast<String, dynamic>());
+      }
+    }
     return FederDoc(
-      delta: (json['d'] as List?) ?? const [],
+      delta: _list(json['d']),
       margins: DocMargins.fromJson(json['m']),
-      header: (json['h'] as String?) ?? '',
-      footer: (json['f'] as String?) ?? '',
+      header: oldH is String ? textDelta(oldH, align: 'center', size: 9) : _list(json['hd']),
+      headerFirst: _list(json['h1']),
+      footer: oldF is String ? textDelta(oldF, align: 'center', size: 9) : _list(json['fd']),
+      footerFirst: _list(json['f1']),
+      firstDiff: json['fx'] == true,
+      images: im,
     );
   }
 }

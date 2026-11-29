@@ -4,7 +4,11 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/data/doc_export.dart';
+import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/pages/document/doc_image_picker.dart';
+import 'package:saber/pages/document/doc_toolbar.dart';
+import 'package:saber/pages/document/hf_editor.dart';
 import 'package:saber/pages/document/paged_editor.dart';
 import 'package:saber/data/spell_check.dart';
 import 'package:share_plus/share_plus.dart';
@@ -30,6 +34,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   Timer? _timer;
   var _dirty = false;
   var _saving = false;
+  var _rev = 0;
   StreamSubscription<dynamic>? _changes;
 
   String get _title => widget.path.split('/').last;
@@ -85,6 +90,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     final c = _controller;
     if (c != null && _dirty) {
       _doc.delta = c.document.toDelta().toJson();
+      _doc.pruneImages();
       unawaited(Documents.save(widget.path, _doc));
     }
     c?.dispose();
@@ -105,9 +111,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       'Links': TextEditingController(text: m.left.toString()),
       'Rechts': TextEditingController(text: m.right.toString()),
     };
-    final h = TextEditingController(text: _doc.header);
-    final f = TextEditingController(text: _doc.footer);
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Seite einrichten'),
@@ -133,25 +137,32 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                 ],
               ),
               const SizedBox(height: 16),
-              Text('Kopf- und Fußzeile', style: Theme.of(c).textTheme.titleSmall),
-              TextField(controller: h, decoration: const InputDecoration(labelText: 'Kopfzeile')),
-              TextField(
-                controller: f,
-                decoration: const InputDecoration(
-                  labelText: 'Fußzeile',
-                  helperText: '{Seite} = Seitenzahl, {Seiten} = Gesamtzahl',
-                ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.view_headline),
+                label: const Text('Kopf- und Fußzeile bearbeiten …'),
+                onPressed: () => Navigator.of(c).pop('hf'),
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
-          TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('OK')),
+          TextButton(onPressed: () => Navigator.of(c).pop('no'), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.of(c).pop('ok'), child: const Text('OK')),
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok == 'hf') {
+      if (!mounted) return;
+      final changed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => HeaderFooterPage(doc: _doc)),
+      );
+      if (changed == true) {
+        _rev++;
+        _markDirty();
+      }
+      return;
+    }
+    if (ok != 'ok') return;
     double v(String k, double fallback) {
       final x = double.tryParse(fields[k]!.text.replaceAll(',', '.'));
       return x == null ? fallback : x.clamp(0.0, 8.0).toDouble();
@@ -164,9 +175,26 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
         left: v('Links', m.left),
         right: v('Rechts', m.right),
       );
-      _doc.header = h.text.trim();
-      _doc.footer = f.text.trim();
+      _rev++;
     });
+    _markDirty();
+  }
+
+  Future<void> _insertImage() async {
+    final c = _controller;
+    if (c == null) return;
+    final m = _doc.margins;
+    final maxW = 595.28 - (m.left + m.right) * ptPerCm;
+    final img = await pickDocImage(context, maxWidthPt: maxW);
+    if (img == null || !mounted) return;
+    final id = newDocImageId();
+    _doc.images[id] = img;
+    ImageStore.preload(_doc.images);
+    final s = c.selection;
+    final at = s.start.clamp(0, c.document.length - 1);
+    c.replaceText(at, s.end - s.start, Embeddable(docImageEmbed, id), TextSelection.collapsed(offset: at + 1));
+    c.updateSelection(TextSelection(baseOffset: at, extentOffset: at + 1), ChangeSource.local);
+    _rev++;
     _markDirty();
   }
 
@@ -180,11 +208,13 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     try {
       switch (what) {
         case 'pdf':
+          _snack('Hinweis: Die PDF-Datei ist nicht verschlüsselt.');
           await Printing.layoutPdf(
             name: _title,
             onLayout: (_) => PdfExport.build(_doc),
           );
         case 'word':
+          _snack('Hinweis: Die Word-Datei ist nicht verschlüsselt.');
           final file = await DocxExport.build(_title, _doc);
           await SharePlus.instance.share(
             ShareParams(files: [XFile(file.path)]),
@@ -254,6 +284,11 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             onPressed: c == null ? null : _pageSetup,
           ),
           IconButton(
+            tooltip: 'Bild einfügen',
+            icon: const Icon(Icons.add_photo_alternate_outlined),
+            onPressed: c == null ? null : _insertImage,
+          ),
+          IconButton(
             tooltip: 'Rechtschreibung prüfen',
             icon: const Icon(Icons.spellcheck),
             onPressed: c == null ? null : _checkSpelling,
@@ -280,46 +315,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                QuillSimpleToolbar(
-                  controller: c,
-                  config: QuillSimpleToolbarConfig(
-                    multiRowsDisplay: false,
-                    showDividers: false,
-                    showSubscript: false,
-                    showSuperscript: false,
-                    showInlineCode: false,
-                    showCodeBlock: false,
-                    showQuote: false,
-                    showLink: false,
-                    showColorButton: false,
-                    showBackgroundColorButton: false,
-                    showSmallButton: false,
-                    showClipboardCut: false,
-                    showClipboardCopy: false,
-                    showClipboardPaste: false,
-                    showJustifyAlignment: true,
-                    showIndent: true,
-                    showSearchButton: false,
-                    buttonOptions: QuillSimpleToolbarButtonOptions(
-                      fontFamily: const QuillToolbarFontFamilyButtonOptions(
-                        items: {
-                          'Arial': 'LiberationSans',
-                          'Times New Roman': 'LiberationSerif',
-                          'Courier New': 'LiberationMono',
-                          'Calibri': 'Carlito',
-                        },
-                        initialValue: 'Arial',
-                      ),
-                      fontSize: QuillToolbarFontSizeButtonOptions(
-                        items: {
-                          for (final s in [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48])
-                            '$s': '$s',
-                        },
-                        initialValue: '11',
-                      ),
-                    ),
-                  ),
-                ),
+                buildDocToolbar(c),
                 const Divider(height: 1),
                 Expanded(child: _sheet(c)),
               ],
@@ -330,9 +326,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   Widget _sheet(QuillController c) {
     return PagedEditor(
       controller: c,
-      margins: _doc.margins,
-      header: _doc.header,
-      footer: _doc.footer,
+      doc: _doc,
+      revision: _rev,
+      onDocChanged: _markDirty,
     );
   }
 }

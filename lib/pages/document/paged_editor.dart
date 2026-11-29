@@ -6,8 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
+import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/pages/document/image_props.dart';
 
 /// Seitenbasierter Editor: zeigt das Dokument als A4-Seiten (WYSIWYG) und
 /// bearbeitet das Dokument eines [QuillController] (Format, Undo, Speichern
@@ -17,15 +19,22 @@ class PagedEditor extends StatefulWidget {
   const PagedEditor({
     super.key,
     required this.controller,
-    required this.margins,
-    required this.header,
-    required this.footer,
+    required this.doc,
+    this.revision = 0,
+    this.onDocChanged,
     this.onLayout,
   });
 
   final QuillController controller;
-  final DocMargins margins;
-  final String header, footer;
+
+  /// Ränder, Kopf-/Fußzeilen und Bilder (der Text kommt vom [controller]).
+  final FederDoc doc;
+
+  /// Wird vom Besitzer erhöht, wenn Ränder/Kopfzeilen/Bilder geändert wurden.
+  final int revision;
+
+  /// Bilder oder Einstellungen wurden im Editor geändert (Speichern nötig).
+  final VoidCallback? onDocChanged;
   final void Function(DocLayout layout)? onLayout;
 
   @override
@@ -69,6 +78,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     super.initState();
     c.addListener(_onController);
     _focus.addListener(_onFocus);
+    ImageStore.changes.addListener(_onImageLoaded);
+    ImageStore.preload(widget.doc.images);
     _blink = Timer.periodic(const Duration(milliseconds: 530), (_) {
       if (_focus.hasFocus) {
         _caretOn = !_caretOn;
@@ -86,8 +97,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       c.addListener(_onController);
       _lastDelta = null;
     }
-    if (old.margins != widget.margins || old.header != widget.header || old.footer != widget.footer) {
-      _cache.clear();
+    if (old.doc != widget.doc || old.revision != widget.revision) {
+      ImageStore.preload(widget.doc.images);
       _lastDelta = null;
       _relayout();
     }
@@ -96,6 +107,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   @override
   void dispose() {
     _blink?.cancel();
+    ImageStore.changes.removeListener(_onImageLoaded);
     c.removeListener(_onController);
     _closeConnection();
     _focus.removeListener(_onFocus);
@@ -112,14 +124,12 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final delta = c.document.toDelta();
     _lastDelta = delta;
     _plain = c.document.toPlainText();
-    final d = FederDoc(
-      delta: delta.toJson(),
-      margins: widget.margins,
-      header: widget.header,
-      footer: widget.footer,
-    );
-    _layout = DocLayout.build(d, cache: _cache);
+    _layout = DocLayout.build(widget.doc.withDelta(delta.toJson()), cache: _cache);
     widget.onLayout?.call(_layout!);
+  }
+
+  void _onImageLoaded() {
+    if (mounted) _repaint.value++;
   }
 
   void _onController() {
@@ -581,6 +591,11 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void _tap(int page, Offset local) {
     final l = _layout;
     if (l == null) return;
+    final hit = l.imageAt(page, _toPt(local));
+    if (hit != null) {
+      _selectImage(hit.docOffset);
+      return;
+    }
     final o = l.offsetAtPoint(page, _toPt(local));
     final now = DateTime.now();
     final again = page == _lastTapPage &&
@@ -617,6 +632,18 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void _longStart(int page, Offset local) {
     final l = _layout;
     if (l == null) return;
+    final hit = l.imageAt(page, _toPt(local));
+    if (hit != null) {
+      _selectImage(hit.docOffset);
+      final meta = widget.doc.images[hit.id];
+      if (meta != null && meta.isFree) {
+        _imgDrag = meta;
+        _imgDragLocal = local;
+        _imgDragStart = Offset(meta.x, meta.y);
+        _dragging = true;
+      }
+      return;
+    }
     final o = l.offsetAtPoint(page, _toPt(local));
     final (a, b) = _wordRangeAt(o);
     _dragAnchor = a;
@@ -632,6 +659,14 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   }
 
   void _longMove(int page, Offset local) {
+    final meta = _imgDrag;
+    if (meta != null) {
+      final d = (local - _imgDragLocal) / (_sheetW / DocLayout.pageW);
+      meta.x = _imgDragStart.dx + d.dx;
+      meta.y = _imgDragStart.dy + d.dy;
+      _imagesChanged(notify: false);
+      return;
+    }
     final l = _layout;
     if (l == null || _dragAnchor == null) return;
     final o = l.offsetAtPoint(page, _toPt(local));
@@ -639,11 +674,132 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   }
 
   void _longEnd() {
+    if (_imgDrag != null) {
+      _imgDrag = null;
+      _dragging = false;
+      widget.onDocChanged?.call();
+      return;
+    }
     _dragging = false;
     _dragAnchor = null;
     _markGesture();
     _syncIme();
     _showToolbar(true);
+  }
+
+  // ------------------------------------------------------------- Bilder
+
+  DocImage? _imgDrag;
+  Offset _imgDragLocal = Offset.zero;
+  Offset _imgDragStart = Offset.zero;
+
+  /// Dokument-Offset des gewählten Bildes (Auswahl genau ein Bildzeichen).
+  int? get _selImage {
+    final s = c.selection;
+    if (s.isCollapsed || s.end - s.start != 1) return null;
+    final o = s.start;
+    if (o >= 0 && o < _plain.length && _plain[o] == '\uFFFC') return o;
+    return null;
+  }
+
+  DocImage? get _selImageMeta {
+    final o = _selImage;
+    final l = _layout;
+    if (o == null || l == null) return null;
+    final at = l.imageAtOffset(o);
+    return at == null ? null : widget.doc.images[at.image.id];
+  }
+
+  void _selectImage(int docOffset) {
+    _keepX = null;
+    _showToolbar(false);
+    _setSel(docOffset, docOffset + 1);
+    if (!_focus.hasFocus) _focus.requestFocus();
+    SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+  }
+
+  void _imagesChanged({bool notify = true}) {
+    _relayout();
+    setState(() {});
+    _repaint.value++;
+    if (notify) widget.onDocChanged?.call();
+  }
+
+  void _imgResize(double factor) {
+    final m = _selImageMeta;
+    if (m == null) return;
+    final w = (m.wPt * factor).clamp(10.0, 2000.0).toDouble();
+    m.hPt = m.hPt * (w / m.wPt);
+    m.wPt = w;
+    _imagesChanged();
+  }
+
+  void _imgRotate(double deg) {
+    final m = _selImageMeta;
+    if (m == null) return;
+    m.rot = (m.rot + deg) % 360;
+    _imagesChanged();
+  }
+
+  Future<void> _imgProps() async {
+    final m = _selImageMeta;
+    if (m == null) return;
+    if (await showImageProps(context, m)) _imagesChanged();
+  }
+
+  void _imgDelete() {
+    final o = _selImage;
+    if (o == null) return;
+    c.replaceText(o, 1, '', TextSelection.collapsed(offset: o));
+  }
+
+  Widget _imageBar() {
+    final o = _selImage;
+    final l = _layout;
+    if (o == null || l == null) return const SizedBox.shrink();
+    final at = l.imageAtOffset(o);
+    if (at == null) return const SizedBox.shrink();
+    final k = _sheetW / DocLayout.pageW;
+    final sy = _scroll.hasClients ? _scroll.offset : 0.0;
+    final r = at.image.rect;
+    final cx = _pageLeft + r.center.dx * k;
+    final top = 8 + at.page * _pageExtent + r.top * k - sy;
+    final bottom = 8 + at.page * _pageExtent + r.bottom * k - sy;
+    const w = 300.0, h = 44.0;
+    var y = top - h - 8;
+    if (y < 4) y = bottom + 8;
+    y = y.clamp(4.0, math.max(4.0, _viewH - h - 4)).toDouble();
+    final x = (cx - w / 2).clamp(8.0, math.max(8.0, _viewW - w - 8)).toDouble();
+    Widget b(IconData i, String tip, VoidCallback f) => IconButton(
+      icon: Icon(i, size: 22),
+      tooltip: tip,
+      visualDensity: VisualDensity.compact,
+      onPressed: f,
+    );
+    return Positioned(
+      left: x,
+      top: y,
+      child: Material(
+        elevation: 6,
+        borderRadius: BorderRadius.circular(12),
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        child: SizedBox(
+          width: w,
+          height: h,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              b(Icons.zoom_out, 'Kleiner', () => _imgResize(0.9)),
+              b(Icons.zoom_in, 'Größer', () => _imgResize(1.1)),
+              b(Icons.rotate_left, 'Links drehen', () => _imgRotate(-15)),
+              b(Icons.rotate_right, 'Rechts drehen', () => _imgRotate(15)),
+              b(Icons.tune, 'Eigenschaften', _imgProps),
+              b(Icons.delete_outline, 'Löschen', _imgDelete),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   // ------------------------------------------------- Auswahl-Griffe
@@ -885,11 +1041,12 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                     final s = c.selection;
                     return Stack(
                       children: [
-                        if (!s.isCollapsed && _focus.hasFocus && !_pinching) ...[
+                        if (!s.isCollapsed && _focus.hasFocus && !_pinching && _selImage == null) ...[
                           _handle(s.baseOffset, true),
                           _handle(s.extentOffset, false),
                         ],
-                        if (_toolbarVisible && _focus.hasFocus && !_dragging && !_pinching) _toolbar(),
+                        if (_toolbarVisible && _focus.hasFocus && !_dragging && !_pinching && _selImage == null) _toolbar(),
+                        if (_selImage != null && _focus.hasFocus && !_dragging && !_pinching) _imageBar(),
                       ],
                     );
                   },
@@ -940,6 +1097,7 @@ class _EditPagePainter extends CustomPainter {
       selEnd: s.isCollapsed ? null : s.end,
       caretOffset: s.extentOffset,
       showCaret: s.isCollapsed && state._focus.hasFocus && state._caretOn,
+      selImage: state._selImage,
     );
   }
 
