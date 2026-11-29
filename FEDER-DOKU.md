@@ -421,7 +421,7 @@ Im Textmodus gibt es in der Leiste neben „Textfeld hinzufügen" ein Wolken-Sym
 
 ## 44. Textverarbeitung: Stand 29.11.2026 (Branch `feature/textverarbeitung`, noch nicht in `feder`)
 
-- **Textumfluss um Bilder** (Modi: im Text, Text läuft herum, oben/unten, vor dem Text). Eigene Seitenaufteilung (`DocLayout`), gedrehte Bilder mit echtem Umriss, Bilder wirken auch auf Folgeseiten. Bilder werden an den Absatz unter ihrer Oberkante „angekert“ (Umfluss wirkt nur auf Absätze nach dem Anker).
+- **Textumfluss um Bilder** (Modi: im Text, Text läuft herum, oben/unten, vor dem Text). Eigene Seitenaufteilung (`DocLayout`), gedrehte Bilder mit echtem Umriss, Bilder wirken auch auf Folgeseiten. Bilder werden an den Absatz unter ihrer Oberkante „verankert“ (Umfluss wirkt nur auf Absätze nach dem Anker).
 - **Kopf-/Fußzeile** laufen auf derselben Seitenaufteilung wie der Text (Umfluss, Ausrichtung, Zeilenabstand, Bilder, Hintergrund entfernen). Felder: `{Seite}`, `{Seiten}`, `{Tagesdatum}` (Groß-/Kleinschreibung egal). Word: echte PAGE/NUMPAGES/DATE-Felder.
 - **Vorlagen:** `{Datum}` und `{Tagesdatum}` im Text werden beim Anlegen durch das heutige Datum ersetzt (fest). In Kopf-/Fußzeilen bleibt `{Tagesdatum}` ein lebendes Feld.
 - **Ausrichtung** (links, zentriert, rechts, Blocksatz) und **Zeilenabstand** im Text und in Kopf-/Fußzeile; Export PDF und Word.
