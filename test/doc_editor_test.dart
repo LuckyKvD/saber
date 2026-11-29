@@ -102,4 +102,36 @@ void main() {
     expect(controller.selection.isCollapsed, isTrue);
     expect(find.byIcon(Icons.rotate_right), findsNothing);
   });
+
+  testWidgets('Kontrolle: Text antippen ohne Bildauswahl', (tester) async {
+    final (controller, _, _) = await pump(tester, 'free');
+    await tester.tapAt(view(const Offset(100, 700)));
+    await tester.pump(const Duration(milliseconds: 500));
+    // ignore: avoid_print
+    print('DIAG A: sel=${controller.selection}');
+    expect(controller.selection.isCollapsed, isTrue);
+    expect(controller.selection.start, isNot(5));
+  });
+
+  testWidgets('Bild wählen, dann Text antippen (ohne Ziehen)', (tester) async {
+    final (controller, _, layout) = await pump(tester, 'free');
+    await tester.tapAt(view(layout().pages[0].free.first.rect.center));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tapAt(view(const Offset(100, 700)));
+    await tester.pump(const Duration(milliseconds: 500));
+    // ignore: avoid_print
+    print('DIAG B: sel=${controller.selection}');
+    expect(controller.selection.isCollapsed, isTrue);
+  });
+
+  testWidgets('Bild wählen, dann Text weit weg vom Bild antippen (oben)', (tester) async {
+    final (controller, _, layout) = await pump(tester, 'free');
+    await tester.tapAt(view(layout().pages[0].free.first.rect.center));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tapAt(view(const Offset(120, 90)));
+    await tester.pump(const Duration(milliseconds: 500));
+    // ignore: avoid_print
+    print('DIAG C: sel=${controller.selection}');
+    expect(controller.selection.isCollapsed, isTrue);
+  });
 }
