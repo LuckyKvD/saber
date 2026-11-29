@@ -34,12 +34,26 @@ class _ImageEmbed extends EmbedBuilder {
     final id = embedContext.node.value.data as String;
     final m = images[id];
     if (m == null) return const SizedBox.shrink();
-    return GestureDetector(
-      onTap: () => onTap(m),
-      child: Transform.rotate(
-        angle: m.rot * math.pi / 180,
-        child: Image.memory(m.data, width: m.wPt, height: m.hPt, fit: BoxFit.fill),
-      ),
+    // Der Editor reicht feste Breite durch; ohne Align würde das Bild auf die
+    // volle Breite gezogen (verzerrt). Seitenverhältnis bleibt erhalten.
+    return LayoutBuilder(
+      builder: (context, c) {
+        final k = c.maxWidth.isFinite ? math.min(1.0, c.maxWidth / m.wPt) : 1.0;
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: GestureDetector(
+            onTap: () => onTap(m),
+            child: Transform.rotate(
+              angle: m.rot * math.pi / 180,
+              child: SizedBox(
+                width: m.wPt * k,
+                height: m.hPt * k,
+                child: Image.memory(m.data, fit: BoxFit.fill),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

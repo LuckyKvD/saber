@@ -598,29 +598,66 @@ abstract class PdfExport {
           widgets.add(pw.SizedBox(height: DocDefaults.fontSize * 1.3));
           continue;
         }
-        final span = pw.TextSpan(
+        // Absätze mit Bild werden in Text- und Bildteile zerlegt: ein einzelnes
+        // RichText mit WidgetSpan ist im pdf-Paket nicht teilbar und sprengt
+        // bei langen Absätzen die Seite („Widget won't fit into the page“).
+        final maxH = DocLayout.pageH - (m.top + m.bottom) * DocLayout.ptPerCm - 24;
+        pw.TextSpan spanOf(List<DocRun> rs) => pw.TextSpan(
           children: [
-            for (final run in runs)
-              if (run.image != null)
-                () {
-                  final meta = doc.images[run.image!]!;
-                  final w = math.min(meta.wPt, contentW);
-                  return pw.WidgetSpan(child: picture(meta, w, meta.hPt * (w / meta.wPt)));
-                }()
-              else
-                pw.TextSpan(
-                  text: pageNo == null
-                      ? run.text
-                      : run.text.replaceAll('{Seite}', '$pageNo').replaceAll('{Seiten}', '$total'),
-                  style: styleFor(para, run),
-                ),
+            for (final run in rs)
+              pw.TextSpan(
+                text: pageNo == null
+                    ? run.text
+                    : run.text.replaceAll('{Seite}', '$pageNo').replaceAll('{Seiten}', '$total'),
+                style: styleFor(para, run),
+              ),
           ],
         );
-        final rich = pw.RichText(text: span, textAlign: align);
+        final parts = <pw.Widget>[];
+        var pending = <DocRun>[];
+        void flush() {
+          if (pending.isEmpty) return;
+          parts.add(pw.RichText(text: spanOf(pending), textAlign: align));
+          pending = <DocRun>[];
+        }
+
+        for (final run in runs) {
+          if (run.image == null) {
+            pending.add(run);
+            continue;
+          }
+          flush();
+          final meta = doc.images[run.image!]!;
+          var w = math.min(meta.wPt, contentW);
+          var h = meta.hPt * (w / meta.wPt);
+          final rad = meta.rot * math.pi / 180;
+          final bound = (w * math.sin(rad).abs()) + (h * math.cos(rad).abs());
+          if (bound > maxH) {
+            final k = maxH / bound;
+            w *= k;
+            h *= k;
+          }
+          final pic = picture(meta, w, h);
+          parts.add(
+            pw.Align(
+              alignment: switch (para.align) {
+                'center' => pw.Alignment.center,
+                'right' => pw.Alignment.centerRight,
+                _ => pw.Alignment.centerLeft,
+              },
+              child: pic,
+            ),
+          );
+        }
+        flush();
+        final rich = parts.length == 1
+            ? parts.first
+            : pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: parts);
         final indentPt = para.indent * DocDefaults.indentCm * cm;
         if (para.indent == 0 && prefix == null) {
+          // Teile einzeln einfügen, damit lange Texte über Seiten umbrechen.
           widgets
-            ..add(rich)
+            ..addAll(parts)
             ..add(pw.SizedBox(height: after));
         } else {
           widgets.add(
