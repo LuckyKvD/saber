@@ -35,9 +35,18 @@ const _palette = <int>[
 
 /// Editor für Feder-Tabellen: Gitter, Formelleiste, Blätter, Formate.
 class SheetEditorPage extends StatefulWidget {
-  const SheetEditorPage({super.key, required this.path});
+  const SheetEditorPage({
+    super.key,
+    required this.path,
+    this.initial,
+    this.persist = true,
+  });
 
   final String path;
+
+  /// Für Tests: vorgegebene Arbeitsmappe statt Laden, ohne Speichern.
+  final Workbook? initial;
+  final bool persist;
 
   @override
   State<SheetEditorPage> createState() => _SheetEditorPageState();
@@ -96,7 +105,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   }
 
   Future<void> _load() async {
-    final wb = await Sheets.load(widget.path);
+    final wb = widget.initial ?? await Sheets.load(widget.path);
     if (!mounted) return;
     setState(() {
       _wb = wb;
@@ -115,7 +124,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   void dispose() {
     _timer?.cancel();
     if (_editing && _wb != null) _applyEdit();
-    if (_dirty && _wb != null) unawaited(Sheets.save(widget.path, _wb!));
+    if (_dirty && _wb != null && widget.persist) unawaited(Sheets.save(widget.path, _wb!));
     _hc.dispose();
     _vc.dispose();
     _fx.dispose();
@@ -135,6 +144,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   Future<void> _save() async {
     final wb = _wb;
     if (wb == null || !_dirty || _saving) return;
+    if (!widget.persist) {
+      _dirty = false;
+      return;
+    }
     _saving = true;
     _dirty = false;
     try {
@@ -1234,6 +1247,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           focusNode: _keys,
           onKeyEvent: _onKey,
           child: GestureDetector(
+            key: const Key('sheet-grid'),
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) => _onTap(d.localPosition),
             onLongPressStart: (d) => _onLongStart(d.localPosition),

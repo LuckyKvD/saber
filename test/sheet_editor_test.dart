@@ -1,0 +1,119 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/sheet/sheet_format.dart';
+import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/pages/sheet/sheet_editor.dart';
+
+/// Bedienung des Tabelleneditors: Eingabe, Bezüge per Antippen, Formate, Blätter.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  Future<Workbook> pump(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(900, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final wb = Workbook();
+    await tester.pumpWidget(
+      MaterialApp(home: SheetEditorPage(path: '/Tabellen/Test', initial: wb, persist: false)),
+    );
+    await tester.pump();
+    return wb;
+  }
+
+  // Mitte der Zelle (Spalte c, Zeile r) bei Zoom 1: Kopf 46 x 28, Zellen 96 x 30.
+  Offset cell(WidgetTester tester, int c, int r) {
+    final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));
+    return o + Offset(46 + 96.0 * c + 48, 28 + 30.0 * r + 15);
+  }
+
+  Future<void> type(WidgetTester tester, String text) async {
+    await tester.enterText(find.byType(TextField), text);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+  }
+
+  testWidgets('Eingeben, Formel mit Bezügen per Antippen, Formate, Blätter', (tester) async {
+    final wb = await pump(tester);
+
+    await type(tester, '5'); // A1, danach springt die Auswahl nach A2
+    await type(tester, '7'); // A2
+    expect(wb.rawAt(0, 0, 0), '5');
+    expect(wb.rawAt(0, 0, 1), '7');
+
+    // A3: "=" tippen, A1 antippen, "+" tippen, A2 antippen
+    await tester.enterText(find.byType(TextField), '=');
+    await tester.pump();
+    await tester.tapAt(cell(tester, 0, 0));
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '=A1');
+    await tester.enterText(find.byType(TextField), '=A1+');
+    await tester.pump();
+    await tester.tapAt(cell(tester, 0, 1));
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '=A1+A2');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(wb.rawAt(0, 0, 2), '=A1+A2');
+    expect(wb.valueAt(0, 0, 2), 12);
+
+    // Änderung rechnet sofort neu
+    await tester.tapAt(cell(tester, 0, 0));
+    await tester.pump();
+    await tester.tapAt(cell(tester, 0, 0)); // zweites Antippen = bearbeiten
+    await tester.pump();
+    await type(tester, '10');
+    expect(wb.valueAt(0, 0, 2), 17);
+
+    // Format auf A3: fett, zentriert, Währung
+    await tester.tapAt(cell(tester, 0, 2));
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.format_bold));
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.format_align_center));
+    await tester.pump();
+    final st = wb.styleAt(0, 0, 2);
+    expect(st.bold, isTrue);
+    expect(st.align, 2);
+    await tester.tap(find.byIcon(Icons.pin_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Währung Euro (1.234,00 €)'));
+    await tester.pumpAndSettle();
+    expect(wb.displayAt(0, 0, 2), '17,00 €');
+
+    // Neues Blatt, Bezug aufs erste Blatt
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pumpAndSettle();
+    expect(wb.sheets.length, 2);
+    await type(tester, '=Tabelle1!A3*2');
+    expect(wb.valueAt(1, 0, 0), 34);
+
+    // Rückgängig
+    await tester.tap(find.byIcon(Icons.undo));
+    await tester.pump();
+    expect(find.text('Tabelle2'), findsOneWidget);
+  });
+
+  testWidgets('Auswahl per Langdruck, Löschen und Ausfüllen', (tester) async {
+    final wb = await pump(tester);
+    await type(tester, '1'); // A1
+    await type(tester, '2'); // A2
+    await type(tester, '=A1*10'); // A3
+    // A3 antippen und markieren A3:A6, dann nach unten ausfüllen
+    final start = cell(tester, 0, 2);
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 700));
+    await gesture.moveTo(cell(tester, 0, 5));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nach unten ausfüllen'));
+    await tester.pumpAndSettle();
+    expect(wb.rawAt(0, 0, 3), '=A2*10');
+    expect(wb.rawAt(0, 0, 5), '=A4*10');
+    expect(wb.valueAt(0, 0, 3), 20);
+    expect(wb.styleAt(0, 0, 3), CellStyle.none);
+  });
+}
