@@ -1,0 +1,785 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:image/image.dart' as img;
+import 'package:saber/data/doc_layout.dart';
+import 'package:saber/data/documents.dart';
+import 'package:xml/xml.dart';
+
+/// Ergebnis eines Word-Imports: das Dokument und Hinweise, was nicht
+/// übernommen werden konnte.
+class DocxImportResult {
+  DocxImportResult(this.doc, this.notes);
+  final FederDoc doc;
+  final List<String> notes;
+}
+
+class DocxImportException implements Exception {
+  DocxImportException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+// ------------------------------------------------------------ XML-Helfer
+
+String? _a(XmlElement? e, String name) {
+  if (e == null) return null;
+  for (final x in e.attributes) {
+    if (x.name.local == name) return x.value;
+  }
+  return null;
+}
+
+XmlElement? _c(XmlElement? e, String name) {
+  if (e == null) return null;
+  for (final x in e.childElements) {
+    if (x.name.local == name) return x;
+  }
+  return null;
+}
+
+Iterable<XmlElement> _cs(XmlElement? e, String name) =>
+    e == null ? const [] : e.childElements.where((x) => x.name.local == name);
+
+/// Schalter-Element (`<w:b/>`, `<w:b w:val="0"/>`): null, wenn es fehlt.
+bool? _flag(XmlElement? parent, String name) {
+  final e = _c(parent, name);
+  if (e == null) return null;
+  final v = _a(e, 'val');
+  return !(v == '0' || v == 'false' || v == 'off' || v == 'none');
+}
+
+double? _num(String? s) => s == null ? null : double.tryParse(s);
+
+// ------------------------------------------------------ Eigenschaften
+
+class _Rp {
+  bool? b, i, u, s;
+  double? sz; // Punkt
+  String? font; // Word-Schriftname
+  String? color; // RRGGBB oder 'auto'
+
+  void over(_Rp o) {
+    b = o.b ?? b;
+    i = o.i ?? i;
+    u = o.u ?? u;
+    s = o.s ?? s;
+    sz = o.sz ?? sz;
+    font = o.font ?? font;
+    color = o.color ?? color;
+  }
+
+  _Rp copy() => _Rp()..over(this);
+}
+
+class _Pp {
+  String? align;
+  double? line; // Vielfaches
+  int? left; // Twips
+  int? numId, ilvl;
+  int? heading;
+
+  void over(_Pp o) {
+    align = o.align ?? align;
+    line = o.line ?? line;
+    left = o.left ?? left;
+    numId = o.numId ?? numId;
+    ilvl = o.ilvl ?? ilvl;
+    heading = o.heading ?? heading;
+  }
+}
+
+_Rp _rpr(XmlElement? e) {
+  final r = _Rp();
+  if (e == null) return r;
+  r.b = _flag(e, 'b');
+  r.i = _flag(e, 'i');
+  r.s = _flag(e, 'strike') ?? _flag(e, 'dstrike');
+  final u = _c(e, 'u');
+  if (u != null) r.u = _a(u, 'val') != 'none';
+  final sz = _num(_a(_c(e, 'sz'), 'val'));
+  if (sz != null) r.sz = sz / 2;
+  final f = _c(e, 'rFonts');
+  r.font = _a(f, 'ascii') ?? _a(f, 'hAnsi');
+  final col = _a(_c(e, 'color'), 'val');
+  if (col != null) r.color = col;
+  return r;
+}
+
+_Pp _ppr(XmlElement? e) {
+  final p = _Pp();
+  if (e == null) return p;
+  switch (_a(_c(e, 'jc'), 'val')) {
+    case 'left' || 'start':
+      p.align = 'left';
+    case 'center':
+      p.align = 'center';
+    case 'right' || 'end':
+      p.align = 'right';
+    case 'both' || 'distribute':
+      p.align = 'justify';
+  }
+  final sp = _c(e, 'spacing');
+  final line = _num(_a(sp, 'line'));
+  final rule = _a(sp, 'lineRule');
+  if (line != null && (rule == null || rule == 'auto')) p.line = line / 240;
+  final ind = _c(e, 'ind');
+  final left = _num(_a(ind, 'left') ?? _a(ind, 'start'));
+  if (left != null) p.left = left.round();
+  final np = _c(e, 'numPr');
+  if (np != null) {
+    p.numId = int.tryParse(_a(_c(np, 'numId'), 'val') ?? '');
+    p.ilvl = int.tryParse(_a(_c(np, 'ilvl'), 'val') ?? '');
+  }
+  return p;
+}
+
+class _Style {
+  _Style(this.id, this.type, this.name, this.basedOn, this.pp, this.rp, this.isDefault);
+  final String id, type, name;
+  final String? basedOn;
+  final _Pp pp;
+  final _Rp rp;
+  final bool isDefault;
+}
+
+int? _headingLevel(String name) {
+  final m = RegExp(r'^(?:heading|überschrift)\s*(\d)', caseSensitive: false).firstMatch(name.trim());
+  return m == null ? null : int.parse(m.group(1)!);
+}
+
+// ------------------------------------------------------------------ Teile
+
+class _Part {
+  _Part(this.root, this.rels);
+  final XmlElement root;
+  final Map<String, String> rels; // rId → Pfad im Paket
+}
+
+class _Fld {
+  String instr = '';
+  int phase = 0;
+  String? token;
+}
+
+class _Out {
+  final ops = <Map<String, dynamic>>[];
+
+  void text(String t, Map<String, dynamic> attrs) {
+    if (t.isEmpty) return;
+    if (ops.isNotEmpty) {
+      final l = ops.last;
+      final li = l['insert'];
+      if (li is String && !li.endsWith('\n') && jsonEncode(l['attributes'] ?? const {}) == jsonEncode(attrs)) {
+        l['insert'] = li + t;
+        return;
+      }
+    }
+    ops.add({'insert': t, if (attrs.isNotEmpty) 'attributes': attrs});
+  }
+
+  void embed(String key, String v) => ops.add({
+    'insert': {key: v},
+  });
+
+  void endPara(Map<String, dynamic> attrs) =>
+      ops.add({'insert': '\n', if (attrs.isNotEmpty) 'attributes': attrs});
+
+  bool get endsInNewline {
+    if (ops.isEmpty) return true;
+    final i = ops.last['insert'];
+    return i is String && i.endsWith('\n');
+  }
+}
+
+/// Liest .docx-Dateien (Word) in ein [FederDoc].
+abstract class DocxImport {
+  static DocxImportResult parse(Uint8List bytes) {
+    final Archive zip;
+    try {
+      zip = ZipDecoder().decodeBytes(bytes);
+    } catch (_) {
+      throw DocxImportException('Die Datei ist keine gültige Word-Datei (.docx).');
+    }
+    final files = <String, List<int>>{};
+    for (final f in zip) {
+      if (!f.isFile) continue;
+      final c = f.content;
+      if (c is List<int>) files[f.name.replaceAll('\\', '/')] = c;
+    }
+    if (!files.containsKey('word/document.xml')) {
+      throw DocxImportException('Die Datei enthält kein Word-Dokument (word/document.xml fehlt).');
+    }
+    return _Importer(files).run();
+  }
+}
+
+class _Importer {
+  _Importer(this.files);
+  final Map<String, List<int>> files;
+  final notes = <String>[];
+  final images = <String, DocImage>{};
+  var _n = 0;
+  var skippedImages = 0, skippedShapes = 0, pageBreaks = 0;
+
+  final styles = <String, _Style>{};
+  final _resolved = <String, (_Pp, _Rp)>{};
+  var _defRp = _Rp();
+  _Pp _defPp = _Pp();
+  String? _defParaStyle;
+  final numKinds = <int, Map<int, String>>{};
+
+  var margins = const DocMargins();
+  late _Part _cur; // Teil, aus dem gerade gelesen wird (für Bild-Beziehungen)
+  var _hf = false;
+  final _fields = <_Fld>[];
+  Map<String, dynamic> _block = const {};
+
+  XmlElement? _xml(String path) {
+    final b = files[path];
+    if (b == null) return null;
+    try {
+      return XmlDocument.parse(utf8.decode(b, allowMalformed: true)).rootElement;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, String> _rels(String partPath) {
+    final dir = partPath.contains('/') ? partPath.substring(0, partPath.lastIndexOf('/')) : '';
+    final name = partPath.substring(partPath.lastIndexOf('/') + 1);
+    final root = _xml('${dir.isEmpty ? '' : '$dir/'}_rels/$name.rels');
+    final out = <String, String>{};
+    if (root == null) return out;
+    for (final r in _cs(root, 'Relationship')) {
+      final id = _a(r, 'Id'), target = _a(r, 'Target');
+      if (id == null || target == null || _a(r, 'TargetMode') == 'External') continue;
+      out[id] = _norm(dir, target);
+    }
+    return out;
+  }
+
+  static String _norm(String dir, String target) {
+    if (target.startsWith('/')) return target.substring(1);
+    final parts = <String>[...dir.split('/').where((s) => s.isNotEmpty)];
+    for (final s in target.split('/')) {
+      if (s == '..') {
+        if (parts.isNotEmpty) parts.removeLast();
+      } else if (s != '.' && s.isNotEmpty) {
+        parts.add(s);
+      }
+    }
+    return parts.join('/');
+  }
+
+  DocxImportResult run() {
+    final docRoot = _xml('word/document.xml');
+    if (docRoot == null) throw DocxImportException('word/document.xml ist nicht lesbar.');
+    _loadStyles();
+    _loadNumbering();
+    final body = _c(docRoot, 'body');
+    if (body == null) throw DocxImportException('Das Dokument hat keinen Text.');
+    _cur = _Part(docRoot, _rels('word/document.xml'));
+
+    final sect = _c(body, 'sectPr') ?? body.descendantElements.where((e) => e.name.local == 'sectPr').lastOrNull;
+    var firstDiff = false;
+    if (sect != null) {
+      final pm = _c(sect, 'pgMar');
+      double cm(String n, double d) {
+        final v = _num(_a(pm, n));
+        return v == null ? d : (v / 567).clamp(0.3, 8.0).toDouble();
+      }
+
+      margins = DocMargins(
+        top: cm('top', 2.5),
+        bottom: cm('bottom', 2.0),
+        left: cm('left', 2.5),
+        right: cm('right', 2.0),
+      );
+      firstDiff = _c(sect, 'titlePg') != null;
+      final sz = _c(sect, 'pgSz');
+      final w = _num(_a(sz, 'w')), h = _num(_a(sz, 'h'));
+      if (w != null && h != null && ((w - 11906).abs() > 120 || (h - 16838).abs() > 120)) {
+        notes.add('Das Papierformat ist nicht A4. Feder verwendet immer A4.');
+      }
+    }
+
+    final out = _Out();
+    _hf = false;
+    _blocks(body.childElements, out);
+    if (!out.endsInNewline || out.ops.isEmpty) out.endPara(const {});
+
+    List<dynamic> hf(String kind, String type) {
+      if (sect == null) return const [];
+      for (final r in _cs(sect, '${kind}Reference')) {
+        if (_a(r, 'type') != type) continue;
+        final target = _cur.rels[_a(r, 'id') ?? ''];
+        if (target == null) continue;
+        final root = _xml(target);
+        if (root == null) continue;
+        final saved = _cur;
+        _cur = _Part(root, _rels(target));
+        _hf = true;
+        final o = _Out();
+        _blocks(root.childElements, o);
+        _hf = false;
+        _cur = saved;
+        if (!o.endsInNewline || o.ops.isEmpty) o.endPara(const {});
+        return o.ops;
+      }
+      return const [];
+    }
+
+    final header = hf('header', 'default');
+    final footer = hf('footer', 'default');
+    final headerFirst = firstDiff ? hf('header', 'first') : const <dynamic>[];
+    final footerFirst = firstDiff ? hf('footer', 'first') : const <dynamic>[];
+
+    if (skippedImages > 0) {
+      notes.add('$skippedImages Bild(er) in einem nicht unterstützten Format wurden nicht übernommen.');
+    }
+    if (skippedShapes > 0) {
+      notes.add('$skippedShapes Textfeld(er)/Form(en)/Zeichnung(en) wurden nicht übernommen.');
+    }
+    if (pageBreaks > 0) {
+      notes.add('Harte Seitenumbrüche werden in Feder nicht übernommen.');
+    }
+    return DocxImportResult(
+      FederDoc(
+        delta: out.ops,
+        margins: margins,
+        header: header,
+        headerFirst: headerFirst,
+        footer: footer,
+        footerFirst: footerFirst,
+        firstDiff: firstDiff,
+        images: images,
+      ),
+      notes,
+    );
+  }
+
+  // ----------------------------------------------------------- Formatvorlagen
+
+  void _loadStyles() {
+    final root = _xml('word/styles.xml');
+    if (root == null) return;
+    final dd = _c(root, 'docDefaults');
+    _defRp = _rpr(_c(_c(dd, 'rPrDefault'), 'rPr'));
+    _defPp = _ppr(_c(_c(dd, 'pPrDefault'), 'pPr'));
+    for (final s in _cs(root, 'style')) {
+      final id = _a(s, 'styleId');
+      if (id == null) continue;
+      final type = _a(s, 'type') ?? 'paragraph';
+      final name = _a(_c(s, 'name'), 'val') ?? id;
+      final st = _Style(
+        id,
+        type,
+        name,
+        _a(_c(s, 'basedOn'), 'val'),
+        _ppr(_c(s, 'pPr')),
+        _rpr(_c(s, 'rPr')),
+        _a(s, 'default') == '1' || _a(s, 'default') == 'true',
+      );
+      styles[id] = st;
+      if (type == 'paragraph' && st.isDefault) _defParaStyle = id;
+    }
+  }
+
+  (_Pp, _Rp) _style(String? id, [int depth = 0]) {
+    if (id == null || !styles.containsKey(id) || depth > 12) return (_Pp(), _Rp());
+    final hit = _resolved[id];
+    if (hit != null) return hit;
+    final st = styles[id]!;
+    final base = st.basedOn == null ? (_Pp(), _Rp()) : _style(st.basedOn, depth + 1);
+    final pp = _Pp()..over(base.$1);
+    pp.over(st.pp);
+    final rp = base.$2.copy()..over(st.rp);
+    final h = _headingLevel(st.name);
+    if (h != null) pp.heading = h;
+    return _resolved[id] = (pp, rp);
+  }
+
+  void _loadNumbering() {
+    final root = _xml('word/numbering.xml');
+    if (root == null) return;
+    final abs = <int, Map<int, String>>{};
+    for (final a in _cs(root, 'abstractNum')) {
+      final id = int.tryParse(_a(a, 'abstractNumId') ?? '');
+      if (id == null) continue;
+      final lv = <int, String>{};
+      for (final l in _cs(a, 'lvl')) {
+        final il = int.tryParse(_a(l, 'ilvl') ?? '') ?? 0;
+        lv[il] = _a(_c(l, 'numFmt'), 'val') == 'bullet' ? 'bullet' : 'ordered';
+      }
+      abs[id] = lv;
+    }
+    for (final n in _cs(root, 'num')) {
+      final id = int.tryParse(_a(n, 'numId') ?? '');
+      final ab = int.tryParse(_a(_c(n, 'abstractNumId'), 'val') ?? '');
+      if (id != null && ab != null && abs[ab] != null) numKinds[id] = abs[ab]!;
+    }
+  }
+
+  // --------------------------------------------------------------- Inhalt
+
+  void _blocks(Iterable<XmlElement> items, _Out out) {
+    for (final e in items) {
+      switch (e.name.local) {
+        case 'p':
+          _para(e, out);
+        case 'tbl':
+          if (_hf) {
+            _flattenTable(e, out);
+          } else {
+            _table(e, out);
+          }
+        case 'sdt':
+          final content = _c(e, 'sdtContent');
+          if (content != null) _blocks(content.childElements, out);
+        case 'customXml' || 'ins':
+          _blocks(e.childElements, out);
+      }
+    }
+  }
+
+  void _flattenTable(XmlElement t, _Out out) {
+    for (final r in _cs(t, 'tr')) {
+      for (final c in _cs(r, 'tc')) {
+        _blocks(c.childElements, out);
+      }
+    }
+  }
+
+  void _table(XmlElement t, _Out out) {
+    final grid = [for (final g in _cs(_c(t, 'tblGrid'), 'gridCol')) _num(_a(g, 'w')) ?? 0.0];
+    final id = 't${_n++}';
+    var first = true;
+    for (final tr in _cs(t, 'tr')) {
+      final trPr = _c(tr, 'trPr');
+      final header = first && _c(trPr, 'tblHeader') != null;
+      first = false;
+      final minH = (_num(_a(_c(trPr, 'trHeight'), 'val')) ?? 0) / 20;
+      final widths = <double>[];
+      final cells = <List<dynamic>>[];
+      var gi = 0;
+      for (final tc in _cs(tr, 'tc')) {
+        final tcPr = _c(tc, 'tcPr');
+        final span = math.max(1, int.tryParse(_a(_c(tcPr, 'gridSpan'), 'val') ?? '') ?? 1);
+        var w = 0.0;
+        for (var k = gi; k < gi + span && k < grid.length; k++) {
+          w += grid[k];
+        }
+        if (w <= 0) w = _num(_a(_c(tcPr, 'tcW'), 'w')) ?? 1000;
+        gi += span;
+        widths.add(w);
+        final co = _Out();
+        _blocks(tc.childElements, co);
+        final plain = co.ops.every((o) => o['insert'] is String && (o['insert'] as String).trim().isEmpty) &&
+            co.ops.every((o) => o['attributes'] == null || o['insert'] == '\n');
+        if (plain || co.ops.isEmpty) {
+          cells.add(<dynamic>[]);
+        } else {
+          if (!co.endsInNewline) co.endPara(const {});
+          cells.add(co.ops);
+        }
+      }
+      if (cells.isEmpty) continue;
+      final sum = widths.fold<double>(0, (a, b) => a + b);
+      final row = DocTableRow(
+        table: id,
+        widths: [for (final w in widths) sum > 0 ? w / sum : 1.0 / widths.length],
+        cells: cells,
+        header: header,
+        minH: minH,
+      );
+      out.embed(docRowEmbed, row.encode());
+      out.endPara(const {});
+    }
+  }
+
+  // ------------------------------------------------------------ Absätze
+
+  static String? _fontFor(String? name) {
+    if (name == null) return null;
+    final n = name.toLowerCase();
+    if (n.contains('courier') || n.contains('consolas') || n.contains('mono')) return 'LiberationMono';
+    if (n.contains('times') || n.contains('cambria') || n.contains('georgia') || (n.contains('serif') && !n.contains('sans'))) {
+      return 'LiberationSerif';
+    }
+    if (n.contains('calibri') || n.contains('carlito') || n.contains('aptos') || n.contains('segoe')) return 'Carlito';
+    if (n.contains('arial') || n.contains('helvetica') || n.contains('liberation sans')) return 'LiberationSans';
+    return null;
+  }
+
+  Map<String, dynamic> _attrs(_Rp r) {
+    final a = <String, dynamic>{};
+    if (r.b == true) a['bold'] = true;
+    if (r.i == true) a['italic'] = true;
+    if (r.u == true) a['underline'] = true;
+    if (r.s == true) a['strike'] = true;
+    final sz = r.sz;
+    if (sz != null && (sz - 11).abs() > 0.01) {
+      a['size'] = sz == sz.roundToDouble() ? '${sz.round()}' : sz.toStringAsFixed(1);
+    }
+    final f = _fontFor(r.font);
+    if (f != null && f != 'LiberationSans') a['font'] = f;
+    final c = r.color;
+    if (c != null && c != 'auto' && RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(c) && c.toUpperCase() != '000000') {
+      a['color'] = '#${c.toLowerCase()}';
+    }
+    return a;
+  }
+
+  void _para(XmlElement p, _Out out) {
+    final pPr = _c(p, 'pPr');
+    final styleId = _a(_c(pPr, 'pStyle'), 'val') ?? _defParaStyle;
+    final st = _style(styleId);
+    final pp = _Pp()
+      ..over(_defPp)
+      ..over(st.$1)
+      ..over(_ppr(pPr));
+    final baseRp = _defRp.copy()..over(st.$2);
+    final block = <String, dynamic>{};
+    if (pp.align != null && pp.align != 'left') block['align'] = pp.align;
+    final lh = pp.line;
+    if (lh != null && lh >= 0.8 && lh <= 3 && (lh - 1.15).abs() > 0.01) {
+      block['line-height'] = (lh * 100).round() / 100;
+    }
+    final nid = pp.numId;
+    if (nid != null && nid > 0) {
+      final kind = numKinds[nid]?[pp.ilvl ?? 0] ?? 'bullet';
+      block['list'] = kind;
+      final lvl = pp.ilvl ?? 0;
+      if (lvl > 0) block['indent'] = lvl.clamp(0, 8);
+    } else if (pp.heading != null) {
+      block['header'] = pp.heading!.clamp(1, 3);
+    } else if ((pp.left ?? 0) >= 360) {
+      block['indent'] = (pp.left! / 720).round().clamp(1, 8);
+    }
+    _block = block;
+    // Überschriften: Größe und Fett kommen aus Feder, nicht aus der Word-Vorlage
+    final heading = pp.heading != null && nid == null;
+    if (heading) {
+      baseRp.sz = null;
+      baseRp.b = null;
+    }
+    if (pPr != null && _c(pPr, 'pageBreakBefore') != null) pageBreaks++;
+    _inline(p.childElements, baseRp, out);
+    out.endPara(block);
+    _fields.clear();
+  }
+
+  bool get _suppressed {
+    if (_fields.isEmpty) return false;
+    final f = _fields.last;
+    return f.phase == 0 || f.token != null;
+  }
+
+  static String? _tokenFor(String instr) {
+    final w = instr.trim().split(RegExp(r'\s+')).firstOrNull?.toUpperCase();
+    return switch (w) {
+      'PAGE' => '{Seite}',
+      'NUMPAGES' => '{Seiten}',
+      'DATE' || 'TIME' || 'CREATEDATE' || 'SAVEDATE' || 'PRINTDATE' => '{Tagesdatum}',
+      _ => null,
+    };
+  }
+
+  void _inline(Iterable<XmlElement> items, _Rp base, _Out out) {
+    for (final e in items) {
+      switch (e.name.local) {
+        case 'r':
+          _run(e, base, out);
+        case 'hyperlink' || 'ins' || 'smartTag' || 'customXml' || 'moveTo':
+          _inline(e.childElements, base, out);
+        case 'sdt':
+          final content = _c(e, 'sdtContent');
+          if (content != null) _inline(content.childElements, base, out);
+        case 'fldSimple':
+          final token = _hf ? _tokenFor(_a(e, 'instr') ?? '') : null;
+          if (token != null) {
+            out.text(token, _attrs(base));
+          } else {
+            _inline(e.childElements, base, out);
+          }
+        case 'AlternateContent':
+          final choice = _c(e, 'Choice');
+          if (choice != null) _inline(choice.childElements, base, out);
+      }
+    }
+  }
+
+  void _run(XmlElement r, _Rp base, _Out out) {
+    final rp = base.copy();
+    final cs = _a(_c(_c(r, 'rPr'), 'rStyle'), 'val');
+    if (cs != null) rp.over(_style(cs).$2);
+    rp.over(_rpr(_c(r, 'rPr')));
+    final attrs = _attrs(rp);
+    final symbolFont = (rp.font ?? '').toLowerCase().contains(RegExp(r'wingdings|symbol|webdings'));
+    for (final k in r.childElements) {
+      switch (k.name.local) {
+        case 't':
+          if (_suppressed) break;
+          var t = k.innerText;
+          if (symbolFont) {
+            t = t.replaceAll(RegExp(r'[-]'), '·');
+          }
+          out.text(t, attrs);
+        case 'tab':
+          if (!_suppressed) out.text('\t', attrs);
+        case 'noBreakHyphen':
+          if (!_suppressed) out.text('-', attrs);
+        case 'sym':
+          if (!_suppressed) out.text('·', attrs);
+        case 'br':
+          final type = _a(k, 'type');
+          if (type == 'page') {
+            pageBreaks++;
+          } else if (type != 'column' && !_suppressed) {
+            out.endPara(_block); // weicher Umbruch: neuer Absatz
+          }
+        case 'cr':
+          if (!_suppressed) out.endPara(_block);
+        case 'instrText':
+          if (_fields.isNotEmpty && _fields.last.phase == 0) _fields.last.instr += k.innerText;
+        case 'fldChar':
+          final t = _a(k, 'fldCharType');
+          if (t == 'begin') {
+            _fields.add(_Fld());
+          } else if (t == 'separate' && _fields.isNotEmpty) {
+            final f = _fields.last;
+            f.phase = 1;
+            f.token = _hf ? _tokenFor(f.instr) : null;
+            if (f.token != null) out.text(f.token!, attrs);
+          } else if (t == 'end' && _fields.isNotEmpty) {
+            _fields.removeLast();
+          }
+        case 'drawing':
+          if (!_suppressed) _drawing(k, out);
+        case 'AlternateContent':
+          final choice = _c(k, 'Choice');
+          if (choice != null) {
+            for (final d in _cs(choice, 'drawing')) {
+              if (!_suppressed) _drawing(d, out);
+            }
+          }
+        case 'pict' || 'object':
+          skippedShapes++;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- Bilder
+
+  void _drawing(XmlElement d, _Out out) {
+    final inline = _c(d, 'inline');
+    final anchor = _c(d, 'anchor');
+    final el = inline ?? anchor;
+    if (el == null) return;
+    XmlElement? blip;
+    for (final x in el.descendantElements) {
+      if (x.name.local == 'blip') {
+        blip = x;
+        break;
+      }
+    }
+    if (blip == null) {
+      skippedShapes++;
+      return;
+    }
+    final target = _cur.rels[_a(blip, 'embed') ?? ''];
+    final raw = target == null ? null : files[target];
+    if (target == null || raw == null) {
+      skippedImages++;
+      return;
+    }
+    final ext = target.split('.').last.toLowerCase();
+    Uint8List data = Uint8List.fromList(raw);
+    String outExt;
+    if (ext == 'jpg' || ext == 'jpeg') {
+      outExt = 'jpg';
+    } else if (ext == 'png') {
+      outExt = 'png';
+    } else if (ext == 'gif' || ext == 'bmp' || ext == 'tif' || ext == 'tiff' || ext == 'webp') {
+      final dec = img.decodeImage(data);
+      if (dec == null) {
+        skippedImages++;
+        return;
+      }
+      data = Uint8List.fromList(img.encodePng(dec));
+      outExt = 'png';
+    } else {
+      skippedImages++;
+      return;
+    }
+    final extent = _c(el, 'extent');
+    final w = (_num(_a(extent, 'cx')) ?? 0) / 12700;
+    final h = (_num(_a(extent, 'cy')) ?? 0) / 12700;
+    if (w <= 0 || h <= 0) {
+      skippedImages++;
+      return;
+    }
+    var rot = 0.0;
+    for (final x in el.descendantElements) {
+      if (x.name.local == 'xfrm') {
+        final r = _num(_a(x, 'rot'));
+        if (r != null) rot = (r / 60000) % 360;
+        break;
+      }
+    }
+    var mode = 'inline';
+    var hrel = 'margin', vrel = 'para';
+    var x = 0.0, y = 0.0;
+    if (anchor != null) {
+      final contentW = DocLayout.pageW - (margins.left + margins.right) * DocLayout.ptPerCm;
+      final contentH = DocLayout.pageH - (margins.top + margins.bottom) * DocLayout.ptPerCm;
+      final ph = _c(anchor, 'positionH'), pv = _c(anchor, 'positionV');
+      hrel = _a(ph, 'relativeFrom') == 'page' ? 'page' : 'margin';
+      final baseW = hrel == 'page' ? DocLayout.pageW : contentW;
+      final ha = _c(ph, 'align')?.innerText.trim();
+      x = switch (ha) {
+        'center' => (baseW - w) / 2,
+        'right' || 'outside' => baseW - w,
+        'left' || 'inside' => 0.0,
+        _ => (_num(_c(ph, 'posOffset')?.innerText.trim()) ?? 0) / 12700,
+      };
+      final rv = _a(pv, 'relativeFrom');
+      vrel = switch (rv) {
+        'page' => 'page',
+        'margin' || 'topMargin' || 'bottomMargin' || 'insideMargin' || 'outsideMargin' => 'margin',
+        _ => 'para',
+      };
+      final baseH = vrel == 'page' ? DocLayout.pageH : contentH;
+      final va = _c(pv, 'align')?.innerText.trim();
+      y = switch (va) {
+        'center' => (baseH - h) / 2,
+        'bottom' => baseH - h,
+        'top' => 0.0,
+        _ => (_num(_c(pv, 'posOffset')?.innerText.trim()) ?? 0) / 12700,
+      };
+      mode = _c(anchor, 'wrapTopAndBottom') != null
+          ? 'tb'
+          : (_c(anchor, 'wrapSquare') != null || _c(anchor, 'wrapTight') != null || _c(anchor, 'wrapThrough') != null)
+          ? 'wrap'
+          : 'free';
+    }
+    final id = 'w${_n++}';
+    images[id] = DocImage(
+      data: data,
+      ext: outExt,
+      wPt: w,
+      hPt: h,
+      rot: rot,
+      mode: mode,
+      hrel: hrel,
+      vrel: vrel,
+      x: x,
+      y: y,
+    );
+    out.embed(docImageEmbed, id);
+  }
+}

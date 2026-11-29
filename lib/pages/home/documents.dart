@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/routes.dart';
@@ -120,6 +122,45 @@ class _DocumentsPageState extends State<DocumentsPage> {
     if (!mounted) return;
     await context.push(RoutePaths.docPath(path));
     _reload();
+  }
+
+  /// Word-Datei (.docx) als neues Feder-Dokument einlesen.
+  Future<void> _importDocx() async {
+    try {
+      final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['docx']);
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      final result = DocxImport.parse(bytes);
+      var base = file.name;
+      if (base.toLowerCase().endsWith('.docx')) base = base.substring(0, base.length - 5);
+      if (!mounted) return;
+      final name = await _askText('Name des Dokuments', base);
+      if (name == null || name.isEmpty) return;
+      if (FileManager.validateFilename(name) != null) {
+        _snack('Der Name enthält ungültige Zeichen.');
+        return;
+      }
+      final path = Documents.uniquePath(dir, name);
+      await Documents.save(path, result.doc);
+      if (!mounted) return;
+      if (result.notes.isNotEmpty) {
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Import abgeschlossen'),
+            content: Text('Nicht alles ließ sich übernehmen:\n\n${result.notes.map((n) => '• $n').join('\n')}'),
+            actions: [TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('OK'))],
+          ),
+        );
+        if (!mounted) return;
+      }
+      await context.push(RoutePaths.docPath(path));
+      _reload();
+    } on DocxImportException catch (e) {
+      _snack(e.message);
+    } catch (e) {
+      _snack('Der Import ist fehlgeschlagen: $e');
+    }
   }
 
   Future<void> _newFolder() async {
@@ -305,8 +346,13 @@ class _DocumentsPageState extends State<DocumentsPage> {
                   PopupMenuButton<String>(
                     onSelected: (v) {
                       if (v == 'test') _testDoc();
+                      if (v == 'docx') _importDocx();
                     },
                     itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'docx',
+                        child: Text('Word-Datei (.docx) importieren'),
+                      ),
                       PopupMenuItem(
                         value: 'test',
                         child: Text('Testdokument (100 Seiten) erzeugen'),
