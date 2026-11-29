@@ -1,6 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/pages/document/doc_image_picker.dart';
 
 /// Neue Tabellen-ID.
 String newTableId() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);
@@ -154,10 +158,83 @@ void applyTableAction(QuillController c, int offset, int col, TableAction action
   }
 }
 
+/// Fügt eine Tabelle als frei platzierbares Objekt ein (Textumfluss, wie ein
+/// Bild): im Dokument steht nur ein Anker, die Zeilen liegen im Objekt.
+void insertTableObject(QuillController c, FederDoc doc, int rows, int cols, {bool header = true}) {
+  final m = doc.margins;
+  final textW = DocLayout.pageW - (m.left + m.right) * DocLayout.ptPerCm;
+  final id = newDocImageId();
+  final tid = newTableId();
+  doc.images[id] = DocImage(
+    data: Uint8List(0),
+    ext: 'png',
+    wPt: textW,
+    hPt: 60,
+    mode: 'wrap',
+    hrel: 'margin',
+    vrel: 'para',
+    rows: [
+      for (var r = 0; r < rows; r++) DocTableRow.empty(tid, cols, header: header && r == 0),
+    ],
+  );
+  final s = c.selection;
+  final at = s.start.clamp(0, c.document.length - 1);
+  c.replaceText(at, s.end - s.start, Embeddable(docImageEmbed, id), TextSelection.collapsed(offset: at + 1));
+}
+
+/// Wendet [a] auf ein Tabellen-Objekt an. Gibt true zurück, wenn die ganze
+/// Tabelle entfernt werden soll (der Aufrufer löscht dann den Anker).
+bool applyObjTableAction(DocImage m, int row, int col, TableAction a) {
+  final rows = [...?m.rows];
+  if (rows.isEmpty || row < 0 || row >= rows.length) return false;
+  final cur = rows[row];
+  final n = cur.cells.length;
+  DocTableRow blank() => DocTableRow(
+    table: cur.table,
+    widths: cur.widths,
+    cells: List.generate(n, (_) => <dynamic>[]),
+  );
+  switch (a) {
+    case TableAction.rowAbove:
+      rows.insert(row, blank());
+    case TableAction.rowBelow:
+      rows.insert(row + 1, blank());
+    case TableAction.rowDelete:
+      if (rows.length <= 1) return true;
+      rows.removeAt(row);
+    case TableAction.header:
+      rows[row] = cur.copyWith(header: !cur.header);
+    case TableAction.tableDelete:
+      return true;
+    case TableAction.colLeft || TableAction.colRight:
+      final at = (a == TableAction.colLeft ? col : col + 1).clamp(0, n);
+      final scale = n / (n + 1);
+      for (var i = 0; i < rows.length; i++) {
+        final cells = [...rows[i].cells]..insert(at, <dynamic>[]);
+        final w = [for (final x in rows[i].widths) x * scale]..insert(at, 1.0 / (n + 1));
+        rows[i] = rows[i].copyWith(cells: cells, widths: w);
+      }
+    case TableAction.colDelete:
+      if (n <= 1) return false;
+      for (var i = 0; i < rows.length; i++) {
+        final cells = [...rows[i].cells]..removeAt(col.clamp(0, n - 1));
+        final w = [...rows[i].widths]..removeAt(col.clamp(0, n - 1));
+        var sum = 0.0;
+        for (final x in w) {
+          sum += x;
+        }
+        rows[i] = rows[i].copyWith(cells: cells, widths: [for (final x in w) x / (sum <= 0 ? 1 : sum)]);
+      }
+  }
+  m.rows = rows;
+  return false;
+}
+
 /// Fragt Zeilen- und Spaltenzahl ab und fügt die Tabelle ein.
-Future<void> askAndInsertTable(BuildContext context, QuillController c) async {
+Future<void> askAndInsertTable(BuildContext context, QuillController c, FederDoc doc) async {
   var rows = 3, cols = 3;
   var header = true;
+  var asObject = true;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -174,6 +251,17 @@ Future<void> askAndInsertTable(BuildContext context, QuillController c) async {
               value: header,
               onChanged: (v) => set(() => header = v),
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Frei verschiebbar (Textumfluss)'),
+              subtitle: Text(
+                asObject
+                    ? 'Wie ein Bild: beliebig platzierbar, Text läuft herum. Bricht nicht über Seiten um.'
+                    : 'Im Text: bricht über mehrere Seiten um, liegt in der Textspalte.',
+              ),
+              value: asObject,
+              onChanged: (v) => set(() => asObject = v),
+            ),
           ],
         ),
         actions: [
@@ -183,7 +271,12 @@ Future<void> askAndInsertTable(BuildContext context, QuillController c) async {
       ),
     ),
   );
-  if (ok == true) insertTable(c, rows, cols, header: header);
+  if (ok != true) return;
+  if (asObject) {
+    insertTableObject(c, doc, rows, cols, header: header);
+  } else {
+    insertTable(c, rows, cols, header: header);
+  }
 }
 
 Widget _stepper(String label, int v, int min, int max, ValueChanged<int> on) => Row(

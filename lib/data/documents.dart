@@ -49,7 +49,15 @@ class DocImage {
     this.vrel = 'para',
     this.x = 0,
     this.y = 0,
+    this.rows,
   });
+
+  /// Gesetzt, wenn dieses Objekt eine Tabelle ist (statt eines Bildes): ihre
+  /// Zeilen. Breite [wPt] bestimmt der Benutzer, die Höhe [hPt] ergibt sich beim
+  /// Setzen aus dem Inhalt.
+  List<DocTableRow>? rows;
+
+  bool get isTable => rows != null;
 
   /// JPEG- oder PNG-Bytes.
   Uint8List data;
@@ -87,6 +95,7 @@ class DocImage {
     'vr': vrel,
     'x': x,
     'y': y,
+    if (rows != null) 'tb': [for (final r in rows!) r.toMap()],
   };
 
   static DocImage fromJson(Map<String, dynamic> j) => DocImage(
@@ -100,6 +109,9 @@ class DocImage {
     vrel: (j['vr'] as String?) ?? 'para',
     x: (j['x'] as num?)?.toDouble() ?? 0,
     y: (j['y'] as num?)?.toDouble() ?? 0,
+    rows: j['tb'] == null
+        ? null
+        : [for (final r in (j['tb'] as List)) DocTableRow.fromMap((r as Map).cast<String, dynamic>())],
   );
 }
 
@@ -167,13 +179,20 @@ class DocTableRow {
     return _parsed[s] = row;
   }
 
-  String encode() => jsonEncode({
+  Map<String, dynamic> toMap() => {
     't': table,
     'w': widths,
     'c': cells,
     if (header) 'h': 1,
     if (minH > 0) 'mh': minH,
-  });
+  };
+
+  /// Umkehrung von [toMap].
+  static DocTableRow fromMap(Map<String, dynamic> j) => DocTableRow.parse(jsonEncode(j));
+
+  String? _enc;
+
+  String encode() => _enc ??= jsonEncode(toMap());
 
   DocTableRow copyWith({List<double>? widths, List<List<dynamic>>? cells, bool? header, double? minH}) => DocTableRow(
     table: table,

@@ -349,7 +349,13 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           IconButton(
             tooltip: 'Tabelle einfügen',
             icon: const Icon(Icons.table_chart_outlined),
-            onPressed: c == null ? null : () => askAndInsertTable(context, c),
+            onPressed: c == null
+                ? null
+                : () async {
+                    await askAndInsertTable(context, c, _doc);
+                    _rev++;
+                    _markDirty();
+                  },
           ),
           IconButton(
             tooltip: 'Rechtschreibung prüfen',

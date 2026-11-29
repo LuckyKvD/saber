@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -32,6 +33,36 @@ List<dynamic> _tableDelta(int rows, int cols, {String text = 'Zelle'}) {
   }
   out.add({'insert': 'Nach der Tabelle\n'});
   return out;
+}
+
+FederDoc _objDoc({int rows = 3, int cols = 2}) {
+  final img = DocImage(
+    data: Uint8List(0),
+    ext: 'png',
+    wPt: 300,
+    hPt: 10,
+    mode: 'wrap',
+    hrel: 'margin',
+    vrel: 'para',
+    rows: [
+      for (var r = 0; r < rows; r++)
+        DocTableRow(
+          table: 'o',
+          widths: List.filled(cols, 1.0 / cols),
+          cells: [for (var c = 0; c < cols; c++) _cell('Z $r/$c')],
+          header: r == 0,
+        ),
+    ],
+  );
+  return FederDoc(
+    delta: [
+      {
+        'insert': {docImageEmbed: 'o'},
+      },
+      {'insert': '${'Wort ' * 150}\n'},
+    ],
+    images: {'o': img},
+  );
 }
 
 void main() {
@@ -197,5 +228,95 @@ void main() {
     await tester.tapAt(view(const Offset(120, 60)));
     await tester.pump(const Duration(milliseconds: 300));
     expect(cellCtl.value, isNull);
+  });
+
+  test('Tabellen-Objekt: Höhe aus Inhalt, Trefferprüfung, Speichern, Word, Umfluss', () {
+    final doc = _objDoc();
+    final lay = DocLayout.build(doc);
+    final m = doc.images['o']!;
+    expect(m.isTable, isTrue);
+    expect(m.hPt, closeTo(DocLayout.objTable(m).height, 0.01));
+    expect(m.hPt, greaterThan(40));
+    final placed = lay.pages.first.free.single;
+    expect(placed.rect.width, closeTo(300, 0.01));
+    final hit = lay.objTableAt(0, placed.rect.center);
+    expect(hit, isNotNull);
+    expect(hit!.id, 'o');
+    final c = lay.objCell('o', 1, 1)!;
+    expect(c.rows, 3);
+    expect(c.rect.width, closeTo(150, 0.5));
+    // Text läuft um die Tabelle herum: der erste Absatz ist zeilenweise gesetzt
+    expect(lay.paras.first.flow, isNotNull);
+    // Speichern und Laden
+    final back = FederDoc.fromJsonString(doc.toJsonString());
+    expect(back.images['o']!.rows, hasLength(3));
+    expect(back.images['o']!.rows![0].header, isTrue);
+    // Word: schwebende Tabelle
+    final xml = utf8.decode(DocxExport.parts(doc)['word/document.xml']!);
+    expect(xml, contains('<w:tblpPr'));
+    expect('<w:tr>'.allMatches(xml), hasLength(3));
+  });
+
+  test('Tabellen-Objekt: Zeilen und Spalten ändern', () {
+    final m = _objDoc().images['o']!;
+    expect(applyObjTableAction(m, 1, 0, TableAction.rowBelow), isFalse);
+    expect(m.rows, hasLength(4));
+    applyObjTableAction(m, 0, 1, TableAction.colRight);
+    expect(m.rows!.every((r) => r.cells.length == 3), isTrue);
+    applyObjTableAction(m, 0, 0, TableAction.colDelete);
+    expect(m.rows!.every((r) => r.cells.length == 2), isTrue);
+    applyObjTableAction(m, 2, 0, TableAction.rowDelete);
+    expect(m.rows, hasLength(3));
+    expect(applyObjTableAction(m, 0, 0, TableAction.tableDelete), isTrue);
+  });
+
+  testWidgets('Tabellen-Objekt: in Zelle schreiben und Spalte ziehen', (tester) async {
+    tester.view.physicalSize = const Size(800, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final doc = _objDoc();
+    final controller = QuillController(
+      document: Document.fromJson(doc.delta),
+      selection: const TextSelection.collapsed(offset: 0),
+    );
+    final cellCtl = ValueNotifier<QuillController?>(null);
+    DocLayout? layout;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 800,
+              height: 1100,
+              child: PagedEditor(
+                controller: controller,
+                doc: doc,
+                cellController: cellCtl,
+                onLayout: (l) => layout = l,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final k = 784 / DocLayout.pageW;
+    Offset view(Offset pt) => Offset(8 + pt.dx * k, 8 + pt.dy * k);
+
+    final cell = layout!.objCell('o', 1, 1)!;
+    await tester.tapAt(view(cell.rect.center));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(cellCtl.value, isNotNull);
+    cellCtl.value!.replaceText(0, 0, 'Hallo ', null);
+    await tester.pump(const Duration(milliseconds: 400));
+    final text = doc.images['o']!.rows![1].cells[1].map((o) => (o as Map)['insert']).join();
+    expect(text, contains('Hallo'));
+
+    final edge = layout!.objCell('o', 1, 0)!.rect;
+    await tester.dragFrom(view(Offset(edge.right, edge.center.dy)), const Offset(50, 0));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(doc.images['o']!.rows![0].widths[0], greaterThan(0.55));
+    expect(doc.images['o']!.rows![2].widths[0], greaterThan(0.55));
   });
 }

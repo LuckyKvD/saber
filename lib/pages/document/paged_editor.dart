@@ -635,8 +635,15 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void _tap(int page, Offset local) {
     final l = _layout;
     if (l == null) return;
+    final ob = l.objTableAt(page, _toPt(local));
+    if (ob != null) {
+      _showToolbar(false);
+      _openCell(obj: ob.id, row: ob.row, col: ob.col);
+      return;
+    }
     final hit = l.imageAt(page, _toPt(local));
     if (hit != null) {
+      _stopCell();
       _selectImage(hit.docOffset);
       return;
     }
@@ -743,20 +750,51 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
 
   // ----------------------------------------------------------- Tabellen
 
-  ({int offset, int col, QuillController ctl, FocusNode focus, StreamSubscription<dynamic> sub})? _cell;
+  /// Zelle in Bearbeitung: entweder Zeile im Text ([offset]) oder Zelle eines
+  /// Tabellen-Objekts ([obj] = Bild-ID, [row] = Zeilennummer).
+  ({
+    int offset,
+    int col,
+    String? obj,
+    int row,
+    QuillController ctl,
+    FocusNode focus,
+    StreamSubscription<dynamic> sub,
+  })?
+  _cell;
   Timer? _cellTimer;
   ({int idx, double dx})? _colDrag;
   double? _rowDrag;
 
-  /// Beginnt das Schreiben direkt in Zelle [col] der Tabellenzeile an [offset].
-  void _startCell(int offset, int col) {
+  DocTableRow? _rowOf(int offset, String? obj, int row) {
+    if (obj == null) return rowAtOffset(c.document.toDelta().toJson(), offset);
+    final rows = widget.doc.images[obj]?.rows;
+    return rows == null || row < 0 || row >= rows.length ? null : rows[row];
+  }
+
+  ({int page, Rect rect, bool header, int cols})? _geom(({int offset, int col, String? obj, int row}) k) {
+    final l = _layout;
+    if (l == null) return null;
+    if (k.obj == null) {
+      final t = l.tableCell(k.offset, k.col);
+      return t == null ? null : (page: t.page, rect: t.rect, header: t.header, cols: t.cols);
+    }
+    final t = l.objCell(k.obj!, k.row, k.col);
+    return t == null ? null : (page: t.page, rect: t.rect, header: t.header, cols: t.cols);
+  }
+
+  void _startCell(int offset, int col) => _openCell(offset: offset, col: col);
+
+  /// Beginnt das Schreiben direkt in einer Zelle.
+  void _openCell({int offset = -1, String? obj, int row = 0, required int col}) {
     final cur = _cell;
-    if (cur != null && cur.offset == offset && cur.col == col) return;
+    if (cur != null && cur.offset == offset && cur.obj == obj && cur.row == row && cur.col == col) return;
     _stopCell();
-    final row = rowAtOffset(c.document.toDelta().toJson(), offset);
-    if (row == null || col < 0 || col >= row.cells.length) return;
+    if (_selImage != null) _setSel(c.selection.start, c.selection.start);
+    final r = _rowOf(offset, obj, row);
+    if (r == null || col < 0 || col >= r.cells.length) return;
     _focus.unfocus();
-    final d = row.cells[col];
+    final d = r.cells[col];
     final doc = Document.fromJson(
       d.isEmpty
           ? [
@@ -773,7 +811,9 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       _cellTimer = Timer(const Duration(milliseconds: 200), _commitCell);
     });
     ctl.addListener(_onCellSel);
-    setState(() => _cell = (offset: offset, col: col, ctl: ctl, focus: FocusNode(), sub: sub));
+    setState(
+      () => _cell = (offset: offset, col: col, obj: obj, row: row, ctl: ctl, focus: FocusNode(), sub: sub),
+    );
     widget.cellController?.value = ctl;
   }
 
@@ -784,7 +824,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     _cellTimer?.cancel();
     final cell = _cell;
     if (cell == null) return;
-    final row = rowAtOffset(c.document.toDelta().toJson(), cell.offset);
+    final row = _rowOf(cell.offset, cell.obj, cell.row);
     if (row == null || cell.col >= row.cells.length) return;
     final ops = cell.ctl.document.toDelta().toJson();
     final plain = cell.ctl.document.toPlainText().trim().isEmpty;
@@ -793,7 +833,19 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (jsonEncode(nw) == jsonEncode(row.cells[cell.col])) return;
     final cells = [...row.cells];
     cells[cell.col] = nw;
-    c.replaceText(cell.offset, 1, Embeddable(docRowEmbed, row.copyWith(cells: cells).encode()), null);
+    _writeRow(cell.offset, cell.obj, cell.row, row.copyWith(cells: cells));
+  }
+
+  void _writeRow(int offset, String? obj, int row, DocTableRow nw) {
+    if (obj == null) {
+      c.replaceText(offset, 1, Embeddable(docRowEmbed, nw.encode()), null);
+      return;
+    }
+    final m = widget.doc.images[obj];
+    final rows = m?.rows;
+    if (m == null || rows == null) return;
+    m.rows = [...rows]..[row] = nw;
+    _imagesChanged();
   }
 
   void _stopCell({bool rebuild = true}) {
@@ -818,70 +870,124 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final cell = _cell;
     if (cell == null) return;
     _commitCell();
-    final delta = c.document.toDelta().toJson();
-    final row = rowAtOffset(delta, cell.offset);
+    final row = _rowOf(cell.offset, cell.obj, cell.row);
     if (row == null) return;
-    var off = cell.offset, col = cell.col + (back ? -1 : 1);
+    var off = cell.offset, r = cell.row, col = cell.col + (back ? -1 : 1);
+    var wrapBack = false;
     if (col >= row.cells.length) {
       off += 2;
+      r += 1;
       col = 0;
     } else if (col < 0) {
       off -= 2;
-      col = -1;
+      r -= 1;
+      wrapBack = true;
     }
-    final next = off < 0 ? null : rowAtOffset(delta, off);
+    final next = (cell.obj == null && off < 0) ? null : _rowOf(off, cell.obj, r);
     if (next == null) return;
-    if (col < 0) col = next.cells.length - 1;
-    _startCell(off, col);
+    if (wrapBack) col = next.cells.length - 1;
+    _openCell(offset: off, obj: cell.obj, row: r, col: col);
   }
 
   /// Zieht den Rand rechts von Spalte [idx] um [dxPt] Punkt (alle Zeilen der Tabelle).
-  void _resizeColumn(int offset, int idx, double dxPt) {
+  void _resizeColumn(int offset, String? obj, int rowNo, int idx, double dxPt) {
     _commitCell();
-    final delta = c.document.toDelta().toJson();
-    final row = rowAtOffset(delta, offset);
-    if (row == null || idx < 0 || idx + 1 >= row.widths.length) return;
-    final both = row.widths[idx] + row.widths[idx + 1];
+    final row = _rowOf(offset, obj, rowNo);
     final l = _layout;
-    final tc = l?.tableCell(offset, idx);
-    if (tc == null) return;
-    var total = 0.0;
-    for (var k = 0; k < row.widths.length; k++) {
-      total += l!.tableCell(offset, k)!.rect.width;
-    }
+    if (row == null || l == null || idx < 0 || idx + 1 >= row.widths.length) return;
+    final both = row.widths[idx] + row.widths[idx + 1];
+    final total = obj == null ? _flowTableWidth(offset, row.widths.length) : (widget.doc.images[obj]?.wPt ?? 0);
+    if (total <= 0) return;
     final minFrac = 24 / total;
     final nl = (row.widths[idx] + dxPt / total).clamp(minFrac, math.max(minFrac, both - minFrac)).toDouble();
-    for (final r in tableRowsOf(delta, row.table)) {
-      final w = [...r.row.widths];
-      if (idx + 1 >= w.length) continue;
+    DocTableRow adj(DocTableRow r) {
+      final w = [...r.widths];
+      if (idx + 1 >= w.length) return r;
       w[idx] = nl;
       w[idx + 1] = both - nl;
-      c.replaceText(r.offset, 1, Embeddable(docRowEmbed, r.row.copyWith(widths: w).encode()), null);
+      return r.copyWith(widths: w);
+    }
+
+    if (obj == null) {
+      final delta = c.document.toDelta().toJson();
+      for (final r in tableRowsOf(delta, row.table)) {
+        c.replaceText(r.offset, 1, Embeddable(docRowEmbed, adj(r.row).encode()), null);
+      }
+    } else {
+      final m = widget.doc.images[obj];
+      if (m?.rows == null) return;
+      m!.rows = [for (final r in m.rows!) adj(r)];
+      _imagesChanged();
     }
   }
 
-  /// Setzt die Mindesthöhe der Zeile an [offset] um [dyPt] Punkt höher/niedriger.
-  void _resizeRow(int offset, double dyPt) {
+  double _flowTableWidth(int offset, int cols) {
+    final l = _layout;
+    var total = 0.0;
+    for (var k = 0; k < cols; k++) {
+      total += l?.tableCell(offset, k)?.rect.width ?? 0;
+    }
+    return total;
+  }
+
+  /// Setzt die Mindesthöhe der Zeile um [dyPt] Punkt höher/niedriger.
+  void _resizeRow(int offset, String? obj, int rowNo, double dyPt) {
     _commitCell();
-    final row = rowAtOffset(c.document.toDelta().toJson(), offset);
-    final tc = _layout?.tableCell(offset, 0);
-    if (row == null || tc == null) return;
-    final h = math.max(18.0, tc.rect.height + dyPt);
-    c.replaceText(offset, 1, Embeddable(docRowEmbed, row.copyWith(minH: h).encode()), null);
+    final row = _rowOf(offset, obj, rowNo);
+    final g = _geom((offset: offset, col: 0, obj: obj, row: rowNo));
+    if (row == null || g == null) return;
+    final h = math.max(18.0, g.rect.height + dyPt);
+    _writeRow(offset, obj, rowNo, row.copyWith(minH: h));
+  }
+
+  void _tableAction(TableAction a) {
+    final cell = _cell;
+    if (cell == null) return;
+    final off = cell.offset, col = cell.col, obj = cell.obj, row = cell.row;
+    _stopCell();
+    if (obj == null) {
+      applyTableAction(c, off, col, a);
+      return;
+    }
+    final m = widget.doc.images[obj];
+    if (m == null) return;
+    if (applyObjTableAction(m, row, col, a)) {
+      // ganze Tabelle entfernt: Anker im Text löschen
+      final at = _layout?.objCell(obj, 0, 0)?.anchor;
+      if (at != null) c.replaceText(at, 1, '', null);
+      return;
+    }
+    _imagesChanged();
+  }
+
+  /// Wählt das Tabellen-Objekt der aktiven Zelle als Ganzes (verschieben, Umfluss, Breite).
+  void _selectTableObject() {
+    final cell = _cell;
+    final obj = cell?.obj;
+    if (cell == null || obj == null) return;
+    final at = _layout?.objCell(obj, cell.row, cell.col)?.anchor;
+    _stopCell();
+    if (at != null) _selectImage(at);
   }
 
   List<Widget> _cellOverlay() {
     final cell = _cell;
     final l = _layout;
     if (cell == null || l == null) return const [];
-    final tc = l.tableCell(cell.offset, cell.col);
+    final tc = _geom((offset: cell.offset, col: cell.col, obj: cell.obj, row: cell.row));
     if (tc == null) return const [];
     final k = _sheetW / DocLayout.pageW;
     final sy = _scroll.hasClients ? _scroll.offset : 0.0;
     final px = _pageLeft + tc.rect.left * k;
     final py = 8 + tc.page * _pageExtent + tc.rect.top * k - sy;
     final cs = Theme.of(context).colorScheme;
-    const black = TextStyle(inherit: false, fontFamily: DocDefaults.defaultFont, fontSize: 11, height: 1.15, color: Color(0xFF000000));
+    const black = TextStyle(
+      inherit: false,
+      fontFamily: DocDefaults.defaultFont,
+      fontSize: 11,
+      height: 1.15,
+      color: Color(0xFF000000),
+    );
     DefaultTextBlockStyle block(TextStyle t) => DefaultTextBlockStyle(
       t,
       HorizontalSpacing.zero,
@@ -943,46 +1049,50 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       ),
     );
     final selecting = !cell.ctl.selection.isCollapsed;
-    final bar = selecting ? const SizedBox.shrink() : Positioned(
-      left: math.max(4, px),
-      top: math.max(2, py - 38),
-      child: Material(
-        elevation: 3,
-        borderRadius: BorderRadius.circular(20),
-        color: cs.surface,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PopupMenuButton<TableAction>(
-              tooltip: 'Tabelle',
-              icon: const Icon(Icons.table_chart_outlined),
-              onSelected: (a) {
-                final off = cell.offset, col = cell.col;
-                _stopCell();
-                applyTableAction(c, off, col, a);
-              },
-              itemBuilder: (_) => [
-                for (final a in TableAction.values)
-                  PopupMenuItem(
-                    value: a,
-                    child: ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(a.icon),
-                      title: Text(a.label),
-                    ),
+    final bar = selecting
+        ? const SizedBox.shrink()
+        : Positioned(
+            left: math.max(4, px),
+            top: math.max(2, py - 38),
+            child: Material(
+              elevation: 3,
+              borderRadius: BorderRadius.circular(20),
+              color: cs.surface,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PopupMenuButton<TableAction>(
+                    tooltip: 'Tabelle',
+                    icon: const Icon(Icons.table_chart_outlined),
+                    onSelected: _tableAction,
+                    itemBuilder: (_) => [
+                      for (final a in TableAction.values)
+                        PopupMenuItem(
+                          value: a,
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(a.icon),
+                            title: Text(a.label),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
+                  if (cell.obj != null)
+                    IconButton(
+                      tooltip: 'Tabelle verschieben, Textumfluss, Breite',
+                      icon: const Icon(Icons.open_with),
+                      onPressed: _selectTableObject,
+                    ),
+                  IconButton(tooltip: 'Fertig', icon: const Icon(Icons.check), onPressed: _stopCell),
+                ],
+              ),
             ),
-            IconButton(tooltip: 'Fertig', icon: const Icon(Icons.check), onPressed: _stopCell),
-          ],
-        ),
-      ),
-    );
+          );
     // Ziehgriffe an den Spaltenrändern
     final handles = <Widget>[];
     for (var i = 0; i + 1 < tc.cols; i++) {
-      final cr = l.tableCell(cell.offset, i);
+      final cr = _geom((offset: cell.offset, col: i, obj: cell.obj, row: cell.row));
       if (cr == null) continue;
       final shift = _colDrag?.idx == i ? _colDrag!.dx : 0.0;
       final hx = _pageLeft + cr.rect.right * k + shift;
@@ -999,7 +1109,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
             onHorizontalDragEnd: (_) {
               final dx = _colDrag?.dx ?? 0;
               setState(() => _colDrag = null);
-              if (dx.abs() > 1) _resizeColumn(cell.offset, i, dx / k);
+              if (dx.abs() > 1) _resizeColumn(cell.offset, cell.obj, cell.row, i, dx / k);
             },
             child: Center(
               child: Container(
@@ -1024,7 +1134,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         onVerticalDragEnd: (_) {
           final dy = _rowDrag ?? 0;
           setState(() => _rowDrag = null);
-          if (dy.abs() > 1) _resizeRow(cell.offset, dy / k);
+          if (dy.abs() > 1) _resizeRow(cell.offset, cell.obj, cell.row, dy / k);
         },
         child: Center(
           child: Container(
@@ -1206,7 +1316,13 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final m = _opMeta;
     if (m == null) return;
     final d = (_stackLocal(pointerGlobal) - _opCenter).distance;
-    final w = (_opW * d / _opD0).clamp(10.0, DocLayout.pageW * 2).toDouble();
+    final w = (_opW * d / _opD0).clamp(m.isTable ? 80.0 : 10.0, DocLayout.pageW * 2).toDouble();
+    if (m.isTable) {
+      // Höhe ergibt sich aus dem Inhalt; die linke obere Ecke bleibt stehen
+      m.wPt = w;
+      _imagesChanged(notify: false, fast: m.isFree);
+      return;
+    }
     m.wPt = w;
     m.hPt = _opH * (w / _opW);
     if (m.isFree) {
@@ -1218,7 +1334,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
 
   void _opRotate(Offset pointerGlobal) {
     final m = _opMeta;
-    if (m == null) return;
+    if (m == null || m.isTable) return;
     final v = _stackLocal(pointerGlobal) - _opCenter;
     var deg = math.atan2(v.dy, v.dx) * 180 / math.pi + 90;
     deg = (deg % 360 + 360) % 360;
@@ -1348,12 +1464,13 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
           onStart: (d) => _opBegin(meta, c, d.globalPosition),
           onUpdate: (d) => _opResize(d.globalPosition),
         ),
-      dot(
-        rotPos,
-        circle(icon: Icons.rotate_right),
-        onStart: (d) => _opBegin(meta, c, d.globalPosition),
-        onUpdate: (d) => _opRotate(d.globalPosition),
-      ),
+      if (!meta.isTable)
+        dot(
+          rotPos,
+          circle(icon: Icons.rotate_right),
+          onStart: (d) => _opBegin(meta, c, d.globalPosition),
+          onUpdate: (d) => _opRotate(d.globalPosition),
+        ),
     ];
     // kleine Knöpfe unter dem Bild
     final bx = (c.dx - 44).clamp(4.0, math.max(4.0, _viewW - 92)).toDouble();
@@ -1384,19 +1501,20 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                 tooltip: 'Platzierung und Textumfluss',
                 padding: EdgeInsets.zero,
                 onSelected: _imgMode,
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'inline', child: Text('Im Text (wie ein Zeichen)')),
-                  PopupMenuItem(value: 'wrap', child: Text('Text läuft herum')),
-                  PopupMenuItem(value: 'tb', child: Text('Text oberhalb und unterhalb')),
-                  PopupMenuItem(value: 'free', child: Text('Vor dem Text')),
+                itemBuilder: (_) => [
+                  if (!meta.isTable) const PopupMenuItem(value: 'inline', child: Text('Im Text (wie ein Zeichen)')),
+                  const PopupMenuItem(value: 'wrap', child: Text('Text läuft herum')),
+                  const PopupMenuItem(value: 'tb', child: Text('Text oberhalb und unterhalb')),
+                  const PopupMenuItem(value: 'free', child: Text('Vor dem Text')),
                 ],
               ),
-              IconButton(
-                icon: const Icon(Icons.auto_fix_high, size: 20),
-                tooltip: 'Hintergrund entfernen',
-                visualDensity: VisualDensity.compact,
-                onPressed: _imgBackground,
-              ),
+              if (!meta.isTable)
+                IconButton(
+                  icon: const Icon(Icons.auto_fix_high, size: 20),
+                  tooltip: 'Hintergrund entfernen',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _imgBackground,
+                ),
               IconButton(
                 icon: const Icon(Icons.delete_outline, size: 20),
                 tooltip: 'Bild löschen',

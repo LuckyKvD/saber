@@ -248,6 +248,25 @@ class TableLayout {
   }
 }
 
+/// Eine als Objekt platzierte Tabelle: alle Zeilen untereinander.
+class ObjTable {
+  ObjTable(this.rows, this.ys, this.height);
+  final List<TableLayout> rows;
+
+  /// Oberkante jeder Zeile.
+  final List<double> ys;
+  final double height;
+
+  void paint(Canvas canvas) {
+    for (var i = 0; i < rows.length; i++) {
+      canvas.save();
+      canvas.translate(0, ys[i]);
+      rows[i].paint(canvas);
+      canvas.restore();
+    }
+  }
+}
+
 /// Gesetzte Kopf- oder Fußzeile.
 class HfLayout {
   HfLayout(this.paras, this.ys, this.height, {this.free = const []});
@@ -588,6 +607,10 @@ class DocLayout {
   /// Absatzformate nicht geändert haben, z. B. beim Verschieben eines freien
   /// Bildes) werden die gesetzten Absätze übernommen: sehr viel schneller.
   static DocLayout build(FederDoc doc, {DocLayoutCache? cache, DocLayout? reuse, double paraGap = spaceAfter}) {
+    // Höhe der Tabellen-Objekte ergibt sich aus ihrem Inhalt
+    for (final im in doc.images.values) {
+      if (im.rows != null) im.hPt = objTable(im).height;
+    }
     final m = doc.margins;
     final contentW = pageW - (m.left + m.right) * ptPerCm;
     final dparas = reuse?._dparas ?? parseDelta(doc.delta);
@@ -1247,6 +1270,33 @@ class DocLayout {
     return lp;
   }
 
+  static final _objCache = <String, ObjTable>{};
+
+  /// Tabellen-Objekt in seiner Breite setzen (zwischengespeichert).
+  static ObjTable objTable(DocImage meta) {
+    final rows = meta.rows!;
+    final key = StringBuffer(meta.wPt.toStringAsFixed(2));
+    for (final r in rows) {
+      key
+        ..write('\u0003')
+        ..write(r.encode());
+    }
+    final k = key.toString();
+    final hit = _objCache[k];
+    if (hit != null) return hit;
+    final ls = <TableLayout>[];
+    final ys = <double>[];
+    var y = 0.0;
+    for (final r in rows) {
+      final l = _layoutTable(r, meta.wPt);
+      ys.add(y);
+      ls.add(l);
+      y += l.height;
+    }
+    if (_objCache.length > 64) _objCache.clear();
+    return _objCache[k] = ObjTable(ls, ys, y);
+  }
+
   /// Tabellenzeile in Breite [avail] setzen: Zellen nebeneinander, Höhe der
   /// höchsten Zelle.
   static TableLayout _layoutTable(DocTableRow row, double avail) {
@@ -1513,6 +1563,13 @@ class DocLayout {
   void _drawImage(Canvas canvas, String id, Rect r, double rot) {
     final meta = doc.images[id];
     if (meta == null || r.isEmpty) return;
+    if (meta.rows != null) {
+      canvas.save();
+      canvas.translate(r.left, r.top);
+      objTable(meta).paint(canvas);
+      canvas.restore();
+      return;
+    }
     final image = ImageStore.request(id, meta);
     canvas.save();
     if (rot != 0) {
@@ -1559,6 +1616,51 @@ class DocLayout {
         if (pt.dx - x0 >= t.cells[k].rect.left) col = k;
       }
       return (offset: starts[part.para], col: col);
+    }
+    return null;
+  }
+
+  /// Zelle eines Tabellen-Objekts unter [pt] (Seitenkoordinaten) auf Seite [page].
+  ({String id, int row, int col})? objTableAt(int page, Offset pt) {
+    if (page < 0 || page >= pages.length) return null;
+    for (final f in pages[page].free.reversed) {
+      final meta = doc.images[f.id];
+      if (meta == null || meta.rows == null || !f.rect.contains(pt)) continue;
+      final t = objTable(meta);
+      final local = pt - f.rect.topLeft;
+      var row = 0;
+      for (var i = 0; i < t.ys.length; i++) {
+        if (t.ys[i] <= local.dy) row = i;
+      }
+      var col = 0;
+      final cells = t.rows[row].cells;
+      for (var k = 0; k < cells.length; k++) {
+        if (local.dx >= cells[k].rect.left) col = k;
+      }
+      return (id: f.id, row: row, col: col);
+    }
+    return null;
+  }
+
+  /// Lage der Zelle ([row], [col]) des Tabellen-Objekts [id].
+  ({int page, Rect rect, bool header, int cols, int rows, int anchor})? objCell(String id, int row, int col) {
+    final meta = doc.images[id];
+    if (meta == null || meta.rows == null) return null;
+    final t = objTable(meta);
+    if (row < 0 || row >= t.rows.length || col < 0 || col >= t.rows[row].cells.length) return null;
+    for (var pg = 0; pg < pages.length; pg++) {
+      for (final f in pages[pg].free) {
+        if (f.id != id) continue;
+        final c = t.rows[row].cells[col].rect;
+        return (
+          page: pg,
+          rect: Rect.fromLTWH(f.rect.left + c.left, f.rect.top + t.ys[row] + c.top, c.width, c.height),
+          header: t.rows[row].header,
+          cols: t.rows[row].cells.length,
+          rows: t.rows.length,
+          anchor: f.docOffset,
+        );
+      }
     }
     return null;
   }

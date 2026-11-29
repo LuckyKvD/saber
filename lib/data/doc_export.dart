@@ -385,6 +385,12 @@ abstract class DocxExport {
       if (jc != null) ppr.write('<w:jc w:val="$jc"/>');
       ppr.write('</w:pPr>');
 
+      if (!hf && !tight) {
+        for (final run in para.runs) {
+          final tm = run.image == null ? null : ctx.images[run.image!];
+          if (tm != null && tm.rows != null) body.write(_objTable(tm, ctx, rels));
+        }
+      }
       body.write('<w:p>$ppr');
       if (prefix != null) {
         body.write(
@@ -399,7 +405,7 @@ abstract class DocxExport {
         final id = run.image;
         if (id != null) {
           final meta = ctx.images[id];
-          if (meta == null) continue;
+          if (meta == null || meta.rows != null) continue;
           final shown = DocImage(
             data: meta.data,
             ext: meta.ext,
@@ -427,7 +433,7 @@ abstract class DocxExport {
     return body.toString();
   }
 
-  static String _tableStart(DocTableRow row, double widthPt) {
+  static String _tableStart(DocTableRow row, double widthPt, {String floating = ''}) {
     var sum = 0.0;
     for (final w in row.widths) {
       sum += w;
@@ -437,11 +443,32 @@ abstract class DocxExport {
     String border(String n) => b.replaceFirst('{0}', n);
     const mar = '<w:{0} w:w="80" w:type="dxa"/>';
     String cm(String n) => mar.replaceFirst('{0}', n);
-    return '<w:tbl><w:tblPr><w:tblW w:w="${(widthPt * 20).round()}" w:type="dxa"/>'
+    return '<w:tbl><w:tblPr>$floating<w:tblW w:w="${(widthPt * 20).round()}" w:type="dxa"/>'
         '<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(border).join()}</w:tblBorders>'
         '<w:tblLayout w:type="fixed"/>'
         '<w:tblCellMar>${['top', 'left', 'bottom', 'right'].map(cm).join()}</w:tblCellMar></w:tblPr>'
         '<w:tblGrid>${row.widths.map((w) => '<w:gridCol w:w="${(widthPt * 20 * w / sum).round()}"/>').join()}</w:tblGrid>';
+  }
+
+  /// Frei platzierte Tabelle als schwebende Word-Tabelle (Text läuft herum).
+  static String _objTable(DocImage m, _DocxCtx ctx, _Rels rels) {
+    final rows = m.rows!;
+    if (rows.isEmpty) return '';
+    final h = m.hrel == 'page' ? 'page' : 'margin';
+    final v = switch (m.vrel) {
+      'page' => 'page',
+      'margin' => 'margin',
+      _ => 'text',
+    };
+    final pr =
+        '<w:tblpPr w:leftFromText="142" w:rightFromText="142" w:topFromText="142" w:bottomFromText="142" '
+        'w:vertAnchor="$v" w:horzAnchor="$h" w:tblpX="${(m.x * 20).round()}" w:tblpY="${(m.y * 20).round()}"/>';
+    final out = StringBuffer(_tableStart(rows.first, m.wPt, floating: pr));
+    for (final r in rows) {
+      out.write(_tableRow(r, ctx, rels, m.wPt));
+    }
+    out.write('</w:tbl>');
+    return out.toString();
   }
 
   static String _tableRow(DocTableRow row, _DocxCtx ctx, _Rels rels, double widthPt) {
@@ -661,23 +688,12 @@ abstract class PdfExport {
       final imgs = <({DocImage meta, Rect rect})>[];
       final cellRects = <({Rect rect, bool fill})>[];
 
+      late void Function(TableLayout, double, double) addTable;
+      late void Function(DocImage, Rect) addObjTable;
+
       void addPara(LaidPara lp, int from, int to, double ox, double oy) {
         final tl = lp.table;
-        if (tl != null && from == 0) {
-          for (final c in tl.cells) {
-            cellRects.add((rect: c.rect.shift(Offset(ox, oy)), fill: tl.header));
-            for (var i = 0; i < c.paras.length; i++) {
-              final cp = c.paras[i];
-              addPara(
-                cp,
-                0,
-                cp.lineHeights.length,
-                ox + c.rect.left + TableLayout.pad,
-                oy + c.rect.top + TableLayout.pad + c.ys[i],
-              );
-            }
-          }
-        }
+        if (tl != null && from == 0) addTable(tl, ox, oy);
         final pt = paraText(lp, from, to);
         for (final w in pt.words) {
           texts.add((t: w, x: ox, y: oy));
@@ -689,11 +705,37 @@ abstract class PdfExport {
           if (im.free) continue;
           final meta = doc.images[im.id];
           if (meta == null) continue;
+          if (meta.rows != null) {
+            addObjTable(meta, im.rect.shift(Offset(ox, oy)));
+            continue;
+          }
           final j = lp.lineAtY(im.rect.center.dy);
           if (j < from || j >= to) continue;
           imgs.add((meta: meta, rect: im.rect.shift(Offset(ox, oy))));
         }
       }
+
+      addTable = (TableLayout tl, double ox, double oy) {
+        for (final c in tl.cells) {
+          cellRects.add((rect: c.rect.shift(Offset(ox, oy)), fill: tl.header));
+          for (var i = 0; i < c.paras.length; i++) {
+            final cp = c.paras[i];
+            addPara(
+              cp,
+              0,
+              cp.lineHeights.length,
+              ox + c.rect.left + TableLayout.pad,
+              oy + c.rect.top + TableLayout.pad + c.ys[i],
+            );
+          }
+        }
+      };
+      addObjTable = (DocImage meta, Rect rect) {
+        final t = DocLayout.objTable(meta);
+        for (var i = 0; i < t.rows.length; i++) {
+          addTable(t.rows[i], rect.left, rect.top + t.ys[i]);
+        }
+      };
 
       for (final part in layout.pages[pg].parts) {
         final lp = layout.paras[part.para];
@@ -725,7 +767,12 @@ abstract class PdfExport {
       ];
       for (final f in free) {
         final meta = doc.images[f.id];
-        if (meta != null) imgs.add((meta: meta, rect: f.rect));
+        if (meta == null) continue;
+        if (meta.rows != null) {
+          addObjTable(meta, f.rect);
+        } else {
+          imgs.add((meta: meta, rect: f.rect));
+        }
       }
 
       pdf.addPage(
