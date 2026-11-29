@@ -26,6 +26,16 @@ Widget buildDocToolbar(QuillController c, {bool multiRows = false}) {
       showIndent: true,
       showSearchButton: false,
       buttonOptions: QuillSimpleToolbarButtonOptions(
+        selectLineHeightStyleDropdownButton: const QuillToolbarSelectLineHeightStyleDropdownButtonOptions(
+          attributes: [
+            LineHeightAttribute(lineHeight: 0.5),
+            LineHeightAttribute(lineHeight: 0.8),
+            Attribute.lineHeightNormal,
+            Attribute.lineHeightTight,
+            Attribute.lineHeightOneAndHalf,
+            Attribute.lineHeightDouble,
+          ],
+        ),
         fontFamily: const QuillToolbarFontFamilyButtonOptions(
           items: {
             'Arial': 'LiberationSans',

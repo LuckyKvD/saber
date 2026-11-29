@@ -546,7 +546,7 @@ class _Importer {
     final block = <String, dynamic>{};
     if (pp.align != null && pp.align != 'left') block['align'] = pp.align;
     final lh = pp.line;
-    if (lh != null && lh >= 0.8 && lh <= 3 && (lh - 1.15).abs() > 0.01) {
+    if (lh != null && lh >= 0.5 && lh <= 3 && (lh - 1.15).abs() > 0.01) {
       block['line-height'] = (lh * 100).round() / 100;
     }
     final nid = pp.numId;

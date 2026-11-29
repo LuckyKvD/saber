@@ -421,4 +421,38 @@ void main() {
     expect(txt, contains(todayText()));
     expect(txt, isNot(contains('{')));
   });
+
+  test('Zeilenabstand 0,5 und 0,8 wird gesetzt und nach Word übertragen', () {
+    double height(double? lh) {
+      final doc = FederDoc(
+        delta: [
+          {'insert': 'Zeile eins\nZeile zwei\nZeile drei'},
+          {
+            'insert': '\n',
+            if (lh != null) 'attributes': {'line-height': lh},
+          },
+        ],
+      );
+      final lay = DocLayout.build(doc);
+      return lay.paras.last.lineHeights.fold<double>(0, (a, b) => a + b);
+    }
+
+    final h10 = height(1.0), h08 = height(0.8), h05 = height(0.5);
+    expect(h08, lessThan(h10));
+    expect(h05, lessThan(h08));
+    final xml = utf8.decode(
+      DocxExport.parts(
+        FederDoc(
+          delta: [
+            {'insert': 'A'},
+            {
+              'insert': '\n',
+              'attributes': {'line-height': 0.5},
+            },
+          ],
+        ),
+      )['word/document.xml']!,
+    );
+    expect(xml, contains('w:line="120"'));
+  });
 }
