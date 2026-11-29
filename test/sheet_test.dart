@@ -1,0 +1,354 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/sheet/sheet_format.dart';
+import 'package:saber/data/sheet/sheet_formula.dart';
+import 'package:saber/data/sheet/sheet_model.dart';
+
+Workbook wb([Map<String, String> cells = const {}]) {
+  final w = Workbook();
+  w.clock = () => DateTime(2026, 11, 29, 12);
+  cells.forEach((k, v) {
+    final r = parseCellRef(k)!;
+    w.setInput(0, r.col, r.row, v);
+  });
+  return w;
+}
+
+Object? v(Workbook w, String ref, {int sheet = 0}) {
+  final r = parseCellRef(ref)!;
+  return w.valueAt(sheet, r.col, r.row);
+}
+
+String d(Workbook w, String ref, {int sheet = 0}) {
+  final r = parseCellRef(ref)!;
+  return w.displayAt(sheet, r.col, r.row);
+}
+
+void main() {
+  group('Zahlen und Formate', () {
+    test('Eingabe deutsch', () {
+      expect(parseNumber('1.234,5'), 1234.5);
+      expect(parseNumber('12,5'), 12.5);
+      expect(parseNumber('0.5'), 0.5);
+      expect(parseNumber('abc'), isNull);
+      expect(parseNumber('1,2,3'), isNull);
+    });
+
+    test('Anzeige', () {
+      expect(formatGeneral(1234.5), '1234,5');
+      expect(formatGeneral(0.1 + 0.2), '0,3');
+      expect(formatGeneral(100), '100');
+      expect(formatGeneral(1e12), '1E+12');
+      expect(formatFixed(1234567.891, 2, thousands: true), '1.234.567,89');
+      expect(formatFixed(-0.001, 2), '0,00');
+      expect(formatFixed(1.005, 2), '1,01');
+      expect(roundTo(2.5, 0), 3);
+      expect(roundTo(-2.5, 0), -3);
+      expect(roundTo(1234, -2), 1200);
+    });
+
+    test('Währung, Prozent, Datum', () {
+      const eur = NumFmt(FmtKind.currency);
+      expect(formatValue(1234.5, eur), '1.234,50 €');
+      expect(formatValue(1234.5, const NumFmt(FmtKind.currency, currency: 'GBP')), '1.234,50 £');
+      expect(formatValue(1234.5, const NumFmt(FmtKind.currency, currency: 'CHF')), '1.234,50 CHF');
+      expect(formatValue(0.125, const NumFmt(FmtKind.percent, decimals: 1)), '12,5%');
+      expect(formatValue(46000, const NumFmt(FmtKind.date)), '19.12.2025');
+      expect(formatValue(1234.567, const NumFmt(FmtKind.number, decimals: 0)), '1.235');
+    });
+
+    test('Erkennung bei der Eingabe', () {
+      final w = wb({'A1': '12 €', 'A2': '15%', 'A3': '29.11.2026', 'A4': '1.234,5', 'A5': 'Hallo'});
+      expect(d(w, 'A1'), '12,00 €');
+      expect(d(w, 'A2'), '15%');
+      expect(d(w, 'A3'), '29.11.2026');
+      expect(d(w, 'A4'), '1234,5');
+      expect(d(w, 'A5'), 'Hallo');
+      expect(v(w, 'A2'), closeTo(0.15, 1e-12));
+    });
+  });
+
+  group('Formeln', () {
+    test('Grundrechenarten und Rangfolge', () {
+      final w = wb({
+        'A1': '=1+2*3',
+        'A2': '=(1+2)*3',
+        'A3': '=2^3^2',
+        'A4': '=-2^2',
+        'A5': '=10/4',
+        'A6': '=50%',
+        'A7': '=1,5+1,5',
+        'A8': '="a"&"b"&1',
+      });
+      expect(v(w, 'A1'), 7);
+      expect(v(w, 'A2'), 9);
+      expect(v(w, 'A3'), 64);
+      expect(v(w, 'A4'), 4);
+      expect(v(w, 'A5'), 2.5);
+      expect(v(w, 'A6'), 0.5);
+      expect(v(w, 'A7'), 3);
+      expect(v(w, 'A8'), 'ab1');
+    });
+
+    test('Bezüge und Aktualisierung in Echtzeit', () {
+      final w = wb({'A1': '5', 'A2': '7', 'A3': '=A1+A2', 'A4': '=A3*2'});
+      expect(v(w, 'A4'), 24);
+      w.setInput(0, 0, 0, '10');
+      expect(v(w, 'A3'), 17);
+      expect(v(w, 'A4'), 34);
+    });
+
+    test('Bereiche und Funktionen', () {
+      final w = wb({
+        'A1': '1', 'A2': '2', 'A3': '3', 'A4': '4',
+        'B1': '=SUMME(A1:A4)',
+        'B2': '=MITTELWERT(A1:A4)',
+        'B3': '=MIN(A1:A4)',
+        'B4': '=MAX(A1:A4;100)',
+        'B5': '=ANZAHL(A1:A6)',
+        'B6': '=RUNDEN(2,345;2)',
+        'B7': '=AUFRUNDEN(2,341;2)',
+        'B8': '=ABRUNDEN(2,349;2)',
+        'B9': '=MEDIAN(A1:A4)',
+        'B10': '=PRODUKT(A1:A4)',
+        'B11': '=SUMME(A1:A2;A4)',
+      });
+      expect(v(w, 'B1'), 10);
+      expect(v(w, 'B2'), 2.5);
+      expect(v(w, 'B3'), 1);
+      expect(v(w, 'B4'), 100);
+      expect(v(w, 'B5'), 4);
+      expect(v(w, 'B6'), 2.35);
+      expect(v(w, 'B7'), 2.35);
+      expect(v(w, 'B8'), 2.34);
+      expect(v(w, 'B9'), 2.5);
+      expect(v(w, 'B10'), 24);
+      expect(v(w, 'B11'), 7);
+    });
+
+    test('Englische Namen werden verstanden', () {
+      final w = wb({'A1': '2', 'A2': '3', 'A3': '=SUM(A1:A2)', 'A4': '=IF(A3>4;"ja";"nein")'});
+      expect(v(w, 'A3'), 5);
+      expect(v(w, 'A4'), 'ja');
+    });
+
+    test('WENN, UND, ODER, WENNFEHLER', () {
+      final w = wb({
+        'A1': '5',
+        'B1': '=WENN(A1>3;"groß";"klein")',
+        'B2': '=WENN(UND(A1>3;A1<10);1;0)',
+        'B3': '=WENN(ODER(A1<3;A1>10);1;0)',
+        'B4': '=WENNFEHLER(1/0;"x")',
+        'B5': '=WENNFEHLER(4;"x")',
+        'B6': '=NICHT(WAHR)',
+        'B7': '=WENN(FALSCH;1)',
+      });
+      expect(v(w, 'B1'), 'groß');
+      expect(v(w, 'B2'), 1);
+      expect(v(w, 'B3'), 0);
+      expect(v(w, 'B4'), 'x');
+      expect(v(w, 'B5'), 4);
+      expect(v(w, 'B6'), false);
+      expect(v(w, 'B7'), false);
+    });
+
+    test('SUMMEWENN, ZÄHLENWENN, MITTELWERTWENN', () {
+      final w = wb({
+        'A1': 'Apfel', 'B1': '10',
+        'A2': 'Birne', 'B2': '20',
+        'A3': 'Apfel', 'B3': '30',
+        'C1': '=SUMMEWENN(A1:A3;"Apfel";B1:B3)',
+        'C2': '=ZÄHLENWENN(A1:A3;"Apfel")',
+        'C3': '=ZÄHLENWENN(B1:B3;">15")',
+        'C4': '=MITTELWERTWENN(A1:A3;"Apfel";B1:B3)',
+        'C5': '=SUMMEWENN(B1:B3;"<=20")',
+        'C6': '=ZÄHLENWENN(A1:A3;"A*")',
+      });
+      expect(v(w, 'C1'), 40);
+      expect(v(w, 'C2'), 2);
+      expect(v(w, 'C3'), 2);
+      expect(v(w, 'C4'), 20);
+      expect(v(w, 'C5'), 30);
+      expect(v(w, 'C6'), 2);
+    });
+
+    test('SVERWEIS und INDEX', () {
+      final w = wb({
+        'A1': '1', 'B1': 'eins',
+        'A2': '2', 'B2': 'zwei',
+        'A3': '3', 'B3': 'drei',
+        'D1': '=SVERWEIS(2;A1:B3;2;FALSCH)',
+        'D2': '=SVERWEIS(2,5;A1:B3;2)',
+        'D3': '=SVERWEIS(9;A1:B3;2;FALSCH)',
+        'D4': '=INDEX(A1:B3;3;2)',
+      });
+      expect(v(w, 'D1'), 'zwei');
+      expect(v(w, 'D2'), 'zwei');
+      expect(v(w, 'D3'), SheetError.na);
+      expect(v(w, 'D4'), 'drei');
+    });
+
+    test('Text und Datum', () {
+      final w = wb({
+        'A1': 'Hallo Welt',
+        'B1': '=LINKS(A1;5)',
+        'B2': '=RECHTS(A1;4)',
+        'B3': '=TEIL(A1;7;2)',
+        'B4': '=LÄNGE(A1)',
+        'B5': '=GROSS(A1)',
+        'B6': '=VERKETTEN("a";1;"b")',
+        'B7': '=TEXT(1234,5;"#.##0,00")',
+        'B8': '=TEXT(0,256;"0%")',
+        'B9': '=DATUM(2026;11;29)',
+        'B10': '=JAHR(B9)&"/"&MONAT(B9)&"/"&TAG(B9)',
+        'B11': '=HEUTE()',
+        'B12': '=TEXT(B9;"TT.MM.JJJJ")',
+        'B13': '=B9+1',
+      });
+      expect(v(w, 'B1'), 'Hallo');
+      expect(v(w, 'B2'), 'Welt');
+      expect(v(w, 'B3'), 'We');
+      expect(v(w, 'B4'), 10);
+      expect(v(w, 'B5'), 'HALLO WELT');
+      expect(v(w, 'B6'), 'a1b');
+      expect(v(w, 'B7'), '1.234,50');
+      expect(v(w, 'B8'), '26%');
+      expect(formatDate(v(w, 'B9')! as double), '29.11.2026');
+      expect(v(w, 'B10'), '2026/11/29');
+      expect(v(w, 'B11'), v(w, 'B9'));
+      expect(v(w, 'B12'), '29.11.2026');
+      expect(v(w, 'B13'), (v(w, 'B9')! as double) + 1);
+    });
+
+    test('Fehler', () {
+      final w = wb({
+        'A1': '=1/0',
+        'A2': '=A1+1',
+        'A3': '=Unbekannt',
+        'A4': '=FOO(1)',
+        'A5': '="a"+1',
+        'A6': '=1+',
+        'A7': '=A7',
+        'A8': '=A9',
+        'A9': '=A8',
+        'A10': '=WURZEL(-1)',
+        'A11': '=Gibtsnicht!A1',
+      });
+      expect(v(w, 'A1'), SheetError.div0);
+      expect(v(w, 'A2'), SheetError.div0);
+      expect(v(w, 'A3'), SheetError.name);
+      expect(v(w, 'A4'), SheetError.name);
+      expect(v(w, 'A5'), SheetError.value);
+      expect(v(w, 'A6'), SheetError.formula);
+      expect(v(w, 'A7'), SheetError.circular);
+      expect(v(w, 'A8'), SheetError.circular);
+      expect(v(w, 'A9'), SheetError.circular);
+      expect(v(w, 'A10'), SheetError.number);
+      expect(v(w, 'A11'), SheetError.ref);
+    });
+
+    test('Vergleiche', () {
+      final w = wb({
+        'A1': '=1<2',
+        'A2': '="a"="A"',
+        'A3': '=1<>1',
+        'A4': '=3>=3',
+      });
+      expect(v(w, 'A1'), true);
+      expect(v(w, 'A2'), true);
+      expect(v(w, 'A3'), false);
+      expect(v(w, 'A4'), true);
+    });
+
+    test('Leere Zelle zählt als 0', () {
+      final w = wb({'A1': '=B1+1', 'A2': '=B1', 'A3': '=SUMME(B1:B5)'});
+      expect(v(w, 'A1'), 1);
+      expect(v(w, 'A2'), 0);
+      expect(v(w, 'A3'), 0);
+    });
+  });
+
+  group('Mehrere Blätter', () {
+    test('Bezug auf andere Blätter, auch mit Leerzeichen im Namen', () {
+      final w = wb({'A1': '10'});
+      final s2 = w.addSheet('Zweites Blatt');
+      w.setInput(s2, 0, 0, '32');
+      w.setInput(0, 1, 0, "=A1+'Zweites Blatt'!A1");
+      w.setInput(0, 2, 0, '=SUMME(Tabelle1!A1:B1)');
+      expect(v(w, 'B1'), 42);
+      expect(v(w, 'C1'), 52);
+      w.setInput(s2, 0, 0, '2');
+      expect(v(w, 'B1'), 12);
+    });
+
+    test('Umbenennen passt Formeln an', () {
+      final w = wb({'A1': '1'});
+      final s2 = w.addSheet('Zwei');
+      w.setInput(s2, 0, 0, '=Tabelle1!A1*5');
+      expect(w.renameSheet(0, 'Eins eins'), isNull);
+      expect(w.rawAt(s2, 0, 0), "=\'Eins eins\'!A1*5");
+      expect(v(w, 'A1', sheet: s2), 5);
+      expect(w.renameSheet(0, 'Zwei'), isNotNull);
+      expect(w.renameSheet(0, 'a/b'), isNotNull);
+    });
+
+    test('Löschen eines Blatts ergibt #BEZUG!', () {
+      final w = wb();
+      final s2 = w.addSheet('Zwei');
+      w.setInput(0, 0, 0, '=Zwei!A1');
+      expect(w.removeSheet(s2), isTrue);
+      expect(v(w, 'A1'), SheetError.ref);
+      expect(w.removeSheet(0), isFalse);
+    });
+
+    test('Zirkel über Blätter', () {
+      final w = wb();
+      final s2 = w.addSheet('Zwei');
+      w.setInput(0, 0, 0, '=Zwei!A1');
+      w.setInput(s2, 0, 0, '=Tabelle1!A1');
+      expect(v(w, 'A1'), SheetError.circular);
+    });
+  });
+
+  group('Kopieren und Ausfüllen', () {
+    test('Relative und absolute Bezüge', () {
+      expect(Workbook.shiftRaw(r'=A1+$B$2+C$3', 1, 2), r'=B3+$B$2+D$3');
+      expect(Workbook.shiftRaw('=SUMME(A1:A3)', 2, 0), '=SUMME(C1:C3)');
+      expect(Workbook.shiftRaw('=A1', -1, 0), '=#BEZUG!');
+      expect(Workbook.shiftRaw('Text', 1, 1), 'Text');
+      expect(Workbook.shiftRaw("=Tabelle2!A1*2,5", 0, 1), '=Tabelle2!A2*2,5');
+    });
+
+    test('Formeltext hin und zurück (deutsch/englisch)', () {
+      final n = FormulaParser.parse('WENN(A1>1,5;SUMME(B1:B3);"x")');
+      expect(formulaText(n), 'WENN(A1>1,5;SUMME(B1:B3);"x")');
+      expect(formulaText(n, english: true), 'IF(A1>1.5,SUM(B1:B3),"x")');
+      final e = FormulaParser.parse('IF(A1>1.5,SUM(B1:B3),"x")', english: true);
+      expect(formulaText(e), 'WENN(A1>1,5;SUMME(B1:B3);"x")');
+    });
+  });
+
+  group('Speichern', () {
+    test('JSON hin und zurück', () {
+      final w = wb({'A1': '5', 'B2': '=A1*2', 'C3': '12 €'});
+      w.addSheet('Zwei');
+      w.setStyle(0, 0, 0, const CellStyle(align: 2, fill: 0xFFFFEE00, bold: true));
+      w.setColWidth(0, 1, 120);
+      w.setRowHeight(1, 3, 40);
+      final r = Workbook.fromJsonString(w.toJsonString());
+      expect(r.sheets.map((s) => s.name), ['Tabelle1', 'Zwei']);
+      expect(r.rawAt(0, 1, 1), '=A1*2');
+      expect(v(r, 'B2'), 10);
+      expect(d(r, 'C3'), '12,00 €');
+      expect(r.styleAt(0, 0, 0), const CellStyle(align: 2, fill: 0xFFFFEE00, bold: true));
+      expect(r.sheets[0].colWidths[1], 120);
+      expect(r.sheets[1].rowHeights[3], 40);
+    });
+
+    test('Leere Zellen verschwinden', () {
+      final w = wb({'A1': '5'});
+      w.setInput(0, 0, 0, '');
+      expect(w.sheets[0].cells, isEmpty);
+      expect(w.sheets[0].maxRow, -1);
+    });
+  });
+}
