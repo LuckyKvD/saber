@@ -128,6 +128,7 @@ void main() {
     await tester.dragFrom(o + const Offset(20, 28 + 30), const Offset(0, 30));
     await tester.pump();
     expect(wb.sheets[0].rowHeights[0], closeTo(60, 8));
+    await tester.pump(const Duration(seconds: 3)); // Autospeichern ablaufen lassen
   });
 
   testWidgets('Fingerzug wählt in einer Formel einen Bereich', (tester) async {
