@@ -52,8 +52,8 @@ class DocImage {
   });
 
   /// JPEG- oder PNG-Bytes.
-  final Uint8List data;
-  final String ext; // jpg | png
+  Uint8List data;
+  String ext; // jpg | png
 
   /// Größe in Punkt (ohne Drehung).
   double wPt, hPt;
@@ -61,7 +61,9 @@ class DocImage {
   /// Drehung in Grad.
   double rot;
 
-  /// `inline` = wie ein Zeichen im Text, `free` = frei platziert.
+  /// `inline` = wie ein Zeichen im Text, `free` = frei platziert ohne Umfluss,
+  /// `wrap` = frei platziert, Text läuft links/rechts herum,
+  /// `tb` = frei platziert, Text steht nur oberhalb und unterhalb.
   String mode;
 
   /// Bezug bei freier Platzierung: waagerecht `page`|`margin`, senkrecht
@@ -69,7 +71,10 @@ class DocImage {
   String hrel, vrel;
   double x, y;
 
-  bool get isFree => mode == 'free';
+  bool get isFree => mode != 'inline';
+
+  /// Ob der Text dem Bild ausweicht.
+  bool get wrapsText => mode == 'wrap' || mode == 'tb';
 
   Map<String, dynamic> toJson() => {
     'd': base64Encode(data),

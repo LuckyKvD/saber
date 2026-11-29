@@ -167,4 +167,59 @@ void main() {
     // Vorlage selbst bleibt unverändert.
     expect((tpl.delta.first as Map)['insert'], 'Berlin, {Datum}\n');
   });
+
+  DocImage _wrapImg(String mode, {double x = 280, double y = 0}) => DocImage(
+    data: Uint8List.fromList(List.generate(300, (i) => (i * 7) % 256)),
+    ext: 'jpg',
+    wPt: 150,
+    hPt: 200,
+    rot: 0,
+    mode: mode,
+    hrel: 'margin',
+    vrel: 'para',
+    x: x,
+    y: y,
+  );
+
+  FederDoc _wrapDoc(String mode) => FederDoc(
+    delta: [
+      {
+        'insert': {docImageEmbed: 'a'},
+      },
+      {'insert': 'Der schnelle braune Fuchs springt über den faulen Hund. ' * 40},
+      {'insert': '\nZweiter Absatz mit etwas Text.\n'},
+    ],
+    images: {'a': _wrapImg(mode)},
+  );
+
+  test('Umfluss: Zeilen neben dem Bild sind schmaler, Cursor und Treffer passen', () {
+    final doc = _wrapDoc('wrap');
+    final lay = DocLayout.build(doc);
+    final lp = lay.paras[0];
+    expect(lp.flow, isNotNull);
+    final widths = lp.flow!.map((l) => l.width).toList();
+    expect(widths.first, lessThan(widths.last));
+    expect(lay.pages[0].free.length, 1);
+    expect(lay.docLength, doc.delta.fold<int>(0, (a, op) => a + (op is Map && op['insert'] is String ? (op['insert'] as String).length : 1)));
+    for (final off in [0, 5, 120, 400, 900]) {
+      final c = lay.caretRect(off)!;
+      final back = lay.offsetAtPoint(c.page, c.rect.center);
+      expect((back - off).abs() <= 1, isTrue, reason: 'offset $off -> $back');
+    }
+    expect(lay.selectionRects(0, 3, 300), isNotEmpty);
+  });
+
+  test('Umfluss oben/unten: kein Text im Bildbereich', () {
+    final lay = DocLayout.build(_wrapDoc('tb'));
+    final lp = lay.paras[0];
+    expect(lp.flow, isNotNull);
+    final img = lay.pages[0].free.first.rect;
+    final part = lay.pages[0].parts.first;
+    for (var j = part.firstLine; j < part.endLine; j++) {
+      final top = part.y + lp.lineTops[j] - part.paintOffset;
+      final bottom = top + lp.flow![j].textH;
+      final inside = bottom > img.top && top < img.bottom;
+      expect(inside, isFalse, reason: 'Zeile $j');
+    }
+  });
 }

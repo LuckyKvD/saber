@@ -62,6 +62,17 @@ class InlineImg {
   final bool free;
 }
 
+/// Eine einzeln gesetzte Zeile eines Absatzes, der Bildern ausweicht.
+class FlowLine {
+  FlowLine(this.start, this.end, this.tp, this.dx, this.width, this.top, this.textH);
+  final int start, end; // Zeichenbereich [start, end) im Absatz
+  final TextPainter tp; // Teilabsatz ab [start]; nur dessen erste Zeile zählt
+  final double dx; // Einrückung gegenüber dem Absatzrand (pt)
+  final double width; // verfügbare Breite dieser Zeile
+  final double top; // Oberkante im Absatz
+  final double textH; // Höhe des Textes dieser Zeile
+}
+
 /// Fertig gesetzter Absatz (wird zwischengespeichert).
 class LaidPara {
   LaidPara(
@@ -72,8 +83,82 @@ class LaidPara {
     this.lineTops,
     this.lineHeights,
     this.length,
-    this.images,
-  );
+    this.images, {
+    this.flow,
+  });
+
+  /// Gesetzt nur bei Absätzen, die um Bilder herumlaufen (zeilenweise gesetzt).
+  final List<FlowLine>? flow;
+
+  double textHeightOf(int j) => flow == null ? lineHeights[j] : flow![j].textH;
+
+  int _flowLineOf(int off) {
+    final f = flow!;
+    var j = 0;
+    for (var i = 0; i < f.length; i++) {
+      if (f[i].start <= off) j = i;
+    }
+    return j;
+  }
+
+  /// Cursorposition im Absatz: x und Oberkante der Zeile.
+  Offset caretXY(int off) {
+    final f = flow;
+    if (f == null) return tp.getOffsetForCaret(TextPosition(offset: off), Rect.zero);
+    final l = f[_flowLineOf(off)];
+    final o = l.tp.getOffsetForCaret(TextPosition(offset: math.max(0, off - l.start)), Rect.zero);
+    return Offset(l.dx + o.dx, l.top);
+  }
+
+  /// Zeichenposition an einem Punkt (Absatzkoordinaten).
+  int offsetAtLocal(Offset local) {
+    final f = flow;
+    if (f == null) return tp.getPositionForOffset(local).offset;
+    final j = lineAtY(local.dy);
+    final l = f[j];
+    var o = l.start + l.tp.getPositionForOffset(Offset(local.dx - l.dx, l.textH / 2)).offset;
+    if (j < f.length - 1 && o >= l.end) o = math.max(l.start, l.end - 1);
+    return o;
+  }
+
+  /// Auswahlrechtecke für [s, e) in Absatzkoordinaten.
+  List<Rect> boxesFor(int s, int e) {
+    final f = flow;
+    if (f == null) {
+      return [
+        for (final b in tp.getBoxesForSelection(TextSelection(baseOffset: s, extentOffset: e)))
+          Rect.fromLTRB(b.left, b.top, b.right, b.bottom),
+      ];
+    }
+    final out = <Rect>[];
+    for (final l in f) {
+      final a = math.max(s, l.start), b = math.min(e, l.end);
+      if (b <= a) continue;
+      for (final bx in l.tp.getBoxesForSelection(
+        TextSelection(baseOffset: a - l.start, extentOffset: b - l.start),
+      )) {
+        if ((bx.top + bx.bottom) / 2 > l.textH) continue;
+        out.add(Rect.fromLTRB(l.dx + bx.left, l.top + bx.top, l.dx + bx.right, l.top + bx.bottom));
+      }
+    }
+    return out;
+  }
+
+  void paintText(Canvas canvas) {
+    final f = flow;
+    if (f == null) {
+      tp.paint(canvas, Offset.zero);
+      return;
+    }
+    for (final l in f) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(l.dx - 1, l.top, l.width + 2, l.textH + 1));
+      canvas.translate(l.dx, l.top);
+      l.tp.paint(canvas, Offset.zero);
+      canvas.restore();
+    }
+  }
+
   final TextPainter tp;
   final double x;
   final String? marker;
@@ -336,8 +421,196 @@ class DocLayout {
     }
 
     var y = 0.0;
+    final leftX = m.left * ptPerCm;
+
+    // Umfluss: Hindernisse (Bilder mit Umfluss) je Seite und Absatz
+    final obstacles = <int, Map<int, List<Rect>>>{};
+    final wrapPlaced = <String, (int, Rect)>{};
+
+    bool hasWrap(LaidPara lp) {
+      for (final im in lp.images) {
+        if (im.free && (doc.images[im.id]?.wrapsText ?? false)) return true;
+      }
+      return false;
+    }
+
+    void register(int i, int pg, double absTop) {
+      for (final mm in obstacles.values) {
+        mm.remove(i);
+      }
+      final list = <Rect>[];
+      for (final im in laid[i].images) {
+        if (!im.free) continue;
+        final meta = doc.images[im.id];
+        if (meta == null || !meta.wrapsText) continue;
+        final px = (meta.hrel == 'page' ? 0.0 : leftX) + meta.x;
+        final py = switch (meta.vrel) {
+          'page' => meta.y,
+          'margin' => topOf(pg) + meta.y,
+          _ => absTop + meta.y,
+        };
+        final base = Rect.fromLTWH(px, py, meta.wPt, meta.hPt);
+        wrapPlaced['$i|${im.offset}'] = (pg, base);
+        var r = _rotBounds(base, meta.rot).inflate(8);
+        if (meta.mode == 'tb') r = Rect.fromLTRB(0, r.top, pageW, r.bottom);
+        list.add(r);
+      }
+      if (list.isNotEmpty) (obstacles[pg] ??= {})[i] = list;
+    }
+
+    void flowPara(int i) {
+      final p = dparas[i];
+      final normal = laid[i];
+      final x = normal.x;
+      final avail = math.max(40.0, contentW - x);
+      final originX = leftX + x;
+      final anchored = hasWrap(normal);
+      final total = normal.length;
+      final sb = StringBuffer();
+      for (final r in p.runs) {
+        sb.write(r.image != null ? '\uFFFC' : r.text);
+      }
+      final plain = sb.toString();
+      final flows = <FlowLine>[];
+      final tops = <double>[];
+      final hs = <double>[];
+      final inlineImgs = <InlineImg>[];
+      var pos = 0;
+      var acc = 0.0;
+      var partStart = 0;
+      var partAcc = 0.0;
+      var partTop = y;
+      var registered = false;
+      var ignoreObs = false;
+
+      void emitPart() {
+        final pg = pages.length - 1;
+        add(
+          PagePart(
+            para: i,
+            firstLine: partStart,
+            endLine: flows.length,
+            y: topOf(pg) + partTop,
+            height: y - partTop,
+            paintOffset: partAcc,
+            page: pg,
+          ),
+        );
+      }
+
+      while (true) {
+        final pg = pages.length - 1;
+        if (anchored && !registered) {
+          register(i, pg, topOf(pg) + y);
+          registered = true;
+        }
+        final obs = ignoreObs
+            ? const <Rect>[]
+            : [for (final l in obstacles[pg]?.values ?? const <List<Rect>>[]) ...l];
+        final contentH = botOf(pg) - topOf(pg);
+        final to = math.min(total, pos + 500);
+        final probe = _flowLayout(p, doc.images, pos, to, avail, avail);
+        var h = probe.h;
+        var gap = 0.0;
+        var l0 = originX, w = avail;
+        for (var it = 0; it < 80; it++) {
+          final seg = _segment(obs, originX, originX + avail, topOf(pg) + y + gap, h);
+          if (seg.skip != null) {
+            gap = seg.skip! - (topOf(pg) + y);
+            continue;
+          }
+          l0 = seg.l;
+          w = seg.r - seg.l;
+          break;
+        }
+        final fl = (w - avail).abs() < 0.01 ? probe : _flowLayout(p, doc.images, pos, to, w, avail);
+        h = fl.h;
+        if (y + gap + h > contentH + 0.01 && (y > 0 || gap > 0)) {
+          if (y == 0 && !ignoreObs) {
+            // Hindernis füllt die ganze Seite: ohne Hindernis setzen
+            ignoreObs = true;
+            continue;
+          }
+          if (flows.length > partStart) emitPart();
+          pages.add(PageLayout());
+          y = 0;
+          partStart = flows.length;
+          partAcc = acc;
+          partTop = 0;
+          if (flows.isEmpty) registered = false;
+          ignoreObs = false;
+          continue;
+        }
+        if (flows.length == partStart) {
+          partTop = y + gap;
+        } else if (gap > 0) {
+          hs[hs.length - 1] += gap;
+          acc += gap;
+        }
+        var end = total;
+        if (total > 0) {
+          final sliceLen = to - pos;
+          final rel = fl.tp.getLineBoundary(const TextPosition(offset: 0)).end;
+          if (to >= total && rel >= sliceLen) {
+            end = total;
+          } else {
+            var e = math.max(1, rel);
+            while (pos + e < to && plain[pos + e] == ' ') {
+              e++;
+            }
+            end = math.min(total, pos + e);
+          }
+        }
+        flows.add(FlowLine(pos, end, fl.tp, l0 - originX, w, acc, h));
+        tops.add(acc);
+        hs.add(h);
+        final boxes = fl.tp.inlinePlaceholderBoxes ?? const <TextBox>[];
+        for (var k = 0; k < fl.refs.length; k++) {
+          final r = fl.refs[k];
+          if (r.$2 >= end) break;
+          if (r.$3) continue;
+          final rect = k < boxes.length ? boxes[k].toRect().shift(Offset(l0 - originX, acc)) : Rect.zero;
+          inlineImgs.add(InlineImg(r.$1, r.$2, rect, false));
+        }
+        acc += h;
+        y += gap + h;
+        pos = end;
+        if (pos >= total) break;
+      }
+      emitPart();
+      y += spaceAfter;
+      laid[i] = LaidPara(
+        _dummy,
+        x,
+        normal.marker,
+        normal.markerX,
+        tops,
+        hs,
+        total,
+        [...normal.images.where((e) => e.free), ...inlineImgs],
+        flow: flows,
+      );
+    }
+
     for (var i = 0; i < laid.length; i++) {
       final lp = laid[i];
+      var needFlow = hasWrap(lp);
+      if (!needFlow) {
+        final obs = obstacles[pages.length - 1];
+        if (obs != null) {
+          final absY = topOf(pages.length - 1) + y;
+          final hh = lp.height;
+          for (final list in obs.values) {
+            for (final r in list) {
+              if (r.bottom > absY && r.top < absY + hh) needFlow = true;
+            }
+          }
+        }
+      }
+      if (needFlow) {
+        flowPara(i);
+        continue;
+      }
       var start = 0;
       var partTop = y;
       for (var j = 0; j < lp.lineHeights.length; j++) {
@@ -390,16 +663,22 @@ class DocLayout {
         final parts = byPara[i];
         if (meta == null || parts == null || parts.isEmpty) continue;
         final part = parts.first;
-        final pg = part.page;
+        var pg = part.page;
         final px = (meta.hrel == 'page' ? 0.0 : left) + meta.x;
         final py = switch (meta.vrel) {
           'page' => meta.y,
           'margin' => topOf(pg) + meta.y,
           _ => part.y + meta.y,
         };
+        var rect = Rect.fromLTWH(px, py, meta.wPt, meta.hPt);
+        final wp = meta.wrapsText ? wrapPlaced['$i|${im.offset}'] : null;
+        if (wp != null) {
+          pg = wp.$1;
+          rect = wp.$2;
+        }
         final placed = PlacedImage(
           im.id,
-          Rect.fromLTWH(px, py, meta.wPt, meta.hPt),
+          rect,
           meta.rot,
           starts[i] + im.offset,
           inline: false,
@@ -409,6 +688,120 @@ class DocLayout {
       }
     }
     return DocLayout._(doc, laid, starts, pages, byPara, tops, bottoms, freeByOffset, cache);
+  }
+
+  // ------------------------------------------------------------- Umfluss
+
+  static TextPainter? _dummyPainter;
+  static TextPainter get _dummy =>
+      _dummyPainter ??= TextPainter(text: const TextSpan(text: ' '), textDirection: TextDirection.ltr)..layout();
+
+  static Rect _rotBounds(Rect r, double rot) {
+    if (rot == 0) return r;
+    final a = rot * math.pi / 180;
+    final c = r.center;
+    var minX = double.infinity, minY = double.infinity, maxX = -double.infinity, maxY = -double.infinity;
+    for (final q in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+      final d = q - c;
+      final x = c.dx + d.dx * math.cos(a) - d.dy * math.sin(a);
+      final y = c.dy + d.dx * math.sin(a) + d.dy * math.cos(a);
+      minX = math.min(minX, x);
+      maxX = math.max(maxX, x);
+      minY = math.min(minY, y);
+      maxY = math.max(maxY, y);
+    }
+    return Rect.fromLTRB(minX, minY, maxX, maxY);
+  }
+
+  /// Breitester freier Streifen der Zeile [yTop, yTop+h] zwischen [x0, x1];
+  /// ist keiner breit genug, steht in `skip` die Höhe, bis zu der man springt.
+  static ({double l, double r, double? skip}) _segment(
+    List<Rect> obs,
+    double x0,
+    double x1,
+    double yTop,
+    double h,
+  ) {
+    var free = <(double, double)>[(x0, x1)];
+    double? nextBottom;
+    for (final o in obs) {
+      if (o.bottom <= yTop || o.top >= yTop + h) continue;
+      if (nextBottom == null || o.bottom < nextBottom) nextBottom = o.bottom;
+      final nf = <(double, double)>[];
+      for (final (a, b) in free) {
+        if (o.right <= a || o.left >= b) {
+          nf.add((a, b));
+          continue;
+        }
+        if (o.left > a) nf.add((a, o.left));
+        if (o.right < b) nf.add((o.right, b));
+      }
+      free = nf;
+    }
+    var bl = 0.0, br = 0.0;
+    for (final (a, b) in free) {
+      if (b - a > br - bl) {
+        bl = a;
+        br = b;
+      }
+    }
+    final minW = math.max(24.0, math.min(80.0, (x1 - x0) * 0.3));
+    if (br - bl >= minW) return (l: bl, r: br, skip: null);
+    return (l: 0, r: 0, skip: nextBottom ?? yTop + h);
+  }
+
+  /// Teilabsatz [from, to) in Breite [w] setzen (für zeilenweisen Umbruch).
+  static ({TextPainter tp, double h, List<(String, int, bool)> refs}) _flowLayout(
+    DocPara p,
+    Map<String, DocImage> images,
+    int from,
+    int to,
+    double w,
+    double availFull,
+  ) {
+    final spans = <InlineSpan>[];
+    final dims = <PlaceholderDimensions>[];
+    final refs = <(String, int, bool)>[];
+    var pos = 0;
+    for (final r in p.runs) {
+      final id = r.image;
+      if (id != null) {
+        if (pos >= from && pos < to) {
+          final im = images[id];
+          final free = im == null || im.isFree;
+          var iw = 0.0, ih = 0.0;
+          if (!free) {
+            iw = math.min(im.wPt, availFull);
+            ih = im.hPt * (iw / im.wPt);
+          }
+          spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
+          dims.add(PlaceholderDimensions(size: Size(iw, ih), alignment: PlaceholderAlignment.bottom));
+          refs.add((id, pos, free));
+        }
+        pos += 1;
+      } else {
+        final a = math.max(from, pos), b = math.min(to, pos + r.text.length);
+        if (b > a) spans.add(TextSpan(text: r.text.substring(a - pos, b - pos), style: _style(r, p)));
+        pos += r.text.length;
+      }
+    }
+    final tp = TextPainter(
+      text: TextSpan(
+        style: _style(DocRun(''), p),
+        children: spans.isEmpty ? [const TextSpan(text: ' ')] : spans,
+      ),
+      textAlign: switch (p.align) {
+        'center' => TextAlign.center,
+        'right' => TextAlign.right,
+        'justify' => TextAlign.justify,
+        _ => TextAlign.left,
+      },
+      textDirection: TextDirection.ltr,
+    );
+    if (dims.isNotEmpty) tp.setPlaceholderDimensions(dims);
+    tp.layout(maxWidth: w);
+    final lm = tp.computeLineMetrics();
+    return (tp: tp, h: lm.isEmpty ? tp.height : lm.first.height, refs: refs);
   }
 
   static LaidPara _layoutPara(
@@ -512,8 +905,8 @@ class DocLayout {
     final lastLine = part.endLine - 1;
     final maxY = lp.lineTops[lastLine] + lp.lineHeights[lastLine] - 0.5;
     final clamped = Offset(local.dx, local.dy.clamp(minY, maxY).toDouble());
-    final pos = lp.tp.getPositionForOffset(clamped);
-    return starts[part.para] + pos.offset.clamp(0, lp.length);
+    final pos = lp.offsetAtLocal(clamped);
+    return starts[part.para] + pos.clamp(0, lp.length);
   }
 
   /// Seite und Rechteck (Seitenkoordinaten) des Cursors bei [docOffset].
@@ -522,9 +915,9 @@ class DocLayout {
     final lp = paras[i];
     final off = (docOffset - starts[i]).clamp(0, lp.length);
     final pos = TextPosition(offset: off);
-    final o = lp.tp.getOffsetForCaret(pos, Rect.zero);
+    final o = lp.caretXY(pos.offset);
     final j = lp.lineAtY(o.dy + 1);
-    final h = lp.lineHeights[j];
+    final h = lp.textHeightOf(j);
     PagePart? part;
     for (final p in partsByPara[i] ?? const <PagePart>[]) {
       if (j >= p.firstLine && j < p.endLine) part = p;
@@ -577,7 +970,7 @@ class DocLayout {
       final lastLine = part.endLine - 1;
       final maxY = lp.lineTops[lastLine] + lp.lineHeights[lastLine] + 0.5;
       if (e > s) {
-        for (final box in lp.tp.getBoxesForSelection(TextSelection(baseOffset: s, extentOffset: e))) {
+        for (final box in lp.boxesFor(s, e)) {
           final cy = (box.top + box.bottom) / 2;
           if (cy < minY || cy > maxY) continue;
           out.add(
@@ -595,8 +988,8 @@ class DocLayout {
       // Absatzende mitmarkieren, wenn die Auswahl darüber hinausgeht
       if (b > pe && part.endLine == lp.lineHeights.length) {
         final lastTop = part.y + lp.lineTops[lastLine] - part.paintOffset;
-        final lm = lp.tp.getOffsetForCaret(TextPosition(offset: lp.length), Rect.zero);
-        out.add(Rect.fromLTWH(left + lp.x + lm.dx, lastTop, 5, lp.lineHeights[lastLine]));
+        final lm = lp.caretXY(lp.length);
+        out.add(Rect.fromLTWH(left + lp.x + lm.dx, lastTop, 5, lp.textHeightOf(lastLine)));
       }
     }
     return out;
@@ -707,7 +1100,7 @@ class DocLayout {
       final lp = hf.paras[i];
       canvas.save();
       canvas.translate(left + lp.x, originY + hf.ys[i]);
-      lp.tp.paint(canvas, Offset.zero);
+      lp.paintText(canvas);
       for (final im in lp.images) {
         if (!im.free) _drawImage(canvas, im.id, im.rect, doc.images[im.id]?.rot ?? 0);
       }
@@ -753,7 +1146,7 @@ class DocLayout {
         Rect.fromLTWH(left + lp.x - 2, part.y, contentW - lp.x + 4, part.height + 1),
       );
       canvas.translate(left + lp.x, part.y - part.paintOffset);
-      lp.tp.paint(canvas, Offset.zero);
+      lp.paintText(canvas);
       for (final im in lp.images) {
         if (im.free) continue;
         final j = lp.lineAtY(im.rect.center.dy);

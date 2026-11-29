@@ -9,6 +9,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/pages/document/bg_remove.dart';
 import 'package:saber/pages/document/image_props.dart';
 
 /// Seitenbasierter Editor: zeigt das Dokument als A4-Seiten (WYSIWYG) und
@@ -470,12 +471,13 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       final lp = l.paras[i];
       final caret = l.caretRect(sel.extentOffset);
       if (caret != null) {
-        final line = lp.lineAtY(lp.tp.getOffsetForCaret(TextPosition(offset: (sel.extentOffset - ps).clamp(0, lp.length)), Rect.zero).dy + 1);
+        final off = (sel.extentOffset - ps).clamp(0, lp.length);
+        final line = lp.lineAtY(lp.caretXY(off).dy + 1);
         final top = lp.lineTops[line];
-        final y = top + lp.lineHeights[line] / 2;
+        final y = top + lp.textHeightOf(line) / 2;
         final x = k == LogicalKeyboardKey.home ? -1.0 : 100000.0;
-        final pos = lp.tp.getPositionForOffset(Offset(x, y));
-        moveTo(ps + pos.offset.clamp(0, lp.length));
+        final pos = lp.offsetAtLocal(Offset(x, y));
+        moveTo(ps + pos.clamp(0, lp.length));
         return KeyEventResult.handled;
       }
     }
@@ -731,6 +733,33 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (await showImageProps(context, m)) _imagesChanged();
   }
 
+  /// Schneller Wechsel der Platzierung (Menü unter dem Bild).
+  void _imgMode(String mode) {
+    final m = _selImageMeta;
+    if (m == null || m.mode == mode) return;
+    if (m.mode == 'inline' && mode != 'inline') {
+      final dm = widget.doc.margins;
+      final textW = DocLayout.pageW - (dm.left + dm.right) * DocLayout.ptPerCm;
+      m.hrel = 'margin';
+      m.vrel = 'para';
+      m.x = math.max(0, textW - m.wPt); // zunächst rechts am Textrand
+      m.y = 0;
+    }
+    m.mode = mode;
+    _imagesChanged();
+  }
+
+  Future<void> _imgBackground() async {
+    final o = _selImage;
+    final m = _selImageMeta;
+    if (o == null || m == null) return;
+    final id = _layout?.imageAtOffset(o)?.image.id;
+    if (await showBackgroundRemoval(context, m)) {
+      if (id != null) ImageStore.evict(id);
+      _imagesChanged();
+    }
+  }
+
   void _imgDelete() {
     final o = _selImage;
     if (o == null) return;
@@ -922,6 +951,24 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                 tooltip: 'Eigenschaften (auch: Doppeltipp)',
                 visualDensity: VisualDensity.compact,
                 onPressed: _imgProps,
+              ),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.wrap_text, size: 20),
+                tooltip: 'Platzierung und Textumfluss',
+                padding: EdgeInsets.zero,
+                onSelected: _imgMode,
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'inline', child: Text('Im Text (wie ein Zeichen)')),
+                  PopupMenuItem(value: 'wrap', child: Text('Text läuft herum')),
+                  PopupMenuItem(value: 'tb', child: Text('Text oberhalb und unterhalb')),
+                  PopupMenuItem(value: 'free', child: Text('Vor dem Text')),
+                ],
+              ),
+              IconButton(
+                icon: const Icon(Icons.auto_fix_high, size: 20),
+                tooltip: 'Hintergrund entfernen',
+                visualDensity: VisualDensity.compact,
+                onPressed: _imgBackground,
               ),
               IconButton(
                 icon: const Icon(Icons.delete_outline, size: 20),

@@ -53,11 +53,13 @@ Future<bool> showImageProps(BuildContext context, DocImage meta) async {
                 value: mode,
                 items: const [
                   DropdownMenuItem(value: 'inline', child: Text('Im Text (wie ein Zeichen)')),
-                  DropdownMenuItem(value: 'free', child: Text('Frei (ohne Textumfluss)')),
+                  DropdownMenuItem(value: 'wrap', child: Text('Text läuft um das Bild herum')),
+                  DropdownMenuItem(value: 'tb', child: Text('Text nur oberhalb und unterhalb')),
+                  DropdownMenuItem(value: 'free', child: Text('Vor dem Text (ohne Umfluss)')),
                 ],
                 onChanged: (v) => set(() => mode = v ?? mode),
               ),
-              if (mode == 'free') ...[
+              if (mode != 'inline') ...[
                 const Text('Waagerecht gemessen von'),
                 DropdownButton<String>(
                   isExpanded: true,
@@ -120,7 +122,7 @@ Future<bool> showImageProps(BuildContext context, DocImage meta) async {
   meta.mode = mode;
   meta.hrel = hrel;
   meta.vrel = vrel;
-  if (mode == 'free') {
+  if (mode != 'inline') {
     meta.x = (_num(x.text) ?? meta.x / _ptPerCm) * _ptPerCm;
     meta.y = (_num(y.text) ?? meta.y / _ptPerCm) * _ptPerCm;
   }

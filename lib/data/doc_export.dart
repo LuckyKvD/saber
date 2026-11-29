@@ -271,12 +271,18 @@ abstract class DocxExport {
       'margin' => 'margin',
       _ => 'paragraph',
     };
+    const gap = 101600; // 8 pt Abstand zum Text
+    final wrap = switch (m.mode) {
+      'wrap' => '<wp:wrapSquare wrapText="bothSides" distT="$gap" distB="$gap" distL="$gap" distR="$gap"/>',
+      'tb' => '<wp:wrapTopAndBottom/>',
+      _ => '<wp:wrapNone/>',
+    };
     return '<w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" '
         'relativeHeight="251658240" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">'
         '<wp:simplePos x="0" y="0"/>'
         '<wp:positionH relativeFrom="$h"><wp:posOffset>${(m.x * 12700).round()}</wp:posOffset></wp:positionH>'
         '<wp:positionV relativeFrom="$v"><wp:posOffset>${(m.y * 12700).round()}</wp:posOffset></wp:positionV>'
-        '<wp:extent cx="$cx" cy="$cy"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
+        '<wp:extent cx="$cx" cy="$cy"/><wp:effectExtent l="0" t="0" r="0" b="0"/>$wrap'
         '<wp:docPr id="$n" name="Bild $n"/><wp:cNvGraphicFramePr/>$graphic</wp:anchor></w:drawing>';
   }
 
@@ -592,7 +598,8 @@ abstract class PdfExport {
         // Freie Bilder werden getrennt gezeichnet
         final runs = [
           for (final r in para.runs)
-            if (r.image == null || (doc.images[r.image!]?.isFree == false)) r,
+            // Bilder mit Umfluss stehen im PDF als eigener Block im Text
+            if (r.image == null || (doc.images[r.image!]?.isFree == false) || (doc.images[r.image!]?.wrapsText ?? false)) r,
         ];
         if (runs.isEmpty) {
           widgets.add(pw.SizedBox(height: DocDefaults.fontSize * 1.3));
@@ -717,7 +724,7 @@ abstract class PdfExport {
               if (page >= 0 && page < layout.pages.length) ...[
                 ...layout.hfFree(false, page),
                 ...layout.hfFree(true, page),
-                ...layout.pages[page].free,
+                ...layout.pages[page].free.where((f) => !(doc.images[f.id]?.wrapsText ?? false)),
               ],
             ];
             if (placed.isEmpty) return pw.SizedBox();
