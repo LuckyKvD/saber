@@ -314,9 +314,17 @@ void main() {
     expect(text, contains('Hallo'));
 
     final edge = layout!.objCell('o', 1, 0)!.rect;
-    await tester.dragFrom(view(Offset(edge.right, edge.center.dy)), const Offset(50, 0));
+    expect(cellCtl.value, isNotNull, reason: 'Zelle noch aktiv vor dem Ziehen');
+    final g = await tester.startGesture(view(Offset(edge.right, edge.center.dy)));
+    for (var i = 0; i < 6; i++) {
+      await g.moveBy(const Offset(10, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await g.up();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(doc.images['o']!.rows![0].widths[0], greaterThan(0.55));
-    expect(doc.images['o']!.rows![2].widths[0], greaterThan(0.55));
+    final ws = [for (final r in doc.images['o']!.rows!) r.widths[0]];
+    debugPrint('DIAG Spaltenbreiten nach Ziehen: $ws, Rand=$edge');
+    expect(ws[0], greaterThan(0.55), reason: 'Breiten: $ws');
+    expect(ws[2], greaterThan(0.55));
   });
 }
