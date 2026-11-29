@@ -85,6 +85,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   var _clipText = '';
   CellRange? _drag;
   ({int c, int r})? _dragAnchor;
+  Timer? _autoTimer;
+  var _lastPtr = Offset.zero;
 
   String get _title => widget.path.split('/').last;
 
@@ -93,6 +95,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     super.initState();
     _hc.addListener(_onScroll);
     _vc.addListener(_onScroll);
+    // Text und Cursor bestimmen, ob gerade ein Bezug eingefügt werden kann.
+    _fx.addListener(() {
+      if (mounted && _editing && _formulaMode) setState(() {});
+    });
     _fxFocus.addListener(() {
       if (_fxFocus.hasFocus && !_editing && _wb != null) {
         setState(() {
@@ -123,6 +129,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _autoTimer?.cancel();
     if (_editing && _wb != null) _applyEdit();
     if (_dirty && _wb != null && widget.persist) unawaited(Sheets.save(widget.path, _wb!));
     _hc.dispose();
@@ -447,11 +454,33 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     }
   }
 
+  /// Fingerzug wählt einen Bereich, solange in einer Formel ein Bezug stehen kann.
+  bool get _refMode => _editing && _refSlot;
+
+  void _startAuto() {
+    _autoTimer?.cancel();
+    _autoTimer = Timer.periodic(const Duration(milliseconds: 40), (_) {
+      if (_dragAnchor == null) {
+        _autoTimer?.cancel();
+        return;
+      }
+      _onLongMove(_lastPtr);
+    });
+  }
+
+  void _onDragCancel() {
+    _autoTimer?.cancel();
+    _dragAnchor = null;
+    if (_drag != null) setState(() => _drag = null);
+  }
+
   void _onLongStart(Offset p) {
     if (_wb == null) return;
     final cell = _cellAt(p);
     if (cell == null) return;
     _dragAnchor = cell;
+    _lastPtr = p;
+    _startAuto();
     if (_editing) {
       if (_refSlot) {
         setState(() => _drag = (c1: cell.c, r1: cell.r, c2: cell.c, r2: cell.r));
@@ -472,6 +501,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   void _onLongMove(Offset p) {
     final a = _dragAnchor;
     if (a == null) return;
+    _lastPtr = p;
     // am Rand weiterscrollen
     const edge = 36.0;
     if (_hc.hasClients && _vc.hasClients) {
@@ -500,6 +530,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   void _onLongEnd() {
     final d = _drag;
     _dragAnchor = null;
+    _autoTimer?.cancel();
     if (d != null) {
       final single = d.c1 == d.c2 && d.r1 == d.r2;
       final ref = single
@@ -733,6 +764,23 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   void _toggleBold() {
     final v = !_activeStyle.bold;
     _restyle((s) => s.copyWith(bold: v));
+  }
+
+  void _toggleWrap() {
+    final v = !_activeStyle.wrap;
+    _restyle((s) => s.copyWith(wrap: v));
+  }
+
+  void _insertNewline() {
+    final sel = _fx.selection;
+    final t = _fx.text;
+    final at = sel.isValid ? sel.start : t.length;
+    final end = sel.isValid ? sel.end : t.length;
+    _fx.value = TextEditingValue(
+      text: t.replaceRange(at, end, '\n'),
+      selection: TextSelection.collapsed(offset: at + 1),
+    );
+    _fxFocus.requestFocus();
   }
 
   void _toggleItalic() {
@@ -1214,6 +1262,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               onSubmitted: (_) => _commit(moveDown: true),
               onTapOutside: (_) {},
               textInputAction: TextInputAction.done,
+              keyboardType: TextInputType.text,
+              minLines: 1,
+              maxLines: 4,
               decoration: const InputDecoration(
                 isDense: true,
                 border: OutlineInputBorder(),
@@ -1223,6 +1274,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             ),
           ),
           if (_editing) ...[
+            IconButton(
+              tooltip: 'Zeilenumbruch einfügen',
+              icon: const Icon(Icons.keyboard_return),
+              onPressed: _insertNewline,
+            ),
             IconButton(
               tooltip: 'Abbrechen',
               icon: const Icon(Icons.close),
@@ -1254,14 +1310,21 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             onLongPressStart: (d) => _onLongStart(d.localPosition),
             onLongPressMoveUpdate: (d) => _onLongMove(d.localPosition),
             onLongPressEnd: (_) => _onLongEnd(),
+            dragStartBehavior: DragStartBehavior.down,
+            onPanStart: _refMode ? (d) => _onLongStart(d.localPosition) : null,
+            onPanUpdate: _refMode ? (d) => _onLongMove(d.localPosition) : null,
+            onPanEnd: _refMode ? (_) => _onLongEnd() : null,
+            onPanCancel: _refMode ? _onDragCancel : null,
             child: ClipRect(
               child: Stack(
                 children: [
                   SingleChildScrollView(
                     controller: _hc,
                     scrollDirection: Axis.horizontal,
+                    physics: _refMode ? const NeverScrollableScrollPhysics() : null,
                     child: SingleChildScrollView(
                       controller: _vc,
+                      physics: _refMode ? const NeverScrollableScrollPhysics() : null,
                       child: SizedBox(width: g.totalW + g.headW, height: g.totalH + g.headH),
                     ),
                   ),
@@ -1283,6 +1346,12 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                       ),
                     ),
                   ),
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([_hc, _vc]),
+                      builder: (_, _) => _resizeHandles(g),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1290,6 +1359,76 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         );
       },
     );
+  }
+
+  // Spalten- und Zeilengriffe: mit dem Finger an der Kopfkante ziehen.
+  Widget _resizeHandles(GridGeom g) {
+    final wb = _wb!;
+    final sh = wb.sheets[_si];
+    final ox = _hc.hasClients ? _hc.offset : 0.0;
+    final oy = _vc.hasClients ? _vc.offset : 0.0;
+    final kids = <Widget>[];
+    final c0 = g.colAt(ox);
+    final c1 = g.colAt(ox + math.max(0, _vp.width - g.headW));
+    for (var c = c0; c <= c1 && c < g.cols; c++) {
+      final x = g.headW + g.colPos[c + 1] - ox;
+      if (x < g.headW + 6 || x > _vp.width + 14) continue;
+      kids.add(
+        Positioned(
+          left: x - 16,
+          top: 0,
+          width: 32,
+          height: g.headH,
+          child: GestureDetector(
+            key: Key('col-handle-$c'),
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragStart: (_) {
+              _commit();
+              _pushUndo();
+            },
+            onHorizontalDragUpdate: (d) {
+              final cur = sh.colWidths[c] ?? GridGeom.defColW;
+              wb.setColWidth(_si, c, (cur + d.delta.dx / _zoom).clamp(24.0, 400.0));
+              setState(() {});
+            },
+            onHorizontalDragEnd: (_) => _touch(),
+            onDoubleTap: () {
+              _ac = _ec = c;
+              _autoFit();
+            },
+          ),
+        ),
+      );
+    }
+    final r0 = g.rowAt(oy);
+    final r1 = g.rowAt(oy + math.max(0, _vp.height - g.headH));
+    for (var r = r0; r <= r1 && r < g.rows; r++) {
+      final y = g.headH + g.rowPos[r + 1] - oy;
+      if (y < g.headH + 6 || y > _vp.height + 14) continue;
+      kids.add(
+        Positioned(
+          left: 0,
+          top: y - 16,
+          width: g.headW,
+          height: 32,
+          child: GestureDetector(
+            key: Key('row-handle-$r'),
+            behavior: HitTestBehavior.translucent,
+            onVerticalDragStart: (_) {
+              _commit();
+              _pushUndo();
+            },
+            onVerticalDragUpdate: (d) {
+              final cur = sh.rowHeights[r] ?? g.rowH(r) / _zoom;
+              wb.setRowHeight(_si, r, (cur + d.delta.dy / _zoom).clamp(16.0, 400.0));
+              setState(() {});
+            },
+            onVerticalDragEnd: (_) => _touch(),
+          ),
+        ),
+      );
+    }
+    return Stack(children: kids);
   }
 
   Widget _tool(IconData icon, String tip, VoidCallback? onTap, {bool on = false}) {
@@ -1324,6 +1463,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             _tool(Icons.format_align_right, 'Rechtsbündig', () => _setAlign(3), on: st.align == 3),
             _tool(Icons.format_bold, 'Fett', _toggleBold, on: st.bold),
             _tool(Icons.format_italic, 'Kursiv', _toggleItalic, on: st.italic),
+            _tool(Icons.wrap_text, 'Zeilenumbruch in der Zelle', _toggleWrap, on: st.wrap),
             _tool(Icons.format_color_fill, 'Hintergrundfarbe', _pickFill),
             _tool(Icons.format_color_text, 'Schriftfarbe', _pickTextColor),
             const SizedBox(height: 28, child: VerticalDivider()),

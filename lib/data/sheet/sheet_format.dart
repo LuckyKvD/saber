@@ -44,6 +44,7 @@ const sheetCurrencies = <Currency>[
   Currency('CZK', 'Kč', 'Tschechische Krone'),
   Currency('HUF', 'Ft', 'Ungarischer Forint'),
   Currency('RON', 'lei', 'Rumänischer Leu'),
+  Currency('USD', r'$', 'US-Dollar'),
 ];
 
 Currency currencyOf(String code) => sheetCurrencies.firstWhere(
@@ -216,7 +217,12 @@ final _dotRe = RegExp(r'^[+-]?\d*\.\d+(?:[eE][+-]?\d+)?$');
 
 /// Zahl aus Text (deutsch: `1.234,5`, auch `12.5`), sonst null.
 double? parseNumber(String s) {
-  final t = s.trim();
+  // Leerzeichen um das Dezimalkomma (Tastatur-Autokorrektur: „100, 50“) und
+  // geschützte Leerzeichen ignorieren.
+  final t = s
+      .replaceAll('\u00a0', ' ')
+      .trim()
+      .replaceAllMapped(RegExp(r'(\d)\s*,\s*(\d)'), (m) => '${m[1]},${m[2]}');
   if (t.isEmpty) return null;
   if (_numRe.hasMatch(t)) {
     return double.tryParse(t.replaceAll('.', '').replaceAll(',', '.'));

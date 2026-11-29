@@ -11,12 +11,40 @@ class GridGeom {
     final sh = wb.sheets[si];
     colPos = List<double>.filled(cols + 1, 0);
     rowPos = List<double>.filled(rows + 1, 0);
+    // Zeilen mit Umbruch-Zellen ohne feste Höhe: Höhe aus dem Text bestimmen.
+    final auto = <int, double>{};
+    sh.cells.forEach((k, cell) {
+      if (!cell.style.wrap || cell.raw.isEmpty) return;
+      final r = Sheet.rowOf(k);
+      final c = Sheet.colOf(k);
+      if (r >= rows || c >= cols || sh.rowHeights.containsKey(r)) return;
+      final v = wb.valueAt(si, c, r);
+      if (v is! String) return;
+      final tp = wrapPainter(v, wrapStyle(cell.style, 1), (sh.colWidths[c] ?? defColW) - 8, 1);
+      final h = tp.height + 10;
+      if (h > (auto[r] ?? defRowH)) auto[r] = h;
+    });
     for (var i = 0; i < cols; i++) {
       colPos[i + 1] = colPos[i] + (sh.colWidths[i] ?? defColW) * zoom;
     }
     for (var i = 0; i < rows; i++) {
-      rowPos[i + 1] = rowPos[i] + (sh.rowHeights[i] ?? defRowH) * zoom;
+      rowPos[i + 1] = rowPos[i] + (sh.rowHeights[i] ?? auto[i] ?? defRowH) * zoom;
     }
+  }
+
+  static TextStyle wrapStyle(CellStyle st, double z) => TextStyle(
+    fontSize: 14 * z,
+    fontWeight: st.bold ? FontWeight.w700 : FontWeight.w400,
+    fontStyle: st.italic ? FontStyle.italic : FontStyle.normal,
+  );
+
+  static TextPainter wrapPainter(String text, TextStyle style, double width, double z,
+      [TextAlign align = TextAlign.left]) {
+    return TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textAlign: align,
+    )..layout(minWidth: math.max(1, width * z), maxWidth: math.max(1, width * z));
   }
 
   static const defColW = 96.0;
@@ -217,8 +245,25 @@ class GridPainter extends CustomPainter {
       fontWeight: cell.style.bold ? FontWeight.w700 : FontWeight.w400,
       fontStyle: cell.style.italic ? FontStyle.italic : FontStyle.normal,
     );
-    var tp = _tp(text, style);
     final pad = 4 * z;
+    if (cell.style.wrap && v is String) {
+      final wtp = GridGeom.wrapPainter(
+        text,
+        style,
+        (rect.width - 2 * pad) / z,
+        z,
+        align == 2 ? TextAlign.center : (align == 3 ? TextAlign.right : TextAlign.left),
+      );
+      canvas.save();
+      canvas.clipRect(rect);
+      final top = wtp.height + 2 * pad <= rect.height
+          ? rect.top + (rect.height - wtp.height) / 2
+          : rect.top + pad;
+      wtp.paint(canvas, Offset(rect.left + pad, top));
+      canvas.restore();
+      return;
+    }
+    var tp = _tp(text, style);
     var clipW = rect.width;
     if (tp.width > rect.width - 2 * pad) {
       if (isNum) {

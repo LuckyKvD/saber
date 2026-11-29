@@ -159,6 +159,8 @@ NumFmt? _customFmt(String code) {
     code2 = 'NOK';
   } else if (all.toUpperCase().contains('DKK')) {
     code2 = 'DKK';
+  } else if (all.contains(r'$') || all.toUpperCase().contains('USD')) {
+    code2 = 'USD';
   }
   if (code2 != null) {
     return NumFmt(FmtKind.currency, decimals: dec, thousands: thousands, currency: code2);
@@ -308,6 +310,7 @@ class _XlsxReader {
         'right' => 3,
         _ => 0,
       };
+      final wrap = _a(_c(x, 'alignment'), 'wrapText') == '1' || _a(_c(x, 'alignment'), 'wrapText') == 'true';
       final fmt = _numFmts.containsKey(nf) ? _customFmt(_numFmts[nf]!) : _builtinFmt(nf);
       final fo = font < _fonts.length ? _fonts[font] : null;
       _xfs.add(
@@ -318,6 +321,7 @@ class _XlsxReader {
           bold: fo?.b ?? false,
           italic: fo?.i ?? false,
           fmt: fmt,
+          wrap: wrap,
         ),
       );
     }
@@ -603,7 +607,7 @@ class _XlsxWriter {
     final font = _font(s);
     final fill = _fill(s);
     final nf = _numFmt(s.fmt);
-    final key = '$font|$fill|$nf|${s.align}';
+    final key = '$font|$fill|$nf|${s.align}|${s.wrap}';
     final hit = _xfKeys[key];
     if (hit != null) return hit;
     final align = switch (s.align) {
@@ -615,8 +619,8 @@ class _XlsxWriter {
     _xfXml.add(
       '<xf numFmtId="$nf" fontId="$font" fillId="$fill" borderId="0" xfId="0"'
       '${nf != 0 ? ' applyNumberFormat="1"' : ''}${font != 0 ? ' applyFont="1"' : ''}'
-      '${fill != 0 ? ' applyFill="1"' : ''}${align != null ? ' applyAlignment="1"' : ''}'
-      '${align != null ? '><alignment horizontal="$align"/></xf>' : '/>'}',
+      '${fill != 0 ? ' applyFill="1"' : ''}${align != null || s.wrap ? ' applyAlignment="1"' : ''}'
+      '${align != null || s.wrap ? '><alignment${align != null ? ' horizontal="$align"' : ''}${s.wrap ? ' wrapText="1"' : ''}/></xf>' : '/>'}',
     );
     return _xfKeys[key] = _xfXml.length - 1;
   }

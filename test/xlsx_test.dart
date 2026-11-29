@@ -125,6 +125,17 @@ void main() {
     expect(r.notes.any((n) => n.contains('Verbundene')), isTrue);
   });
 
+  test('Zeilenumbruch und US-Dollar bleiben im Round-Trip erhalten', () {
+    final w = Workbook();
+    w.setInput(0, 0, 0, 'Zeile 1\nZeile 2');
+    w.setInput(0, 1, 0, '12 \$');
+    final x = XlsxImport.parse(XlsxExport.build(w)).workbook;
+    expect(x.styleAt(0, 0, 0).wrap, isTrue);
+    expect(x.valueAt(0, 0, 0), 'Zeile 1\nZeile 2');
+    expect(x.styleAt(0, 1, 0).fmt?.currency, 'USD');
+    expect(x.displayAt(0, 1, 0), '12,00 \$');
+  });
+
   test('Fehlerhafte Dateien', () {
     expect(() => XlsxImport.parse(Uint8List.fromList([1, 2, 3])), throwsA(isA<XlsxException>()));
     expect(() => XlsxImport.parse(zip({'a.txt': 'x'})), throwsA(isA<XlsxException>()));

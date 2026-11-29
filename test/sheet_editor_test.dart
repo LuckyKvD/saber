@@ -116,4 +116,38 @@ void main() {
     expect(wb.valueAt(0, 0, 3), 20);
     expect(wb.styleAt(0, 0, 3), CellStyle.none);
   });
+
+  testWidgets('Spaltenbreite und Zeilenhöhe per Fingerzug an der Kopfkante', (tester) async {
+    final wb = await pump(tester);
+    final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));
+    // Kante rechts von Spalte A: x = 46 + 96
+    await tester.dragFrom(o + const Offset(46 + 96, 14), const Offset(40, 0));
+    await tester.pump();
+    expect(wb.sheets[0].colWidths[0], closeTo(96 + 40, 8));
+    // Kante unter Zeile 1: y = 28 + 30
+    await tester.dragFrom(o + const Offset(20, 28 + 30), const Offset(0, 30));
+    await tester.pump();
+    expect(wb.sheets[0].rowHeights[0], closeTo(60, 8));
+  });
+
+  testWidgets('Fingerzug wählt in einer Formel einen Bereich', (tester) async {
+    final wb = await pump(tester);
+    for (final t in ['1', '2', '3']) {
+      await type(tester, t);
+    }
+    await tester.tapAt(cell(tester, 1, 0));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '=SUMME(');
+    await tester.pump();
+    final g = await tester.startGesture(cell(tester, 0, 0));
+    await g.moveTo(cell(tester, 0, 1));
+    await g.moveTo(cell(tester, 0, 2));
+    await g.up();
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '=SUMME(A1:A3');
+    await tester.enterText(find.byType(TextField), '=SUMME(A1:A3)');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(wb.valueAt(0, 1, 0), 6);
+  });
 }

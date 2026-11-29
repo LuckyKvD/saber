@@ -12,6 +12,7 @@ class CellStyle {
     this.bold = false,
     this.italic = false,
     this.fmt,
+    this.wrap = false,
   });
 
   /// 0 = automatisch (Text links, Zahl rechts), 1 links, 2 zentriert, 3 rechts.
@@ -22,20 +23,30 @@ class CellStyle {
   final bool bold, italic;
   final NumFmt? fmt;
 
+  /// Zeilenumbruch innerhalb der Zelle.
+  final bool wrap;
+
   static const none = CellStyle();
 
   bool get isDefault =>
-      align == 0 && fill == null && color == null && !bold && !italic && fmt == null;
+      align == 0 &&
+      fill == null &&
+      color == null &&
+      !bold &&
+      !italic &&
+      fmt == null &&
+      !wrap;
 
   NumFmt get numFmt => fmt ?? NumFmt.general;
 
-  CellStyle copyWith({int? align, bool? bold, bool? italic}) => CellStyle(
+  CellStyle copyWith({int? align, bool? bold, bool? italic, bool? wrap}) => CellStyle(
     align: align ?? this.align,
     fill: fill,
     color: color,
     bold: bold ?? this.bold,
     italic: italic ?? this.italic,
     fmt: fmt,
+    wrap: wrap ?? this.wrap,
   );
 
   CellStyle withFill(int? v) => CellStyle(
@@ -45,6 +56,7 @@ class CellStyle {
     bold: bold,
     italic: italic,
     fmt: fmt,
+    wrap: wrap,
   );
 
   CellStyle withColor(int? v) => CellStyle(
@@ -54,6 +66,7 @@ class CellStyle {
     bold: bold,
     italic: italic,
     fmt: fmt,
+    wrap: wrap,
   );
 
   CellStyle withFmt(NumFmt? v) => CellStyle(
@@ -63,6 +76,7 @@ class CellStyle {
     bold: bold,
     italic: italic,
     fmt: v,
+    wrap: wrap,
   );
 
   Map<String, dynamic> toJson() => {
@@ -71,6 +85,7 @@ class CellStyle {
     if (color != null) 'c': color,
     if (bold) 'b': 1,
     if (italic) 'i': 1,
+    if (wrap) 'w': 1,
     if (fmt != null) 'n': fmt!.toJson(),
   };
 
@@ -80,6 +95,7 @@ class CellStyle {
     color: (j['c'] as num?)?.toInt(),
     bold: j['b'] == 1,
     italic: j['i'] == 1,
+    wrap: j['w'] == 1,
     fmt: j['n'] is Map ? NumFmt.fromJson((j['n'] as Map).cast<String, dynamic>()) : null,
   );
 
@@ -91,10 +107,11 @@ class CellStyle {
       other.color == color &&
       other.bold == bold &&
       other.italic == italic &&
+      other.wrap == wrap &&
       other.fmt == fmt;
 
   @override
-  int get hashCode => Object.hash(align, fill, color, bold, italic, fmt);
+  int get hashCode => Object.hash(align, fill, color, bold, italic, wrap, fmt);
 }
 
 /// Ausgewerteter Inhalt einer Eingabe.
@@ -297,6 +314,10 @@ class Workbook implements EvalHost {
       if (cell.style.fmt == null && !text.startsWith('=')) {
         final lit = parseLiteral(text);
         if (lit.fmt != null) cell.style = cell.style.withFmt(lit.fmt);
+      }
+      // Zeilenumbruch im Text schaltet den Umbruch der Zelle ein (wie Excel).
+      if (text.contains('\n') && !cell.style.wrap) {
+        cell.style = cell.style.copyWith(wrap: true);
       }
     }
     sh.dirty();

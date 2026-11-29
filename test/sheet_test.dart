@@ -56,6 +56,21 @@ void main() {
       expect(formatValue(1234.567, const NumFmt(FmtKind.number, decimals: 0)), '1.235');
     });
 
+    test('Komma mit Leerzeichen, US-Dollar, Zeilenumbruch', () {
+      expect(parseNumber('100, 50'), 100.5);
+      expect(parseNumber('100 ,50'), 100.5);
+      expect(parseNumber('1.234, 5'), 1234.5);
+      final w = wb({'A1': '100, 50', 'A2': '12 \$', 'A3': '7 USD', 'A4': 'Zeile 1\nZeile 2'});
+      w.setInput(0, 1, 0, '=SUMME(A1:A3)');
+      expect(v(w, 'A1'), 100.5);
+      expect(d(w, 'A2'), '12,00 \$');
+      expect(d(w, 'A3'), '7,00 \$');
+      expect(w.styleAt(0, 0, 3).wrap, isTrue);
+      expect(v(w, 'B1'), 119.5);
+      final j = Workbook.fromJsonString(w.toJsonString());
+      expect(j.styleAt(0, 0, 3).wrap, isTrue);
+    });
+
     test('Erkennung bei der Eingabe', () {
       final w = wb({'A1': '12 €', 'A2': '15%', 'A3': '29.11.2026', 'A4': '1.234,5', 'A5': 'Hallo'});
       expect(d(w, 'A1'), '12,00 €');
