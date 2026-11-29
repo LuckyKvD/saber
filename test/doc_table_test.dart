@@ -327,4 +327,76 @@ void main() {
     expect(ws[0], greaterThan(0.55), reason: 'Breiten: $ws');
     expect(ws[2], greaterThan(0.55));
   });
+
+  test('Tabellen-Objekt über einem Absatz von der Vorseite: Anker wandert an den Absatzanfang', () {
+    final img = DocImage(
+      data: Uint8List(0),
+      ext: 'png',
+      wPt: 300,
+      hPt: 10,
+      mode: 'wrap',
+      hrel: 'margin',
+      vrel: 'para',
+      y: -DocLayout.pageH,
+      rows: [
+        DocTableRow(table: 'o', widths: [0.5, 0.5], cells: [_cell('a'), _cell('b')]),
+      ],
+    );
+    final doc = FederDoc(
+      delta: [
+        {'insert': '${'Wort ' * 2600}\n'},
+        {
+          'insert': {docImageEmbed: 'o'},
+        },
+        {'insert': 'Ende\n'},
+      ],
+      images: {'o': img},
+    );
+    final lay = DocLayout.build(doc);
+    final at = lay.starts[1];
+    final r = lay.reanchorFor(at);
+    expect(r, isNotNull, reason: 'Anker muss wandern');
+    expect(r!.offset, lay.starts[0]);
+    expect(r.y, greaterThan(DocLayout.pageH));
+  });
+
+  testWidgets('Tabellen-Objekt: lang drücken und ziehen verschiebt die Tabelle', (tester) async {
+    tester.view.physicalSize = const Size(800, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final doc = _objDoc();
+    final controller = QuillController(
+      document: Document.fromJson(doc.delta),
+      selection: const TextSelection.collapsed(offset: 0),
+    );
+    DocLayout? layout;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 800,
+              height: 1100,
+              child: PagedEditor(controller: controller, doc: doc, onLayout: (l) => layout = l),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final k = 784 / DocLayout.pageW;
+    final cell = layout!.objCell('o', 1, 1)!;
+    final start = Offset(8 + cell.rect.center.dx * k, 8 + cell.rect.center.dy * k);
+    final x0 = doc.images['o']!.x;
+    final g = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 700));
+    for (var i = 0; i < 6; i++) {
+      await g.moveBy(const Offset(10, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(doc.images['o']!.x, greaterThan(x0 + 20), reason: 'x vorher $x0, nachher ${doc.images['o']!.x}');
+  });
 }

@@ -1049,21 +1049,32 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       ),
     );
     final selecting = !cell.ctl.selection.isCollapsed;
+    // Menü senkrecht im leeren Seitenrand: verdeckt keinen Text und liegt nicht
+    // im Weg, wenn man Text oberhalb oder unterhalb markiert
+    Widget barBtn(String tip, IconData icon, VoidCallback f) => IconButton(
+      tooltip: tip,
+      icon: Icon(icon, size: 22),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+      onPressed: f,
+    );
     final bar = selecting
         ? const SizedBox.shrink()
         : Positioned(
-            left: math.max(4, px),
-            top: math.max(2, py - 38),
+            left: _pageLeft + 3,
+            top: math.max(2, py),
             child: Material(
               elevation: 3,
               borderRadius: BorderRadius.circular(20),
               color: cs.surface,
-              child: Row(
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   PopupMenuButton<TableAction>(
                     tooltip: 'Tabelle',
-                    icon: const Icon(Icons.table_chart_outlined),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                    icon: const Icon(Icons.table_chart_outlined, size: 22),
                     onSelected: _tableAction,
                     itemBuilder: (_) => [
                       for (final a in TableAction.values)
@@ -1079,12 +1090,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                     ],
                   ),
                   if (cell.obj != null)
-                    IconButton(
-                      tooltip: 'Tabelle verschieben, Textumfluss, Breite',
-                      icon: const Icon(Icons.open_with),
-                      onPressed: _selectTableObject,
-                    ),
-                  IconButton(tooltip: 'Fertig', icon: const Icon(Icons.check), onPressed: _stopCell),
+                    barBtn('Tabelle verschieben, Textumfluss, Breite', Icons.open_with, _selectTableObject),
+                  barBtn('Fertig', Icons.check, _stopCell),
                 ],
               ),
             ),

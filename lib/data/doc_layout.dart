@@ -1516,24 +1516,15 @@ class DocLayout {
     for (final part in parts) {
       if (part.y <= rect.top + 0.5) best = part;
     }
-    var i = best.para;
-    var first = partsByPara[i]?.first;
-    if (first == null || first.page != pg) {
-      // Fortsetzung vom Vorseitenabsatz: nächster Absatz, der auf dieser Seite beginnt
-      PagePart? next;
-      for (final part in parts) {
-        final fp = partsByPara[part.para]?.first;
-        if (part.para > i && fp != null && fp.page == pg) {
-          next = fp;
-          break;
-        }
-      }
-      if (next == null) return null;
-      i = next.para;
-      first = next;
-    }
+    final i = best.para;
+    final first = partsByPara[i]?.first;
+    if (first == null) return null;
+    // Fortsetzung eines Absatzes von einer Vorseite: Anker am Absatzanfang, der
+    // Abstand zählt dann über die Seitengrenzen (der Umfluss wirkt auf alle Folgeseiten)
+    final span = pg - first.page;
+    if (span < 0 || span > 3) return null;
     if (i == paraIndexAt(docOffset)) return null;
-    return (offset: starts[i], y: math.max(0.0, rect.top - first.y));
+    return (offset: starts[i], y: math.max(0.0, rect.top + span * pageH - first.y));
   }
 
   /// Bild unter dem Punkt [pt] auf Seite [page] (oberstes zuerst).

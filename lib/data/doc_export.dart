@@ -462,7 +462,7 @@ abstract class DocxExport {
     };
     final pr =
         '<w:tblpPr w:leftFromText="142" w:rightFromText="142" w:topFromText="142" w:bottomFromText="142" '
-        'w:vertAnchor="$v" w:horzAnchor="$h" w:tblpX="${(m.x * 20).round()}" w:tblpY="${(m.y * 20).round()}"/>';
+        'w:vertAnchor="$v" w:horzAnchor="$h" w:tblpX="${(m.x * 20).round()}" w:tblpY="${(math.max(0.0, m.y) * 20).round()}"/>';
     final out = StringBuffer(_tableStart(rows.first, m.wPt, floating: pr));
     for (final r in rows) {
       out.write(_tableRow(r, ctx, rels, m.wPt));
