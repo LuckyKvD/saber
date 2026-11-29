@@ -355,6 +355,10 @@ void main() {
     final lay = DocLayout.build(doc);
     final at = lay.starts[1];
     final r = lay.reanchorFor(at);
+    debugPrint(
+      'DIAG2 pages=${lay.pages.length} starts=${lay.starts} free=${[for (final p in lay.pages) p.free.map((f) => f.rect).toList()]} '
+      'parts=${[for (final p in lay.pages) p.parts.map((x) => '${x.para}@${x.y.round()}').toList()]} r=$r',
+    );
     expect(r, isNotNull, reason: 'Anker muss wandern');
     expect(r!.offset, lay.starts[0]);
     expect(r.y, greaterThan(DocLayout.pageH));
