@@ -30,10 +30,10 @@ Widget buildDocToolbar(QuillController c, {bool multiRows = false}) {
           attributes: [
             LineHeightAttribute(lineHeight: 0.5),
             LineHeightAttribute(lineHeight: 0.8),
-            Attribute.lineHeightNormal,
-            Attribute.lineHeightTight,
-            Attribute.lineHeightOneAndHalf,
-            Attribute.lineHeightDouble,
+            LineHeightAttribute.lineHeightNormal,
+            LineHeightAttribute.lineHeightTight,
+            LineHeightAttribute.lineHeightOneAndHalf,
+            LineHeightAttribute.lineHeightDouble,
           ],
         ),
         fontFamily: const QuillToolbarFontFamilyButtonOptions(
