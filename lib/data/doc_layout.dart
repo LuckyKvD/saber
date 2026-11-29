@@ -206,7 +206,10 @@ class LaidPara {
 
 /// Gesetzte Kopf- oder Fußzeile.
 class HfLayout {
-  HfLayout(this.paras, this.ys, this.height);
+  HfLayout(this.paras, this.ys, this.height, {this.free = const []});
+
+  /// Frei platzierte Bilder (Koordinaten ab Oberkante der Zeile).
+  final List<PlacedImage> free;
   final List<LaidPara> paras;
   final List<double> ys;
   final double height;
@@ -477,28 +480,41 @@ class DocLayout {
 
   HfLayout _hfLayout(List<dynamic> delta, int pageNo, int total) {
     if (_blank(delta)) return HfLayout(const [], const [], 0);
+    final d = [
+      for (final op in delta)
+        if (op is Map && op['insert'] is String)
+          {...op, 'insert': (op['insert'] as String).replaceAll('{Seite}', '$pageNo').replaceAll('{Seiten}', '$total')}
+        else
+          op,
+    ];
+    // Die Zeile wird wie eine eigene Seite gesetzt (gleiche Technik wie der Text:
+    // Umfluss um Bilder, Ausrichtung, Blocksatz); oben und unten ohne Rand.
+    final mini = FederDoc(
+      delta: d,
+      margins: DocMargins(top: 0, bottom: 0, left: doc.margins.left, right: doc.margins.right),
+      images: doc.images,
+    );
+    final nl = DocLayout.build(mini, cache: _cache, paraGap: 0);
+    final page = nl.pages.first;
+    final firstPart = <int, PagePart>{};
+    var h = 0.0;
+    for (final part in page.parts) {
+      firstPart.putIfAbsent(part.para, () => part);
+      h = math.max(h, part.y + part.height);
+    }
     final out = <LaidPara>[];
     final ys = <double>[];
-    var y = 0.0;
-    for (final p in parseDelta(delta)) {
-      final q = DocPara()
-        ..align = p.align
-        ..header = p.header
-        ..indent = p.indent;
-      for (final r in p.runs) {
-        q.runs.add(
-          r.image != null
-              ? r
-              : r.withText(r.text.replaceAll('{Seite}', '$pageNo').replaceAll('{Seiten}', '$total')),
-        );
-      }
-      final x = q.indent * DocDefaults.indentCm * ptPerCm;
-      final lp = _laid(q, x, null, contentW, doc.images, _cache, null);
-      out.add(lp);
-      ys.add(y);
-      y += lp.height;
+    for (var i = 0; i < nl.paras.length; i++) {
+      final part = firstPart[i];
+      if (part == null) continue;
+      out.add(nl.paras[i]);
+      ys.add(part.y - part.paintOffset);
     }
-    return HfLayout(out, ys, y);
+    for (final f in page.free) {
+      final meta = doc.images[f.id];
+      if (meta != null && meta.wrapsText) h = math.max(h, _rotBounds(f.rect, f.rot).bottom);
+    }
+    return HfLayout(out, ys, h, free: page.free);
   }
 
   HfLayout _hfFor(bool footer, int page) {
@@ -517,7 +533,7 @@ class DocLayout {
   /// Setzt das Layout neu. Mit [reuse] (nur zulässig, wenn sich Text und
   /// Absatzformate nicht geändert haben, z. B. beim Verschieben eines freien
   /// Bildes) werden die gesetzten Absätze übernommen: sehr viel schneller.
-  static DocLayout build(FederDoc doc, {DocLayoutCache? cache, DocLayout? reuse}) {
+  static DocLayout build(FederDoc doc, {DocLayoutCache? cache, DocLayout? reuse, double paraGap = spaceAfter}) {
     final m = doc.margins;
     final contentW = pageW - (m.left + m.right) * ptPerCm;
     final dparas = reuse?._dparas ?? parseDelta(doc.delta);
@@ -799,7 +815,7 @@ class DocLayout {
         if (pos >= total) break;
       }
       emitPart();
-      y += spaceAfter;
+      y += paraGap;
       laid[i] = LaidPara(
         _dummy,
         x,
@@ -872,7 +888,7 @@ class DocLayout {
           page: pg,
         ),
       );
-      y += spaceAfter;
+      y += paraGap;
     }
 
     // Frei platzierte Bilder den Seiten zuordnen
@@ -985,8 +1001,8 @@ class DocLayout {
       }
       free = nf;
     }
-    // Schmale Streifen füllen den Text zu Wortsäulen: erst ab ca. 3 cm
-    final minW = math.min(math.max(90.0, (x1 - x0) * 0.2), (x1 - x0) * 0.5);
+    // Sehr schmale Streifen werden nicht gefüllt (nur ein Wort je Zeile): ab ca. 2 cm
+    final minW = math.min(math.max(60.0, (x1 - x0) * 0.12), (x1 - x0) * 0.5);
     final ok = [
       for (final f in free)
         if (f.$2 - f.$1 >= minW) f,
@@ -1084,7 +1100,8 @@ class DocLayout {
       textAlign: switch (p.align) {
         'center' => TextAlign.center,
         'right' => TextAlign.right,
-        'justify' => TextAlign.justify,
+        // Blocksatz in schmalen Streifen reißt die Wörter auseinander
+        'justify' => w < availFull * 0.6 ? TextAlign.left : TextAlign.justify,
         _ => TextAlign.left,
       },
       textDirection: TextDirection.ltr,
@@ -1411,21 +1428,10 @@ class DocLayout {
   List<PlacedImage> hfFree(bool footer, int page) {
     final hf = _hfFor(footer, page);
     final originY = footer ? pageH - headerDist - hf.height : headerDist;
-    final out = <PlacedImage>[];
-    for (var i = 0; i < hf.paras.length; i++) {
-      for (final im in hf.paras[i].images) {
-        final meta = doc.images[im.id];
-        if (!im.free || meta == null) continue;
-        final x = (meta.hrel == 'page' ? 0.0 : left) + meta.x;
-        final y = switch (meta.vrel) {
-          'page' => meta.y,
-          'margin' => doc.margins.top * ptPerCm + meta.y,
-          _ => originY + hf.ys[i] + meta.y,
-        };
-        out.add(PlacedImage(im.id, Rect.fromLTWH(x, y, meta.wPt, meta.hPt), meta.rot, -1, inline: false));
-      }
-    }
-    return out;
+    return [
+      for (final f in hf.free)
+        PlacedImage(f.id, f.rect.shift(Offset(0, originY)), f.rot, -1, inline: false),
+    ];
   }
 
   /// Gesetzte Kopf- (oder Fuß-)zeile für Seite [page].

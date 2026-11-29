@@ -331,4 +331,31 @@ void main() {
       expect(l.width, greaterThanOrEqualTo(89), reason: 'Streifen bei ${l.top} zu schmal: ${l.width}');
     }
   });
+
+  test('Kopfzeile: Bild mit Umfluss, Text läuft daneben, Kopf wird so hoch wie nötig', () {
+    const t = 'Musterstraße 1, 55576 Sprendlingen, Telefon 06701 0000, ';
+    final img = _wrapImg('wrap', x: 300, y: 0)
+      ..wPt = 120
+      ..hPt = 90;
+    final doc = FederDoc(
+      delta: [
+        {'insert': 'Hallo\n'},
+      ],
+      header: [
+        {
+          'insert': {docImageEmbed: 'a'},
+        },
+        {'insert': '${t * 6}\n'},
+      ],
+      images: {'a': img},
+    );
+    final lay = DocLayout.build(doc);
+    final hf = lay.hfLayoutFor(false, 0);
+    expect(hf.paras, isNotEmpty);
+    expect(hf.paras.first.flow, isNotNull, reason: 'Kopfzeile läuft um das Bild');
+    expect(hf.height, greaterThanOrEqualTo(90));
+    expect(lay.hfFree(false, 0), hasLength(1));
+    // Text beginnt unterhalb der Kopfzeile
+    expect(lay.topOf(0), greaterThanOrEqualTo(DocLayout.headerDist + hf.height));
+  });
 }

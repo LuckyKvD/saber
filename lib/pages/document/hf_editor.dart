@@ -1,13 +1,11 @@
-import 'dart:math' as math;
-
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/doc_images.dart';
+import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
-import 'package:saber/pages/document/bg_remove.dart';
 import 'package:saber/pages/document/doc_image_picker.dart';
 import 'package:saber/pages/document/doc_toolbar.dart';
-import 'package:saber/pages/document/image_props.dart';
+import 'package:saber/pages/document/paged_editor.dart';
 
 /// Bearbeitet Kopf- und Fußzeilen (Rich-Text, Bilder, „Erste Seite anders“).
 /// Ändert das übergebene [FederDoc] direkt und gibt true zurück, wenn
@@ -19,105 +17,6 @@ class HeaderFooterPage extends StatefulWidget {
 
   @override
   State<HeaderFooterPage> createState() => _HeaderFooterPageState();
-}
-
-class _ImageEmbed extends EmbedBuilder {
-  _ImageEmbed(this.images, this.onTap, this.onChanged);
-
-  final Map<String, DocImage> images;
-  final Future<void> Function(DocImage) onTap;
-  final VoidCallback onChanged;
-
-  @override
-  String get key => docImageEmbed;
-
-  /// Ohne das füllt das Bild die ganze Zeile: kein Text daneben, keine
-  /// Ausrichtung nach rechts möglich.
-  @override
-  bool get expanded => false;
-
-  @override
-  Widget build(BuildContext context, EmbedContext embedContext) {
-    final id = embedContext.node.value.data as String;
-    final m = images[id];
-    if (m == null) return const SizedBox.shrink();
-    return _ResizableImage(meta: m, onTap: onTap, onChanged: onChanged);
-  }
-}
-
-/// Bild im Kopf-/Fußzeilen-Editor mit Anfasser unten rechts zum Skalieren.
-/// Antippen öffnet die Bild-Eigenschaften.
-class _ResizableImage extends StatefulWidget {
-  const _ResizableImage({required this.meta, required this.onTap, required this.onChanged});
-
-  final DocImage meta;
-  final Future<void> Function(DocImage) onTap;
-  final VoidCallback onChanged;
-
-  @override
-  State<_ResizableImage> createState() => _ResizableImageState();
-}
-
-class _ResizableImageState extends State<_ResizableImage> {
-  @override
-  Widget build(BuildContext context) {
-    final m = widget.meta;
-    // Kein LayoutBuilder (Embeds brauchen Intrinsics): Breite aus dem Bildschirm
-    final maxW = math.max(100.0, MediaQuery.sizeOf(context).width - 48);
-    final k = math.min(1.0, maxW / m.wPt);
-    final w = m.wPt * k, h = m.hPt * k;
-    return SizedBox(
-      width: w + 14,
-      height: h + 14,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: 0,
-            top: 0,
-            child: GestureDetector(
-              onTap: () => widget.onTap(m),
-              child: Transform.rotate(
-                angle: m.rot * math.pi / 180,
-                child: SizedBox(width: w, height: h, child: Image.memory(m.data, fit: BoxFit.fill)),
-              ),
-            ),
-          ),
-          Positioned(
-            left: w - 14,
-            top: h - 14,
-            width: 28,
-            height: 28,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onPanUpdate: (d) {
-                final aspect = m.hPt / m.wPt;
-                final nw = (m.wPt + (d.delta.dx + d.delta.dy / math.max(aspect, 0.2)) / 2 / k)
-                    .clamp(16.0, 595.0)
-                    .toDouble();
-                setState(() {
-                  m.wPt = nw;
-                  m.hPt = nw * aspect;
-                });
-                widget.onChanged();
-              },
-              child: Center(
-                child: Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFF2563EB), width: 2),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _HeaderFooterPageState extends State<HeaderFooterPage> {
@@ -134,6 +33,18 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
   var _changed = false; // (nur zur Übersicht)
 
   FederDoc get doc => widget.doc;
+
+  /// Seite, auf der die Zeile bearbeitet wird (Kopfzeile beginnt 1,25 cm unter dem Rand).
+  late final FederDoc _mini = FederDoc(
+    delta: const [],
+    margins: DocMargins(
+      top: DocLayout.headerDist / DocLayout.ptPerCm,
+      bottom: 2.5,
+      left: doc.margins.left,
+      right: doc.margins.right,
+    ),
+    images: doc.images,
+  );
 
   @override
   void initState() {
@@ -195,45 +106,6 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
     final s = c.selection;
     final at = s.start.clamp(0, c.document.length - 1);
     c.replaceText(at, s.end - s.start, t, TextSelection.collapsed(offset: at + t.length));
-  }
-
-  /// Antippen eines Bildes: Eigenschaften oder Hintergrund entfernen.
-  Future<void> _imageProps(DocImage m) async {
-    final a = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.tune),
-              title: const Text('Größe, Drehung, Platzierung'),
-              onTap: () => Navigator.pop(ctx, 'props'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.auto_fix_high),
-              title: const Text('Hintergrund entfernen'),
-              onTap: () => Navigator.pop(ctx, 'bg'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (a == null || !mounted) return;
-    if (a == 'bg') {
-      if (await showBackgroundRemoval(context, m)) {
-        for (final e in doc.images.entries) {
-          if (identical(e.value, m)) ImageStore.evict(e.key);
-        }
-        _changed = true;
-        if (mounted) setState(() {});
-      }
-      return;
-    }
-    if (await showImageProps(context, m)) {
-      _changed = true;
-      setState(() {});
-    }
   }
 
   /// Ausrichtung des Absatzes: links, zentriert, rechts, Blocksatz.
@@ -321,45 +193,19 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
             ),
             const Divider(height: 1),
             Expanded(
-              child: Container(
-                color: Colors.white,
-                child: QuillEditor.basic(
-                  key: ValueKey(_sel),
-                  controller: c,
-                  config: QuillEditorConfig(
-                    padding: const EdgeInsets.all(12),
-                    placeholder: 'Text eingeben … ("Seitenzahl" fügt die aktuelle Seite ein)',
-                    embedBuilders: [_ImageEmbed(doc.images, _imageProps, () => _changed = true)],
-                    // Menü über der Markierung (nicht an der Zeigerposition über dem Text)
-                    contextMenuBuilder: (ctx, state) {
-                      final a = state.contextMenuAnchors;
-                      final items = state.contextMenuButtonItems;
-                      return TextFieldTapRegion(
-                        child: TextSelectionToolbar(
-                          anchorAbove: a.primaryAnchor - const Offset(0, 6),
-                          anchorBelow: (a.secondaryAnchor ?? a.primaryAnchor) + const Offset(0, 6),
-                          children: [
-                            for (var i = 0; i < items.length; i++)
-                              TextSelectionToolbarTextButton(
-                                padding: TextSelectionToolbarTextButton.getPadding(i, items.length),
-                                onPressed: items[i].onPressed,
-                                child: Text(AdaptiveTextSelectionToolbar.getButtonLabel(ctx, items[i])),
-                              ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
+              child: PagedEditor(
+                key: ValueKey(_sel),
+                controller: c,
+                doc: _mini,
+                onDocChanged: () => _changed = true,
               ),
             ),
             const Padding(
               padding: EdgeInsets.all(8),
               child: Text(
-                'Bild: Punkt unten rechts zieht die Größe, Antippen öffnet Drehung und '
-                'Platzierung. Mit „Ausrichtung“ schiebst du Bild und Text nach rechts oder '
-                'in die Mitte. „Frei“ platzierte Bilder erscheinen hier im Text, auf der '
-                'Seite aber an der eingestellten Position.',
+                'Bild antippen: Punkte ziehen Größe, oberer Kreis dreht, das Bild selbst '
+                'lässt sich verschieben; die Leiste darunter stellt „Text läuft herum“ ein '
+                'und entfernt den Hintergrund. Die Zeile wird so gesetzt wie der Text.',
                 style: TextStyle(fontSize: 12),
               ),
             ),
