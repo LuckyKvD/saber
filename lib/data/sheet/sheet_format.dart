@@ -116,8 +116,14 @@ double round15(double v) {
 /// Kaufmännisch runden (0,5 weg von Null) auf [digits] Stellen (auch negativ).
 double roundTo(double v, int digits) {
   if (v.isNaN || v.isInfinite) return v;
-  final f = math.pow(10, digits).toDouble();
-  final x = round15(v.abs() * f).roundToDouble() / f;
+  final double x;
+  if (digits < 0) {
+    final f = math.pow(10, -digits).toDouble();
+    x = round15(v.abs() / f).roundToDouble() * f;
+  } else {
+    final f = math.pow(10, digits).toDouble();
+    x = round15(v.abs() * f).roundToDouble() / f;
+  }
   return v < 0 ? -x : x;
 }
 

@@ -52,7 +52,7 @@ void main() {
       expect(formatValue(1234.5, const NumFmt(FmtKind.currency, currency: 'GBP')), '1.234,50 £');
       expect(formatValue(1234.5, const NumFmt(FmtKind.currency, currency: 'CHF')), '1.234,50 CHF');
       expect(formatValue(0.125, const NumFmt(FmtKind.percent, decimals: 1)), '12,5%');
-      expect(formatValue(46000, const NumFmt(FmtKind.date)), '19.12.2025');
+      expect(formatValue(46000, const NumFmt(FmtKind.date)), '09.12.2025');
       expect(formatValue(1234.567, const NumFmt(FmtKind.number, decimals: 0)), '1.235');
     });
 
