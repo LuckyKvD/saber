@@ -1,7 +1,6 @@
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/documents.dart';
-import 'package:saber/pages/document/doc_toolbar.dart';
 
 /// Neue Tabellen-ID.
 String newTableId() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);
@@ -153,100 +152,6 @@ void applyTableAction(QuillController c, int offset, int col, TableAction action
         );
       }
   }
-}
-
-/// Öffnet das Blatt zum Bearbeiten der Zelle [col] der Zeile an [offset]:
-/// formatierter Text mit Werkzeugleiste, oben das Tabellenmenü.
-Future<void> editTableCell(BuildContext context, QuillController doc, int offset, int col) async {
-  final row = rowAtOffset(doc.document.toDelta().toJson(), offset);
-  if (row == null || col < 0 || col >= row.cells.length) return;
-  final cellDelta = row.cells[col];
-  final cc = QuillController(
-    document: Document.fromJson(cellDelta.isEmpty ? [
-      {'insert': '\n'},
-    ] : cellDelta),
-    selection: const TextSelection.collapsed(offset: 0),
-  );
-  final focus = FocusNode();
-  final scroll = ScrollController();
-  TableAction? action;
-  final saved = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (ctx) {
-      final h = MediaQuery.of(ctx).size.height;
-      return Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-        child: SizedBox(
-          height: h * 0.6,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Zelle ${col + 1}${row.header ? ' (Kopfzeile)' : ''}',
-                        style: Theme.of(ctx).textTheme.titleMedium,
-                      ),
-                    ),
-                    PopupMenuButton<TableAction>(
-                      tooltip: 'Tabelle',
-                      icon: const Icon(Icons.table_chart_outlined),
-                      onSelected: (a) {
-                        action = a;
-                        Navigator.of(ctx).pop(true);
-                      },
-                      itemBuilder: (_) => [
-                        for (final a in TableAction.values)
-                          PopupMenuItem(
-                            value: a,
-                            child: ListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(a.icon),
-                              title: Text(a.label),
-                            ),
-                          ),
-                      ],
-                    ),
-                    TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Abbrechen')),
-                    FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Fertig')),
-                  ],
-                ),
-              ),
-              buildDocToolbar(cc),
-              const Divider(height: 1),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: QuillEditor(
-                    controller: cc,
-                    focusNode: focus,
-                    scrollController: scroll,
-                    config: const QuillEditorConfig(autoFocus: true, expands: true),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-  final ops = cc.document.toDelta().toJson();
-  final empty = cc.document.toPlainText().trim().isEmpty && ops.length <= 1;
-  cc.dispose();
-  focus.dispose();
-  scroll.dispose();
-  if (saved != true) return;
-  // Inhalt der Zelle übernehmen (an der Stelle der Zeile, die jetzt noch dieselbe ist)
-  final cells = [...row.cells];
-  cells[col] = empty ? <dynamic>[] : ops;
-  _setRow(doc, offset, row.copyWith(cells: cells));
-  if (action != null) applyTableAction(doc, offset, col, action!);
 }
 
 /// Fragt Zeilen- und Spaltenzahl ab und fügt die Tabelle ein.

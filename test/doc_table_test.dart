@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:ui';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/pages/document/paged_editor.dart';
 import 'package:saber/pages/document/table_edit.dart';
 
 List<dynamic> _cell(String t) => [
@@ -33,6 +35,8 @@ List<dynamic> _tableDelta(int rows, int cols, {String text = 'Zelle'}) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('Tabellenzeilen werden als eigene Absätze gesetzt, ohne Abstand dazwischen', () {
     final lay = DocLayout.build(FederDoc(delta: _tableDelta(3, 3)));
     final rows = [for (final p in lay.paras) if (p.table != null) p];
@@ -126,5 +130,66 @@ void main() {
     // ganze Tabelle weg
     applyTableAction(c, 0, 0, TableAction.tableDelete);
     expect(rowAtOffset(c.document.toDelta().toJson(), 0), isNull);
+  });
+
+  testWidgets('direkt in die Zelle schreiben und Spaltenrand ziehen', (tester) async {
+    tester.view.physicalSize = const Size(800, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final doc = FederDoc(delta: _tableDelta(2, 3));
+    final controller = QuillController(
+      document: Document.fromJson(doc.delta),
+      selection: const TextSelection.collapsed(offset: 0),
+    );
+    final cellCtl = ValueNotifier<QuillController?>(null);
+    DocLayout? layout;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 800,
+              height: 1100,
+              child: PagedEditor(
+                controller: controller,
+                doc: doc,
+                cellController: cellCtl,
+                onLayout: (l) => layout = l,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final k = 784 / DocLayout.pageW;
+    Offset view(Offset pt) => Offset(8 + pt.dx * k, 8 + pt.dy * k);
+
+    final off = layout!.starts[1]; // erste Tabellenzeile
+    final cell = layout!.tableCell(off, 1)!;
+    await tester.tapAt(view(cell.rect.center));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(cellCtl.value, isNotNull, reason: 'Zelle ist in Bearbeitung');
+
+    cellCtl.value!.replaceText(0, 0, 'Hallo ', null);
+    await tester.pump(const Duration(milliseconds: 400));
+    final row = rowAtOffset(controller.document.toDelta().toJson(), off)!;
+    expect(row.cells[1].map((o) => (o as Map)['insert']).join(), contains('Hallo'));
+
+    // Spaltenrand zwischen Spalte 0 und 1 nach rechts ziehen
+    final before = layout!.tableCell(off, 0)!.rect.width;
+    final edge = layout!.tableCell(off, 0)!.rect.right;
+    await tester.dragFrom(view(Offset(edge, cell.rect.center.dy)), const Offset(60, 0));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(layout!.tableCell(off, 0)!.rect.width, greaterThan(before + 20));
+    // gilt für alle Zeilen der Tabelle
+    final second = layout!.tableCell(layout!.starts[2], 0)!;
+    expect(second.rect.width, closeTo(layout!.tableCell(off, 0)!.rect.width, 0.5));
+
+    // Tippen außerhalb beendet die Bearbeitung
+    await tester.tapAt(view(const Offset(120, 60)));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(cellCtl.value, isNull);
   });
 }

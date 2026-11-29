@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
+import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
@@ -25,6 +27,7 @@ class PagedEditor extends StatefulWidget {
     required this.doc,
     this.revision = 0,
     this.onDocChanged,
+    this.cellController,
     this.onLayout,
     this.paraGap = DocLayout.spaceAfter,
   });
@@ -39,6 +42,9 @@ class PagedEditor extends StatefulWidget {
 
   /// Bilder oder Einstellungen wurden im Editor geändert (Speichern nötig).
   final VoidCallback? onDocChanged;
+
+  /// Meldet den Controller der Zelle, die gerade bearbeitet wird (für die Werkzeugleiste).
+  final ValueNotifier<QuillController?>? cellController;
   final void Function(DocLayout layout)? onLayout;
 
   /// Abstand zwischen Absätzen (pt); Kopf-/Fußzeilen setzen 0.
@@ -113,6 +119,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
 
   @override
   void dispose() {
+    _cellTimer?.cancel();
+    _stopCell(rebuild: false);
     _blink?.cancel();
     ImageStore.changes.removeListener(_onImageLoaded);
     c.removeListener(_onController);
@@ -635,9 +643,10 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final tb = l.tableAt(page, _toPt(local));
     if (tb != null) {
       _showToolbar(false);
-      editTableCell(context, c, tb.offset, tb.col);
+      _startCell(tb.offset, tb.col);
       return;
     }
+    _stopCell();
     final o = l.offsetAtPoint(page, _toPt(local));
     final now = DateTime.now();
     final again = page == _lastTapPage &&
@@ -674,6 +683,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void _longStart(int page, Offset local) {
     final l = _layout;
     if (l == null) return;
+    _stopCell();
     final hit = l.imageAt(page, _toPt(local));
     if (hit != null) {
       _selectImage(hit.docOffset);
@@ -729,6 +739,262 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     _markGesture();
     _syncIme();
     _showToolbar(true);
+  }
+
+  // ----------------------------------------------------------- Tabellen
+
+  ({int offset, int col, QuillController ctl, FocusNode focus, StreamSubscription<dynamic> sub})? _cell;
+  Timer? _cellTimer;
+  ({int idx, double dx})? _colDrag;
+
+  /// Beginnt das Schreiben direkt in Zelle [col] der Tabellenzeile an [offset].
+  void _startCell(int offset, int col) {
+    final cur = _cell;
+    if (cur != null && cur.offset == offset && cur.col == col) return;
+    _stopCell();
+    final row = rowAtOffset(c.document.toDelta().toJson(), offset);
+    if (row == null || col < 0 || col >= row.cells.length) return;
+    _focus.unfocus();
+    final d = row.cells[col];
+    final doc = Document.fromJson(
+      d.isEmpty
+          ? [
+              {'insert': '\n'},
+            ]
+          : d,
+    );
+    final ctl = QuillController(
+      document: doc,
+      selection: TextSelection.collapsed(offset: math.max(0, doc.length - 1)),
+    );
+    final sub = ctl.document.changes.listen((_) {
+      _cellTimer?.cancel();
+      _cellTimer = Timer(const Duration(milliseconds: 200), _commitCell);
+    });
+    setState(() => _cell = (offset: offset, col: col, ctl: ctl, focus: FocusNode(), sub: sub));
+    widget.cellController?.value = ctl;
+  }
+
+  /// Schreibt den Inhalt der Zelle ins Dokument.
+  void _commitCell() {
+    _cellTimer?.cancel();
+    final cell = _cell;
+    if (cell == null) return;
+    final row = rowAtOffset(c.document.toDelta().toJson(), cell.offset);
+    if (row == null || cell.col >= row.cells.length) return;
+    final ops = cell.ctl.document.toDelta().toJson();
+    final plain = cell.ctl.document.toPlainText().trim().isEmpty;
+    final bare = ops.length <= 1 && (ops.isEmpty || (ops.first as Map)['attributes'] == null);
+    final nw = plain && bare ? <dynamic>[] : ops;
+    if (jsonEncode(nw) == jsonEncode(row.cells[cell.col])) return;
+    final cells = [...row.cells];
+    cells[cell.col] = nw;
+    c.replaceText(cell.offset, 1, Embeddable(docRowEmbed, row.copyWith(cells: cells).encode()), null);
+  }
+
+  void _stopCell({bool rebuild = true}) {
+    final cell = _cell;
+    if (cell == null) return;
+    _commitCell();
+    cell.sub.cancel();
+    _cell = null;
+    _colDrag = null;
+    if (rebuild) widget.cellController?.value = null;
+    // erst nach dem Neuzeichnen freigeben: das Eingabefeld hängt noch im Baum
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      cell.ctl.dispose();
+      cell.focus.dispose();
+    });
+    if (rebuild && mounted) setState(() {});
+  }
+
+  void _cellTab(bool back) {
+    final cell = _cell;
+    if (cell == null) return;
+    _commitCell();
+    final delta = c.document.toDelta().toJson();
+    final row = rowAtOffset(delta, cell.offset);
+    if (row == null) return;
+    var off = cell.offset, col = cell.col + (back ? -1 : 1);
+    if (col >= row.cells.length) {
+      off += 2;
+      col = 0;
+    } else if (col < 0) {
+      off -= 2;
+      col = -1;
+    }
+    final next = off < 0 ? null : rowAtOffset(delta, off);
+    if (next == null) return;
+    if (col < 0) col = next.cells.length - 1;
+    _startCell(off, col);
+  }
+
+  /// Zieht den Rand rechts von Spalte [idx] um [dxPt] Punkt (alle Zeilen der Tabelle).
+  void _resizeColumn(int offset, int idx, double dxPt) {
+    _commitCell();
+    final delta = c.document.toDelta().toJson();
+    final row = rowAtOffset(delta, offset);
+    if (row == null || idx < 0 || idx + 1 >= row.widths.length) return;
+    final both = row.widths[idx] + row.widths[idx + 1];
+    final l = _layout;
+    final tc = l?.tableCell(offset, idx);
+    if (tc == null) return;
+    var total = 0.0;
+    for (var k = 0; k < row.widths.length; k++) {
+      total += l!.tableCell(offset, k)!.rect.width;
+    }
+    final minFrac = 24 / total;
+    final nl = (row.widths[idx] + dxPt / total).clamp(minFrac, math.max(minFrac, both - minFrac)).toDouble();
+    for (final r in tableRowsOf(delta, row.table)) {
+      final w = [...r.row.widths];
+      if (idx + 1 >= w.length) continue;
+      w[idx] = nl;
+      w[idx + 1] = both - nl;
+      c.replaceText(r.offset, 1, Embeddable(docRowEmbed, r.row.copyWith(widths: w).encode()), null);
+    }
+  }
+
+  List<Widget> _cellOverlay() {
+    final cell = _cell;
+    final l = _layout;
+    if (cell == null || l == null) return const [];
+    final tc = l.tableCell(cell.offset, cell.col);
+    if (tc == null) return const [];
+    final k = _sheetW / DocLayout.pageW;
+    final sy = _scroll.hasClients ? _scroll.offset : 0.0;
+    final px = _pageLeft + tc.rect.left * k;
+    final py = 8 + tc.page * _pageExtent + tc.rect.top * k - sy;
+    final cs = Theme.of(context).colorScheme;
+    const black = TextStyle(inherit: false, fontFamily: DocDefaults.defaultFont, fontSize: 11, height: 1.15, color: Color(0xFF000000));
+    DefaultTextBlockStyle block(TextStyle t) => DefaultTextBlockStyle(
+      t,
+      HorizontalSpacing.zero,
+      VerticalSpacing.zero,
+      VerticalSpacing.zero,
+      null,
+    );
+    TextStyle head(int n) => black.copyWith(fontSize: DocDefaults.headerSizes[n], fontWeight: FontWeight.bold);
+    final styles = DefaultStyles(
+      paragraph: block(black),
+      h1: block(head(1)),
+      h2: block(head(2)),
+      h3: block(head(3)),
+      lineHeightNormal: block(black),
+      lineHeightTight: block(black),
+      lineHeightOneAndHalf: block(black),
+      lineHeightDouble: block(black),
+      lists: DefaultListBlockStyle(black, HorizontalSpacing.zero, VerticalSpacing.zero, VerticalSpacing.zero, null, null),
+    );
+    final editor = Focus(
+      onKeyEvent: (node, e) {
+        if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.tab) {
+          _cellTab(HardwareKeyboard.instance.isShiftPressed);
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: QuillEditor(
+        controller: cell.ctl,
+        focusNode: cell.focus,
+        scrollController: ScrollController(),
+        config: QuillEditorConfig(
+          customStyles: styles,
+          autoFocus: true,
+          scrollable: false,
+          expands: false,
+          padding: EdgeInsets.zero,
+        ),
+      ),
+    );
+    final box = Positioned(
+      left: px,
+      top: py,
+      child: Transform.scale(
+        scale: k,
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: tc.rect.width,
+          child: Container(
+            constraints: BoxConstraints(minHeight: tc.rect.height),
+            padding: const EdgeInsets.all(TableLayout.pad),
+            decoration: BoxDecoration(
+              color: tc.header ? const Color(0xFFEAEEF3) : const Color(0xFFFFFFFF),
+              border: Border.all(color: cs.primary, width: 1.5 / k),
+            ),
+            child: editor,
+          ),
+        ),
+      ),
+    );
+    final bar = Positioned(
+      left: math.max(4, px),
+      top: math.max(2, py - 38),
+      child: Material(
+        elevation: 3,
+        borderRadius: BorderRadius.circular(20),
+        color: cs.surface,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PopupMenuButton<TableAction>(
+              tooltip: 'Tabelle',
+              icon: const Icon(Icons.table_chart_outlined),
+              onSelected: (a) {
+                final off = cell.offset, col = cell.col;
+                _stopCell();
+                applyTableAction(c, off, col, a);
+              },
+              itemBuilder: (_) => [
+                for (final a in TableAction.values)
+                  PopupMenuItem(
+                    value: a,
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(a.icon),
+                      title: Text(a.label),
+                    ),
+                  ),
+              ],
+            ),
+            IconButton(tooltip: 'Fertig', icon: const Icon(Icons.check), onPressed: _stopCell),
+          ],
+        ),
+      ),
+    );
+    // Ziehgriffe an den Spaltenrändern
+    final handles = <Widget>[];
+    for (var i = 0; i + 1 < tc.cols; i++) {
+      final cr = l.tableCell(cell.offset, i);
+      if (cr == null) continue;
+      final shift = _colDrag?.idx == i ? _colDrag!.dx : 0.0;
+      final hx = _pageLeft + cr.rect.right * k + shift;
+      handles.add(
+        Positioned(
+          left: hx - 16,
+          top: py,
+          width: 32,
+          height: math.max(tc.rect.height * k, 44),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (_) => setState(() => _colDrag = (idx: i, dx: 0)),
+            onHorizontalDragUpdate: (d) => setState(() => _colDrag = (idx: i, dx: (_colDrag?.dx ?? 0) + d.delta.dx)),
+            onHorizontalDragEnd: (_) {
+              final dx = _colDrag?.dx ?? 0;
+              setState(() => _colDrag = null);
+              if (dx.abs() > 1) _resizeColumn(cell.offset, i, dx / k);
+            },
+            child: Center(
+              child: Container(
+                width: 5,
+                decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(3)),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return [box, bar, ...handles];
   }
 
   // ------------------------------------------------------------- Bilder
@@ -1350,6 +1616,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                         if (_toolbarVisible && _focus.hasFocus && !_dragging && !_pinching && _selImage == null) _toolbar(),
                         // Griffe auch ohne Tastaturfokus zeigen: Menüs und Dialoge nehmen ihn weg
                         if (_selImage != null && !_pinching) ..._imageHandles(),
+                        if (_cell != null && !_pinching) ..._cellOverlay(),
                       ],
                     );
                   },

@@ -39,6 +39,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   var _rev = 0;
   StreamSubscription<dynamic>? _changes;
 
+  /// Controller der Tabellenzelle, in der gerade geschrieben wird (für die Werkzeugleiste).
+  final _cellCtl = ValueNotifier<QuillController?>(null);
+
   String get _title => widget.path.split('/').last;
 
   @override
@@ -376,7 +379,13 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                buildDocToolbar(c),
+                ValueListenableBuilder<QuillController?>(
+                  valueListenable: _cellCtl,
+                  builder: (_, cc, _) => KeyedSubtree(
+                    key: ValueKey(cc ?? c),
+                    child: buildDocToolbar(cc ?? c),
+                  ),
+                ),
                 const Divider(height: 1),
                 Expanded(child: _sheet(c)),
               ],
@@ -390,6 +399,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       doc: _doc,
       revision: _rev,
       onDocChanged: _markDirty,
+      cellController: _cellCtl,
     );
   }
 }

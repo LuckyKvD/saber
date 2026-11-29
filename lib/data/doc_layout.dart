@@ -1563,6 +1563,24 @@ class DocLayout {
     return null;
   }
 
+  /// Lage der Zelle [col] der Tabellenzeile an Dokumentposition [offset]:
+  /// Seite und Rechteck in Seitenkoordinaten, dazu Zeilenhöhe.
+  ({int page, Rect rect, bool header, int cols})? tableCell(int offset, int col) {
+    final i = paraIndexAt(offset);
+    if (i < 0 || i >= paras.length) return null;
+    final t = paras[i].table;
+    final parts = partsByPara[i];
+    if (t == null || parts == null || parts.isEmpty || col < 0 || col >= t.cells.length) return null;
+    final part = parts.first;
+    final c = t.cells[col].rect;
+    return (
+      page: part.page,
+      rect: Rect.fromLTWH(left + paras[i].x + c.left, part.y + c.top, c.width, c.height),
+      header: t.header,
+      cols: t.cells.length,
+    );
+  }
+
   /// Gesetzte Kopf- (oder Fuß-)zeile für Seite [page].
   HfLayout hfLayoutFor(bool footer, int page) => _hfFor(footer, page);
 
