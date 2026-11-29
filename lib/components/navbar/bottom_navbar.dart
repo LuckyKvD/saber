@@ -53,6 +53,7 @@ class const BottomNavbar({
                           child: _ToolbarButton(
                             destination: routes[i].destination,
                             selected: i == selectedIndex,
+                            compact: routes.length > 4,
                             select: () {
                               onDestinationSelected?.call(i);
                             },
@@ -137,8 +138,15 @@ class GlassyContainer extends StatelessWidget {
 }
 
 class _ToolbarButton extends StatelessWidget {
-  const new({required this.destination, required this.selected, this.select});
+  const new({
+    required this.destination,
+    required this.selected,
+    this.select,
+    this.compact = false,
+  });
 
+  /// Schmalere Schaltfläche, wenn mehr als vier Menüpunkte nebeneinander passen müssen.
+  final bool compact;
   final NavigationDestination destination;
   final bool selected;
   final VoidCallback? select;
@@ -164,7 +172,7 @@ class _ToolbarButton extends StatelessWidget {
               : colorScheme.onSurface)
         : colorScheme.onPrimaryContainer;
     return AspectRatio(
-      aspectRatio: platform.isCupertino ? 1.5 : 1.4,
+      aspectRatio: (platform.isCupertino ? 1.5 : 1.4) * (compact ? 0.88 : 1),
       child: DecoratedBox(
         decoration: BoxDecoration(color: bgColor, borderRadius: borderRadius),
         child: InkWell(
@@ -194,7 +202,7 @@ class _ToolbarButton extends StatelessWidget {
                 child: Text(
                   destination.label,
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: compact ? 9 : 10,
                     fontWeight: .w500,
                     height: 1,
                     overflow: .clip,

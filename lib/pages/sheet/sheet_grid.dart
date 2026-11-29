@@ -1,0 +1,294 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:saber/data/sheet/sheet_format.dart';
+import 'package:saber/data/sheet/sheet_formula.dart';
+import 'package:saber/data/sheet/sheet_model.dart';
+
+/// Maße des Gitters (Spalten- und Zeilenpositionen) für ein Blatt.
+class GridGeom {
+  GridGeom(Workbook wb, int si, this.cols, this.rows, this.zoom) {
+    final sh = wb.sheets[si];
+    colPos = List<double>.filled(cols + 1, 0);
+    rowPos = List<double>.filled(rows + 1, 0);
+    for (var i = 0; i < cols; i++) {
+      colPos[i + 1] = colPos[i] + (sh.colWidths[i] ?? defColW) * zoom;
+    }
+    for (var i = 0; i < rows; i++) {
+      rowPos[i + 1] = rowPos[i] + (sh.rowHeights[i] ?? defRowH) * zoom;
+    }
+  }
+
+  static const defColW = 96.0;
+  static const defRowH = 30.0;
+
+  final int cols, rows;
+  final double zoom;
+  late final List<double> colPos;
+  late final List<double> rowPos;
+
+  double get headW => 46 * zoom;
+  double get headH => 28 * zoom;
+  double get totalW => colPos.last;
+  double get totalH => rowPos.last;
+
+  double colW(int c) => colPos[c + 1] - colPos[c];
+  double rowH(int r) => rowPos[r + 1] - rowPos[r];
+
+  static int _find(List<double> pos, int n, double v) {
+    var lo = 0;
+    var hi = n - 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      if (pos[mid] <= v) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo;
+  }
+
+  int colAt(double x) => _find(colPos, cols, x < 0 ? 0 : x);
+  int rowAt(double y) => _find(rowPos, rows, y < 0 ? 0 : y);
+}
+
+typedef CellRange = ({int c1, int r1, int c2, int r2});
+
+class GridPainter extends CustomPainter {
+  GridPainter({
+    required this.wb,
+    required this.si,
+    required this.g,
+    required this.hc,
+    required this.vc,
+    required this.sel,
+    required this.activeCol,
+    required this.activeRow,
+    required this.scheme,
+    this.dragRange,
+  }) : super(repaint: Listenable.merge([hc, vc]));
+
+  final Workbook wb;
+  final int si;
+  final GridGeom g;
+  final ScrollController hc, vc;
+  final CellRange sel;
+  final int activeCol, activeRow;
+  final ColorScheme scheme;
+  final CellRange? dragRange;
+
+  @override
+  bool shouldRepaint(covariant GridPainter old) => true;
+
+  TextPainter _tp(String text, TextStyle style) => TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ox = hc.hasClients ? hc.offset : 0.0;
+    final oy = vc.hasClients ? vc.offset : 0.0;
+    final z = g.zoom;
+    final hw = g.headW;
+    final hh = g.headH;
+    final area = Rect.fromLTWH(hw, hh, math.max(0, size.width - hw), math.max(0, size.height - hh));
+    final c0 = g.colAt(ox);
+    final c1 = g.colAt(ox + area.width);
+    final r0 = g.rowAt(oy);
+    final r1 = g.rowAt(oy + area.height);
+    final sh = wb.sheets[si];
+
+    Rect cellRect(int c, int r) =>
+        Rect.fromLTWH(hw + g.colPos[c] - ox, hh + g.rowPos[r] - oy, g.colW(c), g.rowH(r));
+
+    canvas.save();
+    canvas.clipRect(area);
+    canvas.drawRect(area, Paint()..color = scheme.surface);
+
+    // Hintergründe
+    for (var r = r0; r <= r1; r++) {
+      for (var c = c0; c <= c1; c++) {
+        final cell = sh.at(c, r);
+        final fill = cell?.style.fill;
+        if (fill != null) canvas.drawRect(cellRect(c, r), Paint()..color = Color(fill));
+      }
+    }
+
+    // Gitternetz
+    final line = Paint()
+      ..color = scheme.outlineVariant
+      ..strokeWidth = 1;
+    for (var c = c0; c <= c1 + 1 && c <= g.cols; c++) {
+      final x = hw + g.colPos[c] - ox;
+      canvas.drawLine(Offset(x, hh), Offset(x, size.height), line);
+    }
+    for (var r = r0; r <= r1 + 1 && r <= g.rows; r++) {
+      final y = hh + g.rowPos[r] - oy;
+      canvas.drawLine(Offset(hw, y), Offset(size.width, y), line);
+    }
+
+    // Inhalte
+    for (var r = r0; r <= r1; r++) {
+      for (var c = c0; c <= c1; c++) {
+        final cell = sh.at(c, r);
+        if (cell == null || cell.raw.isEmpty) continue;
+        _paintCell(canvas, sh, cell, c, r, cellRect(c, r), z, size);
+      }
+    }
+
+    // Auswahl
+    final selRect = Rect.fromLTRB(
+      hw + g.colPos[sel.c1] - ox,
+      hh + g.rowPos[sel.r1] - oy,
+      hw + g.colPos[math.min(sel.c2 + 1, g.cols)] - ox,
+      hh + g.rowPos[math.min(sel.r2 + 1, g.rows)] - oy,
+    );
+    canvas.drawRect(selRect, Paint()..color = scheme.primary.withValues(alpha: 0.12));
+    canvas.drawRect(
+      selRect,
+      Paint()
+        ..color = scheme.primary
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    if (activeCol < g.cols && activeRow < g.rows) {
+      canvas.drawRect(
+        cellRect(activeCol, activeRow).deflate(0.5),
+        Paint()
+          ..color = scheme.primary
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5,
+      );
+    }
+    final d = dragRange;
+    if (d != null) {
+      final r = Rect.fromLTRB(
+        hw + g.colPos[d.c1] - ox,
+        hh + g.rowPos[d.r1] - oy,
+        hw + g.colPos[math.min(d.c2 + 1, g.cols)] - ox,
+        hh + g.rowPos[math.min(d.r2 + 1, g.rows)] - oy,
+      );
+      canvas.drawRect(r, Paint()..color = scheme.tertiary.withValues(alpha: 0.15));
+      canvas.drawRect(
+        r,
+        Paint()
+          ..color = scheme.tertiary
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+    canvas.restore();
+
+    _paintHeaders(canvas, size, ox, oy, c0, c1, r0, r1);
+  }
+
+  void _paintCell(
+    Canvas canvas,
+    Sheet sh,
+    SheetCell cell,
+    int c,
+    int r,
+    Rect rect,
+    double z,
+    Size size,
+  ) {
+    final v = wb.valueAt(si, c, r);
+    var text = formatValue(v, cell.style.numFmt);
+    final isNum = v is double;
+    var align = cell.style.align;
+    if (align == 0) align = isNum ? 3 : (v is bool || v is SheetError ? 2 : 1);
+    final fill = cell.style.fill;
+    final Color color;
+    if (cell.style.color != null) {
+      color = Color(cell.style.color!);
+    } else if (fill != null) {
+      color = Color(fill).computeLuminance() > 0.5 ? Colors.black : Colors.white;
+    } else if (v is SheetError) {
+      color = scheme.error;
+    } else {
+      color = scheme.onSurface;
+    }
+    final style = TextStyle(
+      fontSize: 14 * z,
+      color: color,
+      fontWeight: cell.style.bold ? FontWeight.w700 : FontWeight.w400,
+      fontStyle: cell.style.italic ? FontStyle.italic : FontStyle.normal,
+    );
+    var tp = _tp(text, style);
+    final pad = 4 * z;
+    var clipW = rect.width;
+    if (tp.width > rect.width - 2 * pad) {
+      if (isNum) {
+        text = '###';
+        tp = _tp(text, style);
+      } else if (align == 1 && v is String) {
+        var w = rect.width;
+        var cc = c + 1;
+        while (cc < g.cols && w < size.width && (sh.at(cc, r)?.raw.isEmpty ?? true)) {
+          w += g.colW(cc);
+          cc++;
+        }
+        clipW = w;
+      }
+    }
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(rect.left, rect.top, clipW, rect.height));
+    double dx;
+    if (align == 1 || tp.width > clipW - 2 * pad) {
+      dx = rect.left + pad;
+    } else if (align == 2) {
+      dx = rect.left + (rect.width - tp.width) / 2;
+    } else {
+      dx = rect.right - pad - tp.width;
+    }
+    tp.paint(canvas, Offset(dx, rect.top + (rect.height - tp.height) / 2));
+    canvas.restore();
+  }
+
+  void _paintHeaders(Canvas canvas, Size size, double ox, double oy, int c0, int c1, int r0, int r1) {
+    final hw = g.headW;
+    final hh = g.headH;
+    final z = g.zoom;
+    final bg = scheme.surfaceContainerHighest;
+    final selBg = scheme.primaryContainer;
+    final border = Paint()
+      ..color = scheme.outline
+      ..strokeWidth = 1;
+    final label = TextStyle(fontSize: 12 * z, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500);
+    final labelSel = TextStyle(fontSize: 12 * z, color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700);
+
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(hw, 0, math.max(0, size.width - hw), hh));
+    for (var c = c0; c <= c1; c++) {
+      final rect = Rect.fromLTWH(hw + g.colPos[c] - ox, 0, g.colW(c), hh);
+      final on = c >= sel.c1 && c <= sel.c2;
+      canvas.drawRect(rect, Paint()..color = on ? selBg : bg);
+      canvas.drawLine(rect.bottomLeft, rect.bottomRight, border);
+      canvas.drawLine(rect.topRight, rect.bottomRight, border);
+      final tp = _tp(colNameOf(c), on ? labelSel : label);
+      tp.paint(canvas, Offset(rect.center.dx - tp.width / 2, rect.center.dy - tp.height / 2));
+    }
+    canvas.restore();
+
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, hh, hw, math.max(0, size.height - hh)));
+    for (var r = r0; r <= r1; r++) {
+      final rect = Rect.fromLTWH(0, hh + g.rowPos[r] - oy, hw, g.rowH(r));
+      final on = r >= sel.r1 && r <= sel.r2;
+      canvas.drawRect(rect, Paint()..color = on ? selBg : bg);
+      canvas.drawLine(rect.bottomLeft, rect.bottomRight, border);
+      canvas.drawLine(rect.topRight, rect.bottomRight, border);
+      final tp = _tp('${r + 1}', on ? labelSel : label);
+      tp.paint(canvas, Offset(rect.center.dx - tp.width / 2, rect.center.dy - tp.height / 2));
+    }
+    canvas.restore();
+
+    final corner = Rect.fromLTWH(0, 0, hw, hh);
+    canvas.drawRect(corner, Paint()..color = bg);
+    canvas.drawLine(corner.bottomLeft, corner.bottomRight, border);
+    canvas.drawLine(corner.topRight, corner.bottomRight, border);
+  }
+}

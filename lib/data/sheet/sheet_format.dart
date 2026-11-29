@@ -192,6 +192,7 @@ String formatValue(Object? v, NumFmt f) {
   if (v is SheetError) return v.code;
   if (v is bool) return v ? 'WAHR' : 'FALSCH';
   if (v is String) return v;
+  if (v is int) return formatValue(v.toDouble(), f);
   if (v is! double) return '$v';
   switch (f.kind) {
     case FmtKind.general:

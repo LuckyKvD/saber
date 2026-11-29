@@ -14,10 +14,15 @@ abstract class RoutePaths {
   static const search = '/search';
   static const split = '/split';
   static const doc = '/doc';
+  static const sheet = '/sheet';
 
   /// Feder: Textdokument öffnen (Pfad ohne Endung).
   static String docPath(String path) =>
       '$doc?path=${Uri.encodeQueryComponent(path)}';
+
+  /// Feder: Tabelle öffnen (Pfad ohne Endung).
+  static String sheetPath(String path) =>
+      '$sheet?path=${Uri.encodeQueryComponent(path)}';
 
   /// Feder: zwei Notizen nebeneinander.
   static String splitPaths(String left, String right) =>
@@ -87,6 +92,16 @@ abstract class HomeRoutes {
         icon: AdaptiveIcon(
           icon: Icons.description,
           cupertinoIcon: CupertinoIcons.doc_text_fill,
+        ),
+      ),
+    ),
+    HomeRoute._(
+      _homeFunction({'subpage': HomePage.sheetsSubpage}),
+      destination: const NavigationDestination(
+        label: 'Tabellen',
+        icon: AdaptiveIcon(
+          icon: Icons.table_chart,
+          cupertinoIcon: CupertinoIcons.table,
         ),
       ),
     ),

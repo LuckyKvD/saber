@@ -1,0 +1,1353 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:saber/data/sheet/sheet_format.dart';
+import 'package:saber/data/sheet/sheet_formula.dart';
+import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheets.dart';
+import 'package:saber/pages/sheet/sheet_grid.dart';
+
+class _ClipCell {
+  const _ClipCell(this.raw, this.style);
+  final String raw;
+  final CellStyle style;
+}
+
+class _Clip {
+  const _Clip(this.cells, this.c1, this.r1);
+  final List<List<_ClipCell>> cells;
+  final int c1, r1;
+}
+
+const _palette = <int>[
+  0xFFFFFFFF, 0xFFEEEEEE, 0xFFBDBDBD, 0xFF757575, 0xFF212121,
+  0xFFFFCDD2, 0xFFEF5350, 0xFFB71C1C, 0xFFFFE0B2, 0xFFFF9800,
+  0xFFFFF59D, 0xFFFFEB3B, 0xFFC8E6C9, 0xFF43A047, 0xFF1B5E20,
+  0xFFB3E5FC, 0xFF29B6F6, 0xFF0D47A1, 0xFFD1C4E9, 0xFF7E57C2,
+];
+
+/// Editor für Feder-Tabellen: Gitter, Formelleiste, Blätter, Formate.
+class SheetEditorPage extends StatefulWidget {
+  const SheetEditorPage({super.key, required this.path});
+
+  final String path;
+
+  @override
+  State<SheetEditorPage> createState() => _SheetEditorPageState();
+}
+
+class _SheetEditorPageState extends State<SheetEditorPage> {
+  Workbook? _wb;
+  var _si = 0;
+
+  // Auswahl: Anker (_ac,_ar) und bewegliche Ecke (_ec,_er)
+  var _ac = 0, _ar = 0, _ec = 0, _er = 0;
+  var _cols = 26, _rows = 60;
+  var _zoom = 1.0;
+
+  final _hc = ScrollController();
+  final _vc = ScrollController();
+  final _fx = TextEditingController();
+  final _fxFocus = FocusNode();
+  final _keys = FocusNode();
+  var _editing = false;
+  var _editSheet = 0;
+  var _lastRefStart = -1, _lastRefEnd = -1;
+
+  Timer? _timer;
+  var _dirty = false;
+  var _saving = false;
+  final _undo = <String>[];
+  final _redo = <String>[];
+  var _vp = Size.zero;
+
+  GridGeom? _g;
+  var _gRev = -1;
+  var _gSi = -1;
+
+  _Clip? _clip;
+  var _clipText = '';
+  CellRange? _drag;
+  ({int c, int r})? _dragAnchor;
+
+  String get _title => widget.path.split('/').last;
+
+  @override
+  void initState() {
+    super.initState();
+    _hc.addListener(_onScroll);
+    _vc.addListener(_onScroll);
+    _fxFocus.addListener(() {
+      if (_fxFocus.hasFocus && !_editing && _wb != null) {
+        setState(() {
+          _editing = true;
+          _editSheet = _si;
+        });
+      }
+    });
+    _load();
+  }
+
+  Future<void> _load() async {
+    final wb = await Sheets.load(widget.path);
+    if (!mounted) return;
+    setState(() {
+      _wb = wb;
+      _fitSize();
+      _syncField();
+    });
+  }
+
+  void _fitSize() {
+    final sh = _wb!.sheets[_si];
+    _cols = math.max(26, sh.maxCol + 8);
+    _rows = math.max(60, sh.maxRow + 30);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    if (_editing && _wb != null) _applyEdit();
+    if (_dirty && _wb != null) unawaited(Sheets.save(widget.path, _wb!));
+    _hc.dispose();
+    _vc.dispose();
+    _fx.dispose();
+    _fxFocus.dispose();
+    _keys.dispose();
+    super.dispose();
+  }
+
+  // ------------------------------------------------------------ Speichern
+
+  void _touch() {
+    _dirty = true;
+    _timer?.cancel();
+    _timer = Timer(const Duration(seconds: 2), _save);
+  }
+
+  Future<void> _save() async {
+    final wb = _wb;
+    if (wb == null || !_dirty || _saving) return;
+    _saving = true;
+    _dirty = false;
+    try {
+      await Sheets.save(widget.path, wb);
+    } finally {
+      _saving = false;
+    }
+    if (_dirty) unawaited(_save());
+    if (mounted) setState(() {});
+  }
+
+  void _pushUndo() {
+    _undo.add(_wb!.toJsonString());
+    if (_undo.length > 60) _undo.removeAt(0);
+    _redo.clear();
+  }
+
+  void _undoRedo(bool undo) {
+    final from = undo ? _undo : _redo;
+    final to = undo ? _redo : _undo;
+    if (from.isEmpty) return;
+    _cancelEdit();
+    to.add(_wb!.toJsonString());
+    final wb = Workbook.fromJsonString(from.removeLast());
+    setState(() {
+      _wb = wb;
+      if (_si >= wb.sheets.length) _si = wb.sheets.length - 1;
+      _fitSize();
+      _syncField();
+    });
+    _touch();
+  }
+
+  void _snack(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  // ------------------------------------------------------------ Geometrie
+
+  GridGeom get _geom {
+    final wb = _wb!;
+    final g = _g;
+    if (g == null ||
+        _gRev != wb.rev ||
+        _gSi != _si ||
+        g.cols != _cols ||
+        g.rows != _rows ||
+        g.zoom != _zoom) {
+      _g = GridGeom(wb, _si, _cols, _rows, _zoom);
+      _gRev = wb.rev;
+      _gSi = _si;
+    }
+    return _g!;
+  }
+
+  CellRange get _rng => (
+    c1: math.min(_ac, _ec),
+    r1: math.min(_ar, _er),
+    c2: math.max(_ac, _ec),
+    r2: math.max(_ar, _er),
+  );
+
+  bool get _single => _ac == _ec && _ar == _er;
+
+  void _onScroll() {
+    if (!_vc.hasClients || !_hc.hasClients || _wb == null) return;
+    var grow = false;
+    if (_vc.position.pixels > _vc.position.maxScrollExtent - 200 && _rows < 20000) {
+      _rows += 40;
+      grow = true;
+    }
+    if (_hc.position.pixels > _hc.position.maxScrollExtent - 200 && _cols < 702) {
+      _cols += 6;
+      grow = true;
+    }
+    if (grow) setState(() {});
+  }
+
+  void _ensureSize(int c, int r) {
+    if (c >= _cols - 3) _cols = math.min(702, c + 8);
+    if (r >= _rows - 5) _rows = r + 30;
+  }
+
+  void _ensureVisible() {
+    if (!_hc.hasClients || !_vc.hasClients || _vp == Size.zero) return;
+    final g = _geom;
+    final viewW = _vp.width - g.headW;
+    final viewH = _vp.height - g.headH;
+    final left = g.colPos[math.min(_ec, g.cols)];
+    final right = g.colPos[math.min(_ec + 1, g.cols)];
+    final top = g.rowPos[math.min(_er, g.rows)];
+    final bottom = g.rowPos[math.min(_er + 1, g.rows)];
+    var ox = _hc.offset;
+    var oy = _vc.offset;
+    if (left < ox) {
+      ox = left;
+    } else if (right > ox + viewW) {
+      ox = right - viewW;
+    }
+    if (top < oy) {
+      oy = top;
+    } else if (bottom > oy + viewH) {
+      oy = bottom - viewH;
+    }
+    if (ox != _hc.offset) _hc.jumpTo(ox.clamp(0.0, _hc.position.maxScrollExtent));
+    if (oy != _vc.offset) _vc.jumpTo(oy.clamp(0.0, _vc.position.maxScrollExtent));
+  }
+
+  // ------------------------------------------------------------ Auswahl
+
+  String get _rangeName {
+    final r = _rng;
+    if (_single) return cellName(_ac, _ar);
+    return '${cellName(r.c1, r.r1)}:${cellName(r.c2, r.r2)}';
+  }
+
+  void _syncField() {
+    final wb = _wb;
+    if (wb == null) return;
+    _fx.text = wb.rawAt(_si, _ac, _ar);
+  }
+
+  void _select(int c, int r, {bool extend = false}) {
+    c = c.clamp(0, 16383);
+    r = r.clamp(0, 1048575);
+    _ensureSize(c, r);
+    setState(() {
+      if (extend) {
+        _ec = c;
+        _er = r;
+      } else {
+        _ac = _ec = c;
+        _ar = _er = r;
+        _syncField();
+      }
+    });
+    _ensureVisible();
+  }
+
+  // ------------------------------------------------------------ Bearbeiten
+
+  void _applyEdit() {
+    final wb = _wb!;
+    final text = _fx.text;
+    if (_editSheet < wb.sheets.length && text != wb.rawAt(_editSheet, _ac, _ar)) {
+      _pushUndo();
+      wb.setInput(_editSheet, _ac, _ar, text);
+      _touch();
+    }
+    _editing = false;
+  }
+
+  void _commit({bool moveDown = false}) {
+    if (!_editing) return;
+    _applyEdit();
+    _fxFocus.unfocus();
+    _si = math.min(_editSheet, _wb!.sheets.length - 1);
+    if (moveDown) {
+      _select(_ac, _ar + 1);
+    } else {
+      setState(_syncField);
+    }
+    _keys.requestFocus();
+  }
+
+  void _cancelEdit() {
+    if (!_editing) return;
+    _editing = false;
+    _fxFocus.unfocus();
+    _si = math.min(_editSheet, _wb!.sheets.length - 1);
+    setState(_syncField);
+  }
+
+  void _startEdit({String? initial}) {
+    if (_wb == null) return;
+    setState(() {
+      _editing = true;
+      _editSheet = _si;
+      _lastRefStart = _lastRefEnd = -1;
+      if (initial != null) {
+        _fx.value = TextEditingValue(
+          text: initial,
+          selection: TextSelection.collapsed(offset: initial.length),
+        );
+      } else {
+        _fx.selection = TextSelection.collapsed(offset: _fx.text.length);
+      }
+    });
+    _fxFocus.requestFocus();
+  }
+
+  bool get _formulaMode => _editing && _fx.text.startsWith('=');
+
+  /// Steht der Cursor an einer Stelle, an der ein Bezug stehen kann?
+  bool get _refSlot {
+    if (!_formulaMode) return false;
+    final sel = _fx.selection;
+    if (!sel.isValid) return false;
+    if (_lastRefEnd == sel.start && _lastRefStart >= 0) return true;
+    final t = _fx.text;
+    var j = sel.start - 1;
+    while (j >= 0 && t[j] == ' ') {
+      j--;
+    }
+    if (j < 0) return false;
+    return '=+-*/^(;:<>&,'.contains(t[j]);
+  }
+
+  void _insertRef(String ref) {
+    final t = _fx.text;
+    final sel = _fx.selection;
+    var start = sel.start;
+    if (_lastRefEnd == sel.start && _lastRefStart >= 0) start = _lastRefStart;
+    final end = sel.start;
+    final text = t.replaceRange(start, end, ref);
+    _lastRefStart = start;
+    _lastRefEnd = start + ref.length;
+    _fx.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: _lastRefEnd),
+    );
+    setState(() {});
+  }
+
+  String _refFor(int c, int r) {
+    final n = cellName(c, r);
+    if (_si == _editSheet) return n;
+    return '${quoteSheetName(_wb!.sheets[_si].name)}!$n';
+  }
+
+  void _onFieldChanged(String _) {
+    _lastRefStart = _lastRefEnd = -1;
+  }
+
+  // ------------------------------------------------------------ Gesten
+
+  ({int c, int r})? _cellAt(Offset p) {
+    final g = _geom;
+    if (p.dx < g.headW || p.dy < g.headH) return null;
+    final ox = _hc.hasClients ? _hc.offset : 0.0;
+    final oy = _vc.hasClients ? _vc.offset : 0.0;
+    return (c: g.colAt(p.dx - g.headW + ox), r: g.rowAt(p.dy - g.headH + oy));
+  }
+
+  void _onTap(Offset p) {
+    if (_wb == null) return;
+    final g = _geom;
+    final ox = _hc.hasClients ? _hc.offset : 0.0;
+    final oy = _vc.hasClients ? _vc.offset : 0.0;
+    if (p.dx < g.headW && p.dy < g.headH) {
+      _commit();
+      setState(() {
+        _ac = 0;
+        _ar = 0;
+        _ec = _cols - 1;
+        _er = _rows - 1;
+        _syncField();
+      });
+      return;
+    }
+    if (p.dy < g.headH) {
+      _commit();
+      final c = g.colAt(p.dx - g.headW + ox);
+      setState(() {
+        _ac = c;
+        _ar = 0;
+        _ec = c;
+        _er = _rows - 1;
+        _syncField();
+      });
+      return;
+    }
+    if (p.dx < g.headW) {
+      _commit();
+      final r = g.rowAt(p.dy - g.headH + oy);
+      setState(() {
+        _ac = 0;
+        _ar = r;
+        _ec = _cols - 1;
+        _er = r;
+        _syncField();
+      });
+      return;
+    }
+    final cell = _cellAt(p)!;
+    if (_editing) {
+      if (_refSlot) {
+        _insertRef(_refFor(cell.c, cell.r));
+        return;
+      }
+      _commit();
+    }
+    if (_single && cell.c == _ac && cell.r == _ar) {
+      _startEdit();
+    } else {
+      _select(cell.c, cell.r);
+    }
+  }
+
+  void _onLongStart(Offset p) {
+    if (_wb == null) return;
+    final cell = _cellAt(p);
+    if (cell == null) return;
+    _dragAnchor = cell;
+    if (_editing) {
+      if (_refSlot) {
+        setState(() => _drag = (c1: cell.c, r1: cell.r, c2: cell.c, r2: cell.r));
+        return;
+      }
+      _commit();
+    }
+    HapticFeedback.selectionClick();
+    setState(() {
+      _ac = cell.c;
+      _ar = cell.r;
+      _ec = cell.c;
+      _er = cell.r;
+      _syncField();
+    });
+  }
+
+  void _onLongMove(Offset p) {
+    final a = _dragAnchor;
+    if (a == null) return;
+    // am Rand weiterscrollen
+    const edge = 36.0;
+    if (_hc.hasClients && _vc.hasClients) {
+      if (p.dx > _vp.width - edge) _hc.jumpTo(math.min(_hc.position.maxScrollExtent, _hc.offset + 14));
+      if (p.dx < _geom.headW + edge && _hc.offset > 0) _hc.jumpTo(math.max(0, _hc.offset - 14));
+      if (p.dy > _vp.height - edge) _vc.jumpTo(math.min(_vc.position.maxScrollExtent, _vc.offset + 14));
+      if (p.dy < _geom.headH + edge && _vc.offset > 0) _vc.jumpTo(math.max(0, _vc.offset - 14));
+    }
+    final cell = _cellAt(Offset(math.max(p.dx, _geom.headW + 1), math.max(p.dy, _geom.headH + 1)));
+    if (cell == null) return;
+    setState(() {
+      if (_drag != null) {
+        _drag = (
+          c1: math.min(a.c, cell.c),
+          r1: math.min(a.r, cell.r),
+          c2: math.max(a.c, cell.c),
+          r2: math.max(a.r, cell.r),
+        );
+      } else {
+        _ec = cell.c;
+        _er = cell.r;
+      }
+    });
+  }
+
+  void _onLongEnd() {
+    final d = _drag;
+    _dragAnchor = null;
+    if (d != null) {
+      final single = d.c1 == d.c2 && d.r1 == d.r2;
+      final ref = single
+          ? _refFor(d.c1, d.r1)
+          : '${_refFor(d.c1, d.r1)}:${cellName(d.c2, d.r2)}';
+      setState(() => _drag = null);
+      if (_formulaMode) _insertRef(ref);
+    }
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (_wb == null || _editing || e is KeyUpEvent) return KeyEventResult.ignored;
+    final key = e.logicalKey;
+    final ctrl = HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+    if (ctrl) {
+      if (key == LogicalKeyboardKey.keyC) {
+        unawaited(_copy());
+      } else if (key == LogicalKeyboardKey.keyX) {
+        unawaited(_copy(cut: true));
+      } else if (key == LogicalKeyboardKey.keyV) {
+        unawaited(_paste());
+      } else if (key == LogicalKeyboardKey.keyZ) {
+        _undoRedo(!shift);
+      } else if (key == LogicalKeyboardKey.keyY) {
+        _undoRedo(false);
+      } else if (key == LogicalKeyboardKey.keyB) {
+        _toggleBold();
+      } else if (key == LogicalKeyboardKey.keyI) {
+        _toggleItalic();
+      } else {
+        return KeyEventResult.ignored;
+      }
+      return KeyEventResult.handled;
+    }
+    int dc = 0, dr = 0;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      dr = 1;
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      dr = -1;
+    } else if (key == LogicalKeyboardKey.arrowLeft) {
+      dc = -1;
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      dc = 1;
+    } else if (key == LogicalKeyboardKey.tab) {
+      dc = shift ? -1 : 1;
+    }
+    if (dc != 0 || dr != 0) {
+      final tc = (shift && key != LogicalKeyboardKey.tab ? _ec : _ac) + dc;
+      final tr = (shift && key != LogicalKeyboardKey.tab ? _er : _ar) + dr;
+      _select(math.max(0, tc), math.max(0, tr), extend: shift && key != LogicalKeyboardKey.tab);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.f2) {
+      _startEdit();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.delete || key == LogicalKeyboardKey.backspace) {
+      _clearSelection();
+      return KeyEventResult.handled;
+    }
+    final ch = e.character;
+    if (ch != null && ch.length == 1 && ch.codeUnitAt(0) >= 32 && ch.codeUnitAt(0) != 127) {
+      _startEdit(initial: ch);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  // ------------------------------------------------------------ Aktionen
+
+  void _clearSelection({bool formats = false}) {
+    _commit();
+    final r = _rng;
+    _pushUndo();
+    _wb!.clearRange(_si, r.c1, r.r1, r.c2, r.r2, formats: formats);
+    _touch();
+    setState(_syncField);
+  }
+
+  Future<void> _copy({bool cut = false}) async {
+    _commit();
+    final wb = _wb!;
+    final r = _rng;
+    final cells = <List<_ClipCell>>[];
+    final lines = <String>[];
+    for (var row = r.r1; row <= r.r2; row++) {
+      final line = <_ClipCell>[];
+      final texts = <String>[];
+      for (var c = r.c1; c <= r.c2; c++) {
+        line.add(_ClipCell(wb.rawAt(_si, c, row), wb.styleAt(_si, c, row)));
+        texts.add(wb.displayAt(_si, c, row));
+      }
+      cells.add(line);
+      lines.add(texts.join('\t'));
+    }
+    _clip = _Clip(cells, r.c1, r.r1);
+    _clipText = lines.join('\n');
+    await Clipboard.setData(ClipboardData(text: _clipText));
+    if (cut) _clearSelection();
+    if (mounted) _snack(cut ? 'Ausgeschnitten.' : 'Kopiert.');
+  }
+
+  Future<void> _paste() async {
+    _commit();
+    final wb = _wb!;
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text ?? '';
+    if (text.isEmpty || !mounted) return;
+    _pushUndo();
+    final sel = _rng;
+    final clip = _clip;
+    var lastC = sel.c1, lastR = sel.r1;
+    if (clip != null && text == _clipText) {
+      final h = clip.cells.length;
+      final w = clip.cells.first.length;
+      // Eine einzelne Zelle füllt die ganze Auswahl.
+      final fillAll = h == 1 && w == 1 && !_single;
+      final rows = fillAll ? sel.r2 - sel.r1 + 1 : h;
+      final cols = fillAll ? sel.c2 - sel.c1 + 1 : w;
+      for (var dr = 0; dr < rows; dr++) {
+        for (var dc = 0; dc < cols; dc++) {
+          final src = clip.cells[fillAll ? 0 : dr][fillAll ? 0 : dc];
+          final c = sel.c1 + dc;
+          final r = sel.r1 + dr;
+          wb.setRaw(_si, c, r, Workbook.shiftRaw(src.raw, c - (clip.c1 + (fillAll ? 0 : dc)), r - (clip.r1 + (fillAll ? 0 : dr))));
+          wb.setStyle(_si, c, r, src.style);
+          lastC = c;
+          lastR = r;
+        }
+      }
+    } else {
+      final lines = text.split(RegExp(r'\r?\n'));
+      if (lines.isNotEmpty && lines.last.isEmpty) lines.removeLast();
+      for (var dr = 0; dr < lines.length; dr++) {
+        final fields = lines[dr].split('\t');
+        for (var dc = 0; dc < fields.length; dc++) {
+          final c = sel.c1 + dc;
+          final r = sel.r1 + dr;
+          wb.setInput(_si, c, r, fields[dc]);
+          lastC = math.max(lastC, c);
+          lastR = math.max(lastR, r);
+        }
+      }
+    }
+    _touch();
+    _ensureSize(lastC, lastR);
+    setState(() {
+      _ec = lastC;
+      _er = lastR;
+      _syncField();
+    });
+  }
+
+  void _fill({required bool down}) {
+    _commit();
+    final wb = _wb!;
+    final r = _rng;
+    _pushUndo();
+    if (down) {
+      for (var c = r.c1; c <= r.c2; c++) {
+        final raw = wb.rawAt(_si, c, r.r1);
+        final style = wb.styleAt(_si, c, r.r1);
+        for (var row = r.r1 + 1; row <= r.r2; row++) {
+          wb.setRaw(_si, c, row, Workbook.shiftRaw(raw, 0, row - r.r1));
+          wb.setStyle(_si, c, row, style);
+        }
+      }
+    } else {
+      for (var row = r.r1; row <= r.r2; row++) {
+        final raw = wb.rawAt(_si, r.c1, row);
+        final style = wb.styleAt(_si, r.c1, row);
+        for (var c = r.c1 + 1; c <= r.c2; c++) {
+          wb.setRaw(_si, c, row, Workbook.shiftRaw(raw, c - r.c1, 0));
+          wb.setStyle(_si, c, row, style);
+        }
+      }
+    }
+    _touch();
+    setState(() {});
+  }
+
+  void _autoSum() {
+    _commit();
+    final wb = _wb!;
+    final sh = wb.sheets[_si];
+    // Zahlen oberhalb, sonst links
+    var r = _ar - 1;
+    while (r >= 0 && wb.valueAt(_si, _ac, r) is double) {
+      r--;
+    }
+    String? formula;
+    if (r < _ar - 1) {
+      formula = '=SUMME(${cellName(_ac, r + 1)}:${cellName(_ac, _ar - 1)})';
+    } else {
+      var c = _ac - 1;
+      while (c >= 0 && wb.valueAt(_si, c, _ar) is double) {
+        c--;
+      }
+      if (c < _ac - 1) formula = '=SUMME(${cellName(c + 1, _ar)}:${cellName(_ac - 1, _ar)})';
+    }
+    if (formula == null) {
+      _startEdit(initial: '=SUMME(');
+      return;
+    }
+    _pushUndo();
+    wb.setInput(_si, _ac, _ar, formula);
+    sh.dirty();
+    _touch();
+    setState(_syncField);
+  }
+
+  // ------------------------------------------------------------ Formate
+
+  void _restyle(CellStyle Function(CellStyle s) f) {
+    _commit();
+    final r = _rng;
+    _pushUndo();
+    _wb!.restyle(_si, r.c1, r.r1, r.c2, r.r2, f);
+    _touch();
+    setState(() {});
+  }
+
+  CellStyle get _activeStyle => _wb!.styleAt(_si, _ac, _ar);
+
+  void _setAlign(int a) {
+    final cur = _activeStyle.align;
+    _restyle((s) => s.copyWith(align: cur == a ? 0 : a));
+  }
+
+  void _toggleBold() {
+    final v = !_activeStyle.bold;
+    _restyle((s) => s.copyWith(bold: v));
+  }
+
+  void _toggleItalic() {
+    final v = !_activeStyle.italic;
+    _restyle((s) => s.copyWith(italic: v));
+  }
+
+  Future<int?> _pickColor(String title) {
+    return showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 320,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final col in _palette)
+                InkWell(
+                  onTap: () => Navigator.of(c).pop(col),
+                  child: Container(
+                    width: 48,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Color(col),
+                      border: Border.all(color: Colors.black26),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.of(c).pop(-1), child: const Text('Keine Farbe')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickFill() async {
+    final c = await _pickColor('Hintergrundfarbe');
+    if (c == null) return;
+    _restyle((s) => s.withFill(c == -1 ? null : c));
+  }
+
+  Future<void> _pickTextColor() async {
+    final c = await _pickColor('Schriftfarbe');
+    if (c == null) return;
+    _restyle((s) => s.withColor(c == -1 ? null : c));
+  }
+
+  void _setFmt(NumFmt? f) => _restyle((s) => s.withFmt(f));
+
+  Future<void> _currencyMenu() async {
+    final code = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('Währung')),
+            for (final cur in sheetCurrencies)
+              ListTile(
+                title: Text('${cur.name} (${cur.code})'),
+                trailing: Text(cur.symbol),
+                onTap: () => Navigator.of(c).pop(cur.code),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (code == null) return;
+    _setFmt(NumFmt(FmtKind.currency, currency: code));
+  }
+
+  void _decimals(int delta) {
+    final wb = _wb!;
+    final cur = _activeStyle.fmt;
+    NumFmt next;
+    if (cur == null || cur.kind == FmtKind.general || cur.kind == FmtKind.date) {
+      final shown = wb.displayAt(_si, _ac, _ar);
+      final i = shown.indexOf(',');
+      final n = i < 0 ? 0 : shown.length - i - 1;
+      next = NumFmt(FmtKind.number, decimals: math.max(0, n + delta), thousands: false);
+    } else {
+      next = cur.withDecimals(cur.decimals + delta);
+    }
+    _setFmt(next);
+  }
+
+  Future<double?> _askNumber(String title, double initial, double min, double max) {
+    var v = initial.clamp(min, max);
+    return showDialog<double>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: Text('$title: ${v.round()}'),
+          content: Slider(
+            min: min,
+            max: max,
+            value: v,
+            onChanged: (x) => set(() => v = x),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+            TextButton(onPressed: () => Navigator.of(c).pop(v), child: const Text('OK')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _colWidth() async {
+    final r = _rng;
+    final cur = _wb!.sheets[_si].colWidths[r.c1] ?? GridGeom.defColW;
+    final w = await _askNumber('Spaltenbreite', cur, 30, 400);
+    if (w == null) return;
+    _pushUndo();
+    for (var c = r.c1; c <= r.c2; c++) {
+      _wb!.setColWidth(_si, c, w.roundToDouble());
+    }
+    _touch();
+    setState(() {});
+  }
+
+  Future<void> _rowHeight() async {
+    final r = _rng;
+    final cur = _wb!.sheets[_si].rowHeights[r.r1] ?? GridGeom.defRowH;
+    final h = await _askNumber('Zeilenhöhe', cur, 16, 200);
+    if (h == null) return;
+    _pushUndo();
+    for (var row = r.r1; row <= r.r2; row++) {
+      _wb!.setRowHeight(_si, row, h.roundToDouble());
+    }
+    _touch();
+    setState(() {});
+  }
+
+  void _autoFit() {
+    final wb = _wb!;
+    final sh = wb.sheets[_si];
+    final r = _rng;
+    _pushUndo();
+    for (var c = r.c1; c <= r.c2; c++) {
+      var w = 40.0;
+      for (var row = 0; row <= sh.maxRow; row++) {
+        final cell = sh.at(c, row);
+        if (cell == null || cell.raw.isEmpty) continue;
+        final tp = TextPainter(
+          text: TextSpan(
+            text: wb.displayAt(_si, c, row),
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: cell.style.bold ? FontWeight.w700 : FontWeight.w400,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        w = math.max(w, tp.width + 16);
+      }
+      wb.setColWidth(_si, c, math.min(400, w.ceilToDouble()));
+    }
+    _touch();
+    setState(() {});
+  }
+
+  // ------------------------------------------------------------ Blätter
+
+  void _selectSheet(int i) {
+    final wb = _wb!;
+    if (i == _si || i < 0 || i >= wb.sheets.length) return;
+    if (_editing && !_formulaMode) _commit();
+    setState(() {
+      _si = i;
+      if (!_editing) {
+        _ac = _ec = 0;
+        _ar = _er = 0;
+        _syncField();
+      }
+      _fitSize();
+    });
+    if (_hc.hasClients) _hc.jumpTo(0);
+    if (_vc.hasClients) _vc.jumpTo(0);
+  }
+
+  void _addSheet() {
+    _commit();
+    _pushUndo();
+    final i = _wb!.addSheet();
+    _touch();
+    _selectSheet(i);
+  }
+
+  Future<String?> _askText(String title, String initial) {
+    final controller = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: controller, autofocus: true),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+          TextButton(
+            onPressed: () => Navigator.of(c).pop(controller.text.trim()),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _sheetMenu(int i) async {
+    final wb = _wb!;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(wb.sheets[i].name, style: Theme.of(c).textTheme.titleMedium)),
+            ListTile(
+              leading: const Icon(Icons.edit),
+              title: const Text('Umbenennen'),
+              onTap: () => Navigator.of(c).pop('rename'),
+            ),
+            if (i > 0)
+              ListTile(
+                leading: const Icon(Icons.arrow_back),
+                title: const Text('Nach links verschieben'),
+                onTap: () => Navigator.of(c).pop('left'),
+              ),
+            if (i < wb.sheets.length - 1)
+              ListTile(
+                leading: const Icon(Icons.arrow_forward),
+                title: const Text('Nach rechts verschieben'),
+                onTap: () => Navigator.of(c).pop('right'),
+              ),
+            if (wb.sheets.length > 1)
+              ListTile(
+                leading: const Icon(Icons.delete_forever),
+                title: const Text('Blatt löschen'),
+                onTap: () => Navigator.of(c).pop('delete'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    _commit();
+    switch (choice) {
+      case 'rename':
+        final name = await _askText('Blatt umbenennen', wb.sheets[i].name);
+        if (name == null || name.isEmpty) return;
+        _pushUndo();
+        final err = wb.renameSheet(i, name);
+        if (err != null) {
+          _undo.removeLast();
+          _snack(err);
+          return;
+        }
+      case 'left':
+        _pushUndo();
+        wb.moveSheet(i, i - 1);
+        _si = i - 1;
+      case 'right':
+        _pushUndo();
+        wb.moveSheet(i, i + 1);
+        _si = i + 1;
+      case 'delete':
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Blatt löschen?'),
+            content: Text('„${wb.sheets[i].name}“ wird gelöscht. Formeln, die darauf verweisen, zeigen danach #BEZUG!.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
+              TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Löschen')),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        _pushUndo();
+        wb.removeSheet(i);
+        _si = math.min(_si, wb.sheets.length - 1);
+        _ac = _ec = 0;
+        _ar = _er = 0;
+        _fitSize();
+    }
+    _touch();
+    setState(_syncField);
+  }
+
+  Future<void> _insertFunction() async {
+    final name = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.7,
+        builder: (c, sc) => ListView(
+          controller: sc,
+          children: [
+            const ListTile(title: Text('Funktion einfügen')),
+            for (final f in sheetFunctionHelp)
+              ListTile(
+                dense: true,
+                title: Text(f.$1),
+                subtitle: Text(f.$2),
+                onTap: () => Navigator.of(c).pop(f.$1),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (name == null || !mounted) return;
+    if (!_editing) {
+      _startEdit(initial: '=$name(');
+      return;
+    }
+    final t = _fx.text;
+    final sel = _fx.selection;
+    var text = t;
+    var pos = sel.isValid ? sel.start : t.length;
+    if (!t.startsWith('=')) {
+      text = '=$t';
+      pos++;
+    }
+    final ins = '$name(';
+    text = text.replaceRange(pos, pos, ins);
+    _fx.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: pos + ins.length));
+    _fxFocus.requestFocus();
+  }
+
+  // ------------------------------------------------------------ Aufbau
+
+  @override
+  Widget build(BuildContext context) {
+    final wb = _wb;
+    final cs = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_title, overflow: TextOverflow.ellipsis),
+        actions: [
+          IconButton(
+            tooltip: 'Rückgängig',
+            icon: const Icon(Icons.undo),
+            onPressed: _undo.isEmpty ? null : () => _undoRedo(true),
+          ),
+          IconButton(
+            tooltip: 'Wiederholen',
+            icon: const Icon(Icons.redo),
+            onPressed: _redo.isEmpty ? null : () => _undoRedo(false),
+          ),
+          if (wb != null)
+            PopupMenuButton<String>(
+              onSelected: _onMenu,
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'zin', child: Text('Vergrößern')),
+                PopupMenuItem(value: 'zout', child: Text('Verkleinern')),
+                PopupMenuItem(value: 'z100', child: Text('Zoom 100 %')),
+                PopupMenuDivider(),
+                PopupMenuItem(value: 'down', child: Text('Nach unten ausfüllen')),
+                PopupMenuItem(value: 'right', child: Text('Nach rechts ausfüllen')),
+                PopupMenuItem(value: 'clear', child: Text('Inhalt löschen')),
+                PopupMenuItem(value: 'clearfmt', child: Text('Inhalt und Formate löschen')),
+                PopupMenuDivider(),
+                PopupMenuItem(value: 'colw', child: Text('Spaltenbreite …')),
+                PopupMenuItem(value: 'fit', child: Text('Optimale Spaltenbreite')),
+                PopupMenuItem(value: 'rowh', child: Text('Zeilenhöhe …')),
+              ],
+            ),
+        ],
+      ),
+      body: wb == null
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                _formulaBar(cs),
+                Expanded(child: _grid(wb, cs)),
+                _formatBar(cs),
+                _tabs(wb, cs),
+              ],
+            ),
+    );
+  }
+
+  void _onMenu(String v) {
+    switch (v) {
+      case 'zin':
+        setState(() => _zoom = math.min(2.0, _zoom + 0.15));
+      case 'zout':
+        setState(() => _zoom = math.max(0.6, _zoom - 0.15));
+      case 'z100':
+        setState(() => _zoom = 1.0);
+      case 'down':
+        _fill(down: true);
+      case 'right':
+        _fill(down: false);
+      case 'clear':
+        _clearSelection();
+      case 'clearfmt':
+        _clearSelection(formats: true);
+      case 'colw':
+        _colWidth();
+      case 'fit':
+        _autoFit();
+      case 'rowh':
+        _rowHeight();
+    }
+  }
+
+  Widget _formulaBar(ColorScheme cs) {
+    return Container(
+      color: cs.surfaceContainer,
+      padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+      child: Row(
+        children: [
+          Container(
+            constraints: const BoxConstraints(minWidth: 64),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            decoration: BoxDecoration(
+              border: Border.all(color: cs.outline),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(_rangeName, textAlign: TextAlign.center),
+          ),
+          IconButton(
+            tooltip: 'Funktion einfügen',
+            icon: const Icon(Icons.functions),
+            onPressed: _insertFunction,
+          ),
+          IconButton(
+            tooltip: 'Summe',
+            icon: const Icon(Icons.summarize_outlined),
+            onPressed: _autoSum,
+          ),
+          Expanded(
+            child: TextField(
+              controller: _fx,
+              focusNode: _fxFocus,
+              onChanged: _onFieldChanged,
+              onSubmitted: (_) => _commit(moveDown: true),
+              onTapOutside: (_) {},
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(
+                isDense: true,
+                border: OutlineInputBorder(),
+                contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                hintText: 'Wert oder Formel (=SUMME(A1:A5))',
+              ),
+            ),
+          ),
+          if (_editing) ...[
+            IconButton(
+              tooltip: 'Abbrechen',
+              icon: const Icon(Icons.close),
+              onPressed: _cancelEdit,
+            ),
+            IconButton(
+              tooltip: 'Übernehmen',
+              icon: const Icon(Icons.check),
+              onPressed: () => _commit(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _grid(Workbook wb, ColorScheme cs) {
+    return LayoutBuilder(
+      builder: (context, cons) {
+        _vp = cons.biggest;
+        final g = _geom;
+        return Focus(
+          focusNode: _keys,
+          onKeyEvent: _onKey,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) => _onTap(d.localPosition),
+            onLongPressStart: (d) => _onLongStart(d.localPosition),
+            onLongPressMoveUpdate: (d) => _onLongMove(d.localPosition),
+            onLongPressEnd: (_) => _onLongEnd(),
+            child: ClipRect(
+              child: Stack(
+                children: [
+                  SingleChildScrollView(
+                    controller: _hc,
+                    scrollDirection: Axis.horizontal,
+                    child: SingleChildScrollView(
+                      controller: _vc,
+                      child: SizedBox(width: g.totalW + g.headW, height: g.totalH + g.headH),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: GridPainter(
+                          wb: wb,
+                          si: _si,
+                          g: g,
+                          hc: _hc,
+                          vc: _vc,
+                          sel: _rng,
+                          activeCol: _ac,
+                          activeRow: _ar,
+                          scheme: cs,
+                          dragRange: _drag,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _tool(IconData icon, String tip, VoidCallback? onTap, {bool on = false}) {
+    return IconButton(
+      tooltip: tip,
+      isSelected: on,
+      icon: Icon(icon),
+      selectedIcon: Icon(icon),
+      style: on
+          ? IconButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+            )
+          : null,
+      onPressed: onTap,
+    );
+  }
+
+  Widget _formatBar(ColorScheme cs) {
+    final st = _activeStyle;
+    return Material(
+      color: cs.surfaceContainer,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            _tool(Icons.copy, 'Kopieren', _copy),
+            _tool(Icons.content_cut, 'Ausschneiden', () => _copy(cut: true)),
+            _tool(Icons.paste, 'Einfügen', _paste),
+            const SizedBox(height: 28, child: VerticalDivider()),
+            _tool(Icons.format_align_left, 'Linksbündig', () => _setAlign(1), on: st.align == 1),
+            _tool(Icons.format_align_center, 'Zentriert', () => _setAlign(2), on: st.align == 2),
+            _tool(Icons.format_align_right, 'Rechtsbündig', () => _setAlign(3), on: st.align == 3),
+            _tool(Icons.format_bold, 'Fett', _toggleBold, on: st.bold),
+            _tool(Icons.format_italic, 'Kursiv', _toggleItalic, on: st.italic),
+            _tool(Icons.format_color_fill, 'Hintergrundfarbe', _pickFill),
+            _tool(Icons.format_color_text, 'Schriftfarbe', _pickTextColor),
+            const SizedBox(height: 28, child: VerticalDivider()),
+            PopupMenuButton<String>(
+              tooltip: 'Zahlenformat',
+              icon: const Icon(Icons.pin_outlined),
+              onSelected: (v) {
+                switch (v) {
+                  case 'g':
+                    _setFmt(null);
+                  case 'i':
+                    _setFmt(const NumFmt(FmtKind.number, decimals: 0, thousands: false));
+                  case 'n':
+                    _setFmt(const NumFmt(FmtKind.number));
+                  case 'c':
+                    _setFmt(const NumFmt(FmtKind.currency));
+                  case 'cx':
+                    _currencyMenu();
+                  case 'p':
+                    _setFmt(const NumFmt(FmtKind.percent, decimals: 0));
+                  case 'd':
+                    _setFmt(const NumFmt(FmtKind.date));
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'g', child: Text('Standard')),
+                PopupMenuItem(value: 'i', child: Text('Ganzzahl (1234)')),
+                PopupMenuItem(value: 'n', child: Text('Zahl (1.234,00)')),
+                PopupMenuItem(value: 'c', child: Text('Währung Euro (1.234,00 €)')),
+                PopupMenuItem(value: 'cx', child: Text('Andere Währung …')),
+                PopupMenuItem(value: 'p', child: Text('Prozent (12%)')),
+                PopupMenuItem(value: 'd', child: Text('Datum (31.12.2026)')),
+              ],
+            ),
+            _tool(Icons.exposure_neg_1, 'Eine Nachkommastelle weniger', () => _decimals(-1)),
+            _tool(Icons.exposure_plus_1, 'Eine Nachkommastelle mehr', () => _decimals(1)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tabs(Workbook wb, ColorScheme cs) {
+    return Material(
+      color: cs.surfaceContainerHigh,
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            IconButton(tooltip: 'Neues Blatt', icon: const Icon(Icons.add), onPressed: _addSheet),
+            Expanded(
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (var i = 0; i < wb.sheets.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+                      child: GestureDetector(
+                        onLongPress: () => _sheetMenu(i),
+                        child: ChoiceChip(
+                          label: Text(wb.sheets[i].name),
+                          selected: i == _si,
+                          onSelected: (_) => _selectSheet(i),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (_dirty || _saving)
+              const Padding(
+                padding: EdgeInsets.only(right: 12),
+                child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
