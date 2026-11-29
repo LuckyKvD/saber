@@ -107,7 +107,7 @@ void main() {
     await tester.pump();
     await gesture.up();
     await tester.pump();
-    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.tap(find.byTooltip('Show menu'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Nach unten ausfüllen'));
     await tester.pumpAndSettle();
