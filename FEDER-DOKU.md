@@ -432,3 +432,26 @@ Im Textmodus gibt es in der Leiste neben „Textfeld hinzufügen" ein Wolken-Sym
   - Grenzen: keine Bilder/Listen in Zellen, keine verbundenen Zellen, Zellinhalt nicht im Dokument-Rückgängig, Objekt-Tabelle ohne Seitenumbruch.
 - **Tests:** `test/doc_model_test.dart`, `doc_editor_test.dart`, `doc_perf_test.dart`, `doc_table_test.dart` (in der CI).
 - Offen: Word-Import (.docx), Briefvorlagen, Rechtschreibung mit Wellenlinien und Benutzerwörterbuch, PDFs `Feder-Release-Uebersicht` und `Feder-Programmierbeschreibung` aktualisieren.
+
+## 45. Tabellenkalkulation (Branch `feature/textverarbeitung`)
+
+Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkte passen). Ablage unter `/Tabellen/…/Name.ftab` (JSON), lokal verschlüsselt (`LocalCrypto`), synchronisiert und in der Sicherung wie Dokumente.
+
+**Umfang**
+- Mehrere Blätter (Reiter unten): neu, umbenennen (Formeln werden angepasst), verschieben, löschen. Blattbezüge `Tabelle2!A1` und `'Mein Blatt'!A1:B5`.
+- Formeln in Echtzeit: jede übernommene Eingabe rechnet sofort neu. Deutsche Syntax wie in Planmaker/Excel (`;` trennt, `,` ist Dezimalzeichen); englische Funktionsnamen werden auch verstanden. Relative/absolute Bezüge (`$A$1`), Bereiche, Zirkelbezüge ergeben `#ZIRKEL!`.
+- Funktionen: SUMME, MITTELWERT, MIN, MAX, PRODUKT, MEDIAN, ANZAHL, ANZAHL2, RUNDEN, AUFRUNDEN, ABRUNDEN, GANZZAHL, ABS, WURZEL, POTENZ, REST, PI, WENN, UND, ODER, NICHT, WENNFEHLER, SUMMEWENN, ZÄHLENWENN, MITTELWERTWENN, SVERWEIS, INDEX, SUMMENPRODUKT, HEUTE, JETZT, DATUM, JAHR, MONAT, TAG, TEXT, VERKETTEN, LÄNGE, LINKS, RECHTS, TEIL, GROSS, KLEIN, GLÄTTEN, ISTLEER, ISTZAHL, ISTTEXT, ISTFEHLER.
+- Zellformate: links/zentriert/rechts, Hintergrund- und Schriftfarbe, fett, kursiv, Spaltenbreite, Zeilenhöhe (auch „optimal“). Zahlenformate: Standard, Ganzzahl, Zahl mit n Nachkommastellen (Tausenderpunkt), Währung, Prozent, Datum. Währungen: EUR, GBP, CHF, DKK, SEK, NOK, ISK, PLN, CZK, HUF, RON.
+- Eingabeerkennung: `12 €`, `15%`, `29.11.2026` setzen das passende Format selbst. Ein führendes `'` erzwingt Text.
+- Bedienung: Zelle antippen = markieren, nochmal antippen = bearbeiten (Formelleiste oben). Beim Schreiben einer Formel setzt Antippen einer Zelle den Bezug ein; Lang drücken und ziehen markiert einen Bereich (beim Formelschreiben: fügt `A1:B5` ein). Spalten-/Zeilenkopf antippen markiert Spalte/Zeile, Ecke alles. Kopieren/Ausschneiden/Einfügen (Formeln mit verschobenen Bezügen, Formate mit), nach unten/rechts ausfüllen, Σ-Schnellsumme, Funktionsliste, Rückgängig/Wiederholen, Zoom. Hardware-Tastatur: Pfeile, Tab, Enter, F2, Entf, Strg+C/X/V/Z/Y/B/I.
+- Excel: Import (`.xlsx`, Tabellenliste → Menü) und Export (Editor → Menü, mit Hinweis auf Unverschlüsselung). Import liest Werte, Formeln (auch geteilte), Formate, Farben (inkl. Theme-Farben), Spaltenbreiten und Zeilenhöhen. Formeln mit unbekannten Funktionen oder externen Bezügen werden durch den zuletzt berechneten Wert ersetzt; der Import meldet, wie viele.
+
+**Technik**
+- `lib/data/sheet/sheet_formula.dart`: Parser (deutsch/englisch), Auswertung, Funktionen. `sheet_format.dart`: Zahlenformate, Währungen, Eingabeerkennung. `sheet_model.dart`: Zellen, Blätter, Arbeitsmappe (sparse Map, Ergebnis-Cache, wird bei jeder Änderung verworfen und bei Bedarf neu berechnet). `xlsx_io.dart`: Import/Export. `lib/pages/sheet/`: Gitter (eigener `CustomPainter`, nur sichtbare Zellen) und Editor.
+- Rechengenauigkeit: `double`; Anzeige und RUNDEN rechnen wie Excel auf 15 signifikante Stellen.
+- Tests: `test/sheet_test.dart` (Rechenkern), `test/xlsx_test.dart`, `test/sheet_editor_test.dart` (Bedienung).
+
+**Grenzen (Stand jetzt)**
+- Keine Zeilen/Spalten einfügen oder löschen (Formelbezüge müssten verschoben werden), keine verbundenen Zellen, keine Rahmen, keine Diagramme, keine bedingte Formatierung, keine Schriftgrößen, kein Zeilenumbruch in Zellen, keine Namen/definierten Bereiche, keine Matrixformeln.
+- Formate für ganze Spalten/Zeilen gelten für die aktuell angezeigten Zeilen/Spalten, nicht für später hinzukommende.
+- Die Rechenzeit wurde noch nicht auf dem Tab Active 5 gemessen (nur kleine Tabellen getestet).
