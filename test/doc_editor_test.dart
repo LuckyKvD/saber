@@ -161,7 +161,7 @@ void main() {
     controller.formatSelection(Attribute.rightAlignment);
     await tester.pump();
     expect(layout!.caretRect(0)!.rect.left, greaterThan(left + 100));
-    controller.formatSelection(Attribute.lineHeightDouble);
+    controller.formatSelection(LineHeightAttribute.lineHeightDouble);
     await tester.pump();
     expect(layout!.paras[0].height, greaterThan(20));
   });
