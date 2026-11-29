@@ -418,3 +418,17 @@ Im Textmodus gibt es in der Leiste neben „Textfeld hinzufügen" ein Wolken-Sym
 - Export (PDF/Word) ist bewusst unverschlüsselt; vorher erscheint ein Hinweisdialog.
 - Lizenzen: gebündelte Schriften (Liberation, Carlito: OFL 1.1) und Wörterbuch (de_DE_frami: GPL 2 oder 3) stehen in `lib/data/credits.dart`, in der Startgrafik, in den Einstellungen und auf der Lizenzseite.
 - Sperrbildschirm: Fallback bei nicht erkanntem Fingerabdruck ist die Geräte-PIN/das Muster/Passwort (System-Dialog).
+
+## 44. Textverarbeitung: Stand 29.11.2026 (Branch `feature/textverarbeitung`, noch nicht in `feder`)
+
+- **Textumfluss um Bilder** (Modi: im Text, Text läuft herum, oben/unten, vor dem Text). Eigene Seitenaufteilung (`DocLayout`), gedrehte Bilder mit echtem Umriss, Bilder wirken auch auf Folgeseiten. Bilder werden an den Absatz unter ihrer Oberkante „angekert“ (Umfluss wirkt nur auf Absätze nach dem Anker).
+- **Kopf-/Fußzeile** laufen auf derselben Seitenaufteilung wie der Text (Umfluss, Ausrichtung, Zeilenabstand, Bilder, Hintergrund entfernen). Felder: `{Seite}`, `{Seiten}`, `{Tagesdatum}` (Groß-/Kleinschreibung egal). Word: echte PAGE/NUMPAGES/DATE-Felder.
+- **Vorlagen:** `{Datum}` und `{Tagesdatum}` im Text werden beim Anlegen durch das heutige Datum ersetzt (fest). In Kopf-/Fußzeilen bleibt `{Tagesdatum}` ein lebendes Feld.
+- **Ausrichtung** (links, zentriert, rechts, Blocksatz) und **Zeilenabstand** im Text und in Kopf-/Fußzeile; Export PDF und Word.
+- **Tabellen**, zwei Arten (beim Einfügen wählbar):
+  - *Frei verschiebbares Objekt* (Standard): wie ein Bild (Ziehen, Textumfluss, Breite), Zeilen liegen im Objekt (`DocImage.rows`). Bricht nicht über Seiten um. Word: schwebende Tabelle (`w:tblpPr`).
+  - *Im Text:* jede Zeile ist ein eigener Absatz mit einem Einbettungszeichen (`frow`); eine Zeile ist die Einheit für den Seitenumbruch, lange Tabellen laufen über Seiten. Word: normale Tabelle, Kopfzeile wiederholt sich.
+  - Zellen enthalten Rich-Text und werden direkt auf der Seite bearbeitet (Eingabefeld über der Zelle, Formatleiste oben schaltet um, Tab/Umschalt+Tab springt). Spaltenbreite und Zeilenhöhe per Ziehen (blaue Griffe an den Rändern der aktiven Zelle). Menü: Zeile/Spalte einfügen und löschen, Kopfzeile, Tabelle löschen.
+  - Grenzen: keine Bilder/Listen in Zellen, keine verbundenen Zellen, Zellinhalt nicht im Dokument-Rückgängig, Objekt-Tabelle ohne Seitenumbruch.
+- **Tests:** `test/doc_model_test.dart`, `doc_editor_test.dart`, `doc_perf_test.dart`, `doc_table_test.dart` (in der CI).
+- Offen: Word-Import (.docx), Briefvorlagen, Rechtschreibung mit Wellenlinien und Benutzerwörterbuch, PDFs `Feder-Release-Uebersicht` und `Feder-Programmierbeschreibung` aktualisieren.
