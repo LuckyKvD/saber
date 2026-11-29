@@ -299,4 +299,36 @@ void main() {
     expect(l2.paras[0].flow, isNotNull);
     expect(l2.reanchorFor(0), isNull, reason: 'bleibt verankert');
   });
+
+  test('Umfluss gedrehtes Bild: folgt dem Umriss, keine schmalen Wortsäulen', () {
+    const t = 'Der schnelle braune Fuchs springt über den faulen Hund. ';
+    final img = _wrapImg('wrap', x: 120, y: 40)
+      ..rot = 25
+      ..wPt = 200
+      ..hPt = 260;
+    final doc = FederDoc(
+      delta: [
+        {'insert': '${t * 60}\n'},
+        {
+          'insert': {docImageEmbed: 'a'},
+        },
+      ],
+      images: {'a': img},
+    );
+    // Bild im ersten Absatz verankern (Embed an den Anfang)
+    final doc2 = FederDoc(
+      delta: [
+        {
+          'insert': {docImageEmbed: 'a'},
+        },
+        {'insert': '${t * 60}\n'},
+      ],
+      images: doc.images,
+    );
+    final lay = DocLayout.build(doc2);
+    final f = lay.paras[0].flow!;
+    for (final l in f) {
+      expect(l.width, greaterThanOrEqualTo(89), reason: 'Streifen bei ${l.top} zu schmal: ${l.width}');
+    }
+  });
 }

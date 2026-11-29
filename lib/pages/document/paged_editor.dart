@@ -851,6 +851,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   DocImage? _opMeta;
   double _opW = 0, _opH = 0, _opX = 0, _opY = 0, _opD0 = 1;
   Offset _opCenter = Offset.zero;
+  Offset _opLast = Offset.zero;
 
   Offset _stackLocal(Offset global) {
     final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
@@ -1001,8 +1002,20 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
             onDoubleTap: _imgProps,
-            onPanStart: meta.isFree ? (d) => _opBegin(meta, c, null) : null,
-            onPanUpdate: meta.isFree ? (d) => _opMove(d.delta) : null,
+            // Bildschirmposition statt d.delta: im gedrehten Kasten ist delta mitgedreht
+            onPanStart: meta.isFree
+                ? (d) {
+                    _opBegin(meta, c, null);
+                    _opLast = d.globalPosition;
+                  }
+                : null,
+            onPanUpdate: meta.isFree
+                ? (d) {
+                    final dl = d.globalPosition - _opLast;
+                    _opLast = d.globalPosition;
+                    _opMove(dl);
+                  }
+                : null,
             onPanEnd: meta.isFree ? (_) => _opEnd() : null,
             onPanCancel: meta.isFree ? _opEnd : null,
           ),

@@ -214,6 +214,17 @@ class HfLayout {
 
 typedef DocLayoutCache = Map<String, LaidPara>;
 
+/// Hindernis für den Textumfluss: aufgeblähter Umrisskasten, bei gedrehten
+/// Bildern zusätzlich die echten Ecken (der Text folgt dann dem Umriss).
+class _Obst {
+  _Obst(this.rect, [this.quad]);
+  final Rect rect;
+  final List<Offset>? quad;
+
+  _Obst shift(double dy) =>
+      _Obst(rect.shift(Offset(0, dy)), quad == null ? null : [for (final q in quad!) q.translate(0, dy)]);
+}
+
 /// Zeile(n) eines Teilabsatzes für den Umfluss (zwischengespeichert).
 typedef _Fl = ({TextPainter tp, double h, List<(String, int, bool)> refs});
 
@@ -597,7 +608,7 @@ class DocLayout {
     final leftX = m.left * ptPerCm;
 
     // Umfluss: Hindernisse (Bilder mit Umfluss) je Seite und Absatz
-    final obstacles = <int, Map<int, List<Rect>>>{};
+    final obstacles = <int, Map<int, List<_Obst>>>{};
     final wrapPlaced = <String, (int, Rect)>{};
 
     bool hasWrap(LaidPara lp) {
@@ -611,7 +622,7 @@ class DocLayout {
       for (final mm in obstacles.values) {
         mm.remove(i);
       }
-      final list = <Rect>[];
+      final list = <_Obst>[];
       for (final im in laid[i].images) {
         if (!im.free) continue;
         final meta = doc.images[im.id];
@@ -624,16 +635,21 @@ class DocLayout {
         };
         final base = Rect.fromLTWH(px, py, meta.wPt, meta.hPt);
         wrapPlaced['$i|${im.offset}'] = (pg, base);
-        var r = _rotBounds(base, meta.rot).inflate(8);
-        if (meta.mode == 'tb') r = Rect.fromLTRB(0, r.top, pageW, r.bottom);
-        list.add(r);
+        final r = _rotBounds(base, meta.rot).inflate(8);
+        if (meta.mode == 'tb') {
+          list.add(_Obst(Rect.fromLTRB(0, r.top, pageW, r.bottom)));
+        } else if (meta.rot % 90 != 0) {
+          list.add(_Obst(r, _corners(base, meta.rot)));
+        } else {
+          list.add(_Obst(r));
+        }
       }
       // Ragt ein Bild über den Seitenrand hinaus, wirkt es auch auf den Folgeseiten
       for (var k = 0; k < 6; k++) {
-        final shifted = [for (final r in list) r.shift(Offset(0, -pageH * k))];
+        final shifted = [for (final r in list) r.shift(-pageH * k)];
         final hit = [
           for (final r in shifted)
-            if (r.bottom > 0 && r.top < pageH) r,
+            if (r.rect.bottom > 0 && r.rect.top < pageH) r,
         ];
         if (hit.isNotEmpty) (obstacles[pg + k] ??= {})[i] = hit;
       }
@@ -695,7 +711,7 @@ class DocLayout {
         }
         final obs = ignoreObs
             ? const <Rect>[]
-            : [for (final l in obstacles[pg]?.values ?? const <List<Rect>>[]) ...l];
+            : [for (final l in obstacles[pg]?.values ?? const <List<_Obst>>[]) ...l];
         final to = math.min(total, pos + sliceLen);
         final probe = _flowLayout(p, doc.images, pos, to, avail, avail, fcache);
         var h = probe.h;
@@ -808,7 +824,7 @@ class DocLayout {
           final hh = lp.height;
           for (final list in obs.values) {
             for (final r in list) {
-              if (r.bottom > absY && r.top < absY + hh) needFlow = true;
+              if (r.rect.bottom > absY && r.rect.top < absY + hh) needFlow = true;
             }
           }
         }
@@ -937,7 +953,7 @@ class DocLayout {
   /// rechts; ist keiner breit genug, steht in `skip` die Höhe, bis zu der man
   /// springt.
   static ({List<(double, double)> segs, double? skip}) _segments(
-    List<Rect> obs,
+    List<_Obst> obs,
     double x0,
     double x1,
     double yTop,
@@ -945,27 +961,80 @@ class DocLayout {
   ) {
     var free = <(double, double)>[(x0, x1)];
     double? nextBottom;
+    var tight = false;
     for (final o in obs) {
-      if (o.bottom <= yTop || o.top >= yTop + h) continue;
-      if (nextBottom == null || o.bottom < nextBottom) nextBottom = o.bottom;
+      if (o.rect.bottom <= yTop || o.rect.top >= yTop + h) continue;
+      var ol = o.rect.left, or = o.rect.right;
+      final q = o.quad;
+      if (q != null) {
+        final sp = _quadSpan(q, yTop - 8, yTop + h + 8);
+        if (sp == null) continue;
+        ol = sp.$1 - 8;
+        or = sp.$2 + 8;
+        tight = true;
+      }
+      if (nextBottom == null || o.rect.bottom < nextBottom) nextBottom = o.rect.bottom;
       final nf = <(double, double)>[];
       for (final (a, b) in free) {
-        if (o.right <= a || o.left >= b) {
+        if (or <= a || ol >= b) {
           nf.add((a, b));
           continue;
         }
-        if (o.left > a) nf.add((a, o.left));
-        if (o.right < b) nf.add((o.right, b));
+        if (ol > a) nf.add((a, ol));
+        if (or < b) nf.add((or, b));
       }
       free = nf;
     }
-    final minW = math.max(24.0, math.min(40.0, (x1 - x0) * 0.2));
+    // Schmale Streifen füllen den Text zu Wortsäulen: erst ab ca. 3 cm
+    final minW = math.min(math.max(90.0, (x1 - x0) * 0.2), (x1 - x0) * 0.5);
     final ok = [
       for (final f in free)
         if (f.$2 - f.$1 >= minW) f,
     ]..sort((p, q) => p.$1.compareTo(q.$1));
     if (ok.isNotEmpty) return (segs: ok, skip: null);
-    return (segs: const [], skip: nextBottom ?? yTop + h);
+    return (segs: const [], skip: tight ? yTop + h : (nextBottom ?? yTop + h));
+  }
+
+  /// Ecken eines um seine Mitte gedrehten Rechtecks.
+  static List<Offset> _corners(Rect r, double rot) {
+    final a = rot * math.pi / 180;
+    final c = r.center;
+    return [
+      for (final q in [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft])
+        Offset(
+          c.dx + (q.dx - c.dx) * math.cos(a) - (q.dy - c.dy) * math.sin(a),
+          c.dy + (q.dx - c.dx) * math.sin(a) + (q.dy - c.dy) * math.cos(a),
+        ),
+    ];
+  }
+
+  /// Waagerechte Ausdehnung des (konvexen) Vierecks im Streifen [y0, y1].
+  static (double, double)? _quadSpan(List<Offset> quad, double y0, double y1) {
+    List<Offset> clip(List<Offset> poly, bool keepBelow, double y) {
+      final out = <Offset>[];
+      for (var i = 0; i < poly.length; i++) {
+        final a = poly[i], b = poly[(i + 1) % poly.length];
+        final ain = keepBelow ? a.dy >= y : a.dy <= y;
+        final bin = keepBelow ? b.dy >= y : b.dy <= y;
+        if (ain) out.add(a);
+        if (ain != bin) {
+          final t = (y - a.dy) / (b.dy - a.dy);
+          out.add(Offset(a.dx + (b.dx - a.dx) * t, y));
+        }
+      }
+      return out;
+    }
+
+    var pts = clip(quad, true, y0);
+    if (pts.isEmpty) return null;
+    pts = clip(pts, false, y1);
+    if (pts.isEmpty) return null;
+    var lo = double.infinity, hi = -double.infinity;
+    for (final p in pts) {
+      lo = math.min(lo, p.dx);
+      hi = math.max(hi, p.dx);
+    }
+    return (lo, hi);
   }
 
   /// Teilabsatz [from, to) in Breite [w] setzen (für zeilenweisen Umbruch).

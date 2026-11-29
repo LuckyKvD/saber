@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart' show AdaptiveTextSelectionToolbar, TextSelectionToolbar, TextSelectionToolbarTextButton;
+import 'package:flutter/widgets.dart' show TextFieldTapRegion;
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/pages/document/bg_remove.dart';
 import 'package:saber/pages/document/doc_image_picker.dart';
 import 'package:saber/pages/document/doc_toolbar.dart';
 import 'package:saber/pages/document/image_props.dart';
@@ -196,7 +199,39 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
     c.replaceText(at, s.end - s.start, t, TextSelection.collapsed(offset: at + t.length));
   }
 
+  /// Antippen eines Bildes: Eigenschaften oder Hintergrund entfernen.
   Future<void> _imageProps(DocImage m) async {
+    final a = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: const Text('Größe, Drehung, Platzierung'),
+              onTap: () => Navigator.pop(ctx, 'props'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.auto_fix_high),
+              title: const Text('Hintergrund entfernen'),
+              onTap: () => Navigator.pop(ctx, 'bg'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (a == null || !mounted) return;
+    if (a == 'bg') {
+      if (await showBackgroundRemoval(context, m)) {
+        for (final e in doc.images.entries) {
+          if (identical(e.value, m)) ImageStore.evict(e.key);
+        }
+        _changed = true;
+        if (mounted) setState(() {});
+      }
+      return;
+    }
     if (await showImageProps(context, m)) {
       _changed = true;
       setState(() {});
@@ -297,6 +332,25 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
                     padding: const EdgeInsets.all(12),
                     placeholder: 'Text eingeben … ("Seitenzahl" fügt die aktuelle Seite ein)',
                     embedBuilders: [_ImageEmbed(doc.images, _imageProps, () => _changed = true)],
+                    // Menü über der Markierung (nicht an der Zeigerposition über dem Text)
+                    contextMenuBuilder: (ctx, state) {
+                      final a = state.contextMenuAnchors;
+                      final items = state.contextMenuButtonItems;
+                      return TextFieldTapRegion(
+                        child: TextSelectionToolbar(
+                          anchorAbove: a.primaryAnchor - const Offset(0, 6),
+                          anchorBelow: (a.secondaryAnchor ?? a.primaryAnchor) + const Offset(0, 6),
+                          children: [
+                            for (var i = 0; i < items.length; i++)
+                              TextSelectionToolbarTextButton(
+                                padding: TextSelectionToolbarTextButton.getPadding(i, items.length),
+                                onPressed: items[i].onPressed,
+                                child: Text(AdaptiveTextSelectionToolbar.getButtonLabel(ctx, items[i])),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
