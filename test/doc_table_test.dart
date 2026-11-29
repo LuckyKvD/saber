@@ -187,6 +187,12 @@ void main() {
     final second = layout!.tableCell(layout!.starts[2], 0)!;
     expect(second.rect.width, closeTo(layout!.tableCell(off, 0)!.rect.width, 0.5));
 
+    // Zeilenhöhe per Ziehen am unteren Rand
+    final h1 = layout!.tableCell(off, 1)!.rect;
+    await tester.dragFrom(view(Offset(h1.center.dx, h1.bottom)), const Offset(0, 40));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(layout!.tableCell(off, 1)!.rect.height, greaterThan(h1.height + 20));
+
     // Tippen außerhalb beendet die Bearbeitung
     await tester.tapAt(view(const Offset(120, 60)));
     await tester.pump(const Duration(milliseconds: 300));

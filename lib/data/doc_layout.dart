@@ -1281,7 +1281,7 @@ class DocLayout {
       laidCells.add((x, w, ps, ys));
       x += w;
     }
-    final h = math.max(18.0, maxH + 2 * TableLayout.pad);
+    final h = math.max(math.max(18.0, maxH + 2 * TableLayout.pad), row.minH);
     return TableLayout(
       row.table,
       [

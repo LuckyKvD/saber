@@ -746,6 +746,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   ({int offset, int col, QuillController ctl, FocusNode focus, StreamSubscription<dynamic> sub})? _cell;
   Timer? _cellTimer;
   ({int idx, double dx})? _colDrag;
+  double? _rowDrag;
 
   /// Beginnt das Schreiben direkt in Zelle [col] der Tabellenzeile an [offset].
   void _startCell(int offset, int col) {
@@ -771,9 +772,12 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       _cellTimer?.cancel();
       _cellTimer = Timer(const Duration(milliseconds: 200), _commitCell);
     });
+    ctl.addListener(_onCellSel);
     setState(() => _cell = (offset: offset, col: col, ctl: ctl, focus: FocusNode(), sub: sub));
     widget.cellController?.value = ctl;
   }
+
+  void _onCellSel() => _repaint.value++;
 
   /// Schreibt den Inhalt der Zelle ins Dokument.
   void _commitCell() {
@@ -797,8 +801,10 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (cell == null) return;
     _commitCell();
     cell.sub.cancel();
+    cell.ctl.removeListener(_onCellSel);
     _cell = null;
     _colDrag = null;
+    _rowDrag = null;
     if (rebuild) widget.cellController?.value = null;
     // erst nach dem Neuzeichnen freigeben: das Eingabefeld hängt noch im Baum
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -852,6 +858,16 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       w[idx + 1] = both - nl;
       c.replaceText(r.offset, 1, Embeddable(docRowEmbed, r.row.copyWith(widths: w).encode()), null);
     }
+  }
+
+  /// Setzt die Mindesthöhe der Zeile an [offset] um [dyPt] Punkt höher/niedriger.
+  void _resizeRow(int offset, double dyPt) {
+    _commitCell();
+    final row = rowAtOffset(c.document.toDelta().toJson(), offset);
+    final tc = _layout?.tableCell(offset, 0);
+    if (row == null || tc == null) return;
+    final h = math.max(18.0, tc.rect.height + dyPt);
+    c.replaceText(offset, 1, Embeddable(docRowEmbed, row.copyWith(minH: h).encode()), null);
   }
 
   List<Widget> _cellOverlay() {
@@ -926,7 +942,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         ),
       ),
     );
-    final bar = Positioned(
+    final selecting = !cell.ctl.selection.isCollapsed;
+    final bar = selecting ? const SizedBox.shrink() : Positioned(
       left: math.max(4, px),
       top: math.max(2, py - 38),
       child: Material(
@@ -994,7 +1011,31 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         ),
       );
     }
-    return [box, bar, ...handles];
+    final rowH = tc.rect.height * k + (_rowDrag ?? 0);
+    final rowHandle = Positioned(
+      left: px,
+      top: py + rowH - 16,
+      width: math.max(tc.rect.width * k, 44),
+      height: 32,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: (_) => setState(() => _rowDrag = 0),
+        onVerticalDragUpdate: (d) => setState(() => _rowDrag = (_rowDrag ?? 0) + d.delta.dy),
+        onVerticalDragEnd: (_) {
+          final dy = _rowDrag ?? 0;
+          setState(() => _rowDrag = null);
+          if (dy.abs() > 1) _resizeRow(cell.offset, dy / k);
+        },
+        child: Center(
+          child: Container(
+            height: 5,
+            width: 44,
+            decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(3)),
+          ),
+        ),
+      ),
+    );
+    return [box, bar, ...handles, rowHandle];
   }
 
   // ------------------------------------------------------------- Bilder

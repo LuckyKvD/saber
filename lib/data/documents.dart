@@ -114,13 +114,22 @@ const docRowEmbed = 'frow';
 /// Eine Tabellenzeile: Spaltenbreiten (Anteile) und der Inhalt jeder Zelle
 /// als Quill-Delta.
 class DocTableRow {
-  DocTableRow({required this.table, required this.widths, required this.cells, this.header = false});
+  DocTableRow({
+    required this.table,
+    required this.widths,
+    required this.cells,
+    this.header = false,
+    this.minH = 0,
+  });
 
   /// Gemeinsame ID aller Zeilen einer Tabelle.
   final String table;
   final List<double> widths;
   final List<List<dynamic>> cells;
   final bool header;
+
+  /// Mindesthöhe der Zeile in Punkt (0 = nach Inhalt).
+  final double minH;
 
   static final _parsed = <String, DocTableRow>{};
 
@@ -144,7 +153,13 @@ class DocTableRow {
       var widths = [for (final w in (j['w'] as List)) (w as num).toDouble()];
       if (cells.isEmpty) cells.add(<dynamic>[]);
       if (widths.length != cells.length) widths = List.filled(cells.length, 1.0 / cells.length);
-      row = DocTableRow(table: '${j['t']}', widths: widths, cells: cells, header: j['h'] == 1);
+      row = DocTableRow(
+        table: '${j['t']}',
+        widths: widths,
+        cells: cells,
+        header: j['h'] == 1,
+        minH: (j['mh'] as num?)?.toDouble() ?? 0,
+      );
     } catch (_) {
       row = DocTableRow.empty('?', 1);
     }
@@ -157,13 +172,15 @@ class DocTableRow {
     'w': widths,
     'c': cells,
     if (header) 'h': 1,
+    if (minH > 0) 'mh': minH,
   });
 
-  DocTableRow copyWith({List<double>? widths, List<List<dynamic>>? cells, bool? header}) => DocTableRow(
+  DocTableRow copyWith({List<double>? widths, List<List<dynamic>>? cells, bool? header, double? minH}) => DocTableRow(
     table: table,
     widths: widths ?? this.widths,
     cells: cells ?? this.cells,
     header: header ?? this.header,
+    minH: minH ?? this.minH,
   );
 }
 
