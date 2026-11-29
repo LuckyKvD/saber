@@ -804,6 +804,9 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     _focusAndKeyboard();
   }
 
+  SpellIssue? _longIssue;
+  Offset _longStartLocal = Offset.zero;
+
   void _longStart(int page, Offset local) {
     final l = _layout;
     if (l == null) return;
@@ -822,6 +825,16 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     }
     final o = l.offsetAtPoint(page, _toPt(local));
     final (a, b) = _wordRangeAt(o);
+    _longStartLocal = local;
+    _longIssue = null;
+    if (widget.spell) {
+      for (final i in _issues) {
+        if (o >= i.start && o <= i.start + i.length && b > a) {
+          _longIssue = i;
+          break;
+        }
+      }
+    }
     _dragAnchor = a;
     _dragging = true;
     _showToolbar(false);
@@ -845,6 +858,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     }
     final l = _layout;
     if (l == null || _dragAnchor == null) return;
+    if (_longIssue != null && (local - _longStartLocal).distance > 14) _longIssue = null;
     final o = l.offsetAtPoint(page, _toPt(local));
     _setSel(_dragAnchor!, o);
   }
@@ -862,6 +876,14 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     _dragAnchor = null;
     _markGesture();
     _syncIme();
+    final issue = _longIssue;
+    _longIssue = null;
+    if (issue != null) {
+      // Langer Druck auf ein unterstrichenes Wort: Korrekturmenü statt Auswahlleiste
+      _setSel(issue.start, issue.start + issue.length);
+      _spellMenu(issue);
+      return;
+    }
     _showToolbar(true);
   }
 

@@ -62,11 +62,11 @@ abstract class HomeRoutes {
   static List<HomeRoute> get routes => <HomeRoute>[
     HomeRoute._(
       _homeFunction({'subpage': HomePage.browseSubpage}),
-      destination: NavigationDestination(
-        label: t.home.tabs.home,
-        icon: const AdaptiveIcon(
-          icon: Icons.home,
-          cupertinoIcon: CupertinoIcons.house_fill,
+      destination: const NavigationDestination(
+        label: 'Notizen',
+        icon: AdaptiveIcon(
+          icon: Icons.edit_note,
+          cupertinoIcon: CupertinoIcons.square_pencil_fill,
         ),
       ),
     ),

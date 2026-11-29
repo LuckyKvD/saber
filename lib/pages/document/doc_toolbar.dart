@@ -30,6 +30,7 @@ Widget buildDocToolbar(QuillController c, {bool multiRows = false}) {
           attributes: [
             LineHeightAttribute(lineHeight: 0.5),
             LineHeightAttribute(lineHeight: 0.8),
+            LineHeightAttribute(lineHeight: 0.9),
             LineHeightAttribute.lineHeightNormal,
             LineHeightAttribute.lineHeightTight,
             LineHeightAttribute.lineHeightOneAndHalf,
