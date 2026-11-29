@@ -126,6 +126,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (!mounted) return;
     if (_lastDelta == null || c.document.toDelta() != _lastDelta) {
       _relayout();
+      _toolbarVisible = false;
       setState(() {});
     }
     _caretOn = true;
@@ -247,6 +248,10 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void updateEditingValue(TextEditingValue value) {
     final l = _layout;
     if (l == null) return;
+    if (value.text == _imeText && _recentGesture) {
+      // Echo des Eingabesystems auf unsere eigene Auswahl: ignorieren
+      return;
+    }
     _applying = true;
     try {
       _applyIme(l, value);
@@ -538,34 +543,91 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
 
   Offset _toPt(Offset local) => local / (_sheetW / DocLayout.pageW);
 
+  // Auswahl-Zustand
+  var _toolbarVisible = false;
+  DateTime _gestureAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastTapAt = DateTime.fromMillisecondsSinceEpoch(0);
+  int _lastTapPage = -1, _tapCount = 0;
+  Offset _lastTapPos = Offset.zero;
+  int? _dragAnchor;
+  final _stackKey = GlobalKey();
+
+  void _markGesture() => _gestureAt = DateTime.now();
+
+  bool get _recentGesture => _dragging || DateTime.now().difference(_gestureAt).inMilliseconds < 350;
+
+  (int, int) _wordRangeAt(int o) {
+    final text = _plain;
+    var a = o.clamp(0, text.length), b = a;
+    while (_isWord(a - 1)) {
+      a--;
+    }
+    while (_isWord(b)) {
+      b++;
+    }
+    return (a, b);
+  }
+
+  void _setSel(int base, int ext) {
+    _markGesture();
+    c.updateSelection(TextSelection(baseOffset: base, extentOffset: ext), ChangeSource.local);
+  }
+
+  void _showToolbar(bool v) {
+    if (_toolbarVisible == v) return;
+    setState(() => _toolbarVisible = v);
+  }
+
   void _tap(int page, Offset local) {
     final l = _layout;
     if (l == null) return;
     final o = l.offsetAtPoint(page, _toPt(local));
+    final now = DateTime.now();
+    final again = page == _lastTapPage &&
+        now.difference(_lastTapAt).inMilliseconds < 380 &&
+        (local - _lastTapPos).distance < 40;
+    _tapCount = again ? _tapCount + 1 : 1;
+    _lastTapAt = now;
+    _lastTapPage = page;
+    _lastTapPos = local;
     _keepX = null;
-    c.updateSelection(TextSelection.collapsed(offset: o), ChangeSource.local);
+    final last = l.docLength - 1;
+    if (_tapCount == 2) {
+      final (a, b) = _wordRangeAt(o);
+      if (b > a) {
+        _setSel(a, b);
+        _showToolbar(true);
+        _focusAndKeyboard();
+        return;
+      }
+    } else if (_tapCount >= 3) {
+      final i = l.paraIndexAt(o.clamp(0, last));
+      final ps = l.starts[i];
+      _setSel(ps, math.min(ps + l.paras[i].length + 1, last));
+      _tapCount = 3;
+      _showToolbar(true);
+      _focusAndKeyboard();
+      return;
+    }
+    _showToolbar(false);
+    _setSel(o, o);
     _focusAndKeyboard();
   }
-
-  int? _dragAnchor;
 
   void _longStart(int page, Offset local) {
     final l = _layout;
     if (l == null) return;
     final o = l.offsetAtPoint(page, _toPt(local));
-    // Wort unter dem Finger
-    final text = _plain;
-    var a = o.clamp(0, text.length), b = a;
-    bool isWord(int i) => i >= 0 && i < text.length && RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text[i]);
-    while (isWord(a - 1)) {
-      a--;
-    }
-    while (isWord(b)) {
-      b++;
-    }
+    final (a, b) = _wordRangeAt(o);
     _dragAnchor = a;
     _dragging = true;
-    c.updateSelection(TextSelection(baseOffset: a, extentOffset: b == a ? math.min(b + 1, text.length - 1) : b), ChangeSource.local);
+    _showToolbar(false);
+    if (b > a) {
+      _setSel(a, b);
+    } else {
+      _dragAnchor = o;
+      _setSel(o, o);
+    }
     _focusAndKeyboard();
   }
 
@@ -573,38 +635,156 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final l = _layout;
     if (l == null || _dragAnchor == null) return;
     final o = l.offsetAtPoint(page, _toPt(local));
-    c.updateSelection(TextSelection(baseOffset: _dragAnchor!, extentOffset: o), ChangeSource.local);
+    _setSel(_dragAnchor!, o);
   }
 
-  Future<void> _longEnd(Offset global) async {
+  void _longEnd() {
     _dragging = false;
+    _dragAnchor = null;
+    _markGesture();
     _syncIme();
-    final choice = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(global.dx, global.dy, global.dx + 1, global.dy + 1),
-      items: [
-        if (!c.selection.isCollapsed) ...const [
-          PopupMenuItem(value: 'copy', child: Text('Kopieren')),
-          PopupMenuItem(value: 'cut', child: Text('Ausschneiden')),
-        ],
-        const PopupMenuItem(value: 'paste', child: Text('Einfügen')),
-        const PopupMenuItem(value: 'all', child: Text('Alles auswählen')),
-      ],
-    );
-    switch (choice) {
-      case 'copy':
-        _copy();
-      case 'cut':
-        _copy();
-        _deleteSelection();
-      case 'paste':
-        await _paste();
-      case 'all':
-        final l = _layout;
-        if (l != null) {
-          c.updateSelection(TextSelection(baseOffset: 0, extentOffset: l.docLength - 1), ChangeSource.local);
-        }
+    _showToolbar(true);
+  }
+
+  // ------------------------------------------------- Auswahl-Griffe
+
+  double get _pageLeft =>
+      (math.max(_viewW, _sheetW + 16) - _sheetW) / 2 - (_hScroll.hasClients ? _hScroll.offset : 0.0);
+
+  /// Position (im Stack) der Unterkante des Cursors an [docOffset].
+  Offset? _viewPos(int docOffset) {
+    final cr = _layout?.caretRect(docOffset);
+    if (cr == null) return null;
+    final k = _sheetW / DocLayout.pageW;
+    final sy = _scroll.hasClients ? _scroll.offset : 0.0;
+    return Offset(_pageLeft + cr.rect.left * k, 8 + cr.page * _pageExtent + cr.rect.bottom * k - sy);
+  }
+
+  double _lineH(int docOffset) {
+    final cr = _layout?.caretRect(docOffset);
+    return cr == null ? 20 : cr.rect.height * (_sheetW / DocLayout.pageW);
+  }
+
+  bool _handleBase = false;
+
+  void _handleStart(bool isBase) {
+    _handleBase = isBase;
+    _dragging = true;
+    _showToolbar(false);
+    _markGesture();
+  }
+
+  void _handleMove(Offset global) {
+    final l = _layout;
+    final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (l == null || box == null) return;
+    final lp = box.globalToLocal(global);
+    // Autoscroll am Rand
+    if (_scroll.hasClients) {
+      if (lp.dy < 70) {
+        _scroll.jumpTo(math.max(0, _scroll.offset - 14));
+      } else if (lp.dy > _viewH - 70) {
+        _scroll.jumpTo(math.min(_scroll.position.maxScrollExtent, _scroll.offset + 14));
+      }
     }
+    final k = _sheetW / DocLayout.pageW;
+    final sy = _scroll.hasClients ? _scroll.offset : 0.0;
+    final vy = lp.dy - 26 + sy - 8; // Finger liegt unter der Textzeile
+    final page = (vy / _pageExtent).floor().clamp(0, l.pages.length - 1);
+    final yIn = vy - page * _pageExtent;
+    final o = l.offsetAtPoint(page, Offset((lp.dx - _pageLeft) / k, yIn / k));
+    final s = c.selection;
+    _markGesture();
+    if (_handleBase) {
+      _setSel(o, s.extentOffset);
+    } else {
+      _setSel(s.baseOffset, o);
+    }
+  }
+
+  void _handleEnd() {
+    _dragging = false;
+    _markGesture();
+    _syncIme();
+    _showToolbar(true);
+  }
+
+  Widget _handle(int docOffset, bool isBase) {
+    final p = _viewPos(docOffset);
+    if (p == null) return const SizedBox.shrink();
+    final color = Theme.of(context).colorScheme.primary;
+    return Positioned(
+      left: p.dx - 22,
+      top: p.dy - 2,
+      width: 44,
+      height: 44,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (_) => _handleStart(isBase),
+        onPanUpdate: (d) => _handleMove(d.globalPosition),
+        onPanEnd: (_) => _handleEnd(),
+        onPanCancel: _handleEnd,
+        child: Align(
+          alignment: const Alignment(0, -0.2),
+          child: Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _toolbar() {
+    final s = c.selection;
+    final a = _viewPos(s.start);
+    final b = _viewPos(s.end);
+    if (a == null || b == null) return const SizedBox.shrink();
+    final lh = _lineH(s.start);
+    const w = 330.0, h = 44.0;
+    var top = a.dy - lh - h - 10;
+    var x = (a.dx + b.dx) / 2 - w / 2;
+    if (top < 4) top = b.dy + 52;
+    top = top.clamp(4.0, math.max(4.0, _viewH - h - 4)).toDouble();
+    x = x.clamp(8.0, math.max(8.0, _viewW - w - 8)).toDouble();
+    Widget btn(String t, VoidCallback f) => TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size(44, 40), padding: const EdgeInsets.symmetric(horizontal: 8)),
+          onPressed: () {
+            _showToolbar(false);
+            f();
+          },
+          child: Text(t),
+        );
+    final has = !s.isCollapsed;
+    return Positioned(
+      left: x,
+      top: top,
+      child: Material(
+        elevation: 6,
+        borderRadius: BorderRadius.circular(12),
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        child: SizedBox(
+          height: h,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (has) btn('Kopieren', _copy),
+              if (has)
+                btn('Ausschneiden', () {
+                  _copy();
+                  _deleteSelection();
+                }),
+              btn('Einfügen', _paste),
+              btn('Alles', () {
+                final l = _layout;
+                if (l != null) _setSel(0, l.docLength - 1);
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   // ----------------------------------------------------------------- Zoom
@@ -665,7 +845,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
           _viewH = box.maxHeight;
           final sheetW = _sheetW;
           final contentW = math.max(box.maxWidth, sheetW + 16);
-          return Listener(
+          final body = Listener(
             onPointerDown: _pointerDown,
             onPointerMove: _pointerMove,
             onPointerUp: _pointerUp,
@@ -694,6 +874,29 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
               ),
             ),
           );
+          return Stack(
+            key: _stackKey,
+            children: [
+              Positioned.fill(child: body),
+              Positioned.fill(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([_repaint, _scroll, _hScroll]),
+                  builder: (context, _) {
+                    final s = c.selection;
+                    return Stack(
+                      children: [
+                        if (!s.isCollapsed && _focus.hasFocus && !_pinching) ...[
+                          _handle(s.baseOffset, true),
+                          _handle(s.extentOffset, false),
+                        ],
+                        if (_toolbarVisible && _focus.hasFocus && !_dragging && !_pinching) _toolbar(),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -706,7 +909,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       onTapUp: (d) => _tap(i, d.localPosition),
       onLongPressStart: (d) => _longStart(i, d.localPosition),
       onLongPressMoveUpdate: (d) => _longMove(i, d.localPosition),
-      onLongPressEnd: (d) => _longEnd(d.globalPosition),
+      onLongPressEnd: (d) => _longEnd(),
       child: Material(
         elevation: 2,
         child: RepaintBoundary(
