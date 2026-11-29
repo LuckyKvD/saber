@@ -167,6 +167,28 @@ class FederDoc {
     images: images,
   );
 
+  /// Kopie für ein neues Dokument aus einer Vorlage: `{Datum}` wird durch das
+  /// heutige Datum ersetzt (Text, Kopf- und Fußzeilen).
+  FederDoc instantiate([DateTime? now]) {
+    final t = now ?? DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final date = '${two(t.day)}.${two(t.month)}.${t.year}';
+    final copy = FederDoc.fromJsonString(toJsonString());
+    List<dynamic> fix(List<dynamic> d) => [
+      for (final op in d)
+        if (op is Map && op['insert'] is String)
+          {...op, 'insert': (op['insert'] as String).replaceAll('{Datum}', date)}
+        else
+          op,
+    ];
+    copy.delta = fix(copy.delta);
+    copy.header = fix(copy.header);
+    copy.headerFirst = fix(copy.headerFirst);
+    copy.footer = fix(copy.footer);
+    copy.footerFirst = fix(copy.footerFirst);
+    return copy;
+  }
+
   /// Entfernt Bilder, die nirgends mehr vorkommen.
   void pruneImages() {
     final used = {
@@ -226,6 +248,11 @@ abstract class Documents {
   static const rootName = 'Dokumente';
   static const root = '/$rootName';
   static const extension = '.fdoc';
+
+  /// Ordner für Vorlagen (liegt im Dokumentenbereich, also ebenfalls
+  /// verschlüsselt, synchronisiert und in der Sicherung).
+  static const templatesName = 'Vorlagen';
+  static const templatesDir = '$root/$templatesName';
 
   static bool isDocPath(String path) => path.startsWith('$root/');
 

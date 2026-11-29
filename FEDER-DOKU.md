@@ -407,3 +407,14 @@ Im Textmodus gibt es in der Leiste neben „Textfeld hinzufügen" ein Wolken-Sym
 
 ### Offene Wünsche (Notiz)
 - Tagebuch: Zeitstempel an beliebiger Stelle im Eintrag einfügen (später).
+
+## Textverarbeitung: Kopf-/Fußzeile, Bilder, Vorlagen, Lizenzen
+
+- Kopf- und Fußzeile sind Rich-Text (Schrift, Farbe, Bilder, Seitenzahl-Felder), optional „Erste Seite anders“.
+- Bilder im Text: inline oder frei positioniert, drehbar; Auswahl mit Anfasserpunkten (Ecken = Größe, oben = Drehen). Text-Umfluss ist noch nicht umgesetzt.
+- Bilder werden beim Einfügen verkleinert (max. 1600 px); PNG mit Transparenz bleibt PNG.
+- Im Editor markiert eine dünne hellgraue Linie den Bereich von Kopf- und Fußzeile (nicht im Export/Druck).
+- Vorlagen: Ordner „Vorlagen“ im Dokumentenbereich, eigene Verwaltung über das Vorlagen-Symbol. Werden wie alle Dokumente verschlüsselt, synchronisiert und gesichert. `{Datum}` wird beim Anlegen ersetzt.
+- Export (PDF/Word) ist bewusst unverschlüsselt; vorher erscheint ein Hinweisdialog.
+- Lizenzen: gebündelte Schriften (Liberation, Carlito: OFL 1.1) und Wörterbuch (de_DE_frami: GPL 2 oder 3) stehen in `lib/data/credits.dart`, in der Startgrafik, in den Einstellungen und auf der Lizenzseite.
+- Sperrbildschirm: Fallback bei nicht erkanntem Fingerabdruck ist die Geräte-PIN/das Muster/Passwort (System-Dialog).

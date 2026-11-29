@@ -30,14 +30,18 @@ PreparedImage? _prepare(List<Object> args) {
         ? img.copyResize(im, width: maxSide)
         : img.copyResize(im, height: maxSide);
   }
+  // PNG (auch mit Palette) kann Transparenz haben: Alphakanal prüfen.
+  final isPng = bytes.length > 8 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
   var alpha = false;
-  if (im.numChannels == 4) {
-    for (final px in im) {
+  if (isPng || im.numChannels == 4 || im.hasPalette) {
+    final rgba = (im.numChannels == 4 && !im.hasPalette) ? im : im.convert(numChannels: 4);
+    for (final px in rgba) {
       if (px.a < px.maxChannelValue) {
         alpha = true;
         break;
       }
     }
+    if (alpha) im = rgba;
   }
   if (alpha) {
     return PreparedImage(Uint8List.fromList(img.encodePng(im)), 'png', im.width, im.height);

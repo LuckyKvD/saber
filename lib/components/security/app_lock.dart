@@ -185,6 +185,16 @@ class _LockScreen extends StatelessWidget {
               icon: const Icon(Icons.fingerprint),
               label: const Text('Entsperren'),
             ),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Text(
+                'Wird der Fingerabdruck nicht erkannt, bietet das System '
+                'die PIN, das Muster oder das Passwort des Geräts an.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
           ],
         ),
       ),

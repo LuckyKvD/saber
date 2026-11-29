@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_images.dart';
+import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/pages/document/doc_image_picker.dart';
 import 'package:saber/pages/document/doc_toolbar.dart';
@@ -202,19 +203,72 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     _doc.delta = _controller!.document.toDelta().toJson();
   }
 
+  /// Exportierte Dateien sind nicht verschlüsselt: vorher bestätigen lassen.
+  Future<bool> _confirmPlain(String kind) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        icon: const Icon(Icons.lock_open),
+        title: const Text('Datei wird unverschlüsselt'),
+        content: Text(
+          'Die $kind-Datei verlässt den geschützten Bereich von Feder und ist '
+          'nicht verschlüsselt. Sie enthält den kompletten Text und alle Bilder.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Weiter')),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _saveAsTemplate() async {
+    final controller = TextEditingController(text: _title);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Als Vorlage speichern'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Name der Vorlage',
+            helperText: '{Datum} im Text wird beim Anlegen durch das heutige Datum ersetzt.',
+            helperMaxLines: 3,
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.of(c).pop(controller.text.trim()), child: const Text('Speichern')),
+        ],
+      ),
+    );
+    if (name == null || name.isEmpty) return;
+    if (FileManager.validateFilename(name) != null) {
+      _snack('Der Name enthält ungültige Zeichen.');
+      return;
+    }
+    _syncDoc();
+    final path = Documents.uniquePath(Documents.templatesDir, name);
+    await Documents.save(path, FederDoc.fromJsonString(_doc.toJsonString()));
+    _snack('Vorlage „${Documents.baseName(path)}“ gespeichert.');
+  }
+
   Future<void> _export(String what) async {
     if (_controller == null) return;
     _syncDoc();
     try {
+      if (what == 'template') return _saveAsTemplate();
+      if (what == 'pdf' && !await _confirmPlain('PDF')) return;
+      if (what == 'word' && !await _confirmPlain('Word')) return;
       switch (what) {
         case 'pdf':
-          _snack('Hinweis: Die PDF-Datei ist nicht verschlüsselt.');
           await Printing.layoutPdf(
             name: _title,
             onLayout: (_) => PdfExport.build(_doc),
           );
         case 'word':
-          _snack('Hinweis: Die Word-Datei ist nicht verschlüsselt.');
           final file = await DocxExport.build(_title, _doc);
           await SharePlus.instance.share(
             ShareParams(files: [XFile(file.path)]),
@@ -306,6 +360,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             tooltip: 'Mehr',
             onSelected: _export,
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'template', child: Text('Als Vorlage speichern …')),
               PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
             ],
           ),

@@ -147,4 +147,24 @@ void main() {
     expect(utf8.decode(parts['word/header1.xml']!).contains('NUMPAGES') || utf8.decode(parts['word/header1.xml']!).contains('PAGE'), isTrue);
     expect(utf8.decode(parts['[Content_Types].xml']!).contains('header1.xml'), isTrue);
   });
+
+  test('Vorlage: {Datum} wird beim Anlegen ersetzt, Bilder bleiben', () {
+    final tpl = FederDoc(
+      delta: [
+        {'insert': 'Berlin, {Datum}\n'},
+        {'insert': {'fimg': 'a'}},
+        {'insert': '\n'},
+      ],
+      header: [
+        {'insert': 'Kopf {Datum}\n'},
+      ],
+      images: {'a': _img()},
+    );
+    final d = tpl.instantiate(DateTime(2026, 3, 7));
+    expect((d.delta.first as Map)['insert'], 'Berlin, 07.03.2026\n');
+    expect((d.header.first as Map)['insert'], 'Kopf 07.03.2026\n');
+    expect(d.images.containsKey('a'), isTrue);
+    // Vorlage selbst bleibt unverändert.
+    expect((tpl.delta.first as Map)['insert'], 'Berlin, {Datum}\n');
+  });
 }

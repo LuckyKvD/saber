@@ -1,6 +1,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/settings/app_info.dart';
+import 'package:saber/data/credits.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Hinweiskarte in den Einstellungen: Danksagung an Saber, Lizenz (GPL-3.0)
@@ -76,6 +77,13 @@ class AboutFeder extends StatelessWidget {
         'Software unter der GNU General Public License Version 3 und darf '
         'unter deren Bedingungen weitergegeben werden.',
     children: [
+      const SizedBox(height: 10),
+      const Text('Enthaltene freie Software:'),
+      for (final c in federCredits)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('• ${c.name} – ${c.license} (${c.note})'),
+        ),
       const SizedBox(height: 10),
       TextButton(
         onPressed: () => launchUrl(AppInfo.licenseUrl),

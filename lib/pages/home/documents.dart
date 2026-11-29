@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/home/doc_templates.dart';
 
 /// Feder-Dokumente: Liste der Textdokumente mit Ordnern.
 class DocumentsPage extends StatefulWidget {
@@ -37,7 +38,11 @@ class _DocumentsPageState extends State<DocumentsPage> {
     final l = Documents.list(dir);
     if (!mounted) return;
     setState(() {
-      folders = l.folders;
+      // Der Vorlagen-Ordner hat eine eigene Verwaltung.
+      folders = [
+        for (final f in l.folders)
+          if (dir != Documents.root || f != Documents.templatesName) f,
+      ];
       docs = l.docs;
     });
   }
@@ -67,15 +72,51 @@ class _DocumentsPageState extends State<DocumentsPage> {
     );
   }
 
-  Future<void> _newDoc() async {
-    final name = await _askText('Name des Dokuments', 'Neues Dokument');
+  /// Fragt bei vorhandenen Vorlagen, ob leer oder aus einer Vorlage.
+  Future<void> _newDocChooser() async {
+    final templates = Documents.list(Documents.templatesDir).docs;
+    if (templates.isEmpty) return _newDoc();
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('Neues Dokument')),
+              ListTile(
+                leading: const Icon(Icons.note_add),
+                title: const Text('Leeres Dokument'),
+                onTap: () => Navigator.of(c).pop(''),
+              ),
+              for (final t in templates)
+                ListTile(
+                  leading: const Icon(Icons.article_outlined),
+                  title: Text('Aus Vorlage: $t'),
+                  onTap: () => Navigator.of(c).pop(t),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice.isEmpty) return _newDoc();
+    await _newDoc(template: choice);
+  }
+
+  Future<void> _newDoc({String? template}) async {
+    final name = await _askText('Name des Dokuments', template ?? 'Neues Dokument');
     if (name == null || name.isEmpty) return;
     if (FileManager.validateFilename(name) != null) {
       _snack('Der Name enthält ungültige Zeichen.');
       return;
     }
     final path = Documents.uniquePath(dir, name);
-    await Documents.save(path, FederDoc());
+    final tpl = template == null
+        ? FederDoc()
+        : (await Documents.load('${Documents.templatesDir}/$template')).instantiate();
+    await Documents.save(path, tpl);
     if (!mounted) return;
     await context.push(RoutePaths.docPath(path));
     _reload();
@@ -217,7 +258,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
     final atRoot = dir == Documents.root;
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newDoc,
+        onPressed: _newDocChooser,
         icon: const Icon(Icons.note_add),
         label: const Text('Neues Dokument'),
       ),
@@ -245,6 +286,16 @@ class _DocumentsPageState extends State<DocumentsPage> {
                           : dir.substring(Documents.root.length + 1),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'Vorlagen',
+                    icon: const Icon(Icons.dashboard_customize_outlined),
+                    onPressed: () async {
+                      await Navigator.of(context).push<void>(
+                        MaterialPageRoute(builder: (_) => DocTemplatesPage(targetDir: dir)),
+                      );
+                      _reload();
+                    },
                   ),
                   IconButton(
                     tooltip: 'Neuer Ordner',

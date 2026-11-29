@@ -724,11 +724,22 @@ class DocLayout {
     int? caretOffset,
     bool showCaret = false,
     int? selImage,
+    bool guides = false,
   }) {
     canvas.drawRect(
       const Rect.fromLTWH(0, 0, pageW, pageH),
       Paint()..color = const Color(0xFFFFFFFF),
     );
+    if (guides) {
+      // Hilfslinien (nur am Bildschirm, nie im Export): Grenze von Text und Kopf-/Fußzeile
+      final g = Paint()
+        ..color = const Color(0xFFD5DAE1)
+        ..strokeWidth = 0.75;
+      final y1 = topOf(index) - 3;
+      final y2 = bottomOf(index) + 3;
+      canvas.drawLine(Offset(left, y1), Offset(left + contentW, y1), g);
+      canvas.drawLine(Offset(left, y2), Offset(left + contentW, y2), g);
+    }
     if (selStart != null && selEnd != null && selStart != selEnd && selImage == null) {
       final paint = Paint()..color = const Color(0x553B82F6);
       for (final r in selectionRects(index, selStart, selEnd)) {
@@ -798,10 +809,6 @@ class DocLayout {
         ..strokeWidth = 1.5
         ..color = const Color(0xFF2563EB),
     );
-    final dot = Paint()..color = const Color(0xFF2563EB);
-    for (final c in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
-      canvas.drawCircle(c, 3.5, dot);
-    }
     canvas.restore();
   }
 }

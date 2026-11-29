@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/security/app_lock.dart';
+import 'package:saber/data/credits.dart';
 
 /// Kurze Einblendung beim Start: Feder, Fork von Saber, Urheber und Mitwirkende.
 /// Verschwindet nach ein paar Sekunden oder per Tipp. Nur einmal pro Start.
@@ -25,27 +26,21 @@ class _FederSplashState extends State<FederSplash> {
   void initState() {
     super.initState();
     if (FederSplash._shown) return;
+    FederSplash._shown = true;
+    visible = true;
     if (AppLock.isLocked.value) {
-      // Erst nach dem Entsperren (Fingerabdruck) zeigen.
+      // Bleibt stehen, bis entsperrt ist, danach noch ein paar Sekunden.
       AppLock.isLocked.addListener(_onLockChanged);
     } else {
-      FederSplash._shown = true;
-      visible = true;
-      timer = Timer(const Duration(milliseconds: 4800), _hide);
+      timer = Timer(const Duration(milliseconds: 6000), _hide);
     }
   }
 
   void _onLockChanged() {
     if (AppLock.isLocked.value) return;
     AppLock.isLocked.removeListener(_onLockChanged);
-    _show();
-  }
-
-  void _show() {
-    if (FederSplash._shown || !mounted) return;
-    FederSplash._shown = true;
-    setState(() => visible = true);
-    timer = Timer(const Duration(milliseconds: 4800), _hide);
+    timer?.cancel();
+    timer = Timer(const Duration(milliseconds: 5000), _hide);
   }
 
   void _hide() {
@@ -102,7 +97,7 @@ class _SplashContent extends StatelessWidget {
         textDirection: TextDirection.ltr,
         // Weiter oben, damit der Fingerabdruck-Dialog nichts verdeckt.
         child: Align(
-          alignment: const Alignment(0, -0.62),
+          alignment: const Alignment(0, -0.75),
           child: Padding(
             padding: const EdgeInsets.all(32),
             child: Column(
@@ -143,6 +138,19 @@ class _SplashContent extends StatelessWidget {
                   ),
                   textAlign: TextAlign.center,
                 ),
+                const SizedBox(height: 14),
+                for (final c in federCredits)
+                  Text(
+                    '${c.name} · ${c.license}',
+                    style: const TextStyle(
+                      color: Color(0xFF8E9BB5),
+                      fontSize: 12,
+                      height: 1.35,
+                      decoration: TextDecoration.none,
+                      fontWeight: FontWeight.w400,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
                 const SizedBox(height: 14),
                 const Text(
                   String.fromEnvironment(

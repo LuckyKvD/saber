@@ -725,22 +725,6 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (notify) widget.onDocChanged?.call();
   }
 
-  void _imgResize(double factor) {
-    final m = _selImageMeta;
-    if (m == null) return;
-    final w = (m.wPt * factor).clamp(10.0, 2000.0).toDouble();
-    m.hPt = m.hPt * (w / m.wPt);
-    m.wPt = w;
-    _imagesChanged();
-  }
-
-  void _imgRotate(double deg) {
-    final m = _selImageMeta;
-    if (m == null) return;
-    m.rot = (m.rot + deg) % 360;
-    _imagesChanged();
-  }
-
   Future<void> _imgProps() async {
     final m = _selImageMeta;
     if (m == null) return;
@@ -753,53 +737,204 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     c.replaceText(o, 1, '', TextSelection.collapsed(offset: o));
   }
 
-  Widget _imageBar() {
+  // Zustand eines laufenden Bild-Vorgangs (Skalieren / Drehen / Verschieben)
+  DocImage? _opMeta;
+  double _opW = 0, _opH = 0, _opX = 0, _opY = 0, _opD0 = 1;
+  Offset _opCenter = Offset.zero;
+
+  Offset _stackLocal(Offset global) {
+    final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    return box == null ? global : box.globalToLocal(global);
+  }
+
+  void _opBegin(DocImage m, Offset center, Offset? pointerGlobal) {
+    _opMeta = m;
+    _opW = m.wPt;
+    _opH = m.hPt;
+    _opX = m.x;
+    _opY = m.y;
+    _opCenter = center;
+    _opD0 = pointerGlobal == null ? 1 : math.max(8.0, (_stackLocal(pointerGlobal) - center).distance);
+    _dragging = true;
+    _markGesture();
+    setState(() {});
+  }
+
+  void _opEnd() {
+    _opMeta = null;
+    _dragging = false;
+    _markGesture();
+    widget.onDocChanged?.call();
+    setState(() {});
+  }
+
+  void _opResize(Offset pointerGlobal) {
+    final m = _opMeta;
+    if (m == null) return;
+    final d = (_stackLocal(pointerGlobal) - _opCenter).distance;
+    final w = (_opW * d / _opD0).clamp(10.0, DocLayout.pageW * 2).toDouble();
+    m.wPt = w;
+    m.hPt = _opH * (w / _opW);
+    if (m.isFree) {
+      m.x = _opX + (_opW - m.wPt) / 2;
+      m.y = _opY + (_opH - m.hPt) / 2;
+    }
+    _imagesChanged(notify: false);
+  }
+
+  void _opRotate(Offset pointerGlobal) {
+    final m = _opMeta;
+    if (m == null) return;
+    final v = _stackLocal(pointerGlobal) - _opCenter;
+    var deg = math.atan2(v.dy, v.dx) * 180 / math.pi + 90;
+    deg = (deg % 360 + 360) % 360;
+    final snap = (deg / 15).round() * 15.0;
+    if ((deg - snap).abs() < 4) deg = snap % 360;
+    m.rot = deg;
+    _imagesChanged(notify: false);
+  }
+
+  void _opMove(Offset deltaView) {
+    final m = _opMeta;
+    if (m == null || !m.isFree) return;
+    final k = _sheetW / DocLayout.pageW;
+    m.x += deltaView.dx / k;
+    m.y += deltaView.dy / k;
+    _imagesChanged(notify: false);
+  }
+
+  Offset _rot(Offset v, double deg) {
+    final a = deg * math.pi / 180;
+    return Offset(v.dx * math.cos(a) - v.dy * math.sin(a), v.dx * math.sin(a) + v.dy * math.cos(a));
+  }
+
+  /// Griffe am gewählten Bild: Ecken (Größe), Drehgriff, Verschieben, Knöpfe.
+  List<Widget> _imageHandles() {
     final o = _selImage;
     final l = _layout;
-    if (o == null || l == null) return const SizedBox.shrink();
+    if (o == null || l == null) return const [];
     final at = l.imageAtOffset(o);
-    if (at == null) return const SizedBox.shrink();
+    final meta = at == null ? null : widget.doc.images[at.image.id];
+    if (at == null || meta == null) return const [];
     final k = _sheetW / DocLayout.pageW;
     final sy = _scroll.hasClients ? _scroll.offset : 0.0;
     final r = at.image.rect;
-    final cx = _pageLeft + r.center.dx * k;
-    final top = 8 + at.page * _pageExtent + r.top * k - sy;
-    final bottom = 8 + at.page * _pageExtent + r.bottom * k - sy;
-    const w = 300.0, h = 44.0;
-    var y = top - h - 8;
-    if (y < 4) y = bottom + 8;
-    y = y.clamp(4.0, math.max(4.0, _viewH - h - 4)).toDouble();
-    final x = (cx - w / 2).clamp(8.0, math.max(8.0, _viewW - w - 8)).toDouble();
-    Widget b(IconData i, String tip, VoidCallback f) => IconButton(
-      icon: Icon(i, size: 22),
-      tooltip: tip,
-      visualDensity: VisualDensity.compact,
-      onPressed: f,
+    final c = Offset(
+      _pageLeft + r.center.dx * k,
+      8 + at.page * _pageExtent + r.center.dy * k - sy,
     );
-    return Positioned(
-      left: x,
-      top: y,
-      child: Material(
-        elevation: 6,
-        borderRadius: BorderRadius.circular(12),
-        color: Theme.of(context).colorScheme.surfaceContainerHigh,
-        child: SizedBox(
-          width: w,
-          height: h,
+    final hw = r.width * k / 2, hh = r.height * k / 2;
+    final rot = meta.rot;
+    final color = Theme.of(context).colorScheme.primary;
+    final corners = [
+      for (final s in const [Offset(-1, -1), Offset(1, -1), Offset(1, 1), Offset(-1, 1)])
+        c + _rot(Offset(s.dx * hw, s.dy * hh), rot),
+    ];
+    final topMid = c + _rot(Offset(0, -hh), rot);
+    final rotPos = c + _rot(Offset(0, -hh - 36), rot);
+    var maxY = corners.first.dy;
+    for (final p in corners) {
+      maxY = math.max(maxY, p.dy);
+    }
+
+    Widget dot(Offset p, Widget child, {GestureDragStartCallback? onStart, GestureDragUpdateCallback? onUpdate}) =>
+        Positioned(
+          left: p.dx - 22,
+          top: p.dy - 22,
+          width: 44,
+          height: 44,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: onStart,
+            onPanUpdate: onUpdate,
+            onPanEnd: (_) => _opEnd(),
+            onPanCancel: _opEnd,
+            child: Center(child: child),
+          ),
+        );
+
+    Widget circle({IconData? icon}) => Container(
+      width: icon == null ? 16 : 26,
+      height: icon == null ? 16 : 26,
+      decoration: BoxDecoration(
+        color: icon == null ? color : Theme.of(context).colorScheme.surface,
+        shape: BoxShape.circle,
+        border: Border.all(color: color, width: 2),
+      ),
+      child: icon == null ? null : Icon(icon, size: 16, color: color),
+    );
+
+    final out = <Widget>[
+      // Linie zum Drehgriff
+      Positioned.fill(
+        child: IgnorePointer(
+          child: CustomPaint(painter: _LinePainter(topMid, rotPos, color)),
+        ),
+      ),
+      // Körper: verschieben (freie Bilder), Doppeltipp = Eigenschaften
+      Positioned(
+        left: c.dx - hw,
+        top: c.dy - hh,
+        width: hw * 2,
+        height: hh * 2,
+        child: Transform.rotate(
+          angle: rot * math.pi / 180,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onDoubleTap: _imgProps,
+            onPanStart: meta.isFree ? (d) => _opBegin(meta, c, null) : null,
+            onPanUpdate: meta.isFree ? (d) => _opMove(d.delta) : null,
+            onPanEnd: meta.isFree ? (_) => _opEnd() : null,
+            onPanCancel: meta.isFree ? _opEnd : null,
+          ),
+        ),
+      ),
+      for (final p in corners)
+        dot(
+          p,
+          circle(),
+          onStart: (d) => _opBegin(meta, c, d.globalPosition),
+          onUpdate: (d) => _opResize(d.globalPosition),
+        ),
+      dot(
+        rotPos,
+        circle(icon: Icons.rotate_right),
+        onStart: (d) => _opBegin(meta, c, d.globalPosition),
+        onUpdate: (d) => _opRotate(d.globalPosition),
+      ),
+    ];
+    // kleine Knöpfe unter dem Bild
+    final bx = (c.dx - 44).clamp(4.0, math.max(4.0, _viewW - 92)).toDouble();
+    final by = (maxY + 10).clamp(4.0, math.max(4.0, _viewH - 44)).toDouble();
+    out.add(
+      Positioned(
+        left: bx,
+        top: by,
+        child: Material(
+          elevation: 4,
+          borderRadius: BorderRadius.circular(20),
+          color: Theme.of(context).colorScheme.surfaceContainerHigh,
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              b(Icons.zoom_out, 'Kleiner', () => _imgResize(0.9)),
-              b(Icons.zoom_in, 'Größer', () => _imgResize(1.1)),
-              b(Icons.rotate_left, 'Links drehen', () => _imgRotate(-15)),
-              b(Icons.rotate_right, 'Rechts drehen', () => _imgRotate(15)),
-              b(Icons.tune, 'Eigenschaften', _imgProps),
-              b(Icons.delete_outline, 'Löschen', _imgDelete),
+              IconButton(
+                icon: const Icon(Icons.tune, size: 20),
+                tooltip: 'Eigenschaften (auch: Doppeltipp)',
+                visualDensity: VisualDensity.compact,
+                onPressed: _imgProps,
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline, size: 20),
+                tooltip: 'Bild löschen',
+                visualDensity: VisualDensity.compact,
+                onPressed: _imgDelete,
+              ),
             ],
           ),
         ),
       ),
     );
+    return out;
   }
 
   // ------------------------------------------------- Auswahl-Griffe
@@ -1046,7 +1181,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                           _handle(s.extentOffset, false),
                         ],
                         if (_toolbarVisible && _focus.hasFocus && !_dragging && !_pinching && _selImage == null) _toolbar(),
-                        if (_selImage != null && _focus.hasFocus && !_dragging && !_pinching) _imageBar(),
+                        if (_selImage != null && _focus.hasFocus && !_pinching) ..._imageHandles(),
                       ],
                     );
                   },
@@ -1098,9 +1233,24 @@ class _EditPagePainter extends CustomPainter {
       caretOffset: s.extentOffset,
       showCaret: s.isCollapsed && state._focus.hasFocus && state._caretOn,
       selImage: state._selImage,
+      guides: true,
     );
   }
 
   @override
   bool shouldRepaint(_EditPagePainter old) => old.layout != layout || old.index != index;
+}
+
+class _LinePainter extends CustomPainter {
+  _LinePainter(this.a, this.b, this.color);
+  final Offset a, b;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawLine(a, b, Paint()..color = color..strokeWidth = 1.5);
+  }
+
+  @override
+  bool shouldRepaint(_LinePainter old) => old.a != a || old.b != b || old.color != color;
 }

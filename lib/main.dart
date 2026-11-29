@@ -125,6 +125,20 @@ Future<void> appRunner(List<String> args) async {
       final license = await rootBundle.loadString(licenseFile);
       yield LicenseEntryWithLineBreaks(const ['google_fonts'], license);
     }
+    yield LicenseEntryWithLineBreaks(
+      const ['Liberation Fonts'],
+      await rootBundle.loadString('assets/fonts/liberation/COPYRIGHT.txt'),
+    );
+    yield LicenseEntryWithLineBreaks(
+      const ['Carlito'],
+      await rootBundle.loadString('assets/fonts/carlito/COPYRIGHT.txt'),
+    );
+    for (final f in const ['COPYING_GPLv2', 'COPYING_GPLv3']) {
+      yield LicenseEntryWithLineBreaks(
+        const ['de_DE_frami (Wörterbuch)'],
+        await rootBundle.loadString('assets/dict/$f'),
+      );
+    }
   });
 
   HttpOverrides.global = NcHttpOverrides();
