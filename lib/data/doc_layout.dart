@@ -442,11 +442,13 @@ class DocLayout {
     return true;
   }
 
+  static final _dateRe = RegExp(r'\{tagesdatum\}', caseSensitive: false);
+
   static bool _hasTokens(List<dynamic> delta) {
     for (final op in delta) {
       if (op is Map && op['insert'] is String) {
         final t = op['insert'] as String;
-        if (t.contains('{Seite') || t.contains('{Tagesdatum}')) return true;
+        if (t.contains('{Seite') || _dateRe.hasMatch(t)) return true;
       }
     }
     return false;
@@ -490,7 +492,7 @@ class DocLayout {
     final d = [
       for (final op in delta)
         if (op is Map && op['insert'] is String)
-          {...op, 'insert': (op['insert'] as String).replaceAll('{Seite}', '$pageNo').replaceAll('{Seiten}', '$total').replaceAll('{Tagesdatum}', todayText())}
+          {...op, 'insert': (op['insert'] as String).replaceAll('{Seite}', '$pageNo').replaceAll('{Seiten}', '$total').replaceAll(_dateRe, todayText())}
         else
           op,
     ];

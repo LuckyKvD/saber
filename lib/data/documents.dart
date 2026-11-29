@@ -172,25 +172,29 @@ class FederDoc {
     images: images,
   );
 
-  /// Kopie für ein neues Dokument aus einer Vorlage: `{Datum}` wird durch das
-  /// heutige Datum ersetzt (Text, Kopf- und Fußzeilen).
+  /// Kopie für ein neues Dokument aus einer Vorlage: `{Datum}` (und im Text auch
+  /// `{Tagesdatum}`) wird durch das heutige Datum ersetzt.
   FederDoc instantiate([DateTime? now]) {
     final t = now ?? DateTime.now();
     String two(int n) => n.toString().padLeft(2, '0');
     final date = '${two(t.day)}.${two(t.month)}.${t.year}';
     final copy = FederDoc.fromJsonString(toJsonString());
-    List<dynamic> fix(List<dynamic> d) => [
+    // Im Text gelten {Datum} und {Tagesdatum} (Groß-/Kleinschreibung egal) als
+    // Datum der Anlage; in Kopf-/Fußzeilen bleibt {Tagesdatum} ein lebendes Feld.
+    final bodyRe = RegExp(r'\{(?:Tages)?datum\}', caseSensitive: false);
+    final hfRe = RegExp(r'\{datum\}', caseSensitive: false);
+    List<dynamic> fix(List<dynamic> d, RegExp re) => [
       for (final op in d)
         if (op is Map && op['insert'] is String)
-          {...op, 'insert': (op['insert'] as String).replaceAll('{Datum}', date)}
+          {...op, 'insert': (op['insert'] as String).replaceAll(re, date)}
         else
           op,
     ];
-    copy.delta = fix(copy.delta);
-    copy.header = fix(copy.header);
-    copy.headerFirst = fix(copy.headerFirst);
-    copy.footer = fix(copy.footer);
-    copy.footerFirst = fix(copy.footerFirst);
+    copy.delta = fix(copy.delta, bodyRe);
+    copy.header = fix(copy.header, hfRe);
+    copy.headerFirst = fix(copy.headerFirst, hfRe);
+    copy.footer = fix(copy.footer, hfRe);
+    copy.footerFirst = fix(copy.footerFirst, hfRe);
     return copy;
   }
 

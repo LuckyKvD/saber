@@ -403,4 +403,22 @@ void main() {
     expect(txt, isNot(contains('{')));
     expect(todayText(DateTime(2026, 3, 5)), '05.03.2026');
   });
+
+  test('Vorlage: {Tagesdatum} im Text wird beim Anlegen ersetzt, in der Kopfzeile bleibt es Feld', () {
+    final doc = FederDoc(
+      delta: [
+        {'insert': 'Datum: {TagesDatum} und {Datum}\n'},
+      ],
+      header: [
+        {'insert': 'Kopf {TagesDatum} {Datum}\n'},
+      ],
+    );
+    final c = doc.instantiate(DateTime(2026, 11, 29));
+    expect((c.delta.first as Map)['insert'], 'Datum: 29.11.2026 und 29.11.2026\n');
+    expect((c.header.first as Map)['insert'], 'Kopf {TagesDatum} 29.11.2026\n');
+    final hf = DocLayout.build(c).hfLayoutFor(false, 0);
+    final txt = hf.paras.first.src!.runs.map((r) => r.text).join();
+    expect(txt, contains(todayText()));
+    expect(txt, isNot(contains('{')));
+  });
 }

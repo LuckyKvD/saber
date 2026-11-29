@@ -232,7 +232,7 @@ abstract class DocxExport {
     return out.toString();
   }
 
-  static final _token = RegExp(r'\{(?:Seiten?|Tagesdatum)\}');
+  static final _token = RegExp(r'\{(?:Seiten?|Tagesdatum)\}', caseSensitive: false);
 
   /// Text mit Seitenzahl-Feldern (für Kopf-/Fußzeilen).
   static String _fieldRuns(DocPara para, DocRun run) {
@@ -240,13 +240,13 @@ abstract class DocxExport {
     var pos = 0;
     for (final m in _token.allMatches(run.text)) {
       if (m.start > pos) out.write(_runXml(para, run, textOverride: run.text.substring(pos, m.start)));
-      final tok = m.group(0);
+      final tok = m.group(0)!.toLowerCase();
       final instr = switch (tok) {
-        '{Seite}' => 'PAGE',
-        '{Seiten}' => 'NUMPAGES',
+        '{seite}' => 'PAGE',
+        '{seiten}' => 'NUMPAGES',
         _ => 'DATE \\@ &quot;dd.MM.yyyy&quot;',
       };
-      final shown = tok == '{Tagesdatum}' ? todayText() : '1';
+      final shown = tok == '{tagesdatum}' ? todayText() : '1';
       out.write(
         '<w:fldSimple w:instr=" $instr "><w:r><w:rPr>${_rpr(para, run)}</w:rPr><w:t>$shown</w:t></w:r></w:fldSimple>',
       );
@@ -367,7 +367,7 @@ abstract class DocxExport {
           );
           final rel = rels.image(ctx, id);
           body.write('<w:r>${_drawing(shown, rel, ctx.nextDrawing())}</w:r>');
-        } else if (hf && (run.text.contains('{Seite') || run.text.contains('{Tagesdatum}'))) {
+        } else if (hf && _token.hasMatch(run.text)) {
           body.write(_fieldRuns(para, run));
         } else {
           body.write(_runXml(para, run));
