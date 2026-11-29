@@ -12,6 +12,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   Future<(QuillController, FederDoc, DocLayout Function())> pump(WidgetTester tester, String mode) async {
+    tester.view.physicalSize = const Size(800, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     final doc = wrapTestDoc(mode);
     final controller = QuillController(
       document: Document.fromJson(doc.delta),
@@ -58,16 +61,10 @@ void main() {
     expect(doc.images['a']!.x, lessThan(x0), reason: 'x verschoben');
     expect(doc.images['a']!.y, greaterThan(y0), reason: 'y verschoben');
 
-    // ignore: avoid_print
-    print('DIAG vor Tipp: sel=${controller.selection} handles=${find.byIcon(Icons.rotate_right).evaluate().length}');
     await tester.tapAt(view(const Offset(100, 700)));
     await tester.pump(const Duration(milliseconds: 500));
-    // ignore: avoid_print
-    print('DIAG nach Tipp: sel=${controller.selection} handles=${find.byIcon(Icons.rotate_right).evaluate().length}');
     await tester.tapAt(view(const Offset(100, 700)));
     await tester.pump(const Duration(milliseconds: 500));
-    // ignore: avoid_print
-    print('DIAG nach 2. Tipp: sel=${controller.selection} handles=${find.byIcon(Icons.rotate_right).evaluate().length}');
     expect(controller.selection.isCollapsed, isTrue);
     expect(find.byIcon(Icons.rotate_right), findsNothing);
   });
@@ -83,8 +80,6 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.wrap_text));
     await tester.pumpAndSettle();
-    // ignore: avoid_print
-    print('DIAG Menü offen: ${find.text('Text läuft herum').evaluate().length}');
     await tester.tap(find.text('Text läuft herum'));
     await tester.pumpAndSettle();
     expect(doc.images['a']!.mode, 'wrap');
@@ -107,8 +102,6 @@ void main() {
     final (controller, _, _) = await pump(tester, 'free');
     await tester.tapAt(view(const Offset(100, 700)));
     await tester.pump(const Duration(milliseconds: 500));
-    // ignore: avoid_print
-    print('DIAG A: sel=${controller.selection}');
     expect(controller.selection.isCollapsed, isTrue);
     expect(controller.selection.start, isNot(5));
   });
@@ -119,8 +112,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tapAt(view(const Offset(100, 700)));
     await tester.pump(const Duration(milliseconds: 500));
-    // ignore: avoid_print
-    print('DIAG B: sel=${controller.selection}');
     expect(controller.selection.isCollapsed, isTrue);
   });
 
@@ -130,8 +121,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tapAt(view(const Offset(120, 90)));
     await tester.pump(const Duration(milliseconds: 500));
-    // ignore: avoid_print
-    print('DIAG C: sel=${controller.selection}');
     expect(controller.selection.isCollapsed, isTrue);
   });
 }

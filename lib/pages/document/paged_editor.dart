@@ -588,8 +588,6 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   }
 
   void _setSel(int base, int ext) {
-    // ignore: avoid_print
-    print('DIAGLIB _setSel $base $ext');
     _markGesture();
     c.updateSelection(TextSelection(baseOffset: base, extentOffset: ext), ChangeSource.local);
   }
@@ -601,8 +599,6 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
 
   void _tap(int page, Offset local) {
     final l = _layout;
-    // ignore: avoid_print
-    print('DIAGLIB _tap page=$page local=$local layout=${l != null} dragging=$_dragging op=$_opMeta');
     if (l == null) return;
     final hit = l.imageAt(page, _toPt(local));
     if (hit != null) {
@@ -801,8 +797,6 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   }
 
   void _opEnd() {
-    // ignore: avoid_print
-    print('DIAGLIB _opEnd');
     _opMeta = null;
     _dragging = false;
     _markGesture();
@@ -1241,7 +1235,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                           _handle(s.extentOffset, false),
                         ],
                         if (_toolbarVisible && _focus.hasFocus && !_dragging && !_pinching && _selImage == null) _toolbar(),
-                        if (_selImage != null && _focus.hasFocus && !_pinching) ..._imageHandles(),
+                        // Griffe auch ohne Tastaturfokus zeigen: Menüs und Dialoge nehmen ihn weg
+                        if (_selImage != null && !_pinching) ..._imageHandles(),
                       ],
                     );
                   },
