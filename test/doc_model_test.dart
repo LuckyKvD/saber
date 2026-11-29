@@ -21,6 +21,33 @@ DocImage _img({String mode = 'inline', double rot = 0}) => DocImage(
   y: 20,
 );
 
+DocImage _wrapImg(String mode, {double x = 280, double y = 0}) => DocImage(
+  data: Uint8List.fromList(List.generate(300, (i) => (i * 7) % 256)),
+  ext: 'jpg',
+  wPt: 150,
+  hPt: 200,
+  rot: 0,
+  mode: mode,
+  hrel: 'margin',
+  vrel: 'para',
+  x: x,
+  y: y,
+);
+
+/// Dokument für Umfluss-Tests: Bild am Anfang eines langen Absatzes.
+FederDoc wrapTestDoc(String mode) => FederDoc(
+  delta: [
+    {
+      'insert': {docImageEmbed: 'a'},
+    },
+    {'insert': 'Der schnelle braune Fuchs springt über den faulen Hund. ' * 40},
+    {'insert': '\nZweiter Absatz mit etwas Text.\n'},
+  ],
+  images: {'a': _wrapImg(mode)},
+);
+
+FederDoc _wrapDoc(String mode) => wrapTestDoc(mode);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -168,30 +195,6 @@ void main() {
     // Vorlage selbst bleibt unverändert.
     expect((tpl.delta.first as Map)['insert'], 'Berlin, {Datum}\n');
   });
-
-  DocImage _wrapImg(String mode, {double x = 280, double y = 0}) => DocImage(
-    data: Uint8List.fromList(List.generate(300, (i) => (i * 7) % 256)),
-    ext: 'jpg',
-    wPt: 150,
-    hPt: 200,
-    rot: 0,
-    mode: mode,
-    hrel: 'margin',
-    vrel: 'para',
-    x: x,
-    y: y,
-  );
-
-  FederDoc _wrapDoc(String mode) => FederDoc(
-    delta: [
-      {
-        'insert': {docImageEmbed: 'a'},
-      },
-      {'insert': 'Der schnelle braune Fuchs springt über den faulen Hund. ' * 40},
-      {'insert': '\nZweiter Absatz mit etwas Text.\n'},
-    ],
-    images: {'a': _wrapImg(mode)},
-  );
 
   test('Umfluss: Zeilen neben dem Bild sind schmaler, Cursor und Treffer passen', () {
     final doc = _wrapDoc('wrap');

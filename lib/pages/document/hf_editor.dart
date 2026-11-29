@@ -30,6 +30,11 @@ class _ImageEmbed extends EmbedBuilder {
   @override
   String get key => docImageEmbed;
 
+  /// Ohne das füllt das Bild die ganze Zeile: kein Text daneben, keine
+  /// Ausrichtung nach rechts möglich.
+  @override
+  bool get expanded => false;
+
   @override
   Widget build(BuildContext context, EmbedContext embedContext) {
     final id = embedContext.node.value.data as String;
@@ -56,66 +61,60 @@ class _ResizableImageState extends State<_ResizableImage> {
   @override
   Widget build(BuildContext context) {
     final m = widget.meta;
-    return LayoutBuilder(
-      builder: (context, c) {
-        final maxW = c.maxWidth.isFinite ? c.maxWidth : 600.0;
-        final k = math.min(1.0, maxW / m.wPt);
-        final w = m.wPt * k, h = m.hPt * k;
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: SizedBox(
-            width: w + 14,
-            height: h + 14,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  child: GestureDetector(
-                    onTap: () => widget.onTap(m),
-                    child: Transform.rotate(
-                      angle: m.rot * math.pi / 180,
-                      child: SizedBox(width: w, height: h, child: Image.memory(m.data, fit: BoxFit.fill)),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: w - 14,
-                  top: h - 14,
-                  width: 28,
-                  height: 28,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onPanUpdate: (d) {
-                      final aspect = m.hPt / m.wPt;
-                      final nw = (m.wPt + (d.delta.dx + d.delta.dy / math.max(aspect, 0.2)) / 2 / k)
-                          .clamp(16.0, 595.0)
-                          .toDouble();
-                      setState(() {
-                        m.wPt = nw;
-                        m.hPt = nw * aspect;
-                      });
-                      widget.onChanged();
-                    },
-                    child: Center(
-                      child: Container(
-                        width: 16,
-                        height: 16,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: const Color(0xFF2563EB), width: 2),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+    // Kein LayoutBuilder (Embeds brauchen Intrinsics): Breite aus dem Bildschirm
+    final maxW = math.max(100.0, MediaQuery.sizeOf(context).width - 48);
+    final k = math.min(1.0, maxW / m.wPt);
+    final w = m.wPt * k, h = m.hPt * k;
+    return SizedBox(
+      width: w + 14,
+      height: h + 14,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            top: 0,
+            child: GestureDetector(
+              onTap: () => widget.onTap(m),
+              child: Transform.rotate(
+                angle: m.rot * math.pi / 180,
+                child: SizedBox(width: w, height: h, child: Image.memory(m.data, fit: BoxFit.fill)),
+              ),
             ),
           ),
-        );
-      },
+          Positioned(
+            left: w - 14,
+            top: h - 14,
+            width: 28,
+            height: 28,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanUpdate: (d) {
+                final aspect = m.hPt / m.wPt;
+                final nw = (m.wPt + (d.delta.dx + d.delta.dy / math.max(aspect, 0.2)) / 2 / k)
+                    .clamp(16.0, 595.0)
+                    .toDouble();
+                setState(() {
+                  m.wPt = nw;
+                  m.hPt = nw * aspect;
+                });
+                widget.onChanged();
+              },
+              child: Center(
+                child: Container(
+                  width: 16,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFF2563EB), width: 2),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
