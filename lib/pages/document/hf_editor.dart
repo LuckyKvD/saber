@@ -1,7 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart' show AdaptiveTextSelectionToolbar, TextSelectionToolbar, TextSelectionToolbarTextButton;
-import 'package:flutter/widgets.dart' show TextFieldTapRegion;
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/doc_images.dart';

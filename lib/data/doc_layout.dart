@@ -710,8 +710,8 @@ class DocLayout {
           registered = true;
         }
         final obs = ignoreObs
-            ? const <Rect>[]
-            : [for (final l in obstacles[pg]?.values ?? const <List<_Obst>>[]) ...l];
+            ? const <_Obst>[]
+            : <_Obst>[for (final l in obstacles[pg]?.values ?? const <List<_Obst>>[]) ...l];
         final to = math.min(total, pos + sliceLen);
         final probe = _flowLayout(p, doc.images, pos, to, avail, avail, fcache);
         var h = probe.h;
