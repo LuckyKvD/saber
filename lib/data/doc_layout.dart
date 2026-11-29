@@ -215,6 +215,13 @@ class HfLayout {
   final double height;
 }
 
+/// Heutiges Datum als TT.MM.JJJJ (für das Feld {Tagesdatum} in Kopf-/Fußzeilen).
+String todayText([DateTime? now]) {
+  final t = now ?? DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(t.day)}.${two(t.month)}.${t.year}';
+}
+
 typedef DocLayoutCache = Map<String, LaidPara>;
 
 /// Hindernis für den Textumfluss: aufgeblähter Umrisskasten, bei gedrehten
@@ -439,7 +446,7 @@ class DocLayout {
     for (final op in delta) {
       if (op is Map && op['insert'] is String) {
         final t = op['insert'] as String;
-        if (t.contains('{Seite')) return true;
+        if (t.contains('{Seite') || t.contains('{Tagesdatum}')) return true;
       }
     }
     return false;
@@ -483,7 +490,7 @@ class DocLayout {
     final d = [
       for (final op in delta)
         if (op is Map && op['insert'] is String)
-          {...op, 'insert': (op['insert'] as String).replaceAll('{Seite}', '$pageNo').replaceAll('{Seiten}', '$total')}
+          {...op, 'insert': (op['insert'] as String).replaceAll('{Seite}', '$pageNo').replaceAll('{Seiten}', '$total').replaceAll('{Tagesdatum}', todayText())}
         else
           op,
     ];

@@ -160,6 +160,7 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
                   ),
                   TextButton(onPressed: () => _insertToken('{Seite}'), child: const Text('Seitenzahl')),
                   TextButton(onPressed: () => _insertToken('{Seiten}'), child: const Text('Seitenanzahl')),
+                  TextButton(onPressed: () => _insertToken('{Tagesdatum}'), child: const Text('Tagesdatum')),
                 ],
               ),
             ),

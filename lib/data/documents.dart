@@ -154,7 +154,7 @@ class FederDoc {
   List<dynamic> delta;
   DocMargins margins;
 
-  /// Kopf-/Fußzeile (Deltas); `{Seite}` und `{Seiten}` werden ersetzt.
+  /// Kopf-/Fußzeile (Deltas); `{Seite}`, `{Seiten}` und `{Tagesdatum}` werden ersetzt.
   /// Die `…First`-Varianten gelten für Seite 1, wenn [firstDiff] gesetzt ist.
   List<dynamic> header, headerFirst, footer, footerFirst;
   bool firstDiff;

@@ -387,4 +387,20 @@ void main() {
     expect(c, greaterThan(b * 1.5));
     expect(parseDelta(d(1.5).delta).first.lineHeight, 1.5);
   });
+
+  test('Kopfzeile: {Tagesdatum} wird durch das heutige Datum ersetzt', () {
+    final doc = FederDoc(
+      delta: [
+        {'insert': 'Text\n'},
+      ],
+      header: [
+        {'insert': 'Stand {Tagesdatum}\n'},
+      ],
+    );
+    final hf = DocLayout.build(doc).hfLayoutFor(false, 0);
+    final txt = hf.paras.first.src!.runs.map((r) => r.text).join();
+    expect(txt, contains(todayText()));
+    expect(txt, isNot(contains('{')));
+    expect(todayText(DateTime(2026, 3, 5)), '05.03.2026');
+  });
 }
