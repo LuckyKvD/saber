@@ -136,4 +136,33 @@ void main() {
     await tester.pump();
     expect(controller.selection.extentOffset, a - 1, reason: 'links');
   });
+
+  testWidgets('Ausrichtung per Befehl wirkt im Editor', (tester) async {
+    tester.view.physicalSize = const Size(800, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final doc = FederDoc(delta: [
+      {'insert': 'Kurz\n'},
+    ]);
+    final controller = QuillController(
+      document: Document.fromJson(doc.delta),
+      selection: const TextSelection.collapsed(offset: 2),
+    );
+    DocLayout? layout;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(width: 800, height: 1100, child: PagedEditor(controller: controller, doc: doc, onLayout: (l) => layout = l)),
+        ),
+      ),
+    );
+    await tester.pump();
+    final left = layout!.caretRect(0)!.rect.left;
+    controller.formatSelection(Attribute.rightAlignment);
+    await tester.pump();
+    expect(layout!.caretRect(0)!.rect.left, greaterThan(left + 100));
+    controller.formatSelection(Attribute.lineHeightDouble);
+    await tester.pump();
+    expect(layout!.paras[0].height, greaterThan(20));
+  });
 }

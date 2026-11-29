@@ -20,7 +20,9 @@ Widget buildDocToolbar(QuillController c, {bool multiRows = false}) {
       showClipboardCut: false,
       showClipboardCopy: false,
       showClipboardPaste: false,
+      showAlignmentButtons: true,
       showJustifyAlignment: true,
+      showLineHeightButton: true,
       showIndent: true,
       showSearchButton: false,
       buttonOptions: QuillSimpleToolbarButtonOptions(

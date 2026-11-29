@@ -67,6 +67,7 @@ class DocPara {
   int? header; // 1–3
   String? list; // bullet, ordered, checked, unchecked
   int indent = 0;
+  double? lineHeight; // Zeilenabstand (Vielfaches der Schrifthöhe), null = Standard 1,15
 }
 
 /// Gemeinsame Zahlen für Bildschirm und Export.
@@ -124,7 +125,8 @@ List<DocPara> parseDelta(List<dynamic> ops) {
           ..align = attrs['align'] as String?
           ..header = attrs['header'] as int?
           ..list = attrs['list'] as String?
-          ..indent = (attrs['indent'] as int?) ?? 0;
+          ..indent = (attrs['indent'] as int?) ?? 0
+          ..lineHeight = (attrs['line-height'] as num?)?.toDouble();
         paras.add(cur);
         cur = DocPara();
       }
@@ -317,8 +319,8 @@ abstract class DocxExport {
       final ppr = StringBuffer('<w:pPr>')
         ..write(
           hf
-              ? '<w:spacing w:before="0" w:after="0" w:line="276" w:lineRule="auto"/>'
-              : '<w:spacing w:after="120" w:line="276" w:lineRule="auto"/>',
+              ? '<w:spacing w:before="0" w:after="0" w:line="${((para.lineHeight ?? 1.15) * 240).round()}" w:lineRule="auto"/>'
+              : '<w:spacing w:after="120" w:line="${((para.lineHeight ?? 1.15) * 240).round()}" w:lineRule="auto"/>',
         );
       if (left > 0 || prefix != null) {
         ppr.write(

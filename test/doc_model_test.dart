@@ -358,4 +358,33 @@ void main() {
     // Text beginnt unterhalb der Kopfzeile
     expect(lay.topOf(0), greaterThanOrEqualTo(DocLayout.headerDist + hf.height));
   });
+
+  test('Ausrichtung: kurze Zeilen werden zentriert und rechtsbündig gesetzt', () {
+    FederDoc d(String? align) => FederDoc(
+      delta: [
+        {'insert': 'Kurz'},
+        {'insert': '\n', if (align != null) 'attributes': {'align': align}},
+      ],
+    );
+    double x(String? a) => DocLayout.build(d(a)).caretRect(0)!.rect.left;
+    final l = x(null), c = x('center'), r = x('right');
+    expect(c, greaterThan(l + 50), reason: 'zentriert');
+    expect(r, greaterThan(c + 50), reason: 'rechtsbündig');
+  });
+
+  test('Zeilenabstand: Absatz wird entsprechend höher', () {
+    const t = 'Der schnelle braune Fuchs springt über den faulen Hund. ';
+    FederDoc d(double? lh) => FederDoc(
+      delta: [
+        {'insert': t * 8},
+        {'insert': '\n', if (lh != null) 'attributes': {'line-height': lh}},
+      ],
+    );
+    final a = DocLayout.build(d(1.0)).paras[0].height;
+    final b = DocLayout.build(d(null)).paras[0].height;
+    final c = DocLayout.build(d(2.0)).paras[0].height;
+    expect(b, greaterThan(a));
+    expect(c, greaterThan(b * 1.5));
+    expect(parseDelta(d(1.5).delta).first.lineHeight, 1.5);
+  });
 }

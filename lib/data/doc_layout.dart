@@ -416,7 +416,7 @@ class DocLayout {
       fontSize: r.size ?? hs ?? DocDefaults.fontSize,
       fontWeight: (r.bold || hs != null) ? FontWeight.bold : FontWeight.normal,
       fontStyle: r.italic ? FontStyle.italic : FontStyle.normal,
-      height: lineHeight,
+      height: p.lineHeight ?? lineHeight,
       color: Color(r.color ?? 0xFF000000),
       decoration: TextDecoration.combine([
         if (r.underline) TextDecoration.underline,
@@ -455,7 +455,7 @@ class DocLayout {
     Set<String>? used,
   ) {
     final key = StringBuffer()
-      ..write('${p.align}|${p.header}|${p.list}|${p.indent}|$marker|${contentW.toStringAsFixed(2)}#');
+      ..write('${p.align}|${p.header}|${p.list}|${p.indent}|${p.lineHeight}|$marker|${contentW.toStringAsFixed(2)}#');
     for (final r in p.runs) {
       key.write(
         '${r.text}\u0001${r.bold ? 1 : 0}${r.italic ? 1 : 0}${r.underline ? 1 : 0}${r.strike ? 1 : 0}'
@@ -1107,7 +1107,9 @@ class DocLayout {
       textDirection: TextDirection.ltr,
     );
     if (dims.isNotEmpty) tp.setPlaceholderDimensions(dims);
-    tp.layout(maxWidth: w);
+    // minWidth = maxWidth: sonst ist der Absatz nur so breit wie sein Text und
+    // Zentrieren/Rechtsbündig wirken bei kurzen Zeilen nicht
+    tp.layout(minWidth: w, maxWidth: w);
     final lm = tp.computeLineMetrics();
     return cache[key] = (tp: tp, h: lm.isEmpty ? tp.height : lm.first.height, refs: refs);
   }
@@ -1157,7 +1159,7 @@ class DocLayout {
       textDirection: TextDirection.ltr,
     );
     if (dims.isNotEmpty) tp.setPlaceholderDimensions(dims);
-    tp.layout(maxWidth: avail);
+    tp.layout(minWidth: avail, maxWidth: avail);
     final metrics = tp.computeLineMetrics();
     final tops = <double>[];
     final hs = <double>[];

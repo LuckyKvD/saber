@@ -108,33 +108,6 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
     c.replaceText(at, s.end - s.start, t, TextSelection.collapsed(offset: at + t.length));
   }
 
-  /// Ausrichtung des Absatzes: links, zentriert, rechts, Blocksatz.
-  Widget _alignBar(QuillController c) {
-    final cur = c.getSelectionStyle().attributes[Attribute.align.key]?.value;
-    Widget b(IconData icon, String tip, Attribute a, Object? value) => IconButton(
-      tooltip: tip,
-      isSelected: cur == value || (value == 'left' && cur == null),
-      icon: Icon(icon),
-      onPressed: () {
-        c.formatSelection(cur == value && value != 'left' ? Attribute.clone(a, null) : a);
-        setState(() {});
-      },
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: [
-          const Text('Ausrichtung'),
-          const SizedBox(width: 8),
-          b(Icons.format_align_left, 'Linksbündig', Attribute.leftAlignment, 'left'),
-          b(Icons.format_align_center, 'Zentriert', Attribute.centerAlignment, 'center'),
-          b(Icons.format_align_right, 'Rechtsbündig', Attribute.rightAlignment, 'right'),
-          b(Icons.format_align_justify, 'Blocksatz', Attribute.justifyAlignment, 'justify'),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final visible = [0, if (_firstDiff) 1, 2, if (_firstDiff) 3];
@@ -175,7 +148,6 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
               ),
             ),
             buildDocToolbar(c, multiRows: true),
-            _alignBar(c),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Wrap(
@@ -197,6 +169,7 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
                 key: ValueKey(_sel),
                 controller: c,
                 doc: _mini,
+                paraGap: 0,
                 onDocChanged: () => _changed = true,
               ),
             ),

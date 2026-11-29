@@ -25,6 +25,7 @@ class PagedEditor extends StatefulWidget {
     this.revision = 0,
     this.onDocChanged,
     this.onLayout,
+    this.paraGap = DocLayout.spaceAfter,
   });
 
   final QuillController controller;
@@ -38,6 +39,9 @@ class PagedEditor extends StatefulWidget {
   /// Bilder oder Einstellungen wurden im Editor geändert (Speichern nötig).
   final VoidCallback? onDocChanged;
   final void Function(DocLayout layout)? onLayout;
+
+  /// Abstand zwischen Absätzen (pt); Kopf-/Fußzeilen setzen 0.
+  final double paraGap;
 
   @override
   State<PagedEditor> createState() => _PagedEditorState();
@@ -126,14 +130,14 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final prev = _layout;
     if (fast && prev != null) {
       // nur Bilder bewegt: gesetzte Absätze übernehmen
-      _layout = DocLayout.build(prev.doc, cache: _cache, reuse: prev);
+      _layout = DocLayout.build(prev.doc, cache: _cache, reuse: prev, paraGap: widget.paraGap);
       widget.onLayout?.call(_layout!);
       return;
     }
     final delta = c.document.toDelta();
     _lastDelta = delta;
     _plain = c.document.toPlainText();
-    _layout = DocLayout.build(widget.doc.withDelta(delta.toJson()), cache: _cache);
+    _layout = DocLayout.build(widget.doc.withDelta(delta.toJson()), cache: _cache, paraGap: widget.paraGap);
     widget.onLayout?.call(_layout!);
   }
 
