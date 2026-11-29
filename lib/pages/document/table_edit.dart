@@ -180,6 +180,14 @@ void insertTableObject(QuillController c, FederDoc doc, int rows, int cols, {boo
   final s = c.selection;
   final at = s.start.clamp(0, c.document.length - 1);
   c.replaceText(at, s.end - s.start, Embeddable(docImageEmbed, id), TextSelection.collapsed(offset: at + 1));
+  // Steht der Anker allein in seinem Absatz (z. B. im leeren Dokument), folgt ein
+  // neuer Absatz: dort kann man sofort unterhalb der Tabelle weiterschreiben
+  final plain = c.document.toPlainText();
+  final after = at + 1;
+  final alone = (at == 0 || plain[at - 1] == '\n') && after < plain.length && plain[after] == '\n';
+  if (alone) {
+    c.replaceText(after, 0, '\n', TextSelection.collapsed(offset: after + 1));
+  }
 }
 
 /// Wendet [a] auf ein Tabellen-Objekt an. Gibt true zurück, wenn die ganze

@@ -399,4 +399,24 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(doc.images['o']!.x, greaterThan(x0 + 20), reason: 'x vorher $x0, nachher ${doc.images['o']!.x}');
   });
+
+  test('Tabellen-Objekt im leeren Dokument: danach folgt ein Absatz zum Weiterschreiben', () {
+    final doc = FederDoc(delta: [
+      {'insert': '\n'},
+    ]);
+    final c = QuillController(document: Document.fromJson(doc.delta), selection: const TextSelection.collapsed(offset: 0));
+    insertTableObject(c, doc, 2, 2);
+    final plain = c.document.toPlainText();
+    expect(plain.length, greaterThanOrEqualTo(3));
+    expect(plain.endsWith('\n\n'), isTrue, reason: 'Absatz nach dem Anker: ${plain.codeUnits}');
+    expect(c.selection.baseOffset, 2);
+  });
+
+  test('Flache Tabelle im leeren Dokument: Absatz dahinter, Cursor dort', () {
+    final c = QuillController.basic();
+    insertTable(c, 2, 2);
+    final plain = c.document.toPlainText();
+    expect(plain.endsWith('\n'), isTrue);
+    expect(c.selection.baseOffset, 4);
+  });
 }

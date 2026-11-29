@@ -128,6 +128,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     _focus.removeListener(_onFocus);
     _focus.dispose();
     _scroll.dispose();
+    _cellScroll.dispose();
     _hScroll.dispose();
     _repaint.dispose();
     super.dispose();
@@ -763,6 +764,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   })?
   _cell;
   Timer? _cellTimer;
+  var _cellScroll = ScrollController();
+  bool _cellSelecting = false;
   ({int idx, double dx})? _colDrag;
   double? _rowDrag;
 
@@ -789,10 +792,18 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void _openCell({int offset = -1, String? obj, int row = 0, required int col}) {
     final cur = _cell;
     if (cur != null && cur.offset == offset && cur.obj == obj && cur.row == row && cur.col == col) return;
-    _stopCell();
+    _stopCell(rebuild: false);
+    _cellSelecting = false;
+    final oldScroll = _cellScroll;
+    _cellScroll = ScrollController();
+    WidgetsBinding.instance.addPostFrameCallback((_) => oldScroll.dispose());
     if (_selImage != null) _setSel(c.selection.start, c.selection.start);
     final r = _rowOf(offset, obj, row);
-    if (r == null || col < 0 || col >= r.cells.length) return;
+    if (r == null || col < 0 || col >= r.cells.length) {
+      widget.cellController?.value = null;
+      if (mounted) setState(() {});
+      return;
+    }
     _focus.unfocus();
     final d = r.cells[col];
     final doc = Document.fromJson(
@@ -817,7 +828,14 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     widget.cellController?.value = ctl;
   }
 
-  void _onCellSel() => _repaint.value++;
+  void _onCellSel() {
+    _repaint.value++;
+    final sel = _cell?.ctl.selection.isCollapsed == false;
+    if (sel != _cellSelecting) {
+      _cellSelecting = sel;
+      if (mounted) setState(() {});
+    }
+  }
 
   /// Schreibt den Inhalt der Zelle ins Dokument.
   void _commitCell() {
@@ -864,6 +882,30 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       cell.focus.dispose();
     });
     if (rebuild && mounted) setState(() {});
+  }
+
+  /// Zelle verlassen: der Cursor steht danach hinter der Tabelle im normalen Text.
+  void _cellDone() {
+    final cell = _cell;
+    if (cell == null) return;
+    final obj = cell.obj;
+    int? target;
+    if (obj == null) {
+      final row = _rowOf(cell.offset, null, 0);
+      if (row != null) {
+        final rows = tableRowsOf(c.document.toDelta().toJson(), row.table);
+        if (rows.isNotEmpty) target = rows.last.offset + 2;
+      }
+    } else {
+      final at = _layout?.objCell(obj, cell.row, cell.col)?.anchor;
+      if (at != null) target = at + 1;
+    }
+    _stopCell();
+    if (target != null) {
+      final t = math.min(target, math.max(0, c.document.length - 1));
+      _setSel(t, t);
+      _focusAndKeyboard();
+    }
   }
 
   void _cellTab(bool back) {
@@ -1016,9 +1058,10 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         return KeyEventResult.ignored;
       },
       child: QuillEditor(
+        key: ObjectKey(cell.ctl),
         controller: cell.ctl,
         focusNode: cell.focus,
-        scrollController: ScrollController(),
+        scrollController: _cellScroll,
         config: QuillEditorConfig(
           customStyles: styles,
           autoFocus: true,
@@ -1091,7 +1134,14 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                   ),
                   if (cell.obj != null)
                     barBtn('Tabelle verschieben, Textumfluss, Breite', Icons.open_with, _selectTableObject),
-                  barBtn('Fertig', Icons.check, _stopCell),
+                  barBtn('Zellinhalt markieren (für Schrift, Fett usw.)', Icons.select_all, () {
+                    final len = cell.ctl.document.length - 1;
+                    cell.ctl.updateSelection(
+                      TextSelection(baseOffset: 0, extentOffset: math.max(0, len)),
+                      ChangeSource.local,
+                    );
+                  }),
+                  barBtn('Fertig', Icons.check, _cellDone),
                 ],
               ),
             ),
@@ -1105,9 +1155,9 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       final hx = _pageLeft + cr.rect.right * k + shift;
       handles.add(
         Positioned(
-          left: hx - 16,
+          left: hx - 9,
           top: py,
-          width: 32,
+          width: 18,
           height: math.max(tc.rect.height * k, 44),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
