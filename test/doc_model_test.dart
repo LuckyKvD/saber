@@ -35,6 +35,8 @@ DocImage _wrapImg(String mode, {double x = 280, double y = 0}) => DocImage(
 );
 
 /// Dokument für Umfluss-Tests: Bild am Anfang eines langen Absatzes.
+DocImage wrapTestImage(String mode, {double x = 280, double y = 0}) => _wrapImg(mode, x: x, y: y);
+
 FederDoc wrapTestDoc(String mode) => FederDoc(
   delta: [
     {

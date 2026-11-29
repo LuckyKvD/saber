@@ -628,7 +628,15 @@ class DocLayout {
         if (meta.mode == 'tb') r = Rect.fromLTRB(0, r.top, pageW, r.bottom);
         list.add(r);
       }
-      if (list.isNotEmpty) (obstacles[pg] ??= {})[i] = list;
+      // Ragt ein Bild über den Seitenrand hinaus, wirkt es auch auf den Folgeseiten
+      for (var k = 0; k < 6; k++) {
+        final shifted = [for (final r in list) r.shift(Offset(0, -pageH * k))];
+        final hit = [
+          for (final r in shifted)
+            if (r.bottom > 0 && r.top < pageH) r,
+        ];
+        if (hit.isNotEmpty) (obstacles[pg + k] ??= {})[i] = hit;
+      }
     }
 
     void flowPara(int i) {
@@ -883,6 +891,14 @@ class DocLayout {
         );
         pages[pg].free.add(placed);
         freeByOffset[placed.docOffset] = (pg, placed);
+        // Ragt das Bild in die nächste(n) Seite(n), dort ebenfalls zeichnen
+        for (var k = 1; k < 4 && pg + k < pages.length; k++) {
+          final r2 = _rotBounds(rect, meta.rot).shift(Offset(0, -pageH * k));
+          if (r2.bottom <= 0 || r2.top >= pageH) continue;
+          pages[pg + k].free.add(
+            PlacedImage(im.id, rect.shift(Offset(0, -pageH * k)), meta.rot, placed.docOffset, inline: false),
+          );
+        }
       }
     }
     final result = DocLayout._(doc, laid, starts, pages, byPara, tops, bottoms, freeByOffset, cache);
@@ -1237,8 +1253,17 @@ class DocLayout {
   ({int offset, double y})? reanchorFor(int docOffset) {
     final f = _freeByOffset[docOffset];
     if (f == null) return null;
-    final pg = f.$1;
-    final rect = f.$2.rect;
+    var pg = f.$1;
+    var rect = f.$2.rect;
+    // Das Bild kann über den Seitenrand hinaus verschoben sein: Seite bestimmen
+    while (rect.center.dy >= pageH && pg < pages.length - 1) {
+      rect = rect.shift(const Offset(0, -pageH));
+      pg++;
+    }
+    while (rect.center.dy < 0 && pg > 0) {
+      rect = rect.shift(const Offset(0, pageH));
+      pg--;
+    }
     final parts = pages[pg].parts;
     if (parts.isEmpty) return null;
     PagePart best = parts.first;

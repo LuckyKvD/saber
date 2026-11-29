@@ -931,10 +931,16 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (at == null || meta == null) return const [];
     final k = _sheetW / DocLayout.pageW;
     final sy = _scroll.hasClients ? _scroll.offset : 0.0;
-    final r = at.image.rect;
+    // über den Seitenrand hinaus verschobene Bilder: auf der Seite zeigen, auf der ihre Mitte liegt
+    var r = at.image.rect;
+    var shownPage = at.page;
+    while (r.center.dy >= DocLayout.pageH && shownPage < l.pages.length - 1) {
+      r = r.shift(const Offset(0, -DocLayout.pageH));
+      shownPage++;
+    }
     final c = Offset(
       _pageLeft + r.center.dx * k,
-      8 + at.page * _pageExtent + r.center.dy * k - sy,
+      8 + shownPage * _pageExtent + r.center.dy * k - sy,
     );
     final hw = r.width * k / 2, hh = r.height * k / 2;
     final rot = meta.rot;
