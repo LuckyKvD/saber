@@ -174,6 +174,49 @@ class _DocumentsPageState extends State<DocumentsPage> {
     _reload();
   }
 
+  /// Zielordner wählen (Ordner antippen = hinein, dann „Hierher verschieben“).
+  Future<String?> _pickFolder() {
+    var cur = Documents.root;
+    return showDialog<String>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          final inner = Documents.list(cur).folders;
+          return AlertDialog(
+            title: Text(
+              cur == Documents.root ? 'Dokumente' : cur.substring(Documents.root.length + 1),
+            ),
+            content: SizedBox(
+              width: 360,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  if (cur != Documents.root)
+                    ListTile(
+                      leading: const Icon(Icons.arrow_upward),
+                      title: const Text('Eine Ebene höher'),
+                      onTap: () => set(() => cur = cur.substring(0, cur.lastIndexOf('/'))),
+                    ),
+                  for (final f in inner)
+                    ListTile(
+                      leading: const Icon(Icons.folder),
+                      title: Text(f),
+                      onTap: () => set(() => cur = '$cur/$f'),
+                    ),
+                  if (inner.isEmpty) const ListTile(title: Text('Keine Unterordner')),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+              TextButton(onPressed: () => Navigator.of(c).pop(cur), child: const Text('Hierher verschieben')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _docMenu(String name) async {
     final path = '$dir/$name';
     final choice = await showModalBottomSheet<String>(
@@ -189,6 +232,11 @@ class _DocumentsPageState extends State<DocumentsPage> {
               onTap: () => Navigator.of(c).pop('rename'),
             ),
             ListTile(
+              leading: const Icon(Icons.drive_file_move_outlined),
+              title: const Text('In Ordner verschieben'),
+              onTap: () => Navigator.of(c).pop('move'),
+            ),
+            ListTile(
               leading: const Icon(Icons.delete_forever),
               title: const Text('Löschen'),
               onTap: () => Navigator.of(c).pop('delete'),
@@ -199,6 +247,15 @@ class _DocumentsPageState extends State<DocumentsPage> {
     );
     if (!mounted || choice == null) return;
     switch (choice) {
+      case 'move':
+        final target = await _pickFolder();
+        if (target == null || !mounted) return;
+        if (target == dir) {
+          _snack('Das Dokument liegt schon in diesem Ordner.');
+          return;
+        }
+        await Documents.move(path, '$target/$name');
+        _snack('„$name“ verschoben nach ${target == Documents.root ? 'Dokumente' : target.substring(Documents.root.length + 1)}.');
       case 'rename':
         final newName = await _askText('Umbenennen', name);
         if (newName == null || newName.isEmpty || newName == name) return;

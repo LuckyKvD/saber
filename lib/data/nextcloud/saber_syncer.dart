@@ -11,6 +11,7 @@ import 'package:nextcloud/nextcloud.dart';
 import 'package:nextcloud/webdav.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/nextcloud_client_extension.dart';
+import 'package:saber/data/nextcloud/own_versions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/editor/editor.dart';
 
@@ -259,7 +260,11 @@ class const SaberSyncInterface()
       if (KnownMtimes.differs(known, file.localFile.lastModifiedSync())) {
         try {
           final localBytes = await FileManager.readBytes(file.localFile);
-          if (localBytes.isNotEmpty) {
+          // Gleicher Inhalt oder eine Fassung, die dieses Gerät selbst hochgeladen
+          // bzw. vom Server geholt hat: nur der Zeitstempel weicht ab, kein Konflikt
+          if (localBytes.isNotEmpty &&
+              !OwnVersions.has(rel, localBytes) &&
+              OwnVersions.hash(localBytes) != OwnVersions.hash(decryptedData)) {
             await FileManager.writeFile(
               KnownMtimes.conflictPath(rel),
               localBytes,
@@ -282,6 +287,7 @@ class const SaberSyncInterface()
     );
     final remoteTime = file.remoteFile?.lastModified;
     if (remoteTime != null) KnownMtimes.set(rel, remoteTime);
+    if (KnownMtimes.isNote(rel)) OwnVersions.add(rel, decryptedData);
   }
 
   @override
@@ -292,6 +298,9 @@ class const SaberSyncInterface()
     if (decryptedBytes.isEmpty) {
       // deleted file, handle in [uploadRemoteFile]
       return decryptedBytes;
+    }
+    if (KnownMtimes.isNote(file.relativeLocalPath)) {
+      OwnVersions.add(file.relativeLocalPath, decryptedBytes);
     }
 
     final client = SaberSyncInterface.client;
@@ -346,7 +355,9 @@ class const SaberSyncInterface()
             remoteBytes,
             path: _logicalPath(file),
           );
-          if (plain.isNotEmpty) {
+          // Stammt die Server-Fassung von diesem Gerät (z. B. ein früherer
+          // Zwischenstand desselben Schreibens), geht nichts verloren: kein Konflikt
+          if (plain.isNotEmpty && !OwnVersions.has(rel, plain)) {
             await FileManager.writeFile(
               KnownMtimes.conflictPath(rel),
               plain,

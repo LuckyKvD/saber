@@ -1690,6 +1690,41 @@ class DocLayout {
     }
   }
 
+  /// Rote Wellenlinien unter den Fehlern ([spell]: aufsteigend sortierte Bereiche).
+  void _paintSpell(Canvas canvas, int index, List<(int, int)> spell) {
+    final ps = pages[index].parts;
+    final lo = starts[ps.first.para];
+    final hi = starts[ps.last.para] + paras[ps.last.para].length;
+    // erster Bereich, der nicht vor dieser Seite endet
+    var a = 0, b = spell.length;
+    while (a < b) {
+      final m = (a + b) >> 1;
+      if (spell[m].$2 < lo) {
+        a = m + 1;
+      } else {
+        b = m;
+      }
+    }
+    final paint = Paint()
+      ..color = const Color(0xFFE53935)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.7;
+    for (var i = a; i < spell.length && spell[i].$1 <= hi; i++) {
+      for (final r in selectionRects(index, spell[i].$1, spell[i].$2)) {
+        final y = r.bottom - 1.3;
+        final path = Path()..moveTo(r.left, y);
+        var x = r.left;
+        var up = true;
+        while (x < r.right) {
+          x = math.min(x + 2.0, r.right);
+          path.lineTo(x, y + (up ? -1.1 : 1.1));
+          up = !up;
+        }
+        canvas.drawPath(path, paint);
+      }
+    }
+  }
+
   /// Zeichnet Seite [index] im Punktmaßstab (595,28 × 841,89).
   void paintPage(
     Canvas canvas,
@@ -1700,6 +1735,7 @@ class DocLayout {
     bool showCaret = false,
     int? selImage,
     bool guides = false,
+    List<(int, int)>? spell,
   }) {
     canvas.drawRect(
       const Rect.fromLTWH(0, 0, pageW, pageH),
@@ -1752,6 +1788,7 @@ class DocLayout {
         mp.paint(canvas, Offset(left + lp.markerX, part.y));
       }
     }
+    if (spell != null && spell.isNotEmpty && pages[index].parts.isNotEmpty) _paintSpell(canvas, index, spell);
     final hdr = _hfFor(false, index);
     if (hdr.paras.isNotEmpty) _paintHf(canvas, hdr, headerDist);
     final ftr = _hfFor(true, index);

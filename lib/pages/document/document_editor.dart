@@ -406,6 +406,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       revision: _rev,
       onDocChanged: _markDirty,
       cellController: _cellCtl,
+      spell: true,
     );
   }
 }

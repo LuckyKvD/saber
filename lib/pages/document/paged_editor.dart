@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:saber/data/doc_export.dart';
+import 'package:saber/data/spell_check.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
@@ -30,7 +31,15 @@ class PagedEditor extends StatefulWidget {
     this.cellController,
     this.onLayout,
     this.paraGap = DocLayout.spaceAfter,
+    this.spell = false,
+    this.onSpell,
   });
+
+  /// Rechtschreibfehler rot unterstreichen (Wörterbuch wird bei Bedarf geladen).
+  final bool spell;
+
+  /// Meldet die gefundenen Fehler (für Tests).
+  final void Function(List<SpellIssue> issues)? onSpell;
 
   final QuillController controller;
 
@@ -120,6 +129,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   @override
   void dispose() {
     _cellTimer?.cancel();
+    _spellTimer?.cancel();
     _stopCell(rebuild: false);
     _blink?.cancel();
     ImageStore.changes.removeListener(_onImageLoaded);
@@ -149,6 +159,112 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     _plain = c.document.toPlainText();
     _layout = DocLayout.build(widget.doc.withDelta(delta.toJson()), cache: _cache, paraGap: widget.paraGap);
     widget.onLayout?.call(_layout!);
+    _scheduleSpell();
+  }
+
+  // ------------------------------------------------------- Rechtschreibung
+
+  /// Bereiche zum Unterstreichen; das Wort, das gerade getippt wird, bleibt frei.
+  List<(int, int)>? _spellRanges() {
+    if (!widget.spell || _issueRanges.isEmpty) return null;
+    final s = c.selection;
+    if (!s.isCollapsed || !_focus.hasFocus) return _issueRanges;
+    final caret = s.start;
+    return [
+      for (final r in _issueRanges)
+        if (caret < r.$1 || caret > r.$2) r,
+    ];
+  }
+
+  List<SpellIssue> _issues = const [];
+  List<(int, int)> _issueRanges = const [];
+  Timer? _spellTimer;
+  int _spellGen = 0;
+  final _ignored = <String>{};
+
+  void _scheduleSpell() {
+    if (!widget.spell) return;
+    _spellTimer?.cancel();
+    _spellGen++;
+    _spellTimer = Timer(const Duration(milliseconds: 900), _runSpell);
+  }
+
+  Future<void> _runSpell() async {
+    final gen = _spellGen;
+    final text = _plain;
+    List<SpellIssue>? found;
+    try {
+      found = await SpellCheck.checkChunked(text, ignore: _ignored, cancelled: () => gen != _spellGen || !mounted);
+    } catch (_) {
+      return; // Wörterbuch nicht ladbar: keine Unterstreichung
+    }
+    if (found == null || gen != _spellGen || !mounted) return;
+    _issues = found;
+    _issueRanges = [for (final i in found) (i.start, i.start + i.length)];
+    widget.onSpell?.call(found);
+    _repaint.value++;
+    setState(() {});
+  }
+
+  /// Fehlerwort, das genau der Auswahl entspricht (oder in dem der Cursor steht).
+  SpellIssue? _issueAtSelection() {
+    final s = c.selection;
+    for (final i in _issues) {
+      if (s.isCollapsed) {
+        if (s.start >= i.start && s.start <= i.start + i.length) return i;
+      } else if (s.start == i.start && s.end == i.start + i.length) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _spellMenu(SpellIssue issue) async {
+    final hs = await SpellCheck.engine;
+    final sugg = hs.suggest(issue.word, max: 6);
+    if (!mounted) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text('„${issue.word}“', style: Theme.of(ctx).textTheme.titleMedium)),
+              if (sugg.isEmpty) const ListTile(title: Text('Keine Vorschläge')),
+              for (final w in sugg)
+                ListTile(
+                  leading: const Icon(Icons.edit_outlined),
+                  title: Text(w),
+                  onTap: () => Navigator.of(ctx).pop('s:$w'),
+                ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.library_add_outlined),
+                title: const Text('Zum Wörterbuch hinzufügen'),
+                onTap: () => Navigator.of(ctx).pop('add'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.visibility_off_outlined),
+                title: const Text('Ignorieren (nur jetzt, bis das Dokument geschlossen wird)'),
+                onTap: () => Navigator.of(ctx).pop('ignore'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice.startsWith('s:')) {
+      final w = choice.substring(2);
+      c.replaceText(issue.start, issue.length, w, TextSelection.collapsed(offset: issue.start + w.length));
+    } else if (choice == 'add') {
+      await UserDictionary.add(issue.word);
+      _scheduleSpell();
+    } else if (choice == 'ignore') {
+      _ignored.add(issue.word);
+      _scheduleSpell();
+    }
   }
 
   void _onImageLoaded() {
@@ -1683,7 +1799,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final b = _viewPos(s.end);
     if (a == null || b == null) return const SizedBox.shrink();
     final lh = _lineH(s.start);
-    const w = 330.0, h = 44.0;
+    final w = _issueAtSelection() != null ? 440.0 : 330.0;
+    const h = 44.0;
     var top = a.dy - lh - h - 10;
     var x = (a.dx + b.dx) / 2 - w / 2;
     if (top < 4) top = b.dy + 52;
@@ -1710,6 +1827,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (_issueAtSelection() case final issue?) btn('Korrigieren', () => _spellMenu(issue)),
               if (has) btn('Kopieren', _copy),
               if (has)
                 btn('Ausschneiden', () {
@@ -1886,6 +2004,7 @@ class _EditPagePainter extends CustomPainter {
       showCaret: s.isCollapsed && state._focus.hasFocus && state._caretOn,
       selImage: state._selImage,
       guides: true,
+      spell: state._spellRanges(),
     );
   }
 
