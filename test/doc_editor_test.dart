@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/doc_layout.dart';
@@ -120,5 +121,19 @@ void main() {
     await tester.tapAt(view(const Offset(120, 90)));
     await tester.pump(const Duration(milliseconds: 500));
     expect(controller.selection.isCollapsed, isTrue);
+  });
+
+  testWidgets('Pfeiltasten bewegen den Cursor im Text', (tester) async {
+    final (controller, _, _) = await pump(tester, 'free');
+    await tester.tapAt(view(const Offset(120, 90)));
+    await tester.pump(const Duration(milliseconds: 500));
+    final a = controller.selection.extentOffset;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(controller.selection.extentOffset, a + 1, reason: 'rechts');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(controller.selection.extentOffset, a - 1, reason: 'links');
   });
 }

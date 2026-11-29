@@ -263,4 +263,38 @@ void main() {
       expect((back - off).abs() <= 1, isTrue, reason: 'offset $off -> $back');
     }
   });
+
+  test('Umfluss: Bild über früherem Absatz wird dort verankert und wirkt', () {
+    const t = 'Der schnelle braune Fuchs springt über den faulen Hund. ';
+    final doc = FederDoc(
+      delta: [
+        {'insert': '${t * 20}\n'},
+        {
+          'insert': {docImageEmbed: 'a'},
+        },
+        {'insert': '${t * 20}\n'},
+      ],
+      images: {'a': _wrapImg('wrap', x: 150, y: -100)},
+    );
+    final lay = DocLayout.build(doc);
+    final embedAt = lay.starts[1];
+    final r = lay.reanchorFor(embedAt);
+    expect(r, isNotNull, reason: 'Anker liegt im falschen Absatz');
+    expect(r!.offset, lay.starts[0]);
+    expect(r.y, greaterThan(100));
+    // nach dem Umhängen läuft der Text des ersten Absatzes um das Bild
+    final moved = FederDoc(
+      delta: [
+        {
+          'insert': {docImageEmbed: 'a'},
+        },
+        {'insert': '${t * 20}\n'},
+        {'insert': '${t * 20}\n'},
+      ],
+      images: {'a': _wrapImg('wrap', x: 150, y: r.y)},
+    );
+    final l2 = DocLayout.build(moved);
+    expect(l2.paras[0].flow, isNotNull);
+    expect(l2.reanchorFor(0), isNull, reason: 'bleibt verankert');
+  });
 }

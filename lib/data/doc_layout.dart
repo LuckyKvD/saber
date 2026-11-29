@@ -214,6 +214,9 @@ class HfLayout {
 
 typedef DocLayoutCache = Map<String, LaidPara>;
 
+/// Zeile(n) eines Teilabsatzes für den Umfluss (zwischengespeichert).
+typedef _Fl = ({TextPainter tp, double h, List<(String, int, bool)> refs});
+
 /// Ein Wortstück mit Position (Absatzkoordinaten) für den PDF-Export.
 class PlacedText {
   PlacedText(this.text, this.x, this.baseline, this.run, this.size, this.bold);
@@ -507,6 +510,10 @@ class DocLayout {
     final m = doc.margins;
     final contentW = pageW - (m.left + m.right) * ptPerCm;
     final dparas = reuse?._dparas ?? parseDelta(doc.delta);
+    // Zeilen-Zwischenspeicher für Umfluss: bleibt beim schnellen Neusetzen
+    // (Bild verschieben) erhalten, solange dieselben Absatzobjekte benutzt werden
+    final flowCache = reuse?._flowCache ?? Map<DocPara, Map<String, _Fl>>.identity();
+    if (flowCache.length > 4000) flowCache.clear();
     if (dparas.isEmpty) dparas.add(DocPara());
 
     // Kopf-/Fußzeilen vermessen (Seite 1 und übrige Seiten)
@@ -637,6 +644,14 @@ class DocLayout {
         sb.write(r.image != null ? '\uFFFC' : r.text);
       }
       final plain = sb.toString();
+      // So viele Zeichen passen höchstens in eine Zeile (kleinste Schrift, schmale Zeichen)
+      var minSz = double.infinity;
+      for (final r in p.runs) {
+        if (r.image == null) minSz = math.min(minSz, _style(r, p).fontSize ?? DocDefaults.fontSize);
+      }
+      if (!minSz.isFinite) minSz = DocDefaults.fontSize;
+      final sliceLen = math.min(500, (avail / (minSz * 0.22)).ceil() + 16);
+      final fcache = flowCache[p] ??= <String, _Fl>{};
       final flows = <FlowLine>[];
       final tops = <double>[];
       final hs = <double>[];
@@ -673,8 +688,8 @@ class DocLayout {
         final obs = ignoreObs
             ? const <Rect>[]
             : [for (final l in obstacles[pg]?.values ?? const <List<Rect>>[]) ...l];
-        final to = math.min(total, pos + 500);
-        final probe = _flowLayout(p, doc.images, pos, to, avail, avail);
+        final to = math.min(total, pos + sliceLen);
+        final probe = _flowLayout(p, doc.images, pos, to, avail, avail, fcache);
         var h = probe.h;
         var gap = 0.0;
         var segs = <(double, double)>[(originX, originX + avail)];
@@ -693,10 +708,10 @@ class DocLayout {
         var rowH = 0.0;
         for (final sg in segs) {
           final w = sg.$2 - sg.$1;
-          final to2 = math.min(total, p2 + 500);
+          final to2 = math.min(total, p2 + sliceLen);
           final fl = (segs.length == 1 && p2 == pos && (w - avail).abs() < 0.01)
               ? probe
-              : _flowLayout(p, doc.images, p2, to2, w, avail);
+              : _flowLayout(p, doc.images, p2, to2, w, avail, fcache);
           var end = total;
           if (total > 0) {
             final sliceLen = to2 - p2;
@@ -872,11 +887,14 @@ class DocLayout {
     }
     final result = DocLayout._(doc, laid, starts, pages, byPara, tops, bottoms, freeByOffset, cache);
     result._dparas = dparas;
+    result._flowCache = flowCache;
     result._normal = normalList;
     return result;
   }
 
   // ------------------------------------------------------------- Umfluss
+
+  Map<DocPara, Map<String, _Fl>> _flowCache = Map<DocPara, Map<String, _Fl>>.identity();
 
   static TextPainter? _dummyPainter;
   static TextPainter get _dummy =>
@@ -935,14 +953,18 @@ class DocLayout {
   }
 
   /// Teilabsatz [from, to) in Breite [w] setzen (für zeilenweisen Umbruch).
-  static ({TextPainter tp, double h, List<(String, int, bool)> refs}) _flowLayout(
+  static _Fl _flowLayout(
     DocPara p,
     Map<String, DocImage> images,
     int from,
     int to,
     double w,
     double availFull,
+    Map<String, _Fl> cache,
   ) {
+    final key = '$from|$to|${w.toStringAsFixed(2)}|${availFull.toStringAsFixed(1)}';
+    final hit = cache[key];
+    if (hit != null) return hit;
     final spans = <InlineSpan>[];
     final dims = <PlaceholderDimensions>[];
     final refs = <(String, int, bool)>[];
@@ -985,7 +1007,7 @@ class DocLayout {
     if (dims.isNotEmpty) tp.setPlaceholderDimensions(dims);
     tp.layout(maxWidth: w);
     final lm = tp.computeLineMetrics();
-    return (tp: tp, h: lm.isEmpty ? tp.height : lm.first.height, refs: refs);
+    return cache[key] = (tp: tp, h: lm.isEmpty ? tp.height : lm.first.height, refs: refs);
   }
 
   static LaidPara _layoutPara(
@@ -1205,6 +1227,42 @@ class DocLayout {
       return (page: part.page, image: PlacedImage(im.id, r, meta.rot, docOffset, inline: true));
     }
     return null;
+  }
+
+  /// Neuer Ankerabsatz für das frei platzierte Bild an [docOffset]: der Absatz,
+  /// in dem seine Oberkante liegt. Der Umfluss wirkt nur auf Text hinter dem
+  /// Anker, deshalb muss das Bild nach dem Verschieben dort verankert werden.
+  /// Null, wenn der Anker bleibt. `offset` ist die Dokumentposition des
+  /// Absatzanfangs, `y` der Abstand zur Absatzoberkante.
+  ({int offset, double y})? reanchorFor(int docOffset) {
+    final f = _freeByOffset[docOffset];
+    if (f == null) return null;
+    final pg = f.$1;
+    final rect = f.$2.rect;
+    final parts = pages[pg].parts;
+    if (parts.isEmpty) return null;
+    PagePart best = parts.first;
+    for (final part in parts) {
+      if (part.y <= rect.top + 0.5) best = part;
+    }
+    var i = best.para;
+    var first = partsByPara[i]?.first;
+    if (first == null || first.page != pg) {
+      // Fortsetzung vom Vorseitenabsatz: nächster Absatz, der auf dieser Seite beginnt
+      PagePart? next;
+      for (final part in parts) {
+        final fp = partsByPara[part.para]?.first;
+        if (part.para > i && fp != null && fp.page == pg) {
+          next = fp;
+          break;
+        }
+      }
+      if (next == null) return null;
+      i = next.para;
+      first = next;
+    }
+    if (i == paraIndexAt(docOffset)) return null;
+    return (offset: starts[i], y: math.max(0.0, rect.top - first.y));
   }
 
   /// Bild unter dem Punkt [pt] auf Seite [page] (oberstes zuerst).

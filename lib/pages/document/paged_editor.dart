@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
@@ -403,6 +404,35 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       return KeyEventResult.handled;
     }
 
+    void moveTo(int target) {
+      target = target.clamp(0, l.docLength - 1);
+      c.updateSelection(
+        shift
+            ? TextSelection(baseOffset: sel.baseOffset, extentOffset: target)
+            : TextSelection.collapsed(offset: target),
+        ChangeSource.local,
+      );
+    }
+
+    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
+      final left = k == LogicalKeyboardKey.arrowLeft;
+      final int target;
+      if (!shift && !sel.isCollapsed) {
+        target = left ? sel.start : sel.end;
+      } else {
+        final pos = sel.extentOffset;
+        target = left ? (ctrl ? _wordStart(pos) : pos - 1) : (ctrl ? _wordEnd(pos) : pos + 1);
+      }
+      _keepX = null;
+      moveTo(target);
+      return KeyEventResult.handled;
+    }
+    if (ctrl && (k == LogicalKeyboardKey.home || k == LogicalKeyboardKey.end)) {
+      _keepX = null;
+      moveTo(k == LogicalKeyboardKey.home ? 0 : l.docLength - 1);
+      return KeyEventResult.handled;
+    }
+
     if (ctrl) {
       if (k == LogicalKeyboardKey.keyA) {
         c.updateSelection(TextSelection(baseOffset: 0, extentOffset: l.docLength - 1), ChangeSource.local);
@@ -442,16 +472,6 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
-    }
-
-    void moveTo(int target) {
-      target = target.clamp(0, l.docLength - 1);
-      c.updateSelection(
-        shift
-            ? TextSelection(baseOffset: sel.baseOffset, extentOffset: target)
-            : TextSelection.collapsed(offset: target),
-        ChangeSource.local,
-      );
     }
 
     if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
@@ -673,7 +693,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       final d = (local - _imgDragLocal) / (_sheetW / DocLayout.pageW);
       meta.x = _imgDragStart.dx + d.dx;
       meta.y = _imgDragStart.dy + d.dy;
-      _imagesChanged(notify: false);
+      _imagesChanged(notify: false, fast: true);
       return;
     }
     final l = _layout;
@@ -686,6 +706,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (_imgDrag != null) {
       _imgDrag = null;
       _dragging = false;
+      _flushFast();
+      _reanchor();
       widget.onDocChanged?.call();
       return;
     }
@@ -727,7 +749,56 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
   }
 
+  bool _fastPending = false;
+
+  /// Beim Ziehen höchstens einmal je Bild neu setzen (Zeiger melden öfter).
+  void _scheduleFast() {
+    if (_fastPending) return;
+    _fastPending = true;
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      if (!_fastPending || !mounted) return;
+      _fastPending = false;
+      _relayout(fast: true);
+      setState(() {});
+      _repaint.value++;
+    });
+  }
+
+  void _flushFast() {
+    if (!_fastPending) return;
+    _fastPending = false;
+    _relayout(fast: true);
+    setState(() {});
+    _repaint.value++;
+  }
+
+  /// Verankert das gewählte freie Bild an dem Absatz, in dem seine Oberkante
+  /// liegt (sonst läuft Text davor nicht um das Bild).
+  void _reanchor() {
+    final o = _selImage;
+    final l = _layout;
+    final m = _selImageMeta;
+    if (o == null || l == null || m == null || !m.isFree) return;
+    final id = l.imageAtOffset(o)?.image.id;
+    final r = l.reanchorFor(o);
+    if (id == null || r == null) return;
+    final target = r.offset > o ? r.offset - 1 : r.offset;
+    if (m.vrel == 'para') m.y = r.y;
+    c.replaceText(o, 1, '', TextSelection.collapsed(offset: o));
+    c.replaceText(
+      target,
+      0,
+      Embeddable(docImageEmbed, id),
+      TextSelection(baseOffset: target, extentOffset: target + 1),
+    );
+  }
+
   void _imagesChanged({bool notify = true, bool fast = false}) {
+    if (fast && !notify) {
+      _scheduleFast();
+      return;
+    }
+    _fastPending = false;
     _relayout(fast: fast);
     setState(() {});
     _repaint.value++;
@@ -737,7 +808,10 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   Future<void> _imgProps() async {
     final m = _selImageMeta;
     if (m == null) return;
-    if (await showImageProps(context, m)) _imagesChanged();
+    if (await showImageProps(context, m)) {
+      _imagesChanged();
+      _reanchor();
+    }
   }
 
   /// Schneller Wechsel der Platzierung (Menü unter dem Bild).
@@ -797,9 +871,12 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   }
 
   void _opEnd() {
+    final m = _opMeta;
     _opMeta = null;
     _dragging = false;
     _markGesture();
+    _flushFast();
+    if (m != null && m.isFree) _reanchor();
     widget.onDocChanged?.call();
     setState(() {});
   }
@@ -941,7 +1018,11 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     ];
     // kleine Knöpfe unter dem Bild
     final bx = (c.dx - 44).clamp(4.0, math.max(4.0, _viewW - 92)).toDouble();
-    final by = (maxY + 10).clamp(4.0, math.max(4.0, _viewH - 44)).toDouble();
+    // Leiste nicht über den Drehgriff legen (steht bei gedrehtem Bild auch unten)
+    final handleBox = Rect.fromCenter(center: rotPos, width: 44, height: 44);
+    var byRaw = maxY + 10;
+    if (Rect.fromLTWH(bx, byRaw, 200, 44).overlaps(handleBox)) byRaw = handleBox.bottom + 6;
+    final by = byRaw.clamp(4.0, math.max(4.0, _viewH - 44)).toDouble();
     out.add(
       Positioned(
         left: bx,
