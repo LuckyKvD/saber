@@ -61,9 +61,7 @@ void main() {
     expect(doc.images['a']!.x, lessThan(x0), reason: 'x verschoben');
     expect(doc.images['a']!.y, greaterThan(y0), reason: 'y verschoben');
 
-    await tester.tapAt(view(const Offset(100, 700)));
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tapAt(view(const Offset(100, 700)));
+    await tester.tapAt(view(const Offset(120, 90)));
     await tester.pump(const Duration(milliseconds: 500));
     expect(controller.selection.isCollapsed, isTrue);
     expect(find.byIcon(Icons.rotate_right), findsNothing);
