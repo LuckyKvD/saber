@@ -1122,10 +1122,11 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       );
     }
     final rowH = tc.rect.height * k + (_rowDrag ?? 0);
+    final rowW = math.min(70.0, tc.rect.width * k * 0.6);
     final rowHandle = Positioned(
-      left: px,
+      left: px + (tc.rect.width * k - rowW) / 2,
       top: py + rowH - 16,
-      width: math.max(tc.rect.width * k, 44),
+      width: rowW,
       height: 32,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -1139,13 +1140,13 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         child: Center(
           child: Container(
             height: 5,
-            width: 44,
+            width: math.min(44.0, rowW),
             decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(3)),
           ),
         ),
       ),
     );
-    return [box, bar, ...handles, rowHandle];
+    return [box, bar, rowHandle, ...handles];
   }
 
   // ------------------------------------------------------------- Bilder
