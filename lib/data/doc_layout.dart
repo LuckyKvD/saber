@@ -925,7 +925,7 @@ class DocLayout {
       }
       free = nf;
     }
-    final minW = math.max(24.0, math.min(80.0, (x1 - x0) * 0.3));
+    final minW = math.max(24.0, math.min(40.0, (x1 - x0) * 0.2));
     final ok = [
       for (final f in free)
         if (f.$2 - f.$1 >= minW) f,

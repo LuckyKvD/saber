@@ -661,11 +661,18 @@ abstract class PdfExport {
                     },
                   ),
                   for (final im in imgs)
-                    pw.Positioned(
-                      left: im.rect.left,
-                      top: im.rect.top,
-                      child: picture(im.meta, im.rect.width, im.rect.height),
-                    ),
+                    () {
+                      // pw.Transform meldet die Größe des gedrehten Umrisses:
+                      // nach dessen Mitte ausrichten, nicht nach der Ecke.
+                      final a = im.meta.rot * math.pi / 180;
+                      final bw = im.rect.width * math.cos(a).abs() + im.rect.height * math.sin(a).abs();
+                      final bh = im.rect.width * math.sin(a).abs() + im.rect.height * math.cos(a).abs();
+                      return pw.Positioned(
+                        left: im.rect.center.dx - bw / 2,
+                        top: im.rect.center.dy - bh / 2,
+                        child: picture(im.meta, im.rect.width, im.rect.height),
+                      );
+                    }(),
                 ],
               ),
             );

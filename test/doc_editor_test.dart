@@ -58,8 +58,16 @@ void main() {
     expect(doc.images['a']!.x, lessThan(x0), reason: 'x verschoben');
     expect(doc.images['a']!.y, greaterThan(y0), reason: 'y verschoben');
 
+    // ignore: avoid_print
+    print('DIAG vor Tipp: sel=${controller.selection} handles=${find.byIcon(Icons.rotate_right).evaluate().length}');
     await tester.tapAt(view(const Offset(100, 700)));
     await tester.pump(const Duration(milliseconds: 500));
+    // ignore: avoid_print
+    print('DIAG nach Tipp: sel=${controller.selection} handles=${find.byIcon(Icons.rotate_right).evaluate().length}');
+    await tester.tapAt(view(const Offset(100, 700)));
+    await tester.pump(const Duration(milliseconds: 500));
+    // ignore: avoid_print
+    print('DIAG nach 2. Tipp: sel=${controller.selection} handles=${find.byIcon(Icons.rotate_right).evaluate().length}');
     expect(controller.selection.isCollapsed, isTrue);
     expect(find.byIcon(Icons.rotate_right), findsNothing);
   });
@@ -75,6 +83,8 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.wrap_text));
     await tester.pumpAndSettle();
+    // ignore: avoid_print
+    print('DIAG Menü offen: ${find.text('Text läuft herum').evaluate().length}');
     await tester.tap(find.text('Text läuft herum'));
     await tester.pumpAndSettle();
     expect(doc.images['a']!.mode, 'wrap');
