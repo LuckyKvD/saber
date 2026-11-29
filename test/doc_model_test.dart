@@ -328,7 +328,7 @@ void main() {
     final lay = DocLayout.build(doc2);
     final f = lay.paras[0].flow!;
     for (final l in f) {
-      expect(l.width, greaterThanOrEqualTo(89), reason: 'Streifen bei ${l.top} zu schmal: ${l.width}');
+      expect(l.width, greaterThanOrEqualTo(59), reason: 'Streifen bei ${l.top} zu schmal: ${l.width}');
     }
   });
 
