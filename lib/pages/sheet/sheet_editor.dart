@@ -1382,6 +1382,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           child: GestureDetector(
             key: Key('col-handle-$c'),
             behavior: HitTestBehavior.translucent,
+            dragStartBehavior: DragStartBehavior.down,
             onHorizontalDragStart: (_) {
               _commit();
               _pushUndo();
@@ -1414,6 +1415,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           child: GestureDetector(
             key: Key('row-handle-$r'),
             behavior: HitTestBehavior.translucent,
+            dragStartBehavior: DragStartBehavior.down,
             onVerticalDragStart: (_) {
               _commit();
               _pushUndo();
