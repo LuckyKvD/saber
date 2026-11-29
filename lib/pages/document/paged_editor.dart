@@ -121,7 +121,14 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
 
   // ------------------------------------------------------------ Layout
 
-  void _relayout() {
+  void _relayout({bool fast = false}) {
+    final prev = _layout;
+    if (fast && prev != null) {
+      // nur Bilder bewegt: gesetzte Absätze übernehmen
+      _layout = DocLayout.build(prev.doc, cache: _cache, reuse: prev);
+      widget.onLayout?.call(_layout!);
+      return;
+    }
     final delta = c.document.toDelta();
     _lastDelta = delta;
     _plain = c.document.toPlainText();
@@ -472,7 +479,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       final caret = l.caretRect(sel.extentOffset);
       if (caret != null) {
         final off = (sel.extentOffset - ps).clamp(0, lp.length);
-        final line = lp.lineAtY(lp.caretXY(off).dy + 1);
+        final line = lp.lineOfOffset(off);
         final top = lp.lineTops[line];
         final y = top + lp.textHeightOf(line) / 2;
         final x = k == LogicalKeyboardKey.home ? -1.0 : 100000.0;
@@ -720,8 +727,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
   }
 
-  void _imagesChanged({bool notify = true}) {
-    _relayout();
+  void _imagesChanged({bool notify = true, bool fast = false}) {
+    _relayout(fast: fast);
     setState(() {});
     _repaint.value++;
     if (notify) widget.onDocChanged?.call();
@@ -808,7 +815,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       m.x = _opX + (_opW - m.wPt) / 2;
       m.y = _opY + (_opH - m.hPt) / 2;
     }
-    _imagesChanged(notify: false);
+    _imagesChanged(notify: false, fast: m.isFree);
   }
 
   void _opRotate(Offset pointerGlobal) {
@@ -820,7 +827,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final snap = (deg / 15).round() * 15.0;
     if ((deg - snap).abs() < 4) deg = snap % 360;
     m.rot = deg;
-    _imagesChanged(notify: false);
+    _imagesChanged(notify: false, fast: m.isFree);
   }
 
   void _opMove(Offset deltaView) {
@@ -829,7 +836,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final k = _sheetW / DocLayout.pageW;
     m.x += deltaView.dx / k;
     m.y += deltaView.dy / k;
-    _imagesChanged(notify: false);
+    _imagesChanged(notify: false, fast: true);
   }
 
   Offset _rot(Offset v, double deg) {

@@ -85,7 +85,11 @@ class LaidPara {
     this.length,
     this.images, {
     this.flow,
+    this.src,
   });
+
+  /// Der gesetzte Absatz (für den PDF-Export).
+  final DocPara? src;
 
   /// Gesetzt nur bei Absätzen, die um Bilder herumlaufen (zeilenweise gesetzt).
   final List<FlowLine>? flow;
@@ -110,11 +114,27 @@ class LaidPara {
     return Offset(l.dx + o.dx, l.top);
   }
 
+  /// Index der Zeile, in der [off] liegt.
+  int lineOfOffset(int off) =>
+      flow == null ? lineAtY(caretXY(off).dy + 1) : _flowLineOf(off);
+
   /// Zeichenposition an einem Punkt (Absatzkoordinaten).
   int offsetAtLocal(Offset local) {
     final f = flow;
     if (f == null) return tp.getPositionForOffset(local).offset;
-    final j = lineAtY(local.dy);
+    var j = lineAtY(local.dy);
+    // mehrere Streifen in einer Zeile: den passenden nach x wählen
+    final top = f[j].top;
+    var best = j;
+    var bestD = double.infinity;
+    for (var k = j; k >= 0 && f[k].top == top; k--) {
+      final d = local.dx < f[k].dx ? f[k].dx - local.dx : (local.dx > f[k].dx + f[k].width ? local.dx - f[k].dx - f[k].width : 0.0);
+      if (d < bestD) {
+        bestD = d;
+        best = k;
+      }
+    }
+    j = best;
     final l = f[j];
     var o = l.start + l.tp.getPositionForOffset(Offset(local.dx - l.dx, l.textH / 2)).offset;
     if (j < f.length - 1 && o >= l.end) o = math.max(l.start, l.end - 1);
@@ -193,6 +213,140 @@ class HfLayout {
 }
 
 typedef DocLayoutCache = Map<String, LaidPara>;
+
+/// Ein Wortstück mit Position (Absatzkoordinaten) für den PDF-Export.
+class PlacedText {
+  PlacedText(this.text, this.x, this.baseline, this.run, this.size, this.bold);
+  final String text;
+  final double x, baseline;
+  final DocRun run;
+  final double size;
+  final bool bold;
+}
+
+/// Unterstreichung / Durchstreichung (Absatzkoordinaten).
+class PlacedDeco {
+  PlacedDeco(this.x1, this.x2, this.y, this.width, this.color);
+  final double x1, x2, y, width;
+  final int? color;
+}
+
+/// Text eines Absatzes zeilenweise in Absatzkoordinaten, genau so, wie ihn der
+/// Editor setzt (Grundlage für den PDF-Export).
+({List<PlacedText> words, List<PlacedDeco> decos}) paraText(LaidPara lp, int fromLine, int toLine) {
+  final words = <PlacedText>[];
+  final decos = <PlacedDeco>[];
+  final src = lp.src;
+  if (src == null) return (words: words, decos: decos);
+  final sb = StringBuffer();
+  final runAt = <int>[];
+  for (var ri = 0; ri < src.runs.length; ri++) {
+    final r = src.runs[ri];
+    if (r.image != null) {
+      sb.write('\uFFFC');
+      runAt.add(ri);
+    } else {
+      sb.write(r.text);
+      for (var k = 0; k < r.text.length; k++) {
+        runAt.add(ri);
+      }
+    }
+  }
+  final plain = sb.toString();
+  final flow = lp.flow;
+  final metrics = flow == null ? lp.tp.computeLineMetrics() : null;
+  final starts = metrics == null
+      ? null
+      : [
+          for (final lm in metrics)
+            lp.tp.getPositionForOffset(Offset(lm.left - 1000, lm.baseline - 1)).offset.clamp(0, plain.length).toInt(),
+        ];
+  for (var j = fromLine; j < toLine; j++) {
+    final TextPainter tp;
+    final int a0, b0;
+    final double dx, top, baseline;
+    if (flow != null) {
+      final l = flow[j];
+      tp = l.tp;
+      a0 = l.start;
+      b0 = l.end;
+      dx = l.dx;
+      top = l.top;
+      final m = tp.computeLineMetrics();
+      baseline = m.isEmpty ? 0 : m.first.baseline;
+    } else {
+      tp = lp.tp;
+      a0 = starts![j];
+      b0 = j + 1 < starts.length ? starts[j + 1] : plain.length;
+      dx = 0;
+      top = 0;
+      baseline = metrics![j].baseline;
+    }
+    final base = flow != null ? a0 : 0; // Versatz zwischen Absatz- und Painter-Offsets
+    var i = a0;
+    while (i < b0) {
+      final ch = plain[i];
+      if (ch == ' ' || ch == '\uFFFC' || ch == '\n') {
+        i++;
+        continue;
+      }
+      // Wortstück: gleiche Schrift, keine Leerzeichen
+      final ri = runAt[i];
+      var e = i + 1;
+      while (e < b0 && plain[e] != ' ' && plain[e] != '\uFFFC' && runAt[e] == ri) {
+        e++;
+      }
+      final r = src.runs[ri];
+      final boxes = tp.getBoxesForSelection(TextSelection(baseOffset: i - base, extentOffset: e - base));
+      if (boxes.isNotEmpty) {
+        final size = r.size ?? DocDefaults.headerSizes[src.header] ?? DocDefaults.fontSize;
+        words.add(
+          PlacedText(plain.substring(i, e), dx + boxes.first.left, top + baseline, r, size, r.bold || src.header != null),
+        );
+      }
+      i = e;
+    }
+    // Linien über die ganze Strecke eines Laufs in dieser Zeile
+    var k = a0;
+    while (k < b0) {
+      final ri = runAt[k];
+      var e = k + 1;
+      while (e < b0 && runAt[e] == ri) {
+        e++;
+      }
+      final r = src.runs[ri];
+      if ((r.underline || r.strike) && r.image == null) {
+        var te = e;
+        while (te > k && plain[te - 1] == ' ') {
+          te--;
+        }
+        if (te > k) {
+          final boxes = tp.getBoxesForSelection(TextSelection(baseOffset: k - base, extentOffset: te - base));
+          if (boxes.isNotEmpty) {
+            final x1 = dx + boxes.first.left, x2 = dx + boxes.last.right;
+            final size = r.size ?? DocDefaults.headerSizes[src.header] ?? DocDefaults.fontSize;
+            if (r.underline) decos.add(PlacedDeco(x1, x2, top + baseline + size * 0.12, size * 0.06, r.color));
+            if (r.strike) decos.add(PlacedDeco(x1, x2, top + baseline - size * 0.3, size * 0.06, r.color));
+          }
+        }
+      }
+      k = e;
+    }
+  }
+  return (words: words, decos: decos);
+}
+
+/// Grundlinie der Zeile [j] in Absatzkoordinaten.
+double lineBaseline(LaidPara lp, int j) {
+  final f = lp.flow;
+  if (f != null) {
+    final m = f[j].tp.computeLineMetrics();
+    return f[j].top + (m.isEmpty ? 0 : m.first.baseline);
+  }
+  final m = lp.tp.computeLineMetrics();
+  return j < m.length ? m[j].baseline : 0;
+}
+
 
 /// Zeilengenaues Seitenlayout eines Dokuments (A4, Punkt-Einheiten).
 ///
@@ -343,10 +497,16 @@ class DocLayout {
     return _hfCache[key] ??= _hfLayout(delta, page + 1, pages.length);
   }
 
-  static DocLayout build(FederDoc doc, {DocLayoutCache? cache}) {
+  List<DocPara> _dparas = const [];
+  List<LaidPara> _normal = const [];
+
+  /// Setzt das Layout neu. Mit [reuse] (nur zulässig, wenn sich Text und
+  /// Absatzformate nicht geändert haben, z. B. beim Verschieben eines freien
+  /// Bildes) werden die gesetzten Absätze übernommen: sehr viel schneller.
+  static DocLayout build(FederDoc doc, {DocLayoutCache? cache, DocLayout? reuse}) {
     final m = doc.margins;
     final contentW = pageW - (m.left + m.right) * ptPerCm;
-    final dparas = parseDelta(doc.delta);
+    final dparas = reuse?._dparas ?? parseDelta(doc.delta);
     if (dparas.isEmpty) dparas.add(DocPara());
 
     // Kopf-/Fußzeilen vermessen (Seite 1 und übrige Seiten)
@@ -376,39 +536,45 @@ class DocLayout {
 
     final laid = <LaidPara>[];
     final starts = <int>[];
-    final used = <String>{};
-    final counters = <int, int>{};
-    var off = 0;
-    for (final p in dparas) {
-      final indentPt = p.indent * DocDefaults.indentCm * ptPerCm;
-      final isList = p.list != null;
-      final x = indentPt + (isList ? _listPad : 0);
-      String? marker;
-      if (isList) {
-        if (p.list == 'ordered') {
-          final n = (counters[p.indent] ?? 0) + 1;
-          counters[p.indent] = n;
-          counters.removeWhere((k, _) => k > p.indent);
-          marker = '$n.';
+    if (reuse != null) {
+      laid.addAll(reuse._normal);
+      starts.addAll(reuse.starts);
+    } else {
+      final used = <String>{};
+      final counters = <int, int>{};
+      var off = 0;
+      for (final p in dparas) {
+        final indentPt = p.indent * DocDefaults.indentCm * ptPerCm;
+        final isList = p.list != null;
+        final x = indentPt + (isList ? _listPad : 0);
+        String? marker;
+        if (isList) {
+          if (p.list == 'ordered') {
+            final n = (counters[p.indent] ?? 0) + 1;
+            counters[p.indent] = n;
+            counters.removeWhere((k, _) => k > p.indent);
+            marker = '$n.';
+          } else {
+            counters.clear();
+            marker = switch (p.list) {
+              'checked' => '☑',
+              'unchecked' => '☐',
+              _ => '•',
+            };
+          }
         } else {
           counters.clear();
-          marker = switch (p.list) {
-            'checked' => '☑',
-            'unchecked' => '☐',
-            _ => '•',
-          };
         }
-      } else {
-        counters.clear();
+        final lp = _laid(p, x, marker, contentW, doc.images, cache, used);
+        laid.add(lp);
+        starts.add(off);
+        off += lp.length + 1;
       }
-      final lp = _laid(p, x, marker, contentW, doc.images, cache, used);
-      laid.add(lp);
-      starts.add(off);
-      off += lp.length + 1;
+      if (cache != null && cache.length > used.length * 2 + 64) {
+        cache.removeWhere((k, _) => !used.contains(k));
+      }
     }
-    if (cache != null && cache.length > used.length * 2 + 64) {
-      cache.removeWhere((k, _) => !used.contains(k));
-    }
+    final normalList = List<LaidPara>.of(laid);
 
     double topOf(int page) => page == 0 ? tops[0] : tops[1];
     double botOf(int page) => page == 0 ? bottoms[0] : bottoms[1];
@@ -507,24 +673,51 @@ class DocLayout {
         final obs = ignoreObs
             ? const <Rect>[]
             : [for (final l in obstacles[pg]?.values ?? const <List<Rect>>[]) ...l];
-        final contentH = botOf(pg) - topOf(pg);
         final to = math.min(total, pos + 500);
         final probe = _flowLayout(p, doc.images, pos, to, avail, avail);
         var h = probe.h;
         var gap = 0.0;
-        var l0 = originX, w = avail;
+        var segs = <(double, double)>[(originX, originX + avail)];
         for (var it = 0; it < 80; it++) {
-          final seg = _segment(obs, originX, originX + avail, topOf(pg) + y + gap, h);
-          if (seg.skip != null) {
-            gap = seg.skip! - (topOf(pg) + y);
+          final r = _segments(obs, originX, originX + avail, topOf(pg) + y + gap, h);
+          if (r.skip != null) {
+            gap = r.skip! - (topOf(pg) + y);
             continue;
           }
-          l0 = seg.l;
-          w = seg.r - seg.l;
+          segs = r.segs;
           break;
         }
-        final fl = (w - avail).abs() < 0.01 ? probe : _flowLayout(p, doc.images, pos, to, w, avail);
-        h = fl.h;
+        // Zeile auf alle freien Streifen verteilen (links, dann rechts vom Bild)
+        final row = <({int start, int end, TextPainter tp, double l, double w, double h, List<(String, int, bool)> refs})>[];
+        var p2 = pos;
+        var rowH = 0.0;
+        for (final sg in segs) {
+          final w = sg.$2 - sg.$1;
+          final to2 = math.min(total, p2 + 500);
+          final fl = (segs.length == 1 && p2 == pos && (w - avail).abs() < 0.01)
+              ? probe
+              : _flowLayout(p, doc.images, p2, to2, w, avail);
+          var end = total;
+          if (total > 0) {
+            final sliceLen = to2 - p2;
+            final rel = fl.tp.getLineBoundary(const TextPosition(offset: 0)).end;
+            if (to2 >= total && rel >= sliceLen) {
+              end = total;
+            } else {
+              var e = math.max(1, rel);
+              while (p2 + e < to2 && plain[p2 + e] == ' ') {
+                e++;
+              }
+              end = math.min(total, p2 + e);
+            }
+          }
+          row.add((start: p2, end: end, tp: fl.tp, l: sg.$1, w: w, h: fl.h, refs: fl.refs));
+          rowH = math.max(rowH, fl.h);
+          p2 = end;
+          if (p2 >= total) break;
+        }
+        h = rowH;
+        final contentH = botOf(pg) - topOf(pg);
         if (y + gap + h > contentH + 0.01 && (y > 0 || gap > 0)) {
           if (y == 0 && !ignoreObs) {
             // Hindernis füllt die ganze Seite: ohne Hindernis setzen
@@ -547,34 +740,23 @@ class DocLayout {
           hs[hs.length - 1] += gap;
           acc += gap;
         }
-        var end = total;
-        if (total > 0) {
-          final sliceLen = to - pos;
-          final rel = fl.tp.getLineBoundary(const TextPosition(offset: 0)).end;
-          if (to >= total && rel >= sliceLen) {
-            end = total;
-          } else {
-            var e = math.max(1, rel);
-            while (pos + e < to && plain[pos + e] == ' ') {
-              e++;
-            }
-            end = math.min(total, pos + e);
+        for (var q = 0; q < row.length; q++) {
+          final rw = row[q];
+          flows.add(FlowLine(rw.start, rw.end, rw.tp, rw.l - originX, rw.w, acc, rw.h));
+          tops.add(acc);
+          hs.add(q == row.length - 1 ? rowH : 0.0);
+          final boxes = rw.tp.inlinePlaceholderBoxes ?? const <TextBox>[];
+          for (var k = 0; k < rw.refs.length; k++) {
+            final r = rw.refs[k];
+            if (r.$2 >= rw.end) break;
+            if (r.$3) continue;
+            final rect = k < boxes.length ? boxes[k].toRect().shift(Offset(rw.l - originX, acc)) : Rect.zero;
+            inlineImgs.add(InlineImg(r.$1, r.$2, rect, false));
           }
         }
-        flows.add(FlowLine(pos, end, fl.tp, l0 - originX, w, acc, h));
-        tops.add(acc);
-        hs.add(h);
-        final boxes = fl.tp.inlinePlaceholderBoxes ?? const <TextBox>[];
-        for (var k = 0; k < fl.refs.length; k++) {
-          final r = fl.refs[k];
-          if (r.$2 >= end) break;
-          if (r.$3) continue;
-          final rect = k < boxes.length ? boxes[k].toRect().shift(Offset(l0 - originX, acc)) : Rect.zero;
-          inlineImgs.add(InlineImg(r.$1, r.$2, rect, false));
-        }
-        acc += h;
-        y += gap + h;
-        pos = end;
+        acc += rowH;
+        y += gap + rowH;
+        pos = p2;
         if (pos >= total) break;
       }
       emitPart();
@@ -589,6 +771,7 @@ class DocLayout {
         total,
         [...normal.images.where((e) => e.free), ...inlineImgs],
         flow: flows,
+        src: p,
       );
     }
 
@@ -687,7 +870,10 @@ class DocLayout {
         freeByOffset[placed.docOffset] = (pg, placed);
       }
     }
-    return DocLayout._(doc, laid, starts, pages, byPara, tops, bottoms, freeByOffset, cache);
+    final result = DocLayout._(doc, laid, starts, pages, byPara, tops, bottoms, freeByOffset, cache);
+    result._dparas = dparas;
+    result._normal = normalList;
+    return result;
   }
 
   // ------------------------------------------------------------- Umfluss
@@ -713,9 +899,10 @@ class DocLayout {
     return Rect.fromLTRB(minX, minY, maxX, maxY);
   }
 
-  /// Breitester freier Streifen der Zeile [yTop, yTop+h] zwischen [x0, x1];
-  /// ist keiner breit genug, steht in `skip` die Höhe, bis zu der man springt.
-  static ({double l, double r, double? skip}) _segment(
+  /// Freie Streifen der Zeile [yTop, yTop+h] zwischen [x0, x1], von links nach
+  /// rechts; ist keiner breit genug, steht in `skip` die Höhe, bis zu der man
+  /// springt.
+  static ({List<(double, double)> segs, double? skip}) _segments(
     List<Rect> obs,
     double x0,
     double x1,
@@ -738,16 +925,13 @@ class DocLayout {
       }
       free = nf;
     }
-    var bl = 0.0, br = 0.0;
-    for (final (a, b) in free) {
-      if (b - a > br - bl) {
-        bl = a;
-        br = b;
-      }
-    }
     final minW = math.max(24.0, math.min(80.0, (x1 - x0) * 0.3));
-    if (br - bl >= minW) return (l: bl, r: br, skip: null);
-    return (l: 0, r: 0, skip: nextBottom ?? yTop + h);
+    final ok = [
+      for (final f in free)
+        if (f.$2 - f.$1 >= minW) f,
+    ]..sort((p, q) => p.$1.compareTo(q.$1));
+    if (ok.isNotEmpty) return (segs: ok, skip: null);
+    return (segs: const [], skip: nextBottom ?? yTop + h);
   }
 
   /// Teilabsatz [from, to) in Breite [w] setzen (für zeilenweisen Umbruch).
@@ -871,7 +1055,7 @@ class DocLayout {
       imgs.add(InlineImg(r.$1, r.$2, rect, r.$3));
     }
     final listPad = p.list != null ? _listPad : 0.0;
-    return LaidPara(tp, x, marker, x - listPad + 2, tops, hs, length, imgs);
+    return LaidPara(tp, x, marker, x - listPad + 2, tops, hs, length, imgs, src: p);
   }
 
   // ------------------------------------------------------------ Abfragen
@@ -916,7 +1100,7 @@ class DocLayout {
     final off = (docOffset - starts[i]).clamp(0, lp.length);
     final pos = TextPosition(offset: off);
     final o = lp.caretXY(pos.offset);
-    final j = lp.lineAtY(o.dy + 1);
+    final j = lp.lineOfOffset(off);
     final h = lp.textHeightOf(j);
     PagePart? part;
     for (final p in partsByPara[i] ?? const <PagePart>[]) {

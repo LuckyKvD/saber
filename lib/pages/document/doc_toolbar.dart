@@ -2,11 +2,11 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Formatierungsleiste für Dokumente (Haupttext sowie Kopf-/Fußzeilen).
-Widget buildDocToolbar(QuillController c) {
+Widget buildDocToolbar(QuillController c, {bool multiRows = false}) {
   return QuillSimpleToolbar(
     controller: c,
     config: QuillSimpleToolbarConfig(
-      multiRowsDisplay: false,
+      multiRowsDisplay: multiRows,
       showDividers: false,
       showSubscript: false,
       showSuperscript: false,

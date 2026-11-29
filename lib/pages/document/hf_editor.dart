@@ -21,10 +21,11 @@ class HeaderFooterPage extends StatefulWidget {
 }
 
 class _ImageEmbed extends EmbedBuilder {
-  _ImageEmbed(this.images, this.onTap);
+  _ImageEmbed(this.images, this.onTap, this.onChanged);
 
   final Map<String, DocImage> images;
   final Future<void> Function(DocImage) onTap;
+  final VoidCallback onChanged;
 
   @override
   String get key => docImageEmbed;
@@ -34,22 +35,83 @@ class _ImageEmbed extends EmbedBuilder {
     final id = embedContext.node.value.data as String;
     final m = images[id];
     if (m == null) return const SizedBox.shrink();
-    // Der Editor reicht feste Breite durch; ohne Align würde das Bild auf die
-    // volle Breite gezogen (verzerrt). Seitenverhältnis bleibt erhalten.
+    return _ResizableImage(meta: m, onTap: onTap, onChanged: onChanged);
+  }
+}
+
+/// Bild im Kopf-/Fußzeilen-Editor mit Anfasser unten rechts zum Skalieren.
+/// Antippen öffnet die Bild-Eigenschaften.
+class _ResizableImage extends StatefulWidget {
+  const _ResizableImage({required this.meta, required this.onTap, required this.onChanged});
+
+  final DocImage meta;
+  final Future<void> Function(DocImage) onTap;
+  final VoidCallback onChanged;
+
+  @override
+  State<_ResizableImage> createState() => _ResizableImageState();
+}
+
+class _ResizableImageState extends State<_ResizableImage> {
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.meta;
     return LayoutBuilder(
       builder: (context, c) {
-        final k = c.maxWidth.isFinite ? math.min(1.0, c.maxWidth / m.wPt) : 1.0;
+        final maxW = c.maxWidth.isFinite ? c.maxWidth : 600.0;
+        final k = math.min(1.0, maxW / m.wPt);
+        final w = m.wPt * k, h = m.hPt * k;
         return Align(
           alignment: Alignment.centerLeft,
-          child: GestureDetector(
-            onTap: () => onTap(m),
-            child: Transform.rotate(
-              angle: m.rot * math.pi / 180,
-              child: SizedBox(
-                width: m.wPt * k,
-                height: m.hPt * k,
-                child: Image.memory(m.data, fit: BoxFit.fill),
-              ),
+          child: SizedBox(
+            width: w + 14,
+            height: h + 14,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: GestureDetector(
+                    onTap: () => widget.onTap(m),
+                    child: Transform.rotate(
+                      angle: m.rot * math.pi / 180,
+                      child: SizedBox(width: w, height: h, child: Image.memory(m.data, fit: BoxFit.fill)),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: w - 14,
+                  top: h - 14,
+                  width: 28,
+                  height: 28,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanUpdate: (d) {
+                      final aspect = m.hPt / m.wPt;
+                      final nw = (m.wPt + (d.delta.dx + d.delta.dy / math.max(aspect, 0.2)) / 2 / k)
+                          .clamp(16.0, 595.0)
+                          .toDouble();
+                      setState(() {
+                        m.wPt = nw;
+                        m.hPt = nw * aspect;
+                      });
+                      widget.onChanged();
+                    },
+                    child: Center(
+                      child: Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0xFF2563EB), width: 2),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -142,6 +204,33 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
     }
   }
 
+  /// Ausrichtung des Absatzes: links, zentriert, rechts, Blocksatz.
+  Widget _alignBar(QuillController c) {
+    final cur = c.getSelectionStyle().attributes[Attribute.align.key]?.value;
+    Widget b(IconData icon, String tip, Attribute a, Object? value) => IconButton(
+      tooltip: tip,
+      isSelected: cur == value || (value == 'left' && cur == null),
+      icon: Icon(icon),
+      onPressed: () {
+        c.formatSelection(cur == value && value != 'left' ? Attribute.clone(a, null) : a);
+        setState(() {});
+      },
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          const Text('Ausrichtung'),
+          const SizedBox(width: 8),
+          b(Icons.format_align_left, 'Linksbündig', Attribute.leftAlignment, 'left'),
+          b(Icons.format_align_center, 'Zentriert', Attribute.centerAlignment, 'center'),
+          b(Icons.format_align_right, 'Rechtsbündig', Attribute.rightAlignment, 'right'),
+          b(Icons.format_align_justify, 'Blocksatz', Attribute.justifyAlignment, 'justify'),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final visible = [0, if (_firstDiff) 1, 2, if (_firstDiff) 3];
@@ -181,7 +270,8 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
                 ],
               ),
             ),
-            buildDocToolbar(c),
+            buildDocToolbar(c, multiRows: true),
+            _alignBar(c),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Wrap(
@@ -207,7 +297,7 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
                   config: QuillEditorConfig(
                     padding: const EdgeInsets.all(12),
                     placeholder: 'Text eingeben … ("Seitenzahl" fügt die aktuelle Seite ein)',
-                    embedBuilders: [_ImageEmbed(doc.images, _imageProps)],
+                    embedBuilders: [_ImageEmbed(doc.images, _imageProps, () => _changed = true)],
                   ),
                 ),
               ),
@@ -215,8 +305,10 @@ class _HeaderFooterPageState extends State<HeaderFooterPage> {
             const Padding(
               padding: EdgeInsets.all(8),
               child: Text(
-                'Bilder: antippen für Größe, Drehung und Position. "Frei" platzierte Bilder '
-                'erscheinen hier im Text, auf der Seite aber an der eingestellten Position.',
+                'Bild: Punkt unten rechts zieht die Größe, Antippen öffnet Drehung und '
+                'Platzierung. Mit „Ausrichtung“ schiebst du Bild und Text nach rechts oder '
+                'in die Mitte. „Frei“ platzierte Bilder erscheinen hier im Text, auf der '
+                'Seite aber an der eingestellten Position.',
                 style: TextStyle(fontSize: 12),
               ),
             ),

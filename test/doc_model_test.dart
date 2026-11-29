@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as im;
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_layout.dart';
@@ -220,6 +221,43 @@ void main() {
       final bottom = top + lp.flow![j].textH;
       final inside = bottom > img.top && top < img.bottom;
       expect(inside, isFalse, reason: 'Zeile $j');
+    }
+  });
+
+  test('PDF: gleiche Seitenzahl wie das Layout, mit Bild und Umfluss', () async {
+    final doc = _wrapDoc('wrap');
+    doc.images['a']!
+      ..data = Uint8List.fromList(im.encodePng(im.Image(width: 8, height: 8)))
+      ..ext = 'png';
+    final bytes = await PdfExport.build(doc);
+    expect(String.fromCharCodes(bytes.sublist(0, 5)), '%PDF-');
+    final lay = DocLayout.build(doc);
+    final n = RegExp(r'/Type\s*/Page[^s]').allMatches(latin1.decode(bytes)).length;
+    expect(n, lay.pages.length);
+  });
+
+  test('Umfluss beidseitig: Text links und rechts vom Bild in einer Zeile', () {
+    final doc = FederDoc(
+      delta: [
+        {
+          'insert': {docImageEmbed: 'a'},
+        },
+        {'insert': 'Der schnelle braune Fuchs springt über den faulen Hund. ' * 40},
+        {'insert': '\n'},
+      ],
+      images: {'a': _wrapImg('wrap', x: 150)},
+    );
+    final lay = DocLayout.build(doc);
+    final f = lay.paras[0].flow!;
+    var both = false;
+    for (var k = 1; k < f.length; k++) {
+      if (f[k].top == f[k - 1].top && f[k].dx > f[k - 1].dx) both = true;
+    }
+    expect(both, isTrue);
+    for (final off in [0, 30, 200, 700]) {
+      final c = lay.caretRect(off)!;
+      final back = lay.offsetAtPoint(c.page, c.rect.center);
+      expect((back - off).abs() <= 1, isTrue, reason: 'offset $off -> $back');
     }
   });
 }

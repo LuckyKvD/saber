@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Offset, Rect;
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -535,238 +536,143 @@ abstract class PdfExport {
     return _cache[key] = fonts;
   }
 
+  /// Erzeugt das PDF aus demselben Seitenlayout wie der Editor: gleiche
+  /// Zeilenumbrüche, gleiche Seiten, gleicher Textumfluss um Bilder.
   static Future<Uint8List> build(FederDoc doc) async {
     final fonts = <String, List<pw.Font>>{
       for (final name in _files.keys) name: await _family(name),
     };
-    final m = doc.margins;
-    const cm = PdfPageFormat.cm;
-    final contentW = DocLayout.pageW - (m.left + m.right) * DocLayout.ptPerCm;
     final layout = DocLayout.build(doc);
     final provider = <DocImage, pw.MemoryImage>{};
 
     pw.Widget picture(DocImage meta, double w, double h) {
       final img = provider[meta] ??= pw.MemoryImage(meta.data);
       final box = pw.SizedBox(width: w, height: h, child: pw.Image(img, fit: pw.BoxFit.fill));
-      return meta.rot == 0 ? box : pw.Transform.rotate(angle: meta.rot * math.pi / 180, child: box);
+      // Im PDF dreht ein positiver Winkel gegen den Uhrzeigersinn.
+      return meta.rot == 0 ? box : pw.Transform.rotate(angle: -meta.rot * math.pi / 180, child: box);
     }
-
-    pw.TextStyle styleFor(DocPara para, DocRun run) {
-      final f = fonts[run.font] ?? fonts[DocDefaults.defaultFont]!;
-      final bold = run.bold || para.header != null;
-      final index = (bold ? 1 : 0) + (run.italic ? 2 : 0);
-      final size = run.size ?? DocDefaults.headerSizes[para.header] ?? DocDefaults.fontSize;
-      final deco = [
-        if (run.underline) pw.TextDecoration.underline,
-        if (run.strike) pw.TextDecoration.lineThrough,
-      ];
-      return pw.TextStyle(
-        font: f[index],
-        fontSize: size,
-        color: run.color == null ? null : PdfColor.fromInt(run.color!),
-        lineSpacing: size * 0.18,
-        decoration: deco.isEmpty ? null : pw.TextDecoration.combine(deco),
-      );
-    }
-
-    List<pw.Widget> paraWidgets(
-      List<DocPara> paras, {
-      int? pageNo,
-      int? total,
-      double after = 6,
-      bool lists = true,
-    }) {
-      final widgets = <pw.Widget>[];
-      var counter = 0;
-      for (final para in paras) {
-        String? prefix;
-        if (lists && para.list == 'ordered') {
-          counter++;
-          prefix = '$counter.';
-        } else {
-          counter = 0;
-          if (lists && para.list == 'bullet') prefix = '•';
-          if (lists && para.list == 'checked') prefix = '[x]';
-          if (lists && para.list == 'unchecked') prefix = '[ ]';
-        }
-        final align = switch (para.align) {
-          'center' => pw.TextAlign.center,
-          'right' => pw.TextAlign.right,
-          'justify' => pw.TextAlign.justify,
-          _ => pw.TextAlign.left,
-        };
-        // Freie Bilder werden getrennt gezeichnet
-        final runs = [
-          for (final r in para.runs)
-            // Bilder mit Umfluss stehen im PDF als eigener Block im Text
-            if (r.image == null || (doc.images[r.image!]?.isFree == false) || (doc.images[r.image!]?.wrapsText ?? false)) r,
-        ];
-        if (runs.isEmpty) {
-          widgets.add(pw.SizedBox(height: DocDefaults.fontSize * 1.3));
-          continue;
-        }
-        // Absätze mit Bild werden in Text- und Bildteile zerlegt: ein einzelnes
-        // RichText mit WidgetSpan ist im pdf-Paket nicht teilbar und sprengt
-        // bei langen Absätzen die Seite („Widget won't fit into the page“).
-        final maxH = DocLayout.pageH - (m.top + m.bottom) * DocLayout.ptPerCm - 24;
-        pw.TextSpan spanOf(List<DocRun> rs) => pw.TextSpan(
-          children: [
-            for (final run in rs)
-              pw.TextSpan(
-                text: pageNo == null
-                    ? run.text
-                    : run.text.replaceAll('{Seite}', '$pageNo').replaceAll('{Seiten}', '$total'),
-                style: styleFor(para, run),
-              ),
-          ],
-        );
-        final parts = <pw.Widget>[];
-        var pending = <DocRun>[];
-        void flush() {
-          if (pending.isEmpty) return;
-          parts.add(pw.RichText(text: spanOf(pending), textAlign: align));
-          pending = <DocRun>[];
-        }
-
-        for (final run in runs) {
-          if (run.image == null) {
-            pending.add(run);
-            continue;
-          }
-          flush();
-          final meta = doc.images[run.image!]!;
-          var w = math.min(meta.wPt, contentW);
-          var h = meta.hPt * (w / meta.wPt);
-          final rad = meta.rot * math.pi / 180;
-          final bound = (w * math.sin(rad).abs()) + (h * math.cos(rad).abs());
-          if (bound > maxH) {
-            final k = maxH / bound;
-            w *= k;
-            h *= k;
-          }
-          final pic = picture(meta, w, h);
-          parts.add(
-            pw.Align(
-              alignment: switch (para.align) {
-                'center' => pw.Alignment.center,
-                'right' => pw.Alignment.centerRight,
-                _ => pw.Alignment.centerLeft,
-              },
-              child: pic,
-            ),
-          );
-        }
-        flush();
-        final rich = parts.length == 1
-            ? parts.first
-            : pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: parts);
-        final indentPt = para.indent * DocDefaults.indentCm * cm;
-        if (para.indent == 0 && prefix == null) {
-          // Teile einzeln einfügen, damit lange Texte über Seiten umbrechen.
-          widgets
-            ..addAll(parts)
-            ..add(pw.SizedBox(height: after));
-        } else {
-          widgets.add(
-            pw.Padding(
-              padding: pw.EdgeInsets.only(left: indentPt, bottom: after),
-              child: prefix == null
-                  ? rich
-                  : pw.Row(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.SizedBox(width: 18, child: pw.Text(prefix, style: styleFor(para, para.runs.first))),
-                        pw.Expanded(child: rich),
-                      ],
-                    ),
-            ),
-          );
-        }
-      }
-      return widgets;
-    }
-
-    pw.Widget hfBlock(List<dynamic> delta, int pageNo, int total, double height, {required bool bottom}) {
-      final content = delta.isEmpty
-          ? <pw.Widget>[]
-          : paraWidgets(parseDelta(delta), pageNo: pageNo, total: total, after: 0, lists: false);
-      return pw.SizedBox(
-        height: math.max(0, height),
-        child: pw.Align(
-          alignment: bottom ? pw.Alignment.bottomLeft : pw.Alignment.topLeft,
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: content),
-        ),
-      );
-    }
-
-    List<dynamic> hdr(int page) => doc.firstDiff && page == 0 ? doc.headerFirst : doc.header;
-    List<dynamic> ftr(int page) => doc.firstDiff && page == 0 ? doc.footerFirst : doc.footer;
-
-    final headerDist = DocLayout.headerDist;
-    final pageTop = math.min(headerDist, math.min(layout.topOf(0), layout.topOf(1)));
-    final pageBottom = math.min(
-      headerDist,
-      math.min(DocLayout.pageH - layout.bottomOf(0), DocLayout.pageH - layout.bottomOf(1)),
-    );
-
-    final body = paraWidgets(parseDelta(doc.delta));
 
     final pdf = pw.Document();
-    pdf.addPage(
-      pw.MultiPage(
-        maxPages: 2000,
-        pageTheme: pw.PageTheme(
+    final left = layout.left;
+    for (var pg = 0; pg < layout.pages.length; pg++) {
+      final texts = <({PlacedText t, double x, double y})>[];
+      final decos = <({PlacedDeco d, double x, double y})>[];
+      final marks = <({String text, double x, double y})>[];
+      final imgs = <({DocImage meta, Rect rect})>[];
+
+      void addPara(LaidPara lp, int from, int to, double ox, double oy) {
+        final pt = paraText(lp, from, to);
+        for (final w in pt.words) {
+          texts.add((t: w, x: ox, y: oy));
+        }
+        for (final d in pt.decos) {
+          decos.add((d: d, x: ox, y: oy));
+        }
+        for (final im in lp.images) {
+          if (im.free) continue;
+          final meta = doc.images[im.id];
+          if (meta == null) continue;
+          final j = lp.lineAtY(im.rect.center.dy);
+          if (j < from || j >= to) continue;
+          imgs.add((meta: meta, rect: im.rect.shift(Offset(ox, oy))));
+        }
+      }
+
+      for (final part in layout.pages[pg].parts) {
+        final lp = layout.paras[part.para];
+        final ox = left + lp.x;
+        final oy = part.y - part.paintOffset;
+        addPara(lp, part.firstLine, part.endLine, ox, oy);
+        if (lp.marker != null && part.firstLine == 0) {
+          final mk = switch (lp.marker) {
+            '☑' => '[x]',
+            '☐' => '[ ]',
+            final String o => o,
+            _ => '',
+          };
+          marks.add((text: mk, x: left + lp.markerX, y: part.y + lineBaseline(lp, 0)));
+        }
+      }
+      for (final footer in [false, true]) {
+        final hf = layout.hfLayoutFor(footer, pg);
+        final originY = footer ? DocLayout.pageH - DocLayout.headerDist - hf.height : DocLayout.headerDist;
+        for (var i = 0; i < hf.paras.length; i++) {
+          final lp = hf.paras[i];
+          addPara(lp, 0, lp.lineHeights.length, left + lp.x, originY + hf.ys[i]);
+        }
+      }
+      final free = <PlacedImage>[
+        ...layout.hfFree(false, pg),
+        ...layout.hfFree(true, pg),
+        ...layout.pages[pg].free,
+      ];
+      for (final f in free) {
+        final meta = doc.images[f.id];
+        if (meta != null) imgs.add((meta: meta, rect: f.rect));
+      }
+
+      pdf.addPage(
+        pw.Page(
           pageFormat: PdfPageFormat.a4,
-          margin: pw.EdgeInsets.fromLTRB(m.left * cm, pageTop, m.right * cm, pageBottom),
-          buildForeground: (ctx) {
-            final page = ctx.pageNumber - 1;
-            final placed = <PlacedImage>[
-              if (page >= 0 && page < layout.pages.length) ...[
-                ...layout.hfFree(false, page),
-                ...layout.hfFree(true, page),
-                ...layout.pages[page].free.where((f) => !(doc.images[f.id]?.wrapsText ?? false)),
-              ],
-            ];
-            if (placed.isEmpty) return pw.SizedBox();
-            return pw.FullPage(
-              ignoreMargins: true,
+          margin: pw.EdgeInsets.zero,
+          build: (ctx) {
+            pw.Font fontOf(DocRun r, bool bold) {
+              final fam = fonts[r.font] ?? fonts[DocDefaults.defaultFont]!;
+              return fam[(bold ? 1 : 0) + (r.italic ? 2 : 0)];
+            }
+
+            return pw.SizedBox(
+              width: DocLayout.pageW,
+              height: DocLayout.pageH,
               child: pw.Stack(
+                overflow: pw.Overflow.visible,
                 children: [
-                  for (final p in placed)
-                    if (doc.images[p.id] != null)
-                      pw.Positioned(
-                        left: p.rect.left,
-                        top: p.rect.top,
-                        child: picture(doc.images[p.id]!, p.rect.width, p.rect.height),
-                      ),
+                  pw.CustomPaint(
+                    size: const PdfPoint(DocLayout.pageW, DocLayout.pageH),
+                    painter: (canvas, size) {
+                      for (final e in texts) {
+                        final r = e.t.run;
+                        canvas.setFillColor(r.color == null ? PdfColors.black : PdfColor.fromInt(r.color!));
+                        canvas.drawString(
+                          fontOf(r, e.t.bold).getFont(ctx),
+                          e.t.size,
+                          e.t.text,
+                          e.x + e.t.x,
+                          size.y - (e.y + e.t.baseline),
+                        );
+                      }
+                      for (final m in marks) {
+                        canvas.setFillColor(PdfColors.black);
+                        canvas.drawString(
+                          fonts[DocDefaults.defaultFont]![0].getFont(ctx),
+                          DocDefaults.fontSize,
+                          m.text,
+                          m.x,
+                          size.y - m.y,
+                        );
+                      }
+                      for (final e in decos) {
+                        canvas
+                          ..setStrokeColor(e.d.color == null ? PdfColors.black : PdfColor.fromInt(e.d.color!))
+                          ..setLineWidth(e.d.width)
+                          ..drawLine(e.x + e.d.x1, size.y - (e.y + e.d.y), e.x + e.d.x2, size.y - (e.y + e.d.y))
+                          ..strokePath();
+                      }
+                    },
+                  ),
+                  for (final im in imgs)
+                    pw.Positioned(
+                      left: im.rect.left,
+                      top: im.rect.top,
+                      child: picture(im.meta, im.rect.width, im.rect.height),
+                    ),
                 ],
               ),
             );
           },
         ),
-        header: (ctx) {
-          final page = ctx.pageNumber - 1;
-          return hfBlock(
-            hdr(page),
-            ctx.pageNumber,
-            ctx.pagesCount,
-            layout.topOf(page == 0 ? 0 : 1) - pageTop,
-            bottom: false,
-          );
-        },
-        footer: (ctx) {
-          final page = ctx.pageNumber - 1;
-          return hfBlock(
-            ftr(page),
-            ctx.pageNumber,
-            ctx.pagesCount,
-            DocLayout.pageH - layout.bottomOf(page == 0 ? 0 : 1) - pageBottom,
-            bottom: true,
-          );
-        },
-        build: (context) => body.isEmpty ? [pw.SizedBox()] : body,
-      ),
-    );
+      );
+    }
     return pdf.save();
   }
 }
