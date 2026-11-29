@@ -1,0 +1,132 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/sheet/sheet_format.dart';
+import 'package:saber/data/sheet/sheet_formula.dart';
+import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheet/xlsx_io.dart';
+
+Uint8List zip(Map<String, String> files) {
+  final a = Archive();
+  files.forEach((name, content) {
+    final b = utf8.encode(content);
+    a.addFile(ArchiveFile(name, b.length, b));
+  });
+  return Uint8List.fromList(ZipEncoder().encode(a));
+}
+
+String d(Workbook w, int si, String ref) {
+  final r = parseCellRef(ref)!;
+  return w.displayAt(si, r.col, r.row);
+}
+
+void main() {
+  test('Export und Import ergeben dieselbe Tabelle', () {
+    final w = Workbook();
+    w.clock = () => DateTime(2026, 11, 29);
+    w.setInput(0, 0, 0, 'Posten & "Preis" <netto>');
+    w.setInput(0, 1, 0, '1234,5');
+    w.setInput(0, 1, 1, '12 €');
+    w.setInput(0, 1, 2, '=SUMME(B1:B2)');
+    w.setInput(0, 2, 0, '15%');
+    w.setInput(0, 3, 0, '29.11.2026');
+    w.setInput(0, 4, 0, 'WAHR');
+    w.setInput(0, 0, 1, '=WENN(B1>100;"groß";"klein")');
+    w.setInput(0, 0, 2, '=1/0');
+    w.setInput(0, 0, 3, "'123");
+    final s2 = w.addSheet('Zwei Blatt');
+    w.setInput(s2, 0, 0, "=Tabelle1!B1*2");
+    w.setInput(0, 5, 0, "='Zwei Blatt'!A1+1");
+    w.setStyle(0, 1, 0, const CellStyle(align: 3, fill: 0xFFFFEE00, color: 0xFF0000FF, bold: true, italic: true));
+    w.restyle(0, 1, 0, 1, 0, (s) => s.withFmt(const NumFmt(FmtKind.currency, currency: 'GBP')));
+    w.setColWidth(0, 0, 180);
+    w.setRowHeight(0, 1, 44);
+
+    final bytes = XlsxExport.build(w);
+    final r = XlsxImport.parse(bytes);
+    final x = r.workbook;
+    x.clock = w.clock;
+    expect(r.notes, isEmpty);
+    expect(x.sheets.map((s) => s.name), ['Tabelle1', 'Zwei Blatt']);
+    for (final ref in ['A1', 'B1', 'B2', 'B3', 'C1', 'D1', 'E1', 'A2', 'A3', 'A4', 'F1']) {
+      expect(d(x, 0, ref), d(w, 0, ref), reason: ref);
+    }
+    expect(d(x, 1, 'A1'), d(w, 1, 'A1'));
+    expect(x.rawAt(0, 1, 2), '=SUMME(B1:B2)');
+    expect(x.rawAt(0, 5, 0), "='Zwei Blatt'!A1+1");
+    expect(x.styleAt(0, 1, 0), w.styleAt(0, 1, 0));
+    expect(x.sheets[0].colWidths[0], closeTo(180, 1.5));
+    expect(x.sheets[0].rowHeights[1], closeTo(44, 1.5));
+    expect(d(x, 0, 'A4'), '123');
+    expect(x.valueAt(0, 0, 3), '123');
+  });
+
+  test('Excel-Datei lesen: Strings, Stile, geteilte Formeln, Datum, Spaltenbreite', () {
+    const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    final bytes = zip({
+      '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+      'xl/workbook.xml':
+          '<workbook xmlns="$ns" xmlns:r="$rel"><sheets><sheet name="Daten" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels':
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+              '<Relationship Id="rId1" Type="$rel/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/sharedStrings.xml':
+          '<sst xmlns="$ns"><si><t>Name</t></si><si><t>Äpfel</t></si><si><r><t>Teil </t></r><r><t>zwei</t></r></si></sst>',
+      'xl/styles.xml':
+          '<styleSheet xmlns="$ns">'
+              '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts>'
+              '<fonts count="2"><font><sz val="11"/></font><font><b/><sz val="11"/></font></fonts>'
+              '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+              '<fill><patternFill patternType="solid"><fgColor rgb="FFFF0000"/></patternFill></fill></fills>'
+              '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0"/>'
+              '<xf numFmtId="164" fontId="1" fillId="2"><alignment horizontal="center"/></xf>'
+              '<xf numFmtId="14" fontId="0" fillId="0"/></cellXfs></styleSheet>',
+      'xl/worksheets/sheet1.xml':
+          '<worksheet xmlns="$ns"><cols><col min="1" max="1" width="20" customWidth="1"/></cols><sheetData>'
+              '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" s="2"><v>46000</v></c>'
+              '<c r="D1"><f>XLOOKUP(1,A1:A2,B1:B2)</f><v>7</v></c>'
+              '<c r="E1" t="str"><f>"x"&amp;A2</f><v>xÄpfel</v></c></row>'
+              '<row r="2" ht="30" customHeight="1"><c r="A2" t="s"><v>1</v></c><c r="B2" s="1"><v>1234.5</v></c></row>'
+              '<row r="3"><c r="A3" t="s"><v>2</v></c><c r="B3"><f t="shared" ref="B3:B4" si="0">B2*2</f><v>2469</v></c></row>'
+              '<row r="4"><c r="B4"><f t="shared" si="0"/><v>4938</v></c></row>'
+              '<row r="5"><c r="B5"><f>SUM(B2:B4)</f><v>8641.5</v></c><c r="C5" t="b"><v>1</v></c><c r="D5" t="e"><v>#DIV/0!</v></c></row>'
+              '</sheetData><mergeCells count="1"><mergeCell ref="A9:B9"/></mergeCells></worksheet>',
+    });
+    final r = XlsxImport.parse(bytes);
+    final w = r.workbook;
+    w.clock = () => DateTime(2026, 11, 29);
+    expect(w.sheets.single.name, 'Daten');
+    expect(d(w, 0, 'A1'), 'Name');
+    expect(d(w, 0, 'A2'), 'Äpfel');
+    expect(d(w, 0, 'A3'), 'Teil zwei');
+    expect(d(w, 0, 'B2'), '1.234,50 €');
+    final st = w.styleAt(0, 1, 1);
+    expect(st.bold, isTrue);
+    expect(st.align, 2);
+    expect(st.fill, 0xFFFF0000);
+    expect(st.fmt, const NumFmt(FmtKind.currency, currency: 'EUR'));
+    expect(w.rawAt(0, 1, 2), '=B2*2');
+    expect(w.rawAt(0, 1, 3), '=B3*2');
+    expect(w.valueAt(0, 1, 3), 4938);
+    expect(w.rawAt(0, 1, 4), '=SUMME(B2:B4)');
+    expect(w.valueAt(0, 1, 4), 8641.5);
+    expect(d(w, 0, 'C1'), '09.12.2025');
+    expect(w.rawAt(0, 3, 0), '7');
+    expect(w.rawAt(0, 4, 0), '="x"&A2');
+    expect(w.valueAt(0, 4, 0), 'xÄpfel');
+    expect(d(w, 0, 'C5'), 'WAHR');
+    expect(d(w, 0, 'D5'), '#DIV/0!');
+    expect(w.sheets[0].colWidths[0], 218);
+    expect(w.sheets[0].rowHeights[1], 60);
+    expect(r.notes.any((n) => n.contains('Funktionen')), isTrue);
+    expect(r.notes.any((n) => n.contains('Verbundene')), isTrue);
+  });
+
+  test('Fehlerhafte Dateien', () {
+    expect(() => XlsxImport.parse(Uint8List.fromList([1, 2, 3])), throwsA(isA<XlsxException>()));
+    expect(() => XlsxImport.parse(zip({'a.txt': 'x'})), throwsA(isA<XlsxException>()));
+  });
+}

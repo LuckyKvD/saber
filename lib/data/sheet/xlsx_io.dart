@@ -1,0 +1,746 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:saber/data/sheet/sheet_format.dart';
+import 'package:saber/data/sheet/sheet_formula.dart';
+import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:xml/xml.dart';
+
+class XlsxException implements Exception {
+  XlsxException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class XlsxImportResult {
+  XlsxImportResult(this.workbook, this.notes);
+  final Workbook workbook;
+  final List<String> notes;
+}
+
+// Umrechnung Excel -> Feder: Spaltenbreite (Zeichen) und Zeilenhöhe (Punkt).
+double _colPx(double chars) => (chars * 7 + 5) * 1.5;
+double _rowPx(double pt) => pt * 2;
+double _pxCols(double px) => math.max(1, (px / 1.5 - 5) / 7);
+double _pxRow(double px) => px / 2;
+
+String? _a(XmlElement? e, String name) {
+  if (e == null) return null;
+  for (final x in e.attributes) {
+    if (x.name.local == name) return x.value;
+  }
+  return null;
+}
+
+XmlElement? _c(XmlElement? e, String name) {
+  if (e == null) return null;
+  for (final x in e.childElements) {
+    if (x.name.local == name) return x;
+  }
+  return null;
+}
+
+Iterable<XmlElement> _all(XmlNode n, String local) =>
+    n.descendantElements.where((e) => e.name.local == local);
+
+Iterable<XmlElement> _cs(XmlElement? e, String name) =>
+    e == null ? const [] : e.childElements.where((x) => x.name.local == name);
+
+bool _on(XmlElement? e) {
+  if (e == null) return false;
+  final v = _a(e, 'val');
+  return !(v == '0' || v == 'false');
+}
+
+String _esc(String s) => s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+
+// ================================================================= Import
+
+const _officeTheme = <int>[
+  0xFFFFFFFF, 0xFF000000, 0xFFE7E6E6, 0xFF44546A, 0xFF4472C4, 0xFFED7D31,
+  0xFFA5A5A5, 0xFFFFC000, 0xFF5B9BD5, 0xFF70AD47,
+];
+
+const _indexed = <int>[
+  0xFF000000, 0xFFFFFFFF, 0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00,
+  0xFFFF00FF, 0xFF00FFFF, 0xFF000000, 0xFFFFFFFF, 0xFFFF0000, 0xFF00FF00,
+  0xFF0000FF, 0xFFFFFF00, 0xFFFF00FF, 0xFF00FFFF, 0xFF800000, 0xFF008000,
+  0xFF000080, 0xFF808000, 0xFF800080, 0xFF008080, 0xFFC0C0C0, 0xFF808080,
+];
+
+int _tint(int argb, double tint) {
+  if (tint == 0) return argb;
+  int ch(int v) {
+    final r = tint < 0 ? v * (1 + tint) : v + (255 - v) * tint;
+    return r.round().clamp(0, 255);
+  }
+
+  return 0xFF000000 |
+      (ch((argb >> 16) & 0xFF) << 16) |
+      (ch((argb >> 8) & 0xFF) << 8) |
+      ch(argb & 0xFF);
+}
+
+NumFmt? _builtinFmt(int id) {
+  switch (id) {
+    case 0:
+      return null;
+    case 1:
+      return const NumFmt(FmtKind.number, decimals: 0, thousands: false);
+    case 2:
+      return const NumFmt(FmtKind.number, thousands: false);
+    case 3:
+      return const NumFmt(FmtKind.number, decimals: 0);
+    case 4:
+      return const NumFmt(FmtKind.number);
+    case 9:
+      return const NumFmt(FmtKind.percent, decimals: 0);
+    case 10:
+      return const NumFmt(FmtKind.percent);
+    case 37 || 38:
+      return const NumFmt(FmtKind.number, decimals: 0);
+    case 39 || 40:
+      return const NumFmt(FmtKind.number);
+    case 14 || 15 || 16 || 17 || 22:
+      return const NumFmt(FmtKind.date);
+  }
+  return null;
+}
+
+NumFmt? _customFmt(String code) {
+  // Abschnitte, Farben, Gebietsschema-Angaben entfernen
+  var c = code.split(';').first;
+  final cur = RegExp(r'\[\$([^\]-]*)(?:-[^\]]*)?\]').firstMatch(c);
+  final curText = cur?.group(1) ?? '';
+  c = c.replaceAll(RegExp(r'\[[^\]]*\]'), '');
+  final quoted = RegExp(r'"([^"]*)"').allMatches(c).map((m) => m.group(1)!).join();
+  final bare = c.replaceAll(RegExp(r'"[^"]*"'), '').replaceAll(RegExp(r'\\.'), '');
+  final lower = bare.toLowerCase();
+  final hasDigit = bare.contains('0') || bare.contains('#');
+  if (!hasDigit && RegExp(r'[dmy]').hasMatch(lower)) return const NumFmt(FmtKind.date);
+  if (!hasDigit) return null;
+  final dot = bare.indexOf('.');
+  var dec = 0;
+  if (dot >= 0) {
+    for (var i = dot + 1; i < bare.length; i++) {
+      if (bare[i] == '0' || bare[i] == '#' || bare[i] == '?') {
+        dec++;
+      } else {
+        break;
+      }
+    }
+  }
+  final thousands = bare.contains('#,#') || bare.contains(',0') || bare.contains('0,0');
+  if (bare.contains('%')) return NumFmt(FmtKind.percent, decimals: dec);
+  final all = '$curText$quoted${c.replaceAll(RegExp(r'[0#.,?\s_*\\\-()]'), '')}';
+  String? code2;
+  if (all.contains('€') || all.toUpperCase().contains('EUR')) {
+    code2 = 'EUR';
+  } else if (all.contains('£') || all.toUpperCase().contains('GBP')) {
+    code2 = 'GBP';
+  } else if (all.toUpperCase().contains('CHF')) {
+    code2 = 'CHF';
+  } else if (all.contains('zł') || all.toUpperCase().contains('PLN')) {
+    code2 = 'PLN';
+  } else if (all.contains('Kč') || all.toUpperCase().contains('CZK')) {
+    code2 = 'CZK';
+  } else if (all.contains('Ft') || all.toUpperCase().contains('HUF')) {
+    code2 = 'HUF';
+  } else if (all.toUpperCase().contains('SEK')) {
+    code2 = 'SEK';
+  } else if (all.toUpperCase().contains('NOK')) {
+    code2 = 'NOK';
+  } else if (all.toUpperCase().contains('DKK')) {
+    code2 = 'DKK';
+  }
+  if (code2 != null) {
+    return NumFmt(FmtKind.currency, decimals: dec, thousands: thousands, currency: code2);
+  }
+  return NumFmt(FmtKind.number, decimals: dec, thousands: thousands);
+}
+
+/// Liest .xlsx-Dateien in eine [Workbook].
+abstract class XlsxImport {
+  static XlsxImportResult parse(Uint8List bytes) {
+    final Archive zip;
+    try {
+      zip = ZipDecoder().decodeBytes(bytes);
+    } catch (_) {
+      throw XlsxException('Die Datei ist keine gültige Excel-Datei (.xlsx).');
+    }
+    final files = <String, List<int>>{};
+    for (final f in zip) {
+      if (!f.isFile) continue;
+      final c = f.content;
+      if (c is List<int>) files[f.name.replaceAll('\\', '/')] = c;
+    }
+    if (!files.containsKey('xl/workbook.xml')) {
+      throw XlsxException('Die Datei enthält keine Excel-Arbeitsmappe (xl/workbook.xml fehlt).');
+    }
+    try {
+      return _XlsxReader(files).run();
+    } on XlsxException {
+      rethrow;
+    } catch (e) {
+      throw XlsxException('Die Datei ließ sich nicht lesen: $e');
+    }
+  }
+}
+
+class _XlsxReader {
+  _XlsxReader(this.files);
+
+  final Map<String, List<int>> files;
+  final notes = <String>[];
+  var _fallbacks = 0;
+  var _merged = 0;
+  final _shared = <String>[];
+  final _themeColors = <int>[..._officeTheme];
+  final _numFmts = <int, String>{};
+  final _fonts = <({bool b, bool i, int? color})>[];
+  final _fills = <int?>[];
+  final _xfs = <CellStyle>[];
+
+  XmlDocument? _docUtf8(String path) {
+    final b = files[path];
+    if (b == null) return null;
+    var bytes = b;
+    if (bytes.length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) {
+      bytes = bytes.sublist(3);
+    }
+    return XmlDocument.parse(utf8.decode(bytes, allowMalformed: true));
+  }
+
+  int? _color(XmlElement? e) {
+    if (e == null) return null;
+    final tint = double.tryParse(_a(e, 'tint') ?? '') ?? 0;
+    final rgb = _a(e, 'rgb');
+    if (rgb != null && rgb.length >= 6) {
+      final v = int.tryParse(rgb.substring(rgb.length - 6), radix: 16);
+      if (v == null) return null;
+      return _tint(0xFF000000 | v, tint);
+    }
+    final th = int.tryParse(_a(e, 'theme') ?? '');
+    if (th != null && th >= 0 && th < _themeColors.length) {
+      return _tint(_themeColors[th], tint);
+    }
+    final ix = int.tryParse(_a(e, 'indexed') ?? '');
+    if (ix != null && ix >= 0 && ix < _indexed.length) return _tint(_indexed[ix], tint);
+    return null;
+  }
+
+  void _readTheme() {
+    final d = _docUtf8('xl/theme/theme1.xml');
+    if (d == null) return;
+    final scheme = _all(d, 'clrScheme').firstOrNull;
+    if (scheme == null) return;
+    int? of(String name) {
+      final e = _c(scheme, name);
+      final x = e?.childElements.firstOrNull;
+      final v = _a(x, 'val') ?? _a(x, 'lastClr');
+      if (v == null || v.length < 6) return null;
+      final n = int.tryParse(v.substring(v.length - 6), radix: 16);
+      return n == null ? null : 0xFF000000 | n;
+    }
+
+    const order = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6'];
+    for (var i = 0; i < order.length; i++) {
+      final c = of(order[i]);
+      if (c != null) _themeColors[i] = c;
+    }
+  }
+
+  void _readShared() {
+    final d = _docUtf8('xl/sharedStrings.xml');
+    if (d == null) return;
+    for (final si in _all(d, 'si')) {
+      final b = StringBuffer();
+      for (final ch in si.childElements) {
+        if (ch.name.local == 't') {
+          b.write(ch.innerText);
+        } else if (ch.name.local == 'r') {
+          for (final t in _cs(ch, 't')) {
+            b.write(t.innerText);
+          }
+        }
+      }
+      _shared.add(b.toString());
+    }
+  }
+
+  void _readStyles() {
+    final d = _docUtf8('xl/styles.xml');
+    if (d == null) return;
+    final root = d.rootElement;
+    for (final n in _cs(_c(root, 'numFmts'), 'numFmt')) {
+      final id = int.tryParse(_a(n, 'numFmtId') ?? '');
+      final code = _a(n, 'formatCode');
+      if (id != null && code != null) _numFmts[id] = code;
+    }
+    for (final f in _cs(_c(root, 'fonts'), 'font')) {
+      var col = _color(_c(f, 'color'));
+      if (col == 0xFF000000) col = null;
+      _fonts.add((b: _on(_c(f, 'b')), i: _on(_c(f, 'i')), color: col));
+    }
+    for (final f in _cs(_c(root, 'fills'), 'fill')) {
+      final p = _c(f, 'patternFill');
+      if (p != null && _a(p, 'patternType') == 'solid') {
+        _fills.add(_color(_c(p, 'fgColor')));
+      } else {
+        _fills.add(null);
+      }
+    }
+    for (final x in _cs(_c(root, 'cellXfs'), 'xf')) {
+      final nf = int.tryParse(_a(x, 'numFmtId') ?? '') ?? 0;
+      final font = int.tryParse(_a(x, 'fontId') ?? '') ?? 0;
+      final fill = int.tryParse(_a(x, 'fillId') ?? '') ?? 0;
+      final h = _a(_c(x, 'alignment'), 'horizontal');
+      final align = switch (h) {
+        'left' => 1,
+        'center' || 'centerContinuous' => 2,
+        'right' => 3,
+        _ => 0,
+      };
+      final fmt = _numFmts.containsKey(nf) ? _customFmt(_numFmts[nf]!) : _builtinFmt(nf);
+      final fo = font < _fonts.length ? _fonts[font] : null;
+      _xfs.add(
+        CellStyle(
+          align: align,
+          fill: fill < _fills.length ? _fills[fill] : null,
+          color: fo?.color,
+          bold: fo?.b ?? false,
+          italic: fo?.i ?? false,
+          fmt: fmt,
+        ),
+      );
+    }
+  }
+
+  XlsxImportResult run() {
+    _readTheme();
+    _readShared();
+    _readStyles();
+    final wbDoc = _docUtf8('xl/workbook.xml')!;
+    final rels = <String, String>{};
+    final relDoc = _docUtf8('xl/_rels/workbook.xml.rels');
+    if (relDoc != null) {
+      for (final r in _all(relDoc, 'Relationship')) {
+        final id = _a(r, 'Id');
+        final t = _a(r, 'Target');
+        if (id != null && t != null) {
+          rels[id] = t.startsWith('/') ? t.substring(1) : 'xl/$t';
+        }
+      }
+    }
+    final wb = Workbook();
+    wb.sheets.clear();
+    for (final s in _all(wbDoc, 'sheet')) {
+      final name = _a(s, 'name') ?? 'Tabelle${wb.sheets.length + 1}';
+      final rid = _a(s, 'id');
+      final path = rid == null ? null : rels[rid];
+      final sh = Sheet(wb.uniqueSheetName(name.length > 31 ? name.substring(0, 31) : name));
+      wb.sheets.add(sh);
+      final doc = path == null ? null : _docUtf8(path);
+      if (doc == null) {
+        notes.add('Blatt „$name“ konnte nicht gelesen werden.');
+        continue;
+      }
+      _readSheet(sh, doc.rootElement);
+    }
+    if (wb.sheets.isEmpty) wb.sheets.add(Sheet('Tabelle1'));
+    if (_fallbacks > 0) {
+      notes.add(
+        '$_fallbacks Formel${_fallbacks == 1 ? '' : 'n'} nutzen Funktionen, die Feder nicht kennt '
+        '(oder Bezüge auf andere Dateien); dort steht der zuletzt berechnete Wert.',
+      );
+    }
+    if (_merged > 0) notes.add('Verbundene Zellen werden nicht unterstützt ($_merged Bereiche).');
+    return XlsxImportResult(wb, notes);
+  }
+
+  void _readSheet(Sheet sh, XmlElement root) {
+    for (final col in _cs(_c(root, 'cols'), 'col')) {
+      final min = int.tryParse(_a(col, 'min') ?? '');
+      final max = int.tryParse(_a(col, 'max') ?? '');
+      final w = double.tryParse(_a(col, 'width') ?? '');
+      if (min == null || max == null || w == null) continue;
+      for (var c = min - 1; c < math.min(max, min + 200); c++) {
+        if (c >= 0 && c < maxSheetCols) sh.colWidths[c] = _colPx(w).roundToDouble();
+      }
+    }
+    _merged += _cs(_c(root, 'mergeCells'), 'mergeCell').length;
+    final masters = <String, ({int c, int r, Node node})>{};
+    for (final row in _cs(_c(root, 'sheetData'), 'row')) {
+      final rn = int.tryParse(_a(row, 'r') ?? '');
+      final ht = double.tryParse(_a(row, 'ht') ?? '');
+      if (rn != null && ht != null && _a(row, 'customHeight') == '1' && rn - 1 < maxSheetRows) {
+        sh.rowHeights[rn - 1] = _rowPx(ht).roundToDouble();
+      }
+      for (final cell in _cs(row, 'c')) {
+        final ref = parseCellRef(_a(cell, 'r') ?? '');
+        if (ref == null) continue;
+        _readCell(sh, cell, ref.col, ref.row, masters);
+      }
+    }
+    sh.dirty();
+  }
+
+  String? _cached(XmlElement cell) {
+    final t = _a(cell, 't');
+    final v = _c(cell, 'v')?.innerText;
+    final inline = _c(cell, 'is');
+    if (t == 'inlineStr' && inline != null) {
+      return _cs(inline, 't').map((e) => e.innerText).join() +
+          _cs(inline, 'r').expand((r) => _cs(r, 't')).map((e) => e.innerText).join();
+    }
+    if (v == null) return null;
+    switch (t) {
+      case 's':
+        final i = int.tryParse(v);
+        return i != null && i >= 0 && i < _shared.length ? _text(_shared[i]) : null;
+      case 'str':
+        return _text(v);
+      case 'b':
+        return v == '1' ? 'WAHR' : 'FALSCH';
+      case 'e':
+        return '=${_errCode(v)}';
+      case 'd':
+        final d = DateTime.tryParse(v);
+        return d == null ? null : rawNumber(dateToSerial(d));
+      default:
+        final n = double.tryParse(v);
+        return n == null ? null : rawNumber(n);
+    }
+  }
+
+  static String _errCode(String v) => switch (v) {
+    '#VALUE!' => '#WERT!',
+    '#REF!' => '#BEZUG!',
+    '#NUM!' => '#ZAHL!',
+    '#N/A' => '#NV',
+    _ => v,
+  };
+
+  /// Text, der wie eine Eingabe aussähe (Zahl, Formel, …), wird als Text markiert.
+  static String _text(String s) {
+    if (s.isEmpty) return s;
+    if (s.startsWith('=') || s.startsWith("'") || parseLiteral(s).value is! String) return "'$s";
+    return s;
+  }
+
+  void _readCell(
+    Sheet sh,
+    XmlElement cell,
+    int col,
+    int row,
+    Map<String, ({int c, int r, Node node})> masters,
+  ) {
+    String raw = '';
+    final f = _c(cell, 'f');
+    if (f != null) {
+      final si = _a(f, 'si');
+      final text = f.innerText.trim();
+      Node? node;
+      try {
+        if (text.isNotEmpty) {
+          node = FormulaParser.parse(text, english: true);
+          if (_a(f, 't') == 'shared' && si != null) masters[si] = (c: col, r: row, node: node);
+        } else if (_a(f, 't') == 'shared' && si != null && masters.containsKey(si)) {
+          final m = masters[si]!;
+          node = shiftFormula(m.node, col - m.c, row - m.r);
+        }
+      } catch (_) {
+        node = null;
+      }
+      if (node != null && formulaSupported(node)) {
+        raw = '=${formulaText(node)}';
+      } else {
+        _fallbacks++;
+        raw = _cached(cell) ?? '';
+      }
+    } else {
+      raw = _cached(cell) ?? '';
+    }
+    if (raw.isNotEmpty) sh.cells[Sheet.key(col, row)] = SheetCell(raw);
+    final s = int.tryParse(_a(cell, 's') ?? '');
+    if (s != null && s > 0 && s < _xfs.length && !_xfs[s].isDefault) {
+      final c = sh.cells[Sheet.key(col, row)] ?? (sh.cells[Sheet.key(col, row)] = SheetCell(''));
+      c.style = _xfs[s];
+    }
+  }
+}
+
+// ================================================================= Export
+
+/// Schreibt eine [Workbook] als .xlsx.
+abstract class XlsxExport {
+  static Uint8List build(Workbook wb) {
+    final w = _XlsxWriter(wb);
+    final archive = Archive();
+    void add(String name, String content) {
+      final bytes = _encode(content);
+      archive.addFile(ArchiveFile(name, bytes.length, bytes));
+    }
+
+    final sheetXml = [for (var i = 0; i < wb.sheets.length; i++) w.sheetXml(i)];
+    add('[Content_Types].xml', w.contentTypes());
+    add('_rels/.rels', w.rootRels());
+    add('xl/workbook.xml', w.workbookXml());
+    add('xl/_rels/workbook.xml.rels', w.workbookRels());
+    add('xl/styles.xml', w.stylesXml());
+    add('xl/sharedStrings.xml', w.sharedStringsXml());
+    for (var i = 0; i < sheetXml.length; i++) {
+      add('xl/worksheets/sheet${i + 1}.xml', sheetXml[i]);
+    }
+    return Uint8List.fromList(ZipEncoder().encode(archive));
+  }
+
+  static List<int> _encode(String s) => utf8.encode(s);
+}
+
+const _xmlHead = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+const _nsMain = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const _nsRel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+class _XlsxWriter {
+  _XlsxWriter(this.wb);
+
+  final Workbook wb;
+  final _strings = <String, int>{};
+  final _stringList = <String>[];
+  final _fontKeys = <String, int>{};
+  final _fontXml = <String>['<font><sz val="11"/><name val="Calibri"/></font>'];
+  final _fillKeys = <int, int>{};
+  final _fillXml = <String>[
+    '<fill><patternFill patternType="none"/></fill>',
+    '<fill><patternFill patternType="gray125"/></fill>',
+  ];
+  final _fmtIds = <NumFmt, int>{};
+  final _fmtXml = <String>[];
+  final _xfKeys = <String, int>{'0|0|0|0': 0};
+  final _xfXml = <String>['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
+
+  int _sst(String s) {
+    final i = _strings[s];
+    if (i != null) return i;
+    _stringList.add(s);
+    return _strings[s] = _stringList.length - 1;
+  }
+
+  String _argb(int v) => v.toRadixString(16).padLeft(8, '0').toUpperCase();
+
+  int _font(CellStyle s) {
+    if (!s.bold && !s.italic && s.color == null) return 0;
+    final key = '${s.bold}|${s.italic}|${s.color}';
+    return _fontKeys.putIfAbsent(key, () {
+      _fontXml.add(
+        '<font>${s.bold ? '<b/>' : ''}${s.italic ? '<i/>' : ''}<sz val="11"/>'
+        '${s.color != null ? '<color rgb="${_argb(s.color!)}"/>' : ''}<name val="Calibri"/></font>',
+      );
+      return _fontXml.length - 1;
+    });
+  }
+
+  int _fill(CellStyle s) {
+    if (s.fill == null) return 0;
+    return _fillKeys.putIfAbsent(s.fill!, () {
+      _fillXml.add(
+        '<fill><patternFill patternType="solid"><fgColor rgb="${_argb(s.fill!)}"/>'
+        '<bgColor indexed="64"/></patternFill></fill>',
+      );
+      return _fillXml.length - 1;
+    });
+  }
+
+  static String _numCode(NumFmt f) {
+    String digits() {
+      final base = f.thousands ? '#,##0' : '0';
+      return f.decimals > 0 ? '$base.${'0' * f.decimals}' : base;
+    }
+
+    switch (f.kind) {
+      case FmtKind.general:
+        return 'General';
+      case FmtKind.number:
+        return digits();
+      case FmtKind.percent:
+        return f.decimals > 0 ? '0.${'0' * f.decimals}%' : '0%';
+      case FmtKind.currency:
+        return '${digits()} "${currencyOf(f.currency).symbol}"';
+      case FmtKind.date:
+        return r'dd\.mm\.yyyy';
+    }
+  }
+
+  int _numFmt(NumFmt? f) {
+    if (f == null || f.kind == FmtKind.general) return 0;
+    if (f.kind == FmtKind.number) {
+      if (f.decimals == 0 && !f.thousands) return 1;
+      if (f.decimals == 2 && !f.thousands) return 2;
+      if (f.decimals == 0 && f.thousands) return 3;
+      if (f.decimals == 2 && f.thousands) return 4;
+    }
+    if (f.kind == FmtKind.percent) {
+      if (f.decimals == 0) return 9;
+      if (f.decimals == 2) return 10;
+    }
+    return _fmtIds.putIfAbsent(f, () {
+      final id = 164 + _fmtXml.length;
+      _fmtXml.add('<numFmt numFmtId="$id" formatCode="${_esc(_numCode(f))}"/>');
+      return id;
+    });
+  }
+
+  int xf(CellStyle s) {
+    if (s.isDefault) return 0;
+    final font = _font(s);
+    final fill = _fill(s);
+    final nf = _numFmt(s.fmt);
+    final key = '$font|$fill|$nf|${s.align}';
+    final hit = _xfKeys[key];
+    if (hit != null) return hit;
+    final align = switch (s.align) {
+      1 => 'left',
+      2 => 'center',
+      3 => 'right',
+      _ => null,
+    };
+    _xfXml.add(
+      '<xf numFmtId="$nf" fontId="$font" fillId="$fill" borderId="0" xfId="0"'
+      '${nf != 0 ? ' applyNumberFormat="1"' : ''}${font != 0 ? ' applyFont="1"' : ''}'
+      '${fill != 0 ? ' applyFill="1"' : ''}${align != null ? ' applyAlignment="1"' : ''}'
+      '${align != null ? '><alignment horizontal="$align"/></xf>' : '/>'}',
+    );
+    return _xfKeys[key] = _xfXml.length - 1;
+  }
+
+  String contentTypes() =>
+      '$_xmlHead<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+      '<Default Extension="xml" ContentType="application/xml"/>'
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+      '${[for (var i = 0; i < wb.sheets.length; i++) '<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'].join()}'
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+      '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+      '</Types>';
+
+  String rootRels() =>
+      '$_xmlHead<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      '<Relationship Id="rId1" Type="$_nsRel/officeDocument" Target="xl/workbook.xml"/>'
+      '</Relationships>';
+
+  String workbookXml() =>
+      '$_xmlHead<workbook xmlns="$_nsMain" xmlns:r="$_nsRel"><sheets>'
+      '${[for (var i = 0; i < wb.sheets.length; i++) '<sheet name="${_esc(wb.sheets[i].name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>'].join()}'
+      '</sheets></workbook>';
+
+  String workbookRels() =>
+      '$_xmlHead<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      '${[for (var i = 0; i < wb.sheets.length; i++) '<Relationship Id="rId${i + 1}" Type="$_nsRel/worksheet" Target="worksheets/sheet${i + 1}.xml"/>'].join()}'
+      '<Relationship Id="rId${wb.sheets.length + 1}" Type="$_nsRel/styles" Target="styles.xml"/>'
+      '<Relationship Id="rId${wb.sheets.length + 2}" Type="$_nsRel/sharedStrings" Target="sharedStrings.xml"/>'
+      '</Relationships>';
+
+  String stylesXml() =>
+      '$_xmlHead<styleSheet xmlns="$_nsMain">'
+      '${_fmtXml.isEmpty ? '' : '<numFmts count="${_fmtXml.length}">${_fmtXml.join()}</numFmts>'}'
+      '<fonts count="${_fontXml.length}">${_fontXml.join()}</fonts>'
+      '<fills count="${_fillXml.length}">${_fillXml.join()}</fills>'
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+      '<cellXfs count="${_xfXml.length}">${_xfXml.join()}</cellXfs>'
+      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+      '</styleSheet>';
+
+  String sharedStringsXml() =>
+      '$_xmlHead<sst xmlns="$_nsMain" count="${_stringList.length}" uniqueCount="${_stringList.length}">'
+      '${[for (final s in _stringList) '<si><t xml:space="preserve">${_esc(s)}</t></si>'].join()}'
+      '</sst>';
+
+  static String _num(double v) =>
+      v == v.roundToDouble() && v.abs() < 1e15 ? v.toInt().toString() : v.toString();
+
+  static String _errOut(SheetError e) => switch (e.code) {
+    '#WERT!' => '#VALUE!',
+    '#BEZUG!' => '#REF!',
+    '#ZAHL!' => '#NUM!',
+    '#NV' => '#N/A',
+    '#DIV/0!' => '#DIV/0!',
+    '#NAME?' => '#NAME?',
+    _ => '#VALUE!',
+  };
+
+  String sheetXml(int si) {
+    final sh = wb.sheets[si];
+    final b = StringBuffer('$_xmlHead<worksheet xmlns="$_nsMain" xmlns:r="$_nsRel">');
+    final widths = sh.colWidths.keys.toList()..sort();
+    if (widths.isNotEmpty) {
+      b.write('<cols>');
+      for (final c in widths) {
+        b.write(
+          '<col min="${c + 1}" max="${c + 1}" width="${_pxCols(sh.colWidths[c]!).toStringAsFixed(2)}" customWidth="1"/>',
+        );
+      }
+      b.write('</cols>');
+    }
+    b.write('<sheetData>');
+    final keys = sh.cells.keys.toList()..sort();
+    int? openRow;
+    for (final k in keys) {
+      final cell = sh.cells[k]!;
+      if (cell.isEmpty) continue;
+      final c = Sheet.colOf(k);
+      final r = Sheet.rowOf(k);
+      if (openRow != r) {
+        if (openRow != null) b.write('</row>');
+        openRow = r;
+        final h = sh.rowHeights[r];
+        b.write('<row r="${r + 1}"${h != null ? ' ht="${_pxRow(h).toStringAsFixed(2)}" customHeight="1"' : ''}>');
+      }
+      final ref = cellName(c, r);
+      final s = xf(cell.style);
+      final sAttr = s != 0 ? ' s="$s"' : '';
+      if (cell.raw.isEmpty) {
+        b.write('<c r="$ref"$sAttr/>');
+        continue;
+      }
+      final p = cell.parsed;
+      if (p.formula != null) {
+        final v = wb.valueAt(si, c, r);
+        final f = _esc(formulaText(p.formula!, english: true));
+        if (v is double) {
+          b.write('<c r="$ref"$sAttr><f>$f</f><v>${_num(v)}</v></c>');
+        } else if (v is bool) {
+          b.write('<c r="$ref"$sAttr t="b"><f>$f</f><v>${v ? 1 : 0}</v></c>');
+        } else if (v is SheetError) {
+          b.write('<c r="$ref"$sAttr t="e"><f>$f</f><v>${_errOut(v)}</v></c>');
+        } else {
+          b.write('<c r="$ref"$sAttr t="str"><f>$f</f><v>${_esc('${v ?? ''}')}</v></c>');
+        }
+      } else if (p.error != null) {
+        b.write('<c r="$ref"$sAttr t="s"><v>${_sst(cell.raw)}</v></c>');
+      } else {
+        final v = p.value;
+        if (v is double) {
+          b.write('<c r="$ref"$sAttr><v>${_num(v)}</v></c>');
+        } else if (v is bool) {
+          b.write('<c r="$ref"$sAttr t="b"><v>${v ? 1 : 0}</v></c>');
+        } else if (v == null) {
+          b.write('<c r="$ref"$sAttr/>');
+        } else {
+          b.write('<c r="$ref"$sAttr t="s"><v>${_sst('$v')}</v></c>');
+        }
+      }
+    }
+    if (openRow != null) b.write('</row>');
+    b.write('</sheetData></worksheet>');
+    return b.toString();
+  }
+}

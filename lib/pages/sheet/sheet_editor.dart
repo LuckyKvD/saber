@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/pages/sheet/sheet_grid.dart';
 
@@ -1087,6 +1091,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'colw', child: Text('Spaltenbreite …')),
                 PopupMenuItem(value: 'fit', child: Text('Optimale Spaltenbreite')),
                 PopupMenuItem(value: 'rowh', child: Text('Zeilenhöhe …')),
+                PopupMenuDivider(),
+                PopupMenuItem(value: 'xlsx', child: Text('Als Excel-Datei (.xlsx) exportieren')),
               ],
             ),
         ],
@@ -1126,6 +1132,38 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _autoFit();
       case 'rowh':
         _rowHeight();
+      case 'xlsx':
+        _exportXlsx();
+    }
+  }
+
+  Future<void> _exportXlsx() async {
+    _commit();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        icon: const Icon(Icons.lock_open),
+        title: const Text('Datei wird unverschlüsselt'),
+        content: const Text(
+          'Die Excel-Datei verlässt den geschützten Bereich von Feder und ist '
+          'nicht verschlüsselt. Sie enthält alle Blätter mit allen Werten und Formeln.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Weiter')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final bytes = XlsxExport.build(_wb!);
+      final tmp = await getTemporaryDirectory();
+      final safe = _title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      final file = File('${tmp.path}/$safe.xlsx');
+      await file.writeAsBytes(bytes, flush: true);
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+    } catch (e) {
+      _snack('Export fehlgeschlagen: $e');
     }
   }
 

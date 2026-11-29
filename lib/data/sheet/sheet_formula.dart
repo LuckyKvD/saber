@@ -245,6 +245,30 @@ const List<(String, String)> sheetFunctionHelp = [
   ('PI', 'PI()'),
 ];
 
+
+/// Funktionen, die der Rechner kennt (interne, englische Namen).
+const Set<String> sheetFunctionNames = {
+  'SUM', 'AVERAGE', 'MIN', 'MAX', 'PRODUCT', 'MEDIAN', 'COUNT', 'COUNTA',
+  'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'ABS', 'SQRT', 'POWER', 'MOD', 'PI',
+  'IF', 'AND', 'OR', 'NOT', 'IFERROR', 'SUMIF', 'AVERAGEIF', 'COUNTIF',
+  'VLOOKUP', 'INDEX', 'SUMPRODUCT', 'TODAY', 'NOW', 'DATE', 'YEAR', 'MONTH',
+  'DAY', 'TEXT', 'CONCATENATE', 'LEN', 'UPPER', 'LOWER', 'TRIM', 'LEFT',
+  'RIGHT', 'MID', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISERROR', 'TRUE', 'FALSE',
+};
+
+/// Ob alle Funktionen und Namen der Formel bekannt sind (für den Import).
+bool formulaSupported(Node n) {
+  if (n is NameNode) return false;
+  if (n is CallNode) {
+    return sheetFunctionNames.contains(n.name) && n.args.every(formulaSupported);
+  }
+  if (n is ParenNode) return formulaSupported(n.e);
+  if (n is UnaryNode) return formulaSupported(n.e);
+  if (n is PercentNode) return formulaSupported(n.e);
+  if (n is BinaryNode) return formulaSupported(n.l) && formulaSupported(n.r);
+  return true;
+}
+
 // ---------------------------------------------------------------- Parser
 
 class FormulaParseException implements Exception {

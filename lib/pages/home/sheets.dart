@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
 
 /// Feder-Tabellen: Liste mit Ordnern.
@@ -76,6 +78,45 @@ class _SheetsPageState extends State<SheetsPage> {
     if (!mounted) return;
     await context.push(RoutePaths.sheetPath(path));
     _reload();
+  }
+
+  /// Excel-Datei (.xlsx) als neue Tabelle einlesen.
+  Future<void> _importXlsx() async {
+    try {
+      final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['xlsx']);
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      final result = XlsxImport.parse(bytes);
+      var base = file.name;
+      if (base.toLowerCase().endsWith('.xlsx')) base = base.substring(0, base.length - 5);
+      if (!mounted) return;
+      final name = await _askText('Name der Tabelle', base);
+      if (name == null || name.isEmpty) return;
+      if (FileManager.validateFilename(name) != null) {
+        _snack('Der Name enthält ungültige Zeichen.');
+        return;
+      }
+      final path = Sheets.uniquePath(dir, name);
+      await Sheets.save(path, result.workbook);
+      if (!mounted) return;
+      if (result.notes.isNotEmpty) {
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Import abgeschlossen'),
+            content: Text('Nicht alles ließ sich übernehmen:\n\n${result.notes.map((n) => '• $n').join('\n')}'),
+            actions: [TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('OK'))],
+          ),
+        );
+        if (!mounted) return;
+      }
+      await context.push(RoutePaths.sheetPath(path));
+      _reload();
+    } on XlsxException catch (e) {
+      _snack(e.message);
+    } catch (e) {
+      _snack('Der Import ist fehlgeschlagen: $e');
+    }
   }
 
   Future<void> _newFolder() async {
@@ -285,6 +326,14 @@ class _SheetsPageState extends State<SheetsPage> {
                     tooltip: 'Neuer Ordner',
                     icon: const Icon(Icons.create_new_folder),
                     onPressed: _newFolder,
+                  ),
+                  PopupMenuButton<String>(
+                    onSelected: (v) {
+                      if (v == 'xlsx') _importXlsx();
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'xlsx', child: Text('Excel-Datei (.xlsx) importieren')),
+                    ],
                   ),
                 ],
               ),
