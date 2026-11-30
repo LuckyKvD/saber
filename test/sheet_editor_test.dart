@@ -247,7 +247,7 @@ void main() {
     final wb = await pump(tester);
     await type(tester, 'x'); // A1
     // A1:B2 per Langdruck + Ziehen markieren
-    final g = tester.startGesture(cell(tester, 0, 0));
+    final g = await tester.startGesture(cell(tester, 0, 0));
     await tester.pump(const Duration(milliseconds: 700));
     await g.moveTo(cell(tester, 1, 1));
     await tester.pump();

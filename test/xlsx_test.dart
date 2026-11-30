@@ -122,7 +122,7 @@ void main() {
     expect(w.sheets[0].colWidths[0], 218);
     expect(w.sheets[0].rowHeights[1], 60);
     expect(r.notes.any((n) => n.contains('Funktionen')), isTrue);
-    expect(r.notes.any((n) => n.contains('Verbundene')), isTrue);
+    expect(w.sheets[0].merges.single, const MergeRange(0, 8, 1, 8));
   });
 
   test('Excel-Datei lesen: Spalten- und Zeilenfarben, Farbverlauf, bgColor', () {
