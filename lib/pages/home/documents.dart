@@ -77,7 +77,6 @@ class _DocumentsPageState extends State<DocumentsPage> {
   /// Fragt bei vorhandenen Vorlagen, ob leer oder aus einer Vorlage.
   Future<void> _newDocChooser() async {
     final templates = Documents.list(Documents.templatesDir).docs;
-    if (templates.isEmpty) return _newDoc();
     final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (c) => SafeArea(
@@ -87,9 +86,16 @@ class _DocumentsPageState extends State<DocumentsPage> {
             children: [
               const ListTile(title: Text('Neues Dokument')),
               ListTile(
+                key: const Key('new-doc-empty'),
                 leading: const Icon(Icons.note_add),
                 title: const Text('Leeres Dokument'),
                 onTap: () => Navigator.of(c).pop(''),
+              ),
+              ListTile(
+                key: const Key('new-doc-docx'),
+                leading: const Icon(Icons.upload_file),
+                title: const Text('Word-Datei (.docx) importieren'),
+                onTap: () => Navigator.of(c).pop('\u0000docx'),
               ),
               for (final t in templates)
                 ListTile(
@@ -103,6 +109,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
       ),
     );
     if (choice == null || !mounted) return;
+    if (choice == '\u0000docx') return _importDocx();
     if (choice.isEmpty) return _newDoc();
     await _newDoc(template: choice);
   }
@@ -403,13 +410,8 @@ class _DocumentsPageState extends State<DocumentsPage> {
                   PopupMenuButton<String>(
                     onSelected: (v) {
                       if (v == 'test') _testDoc();
-                      if (v == 'docx') _importDocx();
                     },
                     itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: 'docx',
-                        child: Text('Word-Datei (.docx) importieren'),
-                      ),
                       PopupMenuItem(
                         value: 'test',
                         child: Text('Testdokument (100 Seiten) erzeugen'),

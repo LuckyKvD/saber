@@ -66,6 +66,36 @@ class _SheetsPageState extends State<SheetsPage> {
     );
   }
 
+  /// „Neue Tabelle“: leer anlegen oder eine Excel-Datei importieren.
+  Future<void> _newSheetChooser() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(title: Text('Neue Tabelle')),
+            ListTile(
+              key: const Key('new-sheet-empty'),
+              leading: const Icon(Icons.add_chart),
+              title: const Text('Leere Tabelle'),
+              onTap: () => Navigator.of(c).pop('new'),
+            ),
+            ListTile(
+              key: const Key('new-sheet-xlsx'),
+              leading: const Icon(Icons.upload_file),
+              title: const Text('Excel-Datei (.xlsx) importieren'),
+              onTap: () => Navigator.of(c).pop('xlsx'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'xlsx') return _importXlsx();
+    await _newSheet();
+  }
+
   Future<void> _newSheet() async {
     final name = await _askText('Name der Tabelle', 'Neue Tabelle');
     if (name == null || name.isEmpty) return;
@@ -296,7 +326,7 @@ class _SheetsPageState extends State<SheetsPage> {
     final atRoot = dir == Sheets.root;
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newSheet,
+        onPressed: _newSheetChooser,
         icon: const Icon(Icons.add_chart),
         label: const Text('Neue Tabelle'),
       ),
@@ -327,14 +357,6 @@ class _SheetsPageState extends State<SheetsPage> {
                     tooltip: 'Neuer Ordner',
                     icon: const Icon(Icons.create_new_folder),
                     onPressed: _newFolder,
-                  ),
-                  PopupMenuButton<String>(
-                    onSelected: (v) {
-                      if (v == 'xlsx') _importXlsx();
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'xlsx', child: Text('Excel-Datei (.xlsx) importieren')),
-                    ],
                   ),
                 ],
               ),

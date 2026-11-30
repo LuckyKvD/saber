@@ -504,3 +504,4 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 - Filter nennt beim Einschalten den gewählten Bereich.
 - xlsx: neuere Funktionen (ARABIC, BASE, DECIMAL, UNICODE, UNICHAR, ISOWEEKNUM, TEXTBEFORE/AFTER, BIT*, COMBINA, IFS, TEXTJOIN, XLOOKUP …) werden mit `_xlfn.` geschrieben und beim Lesen davon befreit.
 - Formel-Stapel 5: BITUND, BITODER, BITXODER, BITLVERSCHIEB, BITRVERSCHIEB, DELTA, GGANZZAHL, SUMMEX2MY2, SUMMEX2PY2, SUMMEXMY2, POLYNOMIAL, KOMBINATIONEN2, STANDARDISIERUNG, FISHER, FISHERINV, PEARSON.
+- Import von Word (.docx) und Excel (.xlsx) liegt jetzt hinter den Schaltflächen „Neues Dokument“ bzw. „Neue Tabelle“ (Auswahlblatt: leer anlegen oder Datei importieren, bei Dokumenten auch Vorlagen). Die Einträge im Drei-Punkte-Menü der Listen entfallen.
