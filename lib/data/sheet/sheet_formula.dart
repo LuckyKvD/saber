@@ -138,6 +138,44 @@ class CallNode extends Node {
 /// Deutsche Namen -> interne (englische) Namen. Englische Namen werden in der
 /// deutschen Eingabe ebenfalls verstanden.
 const Map<String, String> _deToEn = {
+  'QUARTILE': 'QUARTILE',
+  'BESTIMMTHEITSMASS': 'RSQ',
+  'STFEHLERYX': 'STEYX',
+  'KOVAR': 'COVAR',
+  'SCHIEFE': 'SKEW',
+  'KURT': 'KURT',
+  'ARCTAN2': 'ATAN2',
+  'SINUSHYP': 'SINH',
+  'KOSINUSHYP': 'COSH',
+  'TANGENSHYP': 'TANH',
+  'ZWEIFAKULTÄT': 'FACTDOUBLE',
+  'ZWEIFAKULTAET': 'FACTDOUBLE',
+  'RÖMISCH': 'ROMAN',
+  'ARABISCH': 'ARABIC',
+  'BASIS': 'BASE',
+  'DEZIMAL': 'DECIMAL',
+  'BININDEZ': 'BIN2DEC',
+  'DEZINBIN': 'DEC2BIN',
+  'DEZINHEX': 'DEC2HEX',
+  'HEXINDEZ': 'HEX2DEC',
+  'FEST': 'FIXED',
+  'UNICODE': 'UNICODE',
+  'UNIZEICHEN': 'UNICHAR',
+  'ISOKALENDERWOCHE': 'ISOWEEKNUM',
+  'TAGE360': 'DAYS360',
+  'BRTEILJAHRE': 'YEARFRAC',
+  'ZEITWERT': 'TIMEVALUE',
+  'EFFEKTIV': 'EFFECT',
+  'NOMINALZINS': 'NOMINAL',
+  'ZW2': 'FVSCHEDULE',
+  'NV': 'NA',
+  'ISTFEHL': 'ISERR',
+  'INDIREKT': 'INDIRECT',
+  'BEREICH.VERSCHIEBEN': 'OFFSET',
+  'ADRESSE': 'ADDRESS',
+  'VERWEIS': 'LOOKUP',
+  'TEXTVOR': 'TEXTBEFORE',
+  'TEXTNACH': 'TEXTAFTER',
   'SUMQUADRAT': 'SUMSQ',
   'GEOMITTEL': 'GEOMEAN',
   'HARMITTEL': 'HARMEAN',
@@ -456,6 +494,43 @@ const List<(String, String)> sheetFunctionHelp = [
   ('TANGENS', 'TANGENS(Zahl im Bogenmaß)'),
   ('BOGENMASS', 'BOGENMASS(Grad)'),
   ('GRAD', 'GRAD(Bogenmaß)'),
+  ('QUARTILE', 'QUARTILE(Bereich; 0–4)'),
+  ('BESTIMMTHEITSMASS', 'BESTIMMTHEITSMASS(Y; X) R²'),
+  ('STFEHLERYX', 'STFEHLERYX(Y; X) Standardfehler'),
+  ('KOVAR', 'KOVAR(Y; X) Kovarianz (Grundgesamtheit)'),
+  ('SCHIEFE', 'SCHIEFE(Bereich)'),
+  ('KURT', 'KURT(Bereich) Wölbung'),
+  ('ARCTAN2', 'ARCTAN2(X; Y)'),
+  ('SINUSHYP', 'SINUSHYP(Zahl)'),
+  ('KOSINUSHYP', 'KOSINUSHYP(Zahl)'),
+  ('TANGENSHYP', 'TANGENSHYP(Zahl)'),
+  ('ZWEIFAKULTÄT', 'ZWEIFAKULTÄT(n) n·(n−2)·…'),
+  ('RÖMISCH', 'RÖMISCH(Zahl) 1–3999'),
+  ('ARABISCH', 'ARABISCH(Text) römisch → Zahl'),
+  ('BASIS', 'BASIS(Zahl; Basis; Mindestlänge)'),
+  ('DEZIMAL', 'DEZIMAL(Text; Basis)'),
+  ('BININDEZ', 'BININDEZ(Text)'),
+  ('DEZINBIN', 'DEZINBIN(Zahl; Stellen)'),
+  ('DEZINHEX', 'DEZINHEX(Zahl; Stellen)'),
+  ('HEXINDEZ', 'HEXINDEZ(Text)'),
+  ('FEST', 'FEST(Zahl; Dezimalen; ohne Tausenderpunkt) als Text'),
+  ('UNICODE', 'UNICODE(Text) Codepunkt'),
+  ('UNIZEICHEN', 'UNIZEICHEN(Code)'),
+  ('ISOKALENDERWOCHE', 'ISOKALENDERWOCHE(Datum)'),
+  ('TAGE360', 'TAGE360(Start; Ende; Europäisch)'),
+  ('BRTEILJAHRE', 'BRTEILJAHRE(Start; Ende; Basis 0–4)'),
+  ('ZEITWERT', 'ZEITWERT("hh:mm:ss")'),
+  ('EFFEKTIV', 'EFFEKTIV(Nominalzins; Perioden)'),
+  ('NOMINALZINS', 'NOMINALZINS(Effektivzins; Perioden)'),
+  ('ZW2', 'ZW2(Kapital; Zinssätze)'),
+  ('NV', 'NV() erzeugt #NV'),
+  ('ISTFEHL', 'ISTFEHL(Wert) Fehler außer #NV'),
+  ('INDIREKT', 'INDIREKT("A1:B3") Bezug aus Text'),
+  ('BEREICH.VERSCHIEBEN', 'BEREICH.VERSCHIEBEN(Bezug; Zeilen; Spalten; Höhe; Breite)'),
+  ('ADRESSE', 'ADRESSE(Zeile; Spalte; Abs 1–4; WAHR; Blatt)'),
+  ('VERWEIS', 'VERWEIS(Suchwert; Suchbereich; Ergebnisbereich) sortiert'),
+  ('TEXTVOR', 'TEXTVOR(Text; Trenner; Vorkommen)'),
+  ('TEXTNACH', 'TEXTNACH(Text; Trenner; Vorkommen)'),
 ];
 
 
@@ -481,18 +556,19 @@ const Set<String> sheetFunctionNames = {
   'DAYS', 'PMT', 'PV', 'FV', 'NPER', 'RATE', 'IPMT', 'PPMT', 'NPV',
   'DAY', 'TEXT', 'CONCATENATE', 'LEN', 'UPPER', 'LOWER', 'TRIM', 'LEFT',
   'RIGHT', 'MID', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISERROR', 'TRUE', 'FALSE',
+  'ADDRESS', 'ARABIC', 'ATAN2', 'BASE', 'BIN2DEC', 'COSH', 'COVAR', 'DAYS360', 'DEC2BIN', 'DEC2HEX', 'DECIMAL', 'EFFECT', 'FACTDOUBLE', 'FIXED', 'FVSCHEDULE', 'HEX2DEC', 'INDIRECT', 'ISERR', 'ISOWEEKNUM', 'KURT', 'LOOKUP', 'NA', 'NOMINAL', 'OFFSET', 'QUARTILE', 'ROMAN', 'RSQ', 'SINH', 'SKEW', 'STEYX', 'TANH', 'TEXTAFTER', 'TEXTBEFORE', 'TIMEVALUE', 'UNICHAR', 'UNICODE', 'YEARFRAC',
 };
 
 /// Ob alle Funktionen und Namen der Formel bekannt sind (für den Import).
-bool formulaSupported(Node n) {
-  if (n is NameNode) return false;
+bool formulaSupported(Node n, {Set<String> names = const {}}) {
+  if (n is NameNode) return names.contains(n.name.toUpperCase());
   if (n is CallNode) {
-    return sheetFunctionNames.contains(n.name) && n.args.every(formulaSupported);
+    return sheetFunctionNames.contains(n.name) && n.args.every((a) => formulaSupported(a, names: names));
   }
-  if (n is ParenNode) return formulaSupported(n.e);
-  if (n is UnaryNode) return formulaSupported(n.e);
-  if (n is PercentNode) return formulaSupported(n.e);
-  if (n is BinaryNode) return formulaSupported(n.l) && formulaSupported(n.r);
+  if (n is ParenNode) return formulaSupported(n.e, names: names);
+  if (n is UnaryNode) return formulaSupported(n.e, names: names);
+  if (n is PercentNode) return formulaSupported(n.e, names: names);
+  if (n is BinaryNode) return formulaSupported(n.l, names: names) && formulaSupported(n.r, names: names);
   return true;
 }
 
@@ -988,6 +1064,9 @@ abstract interface class EvalHost {
   int maxRow(int sheet);
   int maxCol(int sheet);
   DateTime now();
+
+  /// Definition eines benannten Bereichs (Bezug oder Konstante), sonst null.
+  Node? namedNode(String name);
 }
 
 class EvalCtx {
@@ -1077,7 +1156,11 @@ Object? evalNode(Node n, EvalCtx x) {
   if (n is BoolNode) return n.v;
   if (n is ErrNode) throw SheetEx(n.err);
   if (n is EmptyNode) return null;
-  if (n is NameNode) throw SheetEx(SheetError.name);
+  if (n is NameNode) {
+    final t = x.host.namedNode(n.name);
+    if (t == null) throw SheetEx(SheetError.name);
+    return evalNode(t, x);
+  }
   if (n is ParenNode) return evalNode(n.e, x);
   if (n is RefNode) return x.host.valueAt(_sheetOf(n, x), n.col, n.row);
   if (n is RangeNode) {
@@ -1253,6 +1336,33 @@ String _textFormat(double v, String f) {
   return '$prefix$out${percent ? '%' : ''}$suffix';
 }
 
+bool _truthy(Object? v) {
+  if (v is bool) return v;
+  if (v is double) return v != 0;
+  if (v is String) {
+    final u = v.toUpperCase();
+    return u == 'WAHR' || u == 'TRUE';
+  }
+  return false;
+}
+
+int _days360(DateTime a, DateTime b, bool euro) {
+  var d1 = a.day, d2 = b.day;
+  bool lastFeb(DateTime d) => d.month == 2 && d.day == DateTime.utc(d.year, 3, 0).day;
+  if (euro) {
+    if (d1 == 31) d1 = 30;
+    if (d2 == 31) d2 = 30;
+  } else {
+    if (lastFeb(a)) {
+      if (lastFeb(b)) d2 = 30;
+      d1 = 30;
+    }
+    if (d2 == 31 && d1 >= 30) d2 = 30;
+    if (d1 == 31) d1 = 30;
+  }
+  return (b.year - a.year) * 360 + (b.month - a.month) * 30 + (d2 - d1);
+}
+
 Object? _call(CallNode n, EvalCtx x) {
   final args = n.args;
   void need(int lo, [int? hi]) {
@@ -1347,6 +1457,340 @@ Object? _call(CallNode n, EvalCtx x) {
         'INTERCEPT' => my - slope * mx,
         _ => my - slope * mx + slope * nv(0),
       };
+    case 'QUARTILE':
+      need(2, 2);
+      final qn = _numbers([av(0)], x)..sort();
+      final q = nv(1).truncate();
+      if (qn.isEmpty || q < 0 || q > 4) throw SheetEx(SheetError.number);
+      final qpos = q / 4 * (qn.length - 1);
+      final qlo = qpos.floor();
+      final qhi = qpos.ceil();
+      return qn[qlo] + (qn[qhi] - qn[qlo]) * (qpos - qlo);
+    case 'RSQ' || 'STEYX' || 'COVAR':
+      need(2, 2);
+      final ys = _cells(rv(0), x.host).toList();
+      final xs = _cells(rv(1), x.host).toList();
+      if (ys.length != xs.length) throw SheetEx(SheetError.na);
+      final px = <double>[];
+      final py = <double>[];
+      for (var i = 0; i < ys.length; i++) {
+        final a = xs[i];
+        final b = ys[i];
+        if (a is double && b is double) {
+          px.add(a);
+          py.add(b);
+        }
+      }
+      if (px.length < 2) throw SheetEx(SheetError.div0);
+      final mx = px.reduce((a, b) => a + b) / px.length;
+      final my = py.reduce((a, b) => a + b) / py.length;
+      var sxy = 0.0, sxx = 0.0, syy = 0.0;
+      for (var i = 0; i < px.length; i++) {
+        sxy += (px[i] - mx) * (py[i] - my);
+        sxx += (px[i] - mx) * (px[i] - mx);
+        syy += (py[i] - my) * (py[i] - my);
+      }
+      if (n.name == 'COVAR') return sxy / px.length;
+      if (sxx == 0) throw SheetEx(SheetError.div0);
+      if (n.name == 'RSQ') {
+        if (syy == 0) throw SheetEx(SheetError.div0);
+        return sxy * sxy / (sxx * syy);
+      }
+      if (px.length < 3) throw SheetEx(SheetError.div0);
+      return math.sqrt(math.max(0.0, (syy - sxy * sxy / sxx) / (px.length - 2)));
+    case 'SKEW' || 'KURT':
+      need(1);
+      final l = _numbers(all(), x);
+      final cnt = l.length;
+      final isSkew = n.name == 'SKEW';
+      if (cnt < (isSkew ? 3 : 4)) throw SheetEx(SheetError.div0);
+      final mean = l.reduce((a, b) => a + b) / cnt;
+      final sd = math.sqrt(l.fold<double>(0, (a, b) => a + (b - mean) * (b - mean)) / (cnt - 1));
+      if (sd == 0) throw SheetEx(SheetError.div0);
+      if (isSkew) {
+        final sum = l.fold<double>(0, (a, b) => a + math.pow((b - mean) / sd, 3));
+        return cnt / ((cnt - 1) * (cnt - 2)) * sum;
+      }
+      final sum4 = l.fold<double>(0, (a, b) => a + math.pow((b - mean) / sd, 4));
+      return cnt * (cnt + 1) / ((cnt - 1) * (cnt - 2) * (cnt - 3)) * sum4 -
+          3.0 * (cnt - 1) * (cnt - 1) / ((cnt - 2) * (cnt - 3));
+    case 'ATAN2':
+      need(2, 2);
+      final ax = nv(0), ay = nv(1);
+      if (ax == 0 && ay == 0) throw SheetEx(SheetError.div0);
+      return math.atan2(ay, ax);
+    case 'SINH' || 'COSH' || 'TANH':
+      need(1, 1);
+      final h = nv(0);
+      final ep = math.exp(h), en = math.exp(-h);
+      return ok(switch (n.name) {
+        'SINH' => (ep - en) / 2,
+        'COSH' => (ep + en) / 2,
+        _ => h > 20 ? 1.0 : (h < -20 ? -1.0 : (ep - en) / (ep + en)),
+      });
+    case 'FACTDOUBLE':
+      need(1, 1);
+      final fd = nv(0).truncate();
+      if (fd < 0 || fd > 300) throw SheetEx(SheetError.number);
+      var fr = 1.0;
+      for (var i = fd; i > 1; i -= 2) {
+        fr *= i;
+      }
+      return ok(fr);
+    case 'ROMAN':
+      need(1, 2);
+      var rn = nv(0).truncate();
+      if (rn < 0 || rn > 3999) throw SheetEx(SheetError.value);
+      const rv_ = [
+        (1000, 'M'), (900, 'CM'), (500, 'D'), (400, 'CD'), (100, 'C'), (90, 'XC'),
+        (50, 'L'), (40, 'XL'), (10, 'X'), (9, 'IX'), (5, 'V'), (4, 'IV'), (1, 'I'),
+      ];
+      final rb = StringBuffer();
+      for (final e in rv_) {
+        while (rn >= e.$1) {
+          rb.write(e.$2);
+          rn -= e.$1;
+        }
+      }
+      return rb.toString();
+    case 'ARABIC':
+      need(1, 1);
+      var at = _str(sv(0)).trim().toUpperCase();
+      var neg = false;
+      if (at.startsWith('-')) {
+        neg = true;
+        at = at.substring(1);
+      }
+      const rmap = {'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100, 'D': 500, 'M': 1000};
+      var total = 0;
+      for (var i = 0; i < at.length; i++) {
+        final cur = rmap[at[i]];
+        if (cur == null) throw SheetEx(SheetError.value);
+        final nxt = i + 1 < at.length ? rmap[at[i + 1]] : null;
+        if (nxt == null && i + 1 < at.length) throw SheetEx(SheetError.value);
+        total += nxt != null && nxt > cur ? -cur : cur;
+      }
+      return neg ? -total.toDouble() : total.toDouble();
+    case 'BASE':
+      need(2, 3);
+      final bn = nv(0).truncate();
+      final radix = nv(1).truncate();
+      if (bn < 0 || radix < 2 || radix > 36 || bn > 9007199254740991) throw SheetEx(SheetError.number);
+      final minLen = has(2) ? nv(2).truncate() : 0;
+      return bn.toRadixString(radix).toUpperCase().padLeft(minLen.clamp(0, 255), '0');
+    case 'DECIMAL':
+      need(2, 2);
+      final radix = nv(1).truncate();
+      if (radix < 2 || radix > 36) throw SheetEx(SheetError.number);
+      final dt = _str(sv(0)).trim();
+      final dv = dt.isEmpty ? null : int.tryParse(dt, radix: radix);
+      if (dv == null) throw SheetEx(SheetError.number);
+      return dv.toDouble();
+    case 'BIN2DEC' || 'HEX2DEC':
+      need(1, 1);
+      final isBin = n.name == 'BIN2DEC';
+      final bt = _str(sv(0)).trim();
+      final maxLen = isBin ? 10 : 10;
+      if (bt.isEmpty || bt.length > maxLen) throw SheetEx(SheetError.number);
+      var bv = int.tryParse(bt, radix: isBin ? 2 : 16);
+      if (bv == null) throw SheetEx(SheetError.number);
+      final bits = isBin ? 10 : 40;
+      if (bt.length == 10 && bv >= (1 << (bits - 1))) bv -= 1 << bits;
+      return bv.toDouble();
+    case 'DEC2BIN' || 'DEC2HEX':
+      need(1, 2);
+      final isBin = n.name == 'DEC2BIN';
+      var dn = nv(0).truncate();
+      final lim = isBin ? 512 : 549755813888;
+      if (dn < -lim || dn > lim - 1) throw SheetEx(SheetError.number);
+      final places = has(1) ? nv(1).truncate() : 0;
+      if (dn < 0) {
+        return (dn + (isBin ? 1024 : 1099511627776)).toRadixString(isBin ? 2 : 16).toUpperCase();
+      }
+      final txt = dn.toRadixString(isBin ? 2 : 16).toUpperCase();
+      if (places < 0 || places > 10 || (has(1) && txt.length > places)) throw SheetEx(SheetError.number);
+      return txt.padLeft(places, '0');
+    case 'FIXED':
+      need(1, 3);
+      final fv = nv(0);
+      final dec = has(1) ? nv(1).truncate() : 2;
+      final noCommas = has(2) && _truthy(sv(2));
+      if (dec >= 0) return formatFixed(fv, dec.clamp(0, 15), thousands: !noCommas);
+      return formatFixed(roundTo(fv, dec), 0, thousands: !noCommas);
+    case 'UNICODE':
+      need(1, 1);
+      final ut = _str(sv(0));
+      if (ut.isEmpty) throw SheetEx(SheetError.value);
+      return ut.runes.first.toDouble();
+    case 'UNICHAR':
+      need(1, 1);
+      final uc = nv(0).truncate();
+      if (uc < 1 || uc > 0x10FFFF || (uc >= 0xD800 && uc <= 0xDFFF)) throw SheetEx(SheetError.value);
+      return String.fromCharCode(uc);
+    case 'DAYS360':
+      need(2, 3);
+      var d360a = nv(0), d360b = nv(1);
+      if (d360a < 0 || d360b < 0 || d360a > 2958465 || d360b > 2958465) throw SheetEx(SheetError.number);
+      final euro = has(2) && _truthy(sv(2));
+      var swap = 1;
+      if (d360a > d360b) {
+        final t = d360a;
+        d360a = d360b;
+        d360b = t;
+        swap = -1;
+      }
+      return (_days360(serialToDate(d360a), serialToDate(d360b), euro) * swap).toDouble();
+    case 'YEARFRAC':
+      need(2, 3);
+      var ya = nv(0), yb = nv(1);
+      if (ya < 0 || yb < 0 || ya > 2958465 || yb > 2958465) throw SheetEx(SheetError.number);
+      final basis = has(2) ? nv(2).truncate() : 0;
+      if (basis < 0 || basis > 4) throw SheetEx(SheetError.number);
+      if (ya > yb) {
+        final t = ya;
+        ya = yb;
+        yb = t;
+      }
+      ya = ya.floorToDouble();
+      yb = yb.floorToDouble();
+      final da = serialToDate(ya), db = serialToDate(yb);
+      switch (basis) {
+        case 0:
+          return _days360(da, db, false) / 360;
+        case 4:
+          return _days360(da, db, true) / 360;
+        case 2:
+          return (yb - ya) / 360;
+        case 3:
+          return (yb - ya) / 365;
+        default:
+          bool leap(int y) => (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+          double den;
+          if (da.year == db.year) {
+            den = leap(da.year) ? 366 : 365;
+          } else if (db.year == da.year + 1 &&
+              (db.month < da.month || (db.month == da.month && db.day <= da.day))) {
+            final feb1 = leap(da.year) && !da.isAfter(DateTime.utc(da.year, 2, 29));
+            final feb2 = leap(db.year) && !db.isBefore(DateTime.utc(db.year, 2, 29));
+            den = feb1 || feb2 ? 366 : 365;
+          } else {
+            var sum = 0;
+            for (var y = da.year; y <= db.year; y++) {
+              sum += leap(y) ? 366 : 365;
+            }
+            den = sum / (db.year - da.year + 1);
+          }
+          return (yb - ya) / den;
+      }
+    case 'TIMEVALUE':
+      need(1, 1);
+      final tm = RegExp(r'^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$').firstMatch(_str(sv(0)));
+      if (tm == null) throw SheetEx(SheetError.value);
+      final th = int.parse(tm[1]!), tmi = int.parse(tm[2]!), ts = int.parse(tm[3] ?? '0');
+      if (th > 23 || tmi > 59 || ts > 59) throw SheetEx(SheetError.value);
+      return (th * 3600 + tmi * 60 + ts) / 86400;
+    case 'EFFECT' || 'NOMINAL':
+      need(2, 2);
+      final er = nv(0);
+      final np = nv(1).truncate();
+      if (er <= 0 || np < 1) throw SheetEx(SheetError.number);
+      if (n.name == 'EFFECT') return ok(math.pow(1 + er / np, np).toDouble() - 1.0);
+      return ok(np * (math.pow(1 + er, 1.0 / np).toDouble() - 1.0));
+    case 'FVSCHEDULE':
+      need(2, 2);
+      var fp = nv(0);
+      for (final r in _numbers([av(1)], x)) {
+        fp *= 1 + r;
+      }
+      return ok(fp);
+    case 'NA':
+      need(0, 0);
+      throw SheetEx(SheetError.na);
+    case 'ISERR':
+      need(1, 1);
+      try {
+        final ev = sv(0);
+        return ev is SheetError && ev != SheetError.na;
+      } on SheetEx catch (e) {
+        return e.err != SheetError.na;
+      }
+    case 'INDIRECT':
+      need(1, 2);
+      Node tn;
+      try {
+        tn = FormulaParser.parse(_str(sv(0)).trim());
+      } catch (_) {
+        throw SheetEx(SheetError.ref);
+      }
+      if (tn is! RefNode && tn is! RangeNode && tn is! NameNode) throw SheetEx(SheetError.ref);
+      return evalNode(tn, x);
+    case 'OFFSET':
+      need(3, 5);
+      var on = args[0];
+      while (on is ParenNode || on is NameNode) {
+        on = on is ParenNode ? on.e : (x.host.namedNode((on as NameNode).name) ?? const ErrNode(SheetError.name));
+      }
+      final RefNode oa;
+      final RefNode ob;
+      if (on is RefNode) {
+        oa = ob = on;
+      } else if (on is RangeNode) {
+        oa = on.a;
+        ob = on.b;
+      } else {
+        throw SheetEx(SheetError.value);
+      }
+      final osi = _sheetOf(oa, x);
+      final oc = math.min(oa.col, ob.col) + nv(2).truncate();
+      final orow = math.min(oa.row, ob.row) + nv(1).truncate();
+      final oh = has(3) ? nv(3).truncate() : (oa.row - ob.row).abs() + 1;
+      final ow = has(4) ? nv(4).truncate() : (oa.col - ob.col).abs() + 1;
+      if (oc < 0 || orow < 0 || oh < 1 || ow < 1 || oc + ow > maxSheetCols || orow + oh > maxSheetRows) {
+        throw SheetEx(SheetError.ref);
+      }
+      if (oh == 1 && ow == 1) return x.host.valueAt(osi, oc, orow);
+      return RangeVal(osi, oc, orow, oc + ow - 1, orow + oh - 1);
+    case 'ADDRESS':
+      need(2, 5);
+      final arow = nv(0).truncate();
+      final acol = nv(1).truncate();
+      final abs = has(2) ? nv(2).truncate() : 1;
+      if (arow < 1 || acol < 1 || arow > maxSheetRows || acol > maxSheetCols || abs < 1 || abs > 4) {
+        throw SheetEx(SheetError.value);
+      }
+      if (has(3) && !_truthy(sv(3))) throw SheetEx(SheetError.value);
+      final cs = '${abs == 1 || abs == 3 ? r'$' : ''}${colNameOf(acol - 1)}';
+      final rs = '${abs == 1 || abs == 2 ? r'$' : ''}$arow';
+      if (!has(4)) return '$cs$rs';
+      final sn = _str(sv(4));
+      final plain = RegExp(r'^[\p{L}_][\p{L}\p{N}_]*$', unicode: true).hasMatch(sn);
+      return "${plain ? sn : "'${sn.replaceAll("'", "''")}'"}!$cs$rs";
+    case 'LOOKUP':
+      need(2, 3);
+      final lv = sv(0);
+      final vec = _cells(rv(1), x.host).toList();
+      final res = has(2) ? _cells(rv(2), x.host).toList() : vec;
+      var hit = -1;
+      for (var i = 0; i < vec.length; i++) {
+        final e = vec[i];
+        if (e == null || (e is String) != (lv is String)) continue;
+        if (_compare(e, lv) <= 0) hit = i;
+      }
+      if (hit < 0 || hit >= res.length) throw SheetEx(SheetError.na);
+      return res[hit];
+    case 'TEXTBEFORE' || 'TEXTAFTER':
+      need(2, 3);
+      final tt = _str(sv(0));
+      final dl = _str(sv(1));
+      final inst = has(2) ? nv(2).truncate() : 1;
+      if (dl.isEmpty || inst == 0) throw SheetEx(SheetError.value);
+      final idxs = <int>[];
+      for (var i = tt.indexOf(dl); i >= 0; i = tt.indexOf(dl, i + dl.length)) {
+        idxs.add(i);
+      }
+      final pick = inst > 0 ? inst - 1 : idxs.length + inst;
+      if (pick < 0 || pick >= idxs.length) throw SheetEx(SheetError.na);
+      return n.name == 'TEXTBEFORE' ? tt.substring(0, idxs[pick]) : tt.substring(idxs[pick] + dl.length);
     case 'EVEN' || 'ODD':
       need(1, 1);
       final v = nv(0);
@@ -2148,8 +2592,8 @@ Object? _call(CallNode n, EvalCtx x) {
     case 'ROW' || 'COLUMN' || 'ROWS' || 'COLUMNS':
       need(1, 1);
       var node = args[0];
-      while (node is ParenNode) {
-        node = node.e;
+      while (node is ParenNode || node is NameNode) {
+        node = node is ParenNode ? node.e : (x.host.namedNode((node as NameNode).name) ?? const ErrNode(SheetError.name));
       }
       final RefNode ra;
       final RefNode rb;
@@ -2249,12 +2693,12 @@ Object? _call(CallNode n, EvalCtx x) {
       final p = parseLiteral(_str(sv(0))).value;
       if (p is double) return p.floorToDouble();
       throw SheetEx(SheetError.value);
-    case 'WEEKNUM':
+    case 'WEEKNUM' || 'ISOWEEKNUM':
       need(1, 2);
       final v = nv(0);
       if (v < 0 || v > 2958465) throw SheetEx(SheetError.number);
       final d = serialToDate(v);
-      final type = has(1) ? nv(1).truncate() : 1;
+      final type = n.name == 'ISOWEEKNUM' ? 21 : (has(1) ? nv(1).truncate() : 1);
       final yday = d.difference(DateTime.utc(d.year, 1, 1)).inDays + 1;
       if (type == 21) {
         var wk = (yday - d.weekday + 10) ~/ 7;

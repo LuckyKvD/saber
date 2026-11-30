@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_filter.dart';
+import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/pages/sheet/sheet_grid.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
@@ -37,6 +38,7 @@ void main() {
   pdfTests();
   seriesTests();
   sortFilterTests();
+  namesProtectionFormulaTests();
   moreFunctionTests();
   group('Zahlen und Formate', () {
     test('Eingabe deutsch', () {
@@ -719,6 +721,185 @@ void pdfTests() {
     expect(pages(bytes), greaterThanOrEqualTo(1));
     final empty = await SheetPdf.build(Workbook(), SheetPrintOptions(), si: 0);
     expect(pages(empty), 1);
+  });
+}
+
+void namesProtectionFormulaTests() {
+  group('Benannte Bereiche', () {
+    test('Namen in Formeln, Ungültiges, Umbenennen beim Einfügen von Zeilen', () {
+      final w = wb({'A1': '1', 'A2': '2', 'A3': '3', 'B1': '=SUMME(Umsatz)', 'B2': '=MAX(Umsatz)'});
+      expect(w.setName('Umsatz', w.refText(0, 0, 0, 0, 2)), isTrue);
+      expect(w.names['Umsatz'], 'Tabelle1!\$A\$1:\$A\$3');
+      expect(d(w, 'B1'), '6');
+      expect(w.setName('A1', 'Tabelle1!\$A\$1'), isFalse);
+      expect(w.setName('1x', 'Tabelle1!\$A\$1'), isFalse);
+      expect(w.setName('WAHR', 'Tabelle1!\$A\$1'), isFalse);
+      expect(w.setName('mit Leerzeichen', 'Tabelle1!\$A\$1'), isFalse);
+      w.setInput(0, 2, 0, '=summe(umsatz)');
+      expect(d(w, 'C1'), '6');
+      w.insertRows(0, 0, 1);
+      expect(w.names['Umsatz'], 'Tabelle1!\$A\$2:\$A\$4');
+      expect(d(w, 'B2'), '6');
+      expect(d(w, 'B3'), '3');
+      final w2 = Workbook.fromJsonString(w.toJsonString());
+      expect(w2.names, w.names);
+      expect(d(w2, 'B2'), '6');
+      w.removeName('UMSATZ');
+      expect(d(w, 'B2'), '#NAME?');
+    });
+  });
+
+  group('Blattschutz', () {
+    test('Gesperrte Zellen bleiben, entsperrte sind änderbar', () {
+      final w = wb({'A1': '1', 'A2': '2'});
+      w.restyle(0, 0, 1, 0, 1, (s) => s.copyWith(unlocked: true));
+      w.sheets[0].protected = true;
+      w.setInput(0, 0, 0, '99');
+      w.setInput(0, 0, 1, '77');
+      expect(w.rawAt(0, 0, 0), '1');
+      expect(w.rawAt(0, 0, 1), '77');
+      w.clearRange(0, 0, 0, 0, 1);
+      expect(w.rawAt(0, 0, 0), '1');
+      expect(w.rawAt(0, 0, 1), '77');
+      expect(w.merge(0, 0, 0, 1, 0), isFalse);
+      expect(w.insertRows(0, 0, 1), isFalse);
+      expect(w.sortRange(0, 0, 0, 0, 1, 0, asc: false, header: false), isFalse);
+      w.sheets[0].protected = false;
+      w.setInput(0, 0, 0, '5');
+      expect(w.rawAt(0, 0, 0), '5');
+      final w2 = Workbook.fromJsonString(w.toJsonString());
+      expect(w2.styleAt(0, 0, 1).unlocked, isTrue);
+    });
+
+    test('Excel-Rundlauf: Schutz, entsperrte Zellen, Namen, Fixierung, Filter, ausgeblendete Zeilen', () {
+      final w = wb({'A1': 'Kopf', 'A2': '3', 'A3': '4', 'B1': '=SUMME(Werte)'});
+      w.setName('Werte', w.refText(0, 0, 1, 0, 2));
+      w.restyle(0, 0, 2, 0, 2, (s) => s.copyWith(unlocked: true));
+      final sh = w.sheets[0];
+      sh.freezeRows = 1;
+      sh.freezeCols = 1;
+      sh.hiddenRows.add(5);
+      sh.filter = SheetFilter(0, 0, 0, 2)..hide[0] = {'3'};
+      sh.protected = true;
+      final x = XlsxImport.parse(XlsxExport.build(w)).workbook;
+      final xs = x.sheets[0];
+      expect(xs.protected, isTrue);
+      expect(xs.freezeRows, 1);
+      expect(xs.freezeCols, 1);
+      expect(xs.filter, isNotNull);
+      expect((xs.filter!.c1, xs.filter!.r1, xs.filter!.c2, xs.filter!.r2), (0, 0, 0, 2));
+      expect(x.hiddenRowSet(0).containsAll({1, 5}), isTrue);
+      expect(x.styleAt(0, 0, 2).unlocked, isTrue);
+      expect(x.styleAt(0, 0, 1).unlocked, isFalse);
+      expect(x.names['Werte'], 'Tabelle1!\$A\$2:\$A\$3');
+      expect(x.rawAt(0, 1, 0), '=SUMME(Werte)');
+    });
+  });
+
+  group('Funktionen Batch 4', () {
+    Workbook data() => wb({
+      'A1': '1', 'A2': '2', 'A3': '3', 'A4': '4', 'A5': '5',
+      'B1': '2', 'B2': '4', 'B3': '6', 'B4': '8',
+    });
+    String f(Workbook w, String formula) {
+      w.setInput(0, 10, 0, formula);
+      return d(w, 'K1');
+    }
+
+    test('Statistik', () {
+      final w = data();
+      expect(f(w, '=QUARTILE(A1:A5;1)'), '2');
+      expect(f(w, '=QUARTILE(A1:A5;3)'), '4');
+      expect(f(w, '=BESTIMMTHEITSMASS(B1:B4;A1:A4)'), '1');
+      expect(f(w, '=KOVAR(B1:B4;A1:A4)'), '2,5');
+      expect(f(w, '=STFEHLERYX(B1:B4;A1:A4)'), '0');
+      expect(f(w, '=SCHIEFE(A1:A5)'), '0');
+      w.setInput(0, 0, 4, '10');
+      f(w, '=SCHIEFE(A1:A5)');
+      expect(v(w, 'K1') as double, closeTo(1.69706, 1e-4));
+      f(w, '=KURT(A1:A5)');
+      expect(v(w, 'K1') as double, closeTo(3.152, 1e-3));
+    });
+
+    test('Mathe und Zahlensysteme', () {
+      final w = data();
+      expect(f(w, '=ZWEIFAKULTÄT(7)'), '105');
+      expect(f(w, '=ZWEIFAKULTÄT(8)'), '384');
+      expect(f(w, '=SINUSHYP(0)'), '0');
+      expect(f(w, '=KOSINUSHYP(0)'), '1');
+      expect(f(w, '=TANGENSHYP(0)'), '0');
+      f(w, '=ARCTAN2(1;1)');
+      expect(v(w, 'K1') as double, closeTo(0.7853981634, 1e-9));
+      expect(f(w, '=RÖMISCH(1994)'), 'MCMXCIV');
+      expect(f(w, '=ARABISCH("MCMXCIV")'), '1994');
+      expect(f(w, '=ARABISCH("ABC")'), '#WERT!');
+      expect(f(w, '=BASIS(255;16)'), 'FF');
+      expect(f(w, '=BASIS(5;2;8)'), '00000101');
+      expect(f(w, '=DEZIMAL("FF";16)'), '255');
+      expect(f(w, '=BININDEZ("1010")'), '10');
+      expect(f(w, '=DEZINBIN(10)'), '1010');
+      expect(f(w, '=DEZINBIN(-1)'), '1111111111');
+      expect(f(w, '=DEZINHEX(255)'), 'FF');
+      expect(f(w, '=DEZINHEX(255;4)'), '00FF');
+      expect(f(w, '=HEXINDEZ("FF")'), '255');
+      expect(f(w, '=HEXINDEZ("FFFFFFFFFF")'), '-1');
+      expect(f(w, '=FEST(1234,567;2)'), '1.234,57');
+      expect(f(w, '=FEST(1234,567;1;WAHR)'), '1234,6');
+      expect(f(w, '=UNICODE("A")'), '65');
+      expect(f(w, '=UNIZEICHEN(66)'), 'B');
+    });
+
+    test('Datum, Zeit, Finanzen', () {
+      final w = data();
+      expect(f(w, '=ISOKALENDERWOCHE(DATUM(2026;1;1))'), '1');
+      expect(f(w, '=ISOKALENDERWOCHE(DATUM(2027;1;1))'), '53');
+      expect(f(w, '=TAGE360(DATUM(2026;1;31);DATUM(2026;3;1))'), '31');
+      expect(f(w, '=TAGE360(DATUM(2026;2;28);DATUM(2026;3;31))'), '30');
+      expect(f(w, '=BRTEILJAHRE(DATUM(2026;1;1);DATUM(2026;7;1))'), '0,5');
+      f(w, '=BRTEILJAHRE(DATUM(2026;1;1);DATUM(2026;7;1);1)');
+      expect(v(w, 'K1') as double, closeTo(181 / 365, 1e-9));
+      expect(f(w, '=ZEITWERT("12:00")'), '0,5');
+      f(w, '=ZEITWERT("06:30:00")');
+      expect(v(w, 'K1') as double, closeTo(0.2708333333, 1e-9));
+      f(w, '=EFFEKTIV(0,12;12)');
+      expect(v(w, 'K1') as double, closeTo(0.12682503, 1e-8));
+      f(w, '=NOMINALZINS(EFFEKTIV(0,12;12);12)');
+      expect(v(w, 'K1') as double, closeTo(0.12, 1e-9));
+      w.setInput(0, 6, 0, '0,1');
+      w.setInput(0, 6, 1, '0,05');
+      w.setInput(0, 6, 2, '0,02');
+      f(w, '=ZW2(1000;G1:G3)');
+      expect(v(w, 'K1') as double, closeTo(1178.1, 1e-9));
+    });
+
+    test('Fehler, Bezüge und Text', () {
+      final w = data();
+      expect(f(w, '=NV()'), '#NV');
+      expect(f(w, '=ISTFEHL(1/0)'), 'WAHR');
+      expect(f(w, '=ISTFEHL(NV())'), 'FALSCH');
+      expect(f(w, '=INDIREKT("A3")'), '3');
+      expect(f(w, '=SUMME(INDIREKT("A1:A3"))'), '6');
+      expect(f(w, '=INDIREKT("Quatsch(")'), '#BEZUG!');
+      expect(f(w, '=BEREICH.VERSCHIEBEN(A1;2;1)'), '6');
+      expect(f(w, '=SUMME(BEREICH.VERSCHIEBEN(A1;0;0;3;1))'), '6');
+      expect(f(w, '=BEREICH.VERSCHIEBEN(A1;-1;0)'), '#BEZUG!');
+      expect(f(w, '=ADRESSE(3;2)'), r'$B$3');
+      expect(f(w, '=ADRESSE(3;2;4)'), 'B3');
+      expect(f(w, '=ADRESSE(1;1;2;WAHR;"Tabelle 2")'), "'Tabelle 2'!A\$1");
+      w.setInput(0, 7, 0, '1');
+      w.setInput(0, 7, 1, '4');
+      w.setInput(0, 7, 2, '7');
+      w.setInput(0, 8, 0, '10');
+      w.setInput(0, 8, 1, '20');
+      w.setInput(0, 8, 2, '30');
+      expect(f(w, '=VERWEIS(5;H1:H3;I1:I3)'), '20');
+      expect(f(w, '=VERWEIS(0;H1:H3;I1:I3)'), '#NV');
+      expect(f(w, '=TEXTVOR("a-b-c";"-")'), 'a');
+      expect(f(w, '=TEXTVOR("a-b-c";"-";2)'), 'a-b');
+      expect(f(w, '=TEXTNACH("a-b-c";"-")'), 'b-c');
+      expect(f(w, '=TEXTNACH("a-b-c";"-";-1)'), 'c');
+      expect(f(w, '=TEXTNACH("abc";"-")'), '#NV');
+    });
   });
 }
 

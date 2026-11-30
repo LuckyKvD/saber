@@ -379,6 +379,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   void _startEdit({String? initial}) {
     if (_wb == null) return;
+    if (_deny((c1: _ac, r1: _ar, c2: _ac, r2: _ar))) return;
     setState(() {
       _editing = true;
       _editSheet = _si;
@@ -930,6 +931,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   void _clearSelection({bool formats = false}) {
     _commit();
+    if (_deny()) return;
     final r = _rng;
     _pushUndo();
     _wb!.clearRange(_si, r.c1, r.r1, r.c2, r.r2, formats: formats);
@@ -962,6 +964,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   Future<void> _paste() async {
     _commit();
+    if (_deny()) return;
     final wb = _wb!;
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text ?? '';
@@ -1013,6 +1016,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   void _fill({required bool down}) {
     _commit();
+    if (_deny()) return;
     final wb = _wb!;
     final r = _rng;
     _pushUndo();
@@ -1042,6 +1046,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   /// Setzt die Anfangswerte der Markierung logisch fort (Monate, Zahlen, Daten …).
   void _series({required bool down}) {
     _commit();
+    if (_deny()) return;
     final wb = _wb!;
     final r = _rng;
     final lines = down ? r.c2 - r.c1 + 1 : r.r2 - r.r1 + 1;
@@ -1106,6 +1111,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   // ------------------------------------------------------------ Formate
 
   void _restyle(CellStyle Function(CellStyle s) f) {
+    if (_wb != null && _deny()) return;
     _commit();
     final r = _rng;
     _pushUndo();
@@ -1117,6 +1123,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   /// Verbindet die Auswahl oder hebt eine bestehende Verbindung auf.
   void _toggleMerge() {
     _commit();
+    if (_wb!.sheets[_si].protected) {
+      _snack('Das Blatt ist geschützt.');
+      return;
+    }
     final wb = _wb!;
     final r = _rng;
     final sh = wb.sheets[_si];
@@ -1625,6 +1635,12 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'sdown', child: Text('Reihe nach unten fortsetzen')),
                 PopupMenuItem(value: 'sright', child: Text('Reihe nach rechts fortsetzen')),
                 PopupMenuDivider(),
+                PopupMenuItem(value: 'names', child: Text('Benannte Bereiche …')),
+                PopupMenuItem(value: 'lock', child: Text('Zellen sperren/entsperren')),
+                PopupMenuItem(
+                  value: 'protect',
+                  child: Text((wb?.sheets[_si].protected ?? false) ? 'Blattschutz aufheben' : 'Blatt schützen'),
+                ),
                 PopupMenuItem(value: 'freeze', child: Text('Fenster fixieren …')),
                 PopupMenuItem(value: 'sort', child: Text('Sortieren …')),
                 PopupMenuItem(value: 'filter', child: Text('Filter ein/aus')),
@@ -1655,6 +1671,16 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     );
   }
 
+  /// Meldet und blockiert Änderungen an gesperrten Zellen eines geschützten Blatts.
+  bool _deny([CellRange? r]) {
+    final rg = r ?? _rng;
+    if (_wb!.rangeLocked(_si, rg.c1, rg.r1, rg.c2, rg.r2)) {
+      _snack('Das Blatt ist geschützt, die Zelle ist gesperrt. Entsperre die Zelle oder hebe den Schutz auf (Menü).');
+      return true;
+    }
+    return false;
+  }
+
   void _onMenu(String v) {
     switch (v) {
       case 'zin':
@@ -1671,6 +1697,12 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _series(down: true);
       case 'sright':
         _series(down: false);
+      case 'names':
+        _namesDialog();
+      case 'lock':
+        _toggleLock();
+      case 'protect':
+        _toggleProtect();
       case 'freeze':
         _freezeDialog();
       case 'sort':
@@ -1723,6 +1755,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   void _applyStructure(bool isRow, bool insert, int at, int count) {
     final wb = _wb!;
+    if (wb.sheets[_si].protected) {
+      _snack('Das Blatt ist geschützt: Zeilen und Spalten lassen sich nicht einfügen oder löschen.');
+      return;
+    }
     _pushUndo();
     final ok = isRow
         ? (insert ? wb.insertRows(_si, at, count) : wb.deleteRows(_si, at, count))
@@ -1866,6 +1902,152 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     }
   }
 
+  // ------------------------------------------------ Namen, Schutz
+
+  void _toggleProtect() {
+    _commit();
+    final sh = _wb!.sheets[_si];
+    _pushUndo();
+    sh.protected = !sh.protected;
+    _wb!.chartChanged();
+    _touch();
+    setState(() {});
+    _snack(
+      sh.protected
+          ? 'Blatt geschützt: gesperrte Zellen lassen sich nicht ändern. Entsperrte Zellen bleiben bearbeitbar. Der Schutz hat kein Kennwort.'
+          : 'Blattschutz aufgehoben.',
+    );
+  }
+
+  /// Markierte Zellen sperren bzw. entsperren (wirkt erst bei geschütztem Blatt).
+  void _toggleLock() {
+    _commit();
+    final wb = _wb!;
+    final sh = wb.sheets[_si];
+    if (sh.protected) {
+      _snack('Zum Ändern der Sperre erst den Blattschutz aufheben.');
+      return;
+    }
+    final r = _rng;
+    var allUnlocked = true;
+    for (var rr = r.r1; rr <= r.r2 && allUnlocked; rr++) {
+      for (var c = r.c1; c <= r.c2; c++) {
+        if (!(sh.at(c, rr)?.style.unlocked ?? false)) {
+          allUnlocked = false;
+          break;
+        }
+      }
+    }
+    _pushUndo();
+    wb.restyle(_si, r.c1, r.r1, r.c2, r.r2, (s) => s.copyWith(unlocked: !allUnlocked));
+    _touch();
+    setState(() {});
+    _snack(
+      allUnlocked
+          ? 'Zellen sind wieder gesperrt (wirkt nach „Blatt schützen“).'
+          : 'Zellen entsperrt: bleiben auch bei geschütztem Blatt bearbeitbar.',
+    );
+  }
+
+  Future<void> _namesDialog() async {
+    _commit();
+    final wb = _wb!;
+    final r = _rng;
+    final go = await showDialog<String>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setSt) {
+          final keys = wb.names.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+          return AlertDialog(
+            title: const Text('Benannte Bereiche'),
+            content: SizedBox(
+              width: 340,
+              child: keys.isEmpty
+                  ? const Text('Noch keine Namen. Markiere Zellen und lege einen Namen an, um ihn in Formeln zu verwenden (z. B. =SUMME(Umsatz)).')
+                  : ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final k in keys)
+                          ListTile(
+                            dense: true,
+                            title: Text(k),
+                            subtitle: Text(wb.names[k]!.replaceAll(r'$', '')),
+                            onTap: () => Navigator.of(c).pop(k),
+                            trailing: IconButton(
+                              tooltip: 'Name löschen',
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () {
+                                _pushUndo();
+                                wb.removeName(k);
+                                _touch();
+                                setSt(() {});
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+            actions: [
+              TextButton(
+                key: const Key('name-new'),
+                onPressed: () => Navigator.of(c).pop('\u0000new'),
+                child: Text('Neu für ${_rangeName}'),
+              ),
+              TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Schließen')),
+            ],
+          );
+        },
+      ),
+    );
+    if (go == null || !mounted) return;
+    if (go == '\u0000new') {
+      final ctl = TextEditingController();
+      final name = await showDialog<String>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Name für ${_rangeName}'),
+          content: TextField(
+            key: const Key('name-field'),
+            controller: ctl,
+            autofocus: true,
+            decoration: const InputDecoration(helperText: 'Buchstaben, Ziffern, _ und . ; kein Zellbezug (A1)'),
+            onSubmitted: (_) => Navigator.of(c).pop(ctl.text.trim()),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+            TextButton(onPressed: () => Navigator.of(c).pop(ctl.text.trim()), child: const Text('OK')),
+          ],
+        ),
+      );
+      if (name == null || name.isEmpty || !mounted) return;
+      _pushUndo();
+      if (!wb.setName(name, wb.refText(_si, r.c1, r.r1, r.c2, r.r2))) {
+        _snack('„$name“ ist kein gültiger Name (nicht A1-ähnlich, keine Leerzeichen).');
+        return;
+      }
+      _touch();
+      setState(() {});
+      return;
+    }
+    // Zum Bereich springen
+    final n = wb.namedNode(go);
+    final a = n is RangeNode ? n.a : (n is RefNode ? n : null);
+    final b = n is RangeNode ? n.b : a;
+    if (a == null || b == null) return;
+    final si = a.sheet == null ? _si : wb.sheetIndexByName(a.sheet!);
+    if (si == null) return;
+    if (si != _si) _selectSheet(si);
+    setState(() {
+      _ac = math.min(a.col, b.col);
+      _ar = math.min(a.row, b.row);
+      _ec = math.max(a.col, b.col);
+      _er = math.max(a.row, b.row);
+      _syncField();
+    });
+    _ensureSize(_ec, _er);
+    _ensureVisible();
+  }
+
   // ------------------------------------------------ Fixieren, Sortieren, Filtern
 
   Future<void> _freezeDialog() async {
@@ -1981,6 +2163,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     _commit();
     final wb = _wb!;
     final r = _dataRange();
+    if (_deny(r)) return;
     if (r.r2 <= r.r1 && r.c2 <= r.c1) {
       _snack('Zum Sortieren eine Tabelle oder mehrere Zellen markieren.');
       return;

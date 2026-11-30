@@ -227,6 +227,9 @@ class _XlsxReader {
   var _fallbacks = 0;
   var _merged = 0;
   var _condSkipped = 0;
+  var _protected = 0;
+  final Map<String, String> _names = {};
+  Set<String> get _nameSet => {for (final k in _names.keys) k.toUpperCase()};
   final _dxfs = <CondFmt>[];
   var _tables = 0;
   final _shared = <String>[];
@@ -414,6 +417,7 @@ class _XlsxReader {
           font: fo?.name,
           border: bo?.mask ?? 0,
           borderColor: bo == null || bo.mask == 0 ? null : bo.color,
+          unlocked: _a(_c(x, 'protection'), 'locked') == '0' || _a(_c(x, 'protection'), 'locked') == 'false',
         ),
       );
     }
@@ -437,6 +441,21 @@ class _XlsxReader {
     }
     final wb = Workbook();
     wb.sheets.clear();
+    var skippedNames = 0;
+    final sheetNames = [for (final s in _all(wbDoc, 'sheet')) _a(s, 'name') ?? ''];
+    for (final dn in _all(wbDoc, 'definedName')) {
+      final nm = _a(dn, 'name') ?? '';
+      if (nm.startsWith('_xlnm') || _a(dn, 'localSheetId') != null || _truth(_a(dn, 'hidden'))) continue;
+      try {
+        final n = FormulaParser.parse(dn.innerText.trim(), english: true);
+        if (!Workbook.validName(nm) || (n is! RefNode && n is! RangeNode)) throw const FormatException();
+        final first = n is RefNode ? n : (n as RangeNode).a;
+        if (first.sheet == null || !sheetNames.contains(first.sheet)) throw const FormatException();
+        _names[nm] = formulaText(n);
+      } catch (_) {
+        skippedNames++;
+      }
+    }
     for (final s in _all(wbDoc, 'sheet')) {
       final name = _a(s, 'name') ?? 'Tabelle${wb.sheets.length + 1}';
       final rid = _a(s, 'id');
@@ -451,6 +470,16 @@ class _XlsxReader {
       _readSheet(sh, doc.rootElement);
     }
     if (wb.sheets.isEmpty) wb.sheets.add(Sheet('Tabelle1'));
+    _names.forEach((k, v) {
+      // Blattnamen können durch Umbenennen beim Import abweichen; Bezug nur übernehmen, wenn das Blatt existiert.
+      wb.names[k] = v;
+    });
+    if (_protected > 0) {
+      notes.add('$_protected Blatt/Blätter waren in Excel geschützt; der Schutz gilt in Feder ohne Kennwort und lässt sich ohne Kennwort aufheben.');
+    }
+    if (skippedNames > 0) {
+      notes.add('$skippedNames benannte Bereiche (Formeln, Konstanten, nur für ein Blatt gültig) wurden nicht übernommen.');
+    }
     if (_fallbacks > 0) {
       notes.add(
         '$_fallbacks Formel${_fallbacks == 1 ? '' : 'n'} nutzen Funktionen, die Feder nicht kennt '
@@ -504,6 +533,9 @@ class _XlsxReader {
       sh.freezeCols = (double.tryParse(_a(pane, 'xSplit') ?? '') ?? 0).toInt().clamp(0, 200);
       sh.freezeRows = (double.tryParse(_a(pane, 'ySplit') ?? '') ?? 0).toInt().clamp(0, 200);
     }
+    final sp = _c(root, 'sheetProtection');
+    final protectedFlag = sp != null && _truth(_a(sp, 'sheet'));
+    if (protectedFlag) _protected++;
     final af = _c(root, 'autoFilter');
     if (af != null) {
       final parts = (_a(af, 'ref') ?? '').split(':');
@@ -556,13 +588,14 @@ class _XlsxReader {
     }
     _readMerges(sh, root);
     _readCond(sh, root);
+    sh.protected = protectedFlag;
     sh.dirty();
   }
 
   String? _condFormula(String f, int dc, int dr) {
     try {
       var n = FormulaParser.parse(f, english: true);
-      if (!formulaSupported(n)) return null;
+      if (!formulaSupported(n, names: _nameSet)) return null;
       if (dc != 0 || dr != 0) n = shiftFormula(n, dc, dr);
       return formulaText(n);
     } catch (_) {
@@ -802,7 +835,7 @@ class _XlsxReader {
       } catch (_) {
         node = null;
       }
-      if (node != null && formulaSupported(node)) {
+      if (node != null && formulaSupported(node, names: _nameSet)) {
         raw = '=${formulaText(node)}';
       } else {
         _fallbacks++;
@@ -1062,7 +1095,7 @@ class _XlsxWriter {
     final fill = _fill(s);
     final nf = _numFmt(s.fmt);
     final border = _border(s);
-    final key = '$font|$fill|$nf|${s.align}|${s.wrap}|$border';
+    final key = '$font|$fill|$nf|${s.align}|${s.wrap}|$border|${s.unlocked}';
     final hit = _xfKeys[key];
     if (hit != null) return hit;
     final align = switch (s.align) {
@@ -1074,8 +1107,8 @@ class _XlsxWriter {
     _xfXml.add(
       '<xf numFmtId="$nf" fontId="$font" fillId="$fill" borderId="$border" xfId="0"'
       '${nf != 0 ? ' applyNumberFormat="1"' : ''}${font != 0 ? ' applyFont="1"' : ''}'
-      '${fill != 0 ? ' applyFill="1"' : ''}${border != 0 ? ' applyBorder="1"' : ''}${align != null || s.wrap ? ' applyAlignment="1"' : ''}'
-      '${align != null || s.wrap ? '><alignment${align != null ? ' horizontal="$align"' : ''}${s.wrap ? ' wrapText="1"' : ''}/></xf>' : '/>'}',
+      '${fill != 0 ? ' applyFill="1"' : ''}${border != 0 ? ' applyBorder="1"' : ''}${align != null || s.wrap ? ' applyAlignment="1"' : ''}${s.unlocked ? ' applyProtection="1"' : ''}'
+      '${align != null || s.wrap || s.unlocked ? '>${align != null || s.wrap ? '<alignment${align != null ? ' horizontal="$align"' : ''}${s.wrap ? ' wrapText="1"' : ''}/>' : ''}${s.unlocked ? '<protection locked="0"/>' : ''}</xf>' : '/>'}',
     );
     return _xfKeys[key] = _xfXml.length - 1;
   }
@@ -1098,7 +1131,15 @@ class _XlsxWriter {
   String workbookXml() =>
       '$_xmlHead<workbook xmlns="$_nsMain" xmlns:r="$_nsRel"><sheets>'
       '${[for (var i = 0; i < wb.sheets.length; i++) '<sheet name="${_esc(wb.sheets[i].name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>'].join()}'
-      '</sheets></workbook>';
+      '</sheets>${wb.names.isEmpty ? '' : '<definedNames>${[for (final e in wb.names.entries) '<definedName name="${_esc(e.key)}">${_esc(_nameRefEn(e.value))}</definedName>'].join()}</definedNames>'}</workbook>';
+
+  static String _nameRefEn(String ref) {
+    try {
+      return formulaText(FormulaParser.parse(ref), english: true);
+    } catch (_) {
+      return ref;
+    }
+  }
 
   String workbookRels() =>
       '$_xmlHead<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -1227,6 +1268,7 @@ class _XlsxWriter {
     }
     if (openRow != null) b.write('</row>');
     b.write('</sheetData>');
+    if (sh.protected) b.write('<sheetProtection sheet="1" objects="1" scenarios="1"/>');
     final fl = sh.filter;
     if (fl != null) {
       b.write('<autoFilter ref="${cellName(fl.c1, fl.r1)}:${cellName(fl.c2, fl.r2)}"');

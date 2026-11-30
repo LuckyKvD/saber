@@ -25,7 +25,11 @@ class CellStyle {
     this.font,
     this.border = 0,
     this.borderColor,
+    this.unlocked = false,
   });
+
+  /// Bei geschütztem Blatt trotzdem änderbar (Zelle „entsperrt“).
+  final bool unlocked;
 
   /// 0 = automatisch (Text links, Zahl rechts), 1 links, 2 zentriert, 3 rechts.
   final int align;
@@ -77,7 +81,8 @@ class CellStyle {
       !strike &&
       size == null &&
       font == null &&
-      border == 0;
+      border == 0 &&
+      !unlocked;
 
   NumFmt get numFmt => fmt ?? NumFmt.general;
 
@@ -95,6 +100,7 @@ class CellStyle {
     Object? fmt = _keep,
     int? border,
     Object? borderColor = _keep,
+    bool? unlocked,
   }) => CellStyle(
     align: align ?? this.align,
     fill: identical(fill, _keep) ? this.fill : fill as int?,
@@ -109,6 +115,7 @@ class CellStyle {
     font: identical(font, _keep) ? this.font : font as String?,
     border: border ?? this.border,
     borderColor: identical(borderColor, _keep) ? this.borderColor : borderColor as int?,
+    unlocked: unlocked ?? this.unlocked,
   );
 
   CellStyle withFill(int? v) => copyWith(fill: v);
@@ -128,6 +135,7 @@ class CellStyle {
     if (font != null) 'ff': font,
     if (border != 0) 'bd': border,
     if (borderColor != null) 'bc': borderColor,
+    if (unlocked) 'ul': 1,
     if (fmt != null) 'n': fmt!.toJson(),
   };
 
@@ -144,6 +152,7 @@ class CellStyle {
     font: j['ff'] as String?,
     border: ((j['bd'] as num?)?.toInt() ?? 0) & 255,
     borderColor: (j['bc'] as num?)?.toInt(),
+    unlocked: j['ul'] == 1,
     fmt: j['n'] is Map ? NumFmt.fromJson((j['n'] as Map).cast<String, dynamic>()) : null,
   );
 
@@ -162,11 +171,12 @@ class CellStyle {
       other.font == font &&
       other.border == border &&
       other.borderColor == borderColor &&
+      other.unlocked == unlocked &&
       other.fmt == fmt;
 
   @override
   int get hashCode =>
-      Object.hash(align, fill, color, bold, italic, wrap, underline, strike, size, font, fmt, border, borderColor);
+      Object.hash(align, fill, color, bold, italic, wrap, underline, strike, size, font, fmt, border, borderColor, unlocked);
 }
 
 /// Ausgewerteter Inhalt einer Eingabe.
@@ -244,6 +254,9 @@ class Sheet {
 
   /// Autofilter, falls aktiv.
   SheetFilter? filter;
+
+  /// Blattschutz: gesperrte Zellen (Standard) lassen sich nicht ändern.
+  bool protected = false;
 
   /// Zusammenhängender Datenbereich um eine Zelle (wie Strg+A in Excel).
   ({int c1, int r1, int c2, int r2}) currentRegion(int c, int r) {
@@ -405,6 +418,77 @@ class Workbook implements EvalHost {
     return null;
   }
 
+  /// Benannte Bereiche: Name → Bezug mit Blattname (z. B. `Tabelle1!$A$1:$B$5`).
+  final Map<String, String> names = {};
+  final Map<String, Node?> _nameNodes = {};
+
+  String? _nameKey(String name) {
+    final up = name.toUpperCase();
+    for (final k in names.keys) {
+      if (k.toUpperCase() == up) return k;
+    }
+    return null;
+  }
+
+  @override
+  Node? namedNode(String name) {
+    final k = _nameKey(name);
+    if (k == null) return null;
+    return _nameNodes.putIfAbsent(k, () {
+      try {
+        final n = FormulaParser.parse(names[k]!);
+        return n is RefNode || n is RangeNode ? n : null;
+      } catch (_) {
+        return null;
+      }
+    });
+  }
+
+  static final _nameRe = RegExp(r'^[\p{L}_][\p{L}\p{N}_.]*$', unicode: true);
+
+  /// Gültiger Name? (Kein Zellbezug, kein Wahrheitswert, nicht schon vergeben.)
+  static bool validName(String name) {
+    if (!_nameRe.hasMatch(name) || name.length > 64) return false;
+    final up = name.toUpperCase();
+    if (up == 'WAHR' || up == 'FALSCH' || up == 'TRUE' || up == 'FALSE') return false;
+    if (parseCellRef(name) != null) return false;
+    if (RegExp(r'^[RC]\d*$', caseSensitive: false).hasMatch(name)) return false;
+    return true;
+  }
+
+  /// Legt einen Namen an oder ersetzt ihn. `ref` muss ein Bezug mit Blattname sein.
+  bool setName(String name, String ref) {
+    if (!validName(name)) return false;
+    try {
+      final n = FormulaParser.parse(ref);
+      if (n is! RefNode && n is! RangeNode) return false;
+    } catch (_) {
+      return false;
+    }
+    final old = _nameKey(name);
+    if (old != null) names.remove(old);
+    names[name] = ref;
+    _nameNodes.clear();
+    _changed();
+    return true;
+  }
+
+  void removeName(String name) {
+    final k = _nameKey(name);
+    if (k == null) return;
+    names.remove(k);
+    _nameNodes.clear();
+    _changed();
+  }
+
+  /// Bezugstext für einen Bereich auf Blatt `si` (absolut, mit Blattname).
+  String refText(int si, int c1, int r1, int c2, int r2) {
+    final nm = sheets[si].name;
+    final q = RegExp(r'^[\p{L}_][\p{L}\p{N}_]*$', unicode: true).hasMatch(nm) ? nm : "'${nm.replaceAll("'", "''")}'";
+    String a(int c, int r) => '\$${colNameOf(c)}\$${r + 1}';
+    return c1 == c2 && r1 == r2 ? '$q!${a(c1, r1)}' : '$q!${a(c1, r1)}:${a(c2, r2)}';
+  }
+
   @override
   int maxRow(int sheet) => sheets[sheet].maxRow;
 
@@ -466,7 +550,28 @@ class Workbook implements EvalHost {
 
   /// Setzt den Inhalt einer Zelle wie bei der Eingabe (erkennt Prozent,
   /// Währung, Datum und setzt dann das Format, wenn noch keins gewählt ist).
+  /// Ob die Zelle durch den Blattschutz gesperrt ist.
+  bool isLocked(int si, int col, int row) {
+    final sh = sheets[si];
+    if (!sh.protected) return false;
+    return !(sh.at(col, row)?.style.unlocked ?? false);
+  }
+
+  /// Ob im Rechteck mindestens eine gesperrte Zelle liegt.
+  bool rangeLocked(int si, int c1, int r1, int c2, int r2) {
+    final sh = sheets[si];
+    if (!sh.protected) return false;
+    if ((c2 - c1 + 1) * (r2 - r1 + 1) > 20000) return true;
+    for (var r = r1; r <= r2; r++) {
+      for (var c = c1; c <= c2; c++) {
+        if (!(sh.at(c, r)?.style.unlocked ?? false)) return true;
+      }
+    }
+    return false;
+  }
+
   void setInput(int si, int col, int row, String text) {
+    if (isLocked(si, col, row)) return;
     final sh = sheets[si];
     final k = Sheet.key(col, row);
     var cell = sh.cells[k];
@@ -493,6 +598,7 @@ class Workbook implements EvalHost {
 
   /// Wie [setInput], aber ohne Formaterkennung (Import, Einfügen).
   void setRaw(int si, int col, int row, String raw) {
+    if (isLocked(si, col, row)) return;
     final sh = sheets[si];
     final k = Sheet.key(col, row);
     var cell = sh.cells[k];
@@ -510,6 +616,7 @@ class Workbook implements EvalHost {
   }
 
   void setStyle(int si, int col, int row, CellStyle style) {
+    if (isLocked(si, col, row)) return;
     final sh = sheets[si];
     final k = Sheet.key(col, row);
     var cell = sh.cells[k];
@@ -540,6 +647,7 @@ class Workbook implements EvalHost {
   }
 
   void clearRange(int si, int c1, int r1, int c2, int r2, {bool formats = false}) {
+    if (rangeLocked(si, c1, r1, c2, r2)) return;
     final sh = sheets[si];
     final keys = [
       for (final e in sh.cells.entries)
@@ -636,6 +744,7 @@ class Workbook implements EvalHost {
   bool deleteCols(int si, int at, int count) => _restructure(si, false, at, -count);
 
   bool _restructure(int si, bool rows, int at, int delta) {
+    if (si >= 0 && si < sheets.length && sheets[si].protected) return false;
     if (si < 0 || si >= sheets.length || at < 0 || delta == 0) return false;
     final sh = sheets[si];
     final limit = rows ? maxSheetRows : maxSheetCols;
@@ -736,6 +845,23 @@ class Workbook implements EvalHost {
         ..clear()
         ..addAll(hr);
     }
+    for (final k in names.keys.toList()) {
+      try {
+        final n = FormulaParser.parse(names[k]!);
+        var changed = false;
+        final nn = restructureFormula(
+          n,
+          own: sh.name,
+          target: sh.name,
+          rows: rows,
+          at: at,
+          delta: delta,
+          onChange: () => changed = true,
+        );
+        if (changed) names[k] = formulaText(nn);
+      } catch (_) {}
+    }
+    _nameNodes.clear();
     final fl = sh.filter;
     if (fl != null) {
       final a = rows ? fl.r1 : fl.c1;
@@ -838,6 +964,7 @@ class Workbook implements EvalHost {
     final sh = sheets[si];
     final start = header ? r1 + 1 : r1;
     if (key < c1 || key > c2) return false;
+    if (rangeLocked(si, c1, start, c2, r2)) return false;
     if (start >= r2) return true;
     if (sh.merges.any((m) => m.overlaps(c1, start, c2, r2))) return false;
     int rank(Object? v) => v == null || v == ''
@@ -899,7 +1026,7 @@ class Workbook implements EvalHost {
   /// Verbindet den Bereich. Nur der Inhalt oben links bleibt; überlappende
   /// Verbindungen werden aufgelöst. `false`, wenn der Bereich nur eine Zelle ist.
   bool merge(int si, int c1, int r1, int c2, int r2) {
-    if (c1 == c2 && r1 == r2) return false;
+    if (c1 == c2 && r1 == r2 || sheets[si].protected) return false;
     final sh = sheets[si];
     sh.merges.removeWhere((m) => m.overlaps(c1, r1, c2, r2));
     for (var r = r1; r <= r2; r++) {
@@ -917,6 +1044,7 @@ class Workbook implements EvalHost {
 
   /// Hebt alle Verbindungen auf, die den Bereich berühren.
   bool unmerge(int si, int c1, int r1, int c2, int r2) {
+    if (sheets[si].protected) return false;
     final sh = sheets[si];
     final n = sh.merges.length;
     sh.merges.removeWhere((m) => m.overlaps(c1, r1, c2, r2));
@@ -1013,6 +1141,7 @@ class Workbook implements EvalHost {
 
   String toJsonString() => jsonEncode({
     'v': 1,
+    if (names.isNotEmpty) 'nm': names,
     's': [
       for (final sh in sheets)
         {
@@ -1031,6 +1160,7 @@ class Workbook implements EvalHost {
             'm': [for (final m in sh.merges) [m.c1, m.r1, m.c2, m.r2]],
           if (sh.freezeCols > 0 || sh.freezeRows > 0) 'fz': [sh.freezeCols, sh.freezeRows],
           if (sh.hiddenRows.isNotEmpty) 'hr': (sh.hiddenRows.toList()..sort()),
+          if (sh.protected) 'pr': 1,
           if (sh.filter != null) 'fl': sh.filter!.toJson(),
           if (sh.rowBreaks.isNotEmpty) 'rb': (sh.rowBreaks.toList()..sort()),
           if (sh.colBreaks.isNotEmpty) 'cb': (sh.colBreaks.toList()..sort()),
@@ -1048,6 +1178,9 @@ class Workbook implements EvalHost {
     final j = jsonDecode(source) as Map<String, dynamic>;
     final wb = Workbook();
     wb.sheets.clear();
+    (j['nm'] as Map?)?.forEach((k, v) {
+      if (k is String && v is String && validName(k)) wb.names[k] = v;
+    });
     for (final s in (j['s'] as List? ?? const [])) {
       final m = (s as Map).cast<String, dynamic>();
       final sh = Sheet((m['n'] as String?) ?? 'Tabelle${wb.sheets.length + 1}');
@@ -1079,6 +1212,7 @@ class Workbook implements EvalHost {
       for (final x in (m['hr'] as List? ?? const [])) {
         if (x is num && x >= 0) sh.hiddenRows.add(x.toInt());
       }
+      sh.protected = m['pr'] == 1;
       if (m['fl'] is Map) sh.filter = SheetFilter.fromJson((m['fl'] as Map).cast<String, dynamic>());
       for (final x in (m['rb'] as List? ?? const [])) {
         if (x is num && x >= 0) sh.rowBreaks.add(x.toInt());
