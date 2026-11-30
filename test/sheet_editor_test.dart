@@ -301,6 +301,27 @@ void main() {
     expect(wb.rawAt(0, 0, 1), '3');
   });
 
+  testWidgets('Zeilen ausblenden und über den Nachbarn bzw. „Alle“ wieder einblenden', (tester) async {
+    final wb = await pump(tester);
+    final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));
+    Future<void> menu(double row, String item) async {
+      await tester.longPressAt(o + Offset(16, 20 + 30 * row + 15));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+
+    await menu(2, 'Zeilen ausblenden'); // Zeile 3
+    expect(wb.sheets[0].hiddenRows, {2});
+    await menu(1, 'Angrenzende ausgeblendete Zeilen einblenden'); // Kopf von Zeile 2
+    expect(wb.sheets[0].hiddenRows, isEmpty);
+    await menu(2, 'Zeilen ausblenden');
+    await menu(3, 'Zeilen ausblenden'); // zweite Zeile ausblenden
+    expect(wb.sheets[0].hiddenRows.length, 2);
+    await menu(1, 'Alle Zeilen im Blatt einblenden');
+    expect(wb.sheets[0].hiddenRows, isEmpty);
+  });
+
   testWidgets('Pinch-Zoom vergrößert die Tabelle', (tester) async {
     await pump(tester);
     final c = tester.getCenter(find.byKey(const Key('sheet-grid')));

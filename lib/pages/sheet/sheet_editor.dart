@@ -1941,7 +1941,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               ),
               const PopupMenuItem(value: 'size', child: Text('Zeilenhöhe …')),
               const PopupMenuItem(value: 'hide', child: Text('Zeilen ausblenden')),
-              const PopupMenuItem(value: 'unhide', child: Text('Ausgeblendete Zeilen in der Auswahl einblenden')),
+              const PopupMenuItem(value: 'unhide', child: Text('Angrenzende ausgeblendete Zeilen einblenden')),
+              const PopupMenuItem(value: 'unhideall', child: Text('Alle Zeilen im Blatt einblenden')),
             ],
     );
     if (v == null || !mounted) return;
@@ -1967,13 +1968,36 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         }
       case 'fit':
         _autoFit();
-      case 'hide' || 'unhide':
+      case 'hide':
         _pushUndo();
         final sh = _wb!.sheets[_si];
         for (var rr = r.r1; rr <= r.r2; rr++) {
-          if (v == 'hide') {
-            sh.hiddenRows.add(rr);
-          } else {
+          sh.hiddenRows.add(rr);
+        }
+        _wb!.chartChanged();
+        _touch();
+        setState(() {});
+      case 'unhide' || 'unhideall':
+        final sh = _wb!.sheets[_si];
+        if (sh.hiddenRows.isEmpty) {
+          _snack('Es sind keine Zeilen ausgeblendet.');
+          return;
+        }
+        _pushUndo();
+        if (v == 'unhideall') {
+          sh.hiddenRows.clear();
+        } else {
+          // Ausgeblendete Zeilen haben keine Höhe und lassen sich nicht antippen:
+          // Deshalb werden auch die direkt angrenzenden ausgeblendeten Zeilen eingeblendet.
+          var lo = r.r1;
+          var hi = r.r2;
+          while (sh.hiddenRows.contains(lo - 1)) {
+            lo--;
+          }
+          while (sh.hiddenRows.contains(hi + 1)) {
+            hi++;
+          }
+          for (var rr = lo; rr <= hi; rr++) {
             sh.hiddenRows.remove(rr);
           }
         }
