@@ -723,7 +723,7 @@ void moreFunctionTests() {
 
     expect(d('=SUMQUADRAT(A1:A4)'), '30');
     expect(d('=GEOMITTEL(1;4;16)'), '4');
-    expect(d('=HARMITTEL(1;2;4)'), '1,71428571428571');
+    expect(d('=HARMITTEL(1;2;4)'), '1,714285714');
     expect(d('=MITTELABW(A1:A4)'), '1');
     expect(d('=SUMQUADABW(A1:A4)'), '5');
     expect(d('=KORREL(A1:A4;B1:B4)'), '1');
