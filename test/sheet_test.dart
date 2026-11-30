@@ -650,6 +650,7 @@ void chartTests() {
 }
 
 void pdfTests() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   int pages(List<int> bytes) => RegExp(r'/Type\s*/Page[^s]').allMatches(latin1.decode(bytes)).length;
 
   Workbook big() {
