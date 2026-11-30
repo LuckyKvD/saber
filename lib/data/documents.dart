@@ -132,7 +132,12 @@ class DocTableRow {
     required this.cells,
     this.header = false,
     this.minH = 0,
+    this.src,
   });
+
+  /// Verknüpfung mit einer Feder-Tabelle (`p` Pfad, `si` Blattnummer, `n` Blattname,
+  /// `r` Bereich, `h` Kopfzeile 1/0); `null` = reine Momentaufnahme.
+  final Map<String, dynamic>? src;
 
   /// Gemeinsame ID aller Zeilen einer Tabelle.
   final String table;
@@ -171,6 +176,7 @@ class DocTableRow {
         cells: cells,
         header: j['h'] == 1,
         minH: (j['mh'] as num?)?.toDouble() ?? 0,
+        src: j['src'] is Map ? Map<String, dynamic>.from(j['src'] as Map) : null,
       );
     } catch (_) {
       row = DocTableRow.empty('?', 1);
@@ -185,6 +191,7 @@ class DocTableRow {
     'c': cells,
     if (header) 'h': 1,
     if (minH > 0) 'mh': minH,
+    if (src != null) 'src': src,
   };
 
   /// Umkehrung von [toMap].
@@ -194,12 +201,19 @@ class DocTableRow {
 
   String encode() => _enc ??= jsonEncode(toMap());
 
-  DocTableRow copyWith({List<double>? widths, List<List<dynamic>>? cells, bool? header, double? minH}) => DocTableRow(
+  DocTableRow copyWith({
+    List<double>? widths,
+    List<List<dynamic>>? cells,
+    bool? header,
+    double? minH,
+    bool clearSrc = false,
+  }) => DocTableRow(
     table: table,
     widths: widths ?? this.widths,
     cells: cells ?? this.cells,
     header: header ?? this.header,
     minH: minH ?? this.minH,
+    src: clearSrc ? null : src,
   );
 }
 

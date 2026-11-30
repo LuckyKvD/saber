@@ -418,6 +418,27 @@ void main() {
     expect(wb.sheets[0].charts, isEmpty);
   });
 
+  testWidgets('Alle Blätter schützen und nur mit dem richtigen Kennwort aufheben', (tester) async {
+    final wb = await pump(tester);
+    wb.addSheet();
+    Future<void> pw(String t) async {
+      await tester.enterText(find.byKey(const Key('pw-field')), t);
+      await tester.tap(find.byKey(const Key('pw-ok')));
+      await tester.pumpAndSettle();
+    }
+
+    await sub(tester, 'Schutz …', 'Alle Blätter schützen');
+    await pw('geheim');
+    expect(wb.sheets.every((x) => x.protected), isTrue);
+    expect(wb.sheets.every((x) => x.protectHash == Workbook.passwordHash('geheim')), isTrue);
+    await sub(tester, 'Schutz …', 'Schutz aller Blätter aufheben');
+    await pw('falsch');
+    expect(wb.sheets.every((x) => x.protected), isTrue);
+    await sub(tester, 'Schutz …', 'Schutz aller Blätter aufheben');
+    await pw('geheim');
+    expect(wb.sheets.any((x) => x.protected), isFalse);
+  });
+
   testWidgets('Blattschutz: Eingabe über die Formelleiste wird mit Hinweis verweigert', (tester) async {
     final wb = await pump(tester);
     await type(tester, 'alt'); // A1

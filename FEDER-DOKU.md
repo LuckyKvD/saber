@@ -507,6 +507,14 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 - Import von Word (.docx) und Excel (.xlsx) liegt jetzt hinter den Schaltflächen „Neues Dokument“ bzw. „Neue Tabelle“ (Auswahlblatt: leer anlegen oder Datei importieren, bei Dokumenten auch Vorlagen). Die Einträge im Drei-Punkte-Menü der Listen entfallen.
 - Menüs entschlackt: Das Drei-Punkte-Menü des Tabelleneditors hat 10 statt 24 Einträge (Untermenüs: Zoom, Ausfüllen, Schutz, Löschen, Spaltenbreite/Zeilenhöhe, Drucken/Exportieren). Im Dokumenteditor sind „Exportieren“ und „Mehr“ ein Menü. Funktionen unverändert, nur eine Ebene tiefer.
 
+### 45.y Nachbesserungen, zweite Runde (30.11.2026)
+
+- Ausgeblendete Zeilen: Sie haben keine Höhe und lassen sich nicht antippen. Das Zeilenkopf-Menü hat deshalb „Angrenzende ausgeblendete Zeilen einblenden“ (wirkt auf die ausgeblendeten Nachbarn der angetippten Zeile) und „Alle Zeilen im Blatt einblenden“.
+- Ausfüllen-Menü eindeutig: „Nach unten/rechts kopieren (gleicher Inhalt)“ und „Reihe nach unten/rechts fortsetzen (Zählen)“. Vorher wurden beide leicht verwechselt.
+- Schutz → „Alle Blätter schützen“ (nur bei mehr als einem Blatt): ein Kennwort für alle Blätter, bereits geschützte Blätter behalten ihr eigenes Kennwort. „Schutz aller Blätter aufheben“ fragt einmal und hebt nur Blätter auf, deren Kennwort passt. Fakt: Das ist kein Schutz der Mappe als Datei (Struktur, Verschlüsselung), sondern derselbe Blattschutz für jedes Blatt.
+- Rechtschreibung in Zellen: Falsch geschriebene Wörter in Textzellen (keine Zahlen, Formeln, Daten) werden rot gewellt unterstrichen, ca. 0,7 s nach der letzten Änderung geprüft, höchstens 1500 Zellen je Blatt. Menü „Rechtschreibung“ → „Rote Wellenlinien ausschalten/einschalten“ oder „Prüfen und korrigieren …“ (der bisherige Dialog). Vermutung: Auf dem Active 5 ist die Prüfung bei großen Blättern merklich langsamer; nicht gemessen.
+- Tabellen im Dokument: „Aus Feder-Tabelle …“ merkt sich Datei, Blatt, Bereich und Kopfzeile. Beim Öffnen des Dokuments werden verknüpfte Tabellen neu eingelesen (Hinweis „n verknüpfte Tabelle(n) aktualisiert“), im Tabellenmenü gibt es „Aus Tabellenblatt aktualisieren“ und „Verknüpfung lösen (Tabelle bleibt)“. Spaltenbreiten bleiben erhalten, wenn die Spaltenzahl gleich ist. Manuelle Änderungen in einer verknüpften Dokumenttabelle (Text, Zeilen, Spalten) werden bei der nächsten Aktualisierung überschrieben; dafür vorher die Verknüpfung lösen. Ist die Quelle gelöscht oder der Bereich ungültig, bleibt die Tabelle unverändert und es erscheint ein Hinweis. Aktualisierung läuft nur beim Öffnen und auf Knopfdruck, nicht live während das Dokument offen ist.
+
 ## 46. Sicherheit des Repos und der Signierung (Stand 30.11.2026)
 
 **Wer kann das Repo ändern (Fakt):** Besitzer, eingeladene Mitarbeiter mit Schreibrecht, Apps/Tokens mit Zugriff auf das Konto. Fremde Forks können nur Pull-Requests schicken; deren Workflows bekommen keine Secrets.

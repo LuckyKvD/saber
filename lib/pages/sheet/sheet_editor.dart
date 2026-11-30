@@ -15,6 +15,8 @@ import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
+import 'package:saber/data/sheet/sheet_spell.dart';
+import 'package:saber/data/spell_check.dart';
 import 'package:saber/pages/sheet/chart_dialog.dart';
 import 'package:saber/data/sheet/sheet_pdf.dart';
 import 'package:saber/data/sheet/sheet_series.dart';
@@ -139,6 +141,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       _fitSize();
       _syncField();
     });
+    _scheduleSpell();
   }
 
   void _fitSize() {
@@ -150,6 +153,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _spellTimer?.cancel();
     _autoTimer?.cancel();
     if (_editing && _wb != null) _applyEdit();
     if (_dirty && _wb != null && widget.persist) unawaited(Sheets.save(widget.path, _wb!));
@@ -167,6 +171,51 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     _dirty = true;
     _timer?.cancel();
     _timer = Timer(const Duration(seconds: 2), _save);
+    _scheduleSpell();
+  }
+
+  // ------------------------------------------------ Rechtschreibung (Wellenlinien)
+
+  Map<int, ({String raw, List<SpellIssue> issues})> _spell = const {};
+  var _spellLive = true;
+  var _spellSi = -1;
+  var _spellGen = 0;
+  var _spellBusy = false;
+  Timer? _spellTimer;
+
+  void _scheduleSpell() {
+    if (!_spellLive || _wb == null) return;
+    _spellTimer?.cancel();
+    _spellTimer = Timer(const Duration(milliseconds: 700), _runSpell);
+  }
+
+  Future<void> _runSpell() async {
+    final wb = _wb;
+    if (wb == null || !mounted || !_spellLive) return;
+    final gen = ++_spellGen;
+    final si = _si;
+    final items = [
+      for (final e in wb.sheets[si].cells.entries)
+        if (isSpellText(e.value.raw)) (e.key, e.value.raw),
+    ];
+    final out = <int, ({String raw, List<SpellIssue> issues})>{};
+    _spellBusy = true;
+    try {
+      for (final it in items.take(1500)) {
+        final issues = await SpellCheck.check(it.$2);
+        if (gen != _spellGen || !mounted) return;
+        if (issues.isNotEmpty) out[it.$1] = (raw: it.$2, issues: issues);
+      }
+    } catch (_) {
+      // Wörterbuch nicht ladbar: keine Wellenlinien, aber auch kein Absturz
+    } finally {
+      _spellBusy = false;
+    }
+    if (gen != _spellGen || !mounted) return;
+    setState(() {
+      _spell = out;
+      _spellSi = si;
+    });
   }
 
   Future<void> _save() async {
@@ -1623,6 +1672,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_spellLive && _wb != null && _spellSi != _si && !_spellBusy && !(_spellTimer?.isActive ?? false)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scheduleSpell();
+      });
+    }
     final wb = _wb;
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
@@ -1714,6 +1768,22 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   void _onMenu(String v) {
     switch (v) {
       case 'spell':
+        _subMenu('Rechtschreibung', [
+          ('spelldlg', Icons.spellcheck, 'Prüfen und korrigieren …'),
+          (
+            'spelllive',
+            _spellLive ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+            _spellLive ? 'Rote Wellenlinien ausschalten' : 'Rote Wellenlinien einschalten',
+          ),
+        ]);
+      case 'spelllive':
+        setState(() {
+          _spellLive = !_spellLive;
+          _spell = const {};
+          _spellSi = -1;
+        });
+        _scheduleSpell();
+      case 'spelldlg':
         _commit();
         final r = _rng;
         final multi = r.c1 != r.c2 || r.r1 != r.r2;
@@ -1747,6 +1817,14 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _subMenu('Schutz', [
           ('lock', Icons.lock_open, 'Zellen sperren/entsperren'),
           ('protect', prot ? Icons.lock_open : Icons.lock, prot ? 'Blattschutz aufheben' : 'Blatt schützen'),
+          if ((_wb?.sheets.length ?? 0) > 1)
+            (
+              'protectall',
+              (_wb?.sheets.every((x) => x.protected) ?? false) ? Icons.lock_open : Icons.lock_outline,
+              (_wb?.sheets.every((x) => x.protected) ?? false)
+                  ? 'Schutz aller Blätter aufheben'
+                  : 'Alle Blätter schützen',
+            ),
         ]);
       case 'm-clear':
         _subMenu('Löschen', const [
@@ -1784,6 +1862,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _toggleLock();
       case 'protect':
         _toggleProtect();
+      case 'protectall':
+        _toggleProtectAll();
       case 'freeze':
         _freezeDialog();
       case 'sort':
@@ -2055,6 +2135,57 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         ],
       ),
     );
+  }
+
+  /// Schützt alle Blätter der Mappe mit einem Kennwort bzw. hebt den Schutz aller auf.
+  Future<void> _toggleProtectAll() async {
+    _commit();
+    final shs = _wb!.sheets;
+    final allOn = shs.every((x) => x.protected);
+    if (allOn) {
+      String? pw;
+      if (shs.any((x) => x.protectHash != null)) {
+        pw = await _askPassword('Kennwort zum Aufheben (alle Blätter)');
+        if (pw == null || !mounted) return;
+      }
+      _pushUndo();
+      var kept = 0;
+      for (final x in shs) {
+        if (x.protectHash != null && !x.checkPassword(pw ?? '')) {
+          kept++;
+          continue;
+        }
+        x.protected = false;
+        x.protectHash = null;
+      }
+      _wb!.chartChanged();
+      _touch();
+      setState(() {});
+      _snack(
+        kept == 0
+            ? 'Schutz aller Blätter aufgehoben.'
+            : 'Schutz aufgehoben, außer bei $kept Blatt/Blättern mit anderem Kennwort.',
+      );
+      return;
+    }
+    final pw = await _askPassword(
+      'Alle Blätter schützen',
+      hint:
+          'Ein Kennwort für alle Blätter (optional, leer lassen = ohne). Wie in Excel nur ein schwacher Schutz vor '
+          'Versehen, es verschlüsselt nichts. Vergisst Du es, gibt es keine Wiederherstellung.',
+    );
+    if (pw == null || !mounted) return;
+    final hash = pw.isEmpty ? null : Workbook.passwordHash(pw);
+    _pushUndo();
+    for (final x in shs) {
+      if (x.protected) continue;
+      x.protected = true;
+      x.protectHash = hash;
+    }
+    _wb!.chartChanged();
+    _touch();
+    setState(() {});
+    _snack('Alle Blätter geschützt${hash != null ? ' (mit Kennwort)' : ''}. Bereits geschützte Blätter behalten ihr Kennwort.');
   }
 
   Future<void> _toggleProtect() async {
@@ -2578,6 +2709,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                           scheme: cs,
                           dragRange: _drag,
                           selectedChart: _chartSel,
+                          spell: _spellLive && _spellSi == _si ? _spell : const {},
                         ),
                       ),
                     ),

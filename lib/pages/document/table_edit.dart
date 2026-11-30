@@ -92,11 +92,16 @@ enum TableAction {
   colRight('Spalte rechts einfügen', Icons.east),
   colDelete('Spalte löschen', Icons.view_column_outlined),
   header('Kopfzeile umschalten', Icons.table_rows_outlined),
-  tableDelete('Ganze Tabelle löschen', Icons.delete_forever_outlined);
+  tableDelete('Ganze Tabelle löschen', Icons.delete_forever_outlined),
+  refresh('Aus Tabellenblatt aktualisieren', Icons.sync, linkOnly: true),
+  unlink('Verknüpfung lösen (Tabelle bleibt)', Icons.link_off, linkOnly: true);
 
-  const TableAction(this.label, this.icon);
+  const TableAction(this.label, this.icon, {this.linkOnly = false});
   final String label;
   final IconData icon;
+
+  /// Nur bei Tabellen sinnvoll, die mit einer Feder-Tabelle verknüpft sind.
+  final bool linkOnly;
 }
 
 /// Wendet [action] auf die Tabelle an, zu der die Zeile an [offset] gehört;
@@ -140,6 +145,8 @@ void applyTableAction(QuillController c, int offset, int col, TableAction action
         final w = [for (final x in r.row.widths) x * scale]..insert(at.clamp(0, n), 1.0 / (n + 1));
         _setRow(c, r.offset, r.row.copyWith(cells: cells, widths: w));
       }
+    case TableAction.refresh || TableAction.unlink:
+      break;
     case TableAction.colDelete:
       if (n <= 1) return;
       for (final r in rows) {
@@ -223,6 +230,12 @@ bool applyObjTableAction(DocImage m, int row, int col, TableAction a) {
       rows[row] = cur.copyWith(header: !cur.header);
     case TableAction.tableDelete:
       return true;
+    case TableAction.refresh:
+      return false;
+    case TableAction.unlink:
+      for (var i = 0; i < rows.length; i++) {
+        rows[i] = rows[i].copyWith(clearSrc: true);
+      }
     case TableAction.colLeft || TableAction.colRight:
       final at = (a == TableAction.colLeft ? col : col + 1).clamp(0, n);
       final scale = n / (n + 1);

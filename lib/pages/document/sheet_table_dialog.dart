@@ -35,7 +35,7 @@ Future<void> chooseAndInsertTable(BuildContext context, QuillController c, Feder
             key: const Key('tbl-sheet'),
             leading: const Icon(Icons.grid_on),
             title: const Text('Aus Feder-Tabelle …'),
-            subtitle: const Text('Momentaufnahme der angezeigten Werte, keine Verknüpfung'),
+            subtitle: const Text('Verknüpft: wird beim Öffnen des Dokuments aktualisiert'),
             onTap: () => Navigator.of(ctx).pop('sheet'),
           ),
         ],
@@ -82,9 +82,59 @@ Future<void> insertFromSheet(BuildContext context, QuillController c, FederDoc d
     builder: (ctx) => _RangeDialog(wb: wb),
   );
   if (res == null) return;
-  final rows = sheetBoxToRows(wb, res.si, res.box, tableId: newTableId(), header: res.header);
+  final src = <String, dynamic>{
+    'p': path,
+    'si': res.si,
+    'n': wb.sheets[res.si].name,
+    'r': '${cellName(res.box.c1, res.box.r1)}:${cellName(res.box.c2, res.box.r2)}',
+    'h': res.header ? 1 : 0,
+  };
+  final rows = sheetBoxToRows(wb, res.si, res.box, tableId: newTableId(), header: res.header, src: src);
   if (rows.isEmpty) return;
   insertTableObject(c, doc, rows.length, rows.first.cells.length, header: res.header, data: rows);
+}
+
+/// Liest alle mit einer Feder-Tabelle verknüpften Tabellen des Dokuments neu ein.
+/// Zählt geänderte und nicht aktualisierbare (Quelle fehlt oder Bereich ungültig).
+Future<({int changed, int failed})> refreshLinkedTables(FederDoc doc) async {
+  var changed = 0, failed = 0;
+  final cache = <String, Workbook>{};
+  for (final m in doc.images.values) {
+    final rows = m.rows;
+    if (rows == null || rows.isEmpty) continue;
+    final src = rows.first.src;
+    if (src == null) continue;
+    final path = '${src['p']}';
+    final box = parseSheetBox('${src['r']}');
+    if (!Sheets.exists(path) || box == null) {
+      failed++;
+      continue;
+    }
+    Workbook wb;
+    try {
+      wb = cache[path] ??= await Sheets.load(path);
+    } catch (_) {
+      failed++;
+      continue;
+    }
+    var si = wb.sheets.indexWhere((s) => s.name == '${src['n']}');
+    if (si < 0) si = (src['si'] as num?)?.toInt() ?? 0;
+    if (si < 0 || si >= wb.sheets.length) {
+      failed++;
+      continue;
+    }
+    var fresh = sheetBoxToRows(wb, si, box, tableId: rows.first.table, header: src['h'] != 0, src: src);
+    if (fresh.isEmpty) continue;
+    final w = rows.first.widths;
+    if (w.length == fresh.first.widths.length) {
+      fresh = [for (final r in fresh) r.copyWith(widths: w)];
+    }
+    String enc(List<DocTableRow> l) => [for (final r in l) r.encode()].join('\n');
+    if (enc(fresh) == enc(rows)) continue;
+    m.rows = fresh;
+    changed++;
+  }
+  return (changed: changed, failed: failed);
 }
 
 class _RangeDialog extends StatefulWidget {

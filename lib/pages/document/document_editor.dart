@@ -53,6 +53,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
 
   Future<void> _load() async {
     final doc = await Documents.load(widget.path);
+    final linked = await refreshLinkedTables(doc);
     if (!mounted) return;
     final c = QuillController(
       document: doc.delta.isEmpty
@@ -65,6 +66,12 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       _doc = doc;
       _controller = c;
     });
+    if (linked.changed > 0) {
+      _markDirty();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${linked.changed} verknüpfte Tabelle(n) aus der Tabellenkalkulation aktualisiert.')),
+      );
+    }
   }
 
   void _markDirty() {

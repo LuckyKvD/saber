@@ -6,6 +6,7 @@ import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/spell_check.dart';
 import 'package:saber/pages/sheet/chart_painter.dart';
 
 /// Maße des Gitters (Spalten- und Zeilenpositionen) für ein Blatt.
@@ -119,6 +120,7 @@ class GridPainter extends CustomPainter {
     required this.scheme,
     this.dragRange,
     this.selectedChart,
+    this.spell = const {},
   }) : super(repaint: Listenable.merge([hc, vc]));
 
   final Workbook wb;
@@ -130,6 +132,9 @@ class GridPainter extends CustomPainter {
   final ColorScheme scheme;
   final CellRange? dragRange;
   final int? selectedChart;
+
+  /// Rechtschreibfunde je Zellschlüssel (Rohtext, zu dem sie gehören, und Funde).
+  final Map<int, ({String raw, List<SpellIssue> issues})> spell;
 
   @override
   bool shouldRepaint(covariant GridPainter old) => true;
@@ -424,6 +429,7 @@ class GridPainter extends CustomPainter {
           ? rect.top + (rect.height - wtp.height) / 2
           : rect.top + pad;
       wtp.paint(canvas, Offset(rect.left + pad, top));
+      _squiggles(canvas, wtp, Offset(rect.left + pad, top), cell, c, r, z);
       canvas.restore();
       return;
     }
@@ -453,8 +459,38 @@ class GridPainter extends CustomPainter {
     } else {
       dx = rect.right - pad - tp.width;
     }
-    tp.paint(canvas, Offset(dx, rect.top + (rect.height - tp.height) / 2));
+    final dy = rect.top + (rect.height - tp.height) / 2;
+    tp.paint(canvas, Offset(dx, dy));
+    if (text == cell.raw) _squiggles(canvas, tp, Offset(dx, dy), cell, c, r, z);
     canvas.restore();
+  }
+
+  /// Rote Wellenlinie unter falsch geschriebenen Wörtern (nur Textzellen ohne Formel).
+  void _squiggles(Canvas canvas, TextPainter tp, Offset at, SheetCell cell, int c, int r, double z) {
+    final hit = spell[Sheet.key(c, r)];
+    if (hit == null || hit.raw != cell.raw) return;
+    final paint = Paint()
+      ..color = const Color(0xFFD32F2F)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.0, 1.2 * z);
+    final amp = math.max(1.2, 1.6 * z);
+    final step = math.max(2.4, 3.2 * z);
+    for (final i in hit.issues) {
+      final end = math.min(i.start + i.length, cell.raw.length);
+      if (i.start >= end) continue;
+      for (final b in tp.getBoxesForSelection(TextSelection(baseOffset: i.start, extentOffset: end))) {
+        final y = at.dy + b.bottom - amp;
+        final path = Path()..moveTo(at.dx + b.left, y);
+        var x = at.dx + b.left;
+        var up = true;
+        while (x < at.dx + b.right) {
+          x = math.min(x + step / 2, at.dx + b.right);
+          path.lineTo(x, up ? y - amp / 2 : y + amp / 2);
+          up = !up;
+        }
+        canvas.drawPath(path, paint);
+      }
+    }
   }
 
   void _paintBorder(Canvas canvas, Rect r, CellStyle st, double z) {

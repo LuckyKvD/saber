@@ -40,7 +40,7 @@ const maxDocTableRows = 300;
 /// Wandelt einen Tabellenbereich in Zeilen einer Dokumenttabelle um
 /// (Momentaufnahme der angezeigten Werte; ausgeblendete Zeilen entfallen,
 /// Zahlen rechtsbündig, Fett aus dem Zellformat, Kopfzeile fett).
-List<DocTableRow> sheetBoxToRows(Workbook wb, int si, SheetBox b, {required String tableId, bool header = true}) {
+List<DocTableRow> sheetBoxToRows(Workbook wb, int si, SheetBox b, {required String tableId, bool header = true, Map<String, dynamic>? src}) {
   final hidden = wb.hiddenRowSet(si);
   final cols = b.c2 - b.c1 + 1;
   final texts = <List<String>>[];
@@ -73,6 +73,7 @@ List<DocTableRow> sheetBoxToRows(Workbook wb, int si, SheetBox b, {required Stri
         table: tableId,
         widths: norm,
         header: header && i == 0,
+        src: src,
         cells: [
           for (var c = 0; c < cols; c++)
             texts[i][c].isEmpty

@@ -1,4 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/documents.dart';
+import 'package:saber/pages/document/table_edit.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/sheet_spell.dart';
 import 'package:saber/data/sheet/sheet_to_doc.dart';
@@ -115,6 +119,18 @@ void main() {
       w.sheets[0].hiddenRows.add(2);
       final rows = sheetBoxToRows(w, 0, usedBox(w, 0), tableId: 't1');
       expect(rows.length, 3);
+    });
+
+    test('Verknüpfung bleibt beim Speichern erhalten und lässt sich lösen', () {
+      final w = sample();
+      final src = {'p': '/x', 'si': 0, 'n': 'Tabelle1', 'r': 'A1:B4', 'h': 1};
+      final rows = sheetBoxToRows(w, 0, usedBox(w, 0), tableId: 't1', src: src);
+      expect(rows.every((r) => r.src != null), isTrue);
+      expect(DocTableRow.parse(rows[1].encode()).src, src);
+      final img = DocImage(data: Uint8List(0), ext: 'png', wPt: 100, hPt: 10, rows: rows);
+      expect(applyObjTableAction(img, 0, 0, TableAction.unlink), isFalse);
+      expect(img.rows!.every((r) => r.src == null), isTrue);
+      expect(img.rows!.length, 4);
     });
   });
 }

@@ -15,6 +15,7 @@ import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/pages/document/bg_remove.dart';
 import 'package:saber/pages/document/image_props.dart';
+import 'package:saber/pages/document/sheet_table_dialog.dart';
 import 'package:saber/pages/document/table_edit.dart';
 
 /// Seitenbasierter Editor: zeigt das Dokument als A4-Seiten (WYSIWYG) und
@@ -1120,6 +1121,21 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     _writeRow(offset, obj, rowNo, row.copyWith(minH: h));
   }
 
+  Future<void> _refreshLinks() async {
+    final r = await refreshLinkedTables(widget.doc);
+    if (!mounted) return;
+    if (r.changed > 0) _imagesChanged();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          r.failed > 0
+              ? 'Quelle nicht lesbar oder gelöscht (${r.failed}). Tabelle unverändert.'
+              : (r.changed > 0 ? 'Tabelle aktualisiert.' : 'Tabelle ist schon aktuell.'),
+        ),
+      ),
+    );
+  }
+
   void _tableAction(TableAction a) {
     final cell = _cell;
     if (cell == null) return;
@@ -1131,6 +1147,10 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     }
     final m = widget.doc.images[obj];
     if (m == null) return;
+    if (a == TableAction.refresh) {
+      unawaited(_refreshLinks());
+      return;
+    }
     if (applyObjTableAction(m, row, col, a)) {
       // ganze Tabelle entfernt: Anker im Text löschen
       final at = _layout?.objCell(obj, 0, 0)?.anchor;
@@ -1259,7 +1279,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                     onSelected: _tableAction,
                     itemBuilder: (_) => [
                       for (final a in TableAction.values)
-                        PopupMenuItem(
+                        if (!a.linkOnly || (cell.obj != null && widget.doc.images[cell.obj]?.rows?.first.src != null))
+                          PopupMenuItem(
                           value: a,
                           child: ListTile(
                             dense: true,
