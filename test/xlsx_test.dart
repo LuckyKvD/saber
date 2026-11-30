@@ -87,7 +87,7 @@ void main() {
       'xl/worksheets/sheet1.xml':
           '<worksheet xmlns="$ns"><cols><col min="1" max="1" width="20" customWidth="1"/></cols><sheetData>'
               '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" s="2"><v>46000</v></c>'
-              '<c r="D1"><f>XLOOKUP(1,A1:A2,B1:B2)</f><v>7</v></c>'
+              '<c r="D1"><f>CUMIPMT(1,A1:A2,B1:B2)</f><v>7</v></c>'
               '<c r="E1" t="str"><f>"x"&amp;A2</f><v>xÄpfel</v></c></row>'
               '<row r="2" ht="30" customHeight="1"><c r="A2" t="s"><v>1</v></c><c r="B2" s="1"><v>1234.5</v></c></row>'
               '<row r="3"><c r="A3" t="s"><v>2</v></c><c r="B3"><f t="shared" ref="B3:B4" si="0">B2*2</f><v>2469</v></c></row>'
