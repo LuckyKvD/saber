@@ -15,5 +15,7 @@ const federCredits = <Credit>[
   Credit('Atkinson Hyperlegible Next', 'SIL OFL', 'Oberflächenschrift'),
   Credit('Dekko, Fira Mono, Neucha', 'SIL OFL', 'Schriften für Notizen'),
   Credit('de_DE_frami (Rechtschreibwörterbuch)', 'GPL 2 oder 3', 'Basis igerman98'),
+  Credit('pdfrx, pdfrx_engine, pdfium_dart', 'MIT', 'PDF-Anzeige und Anbindung an PDFium'),
+  Credit('PDFium (Binärpaket von bblanchon/pdfium-binaries)', 'siehe Lizenzseite', 'Lizenz und Drittcode noch nicht einzeln geprüft'),
   Credit('Flutter und weitere Pakete', 'siehe Lizenzseite', 'vollständige Liste in den Einstellungen'),
 ];
