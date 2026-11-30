@@ -24,6 +24,7 @@ class SheetPrintOptions {
     this.fit = PrintFit.none,
     this.percent = 100,
     this.gridlines = false,
+    this.headings = false,
     this.header = '',
     this.footer = 'Seite {Seite} von {Seiten}',
     this.margin = 36,
@@ -36,6 +37,9 @@ class SheetPrintOptions {
   /// Maßstab in Prozent, wenn [fit] = none.
   int percent;
   bool gridlines;
+
+  /// Zeilen- und Spaltenüberschriften (A, B, … / 1, 2, …) mitdrucken.
+  bool headings;
 
   /// Kopf- und Fußzeile: „links|mitte|rechts“ oder nur ein Text (mittig).
   /// Platzhalter: {Seite} {Seiten} {Blatt} {Datum} {Zeit}
@@ -135,6 +139,8 @@ abstract class SheetPdf {
     final bottom = o.margin + (hasFooter ? 14 : 0);
     final printW = fmt.width - 2 * o.margin;
     final printH = fmt.height - top - bottom;
+    final hx = o.headings ? 26.0 : 0.0;
+    final hy = o.headings ? 14.0 : 0.0;
 
     // Seiten sammeln (erst zählen, dann zeichnen, damit {Seiten} stimmt)
     final plans = <_Page>[];
@@ -170,13 +176,13 @@ abstract class SheetPdf {
       final totalW = (g.colPos[c2 + 1] - g.colPos[c1]) * _pt;
       final totalH = (g.rowPos[r2 + 1] - g.rowPos[r1]) * _pt;
       final scale = switch (o.fit) {
-        PrintFit.page => math.min(1.0, math.min(printW / math.max(1, totalW), printH / math.max(1, totalH))),
-        PrintFit.width => math.min(1.0, printW / math.max(1, totalW)),
+        PrintFit.page => math.min(1.0, math.min((printW - hx) / math.max(1, totalW), (printH - hy) / math.max(1, totalH))),
+        PrintFit.width => math.min(1.0, (printW - hx) / math.max(1, totalW)),
         PrintFit.none => o.percent.clamp(10, 400) / 100,
       };
       final k = _pt * scale;
-      final rowG = groups(r1, r2, (r) => g.rowH(r) * k, printH, sh.rowBreaks);
-      final colG = groups(c1, c2, (c) => g.colW(c) * k, printW, sh.colBreaks);
+      final rowG = groups(r1, r2, (r) => g.rowH(r) * k, printH - hy, sh.rowBreaks);
+      final colG = groups(c1, c2, (c) => g.colW(c) * k, printW - hx, sh.colBreaks);
       for (final cg in colG) {
         for (final rg in rowG) {
           plans.add(_Page(s, g, k, rg, cg, (c1: c1, r1: r1, c2: c2, r2: r2), sel != null));
@@ -198,14 +204,30 @@ abstract class SheetPdf {
       final k = p.k;
       final (r1, r2) = p.rows;
       final (c1, c2) = p.cols;
-      double x(int c) => (g.colPos[c] - g.colPos[c1]) * k;
-      double y(int r) => (g.rowPos[r] - g.rowPos[r1]) * k;
+      double x(int c) => hx + (g.colPos[c] - g.colPos[c1]) * k;
+      double y(int r) => hy + (g.rowPos[r] - g.rowPos[r1]) * k;
       final w = x(c2 + 1);
       final h = y(r2 + 1);
 
       final fills = <(Rect4, int)>[];
       final lines = <(double, double, double, double, double, int)>[]; // x1,y1,x2,y2,Breite,Farbe
       final texts = <pw.Widget>[];
+      final headStyle = pw.TextStyle(font: fonts['LiberationSans']![1], fontSize: 8, color: PdfColors.grey800);
+      if (o.headings) {
+        const hc = 0xFFE8E8E8;
+        fills.add((((l: 0.0, t: 0.0, r: w, b: hy)), hc));
+        fills.add((((l: 0.0, t: 0.0, r: hx, b: h)), hc));
+        for (var c = c1; c <= c2; c++) {
+          texts.add(pw.Positioned(left: x(c), top: 0, child: pw.SizedBox(width: x(c + 1) - x(c), height: hy, child: pw.Center(child: pw.Text(colNameOf(c), style: headStyle)))));
+          lines.add((x(c + 1), 0.0, x(c + 1), h, 0.5, 0xFF999999));
+        }
+        for (var r = r1; r <= r2; r++) {
+          texts.add(pw.Positioned(left: 0, top: y(r), child: pw.SizedBox(width: hx, height: y(r + 1) - y(r), child: pw.Center(child: pw.Text('${r + 1}', style: headStyle)))));
+          lines.add((0.0, y(r + 1), w, y(r + 1), 0.5, 0xFF999999));
+        }
+        lines.add((0.0, hy, w, hy, 0.5, 0xFF999999));
+        lines.add((hx, 0.0, hx, h, 0.5, 0xFF999999));
+      }
       final merged = <MergeRange>[
         for (final m in sh.merges)
           if (m.c1 >= c1 && m.c1 <= c2 && m.r1 >= r1 && m.r1 <= r2) m,

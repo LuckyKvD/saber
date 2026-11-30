@@ -463,7 +463,8 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 
 **Drucken und PDF** (Menü → „Drucken / als PDF …“)
 - A4 hoch oder quer; nur markierte Zellen, aktuelles Blatt oder alle Blätter; Maßstab in Prozent, „alles auf eine Seite“ oder „auf Seitenbreite“; Gitternetzlinien optional; manuelle Seitenumbrüche (lang drücken auf Kopf, im Gitter gestrichelt); Kopf-/Fußzeile `links|mitte|rechts` mit `{Seite} {Seiten} {Blatt} {Datum} {Zeit}`. Seitenreihenfolge: erst nach unten, dann nach rechts. Rahmen, Verbindungen, Farben, bedingte Formatierung und Diagramme werden mitgedruckt. Ausgabe: Vorschau/Drucken (Android-Druckdienst) oder PDF teilen. Das PDF ist nicht verschlüsselt (Hinweis im Dialog).
-- Nicht enthalten: Zeilen-/Spaltenüberschriften (A, B, 1, 2), Wiederholungszeilen, eigene Papiergrößen.
+- Option „Zeilen- und Spaltenüberschriften drucken“ (A, B… / 1, 2…) im Druckdialog.
+- Nicht enthalten: Wiederholungszeilen, eigene Papiergrößen.
 
 **Technik**
 - `lib/data/sheet/`: `sheet_formula.dart` (Parser, Funktionen, Bezugsanpassung), `sheet_format.dart` (Zahlenformate, Eingabeerkennung), `sheet_model.dart` (Zellen, Blätter, Verbindungen, Umbrüche, Arbeitsmappe mit Ergebnis-Cache), `sheet_cond.dart` (Regeln, Auswertung), `sheet_chart.dart` (Diagramm-Modell, Datenlesen), `sheet_pdf.dart` (Seitenaufteilung und PDF), `xlsx_io.dart` (Import/Export). `lib/pages/sheet/`: Gitter (`sheet_grid.dart`, eigener `CustomPainter`, nur sichtbare Zellen), Editor, `chart_painter.dart`, Dialoge für Regeln, Diagramme und Druck.

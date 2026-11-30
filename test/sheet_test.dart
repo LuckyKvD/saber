@@ -5,6 +5,7 @@ import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_pdf.dart';
+import 'package:saber/data/sheet/sheet_series.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 
@@ -32,6 +33,7 @@ void main() {
   condTests();
   chartTests();
   pdfTests();
+  seriesTests();
   moreFunctionTests();
   group('Zahlen und Formate', () {
     test('Eingabe deutsch', () {
@@ -663,6 +665,14 @@ void pdfTests() {
     return w;
   }
 
+  test('PDF: Zeilen- und Spaltenüberschriften', () async {
+    final w = big();
+    final now = DateTime(2026, 11, 30);
+    final a = await SheetPdf.build(w, SheetPrintOptions(headings: true, fit: PrintFit.width), si: 0, now: now);
+    expect(String.fromCharCodes(a.sublist(0, 5)), '%PDF-');
+    expect(pages(a), greaterThan(0));
+  });
+
   test('PDF: Seitenzahl nach Größe, Anpassung, Umbruch, Auswahl, Ausrichtung', () async {
     final w = big();
     final now = DateTime(2026, 11, 30);
@@ -706,6 +716,38 @@ void pdfTests() {
     expect(pages(bytes), greaterThanOrEqualTo(1));
     final empty = await SheetPdf.build(Workbook(), SheetPrintOptions(), si: 0);
     expect(pages(empty), 1);
+  });
+}
+
+void seriesTests() {
+  group('Reihen fortsetzen', () {
+    test('Monate, Wochentage, Quartale', () {
+      expect(continueSeries(['Januar', 'Februar'], 2), ['März', 'April']);
+      expect(continueSeries(['November'], 3), ['Dezember', 'Januar', 'Februar']);
+      expect(continueSeries(['Mo'], 2), ['Di', 'Mi']);
+      expect(continueSeries(['Montag', 'Mittwoch'], 2), ['Freitag', 'Sonntag']);
+      expect(continueSeries(['JAN'], 1), ['FEB']);
+      expect(continueSeries(['Q3'], 2), ['Q4', 'Q1']);
+    });
+    test('Zahlen', () {
+      expect(continueSeries(['1', '2'], 3), ['3', '4', '5']);
+      expect(continueSeries(['10', '20'], 2), ['30', '40']);
+      expect(continueSeries(['5'], 2), ['6', '7']);
+      expect(continueSeries(['1,5', '2'], 2), ['2,5', '3']);
+    });
+    test('Daten', () {
+      expect(continueSeries(['30.11.2026', '01.12.2026'], 2), ['02.12.2026', '03.12.2026']);
+      expect(continueSeries(['31.01.2026', '28.02.2026'], 2), ['31.03.2026', '30.04.2026']);
+    });
+    test('Text mit Zahl und Formeln', () {
+      expect(continueSeries(['Woche 1'], 2), ['Woche 2', 'Woche 3']);
+      expect(continueSeries(['Nr. 007', 'Nr. 008'], 2), ['Nr. 009', 'Nr. 010']);
+      expect(continueSeries(['Apfel', 'Birne'], 3), ['Apfel', 'Birne', 'Apfel']);
+      expect(
+        continueSeries(['=A1'], 2, shift: (raw, st) => '$raw+$st'),
+        ['=A1+1', '=A1+2'],
+      );
+    });
   });
 }
 

@@ -16,6 +16,7 @@ import 'package:saber/data/sheets.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/pages/sheet/chart_dialog.dart';
 import 'package:saber/data/sheet/sheet_pdf.dart';
+import 'package:saber/data/sheet/sheet_series.dart';
 import 'package:saber/pages/sheet/cond_dialog.dart';
 import 'package:saber/pages/sheet/print_dialog.dart';
 import 'package:saber/pages/sheet/sheet_grid.dart';
@@ -1002,6 +1003,40 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     setState(() {});
   }
 
+  /// Setzt die Anfangswerte der Markierung logisch fort (Monate, Zahlen, Daten …).
+  void _series({required bool down}) {
+    _commit();
+    final wb = _wb!;
+    final r = _rng;
+    final lines = down ? r.c2 - r.c1 + 1 : r.r2 - r.r1 + 1;
+    final len = down ? r.r2 - r.r1 + 1 : r.c2 - r.c1 + 1;
+    if (len < 2) return;
+    _pushUndo();
+    for (var l = 0; l < lines; l++) {
+      int cOf(int i) => down ? r.c1 + l : r.c1 + i;
+      int rOf(int i) => down ? r.r1 + i : r.r1 + l;
+      var n = 0;
+      while (n < len && wb.rawAt(_si, cOf(n), rOf(n)).trim().isNotEmpty) {
+        n++;
+      }
+      if (n == 0) continue;
+      if (n >= len) n = len > 2 ? 2 : 1;
+      final seeds = [for (var i = 0; i < n; i++) wb.rawAt(_si, cOf(i), rOf(i))];
+      final out = continueSeries(
+        seeds,
+        len - n,
+        shift: (raw, st) => Workbook.shiftRaw(raw, down ? 0 : st, down ? st : 0),
+      );
+      final style = wb.styleAt(_si, cOf(n - 1), rOf(n - 1));
+      for (var i = 0; i < out.length; i++) {
+        wb.setRaw(_si, cOf(n + i), rOf(n + i), out[i]);
+        wb.setStyle(_si, cOf(n + i), rOf(n + i), style);
+      }
+    }
+    _touch();
+    setState(() {});
+  }
+
   void _autoSum() {
     _commit();
     final wb = _wb!;
@@ -1551,6 +1586,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuDivider(),
                 PopupMenuItem(value: 'down', child: Text('Nach unten ausfüllen')),
                 PopupMenuItem(value: 'right', child: Text('Nach rechts ausfüllen')),
+                PopupMenuItem(value: 'sdown', child: Text('Reihe nach unten fortsetzen')),
+                PopupMenuItem(value: 'sright', child: Text('Reihe nach rechts fortsetzen')),
                 PopupMenuItem(value: 'clear', child: Text('Inhalt löschen')),
                 PopupMenuItem(value: 'clearfmt', child: Text('Inhalt und Formate löschen')),
                 PopupMenuDivider(),
@@ -1595,6 +1632,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _fill(down: true);
       case 'right':
         _fill(down: false);
+      case 'sdown':
+        _series(down: true);
+      case 'sright':
+        _series(down: false);
       case 'clear':
         _clearSelection();
       case 'clearfmt':
@@ -2098,8 +2139,64 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         ),
       );
     }
+    if (!_editing && _wb != null) {
+      final rg = _rng;
+      final kx = g.headW + g.colPos[rg.c2 + 1] - ox;
+      final ky = g.headH + g.rowPos[rg.r2 + 1] - oy;
+      if (kx > g.headW && ky > g.headH && kx < _vp.width + 20 && ky < _vp.height + 20) {
+        kids.add(
+          Positioned(
+            left: kx - 22,
+            top: ky - 22,
+            width: 44,
+            height: 44,
+            child: GestureDetector(
+              key: const Key('sel-knob'),
+              behavior: HitTestBehavior.opaque,
+              dragStartBehavior: DragStartBehavior.down,
+              onPanStart: (_) {
+                _knobPt = Offset(kx - 6, ky - 6);
+                _dragAnchor = (c: rg.c1, r: rg.r1);
+                _ac = rg.c1;
+                _ar = rg.r1;
+                _ec = rg.c2;
+                _er = rg.r2;
+                _lastPtr = _knobPt;
+                _startAuto();
+              },
+              onPanUpdate: (d) {
+                _knobPt += d.delta;
+                _onLongMove(_knobPt);
+              },
+              onPanEnd: (_) {
+                _dragAnchor = null;
+                _autoTimer?.cancel();
+              },
+              onPanCancel: () {
+                _dragAnchor = null;
+                _autoTimer?.cancel();
+              },
+              child: Align(
+                alignment: Alignment.center,
+                child: Container(
+                  width: 16,
+                  height: 16,
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+    }
     return Stack(children: kids);
   }
+
+  Offset _knobPt = Offset.zero;
 
   Widget _tool(IconData icon, String tip, VoidCallback? onTap, {bool on = false}) {
     return IconButton(

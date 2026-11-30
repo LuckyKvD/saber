@@ -124,6 +124,34 @@ void main() {
     expect(wb.styleAt(0, 0, 3), CellStyle.none);
   });
 
+  testWidgets('Reihe fortsetzen und Auswahl-Griff', (tester) async {
+    final wb = await pump(tester);
+    await type(tester, 'Januar'); // A1
+    await type(tester, 'Februar'); // A2
+    final gesture = await tester.startGesture(cell(tester, 0, 0));
+    await tester.pump(const Duration(milliseconds: 700));
+    await gesture.moveTo(cell(tester, 0, 4));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reihe nach unten fortsetzen'));
+    await tester.pumpAndSettle();
+    expect(wb.rawAt(0, 0, 2), 'März');
+    expect(wb.rawAt(0, 0, 4), 'Mai');
+    // Griff: unten rechts an der Markierung A1:A5 nach C5 ziehen
+    final knob = find.byKey(const Key('sel-knob'));
+    expect(knob, findsOneWidget);
+    final g = await tester.startGesture(tester.getCenter(knob));
+    await g.moveBy(const Offset(40, 0));
+    await g.moveTo(cell(tester, 2, 4) + const Offset(-4, -4));
+    await tester.pump();
+    await g.up();
+    await tester.pump();
+    expect(find.text('A1:C5'), findsWidgets);
+  });
+
   testWidgets('Spaltenbreite und Zeilenhöhe per Fingerzug an der Kopfkante', (tester) async {
     final wb = await pump(tester);
     final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));

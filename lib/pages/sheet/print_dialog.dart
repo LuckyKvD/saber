@@ -15,6 +15,7 @@ Future<PrintChoice?> showPrintDialog(
     fit: initial.fit,
     percent: initial.percent,
     gridlines: initial.gridlines,
+    headings: initial.headings,
     header: initial.header,
     footer: initial.footer,
     margin: initial.margin,
@@ -88,6 +89,13 @@ Future<PrintChoice?> showPrintDialog(
                     value: o.gridlines,
                     onChanged: (v) => setState(() => o.gridlines = v ?? false),
                     title: const Text('Gitternetzlinien drucken'),
+                  ),
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: o.headings,
+                    onChanged: (v) => setState(() => o.headings = v ?? false),
+                    title: const Text('Zeilen- und Spaltenüberschriften drucken'),
                   ),
                   TextField(
                     controller: header,
