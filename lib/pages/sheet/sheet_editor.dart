@@ -711,8 +711,6 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       if (_chartSel != null) setState(() => _chartSel = null);
     }
     final g = _geom;
-    final ox = _hc.hasClients ? _hc.offset : 0.0;
-    final oy = _vc.hasClients ? _vc.offset : 0.0;
     if (p.dx < g.headW && p.dy < g.headH) {
       _commit();
       setState(() {

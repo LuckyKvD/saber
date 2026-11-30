@@ -283,6 +283,33 @@ class Sheet {
         grow = true;
       }
     }
+    // Leere Randzeilen/-spalten (z. B. die gerade ausgewählte leere Zelle) abschneiden.
+    bool rowEmpty(int rr) {
+      for (var cc = c1; cc <= c2; cc++) {
+        if (filled(cc, rr)) return false;
+      }
+      return true;
+    }
+
+    bool colEmpty(int cc) {
+      for (var rr = r1; rr <= r2; rr++) {
+        if (filled(cc, rr)) return false;
+      }
+      return true;
+    }
+
+    while (r2 > r1 && rowEmpty(r2)) {
+      r2--;
+    }
+    while (r1 < r2 && rowEmpty(r1)) {
+      r1++;
+    }
+    while (c2 > c1 && colEmpty(c2)) {
+      c2--;
+    }
+    while (c1 < c2 && colEmpty(c1)) {
+      c1++;
+    }
     return (c1: c1, r1: r1, c2: c2, r2: r2);
   }
 
@@ -810,7 +837,8 @@ class Workbook implements EvalHost {
   bool sortRange(int si, int c1, int r1, int c2, int r2, int key, {required bool asc, bool header = true}) {
     final sh = sheets[si];
     final start = header ? r1 + 1 : r1;
-    if (start >= r2 || key < c1 || key > c2) return start == r2 && key >= c1 && key <= c2;
+    if (key < c1 || key > c2) return false;
+    if (start >= r2) return true;
     if (sh.merges.any((m) => m.overlaps(c1, start, c2, r2))) return false;
     int rank(Object? v) => v == null || v == ''
         ? 5
