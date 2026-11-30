@@ -466,6 +466,10 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 - Option „Zeilen- und Spaltenüberschriften drucken“ (A, B… / 1, 2…) im Druckdialog.
 - Nicht enthalten: Wiederholungszeilen, eigene Papiergrößen.
 
+**Auswahl-Griff und Reihen (Tabellen)**
+- Unten rechts an der Markierung sitzt ein Punkt. Mit dem Finger darauf ziehen vergrößert die Markierung (am Rand scrollt die Tabelle mit). Ein einfacher Fingerzug auf einer Zelle scrollt weiterhin; Markieren per Langdruck + Ziehen bleibt.
+- Menü „Reihe nach unten/rechts fortsetzen“: Markierung aufziehen, die ersten Zellen sind die Vorgabe, der Rest wird gefüllt. Erkannt werden Monate (lang/kurz), Wochentage (lang/kurz), Quartale, Zahlen (konstante Schrittweite, sonst lineare Regression), Daten (Tage oder ganze Monate, Monatsende wird gekürzt), Text mit Zahl („Woche 1“, „Nr. 007“ mit Nullen), Formeln (Bezüge werden verschoben). Alles andere wird zyklisch wiederholt. Sind alle Zellen belegt, dienen die ersten zwei als Vorgabe.
+
 **Technik**
 - `lib/data/sheet/`: `sheet_formula.dart` (Parser, Funktionen, Bezugsanpassung), `sheet_format.dart` (Zahlenformate, Eingabeerkennung), `sheet_model.dart` (Zellen, Blätter, Verbindungen, Umbrüche, Arbeitsmappe mit Ergebnis-Cache), `sheet_cond.dart` (Regeln, Auswertung), `sheet_chart.dart` (Diagramm-Modell, Datenlesen), `sheet_pdf.dart` (Seitenaufteilung und PDF), `xlsx_io.dart` (Import/Export). `lib/pages/sheet/`: Gitter (`sheet_grid.dart`, eigener `CustomPainter`, nur sichtbare Zellen), Editor, `chart_painter.dart`, Dialoge für Regeln, Diagramme und Druck.
 - Rechengenauigkeit: `double`; Anzeige und RUNDEN rechnen wie Excel auf 15 signifikante Stellen.
