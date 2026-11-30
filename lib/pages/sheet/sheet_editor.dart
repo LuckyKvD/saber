@@ -12,6 +12,8 @@ import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
+import 'package:saber/data/sheet/sheet_chart.dart';
+import 'package:saber/pages/sheet/chart_dialog.dart';
 import 'package:saber/pages/sheet/cond_dialog.dart';
 import 'package:saber/pages/sheet/sheet_grid.dart';
 
@@ -85,6 +87,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   _Clip? _clip;
   var _clipText = '';
   CellRange? _drag;
+
+  // Diagramme: Auswahl und Ziehen
+  int? _chartSel;
+  ({bool resize, Offset start, Rect orig})? _chartDrag;
   ({int c, int r})? _dragAnchor;
   Timer? _autoTimer;
   var _lastPtr = Offset.zero;
@@ -533,8 +539,149 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     return (c: g.colAt(p.dx - g.headW + ox), r: g.rowAt(p.dy - g.headH + oy));
   }
 
+  Rect _chartRect(SheetChart ch) {
+    final g = _geom;
+    final ox = _hc.hasClients ? _hc.offset : 0.0;
+    final oy = _vc.hasClients ? _vc.offset : 0.0;
+    return Rect.fromLTWH(g.headW + ch.x * _zoom - ox, g.headH + ch.y * _zoom - oy, ch.w * _zoom, ch.h * _zoom);
+  }
+
+  int? _chartAt(Offset p) {
+    final g = _geom;
+    if (p.dx < g.headW || p.dy < g.headH) return null;
+    final charts = _wb!.sheets[_si].charts;
+    for (var i = charts.length - 1; i >= 0; i--) {
+      if (_chartRect(charts[i]).inflate(i == _chartSel ? 10 : 0).contains(p)) return i;
+    }
+    return null;
+  }
+
+  void _chartLongStart(int i, Offset p) {
+    final ch = _wb!.sheets[_si].charts[i];
+    final rect = _chartRect(ch);
+    _pushUndo();
+    HapticFeedback.selectionClick();
+    setState(() {
+      _chartSel = i;
+      _chartDrag = (
+        resize: (rect.bottomRight - p).distance < 36,
+        start: p,
+        orig: Rect.fromLTWH(ch.x, ch.y, ch.w, ch.h),
+      );
+    });
+  }
+
+  void _chartMove(Offset p) {
+    final d = _chartDrag;
+    final i = _chartSel;
+    if (d == null || i == null || i >= _wb!.sheets[_si].charts.length) return;
+    final ch = _wb!.sheets[_si].charts[i];
+    final delta = (p - d.start) / _zoom;
+    if (d.resize) {
+      ch.w = math.max(120, d.orig.width + delta.dx);
+      ch.h = math.max(90, d.orig.height + delta.dy);
+    } else {
+      ch.x = math.max(0, d.orig.left + delta.dx);
+      ch.y = math.max(0, d.orig.top + delta.dy);
+    }
+    _wb!.chartChanged();
+    setState(() {});
+  }
+
+  void _chartEnd() {
+    if (_chartDrag == null) return;
+    setState(() => _chartDrag = null);
+    _touch();
+  }
+
+  Future<void> _insertChart() async {
+    _commit();
+    final wb = _wb!;
+    final r = _rng;
+    if (_single) {
+      _snack('Markiere zuerst die Zellen mit den Daten (z. B. A1:C6).');
+      return;
+    }
+    bool isText(int c, int rr) => wb.valueAt(_si, c, rr) is String;
+    var header = false;
+    for (var c = r.c1 + 1; c <= r.c2; c++) {
+      if (isText(c, r.r1)) header = true;
+    }
+    var labels = false;
+    for (var rr = r.r1 + 1; rr <= r.r2; rr++) {
+      if (isText(r.c1, rr)) labels = true;
+    }
+    final ox = _hc.hasClients ? _hc.offset : 0.0;
+    final oy = _vc.hasClients ? _vc.offset : 0.0;
+    final ch = await showChartEditor(
+      context,
+      SheetChart(
+        type: 'column',
+        c1: r.c1,
+        r1: r.r1,
+        c2: r.c2,
+        r2: r.r2,
+        header: header,
+        labels: labels,
+        x: ox / _zoom + 24,
+        y: oy / _zoom + 24,
+      ),
+      isNew: true,
+    );
+    if (ch == null) return;
+    _pushUndo();
+    wb.addChart(_si, ch);
+    _touch();
+    setState(() => _chartSel = wb.sheets[_si].charts.length - 1);
+  }
+
+  Future<void> _editChart() async {
+    final i = _chartSel;
+    if (i == null || i >= _wb!.sheets[_si].charts.length) return;
+    final wb = _wb!;
+    final old = wb.sheets[_si].charts[i];
+    final ch = await showChartEditor(context, old, isNew: false);
+    if (ch == null) return;
+    _pushUndo();
+    wb.sheets[_si].charts[i] = ch;
+    wb.chartChanged();
+    _touch();
+    setState(() {});
+  }
+
+  void _deleteChart() {
+    final i = _chartSel;
+    if (i == null || i >= _wb!.sheets[_si].charts.length) return;
+    _pushUndo();
+    _wb!.removeChart(_si, i);
+    _touch();
+    setState(() => _chartSel = null);
+  }
+
+  Widget _chartBar(ColorScheme cs) => Material(
+    color: cs.secondaryContainer,
+    child: Row(
+      children: [
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('Diagramm')),
+        TextButton.icon(onPressed: _editChart, icon: const Icon(Icons.edit_outlined), label: const Text('Ändern')),
+        TextButton.icon(onPressed: _deleteChart, icon: const Icon(Icons.delete_outline), label: const Text('Löschen')),
+        const Spacer(),
+        const Flexible(child: Text('Lang drücken und ziehen: verschieben, Ecke: Größe', style: TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
+        IconButton(tooltip: 'Auswahl aufheben', icon: const Icon(Icons.close), onPressed: () => setState(() => _chartSel = null)),
+      ],
+    ),
+  );
+
   void _onTap(Offset p) {
     if (_wb == null) return;
+    if (!_editing) {
+      final ci = _chartAt(p);
+      if (ci != null) {
+        setState(() => _chartSel = ci);
+        return;
+      }
+      if (_chartSel != null) setState(() => _chartSel = null);
+    }
     final g = _geom;
     final ox = _hc.hasClients ? _hc.offset : 0.0;
     final oy = _vc.hasClients ? _vc.offset : 0.0;
@@ -1211,6 +1358,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     if (_editing && !_formulaMode) _commit();
     setState(() {
       _si = i;
+      _chartSel = null;
       if (!_editing) {
         _ac = _ec = 0;
         _ar = _er = 0;
@@ -1423,6 +1571,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               children: [
                 _formulaBar(cs),
                 Expanded(child: _grid(wb, cs)),
+                if (_chartSel != null && _chartSel! < wb.sheets[_si].charts.length) _chartBar(cs),
                 _formatBar(cs),
                 _tabs(wb, cs),
               ],
@@ -1728,10 +1877,17 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 }
                 return;
               }
+              if (!_editing) {
+                final ci = _chartAt(p);
+                if (ci != null) {
+                  _chartLongStart(ci, p);
+                  return;
+                }
+              }
               _onLongStart(p);
             },
-            onLongPressMoveUpdate: (d) => _onLongMove(d.localPosition),
-            onLongPressEnd: (_) => _onLongEnd(),
+            onLongPressMoveUpdate: (d) => _chartDrag != null ? _chartMove(d.localPosition) : _onLongMove(d.localPosition),
+            onLongPressEnd: (_) => _chartDrag != null ? _chartEnd() : _onLongEnd(),
             dragStartBehavior: DragStartBehavior.down,
             onPanStart: _refMode ? (d) => _onLongStart(d.localPosition) : null,
             onPanUpdate: _refMode ? (d) => _onLongMove(d.localPosition) : null,
@@ -1764,6 +1920,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                           activeRow: _ar,
                           scheme: cs,
                           dragRange: _drag,
+                          selectedChart: _chartSel,
                         ),
                       ),
                     ),
@@ -1991,6 +2148,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               _toggleMerge,
               on: _wb?.sheets[_si].mergeAt(_ac, _ar) != null,
             ),
+            _tool(Icons.bar_chart, 'Diagramm einfügen', _insertChart),
             _tool(Icons.rule, 'Bedingte Formatierung', _condMenu, on: _wb?.sheets[_si].condRules.isNotEmpty ?? false),
             _tool(Icons.format_color_fill, 'Hintergrundfarbe', _pickFill),
             _tool(Icons.format_color_text, 'Schriftfarbe', _pickTextColor),

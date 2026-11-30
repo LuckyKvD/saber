@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/pages/sheet/chart_painter.dart';
 
 /// Maße des Gitters (Spalten- und Zeilenpositionen) für ein Blatt.
 class GridGeom {
@@ -108,6 +110,7 @@ class GridPainter extends CustomPainter {
     required this.activeRow,
     required this.scheme,
     this.dragRange,
+    this.selectedChart,
   }) : super(repaint: Listenable.merge([hc, vc]));
 
   final Workbook wb;
@@ -118,6 +121,7 @@ class GridPainter extends CustomPainter {
   final int activeCol, activeRow;
   final ColorScheme scheme;
   final CellRange? dragRange;
+  final int? selectedChart;
 
   @override
   bool shouldRepaint(covariant GridPainter old) => true;
@@ -218,6 +222,42 @@ class GridPainter extends CustomPainter {
     for (final m in visMerges) {
       final st = sh.at(m.c1, m.r1)?.style;
       if (st != null && st.border != 0) _paintBorder(canvas, mergeRect(m), st, z);
+    }
+
+    // Diagramme
+    for (var i = 0; i < sh.charts.length; i++) {
+      final ch = sh.charts[i];
+      final rect = Rect.fromLTWH(hw + ch.x * z - ox, hh + ch.y * z - oy, ch.w * z, ch.h * z);
+      if (!rect.overlaps(area)) continue;
+      final data = (wb.condCache[ch] ??= buildChartData(wb, si, ch)) as ChartData;
+      canvas.save();
+      canvas.clipRect(rect);
+      canvas.translate(rect.left, rect.top);
+      paintChart(
+        canvas,
+        rect.size,
+        ch,
+        data,
+        bg: scheme.surface,
+        fg: scheme.onSurface,
+        gridColor: scheme.outlineVariant,
+        s: z,
+      );
+      canvas.restore();
+      final sel = selectedChart == i;
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..color = sel ? scheme.primary : scheme.outline
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = sel ? 2.5 : 1,
+      );
+      if (sel) {
+        canvas.drawRect(
+          Rect.fromCenter(center: rect.bottomRight, width: 18, height: 18),
+          Paint()..color = scheme.primary,
+        );
+      }
     }
 
     // Auswahl

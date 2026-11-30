@@ -27,6 +27,13 @@ void main() {
     return o + Offset(32 + 96.0 * c + 48, 20 + 30.0 * r + 15);
   }
 
+  /// Tippt ein Werkzeug der waagerecht scrollbaren Formatleiste an (ggf. erst hinscrollen).
+  Future<void> tapTool(WidgetTester tester, Finder f) async {
+    await tester.ensureVisible(f);
+    await tester.pump();
+    await tester.tap(f);
+  }
+
   Future<void> type(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(TextField), text);
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -75,7 +82,7 @@ void main() {
     final st = wb.styleAt(0, 0, 2);
     expect(st.bold, isTrue);
     expect(st.align, 2);
-    await tester.tap(find.byIcon(Icons.pin_outlined));
+    await tapTool(tester, find.byIcon(Icons.pin_outlined));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Währung Euro (1.234,00 €)'));
     await tester.pumpAndSettle();
@@ -253,7 +260,7 @@ void main() {
     await tester.pump();
     await g.up();
     await tester.pump();
-    await tester.tap(find.byTooltip('Rahmen'));
+    await tapTool(tester, find.byTooltip('Rahmen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Außenrahmen'));
     await tester.pumpAndSettle();
@@ -262,7 +269,7 @@ void main() {
     expect(wb.styleAt(0, 0, 0).side(CellStyle.right), 0);
     expect(wb.styleAt(0, 1, 1).side(CellStyle.right), 1);
     expect(wb.styleAt(0, 1, 1).side(CellStyle.bottom), 1);
-    await tester.tap(find.byTooltip('Zellen verbinden / Verbindung aufheben'));
+    await tapTool(tester, find.byTooltip('Zellen verbinden / Verbindung aufheben'));
     await tester.pump();
     expect(wb.sheets[0].merges.single, const MergeRange(0, 0, 1, 1));
     // Antippen einer verbundenen Zelle wählt die ganze Verbindung
@@ -271,8 +278,50 @@ void main() {
     await tester.tapAt(cell(tester, 1, 1));
     await tester.pump();
     expect(find.text('A1:B2'), findsNothing); // Name zeigt nur eine Zelle
-    await tester.tap(find.byTooltip('Zellen verbinden / Verbindung aufheben'));
+    await tapTool(tester, find.byTooltip('Zellen verbinden / Verbindung aufheben'));
     await tester.pump();
     expect(wb.sheets[0].merges, isEmpty);
+  });
+
+  testWidgets('Diagramm einfügen, auswählen und löschen', (tester) async {
+    final wb = await pump(tester);
+    await type(tester, 'Name'); // A1
+    await tester.tapAt(cell(tester, 1, 0));
+    await tester.pump();
+    await type(tester, 'Wert'); // B1
+    await tester.tapAt(cell(tester, 0, 1));
+    await tester.pump();
+    await type(tester, 'a');
+    await tester.tapAt(cell(tester, 1, 1));
+    await tester.pump();
+    await type(tester, '5');
+    // A1:B2 markieren
+    final g = await tester.startGesture(cell(tester, 0, 0));
+    await tester.pump(const Duration(milliseconds: 700));
+    await g.moveTo(cell(tester, 1, 1));
+    await tester.pump();
+    await g.up();
+    await tester.pump();
+    await tapTool(tester, find.byTooltip('Diagramm einfügen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(wb.sheets[0].charts.length, 1);
+    expect(wb.sheets[0].charts.single.header, true);
+    expect(find.text('Diagramm'), findsOneWidget); // Leiste des ausgewählten Diagramms
+    // Verschieben per Langdruck und Ziehen
+    final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));
+    final start = o + const Offset(32 + 24 + 100, 20 + 24 + 100);
+    final drag = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 700));
+    await drag.moveTo(start + const Offset(40, 30));
+    await tester.pump();
+    await drag.up();
+    await tester.pump();
+    expect(wb.sheets[0].charts.single.x, closeTo(64, 1.5));
+    expect(wb.sheets[0].charts.single.y, closeTo(54, 1.5));
+    await tester.tap(find.text('Löschen'));
+    await tester.pumpAndSettle();
+    expect(wb.sheets[0].charts, isEmpty);
   });
 }

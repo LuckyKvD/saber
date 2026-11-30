@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
@@ -228,6 +229,7 @@ class Sheet {
 
   final List<MergeRange> merges = [];
   final List<CondRule> condRules = [];
+  final List<SheetChart> charts = [];
 
   MergeRange? mergeAt(int c, int r) {
     for (final m in merges) {
@@ -607,6 +609,32 @@ class Workbook implements EvalHost {
     sh.merges
       ..clear()
       ..addAll(newMerges);
+    final keepCharts = <SheetChart>[];
+    for (final ch in sh.charts) {
+      final a = rows ? ch.r1 : ch.c1;
+      final b = rows ? ch.r2 : ch.c2;
+      int na, nb;
+      if (delta > 0) {
+        na = a >= at ? a + delta : a;
+        nb = b >= at ? b + delta : b;
+      } else {
+        final k = -delta;
+        na = a < at ? a : (a >= at + k ? a - k : at);
+        nb = b < at ? b : (b >= at + k ? b - k : at - 1);
+      }
+      if (nb < na || nb >= limit) continue;
+      if (rows) {
+        ch.r1 = na;
+        ch.r2 = nb;
+      } else {
+        ch.c1 = na;
+        ch.c2 = nb;
+      }
+      keepCharts.add(ch);
+    }
+    sh.charts
+      ..clear()
+      ..addAll(keepCharts);
     restructureRules(
       sh.condRules,
       own: sh.name,
@@ -699,6 +727,24 @@ class Workbook implements EvalHost {
     _changed();
   }
 
+  /// Ändert die Diagrammliste eines Blatts (hinzufügen, ersetzen, entfernen).
+  void addChart(int si, SheetChart ch) {
+    sheets[si].charts.add(ch);
+    _changed();
+  }
+
+  void removeChart(int si, int index) {
+    if (index < 0 || index >= sheets[si].charts.length) return;
+    sheets[si].charts.removeAt(index);
+    _changed();
+  }
+
+  /// Nach Verschieben/Ändern eines Diagramms Anzeige und Speicherstand neu anstoßen.
+  void chartChanged() {
+    condCache.clear();
+    rev++;
+  }
+
   void moveSheet(int from, int to) {
     if (from < 0 || from >= sheets.length || to < 0 || to >= sheets.length) return;
     final s = sheets.removeAt(from);
@@ -754,6 +800,7 @@ class Workbook implements EvalHost {
           ],
           if (sh.merges.isNotEmpty)
             'm': [for (final m in sh.merges) [m.c1, m.r1, m.c2, m.r2]],
+          if (sh.charts.isNotEmpty) 'ch': [for (final c in sh.charts) c.toJson()],
           if (sh.condRules.isNotEmpty) 'cf': [for (final r in sh.condRules) r.toJson()],
           if (sh.colWidths.isNotEmpty)
             'cw': {for (final e in sh.colWidths.entries) '${e.key}': e.value},
@@ -789,6 +836,11 @@ class Workbook implements EvalHost {
             l[2] < maxSheetCols && l[3] < maxSheetRows) {
           sh.merges.add(MergeRange(l[0], l[1], l[2], l[3]));
         }
+      }
+      for (final x in (m['ch'] as List? ?? const [])) {
+        if (x is! Map) continue;
+        final ch = SheetChart.fromJson(x.cast<String, dynamic>());
+        if (ch != null) sh.charts.add(ch);
       }
       for (final x in (m['cf'] as List? ?? const [])) {
         if (x is! Map) continue;

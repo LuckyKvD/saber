@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
@@ -26,6 +27,7 @@ String d(Workbook w, String ref, {int sheet = 0}) {
 
 void main() {
   condTests();
+  chartTests();
   group('Zahlen und Formate', () {
     test('Eingabe deutsch', () {
       expect(parseNumber('1.234,5'), 1234.5);
@@ -606,5 +608,38 @@ void condTests() {
     final back = Workbook.fromJsonString(w.toJsonString());
     expect(back.sheets[0].condRules.length, 3);
     expect(back.condAt(0, 0, 2)?.fill, 0xFF00FF00);
+  });
+}
+
+void chartTests() {
+  test('Diagramm: Daten lesen, in Zeilen oder Spalten, Speichern, Einfügen', () {
+    final w = wb({
+      'A1': 'Monat', 'B1': 'Nord', 'C1': 'Süd',
+      'A2': 'Jan', 'B2': '10', 'C2': '20',
+      'A3': 'Feb', 'B3': '30', 'C3': '=B3+1',
+    });
+    final ch = SheetChart(type: 'column', c1: 0, r1: 0, c2: 2, r2: 2);
+    final d = buildChartData(w, 0, ch);
+    expect(d.cats, ['Jan', 'Feb']);
+    expect(d.names, ['Nord', 'Süd']);
+    expect(d.series, [[10, 30], [20, 31]]);
+    ch.byRows = true;
+    final r = buildChartData(w, 0, ch);
+    expect(r.cats, ['Nord', 'Süd']);
+    expect(r.names, ['Jan', 'Feb']);
+    expect(r.series, [[10, 20], [30, 31]]);
+    ch.byRows = false;
+    ch.header = false;
+    ch.labels = false;
+    final plain = buildChartData(w, 0, ch);
+    expect(plain.cats.length, 3);
+    expect(plain.series.length, 3);
+    w.addChart(0, ch);
+    w.insertRows(0, 1, 2);
+    expect(w.sheets[0].charts.single.r2, 4);
+    final back = Workbook.fromJsonString(w.toJsonString());
+    expect(back.sheets[0].charts.single.toJson(), w.sheets[0].charts.single.toJson());
+    w.deleteRows(0, 0, 10);
+    expect(w.sheets[0].charts, isEmpty);
   });
 }
