@@ -1907,10 +1907,12 @@ Object? _call(CallNode n, EvalCtx x) {
       return ok(ipv * ir * (iper / inper - 1));
     case 'NUMBERVALUE':
       need(1, 3);
-      final dsep = has(1) && sv(1).isNotEmpty ? sv(1)[0] : ',';
-      final gsep = has(2) && sv(2).isNotEmpty ? sv(2)[0] : '.';
+      final dtxt = has(1) ? _str(sv(1)) : '';
+      final gtxt = has(2) ? _str(sv(2)) : '';
+      final dsep = dtxt.isNotEmpty ? dtxt[0] : ',';
+      final gsep = gtxt.isNotEmpty ? gtxt[0] : '.';
       if (dsep == gsep) throw SheetEx(SheetError.value);
-      var nt = sv(0).replaceAll(RegExp(r'\s'), '');
+      var nt = _str(sv(0)).replaceAll(RegExp(r'\s'), '');
       var pct = 0;
       while (nt.endsWith('%')) {
         pct++;
