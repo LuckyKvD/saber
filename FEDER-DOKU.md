@@ -522,6 +522,6 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 6. Settings → Actions → General: „Fork pull request workflows“: Genehmigung für alle externen Mitwirkenden verlangen.
 7. Settings → Collaborators, Deploy keys und Webhooks auf Unbekanntes prüfen.
 
-**Offen (Unsicher):** Die committete `pubspec.lock` kennt cryptography, flutter_map, latlong2 und local_auth nicht; deren Versionen werden beim Build aufgelöst. Nach Ausgabe der Versionen werden die direkten Pakete in `pubspec.yaml` exakt festgelegt. Weitere (indirekte) Pakete bleiben dadurch noch ungepinnt.
+**Pakete festgenagelt (30.11.2026):** cryptography 2.9.0, xml 6.6.1, flutter_map 8.3.2, latlong2 0.9.1, local_auth 3.0.2 sind in `pubspec.yaml` exakt festgelegt (aus Build 261 ausgelesen). **Offen (Unsicher):** Indirekte Pakete dieser fünf stehen weiterhin nicht in der committeten `pubspec.lock` und werden beim Build aufgelöst.
 
 **ML Kit (Fakt):** Die Handschrift-Erkennung lädt Sprachmodelle über Googles ML-Kit-Modellverwaltung nach; Notizinhalte werden dabei nicht übertragen. Wer keinerlei Google-Zugriff möchte, muss die Erkennung abschalten oder ersetzen.
