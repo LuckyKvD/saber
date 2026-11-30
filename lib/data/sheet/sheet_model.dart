@@ -258,6 +258,27 @@ class Sheet {
   /// Blattschutz: gesperrte Zellen (Standard) lassen sich nicht ändern.
   bool protected = false;
 
+  /// Kennwort-Hash des Blattschutzes im Excel-Format (4 Hexziffern) oder `null`.
+  /// Fakt: dieses Verfahren ist schwach (16 Bit) und dient nur dem Schutz vor
+  /// Versehen, nicht vor Absicht; es ist aber mit Excel/Planmaker austauschbar.
+  String? protectHash;
+
+  /// Excel-Kennwort-Hash (ECMA-376 „legacy“).
+  static String passwordHash(String pw) {
+    var x = 0;
+    final u = pw.codeUnits;
+    for (var i = u.length - 1; i >= 0; i--) {
+      x = ((x >> 14) & 1) | ((x << 1) & 0x7fff);
+      x ^= u[i];
+    }
+    x = ((x >> 14) & 1) | ((x << 1) & 0x7fff);
+    x ^= u.length;
+    x ^= 0xCE4B;
+    return x.toRadixString(16).toUpperCase().padLeft(4, '0');
+  }
+
+  bool checkPassword(String pw) => protectHash == null || protectHash == passwordHash(pw);
+
   /// Zusammenhängender Datenbereich um eine Zelle (wie Strg+A in Excel).
   ({int c1, int r1, int c2, int r2}) currentRegion(int c, int r) {
     bool filled(int cc, int rr) => (at(cc, rr)?.raw ?? '').isNotEmpty;
@@ -447,13 +468,20 @@ class Workbook implements EvalHost {
   static final _nameRe = RegExp(r'^[\p{L}_][\p{L}\p{N}_.]*$', unicode: true);
 
   /// Gültiger Name? (Kein Zellbezug, kein Wahrheitswert, nicht schon vergeben.)
-  static bool validName(String name) {
-    if (!_nameRe.hasMatch(name) || name.length > 64) return false;
+  static bool validName(String name) => nameProblem(name) == null;
+
+  /// Begründung, warum [name] kein gültiger Name ist (`null` = gültig).
+  static String? nameProblem(String name) {
+    if (name.isEmpty) return 'Der Name darf nicht leer sein.';
+    if (name.length > 64) return 'Der Name ist zu lang (höchstens 64 Zeichen).';
+    if (name.contains(' ')) return 'Keine Leerzeichen erlaubt – nimm einen Unterstrich: Mein_Name.';
+    if (RegExp(r'^\d').hasMatch(name)) return 'Der Name muss mit einem Buchstaben oder _ beginnen.';
+    if (!_nameRe.hasMatch(name)) return 'Nur Buchstaben, Ziffern, _ und . sind erlaubt.';
     final up = name.toUpperCase();
-    if (up == 'WAHR' || up == 'FALSCH' || up == 'TRUE' || up == 'FALSE') return false;
-    if (parseCellRef(name) != null) return false;
-    if (RegExp(r'^[RC]\d*$', caseSensitive: false).hasMatch(name)) return false;
-    return true;
+    if (up == 'WAHR' || up == 'FALSCH' || up == 'TRUE' || up == 'FALSE') return 'Das ist ein Wahrheitswert, kein Name.';
+    if (parseCellRef(name) != null) return 'Das sieht wie ein Zellbezug aus (z. B. A1) – nimm einen anderen Namen.';
+    if (RegExp(r'^[RC]\d*$', caseSensitive: false).hasMatch(name)) return 'R und C (mit Zahl) sind als Zeilen-/Spaltenbezug reserviert.';
+    return null;
   }
 
   /// Legt einen Namen an oder ersetzt ihn. `ref` muss ein Bezug mit Blattname sein.
@@ -1161,6 +1189,7 @@ class Workbook implements EvalHost {
           if (sh.freezeCols > 0 || sh.freezeRows > 0) 'fz': [sh.freezeCols, sh.freezeRows],
           if (sh.hiddenRows.isNotEmpty) 'hr': (sh.hiddenRows.toList()..sort()),
           if (sh.protected) 'pr': 1,
+          if (sh.protected && sh.protectHash != null) 'ph': sh.protectHash,
           if (sh.filter != null) 'fl': sh.filter!.toJson(),
           if (sh.rowBreaks.isNotEmpty) 'rb': (sh.rowBreaks.toList()..sort()),
           if (sh.colBreaks.isNotEmpty) 'cb': (sh.colBreaks.toList()..sort()),
@@ -1213,6 +1242,7 @@ class Workbook implements EvalHost {
         if (x is num && x >= 0) sh.hiddenRows.add(x.toInt());
       }
       sh.protected = m['pr'] == 1;
+      sh.protectHash = sh.protected && m['ph'] is String ? m['ph'] as String : null;
       if (m['fl'] is Map) sh.filter = SheetFilter.fromJson((m['fl'] as Map).cast<String, dynamic>());
       for (final x in (m['rb'] as List? ?? const [])) {
         if (x is num && x >= 0) sh.rowBreaks.add(x.toInt());

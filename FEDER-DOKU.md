@@ -494,3 +494,13 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 - Formate für ganze Spalten/Zeilen gelten für die aktuell angezeigten Zeilen/Spalten, nicht für später hinzukommende.
 - Diagramme sind an Pixelpositionen des Blatts gebunden und wandern beim Einfügen von Zeilen nicht mit (ihre Datenbereiche schon).
 - Die Rechenzeit wurde noch nicht auf dem Tab Active 5 gemessen (nur kleine Tabellen getestet).
+
+### 45.x Nachbesserungen nach Test (30.11.2026)
+
+- Blattschutz: Eingabe über die Formelleiste in gesperrte Zellen wird jetzt mit Hinweis verweigert (vorher stillschweigend verworfen). Titel zeigt „· geschützt“.
+- Blattschutz mit optionalem Kennwort. Das Kennwort wird als Excel-Hash (16 Bit, ECMA-376 „legacy“) gespeichert, damit Planmaker/Excel es lesen und schreiben können. Fakt: das ist nur Schutz vor Versehen, keine Verschlüsselung; ein vergessenes Kennwort lässt sich nicht wiederherstellen (außer über Excel-Werkzeuge).
+- Namensdialog zeigt die Ablehnungsbegründung sofort im Feld (A1-ähnlich, Leerzeichen, Ziffer am Anfang …); OK ist bis dahin gesperrt.
+- Reihe fortsetzen mit nur einer markierten Zelle erklärt, was zu markieren ist.
+- Filter nennt beim Einschalten den gewählten Bereich.
+- xlsx: neuere Funktionen (ARABIC, BASE, DECIMAL, UNICODE, UNICHAR, ISOWEEKNUM, TEXTBEFORE/AFTER, BIT*, COMBINA, IFS, TEXTJOIN, XLOOKUP …) werden mit `_xlfn.` geschrieben und beim Lesen davon befreit.
+- Formel-Stapel 5: BITUND, BITODER, BITXODER, BITLVERSCHIEB, BITRVERSCHIEB, DELTA, GGANZZAHL, SUMMEX2MY2, SUMMEX2PY2, SUMMEXMY2, POLYNOMIAL, KOMBINATIONEN2, STANDARDISIERUNG, FISHER, FISHERINV, PEARSON.

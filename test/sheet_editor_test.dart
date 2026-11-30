@@ -392,4 +392,136 @@ void main() {
     await tester.pumpAndSettle();
     expect(wb.sheets[0].charts, isEmpty);
   });
+
+  testWidgets('Blattschutz: Eingabe über die Formelleiste wird mit Hinweis verweigert', (tester) async {
+    final wb = await pump(tester);
+    await type(tester, 'alt'); // A1
+    await tester.tapAt(cell(tester, 1, 0)); // B1 wählen
+    await type(tester, 'frei'); // B1
+    // B1 entsperren
+    await tester.tapAt(cell(tester, 1, 0));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zellen sperren/entsperren'));
+    await tester.pumpAndSettle();
+    expect(wb.sheets[0].at(1, 0)!.style.unlocked, isTrue);
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Blatt schützen'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pw-field')), 'geheim');
+    await tester.tap(find.byKey(const Key('pw-ok')));
+    await tester.pumpAndSettle();
+    expect(wb.sheets[0].protected, isTrue);
+    expect(wb.sheets[0].protectHash, Workbook.passwordHash('geheim'));
+    expect(find.textContaining('geschützt'), findsWidgets);
+    // A1 (gesperrt) wählen und über die Formelleiste tippen
+    await tester.tapAt(cell(tester, 0, 0));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'neu');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(wb.rawAt(0, 0, 0), 'alt');
+    expect(find.textContaining('Das Blatt ist geschützt'), findsOneWidget);
+    // B1 (entsperrt) lässt sich ändern
+    await tester.tapAt(cell(tester, 1, 0));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'ok');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(wb.rawAt(0, 1, 0), 'ok');
+    // Schutz aufheben, A1 wieder änderbar
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Blattschutz aufheben'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pw-field')), 'falsch');
+    await tester.tap(find.byKey(const Key('pw-ok')));
+    await tester.pumpAndSettle();
+    expect(wb.sheets[0].protected, isTrue);
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Blattschutz aufheben'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pw-field')), 'geheim');
+    await tester.tap(find.byKey(const Key('pw-ok')));
+    await tester.pumpAndSettle();
+    expect(wb.sheets[0].protected, isFalse);
+    await tester.tapAt(cell(tester, 0, 0));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'neu');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(wb.rawAt(0, 0, 0), 'neu');
+  });
+
+  testWidgets('Filter über zwei Spalten wirkt gemeinsam, Z → A sortiert Text', (tester) async {
+    final wb = await pump(tester);
+    for (final t in ['Name', 'Zoe', 'Bert', 'Eva', 'Max']) {
+      await type(tester, t);
+    }
+    await tester.tapAt(cell(tester, 1, 0));
+    await tester.pump();
+    for (final t in ['Wert', '30', '12', '12', '1']) {
+      await type(tester, t);
+    }
+    await tester.tapAt(cell(tester, 0, 0));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filter ein/aus'));
+    await tester.pumpAndSettle();
+    final f = wb.sheets[0].filter!;
+    expect((f.c1, f.r1, f.c2, f.r2), (0, 0, 1, 4));
+    // Spalte B: Wert 12 ausblenden
+    await tester.tapAt(cell(tester, 1, 0) + const Offset(40, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('12'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('flt-ok')));
+    await tester.pumpAndSettle();
+    expect(wb.hiddenRowSet(0), {2, 3});
+    // Spalte A zusätzlich: Max ausblenden
+    await tester.tapAt(cell(tester, 0, 0) + const Offset(40, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Max'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('flt-ok')));
+    await tester.pumpAndSettle();
+    expect(wb.hiddenRowSet(0), {2, 3, 4});
+    // Z → A über Spalte A
+    await tester.tapAt(cell(tester, 0, 0) + const Offset(40, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('flt-desc')));
+    await tester.pumpAndSettle();
+    expect([for (var r = 1; r <= 4; r++) wb.rawAt(0, 0, r)], ['Zoe', 'Max', 'Eva', 'Bert']);
+    expect([for (var r = 1; r <= 4; r++) wb.rawAt(0, 1, r)], ['30', '1', '12', '12']);
+  });
+
+  testWidgets('Namen: ungültige Namen werden im Dialog begründet abgelehnt', (tester) async {
+    final wb = await pump(tester);
+    await type(tester, '5');
+    await tester.tapAt(cell(tester, 0, 0));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Benannte Bereiche …'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('name-new')));
+    await tester.pumpAndSettle();
+    for (final bad in ['A1', '1x', 'Mein Name']) {
+      await tester.enterText(find.byKey(const Key('name-field')), bad);
+      await tester.pump();
+      final ok = tester.widget<TextButton>(find.byKey(const Key('name-ok')));
+      expect(ok.onPressed, isNull, reason: bad);
+    }
+    expect(find.textContaining('Leerzeichen'), findsWidgets);
+    await tester.enterText(find.byKey(const Key('name-field')), 'Umsatz');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('name-ok')));
+    await tester.pumpAndSettle();
+    expect(wb.names.keys, contains('Umsatz'));
+  });
+
 }

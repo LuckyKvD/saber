@@ -228,6 +228,7 @@ class _XlsxReader {
   var _merged = 0;
   var _condSkipped = 0;
   var _protected = 0;
+  var _pwKept = 0;
   final Map<String, String> _names = {};
   Set<String> get _nameSet => {for (final k in _names.keys) k.toUpperCase()};
   final _dxfs = <CondFmt>[];
@@ -447,7 +448,7 @@ class _XlsxReader {
       final nm = _a(dn, 'name') ?? '';
       if (nm.startsWith('_xlnm') || _a(dn, 'localSheetId') != null || _truth(_a(dn, 'hidden'))) continue;
       try {
-        final n = FormulaParser.parse(dn.innerText.trim(), english: true);
+        final n = FormulaParser.parse(_unXlfn(dn.innerText.trim()), english: true);
         if (!Workbook.validName(nm) || (n is! RefNode && n is! RangeNode)) throw const FormatException();
         final first = n is RefNode ? n : (n as RangeNode).a;
         if (first.sheet == null || !sheetNames.contains(first.sheet)) throw const FormatException();
@@ -475,7 +476,11 @@ class _XlsxReader {
       wb.names[k] = v;
     });
     if (_protected > 0) {
-      notes.add('$_protected Blatt/Blätter waren in Excel geschützt; der Schutz gilt in Feder ohne Kennwort und lässt sich ohne Kennwort aufheben.');
+      notes.add(
+        '$_protected Blatt/Blätter waren in Excel geschützt. '
+        '${_pwKept > 0 ? '$_pwKept mit Kennwort (wird übernommen und beim Aufheben abgefragt). ' : 'Ohne Kennwort. '}'
+        'Excel-Kennwörter sind schwach gesichert; das ist kein Schutz vor Absicht.',
+      );
     }
     if (skippedNames > 0) {
       notes.add('$skippedNames benannte Bereiche (Formeln, Konstanten, nur für ein Blatt gültig) wurden nicht übernommen.');
@@ -536,6 +541,11 @@ class _XlsxReader {
     final sp = _c(root, 'sheetProtection');
     final protectedFlag = sp != null && _truth(_a(sp, 'sheet'));
     if (protectedFlag) _protected++;
+    final pwAttr = sp == null ? null : _a(sp, 'password');
+    if (protectedFlag && pwAttr != null && RegExp(r'^[0-9A-Fa-f]{1,4}$').hasMatch(pwAttr)) {
+      sh.protectHash = pwAttr.toUpperCase().padLeft(4, '0');
+      _pwKept++;
+    }
     final af = _c(root, 'autoFilter');
     if (af != null) {
       final parts = (_a(af, 'ref') ?? '').split(':');
@@ -594,7 +604,7 @@ class _XlsxReader {
 
   String? _condFormula(String f, int dc, int dr) {
     try {
-      var n = FormulaParser.parse(f, english: true);
+      var n = FormulaParser.parse(_unXlfn(f), english: true);
       if (!formulaSupported(n, names: _nameSet)) return null;
       if (dc != 0 || dr != 0) n = shiftFormula(n, dc, dr);
       return formulaText(n);
@@ -826,7 +836,7 @@ class _XlsxReader {
       Node? node;
       try {
         if (text.isNotEmpty) {
-          node = FormulaParser.parse(text, english: true);
+          node = FormulaParser.parse(_unXlfn(text), english: true);
           if (_a(f, 't') == 'shared' && si != null) masters[si] = (c: col, r: row, node: node);
         } else if (_a(f, 't') == 'shared' && si != null && masters.containsKey(si)) {
           final m = masters[si]!;
@@ -1241,7 +1251,7 @@ class _XlsxWriter {
       final p = cell.parsed;
       if (p.formula != null) {
         final v = wb.valueAt(si, c, r);
-        final f = _esc(formulaText(p.formula!, english: true));
+        final f = _esc(_withXlfn(formulaText(p.formula!, english: true)));
         if (v is double) {
           b.write('<c r="$ref"$sAttr><f>$f</f><v>${_num(v)}</v></c>');
         } else if (v is bool) {
@@ -1268,7 +1278,10 @@ class _XlsxWriter {
     }
     if (openRow != null) b.write('</row>');
     b.write('</sheetData>');
-    if (sh.protected) b.write('<sheetProtection sheet="1" objects="1" scenarios="1"/>');
+    if (sh.protected) {
+      final pw = sh.protectHash == null ? '' : ' password="${sh.protectHash}"';
+      b.write('<sheetProtection$pw sheet="1" objects="1" scenarios="1"/>');
+    }
     final fl = sh.filter;
     if (fl != null) {
       b.write('<autoFilter ref="${cellName(fl.c1, fl.r1)}:${cellName(fl.c2, fl.r2)}"');
@@ -1310,3 +1323,18 @@ class _XlsxWriter {
     return b.toString();
   }
 }
+
+
+/// Entfernt Excel-Präfixe neuerer Funktionen (`_xlfn.`, `_xlws.`) vor dem Lesen.
+String _unXlfn(String t) => t.replaceAll(RegExp(r'_xl(fn|ws)\.(_xlws\.)?', caseSensitive: false), '');
+
+const _xlfnNames = [
+  'ARABIC', 'BASE', 'DECIMAL', 'UNICODE', 'UNICHAR', 'ISOWEEKNUM', 'TEXTBEFORE', 'TEXTAFTER',
+  'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'COMBINA', 'DAYS', 'IFNA', 'XOR',
+  'IFS', 'MAXIFS', 'MINIFS', 'SWITCH', 'TEXTJOIN', 'CONCAT', 'XLOOKUP',
+];
+
+final _xlfnRe = RegExp('(?<![A-Za-z0-9_.])(${_xlfnNames.join('|')})\\(');
+
+/// Setzt beim Schreiben das `_xlfn.`-Präfix, das Excel/Planmaker für neuere Funktionen verlangen.
+String _withXlfn(String f) => f.replaceAllMapped(_xlfnRe, (m) => '_xlfn.${m[1]}(');

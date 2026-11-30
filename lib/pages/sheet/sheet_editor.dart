@@ -114,6 +114,13 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     });
     _fxFocus.addListener(() {
       if (_fxFocus.hasFocus && !_editing && _wb != null) {
+        if (_deny((c1: _ac, r1: _ar, c2: _ac, r2: _ar))) {
+          // Gesperrte Zelle: kein Bearbeitungsmodus, Tastatur wieder weg.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && !_editing) _fxFocus.unfocus();
+          });
+          return;
+        }
         setState(() {
           _editing = true;
           _editSheet = _si;
@@ -202,8 +209,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     _touch();
   }
 
-  void _snack(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _snack(String text) {
+    final m = ScaffoldMessenger.of(context);
+    m.hideCurrentSnackBar();
+    m.showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 5)));
+  }
 
   // ------------------------------------------------------------ Geometrie
 
@@ -1051,7 +1061,13 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final r = _rng;
     final lines = down ? r.c2 - r.c1 + 1 : r.r2 - r.r1 + 1;
     final len = down ? r.r2 - r.r1 + 1 : r.c2 - r.c1 + 1;
-    if (len < 2) return;
+    if (len < 2) {
+      _snack(
+        'Markiere den Anfangswert und darunter bzw. daneben die leeren Zellen, '
+        'die gefüllt werden sollen (z. B. A1:A10), dann „Reihe fortsetzen“.',
+      );
+      return;
+    }
     _pushUndo();
     for (var l = 0; l < lines; l++) {
       int cOf(int i) => down ? r.c1 + l : r.c1 + i;
@@ -1610,7 +1626,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_title, overflow: TextOverflow.ellipsis),
+        title: Text(
+          (wb?.sheets[_si].protected ?? false) ? '$_title · geschützt' : _title,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           IconButton(
             tooltip: 'Rückgängig',
@@ -1904,17 +1923,60 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   // ------------------------------------------------ Namen, Schutz
 
-  void _toggleProtect() {
+  /// Fragt ein Kennwort ab (obscured). `null` = abgebrochen.
+  Future<String?> _askPassword(String title, {String? hint, String? error}) {
+    final ctl = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          key: const Key('pw-field'),
+          controller: ctl,
+          autofocus: true,
+          obscureText: true,
+          decoration: InputDecoration(helperText: hint, errorText: error, helperMaxLines: 4),
+          onSubmitted: (_) => Navigator.of(c).pop(ctl.text),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+          TextButton(key: const Key('pw-ok'), onPressed: () => Navigator.of(c).pop(ctl.text), child: const Text('OK')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _toggleProtect() async {
     _commit();
     final sh = _wb!.sheets[_si];
+    String? hash;
+    if (sh.protected) {
+      if (sh.protectHash != null) {
+        final pw = await _askPassword('Kennwort zum Aufheben');
+        if (pw == null || !mounted) return;
+        if (!sh.checkPassword(pw)) {
+          _snack('Falsches Kennwort. Der Blattschutz bleibt aktiv.');
+          return;
+        }
+      }
+    } else {
+      final pw = await _askPassword(
+        'Blatt schützen',
+        hint: 'Kennwort (optional, leer lassen = ohne). Es ist wie in Excel nur ein schwacher Schutz vor Versehen und '
+            'verschlüsselt nichts. Vergisst Du es, gibt es keine Wiederherstellung.',
+      );
+      if (pw == null || !mounted) return;
+      if (pw.isNotEmpty) hash = Workbook.passwordHash(pw);
+    }
     _pushUndo();
     sh.protected = !sh.protected;
+    sh.protectHash = sh.protected ? hash : null;
     _wb!.chartChanged();
     _touch();
     setState(() {});
     _snack(
       sh.protected
-          ? 'Blatt geschützt: gesperrte Zellen lassen sich nicht ändern. Entsperrte Zellen bleiben bearbeitbar. Der Schutz hat kein Kennwort.'
+          ? 'Blatt geschützt${hash != null ? ' (mit Kennwort)' : ''}: gesperrte Zellen lassen sich nicht ändern. Entsperrte Zellen bleiben bearbeitbar.'
           : 'Blattschutz aufgehoben.',
     );
   }
@@ -2004,25 +2066,43 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       final ctl = TextEditingController();
       final name = await showDialog<String>(
         context: context,
-        builder: (c) => AlertDialog(
-          title: Text('Name für ${_rangeName}'),
-          content: TextField(
-            key: const Key('name-field'),
-            controller: ctl,
-            autofocus: true,
-            decoration: const InputDecoration(helperText: 'Buchstaben, Ziffern, _ und . ; kein Zellbezug (A1)'),
-            onSubmitted: (_) => Navigator.of(c).pop(ctl.text.trim()),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
-            TextButton(onPressed: () => Navigator.of(c).pop(ctl.text.trim()), child: const Text('OK')),
-          ],
+        builder: (c) => StatefulBuilder(
+          builder: (c, setSt) {
+            final t = ctl.text.trim();
+            final problem = t.isEmpty ? null : Workbook.nameProblem(t);
+            return AlertDialog(
+              title: Text('Name für ${_rangeName}'),
+              content: TextField(
+                key: const Key('name-field'),
+                controller: ctl,
+                autofocus: true,
+                onChanged: (_) => setSt(() {}),
+                decoration: InputDecoration(
+                  helperText: 'Buchstaben, Ziffern, _ und . ; kein Zellbezug (A1)',
+                  errorText: problem,
+                  errorMaxLines: 3,
+                ),
+                onSubmitted: (_) {
+                  if (Workbook.nameProblem(ctl.text.trim()) == null) Navigator.of(c).pop(ctl.text.trim());
+                },
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+                TextButton(
+                  key: const Key('name-ok'),
+                  onPressed: t.isEmpty || problem != null ? null : () => Navigator.of(c).pop(t),
+                  child: const Text('OK'),
+                ),
+              ],
+            );
+          },
         ),
       );
       if (name == null || name.isEmpty || !mounted) return;
       _pushUndo();
       if (!wb.setName(name, wb.refText(_si, r.c1, r.r1, r.c2, r.r2))) {
-        _snack('„$name“ ist kein gültiger Name (nicht A1-ähnlich, keine Leerzeichen).');
+        _undo.removeLast();
+        _snack('„$name“ ist kein gültiger Name: ${Workbook.nameProblem(name) ?? 'Bezug nicht lesbar.'}');
         return;
       }
       _touch();
@@ -2115,6 +2195,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         return;
       }
       sh.filter = SheetFilter(r.c1, r.r1, r.c2, r.r2);
+      _snack(
+        'Filter auf ${cellName(r.c1, r.r1)}:${cellName(r.c2, r.r2)} gesetzt (oberste Zeile = Überschrift). '
+        'Stimmt der Bereich nicht: Filter ausschalten, eine einzelne Zelle in der Liste antippen, wieder einschalten.',
+      );
     }
     wb.chartChanged();
     _touch();

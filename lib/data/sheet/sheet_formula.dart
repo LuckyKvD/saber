@@ -174,6 +174,22 @@ const Map<String, String> _deToEn = {
   'BEREICH.VERSCHIEBEN': 'OFFSET',
   'ADRESSE': 'ADDRESS',
   'VERWEIS': 'LOOKUP',
+  'BITUND': 'BITAND',
+  'BITODER': 'BITOR',
+  'BITXODER': 'BITXOR',
+  'BITLVERSCHIEB': 'BITLSHIFT',
+  'BITRVERSCHIEB': 'BITRSHIFT',
+  'DELTA': 'DELTA',
+  'GGANZZAHL': 'GESTEP',
+  'SUMMEX2MY2': 'SUMX2MY2',
+  'SUMMEX2PY2': 'SUMX2PY2',
+  'SUMMEXMY2': 'SUMXMY2',
+  'POLYNOMIAL': 'MULTINOMIAL',
+  'KOMBINATIONEN2': 'COMBINA',
+  'STANDARDISIERUNG': 'STANDARDIZE',
+  'FISHER': 'FISHER',
+  'FISHERINV': 'FISHERINV',
+  'PEARSON': 'PEARSON',
   'TEXTVOR': 'TEXTBEFORE',
   'TEXTNACH': 'TEXTAFTER',
   'SUMQUADRAT': 'SUMSQ',
@@ -523,6 +539,22 @@ const List<(String, String)> sheetFunctionHelp = [
   ('EFFEKTIV', 'EFFEKTIV(Nominalzins; Perioden)'),
   ('NOMINALZINS', 'NOMINALZINS(Effektivzins; Perioden)'),
   ('ZW2', 'ZW2(Kapital; Zinssätze)'),
+  ('BITUND', 'BITUND(Zahl1; Zahl2)'),
+  ('BITODER', 'BITODER(Zahl1; Zahl2)'),
+  ('BITXODER', 'BITXODER(Zahl1; Zahl2)'),
+  ('BITLVERSCHIEB', 'BITLVERSCHIEB(Zahl; Stellen)'),
+  ('BITRVERSCHIEB', 'BITRVERSCHIEB(Zahl; Stellen)'),
+  ('DELTA', 'DELTA(Zahl1; Zahl2) 1 wenn gleich'),
+  ('GGANZZAHL', 'GGANZZAHL(Zahl; Schritt) 1 wenn Zahl ≥ Schritt'),
+  ('SUMMEX2MY2', 'SUMMEX2MY2(Bereich1; Bereich2)'),
+  ('SUMMEX2PY2', 'SUMMEX2PY2(Bereich1; Bereich2)'),
+  ('SUMMEXMY2', 'SUMMEXMY2(Bereich1; Bereich2)'),
+  ('POLYNOMIAL', 'POLYNOMIAL(Zahl1; Zahl2; …)'),
+  ('KOMBINATIONEN2', 'KOMBINATIONEN2(n; k) mit Wiederholung'),
+  ('STANDARDISIERUNG', 'STANDARDISIERUNG(x; Mittelwert; Standardabw.)'),
+  ('FISHER', 'FISHER(x) für −1 < x < 1'),
+  ('FISHERINV', 'FISHERINV(y)'),
+  ('PEARSON', 'PEARSON(Bereich1; Bereich2)'),
   ('NV', 'NV() erzeugt #NV'),
   ('ISTFEHL', 'ISTFEHL(Wert) Fehler außer #NV'),
   ('INDIREKT', 'INDIREKT("A1:B3") Bezug aus Text'),
@@ -557,6 +589,8 @@ const Set<String> sheetFunctionNames = {
   'DAY', 'TEXT', 'CONCATENATE', 'LEN', 'UPPER', 'LOWER', 'TRIM', 'LEFT',
   'RIGHT', 'MID', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISERROR', 'TRUE', 'FALSE',
   'ADDRESS', 'ARABIC', 'ATAN2', 'BASE', 'BIN2DEC', 'COSH', 'COVAR', 'DAYS360', 'DEC2BIN', 'DEC2HEX', 'DECIMAL', 'EFFECT', 'FACTDOUBLE', 'FIXED', 'FVSCHEDULE', 'HEX2DEC', 'INDIRECT', 'ISERR', 'ISOWEEKNUM', 'KURT', 'LOOKUP', 'NA', 'NOMINAL', 'OFFSET', 'QUARTILE', 'ROMAN', 'RSQ', 'SINH', 'SKEW', 'STEYX', 'TANH', 'TEXTAFTER', 'TEXTBEFORE', 'TIMEVALUE', 'UNICHAR', 'UNICODE', 'YEARFRAC',
+  'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'DELTA', 'GESTEP', 'SUMX2MY2', 'SUMX2PY2', 'SUMXMY2',
+  'MULTINOMIAL', 'COMBINA', 'STANDARDIZE', 'FISHER', 'FISHERINV', 'PEARSON',
 };
 
 /// Ob alle Funktionen und Namen der Formel bekannt sind (für den Import).
@@ -1514,6 +1548,121 @@ Object? _call(CallNode n, EvalCtx x) {
       final sum4 = l.fold<double>(0, (a, b) => a + math.pow((b - mean) / sd, 4));
       return cnt * (cnt + 1) / ((cnt - 1) * (cnt - 2) * (cnt - 3)) * sum4 -
           3.0 * (cnt - 1) * (cnt - 1) / ((cnt - 2) * (cnt - 3));
+    case 'BITAND' || 'BITOR' || 'BITXOR':
+      need(2, 2);
+      final b1 = nv(0), b2 = nv(1);
+      if (b1 < 0 || b2 < 0 || b1 != b1.truncate() || b2 != b2.truncate() || b1 > 281474976710655 || b2 > 281474976710655) {
+        throw SheetEx(SheetError.number);
+      }
+      final i1 = b1.toInt(), i2 = b2.toInt();
+      return ok((switch (n.name) {
+        'BITAND' => i1 & i2,
+        'BITOR' => i1 | i2,
+        _ => i1 ^ i2,
+      }).toDouble());
+    case 'BITLSHIFT' || 'BITRSHIFT':
+      need(2, 2);
+      final bv = nv(0);
+      final sh = nv(1).truncate();
+      if (bv < 0 || bv != bv.truncate() || bv > 281474976710655 || sh.abs() > 53) throw SheetEx(SheetError.number);
+      final left = n.name == 'BITLSHIFT' ? sh >= 0 : sh < 0;
+      final amt = sh.abs();
+      final res = left ? bv.toInt() << amt : bv.toInt() >> amt;
+      if (res > 281474976710655) throw SheetEx(SheetError.number);
+      return ok(res.toDouble());
+    case 'DELTA':
+      need(1, 2);
+      return nv(0) == (n.args.length > 1 ? nv(1) : 0.0) ? 1.0 : 0.0;
+    case 'GESTEP':
+      need(1, 2);
+      return nv(0) >= (n.args.length > 1 ? nv(1) : 0.0) ? 1.0 : 0.0;
+    case 'SUMX2MY2' || 'SUMX2PY2' || 'SUMXMY2':
+      need(2, 2);
+      final ca = _cells(rv(0), x.host).toList();
+      final cb = _cells(rv(1), x.host).toList();
+      if (ca.length != cb.length) throw SheetEx(SheetError.na);
+      var acc = 0.0;
+      for (var i = 0; i < ca.length; i++) {
+        final a = ca[i], b = cb[i];
+        if (a is double && b is double) {
+          acc += switch (n.name) {
+            'SUMX2MY2' => a * a - b * b,
+            'SUMX2PY2' => a * a + b * b,
+            _ => (a - b) * (a - b),
+          };
+        }
+      }
+      return ok(acc);
+    case 'PEARSON':
+      need(2, 2);
+      final pa = _cells(rv(0), x.host).toList();
+      final pb = _cells(rv(1), x.host).toList();
+      if (pa.length != pb.length) throw SheetEx(SheetError.na);
+      final qa = <double>[], qb = <double>[];
+      for (var i = 0; i < pa.length; i++) {
+        final a = pa[i], b = pb[i];
+        if (a is double && b is double) {
+          qa.add(a);
+          qb.add(b);
+        }
+      }
+      if (qa.length < 2) throw SheetEx(SheetError.div0);
+      final ma = qa.reduce((a, b) => a + b) / qa.length;
+      final mb = qb.reduce((a, b) => a + b) / qb.length;
+      var sab = 0.0, saa = 0.0, sbb = 0.0;
+      for (var i = 0; i < qa.length; i++) {
+        sab += (qa[i] - ma) * (qb[i] - mb);
+        saa += (qa[i] - ma) * (qa[i] - ma);
+        sbb += (qb[i] - mb) * (qb[i] - mb);
+      }
+      if (saa == 0 || sbb == 0) throw SheetEx(SheetError.div0);
+      return sab / math.sqrt(saa * sbb);
+    case 'MULTINOMIAL':
+      need(1);
+      final ml = _numbers(all(), x);
+      if (ml.any((v) => v < 0)) throw SheetEx(SheetError.number);
+      final ti = ml.map((v) => v.truncate()).toList();
+      final total = ti.fold<int>(0, (a, b) => a + b);
+      if (total > 170) throw SheetEx(SheetError.number);
+      // (Summe)! / Produkt(ai!) als Produkt von Binomialkoeffizienten
+      var mres = 1.0;
+      var acc2 = 0;
+      for (final t in ti) {
+        acc2 += t;
+        var bin = 1.0;
+        for (var i = 1; i <= t; i++) {
+          bin = bin * (acc2 - t + i) / i;
+        }
+        mres *= bin;
+      }
+      return ok(mres.roundToDouble());
+    case 'COMBINA':
+      need(2, 2);
+      final cn = nv(0).truncate();
+      final ck = nv(1).truncate();
+      if (cn < 0 || ck < 0) throw SheetEx(SheetError.number);
+      if (cn == 0) return ok(ck == 0 ? 1.0 : 0.0);
+      var cr = 1.0;
+      final top = cn + ck - 1;
+      for (var i = 0; i < ck; i++) {
+        cr = cr * (top - i) / (i + 1);
+      }
+      return ok(cr.roundToDouble());
+    case 'STANDARDIZE':
+      need(3, 3);
+      final sd0 = nv(2);
+      if (sd0 <= 0) throw SheetEx(SheetError.number);
+      return (nv(0) - nv(1)) / sd0;
+    case 'FISHER':
+      need(1, 1);
+      final fx = nv(0);
+      if (fx <= -1 || fx >= 1) throw SheetEx(SheetError.number);
+      return 0.5 * math.log((1 + fx) / (1 - fx));
+    case 'FISHERINV':
+      need(1, 1);
+      final fy = nv(0);
+      final e2 = math.exp(2 * fy);
+      return fy > 20 ? 1.0 : (fy < -20 ? -1.0 : (e2 - 1) / (e2 + 1));
     case 'ATAN2':
       need(2, 2);
       final ax = nv(0), ay = nv(1);

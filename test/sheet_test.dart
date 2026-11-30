@@ -796,6 +796,30 @@ void namesProtectionFormulaTests() {
     });
   });
 
+  group('Kennwort und xlfn', () {
+    test('Hash entspricht den bekannten Excel-Werten', () {
+      expect(Workbook.passwordHash('password'), '83AF');
+      expect(Workbook.passwordHash('test'), 'CBEB');
+    });
+    test('Rundlauf mit Kennwort und neueren Funktionen', () {
+      final w = wb({'A1': '=ISOKALENDERWOCHE(DATUM(2027;1;1))', 'A2': '=BASIS(255;16)', 'A3': '=SUMME(1;2)'});
+      final sh = w.sheets[0];
+      sh.protected = true;
+      sh.protectHash = Workbook.passwordHash('geheim');
+      final bytes = XlsxExport.build(w);
+      final x = XlsxImport.parse(bytes).workbook;
+      expect(x.sheets[0].protectHash, Workbook.passwordHash('geheim'));
+      expect(x.sheets[0].checkPassword('geheim'), isTrue);
+      expect(x.sheets[0].checkPassword('falsch'), isFalse);
+      expect(x.rawAt(0, 0, 0), '=ISOKALENDERWOCHE(DATUM(2027;1;1))');
+      expect(x.displayAt(0, 0, 0), '53');
+      expect(x.rawAt(0, 0, 1), '=BASIS(255;16)');
+      // JSON-Rundlauf
+      final j = Workbook.fromJsonString(w.toJsonString());
+      expect(j.sheets[0].protectHash, sh.protectHash);
+    });
+  });
+
   group('Funktionen Batch 4', () {
     Workbook data() => wb({
       'A1': '1', 'A2': '2', 'A3': '3', 'A4': '4', 'A5': '5',
@@ -805,6 +829,33 @@ void namesProtectionFormulaTests() {
       w.setInput(0, 10, 0, formula);
       return d(w, 'K1');
     }
+
+    test('Bit-, Vergleichs- und Paarfunktionen (Stapel 5)', () {
+      final w = data();
+      expect(f(w, '=BITUND(12;10)'), '8');
+      expect(f(w, '=BITODER(12;10)'), '14');
+      expect(f(w, '=BITXODER(12;10)'), '6');
+      expect(f(w, '=BITLVERSCHIEB(1;4)'), '16');
+      expect(f(w, '=BITRVERSCHIEB(16;2)'), '4');
+      expect(f(w, '=BITUND(-1;2)'), '#ZAHL!');
+      expect(f(w, '=DELTA(5;5)'), '1');
+      expect(f(w, '=DELTA(5;4)'), '0');
+      expect(f(w, '=GGANZZAHL(3;2)'), '1');
+      expect(f(w, '=GGANZZAHL(1;2)'), '0');
+      expect(f(w, '=SUMMEX2MY2(B1:B4;A1:A4)'), '90');
+      expect(f(w, '=SUMMEX2PY2(B1:B4;A1:A4)'), '150');
+      expect(f(w, '=SUMMEXMY2(B1:B4;A1:A4)'), '30');
+      expect(f(w, '=PEARSON(B1:B4;A1:A4)'), '1');
+      expect(f(w, '=POLYNOMIAL(2;3;4)'), '1260');
+      expect(f(w, '=KOMBINATIONEN2(4;3)'), '20');
+      f(w, '=STANDARDISIERUNG(42;40;1,5)');
+      expect(v(w, 'K1') as double, closeTo(1.33333, 1e-4));
+      f(w, '=FISHER(0,75)');
+      expect(v(w, 'K1') as double, closeTo(0.97296, 1e-4));
+      f(w, '=FISHERINV(0,97296)');
+      expect(v(w, 'K1') as double, closeTo(0.75, 1e-4));
+      expect(f(w, '=FISHER(1)'), '#ZAHL!');
+    });
 
     test('Statistik', () {
       final w = data();
