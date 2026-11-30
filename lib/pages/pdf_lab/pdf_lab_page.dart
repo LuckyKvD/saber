@@ -1,0 +1,366 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:pdfrx/pdfrx.dart';
+import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/data/pdf_lab/pdf_lab_ops.dart';
+
+/// PDF-Labor (Phase 0 der PDF-Bibliothek): reines Testwerkzeug.
+/// Prüft auf dem Gerät, ob Annotationen anlegen, inkrementell speichern und
+/// per Storage Access Framework zurückschreiben zuverlässig funktioniert.
+/// Standardmäßig wird nur an einer Arbeitskopie gearbeitet, nie am Original.
+class PdfLabPage extends StatefulWidget {
+  const PdfLabPage({super.key});
+
+  @override
+  State<PdfLabPage> createState() => _PdfLabPageState();
+}
+
+class _PdfLabPageState extends State<PdfLabPage> {
+  static const _maxBytes = 200 * 1024 * 1024;
+
+  PdfLabFile? _source;
+  PdfLabFile? _target;
+  bool _targetIsCopy = false;
+  bool _allowOriginal = false;
+  String _mode = 'wt';
+  bool _busy = false;
+  final _log = <String>[];
+  String? _lastBackup;
+
+  void _add(String line) {
+    final t = DateTime.now().toIso8601String().substring(11, 19);
+    setState(() => _log.add('$t  $line'));
+  }
+
+  Future<void> _guard(Future<void> Function() job) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await job();
+    } catch (e, st) {
+      _add('FEHLER: $e');
+      _add(st.toString().split('\n').take(3).join(' | '));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _sha(Uint8List b) => sha256.convert(b).toString().substring(0, 16);
+
+  Future<void> _pick() => _guard(() async {
+    final f = await PdfLabNative.pick();
+    if (f == null) return;
+    _source = f;
+    _target = f;
+    _targetIsCopy = false;
+    _add('Quelle gewählt: $f');
+  });
+
+  Future<void> _makeCopy() => _guard(() async {
+    final s = _source;
+    if (s == null) {
+      _add('Zuerst eine PDF wählen.');
+      return;
+    }
+    if (s.size > _maxBytes) {
+      _add('Datei größer als 200 MB, Labor bricht ab.');
+      return;
+    }
+    final base = s.name.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+    final c = await PdfLabNative.create('$base-FEDER-TEST.pdf');
+    if (c == null) return;
+    final sw = Stopwatch()..start();
+    final bytes = await PdfLabNative.read(s.uri);
+    final written = await PdfLabNative.write(c.uri, bytes);
+    final back = await PdfLabNative.read(c.uri);
+    sw.stop();
+    final same = _sha(bytes) == _sha(back);
+    _add(
+      'Arbeitskopie angelegt: ${written.name}, ${bytes.length} Byte, '
+      'Kopie ${same ? "identisch" : "ABWEICHEND"} (${sw.elapsedMilliseconds} ms)',
+    );
+    _target = written;
+    _targetIsCopy = true;
+  });
+
+  Future<Directory> _backupDir() async {
+    final base = await getApplicationSupportDirectory();
+    final d = Directory(p.join(base.path, 'feder_pdf_lab'));
+    await d.create(recursive: true);
+    return d;
+  }
+
+  Future<void> _runTest() => _guard(() async {
+    final t = _target;
+    if (t == null) {
+      _add('Zuerst eine PDF wählen (und besser eine Arbeitskopie anlegen).');
+      return;
+    }
+    if (!_targetIsCopy) {
+      if (!_allowOriginal) {
+        _add('Abbruch: Ziel ist das Original. Lege eine Arbeitskopie an oder aktiviere bewusst "Original direkt ändern".');
+        return;
+      }
+      final okOrig = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Original wirklich ändern?'),
+          content: Text(
+            '${t.name} wird überschrieben. Eine Sicherung liegt nur '
+            'app-intern auf diesem Gerät. Fortfahren?',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Ja, ändern')),
+          ],
+        ),
+      );
+      if (okOrig != true) {
+        _add('Abgebrochen.');
+        return;
+      }
+    }
+    _add('── Test startet: ${t.name}, Modus "$_mode" ──');
+    final before = await PdfLabNative.stat(t.uri);
+    if (before.size > _maxBytes) {
+      _add('Datei größer als 200 MB, Test bricht ab (Speicherschutz).');
+      return;
+    }
+    final sw = Stopwatch()..start();
+    final orig = await PdfLabNative.read(t.uri);
+    _add('1 Gelesen: ${orig.length} Byte in ${sw.elapsedMilliseconds} ms, SHA ${_sha(orig)}');
+    if (orig.length != before.size && before.size >= 0) {
+      _add('   Warnung: gelesene Länge ≠ gemeldete Größe (${before.size})');
+    }
+
+    // 2 Sicherung app-intern
+    final dir = await _backupDir();
+    final bf = File(p.join(dir.path, 'backup-${DateTime.now().millisecondsSinceEpoch}.pdf'));
+    await bf.writeAsBytes(orig, flush: true);
+    _lastBackup = bf.path;
+    final bl = await bf.length();
+    _add('2 Sicherung app-intern: $bl Byte ${bl == orig.length ? "OK" : "FEHLER Länge"}');
+    final olds = (await dir.list().toList()).whereType<File>().toList()
+      ..sort((a, b) => b.path.compareTo(a.path));
+    for (final f in olds.skip(3)) {
+      await f.delete();
+    }
+
+    // 3 Öffnen und Analyse
+    PdfDocument doc;
+    try {
+      doc = await PdfDocument.openData(orig, sourceName: t.name);
+    } catch (e) {
+      _add('3 Öffnen FEHLGESCHLAGEN (Passwort/defekt?): $e');
+      _add('   Original unverändert.');
+      return;
+    }
+    List<String> beforeInfo;
+    int sigs;
+    try {
+      _add('3 Geöffnet: ${doc.pages.length} Seiten');
+      sigs = await PdfLabOps.signatureCount(doc);
+      _add('   Signaturen: $sigs${sigs > 0 ? "  → ACHTUNG: Änderung bricht die Signatur" : ""}');
+      beforeInfo = await PdfLabOps.inspectFirstPage(doc);
+      final c0 = PdfLabOps.countFrom(beforeInfo);
+      _add('   Annotationen Seite 1 vorher: $c0');
+      for (final l in beforeInfo.where((l) => !l.startsWith('COUNT:'))) {
+        _add(l);
+      }
+
+      // 4 Annotieren
+      final id = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
+      final ann = await PdfLabOps.annotateFirstPage(doc, id);
+      _add('4 Annotieren:');
+      for (final l in ann) {
+        _add('   $l');
+      }
+
+      // 5 Inkrementell speichern
+      sw
+        ..reset()
+        ..start();
+      final out = await doc.encodePdf(incremental: true);
+      _add('5 Inkrementell kodiert: ${out.length} Byte (+${out.length - orig.length}) in ${sw.elapsedMilliseconds} ms');
+      final append = PdfLabOps.startsWith(out, orig);
+      _add('   Original-Bytes unverändert am Anfang (reines Anhängen): ${append ? "JA" : "NEIN"}');
+      final header = out.length > 5 ? String.fromCharCodes(out.sublist(0, 5)) : '';
+      _add('   Kopfzeile "$header" ${header == "%PDF-" ? "OK" : "FEHLER"}');
+      if (header != '%PDF-' || out.length <= orig.length) {
+        _add('   Abbruch: Ergebnis unbrauchbar, nichts geschrieben.');
+        return;
+      }
+
+      // 6 Gegenprobe im Speicher
+      final doc2 = await PdfDocument.openData(out, sourceName: 'check');
+      try {
+        final after = await PdfLabOps.inspectFirstPage(doc2);
+        final c1 = PdfLabOps.countFrom(after);
+        final want = PdfLabOps.countFrom(beforeInfo) + 4;
+        _add('6 Gegenprobe im Speicher: $c1 Annotationen (erwartet $want) ${c1 == want ? "OK" : "ABWEICHUNG"}');
+        for (final l in after.where((l) => !l.startsWith('COUNT:'))) {
+          _add(l);
+        }
+        if (c1 != want) {
+          _add('   Abbruch: nichts geschrieben.');
+          return;
+        }
+      } finally {
+        await doc2.dispose();
+      }
+
+      // 7 Konfliktprüfung
+      final now = await PdfLabNative.stat(t.uri);
+      final changed = now.size != before.size || now.modified != before.modified;
+      _add('7 Konfliktprüfung: Datei seit dem Lesen ${changed ? "VERÄNDERT" : "unverändert"}');
+      if (changed) {
+        _add('   Abbruch: nichts geschrieben.');
+        return;
+      }
+
+      // 8 Schreiben
+      sw
+        ..reset()
+        ..start();
+      final w = await PdfLabNative.write(t.uri, out, mode: _mode);
+      _add('8 Geschrieben (Modus $_mode): ${sw.elapsedMilliseconds} ms, gemeldete Größe ${w.size}');
+      final back = await PdfLabNative.read(t.uri);
+      final sameLen = back.length == out.length;
+      final sameSha = _sha(back) == _sha(out);
+      _add('   Rücklesen: ${back.length} Byte, Länge ${sameLen ? "OK" : "FEHLER"}, Inhalt ${sameSha ? "OK" : "FEHLER"}');
+      if (!sameLen || !sameSha) {
+        _add('   !! Schreibfehler: stelle aus Sicherung wieder her …');
+        await PdfLabNative.write(t.uri, orig, mode: 'wt');
+        final rb = await PdfLabNative.read(t.uri);
+        _add('   Wiederherstellung: ${_sha(rb) == _sha(orig) ? "OK" : "FEHLER – Sicherung siehe unten"}');
+        return;
+      }
+
+      // 9 Neu einlesen aus der Datei
+      final doc3 = await PdfDocument.openData(back, sourceName: 'final');
+      try {
+        final fin = await PdfLabOps.inspectFirstPage(doc3);
+        final c2 = PdfLabOps.countFrom(fin);
+        _add('9 Neu eingelesen aus der Datei: $c2 Annotationen ${c2 == PdfLabOps.countFrom(beforeInfo) + 4 ? "OK" : "ABWEICHUNG"}');
+      } finally {
+        await doc3.dispose();
+      }
+      _add('── Test fertig. Öffne die Datei jetzt in Samsung Notes / Acrobat / Xodo und prüfe Seite 1 (rote Welle, gelber Marker, blauer Text, blauer Stempel). ──');
+    } finally {
+      await doc.dispose();
+    }
+  });
+
+  Future<void> _restore() => _guard(() async {
+    final t = _target;
+    final b = _lastBackup;
+    if (t == null || b == null) {
+      _add('Keine Sicherung vorhanden.');
+      return;
+    }
+    final bytes = await File(b).readAsBytes();
+    await PdfLabNative.write(t.uri, bytes, mode: 'wt');
+    final back = await PdfLabNative.read(t.uri);
+    _add('Sicherung zurückgespielt: ${_sha(back) == _sha(bytes) ? "OK" : "FEHLER"} (${bytes.length} Byte)');
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('PDF-Labor (Test)'),
+        actions: [
+          IconButton(
+            tooltip: 'Protokoll kopieren',
+            icon: const Icon(Icons.copy),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: _log.join('\n')));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Protokoll kopiert')),
+              );
+            },
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _pick,
+                    icon: const Icon(Icons.picture_as_pdf),
+                    label: const Text('1 PDF wählen'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _makeCopy,
+                    icon: const Icon(Icons.copy_all),
+                    label: const Text('2 Arbeitskopie anlegen'),
+                  ),
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _runTest,
+                    icon: const Icon(Icons.science),
+                    label: const Text('3 Test starten'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _restore,
+                    icon: const Icon(Icons.restore),
+                    label: const Text('Sicherung zurückspielen'),
+                  ),
+                  DropdownButton<String>(
+                    value: _mode,
+                    items: const [
+                      DropdownMenuItem(value: 'wt', child: Text('Modus wt')),
+                      DropdownMenuItem(value: 'rwt', child: Text('Modus rwt')),
+                      DropdownMenuItem(value: 'w', child: Text('Modus w')),
+                    ],
+                    onChanged: _busy ? null : (v) => setState(() => _mode = v ?? 'wt'),
+                  ),
+                  FilterChip(
+                    label: const Text('Original direkt ändern'),
+                    selected: _allowOriginal,
+                    onSelected: _busy ? null : (v) => setState(() => _allowOriginal = v),
+                  ),
+                ],
+              ),
+            ),
+            if (_busy) const LinearProgressIndicator(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Ziel: ${_target?.name ?? "–"}${_targetIsCopy ? " (Arbeitskopie)" : (_target == null ? "" : " (ORIGINAL)")}',
+                  style: tt.bodyMedium,
+                ),
+              ),
+            ),
+            const Divider(),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                itemCount: _log.length,
+                itemBuilder: (c, i) => SelectableText(
+                  _log[i],
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

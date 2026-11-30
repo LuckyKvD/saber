@@ -40,6 +40,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/data/sentry/sentry_init.dart';
 import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/pages/logs.dart' show logsHistory;
+import 'package:saber/pages/pdf_lab/pdf_lab_page.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:stow/stow.dart';
@@ -734,6 +735,17 @@ class _SettingsPageState extends State<SettingsPage> {
                       }
                     },
                   ),
+                SettingsButton(
+                  title: 'PDF-Labor (Test)',
+                  subtitle:
+                      'Nur für Tests der geplanten PDF-Bibliothek: legt '
+                      'Test-Annotationen an und speichert sie zurück. '
+                      'Arbeitet standardmäßig an einer Kopie.',
+                  icon: Icons.science_outlined,
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const PdfLabPage()),
+                  ),
+                ),
                 SettingsButton(
                   title: 'Sicherung erstellen und weitergeben',
                   subtitle:

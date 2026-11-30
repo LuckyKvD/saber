@@ -151,6 +151,9 @@ dependencies:
   flutter_web_auth_2: ^5.0.1
 
   pdfrx: ^2.5.0
+  # PDF-Labor (Phase 0): direkter Zugriff auf die PDFium-Bindung; Versionen wie aufgelöst festgenagelt.
+  pdfium_dart: 0.4.2
+  ffi: 2.2.0
   path: ^1.9.1
 
   stow: ^0.6.0

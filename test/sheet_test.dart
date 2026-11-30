@@ -955,6 +955,52 @@ void namesProtectionFormulaTests() {
 }
 
 void sortFilterTests() {
+  group('Funktionen Batch 5', () {
+    String f(String formula) {
+      final w = wb({'A1': '1'});
+      w.setInput(0, 10, 0, formula);
+      return d(w, 'K1');
+    }
+
+    double num(String formula) => double.parse(f(formula).replaceAll(',', '.'));
+
+    test('Hyperbel-Umkehr, Kotangens/Sekans/Kosekans', () {
+      expect(f('=ARCCOSHYP(1)'), '0');
+      expect(f('=ARCCOSHYP(0,5)'), '#ZAHL!');
+      expect(f('=ARCSINHYP(0)'), '0');
+      expect(num('=ARCSINHYP(1)'), closeTo(0.881373587, 1e-8));
+      expect(num('=ARCSINHYP(-1)'), closeTo(-0.881373587, 1e-8));
+      expect(f('=ARCTANHYP(0)'), '0');
+      expect(f('=ARCTANHYP(1)'), '#ZAHL!');
+      expect(num('=ARCTANHYP(0,5)'), closeTo(0.549306144, 1e-8));
+      expect(num('=KOTANGENS(PI()/4)'), closeTo(1, 1e-9));
+      expect(num('=COSEC(PI()/2)'), closeTo(1, 1e-9));
+      expect(f('=SEKANS(0)'), '1');
+      expect(f('=COSEC(0)'), '#DIV/0!');
+    });
+
+    test('Zinsfunktionen: ZSATZINVEST, ZZR2, ISPMT, KUMZINSZ, KUMKAPITAL', () {
+      expect(num('=ZSATZINVEST(2;100;121)'), closeTo(0.1, 1e-9));
+      expect(f('=ZSATZINVEST(0;100;121)'), '#ZAHL!');
+      expect(num('=ZZR2(0,1;100;121)'), closeTo(2, 1e-9));
+      expect(f('=ZZR2(0;100;121)'), '#ZAHL!');
+      expect(num('=ISPMT(0,1;1;4;4000)'), closeTo(-300, 1e-9));
+      // Beispiel aus der Excel-Hilfe: 125.000 € über 30 Jahre, 9 %, Monate 13–24.
+      expect(num('=KUMZINSZ(0,09/12;360;125000;13;24;0)'), closeTo(-11135.23, 0.01));
+      expect(num('=KUMKAPITAL(0,09/12;360;125000;13;24;0)'), closeTo(-934.1071, 0.01));
+      expect(f('=KUMZINSZ(0,09/12;360;125000;13;24;1)'), '#ZAHL!');
+    });
+
+    test('ZAHLENWERT', () {
+      expect(f('=ZAHLENWERT("1.234,5")'), '1234,5');
+      expect(f('=ZAHLENWERT("3%")'), '0,03');
+      expect(f('=ZAHLENWERT("2.500";",";".")'), '2500');
+      expect(f('=ZAHLENWERT("2,500.5";".";",")'), '2500,5');
+      expect(f('=ZAHLENWERT("abc")'), '#WERT!');
+      expect(f('=ZAHLENWERT("")'), '0');
+    });
+  });
+
   group('Sortieren, Filtern, Fixieren', () {
     Workbook data() => wb({
       'A1': 'Name', 'B1': 'Wert', 'C1': 'Doppelt',

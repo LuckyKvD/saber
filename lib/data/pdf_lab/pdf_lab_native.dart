@@ -1,0 +1,76 @@
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+
+/// Ergebnis von Dateiwahl/Statusabfrage über das Storage Access Framework.
+class PdfLabFile {
+  const PdfLabFile({
+    required this.uri,
+    required this.name,
+    required this.size,
+    required this.modified,
+    required this.canWrite,
+  });
+
+  final String uri;
+  final String name;
+  final int size;
+  final int modified;
+  final bool canWrite;
+
+  factory PdfLabFile.fromMap(Map<Object?, Object?> m) => PdfLabFile(
+    uri: m['uri'] as String,
+    name: (m['name'] as String?) ?? '?',
+    size: (m['size'] as num?)?.toInt() ?? -1,
+    modified: (m['modified'] as num?)?.toInt() ?? -1,
+    canWrite: (m['canWrite'] as bool?) ?? false,
+  );
+
+  @override
+  String toString() => '$name ($size Byte, geändert $modified, '
+      'schreibbar: ${canWrite ? "ja" : "nein"})';
+}
+
+/// Dünner Dart-Zugang zum Kotlin-Kanal `de.luckykvd.feder/pdflib`.
+/// Nur für das PDF-Labor (Phase 0).
+abstract class PdfLabNative {
+  static const _ch = MethodChannel('de.luckykvd.feder/pdflib');
+
+  static Future<PdfLabFile?> pick() async {
+    final m = await _ch.invokeMethod<Map<Object?, Object?>>('pick');
+    return m == null ? null : PdfLabFile.fromMap(m);
+  }
+
+  static Future<PdfLabFile?> create(String name) async {
+    final m = await _ch.invokeMethod<Map<Object?, Object?>>('create', {
+      'name': name,
+    });
+    return m == null ? null : PdfLabFile.fromMap(m);
+  }
+
+  static Future<PdfLabFile> stat(String uri) async {
+    final m = await _ch.invokeMethod<Map<Object?, Object?>>('stat', {
+      'uri': uri,
+    });
+    return PdfLabFile.fromMap(m!);
+  }
+
+  static Future<Uint8List> read(String uri) async {
+    final b = await _ch.invokeMethod<Uint8List>('read', {'uri': uri});
+    return b!;
+  }
+
+  /// [mode]: `wt` (kürzen + schreiben), `rwt` oder `w`.
+  static Future<PdfLabFile> write(
+    String uri,
+    Uint8List bytes, {
+    String mode = 'wt',
+  }) async {
+    final m = await _ch.invokeMethod<Map<Object?, Object?>>('write', {
+      'uri': uri,
+      'bytes': bytes,
+      'mode': mode,
+    });
+    return PdfLabFile.fromMap(m!);
+  }
+}

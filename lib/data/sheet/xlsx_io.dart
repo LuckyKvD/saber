@@ -1332,6 +1332,7 @@ const _xlfnNames = [
   'ARABIC', 'BASE', 'DECIMAL', 'UNICODE', 'UNICHAR', 'ISOWEEKNUM', 'TEXTBEFORE', 'TEXTAFTER',
   'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'COMBINA', 'DAYS', 'IFNA', 'XOR',
   'IFS', 'MAXIFS', 'MINIFS', 'SWITCH', 'TEXTJOIN', 'CONCAT', 'XLOOKUP',
+  'COT', 'CSC', 'SEC', 'RRI', 'PDURATION', 'NUMBERVALUE',
 ];
 
 final _xlfnRe = RegExp('(?<![A-Za-z0-9_.])(${_xlfnNames.join('|')})\\(');

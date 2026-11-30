@@ -146,6 +146,18 @@ const Map<String, String> _deToEn = {
   'KURT': 'KURT',
   'ARCTAN2': 'ATAN2',
   'SINUSHYP': 'SINH',
+  'ARCCOSHYP': 'ACOSH',
+  'ARCSINHYP': 'ASINH',
+  'ARCTANHYP': 'ATANH',
+  'KOTANGENS': 'COT',
+  'COSEC': 'CSC',
+  'SEKANS': 'SEC',
+  'ZSATZINVEST': 'RRI',
+  'ZZR2': 'PDURATION',
+  'ZAHLENWERT': 'NUMBERVALUE',
+  'ISPMT': 'ISPMT',
+  'KUMZINSZ': 'CUMIPMT',
+  'KUMKAPITAL': 'CUMPRINC',
   'KOSINUSHYP': 'COSH',
   'TANGENSHYP': 'TANH',
   'ZWEIFAKULTÄT': 'FACTDOUBLE',
@@ -518,6 +530,18 @@ const List<(String, String)> sheetFunctionHelp = [
   ('KURT', 'KURT(Bereich) Wölbung'),
   ('ARCTAN2', 'ARCTAN2(X; Y)'),
   ('SINUSHYP', 'SINUSHYP(Zahl)'),
+  ('ARCCOSHYP', 'ARCCOSHYP(Zahl) Zahl ≥ 1'),
+  ('ARCSINHYP', 'ARCSINHYP(Zahl)'),
+  ('ARCTANHYP', 'ARCTANHYP(Zahl) −1 < Zahl < 1'),
+  ('KOTANGENS', 'KOTANGENS(Winkel im Bogenmaß)'),
+  ('COSEC', 'COSEC(Winkel im Bogenmaß)'),
+  ('SEKANS', 'SEKANS(Winkel im Bogenmaß)'),
+  ('ZSATZINVEST', 'ZSATZINVEST(Zzr; Bw; Zw) Zins je Periode'),
+  ('ZZR2', 'ZZR2(Zins; Bw; Zw) Perioden bis Zielwert'),
+  ('ZAHLENWERT', 'ZAHLENWERT(Text; Dezimaltrenner; Gruppentrenner)'),
+  ('ISPMT', 'ISPMT(Zins; Periode ab 0; Zzr; Bw)'),
+  ('KUMZINSZ', 'KUMZINSZ(Zins; Zzr; Bw; Start; Ende; Typ)'),
+  ('KUMKAPITAL', 'KUMKAPITAL(Zins; Zzr; Bw; Start; Ende; Typ)'),
   ('KOSINUSHYP', 'KOSINUSHYP(Zahl)'),
   ('TANGENSHYP', 'TANGENSHYP(Zahl)'),
   ('ZWEIFAKULTÄT', 'ZWEIFAKULTÄT(n) n·(n−2)·…'),
@@ -591,6 +615,8 @@ const Set<String> sheetFunctionNames = {
   'ADDRESS', 'ARABIC', 'ATAN2', 'BASE', 'BIN2DEC', 'COSH', 'COVAR', 'DAYS360', 'DEC2BIN', 'DEC2HEX', 'DECIMAL', 'EFFECT', 'FACTDOUBLE', 'FIXED', 'FVSCHEDULE', 'HEX2DEC', 'INDIRECT', 'ISERR', 'ISOWEEKNUM', 'KURT', 'LOOKUP', 'NA', 'NOMINAL', 'OFFSET', 'QUARTILE', 'ROMAN', 'RSQ', 'SINH', 'SKEW', 'STEYX', 'TANH', 'TEXTAFTER', 'TEXTBEFORE', 'TIMEVALUE', 'UNICHAR', 'UNICODE', 'YEARFRAC',
   'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'DELTA', 'GESTEP', 'SUMX2MY2', 'SUMX2PY2', 'SUMXMY2',
   'MULTINOMIAL', 'COMBINA', 'STANDARDIZE', 'FISHER', 'FISHERINV', 'PEARSON',
+  'ACOSH', 'ASINH', 'ATANH', 'COT', 'CSC', 'SEC', 'RRI', 'PDURATION', 'ISPMT', 'NUMBERVALUE',
+  'CUMIPMT', 'CUMPRINC',
 };
 
 /// Ob alle Funktionen und Namen der Formel bekannt sind (für den Import).
@@ -1845,6 +1871,83 @@ Object? _call(CallNode n, EvalCtx x) {
       if (er <= 0 || np < 1) throw SheetEx(SheetError.number);
       if (n.name == 'EFFECT') return ok(math.pow(1 + er / np, np).toDouble() - 1.0);
       return ok(np * (math.pow(1 + er, 1.0 / np).toDouble() - 1.0));
+    case 'ACOSH' || 'ASINH' || 'ATANH':
+      need(1, 1);
+      final hx = nv(0);
+      switch (n.name) {
+        case 'ACOSH':
+          if (hx < 1) throw SheetEx(SheetError.number);
+          return ok(math.log(hx + math.sqrt(hx * hx - 1)));
+        case 'ASINH':
+          return ok(hx == 0 ? 0.0 : (hx < 0 ? -1 : 1) * math.log(hx.abs() + math.sqrt(hx * hx + 1)));
+        default:
+          if (hx <= -1 || hx >= 1) throw SheetEx(SheetError.number);
+          return ok(0.5 * math.log((1 + hx) / (1 - hx)));
+      }
+    case 'COT' || 'CSC' || 'SEC':
+      need(1, 1);
+      final ta = nv(0);
+      final den = n.name == 'SEC' ? math.cos(ta) : (n.name == 'CSC' ? math.sin(ta) : math.tan(ta));
+      if (den == 0) throw SheetEx(SheetError.div0);
+      return ok(1 / den);
+    case 'RRI':
+      need(3, 3);
+      final rn = nv(0), rpv = nv(1), rfv = nv(2);
+      if (rn <= 0 || rpv == 0 || rfv / rpv < 0) throw SheetEx(SheetError.number);
+      return ok(math.pow(rfv / rpv, 1 / rn).toDouble() - 1);
+    case 'PDURATION':
+      need(3, 3);
+      final pr = nv(0), ppv = nv(1), pfv = nv(2);
+      if (pr <= 0 || ppv <= 0 || pfv <= 0) throw SheetEx(SheetError.number);
+      return ok((math.log(pfv) - math.log(ppv)) / math.log(1 + pr));
+    case 'ISPMT':
+      need(4, 4);
+      final ir = nv(0), iper = nv(1), inper = nv(2), ipv = nv(3);
+      if (inper == 0) throw SheetEx(SheetError.div0);
+      return ok(ipv * ir * (iper / inper - 1));
+    case 'NUMBERVALUE':
+      need(1, 3);
+      final dsep = has(1) && sv(1).isNotEmpty ? sv(1)[0] : ',';
+      final gsep = has(2) && sv(2).isNotEmpty ? sv(2)[0] : '.';
+      if (dsep == gsep) throw SheetEx(SheetError.value);
+      var nt = sv(0).replaceAll(RegExp(r'\s'), '');
+      var pct = 0;
+      while (nt.endsWith('%')) {
+        pct++;
+        nt = nt.substring(0, nt.length - 1);
+      }
+      if (nt.isEmpty) return 0.0;
+      final dpos = nt.indexOf(dsep);
+      if (dpos >= 0 && nt.indexOf(gsep, dpos) >= 0) throw SheetEx(SheetError.value);
+      nt = nt.replaceAll(gsep, '').replaceAll(dsep, '.');
+      var nres = double.tryParse(nt);
+      if (nres == null) throw SheetEx(SheetError.value);
+      for (var i = 0; i < pct; i++) {
+        nres = nres! / 100;
+      }
+      return ok(nres!);
+    case 'CUMIPMT' || 'CUMPRINC':
+      need(6, 6);
+      final cr = nv(0), cn = nv(1), cpv = nv(2);
+      final cs = nv(3).truncate(), ce = nv(4).truncate(), ct = nv(5).truncate();
+      if (cr <= 0 || cn <= 0 || cpv <= 0 || cs < 1 || ce < cs || ce > cn || (ct != 0 && ct != 1)) {
+        throw SheetEx(SheetError.number);
+      }
+      // Nur Typ 0 (Zahlung am Periodenende); Typ 1 wird bewusst nicht geraten.
+      if (ct != 0) throw SheetEx(SheetError.number);
+      final g = math.pow(1 + cr, cn).toDouble();
+      final cpmt = -(cr * cpv * g) / (g - 1);
+      var bal = cpv;
+      var sumInt = 0.0, sumPay = 0.0;
+      for (var k = 1; k <= ce; k++) {
+        final interest = -bal * cr;
+        bal = bal - interest + cpmt;
+        if (k >= cs) {
+          sumInt += interest;
+          sumPay += cpmt;
+        }
+      }
+      return ok(n.name == 'CUMIPMT' ? sumInt : sumPay - sumInt);
     case 'FVSCHEDULE':
       need(2, 2);
       var fp = nv(0);

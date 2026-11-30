@@ -42,8 +42,20 @@ class MainActivity: FlutterFragmentActivity() {
         if (result != null) handlePhotoResult(result, res.resultCode, res.data)
     }
 
+    // Feder PDF-Labor (Phase 0): Dateiwahl/Anlegen per Storage Access Framework.
+    private var pdfLabResult: MethodChannel.Result? = null
+    private var pdfLabCreate = false
+    private val pdfLabLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val result = pdfLabResult
+        pdfLabResult = null
+        if (result != null) PdfLab.onPicked(this, result, res.resultCode, res.data, pdfLabCreate)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        registerPdfLabChannel(flutterEngine)
         registerCryptoChannel(flutterEngine)
         registerPhotoChannel(flutterEngine)
         registerWidgetChannel(flutterEngine)
@@ -100,6 +112,54 @@ class MainActivity: FlutterFragmentActivity() {
                     result.success(null)
                 } else {
                     result.notImplemented()
+                }
+            }
+    }
+
+    private fun registerPdfLabChannel(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/pdflib")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "pick", "create" -> {
+                        if (pdfLabResult != null) {
+                            result.error("busy", "Es läuft schon eine Dateiauswahl", null)
+                            return@setMethodCallHandler
+                        }
+                        val create = call.method == "create"
+                        val intent = if (create) {
+                            Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/pdf"
+                                putExtra(Intent.EXTRA_TITLE, call.argument<String>("name") ?: "feder-test.pdf")
+                            }
+                        } else {
+                            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/pdf"
+                            }
+                        }
+                        intent.addFlags(
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                        )
+                        pdfLabResult = result
+                        pdfLabCreate = create
+                        try {
+                            pdfLabLauncher.launch(intent)
+                        } catch (e: ActivityNotFoundException) {
+                            pdfLabResult = null
+                            result.error("no_picker", e.toString(), null)
+                        }
+                    }
+                    else -> Thread {
+                        try {
+                            val out = PdfLab.handle(this, call.method, call)
+                            runOnUiThread { result.success(out) }
+                        } catch (t: Throwable) {
+                            runOnUiThread { result.error("pdflab_" + call.method, t.toString(), null) }
+                        }
+                    }.start()
                 }
             }
     }

@@ -563,3 +563,17 @@ Hinweis: Der Prompt nennt "Abschnitt 46"; der ist belegt (Sicherheit). Die PDF-B
 **Noch nicht gemacht (Fakt):** kein Gerätetest, keine Testdateien, kein Code. Dieser Sandkasten hat kein Flutter und keinen Zugriff auf SD-Karte/FolderSync.
 
 **Nächster Schritt:** Ein verstecktes "PDF-Labor" in der App (nur Test): wählt per SAF eine PDF, legt Ink/FreeText/Stamp an, speichert inkrementell zurück, liest neu ein und zeigt Ergebnis plus Dateigröße/Dauer. Damit macht Kay die Gerätetests (SD-Karte, FolderSync, Sicht in Samsung Notes/Acrobat/Xodo).
+
+### 47.a PDF-Labor (Stand 30.11.2026, Build folgt)
+
+**Was es ist (Fakt):** Einstellungen → "PDF-Labor (Test)". Reines Testwerkzeug, keine Bibliothek. Kotlin-Kanal `de.luckykvd.feder/pdflib` (`PdfLab.kt`: Auswahl/Anlegen per SAF, Lesen, Schreiben in den Modi `wt`/`rwt`/`w`, Status) plus Dart (`lib/data/pdf_lab/`, `lib/pages/pdf_lab/`). Keine neue Berechtigung, kein Netzwerk. PDFium-Zugriff über `PdfDocument.useNativeDocumentHandle` (pdfrx pausiert dabei den Worker); `pdfium_dart 0.4.2` und `ffi 2.2.0` sind jetzt direkte, festgenagelte Abhängigkeiten.
+
+**Ablauf des Tests:** Lesen → Sicherung app-intern (letzte 3 bleiben) → Öffnen, Signaturen zählen → vier Annotationen auf Seite 1 (Ink rot, Textmarker gelb, FreeText blau, Stempel blau) mit `/NM feder:<id>:<art>` und `/Feder_Data` → `encodePdf(incremental: true)` → Prüfung "reines Anhängen" (Original-Bytes am Anfang unverändert) → Gegenprobe im Speicher → Konfliktprüfung (Größe/Änderungszeit) → Schreiben → Rücklesen mit SHA-Vergleich → Neu einlesen. Bei Abweichung wird automatisch aus der Sicherung zurückgeschrieben.
+
+**Sicherungen im Labor:** Standardmäßig nur Arbeitskopie (Schalter "Original direkt ändern" ist aus und fragt zusätzlich). Dateien über 200 MB werden abgelehnt (Speicherschutz, Unsicher ob ausreichend). Das Labor liest und schreibt die ganze Datei über den Kanal; für die echte Bibliothek ist das bei großen Magazinen wahrscheinlich zu teuer (Vermutung) und müsste auf Datei-Deskriptoren umgestellt werden.
+
+**Noch ungeprüft (Unsicher):** Ob PDFium bei Ink/Textmarker selbst einen Appearance-Stream erzeugt (das Protokoll zeigt "AP-Länge" je Annotation), ob FreeText ohne eigenen Stream in Samsung Notes/Acrobat/Xodo erscheint, ob `rwt`/`w` auf der SD-Karte die Datei wirklich kürzt, und das Verhalten mit FolderSync.
+
+### 45.aa Funktionen, Stapel 6 (Stand 30.11.2026)
+
+Neu: ARCCOSHYP, ARCSINHYP, ARCTANHYP, KOTANGENS, COSEC, SEKANS, ZSATZINVEST, ZZR2, ISPMT, ZAHLENWERT, KUMZINSZ, KUMKAPITAL (zusammen 223). **Unsicher:** Die deutschen Namen stammen aus meiner Kenntnis der Excel-Namen, nicht aus einer geprüften Liste; Abweichungen in Excel/Planmaker fallen beim Import auf. KUMZINSZ/KUMKAPITAL unterstützen bewusst nur Typ 0 (Zahlung am Periodenende), Typ 1 liefert #ZAHL!, damit keine falschen Zahlen entstehen. Testwerte stammen aus dem Excel-Hilfebeispiel (125.000 €, 30 Jahre, 9 %, Monate 13–24).
