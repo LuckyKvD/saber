@@ -7,6 +7,7 @@ import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/pages/document/sheet_table_dialog.dart';
 import 'package:saber/pages/document/table_edit.dart';
 import 'package:saber/pages/document/doc_image_picker.dart';
 import 'package:saber/pages/document/doc_toolbar.dart';
@@ -352,7 +353,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             onPressed: c == null
                 ? null
                 : () async {
-                    await askAndInsertTable(context, c, _doc);
+                    await chooseAndInsertTable(context, c, _doc);
                     _rev++;
                     _markDirty();
                   },

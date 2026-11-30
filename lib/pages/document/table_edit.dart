@@ -160,7 +160,14 @@ void applyTableAction(QuillController c, int offset, int col, TableAction action
 
 /// Fügt eine Tabelle als frei platzierbares Objekt ein (Textumfluss, wie ein
 /// Bild): im Dokument steht nur ein Anker, die Zeilen liegen im Objekt.
-void insertTableObject(QuillController c, FederDoc doc, int rows, int cols, {bool header = true}) {
+void insertTableObject(
+  QuillController c,
+  FederDoc doc,
+  int rows,
+  int cols, {
+  bool header = true,
+  List<DocTableRow>? data,
+}) {
   final m = doc.margins;
   final textW = DocLayout.pageW - (m.left + m.right) * DocLayout.ptPerCm;
   final id = newDocImageId();
@@ -173,9 +180,11 @@ void insertTableObject(QuillController c, FederDoc doc, int rows, int cols, {boo
     mode: 'wrap',
     hrel: 'margin',
     vrel: 'para',
-    rows: [
-      for (var r = 0; r < rows; r++) DocTableRow.empty(tid, cols, header: header && r == 0),
-    ],
+    rows:
+        data ??
+        [
+          for (var r = 0; r < rows; r++) DocTableRow.empty(tid, cols, header: header && r == 0),
+        ],
   );
   final s = c.selection;
   final at = s.start.clamp(0, c.document.length - 1);

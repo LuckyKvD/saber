@@ -22,6 +22,7 @@ import 'package:saber/pages/sheet/cond_dialog.dart';
 import 'package:saber/pages/sheet/print_dialog.dart';
 import 'package:saber/pages/sheet/sheet_grid.dart';
 import 'package:saber/pages/sheet/sort_filter_dialogs.dart';
+import 'package:saber/pages/sheet/spell_dialog.dart';
 
 class _ClipCell {
   const _ClipCell(this.raw, this.style);
@@ -1653,6 +1654,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'freeze', child: Text('Fenster fixieren …')),
                 PopupMenuItem(value: 'sort', child: Text('Sortieren …')),
                 PopupMenuItem(value: 'filter', child: Text('Filter ein/aus')),
+                PopupMenuItem(value: 'spell', child: Text('Rechtschreibung prüfen …')),
                 PopupMenuDivider(),
                 PopupMenuItem(value: 'm-clear', child: Text('Löschen …')),
                 PopupMenuItem(value: 'm-size', child: Text('Spaltenbreite / Zeilenhöhe …')),
@@ -1711,6 +1713,22 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   void _onMenu(String v) {
     switch (v) {
+      case 'spell':
+        _commit();
+        final r = _rng;
+        final multi = r.c1 != r.c2 || r.r1 != r.r2;
+        showSheetSpell(
+          context,
+          wb: _wb!,
+          si: _si,
+          range: multi ? r : null,
+          beforeChange: _pushUndo,
+          changed: () {
+            _wb!.chartChanged();
+            _touch();
+            setState(() {});
+          },
+        );
       case 'm-zoom':
         _subMenu('Zoom ${(_zoom * 100).round()} %', const [
           ('zin', Icons.zoom_in, 'Vergrößern'),
