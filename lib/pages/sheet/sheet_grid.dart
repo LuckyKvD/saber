@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
@@ -154,6 +155,7 @@ class GridPainter extends CustomPainter {
       hw + g.colPos[math.min(m.c2 + 1, g.cols)] - ox,
       hh + g.rowPos[math.min(m.r2 + 1, g.rows)] - oy,
     );
+    final hasCond = sh.condRules.isNotEmpty;
     final visMerges = [
       for (final m in sh.merges)
         if (m.overlaps(c0, r0, c1, r1)) m,
@@ -164,7 +166,7 @@ class GridPainter extends CustomPainter {
       for (var c = c0; c <= c1; c++) {
         if (visMerges.isNotEmpty && sh.mergeAt(c, r) != null) continue;
         final cell = sh.at(c, r);
-        final fill = cell?.style.fill;
+        final fill = (hasCond ? wb.condAt(si, c, r)?.fill : null) ?? cell?.style.fill;
         if (fill != null) canvas.drawRect(cellRect(c, r), Paint()..color = Color(fill));
       }
     }
@@ -185,7 +187,7 @@ class GridPainter extends CustomPainter {
     // Verbundene Zellen verdecken das Gitternetz in ihrem Inneren.
     for (final m in visMerges) {
       final rect = mergeRect(m);
-      final f = sh.at(m.c1, m.r1)?.style.fill;
+      final f = (hasCond ? wb.condAt(si, m.c1, m.r1)?.fill : null) ?? sh.at(m.c1, m.r1)?.style.fill;
       canvas.drawRect(rect, Paint()..color = f != null ? Color(f) : scheme.surface);
     }
 
@@ -195,13 +197,13 @@ class GridPainter extends CustomPainter {
         if (visMerges.isNotEmpty && sh.mergeAt(c, r) != null) continue;
         final cell = sh.at(c, r);
         if (cell == null || cell.raw.isEmpty) continue;
-        _paintCell(canvas, sh, cell, c, r, cellRect(c, r), z, size);
+        _paintCell(canvas, sh, cell, c, r, cellRect(c, r), z, size, cf: hasCond ? wb.condAt(si, c, r) : null);
       }
     }
     for (final m in visMerges) {
       final cell = sh.at(m.c1, m.r1);
       if (cell == null || cell.raw.isEmpty) continue;
-      _paintCell(canvas, sh, cell, m.c1, m.r1, mergeRect(m), z, size, spill: false);
+      _paintCell(canvas, sh, cell, m.c1, m.r1, mergeRect(m), z, size, spill: false, cf: hasCond ? wb.condAt(si, m.c1, m.r1) : null);
     }
 
     // Rahmen
@@ -274,16 +276,18 @@ class GridPainter extends CustomPainter {
     double z,
     Size size, {
     bool spill = true,
+    CondFmt? cf,
   }) {
+    final st = cf == null ? cell.style : cf.applyTo(cell.style);
     final v = wb.valueAt(si, c, r);
-    var text = formatValue(v, cell.style.numFmt);
+    var text = formatValue(v, st.numFmt);
     final isNum = v is double;
-    var align = cell.style.align;
+    var align = st.align;
     if (align == 0) align = isNum ? 3 : (v is bool || v is SheetError ? 2 : 1);
-    final fill = cell.style.fill;
+    final fill = st.fill;
     final Color color;
-    if (cell.style.color != null) {
-      color = Color(cell.style.color!);
+    if (st.color != null) {
+      color = Color(st.color!);
     } else if (fill != null) {
       color = Color(fill).computeLuminance() > 0.5 ? Colors.black : Colors.white;
     } else if (v is SheetError) {
@@ -291,9 +295,9 @@ class GridPainter extends CustomPainter {
     } else {
       color = scheme.onSurface;
     }
-    final style = GridGeom.textStyle(cell.style, z, color: color);
+    final style = GridGeom.textStyle(st, z, color: color);
     final pad = 4 * z;
-    if (cell.style.wrap && v is String) {
+    if (st.wrap && v is String) {
       final wtp = GridGeom.wrapPainter(
         text,
         style,

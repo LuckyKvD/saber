@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
@@ -24,6 +25,7 @@ String d(Workbook w, String ref, {int sheet = 0}) {
 }
 
 void main() {
+  condTests();
   group('Zahlen und Formate', () {
     test('Eingabe deutsch', () {
       expect(parseNumber('1.234,5'), 1234.5);
@@ -539,5 +541,70 @@ void main() {
       expect(f(w, '=DATEDIF(DATUM(2020;1;31);DATUM(2026;11;30);"M")'), 81);
       expect(f(w, '=DATEDIF(DATUM(2020;1;31);DATUM(2026;11;30);"YM")'), 9);
     });
+  });
+}
+
+void condTests() {
+  CondRule rule(String type, {String op = '', List<String> args = const [], CondFmt? fmt, int c2 = 0, int r2 = 9, int rank = 10, bool percent = false}) =>
+      CondRule(c1: 0, r1: 0, c2: c2, r2: r2, type: type, op: op, args: args, fmt: fmt ?? const CondFmt(fill: 0xFFFF0000), rank: rank, percent: percent);
+
+  test('Bedingte Formatierung: Zellwert, Text, Formel', () {
+    final w = wb({'A1': '3', 'A2': '8', 'A3': 'Offen', 'B1': 'x', 'B2': 'y', 'B3': 'x'});
+    w.addCond(0, rule('cell', op: 'gt', args: ['5']));
+    expect(w.condAt(0, 0, 0), isNull);
+    expect(w.condAt(0, 0, 1)?.fill, 0xFFFF0000);
+    w.sheets[0].condRules.clear();
+    w.addCond(0, rule('text', op: 'begins', args: ['of']));
+    expect(w.condAt(0, 0, 2)?.fill, 0xFFFF0000);
+    expect(w.condAt(0, 0, 0), isNull);
+    w.sheets[0].condRules.clear();
+    // Formel relativ zur ersten Zelle: Zeile mit x in Spalte B einfärben
+    w.addCond(0, rule('expr', args: [r'$B1="x"'], c2: 0, r2: 2));
+    expect(w.condAt(0, 0, 0)?.fill, 0xFFFF0000);
+    expect(w.condAt(0, 0, 1), isNull);
+    expect(w.condAt(0, 0, 2)?.fill, 0xFFFF0000);
+  });
+
+  test('Bedingte Formatierung: Skala, Beste, Durchschnitt, Duplikate, leer', () {
+    final w = wb({'A1': '0', 'A2': '5', 'A3': '10', 'A4': '5', 'A6': 'x'});
+    w.addCond(0, CondRule(c1: 0, r1: 0, c2: 0, r2: 4, type: 'scale', colors: [0xFF000000, 0xFFFFFFFF], kinds: ['min', 'max'], vals: ['0', '0']));
+    expect(w.condAt(0, 0, 0)?.fill, 0xFF000000);
+    expect(w.condAt(0, 0, 2)?.fill, 0xFFFFFFFF);
+    expect(w.condAt(0, 0, 1)?.fill, 0xFF808080);
+    w.sheets[0].condRules.clear();
+    w.addCond(0, rule('top', op: 'top', rank: 1, r2: 4));
+    expect(w.condAt(0, 0, 2)?.fill, 0xFFFF0000);
+    expect(w.condAt(0, 0, 1), isNull);
+    w.sheets[0].condRules.clear();
+    w.addCond(0, rule('avg', op: 'above', r2: 4));
+    expect(w.condAt(0, 0, 2)?.fill, 0xFFFF0000);
+    expect(w.condAt(0, 0, 0), isNull);
+    w.sheets[0].condRules.clear();
+    w.addCond(0, rule('dup', op: 'dup', r2: 4));
+    expect(w.condAt(0, 0, 1)?.fill, 0xFFFF0000);
+    expect(w.condAt(0, 0, 3)?.fill, 0xFFFF0000);
+    expect(w.condAt(0, 0, 2), isNull);
+    w.sheets[0].condRules.clear();
+    w.addCond(0, rule('blank', op: 'blank', r2: 5));
+    expect(w.condAt(0, 0, 4)?.fill, 0xFFFF0000);
+    expect(w.condAt(0, 0, 5), isNull);
+  });
+
+  test('Bedingte Formatierung: Priorität, Einfügen, Speichern', () {
+    final w = wb({'A1': '9', 'B1': '1'});
+    w.addCond(0, rule('cell', op: 'gt', args: ['5'], fmt: const CondFmt(fill: 0xFF00FF00)));
+    w.addCond(0, rule('cell', op: 'gt', args: ['1'], fmt: const CondFmt(fill: 0xFF0000FF, bold: true)));
+    final f = w.condAt(0, 0, 0)!;
+    expect(f.fill, 0xFF00FF00); // erste Regel gewinnt
+    expect(f.bold, true); // Lücken kommen aus der zweiten
+    w.setInput(0, 3, 0, '=A1*2');
+    w.addCond(0, rule('expr', args: [r'A1>5'], c2: 0, r2: 0, fmt: const CondFmt(color: 0xFF123456)));
+    w.insertRows(0, 0, 2);
+    final moved = w.sheets[0].condRules.last;
+    expect(moved.r1, 2);
+    expect(moved.args.first, 'A3>5');
+    final back = Workbook.fromJsonString(w.toJsonString());
+    expect(back.sheets[0].condRules.length, 3);
+    expect(back.condAt(0, 0, 2)?.fill, 0xFF00FF00);
   });
 }

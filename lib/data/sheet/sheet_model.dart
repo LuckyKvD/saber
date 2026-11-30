@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 
@@ -226,6 +227,7 @@ class Sheet {
   Sheet(this.name);
 
   final List<MergeRange> merges = [];
+  final List<CondRule> condRules = [];
 
   MergeRange? mergeAt(int c, int r) {
     for (final m in merges) {
@@ -292,7 +294,11 @@ class Workbook implements EvalHost {
   /// Zählt bei jeder Änderung hoch (für die Anzeige).
   int rev = 0;
 
+  /// Zwischenwerte der bedingten Formatierung (Statistiken); wird bei jeder Änderung geleert.
+  final Map<Object, Object> condCache = {};
+
   void _changed() {
+    condCache.clear();
     _cache = [];
     rev++;
   }
@@ -601,6 +607,15 @@ class Workbook implements EvalHost {
     sh.merges
       ..clear()
       ..addAll(newMerges);
+    restructureRules(
+      sh.condRules,
+      own: sh.name,
+      target: sh.name,
+      rows: rows,
+      at: at,
+      delta: delta,
+      limit: limit,
+    );
     final sizes = rows ? sh.rowHeights : sh.colWidths;
     final moved = <int, double>{};
     sizes.forEach((i, w) {
@@ -663,6 +678,27 @@ class Workbook implements EvalHost {
     return true;
   }
 
+  /// Bedingte Formatierung an einer Zelle (null = keine).
+  CondFmt? condAt(int si, int col, int row) =>
+      sheets[si].condRules.isEmpty ? null : evaluateConditional(this, si, col, row);
+
+  void addCond(int si, CondRule rule) {
+    sheets[si].condRules.add(rule);
+    _changed();
+  }
+
+  void removeCond(int si, int index) {
+    if (index < 0 || index >= sheets[si].condRules.length) return;
+    sheets[si].condRules.removeAt(index);
+    _changed();
+  }
+
+  void replaceCond(int si, int index, CondRule rule) {
+    if (index < 0 || index >= sheets[si].condRules.length) return;
+    sheets[si].condRules[index] = rule;
+    _changed();
+  }
+
   void moveSheet(int from, int to) {
     if (from < 0 || from >= sheets.length || to < 0 || to >= sheets.length) return;
     final s = sheets.removeAt(from);
@@ -718,6 +754,7 @@ class Workbook implements EvalHost {
           ],
           if (sh.merges.isNotEmpty)
             'm': [for (final m in sh.merges) [m.c1, m.r1, m.c2, m.r2]],
+          if (sh.condRules.isNotEmpty) 'cf': [for (final r in sh.condRules) r.toJson()],
           if (sh.colWidths.isNotEmpty)
             'cw': {for (final e in sh.colWidths.entries) '${e.key}': e.value},
           if (sh.rowHeights.isNotEmpty)
@@ -752,6 +789,11 @@ class Workbook implements EvalHost {
             l[2] < maxSheetCols && l[3] < maxSheetRows) {
           sh.merges.add(MergeRange(l[0], l[1], l[2], l[3]));
         }
+      }
+      for (final x in (m['cf'] as List? ?? const [])) {
+        if (x is! Map) continue;
+        final rule = CondRule.fromJson(x.cast<String, dynamic>());
+        if (rule != null) sh.condRules.add(rule);
       }
       (m['cw'] as Map?)?.forEach((k, v) => sh.colWidths[int.parse('$k')] = (v as num).toDouble());
       (m['rh'] as Map?)?.forEach((k, v) => sh.rowHeights[int.parse('$k')] = (v as num).toDouble());

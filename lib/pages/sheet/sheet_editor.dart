@@ -12,6 +12,7 @@ import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
+import 'package:saber/pages/sheet/cond_dialog.dart';
 import 'package:saber/pages/sheet/sheet_grid.dart';
 
 class _ClipCell {
@@ -962,6 +963,22 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     }
     _touch();
     setState(() {});
+  }
+
+  Future<void> _condMenu() async {
+    _commit();
+    await showCondManager(
+      context,
+      wb: _wb!,
+      si: _si,
+      sel: _rng,
+      pickColor: _pickColor,
+      before: _pushUndo,
+      after: () {
+        _touch();
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   Future<void> _pickBorderColor() async {
@@ -1974,6 +1991,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               _toggleMerge,
               on: _wb?.sheets[_si].mergeAt(_ac, _ar) != null,
             ),
+            _tool(Icons.rule, 'Bedingte Formatierung', _condMenu, on: _wb?.sheets[_si].condRules.isNotEmpty ?? false),
             _tool(Icons.format_color_fill, 'Hintergrundfarbe', _pickFill),
             _tool(Icons.format_color_text, 'Schriftfarbe', _pickTextColor),
             const SizedBox(height: 28, child: VerticalDivider()),

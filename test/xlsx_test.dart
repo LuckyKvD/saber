@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
@@ -232,5 +233,90 @@ void main() {
     expect(back.sheets[0].merges.single, const MergeRange(0, 5, 3, 5));
     expect(w.unmerge(0, 1, 5, 1, 5), true);
     expect(w.sheets[0].merges, isEmpty);
+  });
+
+  test('Excel-Datei lesen: bedingte Formatierung (Zeilenfarben per Formel, Skala)', () {
+    const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    final bytes = zip({
+      '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+      'xl/workbook.xml': '<workbook xmlns="$ns" xmlns:r="$rel"><sheets><sheet name="T" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels':
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+              '<Relationship Id="rId1" Type="$rel/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/styles.xml':
+          '<styleSheet xmlns="$ns"><fonts count="1"><font><sz val="11"/></font></fonts>'
+              '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+              '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0"/></cellXfs>'
+              '<dxfs count="2">'
+              '<dxf><font><b/><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>'
+              '<dxf><fill><patternFill patternType="solid"><fgColor rgb="FFC6EFCE"/><bgColor rgb="FFC6EFCE"/></patternFill></fill></dxf>'
+              '</dxfs></styleSheet>',
+      'xl/worksheets/sheet1.xml':
+          '<worksheet xmlns="$ns"><sheetData>'
+              '<row r="1"><c r="A1"><v>1</v></c><c r="B1" t="inlineStr"><is><t>offen</t></is></c></row>'
+              '<row r="2"><c r="A2"><v>2</v></c><c r="B2" t="inlineStr"><is><t>fertig</t></is></c></row>'
+              '<row r="3"><c r="A3"><v>9</v></c><c r="B3" t="inlineStr"><is><t>offen</t></is></c></row>'
+              '</sheetData>'
+              '<conditionalFormatting sqref="A1:B3"><cfRule type="expression" dxfId="0" priority="1"><formula>\$B1="offen"</formula></cfRule>'
+              '<cfRule type="expression" dxfId="1" priority="2"><formula>\$B1="fertig"</formula></cfRule></conditionalFormatting>'
+              '<conditionalFormatting sqref="C1:C3"><cfRule type="colorScale" priority="3"><colorScale>'
+              '<cfvo type="min"/><cfvo type="max"/><color rgb="FFFFFFFF"/><color rgb="FF63BE7B"/></colorScale></cfRule></conditionalFormatting>'
+              '<conditionalFormatting sqref="D1:D3"><cfRule type="dataBar" priority="4"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule></conditionalFormatting>'
+              '</worksheet>',
+    });
+    final r = XlsxImport.parse(bytes);
+    final w = r.workbook;
+    expect(w.sheets[0].condRules.length, 3);
+    expect(w.condAt(0, 0, 0)?.fill, 0xFFFFC7CE);
+    expect(w.condAt(0, 0, 0)?.bold, true);
+    expect(w.condAt(0, 1, 0)?.color, 0xFF9C0006);
+    expect(w.condAt(0, 0, 1)?.fill, 0xFFC6EFCE);
+    expect(w.condAt(0, 1, 2)?.fill, 0xFFFFC7CE);
+    expect(r.notes.any((n) => n.contains('Datenbalken')), isTrue);
+
+    // Rückweg: Export und erneuter Import behalten die Regeln.
+    final again = XlsxImport.parse(XlsxExport.build(w)).workbook;
+    expect(again.sheets[0].condRules.length, 3);
+    expect(again.condAt(0, 0, 0)?.fill, 0xFFFFC7CE);
+    expect(again.condAt(0, 0, 1)?.fill, 0xFFC6EFCE);
+    expect(again.sheets[0].condRules.last.type, 'scale');
+  });
+
+  test('Bedingte Formatierung: alle Regeltypen überstehen den xlsx-Round-Trip', () {
+    final w = Workbook();
+    w.setInput(0, 0, 0, '1');
+    const f = CondFmt(fill: 0xFFFFFF00, bold: true);
+    CondRule mk(String t, {String op = '', List<String> a = const []}) =>
+        CondRule(c1: 0, r1: 0, c2: 2, r2: 4, type: t, op: op, args: a, fmt: f, rank: 3, percent: t == 'top');
+    for (final rule in [
+      mk('cell', op: 'between', a: ['1', '5']),
+      mk('text', op: 'ends', a: ['ab"c']),
+      mk('expr', a: [r'$A1>2']),
+      mk('top', op: 'bottom'),
+      mk('avg', op: 'belowEq'),
+      mk('dup', op: 'unique'),
+      mk('blank', op: 'notblank'),
+    ]) {
+      w.addCond(0, rule);
+    }
+    final back = XlsxImport.parse(XlsxExport.build(w));
+    expect(back.notes, isEmpty);
+    final rs = back.workbook.sheets[0].condRules;
+    expect([for (final r in rs) '${r.type}/${r.op}'], [
+      'cell/between',
+      'text/ends',
+      'expr/',
+      'top/bottom',
+      'avg/belowEq',
+      'dup/unique',
+      'blank/notblank',
+    ]);
+    expect(rs[0].args, ['1', '5']);
+    expect(rs[1].args, ['ab"c']);
+    expect(rs[2].args, [r'$A1>2']);
+    expect(rs[3].rank, 3);
+    expect(rs[3].percent, true);
+    expect(rs[0].fmt, f);
   });
 }

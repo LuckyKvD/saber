@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
@@ -224,7 +225,8 @@ class _XlsxReader {
   final notes = <String>[];
   var _fallbacks = 0;
   var _merged = 0;
-  var _condFmt = 0;
+  var _condSkipped = 0;
+  final _dxfs = <CondFmt>[];
   var _tables = 0;
   final _shared = <String>[];
   final _themeColors = <int>[..._officeTheme];
@@ -339,6 +341,25 @@ class _XlsxReader {
         _fills.add(null);
       }
     }
+    for (final d in _cs(_c(root, 'dxfs'), 'dxf')) {
+      final font = _c(d, 'font');
+      final p = _c(_c(d, 'fill'), 'patternFill');
+      int? fill;
+      if (p != null && _a(p, 'patternType') != 'none') {
+        fill = _color(_c(p, 'bgColor')) ?? _color(_c(p, 'fgColor'));
+      }
+      final u = _c(font, 'u');
+      _dxfs.add(
+        CondFmt(
+          fill: fill,
+          color: _color(_c(font, 'color')),
+          bold: _on(_c(font, 'b')),
+          italic: _on(_c(font, 'i')),
+          strike: _on(_c(font, 'strike')),
+          underline: u != null && _a(u, 'val') != 'none',
+        ),
+      );
+    }
     for (final bd in _cs(_c(root, 'borders'), 'border')) {
       var mask = 0;
       int? col;
@@ -436,8 +457,11 @@ class _XlsxReader {
       );
     }
     if (_merged > 0) notes.add('$_merged verbundene Bereiche konnten nicht übernommen werden.');
-    if (_condFmt > 0) {
-      notes.add('$_condFmt Bereiche mit bedingter Formatierung: deren Farben werden noch nicht übernommen.');
+    if (_condSkipped > 0) {
+      notes.add(
+        '$_condSkipped Regeln der bedingten Formatierung (z. B. Datenbalken, Symbolsätze, '
+        'Datumsregeln) werden noch nicht unterstützt.',
+      );
     }
     if (_tables > 0) {
       notes.add('$_tables als Tabelle formatierte Bereiche: deren Streifenfarben werden noch nicht übernommen.');
@@ -473,7 +497,6 @@ class _XlsxReader {
     final seen = <int>{};
     var usedR = -1;
     var usedC = -1;
-    _condFmt += _cs(root, 'conditionalFormatting').length;
     _tables += _cs(_c(root, 'tableParts'), 'tablePart').length;
     final masters = <String, ({int c, int r, Node node})>{};
     for (final row in _cs(_c(root, 'sheetData'), 'row')) {
@@ -512,7 +535,158 @@ class _XlsxReader {
       }
     }
     _readMerges(sh, root);
+    _readCond(sh, root);
     sh.dirty();
+  }
+
+  String? _condFormula(String f, int dc, int dr) {
+    try {
+      var n = FormulaParser.parse(f, english: true);
+      if (!formulaSupported(n)) return null;
+      if (dc != 0 || dr != 0) n = shiftFormula(n, dc, dr);
+      return formulaText(n);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _readCond(Sheet sh, XmlElement root) {
+    final found = <({int prio, int seq, CondRule rule})>[];
+    var seq = 0;
+    for (final cf in _cs(root, 'conditionalFormatting')) {
+      final ranges = <({int c1, int r1, int c2, int r2})>[];
+      for (final part in (_a(cf, 'sqref') ?? '').split(RegExp(r'\s+'))) {
+        if (part.isEmpty) continue;
+        final ab = part.split(':');
+        final a = parseCellRef(ab.first);
+        final b = parseCellRef(ab.length > 1 ? ab[1] : ab.first);
+        if (a == null || b == null) continue;
+        ranges.add((c1: math.min(a.col, b.col), r1: math.min(a.row, b.row), c2: math.max(a.col, b.col), r2: math.max(a.row, b.row)));
+      }
+      if (ranges.isEmpty) {
+        _condSkipped += _cs(cf, 'cfRule').length;
+        continue;
+      }
+      for (final rule in _cs(cf, 'cfRule')) {
+        final prio = int.tryParse(_a(rule, 'priority') ?? '') ?? 1 << 20;
+        final built = _buildCond(rule, ranges);
+        if (built == null) {
+          _condSkipped++;
+          continue;
+        }
+        for (final r in built) {
+          found.add((prio: prio, seq: seq++, rule: r));
+        }
+      }
+    }
+    found.sort((a, b) => a.prio != b.prio ? a.prio.compareTo(b.prio) : a.seq.compareTo(b.seq));
+    sh.condRules.addAll(found.map((e) => e.rule));
+  }
+
+  List<CondRule>? _buildCond(XmlElement rule, List<({int c1, int r1, int c2, int r2})> ranges) {
+    final type = _a(rule, 'type');
+    final dxfId = int.tryParse(_a(rule, 'dxfId') ?? '');
+    final fmt = dxfId != null && dxfId >= 0 && dxfId < _dxfs.length ? _dxfs[dxfId] : const CondFmt();
+    final stop = _truth(_a(rule, 'stopIfTrue'));
+    final forms = [for (final f in _cs(rule, 'formula')) f.innerText];
+    final base = ranges.first;
+    // Formeln sind relativ zur Zelle oben links des ersten Bereichs; hier je Bereich neu verankert.
+    List<String>? formulas(int n, ({int c1, int r1, int c2, int r2}) rg) {
+      if (forms.length < n) return null;
+      final out = <String>[];
+      for (var i = 0; i < n; i++) {
+        final t = _condFormula(forms[i], rg.c1 - base.c1, rg.r1 - base.r1);
+        if (t == null) return null;
+        out.add(t);
+      }
+      return out;
+    }
+
+    CondRule make(({int c1, int r1, int c2, int r2}) rg, String t,
+        {String op = '', List<String>? args, List<int>? colors, List<String>? kinds, List<String>? vals, int rank = 10, bool percent = false}) =>
+        CondRule(c1: rg.c1, r1: rg.r1, c2: rg.c2, r2: rg.r2, type: t, op: op, args: args, fmt: fmt, colors: colors, kinds: kinds, vals: vals, stop: stop, rank: rank, percent: percent);
+
+    switch (type) {
+      case 'cellIs':
+        final op = switch (_a(rule, 'operator')) {
+          'greaterThan' => 'gt',
+          'greaterThanOrEqual' => 'ge',
+          'lessThan' => 'lt',
+          'lessThanOrEqual' => 'le',
+          'equal' => 'eq',
+          'notEqual' => 'ne',
+          'between' => 'between',
+          'notBetween' => 'nbetween',
+          _ => null,
+        };
+        if (op == null) return null;
+        final two = op == 'between' || op == 'nbetween';
+        final out = <CondRule>[];
+        for (final rg in ranges) {
+          final a = formulas(two ? 2 : 1, rg);
+          if (a == null) return null;
+          out.add(make(rg, 'cell', op: op, args: a));
+        }
+        return out;
+      case 'expression':
+        final out = <CondRule>[];
+        for (final rg in ranges) {
+          final a = formulas(1, rg);
+          if (a == null) return null;
+          out.add(make(rg, 'expr', args: a));
+        }
+        return out;
+      case 'containsText' || 'notContainsText' || 'beginsWith' || 'endsWith':
+        final text = _a(rule, 'text');
+        if (text == null) return null;
+        final op = switch (type) {
+          'containsText' => 'contains',
+          'notContainsText' => 'notContains',
+          'beginsWith' => 'begins',
+          _ => 'ends',
+        };
+        return [for (final rg in ranges) make(rg, 'text', op: op, args: [text])];
+      case 'colorScale':
+        final cs = _c(rule, 'colorScale');
+        final vo = _cs(cs, 'cfvo');
+        final cols = [for (final c in _cs(cs, 'color')) _color(c)];
+        if (vo.length < 2 || vo.length != cols.length || cols.contains(null)) return null;
+        final kinds = <String>[];
+        final vals = <String>[];
+        for (final v in vo) {
+          final k = _a(v, 'type');
+          if (k != 'min' && k != 'max' && k != 'num' && k != 'percent' && k != 'percentile') return null;
+          kinds.add(k!);
+          vals.add(_a(v, 'val') ?? '0');
+        }
+        return [for (final rg in ranges) make(rg, 'scale', colors: [for (final c in cols) c!], kinds: kinds, vals: vals)];
+      case 'top10':
+        return [
+          for (final rg in ranges)
+            make(
+              rg,
+              'top',
+              op: _truth(_a(rule, 'bottom')) ? 'bottom' : 'top',
+              rank: (int.tryParse(_a(rule, 'rank') ?? '') ?? 10).clamp(1, 1000),
+              percent: _truth(_a(rule, 'percent')),
+            ),
+        ];
+      case 'aboveAverage':
+        if (_a(rule, 'stdDev') != null) return null;
+        final above = _a(rule, 'aboveAverage') == null || _truth(_a(rule, 'aboveAverage'));
+        final eq = _truth(_a(rule, 'equalAverage'));
+        final op = above ? (eq ? 'aboveEq' : 'above') : (eq ? 'belowEq' : 'below');
+        return [for (final rg in ranges) make(rg, 'avg', op: op)];
+      case 'duplicateValues':
+        return [for (final rg in ranges) make(rg, 'dup', op: 'dup')];
+      case 'uniqueValues':
+        return [for (final rg in ranges) make(rg, 'dup', op: 'unique')];
+      case 'containsBlanks':
+        return [for (final rg in ranges) make(rg, 'blank', op: 'blank')];
+      case 'notContainsBlanks':
+        return [for (final rg in ranges) make(rg, 'blank', op: 'notblank')];
+    }
+    return null;
   }
 
   void _readMerges(Sheet sh, XmlElement root) {
@@ -676,6 +850,8 @@ class _XlsxWriter {
   final _borderXml = <String>['<border><left/><right/><top/><bottom/><diagonal/></border>'];
   final _borderIds = <String, int>{};
   final _xfKeys = <String, int>{'0|0|0|0|0': 0};
+  final _dxfXml = <String>[];
+  final _dxfIds = <CondFmt, int>{};
   final _xfXml = <String>['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
 
   int _sst(String s) {
@@ -761,6 +937,85 @@ class _XlsxWriter {
     });
   }
 
+  int _dxf(CondFmt f) => _dxfIds.putIfAbsent(f, () {
+    final font = StringBuffer();
+    if (f.bold) font.write('<b/>');
+    if (f.italic) font.write('<i/>');
+    if (f.strike) font.write('<strike/>');
+    if (f.underline) font.write('<u/>');
+    if (f.color != null) font.write('<color rgb="${_argb(f.color!)}"/>');
+    _dxfXml.add(
+      '<dxf>${font.isEmpty ? '' : '<font>$font</font>'}'
+      '${f.fill == null ? '' : '<fill><patternFill patternType="solid"><fgColor rgb="${_argb(f.fill!)}"/><bgColor rgb="${_argb(f.fill!)}"/></patternFill></fill>'}</dxf>',
+    );
+    return _dxfXml.length - 1;
+  });
+
+  String _condXml(Sheet sh) {
+    final b = StringBuffer();
+    var prio = 1;
+    String q(String t) => t.replaceAll('"', '""');
+    for (final r in sh.condRules) {
+      final tl = cellName(r.c1, r.r1);
+      final sq = r.c1 == r.c2 && r.r1 == r.r2 ? tl : '$tl:${cellName(r.c2, r.r2)}';
+      final dx = r.type == 'scale' ? '' : ' dxfId="${_dxf(r.fmt)}"';
+      final stop = r.stop ? ' stopIfTrue="1"' : '';
+      String f(String german) {
+        final n = r.node(german);
+        return _esc(n == null ? '0' : formulaText(n, english: true));
+      }
+
+      String? rule;
+      switch (r.type) {
+        case 'cell':
+          const ops = {
+            'gt': 'greaterThan',
+            'ge': 'greaterThanOrEqual',
+            'lt': 'lessThan',
+            'le': 'lessThanOrEqual',
+            'eq': 'equal',
+            'ne': 'notEqual',
+            'between': 'between',
+            'nbetween': 'notBetween',
+          };
+          rule = '<cfRule type="cellIs"$dx priority="$prio"$stop operator="${ops[r.op] ?? 'equal'}">'
+              '${r.args.map((a) => '<formula>${f(a)}</formula>').join()}</cfRule>';
+        case 'text':
+          final t = r.args.firstOrNull ?? '';
+          final (type, form) = switch (r.op) {
+            'notContains' => ('notContainsText', 'ISERROR(SEARCH("${q(t)}",$tl))'),
+            'begins' => ('beginsWith', 'LEFT($tl,LEN("${q(t)}"))="${q(t)}"'),
+            'ends' => ('endsWith', 'RIGHT($tl,LEN("${q(t)}"))="${q(t)}"'),
+            _ => ('containsText', 'NOT(ISERROR(SEARCH("${q(t)}",$tl)))'),
+          };
+          final op = type == 'containsText' ? 'containsText' : (type == 'notContainsText' ? 'notContains' : type);
+          rule = '<cfRule type="$type"$dx priority="$prio"$stop operator="$op" text="${_esc(t)}"><formula>${_esc(form)}</formula></cfRule>';
+        case 'expr':
+          rule = '<cfRule type="expression"$dx priority="$prio"$stop><formula>${f(r.args.firstOrNull ?? '0')}</formula></cfRule>';
+        case 'scale':
+          rule = '<cfRule type="colorScale" priority="$prio"$stop><colorScale>'
+              '${[for (var i = 0; i < r.kinds.length; i++) '<cfvo type="${r.kinds[i]}"${r.kinds[i] == 'min' || r.kinds[i] == 'max' ? '' : ' val="${_esc(r.vals[i])}"'}/>'].join()}'
+              '${[for (final c in r.colors) '<color rgb="${_argb(c)}"/>'].join()}</colorScale></cfRule>';
+        case 'top':
+          rule = '<cfRule type="top10"$dx priority="$prio"$stop rank="${r.rank}"${r.percent ? ' percent="1"' : ''}${r.op == 'bottom' ? ' bottom="1"' : ''}/>';
+        case 'avg':
+          final above = r.op == 'above' || r.op == 'aboveEq';
+          final eq = r.op == 'aboveEq' || r.op == 'belowEq';
+          rule = '<cfRule type="aboveAverage"$dx priority="$prio"$stop${above ? '' : ' aboveAverage="0"'}${eq ? ' equalAverage="1"' : ''}/>';
+        case 'dup':
+          rule = '<cfRule type="${r.op == 'unique' ? 'uniqueValues' : 'duplicateValues'}"$dx priority="$prio"$stop/>';
+        case 'blank':
+          rule = r.op == 'notblank'
+              ? '<cfRule type="notContainsBlanks"$dx priority="$prio"$stop><formula>LEN(TRIM($tl))&gt;0</formula></cfRule>'
+              : '<cfRule type="containsBlanks"$dx priority="$prio"$stop><formula>LEN(TRIM($tl))=0</formula></cfRule>';
+      }
+      if (rule == null) continue;
+      b.write('<conditionalFormatting sqref="$sq">$rule</conditionalFormatting>');
+      prio++;
+    }
+    return b.toString();
+  }
+
   int _border(CellStyle s) {
     if (s.border == 0) return 0;
     final col = s.borderColor ?? 0xFF000000;
@@ -841,6 +1096,7 @@ class _XlsxWriter {
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
       '<cellXfs count="${_xfXml.length}">${_xfXml.join()}</cellXfs>'
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+      '${_dxfXml.isEmpty ? '' : '<dxfs count="${_dxfXml.length}">${_dxfXml.join()}</dxfs>'}'
       '</styleSheet>';
 
   String sharedStringsXml() =>
@@ -949,6 +1205,7 @@ class _XlsxWriter {
       }
       b.write('</mergeCells>');
     }
+    b.write(_condXml(sh));
     b.write('</worksheet>');
     return b.toString();
   }
