@@ -506,3 +506,22 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 - Formel-Stapel 5: BITUND, BITODER, BITXODER, BITLVERSCHIEB, BITRVERSCHIEB, DELTA, GGANZZAHL, SUMMEX2MY2, SUMMEX2PY2, SUMMEXMY2, POLYNOMIAL, KOMBINATIONEN2, STANDARDISIERUNG, FISHER, FISHERINV, PEARSON.
 - Import von Word (.docx) und Excel (.xlsx) liegt jetzt hinter den Schaltflächen „Neues Dokument“ bzw. „Neue Tabelle“ (Auswahlblatt: leer anlegen oder Datei importieren, bei Dokumenten auch Vorlagen). Die Einträge im Drei-Punkte-Menü der Listen entfallen.
 - Menüs entschlackt: Das Drei-Punkte-Menü des Tabelleneditors hat 10 statt 24 Einträge (Untermenüs: Zoom, Ausfüllen, Schutz, Löschen, Spaltenbreite/Zeilenhöhe, Drucken/Exportieren). Im Dokumenteditor sind „Exportieren“ und „Mehr“ ein Menü. Funktionen unverändert, nur eine Ebene tiefer.
+
+## 46. Sicherheit des Repos und der Signierung (Stand 30.11.2026)
+
+**Wer kann das Repo ändern (Fakt):** Besitzer, eingeladene Mitarbeiter mit Schreibrecht, Apps/Tokens mit Zugriff auf das Konto. Fremde Forks können nur Pull-Requests schicken; deren Workflows bekommen keine Secrets.
+
+**Im Workflow umgesetzt:** Die drei Actions sind auf Commit-Hashes festgenagelt (`checkout` v7, `setup-flutter-submodule` v3, `upload-artifact` v7); der Job nutzt die Environment `feder-release`; ein Schritt gibt die aufgelösten Paketversionen aus (Grundlage zum Festnageln der neuen Pakete in `pubspec.yaml`).
+
+**Einmalig auf GitHub einzurichten (nur der Besitzer kann das):**
+1. Zwei-Faktor-Schutz für das GitHub-Konto aktivieren.
+2. Repo → Settings → Environments → „New environment“ → Name `feder-release`.
+3. In der Environment bei „Deployment branches and tags“ → „Selected branches and tags“: `feder` und `feature/textverarbeitung` (weitere Branches nur bei Bedarf ergänzen; ein Muster wie `feature/*` ist bequemer, schützt aber weniger).
+4. In dieser Environment die drei Secrets anlegen (`FEDER_KEYSTORE_BASE64`, `FEDER_KEYSTORE_PASSWORD`, `FEDER_KEY_ALIAS`) und danach die gleichnamigen Secrets auf Repo-Ebene löschen. Sonst bleiben sie für jeden Branch lesbar.
+5. Settings → Branches → Regel für `feder`: Pull-Request vor dem Zusammenführen verlangen, Force-Push verbieten.
+6. Settings → Actions → General: „Fork pull request workflows“: Genehmigung für alle externen Mitwirkenden verlangen.
+7. Settings → Collaborators, Deploy keys und Webhooks auf Unbekanntes prüfen.
+
+**Offen (Unsicher):** Die committete `pubspec.lock` kennt cryptography, flutter_map, latlong2 und local_auth nicht; deren Versionen werden beim Build aufgelöst. Nach Ausgabe der Versionen werden die direkten Pakete in `pubspec.yaml` exakt festgelegt. Weitere (indirekte) Pakete bleiben dadurch noch ungepinnt.
+
+**ML Kit (Fakt):** Die Handschrift-Erkennung lädt Sprachmodelle über Googles ML-Kit-Modellverwaltung nach; Notizinhalte werden dabei nicht übertragen. Wer keinerlei Google-Zugriff möchte, muss die Erkennung abschalten oder ersetzen.
