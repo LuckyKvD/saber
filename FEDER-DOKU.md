@@ -406,7 +406,6 @@ Im Textmodus gibt es in der Leiste neben „Textfeld hinzufügen" ein Wolken-Sym
 - Testdokument mit ca. 100 Seiten über das Menü der Dokumentenliste.
 
 ### Offene Wünsche (Notiz)
-- Tagebuch: Zeitstempel an beliebiger Stelle im Eintrag einfügen (später).
 
 ## Textverarbeitung: Kopf-/Fußzeile, Bilder, Vorlagen, Lizenzen
 
@@ -514,6 +513,11 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 - Schutz → „Alle Blätter schützen“ (nur bei mehr als einem Blatt): ein Kennwort für alle Blätter, bereits geschützte Blätter behalten ihr eigenes Kennwort. „Schutz aller Blätter aufheben“ fragt einmal und hebt nur Blätter auf, deren Kennwort passt. Fakt: Das ist kein Schutz der Mappe als Datei (Struktur, Verschlüsselung), sondern derselbe Blattschutz für jedes Blatt.
 - Rechtschreibung in Zellen: Falsch geschriebene Wörter in Textzellen (keine Zahlen, Formeln, Daten) werden rot gewellt unterstrichen, ca. 0,7 s nach der letzten Änderung geprüft, höchstens 1500 Zellen je Blatt. Menü „Rechtschreibung“ → „Rote Wellenlinien ausschalten/einschalten“ oder „Prüfen und korrigieren …“ (der bisherige Dialog). Vermutung: Auf dem Active 5 ist die Prüfung bei großen Blättern merklich langsamer; nicht gemessen.
 - Tabellen im Dokument: „Aus Feder-Tabelle …“ merkt sich Datei, Blatt, Bereich und Kopfzeile. Beim Öffnen des Dokuments werden verknüpfte Tabellen neu eingelesen (Hinweis „n verknüpfte Tabelle(n) aktualisiert“), im Tabellenmenü gibt es „Aus Tabellenblatt aktualisieren“ und „Verknüpfung lösen (Tabelle bleibt)“. Spaltenbreiten bleiben erhalten, wenn die Spaltenzahl gleich ist. Manuelle Änderungen in einer verknüpften Dokumenttabelle (Text, Zeilen, Spalten) werden bei der nächsten Aktualisierung überschrieben; dafür vorher die Verknüpfung lösen. Ist die Quelle gelöscht oder der Bereich ungültig, bleibt die Tabelle unverändert und es erscheint ein Hinweis. Aktualisierung läuft nur beim Öffnen und auf Knopfdruck, nicht live während das Dokument offen ist.
+
+### 45.z Zeitstempel und Markierungsfehler (30.11.2026)
+
+- **Zeitstempel** (Tagebuch und alle Notizbücher): Werkzeug „Text-Stempel und Zeitstempel“ (Stempel-Symbol in der Leiste). Oben im Dialog stehen drei Chips mit der aktuellen Zeit: Uhrzeit (`21:35`), Datum (`30.11.2026`) oder beides. Ein Tipp legt sie als schlichten Text ohne Rahmen in die Bildmitte, schwarz (nicht das Stempel-Rot, außer du wählst vorher eine Farbe). Danach wie ein Bild verschieb-, dreh- und skalierbar, also an jede Stelle im Eintrag. Es ist ein Bild, kein Text: Die Handschrift-Suche findet ihn nicht (Vermutung: nicht geprüft).
+- **Fehler „Markierung läuft nach unten weg“ (Tabellen):** Beim Ziehen am Markierungsgriff scrollte das Blatt am Rand weiter und hörte nach dem Loslassen nicht auf. Fakt (Ursache im Code): Der Griff wurde nur gebaut, solange er im sichtbaren Bereich lag. Scrollte er beim Ziehen heraus, wurde er entfernt und das Ende der Geste kam nicht mehr an, der Rand-Scrolltimer lief weiter. Jetzt bleibt der Griff während des Ziehens im Baum, der Timer stoppt, sobald kein Finger mehr auf dem Blatt liegt, und das Loslassen wird zusätzlich über den Blatt-Zeiger erkannt. Test: Ziehen an den unteren Rand, loslassen, Scrollposition bleibt stehen.
 
 ## 46. Sicherheit des Repos und der Signierung (Stand 30.11.2026)
 

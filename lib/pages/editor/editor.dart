@@ -2746,8 +2746,8 @@ class EditorState extends State<Editor> {
   }
 
   /// Feder: Text-Stempel als Bild in die Bildmitte legen.
-  Future<void> _placeTextStamp(String text, Color color) async {
-    final bytes = await renderTextStamp(text, color);
+  Future<void> _placeTextStamp(String text, Color color, {bool plain = false}) async {
+    final bytes = await renderTextStamp(text, color, plain: plain);
     // Dialog erst ganz schließen lassen, sonst deaktiviert dessen
     // Abschlussgeste den neuen Rahmen sofort wieder.
     await Future<void>.delayed(const Duration(milliseconds: 450));

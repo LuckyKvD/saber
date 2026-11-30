@@ -24,8 +24,28 @@ const textStampColors = <(String, Color)>[
 /// Zeichnet einen eingerahmten Stempel (wie ein Gummistempel) als PNG
 /// mit transparentem Hintergrund. Als Bild lässt er sich verschieben,
 /// drehen und in der Größe ändern.
-Future<Uint8List> renderTextStamp(String text, Color color) async {
+///
+/// Mit [plain] entsteht stattdessen ein schlichter Zeitstempel ohne Rahmen
+/// (Schrift nicht in Großbuchstaben, dünnerer Schnitt).
+Future<Uint8List> renderTextStamp(String text, Color color, {bool plain = false}) async {
   const fontSize = 96.0;
+  if (plain) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(color: color, fontSize: fontSize, fontWeight: FontWeight.w600, letterSpacing: 1),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    const m = 12.0;
+    return renderInkPng(
+      (canvas) => tp.paint(canvas, const Offset(m, m)),
+      (tp.width + 2 * m).ceil(),
+      (tp.height + 2 * m).ceil(),
+      color,
+    );
+  }
   final painter = TextPainter(
     text: TextSpan(
       text: text.toUpperCase(),
@@ -71,9 +91,18 @@ Future<Uint8List> renderTextStamp(String text, Color color) async {
   );
 }
 
-/// Fragt Text und Farbe ab. Gibt null zurück, wenn abgebrochen wurde.
-Future<(String, Color)?> showTextStampDialog(BuildContext context) {
-  return showDialog<(String, Color)>(
+String _two(int n) => n.toString().padLeft(2, '0');
+
+/// Aktuelle Uhrzeit `HH:MM`.
+String timeStampTime(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
+
+/// Aktuelles Datum `TT.MM.JJJJ`.
+String timeStampDate(DateTime t) => '${_two(t.day)}.${_two(t.month)}.${t.year}';
+
+/// Fragt Text und Farbe ab (dritter Wert: schlichter Zeitstempel statt Rahmenstempel).
+/// Gibt null zurück, wenn abgebrochen wurde.
+Future<(String, Color, bool)?> showTextStampDialog(BuildContext context) {
+  return showDialog<(String, Color, bool)>(
     context: context,
     builder: (_) => const _TextStampDialog(),
   );
@@ -89,6 +118,7 @@ class _TextStampDialog extends StatefulWidget {
 class _TextStampDialogState extends State<_TextStampDialog> {
   final controller = TextEditingController(text: textStampPresets.first);
   var color = textStampColors.first.$2;
+  var colorTouched = false;
 
   @override
   void dispose() {
@@ -98,6 +128,8 @@ class _TextStampDialogState extends State<_TextStampDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final stamps = [timeStampTime(now), timeStampDate(now), '${timeStampDate(now)} ${timeStampTime(now)}'];
     return AlertDialog(
       title: const Text('Text-Stempel'),
       content: SingleChildScrollView(
@@ -105,6 +137,23 @@ class _TextStampDialogState extends State<_TextStampDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const Text('Zeitstempel (jetzt, schlicht ohne Rahmen)'),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final s in stamps)
+                  ActionChip(
+                    key: Key('time-stamp-$s'),
+                    avatar: const Icon(Icons.schedule, size: 18),
+                    label: Text(s),
+                    // Ohne eigene Farbwahl: Schwarz, nicht das rote Stempel-Rot
+                    onPressed: () => Navigator.of(context).pop((s, colorTouched ? color : textStampColors[3].$2, true)),
+                  ),
+              ],
+            ),
+            const Divider(height: 20),
             Wrap(
               spacing: 8,
               runSpacing: 4,
@@ -136,7 +185,10 @@ class _TextStampDialogState extends State<_TextStampDialog> {
                     label: Text(name),
                     selected: color == c,
                     avatar: CircleAvatar(backgroundColor: c, radius: 8),
-                    onSelected: (_) => setState(() => color = c),
+                    onSelected: (_) => setState(() {
+                      color = c;
+                      colorTouched = true;
+                    }),
                   ),
               ],
             ),
@@ -157,7 +209,7 @@ class _TextStampDialogState extends State<_TextStampDialog> {
           onPressed: () {
             final text = controller.text.trim();
             if (text.isEmpty) return;
-            Navigator.of(context).pop((text, color));
+            Navigator.of(context).pop((text, color, false));
           },
           child: const Text('Stempeln'),
         ),

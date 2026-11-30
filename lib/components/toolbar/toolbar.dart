@@ -438,14 +438,14 @@ class _ToolbarState extends State<Toolbar> {
         onTap: widget.redo,
       ),
       _ToolItem(
-        tooltip: 'Text-Stempel (VERTRAULICH, ERLEDIGT …)',
+        tooltip: 'Text-Stempel und Zeitstempel',
         icon: StampPen.stampIcon,
         tint: _tint(const Color(0xFFD32F2F), invert),
         enabled: !readOnly,
         onTap: () async {
           final result = await showTextStampDialog(context);
           if (result != null) {
-            StampPen.onPlaceText?.call(result.$1, result.$2);
+            StampPen.onPlaceText?.call(result.$1, result.$2, plain: result.$3);
           }
         },
       ),

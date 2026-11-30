@@ -841,7 +841,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   void _startAuto() {
     _autoTimer?.cancel();
     _autoTimer = Timer.periodic(const Duration(milliseconds: 40), (_) {
-      if (_dragAnchor == null) {
+      // Kein Finger mehr auf dem Blatt: Das Scrollen am Rand darf nie weiterlaufen
+      // (z. B. wenn der Griff beim Ziehen aus dem Bild gescrollt und entfernt wurde).
+      if (_dragAnchor == null || _pointers.isEmpty) {
+        _dragAnchor = null;
         _autoTimer?.cancel();
         return;
       }
@@ -2775,6 +2778,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   void _ptrUp(PointerEvent e) {
     _pointers.remove(e.pointer);
     if (_pinching && _pointers.length < 2) setState(() => _pinching = false);
+    if (_pointers.isEmpty && _dragAnchor != null && _drag == null) {
+      _dragAnchor = null;
+      _autoTimer?.cancel();
+    }
   }
 
   // Spalten- und Zeilengriffe: mit dem Finger an der Kopfkante ziehen.
@@ -2855,7 +2862,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       final rg = _rng;
       final kx = _sxR(rg.c2);
       final ky = _syB(rg.r2);
-      if ((rg.c2 < g.fc || kx > g.headW + g.fw) && (rg.r2 < g.fr || ky > g.headH + g.fh) && kx > g.headW && ky > g.headH && kx < _vp.width + 20 && ky < _vp.height + 20) {
+      // Beim Ziehen bleibt der Griff im Baum, auch wenn er kurz aus dem Bild scrollt,
+      // sonst bekäme er das Ende der Geste nicht mit.
+      if (_dragAnchor != null ||
+          ((rg.c2 < g.fc || kx > g.headW + g.fw) && (rg.r2 < g.fr || ky > g.headH + g.fh) && kx > g.headW && ky > g.headH && kx < _vp.width + 20 && ky < _vp.height + 20)) {
         kids.add(
           Positioned(
             left: kx - 22,

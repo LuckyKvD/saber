@@ -156,6 +156,30 @@ void main() {
     expect(find.text('A1:C5'), findsWidgets);
   });
 
+  testWidgets('Markierung ziehen: Scrollen am Rand hört nach dem Loslassen auf', (tester) async {
+    await pump(tester);
+    await tester.tapAt(cell(tester, 1, 1)); // anderes Feld als A1, sonst beginnt die Eingabe
+    await tester.pump();
+    final knob = find.byKey(const Key('sel-knob'));
+    expect(knob, findsOneWidget);
+    final g = await tester.startGesture(tester.getCenter(knob));
+    await g.moveBy(const Offset(0, 20));
+    final grid = tester.getRect(find.byKey(const Key('sheet-grid')));
+    await g.moveTo(Offset(grid.left + 120, grid.bottom - 8));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await g.up();
+    await tester.pump();
+    final vert = find.byWidgetPredicate((w) => w is SingleChildScrollView && w.scrollDirection == Axis.vertical);
+    final off = tester.widget<SingleChildScrollView>(vert).controller!.offset;
+    expect(off, greaterThan(0));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(tester.widget<SingleChildScrollView>(vert).controller!.offset, off);
+  });
+
   testWidgets('Filter, Sortieren per Filterpfeil und Fenster fixieren', (tester) async {
     final wb = await pump(tester);
     await type(tester, 'Wert'); // A1
