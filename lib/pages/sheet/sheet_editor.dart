@@ -1680,6 +1680,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
+                if (wb.sheets[_si].protected) _protectBanner(cs),
                 _formulaBar(cs),
                 Expanded(child: _grid(wb, cs)),
                 if (_chartSel != null && _chartSel! < wb.sheets[_si].charts.length) _chartBar(cs),
@@ -1695,6 +1696,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final rg = r ?? _rng;
     if (_wb!.rangeLocked(_si, rg.c1, rg.r1, rg.c2, rg.r2)) {
       _snack('Das Blatt ist geschützt, die Zelle ist gesperrt. Entsperre die Zelle oder hebe den Schutz auf (Menü).');
+      HapticFeedback.heavyImpact();
       return true;
     }
     return false;
@@ -1922,6 +1924,31 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   }
 
   // ------------------------------------------------ Namen, Schutz
+
+  /// Fester Hinweis, solange das Blatt geschützt ist (unabhängig von kurzen Einblendungen).
+  Widget _protectBanner(ColorScheme cs) => Material(
+    color: cs.tertiaryContainer,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: Row(
+        children: [
+          Icon(Icons.lock_outline, size: 18, color: cs.onTertiaryContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Blatt gesperrt – gesperrte Zellen sind nicht änderbar.',
+              style: TextStyle(color: cs.onTertiaryContainer, fontSize: 13),
+            ),
+          ),
+          TextButton(
+            key: const Key('unprotect-banner'),
+            onPressed: _toggleProtect,
+            child: const Text('Aufheben'),
+          ),
+        ],
+      ),
+    ),
+  );
 
   /// Fragt ein Kennwort ab (obscured). `null` = abgebrochen.
   Future<String?> _askPassword(String title, {String? hint, String? error}) {
