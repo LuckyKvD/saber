@@ -124,7 +124,7 @@ void main() {
     await tester.pump();
     await gesture.up();
     await tester.pump();
-    await sub(tester, 'Ausfüllen …', 'Nach unten ausfüllen');
+    await sub(tester, 'Ausfüllen …', 'Nach unten kopieren (gleicher Inhalt)');
     expect(wb.rawAt(0, 0, 3), '=A2*10');
     expect(wb.rawAt(0, 0, 5), '=A4*10');
     expect(wb.valueAt(0, 0, 3), 20);
@@ -141,7 +141,7 @@ void main() {
     await tester.pump();
     await gesture.up();
     await tester.pump();
-    await sub(tester, 'Ausfüllen …', 'Reihe nach unten fortsetzen');
+    await sub(tester, 'Ausfüllen …', 'Reihe nach unten fortsetzen (Zählen)');
     expect(wb.rawAt(0, 0, 2), 'März');
     expect(wb.rawAt(0, 0, 4), 'Mai');
     // Griff: unten rechts an der Markierung A1:A5 nach C5 ziehen

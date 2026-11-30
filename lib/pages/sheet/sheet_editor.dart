@@ -1737,10 +1737,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         ]);
       case 'm-fill':
         _subMenu('Ausfüllen', const [
-          ('down', Icons.arrow_downward, 'Nach unten ausfüllen'),
-          ('right', Icons.arrow_forward, 'Nach rechts ausfüllen'),
-          ('sdown', Icons.format_list_numbered, 'Reihe nach unten fortsetzen'),
-          ('sright', Icons.format_list_numbered_rtl, 'Reihe nach rechts fortsetzen'),
+          ('down', Icons.arrow_downward, 'Nach unten kopieren (gleicher Inhalt)'),
+          ('right', Icons.arrow_forward, 'Nach rechts kopieren (gleicher Inhalt)'),
+          ('sdown', Icons.format_list_numbered, 'Reihe nach unten fortsetzen (Zählen)'),
+          ('sright', Icons.format_list_numbered_rtl, 'Reihe nach rechts fortsetzen (Zählen)'),
         ]);
       case 'm-prot':
         final prot = _wb?.sheets[_si].protected ?? false;
