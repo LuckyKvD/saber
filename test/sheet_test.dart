@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
+import 'package:saber/data/sheet/sheet_pdf.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 
@@ -28,6 +31,7 @@ String d(Workbook w, String ref, {int sheet = 0}) {
 void main() {
   condTests();
   chartTests();
+  pdfTests();
   group('Zahlen und Formate', () {
     test('Eingabe deutsch', () {
       expect(parseNumber('1.234,5'), 1234.5);
@@ -641,5 +645,64 @@ void chartTests() {
     expect(back.sheets[0].charts.single.toJson(), w.sheets[0].charts.single.toJson());
     w.deleteRows(0, 0, 10);
     expect(w.sheets[0].charts, isEmpty);
+  });
+}
+
+void pdfTests() {
+  int pages(List<int> bytes) => RegExp(r'/Type\s*/Page[^s]').allMatches(latin1.decode(bytes)).length;
+
+  Workbook big() {
+    final w = wb();
+    for (var r = 0; r < 120; r++) {
+      w.setInput(0, 0, r, 'Zeile ${r + 1}');
+      w.setInput(0, 1, r, '${r * 3}');
+      w.setInput(0, 2, r, '=B${r + 1}*2');
+    }
+    return w;
+  }
+
+  test('PDF: Seitenzahl nach Größe, Anpassung, Umbruch, Auswahl, Ausrichtung', () async {
+    final w = big();
+    final now = DateTime(2026, 11, 30);
+    final full = await SheetPdf.build(w, SheetPrintOptions(), si: 0, now: now);
+    expect(String.fromCharCodes(full.sublist(0, 5)), '%PDF-');
+    final n = pages(full);
+    expect(n, greaterThan(2));
+    final one = await SheetPdf.build(w, SheetPrintOptions(fit: PrintFit.page), si: 0, now: now);
+    expect(pages(one), 1);
+    final wide = await SheetPdf.build(w, SheetPrintOptions(fit: PrintFit.width), si: 0, now: now);
+    expect(pages(wide), lessThanOrEqualTo(n));
+    w.toggleBreak(0, true, 10);
+    final broken = await SheetPdf.build(w, SheetPrintOptions(fit: PrintFit.width), si: 0, now: now);
+    expect(pages(broken), pages(wide) + 1);
+    final sel = await SheetPdf.build(
+      w,
+      SheetPrintOptions(scope: PrintScope.selection),
+      si: 0,
+      selection: (c1: 0, r1: 0, c2: 2, r2: 4),
+      now: now,
+    );
+    expect(pages(sel), 1);
+    final land = await SheetPdf.build(w, SheetPrintOptions(landscape: true, scope: PrintScope.selection), si: 0, selection: (c1: 0, r1: 0, c2: 2, r2: 4), now: now);
+    expect(latin1.decode(land), contains('841.8'));
+  });
+
+  test('PDF: Seitenaufteilung', () {
+    final g = SheetPdf.groups(0, 9, (_) => 100, 250, {});
+    expect(g, [(0, 1), (2, 3), (4, 5), (6, 7), (8, 9)]);
+    expect(SheetPdf.groups(0, 9, (_) => 100, 250, {3}), [(0, 1), (2, 2), (3, 4), (5, 6), (7, 8), (9, 9)]);
+    expect(SheetPdf.groups(0, 0, (_) => 999, 250, {}), [(0, 0)]);
+  });
+
+  test('PDF: Rahmen, Verbindung, Farben, bedingte Formatierung, Diagramm, leeres Blatt', () async {
+    final w = wb({'A1': 'Titel', 'A2': '5', 'B2': '7'});
+    w.setStyle(0, 0, 0, const CellStyle(border: 0xFF, fill: 0xFFFFEE00, bold: true, size: 16));
+    w.merge(0, 0, 0, 2, 0);
+    w.addCond(0, CondRule(c1: 0, r1: 1, c2: 1, r2: 1, type: 'cell', op: 'gt', args: ['6'], fmt: const CondFmt(fill: 0xFFFF0000)));
+    w.addChart(0, SheetChart(type: 'pie', c1: 0, r1: 1, c2: 1, r2: 1, header: false, labels: false, byRows: true));
+    final bytes = await SheetPdf.build(w, SheetPrintOptions(gridlines: true, header: 'Test|{Blatt}|{Datum}'), si: 0, now: DateTime(2026, 11, 30));
+    expect(pages(bytes), greaterThanOrEqualTo(1));
+    final empty = await SheetPdf.build(Workbook(), SheetPrintOptions(), si: 0);
+    expect(pages(empty), 1);
   });
 }

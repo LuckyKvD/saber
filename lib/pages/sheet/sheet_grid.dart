@@ -224,6 +224,25 @@ class GridPainter extends CustomPainter {
       if (st != null && st.border != 0) _paintBorder(canvas, mergeRect(m), st, z);
     }
 
+    // Manuelle Seitenumbrüche (gestrichelt)
+    final brk = Paint()
+      ..color = scheme.tertiary
+      ..strokeWidth = 1.5;
+    for (final r in sh.rowBreaks) {
+      if (r < r0 || r > r1 + 1 || r >= g.rows) continue;
+      final y = hh + g.rowPos[r] - oy;
+      for (var x = hw; x < size.width; x += 10) {
+        canvas.drawLine(Offset(x, y), Offset(x + 5, y), brk);
+      }
+    }
+    for (final c in sh.colBreaks) {
+      if (c < c0 || c > c1 + 1 || c >= g.cols) continue;
+      final x = hw + g.colPos[c] - ox;
+      for (var y = hh; y < size.height; y += 10) {
+        canvas.drawLine(Offset(x, y), Offset(x, y + 5), brk);
+      }
+    }
+
     // Diagramme
     for (var i = 0; i < sh.charts.length; i++) {
       final ch = sh.charts[i];

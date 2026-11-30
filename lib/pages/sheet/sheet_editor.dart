@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
@@ -14,7 +15,9 @@ import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/pages/sheet/chart_dialog.dart';
+import 'package:saber/data/sheet/sheet_pdf.dart';
 import 'package:saber/pages/sheet/cond_dialog.dart';
+import 'package:saber/pages/sheet/print_dialog.dart';
 import 'package:saber/pages/sheet/sheet_grid.dart';
 
 class _ClipCell {
@@ -1560,6 +1563,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'fit', child: Text('Optimale Spaltenbreite')),
                 PopupMenuItem(value: 'rowh', child: Text('Zeilenhöhe …')),
                 PopupMenuDivider(),
+                PopupMenuItem(value: 'print', child: Text('Drucken / als PDF …')),
                 PopupMenuItem(value: 'xlsx', child: Text('Als Excel-Datei (.xlsx) exportieren')),
               ],
             ),
@@ -1605,6 +1609,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _rowHeight();
       case 'xlsx':
         _exportXlsx();
+      case 'print':
+        _print();
     }
   }
 
@@ -1718,6 +1724,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               const PopupMenuItem(value: 'after', child: Text('Spalten danach einfügen …')),
               const PopupMenuItem(value: 'del', child: Text('Spalten löschen')),
               const PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'brk',
+                child: Text(_wb!.sheets[_si].colBreaks.contains(r.c1) ? 'Seitenumbruch davor entfernen' : 'Seitenumbruch davor einfügen'),
+              ),
               const PopupMenuItem(value: 'size', child: Text('Spaltenbreite …')),
               const PopupMenuItem(value: 'fit', child: Text('Optimale Spaltenbreite')),
             ]
@@ -1726,6 +1736,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               const PopupMenuItem(value: 'after', child: Text('Zeilen danach einfügen …')),
               const PopupMenuItem(value: 'del', child: Text('Zeilen löschen')),
               const PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'brk',
+                child: Text(_wb!.sheets[_si].rowBreaks.contains(r.r1) ? 'Seitenumbruch davor entfernen' : 'Seitenumbruch davor einfügen'),
+              ),
               const PopupMenuItem(value: 'size', child: Text('Zeilenhöhe …')),
             ],
     );
@@ -1739,6 +1753,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _applyStructure(!col, true, at, c);
       case 'del':
         _applyStructure(!col, false, col ? r.c1 : r.r1, n);
+      case 'brk':
+        _pushUndo();
+        _wb!.toggleBreak(_si, !col, col ? r.c1 : r.r1);
+        _touch();
+        setState(() {});
       case 'size':
         if (col) {
           await _colWidth();
@@ -1747,6 +1766,28 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         }
       case 'fit':
         _autoFit();
+    }
+  }
+
+  SheetPrintOptions _printOpts = SheetPrintOptions();
+
+  Future<void> _print() async {
+    _commit();
+    final wb = _wb!;
+    final hasSel = !_single;
+    final choice = await showPrintDialog(context, initial: _printOpts, hasSelection: hasSel);
+    if (choice == null) return;
+    _printOpts = choice.options;
+    try {
+      final bytes = await SheetPdf.build(wb, choice.options, si: _si, selection: hasSel ? _rng : null);
+      final safe = _title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      if (choice.share) {
+        await Printing.sharePdf(bytes: bytes, filename: '$safe.pdf');
+      } else {
+        await Printing.layoutPdf(name: _title, onLayout: (_) async => bytes);
+      }
+    } catch (e) {
+      _snack('PDF-Erstellung fehlgeschlagen: $e');
     }
   }
 

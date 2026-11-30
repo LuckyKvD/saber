@@ -231,6 +231,9 @@ class Sheet {
   final List<CondRule> condRules = [];
   final List<SheetChart> charts = [];
 
+  /// Manuelle Seitenumbrüche beim Drucken: vor dieser Zeile bzw. Spalte (0-basiert).
+  final Set<int> rowBreaks = {}, colBreaks = {};
+
   MergeRange? mergeAt(int c, int r) {
     for (final m in merges) {
       if (m.contains(c, r)) return m;
@@ -609,6 +612,15 @@ class Workbook implements EvalHost {
     sh.merges
       ..clear()
       ..addAll(newMerges);
+    final brk = rows ? sh.rowBreaks : sh.colBreaks;
+    final moved2 = <int>{};
+    for (final v in brk) {
+      final nv = mapIdx(v);
+      if (nv != null) moved2.add(nv);
+    }
+    brk
+      ..clear()
+      ..addAll(moved2);
     final keepCharts = <SheetChart>[];
     for (final ch in sh.charts) {
       final a = rows ? ch.r1 : ch.c1;
@@ -727,6 +739,15 @@ class Workbook implements EvalHost {
     _changed();
   }
 
+  /// Schaltet einen manuellen Seitenumbruch vor Zeile/Spalte [index] um. `true`, wenn er jetzt gesetzt ist.
+  bool toggleBreak(int si, bool row, int index) {
+    final set = row ? sheets[si].rowBreaks : sheets[si].colBreaks;
+    final on = !set.remove(index);
+    if (on) set.add(index);
+    rev++;
+    return on;
+  }
+
   /// Ändert die Diagrammliste eines Blatts (hinzufügen, ersetzen, entfernen).
   void addChart(int si, SheetChart ch) {
     sheets[si].charts.add(ch);
@@ -800,6 +821,8 @@ class Workbook implements EvalHost {
           ],
           if (sh.merges.isNotEmpty)
             'm': [for (final m in sh.merges) [m.c1, m.r1, m.c2, m.r2]],
+          if (sh.rowBreaks.isNotEmpty) 'rb': (sh.rowBreaks.toList()..sort()),
+          if (sh.colBreaks.isNotEmpty) 'cb': (sh.colBreaks.toList()..sort()),
           if (sh.charts.isNotEmpty) 'ch': [for (final c in sh.charts) c.toJson()],
           if (sh.condRules.isNotEmpty) 'cf': [for (final r in sh.condRules) r.toJson()],
           if (sh.colWidths.isNotEmpty)
@@ -836,6 +859,12 @@ class Workbook implements EvalHost {
             l[2] < maxSheetCols && l[3] < maxSheetRows) {
           sh.merges.add(MergeRange(l[0], l[1], l[2], l[3]));
         }
+      }
+      for (final x in (m['rb'] as List? ?? const [])) {
+        if (x is num && x >= 0) sh.rowBreaks.add(x.toInt());
+      }
+      for (final x in (m['cb'] as List? ?? const [])) {
+        if (x is num && x >= 0) sh.colBreaks.add(x.toInt());
       }
       for (final x in (m['ch'] as List? ?? const [])) {
         if (x is! Map) continue;

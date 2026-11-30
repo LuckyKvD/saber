@@ -456,6 +456,10 @@ class _XlsxReader {
         '(oder Bezüge auf andere Dateien); dort steht der zuletzt berechnete Wert.',
       );
     }
+    final charts = files.keys.where((k) => RegExp(r'^xl/charts/chart\d+\.xml$').hasMatch(k)).length;
+    if (charts > 0) {
+      notes.add('$charts Diagramm${charts == 1 ? '' : 'e'} aus der Excel-Datei konnten nicht übernommen werden (in Feder neu anlegen).');
+    }
     if (_merged > 0) notes.add('$_merged verbundene Bereiche konnten nicht übernommen werden.');
     if (_condSkipped > 0) {
       notes.add(
