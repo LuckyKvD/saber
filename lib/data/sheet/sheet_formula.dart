@@ -1941,14 +1941,28 @@ Object? _call(CallNode n, EvalCtx x) {
         'RADIANS' => v * math.pi / 180,
         _ => v * 180 / math.pi,
       };
-    case 'ROW' || 'COLUMN':
+    case 'ROW' || 'COLUMN' || 'ROWS' || 'COLUMNS':
       need(1, 1);
-      final r = rv(0);
-      return (n.name == 'ROW' ? r.r1 : r.c1).toDouble() + 1;
-    case 'ROWS' || 'COLUMNS':
-      need(1, 1);
-      final r = rv(0);
-      return (n.name == 'ROWS' ? r.rows : r.cols).toDouble();
+      var node = args[0];
+      while (node is ParenNode) {
+        node = node.e;
+      }
+      final RefNode ra;
+      final RefNode rb;
+      if (node is RefNode) {
+        ra = rb = node;
+      } else if (node is RangeNode) {
+        ra = node.a;
+        rb = node.b;
+      } else {
+        throw SheetEx(SheetError.value);
+      }
+      return switch (n.name) {
+        'ROW' => math.min(ra.row, rb.row) + 1.0,
+        'COLUMN' => math.min(ra.col, rb.col) + 1.0,
+        'ROWS' => (ra.row - rb.row).abs() + 1.0,
+        _ => (ra.col - rb.col).abs() + 1.0,
+      };
     case 'XOR':
       need(1);
       var t = 0;
