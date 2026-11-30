@@ -99,17 +99,18 @@ class _SheetsPageState extends State<SheetsPage> {
       final path = Sheets.uniquePath(dir, name);
       await Sheets.save(path, result.workbook);
       if (!mounted) return;
-      if (result.notes.isNotEmpty) {
-        await showDialog<void>(
-          context: context,
-          builder: (c) => AlertDialog(
-            title: const Text('Import abgeschlossen'),
-            content: Text('Nicht alles ließ sich übernehmen:\n\n${result.notes.map((n) => '• $n').join('\n')}'),
-            actions: [TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('OK'))],
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Import abgeschlossen'),
+          content: Text(
+            '${result.summary}'
+            '${result.notes.isEmpty ? '' : '\n\nNicht alles ließ sich übernehmen:\n${result.notes.map((n) => '• $n').join('\n')}'}',
           ),
-        );
-        if (!mounted) return;
-      }
+          actions: [TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('OK'))],
+        ),
+      );
+      if (!mounted) return;
       await context.push(RoutePaths.sheetPath(path));
       _reload();
     } on XlsxException catch (e) {

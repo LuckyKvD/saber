@@ -16,9 +16,12 @@ class XlsxException implements Exception {
 }
 
 class XlsxImportResult {
-  XlsxImportResult(this.workbook, this.notes);
+  XlsxImportResult(this.workbook, this.notes, {this.summary = ''});
   final Workbook workbook;
   final List<String> notes;
+
+  /// Kurze Bilanz des Imports (Blätter, Zellen, Füllfarben).
+  final String summary;
 }
 
 // Umrechnung Excel -> Feder: Spaltenbreite (Zeichen) und Zeilenhöhe (Punkt).
@@ -212,6 +215,8 @@ abstract class XlsxImport {
   }
 }
 
+bool _truth(String? v) => v == '1' || v == 'true';
+
 class _XlsxReader {
   _XlsxReader(this.files);
 
@@ -219,6 +224,8 @@ class _XlsxReader {
   final notes = <String>[];
   var _fallbacks = 0;
   var _merged = 0;
+  var _condFmt = 0;
+  var _tables = 0;
   final _shared = <String>[];
   final _themeColors = <int>[..._officeTheme];
   final _numFmts = <int, String>{};
@@ -402,7 +409,22 @@ class _XlsxReader {
       );
     }
     if (_merged > 0) notes.add('Verbundene Zellen werden nicht unterstützt ($_merged Bereiche).');
-    return XlsxImportResult(wb, notes);
+    if (_condFmt > 0) {
+      notes.add('$_condFmt Bereiche mit bedingter Formatierung: deren Farben werden noch nicht übernommen.');
+    }
+    if (_tables > 0) {
+      notes.add('$_tables als Tabelle formatierte Bereiche: deren Streifenfarben werden noch nicht übernommen.');
+    }
+    var filled = 0;
+    var total = 0;
+    for (final sh in wb.sheets) {
+      for (final c in sh.cells.values) {
+        if (c.raw.isNotEmpty) total++;
+        if (c.style.fill != null) filled++;
+      }
+    }
+    final summary = '${wb.sheets.length} Blatt/Blätter, $total Zellen mit Inhalt, $filled Zellen mit Füllfarbe.';
+    return XlsxImportResult(wb, notes, summary: summary);
   }
 
   void _readSheet(Sheet sh, XmlElement root) {
@@ -425,15 +447,17 @@ class _XlsxReader {
     var usedR = -1;
     var usedC = -1;
     _merged += _cs(_c(root, 'mergeCells'), 'mergeCell').length;
+    _condFmt += _cs(root, 'conditionalFormatting').length;
+    _tables += _cs(_c(root, 'tableParts'), 'tablePart').length;
     final masters = <String, ({int c, int r, Node node})>{};
     for (final row in _cs(_c(root, 'sheetData'), 'row')) {
       final rn = int.tryParse(_a(row, 'r') ?? '');
       final ht = double.tryParse(_a(row, 'ht') ?? '');
-      if (rn != null && ht != null && _a(row, 'customHeight') == '1' && rn - 1 < maxSheetRows) {
+      if (rn != null && ht != null && _truth(_a(row, 'customHeight')) && rn - 1 < maxSheetRows) {
         sh.rowHeights[rn - 1] = _rowPx(ht).roundToDouble();
       }
       final rs = int.tryParse(_a(row, 's') ?? '');
-      if (rn != null && rs != null && rs > 0 && rs < _xfs.length && _a(row, 'customFormat') == '1' && !_xfs[rs].isDefault) {
+      if (rn != null && rs != null && rs > 0 && rs < _xfs.length && _truth(_a(row, 'customFormat')) && !_xfs[rs].isDefault) {
         rowStyles[rn - 1] = _xfs[rs];
       }
       for (final cell in _cs(row, 'c')) {

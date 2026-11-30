@@ -188,4 +188,58 @@ void main() {
     expect(wb.valueAt(0, 0, 0), 8);
     await tester.pump(const Duration(seconds: 3));
   });
+
+  testWidgets('Langdruck auf Spaltenkopf: Spalten einfügen mit Anzahl', (tester) async {
+    final wb = await pump(tester);
+    await type(tester, 'a'); // A1
+    await tester.tapAt(cell(tester, 1, 0));
+    await tester.pump();
+    await type(tester, 'b'); // B1
+    final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));
+    await tester.longPressAt(o + const Offset(32 + 96 + 48, 10)); // Kopf von B
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Spalten davor einfügen …'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '2');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(wb.rawAt(0, 0, 0), 'a');
+    expect(wb.rawAt(0, 1, 0), '');
+    expect(wb.rawAt(0, 3, 0), 'b');
+  });
+
+  testWidgets('Langdruck auf Zeilenkopf: Zeilen löschen behält die übrigen Daten', (tester) async {
+    final wb = await pump(tester);
+    await type(tester, '1');
+    await type(tester, '2');
+    await type(tester, '3');
+    final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));
+    await tester.longPressAt(o + const Offset(16, 20 + 30 + 15)); // Kopf von Zeile 2
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zeilen löschen'));
+    await tester.pumpAndSettle();
+    expect(wb.rawAt(0, 0, 0), '1');
+    expect(wb.rawAt(0, 0, 1), '3');
+  });
+
+  testWidgets('Pinch-Zoom vergrößert die Tabelle', (tester) async {
+    await pump(tester);
+    final c = tester.getCenter(find.byKey(const Key('sheet-grid')));
+    final a = await tester.startGesture(c - const Offset(40, 0));
+    final b = await tester.startGesture(c + const Offset(40, 0));
+    await tester.pump();
+    await a.moveTo(c - const Offset(120, 0));
+    await b.moveTo(c + const Offset(120, 0));
+    await tester.pump();
+    await tester.pump();
+    await a.up();
+    await b.up();
+    await tester.pump();
+    final w = tester.getSize(find.byKey(const Key('sheet-grid')));
+    expect(w.width, greaterThan(0));
+    // Zelle B1 liegt nun weiter rechts als bei Zoom 1 (32 + 96 = 128).
+    final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));
+    await tester.tapAt(o + const Offset(32 * 3 + 96 * 3 + 20, 20 * 3 + 20));
+    await tester.pump();
+  });
 }

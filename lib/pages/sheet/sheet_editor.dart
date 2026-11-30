@@ -1321,9 +1321,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   void _onMenu(String v) {
     switch (v) {
       case 'zin':
-        setState(() => _zoom = math.min(2.0, _zoom + 0.15));
+        setState(() => _zoom = math.min(3.0, _zoom + 0.15));
       case 'zout':
-        setState(() => _zoom = math.max(0.6, _zoom - 0.15));
+        setState(() => _zoom = math.max(0.5, _zoom - 0.15));
       case 'z100':
         setState(() => _zoom = 1.0);
       case 'down':
@@ -1347,27 +1347,146 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     }
   }
 
-  /// Zeilen/Spalten der Auswahl einfügen (davor) oder löschen.
-  void _structure(String v) {
+  /// Zeilen/Spalten der Auswahl einfügen (davor, Anzahl wird erfragt) oder löschen.
+  Future<void> _structure(String v) async {
     _commit();
-    final wb = _wb!;
     final r = _rng;
-    _pushUndo();
-    switch (v) {
-      case 'insr':
-        wb.insertRows(_si, r.r1, r.r2 - r.r1 + 1);
-      case 'delr':
-        wb.deleteRows(_si, r.r1, r.r2 - r.r1 + 1);
-      case 'insc':
-        wb.insertCols(_si, r.c1, r.c2 - r.c1 + 1);
-      case 'delc':
-        wb.deleteCols(_si, r.c1, r.c2 - r.c1 + 1);
+    final isRow = v.endsWith('r');
+    final insert = v.startsWith('ins');
+    final whole = isRow ? (r.r1 == 0 && r.r2 >= _rows - 1) : (r.c1 == 0 && r.c2 >= _cols - 1);
+    if (whole) {
+      _snack(
+        isRow
+            ? 'Markiere Zeilen (Zeilennummer antippen), nicht eine ganze Spalte.'
+            : 'Markiere Spalten (Spaltenbuchstaben antippen), nicht eine ganze Zeile.',
+      );
+      return;
     }
-    _ac = _ec = r.c1;
-    _ar = _er = r.r1;
+    final n = isRow ? r.r2 - r.r1 + 1 : r.c2 - r.c1 + 1;
+    var count = n;
+    if (insert) {
+      final asked = await _askCount(isRow ? 'Wie viele Zeilen einfügen?' : 'Wie viele Spalten einfügen?', n);
+      if (asked == null) return;
+      count = asked;
+    }
+    _applyStructure(isRow, insert, isRow ? r.r1 : r.c1, count);
+  }
+
+  void _applyStructure(bool isRow, bool insert, int at, int count) {
+    final wb = _wb!;
+    _pushUndo();
+    final ok = isRow
+        ? (insert ? wb.insertRows(_si, at, count) : wb.deleteRows(_si, at, count))
+        : (insert ? wb.insertCols(_si, at, count) : wb.deleteCols(_si, at, count));
+    if (!ok) {
+      _undo.removeLast();
+      _snack('Das geht nicht: Es würde Inhalt über den Blattrand geschoben.');
+      return;
+    }
+    setState(() {
+      if (isRow) {
+        _ar = at;
+        _er = insert ? at + count - 1 : at;
+      } else {
+        _ac = at;
+        _ec = insert ? at + count - 1 : at;
+      }
+      _ensureSize(_ec, _er);
+      _syncField();
+    });
     _touch();
-    _syncField();
-    setState(() {});
+  }
+
+  Future<int?> _askCount(String title, int initial) {
+    final ctl = TextEditingController(text: '$initial');
+    return showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onSubmitted: (_) => Navigator.of(c).pop((int.tryParse(ctl.text) ?? initial).clamp(1, 1000)),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+          TextButton(
+            onPressed: () => Navigator.of(c).pop((int.tryParse(ctl.text) ?? initial).clamp(1, 1000)),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Langer Druck auf Spalten- oder Zeilenkopf: Menü für die betroffenen Spalten/Zeilen.
+  Future<void> _headerMenu(bool col, int idx, Offset global) async {
+    _commit();
+    final r0 = _rng;
+    final inside = col
+        ? (r0.r1 == 0 && r0.r2 >= _rows - 1 && idx >= r0.c1 && idx <= r0.c2)
+        : (r0.c1 == 0 && r0.c2 >= _cols - 1 && idx >= r0.r1 && idx <= r0.r2);
+    if (!inside) {
+      setState(() {
+        if (col) {
+          _ac = idx;
+          _ar = 0;
+          _ec = idx;
+          _er = _rows - 1;
+        } else {
+          _ac = 0;
+          _ar = idx;
+          _ec = _cols - 1;
+          _er = idx;
+        }
+        _syncField();
+      });
+    }
+    HapticFeedback.selectionClick();
+    final r = _rng;
+    final n = col ? r.c2 - r.c1 + 1 : r.r2 - r.r1 + 1;
+    final box = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final v = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(Rect.fromPoints(global, global), Offset.zero & box.size),
+      items: col
+          ? [
+              const PopupMenuItem(value: 'before', child: Text('Spalten davor einfügen …')),
+              const PopupMenuItem(value: 'after', child: Text('Spalten danach einfügen …')),
+              const PopupMenuItem(value: 'del', child: Text('Spalten löschen')),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'size', child: Text('Spaltenbreite …')),
+              const PopupMenuItem(value: 'fit', child: Text('Optimale Spaltenbreite')),
+            ]
+          : [
+              const PopupMenuItem(value: 'before', child: Text('Zeilen davor einfügen …')),
+              const PopupMenuItem(value: 'after', child: Text('Zeilen danach einfügen …')),
+              const PopupMenuItem(value: 'del', child: Text('Zeilen löschen')),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'size', child: Text('Zeilenhöhe …')),
+            ],
+    );
+    if (v == null || !mounted) return;
+    final label = col ? 'Spalten' : 'Zeilen';
+    switch (v) {
+      case 'before' || 'after':
+        final c = await _askCount('Wie viele $label einfügen?', n);
+        if (c == null) return;
+        final at = v == 'before' ? (col ? r.c1 : r.r1) : (col ? r.c2 : r.r2) + 1;
+        _applyStructure(!col, true, at, c);
+      case 'del':
+        _applyStructure(!col, false, col ? r.c1 : r.r1, n);
+      case 'size':
+        if (col) {
+          await _colWidth();
+        } else {
+          await _rowHeight();
+        }
+      case 'fit':
+        _autoFit();
+    }
   }
 
   Future<void> _exportXlsx() async {
@@ -1471,14 +1590,34 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       builder: (context, cons) {
         _vp = cons.biggest;
         final g = _geom;
-        return Focus(
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: _ptrDown,
+          onPointerMove: _ptrMove,
+          onPointerUp: _ptrUp,
+          onPointerCancel: _ptrUp,
+          child: Focus(
           focusNode: _keys,
           onKeyEvent: _onKey,
           child: GestureDetector(
             key: const Key('sheet-grid'),
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) => _onTap(d.localPosition),
-            onLongPressStart: (d) => _onLongStart(d.localPosition),
+            onLongPressStart: (d) {
+              final p = d.localPosition;
+              final g = _geom;
+              if ((p.dx < g.headW) != (p.dy < g.headH)) {
+                final ox = _hc.hasClients ? _hc.offset : 0.0;
+                final oy = _vc.hasClients ? _vc.offset : 0.0;
+                if (p.dy < g.headH) {
+                  _headerMenu(true, g.colAt(p.dx - g.headW + ox), d.globalPosition);
+                } else {
+                  _headerMenu(false, g.rowAt(p.dy - g.headH + oy), d.globalPosition);
+                }
+                return;
+              }
+              _onLongStart(p);
+            },
             onLongPressMoveUpdate: (d) => _onLongMove(d.localPosition),
             onLongPressEnd: (_) => _onLongEnd(),
             dragStartBehavior: DragStartBehavior.down,
@@ -1492,10 +1631,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                   SingleChildScrollView(
                     controller: _hc,
                     scrollDirection: Axis.horizontal,
-                    physics: _refMode ? const NeverScrollableScrollPhysics() : null,
+                    physics: _refMode || _pinching ? const NeverScrollableScrollPhysics() : null,
                     child: SingleChildScrollView(
                       controller: _vc,
-                      physics: _refMode ? const NeverScrollableScrollPhysics() : null,
+                      physics: _refMode || _pinching ? const NeverScrollableScrollPhysics() : null,
                       child: SizedBox(width: g.totalW + g.headW, height: g.totalH + g.headH),
                     ),
                   ),
@@ -1527,9 +1666,57 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               ),
             ),
           ),
+        ),
         );
       },
     );
+  }
+
+  // ------------------------------------------------------------ Pinch-Zoom
+
+  final _pointers = <int, Offset>{};
+  var _pinching = false;
+  var _pinchDist = 1.0;
+  var _pinchZoom = 1.0;
+  var _anchorU = 0.0;
+  var _anchorV = 0.0;
+
+  void _ptrDown(PointerDownEvent e) {
+    _pointers[e.pointer] = e.localPosition;
+    if (_pointers.length == 2 && _wb != null) {
+      final p = _pointers.values.toList();
+      final f = (p[0] + p[1]) / 2;
+      final g = _geom;
+      _pinchDist = math.max(1, (p[0] - p[1]).distance);
+      _pinchZoom = _zoom;
+      _anchorU = ((_hc.hasClients ? _hc.offset : 0) + f.dx - g.headW) / _zoom;
+      _anchorV = ((_vc.hasClients ? _vc.offset : 0) + f.dy - g.headH) / _zoom;
+      _onDragCancel();
+      setState(() => _pinching = true);
+    }
+  }
+
+  void _ptrMove(PointerMoveEvent e) {
+    if (!_pointers.containsKey(e.pointer)) return;
+    _pointers[e.pointer] = e.localPosition;
+    if (!_pinching || _pointers.length < 2) return;
+    final p = _pointers.values.take(2).toList();
+    final nz = (_pinchZoom * (p[0] - p[1]).distance / _pinchDist).clamp(0.5, 3.0);
+    if ((nz - _zoom).abs() < 0.004) return;
+    final f = (p[0] + p[1]) / 2;
+    setState(() => _zoom = nz);
+    // Der Punkt unter den Fingern bleibt unter den Fingern.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_hc.hasClients || !_vc.hasClients) return;
+      final g = _geom;
+      _hc.jumpTo((_anchorU * nz + g.headW - f.dx).clamp(0.0, _hc.position.maxScrollExtent));
+      _vc.jumpTo((_anchorV * nz + g.headH - f.dy).clamp(0.0, _vc.position.maxScrollExtent));
+    });
+  }
+
+  void _ptrUp(PointerEvent e) {
+    _pointers.remove(e.pointer);
+    if (_pinching && _pointers.length < 2) setState(() => _pinching = false);
   }
 
   // Spalten- und Zeilengriffe: mit dem Finger an der Kopfkante ziehen.

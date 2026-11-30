@@ -483,18 +483,19 @@ class Workbook implements EvalHost {
     return null;
   }
 
-  /// Fügt [count] Zeilen vor Zeile [at] ein (alle 0-basiert).
-  void insertRows(int si, int at, int count) => _restructure(si, true, at, count);
+  /// Fügt [count] Zeilen vor Zeile [at] ein (alle 0-basiert). Gibt `false`
+  /// zurück (ohne etwas zu ändern), wenn dabei Inhalt aus dem Blatt fiele.
+  bool insertRows(int si, int at, int count) => _restructure(si, true, at, count);
 
   /// Löscht [count] Zeilen ab Zeile [at]; Bezüge darauf werden zu #BEZUG!.
-  void deleteRows(int si, int at, int count) => _restructure(si, true, at, -count);
+  bool deleteRows(int si, int at, int count) => _restructure(si, true, at, -count);
 
-  void insertCols(int si, int at, int count) => _restructure(si, false, at, count);
+  bool insertCols(int si, int at, int count) => _restructure(si, false, at, count);
 
-  void deleteCols(int si, int at, int count) => _restructure(si, false, at, -count);
+  bool deleteCols(int si, int at, int count) => _restructure(si, false, at, -count);
 
-  void _restructure(int si, bool rows, int at, int delta) {
-    if (si < 0 || si >= sheets.length || at < 0 || delta == 0) return;
+  bool _restructure(int si, bool rows, int at, int delta) {
+    if (si < 0 || si >= sheets.length || at < 0 || delta == 0) return false;
     final sh = sheets[si];
     final limit = rows ? maxSheetRows : maxSheetCols;
     int? mapIdx(int v) {
@@ -509,6 +510,14 @@ class Workbook implements EvalHost {
       return null;
     }
 
+    if (delta > 0) {
+      // Nichts verlieren: Inhalt, der über den Blattrand geschoben würde, verhindert das Einfügen.
+      for (final e in sh.cells.entries) {
+        if (e.value.raw.isEmpty) continue;
+        final v = rows ? Sheet.rowOf(e.key) : Sheet.colOf(e.key);
+        if (v >= at && v + delta >= limit) return false;
+      }
+    }
     final cells = <int, SheetCell>{};
     sh.cells.forEach((k, cell) {
       final r = Sheet.rowOf(k);
@@ -549,6 +558,7 @@ class Workbook implements EvalHost {
       other.dirty();
     }
     _changed();
+    return true;
   }
 
   void moveSheet(int from, int to) {
