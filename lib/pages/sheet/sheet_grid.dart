@@ -11,17 +11,21 @@ class GridGeom {
     final sh = wb.sheets[si];
     colPos = List<double>.filled(cols + 1, 0);
     rowPos = List<double>.filled(rows + 1, 0);
-    // Zeilen mit Umbruch-Zellen ohne feste Höhe: Höhe aus dem Text bestimmen.
+    // Zeilen mit Umbruch- oder großen Zellen ohne feste Höhe: Höhe aus dem Inhalt.
     final auto = <int, double>{};
     sh.cells.forEach((k, cell) {
-      if (!cell.style.wrap || cell.raw.isEmpty) return;
+      final st = cell.style;
+      if ((!st.wrap && st.px <= 14.01) || cell.raw.isEmpty) return;
       final r = Sheet.rowOf(k);
       final c = Sheet.colOf(k);
       if (r >= rows || c >= cols || sh.rowHeights.containsKey(r)) return;
       final v = wb.valueAt(si, c, r);
-      if (v is! String) return;
-      final tp = wrapPainter(v, wrapStyle(cell.style, 1), (sh.colWidths[c] ?? defColW) - 8, 1);
-      final h = tp.height + 10;
+      final double h;
+      if (st.wrap && v is String) {
+        h = wrapPainter(v, textStyle(st, 1), (sh.colWidths[c] ?? defColW) - 8, 1).height + 10;
+      } else {
+        h = st.px * 1.35 + 8;
+      }
       if (h > (auto[r] ?? defRowH)) auto[r] = h;
     });
     for (var i = 0; i < cols; i++) {
@@ -32,10 +36,18 @@ class GridGeom {
     }
   }
 
-  static TextStyle wrapStyle(CellStyle st, double z) => TextStyle(
-    fontSize: 14 * z,
+  static TextStyle textStyle(CellStyle st, double z, {Color? color}) => TextStyle(
+    fontSize: st.px * z,
+    color: color,
+    fontFamily: st.font,
     fontWeight: st.bold ? FontWeight.w700 : FontWeight.w400,
     fontStyle: st.italic ? FontStyle.italic : FontStyle.normal,
+    decoration: TextDecoration.combine([
+      if (st.underline > 0) TextDecoration.underline,
+      if (st.strike) TextDecoration.lineThrough,
+    ]),
+    decorationStyle: st.underline == 2 ? TextDecorationStyle.double : TextDecorationStyle.solid,
+    decorationColor: color,
   );
 
   static TextPainter wrapPainter(String text, TextStyle style, double width, double z,
@@ -239,12 +251,7 @@ class GridPainter extends CustomPainter {
     } else {
       color = scheme.onSurface;
     }
-    final style = TextStyle(
-      fontSize: 14 * z,
-      color: color,
-      fontWeight: cell.style.bold ? FontWeight.w700 : FontWeight.w400,
-      fontStyle: cell.style.italic ? FontStyle.italic : FontStyle.normal,
-    );
+    final style = GridGeom.textStyle(cell.style, z, color: color);
     final pad = 4 * z;
     if (cell.style.wrap && v is String) {
       final wtp = GridGeom.wrapPainter(

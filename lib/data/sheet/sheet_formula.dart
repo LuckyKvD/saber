@@ -167,6 +167,38 @@ const Map<String, String> _deToEn = {
   'KLEIN': 'LOWER',
   'PRODUKT': 'PRODUCT',
   'SVERWEIS': 'VLOOKUP',
+  'WVERWEIS': 'HLOOKUP',
+  'XVERWEIS': 'XLOOKUP',
+  'VERGLEICH': 'MATCH',
+  'WAHL': 'CHOOSE',
+  'WENNS': 'IFS',
+  'SUMMEWENNS': 'SUMIFS',
+  'ZÄHLENWENNS': 'COUNTIFS',
+  'ZAEHLENWENNS': 'COUNTIFS',
+  'MITTELWERTWENNS': 'AVERAGEIFS',
+  'KGRÖSSTE': 'LARGE',
+  'KGROESSTE': 'LARGE',
+  'KKLEINSTE': 'SMALL',
+  'RANG': 'RANK',
+  'VORZEICHEN': 'SIGN',
+  'WECHSELN': 'SUBSTITUTE',
+  'FINDEN': 'FIND',
+  'SUCHEN': 'SEARCH',
+  'WERT': 'VALUE',
+  'WIEDERHOLEN': 'REPT',
+  'TEXTVERKETTEN': 'TEXTJOIN',
+  'WOCHENTAG': 'WEEKDAY',
+  'EDATUM': 'EDATE',
+  'MONATSENDE': 'EOMONTH',
+  'TAGE': 'DAYS',
+  'RMZ': 'PMT',
+  'BW': 'PV',
+  'ZW': 'FV',
+  'ZZR': 'NPER',
+  'ZINS': 'RATE',
+  'ZINSZ': 'IPMT',
+  'KAPZ': 'PPMT',
+  'NBW': 'NPV',
   'ISTLEER': 'ISBLANK',
   'ISTZAHL': 'ISNUMBER',
   'ISTTEXT': 'ISTEXT',
@@ -243,6 +275,39 @@ const List<(String, String)> sheetFunctionHelp = [
   ('ISTTEXT', 'ISTTEXT(Wert)'),
   ('ISTFEHLER', 'ISTFEHLER(Wert)'),
   ('PI', 'PI()'),
+  ('SUMMEWENNS', 'SUMMEWENNS(Summenbereich; Bereich1; Kriterium1; …)'),
+  ('ZÄHLENWENNS', 'ZÄHLENWENNS(Bereich1; Kriterium1; …)'),
+  ('MITTELWERTWENNS', 'MITTELWERTWENNS(Mittelwertbereich; Bereich1; Kriterium1; …)'),
+  ('WENNS', 'WENNS(Prüfung1; Wert1; Prüfung2; Wert2; …)'),
+  ('WAHL', 'WAHL(Index; Wert1; Wert2; …)'),
+  ('WVERWEIS', 'WVERWEIS(Suchkriterium; Matrix; Zeile; Bereich_Verweis)'),
+  ('VERGLEICH', 'VERGLEICH(Suchkriterium; Bereich; Typ) Position'),
+  ('XVERWEIS', 'XVERWEIS(Suchkriterium; Suchbereich; Rückgabebereich; Wenn_nicht_gefunden)'),
+  ('KGRÖSSTE', 'KGRÖSSTE(Bereich; k)'),
+  ('KKLEINSTE', 'KKLEINSTE(Bereich; k)'),
+  ('RANG', 'RANG(Wert; Bereich; Reihenfolge)'),
+  ('VORZEICHEN', 'VORZEICHEN(Zahl)'),
+  ('EXP', 'EXP(Zahl)'),
+  ('LN', 'LN(Zahl)'),
+  ('LOG', 'LOG(Zahl; Basis)'),
+  ('WECHSELN', 'WECHSELN(Text; Alt; Neu; Nr)'),
+  ('FINDEN', 'FINDEN(Suchtext; Text; Start) mit Groß/Klein'),
+  ('SUCHEN', 'SUCHEN(Suchtext; Text; Start) ohne Groß/Klein'),
+  ('WERT', 'WERT(Text) Text in Zahl'),
+  ('WIEDERHOLEN', 'WIEDERHOLEN(Text; Anzahl)'),
+  ('TEXTVERKETTEN', 'TEXTVERKETTEN(Trenner; Leere_ignorieren; Text1; …)'),
+  ('WOCHENTAG', 'WOCHENTAG(Datum; Typ)'),
+  ('EDATUM', 'EDATUM(Datum; Monate)'),
+  ('MONATSENDE', 'MONATSENDE(Datum; Monate)'),
+  ('TAGE', 'TAGE(Enddatum; Startdatum)'),
+  ('RMZ', 'RMZ(Zins; Zzr; Bw; Zw; Typ) Rate'),
+  ('BW', 'BW(Zins; Zzr; Rmz; Zw; Typ) Barwert'),
+  ('ZW', 'ZW(Zins; Zzr; Rmz; Bw; Typ) Endwert'),
+  ('ZZR', 'ZZR(Zins; Rmz; Bw; Zw; Typ) Laufzeit'),
+  ('ZINS', 'ZINS(Zzr; Rmz; Bw; Zw; Typ; Schätzwert)'),
+  ('ZINSZ', 'ZINSZ(Zins; Zr; Zzr; Bw; Zw; Typ) Zinsanteil'),
+  ('KAPZ', 'KAPZ(Zins; Zr; Zzr; Bw; Zw; Typ) Tilgungsanteil'),
+  ('NBW', 'NBW(Zins; Wert1; Wert2; …) Nettobarwert'),
 ];
 
 
@@ -252,6 +317,10 @@ const Set<String> sheetFunctionNames = {
   'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'ABS', 'SQRT', 'POWER', 'MOD', 'PI',
   'IF', 'AND', 'OR', 'NOT', 'IFERROR', 'SUMIF', 'AVERAGEIF', 'COUNTIF',
   'VLOOKUP', 'INDEX', 'SUMPRODUCT', 'TODAY', 'NOW', 'DATE', 'YEAR', 'MONTH',
+  'SUMIFS', 'COUNTIFS', 'AVERAGEIFS', 'IFS', 'CHOOSE', 'HLOOKUP', 'MATCH',
+  'XLOOKUP', 'LARGE', 'SMALL', 'RANK', 'SIGN', 'EXP', 'LN', 'LOG', 'SUBSTITUTE',
+  'FIND', 'SEARCH', 'VALUE', 'REPT', 'TEXTJOIN', 'WEEKDAY', 'EDATE', 'EOMONTH',
+  'DAYS', 'PMT', 'PV', 'FV', 'NPER', 'RATE', 'IPMT', 'PPMT', 'NPV',
   'DAY', 'TEXT', 'CONCATENATE', 'LEN', 'UPPER', 'LOWER', 'TRIM', 'LEFT',
   'RIGHT', 'MID', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISERROR', 'TRUE', 'FALSE',
 };
@@ -1182,6 +1251,369 @@ Object? _call(CallNode n, EvalCtx x) {
         }
       }
       return total;
+    case 'SUMIFS' || 'AVERAGEIFS' || 'COUNTIFS':
+      final isCount = n.name == 'COUNTIFS';
+      need(isCount ? 2 : 3);
+      final first = isCount ? 0 : 1;
+      if ((args.length - first).isOdd) throw SheetEx(SheetError.value);
+      final base = rv(0);
+      final crit = <(RangeVal, bool Function(Object?))>[];
+      for (var i = first; i < args.length; i += 2) {
+        final r = rv(i);
+        if (r.rows != base.rows || r.cols != base.cols) throw SheetEx(SheetError.value);
+        crit.add((r, _criteria(sv(i + 1))));
+      }
+      final h = math.min(base.rows, math.max(0, x.host.maxRow(base.sheet) - base.r1 + 1));
+      var total = 0.0;
+      var count = 0;
+      for (var dr = 0; dr < h; dr++) {
+        for (var dc = 0; dc < base.cols; dc++) {
+          var match = true;
+          for (final (r, t) in crit) {
+            if (!t(x.host.valueAt(r.sheet, r.c1 + dc, r.r1 + dr))) {
+              match = false;
+              break;
+            }
+          }
+          if (!match) continue;
+          if (isCount) {
+            count++;
+            continue;
+          }
+          final v = x.host.valueAt(base.sheet, base.c1 + dc, base.r1 + dr);
+          if (v is SheetError) throw SheetEx(v);
+          if (v is double) {
+            total += v;
+            count++;
+          }
+        }
+      }
+      if (isCount) return count.toDouble();
+      if (n.name == 'SUMIFS') return total;
+      if (count == 0) throw SheetEx(SheetError.div0);
+      return total / count;
+    case 'IFS':
+      need(2);
+      if (args.length.isOdd) throw SheetEx(SheetError.value);
+      for (var i = 0; i < args.length; i += 2) {
+        if (_bool(sv(i))) return sv(i + 1);
+      }
+      throw SheetEx(SheetError.na);
+    case 'CHOOSE':
+      need(2);
+      final k = nv(0).truncate();
+      if (k < 1 || k >= args.length) throw SheetEx(SheetError.value);
+      return sv(k);
+    case 'HLOOKUP':
+      need(3, 4);
+      final key = sv(0);
+      final r = rv(1);
+      final rowIdx = nv(2).truncate();
+      if (rowIdx < 1 || rowIdx > r.rows) throw SheetEx(SheetError.ref);
+      final exact = has(3) && !_bool(sv(3));
+      final lastCol = math.min(r.c2, x.host.maxCol(r.sheet));
+      int? hit;
+      for (var col = r.c1; col <= lastCol; col++) {
+        final v = x.host.valueAt(r.sheet, col, r.r1);
+        if (v is SheetError) continue;
+        if (exact) {
+          if (v != null && _rank(v) == _rank(key) && _compare(v, key) == 0) {
+            hit = col;
+            break;
+          }
+        } else {
+          if (v == null || _rank(v) != _rank(key)) continue;
+          if (_compare(v, key) <= 0) {
+            hit = col;
+          } else {
+            break;
+          }
+        }
+      }
+      if (hit == null) throw SheetEx(SheetError.na);
+      final res = x.host.valueAt(r.sheet, hit, r.r1 + rowIdx - 1);
+      if (res is SheetError) throw SheetEx(res);
+      return res ?? 0.0;
+    case 'MATCH':
+      need(2, 3);
+      final key = sv(0);
+      final r = rv(1);
+      if (r.rows != 1 && r.cols != 1) throw SheetEx(SheetError.na);
+      final mode = has(2) ? nv(2).truncate() : 1;
+      final items = _cells(r, x.host).toList();
+      int? hit;
+      for (var i = 0; i < items.length; i++) {
+        final v = items[i];
+        if (v is SheetError || v == null || _rank(v) != _rank(key)) continue;
+        final c = _compare(v, key);
+        if (mode == 0) {
+          if (c == 0) {
+            hit = i;
+            break;
+          }
+        } else if (mode > 0) {
+          if (c <= 0) {
+            hit = i;
+          } else {
+            break;
+          }
+        } else {
+          if (c >= 0) {
+            hit = i;
+          } else {
+            break;
+          }
+        }
+      }
+      if (hit == null) throw SheetEx(SheetError.na);
+      return (hit + 1).toDouble();
+    case 'XLOOKUP':
+      need(3, 5);
+      final key = sv(0);
+      final look = rv(1);
+      final ret = rv(2);
+      if ((look.rows != 1 && look.cols != 1) || (ret.rows != 1 && ret.cols != 1)) {
+        throw SheetEx(SheetError.value);
+      }
+      final mode = has(4) ? nv(4).truncate() : 0;
+      final items = _cells(look, x.host).toList();
+      int? hit;
+      for (var i = 0; i < items.length; i++) {
+        final v = items[i];
+        if (v is SheetError || v == null || _rank(v) != _rank(key)) continue;
+        final c = _compare(v, key);
+        if (c == 0) {
+          hit = i;
+          break;
+        }
+        if (mode < 0 && c < 0 && (hit == null || _compare(v, items[hit]) > 0)) hit = i;
+        if (mode > 0 && c > 0 && (hit == null || _compare(v, items[hit]) < 0)) hit = i;
+      }
+      if (hit == null) {
+        if (has(3)) return sv(3);
+        throw SheetEx(SheetError.na);
+      }
+      final rc = ret.rows == 1 ? ret.c1 + hit : ret.c1;
+      final rr = ret.rows == 1 ? ret.r1 : ret.r1 + hit;
+      if (rc > ret.c2 || rr > ret.r2) throw SheetEx(SheetError.ref);
+      final res = x.host.valueAt(ret.sheet, rc, rr);
+      if (res is SheetError) throw SheetEx(res);
+      return res ?? 0.0;
+    case 'LARGE' || 'SMALL':
+      need(2, 2);
+      final nums = _numbers([av(0)], x)..sort();
+      final k = nv(1).truncate();
+      if (k < 1 || k > nums.length) throw SheetEx(SheetError.number);
+      return n.name == 'LARGE' ? nums[nums.length - k] : nums[k - 1];
+    case 'RANK':
+      need(2, 3);
+      final v = nv(0);
+      final nums = _numbers([av(1)], x);
+      if (!nums.contains(v)) throw SheetEx(SheetError.na);
+      final asc = has(2) && nv(2) != 0;
+      final better = nums.where((e) => asc ? e < v : e > v).length;
+      return (better + 1).toDouble();
+    case 'SIGN':
+      need(1, 1);
+      final v = nv(0);
+      return v > 0 ? 1.0 : (v < 0 ? -1.0 : 0.0);
+    case 'EXP':
+      need(1, 1);
+      return ok(math.exp(nv(0)));
+    case 'LN':
+      need(1, 1);
+      final v = nv(0);
+      if (v <= 0) throw SheetEx(SheetError.number);
+      return math.log(v);
+    case 'LOG':
+      need(1, 2);
+      final v = nv(0);
+      final b = has(1) ? nv(1) : 10.0;
+      if (v <= 0 || b <= 0 || b == 1) throw SheetEx(SheetError.number);
+      return math.log(v) / math.log(b);
+    case 'SUBSTITUTE':
+      need(3, 4);
+      final s = _str(sv(0));
+      final old = _str(sv(1));
+      final neu = _str(sv(2));
+      if (old.isEmpty) return s;
+      if (!has(3)) return s.replaceAll(old, neu);
+      final inst = nv(3).truncate();
+      if (inst < 1) throw SheetEx(SheetError.value);
+      var idx = -1;
+      for (var i = 0; i < inst; i++) {
+        idx = s.indexOf(old, idx + 1);
+        if (idx < 0) return s;
+      }
+      return s.replaceRange(idx, idx + old.length, neu);
+    case 'FIND' || 'SEARCH':
+      need(2, 3);
+      final what = _str(sv(0));
+      final within = _str(sv(1));
+      final start = has(2) ? nv(2).truncate() : 1;
+      if (start < 1 || start > within.length + 1) throw SheetEx(SheetError.value);
+      final i = n.name == 'FIND'
+          ? within.indexOf(what, start - 1)
+          : within.toLowerCase().indexOf(what.toLowerCase(), start - 1);
+      if (i < 0) throw SheetEx(SheetError.value);
+      return (i + 1).toDouble();
+    case 'VALUE':
+      need(1, 1);
+      final v = sv(0);
+      if (v is double) return v;
+      final p = parseLiteral(_str(v)).value;
+      if (p is double) return p;
+      throw SheetEx(SheetError.value);
+    case 'REPT':
+      need(2, 2);
+      final k = nv(1).truncate();
+      if (k < 0 || k > 10000) throw SheetEx(SheetError.value);
+      return _str(sv(0)) * k;
+    case 'TEXTJOIN':
+      need(3);
+      final delim = _str(sv(0));
+      final skip = _bool(sv(1));
+      final parts = <String>[];
+      for (var i = 2; i < args.length; i++) {
+        final v = av(i);
+        final vals = v is RangeVal ? _cells(v, x.host).toList() : [v];
+        for (final e in vals) {
+          if (e is SheetError) throw SheetEx(e);
+          final t = _str(e);
+          if (skip && t.isEmpty) continue;
+          parts.add(t);
+        }
+      }
+      return parts.join(delim);
+    case 'WEEKDAY':
+      need(1, 2);
+      final v = nv(0);
+      if (v < 0 || v > 2958465) throw SheetEx(SheetError.number);
+      final wd = serialToDate(v).weekday; // Mo=1 … So=7
+      final type = has(1) ? nv(1).truncate() : 1;
+      return switch (type) {
+        1 => (wd % 7 + 1).toDouble(),
+        2 => wd.toDouble(),
+        3 => (wd - 1).toDouble(),
+        _ => throw SheetEx(SheetError.number),
+      };
+    case 'EDATE' || 'EOMONTH':
+      need(2, 2);
+      final v = nv(0);
+      if (v < 0 || v > 2958465) throw SheetEx(SheetError.number);
+      final d = serialToDate(v);
+      final months = nv(1).truncate();
+      final total = d.year * 12 + (d.month - 1) + months;
+      final ny = total ~/ 12;
+      final nm = total % 12 + 1;
+      final last = DateTime.utc(ny, nm + 1, 0).day;
+      final day = n.name == 'EOMONTH' ? last : math.min(d.day, last);
+      return dateToSerial(DateTime.utc(ny, nm, day));
+    case 'DAYS':
+      need(2, 2);
+      return (nv(0).floor() - nv(1).floor()).toDouble();
+    case 'PMT' || 'PV' || 'FV' || 'NPER':
+      need(3, 5);
+      final rate = nv(0);
+      final a = nv(1); // nper bzw. rmz
+      final b = nv(2);
+      final c = has(3) ? nv(3) : 0.0;
+      final type = has(4) && nv(4) != 0 ? 1.0 : 0.0;
+      switch (n.name) {
+        case 'PMT':
+          // a = nper, b = pv, c = fv
+          if (rate == 0) return ok(-(b + c) / a);
+          final p = math.pow(1 + rate, a).toDouble();
+          return ok(-(c + b * p) * rate / ((1 + rate * type) * (p - 1)));
+        case 'PV':
+          // a = nper, b = pmt, c = fv
+          if (rate == 0) return ok(-(c + b * a));
+          final p = math.pow(1 + rate, a).toDouble();
+          return ok(-(c + b * (1 + rate * type) * (p - 1) / rate) / p);
+        case 'FV':
+          // a = nper, b = pmt, c = pv
+          if (rate == 0) return ok(-(c + b * a));
+          final p = math.pow(1 + rate, a).toDouble();
+          return ok(-(c * p + b * (1 + rate * type) * (p - 1) / rate));
+        default:
+          // NPER: a = pmt, b = pv, c = fv
+          if (rate == 0) {
+            if (a == 0) throw SheetEx(SheetError.number);
+            return ok(-(b + c) / a);
+          }
+          final nu = a * (1 + rate * type) - c * rate;
+          final de = a * (1 + rate * type) + b * rate;
+          if (de == 0 || nu / de <= 0) throw SheetEx(SheetError.number);
+          return ok(math.log(nu / de) / math.log(1 + rate));
+      }
+    case 'RATE':
+      need(3, 6);
+      final nper = nv(0);
+      final pmt = nv(1);
+      final pv = nv(2);
+      final fv = has(3) ? nv(3) : 0.0;
+      final type = has(4) && nv(4) != 0 ? 1.0 : 0.0;
+      var r = has(5) ? nv(5) : 0.1;
+      double f(double r) {
+        if (r.abs() < 1e-12) return pv + pmt * nper + fv;
+        final p = math.pow(1 + r, nper).toDouble();
+        return pv * p + pmt * (1 + r * type) * (p - 1) / r + fv;
+      }
+      var found = false;
+      for (var i = 0; i < 100; i++) {
+        final y = f(r);
+        final h = 1e-7;
+        final d = (f(r + h) - y) / h;
+        if (d == 0 || d.isNaN) break;
+        final nr = r - y / d;
+        if (nr.isNaN || nr.isInfinite || nr <= -1) break;
+        if ((nr - r).abs() < 1e-11) {
+          r = nr;
+          found = true;
+          break;
+        }
+        r = nr;
+      }
+      if (!found) throw SheetEx(SheetError.number);
+      return r;
+    case 'IPMT' || 'PPMT':
+      need(4, 6);
+      final rate = nv(0);
+      final per = nv(1).truncate();
+      final nper = nv(2);
+      final pv = nv(3);
+      final fv = has(4) ? nv(4) : 0.0;
+      final type = has(5) && nv(5) != 0 ? 1 : 0;
+      if (per < 1 || per > nper) throw SheetEx(SheetError.number);
+      double fvAfter(int k, double pmt) {
+        if (rate == 0) return -(pv + pmt * k);
+        final p = math.pow(1 + rate, k).toDouble();
+        return -(pv * p + pmt * (1 + rate * type) * (p - 1) / rate);
+      }
+      final double pmt;
+      if (rate == 0) {
+        pmt = -(pv + fv) / nper;
+      } else {
+        final p = math.pow(1 + rate, nper).toDouble();
+        pmt = -(fv + pv * p) * rate / ((1 + rate * type) * (p - 1));
+      }
+      double interest;
+      if (type == 1) {
+        interest = per == 1 ? 0.0 : (fvAfter(per - 2, pmt) - pmt) * rate;
+      } else {
+        interest = fvAfter(per - 1, pmt) * rate;
+      }
+      return ok(n.name == 'IPMT' ? interest : pmt - interest);
+    case 'NPV':
+      need(2);
+      final rate = nv(0);
+      if (rate == -1) throw SheetEx(SheetError.div0);
+      final flows = _numbers([for (var i = 1; i < args.length; i++) av(i)], x);
+      var total = 0.0;
+      for (var i = 0; i < flows.length; i++) {
+        total += flows[i] / math.pow(1 + rate, i + 1);
+      }
+      return ok(total);
     case 'TODAY':
       return dateToSerial(x.host.now());
     case 'NOW':

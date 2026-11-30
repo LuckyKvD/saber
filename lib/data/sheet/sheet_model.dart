@@ -4,6 +4,8 @@ import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 
 /// Darstellung einer Zelle: Ausrichtung, Farben, Schrift, Zahlenformat.
+const Object _keep = Object();
+
 class CellStyle {
   const CellStyle({
     this.align = 0,
@@ -13,6 +15,10 @@ class CellStyle {
     this.italic = false,
     this.fmt,
     this.wrap = false,
+    this.underline = 0,
+    this.strike = false,
+    this.size,
+    this.font,
   });
 
   /// 0 = automatisch (Text links, Zahl rechts), 1 links, 2 zentriert, 3 rechts.
@@ -26,6 +32,19 @@ class CellStyle {
   /// Zeilenumbruch innerhalb der Zelle.
   final bool wrap;
 
+  /// 0 keiner, 1 einfach, 2 doppelt unterstrichen.
+  final int underline;
+  final bool strike;
+
+  /// Schriftgröße in pt (null = 11) und Schriftfamilie (null = Standard).
+  final double? size;
+  final String? font;
+
+  static const defaultSize = 11.0;
+
+  /// Schriftgröße in Bildschirmpunkten bei Zoom 1 (11 pt entsprechen 14).
+  double get px => (size ?? defaultSize) * 14 / 11;
+
   static const none = CellStyle();
 
   bool get isDefault =>
@@ -35,49 +54,43 @@ class CellStyle {
       !bold &&
       !italic &&
       fmt == null &&
-      !wrap;
+      !wrap &&
+      underline == 0 &&
+      !strike &&
+      size == null &&
+      font == null;
 
   NumFmt get numFmt => fmt ?? NumFmt.general;
 
-  CellStyle copyWith({int? align, bool? bold, bool? italic, bool? wrap}) => CellStyle(
+  CellStyle copyWith({
+    int? align,
+    bool? bold,
+    bool? italic,
+    bool? wrap,
+    int? underline,
+    bool? strike,
+    Object? size = _keep,
+    Object? font = _keep,
+    Object? fill = _keep,
+    Object? color = _keep,
+    Object? fmt = _keep,
+  }) => CellStyle(
     align: align ?? this.align,
-    fill: fill,
-    color: color,
+    fill: identical(fill, _keep) ? this.fill : fill as int?,
+    color: identical(color, _keep) ? this.color : color as int?,
     bold: bold ?? this.bold,
     italic: italic ?? this.italic,
-    fmt: fmt,
+    fmt: identical(fmt, _keep) ? this.fmt : fmt as NumFmt?,
     wrap: wrap ?? this.wrap,
+    underline: underline ?? this.underline,
+    strike: strike ?? this.strike,
+    size: identical(size, _keep) ? this.size : size as double?,
+    font: identical(font, _keep) ? this.font : font as String?,
   );
 
-  CellStyle withFill(int? v) => CellStyle(
-    align: align,
-    fill: v,
-    color: color,
-    bold: bold,
-    italic: italic,
-    fmt: fmt,
-    wrap: wrap,
-  );
-
-  CellStyle withColor(int? v) => CellStyle(
-    align: align,
-    fill: fill,
-    color: v,
-    bold: bold,
-    italic: italic,
-    fmt: fmt,
-    wrap: wrap,
-  );
-
-  CellStyle withFmt(NumFmt? v) => CellStyle(
-    align: align,
-    fill: fill,
-    color: color,
-    bold: bold,
-    italic: italic,
-    fmt: v,
-    wrap: wrap,
-  );
+  CellStyle withFill(int? v) => copyWith(fill: v);
+  CellStyle withColor(int? v) => copyWith(color: v);
+  CellStyle withFmt(NumFmt? v) => copyWith(fmt: v);
 
   Map<String, dynamic> toJson() => {
     if (align != 0) 'a': align,
@@ -86,6 +99,10 @@ class CellStyle {
     if (bold) 'b': 1,
     if (italic) 'i': 1,
     if (wrap) 'w': 1,
+    if (underline != 0) 'u': underline,
+    if (strike) 's': 1,
+    if (size != null) 'z': size,
+    if (font != null) 'ff': font,
     if (fmt != null) 'n': fmt!.toJson(),
   };
 
@@ -96,6 +113,10 @@ class CellStyle {
     bold: j['b'] == 1,
     italic: j['i'] == 1,
     wrap: j['w'] == 1,
+    underline: ((j['u'] as num?)?.toInt() ?? 0).clamp(0, 2),
+    strike: j['s'] == 1,
+    size: (j['z'] as num?)?.toDouble(),
+    font: j['ff'] as String?,
     fmt: j['n'] is Map ? NumFmt.fromJson((j['n'] as Map).cast<String, dynamic>()) : null,
   );
 
@@ -108,10 +129,15 @@ class CellStyle {
       other.bold == bold &&
       other.italic == italic &&
       other.wrap == wrap &&
+      other.underline == underline &&
+      other.strike == strike &&
+      other.size == size &&
+      other.font == font &&
       other.fmt == fmt;
 
   @override
-  int get hashCode => Object.hash(align, fill, color, bold, italic, wrap, fmt);
+  int get hashCode =>
+      Object.hash(align, fill, color, bold, italic, wrap, underline, strike, size, font, fmt);
 }
 
 /// Ausgewerteter Inhalt einer Eingabe.

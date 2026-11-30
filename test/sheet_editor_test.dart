@@ -151,4 +151,41 @@ void main() {
     await tester.pump();
     expect(wb.valueAt(0, 1, 0), 6);
   });
+
+  testWidgets('Pfeiltasten wählen in einer Formel Zellen und Bereiche', (tester) async {
+    final wb = await pump(tester);
+    await tester.tapAt(cell(tester, 0, 1)); // A2
+    await tester.pump();
+    for (final t in ['1', '2', '3']) {
+      await type(tester, t); // A2..A4
+    }
+    await tester.tapAt(cell(tester, 0, 0)); // A1
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '=SUMME(');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown); // A2
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '=SUMME(A2:A4');
+
+    // Weiteres Argument: Strg+Pfeil bewegt frei, Enter übernimmt (A3)
+    await tester.enterText(find.byType(TextField), '=SUMME(A2:A4;');
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '=SUMME(A2:A4;A3');
+
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(wb.rawAt(0, 0, 0), '=SUMME(A2:A4;A3)');
+    expect(wb.valueAt(0, 0, 0), 8);
+    await tester.pump(const Duration(seconds: 3));
+  });
 }

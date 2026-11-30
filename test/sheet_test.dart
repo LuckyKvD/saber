@@ -366,4 +366,82 @@ void main() {
       expect(w.sheets[0].maxRow, -1);
     });
   });
+
+  group('Weitere Funktionen', () {
+    Workbook data() => wb({
+      'A1': '1', 'A2': '2', 'A3': '3', 'A4': '4',
+      'B1': 'a', 'B2': 'b', 'B3': 'a', 'B4': 'b',
+      'C1': '10', 'C2': '20', 'C3': '30', 'C4': '40',
+      'D1': 'x', 'E1': 'y', 'F1': 'z', 'D2': '1', 'E2': '2', 'F2': '3',
+    });
+
+    Object? f(Workbook w, String formula) {
+      w.setInput(0, 10, 10, formula);
+      return w.valueAt(0, 10, 10);
+    }
+
+    test('Mehrfach-Kriterien, WENNS, WAHL', () {
+      final w = data();
+      expect(f(w, '=SUMMEWENNS(C1:C4;B1:B4;"a";A1:A4;">1")'), 30);
+      expect(f(w, '=ZÄHLENWENNS(B1:B4;"a")'), 2);
+      expect(f(w, '=MITTELWERTWENNS(C1:C4;B1:B4;"b")'), 30);
+      expect(f(w, '=WENNS(A1>5;"x";A1>0;"y")'), 'y');
+      expect(f(w, '=WAHL(2;"a";"b";"c")'), 'b');
+    });
+
+    test('Nachschlagen', () {
+      final w = data();
+      expect(f(w, '=WVERWEIS("y";D1:F2;2;0)'), 2);
+      expect(f(w, '=VERGLEICH(3;A1:A4;0)'), 3);
+      expect(f(w, '=VERGLEICH(2,5;A1:A4;1)'), 2);
+      expect(f(w, '=XVERWEIS("b";B1:B4;C1:C4)'), 20);
+      expect(f(w, '=XVERWEIS("q";B1:B4;C1:C4;"n.v.")'), 'n.v.');
+      expect(f(w, '=SVERWEIS(3;A1:C4;3;0)'), 30);
+    });
+
+    test('Rangfolge, Mathe, Text', () {
+      final w = data();
+      expect(f(w, '=KGRÖSSTE(A1:A4;2)'), 3);
+      expect(f(w, '=KKLEINSTE(A1:A4;1)'), 1);
+      expect(f(w, '=RANG(3;A1:A4)'), 2);
+      expect(f(w, '=VORZEICHEN(-5)'), -1);
+      expect(f(w, '=LN(1)'), 0);
+      expect(f(w, '=LOG(100)'), closeTo(2, 1e-12));
+      expect(f(w, '=WECHSELN("a-b-c";"-";"+")'), 'a+b+c');
+      expect(f(w, '=WECHSELN("a-b-c";"-";"+";2)'), 'a-b+c');
+      expect(f(w, '=FINDEN("b";"abc")'), 2);
+      expect(f(w, '=SUCHEN("B";"abc")'), 2);
+      expect(f(w, '=WERT("12,5")'), 12.5);
+      expect(f(w, '=WIEDERHOLEN("ab";3)'), 'ababab');
+      expect(f(w, '=TEXTVERKETTEN(", ";1;"a";"";"b")'), 'a, b');
+    });
+
+    test('Datum', () {
+      final w = data();
+      expect(f(w, '=WOCHENTAG(DATUM(2026;11;30);2)'), 1);
+      expect(f(w, '=WOCHENTAG(DATUM(2026;11;30))'), 2);
+      expect(f(w, '=EDATUM(DATUM(2026;1;31);1)'), f(w, '=DATUM(2026;2;28)'));
+      expect(f(w, '=MONATSENDE(DATUM(2026;2;10);0)'), f(w, '=DATUM(2026;2;28)'));
+      expect(f(w, '=TAGE(DATUM(2026;12;1);DATUM(2026;11;1))'), 30);
+    });
+
+    test('Finanzfunktionen', () {
+      final w = data();
+      expect(f(w, '=RMZ(0,05/12;120;100000)'), closeTo(-1060.655, 0.01));
+      expect(f(w, '=BW(0,05/12;120;-1060,6552)'), closeTo(100000, 1));
+      expect(f(w, '=ZW(0,05/12;120;-100)'), closeTo(15528.23, 0.01));
+      expect(f(w, '=ZZR(0,05/12;-1060,6552;100000)'), closeTo(120, 0.01));
+      expect(f(w, '=ZINS(120;-1060,6552;100000)'), closeTo(0.05 / 12, 1e-6));
+      expect(f(w, '=ZINSZ(0,05/12;1;120;100000)'), closeTo(-416.667, 0.01));
+      expect(f(w, '=KAPZ(0,05/12;1;120;100000)'), closeTo(-643.99, 0.01));
+      expect(f(w, '=NBW(0,1;100;100)'), closeTo(173.554, 0.001));
+    });
+
+    test('Schrift-Formate in JSON', () {
+      const st = CellStyle(underline: 2, strike: true, size: 14, font: 'LiberationSerif', wrap: true);
+      expect(CellStyle.fromJson(st.toJson()), st);
+      expect(st.copyWith(font: null).font, isNull);
+      expect(st.copyWith(bold: true).font, 'LiberationSerif');
+    });
+  });
 }

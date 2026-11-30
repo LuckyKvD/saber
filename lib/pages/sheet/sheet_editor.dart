@@ -64,7 +64,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   final _hc = ScrollController();
   final _vc = ScrollController();
   final _fx = TextEditingController();
-  final _fxFocus = FocusNode();
+  late final _fxFocus = FocusNode(onKeyEvent: _onFxKey);
   final _keys = FocusNode();
   var _editing = false;
   var _editSheet = 0;
@@ -238,15 +238,17 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     if (r >= _rows - 5) _rows = r + 30;
   }
 
-  void _ensureVisible() {
+  void _ensureVisible([int? col, int? row]) {
     if (!_hc.hasClients || !_vc.hasClients || _vp == Size.zero) return;
     final g = _geom;
+    final ec = col ?? _ec;
+    final er = row ?? _er;
     final viewW = _vp.width - g.headW;
     final viewH = _vp.height - g.headH;
-    final left = g.colPos[math.min(_ec, g.cols)];
-    final right = g.colPos[math.min(_ec + 1, g.cols)];
-    final top = g.rowPos[math.min(_er, g.rows)];
-    final bottom = g.rowPos[math.min(_er + 1, g.rows)];
+    final left = g.colPos[math.min(ec, g.cols)];
+    final right = g.colPos[math.min(ec + 1, g.cols)];
+    final top = g.rowPos[math.min(er, g.rows)];
+    final bottom = g.rowPos[math.min(er + 1, g.rows)];
     var ox = _hc.offset;
     var oy = _vc.offset;
     if (left < ox) {
@@ -298,13 +300,31 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   void _applyEdit() {
     final wb = _wb!;
-    final text = _fx.text;
+    final text = _closeParens(_fx.text);
     if (_editSheet < wb.sheets.length && text != wb.rawAt(_editSheet, _ac, _ar)) {
       _pushUndo();
       wb.setInput(_editSheet, _ac, _ar, text);
       _touch();
     }
     _editing = false;
+    _resetPointer();
+  }
+
+  /// Ergänzt fehlende schließende Klammern am Ende einer Formel (wie Excel).
+  static String _closeParens(String t) {
+    if (!t.startsWith('=')) return t;
+    var open = 0;
+    var inStr = false;
+    for (var i = 0; i < t.length; i++) {
+      final ch = t[i];
+      if (ch == '"') {
+        inStr = !inStr;
+      } else if (!inStr) {
+        if (ch == '(') open++;
+        if (ch == ')' && open > 0) open--;
+      }
+    }
+    return inStr || open == 0 ? t : t + ')' * open;
   }
 
   void _commit({bool moveDown = false}) {
@@ -334,6 +354,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       _editing = true;
       _editSheet = _si;
       _lastRefStart = _lastRefEnd = -1;
+      _resetPointer();
       if (initial != null) {
         _fx.value = TextEditingValue(
           text: initial,
@@ -387,6 +408,106 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   void _onFieldChanged(String _) {
     _lastRefStart = _lastRefEnd = -1;
+    _resetPointer();
+  }
+
+  // ------------------------------------------------ Zeigen mit der Tastatur
+
+  ({int c, int r})? _ptr, _ptrAnchor;
+  var _ptrFree = false;
+
+  void _resetPointer() {
+    _ptr = _ptrAnchor = null;
+    _ptrFree = false;
+    if (_drag != null && _dragAnchor == null) _drag = null;
+  }
+
+  CellRange get _ptrRange {
+    final a = _ptrAnchor ?? _ptr!;
+    final b = _ptr!;
+    return (
+      c1: math.min(a.c, b.c),
+      r1: math.min(a.r, b.r),
+      c2: math.max(a.c, b.c),
+      r2: math.max(a.r, b.r),
+    );
+  }
+
+  String _rangeRef(CellRange r) {
+    final a = _refFor(r.c1, r.r1);
+    return r.c1 == r.c2 && r.r1 == r.r2 ? a : '$a:${cellName(r.c2, r.r2)}';
+  }
+
+  /// Pfeiltasten in einer Formel: Zeiger bewegen (Umschalt = Bereich aufziehen,
+  /// Strg = Zeiger frei bewegen, Enter fügt ihn dann als neues Argument ein).
+  void _pointMove(int dc, int dr, {required bool shift, required bool ctrl}) {
+    final base = _ptr ?? (c: _ac, r: _ar);
+    final np = (c: math.max(0, base.c + dc), r: math.max(0, base.r + dr));
+    _ensureSize(np.c, np.r);
+    if (ctrl) _ptrFree = true;
+    _ptrAnchor = shift ? (_ptrAnchor ?? base) : np;
+    _ptr = np;
+    _drag = _ptrRange;
+    if (!_ptrFree) {
+      _insertRef(_rangeRef(_ptrRange));
+    } else {
+      setState(() {});
+    }
+    _ensureVisible(np.c, np.r);
+  }
+
+  /// Enter bei frei bewegtem Zeiger: Bezug als neues Argument einsetzen.
+  void _pointAccept() {
+    final ref = _rangeRef(_ptrRange);
+    final t = _fx.text;
+    final at = _fx.selection.isValid ? _fx.selection.start : t.length;
+    var j = at - 1;
+    while (j >= 0 && t[j] == ' ') {
+      j--;
+    }
+    final needSep = j >= 0 && !'=+-*/^(;:<>&,'.contains(t[j]);
+    final ins = (needSep ? ';' : '') + ref;
+    _lastRefStart = at + (needSep ? 1 : 0);
+    _lastRefEnd = at + ins.length;
+    _fx.value = TextEditingValue(
+      text: t.replaceRange(at, at, ins),
+      selection: TextSelection.collapsed(offset: _lastRefEnd),
+    );
+    _ptrFree = false;
+    setState(() {});
+  }
+
+  KeyEventResult _onFxKey(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent || _wb == null || !_refMode) return KeyEventResult.ignored;
+    final key = e.logicalKey;
+    final hk = HardwareKeyboard.instance;
+    var dc = 0, dr = 0;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      dr = 1;
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      dr = -1;
+    } else if (key == LogicalKeyboardKey.arrowLeft) {
+      dc = -1;
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      dc = 1;
+    } else if ((key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) &&
+        _ptrFree &&
+        _ptr != null) {
+      _pointAccept();
+      return KeyEventResult.handled;
+    } else if (key == LogicalKeyboardKey.escape && _ptrFree) {
+      setState(_resetPointer);
+      return KeyEventResult.handled;
+    } else {
+      return KeyEventResult.ignored;
+    }
+    _pointMove(
+      dc,
+      dr,
+      shift: hk.isShiftPressed,
+      ctrl: hk.isControlPressed || hk.isMetaPressed,
+    );
+    return KeyEventResult.handled;
   }
 
   // ------------------------------------------------------------ Gesten
@@ -783,6 +904,29 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     _fxFocus.requestFocus();
   }
 
+  void _toggleUnderline() {
+    final v = (_activeStyle.underline + 1) % 3;
+    _restyle((s) => s.copyWith(underline: v));
+  }
+
+  void _toggleStrike() {
+    final v = !_activeStyle.strike;
+    _restyle((s) => s.copyWith(strike: v));
+  }
+
+  static const _fontChoices = <String?, String>{
+    null: 'Standard',
+    'LiberationSans': 'Arial',
+    'LiberationSerif': 'Times New Roman',
+    'LiberationMono': 'Courier New',
+  };
+
+  static const _sizeChoices = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
+
+  void _setFont(String? f) => _restyle((s) => s.copyWith(font: f));
+
+  void _setSize(double? pt) => _restyle((s) => s.copyWith(size: pt));
+
   void _toggleItalic() {
     final v = !_activeStyle.italic;
     _restyle((s) => s.copyWith(italic: v));
@@ -935,10 +1079,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         final tp = TextPainter(
           text: TextSpan(
             text: wb.displayAt(_si, c, row),
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: cell.style.bold ? FontWeight.w700 : FontWeight.w400,
-            ),
+            style: GridGeom.textStyle(cell.style, 1),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
@@ -1465,7 +1606,40 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             _tool(Icons.format_align_right, 'Rechtsbündig', () => _setAlign(3), on: st.align == 3),
             _tool(Icons.format_bold, 'Fett', _toggleBold, on: st.bold),
             _tool(Icons.format_italic, 'Kursiv', _toggleItalic, on: st.italic),
+            _tool(
+              Icons.format_underlined,
+              st.underline == 2 ? 'Doppelt unterstrichen (nochmal: aus)' : 'Unterstrichen (nochmal: doppelt)',
+              _toggleUnderline,
+              on: st.underline > 0,
+            ),
+            _tool(Icons.format_strikethrough, 'Durchgestrichen', _toggleStrike, on: st.strike),
             _tool(Icons.wrap_text, 'Zeilenumbruch in der Zelle', _toggleWrap, on: st.wrap),
+            PopupMenuButton<String?>(
+              tooltip: 'Schriftart',
+              icon: const Icon(Icons.font_download_outlined),
+              onSelected: (v) => _setFont(v == '' ? null : v),
+              itemBuilder: (_) => [
+                for (final e in _fontChoices.entries)
+                  CheckedPopupMenuItem<String?>(
+                    value: e.key ?? '',
+                    checked: st.font == e.key,
+                    child: Text(e.value, style: TextStyle(fontFamily: e.key)),
+                  ),
+              ],
+            ),
+            PopupMenuButton<int>(
+              tooltip: 'Schriftgröße',
+              icon: const Icon(Icons.format_size),
+              onSelected: (v) => _setSize(v == 11 ? null : v.toDouble()),
+              itemBuilder: (_) => [
+                for (final z in _sizeChoices)
+                  CheckedPopupMenuItem<int>(
+                    value: z,
+                    checked: (st.size ?? CellStyle.defaultSize) == z,
+                    child: Text('$z'),
+                  ),
+              ],
+            ),
             _tool(Icons.format_color_fill, 'Hintergrundfarbe', _pickFill),
             _tool(Icons.format_color_text, 'Schriftfarbe', _pickTextColor),
             const SizedBox(height: 28, child: VerticalDivider()),

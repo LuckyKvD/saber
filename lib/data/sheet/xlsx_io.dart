@@ -114,6 +114,22 @@ NumFmt? _builtinFmt(int id) {
   return null;
 }
 
+/// Excel-Schriftname → eingebaute Schriftfamilie (null = Standardschrift).
+String? _fontFamilyOf(String? name) {
+  if (name == null) return null;
+  final n = name.toLowerCase();
+  if (n.contains('courier') || n.contains('consolas') || n.contains('mono')) return 'LiberationMono';
+  if (n.contains('times') || n.contains('cambria') || n.contains('georgia')) return 'LiberationSerif';
+  if (n.contains('arial') || n.contains('helvetica') || n.contains('liberation sans')) return 'LiberationSans';
+  return null;
+}
+
+const _fontNames = {
+  'LiberationSans': 'Arial',
+  'LiberationSerif': 'Times New Roman',
+  'LiberationMono': 'Courier New',
+};
+
 NumFmt? _customFmt(String code) {
   // Abschnitte, Farben, Gebietsschema-Angaben entfernen
   var c = code.split(';').first;
@@ -206,7 +222,7 @@ class _XlsxReader {
   final _shared = <String>[];
   final _themeColors = <int>[..._officeTheme];
   final _numFmts = <int, String>{};
-  final _fonts = <({bool b, bool i, int? color})>[];
+  final _fonts = <({bool b, bool i, int? color, int u, bool strike, double? sz, String? name})>[];
   final _fills = <int?>[];
   final _xfs = <CellStyle>[];
 
@@ -289,7 +305,19 @@ class _XlsxReader {
     for (final f in _cs(_c(root, 'fonts'), 'font')) {
       var col = _color(_c(f, 'color'));
       if (col == 0xFF000000) col = null;
-      _fonts.add((b: _on(_c(f, 'b')), i: _on(_c(f, 'i')), color: col));
+      final uEl = _c(f, 'u');
+      final uVal = _a(uEl, 'val');
+      final u = uEl == null || uVal == 'none' ? 0 : (uVal == 'double' || uVal == 'doubleAccounting' ? 2 : 1);
+      final sz = double.tryParse(_a(_c(f, 'sz'), 'val') ?? '');
+      _fonts.add((
+        b: _on(_c(f, 'b')),
+        i: _on(_c(f, 'i')),
+        color: col,
+        u: uEl == null ? 0 : u,
+        strike: _on(_c(f, 'strike')),
+        sz: sz == null || (sz - 11).abs() < 0.01 ? null : sz.clamp(6.0, 96.0),
+        name: _fontFamilyOf(_a(_c(f, 'name'), 'val')),
+      ));
     }
     for (final f in _cs(_c(root, 'fills'), 'fill')) {
       final p = _c(f, 'patternFill');
@@ -322,6 +350,10 @@ class _XlsxReader {
           italic: fo?.i ?? false,
           fmt: fmt,
           wrap: wrap,
+          underline: fo?.u ?? 0,
+          strike: fo?.strike ?? false,
+          size: fo?.sz,
+          font: fo?.name,
         ),
       );
     }
@@ -541,12 +573,24 @@ class _XlsxWriter {
   String _argb(int v) => v.toRadixString(16).padLeft(8, '0').toUpperCase();
 
   int _font(CellStyle s) {
-    if (!s.bold && !s.italic && s.color == null) return 0;
-    final key = '${s.bold}|${s.italic}|${s.color}';
+    if (!s.bold &&
+        !s.italic &&
+        s.color == null &&
+        s.underline == 0 &&
+        !s.strike &&
+        s.size == null &&
+        s.font == null) {
+      return 0;
+    }
+    final key = '${s.bold}|${s.italic}|${s.color}|${s.underline}|${s.strike}|${s.size}|${s.font}';
     return _fontKeys.putIfAbsent(key, () {
+      final sz = s.size ?? CellStyle.defaultSize;
       _fontXml.add(
-        '<font>${s.bold ? '<b/>' : ''}${s.italic ? '<i/>' : ''}<sz val="11"/>'
-        '${s.color != null ? '<color rgb="${_argb(s.color!)}"/>' : ''}<name val="Calibri"/></font>',
+        '<font>${s.bold ? '<b/>' : ''}${s.italic ? '<i/>' : ''}${s.strike ? '<strike/>' : ''}'
+        '${s.underline == 1 ? '<u/>' : (s.underline == 2 ? '<u val="double"/>' : '')}'
+        '<sz val="${sz == sz.roundToDouble() ? sz.toInt() : sz}"/>'
+        '${s.color != null ? '<color rgb="${_argb(s.color!)}"/>' : ''}'
+        '<name val="${_fontNames[s.font] ?? 'Calibri'}"/></font>',
       );
       return _fontXml.length - 1;
     });

@@ -136,6 +136,22 @@ void main() {
     expect(x.displayAt(0, 1, 0), '12,00 \$');
   });
 
+  test('Unterstrichen, Durchgestrichen, Größe und Schriftart im Round-Trip', () {
+    final w = Workbook();
+    w.setInput(0, 0, 0, 'Text');
+    w.setStyle(
+      0,
+      0,
+      0,
+      const CellStyle(underline: 2, strike: true, size: 14, font: 'LiberationSerif', bold: true),
+    );
+    w.setInput(0, 1, 0, 'Eins');
+    w.setStyle(0, 1, 0, const CellStyle(underline: 1));
+    final x = XlsxImport.parse(XlsxExport.build(w)).workbook;
+    expect(x.styleAt(0, 0, 0), w.styleAt(0, 0, 0));
+    expect(x.styleAt(0, 1, 0).underline, 1);
+  });
+
   test('Fehlerhafte Dateien', () {
     expect(() => XlsxImport.parse(Uint8List.fromList([1, 2, 3])), throwsA(isA<XlsxException>()));
     expect(() => XlsxImport.parse(zip({'a.txt': 'x'})), throwsA(isA<XlsxException>()));
