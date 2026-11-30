@@ -537,3 +537,29 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 **Pakete festgenagelt (30.11.2026):** cryptography 2.9.0, xml 6.6.1, flutter_map 8.3.2, latlong2 0.9.1, local_auth 3.0.2 sind in `pubspec.yaml` exakt festgelegt (aus Build 261 ausgelesen). **Offen (Unsicher):** Indirekte Pakete dieser fünf stehen weiterhin nicht in der committeten `pubspec.lock` und werden beim Build aufgelöst.
 
 **ML Kit (Fakt):** Die Handschrift-Erkennung lädt Sprachmodelle über Googles ML-Kit-Modellverwaltung nach; Notizinhalte werden dabei nicht übertragen. Wer keinerlei Google-Zugriff möchte, muss die Erkennung abschalten oder ersetzen.
+
+## 47. PDF-Bibliothek – Phase 0 (Machbarkeit, Branch `feature/pdf-bibliothek`, Stand 30.11.2026)
+
+Hinweis: Der Prompt nennt "Abschnitt 46"; der ist belegt (Sicherheit). Die PDF-Bibliothek steht deshalb hier als §47.
+
+**Geprüft (Fakt):** Quelltext der exakt aufgelösten Versionen pdfrx 2.12.1, pdfrx_engine 0.9.2, pdfium_dart 0.4.2 (GitHub-Tags `pdfrx-v2.12.1`, `pdfrx_engine-v0.9.2`, `pdfium_dart-v0.4.2`; pub.dev ist im Build-Sandkasten gesperrt). PDFium-Binärstand: bblanchon/pdfium-binaries `chromium/8125`.
+
+**Was die Bindung (pdfium_dart) enthält (Fakt):** `FPDFPage_CreateAnnot`, `FPDFAnnot_AddInkStroke`, `FPDFAnnot_SetAP`, `FPDFAnnot_SetStringValue`, `FPDFAnnot_SetColor/SetRect/SetFlags`, `FPDFAnnot_AppendObject` (nur Ink und Stamp), `FPDFPage_RemoveAnnot`, Formular-API (`FPDFDOC_InitFormFillEnvironment`, `FORM_*`, `FPDF_FFLDraw`, `FPDFAnnot_GetFormFieldValue/Type`), `FPDF_GetSignatureCount`, `FPDF_SaveAsCopy`/`FPDF_SaveWithVersion` mit `FPDF_INCREMENTAL`. Laut PDFium-Kommentar sind für das Anlegen unterstützt: circle, fileattachment, **freetext**, highlight, **ink**, link, popup, square, squiggly, **stamp**, strikeout, text, underline.
+
+**Was pdfrx selbst bietet (Fakt):** `PdfDocument.encodePdf({incremental, removeSecurity})` (Flags 1/2 an PDFium). Die öffentliche Annotations-Klasse `PdfAnnotation` ist nur lesend (Titel, Inhalt, Daten). Anlegen/Ändern von Annotationen bietet pdfrx **nicht**; das geht nur über eigene FFI-Aufrufe mit einem eigenen `FPDF_DOCUMENT`-Handle (Vermutung: eigener Handle per `FPDF_LoadMemDocument` im Isolate, getrennt vom Rendering-Handle).
+
+**Entscheidungsvorschlag Variante:** A (PDFium per FFI). Gründe: alles Nötige ist in der Bindung, keine zweite PDF-Bibliothek, GPL-3.0-verträglich (PDFium BSD-3). Variante B (PdfBox-Android, Apache-2.0) nur als Rückfall für Einzelfälle. **Unsicher:** Speicherbedarf und Inkrement-Speichern von PdfBox-Android (nicht geprüft).
+
+**Grenzen/Risiken (Vermutung bis Gerätetest):**
+1. `FPDFAnnot_SetAP` nimmt nur einen Inhalts-Stream-String; eigene Ressourcen (Schriften, Transparenz-Zustände, Bilder) sind darüber nicht setzbar. Tinte mit einfachen Pfaden geht; Stempel/Bilder über `AppendObject`; Transparenz (Textmarker) und FreeText-Schrift müssen im Test in Samsung Notes/Acrobat/Xodo geprüft werden.
+2. Inkrementelles Speichern liefert über `encodePdf` die **ganze** Datei im Speicher zurück (Fakt: Rückgabe `Uint8List`). Große PDFs = hoher Speicherbedarf; Grenze im Test ermitteln.
+3. SAF-Überschreiben: Modus `"wt"` kürzt die Datei zuerst. Stürzt der Schreibvorgang ab, ist das Original beschädigt. Der Prompt verbietet Zusatzdateien im Bibliotheksordner (A13), also entfällt "Temp-Datei daneben". Absicherung nur über: Sicherungskopie app-privat vor dem Schreiben, Prüfung nach dem Schreiben, Wiederherstellung bei Fehler. **Restrisiko bleibt** (Akkuausfall/Kartenentnahme genau beim Schreiben).
+4. Fingerabdruck aus den ersten 64 KB (SHA-256): Kollisionen bei PDFs mit identischem Anfang (Serienbriefe/Vorlagen) möglich; Länge zusätzlich in den Schlüssel aufnehmen (Vorschlag).
+5. XFA-Formulare: das Standard-PDFium-Binary hat vermutlich kein XFA (Unsicher) → Hinweis "nicht bearbeitbar", Original bleibt unverändert.
+6. Signierte PDFs: jede Änderung bricht die Signatur; nur über Warnung + Speichern als Kopie (Kay entscheidet), nie stillschweigend.
+
+**OCR (offen, Entscheidung erst nach Vergleich):** ML Kit Text Recognition (gebündelt, lokal, passt zum bestehenden ML-Kit-Einsatz) gegen Tesseract (Apache-2.0, Deutsch-Daten müssen mitgeliefert werden, APK deutlich größer). Fakt: Ein Vergleich auf echten Scans wurde noch nicht gemacht. Vorläufige Annahme: ML Kit gebündelt.
+
+**Noch nicht gemacht (Fakt):** kein Gerätetest, keine Testdateien, kein Code. Dieser Sandkasten hat kein Flutter und keinen Zugriff auf SD-Karte/FolderSync.
+
+**Nächster Schritt:** Ein verstecktes "PDF-Labor" in der App (nur Test): wählt per SAF eine PDF, legt Ink/FreeText/Stamp an, speichert inkrementell zurück, liest neu ein und zeigt Ergebnis plus Dateigröße/Dauer. Damit macht Kay die Gerätetests (SD-Karte, FolderSync, Sicht in Samsung Notes/Acrobat/Xodo).
