@@ -18,7 +18,7 @@ class GridGeom {
       if ((!st.wrap && st.px <= 14.01) || cell.raw.isEmpty) return;
       final r = Sheet.rowOf(k);
       final c = Sheet.colOf(k);
-      if (r >= rows || c >= cols || sh.rowHeights.containsKey(r)) return;
+      if (r >= rows || c >= cols || sh.rowHeights.containsKey(r) || sh.mergeAt(c, r) != null) return;
       final v = wb.valueAt(si, c, r);
       final double h;
       if (st.wrap && v is String) {
@@ -148,9 +148,21 @@ class GridPainter extends CustomPainter {
     canvas.clipRect(area);
     canvas.drawRect(area, Paint()..color = scheme.surface);
 
+    Rect mergeRect(MergeRange m) => Rect.fromLTRB(
+      hw + g.colPos[math.min(m.c1, g.cols)] - ox,
+      hh + g.rowPos[math.min(m.r1, g.rows)] - oy,
+      hw + g.colPos[math.min(m.c2 + 1, g.cols)] - ox,
+      hh + g.rowPos[math.min(m.r2 + 1, g.rows)] - oy,
+    );
+    final visMerges = [
+      for (final m in sh.merges)
+        if (m.overlaps(c0, r0, c1, r1)) m,
+    ];
+
     // Hintergründe
     for (var r = r0; r <= r1; r++) {
       for (var c = c0; c <= c1; c++) {
+        if (visMerges.isNotEmpty && sh.mergeAt(c, r) != null) continue;
         final cell = sh.at(c, r);
         final fill = cell?.style.fill;
         if (fill != null) canvas.drawRect(cellRect(c, r), Paint()..color = Color(fill));
@@ -170,13 +182,40 @@ class GridPainter extends CustomPainter {
       canvas.drawLine(Offset(hw, y), Offset(size.width, y), line);
     }
 
+    // Verbundene Zellen verdecken das Gitternetz in ihrem Inneren.
+    for (final m in visMerges) {
+      final rect = mergeRect(m);
+      final f = sh.at(m.c1, m.r1)?.style.fill;
+      canvas.drawRect(rect, Paint()..color = f != null ? Color(f) : scheme.surface);
+    }
+
     // Inhalte
     for (var r = r0; r <= r1; r++) {
       for (var c = c0; c <= c1; c++) {
+        if (visMerges.isNotEmpty && sh.mergeAt(c, r) != null) continue;
         final cell = sh.at(c, r);
         if (cell == null || cell.raw.isEmpty) continue;
         _paintCell(canvas, sh, cell, c, r, cellRect(c, r), z, size);
       }
+    }
+    for (final m in visMerges) {
+      final cell = sh.at(m.c1, m.r1);
+      if (cell == null || cell.raw.isEmpty) continue;
+      _paintCell(canvas, sh, cell, m.c1, m.r1, mergeRect(m), z, size, spill: false);
+    }
+
+    // Rahmen
+    for (var r = r0; r <= r1; r++) {
+      for (var c = c0; c <= c1; c++) {
+        final cell = sh.at(c, r);
+        if (cell == null || cell.style.border == 0) continue;
+        if (visMerges.isNotEmpty && sh.mergeAt(c, r) != null) continue;
+        _paintBorder(canvas, cellRect(c, r), cell.style, z);
+      }
+    }
+    for (final m in visMerges) {
+      final st = sh.at(m.c1, m.r1)?.style;
+      if (st != null && st.border != 0) _paintBorder(canvas, mergeRect(m), st, z);
     }
 
     // Auswahl
@@ -233,8 +272,9 @@ class GridPainter extends CustomPainter {
     int r,
     Rect rect,
     double z,
-    Size size,
-  ) {
+    Size size, {
+    bool spill = true,
+  }) {
     final v = wb.valueAt(si, c, r);
     var text = formatValue(v, cell.style.numFmt);
     final isNum = v is double;
@@ -276,7 +316,7 @@ class GridPainter extends CustomPainter {
       if (isNum) {
         text = '###';
         tp = _tp(text, style);
-      } else if (align == 1 && v is String) {
+      } else if (align == 1 && v is String && spill) {
         var w = rect.width;
         var cc = c + 1;
         while (cc < g.cols && w < size.width && (sh.at(cc, r)?.raw.isEmpty ?? true)) {
@@ -298,6 +338,27 @@ class GridPainter extends CustomPainter {
     }
     tp.paint(canvas, Offset(dx, rect.top + (rect.height - tp.height) / 2));
     canvas.restore();
+  }
+
+  void _paintBorder(Canvas canvas, Rect r, CellStyle st, double z) {
+    final color = st.borderColor != null ? Color(st.borderColor!) : scheme.onSurface;
+    void side(int shift, Offset a, Offset b) {
+      final w = st.side(shift);
+      if (w == 0) return;
+      canvas.drawLine(
+        a,
+        b,
+        Paint()
+          ..color = color
+          ..strokeWidth = math.max(1.0, const [0.0, 1.0, 2.0, 3.0][w] * z)
+          ..strokeCap = StrokeCap.square,
+      );
+    }
+
+    side(CellStyle.top, r.topLeft, r.topRight);
+    side(CellStyle.right, r.topRight, r.bottomRight);
+    side(CellStyle.bottom, r.bottomLeft, r.bottomRight);
+    side(CellStyle.left, r.topLeft, r.bottomLeft);
   }
 
   void _paintHeaders(Canvas canvas, Size size, double ox, double oy, int c0, int c1, int r0, int r1) {

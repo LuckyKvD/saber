@@ -191,4 +191,46 @@ void main() {
     expect(() => XlsxImport.parse(Uint8List.fromList([1, 2, 3])), throwsA(isA<XlsxException>()));
     expect(() => XlsxImport.parse(zip({'a.txt': 'x'})), throwsA(isA<XlsxException>()));
   });
+
+  test('Rahmen und verbundene Zellen: Round-Trip', () {
+    final w = Workbook();
+    w.setInput(0, 0, 0, 'Titel');
+    w.setStyle(0, 0, 0, const CellStyle(border: 0x55, fill: 0xFFCCDDEE, bold: true));
+    w.setStyle(0, 3, 2, const CellStyle(border: 0xFF, borderColor: 0xFFFF0000));
+    expect(w.merge(0, 0, 0, 2, 1), true);
+    final r = XlsxImport.parse(XlsxExport.build(w));
+    final x = r.workbook;
+    expect(r.notes, isEmpty);
+    expect(x.sheets[0].merges, [const MergeRange(0, 0, 2, 1)]);
+    expect(x.rawAt(0, 0, 0), 'Titel');
+    final st = x.styleAt(0, 0, 0);
+    expect(st.border, 0x55);
+    expect(st.fill, 0xFFCCDDEE);
+    expect(x.styleAt(0, 3, 2).border, 0xFF);
+    expect(x.styleAt(0, 3, 2).borderColor, 0xFFFF0000);
+  });
+
+  test('Verbinden: Inhalt, Einfügen, Löschen, Speichern', () {
+    final w = Workbook();
+    w.setInput(0, 0, 0, 'a');
+    w.setInput(0, 1, 0, 'b');
+    w.setInput(0, 1, 1, 'c');
+    expect(w.merge(0, 0, 0, 1, 1), true);
+    expect(w.rawAt(0, 1, 0), '');
+    expect(w.rawAt(0, 1, 1), '');
+    expect(w.merge(0, 2, 2, 2, 2), false);
+    w.insertRows(0, 1, 2); // mitten in die Verbindung: sie wächst
+    expect(w.sheets[0].merges.single, const MergeRange(0, 0, 1, 3));
+    w.insertRows(0, 0, 1); // davor: sie wandert
+    expect(w.sheets[0].merges.single, const MergeRange(0, 1, 1, 4));
+    w.deleteCols(0, 1, 1); // Spalte B weg: nur noch eine Spalte breit, Zeilen bleiben
+    expect(w.sheets[0].merges.single, const MergeRange(0, 1, 0, 4));
+    w.deleteRows(0, 1, 4); // alles gelöscht
+    expect(w.sheets[0].merges, isEmpty);
+    w.merge(0, 0, 5, 3, 5);
+    final back = Workbook.fromJsonString(w.toJsonString());
+    expect(back.sheets[0].merges.single, const MergeRange(0, 5, 3, 5));
+    expect(w.unmerge(0, 1, 5, 1, 5), true);
+    expect(w.sheets[0].merges, isEmpty);
+  });
 }

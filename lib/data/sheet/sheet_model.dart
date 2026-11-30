@@ -19,6 +19,8 @@ class CellStyle {
     this.strike = false,
     this.size,
     this.font,
+    this.border = 0,
+    this.borderColor,
   });
 
   /// 0 = automatisch (Text links, Zahl rechts), 1 links, 2 zentriert, 3 rechts.
@@ -40,6 +42,18 @@ class CellStyle {
   final double? size;
   final String? font;
 
+  /// Rahmen: je Seite 2 Bit (oben 0-1, rechts 2-3, unten 4-5, links 6-7);
+  /// 0 keiner, 1 dünn, 2 mittel, 3 dick. [borderColor] gilt für alle Seiten (null = Textfarbe).
+  final int border;
+  final int? borderColor;
+
+  static const top = 0, right = 2, bottom = 4, left = 6;
+
+  int side(int shift) => (border >> shift) & 3;
+
+  CellStyle withSide(int shift, int width) =>
+      copyWith(border: (border & ~(3 << shift)) | ((width & 3) << shift));
+
   static const defaultSize = 11.0;
 
   /// Schriftgröße in Bildschirmpunkten bei Zoom 1 (11 pt entsprechen 14).
@@ -58,7 +72,8 @@ class CellStyle {
       underline == 0 &&
       !strike &&
       size == null &&
-      font == null;
+      font == null &&
+      border == 0;
 
   NumFmt get numFmt => fmt ?? NumFmt.general;
 
@@ -74,6 +89,8 @@ class CellStyle {
     Object? fill = _keep,
     Object? color = _keep,
     Object? fmt = _keep,
+    int? border,
+    Object? borderColor = _keep,
   }) => CellStyle(
     align: align ?? this.align,
     fill: identical(fill, _keep) ? this.fill : fill as int?,
@@ -86,6 +103,8 @@ class CellStyle {
     strike: strike ?? this.strike,
     size: identical(size, _keep) ? this.size : size as double?,
     font: identical(font, _keep) ? this.font : font as String?,
+    border: border ?? this.border,
+    borderColor: identical(borderColor, _keep) ? this.borderColor : borderColor as int?,
   );
 
   CellStyle withFill(int? v) => copyWith(fill: v);
@@ -103,6 +122,8 @@ class CellStyle {
     if (strike) 's': 1,
     if (size != null) 'z': size,
     if (font != null) 'ff': font,
+    if (border != 0) 'bd': border,
+    if (borderColor != null) 'bc': borderColor,
     if (fmt != null) 'n': fmt!.toJson(),
   };
 
@@ -117,6 +138,8 @@ class CellStyle {
     strike: j['s'] == 1,
     size: (j['z'] as num?)?.toDouble(),
     font: j['ff'] as String?,
+    border: ((j['bd'] as num?)?.toInt() ?? 0) & 255,
+    borderColor: (j['bc'] as num?)?.toInt(),
     fmt: j['n'] is Map ? NumFmt.fromJson((j['n'] as Map).cast<String, dynamic>()) : null,
   );
 
@@ -133,11 +156,13 @@ class CellStyle {
       other.strike == strike &&
       other.size == size &&
       other.font == font &&
+      other.border == border &&
+      other.borderColor == borderColor &&
       other.fmt == fmt;
 
   @override
   int get hashCode =>
-      Object.hash(align, fill, color, bold, italic, wrap, underline, strike, size, font, fmt);
+      Object.hash(align, fill, color, bold, italic, wrap, underline, strike, size, font, fmt, border, borderColor);
 }
 
 /// Ausgewerteter Inhalt einer Eingabe.
@@ -180,8 +205,34 @@ class SheetCell {
   bool get isEmpty => raw.isEmpty && style.isDefault;
 }
 
+/// Verbundener Zellbereich (alles 0-basiert, inklusive). Inhalt und Format
+/// stehen in der Zelle oben links.
+class MergeRange {
+  const MergeRange(this.c1, this.r1, this.c2, this.r2);
+  final int c1, r1, c2, r2;
+
+  bool contains(int c, int r) => c >= c1 && c <= c2 && r >= r1 && r <= r2;
+  bool overlaps(int a1, int b1, int a2, int b2) => !(a2 < c1 || a1 > c2 || b2 < r1 || b1 > r2);
+
+  @override
+  bool operator ==(Object o) =>
+      o is MergeRange && o.c1 == c1 && o.r1 == r1 && o.c2 == c2 && o.r2 == r2;
+
+  @override
+  int get hashCode => Object.hash(c1, r1, c2, r2);
+}
+
 class Sheet {
   Sheet(this.name);
+
+  final List<MergeRange> merges = [];
+
+  MergeRange? mergeAt(int c, int r) {
+    for (final m in merges) {
+      if (m.contains(c, r)) return m;
+    }
+    return null;
+  }
 
   String name;
   final Map<int, SheetCell> cells = {};
@@ -529,6 +580,27 @@ class Workbook implements EvalHost {
     sh.cells
       ..clear()
       ..addAll(cells);
+    final newMerges = <MergeRange>[];
+    for (final m in sh.merges) {
+      final a = rows ? m.r1 : m.c1;
+      final b = rows ? m.r2 : m.c2;
+      int na, nb;
+      if (delta > 0) {
+        na = a >= at ? a + delta : a;
+        nb = b >= at ? b + delta : b;
+      } else {
+        final k = -delta;
+        na = a < at ? a : (a >= at + k ? a - k : at);
+        nb = b < at ? b : (b >= at + k ? b - k : at - 1);
+      }
+      if (nb < na || nb >= limit) continue;
+      final nm = rows ? MergeRange(m.c1, na, m.c2, nb) : MergeRange(na, m.r1, nb, m.r2);
+      if (nm.c1 == nm.c2 && nm.r1 == nm.r2) continue;
+      newMerges.add(nm);
+    }
+    sh.merges
+      ..clear()
+      ..addAll(newMerges);
     final sizes = rows ? sh.rowHeights : sh.colWidths;
     final moved = <int, double>{};
     sizes.forEach((i, w) {
@@ -557,6 +629,36 @@ class Workbook implements EvalHost {
       }
       other.dirty();
     }
+    _changed();
+    return true;
+  }
+
+  /// Verbindet den Bereich. Nur der Inhalt oben links bleibt; überlappende
+  /// Verbindungen werden aufgelöst. `false`, wenn der Bereich nur eine Zelle ist.
+  bool merge(int si, int c1, int r1, int c2, int r2) {
+    if (c1 == c2 && r1 == r2) return false;
+    final sh = sheets[si];
+    sh.merges.removeWhere((m) => m.overlaps(c1, r1, c2, r2));
+    for (var r = r1; r <= r2; r++) {
+      for (var c = c1; c <= c2; c++) {
+        if (c == c1 && r == r1) continue;
+        final cell = sh.at(c, r);
+        if (cell != null && cell.raw.isNotEmpty) cell.setRaw('');
+      }
+    }
+    sh.merges.add(MergeRange(c1, r1, c2, r2));
+    sh.dirty();
+    _changed();
+    return true;
+  }
+
+  /// Hebt alle Verbindungen auf, die den Bereich berühren.
+  bool unmerge(int si, int c1, int r1, int c2, int r2) {
+    final sh = sheets[si];
+    final n = sh.merges.length;
+    sh.merges.removeWhere((m) => m.overlaps(c1, r1, c2, r2));
+    if (sh.merges.length == n) return false;
+    sh.dirty();
     _changed();
     return true;
   }
@@ -614,6 +716,8 @@ class Workbook implements EvalHost {
                   if (!e.value.style.isDefault) e.value.style.toJson(),
                 ],
           ],
+          if (sh.merges.isNotEmpty)
+            'm': [for (final m in sh.merges) [m.c1, m.r1, m.c2, m.r2]],
           if (sh.colWidths.isNotEmpty)
             'cw': {for (final e in sh.colWidths.entries) '${e.key}': e.value},
           if (sh.rowHeights.isNotEmpty)
@@ -640,6 +744,14 @@ class Workbook implements EvalHost {
               ? CellStyle.fromJson((l[3] as Map).cast<String, dynamic>())
               : CellStyle.none,
         );
+      }
+      for (final x in (m['m'] as List? ?? const [])) {
+        final l = (x as List).map((e) => (e as num).toInt()).toList();
+        if (l.length == 4 &&
+            l[0] >= 0 && l[1] >= 0 && l[2] >= l[0] && l[3] >= l[1] &&
+            l[2] < maxSheetCols && l[3] < maxSheetRows) {
+          sh.merges.add(MergeRange(l[0], l[1], l[2], l[3]));
+        }
       }
       (m['cw'] as Map?)?.forEach((k, v) => sh.colWidths[int.parse('$k')] = (v as num).toDouble());
       (m['rh'] as Map?)?.forEach((k, v) => sh.rowHeights[int.parse('$k')] = (v as num).toDouble());

@@ -232,6 +232,7 @@ class _XlsxReader {
   final _fonts = <({bool b, bool i, int? color, int u, bool strike, double? sz, String? name})>[];
   final _fills = <int?>[];
   final _xfs = <CellStyle>[];
+  final _borders = <({int mask, int? color})>[];
 
   XmlDocument? _docUtf8(String path) {
     final b = files[path];
@@ -338,7 +339,31 @@ class _XlsxReader {
         _fills.add(null);
       }
     }
+    for (final bd in _cs(_c(root, 'borders'), 'border')) {
+      var mask = 0;
+      int? col;
+      void side(String name, int shift) {
+        final e = _c(bd, name);
+        final w = switch (_a(e, 'style')) {
+          null || 'none' => 0,
+          'medium' || 'mediumDashed' || 'mediumDashDot' || 'mediumDashDotDot' || 'slantDashDot' => 2,
+          'thick' || 'double' => 3,
+          _ => 1,
+        };
+        if (w == 0) return;
+        mask |= w << shift;
+        col ??= _color(_c(e, 'color'));
+      }
+
+      side('top', CellStyle.top);
+      side('right', CellStyle.right);
+      side('bottom', CellStyle.bottom);
+      side('left', CellStyle.left);
+      _borders.add((mask: mask, color: col == 0xFF000000 ? null : col));
+    }
     for (final x in _cs(_c(root, 'cellXfs'), 'xf')) {
+      final bid = int.tryParse(_a(x, 'borderId') ?? '') ?? 0;
+      final bo = bid < _borders.length ? _borders[bid] : null;
       final nf = int.tryParse(_a(x, 'numFmtId') ?? '') ?? 0;
       final font = int.tryParse(_a(x, 'fontId') ?? '') ?? 0;
       final fill = int.tryParse(_a(x, 'fillId') ?? '') ?? 0;
@@ -365,6 +390,8 @@ class _XlsxReader {
           strike: fo?.strike ?? false,
           size: fo?.sz,
           font: fo?.name,
+          border: bo?.mask ?? 0,
+          borderColor: bo == null || bo.mask == 0 ? null : bo.color,
         ),
       );
     }
@@ -408,7 +435,7 @@ class _XlsxReader {
         '(oder Bezüge auf andere Dateien); dort steht der zuletzt berechnete Wert.',
       );
     }
-    if (_merged > 0) notes.add('Verbundene Zellen werden nicht unterstützt ($_merged Bereiche).');
+    if (_merged > 0) notes.add('$_merged verbundene Bereiche konnten nicht übernommen werden.');
     if (_condFmt > 0) {
       notes.add('$_condFmt Bereiche mit bedingter Formatierung: deren Farben werden noch nicht übernommen.');
     }
@@ -446,7 +473,6 @@ class _XlsxReader {
     final seen = <int>{};
     var usedR = -1;
     var usedC = -1;
-    _merged += _cs(_c(root, 'mergeCells'), 'mergeCell').length;
     _condFmt += _cs(root, 'conditionalFormatting').length;
     _tables += _cs(_c(root, 'tableParts'), 'tablePart').length;
     final masters = <String, ({int c, int r, Node node})>{};
@@ -485,7 +511,34 @@ class _XlsxReader {
         paint(e.key, r, e.value);
       }
     }
+    _readMerges(sh, root);
     sh.dirty();
+  }
+
+  void _readMerges(Sheet sh, XmlElement root) {
+    for (final m in _cs(_c(root, 'mergeCells'), 'mergeCell')) {
+      final parts = (_a(m, 'ref') ?? '').split(':');
+      final a = parseCellRef(parts.first);
+      final b = parseCellRef(parts.length > 1 ? parts[1] : parts.first);
+      if (a == null || b == null || sh.merges.length >= 5000) {
+        _merged++;
+        continue;
+      }
+      final c1 = math.min(a.col, b.col), c2 = math.max(a.col, b.col);
+      final r1 = math.min(a.row, b.row), r2 = math.max(a.row, b.row);
+      if (c1 == c2 && r1 == r2) continue;
+      CellStyle st(int c, int r) => sh.at(c, r)?.style ?? CellStyle.none;
+      final tl = st(c1, r1);
+      // Rahmen der Verbindung aus den vier Randzellen zusammensetzen.
+      var border = tl.border & ~(3 << CellStyle.right) & ~(3 << CellStyle.bottom);
+      border |= st(c2, r1).side(CellStyle.right) << CellStyle.right;
+      border |= st(c1, r2).side(CellStyle.bottom) << CellStyle.bottom;
+      final color = tl.borderColor ?? st(c2, r1).borderColor ?? st(c1, r2).borderColor ?? st(c2, r2).borderColor;
+      final merged = tl.copyWith(border: border, borderColor: border == 0 ? null : color);
+      final k = Sheet.key(c1, r1);
+      (sh.cells[k] ?? (sh.cells[k] = SheetCell(''))).style = merged;
+      sh.merges.add(MergeRange(c1, r1, c2, r2));
+    }
   }
 
   String? _cached(XmlElement cell) {
@@ -620,7 +673,9 @@ class _XlsxWriter {
   ];
   final _fmtIds = <NumFmt, int>{};
   final _fmtXml = <String>[];
-  final _xfKeys = <String, int>{'0|0|0|0': 0};
+  final _borderXml = <String>['<border><left/><right/><top/><bottom/><diagonal/></border>'];
+  final _borderIds = <String, int>{};
+  final _xfKeys = <String, int>{'0|0|0|0|0': 0};
   final _xfXml = <String>['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
 
   int _sst(String s) {
@@ -706,12 +761,33 @@ class _XlsxWriter {
     });
   }
 
+  int _border(CellStyle s) {
+    if (s.border == 0) return 0;
+    final col = s.borderColor ?? 0xFF000000;
+    final key = '${s.border}|$col';
+    return _borderIds.putIfAbsent(key, () {
+      String side(String tag, int shift) {
+        final w = s.side(shift);
+        if (w == 0) return '<$tag/>';
+        final name = w == 1 ? 'thin' : (w == 2 ? 'medium' : 'thick');
+        return '<$tag style="$name"><color rgb="${_argb(col)}"/></$tag>';
+      }
+
+      _borderXml.add(
+        '<border>${side('left', CellStyle.left)}${side('right', CellStyle.right)}'
+        '${side('top', CellStyle.top)}${side('bottom', CellStyle.bottom)}<diagonal/></border>',
+      );
+      return _borderXml.length - 1;
+    });
+  }
+
   int xf(CellStyle s) {
     if (s.isDefault) return 0;
     final font = _font(s);
     final fill = _fill(s);
     final nf = _numFmt(s.fmt);
-    final key = '$font|$fill|$nf|${s.align}|${s.wrap}';
+    final border = _border(s);
+    final key = '$font|$fill|$nf|${s.align}|${s.wrap}|$border';
     final hit = _xfKeys[key];
     if (hit != null) return hit;
     final align = switch (s.align) {
@@ -721,9 +797,9 @@ class _XlsxWriter {
       _ => null,
     };
     _xfXml.add(
-      '<xf numFmtId="$nf" fontId="$font" fillId="$fill" borderId="0" xfId="0"'
+      '<xf numFmtId="$nf" fontId="$font" fillId="$fill" borderId="$border" xfId="0"'
       '${nf != 0 ? ' applyNumberFormat="1"' : ''}${font != 0 ? ' applyFont="1"' : ''}'
-      '${fill != 0 ? ' applyFill="1"' : ''}${align != null || s.wrap ? ' applyAlignment="1"' : ''}'
+      '${fill != 0 ? ' applyFill="1"' : ''}${border != 0 ? ' applyBorder="1"' : ''}${align != null || s.wrap ? ' applyAlignment="1"' : ''}'
       '${align != null || s.wrap ? '><alignment${align != null ? ' horizontal="$align"' : ''}${s.wrap ? ' wrapText="1"' : ''}/></xf>' : '/>'}',
     );
     return _xfKeys[key] = _xfXml.length - 1;
@@ -761,7 +837,7 @@ class _XlsxWriter {
       '${_fmtXml.isEmpty ? '' : '<numFmts count="${_fmtXml.length}">${_fmtXml.join()}</numFmts>'}'
       '<fonts count="${_fontXml.length}">${_fontXml.join()}</fonts>'
       '<fills count="${_fillXml.length}">${_fillXml.join()}</fills>'
-      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+      '<borders count="${_borderXml.length}">${_borderXml.join()}</borders>'
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
       '<cellXfs count="${_xfXml.length}">${_xfXml.join()}</cellXfs>'
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
@@ -799,11 +875,28 @@ class _XlsxWriter {
       b.write('</cols>');
     }
     b.write('<sheetData>');
-    final keys = sh.cells.keys.toList()..sort();
+    // Verbundene Bereiche: jede Randzelle bekommt ihren Teil des Rahmens (wie Excel).
+    final over = <int, CellStyle>{};
+    for (final m in sh.merges) {
+      if ((m.c2 - m.c1 + 1) * (m.r2 - m.r1 + 1) > 5000) continue;
+      final st = sh.at(m.c1, m.r1)?.style ?? CellStyle.none;
+      for (var r = m.r1; r <= m.r2; r++) {
+        for (var c = m.c1; c <= m.c2; c++) {
+          var e = 0;
+          if (r == m.r1) e |= st.side(CellStyle.top) << CellStyle.top;
+          if (c == m.c2) e |= st.side(CellStyle.right) << CellStyle.right;
+          if (r == m.r2) e |= st.side(CellStyle.bottom) << CellStyle.bottom;
+          if (c == m.c1) e |= st.side(CellStyle.left) << CellStyle.left;
+          over[Sheet.key(c, r)] = st.copyWith(border: e, borderColor: e == 0 ? null : st.borderColor);
+        }
+      }
+    }
+    final keys = {...sh.cells.keys, ...over.keys}.toList()..sort();
     int? openRow;
     for (final k in keys) {
-      final cell = sh.cells[k]!;
-      if (cell.isEmpty) continue;
+      final cell = sh.cells[k] ?? SheetCell('');
+      final style = over[k] ?? cell.style;
+      if (cell.raw.isEmpty && style.isDefault) continue;
       final c = Sheet.colOf(k);
       final r = Sheet.rowOf(k);
       if (openRow != r) {
@@ -813,7 +906,7 @@ class _XlsxWriter {
         b.write('<row r="${r + 1}"${h != null ? ' ht="${_pxRow(h).toStringAsFixed(2)}" customHeight="1"' : ''}>');
       }
       final ref = cellName(c, r);
-      final s = xf(cell.style);
+      final s = xf(style);
       final sAttr = s != 0 ? ' s="$s"' : '';
       if (cell.raw.isEmpty) {
         b.write('<c r="$ref"$sAttr/>');
@@ -848,7 +941,15 @@ class _XlsxWriter {
       }
     }
     if (openRow != null) b.write('</row>');
-    b.write('</sheetData></worksheet>');
+    b.write('</sheetData>');
+    if (sh.merges.isNotEmpty) {
+      b.write('<mergeCells count="${sh.merges.length}">');
+      for (final m in sh.merges) {
+        b.write('<mergeCell ref="${cellName(m.c1, m.r1)}:${cellName(m.c2, m.r2)}"/>');
+      }
+      b.write('</mergeCells>');
+    }
+    b.write('</worksheet>');
     return b.toString();
   }
 }

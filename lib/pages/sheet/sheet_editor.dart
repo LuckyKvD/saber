@@ -217,7 +217,12 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     r2: math.max(_ar, _er),
   );
 
-  bool get _single => _ac == _ec && _ar == _er;
+  /// Eine einzelne Zelle (auch eine verbundene) ist ausgewählt.
+  bool get _single {
+    if (_ac == _ec && _ar == _er) return true;
+    final m = _wb?.sheets[_si].mergeAt(_ac, _ar);
+    return m != null && m.c1 == _rng.c1 && m.r1 == _rng.r1 && m.c2 == _rng.c2 && m.r2 == _rng.r2;
+  }
 
   void _onScroll() {
     if (!_vc.hasClients || !_hc.hasClients || _wb == null) return;
@@ -290,6 +295,13 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       } else {
         _ac = _ec = c;
         _ar = _er = r;
+        final m = _wb?.sheets[_si].mergeAt(c, r);
+        if (m != null) {
+          _ac = m.c1;
+          _ar = m.r1;
+          _ec = m.c2;
+          _er = m.r2;
+        }
         _syncField();
       }
     });
@@ -568,7 +580,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       }
       _commit();
     }
-    if (_single && cell.c == _ac && cell.r == _ar) {
+    final cm = _wb!.sheets[_si].mergeAt(cell.c, cell.r);
+    final tc = cm?.c1 ?? cell.c;
+    final tr = cm?.r1 ?? cell.r;
+    if (_single && tc == _ac && tr == _ar) {
       _startEdit();
     } else {
       _select(cell.c, cell.r);
@@ -700,9 +715,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       dc = shift ? -1 : 1;
     }
     if (dc != 0 || dr != 0) {
-      final tc = (shift && key != LogicalKeyboardKey.tab ? _ec : _ac) + dc;
-      final tr = (shift && key != LogicalKeyboardKey.tab ? _er : _ar) + dr;
-      _select(math.max(0, tc), math.max(0, tr), extend: shift && key != LogicalKeyboardKey.tab);
+      final ext = shift && key != LogicalKeyboardKey.tab;
+      final m = ext || !_single ? null : _wb?.sheets[_si].mergeAt(_ac, _ar);
+      final tc = (ext ? _ec : (m != null && dc > 0 ? m.c2 : _ac)) + dc;
+      final tr = (ext ? _er : (m != null && dr > 0 ? m.r2 : _ar)) + dr;
+      _select(math.max(0, tc), math.max(0, tr), extend: ext);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.f2) {
@@ -873,6 +890,84 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     _wb!.restyle(_si, r.c1, r.r1, r.c2, r.r2, f);
     _touch();
     setState(() {});
+  }
+
+  /// Verbindet die Auswahl oder hebt eine bestehende Verbindung auf.
+  void _toggleMerge() {
+    _commit();
+    final wb = _wb!;
+    final r = _rng;
+    final sh = wb.sheets[_si];
+    final m = sh.mergeAt(_ac, _ar);
+    var lost = false;
+    for (var rr = r.r1; rr <= r.r2; rr++) {
+      for (var cc = r.c1; cc <= r.c2; cc++) {
+        if ((cc != r.c1 || rr != r.r1) && wb.rawAt(_si, cc, rr).isNotEmpty) lost = true;
+      }
+    }
+    _pushUndo();
+    if (m != null && sh.merges.any((x) => x.overlaps(r.c1, r.r1, r.c2, r.r2))) {
+      wb.unmerge(_si, r.c1, r.r1, r.c2, r.r2);
+    } else if (!wb.merge(_si, r.c1, r.r1, r.c2, r.r2)) {
+      _undo.removeLast();
+      _snack('Markiere mindestens zwei Zellen zum Verbinden.');
+      return;
+    } else if (lost) {
+      _snack('Nur der Inhalt oben links bleibt erhalten (Rückgängig stellt ihn wieder her).');
+    }
+    _touch();
+    setState(() {
+      _ac = r.c1;
+      _ar = r.r1;
+      _ec = r.c2;
+      _er = r.r2;
+      _ensureSize(_ec, _er);
+      _syncField();
+    });
+  }
+
+  /// Rahmen für die Auswahl setzen: all, outer, thick, top, bottom, left, right, none.
+  void _setBorder(String how) {
+    _commit();
+    final r = _rng;
+    _pushUndo();
+    final wb = _wb!;
+    final w = how == 'thick' ? 3 : 1;
+    for (var rr = r.r1; rr <= r.r2; rr++) {
+      for (var cc = r.c1; cc <= r.c2; cc++) {
+        var st = wb.styleAt(_si, cc, rr);
+        switch (how) {
+          case 'none':
+            st = st.copyWith(border: 0, borderColor: null);
+          case 'all':
+            for (final sd in [CellStyle.top, CellStyle.right, CellStyle.bottom, CellStyle.left]) {
+              st = st.withSide(sd, 1);
+            }
+          case 'outer' || 'thick':
+            if (rr == r.r1) st = st.withSide(CellStyle.top, w);
+            if (cc == r.c2) st = st.withSide(CellStyle.right, w);
+            if (rr == r.r2) st = st.withSide(CellStyle.bottom, w);
+            if (cc == r.c1) st = st.withSide(CellStyle.left, w);
+          case 'top':
+            if (rr == r.r1) st = st.withSide(CellStyle.top, 1);
+          case 'bottom':
+            if (rr == r.r2) st = st.withSide(CellStyle.bottom, 1);
+          case 'left':
+            if (cc == r.c1) st = st.withSide(CellStyle.left, 1);
+          case 'right':
+            if (cc == r.c2) st = st.withSide(CellStyle.right, 1);
+        }
+        wb.setStyle(_si, cc, rr, st);
+      }
+    }
+    _touch();
+    setState(() {});
+  }
+
+  Future<void> _pickBorderColor() async {
+    final c = await _pickColor('Rahmenfarbe');
+    if (c == null) return;
+    _restyle((s) => s.copyWith(borderColor: c == -1 ? null : c));
   }
 
   CellStyle get _activeStyle => _wb!.styleAt(_si, _ac, _ar);
@@ -1856,6 +1951,28 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                     child: Text('$z'),
                   ),
               ],
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Rahmen',
+              icon: const Icon(Icons.border_all),
+              onSelected: (v) => v == 'color' ? _pickBorderColor() : _setBorder(v),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'all', child: Text('Alle Rahmenlinien')),
+                PopupMenuItem(value: 'outer', child: Text('Außenrahmen')),
+                PopupMenuItem(value: 'thick', child: Text('Dicker Außenrahmen')),
+                PopupMenuItem(value: 'top', child: Text('Oben')),
+                PopupMenuItem(value: 'bottom', child: Text('Unten')),
+                PopupMenuItem(value: 'left', child: Text('Links')),
+                PopupMenuItem(value: 'right', child: Text('Rechts')),
+                PopupMenuItem(value: 'color', child: Text('Rahmenfarbe …')),
+                PopupMenuItem(value: 'none', child: Text('Kein Rahmen')),
+              ],
+            ),
+            _tool(
+              Icons.table_rows_outlined,
+              'Zellen verbinden / Verbindung aufheben',
+              _toggleMerge,
+              on: _wb?.sheets[_si].mergeAt(_ac, _ar) != null,
             ),
             _tool(Icons.format_color_fill, 'Hintergrundfarbe', _pickFill),
             _tool(Icons.format_color_text, 'Schriftfarbe', _pickTextColor),

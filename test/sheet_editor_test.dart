@@ -242,4 +242,37 @@ void main() {
     await tester.tapAt(o + const Offset(32 * 3 + 96 * 3 + 20, 20 * 3 + 20));
     await tester.pump();
   });
+
+  testWidgets('Rahmen setzen und Zellen verbinden', (tester) async {
+    final wb = await pump(tester);
+    await type(tester, 'x'); // A1
+    // A1:B2 per Langdruck + Ziehen markieren
+    final g = tester.startGesture(cell(tester, 0, 0));
+    await tester.pump(const Duration(milliseconds: 700));
+    await g.moveTo(cell(tester, 1, 1));
+    await tester.pump();
+    await g.up();
+    await tester.pump();
+    await tester.tap(find.byTooltip('Rahmen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Außenrahmen'));
+    await tester.pumpAndSettle();
+    expect(wb.styleAt(0, 0, 0).side(CellStyle.top), 1);
+    expect(wb.styleAt(0, 0, 0).side(CellStyle.left), 1);
+    expect(wb.styleAt(0, 0, 0).side(CellStyle.right), 0);
+    expect(wb.styleAt(0, 1, 1).side(CellStyle.right), 1);
+    expect(wb.styleAt(0, 1, 1).side(CellStyle.bottom), 1);
+    await tester.tap(find.byTooltip('Zellen verbinden / Verbindung aufheben'));
+    await tester.pump();
+    expect(wb.sheets[0].merges.single, const MergeRange(0, 0, 1, 1));
+    // Antippen einer verbundenen Zelle wählt die ganze Verbindung
+    await tester.tapAt(cell(tester, 3, 3));
+    await tester.pump();
+    await tester.tapAt(cell(tester, 1, 1));
+    await tester.pump();
+    expect(find.text('A1:B2'), findsNothing); // Name zeigt nur eine Zelle
+    await tester.tap(find.byTooltip('Zellen verbinden / Verbindung aufheben'));
+    await tester.pump();
+    expect(wb.sheets[0].merges, isEmpty);
+  });
 }
