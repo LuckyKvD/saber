@@ -138,6 +138,33 @@ class CallNode extends Node {
 /// Deutsche Namen -> interne (englische) Namen. Englische Namen werden in der
 /// deutschen Eingabe ebenfalls verstanden.
 const Map<String, String> _deToEn = {
+  'SUMQUADRAT': 'SUMSQ',
+  'GEOMITTEL': 'GEOMEAN',
+  'HARMITTEL': 'HARMEAN',
+  'MITTELABW': 'AVEDEV',
+  'SUMQUADABW': 'DEVSQ',
+  'KORREL': 'CORREL',
+  'STEIGUNG': 'SLOPE',
+  'ACHSENABSCHNITT': 'INTERCEPT',
+  'SCHÄTZER': 'FORECAST',
+  'SCHAETZER': 'FORECAST',
+  'GERADE': 'EVEN',
+  'UNGERADE': 'ODD',
+  'KOMBINATIONEN': 'COMBIN',
+  'VARIATIONEN': 'PERMUT',
+  'LOG10': 'LOG10',
+  'WURZELPI': 'SQRTPI',
+  'ISTLOGISCH': 'ISLOGICAL',
+  'ISTKTEXT': 'ISNONTEXT',
+  'T': 'T',
+  'N': 'N',
+  'SÄUBERN': 'CLEAN',
+  'SAEUBERN': 'CLEAN',
+  'ERSTERWERT': 'SWITCH',
+  'LIA': 'SLN',
+  'DIA': 'SYD',
+  'IKV': 'IRR',
+  'MODALWERT': 'MODE',
   'SUMME': 'SUM',
   'MITTELWERT': 'AVERAGE',
   'ANZAHL': 'COUNT',
@@ -292,6 +319,31 @@ const List<(String, String)> sheetFunctionHelp = [
   ('POTENZ', 'POTENZ(Basis; Exponent)'),
   ('REST', 'REST(Zahl; Divisor)'),
   ('PRODUKT', 'PRODUKT(Bereich; …) multipliziert'),
+  ('SUMQUADRAT', 'SUMQUADRAT(Zahl; …) Summe der Quadrate'),
+  ('GEOMITTEL', 'GEOMITTEL(Zahl; …) geometrisches Mittel'),
+  ('HARMITTEL', 'HARMITTEL(Zahl; …) harmonisches Mittel'),
+  ('MITTELABW', 'MITTELABW(Zahl; …) mittlere absolute Abweichung'),
+  ('SUMQUADABW', 'SUMQUADABW(Zahl; …) Summe der quadrierten Abweichungen'),
+  ('KORREL', 'KORREL(Bereich1; Bereich2) Korrelation'),
+  ('STEIGUNG', 'STEIGUNG(Y-Werte; X-Werte)'),
+  ('ACHSENABSCHNITT', 'ACHSENABSCHNITT(Y-Werte; X-Werte)'),
+  ('SCHÄTZER', 'SCHÄTZER(x; Y-Werte; X-Werte) lineare Vorhersage'),
+  ('GERADE', 'GERADE(Zahl) nächste gerade Zahl (von Null weg)'),
+  ('UNGERADE', 'UNGERADE(Zahl) nächste ungerade Zahl (von Null weg)'),
+  ('KOMBINATIONEN', 'KOMBINATIONEN(n; k) ohne Reihenfolge'),
+  ('VARIATIONEN', 'VARIATIONEN(n; k) mit Reihenfolge'),
+  ('LOG10', 'LOG10(Zahl)'),
+  ('WURZELPI', 'WURZELPI(Zahl) Wurzel aus Zahl·π'),
+  ('ISTLOGISCH', 'ISTLOGISCH(Wert)'),
+  ('ISTKTEXT', 'ISTKTEXT(Wert) kein Text'),
+  ('N', 'N(Wert) Zahl, sonst 0'),
+  ('T', 'T(Wert) Text, sonst leer'),
+  ('SÄUBERN', 'SÄUBERN(Text) entfernt nicht druckbare Zeichen'),
+  ('ERSTERWERT', 'ERSTERWERT(Ausdruck; Wert1; Ergebnis1; …; Standard)'),
+  ('LIA', 'LIA(Kosten; Restwert; Nutzungsdauer) lineare Abschreibung'),
+  ('DIA', 'DIA(Kosten; Restwert; Nutzungsdauer; Periode) arithmetisch-degressiv'),
+  ('IKV', 'IKV(Werte; Schätzwert) interner Zinsfuß'),
+  ('MODALWERT', 'MODALWERT(Zahl; …) häufigster Wert'),
   ('MEDIAN', 'MEDIAN(Bereich; …)'),
   ('WENN', 'WENN(Prüfung; Dann; Sonst)'),
   ('UND', 'UND(Wahr1; Wahr2; …)'),
@@ -423,6 +475,9 @@ const Set<String> sheetFunctionNames = {
   'ISEVEN', 'ISODD', 'EXACT', 'PROPER', 'REPLACE', 'CHAR', 'CODE', 'CONCAT',
   'HOUR', 'MINUTE', 'SECOND', 'TIME', 'DATEVALUE', 'WEEKNUM', 'NETWORKDAYS',
   'WORKDAY', 'DATEDIF',
+  'SUMSQ', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ', 'CORREL', 'SLOPE', 'INTERCEPT',
+  'FORECAST', 'EVEN', 'ODD', 'COMBIN', 'PERMUT', 'LOG10', 'SQRTPI', 'ISLOGICAL',
+  'ISNONTEXT', 'T', 'N', 'CLEAN', 'SWITCH', 'SLN', 'SYD', 'IRR', 'MODE',
   'DAYS', 'PMT', 'PV', 'FV', 'NPER', 'RATE', 'IPMT', 'PPMT', 'NPV',
   'DAY', 'TEXT', 'CONCATENATE', 'LEN', 'UPPER', 'LOWER', 'TRIM', 'LEFT',
   'RIGHT', 'MID', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISERROR', 'TRUE', 'FALSE',
@@ -1243,6 +1298,155 @@ Object? _call(CallNode n, EvalCtx x) {
       need(1);
       final l = _numbers(all(), x);
       return l.isEmpty ? 0.0 : ok(l.fold<double>(1, (a, b) => a * b));
+    case 'SUMSQ':
+      need(1);
+      return _numbers(all(), x).fold<double>(0, (a, b) => a + b * b);
+    case 'GEOMEAN' || 'HARMEAN':
+      need(1);
+      final l = _numbers(all(), x);
+      if (l.isEmpty || l.any((e) => e <= 0)) throw SheetEx(SheetError.number);
+      if (n.name == 'HARMEAN') return l.length / l.fold<double>(0, (a, b) => a + 1 / b);
+      return ok(math.exp(l.fold<double>(0, (a, b) => a + math.log(b)) / l.length));
+    case 'AVEDEV' || 'DEVSQ':
+      need(1);
+      final l = _numbers(all(), x);
+      if (l.isEmpty) throw SheetEx(SheetError.number);
+      final mean = l.reduce((a, b) => a + b) / l.length;
+      if (n.name == 'DEVSQ') return l.fold<double>(0, (a, b) => a + (b - mean) * (b - mean));
+      return l.fold<double>(0, (a, b) => a + (b - mean).abs()) / l.length;
+    case 'CORREL' || 'SLOPE' || 'INTERCEPT' || 'FORECAST':
+      final f = n.name == 'FORECAST';
+      need(f ? 3 : 2, f ? 3 : 2);
+      final ys = _cells(rv(f ? 1 : 0), x.host).toList();
+      final xs = _cells(rv(f ? 2 : 1), x.host).toList();
+      if (ys.length != xs.length) throw SheetEx(SheetError.na);
+      final px = <double>[];
+      final py = <double>[];
+      for (var i = 0; i < ys.length; i++) {
+        final a = xs[i];
+        final b = ys[i];
+        if (a is double && b is double) {
+          px.add(a);
+          py.add(b);
+        }
+      }
+      if (px.length < 2) throw SheetEx(SheetError.div0);
+      final mx = px.reduce((a, b) => a + b) / px.length;
+      final my = py.reduce((a, b) => a + b) / py.length;
+      var sxy = 0.0, sxx = 0.0, syy = 0.0;
+      for (var i = 0; i < px.length; i++) {
+        sxy += (px[i] - mx) * (py[i] - my);
+        sxx += (px[i] - mx) * (px[i] - mx);
+        syy += (py[i] - my) * (py[i] - my);
+      }
+      if (sxx == 0 || (n.name == 'CORREL' && syy == 0)) throw SheetEx(SheetError.div0);
+      final slope = sxy / sxx;
+      return switch (n.name) {
+        'CORREL' => sxy / math.sqrt(sxx * syy),
+        'SLOPE' => slope,
+        'INTERCEPT' => my - slope * mx,
+        _ => my - slope * mx + slope * nv(0),
+      };
+    case 'EVEN' || 'ODD':
+      need(1, 1);
+      final v = nv(0);
+      final a = v.abs().ceil();
+      final isEven = n.name == 'EVEN';
+      final r = isEven ? (a.isEven ? a : a + 1) : (a.isOdd ? a : a + 1);
+      return v < 0 ? -r.toDouble() : r.toDouble();
+    case 'COMBIN' || 'PERMUT':
+      need(2, 2);
+      final nn = nv(0).truncate();
+      final kk = nv(1).truncate();
+      if (nn < 0 || kk < 0 || kk > nn) throw SheetEx(SheetError.number);
+      var r = 1.0;
+      for (var i = 0; i < kk; i++) {
+        r = r * (nn - i) / (n.name == 'COMBIN' ? i + 1 : 1);
+      }
+      return ok(r.roundToDouble());
+    case 'LOG10':
+      need(1, 1);
+      final v = nv(0);
+      if (v <= 0) throw SheetEx(SheetError.number);
+      return math.log(v) / math.ln10;
+    case 'SQRTPI':
+      need(1, 1);
+      final v = nv(0);
+      if (v < 0) throw SheetEx(SheetError.number);
+      return math.sqrt(v * math.pi);
+    case 'ISLOGICAL':
+      need(1, 1);
+      return sv(0) is bool;
+    case 'ISNONTEXT':
+      need(1, 1);
+      return sv(0) is! String;
+    case 'N':
+      need(1, 1);
+      final v = sv(0);
+      if (v is SheetError) throw SheetEx(v);
+      return v is double ? v : (v is bool ? (v ? 1.0 : 0.0) : 0.0);
+    case 'T':
+      need(1, 1);
+      final v = sv(0);
+      if (v is SheetError) throw SheetEx(v);
+      return v is String ? v : '';
+    case 'CLEAN':
+      need(1, 1);
+      return _str(sv(0)).replaceAll(RegExp(r'[\u0000-\u001f]'), '');
+    case 'SWITCH':
+      need(3);
+      final key = sv(0);
+      var i = 1;
+      for (; i + 1 < args.length; i += 2) {
+        if (_compare(key, sv(i)) == 0) return sv(i + 1);
+      }
+      if (i < args.length) return sv(i);
+      throw SheetEx(SheetError.na);
+    case 'SLN':
+      need(3, 3);
+      if (nv(2) == 0) throw SheetEx(SheetError.div0);
+      return (nv(0) - nv(1)) / nv(2);
+    case 'SYD':
+      need(4, 4);
+      final life = nv(2);
+      final per = nv(3);
+      if (life <= 0 || per < 1 || per > life) throw SheetEx(SheetError.number);
+      return (nv(0) - nv(1)) * (life - per + 1) * 2 / (life * (life + 1));
+    case 'IRR':
+      need(1, 2);
+      final cf = _numbers([av(0)], x);
+      if (cf.length < 2 || !cf.any((e) => e > 0) || !cf.any((e) => e < 0)) throw SheetEx(SheetError.number);
+      var rate = has(1) ? nv(1) : 0.1;
+      for (var it = 0; it < 100; it++) {
+        var f = 0.0, d = 0.0;
+        for (var t = 0; t < cf.length; t++) {
+          final p = math.pow(1 + rate, t).toDouble();
+          f += cf[t] / p;
+          d -= t * cf[t] / (p * (1 + rate));
+        }
+        if (d == 0) break;
+        final next = rate - f / d;
+        if ((next - rate).abs() < 1e-10) return ok(next);
+        rate = next;
+      }
+      throw SheetEx(SheetError.number);
+    case 'MODE':
+      need(1);
+      final l = _numbers(all(), x);
+      final counts = <double, int>{};
+      for (final v in l) {
+        counts[v] = (counts[v] ?? 0) + 1;
+      }
+      double? best;
+      var bc = 1;
+      for (final v in l) {
+        if (counts[v]! > bc) {
+          bc = counts[v]!;
+          best = v;
+        }
+      }
+      if (best == null) throw SheetEx(SheetError.na);
+      return best;
     case 'MEDIAN':
       need(1);
       final l = _numbers(all(), x)..sort();

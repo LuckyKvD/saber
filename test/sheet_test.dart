@@ -32,6 +32,7 @@ void main() {
   condTests();
   chartTests();
   pdfTests();
+  moreFunctionTests();
   group('Zahlen und Formate', () {
     test('Eingabe deutsch', () {
       expect(parseNumber('1.234,5'), 1234.5);
@@ -704,5 +705,47 @@ void pdfTests() {
     expect(pages(bytes), greaterThanOrEqualTo(1));
     final empty = await SheetPdf.build(Workbook(), SheetPrintOptions(), si: 0);
     expect(pages(empty), 1);
+  });
+}
+
+void moreFunctionTests() {
+  test('Funktionen Batch 3: Statistik, Regression, Zahlen, Text, Finanzen', () {
+    final w = wb({
+      'A1': '1', 'A2': '2', 'A3': '3', 'A4': '4',
+      'B1': '2', 'B2': '4', 'B3': '6', 'B4': '8',
+      'C1': '-100', 'C2': '60', 'C3': '60', 'C4': '60',
+    });
+    String d(String f) {
+      w.setInput(0, 5, 0, f);
+      return w.displayAt(0, 5, 0);
+    }
+
+    expect(d('=SUMQUADRAT(A1:A4)'), '30');
+    expect(d('=GEOMITTEL(1;4;16)'), '4');
+    expect(d('=HARMITTEL(1;2;4)'), '1,71428571428571');
+    expect(d('=MITTELABW(A1:A4)'), '1');
+    expect(d('=SUMQUADABW(A1:A4)'), '5');
+    expect(d('=KORREL(A1:A4;B1:B4)'), '1');
+    expect(d('=STEIGUNG(B1:B4;A1:A4)'), '2');
+    expect(d('=ACHSENABSCHNITT(B1:B4;A1:A4)'), '0');
+    expect(d('=SCHÄTZER(5;B1:B4;A1:A4)'), '10');
+    expect(d('=GERADE(3)'), '4');
+    expect(d('=UNGERADE(4)'), '5');
+    expect(d('=GERADE(-1)'), '-2');
+    expect(d('=KOMBINATIONEN(5;2)'), '10');
+    expect(d('=VARIATIONEN(5;2)'), '20');
+    expect(d('=LOG10(1000)'), '3');
+    expect(d('=ISTLOGISCH(WAHR)'), 'WAHR');
+    expect(d('=ISTKTEXT(5)'), 'WAHR');
+    expect(d('=N("x")'), '0');
+    expect(d('=T("abc")'), 'abc');
+    expect(d('=ERSTERWERT(2;1;"eins";2;"zwei";"viele")'), 'zwei');
+    expect(d('=ERSTERWERT(9;1;"eins";"viele")'), 'viele');
+    expect(d('=LIA(1000;100;9)'), '100');
+    expect(d('=MODALWERT(1;2;2;3)'), '2');
+    final irr = double.parse(d('=IKV(C1:C4)').replaceAll(',', '.'));
+    expect(irr, closeTo(0.3, 0.2));
+    expect(irr, greaterThan(0));
+    expect(d('=SUMQUADRAT(A1:A4)'), '30');
   });
 }
