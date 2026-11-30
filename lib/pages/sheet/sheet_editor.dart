@@ -1644,34 +1644,20 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           if (wb != null)
             PopupMenuButton<String>(
               onSelected: _onMenu,
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'zin', child: Text('Vergrößern')),
-                const PopupMenuItem(value: 'zout', child: Text('Verkleinern')),
-                const PopupMenuItem(value: 'z100', child: Text('Zoom 100 %')),
-                const PopupMenuDivider(),
-                const PopupMenuItem(value: 'down', child: Text('Nach unten ausfüllen')),
-                const PopupMenuItem(value: 'right', child: Text('Nach rechts ausfüllen')),
-                const PopupMenuItem(value: 'sdown', child: Text('Reihe nach unten fortsetzen')),
-                const PopupMenuItem(value: 'sright', child: Text('Reihe nach rechts fortsetzen')),
-                const PopupMenuDivider(),
-                const PopupMenuItem(value: 'names', child: Text('Benannte Bereiche …')),
-                const PopupMenuItem(value: 'lock', child: Text('Zellen sperren/entsperren')),
-                PopupMenuItem(
-                  value: 'protect',
-                  child: Text((wb?.sheets[_si].protected ?? false) ? 'Blattschutz aufheben' : 'Blatt schützen'),
-                ),
-                const PopupMenuItem(value: 'freeze', child: Text('Fenster fixieren …')),
-                const PopupMenuItem(value: 'sort', child: Text('Sortieren …')),
-                const PopupMenuItem(value: 'filter', child: Text('Filter ein/aus')),
-                const PopupMenuItem(value: 'clear', child: Text('Inhalt löschen')),
-                const PopupMenuItem(value: 'clearfmt', child: Text('Inhalt und Formate löschen')),
-                const PopupMenuDivider(),
-                const PopupMenuItem(value: 'colw', child: Text('Spaltenbreite …')),
-                const PopupMenuItem(value: 'fit', child: Text('Optimale Spaltenbreite')),
-                const PopupMenuItem(value: 'rowh', child: Text('Zeilenhöhe …')),
-                const PopupMenuDivider(),
-                const PopupMenuItem(value: 'print', child: Text('Drucken / als PDF …')),
-                const PopupMenuItem(value: 'xlsx', child: Text('Als Excel-Datei (.xlsx) exportieren')),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'm-zoom', child: Text('Zoom …')),
+                PopupMenuItem(value: 'm-fill', child: Text('Ausfüllen …')),
+                PopupMenuDivider(),
+                PopupMenuItem(value: 'names', child: Text('Benannte Bereiche …')),
+                PopupMenuItem(value: 'm-prot', child: Text('Schutz …')),
+                PopupMenuItem(value: 'freeze', child: Text('Fenster fixieren …')),
+                PopupMenuItem(value: 'sort', child: Text('Sortieren …')),
+                PopupMenuItem(value: 'filter', child: Text('Filter ein/aus')),
+                PopupMenuDivider(),
+                PopupMenuItem(value: 'm-clear', child: Text('Löschen …')),
+                PopupMenuItem(value: 'm-size', child: Text('Spaltenbreite / Zeilenhöhe …')),
+                PopupMenuDivider(),
+                PopupMenuItem(value: 'm-out', child: Text('Drucken / Exportieren …')),
               ],
             ),
         ],
@@ -1702,8 +1688,64 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     return false;
   }
 
+  /// Untermenü als Auswahlblatt; wählt der Nutzer einen Eintrag, läuft er wie ein Menüpunkt.
+  Future<void> _subMenu(String title, List<(String, IconData, String)> items) async {
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(title: Text(title)),
+              for (final e in items)
+                ListTile(leading: Icon(e.$2), title: Text(e.$3), onTap: () => Navigator.of(c).pop(e.$1)),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (v == null || !mounted) return;
+    _onMenu(v);
+  }
+
   void _onMenu(String v) {
     switch (v) {
+      case 'm-zoom':
+        _subMenu('Zoom ${(_zoom * 100).round()} %', const [
+          ('zin', Icons.zoom_in, 'Vergrößern'),
+          ('zout', Icons.zoom_out, 'Verkleinern'),
+          ('z100', Icons.search, 'Zoom 100 %'),
+        ]);
+      case 'm-fill':
+        _subMenu('Ausfüllen', const [
+          ('down', Icons.arrow_downward, 'Nach unten ausfüllen'),
+          ('right', Icons.arrow_forward, 'Nach rechts ausfüllen'),
+          ('sdown', Icons.format_list_numbered, 'Reihe nach unten fortsetzen'),
+          ('sright', Icons.format_list_numbered_rtl, 'Reihe nach rechts fortsetzen'),
+        ]);
+      case 'm-prot':
+        final prot = _wb?.sheets[_si].protected ?? false;
+        _subMenu('Schutz', [
+          ('lock', Icons.lock_open, 'Zellen sperren/entsperren'),
+          ('protect', prot ? Icons.lock_open : Icons.lock, prot ? 'Blattschutz aufheben' : 'Blatt schützen'),
+        ]);
+      case 'm-clear':
+        _subMenu('Löschen', const [
+          ('clear', Icons.backspace_outlined, 'Inhalt löschen'),
+          ('clearfmt', Icons.format_clear, 'Inhalt und Formate löschen'),
+        ]);
+      case 'm-size':
+        _subMenu('Spaltenbreite / Zeilenhöhe', const [
+          ('colw', Icons.swap_horiz, 'Spaltenbreite …'),
+          ('fit', Icons.width_normal, 'Optimale Spaltenbreite'),
+          ('rowh', Icons.swap_vert, 'Zeilenhöhe …'),
+        ]);
+      case 'm-out':
+        _subMenu('Drucken / Exportieren', const [
+          ('print', Icons.print_outlined, 'Drucken / als PDF …'),
+          ('xlsx', Icons.table_view, 'Als Excel-Datei (.xlsx) exportieren'),
+        ]);
       case 'zin':
         setState(() => _zoom = math.min(3.0, _zoom + 0.15));
       case 'zout':

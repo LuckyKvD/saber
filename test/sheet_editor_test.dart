@@ -34,6 +34,16 @@ void main() {
     await tester.tap(f);
   }
 
+  /// Öffnet ein Untermenü des Drei-Punkte-Menüs und wählt den Eintrag.
+  Future<void> sub(WidgetTester tester, String menu, String item) async {
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(menu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(item));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> type(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(TextField), text);
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -114,10 +124,7 @@ void main() {
     await tester.pump();
     await gesture.up();
     await tester.pump();
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Nach unten ausfüllen'));
-    await tester.pumpAndSettle();
+    await sub(tester, 'Ausfüllen …', 'Nach unten ausfüllen');
     expect(wb.rawAt(0, 0, 3), '=A2*10');
     expect(wb.rawAt(0, 0, 5), '=A4*10');
     expect(wb.valueAt(0, 0, 3), 20);
@@ -134,10 +141,7 @@ void main() {
     await tester.pump();
     await gesture.up();
     await tester.pump();
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Reihe nach unten fortsetzen'));
-    await tester.pumpAndSettle();
+    await sub(tester, 'Ausfüllen …', 'Reihe nach unten fortsetzen');
     expect(wb.rawAt(0, 0, 2), 'März');
     expect(wb.rawAt(0, 0, 4), 'Mai');
     // Griff: unten rechts an der Markierung A1:A5 nach C5 ziehen
@@ -401,15 +405,9 @@ void main() {
     // B1 entsperren
     await tester.tapAt(cell(tester, 1, 0));
     await tester.pump();
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Zellen sperren/entsperren'));
-    await tester.pumpAndSettle();
+    await sub(tester, 'Schutz …', 'Zellen sperren/entsperren');
     expect(wb.sheets[0].at(1, 0)!.style.unlocked, isTrue);
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Blatt schützen'));
-    await tester.pumpAndSettle();
+    await sub(tester, 'Schutz …', 'Blatt schützen');
     await tester.enterText(find.byKey(const Key('pw-field')), 'geheim');
     await tester.tap(find.byKey(const Key('pw-ok')));
     await tester.pumpAndSettle();
@@ -432,18 +430,12 @@ void main() {
     await tester.pump();
     expect(wb.rawAt(0, 1, 0), 'ok');
     // Schutz aufheben, A1 wieder änderbar
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Blattschutz aufheben'));
-    await tester.pumpAndSettle();
+    await sub(tester, 'Schutz …', 'Blattschutz aufheben');
     await tester.enterText(find.byKey(const Key('pw-field')), 'falsch');
     await tester.tap(find.byKey(const Key('pw-ok')));
     await tester.pumpAndSettle();
     expect(wb.sheets[0].protected, isTrue);
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Blattschutz aufheben'));
-    await tester.pumpAndSettle();
+    await sub(tester, 'Schutz …', 'Blattschutz aufheben');
     await tester.enterText(find.byKey(const Key('pw-field')), 'geheim');
     await tester.tap(find.byKey(const Key('pw-ok')));
     await tester.pumpAndSettle();

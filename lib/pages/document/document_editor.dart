@@ -363,18 +363,13 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             onPressed: c == null ? null : _checkSpelling,
           ),
           PopupMenuButton<String>(
-            tooltip: 'Exportieren und teilen',
+            tooltip: 'Exportieren, teilen und mehr',
             icon: const Icon(Icons.ios_share),
             onSelected: _export,
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'word', child: Text('Als Word-Datei (.docx) teilen')),
               PopupMenuItem(value: 'pdf', child: Text('Drucken / als PDF speichern')),
-            ],
-          ),
-          PopupMenuButton<String>(
-            tooltip: 'Mehr',
-            onSelected: _export,
-            itemBuilder: (_) => const [
+              PopupMenuDivider(),
               PopupMenuItem(value: 'template', child: Text('Als Vorlage speichern …')),
               PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
             ],
