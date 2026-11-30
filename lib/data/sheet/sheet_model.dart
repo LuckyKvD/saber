@@ -468,6 +468,9 @@ class Workbook implements EvalHost {
   static final _nameRe = RegExp(r'^[\p{L}_][\p{L}\p{N}_.]*$', unicode: true);
 
   /// Gültiger Name? (Kein Zellbezug, kein Wahrheitswert, nicht schon vergeben.)
+  /// Excel-Kennwort-Hash für den Blattschutz.
+  static String passwordHash(String pw) => Sheet.passwordHash(pw);
+
   static bool validName(String name) => nameProblem(name) == null;
 
   /// Begründung, warum [name] kein gültiger Name ist (`null` = gültig).
