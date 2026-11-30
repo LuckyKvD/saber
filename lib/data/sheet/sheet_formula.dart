@@ -167,6 +167,55 @@ const Map<String, String> _deToEn = {
   'KLEIN': 'LOWER',
   'PRODUKT': 'PRODUCT',
   'SVERWEIS': 'VLOOKUP',
+  'MAXWENNS': 'MAXIFS',
+  'MINWENNS': 'MINIFS',
+  'STABW': 'STDEV',
+  'STABWN': 'STDEVP',
+  'VARIANZ': 'VAR',
+  'VARIANZEN': 'VARP',
+  'QUANTIL': 'PERCENTILE',
+  'ANZAHLLEEREZELLEN': 'COUNTBLANK',
+  'TEILERGEBNIS': 'SUBTOTAL',
+  'OBERGRENZE': 'CEILING',
+  'UNTERGRENZE': 'FLOOR',
+  'VRUNDEN': 'MROUND',
+  'KÜRZEN': 'TRUNC',
+  'KUERZEN': 'TRUNC',
+  'FAKULTÄT': 'FACT',
+  'FAKULTAET': 'FACT',
+  'GGT': 'GCD',
+  'KGV': 'LCM',
+  'ZUFALLSZAHL': 'RAND',
+  'ZUFALLSBEREICH': 'RANDBETWEEN',
+  'BOGENMASS': 'RADIANS',
+  'GRAD': 'DEGREES',
+  'ARCUSSINUS': 'ASIN',
+  'ARCUSKOSINUS': 'ACOS',
+  'ARCUSTANGENS': 'ATAN',
+  'KOSINUS': 'COS',
+  'SINUS': 'SIN',
+  'TANGENS': 'TAN',
+  'ZEILE': 'ROW',
+  'SPALTE': 'COLUMN',
+  'ZEILEN': 'ROWS',
+  'SPALTEN': 'COLUMNS',
+  'XODER': 'XOR',
+  'WENNNV': 'IFNA',
+  'ISTNV': 'ISNA',
+  'ISTGERADE': 'ISEVEN',
+  'ISTUNGERADE': 'ISODD',
+  'IDENTISCH': 'EXACT',
+  'GROSS2': 'PROPER',
+  'ERSETZEN': 'REPLACE',
+  'ZEICHEN': 'CHAR',
+  'TEXTKETTE': 'CONCAT',
+  'STUNDE': 'HOUR',
+  'SEKUNDE': 'SECOND',
+  'ZEIT': 'TIME',
+  'DATWERT': 'DATEVALUE',
+  'KALENDERWOCHE': 'WEEKNUM',
+  'NETTOARBEITSTAGE': 'NETWORKDAYS',
+  'ARBEITSTAG': 'WORKDAY',
   'WVERWEIS': 'HLOOKUP',
   'XVERWEIS': 'XLOOKUP',
   'VERGLEICH': 'MATCH',
@@ -220,7 +269,7 @@ const Map<String, String> _deToEn = {
 final Map<String, String> _enToDe = () {
   final m = <String, String>{};
   for (final e in _deToEn.entries) {
-    if (e.key.contains('AE')) continue;
+    if (e.key.contains('AE') || e.key == 'KUERZEN' || e.key == 'KGROESSTE') continue;
     m[e.value] = e.key;
   }
   return m;
@@ -308,6 +357,53 @@ const List<(String, String)> sheetFunctionHelp = [
   ('ZINSZ', 'ZINSZ(Zins; Zr; Zzr; Bw; Zw; Typ) Zinsanteil'),
   ('KAPZ', 'KAPZ(Zins; Zr; Zzr; Bw; Zw; Typ) Tilgungsanteil'),
   ('NBW', 'NBW(Zins; Wert1; Wert2; …) Nettobarwert'),
+  ('MAXWENNS', 'MAXWENNS(Maxbereich; Bereich1; Kriterium1; …)'),
+  ('MINWENNS', 'MINWENNS(Minbereich; Bereich1; Kriterium1; …)'),
+  ('STABW', 'STABW(Bereich; …) Standardabweichung (Stichprobe)'),
+  ('STABWN', 'STABWN(Bereich; …) Standardabweichung (Grundgesamtheit)'),
+  ('VARIANZ', 'VARIANZ(Bereich; …) Varianz (Stichprobe)'),
+  ('QUANTIL', 'QUANTIL(Bereich; k) mit k von 0 bis 1'),
+  ('ANZAHLLEEREZELLEN', 'ANZAHLLEEREZELLEN(Bereich)'),
+  ('TEILERGEBNIS', 'TEILERGEBNIS(Funktion 1-9; Bereich) z. B. 9 = Summe'),
+  ('OBERGRENZE', 'OBERGRENZE(Zahl; Vielfaches)'),
+  ('UNTERGRENZE', 'UNTERGRENZE(Zahl; Vielfaches)'),
+  ('VRUNDEN', 'VRUNDEN(Zahl; Vielfaches)'),
+  ('KÜRZEN', 'KÜRZEN(Zahl; Stellen)'),
+  ('QUOTIENT', 'QUOTIENT(Zähler; Nenner) ganzzahlig'),
+  ('FAKULTÄT', 'FAKULTÄT(Zahl)'),
+  ('GGT', 'GGT(Zahl1; Zahl2; …)'),
+  ('KGV', 'KGV(Zahl1; Zahl2; …)'),
+  ('ZUFALLSZAHL', 'ZUFALLSZAHL() zwischen 0 und 1'),
+  ('ZUFALLSBEREICH', 'ZUFALLSBEREICH(Von; Bis)'),
+  ('ZEILE', 'ZEILE(Bezug) Zeilennummer'),
+  ('SPALTE', 'SPALTE(Bezug) Spaltennummer'),
+  ('ZEILEN', 'ZEILEN(Bereich) Anzahl'),
+  ('SPALTEN', 'SPALTEN(Bereich) Anzahl'),
+  ('XODER', 'XODER(Wahr1; Wahr2; …)'),
+  ('WENNNV', 'WENNNV(Wert; Ersatz) bei #NV'),
+  ('ISTNV', 'ISTNV(Wert)'),
+  ('ISTGERADE', 'ISTGERADE(Zahl)'),
+  ('ISTUNGERADE', 'ISTUNGERADE(Zahl)'),
+  ('IDENTISCH', 'IDENTISCH(Text1; Text2) mit Groß/Klein'),
+  ('GROSS2', 'GROSS2(Text) Wortanfänge groß'),
+  ('ERSETZEN', 'ERSETZEN(Text; Start; Anzahl; Neu)'),
+  ('ZEICHEN', 'ZEICHEN(Code)'),
+  ('CODE', 'CODE(Text) Code des ersten Zeichens'),
+  ('TEXTKETTE', 'TEXTKETTE(Text1; Text2; …)'),
+  ('STUNDE', 'STUNDE(Zeit)'),
+  ('MINUTE', 'MINUTE(Zeit)'),
+  ('SEKUNDE', 'SEKUNDE(Zeit)'),
+  ('ZEIT', 'ZEIT(Stunde; Minute; Sekunde)'),
+  ('DATWERT', 'DATWERT(Text) Text in Datum'),
+  ('KALENDERWOCHE', 'KALENDERWOCHE(Datum; 21) ISO-Woche'),
+  ('NETTOARBEITSTAGE', 'NETTOARBEITSTAGE(Start; Ende; Feiertage)'),
+  ('ARBEITSTAG', 'ARBEITSTAG(Start; Tage; Feiertage)'),
+  ('DATEDIF', 'DATEDIF(Start; Ende; "Y"/"M"/"D"/"YM"/"MD"/"YD")'),
+  ('SINUS', 'SINUS(Zahl im Bogenmaß)'),
+  ('KOSINUS', 'KOSINUS(Zahl im Bogenmaß)'),
+  ('TANGENS', 'TANGENS(Zahl im Bogenmaß)'),
+  ('BOGENMASS', 'BOGENMASS(Grad)'),
+  ('GRAD', 'GRAD(Bogenmaß)'),
 ];
 
 
@@ -320,6 +416,13 @@ const Set<String> sheetFunctionNames = {
   'SUMIFS', 'COUNTIFS', 'AVERAGEIFS', 'IFS', 'CHOOSE', 'HLOOKUP', 'MATCH',
   'XLOOKUP', 'LARGE', 'SMALL', 'RANK', 'SIGN', 'EXP', 'LN', 'LOG', 'SUBSTITUTE',
   'FIND', 'SEARCH', 'VALUE', 'REPT', 'TEXTJOIN', 'WEEKDAY', 'EDATE', 'EOMONTH',
+  'MAXIFS', 'MINIFS', 'STDEV', 'STDEVP', 'VAR', 'VARP', 'PERCENTILE', 'COUNTBLANK',
+  'SUBTOTAL', 'CEILING', 'FLOOR', 'MROUND', 'TRUNC', 'QUOTIENT', 'FACT', 'GCD',
+  'LCM', 'RAND', 'RANDBETWEEN', 'SIN', 'COS', 'TAN', 'ASIN', 'ACOS', 'ATAN',
+  'RADIANS', 'DEGREES', 'ROW', 'COLUMN', 'ROWS', 'COLUMNS', 'XOR', 'IFNA', 'ISNA',
+  'ISEVEN', 'ISODD', 'EXACT', 'PROPER', 'REPLACE', 'CHAR', 'CODE', 'CONCAT',
+  'HOUR', 'MINUTE', 'SECOND', 'TIME', 'DATEVALUE', 'WEEKNUM', 'NETWORKDAYS',
+  'WORKDAY', 'DATEDIF',
   'DAYS', 'PMT', 'PV', 'FV', 'NPER', 'RATE', 'IPMT', 'PPMT', 'NPV',
   'DAY', 'TEXT', 'CONCATENATE', 'LEN', 'UPPER', 'LOWER', 'TRIM', 'LEFT',
   'RIGHT', 'MID', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISERROR', 'TRUE', 'FALSE',
@@ -711,6 +814,88 @@ Node mapRefs(Node n, RefNode? Function(RefNode r) f) {
       final b = f(n.b);
       if (a == null || b == null) return const ErrNode(SheetError.ref);
       return RangeNode(a, b);
+    }
+    if (n is ParenNode) return ParenNode(go(n.e));
+    if (n is UnaryNode) return UnaryNode(n.op, go(n.e));
+    if (n is PercentNode) return PercentNode(go(n.e));
+    if (n is BinaryNode) return BinaryNode(n.op, go(n.l), go(n.r));
+    if (n is CallNode) return CallNode(n.name, [for (final a in n.args) go(a)]);
+    return n;
+  }
+
+  return go(n);
+}
+
+/// Passt Bezüge an, wenn im Blatt [target] Zeilen/Spalten eingefügt
+/// ([delta] > 0) oder gelöscht ([delta] < 0) werden, ab Position [at].
+/// [own] ist das Blatt der Formel (für Bezüge ohne Blattnamen).
+Node restructureFormula(
+  Node n, {
+  required String own,
+  required String target,
+  required bool rows,
+  required int at,
+  required int delta,
+  required void Function() onChange,
+}) {
+  final tl = target.toLowerCase();
+  bool hits(RefNode r) => (r.sheet ?? own).toLowerCase() == tl;
+  int axis(RefNode r) => rows ? r.row : r.col;
+  RefNode withAxis(RefNode r, int v) => RefNode(
+    rows ? r.col : v,
+    rows ? v : r.row,
+    sheet: r.sheet,
+    absCol: r.absCol,
+    absRow: r.absRow,
+  );
+
+  Node go(Node n) {
+    if (n is RefNode) {
+      if (!hits(n)) return n;
+      final v = axis(n);
+      if (delta > 0) {
+        if (v < at) return n;
+        onChange();
+        final nv = v + delta;
+        if (nv >= (rows ? maxSheetRows : maxSheetCols)) return const ErrNode(SheetError.ref);
+        return withAxis(n, nv);
+      }
+      final k = -delta;
+      if (v < at) return n;
+      onChange();
+      if (v >= at + k) return withAxis(n, v - k);
+      return const ErrNode(SheetError.ref);
+    }
+    if (n is RangeNode) {
+      if (!hits(n.a)) return n;
+      final av = axis(n.a);
+      final bv = axis(n.b);
+      final lo = math.min(av, bv);
+      final hi = math.max(av, bv);
+      int nlo;
+      int nhi;
+      if (delta > 0) {
+        if (hi < at) return n;
+        nlo = lo >= at ? lo + delta : lo;
+        nhi = hi + delta;
+        if (nhi >= (rows ? maxSheetRows : maxSheetCols)) nhi = (rows ? maxSheetRows : maxSheetCols) - 1;
+      } else {
+        final k = -delta;
+        if (hi < at) return n;
+        if (lo >= at + k) {
+          nlo = lo - k;
+          nhi = hi - k;
+        } else {
+          nlo = lo < at ? lo : at;
+          nhi = hi >= at + k ? hi - k : at - 1;
+          if (nhi < nlo) {
+            onChange();
+            return const ErrNode(SheetError.ref);
+          }
+        }
+      }
+      onChange();
+      return av <= bv ? RangeNode(withAxis(n.a, nlo), withAxis(n.b, nhi)) : RangeNode(withAxis(n.a, nhi), withAxis(n.b, nlo));
     }
     if (n is ParenNode) return ParenNode(go(n.e));
     if (n is UnaryNode) return UnaryNode(n.op, go(n.e));
@@ -1251,7 +1436,7 @@ Object? _call(CallNode n, EvalCtx x) {
         }
       }
       return total;
-    case 'SUMIFS' || 'AVERAGEIFS' || 'COUNTIFS':
+    case 'SUMIFS' || 'AVERAGEIFS' || 'COUNTIFS' || 'MAXIFS' || 'MINIFS':
       final isCount = n.name == 'COUNTIFS';
       need(isCount ? 2 : 3);
       final first = isCount ? 0 : 1;
@@ -1266,6 +1451,7 @@ Object? _call(CallNode n, EvalCtx x) {
       final h = math.min(base.rows, math.max(0, x.host.maxRow(base.sheet) - base.r1 + 1));
       var total = 0.0;
       var count = 0;
+      double? mx, mn;
       for (var dr = 0; dr < h; dr++) {
         for (var dc = 0; dc < base.cols; dc++) {
           var match = true;
@@ -1285,10 +1471,14 @@ Object? _call(CallNode n, EvalCtx x) {
           if (v is double) {
             total += v;
             count++;
+            if (mx == null || v > mx) mx = v;
+            if (mn == null || v < mn) mn = v;
           }
         }
       }
       if (isCount) return count.toDouble();
+      if (n.name == 'MAXIFS') return mx ?? 0.0;
+      if (n.name == 'MINIFS') return mn ?? 0.0;
       if (n.name == 'SUMIFS') return total;
       if (count == 0) throw SheetEx(SheetError.div0);
       return total / count;
@@ -1614,6 +1804,314 @@ Object? _call(CallNode n, EvalCtx x) {
         total += flows[i] / math.pow(1 + rate, i + 1);
       }
       return ok(total);
+    case 'STDEV' || 'STDEVP' || 'VAR' || 'VARP':
+      need(1);
+      final nums = _numbers(all(), x);
+      final sample = n.name == 'STDEV' || n.name == 'VAR';
+      if (nums.length < (sample ? 2 : 1)) throw SheetEx(SheetError.div0);
+      final mean = nums.reduce((a, b) => a + b) / nums.length;
+      var ss = 0.0;
+      for (final e in nums) {
+        ss += (e - mean) * (e - mean);
+      }
+      final varr = ss / (sample ? nums.length - 1 : nums.length);
+      return n.name.startsWith('STDEV') ? math.sqrt(varr) : varr;
+    case 'PERCENTILE':
+      need(2, 2);
+      final nums = _numbers([av(0)], x)..sort();
+      final k = nv(1);
+      if (nums.isEmpty || k < 0 || k > 1) throw SheetEx(SheetError.number);
+      final pos = k * (nums.length - 1);
+      final lo = pos.floor();
+      final hi = pos.ceil();
+      return nums[lo] + (nums[hi] - nums[lo]) * (pos - lo);
+    case 'COUNTBLANK':
+      need(1, 1);
+      var c = 0;
+      for (final e in _cells(rv(0), x.host)) {
+        if (e == null || (e is String && e.isEmpty)) c++;
+      }
+      return c.toDouble();
+    case 'SUBTOTAL':
+      need(2);
+      final code = nv(0).truncate() % 100;
+      final vals = [for (var i = 1; i < args.length; i++) av(i)];
+      if (code == 3) {
+        var c = 0;
+        for (final v in vals) {
+          if (v is RangeVal) {
+            for (final e in _cells(v, x.host)) {
+              if (e != null) c++;
+            }
+          } else if (v != null) {
+            c++;
+          }
+        }
+        return c.toDouble();
+      }
+      final nums = _numbers(vals, x);
+      switch (code) {
+        case 1:
+          if (nums.isEmpty) throw SheetEx(SheetError.div0);
+          return nums.reduce((a, b) => a + b) / nums.length;
+        case 2:
+          return nums.length.toDouble();
+        case 4:
+          return nums.isEmpty ? 0.0 : nums.reduce(math.max);
+        case 5:
+          return nums.isEmpty ? 0.0 : nums.reduce(math.min);
+        case 6:
+          return nums.fold(1.0, (a, b) => a * b);
+        case 9:
+          return nums.fold(0.0, (a, b) => a + b);
+        default:
+          throw SheetEx(SheetError.value);
+      }
+    case 'CEILING' || 'FLOOR' || 'MROUND':
+      need(2, 2);
+      final v = nv(0);
+      final sg = nv(1);
+      if (sg == 0) return 0.0;
+      if (n.name == 'MROUND' && v * sg < 0) throw SheetEx(SheetError.number);
+      final q = round15(v / sg);
+      final r = switch (n.name) {
+        'CEILING' => q.ceilToDouble(),
+        'FLOOR' => q.floorToDouble(),
+        _ => q.roundToDouble(),
+      };
+      return round15(r * sg);
+    case 'TRUNC':
+      need(1, 2);
+      final d = has(1) ? nv(1).truncate() : 0;
+      final f = math.pow(10, d).toDouble();
+      return (round15(nv(0) * f)).truncateToDouble() / f;
+    case 'QUOTIENT':
+      need(2, 2);
+      final b = nv(1);
+      if (b == 0) throw SheetEx(SheetError.div0);
+      return (nv(0) / b).truncateToDouble();
+    case 'FACT':
+      need(1, 1);
+      final k = nv(0).truncate();
+      if (k < 0 || k > 170) throw SheetEx(SheetError.number);
+      var f = 1.0;
+      for (var i = 2; i <= k; i++) {
+        f *= i;
+      }
+      return f;
+    case 'GCD' || 'LCM':
+      need(1);
+      final vals = _numbers(all(), x).map((e) => e.truncate().abs()).toList();
+      if (vals.isEmpty) throw SheetEx(SheetError.value);
+      int gcd(int a, int b) {
+        while (b != 0) {
+          final t = a % b;
+          a = b;
+          b = t;
+        }
+        return a;
+      }
+      var acc = vals.first;
+      for (final e in vals.skip(1)) {
+        if (n.name == 'GCD') {
+          acc = gcd(acc, e);
+        } else {
+          acc = acc == 0 || e == 0 ? 0 : acc ~/ gcd(acc, e) * e;
+        }
+      }
+      return acc.toDouble();
+    case 'RAND':
+      return math.Random().nextDouble();
+    case 'RANDBETWEEN':
+      need(2, 2);
+      final lo = nv(0).ceil();
+      final hi = nv(1).floor();
+      if (hi < lo) throw SheetEx(SheetError.number);
+      return (lo + math.Random().nextInt(hi - lo + 1)).toDouble();
+    case 'SIN' || 'COS' || 'TAN' || 'ASIN' || 'ACOS' || 'ATAN' || 'RADIANS' || 'DEGREES':
+      need(1, 1);
+      final v = nv(0);
+      return switch (n.name) {
+        'SIN' => ok(math.sin(v)),
+        'COS' => ok(math.cos(v)),
+        'TAN' => ok(math.tan(v)),
+        'ASIN' => ok(math.asin(v)),
+        'ACOS' => ok(math.acos(v)),
+        'ATAN' => math.atan(v),
+        'RADIANS' => v * math.pi / 180,
+        _ => v * 180 / math.pi,
+      };
+    case 'ROW' || 'COLUMN':
+      need(1, 1);
+      final r = rv(0);
+      return (n.name == 'ROW' ? r.r1 : r.c1).toDouble() + 1;
+    case 'ROWS' || 'COLUMNS':
+      need(1, 1);
+      final r = rv(0);
+      return (n.name == 'ROWS' ? r.rows : r.cols).toDouble();
+    case 'XOR':
+      need(1);
+      var t = 0;
+      for (final v in all()) {
+        if (v is RangeVal) {
+          for (final e in _cells(v, x.host)) {
+            if (e != null && e is! String && _bool(e)) t++;
+          }
+        } else if (_bool(v)) {
+          t++;
+        }
+      }
+      return t.isOdd;
+    case 'IFNA':
+      need(2, 2);
+      try {
+        final v = sv(0);
+        if (v is SheetError && v == SheetError.na) return sv(1);
+        return v;
+      } on SheetEx catch (e) {
+        if (e.err == SheetError.na) return sv(1);
+        rethrow;
+      }
+    case 'ISNA':
+      need(1, 1);
+      try {
+        final v = sv(0);
+        return v is SheetError && v == SheetError.na;
+      } on SheetEx catch (e) {
+        return e.err == SheetError.na;
+      }
+    case 'ISEVEN' || 'ISODD':
+      need(1, 1);
+      final even = nv(0).truncate().isEven;
+      return n.name == 'ISEVEN' ? even : !even;
+    case 'EXACT':
+      need(2, 2);
+      return _str(sv(0)) == _str(sv(1));
+    case 'PROPER':
+      need(1, 1);
+      return _str(sv(0)).toLowerCase().replaceAllMapped(
+        RegExp(r'(^|[^\p{L}])(\p{L})', unicode: true),
+        (m) => '${m[1]}${m[2]!.toUpperCase()}',
+      );
+    case 'REPLACE':
+      need(4, 4);
+      final s = _str(sv(0));
+      final start = nv(1).truncate();
+      final len = nv(2).truncate();
+      if (start < 1 || len < 0) throw SheetEx(SheetError.value);
+      final a = math.min(start - 1, s.length);
+      final b = math.min(a + len, s.length);
+      return s.replaceRange(a, b, _str(sv(3)));
+    case 'CHAR':
+      need(1, 1);
+      final k = nv(0).truncate();
+      if (k < 1 || k > 1114111) throw SheetEx(SheetError.value);
+      return String.fromCharCode(k);
+    case 'CODE':
+      need(1, 1);
+      final s = _str(sv(0));
+      if (s.isEmpty) throw SheetEx(SheetError.value);
+      return s.runes.first.toDouble();
+    case 'HOUR' || 'MINUTE' || 'SECOND':
+      need(1, 1);
+      final v = nv(0);
+      final secs = (((v - v.floorToDouble()) * 86400).round()) % 86400;
+      return switch (n.name) {
+        'HOUR' => (secs ~/ 3600).toDouble(),
+        'MINUTE' => (secs ~/ 60 % 60).toDouble(),
+        _ => (secs % 60).toDouble(),
+      };
+    case 'TIME':
+      need(3, 3);
+      final t = nv(0).truncate() * 3600 + nv(1).truncate() * 60 + nv(2).truncate();
+      if (t < 0) throw SheetEx(SheetError.number);
+      return (t % 86400) / 86400;
+    case 'DATEVALUE':
+      need(1, 1);
+      final p = parseLiteral(_str(sv(0))).value;
+      if (p is double) return p.floorToDouble();
+      throw SheetEx(SheetError.value);
+    case 'WEEKNUM':
+      need(1, 2);
+      final v = nv(0);
+      if (v < 0 || v > 2958465) throw SheetEx(SheetError.number);
+      final d = serialToDate(v);
+      final type = has(1) ? nv(1).truncate() : 1;
+      final yday = d.difference(DateTime.utc(d.year, 1, 1)).inDays + 1;
+      if (type == 21) {
+        var wk = (yday - d.weekday + 10) ~/ 7;
+        int weeksIn(int y) {
+          final p = DateTime.utc(y, 12, 28); // 28.12. liegt immer in der letzten ISO-Woche
+          return (p.difference(DateTime.utc(y, 1, 1)).inDays + 1 - p.weekday + 10) ~/ 7;
+        }
+        if (wk < 1) wk = weeksIn(d.year - 1);
+        if (wk > weeksIn(d.year)) wk = 1;
+        return wk.toDouble();
+      }
+      if (type != 1 && type != 2) throw SheetEx(SheetError.number);
+      final jan1 = DateTime.utc(d.year, 1, 1).weekday;
+      final off = type == 1 ? jan1 % 7 : jan1 - 1;
+      return ((yday - 1 + off) ~/ 7 + 1).toDouble();
+    case 'NETWORKDAYS' || 'WORKDAY':
+      need(2, 3);
+      final a = nv(0).floor();
+      final b = nv(1).floor();
+      final hol = has(2) ? _numbers([av(2)], x).map((e) => e.floor()).toSet() : <int>{};
+      bool work(int s) {
+        final wd = serialToDate(s.toDouble()).weekday;
+        return wd < 6 && !hol.contains(s);
+      }
+      if (n.name == 'NETWORKDAYS') {
+        final lo = math.min(a, b);
+        final hi = math.max(a, b);
+        if (hi - lo > 100000) throw SheetEx(SheetError.number);
+        var c = 0;
+        for (var s = lo; s <= hi; s++) {
+          if (work(s)) c++;
+        }
+        return (a <= b ? c : -c).toDouble();
+      }
+      var cur = a;
+      var left = b.abs();
+      if (left > 100000) throw SheetEx(SheetError.number);
+      final step = b < 0 ? -1 : 1;
+      while (left > 0) {
+        cur += step;
+        if (work(cur)) left--;
+      }
+      return cur.toDouble();
+    case 'DATEDIF':
+      need(3, 3);
+      final s = nv(0).floor();
+      final e = nv(1).floor();
+      if (e < s) throw SheetEx(SheetError.number);
+      final d1 = serialToDate(s.toDouble());
+      final d2 = serialToDate(e.toDouble());
+      final unit = _str(sv(2)).toUpperCase();
+      final months = (d2.year - d1.year) * 12 + d2.month - d1.month - (d2.day < d1.day ? 1 : 0);
+      switch (unit) {
+        case 'Y':
+          return (months ~/ 12).toDouble();
+        case 'M':
+          return months.toDouble();
+        case 'D':
+          return (e - s).toDouble();
+        case 'YM':
+          return (months % 12).toDouble();
+        case 'MD':
+          final diff = d2.day - d1.day;
+          return (diff >= 0 ? diff : DateTime.utc(d2.year, d2.month, 0).day + diff).toDouble();
+        case 'YD':
+          var y = d2.year;
+          DateTime anchor(int yy) {
+            final last = DateTime.utc(yy, d1.month + 1, 0).day;
+            return DateTime.utc(yy, d1.month, math.min(d1.day, last));
+          }
+          if (anchor(y).isAfter(d2)) y--;
+          return d2.difference(anchor(y)).inDays.toDouble();
+        default:
+          throw SheetEx(SheetError.number);
+      }
     case 'TODAY':
       return dateToSerial(x.host.now());
     case 'NOW':
@@ -1636,7 +2134,7 @@ Object? _call(CallNode n, EvalCtx x) {
       final v = sv(0);
       if (v is String) return v;
       return _textFormat(_num(v), _str(sv(1)));
-    case 'CONCATENATE':
+    case 'CONCATENATE' || 'CONCAT':
       need(1);
       final b = StringBuffer();
       for (final v in all()) {

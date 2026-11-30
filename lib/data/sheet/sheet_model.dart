@@ -483,6 +483,74 @@ class Workbook implements EvalHost {
     return null;
   }
 
+  /// Fügt [count] Zeilen vor Zeile [at] ein (alle 0-basiert).
+  void insertRows(int si, int at, int count) => _restructure(si, true, at, count);
+
+  /// Löscht [count] Zeilen ab Zeile [at]; Bezüge darauf werden zu #BEZUG!.
+  void deleteRows(int si, int at, int count) => _restructure(si, true, at, -count);
+
+  void insertCols(int si, int at, int count) => _restructure(si, false, at, count);
+
+  void deleteCols(int si, int at, int count) => _restructure(si, false, at, -count);
+
+  void _restructure(int si, bool rows, int at, int delta) {
+    if (si < 0 || si >= sheets.length || at < 0 || delta == 0) return;
+    final sh = sheets[si];
+    final limit = rows ? maxSheetRows : maxSheetCols;
+    int? mapIdx(int v) {
+      if (delta > 0) {
+        if (v < at) return v;
+        final nv = v + delta;
+        return nv >= limit ? null : nv;
+      }
+      final k = -delta;
+      if (v < at) return v;
+      if (v >= at + k) return v - k;
+      return null;
+    }
+
+    final cells = <int, SheetCell>{};
+    sh.cells.forEach((k, cell) {
+      final r = Sheet.rowOf(k);
+      final c = Sheet.colOf(k);
+      final nv = mapIdx(rows ? r : c);
+      if (nv == null) return;
+      cells[Sheet.key(rows ? c : nv, rows ? nv : r)] = cell;
+    });
+    sh.cells
+      ..clear()
+      ..addAll(cells);
+    final sizes = rows ? sh.rowHeights : sh.colWidths;
+    final moved = <int, double>{};
+    sizes.forEach((i, w) {
+      final nv = mapIdx(i);
+      if (nv != null) moved[nv] = w;
+    });
+    sizes
+      ..clear()
+      ..addAll(moved);
+    for (final other in sheets) {
+      for (final c in other.cells.values) {
+        if (!c.raw.startsWith('=')) continue;
+        final p = c.parsed.formula;
+        if (p == null) continue;
+        var changed = false;
+        final n = restructureFormula(
+          p,
+          own: other.name,
+          target: sh.name,
+          rows: rows,
+          at: at,
+          delta: delta,
+          onChange: () => changed = true,
+        );
+        if (changed) c.setRaw('=${formulaText(n)}');
+      }
+      other.dirty();
+    }
+    _changed();
+  }
+
   void moveSheet(int from, int to) {
     if (from < 0 || from >= sheets.length || to < 0 || to >= sheets.length) return;
     final s = sheets.removeAt(from);

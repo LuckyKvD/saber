@@ -1291,6 +1291,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'clear', child: Text('Inhalt löschen')),
                 PopupMenuItem(value: 'clearfmt', child: Text('Inhalt und Formate löschen')),
                 PopupMenuDivider(),
+                PopupMenuItem(value: 'insr', child: Text('Zeilen einfügen')),
+                PopupMenuItem(value: 'delr', child: Text('Zeilen löschen')),
+                PopupMenuItem(value: 'insc', child: Text('Spalten einfügen')),
+                PopupMenuItem(value: 'delc', child: Text('Spalten löschen')),
+                PopupMenuDivider(),
                 PopupMenuItem(value: 'colw', child: Text('Spaltenbreite …')),
                 PopupMenuItem(value: 'fit', child: Text('Optimale Spaltenbreite')),
                 PopupMenuItem(value: 'rowh', child: Text('Zeilenhöhe …')),
@@ -1329,6 +1334,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _clearSelection();
       case 'clearfmt':
         _clearSelection(formats: true);
+      case 'insr' || 'delr' || 'insc' || 'delc':
+        _structure(v);
       case 'colw':
         _colWidth();
       case 'fit':
@@ -1338,6 +1345,29 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       case 'xlsx':
         _exportXlsx();
     }
+  }
+
+  /// Zeilen/Spalten der Auswahl einfügen (davor) oder löschen.
+  void _structure(String v) {
+    _commit();
+    final wb = _wb!;
+    final r = _rng;
+    _pushUndo();
+    switch (v) {
+      case 'insr':
+        wb.insertRows(_si, r.r1, r.r2 - r.r1 + 1);
+      case 'delr':
+        wb.deleteRows(_si, r.r1, r.r2 - r.r1 + 1);
+      case 'insc':
+        wb.insertCols(_si, r.c1, r.c2 - r.c1 + 1);
+      case 'delc':
+        wb.deleteCols(_si, r.c1, r.c2 - r.c1 + 1);
+    }
+    _ac = _ec = r.c1;
+    _ar = _er = r.r1;
+    _touch();
+    _syncField();
+    setState(() {});
   }
 
   Future<void> _exportXlsx() async {

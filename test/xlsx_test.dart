@@ -125,6 +125,41 @@ void main() {
     expect(r.notes.any((n) => n.contains('Verbundene')), isTrue);
   });
 
+  test('Excel-Datei lesen: Spalten- und Zeilenfarben, Farbverlauf, bgColor', () {
+    const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    final bytes = zip({
+      '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+      'xl/workbook.xml':
+          '<workbook xmlns="$ns" xmlns:r="$rel"><sheets><sheet name="Daten" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels':
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+              '<Relationship Id="rId1" Type="$rel/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/styles.xml':
+          '<styleSheet xmlns="$ns">'
+              '<fonts count="1"><font><sz val="11"/></font></fonts>'
+              '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+              '<fill><patternFill patternType="solid"><fgColor rgb="FF00FF00"/></patternFill></fill>'
+              '<fill><patternFill patternType="solid"><bgColor rgb="FF0000FF"/></patternFill></fill>'
+              '<fill><gradientFill><stop position="0"><color rgb="FFFFFF00"/></stop><stop position="1"><color rgb="FF000000"/></stop></gradientFill></fill></fills>'
+              '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0"/>'
+              '<xf numFmtId="0" fontId="0" fillId="2"/><xf numFmtId="0" fontId="0" fillId="3"/><xf numFmtId="0" fontId="0" fillId="4"/></cellXfs></styleSheet>',
+      'xl/worksheets/sheet1.xml':
+          '<worksheet xmlns="$ns"><cols><col min="2" max="2" width="10" style="1" customWidth="1"/></cols><sheetData>'
+              '<row r="1"><c r="A1"><v>1</v></c><c r="D1" s="2"/><c r="E1" s="3"/></row>'
+              '<row r="3" s="2" customFormat="1"><c r="A3"><v>3</v></c></row>'
+              '</sheetData></worksheet>',
+    });
+    final w = XlsxImport.parse(bytes).workbook;
+    expect(w.styleAt(0, 3, 0).fill, 0xFF0000FF); // bgColor als Ersatz
+    expect(w.styleAt(0, 4, 0).fill, 0xFFFFFF00); // Farbverlauf: erste Farbe
+    expect(w.styleAt(0, 1, 0).fill, 0xFF00FF00); // Spaltenformat B
+    expect(w.styleAt(0, 1, 1).fill, 0xFF00FF00);
+    expect(w.styleAt(0, 1, 2).fill, 0xFF0000FF); // Zeilenformat gewinnt in B3
+    expect(w.styleAt(0, 2, 2).fill, 0xFF0000FF); // Zeilenformat C3
+    expect(w.styleAt(0, 0, 0).fill, isNull);
+  });
+
   test('Zeilenumbruch und US-Dollar bleiben im Round-Trip erhalten', () {
     final w = Workbook();
     w.setInput(0, 0, 0, 'Zeile 1\nZeile 2');

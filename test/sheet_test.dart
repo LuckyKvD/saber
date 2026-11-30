@@ -444,4 +444,100 @@ void main() {
       expect(st.copyWith(bold: true).font, 'LiberationSerif');
     });
   });
+
+  group('Struktur und weitere Funktionen', () {
+    test('Zeilen und Spalten einfügen/löschen passt Formeln an', () {
+      final w = wb({'A1': '1', 'A2': '2', 'A3': '3', 'D1': '=SUMME(A1:A3)', 'D5': '=A3'});
+      w.insertRows(0, 1, 1);
+      expect(w.rawAt(0, 3, 0), '=SUMME(A1:A4)');
+      expect(w.rawAt(0, 3, 5), '=A4');
+      expect(w.valueAt(0, 3, 0), 6);
+      w.deleteRows(0, 1, 1);
+      expect(w.rawAt(0, 3, 0), '=SUMME(A1:A3)');
+      expect(w.rawAt(0, 3, 4), '=A3');
+      w.deleteRows(0, 2, 1); // A3 fällt weg
+      expect(w.rawAt(0, 3, 0), '=SUMME(A1:A2)');
+      expect(w.rawAt(0, 3, 3), '=#BEZUG!');
+      expect(w.valueAt(0, 3, 0), 3);
+      w.insertCols(0, 0, 2);
+      expect(w.rawAt(0, 5, 0), '=SUMME(C1:C2)');
+      expect(w.rawAt(0, 2, 0), '1');
+      w.deleteCols(0, 0, 2);
+      expect(w.rawAt(0, 3, 0), '=SUMME(A1:A2)');
+    });
+
+    test('Blattübergreifende Bezüge und Größen folgen', () {
+      final w = Workbook();
+      w.addSheet();
+      w.setInput(0, 0, 1, '5');
+      w.setInput(0, 0, 2, '7');
+      w.setInput(1, 0, 0, '=SUMME(Tabelle1!A2:A3)');
+      w.setRowHeight(0, 2, 50);
+      w.insertRows(0, 0, 1);
+      expect(w.rawAt(1, 0, 0), '=SUMME(Tabelle1!A3:A4)');
+      expect(w.valueAt(1, 0, 0), 12);
+      expect(w.sheets[0].rowHeights[3], 50);
+    });
+
+    Workbook data() => wb({
+      'A1': '1', 'A2': '2', 'A3': '3', 'A4': '4',
+      'B1': 'a', 'B2': 'b', 'B3': 'a', 'B4': 'b',
+      'C1': '10', 'C2': '20', 'C3': '30', 'C4': '40',
+      'D1': 'x', 'E1': 'y', 'F1': 'z', 'D2': '1', 'E2': '2', 'F2': '3',
+    });
+
+    Object? f(Workbook w, String formula) {
+      w.setInput(0, 10, 10, formula);
+      return w.valueAt(0, 10, 10);
+    }
+
+    test('Statistik und Rundung', () {
+      final w = data();
+      expect(f(w, '=STABW(A1:A4)'), closeTo(1.2909944, 1e-6));
+      expect(f(w, '=VARIANZ(A1:A4)'), closeTo(1.6666667, 1e-6));
+      expect(f(w, '=QUANTIL(A1:A4;0,5)'), 2.5);
+      expect(f(w, '=MAXWENNS(C1:C4;B1:B4;"a")'), 30);
+      expect(f(w, '=MINWENNS(C1:C4;B1:B4;"b")'), 20);
+      expect(f(w, '=TEILERGEBNIS(9;A1:A4)'), 10);
+      expect(f(w, '=ANZAHLLEEREZELLEN(D1:F4)'), 6);
+      expect(f(w, '=OBERGRENZE(2,3;0,5)'), 2.5);
+      expect(f(w, '=UNTERGRENZE(2,7;0,5)'), 2.5);
+      expect(f(w, '=VRUNDEN(10;3)'), 9);
+      expect(f(w, '=KÜRZEN(2,789;2)'), 2.78);
+      expect(f(w, '=QUOTIENT(7;2)'), 3);
+      expect(f(w, '=FAKULTÄT(5)'), 120);
+      expect(f(w, '=GGT(12;18)'), 6);
+      expect(f(w, '=KGV(4;6)'), 12);
+      expect(f(w, '=SINUS(0)'), 0);
+      expect(f(w, '=BOGENMASS(180)'), closeTo(3.14159265, 1e-6));
+    });
+
+    test('Bezug, Logik, Text', () {
+      final w = data();
+      expect(f(w, '=ZEILE(A5)'), 5);
+      expect(f(w, '=SPALTE(C1)'), 3);
+      expect(f(w, '=ZEILEN(A1:A4)'), 4);
+      expect(f(w, '=XODER(1;1;1)'), true);
+      expect(f(w, '=WENNNV(VERGLEICH(9;A1:A4;0);"n")'), 'n');
+      expect(f(w, '=ISTNV(VERGLEICH(9;A1:A4;0))'), true);
+      expect(f(w, '=IDENTISCH("a";"A")'), false);
+      expect(f(w, '=GROSS2("hallo welt")'), 'Hallo Welt');
+      expect(f(w, '=ERSETZEN("abcdef";2;3;"X")'), 'aXef');
+      expect(f(w, '=ZEICHEN(65)'), 'A');
+      expect(f(w, '=CODE("A")'), 65);
+    });
+
+    test('Zeit und Datum', () {
+      final w = data();
+      expect(f(w, '=STUNDE(0,75)'), 18);
+      expect(f(w, '=MINUTE(0,75)'), 0);
+      expect(f(w, '=ZEIT(6;30;0)'), closeTo(0.2708333, 1e-6));
+      expect(f(w, '=KALENDERWOCHE(DATUM(2026;11;30);21)'), 49);
+      expect(f(w, '=NETTOARBEITSTAGE(DATUM(2026;11;30);DATUM(2026;12;4))'), 5);
+      expect(f(w, '=ARBEITSTAG(DATUM(2026;11;27);1)'), f(w, '=DATUM(2026;11;30)'));
+      expect(f(w, '=DATEDIF(DATUM(2020;1;31);DATUM(2026;11;30);"Y")'), 6);
+      expect(f(w, '=DATEDIF(DATUM(2020;1;31);DATUM(2026;11;30);"M")'), 81);
+      expect(f(w, '=DATEDIF(DATUM(2020;1;31);DATUM(2026;11;30);"YM")'), 9);
+    });
+  });
 }

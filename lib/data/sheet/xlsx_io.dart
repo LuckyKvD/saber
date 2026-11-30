@@ -321,8 +321,12 @@ class _XlsxReader {
     }
     for (final f in _cs(_c(root, 'fills'), 'fill')) {
       final p = _c(f, 'patternFill');
+      final grad = _c(f, 'gradientFill');
       if (p != null && _a(p, 'patternType') == 'solid') {
-        _fills.add(_color(_c(p, 'fgColor')));
+        _fills.add(_color(_c(p, 'fgColor')) ?? _color(_c(p, 'bgColor')));
+      } else if (grad != null) {
+        // Farbverlauf: erste Stützfarbe als Vollfarbe
+        _fills.add(_color(_c(_cs(grad, 'stop').firstOrNull, 'color')));
       } else {
         _fills.add(null);
       }
@@ -402,15 +406,24 @@ class _XlsxReader {
   }
 
   void _readSheet(Sheet sh, XmlElement root) {
+    final colStyles = <int, CellStyle>{};
+    final rowStyles = <int, CellStyle>{};
     for (final col in _cs(_c(root, 'cols'), 'col')) {
       final min = int.tryParse(_a(col, 'min') ?? '');
       final max = int.tryParse(_a(col, 'max') ?? '');
       final w = double.tryParse(_a(col, 'width') ?? '');
-      if (min == null || max == null || w == null) continue;
+      if (min == null || max == null) continue;
+      final xs = int.tryParse(_a(col, 'style') ?? '');
+      final xst = xs != null && xs > 0 && xs < _xfs.length && !_xfs[xs].isDefault ? _xfs[xs] : null;
       for (var c = min - 1; c < math.min(max, min + 200); c++) {
-        if (c >= 0 && c < maxSheetCols) sh.colWidths[c] = _colPx(w).roundToDouble();
+        if (c < 0 || c >= maxSheetCols) continue;
+        if (w != null) sh.colWidths[c] = _colPx(w).roundToDouble();
+        if (xst != null) colStyles[c] = xst;
       }
     }
+    final seen = <int>{};
+    var usedR = -1;
+    var usedC = -1;
     _merged += _cs(_c(root, 'mergeCells'), 'mergeCell').length;
     final masters = <String, ({int c, int r, Node node})>{};
     for (final row in _cs(_c(root, 'sheetData'), 'row')) {
@@ -419,10 +432,33 @@ class _XlsxReader {
       if (rn != null && ht != null && _a(row, 'customHeight') == '1' && rn - 1 < maxSheetRows) {
         sh.rowHeights[rn - 1] = _rowPx(ht).roundToDouble();
       }
+      final rs = int.tryParse(_a(row, 's') ?? '');
+      if (rn != null && rs != null && rs > 0 && rs < _xfs.length && _a(row, 'customFormat') == '1' && !_xfs[rs].isDefault) {
+        rowStyles[rn - 1] = _xfs[rs];
+      }
       for (final cell in _cs(row, 'c')) {
         final ref = parseCellRef(_a(cell, 'r') ?? '');
         if (ref == null) continue;
+        seen.add(Sheet.key(ref.col, ref.row));
+        if (ref.row > usedR) usedR = ref.row;
+        if (ref.col > usedC) usedC = ref.col;
         _readCell(sh, cell, ref.col, ref.row, masters);
+      }
+    }
+    // Zeilen- und Spaltenformate gelten für Zellen, die nicht einzeln vorkommen.
+    void paint(int c, int r, CellStyle st) {
+      final k = Sheet.key(c, r);
+      if (!seen.add(k)) return;
+      (sh.cells[k] ?? (sh.cells[k] = SheetCell(''))).style = st;
+    }
+    for (final e in rowStyles.entries) {
+      for (var c = 0; c <= usedC; c++) {
+        paint(c, e.key, e.value);
+      }
+    }
+    for (final e in colStyles.entries) {
+      for (var r = 0; r <= usedR; r++) {
+        paint(e.key, r, e.value);
       }
     }
     sh.dirty();

@@ -67,8 +67,8 @@ class GridGeom {
   late final List<double> colPos;
   late final List<double> rowPos;
 
-  double get headW => 46 * zoom;
-  double get headH => 28 * zoom;
+  double get headW => 32 * zoom;
+  double get headH => 20 * zoom;
   double get totalW => colPos.last;
   double get totalH => rowPos.last;
 
@@ -309,8 +309,8 @@ class GridPainter extends CustomPainter {
     final border = Paint()
       ..color = scheme.outline
       ..strokeWidth = 1;
-    final label = TextStyle(fontSize: 12 * z, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500);
-    final labelSel = TextStyle(fontSize: 12 * z, color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700);
+    final label = TextStyle(fontSize: 11 * z, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500);
+    final labelSel = TextStyle(fontSize: 11 * z, color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700);
 
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(hw, 0, math.max(0, size.width - hw), hh));

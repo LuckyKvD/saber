@@ -21,10 +21,10 @@ void main() {
     return wb;
   }
 
-  // Mitte der Zelle (Spalte c, Zeile r) bei Zoom 1: Kopf 46 x 28, Zellen 96 x 30.
+  // Mitte der Zelle (Spalte c, Zeile r) bei Zoom 1: Kopf 32 x 20, Zellen 96 x 30.
   Offset cell(WidgetTester tester, int c, int r) {
     final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));
-    return o + Offset(46 + 96.0 * c + 48, 28 + 30.0 * r + 15);
+    return o + Offset(32 + 96.0 * c + 48, 20 + 30.0 * r + 15);
   }
 
   Future<void> type(WidgetTester tester, String text) async {
@@ -120,12 +120,12 @@ void main() {
   testWidgets('Spaltenbreite und Zeilenhöhe per Fingerzug an der Kopfkante', (tester) async {
     final wb = await pump(tester);
     final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));
-    // Kante rechts von Spalte A: x = 46 + 96
-    await tester.dragFrom(o + const Offset(46 + 96, 14), const Offset(40, 0));
+    // Kante rechts von Spalte A: x = 32 + 96
+    await tester.dragFrom(o + const Offset(32 + 96, 10), const Offset(40, 0));
     await tester.pump();
     expect(wb.sheets[0].colWidths[0], closeTo(96 + 40, 8));
-    // Kante unter Zeile 1: y = 28 + 30
-    await tester.dragFrom(o + const Offset(20, 28 + 30), const Offset(0, 30));
+    // Kante unter Zeile 1: y = 20 + 30
+    await tester.dragFrom(o + const Offset(16, 20 + 30), const Offset(0, 30));
     await tester.pump();
     expect(wb.sheets[0].rowHeights[0], closeTo(60, 8));
     await tester.pump(const Duration(seconds: 3)); // Autospeichern ablaufen lassen
