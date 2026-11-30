@@ -1861,9 +1861,9 @@ Object? _call(CallNode n, EvalCtx x) {
         case 5:
           return nums.isEmpty ? 0.0 : nums.reduce(math.min);
         case 6:
-          return nums.fold(1.0, (a, b) => a * b);
+          return nums.fold<double>(1.0, (a, b) => a * b);
         case 9:
-          return nums.fold(0.0, (a, b) => a + b);
+          return nums.fold<double>(0.0, (a, b) => a + b);
         default:
           throw SheetEx(SheetError.value);
       }
