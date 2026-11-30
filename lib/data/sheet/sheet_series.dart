@@ -79,13 +79,16 @@ List<String> continueSeries(
     var monthStep = 0;
     if (n >= 2) {
       final m = (ds[1].year - ds[0].year) * 12 + ds[1].month - ds[0].month;
-      var ok = m != 0 && ds.every((d) => d.day == ds[0].day);
+      bool isEnd(DateTime d) => d.day == DateTime.utc(d.year, d.month + 1, 0).day;
+    final ends = ds.every(isEnd);
+    var ok = m != 0 && (ends || ds.every((d) => d.day == ds[0].day));
       for (var i = 2; ok && i < n; i++) {
         if ((ds[i].year - ds[i - 1].year) * 12 + ds[i].month - ds[i - 1].month != m) ok = false;
       }
       if (ok) monthStep = m;
     }
     if (monthStep != 0) {
+      final endMode = ds.every((d) => d.day == DateTime.utc(d.year, d.month + 1, 0).day);
       return [
         for (var i = 1; i <= count; i++)
           () {
@@ -93,7 +96,7 @@ List<String> continueSeries(
             final y = tot ~/ 12;
             final mo = tot % 12 + 1;
             final dim = DateTime.utc(y, mo + 1, 0).day;
-            return formatDate(dateToSerial(DateTime.utc(y, mo, ds.last.day > dim ? dim : ds.last.day)));
+            return formatDate(dateToSerial(DateTime.utc(y, mo, endMode || ds.last.day > dim ? dim : ds.last.day)));
           }(),
       ];
     }
