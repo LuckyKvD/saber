@@ -1,6 +1,8 @@
+import 'dart:math' as math;
 import 'dart:convert';
 
 import 'package:saber/data/sheet/sheet_chart.dart';
+import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
@@ -233,6 +235,56 @@ class Sheet {
 
   /// Manuelle Seitenumbrüche beim Drucken: vor dieser Zeile bzw. Spalte (0-basiert).
   final Set<int> rowBreaks = {}, colBreaks = {};
+
+  /// Fixierte Spalten links und Zeilen oben (Fenster fixieren).
+  int freezeCols = 0, freezeRows = 0;
+
+  /// Von Hand ausgeblendete Zeilen (0-basiert).
+  final Set<int> hiddenRows = {};
+
+  /// Autofilter, falls aktiv.
+  SheetFilter? filter;
+
+  /// Zusammenhängender Datenbereich um eine Zelle (wie Strg+A in Excel).
+  ({int c1, int r1, int c2, int r2}) currentRegion(int c, int r) {
+    bool filled(int cc, int rr) => (at(cc, rr)?.raw ?? '').isNotEmpty;
+    var c1 = c, r1 = r, c2 = c, r2 = r;
+    var grow = true;
+    while (grow) {
+      grow = false;
+      bool anyRow(int rr) {
+        for (var cc = math.max(0, c1 - 1); cc <= c2 + 1; cc++) {
+          if (filled(cc, rr)) return true;
+        }
+        return false;
+      }
+
+      bool anyCol(int cc) {
+        for (var rr = math.max(0, r1 - 1); rr <= r2 + 1; rr++) {
+          if (filled(cc, rr)) return true;
+        }
+        return false;
+      }
+
+      if (r1 > 0 && anyRow(r1 - 1)) {
+        r1--;
+        grow = true;
+      }
+      if (r2 < maxRow + 1 && anyRow(r2 + 1)) {
+        r2++;
+        grow = true;
+      }
+      if (c1 > 0 && anyCol(c1 - 1)) {
+        c1--;
+        grow = true;
+      }
+      if (c2 < maxCol + 1 && anyCol(c2 + 1)) {
+        c2++;
+        grow = true;
+      }
+    }
+    return (c1: c1, r1: r1, c2: c2, r2: r2);
+  }
 
   MergeRange? mergeAt(int c, int r) {
     for (final m in merges) {
@@ -647,6 +699,48 @@ class Workbook implements EvalHost {
     sh.charts
       ..clear()
       ..addAll(keepCharts);
+    if (rows) {
+      final hr = <int>{};
+      for (final v in sh.hiddenRows) {
+        final nv = mapIdx(v);
+        if (nv != null) hr.add(nv);
+      }
+      sh.hiddenRows
+        ..clear()
+        ..addAll(hr);
+    }
+    final fl = sh.filter;
+    if (fl != null) {
+      final a = rows ? fl.r1 : fl.c1;
+      final b = rows ? fl.r2 : fl.c2;
+      int na, nb;
+      if (delta > 0) {
+        na = a >= at ? a + delta : a;
+        nb = b >= at ? b + delta : b;
+      } else {
+        final k = -delta;
+        na = a < at ? a : (a >= at + k ? a - k : at);
+        nb = b < at ? b : (b >= at + k ? b - k : at - 1);
+      }
+      if (nb < na || nb >= limit) {
+        sh.filter = null;
+      } else if (rows) {
+        fl.r1 = na;
+        fl.r2 = nb;
+      } else {
+        // Spaltenwerte der Filter folgen den Spalten
+        final nh = <int, Set<String>>{};
+        fl.hide.forEach((c, v) {
+          final nc = mapIdx(c);
+          if (nc != null) nh[nc] = v;
+        });
+        fl.hide
+          ..clear()
+          ..addAll(nh);
+        fl.c1 = na;
+        fl.c2 = nb;
+      }
+    }
     restructureRules(
       sh.condRules,
       own: sh.name,
@@ -685,6 +779,92 @@ class Workbook implements EvalHost {
       other.dirty();
     }
     _changed();
+    return true;
+  }
+
+  /// Alle ausgeblendeten Zeilen: von Hand und durch den Filter (zwischengespeichert).
+  Set<int> hiddenRowSet(int si) {
+    final sh = sheets[si];
+    final f = sh.filter;
+    if (f == null || !f.active) return sh.hiddenRows;
+    final key = ('hid', si);
+    final hit = condCache[key];
+    if (hit is Set<int>) return hit;
+    final out = <int>{...sh.hiddenRows};
+    for (var r = f.r1 + 1; r <= f.r2; r++) {
+      for (final e in f.hide.entries) {
+        if (e.value.isEmpty) continue;
+        if (e.value.contains(displayAt(si, e.key, r))) {
+          out.add(r);
+          break;
+        }
+      }
+    }
+    condCache[key] = out;
+    return out;
+  }
+
+  /// Sortiert die Zeilen `r1..r2` (bei `header` ab `r1 + 1`) nach Spalte `key`.
+  /// Zahlen vor Text vor Wahrheitswerten vor Fehlern, Leeres bleibt unten.
+  /// Relative Formelbezüge wandern mit der Zeile. `false` bei verbundenen Zellen.
+  bool sortRange(int si, int c1, int r1, int c2, int r2, int key, {required bool asc, bool header = true}) {
+    final sh = sheets[si];
+    final start = header ? r1 + 1 : r1;
+    if (start >= r2 || key < c1 || key > c2) return start == r2 && key >= c1 && key <= c2;
+    if (sh.merges.any((m) => m.overlaps(c1, start, c2, r2))) return false;
+    int rank(Object? v) => v == null || v == ''
+        ? 5
+        : v is double || v is int
+        ? 0
+        : v is String
+        ? 1
+        : v is bool
+        ? 2
+        : 3;
+    String fold(String t) => t
+        .toLowerCase()
+        .replaceAll('ä', 'a')
+        .replaceAll('ö', 'o')
+        .replaceAll('ü', 'u')
+        .replaceAll('ß', 'ss');
+    int cmp(Object? a, Object? b) {
+      final ra = rank(a), rb = rank(b);
+      if (ra != rb) return ra.compareTo(rb);
+      if (ra == 0) return (a as num).compareTo(b as num);
+      if (ra == 1) return fold(a as String).compareTo(fold(b as String));
+      if (ra == 2) return ((a as bool) ? 1 : 0).compareTo((b as bool) ? 1 : 0);
+      return 0;
+    }
+
+    final rows = [for (var r = start; r <= r2; r++) r];
+    final vals = {for (final r in rows) r: valueAt(si, key, r)};
+    final order = [...rows]..sort((a, b) {
+      final va = vals[a], vb = vals[b];
+      final ba = rank(va) == 5, bb = rank(vb) == 5;
+      if (ba || bb) return ba == bb ? a.compareTo(b) : (ba ? 1 : -1);
+      final c = cmp(va, vb);
+      if (c != 0) return asc ? c : -c;
+      return a.compareTo(b);
+    });
+    final snap = <int, List<SheetCell?>>{
+      for (final r in rows) r: [for (var c = c1; c <= c2; c++) sh.at(c, r)],
+    };
+    final raws = <int, List<String>>{
+      for (final r in rows) r: [for (var c = c1; c <= c2; c++) sh.at(c, r)?.raw ?? ''],
+    };
+    final styles = <int, List<CellStyle>>{
+      for (final r in rows) r: [for (var c = c1; c <= c2; c++) sh.at(c, r)?.style ?? CellStyle.none],
+    };
+    if (snap.isEmpty) return true;
+    for (var i = 0; i < rows.length; i++) {
+      final dst = rows[i];
+      final src = order[i];
+      for (var c = c1; c <= c2; c++) {
+        final raw = raws[src]![c - c1];
+        setRaw(si, c, dst, shiftRaw(raw, 0, dst - src));
+        setStyle(si, c, dst, styles[src]![c - c1]);
+      }
+    }
     return true;
   }
 
@@ -821,6 +1001,9 @@ class Workbook implements EvalHost {
           ],
           if (sh.merges.isNotEmpty)
             'm': [for (final m in sh.merges) [m.c1, m.r1, m.c2, m.r2]],
+          if (sh.freezeCols > 0 || sh.freezeRows > 0) 'fz': [sh.freezeCols, sh.freezeRows],
+          if (sh.hiddenRows.isNotEmpty) 'hr': (sh.hiddenRows.toList()..sort()),
+          if (sh.filter != null) 'fl': sh.filter!.toJson(),
           if (sh.rowBreaks.isNotEmpty) 'rb': (sh.rowBreaks.toList()..sort()),
           if (sh.colBreaks.isNotEmpty) 'cb': (sh.colBreaks.toList()..sort()),
           if (sh.charts.isNotEmpty) 'ch': [for (final c in sh.charts) c.toJson()],
@@ -860,6 +1043,15 @@ class Workbook implements EvalHost {
           sh.merges.add(MergeRange(l[0], l[1], l[2], l[3]));
         }
       }
+      final fz = m['fz'];
+      if (fz is List && fz.length == 2) {
+        sh.freezeCols = (fz[0] as num).toInt().clamp(0, 200);
+        sh.freezeRows = (fz[1] as num).toInt().clamp(0, 200);
+      }
+      for (final x in (m['hr'] as List? ?? const [])) {
+        if (x is num && x >= 0) sh.hiddenRows.add(x.toInt());
+      }
+      if (m['fl'] is Map) sh.filter = SheetFilter.fromJson((m['fl'] as Map).cast<String, dynamic>());
       for (final x in (m['rb'] as List? ?? const [])) {
         if (x is num && x >= 0) sh.rowBreaks.add(x.toInt());
       }

@@ -222,6 +222,7 @@ abstract class SheetPdf {
           lines.add((x(c + 1), 0.0, x(c + 1), h, 0.5, 0xFF999999));
         }
         for (var r = r1; r <= r2; r++) {
+          if (y(r + 1) - y(r) <= 0) continue;
           texts.add(pw.Positioned(left: 0, top: y(r), child: pw.SizedBox(width: hx, height: y(r + 1) - y(r), child: pw.Center(child: pw.Text('${r + 1}', style: headStyle)))));
           lines.add((0.0, y(r + 1), w, y(r + 1), 0.5, 0xFF999999));
         }
@@ -298,6 +299,7 @@ abstract class SheetPdf {
       }
 
       for (var r = r1; r <= r2; r++) {
+        if (y(r + 1) - y(r) <= 0) continue;
         for (var c = c1; c <= c2; c++) {
           if (sh.mergeAt(c, r) != null) continue;
           cellContent(sh.at(c, r), c, r, (l: x(c), t: y(r), r: x(c + 1), b: y(r + 1)));

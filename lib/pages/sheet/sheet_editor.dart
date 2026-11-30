@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
@@ -20,6 +21,7 @@ import 'package:saber/data/sheet/sheet_series.dart';
 import 'package:saber/pages/sheet/cond_dialog.dart';
 import 'package:saber/pages/sheet/print_dialog.dart';
 import 'package:saber/pages/sheet/sheet_grid.dart';
+import 'package:saber/pages/sheet/sort_filter_dialogs.dart';
 
 class _ClipCell {
   const _ClipCell(this.raw, this.style);
@@ -259,23 +261,27 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final g = _geom;
     final ec = col ?? _ec;
     final er = row ?? _er;
-    final viewW = _vp.width - g.headW;
-    final viewH = _vp.height - g.headH;
-    final left = g.colPos[math.min(ec, g.cols)];
-    final right = g.colPos[math.min(ec + 1, g.cols)];
-    final top = g.rowPos[math.min(er, g.rows)];
-    final bottom = g.rowPos[math.min(er + 1, g.rows)];
+    final viewW = _vp.width - g.headW - g.fw;
+    final viewH = _vp.height - g.headH - g.fh;
+    final left = g.colPos[math.min(ec, g.cols)] - g.fw;
+    final right = g.colPos[math.min(ec + 1, g.cols)] - g.fw;
+    final top = g.rowPos[math.min(er, g.rows)] - g.fh;
+    final bottom = g.rowPos[math.min(er + 1, g.rows)] - g.fh;
     var ox = _hc.offset;
     var oy = _vc.offset;
-    if (left < ox) {
-      ox = left;
-    } else if (right > ox + viewW) {
-      ox = right - viewW;
+    if (ec >= g.fc) {
+      if (left < ox) {
+        ox = left;
+      } else if (right > ox + viewW) {
+        ox = right - viewW;
+      }
     }
-    if (top < oy) {
-      oy = top;
-    } else if (bottom > oy + viewH) {
-      oy = bottom - viewH;
+    if (er >= g.fr) {
+      if (top < oy) {
+        oy = top;
+      } else if (bottom > oy + viewH) {
+        oy = bottom - viewH;
+      }
     }
     if (ox != _hc.offset) _hc.jumpTo(ox.clamp(0.0, _hc.position.maxScrollExtent));
     if (oy != _vc.offset) _vc.jumpTo(oy.clamp(0.0, _vc.position.maxScrollExtent));
@@ -535,12 +541,30 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   // ------------------------------------------------------------ Gesten
 
+  double get _ox => _hc.hasClients ? _hc.offset : 0.0;
+  double get _oy => _vc.hasClients ? _vc.offset : 0.0;
+
+  /// Inhaltskoordinate zu einer Bildschirmkoordinate (fixierte Streifen scrollen nicht).
+  double _cx(double sx) {
+    final v = sx - _geom.headW;
+    return v < _geom.fw ? v : v + _ox;
+  }
+
+  double _cy(double sy) {
+    final v = sy - _geom.headH;
+    return v < _geom.fh ? v : v + _oy;
+  }
+
+  /// Bildschirmkoordinaten der Kanten von Spalte `c` bzw. Zeile `r`.
+  double _sxL(int c) => _geom.headW + _geom.colPos[c] - (c < _geom.fc ? 0 : _ox);
+  double _sxR(int c) => _geom.headW + _geom.colPos[c + 1] - (c < _geom.fc ? 0 : _ox);
+  double _syT(int r) => _geom.headH + _geom.rowPos[r] - (r < _geom.fr ? 0 : _oy);
+  double _syB(int r) => _geom.headH + _geom.rowPos[r + 1] - (r < _geom.fr ? 0 : _oy);
+
   ({int c, int r})? _cellAt(Offset p) {
     final g = _geom;
     if (p.dx < g.headW || p.dy < g.headH) return null;
-    final ox = _hc.hasClients ? _hc.offset : 0.0;
-    final oy = _vc.hasClients ? _vc.offset : 0.0;
-    return (c: g.colAt(p.dx - g.headW + ox), r: g.rowAt(p.dy - g.headH + oy));
+    return (c: g.colAt(_cx(p.dx)), r: g.rowAt(_cy(p.dy)));
   }
 
   Rect _chartRect(SheetChart ch) {
@@ -702,7 +726,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     }
     if (p.dy < g.headH) {
       _commit();
-      final c = g.colAt(p.dx - g.headW + ox);
+      final c = g.colAt(_cx(p.dx));
       setState(() {
         _ac = c;
         _ar = 0;
@@ -714,7 +738,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     }
     if (p.dx < g.headW) {
       _commit();
-      final r = g.rowAt(p.dy - g.headH + oy);
+      final r = g.rowAt(_cy(p.dy));
       setState(() {
         _ac = 0;
         _ar = r;
@@ -725,6 +749,16 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       return;
     }
     final cell = _cellAt(p)!;
+    final flt = _wb!.sheets[_si].filter;
+    if (!_editing &&
+        flt != null &&
+        cell.r == flt.r1 &&
+        cell.c >= flt.c1 &&
+        cell.c <= flt.c2 &&
+        p.dx >= _sxR(cell.c) - math.min(24.0 * _zoom, (_sxR(cell.c) - _sxL(cell.c)) * 0.5) - 2) {
+      _filterDialog(cell.c);
+      return;
+    }
     if (_editing) {
       if (_refSlot) {
         _insertRef(_refFor(cell.c, cell.r));
@@ -794,9 +828,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     const edge = 36.0;
     if (_hc.hasClients && _vc.hasClients) {
       if (p.dx > _vp.width - edge) _hc.jumpTo(math.min(_hc.position.maxScrollExtent, _hc.offset + 14));
-      if (p.dx < _geom.headW + edge && _hc.offset > 0) _hc.jumpTo(math.max(0, _hc.offset - 14));
+      if (p.dx < _geom.headW + _geom.fw + edge && _hc.offset > 0) _hc.jumpTo(math.max(0, _hc.offset - 14));
       if (p.dy > _vp.height - edge) _vc.jumpTo(math.min(_vc.position.maxScrollExtent, _vc.offset + 14));
-      if (p.dy < _geom.headH + edge && _vc.offset > 0) _vc.jumpTo(math.max(0, _vc.offset - 14));
+      if (p.dy < _geom.headH + _geom.fh + edge && _vc.offset > 0) _vc.jumpTo(math.max(0, _vc.offset - 14));
     }
     final cell = _cellAt(Offset(math.max(p.dx, _geom.headW + 1), math.max(p.dy, _geom.headH + 1)));
     if (cell == null) return;
@@ -870,7 +904,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       final ext = shift && key != LogicalKeyboardKey.tab;
       final m = ext || !_single ? null : _wb?.sheets[_si].mergeAt(_ac, _ar);
       final tc = (ext ? _ec : (m != null && dc > 0 ? m.c2 : _ac)) + dc;
-      final tr = (ext ? _er : (m != null && dr > 0 ? m.r2 : _ar)) + dr;
+      var tr = (ext ? _er : (m != null && dr > 0 ? m.r2 : _ar)) + dr;
+      final hid = _wb?.hiddenRowSet(_si) ?? const <int>{};
+      while (dr != 0 && hid.contains(tr) && tr > 0 && tr < _rows - 1) {
+        tr += dr;
+      }
       _select(math.max(0, tc), math.max(0, tr), extend: ext);
       return KeyEventResult.handled;
     }
@@ -1588,6 +1626,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'right', child: Text('Nach rechts ausfüllen')),
                 PopupMenuItem(value: 'sdown', child: Text('Reihe nach unten fortsetzen')),
                 PopupMenuItem(value: 'sright', child: Text('Reihe nach rechts fortsetzen')),
+                PopupMenuDivider(),
+                PopupMenuItem(value: 'freeze', child: Text('Fenster fixieren …')),
+                PopupMenuItem(value: 'sort', child: Text('Sortieren …')),
+                PopupMenuItem(value: 'filter', child: Text('Filter ein/aus')),
                 PopupMenuItem(value: 'clear', child: Text('Inhalt löschen')),
                 PopupMenuItem(value: 'clearfmt', child: Text('Inhalt und Formate löschen')),
                 PopupMenuDivider(),
@@ -1631,6 +1673,12 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _series(down: true);
       case 'sright':
         _series(down: false);
+      case 'freeze':
+        _freezeDialog();
+      case 'sort':
+        _sortDialog();
+      case 'filter':
+        _toggleFilter();
       case 'clear':
         _clearSelection();
       case 'clearfmt':
@@ -1777,6 +1825,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 child: Text(_wb!.sheets[_si].rowBreaks.contains(r.r1) ? 'Seitenumbruch davor entfernen' : 'Seitenumbruch davor einfügen'),
               ),
               const PopupMenuItem(value: 'size', child: Text('Zeilenhöhe …')),
+              const PopupMenuItem(value: 'hide', child: Text('Zeilen ausblenden')),
+              const PopupMenuItem(value: 'unhide', child: Text('Ausgeblendete Zeilen in der Auswahl einblenden')),
             ],
     );
     if (v == null || !mounted) return;
@@ -1802,7 +1852,161 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         }
       case 'fit':
         _autoFit();
+      case 'hide' || 'unhide':
+        _pushUndo();
+        final sh = _wb!.sheets[_si];
+        for (var rr = r.r1; rr <= r.r2; rr++) {
+          if (v == 'hide') {
+            sh.hiddenRows.add(rr);
+          } else {
+            sh.hiddenRows.remove(rr);
+          }
+        }
+        _wb!.chartChanged();
+        _touch();
+        setState(() {});
     }
+  }
+
+  // ------------------------------------------------ Fixieren, Sortieren, Filtern
+
+  Future<void> _freezeDialog() async {
+    _commit();
+    final sh = _wb!.sheets[_si];
+    final r = _rng;
+    final v = await showDialog<String>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('Fenster fixieren'),
+        children: [
+          SimpleDialogOption(onPressed: () => Navigator.pop(c, 'here'), child: Text('Bis vor ${cellName(_ac, _ar)} fixieren (Zeilen oben, Spalten links)')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(c, 'row'), child: const Text('Oberste Zeile fixieren')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(c, 'col'), child: const Text('Erste Spalte fixieren')),
+          if (sh.freezeCols > 0 || sh.freezeRows > 0)
+            SimpleDialogOption(onPressed: () => Navigator.pop(c, 'off'), child: const Text('Fixierung aufheben')),
+        ],
+      ),
+    );
+    if (v == null || !mounted) return;
+    _pushUndo();
+    switch (v) {
+      case 'here':
+        sh.freezeCols = r.c1;
+        sh.freezeRows = r.r1;
+      case 'row':
+        sh.freezeRows = 1;
+        sh.freezeCols = 0;
+      case 'col':
+        sh.freezeCols = 1;
+        sh.freezeRows = 0;
+      case 'off':
+        sh.freezeCols = 0;
+        sh.freezeRows = 0;
+    }
+    if (_hc.hasClients) _hc.jumpTo(0);
+    if (_vc.hasClients) _vc.jumpTo(0);
+    _wb!.chartChanged();
+    _touch();
+    setState(() {});
+  }
+
+  /// Bereich für Sortieren/Filtern: Auswahl, sonst zusammenhängender Datenbereich.
+  CellRange _dataRange() {
+    final sh = _wb!.sheets[_si];
+    final f = sh.filter;
+    if (_single) {
+      if (f != null) return (c1: f.c1, r1: f.r1, c2: f.c2, r2: f.r2);
+      return sh.currentRegion(_ac, _ar);
+    }
+    return _rng;
+  }
+
+  void _toggleFilter() {
+    _commit();
+    final wb = _wb!;
+    final sh = wb.sheets[_si];
+    _pushUndo();
+    if (sh.filter != null) {
+      sh.filter = null;
+    } else {
+      final r = _dataRange();
+      if (r.r2 <= r.r1) {
+        _snack('Für den Filter braucht es eine Überschriftenzeile und mindestens eine Datenzeile.');
+        return;
+      }
+      sh.filter = SheetFilter(r.c1, r.r1, r.c2, r.r2);
+    }
+    wb.chartChanged();
+    _touch();
+    setState(() {});
+  }
+
+  Future<void> _filterDialog(int c) async {
+    final wb = _wb!;
+    final f = wb.sheets[_si].filter;
+    if (f == null) return;
+    final seen = <String>{};
+    for (var r = f.r1 + 1; r <= f.r2; r++) {
+      seen.add(wb.displayAt(_si, c, r));
+    }
+    final values = seen.toList()..sort((a, b) {
+      final x = parseNumber(a), y = parseNumber(b);
+      if (x != null && y != null) return x.compareTo(y);
+      if (x != null) return -1;
+      if (y != null) return 1;
+      return a.toLowerCase().compareTo(b.toLowerCase());
+    });
+    final head = wb.displayAt(_si, c, f.r1);
+    final res = await showFilterDialog(
+      context,
+      title: head.isEmpty ? 'Filter ${colNameOf(c)}' : 'Filter: $head',
+      values: values,
+      hidden: f.hide[c] ?? const {},
+    );
+    if (res == null || !mounted) return;
+    _pushUndo();
+    if (res.hide.isEmpty) {
+      f.hide.remove(c);
+    } else {
+      f.hide[c] = res.hide;
+    }
+    if (res.sort != null) {
+      final ok = wb.sortRange(_si, f.c1, f.r1, f.c2, f.r2, c, asc: res.sort == 'asc');
+      if (!ok) _snack('Sortieren geht nicht, weil verbundene Zellen im Bereich liegen.');
+    }
+    wb.chartChanged();
+    _touch();
+    setState(() {});
+  }
+
+  Future<void> _sortDialog() async {
+    _commit();
+    final wb = _wb!;
+    final r = _dataRange();
+    if (r.r2 <= r.r1 && r.c2 <= r.c1) {
+      _snack('Zum Sortieren eine Tabelle oder mehrere Zellen markieren.');
+      return;
+    }
+    bool isText(int c, int row) => wb.valueAt(_si, c, row) is String;
+    final hasHead = [for (var c = r.c1; c <= r.c2; c++) c].every((c) => isText(c, r.r1)) &&
+        [for (var c = r.c1; c <= r.c2; c++) c].any((c) => !isText(c, r.r1 + 1));
+    final cols = <(int, String)>[
+      for (var c = r.c1; c <= r.c2; c++)
+        (c, () {
+          final h = wb.displayAt(_si, c, r.r1);
+          return h.isEmpty ? 'Spalte ${colNameOf(c)}' : '${colNameOf(c)}: $h';
+        }()),
+    ];
+    final res = await showSortDialog(context, columns: cols, header: hasHead || wb.sheets[_si].filter != null);
+    if (res == null || !mounted) return;
+    _pushUndo();
+    final ok = wb.sortRange(_si, r.c1, r.r1, r.c2, r.r2, res.key, asc: res.asc, header: res.header);
+    if (!ok) {
+      _snack('Sortieren geht nicht, weil verbundene Zellen im Bereich liegen.');
+      return;
+    }
+    _touch();
+    setState(() {});
   }
 
   SheetPrintOptions _printOpts = SheetPrintOptions();
@@ -1948,9 +2152,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 final ox = _hc.hasClients ? _hc.offset : 0.0;
                 final oy = _vc.hasClients ? _vc.offset : 0.0;
                 if (p.dy < g.headH) {
-                  _headerMenu(true, g.colAt(p.dx - g.headW + ox), d.globalPosition);
+                  _headerMenu(true, g.colAt(_cx(p.dx)), d.globalPosition);
                 } else {
-                  _headerMenu(false, g.rowAt(p.dy - g.headH + oy), d.globalPosition);
+                  _headerMenu(false, g.rowAt(_cy(p.dy)), d.globalPosition);
                 }
                 return;
               }
@@ -2072,11 +2276,13 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final ox = _hc.hasClients ? _hc.offset : 0.0;
     final oy = _vc.hasClients ? _vc.offset : 0.0;
     final kids = <Widget>[];
-    final c0 = g.colAt(ox);
+    final c0 = g.colAt(ox + g.fw);
     final c1 = g.colAt(ox + math.max(0, _vp.width - g.headW));
-    for (var c = c0; c <= c1 && c < g.cols; c++) {
-      final x = g.headW + g.colPos[c + 1] - ox;
+    final colIdx = <int>[for (var c = 0; c < g.fc; c++) c, for (var c = math.max(c0, g.fc); c <= c1 && c < g.cols; c++) c];
+    for (final c in colIdx) {
+      final x = _sxR(c);
       if (x < g.headW + 6 || x > _vp.width + 14) continue;
+      if (c >= g.fc && x < g.headW + g.fw + 6) continue;
       kids.add(
         Positioned(
           left: x - 16,
@@ -2105,11 +2311,14 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         ),
       );
     }
-    final r0 = g.rowAt(oy);
+    final r0 = g.rowAt(oy + g.fh);
     final r1 = g.rowAt(oy + math.max(0, _vp.height - g.headH));
-    for (var r = r0; r <= r1 && r < g.rows; r++) {
-      final y = g.headH + g.rowPos[r + 1] - oy;
+    final rowIdx = <int>[for (var r = 0; r < g.fr; r++) r, for (var r = math.max(r0, g.fr); r <= r1 && r < g.rows; r++) r];
+    for (final r in rowIdx) {
+      final y = _syB(r);
       if (y < g.headH + 6 || y > _vp.height + 14) continue;
+      if (r >= g.fr && y < g.headH + g.fh + 6) continue;
+      if (g.rowH(r) <= 0) continue;
       kids.add(
         Positioned(
           left: 0,
@@ -2136,9 +2345,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     }
     if (!_editing && _wb != null) {
       final rg = _rng;
-      final kx = g.headW + g.colPos[rg.c2 + 1] - ox;
-      final ky = g.headH + g.rowPos[rg.r2 + 1] - oy;
-      if (kx > g.headW && ky > g.headH && kx < _vp.width + 20 && ky < _vp.height + 20) {
+      final kx = _sxR(rg.c2);
+      final ky = _syB(rg.r2);
+      if ((rg.c2 < g.fc || kx > g.headW + g.fw) && (rg.r2 < g.fr || ky > g.headH + g.fh) && kx > g.headW && ky > g.headH && kx < _vp.width + 20 && ky < _vp.height + 20) {
         kids.add(
           Positioned(
             left: kx - 22,

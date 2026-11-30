@@ -152,6 +152,46 @@ void main() {
     expect(find.text('A1:C5'), findsWidgets);
   });
 
+  testWidgets('Filter, Sortieren per Filterpfeil und Fenster fixieren', (tester) async {
+    final wb = await pump(tester);
+    await type(tester, 'Wert'); // A1
+    await type(tester, '3'); // A2
+    await type(tester, '1'); // A3
+    await type(tester, '2'); // A4
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Filter ein/aus'));
+    await tester.pumpAndSettle();
+    final f = wb.sheets[0].filter!;
+    expect((f.c1, f.r1, f.c2, f.r2), (0, 0, 0, 3));
+    // Pfeil rechts in A1 antippen, Z -> A sortieren
+    await tester.tapAt(cell(tester, 0, 0) + const Offset(40, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('flt-desc')));
+    await tester.pumpAndSettle();
+    expect([for (var r = 1; r <= 3; r++) wb.rawAt(0, 0, r)], ['3', '2', '1']);
+    // Wert 2 ausblenden
+    await tester.tapAt(cell(tester, 0, 0) + const Offset(40, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('flt-ok')));
+    await tester.pumpAndSettle();
+    expect(wb.hiddenRowSet(0), {2});
+    // Fenster fixieren: oberste Zeile
+    await tester.tap(find.byTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fenster fixieren …'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Oberste Zeile fixieren'));
+    await tester.pumpAndSettle();
+    expect(wb.sheets[0].freezeRows, 1);
+    // Antippen der Zelle A4 (jetzt direkt unter A2, weil Zeile 3 ausgeblendet ist)
+    await tester.tapAt(cell(tester, 0, 2));
+    await tester.pump();
+    expect(find.text('A4'), findsWidgets);
+  });
+
   testWidgets('Spaltenbreite und Zeilenhöhe per Fingerzug an der Kopfkante', (tester) async {
     final wb = await pump(tester);
     final o = tester.getTopLeft(find.byKey(const Key('sheet-grid')));

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
+import 'package:saber/data/sheet/sheet_filter.dart';
+import 'package:saber/pages/sheet/sheet_grid.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_pdf.dart';
@@ -34,6 +36,7 @@ void main() {
   chartTests();
   pdfTests();
   seriesTests();
+  sortFilterTests();
   moreFunctionTests();
   group('Zahlen und Formate', () {
     test('Eingabe deutsch', () {
@@ -716,6 +719,88 @@ void pdfTests() {
     expect(pages(bytes), greaterThanOrEqualTo(1));
     final empty = await SheetPdf.build(Workbook(), SheetPrintOptions(), si: 0);
     expect(pages(empty), 1);
+  });
+}
+
+void sortFilterTests() {
+  group('Sortieren, Filtern, Fixieren', () {
+    Workbook data() => wb({
+      'A1': 'Name', 'B1': 'Wert', 'C1': 'Doppelt',
+      'A2': 'Zoe', 'B2': '30', 'C2': '=B2*2',
+      'A3': 'Änne', 'B3': '5', 'C3': '=B3*2',
+      'A4': 'Bert', 'B4': '12', 'C4': '=B4*2',
+      'A5': '', 'B5': '1', 'C5': '=B5*2',
+    });
+
+    test('Sortieren nach Text, Formeln wandern mit, Leeres unten', () {
+      final w = data();
+      expect(w.sortRange(0, 0, 0, 2, 4, 0, asc: true), isTrue);
+      expect([for (var r = 1; r <= 4; r++) w.displayAt(0, 0, r)], ['Änne', 'Bert', 'Zoe', '']);
+      expect(w.rawAt(0, 2, 1), '=B2*2');
+      expect(d(w, 'C2'), '10');
+      expect(d(w, 'C4'), '60');
+      expect(d(w, 'A1'), 'Name');
+    });
+
+    test('Sortieren absteigend nach Zahl', () {
+      final w = data();
+      w.sortRange(0, 0, 0, 2, 4, 1, asc: false);
+      expect([for (var r = 1; r <= 4; r++) w.displayAt(0, 1, r)], ['30', '12', '5', '1']);
+    });
+
+    test('Sortieren verweigert verbundene Zellen', () {
+      final w = data();
+      w.merge(0, 0, 1, 1, 1);
+      expect(w.sortRange(0, 0, 0, 2, 4, 0, asc: true), isFalse);
+    });
+
+    test('Filter blendet Zeilen aus, JSON-Rundlauf', () {
+      final w = data();
+      final sh = w.sheets[0];
+      sh.filter = SheetFilter(0, 0, 2, 4)..hide[0] = {'Zoe'};
+      expect(w.hiddenRowSet(0), {1});
+      sh.hiddenRows.add(3);
+      w.chartChanged();
+      expect(w.hiddenRowSet(0), {1, 3});
+      sh.freezeRows = 1;
+      sh.freezeCols = 2;
+      final w2 = Workbook.fromJsonString(w.toJsonString());
+      expect(w2.sheets[0].freezeRows, 1);
+      expect(w2.sheets[0].freezeCols, 2);
+      expect(w2.sheets[0].filter!.hide[0], {'Zoe'});
+      expect(w2.hiddenRowSet(0), {1, 3});
+    });
+
+    test('Zeilen einfügen verschiebt Filter und ausgeblendete Zeilen', () {
+      final w = data();
+      final sh = w.sheets[0];
+      sh.filter = SheetFilter(0, 0, 2, 4)..hide[0] = {'Zoe'};
+      sh.hiddenRows.add(3);
+      w.insertRows(0, 0, 1);
+      expect(sh.filter!.r1, 1);
+      expect(sh.filter!.r2, 5);
+      expect(w.hiddenRowSet(0), {2, 4});
+    });
+
+    test('Bereich um Zelle erkennen', () {
+      final w = data();
+      final r = w.sheets[0].currentRegion(1, 2);
+      expect((r.c1, r.r1, r.c2, r.r2), (0, 0, 2, 4));
+    });
+
+    test('Geometrie: ausgeblendete Zeilen haben Höhe 0, Fixierung liefert Maße', () {
+      final w = data();
+      final sh = w.sheets[0];
+      sh.hiddenRows.add(2);
+      sh.freezeRows = 2;
+      sh.freezeCols = 1;
+      final g = GridGeom(w, 0, 10, 10, 1.0);
+      expect(g.rowH(2), 0);
+      expect(g.rowH(1), GridGeom.defRowH);
+      expect(g.fh, g.rowH(0) + g.rowH(1));
+      expect(g.fw, GridGeom.defColW);
+      expect(g.rowAt(g.rowPos[2] + 1), 3);
+    });
   });
 }
 

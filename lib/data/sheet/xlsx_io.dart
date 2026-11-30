@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
+import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
@@ -498,6 +499,20 @@ class _XlsxReader {
         if (xst != null) colStyles[c] = xst;
       }
     }
+    final pane = _c(_c(_c(root, 'sheetViews'), 'sheetView'), 'pane');
+    if (pane != null && (_a(pane, 'state') ?? '').startsWith('frozen')) {
+      sh.freezeCols = (double.tryParse(_a(pane, 'xSplit') ?? '') ?? 0).toInt().clamp(0, 200);
+      sh.freezeRows = (double.tryParse(_a(pane, 'ySplit') ?? '') ?? 0).toInt().clamp(0, 200);
+    }
+    final af = _c(root, 'autoFilter');
+    if (af != null) {
+      final parts = (_a(af, 'ref') ?? '').split(':');
+      final a = parseCellRef(parts.first);
+      final b = parseCellRef(parts.length > 1 ? parts[1] : parts.first);
+      if (a != null && b != null && b.row > a.row && b.col >= a.col) {
+        sh.filter = SheetFilter(a.col, a.row, b.col, b.row);
+      }
+    }
     final seen = <int>{};
     var usedR = -1;
     var usedC = -1;
@@ -509,6 +524,7 @@ class _XlsxReader {
       if (rn != null && ht != null && _truth(_a(row, 'customHeight')) && rn - 1 < maxSheetRows) {
         sh.rowHeights[rn - 1] = _rowPx(ht).roundToDouble();
       }
+      if (rn != null && _truth(_a(row, 'hidden')) && rn - 1 < maxSheetRows) sh.hiddenRows.add(rn - 1);
       final rs = int.tryParse(_a(row, 's') ?? '');
       if (rn != null && rs != null && rs > 0 && rs < _xfs.length && _truth(_a(row, 'customFormat')) && !_xfs[rs].isDefault) {
         rowStyles[rn - 1] = _xfs[rs];
@@ -1124,6 +1140,14 @@ class _XlsxWriter {
   String sheetXml(int si) {
     final sh = wb.sheets[si];
     final b = StringBuffer('$_xmlHead<worksheet xmlns="$_nsMain" xmlns:r="$_nsRel">');
+    if (sh.freezeCols > 0 || sh.freezeRows > 0) {
+      final fc = sh.freezeCols, fr = sh.freezeRows;
+      final pane = fc > 0 && fr > 0 ? 'bottomRight' : (fr > 0 ? 'bottomLeft' : 'topRight');
+      b.write(
+        '<sheetViews><sheetView workbookViewId="0"><pane${fc > 0 ? ' xSplit="$fc"' : ''}${fr > 0 ? ' ySplit="$fr"' : ''}'
+        ' topLeftCell="${cellName(fc, fr)}" activePane="$pane" state="frozen"/></sheetView></sheetViews>',
+      );
+    }
     final widths = sh.colWidths.keys.toList()..sort();
     if (widths.isNotEmpty) {
       b.write('<cols>');
@@ -1151,19 +1175,20 @@ class _XlsxWriter {
         }
       }
     }
-    final keys = {...sh.cells.keys, ...over.keys}.toList()..sort();
+    final hiddenRows = wb.hiddenRowSet(si);
+    final keys = {...sh.cells.keys, ...over.keys, for (final r in hiddenRows) Sheet.key(0, r)}.toList()..sort();
     int? openRow;
     for (final k in keys) {
       final cell = sh.cells[k] ?? SheetCell('');
       final style = over[k] ?? cell.style;
-      if (cell.raw.isEmpty && style.isDefault) continue;
+      if (cell.raw.isEmpty && style.isDefault && !hiddenRows.contains(Sheet.rowOf(k))) continue;
       final c = Sheet.colOf(k);
       final r = Sheet.rowOf(k);
       if (openRow != r) {
         if (openRow != null) b.write('</row>');
         openRow = r;
         final h = sh.rowHeights[r];
-        b.write('<row r="${r + 1}"${h != null ? ' ht="${_pxRow(h).toStringAsFixed(2)}" customHeight="1"' : ''}>');
+        b.write('<row r="${r + 1}"${h != null ? ' ht="${_pxRow(h).toStringAsFixed(2)}" customHeight="1"' : ''}${hiddenRows.contains(r) ? ' hidden="1"' : ''}>');
       }
       final ref = cellName(c, r);
       final s = xf(style);
@@ -1202,6 +1227,35 @@ class _XlsxWriter {
     }
     if (openRow != null) b.write('</row>');
     b.write('</sheetData>');
+    final fl = sh.filter;
+    if (fl != null) {
+      b.write('<autoFilter ref="${cellName(fl.c1, fl.r1)}:${cellName(fl.c2, fl.r2)}"');
+      final cols = fl.hide.entries.where((e) => e.value.isNotEmpty).toList()..sort((a, b) => a.key.compareTo(b.key));
+      if (cols.isEmpty) {
+        b.write('/>');
+      } else {
+        b.write('>');
+        for (final e in cols) {
+          final shown = <String>{};
+          var blank = false;
+          for (var r = fl.r1 + 1; r <= fl.r2; r++) {
+            final t = wb.displayAt(si, e.key, r);
+            if (e.value.contains(t)) continue;
+            if (t.isEmpty) {
+              blank = true;
+            } else {
+              shown.add(t);
+            }
+          }
+          b.write('<filterColumn colId="${e.key - fl.c1}"><filters${blank ? ' blank="1"' : ''}>');
+          for (final t in shown) {
+            b.write('<filter val="${_esc(t)}"/>');
+          }
+          b.write('</filters></filterColumn>');
+        }
+        b.write('</autoFilter>');
+      }
+    }
     if (sh.merges.isNotEmpty) {
       b.write('<mergeCells count="${sh.merges.length}">');
       for (final m in sh.merges) {

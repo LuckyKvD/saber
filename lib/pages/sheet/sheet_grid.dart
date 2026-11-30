@@ -34,10 +34,18 @@ class GridGeom {
     for (var i = 0; i < cols; i++) {
       colPos[i + 1] = colPos[i] + (sh.colWidths[i] ?? defColW) * zoom;
     }
+    final hidden = wb.hiddenRowSet(si);
     for (var i = 0; i < rows; i++) {
-      rowPos[i + 1] = rowPos[i] + (sh.rowHeights[i] ?? auto[i] ?? defRowH) * zoom;
+      rowPos[i + 1] = rowPos[i] + (hidden.contains(i) ? 0.0 : (sh.rowHeights[i] ?? auto[i] ?? defRowH) * zoom);
     }
+    fc = math.min(sh.freezeCols, cols);
+    fr = math.min(sh.freezeRows, rows);
   }
+
+  /// Fixierte Spalten/Zeilen (Fenster fixieren).
+  late final int fc, fr;
+  double get fw => colPos[fc];
+  double get fh => rowPos[fr];
 
   static TextStyle textStyle(CellStyle st, double z, {Color? color}) => TextStyle(
     fontSize: st.px * z,
@@ -136,14 +144,34 @@ class GridPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final ox = hc.hasClients ? hc.offset : 0.0;
     final oy = vc.hasClients ? vc.offset : 0.0;
+    final hw = g.headW, hh = g.headH;
+    final fw = g.fw, fh = g.fh;
+    final w = math.max(0.0, size.width - hw), h = math.max(0.0, size.height - hh);
+    final fcw = math.min(fw, w), frh = math.min(fh, h);
+    // Hauptbereich zuerst, die fixierten Streifen darüber.
+    _layer(canvas, size, ox, oy, Rect.fromLTWH(hw + fcw, hh + frh, w - fcw, h - frh), main: true);
+    if (g.fr > 0) _layer(canvas, size, ox, 0, Rect.fromLTWH(hw + fcw, hh, w - fcw, frh));
+    if (g.fc > 0) _layer(canvas, size, 0, oy, Rect.fromLTWH(hw, hh + frh, fcw, h - frh));
+    if (g.fc > 0 && g.fr > 0) _layer(canvas, size, 0, 0, Rect.fromLTWH(hw, hh, fcw, frh));
+    if (g.fc > 0 || g.fr > 0) {
+      final p = Paint()
+        ..color = scheme.outline
+        ..strokeWidth = 2;
+      if (g.fr > 0) canvas.drawLine(Offset(hw, hh + frh), Offset(size.width, hh + frh), p);
+      if (g.fc > 0) canvas.drawLine(Offset(hw + fcw, hh), Offset(hw + fcw, size.height), p);
+    }
+    _paintHeaders(canvas, size, ox, oy);
+  }
+
+  void _layer(Canvas canvas, Size size, double ox, double oy, Rect area, {bool main = false}) {
+    if (area.width <= 0 || area.height <= 0) return;
     final z = g.zoom;
     final hw = g.headW;
     final hh = g.headH;
-    final area = Rect.fromLTWH(hw, hh, math.max(0, size.width - hw), math.max(0, size.height - hh));
-    final c0 = g.colAt(ox);
-    final c1 = g.colAt(ox + area.width);
-    final r0 = g.rowAt(oy);
-    final r1 = g.rowAt(oy + area.height);
+    final c0 = g.colAt(ox + (area.left - hw));
+    final c1 = g.colAt(ox + (area.right - hw));
+    final r0 = g.rowAt(oy + (area.top - hh));
+    final r1 = g.rowAt(oy + (area.bottom - hh));
     final sh = wb.sheets[si];
 
     Rect cellRect(int c, int r) =>
@@ -167,6 +195,7 @@ class GridPainter extends CustomPainter {
 
     // Hintergründe
     for (var r = r0; r <= r1; r++) {
+      if (g.rowH(r) <= 0) continue;
       for (var c = c0; c <= c1; c++) {
         if (visMerges.isNotEmpty && sh.mergeAt(c, r) != null) continue;
         final cell = sh.at(c, r);
@@ -197,6 +226,7 @@ class GridPainter extends CustomPainter {
 
     // Inhalte
     for (var r = r0; r <= r1; r++) {
+      if (g.rowH(r) <= 0) continue;
       for (var c = c0; c <= c1; c++) {
         if (visMerges.isNotEmpty && sh.mergeAt(c, r) != null) continue;
         final cell = sh.at(c, r);
@@ -212,6 +242,7 @@ class GridPainter extends CustomPainter {
 
     // Rahmen
     for (var r = r0; r <= r1; r++) {
+      if (g.rowH(r) <= 0) continue;
       for (var c = c0; c <= c1; c++) {
         final cell = sh.at(c, r);
         if (cell == null || cell.style.border == 0) continue;
@@ -244,7 +275,7 @@ class GridPainter extends CustomPainter {
     }
 
     // Diagramme
-    for (var i = 0; i < sh.charts.length; i++) {
+    for (var i = 0; main && i < sh.charts.length; i++) {
       final ch = sh.charts[i];
       final rect = Rect.fromLTWH(hw + ch.x * z - ox, hh + ch.y * z - oy, ch.w * z, ch.h * z);
       if (!rect.overlaps(area)) continue;
@@ -275,6 +306,30 @@ class GridPainter extends CustomPainter {
         canvas.drawRect(
           Rect.fromCenter(center: rect.bottomRight, width: 18, height: 18),
           Paint()..color = scheme.primary,
+        );
+      }
+    }
+
+    // Filter-Pfeile in der Überschriftenzeile
+    final flt = sh.filter;
+    if (flt != null && flt.r1 >= r0 && flt.r1 <= r1 && g.rowH(flt.r1) > 0) {
+      for (var c = math.max(c0, flt.c1); c <= math.min(c1, flt.c2); c++) {
+        final rc = cellRect(c, flt.r1);
+        final on = (flt.hide[c]?.isNotEmpty ?? false);
+        final bw = math.min(22.0 * z, rc.width * 0.5);
+        final box = Rect.fromLTWH(rc.right - bw - 2, rc.top + 2, bw, math.max(0.0, rc.height - 4));
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(box, const Radius.circular(3)),
+          Paint()..color = on ? scheme.primary : scheme.surfaceContainerHighest,
+        );
+        final cx = box.center.dx, cy = box.center.dy, t = 4.0 * z;
+        canvas.drawPath(
+          Path()
+            ..moveTo(cx - t, cy - t * 0.5)
+            ..lineTo(cx + t, cy - t * 0.5)
+            ..lineTo(cx, cy + t * 0.6)
+            ..close(),
+          Paint()..color = on ? scheme.onPrimary : scheme.onSurfaceVariant,
         );
       }
     }
@@ -322,7 +377,6 @@ class GridPainter extends CustomPainter {
     }
     canvas.restore();
 
-    _paintHeaders(canvas, size, ox, oy, c0, c1, r0, r1);
   }
 
   void _paintCell(
@@ -424,7 +478,7 @@ class GridPainter extends CustomPainter {
     side(CellStyle.left, r.topLeft, r.bottomLeft);
   }
 
-  void _paintHeaders(Canvas canvas, Size size, double ox, double oy, int c0, int c1, int r0, int r1) {
+  void _paintHeaders(Canvas canvas, Size size, double ox, double oy) {
     final hw = g.headW;
     final hh = g.headH;
     final z = g.zoom;
@@ -435,32 +489,54 @@ class GridPainter extends CustomPainter {
       ..strokeWidth = 1;
     final label = TextStyle(fontSize: 11 * z, color: scheme.onSurfaceVariant, fontWeight: FontWeight.w500);
     final labelSel = TextStyle(fontSize: 11 * z, color: scheme.onPrimaryContainer, fontWeight: FontWeight.w700);
+    final w = math.max(0.0, size.width - hw), h = math.max(0.0, size.height - hh);
+    final fcw = math.min(g.fw, w), frh = math.min(g.fh, h);
 
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(hw, 0, math.max(0, size.width - hw), hh));
-    for (var c = c0; c <= c1; c++) {
-      final rect = Rect.fromLTWH(hw + g.colPos[c] - ox, 0, g.colW(c), hh);
-      final on = c >= sel.c1 && c <= sel.c2;
-      canvas.drawRect(rect, Paint()..color = on ? selBg : bg);
-      canvas.drawLine(rect.bottomLeft, rect.bottomRight, border);
-      canvas.drawLine(rect.topRight, rect.bottomRight, border);
-      final tp = _tp(colNameOf(c), on ? labelSel : label);
-      tp.paint(canvas, Offset(rect.center.dx - tp.width / 2, rect.center.dy - tp.height / 2));
+    void cols(double o, Rect clip, int from, int to) {
+      canvas.save();
+      canvas.clipRect(clip);
+      for (var c = from; c <= to; c++) {
+        final rect = Rect.fromLTWH(hw + g.colPos[c] - o, 0, g.colW(c), hh);
+        final on = c >= sel.c1 && c <= sel.c2;
+        canvas.drawRect(rect, Paint()..color = on ? selBg : bg);
+        canvas.drawLine(rect.bottomLeft, rect.bottomRight, border);
+        canvas.drawLine(rect.topRight, rect.bottomRight, border);
+        final tp = _tp(colNameOf(c), on ? labelSel : label);
+        tp.paint(canvas, Offset(rect.center.dx - tp.width / 2, rect.center.dy - tp.height / 2));
+      }
+      canvas.restore();
     }
-    canvas.restore();
 
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, hh, hw, math.max(0, size.height - hh)));
-    for (var r = r0; r <= r1; r++) {
-      final rect = Rect.fromLTWH(0, hh + g.rowPos[r] - oy, hw, g.rowH(r));
-      final on = r >= sel.r1 && r <= sel.r2;
-      canvas.drawRect(rect, Paint()..color = on ? selBg : bg);
-      canvas.drawLine(rect.bottomLeft, rect.bottomRight, border);
-      canvas.drawLine(rect.topRight, rect.bottomRight, border);
-      final tp = _tp('${r + 1}', on ? labelSel : label);
-      tp.paint(canvas, Offset(rect.center.dx - tp.width / 2, rect.center.dy - tp.height / 2));
+    void rows(double o, Rect clip, int from, int to) {
+      canvas.save();
+      canvas.clipRect(clip);
+      final hidden = wb.hiddenRowSet(si);
+      for (var r = from; r <= to; r++) {
+        if (g.rowH(r) <= 0) continue;
+        final rect = Rect.fromLTWH(0, hh + g.rowPos[r] - o, hw, g.rowH(r));
+        final on = r >= sel.r1 && r <= sel.r2;
+        canvas.drawRect(rect, Paint()..color = on ? selBg : bg);
+        canvas.drawLine(rect.bottomLeft, rect.bottomRight, border);
+        canvas.drawLine(rect.topRight, rect.bottomRight, border);
+        final tp = _tp('${r + 1}', on ? labelSel : label);
+        tp.paint(canvas, Offset(rect.center.dx - tp.width / 2, rect.center.dy - tp.height / 2));
+      }
+      // Markierung ausgeblendeter Zeilen: kleine Doppellinie an der Kante.
+      final mark = Paint()
+        ..color = scheme.primary
+        ..strokeWidth = 2;
+      for (final r in hidden) {
+        if (r < from || r > to + 1) continue;
+        final y = hh + g.rowPos[r] - o;
+        canvas.drawLine(Offset(0, y), Offset(hw, y), mark);
+      }
+      canvas.restore();
     }
-    canvas.restore();
+
+    cols(ox, Rect.fromLTWH(hw + fcw, 0, w - fcw, hh), g.colAt(ox + fcw), g.colAt(ox + w));
+    if (g.fc > 0) cols(0, Rect.fromLTWH(hw, 0, fcw, hh), 0, g.fc - 1);
+    rows(oy, Rect.fromLTWH(0, hh + frh, hw, h - frh), g.rowAt(oy + frh), g.rowAt(oy + h));
+    if (g.fr > 0) rows(0, Rect.fromLTWH(0, hh, hw, frh), 0, g.fr - 1);
 
     final corner = Rect.fromLTWH(0, 0, hw, hh);
     canvas.drawRect(corner, Paint()..color = bg);
