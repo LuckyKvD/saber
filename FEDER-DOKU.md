@@ -437,21 +437,41 @@ Im Textmodus gibt es in der Leiste neben „Textfeld hinzufügen" ein Wolken-Sym
 
 Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkte passen). Ablage unter `/Tabellen/…/Name.ftab` (JSON), lokal verschlüsselt (`LocalCrypto`), synchronisiert und in der Sicherung wie Dokumente.
 
-**Umfang**
+**Rechnen**
 - Mehrere Blätter (Reiter unten): neu, umbenennen (Formeln werden angepasst), verschieben, löschen. Blattbezüge `Tabelle2!A1` und `'Mein Blatt'!A1:B5`.
-- Formeln in Echtzeit: jede übernommene Eingabe rechnet sofort neu. Deutsche Syntax wie in Planmaker/Excel (`;` trennt, `,` ist Dezimalzeichen); englische Funktionsnamen werden auch verstanden. Relative/absolute Bezüge (`$A$1`), Bereiche, Zirkelbezüge ergeben `#ZIRKEL!`.
-- Funktionen: SUMME, MITTELWERT, MIN, MAX, PRODUKT, MEDIAN, ANZAHL, ANZAHL2, RUNDEN, AUFRUNDEN, ABRUNDEN, GANZZAHL, ABS, WURZEL, POTENZ, REST, PI, WENN, UND, ODER, NICHT, WENNFEHLER, SUMMEWENN, ZÄHLENWENN, MITTELWERTWENN, SVERWEIS, INDEX, SUMMENPRODUKT, HEUTE, JETZT, DATUM, JAHR, MONAT, TAG, TEXT, VERKETTEN, LÄNGE, LINKS, RECHTS, TEIL, GROSS, KLEIN, GLÄTTEN, ISTLEER, ISTZAHL, ISTTEXT, ISTFEHLER.
-- Zellformate: links/zentriert/rechts, Hintergrund- und Schriftfarbe, fett, kursiv, Spaltenbreite, Zeilenhöhe (auch „optimal“). Zahlenformate: Standard, Ganzzahl, Zahl mit n Nachkommastellen (Tausenderpunkt), Währung, Prozent, Datum. Währungen: EUR, GBP, CHF, DKK, SEK, NOK, ISK, PLN, CZK, HUF, RON.
-- Eingabeerkennung: `12 €`, `15%`, `29.11.2026` setzen das passende Format selbst. Ein führendes `'` erzwingt Text.
-- Bedienung: Zelle antippen = markieren, nochmal antippen = bearbeiten (Formelleiste oben). Beim Schreiben einer Formel setzt Antippen einer Zelle den Bezug ein; Lang drücken und ziehen markiert einen Bereich (beim Formelschreiben: fügt `A1:B5` ein). Spalten-/Zeilenkopf antippen markiert Spalte/Zeile, Ecke alles. Kopieren/Ausschneiden/Einfügen (Formeln mit verschobenen Bezügen, Formate mit), nach unten/rechts ausfüllen, Σ-Schnellsumme, Funktionsliste, Rückgängig/Wiederholen, Zoom. Hardware-Tastatur: Pfeile, Tab, Enter, F2, Entf, Strg+C/X/V/Z/Y/B/I.
-- Excel: Import (`.xlsx`, Tabellenliste → Menü) und Export (Editor → Menü, mit Hinweis auf Unverschlüsselung). Import liest Werte, Formeln (auch geteilte), Formate, Farben (inkl. Theme-Farben), Spaltenbreiten und Zeilenhöhen. Formeln mit unbekannten Funktionen oder externen Bezügen werden durch den zuletzt berechneten Wert ersetzt; der Import meldet, wie viele.
+- Formeln in Echtzeit, deutsche Syntax wie in Planmaker/Excel (`;` trennt, `,` ist immer das Dezimalzeichen); englische Funktionsnamen werden auch verstanden. Relative/absolute Bezüge (`$A$1`), Bereiche, Zirkelbezüge ergeben `#ZIRKEL!`.
+- Rund 130 Funktionen: Mathematik/Statistik (SUMME, MITTELWERT, MEDIAN, STABW, QUANTIL, SUMMENPRODUKT, TEILERGEBNIS …), Bedingungen (WENN, WENNFEHLER, UND/ODER, SUMMEWENN(S), ZÄHLENWENN(S), MITTELWERTWENNS), Suchen (SVERWEIS, WVERWEIS, XVERWEIS, VERGLEICH, INDEX), Text, Datum/Zeit (KALENDERWOCHE, NETTOARBEITSTAGE, DATEDIF …), Finanzen (RMZ, BW, ZW, ZZR, ZINS, ZINSZ, KAPZ, NBW). Die Funktionsliste im Editor zeigt alle mit Kurzhilfe.
+- Eingabeerkennung: `12 €`, `12 $`, `15%`, `29.11.2026`, `100, 50` setzen das passende Format selbst. Ein führendes `'` erzwingt Text.
+
+**Formatieren**
+- Ausrichtung, Hintergrund-/Schriftfarbe, fett, kursiv, unterstrichen (einfach/doppelt), durchgestrichen, Schriftart (Liberation Sans/Serif/Mono), Schriftgröße, Zeilenumbruch in der Zelle (auch per Zeilenschaltung in der Formelleiste), Spaltenbreite/Zeilenhöhe (auch „optimal“, per Fingerzug an der Kopfkante).
+- Zahlenformate: Standard, Ganzzahl, Zahl mit n Nachkommastellen (Tausenderpunkt), Währung, Prozent, Datum. Währungen: EUR, GBP, CHF, DKK, SEK, NOK, ISK, PLN, CZK, HUF, RON, USD.
+- Rahmen: Menü in der Format-Leiste (alle Linien, Außenrahmen, dicker Außenrahmen, einzelne Seiten, Farbe, kein Rahmen); dünn/mittel/dick pro Seite.
+- Verbundene Zellen: Auswahl markieren → „Zellen verbinden“; nur der Inhalt oben links bleibt (Hinweis, Rückgängig stellt ihn wieder her). Antippen wählt die ganze Verbindung.
+- Bedingte Formatierung (Regeln-Symbol in der Format-Leiste): Zellwert (größer, kleiner, gleich, zwischen …), Text (enthält, beginnt, endet), Formel (relativ zur ersten Zelle, z. B. `=$B1="offen"` färbt Zeilen), Farbskalen (2/3 Farben), höchste/niedrigste Werte, über/unter Durchschnitt, doppelte/eindeutige Werte, leer/nicht leer. Format: Hintergrund, Schriftfarbe, fett, kursiv, durchgestrichen. Regeln gelten in der Reihenfolge der Liste, die erste gewinnt je Eigenschaft.
+- Diagramme: Daten markieren → Diagramm-Symbol. Säulen, Balken, Linie, Kreis; Titel, Legende, Reihen in Spalten oder Zeilen. Antippen wählt ein Diagramm, lang drücken und ziehen verschiebt es, Ecke unten rechts ändert die Größe; Leiste „Ändern/Löschen“. Die Werte folgen den Zellen live.
+
+**Bedienen**
+- Zelle antippen = markieren, nochmal antippen = bearbeiten (Formelleiste oben). Beim Schreiben einer Formel setzt Antippen einer Zelle den Bezug ein; Fingerzug oder lang drücken und ziehen markiert einen Bereich. Mit Hardware-Tastatur in einer Formel: Pfeiltasten bewegen den Zeiger (Umschalt = Bereich, Strg = frei bewegen, Enter = als neues Argument einfügen).
+- Spalten-/Zeilenkopf antippen markiert Spalte/Zeile, Ecke alles. **Langes Drücken auf einen Kopf** öffnet das Menü: davor/danach einfügen (fragt die Anzahl), löschen, Breite/Höhe, optimale Breite, Seitenumbruch. Zu markieren ist nur die Spalte bzw. Zeile; eine Zeilenauswahl lässt sich nicht als Spalteneinfügung missbrauchen (wurde früher abgelehnt: Datenverlust, behoben). Einfügen, das Inhalt über den Blattrand schöbe, wird verweigert.
+- Beim Einfügen/Löschen werden Formelbezüge auf allen Blättern, verbundene Zellen, Diagrammbereiche, Seitenumbrüche und Regeln der bedingten Formatierung angepasst; gelöschte Bezüge ergeben `#BEZUG!`.
+- Zwei Finger auf der Tabelle zoomen (50–300 %). Kopieren/Ausschneiden/Einfügen, nach unten/rechts ausfüllen, Σ-Schnellsumme, Rückgängig/Wiederholen. Hardware-Tastatur: Pfeile, Tab, Enter, F2, Entf, Strg+C/X/V/Z/Y/B/I.
+
+**Excel**
+- Import (`.xlsx`, Tabellenliste → Menü) liest Werte, Formeln (auch geteilte), Formate, Farben (Theme, Spalten-/Zeilenformate, Verläufe), Rahmen, verbundene Zellen, Schriftarten/-größen, Zeilenumbruch, Spaltenbreiten, Zeilenhöhen und **bedingte Formatierung** (Zellwert, Text, Formel, Farbskala, Top/Bottom, Durchschnitt, Duplikate, Leer). Nach dem Import erscheint eine Zusammenfassung mit Hinweisen: unbekannte Funktionen (zuletzt berechneter Wert), nicht unterstützte Regeln (Datenbalken, Symbolsätze, Datumsregeln), Tabellenformatvorlagen, Diagramme der Datei.
+- Export (Editor → Menü, mit Hinweis auf Unverschlüsselung): alles oben Genannte außer Diagrammen. Unbekannt: wie Planmaker die Dateien darstellt.
+
+**Drucken und PDF** (Menü → „Drucken / als PDF …“)
+- A4 hoch oder quer; nur markierte Zellen, aktuelles Blatt oder alle Blätter; Maßstab in Prozent, „alles auf eine Seite“ oder „auf Seitenbreite“; Gitternetzlinien optional; manuelle Seitenumbrüche (lang drücken auf Kopf, im Gitter gestrichelt); Kopf-/Fußzeile `links|mitte|rechts` mit `{Seite} {Seiten} {Blatt} {Datum} {Zeit}`. Seitenreihenfolge: erst nach unten, dann nach rechts. Rahmen, Verbindungen, Farben, bedingte Formatierung und Diagramme werden mitgedruckt. Ausgabe: Vorschau/Drucken (Android-Druckdienst) oder PDF teilen. Das PDF ist nicht verschlüsselt (Hinweis im Dialog).
+- Nicht enthalten: Zeilen-/Spaltenüberschriften (A, B, 1, 2), Wiederholungszeilen, eigene Papiergrößen.
 
 **Technik**
-- `lib/data/sheet/sheet_formula.dart`: Parser (deutsch/englisch), Auswertung, Funktionen. `sheet_format.dart`: Zahlenformate, Währungen, Eingabeerkennung. `sheet_model.dart`: Zellen, Blätter, Arbeitsmappe (sparse Map, Ergebnis-Cache, wird bei jeder Änderung verworfen und bei Bedarf neu berechnet). `xlsx_io.dart`: Import/Export. `lib/pages/sheet/`: Gitter (eigener `CustomPainter`, nur sichtbare Zellen) und Editor.
+- `lib/data/sheet/`: `sheet_formula.dart` (Parser, Funktionen, Bezugsanpassung), `sheet_format.dart` (Zahlenformate, Eingabeerkennung), `sheet_model.dart` (Zellen, Blätter, Verbindungen, Umbrüche, Arbeitsmappe mit Ergebnis-Cache), `sheet_cond.dart` (Regeln, Auswertung), `sheet_chart.dart` (Diagramm-Modell, Datenlesen), `sheet_pdf.dart` (Seitenaufteilung und PDF), `xlsx_io.dart` (Import/Export). `lib/pages/sheet/`: Gitter (`sheet_grid.dart`, eigener `CustomPainter`, nur sichtbare Zellen), Editor, `chart_painter.dart`, Dialoge für Regeln, Diagramme und Druck.
 - Rechengenauigkeit: `double`; Anzeige und RUNDEN rechnen wie Excel auf 15 signifikante Stellen.
-- Tests: `test/sheet_test.dart` (Rechenkern), `test/xlsx_test.dart`, `test/sheet_editor_test.dart` (Bedienung).
+- Tests: `test/sheet_test.dart` (Rechenkern, Regeln, Diagramme, PDF), `test/xlsx_test.dart`, `test/sheet_editor_test.dart` (Bedienung).
 
 **Grenzen (Stand jetzt)**
-- Keine Zeilen/Spalten einfügen oder löschen (Formelbezüge müssten verschoben werden), keine verbundenen Zellen, keine Rahmen, keine Diagramme, keine bedingte Formatierung, keine Schriftgrößen, kein Zeilenumbruch in Zellen, keine Namen/definierten Bereiche, keine Matrixformeln.
+- Noch nicht: gesperrte Zellen, benannte Bereiche, fixierte Zeilen/Spalten, Sortieren/Filtern, Tabellen in Dokumenten einbetten, Rechtschreibprüfung in Zellen, Datenbalken/Symbolsätze, Diagramme im xlsx-Export und -Import, Matrixformeln, Pivot, Makros.
 - Formate für ganze Spalten/Zeilen gelten für die aktuell angezeigten Zeilen/Spalten, nicht für später hinzukommende.
+- Diagramme sind an Pixelpositionen des Blatts gebunden und wandern beim Einfügen von Zeilen nicht mit (ihre Datenbereiche schon).
 - Die Rechenzeit wurde noch nicht auf dem Tab Active 5 gemessen (nur kleine Tabellen getestet).
