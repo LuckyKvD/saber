@@ -2706,8 +2706,11 @@ Object? _call(CallNode n, EvalCtx x) {
           final p = DateTime.utc(y, 12, 28); // 28.12. liegt immer in der letzten ISO-Woche
           return (p.difference(DateTime.utc(y, 1, 1)).inDays + 1 - p.weekday + 10) ~/ 7;
         }
-        if (wk < 1) wk = weeksIn(d.year - 1);
-        if (wk > weeksIn(d.year)) wk = 1;
+        if (wk < 1) {
+          wk = weeksIn(d.year - 1);
+        } else if (wk > weeksIn(d.year)) {
+          wk = 1;
+        }
         return wk.toDouble();
       }
       if (type != 1 && type != 2) throw SheetEx(SheetError.number);
