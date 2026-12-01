@@ -71,6 +71,9 @@ class PdfLibrary extends ChangeNotifier {
   var books = <PdfBook>[];
   final favorites = <String>{};
 
+  /// Blättergeräusch im Leser.
+  var flipSound = true;
+
   /// Favorisierte Ordner als `Wurzel/Pfad`.
   final favoriteFolders = <String>{};
   final lastOpened = <String, int>{};
@@ -101,6 +104,7 @@ class PdfLibrary extends ChangeNotifier {
         favoriteFolders
           ..clear()
           ..addAll([for (final k in (j['favoriteFolders'] as List? ?? const [])) k as String]);
+        flipSound = (j['flipSound'] as bool?) ?? true;
         lastOpened
           ..clear()
           ..addAll(((j['lastOpened'] as Map?) ?? const {}).cast<String, int>());
@@ -133,6 +137,7 @@ class PdfLibrary extends ChangeNotifier {
     final j = {
       'roots': [for (final r in roots) r.toJson()],
       'favorites': favorites.toList()..sort(),
+      'flipSound': flipSound,
       'favoriteFolders': favoriteFolders.toList()..sort(),
       'lastOpened': lastOpened,
       'lastPage': lastPage,
@@ -249,6 +254,12 @@ class PdfLibrary extends ChangeNotifier {
 
   Future<void> toggleFavorite(PdfBook b) async {
     if (!favorites.remove(b.key)) favorites.add(b.key);
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> setFlipSound(bool v) async {
+    flipSound = v;
     notifyListeners();
     await _save();
   }
