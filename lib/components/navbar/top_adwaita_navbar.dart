@@ -1,7 +1,6 @@
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/components/home/syncing_button.dart';
 import 'package:saber/data/routes.dart';
 
 const _navy = Color(0xFF0B1A33);
@@ -49,8 +48,6 @@ class const TopAdwaitaNavbar({
                       onTap: () => onDestinationSelected?.call(i),
                     ),
                   ),
-                // Immer sichtbar: Stand des Nextcloud-Abgleichs (Tippen = jetzt abgleichen).
-                const SyncingButton(color: Color(0xFFD9DFEA)),
               ],
             ),
           ),

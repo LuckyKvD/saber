@@ -5,20 +5,9 @@ import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
 
-class const SyncingButton({super.key, final Color? color}) extends HookWidget {
+class const SyncingButton({super.key}) extends HookWidget {
   /// The number of files transferred this session.
   static final filesTransferred = ValueNotifier(0);
-
-  static var _counting = false;
-
-  /// Zählt Übertragungen genau einmal (nicht pro Widget-Instanz) und nie
-  /// während des Bauens eines Widgets.
-  static void _ensureCounting() {
-    if (_counting) return;
-    _counting = true;
-    syncer.downloader.transferStream.listen((_) => filesTransferred.value++);
-    syncer.uploader.transferStream.listen((_) => filesTransferred.value++);
-  }
 
   /// Whether to force the button to look tappable (for screenshots).
   @visibleForTesting
@@ -58,10 +47,16 @@ class const SyncingButton({super.key, final Color? color}) extends HookWidget {
     useStream(syncer.downloader.queueStream);
     useStream(syncer.uploader.queueStream);
 
-    useEffect(() {
-      _ensureCounting();
-      return null;
-    }, const []);
+    final transferredFile = useStream(syncer.downloader.transferStream);
+    useMemoized(() {
+      // Increment count when a file is transferred
+      if (transferredFile.data != null) filesTransferred.value++;
+    }, [transferredFile.data]);
+
+    final uploadedFile = useStream(syncer.uploader.transferStream);
+    useMemoized(() {
+      if (uploadedFile.data != null) filesTransferred.value++;
+    }, [uploadedFile.data]);
 
     useOnListenableChange(stows.username, () {
       // Reset count when the username changes
@@ -77,7 +72,6 @@ class const SyncingButton({super.key, final Color? color}) extends HookWidget {
         : '${(percentage * 100).floor()} % · $pending offen';
 
     final button = IconButton(
-      color: color,
       onPressed: stows.loggedIn
           ? onPressed
           : (debugForceButtonActive ? () {} : null),
@@ -96,7 +90,6 @@ class const SyncingButton({super.key, final Color? color}) extends HookWidget {
               child: _AnimatedCircularProgressIndicator(
                 duration: const Duration(milliseconds: 200),
                 percentage: percentage,
-                color: color,
               ),
             ),
           ),
@@ -118,10 +111,7 @@ class const SyncingButton({super.key, final Color? color}) extends HookWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (syncing)
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
-          ),
+          Text(label, style: Theme.of(context).textTheme.labelSmall),
         button,
       ],
     );
@@ -129,10 +119,9 @@ class const SyncingButton({super.key, final Color? color}) extends HookWidget {
 }
 
 class _AnimatedCircularProgressIndicator extends ImplicitlyAnimatedWidget {
-  const new({required super.duration, required this.percentage, this.color});
+  const new({required super.duration, required this.percentage});
 
   final double? percentage;
-  final Color? color;
 
   @override
   ImplicitlyAnimatedWidgetState<ImplicitlyAnimatedWidget> createState() =>
@@ -161,7 +150,6 @@ class _AnimatedCircularProgressIndicatorState
     return CircularProgressIndicator(
       semanticsLabel: 'Syncing progress',
       value: percentage,
-      color: widget.color,
     );
   }
 }
