@@ -1,0 +1,837 @@
+import 'dart:convert';
+import 'dart:io' show zlib;
+import 'dart:typed_data';
+
+/// Rein anhängender PDF-Schreiber (inkrementelles Update ohne PDFium).
+///
+/// Liest Xref (Tabelle, Stream, Hybrid, Objekt-Streams), findet Seite 1 und
+/// hängt Annotationen mit eigenem Appearance-Stream ans Dateiende. Die
+/// Original-Bytes werden nie verändert. Verschlüsselte oder nicht sauber
+/// lesbare Dateien werden mit [PdfAppendError] abgelehnt.
+///
+/// Dart-Port von `proto/pdfappend.py` (Phase 0, §47.c). Die Tests vergleichen
+/// die Ausgabe Byte für Byte mit dem Python-Prototyp.
+class PdfAppendError implements Exception {
+  PdfAppendError(this.message);
+  final String message;
+  @override
+  String toString() => 'PdfAppendError: $message';
+}
+
+class PdfName {
+  const PdfName(this.name);
+  final String name;
+}
+
+class PdfNum {
+  const PdfNum(this.raw);
+  final String raw;
+  int get intValue => int.parse(raw);
+}
+
+class PdfRaw {
+  const PdfRaw(this.bytes);
+  final Uint8List bytes;
+}
+
+class PdfRef {
+  const PdfRef(this.n, this.g);
+  final int n;
+  final int g;
+}
+
+class PdfStream {
+  PdfStream(this.dict, this.raw);
+  final Map<String, Object?> dict;
+  final Uint8List raw;
+}
+
+class _Kw {
+  const _Kw(this.word);
+  final String word;
+}
+
+bool _isWs(int c) => c == 32 || c == 9 || c == 13 || c == 10 || c == 12 || c == 0;
+bool _isDelim(int c) =>
+    c == 0x28 ||
+    c == 0x29 ||
+    c == 0x3c ||
+    c == 0x3e ||
+    c == 0x5b ||
+    c == 0x5d ||
+    c == 0x7b ||
+    c == 0x7d ||
+    c == 0x2f ||
+    c == 0x25;
+bool _isDigit(int c) => c >= 0x30 && c <= 0x39;
+bool _isAlpha(int c) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
+
+int _skipWs(Uint8List b, int p) {
+  while (p < b.length) {
+    final c = b[p];
+    if (_isWs(c)) {
+      p++;
+    } else if (c == 0x25) {
+      while (p < b.length && b[p] != 13 && b[p] != 10) {
+        p++;
+      }
+    } else {
+      break;
+    }
+  }
+  return p;
+}
+
+bool _startsWith(Uint8List b, int p, String s) {
+  if (p < 0 || p + s.length > b.length) return false;
+  for (var i = 0; i < s.length; i++) {
+    if (b[p + i] != s.codeUnitAt(i)) return false;
+  }
+  return true;
+}
+
+int _indexOf(Uint8List b, String s, int from) {
+  final n = s.length;
+  final first = s.codeUnitAt(0);
+  for (var i = from; i + n <= b.length; i++) {
+    if (b[i] == first && _startsWith(b, i, s)) return i;
+  }
+  return -1;
+}
+
+int _lastIndexOf(Uint8List b, String s, int from) {
+  for (var i = b.length - s.length; i >= from; i--) {
+    if (_startsWith(b, i, s)) return i;
+  }
+  return -1;
+}
+
+/// Liest eine ganze Zahl ab [p]; Rückgabe (Wert, Ende) oder null.
+(int, int)? _readInt(Uint8List b, int p) {
+  var q = p;
+  while (q < b.length && _isDigit(b[q])) {
+    q++;
+  }
+  if (q == p) return null;
+  return (int.parse(String.fromCharCodes(b.sublist(p, q))), q);
+}
+
+(Object?, int) _parseObj(Uint8List b, int p) {
+  p = _skipWs(b, p);
+  if (p >= b.length) throw PdfAppendError('Ende');
+  final c = b[p];
+  if (c == 0x3c && p + 1 < b.length && b[p + 1] == 0x3c) {
+    p += 2;
+    final d = <String, Object?>{};
+    while (true) {
+      p = _skipWs(b, p);
+      if (_startsWith(b, p, '>>')) {
+        p += 2;
+        break;
+      }
+      final (k, p1) = _parseObj(b, p);
+      if (k is! PdfName) throw PdfAppendError('Dict-Schlüssel');
+      final (v, p2) = _parseObj(b, p1);
+      d[k.name] = v;
+      p = p2;
+    }
+    return (d, p);
+  }
+  if (c == 0x5b) {
+    p++;
+    final a = <Object?>[];
+    while (true) {
+      p = _skipWs(b, p);
+      if (p < b.length && b[p] == 0x5d) {
+        p++;
+        break;
+      }
+      final (v, p1) = _parseObj(b, p);
+      a.add(v);
+      p = p1;
+    }
+    return (a, p);
+  }
+  if (c == 0x2f) {
+    var q = p + 1;
+    while (q < b.length && !_isWs(b[q]) && !_isDelim(b[q])) {
+      q++;
+    }
+    return (PdfName(latin1.decode(b.sublist(p + 1, q))), q);
+  }
+  if (c == 0x28) {
+    var depth = 0;
+    var q = p;
+    while (q < b.length) {
+      final ch = b[q];
+      if (ch == 0x5c) {
+        q += 2;
+        continue;
+      }
+      if (ch == 0x28) {
+        depth++;
+      } else if (ch == 0x29) {
+        depth--;
+        if (depth == 0) {
+          q++;
+          break;
+        }
+      }
+      q++;
+    }
+    return (PdfRaw(Uint8List.sublistView(b, p, q)), q);
+  }
+  if (c == 0x3c) {
+    var q = p;
+    while (q < b.length && b[q] != 0x3e) {
+      q++;
+    }
+    q++;
+    return (PdfRaw(Uint8List.sublistView(b, p, q)), q);
+  }
+  if (_isDigit(c) || c == 0x2b || c == 0x2d || c == 0x2e) {
+    var q = p;
+    if (b[q] == 0x2b || b[q] == 0x2d) q++;
+    final ds = q;
+    while (q < b.length && _isDigit(b[q])) {
+      q++;
+    }
+    final intDigits = q - ds;
+    var frac = 0;
+    var hasDot = false;
+    if (q < b.length && b[q] == 0x2e) {
+      hasDot = true;
+      q++;
+      final fs = q;
+      while (q < b.length && _isDigit(b[q])) {
+        q++;
+      }
+      frac = q - fs;
+    }
+    if (intDigits + frac == 0) throw PdfAppendError('Zahl bei $p');
+    final txt = String.fromCharCodes(b.sublist(p, q));
+    if (!hasDot && b[p] != 0x2b && b[p] != 0x2d) {
+      // Verweis "N G R"?
+      var r = q;
+      final w0 = r;
+      while (r < b.length && _isWs(b[r])) {
+        r++;
+      }
+      if (r > w0) {
+        final g = _readInt(b, r);
+        if (g != null) {
+          var r2 = g.$2;
+          final w1 = r2;
+          while (r2 < b.length && _isWs(b[r2])) {
+            r2++;
+          }
+          if (r2 > w1 &&
+              r2 < b.length &&
+              b[r2] == 0x52 &&
+              !(r2 + 1 < b.length && _isAlpha(b[r2 + 1]))) {
+            return (PdfRef(int.parse(txt), g.$1), r2 + 1);
+          }
+        }
+      }
+    }
+    return (PdfNum(txt), q);
+  }
+  if (_isAlpha(c)) {
+    var q = p;
+    while (q < b.length && _isAlpha(b[q])) {
+      q++;
+    }
+    final w = String.fromCharCodes(b.sublist(p, q));
+    if (w == 'true') return (true, q);
+    if (w == 'false') return (false, q);
+    if (w == 'null') return (null, q);
+    return (_Kw(w), q);
+  }
+  throw PdfAppendError('Token bei $p');
+}
+
+String _fnum(num x) {
+  var s = x.toStringAsFixed(4);
+  if (s.contains('.')) {
+    s = s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  }
+  return s.isEmpty ? '0' : s;
+}
+
+void _ser(Object? v, BytesBuilder out) {
+  if (v == null) {
+    out.add(latin1.encode('null'));
+  } else if (v is bool) {
+    out.add(latin1.encode(v ? 'true' : 'false'));
+  } else if (v is PdfName) {
+    out.add(latin1.encode('/${v.name}'));
+  } else if (v is PdfNum) {
+    out.add(latin1.encode(v.raw));
+  } else if (v is int) {
+    out.add(latin1.encode(v.toString()));
+  } else if (v is double) {
+    out.add(latin1.encode(_fnum(v)));
+  } else if (v is PdfRaw) {
+    out.add(v.bytes);
+  } else if (v is PdfRef) {
+    out.add(latin1.encode('${v.n} ${v.g} R'));
+  } else if (v is List) {
+    out.addByte(0x5b);
+    for (var i = 0; i < v.length; i++) {
+      if (i > 0) out.addByte(0x20);
+      _ser(v[i], out);
+    }
+    out.addByte(0x5d);
+  } else if (v is Map) {
+    out.add(latin1.encode('<<'));
+    v.forEach((k, x) {
+      out.add(latin1.encode('/$k '));
+      _ser(x, out);
+      out.addByte(0x20);
+    });
+    out.add(latin1.encode('>>'));
+  } else {
+    throw PdfAppendError('Serialisierung: ${v.runtimeType}');
+  }
+}
+
+Uint8List _serBytes(Object? v) {
+  final b = BytesBuilder();
+  _ser(v, b);
+  return b.toBytes();
+}
+
+int _num(Object? v) {
+  if (v is PdfNum) return v.raw.contains('.') ? double.parse(v.raw).toInt() : v.intValue;
+  if (v is int) return v;
+  throw PdfAppendError('Zahl erwartet');
+}
+
+Uint8List _decodeStream(PdfStream st) {
+  final f = st.dict['Filter'];
+  final fl = f is PdfName ? [f] : (f is List ? f : const []);
+  final parms = st.dict['DecodeParms'];
+  final pl = parms is Map ? [parms] : (parms is List ? parms : List<Object?>.filled(fl.length, null));
+  var data = st.raw;
+  for (var i = 0; i < fl.length; i++) {
+    final name = (fl[i] as PdfName).name;
+    if (name != 'FlateDecode' && name != 'Fl') throw PdfAppendError('Filter $name');
+    try {
+      data = Uint8List.fromList(zlib.decode(data));
+    } on Object catch (e) {
+      throw PdfAppendError('Flate: $e');
+    }
+    final pr = i < pl.length ? pl[i] : null;
+    if (pr is Map && pr['Predictor'] != null && _num(pr['Predictor']) >= 10) {
+      final cols = _num(pr['Columns'] ?? 1);
+      final colors = _num(pr['Colors'] ?? 1);
+      final bpc = _num(pr['BitsPerComponent'] ?? 8);
+      final bpp = (colors * bpc ~/ 8) < 1 ? 1 : colors * bpc ~/ 8;
+      final rowlen = (cols * colors * bpc + 7) ~/ 8;
+      final out = BytesBuilder();
+      var prev = Uint8List(rowlen);
+      for (var i0 = 0; i0 < data.length; i0 += rowlen + 1) {
+        final ft = data[i0];
+        final end = i0 + 1 + rowlen > data.length ? data.length : i0 + 1 + rowlen;
+        final row = Uint8List(rowlen)..setRange(0, end - i0 - 1, data, i0 + 1);
+        for (var j = 0; j < rowlen; j++) {
+          final a = j >= bpp ? row[j - bpp] : 0;
+          final up = prev[j];
+          final c = j >= bpp ? prev[j - bpp] : 0;
+          switch (ft) {
+            case 0:
+              break;
+            case 1:
+              row[j] = (row[j] + a) & 255;
+            case 2:
+              row[j] = (row[j] + up) & 255;
+            case 3:
+              row[j] = (row[j] + (a + up) ~/ 2) & 255;
+            case 4:
+              final pa = (up - c).abs();
+              final pb = (a - c).abs();
+              final pc = (a + up - 2 * c).abs();
+              final p = pa <= pb && pa <= pc ? a : (pb <= pc ? up : c);
+              row[j] = (row[j] + p) & 255;
+            default:
+              throw PdfAppendError('PNG-Filter');
+          }
+        }
+        out.add(row);
+        prev = row;
+      }
+      data = out.toBytes();
+    }
+  }
+  return data;
+}
+
+class _XEntry {
+  const _XEntry(this.kind, this.a, this.b);
+  final String kind; // n, c, f
+  final int a;
+  final int b;
+}
+
+class PdfDoc {
+  PdfDoc(this.b) {
+    final tailStart = b.length > 4096 ? b.length - 4096 : 0;
+    var e = _indexOf(b, '/Encrypt', tailStart);
+    while (e >= 0) {
+      if (e + 8 < b.length && _isWs(b[e + 8])) throw PdfAppendError('verschlüsselt');
+      e = _indexOf(b, '/Encrypt', e + 1);
+    }
+    final t2 = b.length > 2048 ? b.length - 2048 : 0;
+    final sx = _lastIndexOf(b, 'startxref', t2);
+    if (sx < 0) throw PdfAppendError('startxref fehlt');
+    var p = _skipWs(b, sx + 9);
+    final r = _readInt(b, p);
+    if (r == null) throw PdfAppendError('startxref fehlt');
+    lastStartxref = r.$1;
+    final seen = <int>{};
+    int? off = lastStartxref;
+    var first = true;
+    while (off != null) {
+      if (seen.contains(off) || off >= b.length) throw PdfAppendError('Xref-Kette');
+      seen.add(off);
+      p = _skipWs(b, off);
+      Map<String, Object?> tr;
+      if (_startsWith(b, p, 'xref')) {
+        tr = _classic(p + 4);
+        if (first) firstXrefIsStream = false;
+        if (tr.containsKey('XRefStm')) _xstream(_num(tr['XRefStm']));
+      } else {
+        tr = _xstream(off);
+        if (first) firstXrefIsStream = true;
+      }
+      trailer ??= tr;
+      first = false;
+      off = tr.containsKey('Prev') ? _num(tr['Prev']) : null;
+    }
+    if (trailer!.containsKey('Encrypt')) throw PdfAppendError('verschlüsselt');
+  }
+
+  final Uint8List b;
+  final Map<int, _XEntry> x = {};
+  final Map<int, Object?> _cache = {};
+  Map<String, Object?>? trailer;
+  bool firstXrefIsStream = false;
+  late final int lastStartxref;
+
+  Map<String, Object?> _classic(int p) {
+    while (true) {
+      p = _skipWs(b, p);
+      if (_startsWith(b, p, 'trailer')) {
+        final (tr, _) = _parseObj(b, p + 7);
+        if (tr is! Map<String, Object?>) throw PdfAppendError('Trailer');
+        return tr;
+      }
+      final s = _readInt(b, p);
+      if (s == null) throw PdfAppendError('Xref-Unterabschnitt');
+      var q = _skipWs(b, s.$2);
+      final c = _readInt(b, q);
+      if (c == null) throw PdfAppendError('Xref-Unterabschnitt');
+      p = _skipWs(b, c.$2);
+      for (var i = 0; i < c.$1; i++) {
+        final o = _readInt(b, p);
+        if (o == null) throw PdfAppendError('Xref-Eintrag');
+        q = _skipWs(b, o.$2);
+        final g = _readInt(b, q);
+        if (g == null) throw PdfAppendError('Xref-Eintrag');
+        q = _skipWs(b, g.$2);
+        if (q >= b.length || (b[q] != 0x6e && b[q] != 0x66)) throw PdfAppendError('Xref-Eintrag');
+        final isN = b[q] == 0x6e;
+        p = _skipWs(b, q + 1);
+        final n = s.$1 + i;
+        if (!x.containsKey(n)) x[n] = isN ? _XEntry('n', o.$1, g.$1) : const _XEntry('f', 0, 0);
+      }
+    }
+  }
+
+  Map<String, Object?> _xstream(int off) {
+    final o = _parseIndirectAt(off);
+    if (o is! PdfStream) throw PdfAppendError('Xref-Stream');
+    final d = o.dict;
+    final data = _decodeStream(o);
+    final w = (d['W']! as List).map(_num).toList();
+    final size = _num(d['Size']);
+    final idx = d['Index'] != null ? (d['Index']! as List).map(_num).toList() : [0, size];
+    var pos = 0;
+    final rl = w[0] + w[1] + w[2];
+    for (var k = 0; k + 1 < idx.length; k += 2) {
+      for (var i = 0; i < idx[k + 1]; i++) {
+        final f = <int>[];
+        var o2 = pos;
+        for (var j = 0; j < 3; j++) {
+          if (w[j] == 0) {
+            f.add(j == 0 ? 1 : 0);
+          } else {
+            var v = 0;
+            for (var t = 0; t < w[j]; t++) {
+              v = (v << 8) | data[o2 + t];
+            }
+            f.add(v);
+          }
+          o2 += w[j];
+        }
+        pos += rl;
+        final n = idx[k] + i;
+        if (x.containsKey(n)) continue;
+        if (f[0] == 1) {
+          x[n] = _XEntry('n', f[1], f[2]);
+        } else if (f[0] == 2) {
+          x[n] = _XEntry('c', f[1], f[2]);
+        } else {
+          x[n] = const _XEntry('f', 0, 0);
+        }
+      }
+    }
+    return d;
+  }
+
+  Object? _parseIndirectAt(int off) {
+    var p = _skipWs(b, off);
+    final n = _readInt(b, p);
+    if (n == null) throw PdfAppendError('obj bei $off');
+    p = _skipWs(b, n.$2);
+    final g = _readInt(b, p);
+    if (g == null) throw PdfAppendError('obj bei $off');
+    p = _skipWs(b, g.$2);
+    if (!_startsWith(b, p, 'obj')) throw PdfAppendError('obj bei $off');
+    final (v, p1) = _parseObj(b, p + 3);
+    final p2 = _skipWs(b, p1);
+    if (_startsWith(b, p2, 'stream')) {
+      if (v is! Map<String, Object?>) throw PdfAppendError('Stream-Dict');
+      var q = p2 + 6;
+      if (q + 1 < b.length && b[q] == 13 && b[q + 1] == 10) {
+        q += 2;
+      } else if (q < b.length && (b[q] == 10 || b[q] == 13)) {
+        q += 1;
+      }
+      int? ln;
+      final l0 = v['Length'];
+      if (l0 is PdfRef) {
+        ln = _num(get(l0.n));
+      } else if (l0 != null) {
+        ln = _num(l0);
+      }
+      var len = ln ?? 0;
+      var ok = false;
+      if (ln != null && q + ln <= b.length) {
+        var t = q + ln;
+        final lim = q + ln + 20 > b.length ? b.length : q + ln + 20;
+        while (t < lim && _isWs(b[t])) {
+          t++;
+        }
+        ok = _startsWith(b, t, 'endstream');
+      }
+      if (!ok) {
+        final e = _indexOf(b, 'endstream', q);
+        if (e < 0) throw PdfAppendError('endstream');
+        len = e - q;
+        while (len > 0 && (b[q + len - 1] == 13 || b[q + len - 1] == 10)) {
+          len--;
+        }
+      }
+      return PdfStream(v, Uint8List.sublistView(b, q, q + len));
+    }
+    return v;
+  }
+
+  Object? get(int n) {
+    if (_cache.containsKey(n)) return _cache[n];
+    final e = x[n];
+    if (e == null || e.kind == 'f') return null;
+    Object? r;
+    if (e.kind == 'n') {
+      r = _parseIndirectAt(e.a);
+    } else {
+      final st = get(e.a);
+      if (st is! PdfStream) throw PdfAppendError('ObjStm');
+      final data = _decodeStream(st);
+      final cnt = _num(st.dict['N']);
+      final first = _num(st.dict['First']);
+      final hdr = latin1
+          .decode(data.sublist(0, first))
+          .split(RegExp(r'\s+'))
+          .where((s) => s.isNotEmpty)
+          .map(int.parse)
+          .toList();
+      if (e.b >= cnt) throw PdfAppendError('ObjStm');
+      r = _parseObj(data, first + hdr[2 * e.b + 1]).$1;
+    }
+    _cache[n] = r;
+    return r;
+  }
+
+  Object? res(Object? v) {
+    var guard = 0;
+    while (v is PdfRef) {
+      v = get(v.n);
+      if (++guard > 32) throw PdfAppendError('Verweiskette');
+    }
+    return v;
+  }
+
+  (Object?, Map<String, Object?>) page1() {
+    final root = res(trailer!['Root']);
+    if (root is! Map<String, Object?>) throw PdfAppendError('Root');
+    Object? nodeRef = root['Pages'];
+    var seen = 0;
+    while (true) {
+      final node = res(nodeRef);
+      if (node is! Map<String, Object?>) throw PdfAppendError('Seitenbaum');
+      if (++seen > 64) throw PdfAppendError('Seitenbaum');
+      final t = res(node['Type'] ?? const PdfName('Page'));
+      if ((t is PdfName && t.name == 'Page') || !node.containsKey('Kids')) {
+        return (nodeRef, node);
+      }
+      final kids = res(node['Kids']);
+      if (kids is! List || kids.isEmpty) throw PdfAppendError('Kids');
+      nodeRef = kids.first;
+    }
+  }
+}
+
+/// Eine anzuhängende Annotation (Seite 1).
+class PdfAnnotSpec {
+  const PdfAnnotSpec.ink({
+    required this.rect,
+    required this.points,
+    required this.rgb,
+    required this.width,
+  }) : kind = 'ink',
+       alpha = 1;
+  const PdfAnnotSpec.highlight({
+    required this.rect,
+    required this.rgb,
+    required this.alpha,
+  }) : kind = 'highlight',
+       points = const [],
+       width = 0;
+
+  final String kind;
+  final List<num> rect; // links, unten, rechts, oben (PDF-Koordinaten)
+  final List<(num, num)> points;
+  final List<num> rgb;
+  final num width;
+  final num alpha;
+}
+
+/// Ergebnis: nur der angehängte Teil. Gesamtdatei = Original + [tail].
+class PdfUpdate {
+  PdfUpdate(this.tail, this.originalLength);
+  final Uint8List tail;
+  final int originalLength;
+
+  Uint8List apply(Uint8List original) {
+    final out = BytesBuilder(copy: false)
+      ..add(original)
+      ..add(tail);
+    return out.toBytes();
+  }
+}
+
+abstract class PdfAppender {
+  static Uint8List _streamObj(Map<String, Object?> d, Uint8List content) {
+    final dd = Map<String, Object?>.of(d)..['Length'] = content.length;
+    final out = BytesBuilder()
+      ..add(_serBytes(dd))
+      ..add(latin1.encode('\nstream\n'))
+      ..add(content)
+      ..add(latin1.encode('\nendstream'));
+    return out.toBytes();
+  }
+
+  static Uint8List _nm(String s) => Uint8List.fromList(latin1.encode('($s)'));
+
+  /// Baut die Update-Revision. Wirft [PdfAppendError], wenn die Datei nicht
+  /// sicher angehängt werden kann (Original bleibt dann unberührt).
+  static PdfUpdate build(Uint8List data, List<PdfAnnotSpec> specs) {
+    try {
+      return _build(data, specs);
+    } on PdfAppendError {
+      rethrow;
+    } on Object catch (e) {
+      // Jeder unerwartete Lesefehler gilt als "Datei nicht sicher anhängbar".
+      throw PdfAppendError('unerwartet: $e');
+    }
+  }
+
+  static PdfUpdate _build(Uint8List data, List<PdfAnnotSpec> specs) {
+    final doc = PdfDoc(data);
+    final size = _num(doc.trailer!['Size']);
+    final (pref, page) = doc.page1();
+    if (pref is! PdfRef) throw PdfAppendError('Seitenverweis');
+    var nxt = size;
+    final objs = <int, Uint8List>{};
+    final newRefs = <Object?>[];
+    for (final sp in specs) {
+      final apN = nxt;
+      final anN = nxt + 1;
+      nxt += 2;
+      final nm = 'feder:proto:$anN';
+      final Map<String, Object?> annot;
+      final Map<String, Object?> apd;
+      final String apc;
+      if (sp.kind == 'ink') {
+        apd = {
+          'Type': const PdfName('XObject'),
+          'Subtype': const PdfName('Form'),
+          'BBox': List<Object?>.of(sp.rect),
+          'Resources': <String, Object?>{},
+        };
+        final buf = StringBuffer(
+          '${_fnum(sp.rgb[0])} ${_fnum(sp.rgb[1])} ${_fnum(sp.rgb[2])} RG ${_fnum(sp.width)} w 1 J 1 j\n',
+        );
+        buf.write('${_fnum(sp.points[0].$1)} ${_fnum(sp.points[0].$2)} m\n');
+        for (final p in sp.points.skip(1)) {
+          buf.write('${_fnum(p.$1)} ${_fnum(p.$2)} l\n');
+        }
+        buf.write('S\n');
+        apc = buf.toString();
+        annot = {
+          'Type': const PdfName('Annot'),
+          'Subtype': const PdfName('Ink'),
+          'Rect': List<Object?>.of(sp.rect),
+          'F': 4,
+          'C': List<Object?>.of(sp.rgb),
+          'CA': 1,
+          'BS': {'W': sp.width},
+          'NM': PdfRaw(_nm(nm)),
+          'InkList': [
+            [for (final p in sp.points) ...[p.$1, p.$2]],
+          ],
+          'AP': {'N': PdfRef(apN, 0)},
+        };
+      } else {
+        final l = sp.rect[0], b = sp.rect[1], r = sp.rect[2], t = sp.rect[3];
+        apd = {
+          'Type': const PdfName('XObject'),
+          'Subtype': const PdfName('Form'),
+          'BBox': List<Object?>.of(sp.rect),
+          'Resources': {
+            'ExtGState': {
+              'GS': {
+                'Type': const PdfName('ExtGState'),
+                'ca': sp.alpha,
+                'AIS': false,
+                'BM': const PdfName('Multiply'),
+              },
+            },
+          },
+        };
+        apc =
+            '/GS gs ${_fnum(sp.rgb[0])} ${_fnum(sp.rgb[1])} ${_fnum(sp.rgb[2])} rg '
+            '${_fnum(l)} ${_fnum(b)} ${_fnum(r - l)} ${_fnum(t - b)} re f\n';
+        annot = {
+          'Type': const PdfName('Annot'),
+          'Subtype': const PdfName('Highlight'),
+          'Rect': List<Object?>.of(sp.rect),
+          'F': 4,
+          'C': List<Object?>.of(sp.rgb),
+          'CA': sp.alpha,
+          'NM': PdfRaw(_nm(nm)),
+          'QuadPoints': [l, t, r, t, l, b, r, b],
+          'AP': {'N': PdfRef(apN, 0)},
+        };
+      }
+      annot['P'] = pref;
+      objs[apN] = _streamObj(apd, Uint8List.fromList(latin1.encode(apc)));
+      objs[anN] = _serBytes(annot);
+      newRefs.add(PdfRef(anN, 0));
+    }
+    final old = page['Annots'];
+    final gens = <int, int>{pref.n: pref.g};
+    if (old is PdfRef) {
+      final arr = doc.get(old.n);
+      if (arr is! List) throw PdfAppendError('Annots');
+      objs[old.n] = _serBytes([...arr, ...newRefs]);
+      gens[old.n] = old.g;
+    } else {
+      final newPage = Map<String, Object?>.of(page)
+        ..['Annots'] = [if (old is List) ...old, ...newRefs];
+      objs[pref.n] = _serBytes(newPage);
+    }
+
+    final out = BytesBuilder();
+    final base = data.length;
+    if (data.isEmpty || data.last != 10) out.addByte(10);
+    final offs = <int, int>{};
+    for (final n in (objs.keys.toList()..sort())) {
+      offs[n] = base + out.length;
+      out
+        ..add(latin1.encode('$n ${gens[n] ?? 0} obj\n'))
+        ..add(objs[n]!)
+        ..add(latin1.encode('\nendobj\n'));
+    }
+    final tr = <String, Object?>{'Root': doc.trailer!['Root']};
+    for (final k in const ['Info', 'ID']) {
+      if (doc.trailer!.containsKey(k)) tr[k] = doc.trailer![k];
+    }
+    final xpos = base + out.length;
+    final nums = offs.keys.toList()..sort();
+    if (doc.firstXrefIsStream) {
+      final xn = nxt;
+      nxt += 1;
+      offs[xn] = xpos;
+      final nums2 = offs.keys.toList()..sort();
+      final rows = BytesBuilder();
+      final idx = <Object?>[];
+      var i = 0;
+      while (i < nums2.length) {
+        var j = i;
+        while (j + 1 < nums2.length && nums2[j + 1] == nums2[j] + 1) {
+          j++;
+        }
+        idx
+          ..add(nums2[i])
+          ..add(j - i + 1);
+        i = j + 1;
+      }
+      for (final n in nums2) {
+        final o = offs[n]!;
+        final g = gens[n] ?? 0;
+        rows.add([1, (o >> 24) & 255, (o >> 16) & 255, (o >> 8) & 255, o & 255, (g >> 8) & 255, g & 255]);
+      }
+      final d = Map<String, Object?>.of(tr)
+        ..['Type'] = const PdfName('XRef')
+        ..['Size'] = nxt
+        ..['W'] = [1, 4, 2]
+        ..['Index'] = idx
+        ..['Prev'] = doc.lastStartxref;
+      out
+        ..add(latin1.encode('$xn 0 obj\n'))
+        ..add(_streamObj(d, rows.toBytes()))
+        ..add(latin1.encode('\nendobj\n'));
+    } else {
+      out.add(latin1.encode('xref\n'));
+      var i = 0;
+      while (i < nums.length) {
+        var j = i;
+        while (j + 1 < nums.length && nums[j + 1] == nums[j] + 1) {
+          j++;
+        }
+        out.add(latin1.encode('${nums[i]} ${j - i + 1}\n'));
+        for (var k = i; k <= j; k++) {
+          final n = nums[k];
+          out.add(
+            latin1.encode(
+              '${offs[n].toString().padLeft(10, '0')} ${(gens[n] ?? 0).toString().padLeft(5, '0')} n \n',
+            ),
+          );
+        }
+        i = j + 1;
+      }
+      final d = Map<String, Object?>.of(tr)
+        ..['Size'] = nxt
+        ..['Prev'] = doc.lastStartxref;
+      out
+        ..add(latin1.encode('trailer\n'))
+        ..add(_serBytes(d))
+        ..add(latin1.encode('\n'));
+    }
+    out.add(latin1.encode('startxref\n$xpos\n%%EOF\n'));
+    return PdfUpdate(out.toBytes(), base);
+  }
+}

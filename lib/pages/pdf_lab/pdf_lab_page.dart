@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:saber/data/pdf_lab/pdf_append.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_ops.dart';
 
@@ -320,6 +322,119 @@ class _PdfLabPageState extends State<PdfLabPage> {
     }
   });
 
+  /// Variante C: eigener anhängender Schreiber (ohne PDFium-Speichern).
+  Future<void> _runAppendTest() => _guard(() async {
+    final t = _target;
+    if (t == null) {
+      _add('Zuerst eine PDF wählen (und besser eine Arbeitskopie anlegen).');
+      return;
+    }
+    if (!_targetIsCopy) {
+      _add('Abbruch: Variante C läuft im Labor nur auf einer Arbeitskopie.');
+      return;
+    }
+    try {
+      await _logFile?.writeAsString('', flush: true);
+    } catch (_) {}
+    _runOpen = true;
+    _add('LAUF BEGINN (Variante C anhängend): ${t.name}, Modus "$_mode"');
+    final before = await PdfLabNative.stat(t.uri);
+    if (before.size > _maxBytes) {
+      _add('Datei größer als 200 MB, Test bricht ab (Speicherschutz).');
+      return;
+    }
+    final sw = Stopwatch()..start();
+    final orig = await PdfLabNative.read(t.uri);
+    _add('1 Gelesen: ${orig.length} Byte in ${sw.elapsedMilliseconds} ms, SHA ${_sha(orig)}, Speicher ${_mb()}');
+    final dir = await _backupDir();
+    final bf = File(p.join(dir.path, 'backup-${DateTime.now().millisecondsSinceEpoch}.pdf'));
+    await bf.writeAsBytes(orig, flush: true);
+    _lastBackup = bf.path;
+    _add('2 Sicherung app-intern: ${await bf.length()} Byte');
+
+    final doc = await PdfDocument.openData(orig, sourceName: t.name);
+    final PdfUpdate upd;
+    try {
+      final pg = doc.pages.first;
+      final ph = pg.height;
+      _add('3 Geöffnet: ${doc.pages.length} Seiten, Seite 1: ${pg.width.toStringAsFixed(0)} x ${ph.toStringAsFixed(0)} pt');
+      final c0 = PdfLabOps.countFrom(await PdfLabOps.inspectFirstPage(doc));
+      _add('   Annotationen Seite 1 vorher: $c0');
+      final top = ph - 60;
+      sw
+        ..reset()
+        ..start();
+      try {
+        upd = PdfAppender.build(orig, [
+          PdfAnnotSpec.ink(
+            rect: [50, top - 70, 300, top],
+            points: [for (var i = 0; i < 40; i++) (60 + i * 6, top - 35 + 25 * math.sin(i / 3))],
+            rgb: const [0.78, 0, 0],
+            width: 3,
+          ),
+          PdfAnnotSpec.highlight(
+            rect: [50, top - 120, 300, top - 100],
+            rgb: const [1, 0.92, 0],
+            alpha: 0.43,
+          ),
+        ]);
+      } on PdfAppendError catch (e) {
+        _add('4 Schreiber lehnt die Datei ab: ${e.message}');
+        _add('   Original unverändert (Datei wird nicht angefasst).');
+        return;
+      }
+      _add('4 Update gebaut: ${upd.tail.length} Byte angehängt in ${sw.elapsedMilliseconds} ms');
+      _add('   Zuwachs: ${(100 * upd.tail.length / orig.length).toStringAsFixed(3)} % der Originalgröße');
+    } finally {
+      await doc.dispose();
+    }
+
+    final full = upd.apply(orig);
+    _add('5 Gesamtdatei im Speicher: ${full.length} Byte, SHA ${_sha(full)}');
+    _add('   Original-Bytes unverändert am Anfang: ${PdfLabOps.startsWith(full, orig) ? "JA" : "NEIN"}');
+    final doc2 = await PdfDocument.openData(full, sourceName: 'check');
+    try {
+      final c1 = PdfLabOps.countFrom(await PdfLabOps.inspectFirstPage(doc2));
+      _add('6 Gegenprobe im Speicher: $c1 Annotationen, ${doc2.pages.length} Seiten');
+    } finally {
+      await doc2.dispose();
+    }
+    if (_dryRun) {
+      _add('── Nur-Prüfen-Modus: nichts geschrieben. ──');
+      return;
+    }
+    final now = await PdfLabNative.stat(t.uri);
+    if (now.size != before.size || now.modified != before.modified) {
+      _add('7 Konfliktprüfung: Datei VERÄNDERT, nichts geschrieben.');
+      return;
+    }
+    _add('7 Konfliktprüfung: unverändert');
+    sw
+      ..reset()
+      ..start();
+    final appendOnly = _mode == 'wa';
+    final w = await PdfLabNative.write(t.uri, appendOnly ? upd.tail : full, mode: _mode);
+    _add('8 Geschrieben (Modus $_mode, ${appendOnly ? "nur Anhang ${upd.tail.length} Byte" : "ganze Datei"}): ${sw.elapsedMilliseconds} ms, gemeldete Größe ${w.size}');
+    final back = await PdfLabNative.read(t.uri);
+    final ok = back.length == full.length && _sha(back) == _sha(full);
+    _add('   Rücklesen: ${back.length} Byte, Inhalt ${ok ? "OK" : "FEHLER"}');
+    if (!ok) {
+      _add('   !! Abweichung: stelle aus Sicherung wieder her …');
+      await PdfLabNative.write(t.uri, orig, mode: 'wt');
+      final rb = await PdfLabNative.read(t.uri);
+      _add('   Wiederherstellung: ${_sha(rb) == _sha(orig) ? "OK" : "FEHLER"}');
+      return;
+    }
+    final doc3 = await PdfDocument.openData(back, sourceName: 'final');
+    try {
+      final c2 = PdfLabOps.countFrom(await PdfLabOps.inspectFirstPage(doc3));
+      _add('9 Neu eingelesen aus der Datei: $c2 Annotationen');
+    } finally {
+      await doc3.dispose();
+    }
+    _add('── Fertig. Öffne die Datei in Moon+ Reader / Foxit Pro: Seite 1 oben soll eine rote Welle und ein gelber Marker zeigen. ──');
+  });
+
   Future<void> _restore() => _guard(() async {
     final t = _target;
     final b = _lastBackup;
@@ -377,6 +492,11 @@ class _PdfLabPageState extends State<PdfLabPage> {
                     icon: const Icon(Icons.science),
                     label: const Text('3 Test starten'),
                   ),
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _runAppendTest,
+                    icon: const Icon(Icons.add_task),
+                    label: const Text('3b Variante C (anhängend)'),
+                  ),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : _restore,
                     icon: const Icon(Icons.restore),
@@ -388,6 +508,7 @@ class _PdfLabPageState extends State<PdfLabPage> {
                       DropdownMenuItem(value: 'wt', child: Text('Modus wt')),
                       DropdownMenuItem(value: 'rwt', child: Text('Modus rwt')),
                       DropdownMenuItem(value: 'w', child: Text('Modus w')),
+                      DropdownMenuItem(value: 'wa', child: Text('Modus wa (nur Anhang, Test 3b)')),
                     ],
                     onChanged: _busy ? null : (v) => setState(() => _mode = v ?? 'wt'),
                   ),

@@ -71,7 +71,7 @@ object PdfLab {
             "write" -> {
                 val bytes = call.argument<ByteArray>("bytes") ?: throw IllegalArgumentException("bytes fehlt")
                 val mode = call.argument<String>("mode") ?: "wt"
-                if (mode != "wt" && mode != "w" && mode != "rwt") {
+                if (mode != "wt" && mode != "w" && mode != "rwt" && mode != "wa") {
                     throw IllegalArgumentException("Modus nicht erlaubt: $mode")
                 }
                 val out = ctx.contentResolver.openOutputStream(uri, mode)
