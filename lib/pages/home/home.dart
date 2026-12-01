@@ -9,6 +9,7 @@ import 'package:saber/pages/home/diary.dart';
 import 'package:saber/pages/home/documents.dart';
 import 'package:saber/pages/home/settings.dart';
 import 'package:saber/pages/home/sheets.dart';
+import 'package:saber/pages/pdf_library/pdf_library_page.dart';
 
 class HomePage extends StatefulWidget {
   const new({super.key, required this.subpage, required this.path});
@@ -24,12 +25,14 @@ class HomePage extends StatefulWidget {
   static const diarySubpage = 'diary';
   static const documentsSubpage = 'documents';
   static const sheetsSubpage = 'sheets';
+  static const pdfSubpage = 'pdf';
   static const settingsSubpage = 'settings';
   static const List<String> subpages = [
     browseSubpage,
     diarySubpage,
     documentsSubpage,
     sheetsSubpage,
+    pdfSubpage,
     settingsSubpage,
   ];
 }
@@ -64,6 +67,7 @@ class _HomePageState extends State<HomePage> {
           HomePage.diarySubpage => const DiaryPage(),
           HomePage.documentsSubpage => const DocumentsPage(),
           HomePage.sheetsSubpage => const SheetsPage(),
+          HomePage.pdfSubpage => const PdfLibraryPage(),
           HomePage.settingsSubpage => const SettingsPage(),
           _ => BrowsePage(path: widget.path),
         },

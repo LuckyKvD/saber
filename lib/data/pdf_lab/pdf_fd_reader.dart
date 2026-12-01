@@ -39,4 +39,22 @@ class PdfFdReader {
     }
     _loaded.add((off, off + len));
   }
+
+  /// Für pdfrx `openCustom`: liest bis zu [size] Byte ab [position] an den
+  /// Anfang von [buffer] und gibt die Anzahl zurück.
+  int readAt(Uint8List buffer, int position, int size) {
+    final buf = malloc<Uint8>(size);
+    try {
+      var done = 0;
+      while (done < size) {
+        final n = _pread(fd, buf + done, size - done, position + done);
+        if (n <= 0) break;
+        done += n;
+      }
+      buffer.setRange(0, done, buf.asTypedList(done));
+      return done;
+    } finally {
+      malloc.free(buf);
+    }
+  }
 }

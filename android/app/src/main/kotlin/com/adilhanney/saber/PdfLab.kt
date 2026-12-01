@@ -16,7 +16,7 @@ import io.flutter.plugin.common.MethodChannel
  * Storage Access Framework (keine MANAGE_EXTERNAL_STORAGE-Berechtigung).
  */
 object PdfLab {
-    fun onPicked(ctx: Context, result: MethodChannel.Result, code: Int, data: Intent?, create: Boolean) {
+    fun onPicked(ctx: Context, result: MethodChannel.Result, code: Int, data: Intent?, create: Boolean, tree: Boolean = false) {
         val uri = data?.data
         if (code != Activity.RESULT_OK || uri == null) {
             result.success(null)
@@ -30,7 +30,57 @@ object PdfLab {
         } catch (e: Exception) {
             // Nicht jeder Anbieter erlaubt dauerhaften Zugriff; Lesen/Schreiben geht oft trotzdem.
         }
+        if (tree) {
+            val id = try { DocumentsContract.getTreeDocumentId(uri) } catch (e: Exception) { "" }
+            val name = id.substringAfterLast('/').substringAfterLast(':').ifEmpty { "Bibliothek" }
+            result.success(mapOf("uri" to uri.toString(), "name" to name, "id" to id))
+            return
+        }
         result.success(stat(ctx, uri))
+    }
+
+    /** Alle PDFs unterhalb eines gewählten Ordners (rekursiv, mit relativem Pfad). */
+    fun listTree(ctx: Context, treeUri: Uri): List<Map<String, Any?>> {
+        val out = ArrayList<Map<String, Any?>>()
+        val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+        fun walk(docId: String, rel: String, depth: Int) {
+            if (depth > 8) return
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            ctx.contentResolver.query(
+                children,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                ),
+                null, null, null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0)
+                    val name = c.getString(1) ?: continue
+                    val mime = c.getString(2) ?: ""
+                    if (name.startsWith(".")) continue
+                    val path = if (rel.isEmpty()) name else "$rel/$name"
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        walk(id, path, depth + 1)
+                    } else if (mime == "application/pdf" || name.lowercase().endsWith(".pdf")) {
+                        out.add(
+                            mapOf(
+                                "rel" to path,
+                                "name" to name,
+                                "size" to (if (c.isNull(3)) -1L else c.getLong(3)),
+                                "modified" to (if (c.isNull(4)) -1L else c.getLong(4)),
+                                "uri" to DocumentsContract.buildDocumentUriUsingTree(treeUri, id).toString()
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        walk(rootId, "", 0)
+        return out
     }
 
     fun stat(ctx: Context, uri: Uri): Map<String, Any?> {
@@ -76,6 +126,7 @@ object PdfLab {
         val uri = Uri.parse(call.argument<String>("uri") ?: throw IllegalArgumentException("uri fehlt"))
         return when (method) {
             "stat" -> stat(ctx, uri)
+            "list" -> listTree(ctx, uri)
             "read" -> ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: throw IllegalStateException("Datei nicht lesbar")
             "write" -> {

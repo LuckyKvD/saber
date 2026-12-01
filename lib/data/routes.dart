@@ -15,6 +15,7 @@ abstract class RoutePaths {
   static const split = '/split';
   static const doc = '/doc';
   static const sheet = '/sheet';
+  static const pdfRead = '/pdfread';
 
   /// Feder: Textdokument öffnen (Pfad ohne Endung).
   static String docPath(String path) =>
@@ -102,6 +103,16 @@ abstract class HomeRoutes {
         icon: AdaptiveIcon(
           icon: Icons.table_chart,
           cupertinoIcon: CupertinoIcons.table,
+        ),
+      ),
+    ),
+    HomeRoute._(
+      _homeFunction({'subpage': HomePage.pdfSubpage}),
+      destination: const NavigationDestination(
+        label: 'PDF',
+        icon: AdaptiveIcon(
+          icon: Icons.picture_as_pdf,
+          cupertinoIcon: CupertinoIcons.doc_richtext,
         ),
       ),
     ),

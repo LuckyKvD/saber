@@ -45,12 +45,13 @@ class MainActivity: FlutterFragmentActivity() {
     // Feder PDF-Labor (Phase 0): Dateiwahl/Anlegen per Storage Access Framework.
     private var pdfLabResult: MethodChannel.Result? = null
     private var pdfLabCreate = false
+    private var pdfLabTree = false
     private val pdfLabLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { res ->
         val result = pdfLabResult
         pdfLabResult = null
-        if (result != null) PdfLab.onPicked(this, result, res.resultCode, res.data, pdfLabCreate)
+        if (result != null) PdfLab.onPicked(this, result, res.resultCode, res.data, pdfLabCreate, pdfLabTree)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -120,13 +121,16 @@ class MainActivity: FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/pdflib")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "pick", "create" -> {
+                    "pick", "create", "pickTree" -> {
                         if (pdfLabResult != null) {
                             result.error("busy", "Es läuft schon eine Dateiauswahl", null)
                             return@setMethodCallHandler
                         }
                         val create = call.method == "create"
-                        val intent = if (create) {
+                        val tree = call.method == "pickTree"
+                        val intent = if (tree) {
+                            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                        } else if (create) {
                             Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                                 addCategory(Intent.CATEGORY_OPENABLE)
                                 type = "application/pdf"
@@ -145,6 +149,7 @@ class MainActivity: FlutterFragmentActivity() {
                         )
                         pdfLabResult = result
                         pdfLabCreate = create
+                        pdfLabTree = tree
                         try {
                             pdfLabLauncher.launch(intent)
                         } catch (e: ActivityNotFoundException) {

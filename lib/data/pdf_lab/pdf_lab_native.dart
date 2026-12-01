@@ -88,4 +88,17 @@ abstract class PdfLabNative {
     });
     return PdfLabFile.fromMap(m!);
   }
+
+  /// Ordner wählen (SAF-Baum, dauerhaft). Ergebnis: uri, name.
+  static Future<({String uri, String name})?> pickTree() async {
+    final m = await _ch.invokeMethod<Map<Object?, Object?>>('pickTree');
+    if (m == null) return null;
+    return (uri: m['uri']! as String, name: (m['name'] as String?) ?? 'Bibliothek');
+  }
+
+  /// Alle PDFs unterhalb eines gewählten Ordners (rekursiv).
+  static Future<List<Map<Object?, Object?>>> listTree(String treeUri) async {
+    final l = await _ch.invokeMethod<List<Object?>>('list', {'uri': treeUri});
+    return [for (final e in l ?? const <Object?>[]) (e! as Map).cast<Object?, Object?>()];
+  }
 }

@@ -28,6 +28,7 @@ import 'package:saber/data/sentry/sentry_init.dart';
 import 'package:saber/data/tools/stroke_properties.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/data/search/search_index.dart';
+import 'package:saber/pages/pdf_library/pdf_reader_page.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:saber/pages/search/handwriting_search_page.dart';
 import 'package:saber/pages/split/split_page.dart';
@@ -291,6 +292,11 @@ class const App({super.key}) extends StatefulWidget {
         path: RoutePaths.sheet,
         builder: (context, state) =>
             SheetEditorPage(path: state.uri.queryParameters['path'] ?? ''),
+      ),
+      GoRoute(
+        path: RoutePaths.pdfRead,
+        builder: (context, state) =>
+            PdfReaderPage(bookKey: state.uri.queryParameters['key'] ?? ''),
       ),
       GoRoute(
         path: RoutePaths.split,

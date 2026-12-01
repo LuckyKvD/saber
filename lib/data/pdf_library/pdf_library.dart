@@ -1,0 +1,328 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+
+/// Ein gewählter Bibliotheksordner (Wurzel), z. B. auf der SD-Karte.
+class PdfRoot {
+  PdfRoot({required this.uri, required this.name});
+
+  /// SAF-Baum-URI (dauerhaft freigegeben).
+  final String uri;
+
+  /// Kurzname (Standard: Ordnername). Geräteübergreifend gilt Kurzname + relativer Pfad.
+  String name;
+
+  Map<String, Object?> toJson() => {'uri': uri, 'name': name};
+
+  factory PdfRoot.fromJson(Map<String, Object?> j) =>
+      PdfRoot(uri: j['uri']! as String, name: (j['name'] as String?) ?? 'Bibliothek');
+}
+
+/// Ein PDF in einer Bibliothekswurzel.
+class PdfBook {
+  PdfBook({
+    required this.rootName,
+    required this.rel,
+    required this.uri,
+    required this.size,
+    required this.modified,
+  });
+
+  final String rootName;
+
+  /// Relativer Pfad inkl. Dateiname, immer mit `/`.
+  final String rel;
+  final String uri;
+  final int size;
+  final int modified;
+
+  /// Geräteübergreifender Schlüssel: Wurzel-Kurzname + relativer Pfad.
+  String get key => '$rootName/$rel';
+
+  String get fileName => rel.contains('/') ? rel.substring(rel.lastIndexOf('/') + 1) : rel;
+
+  String get title => fileName.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+
+  /// Ordner relativ zur Wurzel ('' = direkt in der Wurzel).
+  String get folder => rel.contains('/') ? rel.substring(0, rel.lastIndexOf('/')) : '';
+}
+
+enum PdfSort { name, lastOpened, modified }
+
+/// Bibliothek der PDFs aus den gewählten Ordnern (Feder, Phase 1).
+///
+/// Alles bleibt lokal in `pdf_library/state.json` (App-Ordner, nicht im Sync).
+/// Die PDFs selbst werden weder kopiert noch importiert.
+class PdfLibrary extends ChangeNotifier {
+  PdfLibrary._();
+  static final instance = PdfLibrary._();
+
+  static final _log = Logger('PdfLibrary');
+
+  /// Name des Regals für PDFs direkt in einer Wurzel = Wurzelname (Annahme N2).
+  static const favoritesShelf = '★ Favoriten';
+
+  final roots = <PdfRoot>[];
+  var books = <PdfBook>[];
+  final favorites = <String>{};
+  final lastOpened = <String, int>{};
+  final lastPage = <String, int>{};
+  PdfSort sort = PdfSort.name;
+  bool loaded = false;
+  bool scanning = false;
+
+  /// Wurzeln, die beim letzten Scan nicht lesbar waren (SD-Karte fehlt, Rechte weg).
+  final unavailableRoots = <String>{};
+
+  File? _file;
+
+  Future<void> load() async {
+    if (loaded) return;
+    final dir = Directory(p.join((await getApplicationSupportDirectory()).path, 'pdf_library'));
+    await dir.create(recursive: true);
+    _file = File(p.join(dir.path, 'state.json'));
+    try {
+      if (_file!.existsSync()) {
+        final j = jsonDecode(await _file!.readAsString()) as Map<String, Object?>;
+        roots
+          ..clear()
+          ..addAll([for (final r in (j['roots'] as List? ?? const [])) PdfRoot.fromJson((r as Map).cast())]);
+        favorites
+          ..clear()
+          ..addAll([for (final k in (j['favorites'] as List? ?? const [])) k as String]);
+        lastOpened
+          ..clear()
+          ..addAll(((j['lastOpened'] as Map?) ?? const {}).cast<String, int>());
+        lastPage
+          ..clear()
+          ..addAll(((j['lastPage'] as Map?) ?? const {}).cast<String, int>());
+        sort = PdfSort.values.firstWhere((s) => s.name == j['sort'], orElse: () => PdfSort.name);
+        final cached = (j['books'] as List?) ?? const [];
+        books = [
+          for (final b in cached)
+            PdfBook(
+              rootName: (b as Map)['root'] as String,
+              rel: b['rel'] as String,
+              uri: b['uri'] as String,
+              size: (b['size'] as num).toInt(),
+              modified: (b['modified'] as num).toInt(),
+            ),
+        ];
+      }
+    } on Object catch (e) {
+      _log.warning('Zustand nicht lesbar, starte leer: $e');
+    }
+    loaded = true;
+    notifyListeners();
+  }
+
+  Future<void> _save() async {
+    final f = _file;
+    if (f == null) return;
+    final j = {
+      'roots': [for (final r in roots) r.toJson()],
+      'favorites': favorites.toList()..sort(),
+      'lastOpened': lastOpened,
+      'lastPage': lastPage,
+      'sort': sort.name,
+      // Zwischenspeicher der letzten Liste: Regale erscheinen sofort, auch ohne SD-Karte.
+      'books': [
+        for (final b in books)
+          {'root': b.rootName, 'rel': b.rel, 'uri': b.uri, 'size': b.size, 'modified': b.modified},
+      ],
+    };
+    try {
+      await f.writeAsString(jsonEncode(j), flush: true);
+    } on Object catch (e) {
+      _log.warning('Speichern fehlgeschlagen: $e');
+    }
+  }
+
+  /// Ordner hinzufügen. Gibt eine Fehlermeldung zurück oder null.
+  Future<String?> addRoot() async {
+    final r = await PdfLabNative.pickTree();
+    if (r == null) return null;
+    if (roots.any((x) => x.uri == r.uri)) return 'Dieser Ordner ist schon eingetragen.';
+    var name = r.name;
+    var i = 2;
+    while (roots.any((x) => x.name == name)) {
+      name = '${r.name} ($i)';
+      i++;
+    }
+    roots.add(PdfRoot(uri: r.uri, name: name));
+    notifyListeners();
+    await _save();
+    await rescan();
+    return null;
+  }
+
+  Future<void> removeRoot(PdfRoot r) async {
+    roots.remove(r);
+    books = books.where((b) => b.rootName != r.name).toList();
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> renameRoot(PdfRoot r, String name) async {
+    final n = name.trim();
+    if (n.isEmpty || n.contains('/') || roots.any((x) => x != r && x.name == n)) return;
+    final old = r.name;
+    r.name = n;
+    books = [
+      for (final b in books)
+        b.rootName == old
+            ? PdfBook(rootName: n, rel: b.rel, uri: b.uri, size: b.size, modified: b.modified)
+            : b,
+    ];
+    String re(String k) => k.startsWith('$old/') ? '$n/${k.substring(old.length + 1)}' : k;
+    final fav = favorites.map(re).toList();
+    favorites
+      ..clear()
+      ..addAll(fav);
+    for (final m in [lastOpened, lastPage]) {
+      final e = {for (final k in m.keys) re(k): m[k]!};
+      m
+        ..clear()
+        ..addAll(e);
+    }
+    notifyListeners();
+    await _save();
+  }
+
+  /// Ordner neu einlesen. Bei Fehlern bleibt die letzte bekannte Liste erhalten.
+  Future<void> rescan() async {
+    if (scanning) return;
+    scanning = true;
+    notifyListeners();
+    try {
+      final result = <PdfBook>[];
+      final failed = <String>{};
+      for (final r in roots) {
+        try {
+          final l = await PdfLabNative.listTree(r.uri);
+          for (final m in l) {
+            result.add(
+              PdfBook(
+                rootName: r.name,
+                rel: m['rel']! as String,
+                uri: m['uri']! as String,
+                size: (m['size'] as num?)?.toInt() ?? -1,
+                modified: (m['modified'] as num?)?.toInt() ?? -1,
+              ),
+            );
+          }
+        } on Object catch (e) {
+          _log.warning('Wurzel ${r.name} nicht lesbar: $e');
+          failed.add(r.name);
+          // Letzte bekannte Liste dieser Wurzel behalten.
+          result.addAll(books.where((b) => b.rootName == r.name));
+        }
+      }
+      books = result;
+      unavailableRoots
+        ..clear()
+        ..addAll(failed);
+      await _save();
+    } finally {
+      scanning = false;
+      notifyListeners();
+    }
+  }
+
+  bool isFavorite(PdfBook b) => favorites.contains(b.key);
+
+  Future<void> toggleFavorite(PdfBook b) async {
+    if (!favorites.remove(b.key)) favorites.add(b.key);
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> removeFavoriteKey(String key) async {
+    favorites.remove(key);
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> setSort(PdfSort s) async {
+    sort = s;
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> markOpened(PdfBook b, int page) async {
+    lastOpened[b.key] = DateTime.now().millisecondsSinceEpoch;
+    lastPage[b.key] = page;
+    await _save();
+  }
+
+  PdfBook? byKey(String key) {
+    for (final b in books) {
+      if (b.key == key) return b;
+    }
+    return null;
+  }
+
+  /// Sortiert eine Liste nach der gewählten Reihenfolge.
+  List<PdfBook> sorted(Iterable<PdfBook> l) {
+    final r = l.toList();
+    int byName(PdfBook a, PdfBook b) => a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    switch (sort) {
+      case PdfSort.name:
+        r.sort(byName);
+      case PdfSort.lastOpened:
+        r.sort((a, b) {
+          final c = (lastOpened[b.key] ?? 0).compareTo(lastOpened[a.key] ?? 0);
+          return c != 0 ? c : byName(a, b);
+        });
+      case PdfSort.modified:
+        r.sort((a, b) {
+          final c = b.modified.compareTo(a.modified);
+          return c != 0 ? c : byName(a, b);
+        });
+    }
+    return r;
+  }
+
+  /// Regale: Favoriten zuerst, dann je Wurzel die direkten Unterordner und
+  /// die Wurzel selbst (für PDFs direkt darin), alphabetisch (Annahme N2).
+  List<PdfShelf> shelves() {
+    final result = <PdfShelf>[const PdfShelf(rootName: '', folder: '', favorites: true)];
+    final seen = <String>{};
+    final list = <PdfShelf>[];
+    for (final b in books) {
+      final top = b.folder.isEmpty ? '' : b.folder.split('/').first;
+      final id = '${b.rootName}|$top';
+      if (seen.add(id)) list.add(PdfShelf(rootName: b.rootName, folder: top));
+    }
+    for (final r in roots) {
+      final id = '${r.name}|';
+      if (seen.add(id)) list.add(PdfShelf(rootName: r.name, folder: ''));
+    }
+    list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    return result..addAll(list);
+  }
+}
+
+/// Ein Regal: Favoriten, oder ein Ordner einer Wurzel (`folder` leer = Wurzel selbst).
+class PdfShelf {
+  const PdfShelf({required this.rootName, required this.folder, this.favorites = false});
+
+  final String rootName;
+  final String folder;
+  final bool favorites;
+
+  String get id => favorites ? 'fav' : '$rootName|$folder';
+
+  String get title => favorites ? PdfLibrary.favoritesShelf : (folder.isEmpty ? rootName : folder);
+
+  @override
+  bool operator ==(Object other) => other is PdfShelf && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
