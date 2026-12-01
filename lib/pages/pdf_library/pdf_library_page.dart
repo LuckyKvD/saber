@@ -211,7 +211,17 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
     final List<PdfBook> shown;
     final missing = <String>[];
     final subfolders = <String, List<PdfBook>>{};
+    final favFolders = <({String root, String path, List<PdfBook> books})>[];
     if (shelf.favorites) {
+      for (final fk in lib.favoriteFolders.toList()..sort()) {
+        for (final r in lib.roots) {
+          if (!fk.startsWith('${r.name}/')) continue;
+          final fp = fk.substring(r.name.length + 1);
+          final bs = lib.books.where((b) => b.rootName == r.name && (b.folder == fp || b.folder.startsWith('$fp/'))).toList();
+          if (bs.isNotEmpty) favFolders.add((root: r.name, path: fp, books: lib.sorted(bs)));
+          break;
+        }
+      }
       shown = lib.sorted([for (final k in lib.favorites) ?lib.byKey(k)]);
       for (final k in lib.favorites) {
         if (lib.byKey(k) == null) missing.add(k);
@@ -230,8 +240,28 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
     }
 
     final tiles = <Widget>[
+      for (final ff in favFolders)
+        _FolderTile(
+          name: ff.path.split('/').last,
+          books: ff.books,
+          favorite: true,
+          onTap: () {
+            final seg = ff.path.split('/');
+            setState(() {
+              _shelfId = '${ff.root}|${seg.first}';
+              _sub = seg.skip(1).toList();
+            });
+          },
+          onLong: () => lib.toggleFavoriteFolder('${ff.root}/${ff.path}'),
+        ),
       for (final f in subfolders.keys.toList()..sort())
-        _FolderTile(name: f, books: lib.sorted(subfolders[f]!), onTap: () => setState(() => _sub = [..._sub, f])),
+        _FolderTile(
+          name: f,
+          books: lib.sorted(subfolders[f]!),
+          favorite: lib.isFavoriteFolder('${shelf.rootName}/${[folder, f].where((e) => e.isNotEmpty).join('/')}'),
+          onTap: () => setState(() => _sub = [..._sub, f]),
+          onLong: () => lib.toggleFavoriteFolder('${shelf.rootName}/${[folder, f].where((e) => e.isNotEmpty).join('/')}'),
+        ),
       for (final b in shown)
         _BookTile(book: b, favorite: lib.isFavorite(b), onTap: () => _openBook(b), onLong: () => _bookMenu(b)),
       for (final k in missing)
@@ -282,14 +312,23 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
             ],
           ),
         ),
-        if (_sub.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => setState(() => _sub = _sub.sublist(0, _sub.length - 1)),
-              icon: const Icon(Icons.arrow_back),
-              label: Text('Zurück (${_sub.join(' / ')})'),
-            ),
+        if (!shelf.favorites && folder.isNotEmpty)
+          Row(
+            children: [
+              if (_sub.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => setState(() => _sub = _sub.sublist(0, _sub.length - 1)),
+                  icon: const Icon(Icons.arrow_back),
+                  label: Text('Zurück (${_sub.join(' / ')})'),
+                ),
+              const Spacer(),
+              TextButton.icon(
+                key: const Key('pdf-folder-fav'),
+                onPressed: () => lib.toggleFavoriteFolder('${shelf.rootName}/$folder'),
+                icon: Icon(lib.isFavoriteFolder('${shelf.rootName}/$folder') ? Icons.star : Icons.star_border),
+                label: Text(lib.isFavoriteFolder('${shelf.rootName}/$folder') ? 'Ordner ist Favorit' : 'Ordner als Favorit'),
+              ),
+            ],
           ),
         if (lib.unavailableRoots.isNotEmpty)
           Padding(
@@ -349,11 +388,13 @@ class _BookTile extends StatelessWidget {
 }
 
 class _FolderTile extends StatelessWidget {
-  const _FolderTile({required this.name, required this.books, required this.onTap});
+  const _FolderTile({required this.name, required this.books, required this.onTap, required this.onLong, this.favorite = false});
 
   final String name;
   final List<PdfBook> books;
   final VoidCallback onTap;
+  final VoidCallback onLong;
+  final bool favorite;
 
   @override
   Widget build(BuildContext context) {
@@ -365,6 +406,7 @@ class _FolderTile extends StatelessWidget {
     const angles = [-0.07, 0.0, 0.07];
     return InkWell(
       onTap: onTap,
+      onLongPress: onLong,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -408,7 +450,7 @@ class _FolderTile extends StatelessWidget {
                           alignment: Alignment.bottomRight,
                           child: Padding(
                             padding: const EdgeInsets.all(6),
-                            child: Text('${books.length}', style: tx.labelMedium?.copyWith(color: const Color(0xFFE0B030), fontWeight: FontWeight.w700)),
+                            child: Text('${favorite ? '★ ' : ''}${books.length}', style: tx.labelMedium?.copyWith(color: const Color(0xFFE0B030), fontWeight: FontWeight.w700)),
                           ),
                         ),
                       ),

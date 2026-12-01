@@ -4,7 +4,6 @@ import 'package:saber/data/pdf_lab/pdf_fd_reader.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
-import 'package:saber/data/pdf_library/pdf_perf_log.dart';
 
 /// Öffnet ein PDF aus der Bibliothek ohne es ganz zu laden (Bereichslesen).
 class PdfOpened {
@@ -19,13 +18,7 @@ class PdfOpened {
   static Future<PdfOpened> open(PdfBook b) async {
     final fd = await PdfLabNative.openFd(b.uri);
     try {
-      // Weg 1 (schnell, vermutet): PDFium liest nativ über /proc/self/fd/<n>.
-      try {
-        final doc = await PdfDocument.openFile('/proc/self/fd/$fd');
-        return PdfOpened(doc, fd, 'Pfad');
-      } on Object catch (e) {
-        PdfPerfLog.add('Weg Pfad fehlgeschlagen (${b.title}): $e');
-      }
+      // Der Weg über /proc/self/fd/<n> scheitert auf dem Gerät immer (FPDF_ERR_FILE), daher gleich Bereichslesen.
       // Weg 2: Bereichslesen per Rückruf.
       final rd = PdfFdReader(fd);
       final doc = await PdfDocument.openCustom(

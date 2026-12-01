@@ -40,21 +40,50 @@ class PdfFdReader {
     _loaded.add((off, off + len));
   }
 
-  /// Für pdfrx `openCustom`: liest bis zu [size] Byte ab [position] an den
-  /// Anfang von [buffer] und gibt die Anzahl zurück.
-  int readAt(Uint8List buffer, int position, int size) {
-    final buf = malloc<Uint8>(size);
+  static const _block = 256 * 1024;
+  static const _maxBlocks = 160; // ca. 40 MB
+  final _cache = <int, Uint8List>{}; // LinkedHashMap: älteste zuerst
+
+  Uint8List? _blockAt(int idx) {
+    final hit = _cache.remove(idx);
+    if (hit != null) {
+      _cache[idx] = hit;
+      return hit;
+    }
+    final buf = malloc<Uint8>(_block);
     try {
       var done = 0;
-      while (done < size) {
-        final n = _pread(fd, buf + done, size - done, position + done);
+      while (done < _block) {
+        final n = _pread(fd, buf + done, _block - done, idx * _block + done);
         if (n <= 0) break;
         done += n;
       }
-      buffer.setRange(0, done, buf.asTypedList(done));
-      return done;
+      final data = Uint8List.fromList(buf.asTypedList(done));
+      _cache[idx] = data;
+      if (_cache.length > _maxBlocks) _cache.remove(_cache.keys.first);
+      return data;
     } finally {
       malloc.free(buf);
     }
+  }
+
+  /// Für pdfrx `openCustom`: liest bis zu [size] Byte ab [position] an den
+  /// Anfang von [buffer] und gibt die Anzahl zurück. Über Blöcke mit
+  /// Zwischenspeicher, weil PDFium sehr viele kleine Lesezugriffe macht und
+  /// jeder Zugriff auf der SD-Karte spürbar kostet.
+  int readAt(Uint8List buffer, int position, int size) {
+    var done = 0;
+    while (done < size) {
+      final pos = position + done;
+      final idx = pos ~/ _block;
+      final data = _blockAt(idx);
+      final inBlock = pos - idx * _block;
+      if (data == null || inBlock >= data.length) break;
+      final take = (data.length - inBlock) < (size - done) ? data.length - inBlock : size - done;
+      buffer.setRange(done, done + take, data, inBlock);
+      done += take;
+      if (data.length < _block) break;
+    }
+    return done;
   }
 }
