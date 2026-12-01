@@ -25,6 +25,8 @@ class PdfOpened {
         read: (buffer, position, size) => rd.readAt(buffer, position, size),
         fileSize: b.size,
         sourceName: b.fileName,
+        // Nur die erste Seite sofort messen; ohne das liest PDFium bei großen Heften alle Seitenobjekte (Protokoll: 30 s und mehr).
+        useProgressiveLoading: true,
       );
       return PdfOpened(doc, fd, 'Bereiche');
     } on Object {

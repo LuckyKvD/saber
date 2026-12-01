@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
@@ -58,6 +60,16 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
         _page = start;
         _pc = PageController(initialPage: start);
       });
+      // Seitengrößen im Hintergrund nachladen, beginnend bei der aktuellen Seite.
+      unawaited(o.document.loadPagesProgressively<void>(
+        startPageNumber: start + 1,
+        onPageLoadProgress: (loaded, total, _) {
+          if (mounted && _vertical) setState(() {});
+          return mounted && identical(_opened, o);
+        },
+      ).then((_) {
+        if (mounted) setState(() {});
+      }).catchError((Object _) {}));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     }
