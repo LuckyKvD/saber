@@ -593,3 +593,13 @@ Grundlage: Protokolle und Ergebnis-PDFs von Kay (Galaxy Tab Active 5; Aufsatz, 4
 6. Das Original-Aufsatz hat beschädigte Stream-Längen (qpdf: "expected endstream"); PDFium repariert das beim Laden still. Reale Magazine/Scans sind also nicht immer sauber.
 
 **Folgerung (Vermutung, Entscheidung bei Kay):** PDFium als Schreiber (Variante A) ist für "Originale auf der SD-Karte direkt ändern" ungeeignet: Der Zuwachs frisst Speicher und Schreibzeit, und die Darstellung in fremden Viewern hängt an fehlenden Appearance-Streams. Vorschlag **Variante C:** PDFium nur zum Anzeigen/Lesen; Schreiben mit einem **eigenen, rein anhängenden Schreiber** in Dart (Xref lesen, Annotationsobjekte mit eigenem Appearance-Stream anhängen, neuer Xref-Abschnitt/-Stream mit `/Prev`). Vorteile: Zuwachs im KB-Bereich, volle Kontrolle über Appearance-Streams (Transparenz, Schrift), Original-Bytes garantiert unberührt. Aufwand: PDF-Objektparser (inkl. Xref-Streams und Objekt-Streams) und Tests an vielen realen PDFs; verschlüsselte PDFs werden abgelehnt (Original bleibt unverändert).
+
+### 47.c Variante C: anhängender PDF-Schreiber (Stand 01.12.2026, Build grün)
+
+Entscheidung Kay: Variante C (eigener Schreiber nur zum Anhängen; PDFium bleibt Betrachter).
+
+- **Fakt:** `lib/data/pdf_lab/pdf_append.dart` liest die Xref-Kette (klassische Tabelle, Xref-Streams mit PNG-Prädiktoren, Hybrid `/XRefStm`, `/Prev`, Objektströme), findet Seite 1 über den Seitenbaum und hängt Ink- und Highlight-Annotationen mit eigenem Appearance-Stream an. Die Original-Bytes bleiben unverändert; verschlüsselte oder nicht lesbare Dateien lehnt er mit `PdfAppendError` ab.
+- **Fakt:** Testdateien in `test/fixtures/pdf_append/` (klassisch, Objektstrom, linearisiert, indirekte und direkte Annots, Kette, Kette mit Xref-Stream). `test/pdf_append_test.dart` prüft byte-genaue Übereinstimmung mit dem Python-Prototyp, Anhang unter 4000 Byte, Doppelanhängen und defekte Eingaben. CI-Lauf 46591289563: Analyse und Tests grün.
+- **Fakt:** Labor-Test "3b Variante C (anhängend)" läuft nur auf Arbeitskopien: lesen, sichern, bauen, Gegenprobe im Speicher, Konfliktprüfung, schreiben (`wt` ganze Datei oder `wa` nur Anhang), Rücklesen per SHA, neu öffnen.
+- **Unsicher:** Ob die SD-Karte den Modus `wa` unterstützt, ob Moon+ Reader und Foxit Pro die Annotationen anzeigen, und wie sich echte Magazin-Dateien verhalten.
+- **Offen:** Annotationstypen FreeText und Stamp, Formulare, Signaturen.
