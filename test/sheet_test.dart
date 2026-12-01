@@ -191,35 +191,35 @@ void main() {
         'E6': '=ARCSIN(1)',
         'E7': '=QUADRATESUMME(3;4)',
       });
-      double num(String ref) => (v(w, ref)! as num).toDouble();
-      expect(num('B1'), closeTo(2, 1e-12));
-      expect(num('B2'), closeTo(2.138089935299395, 1e-12));
-      expect(num('B3'), closeTo(4, 1e-12));
-      expect(num('B4'), closeTo(4.571428571428571, 1e-12));
-      expect(num('B5'), 4);
-      expect(num('B6'), closeTo(4.833333333333333, 1e-12));
-      expect(num('B7'), closeTo(0.65625, 1e-12));
-      expect(num('B8'), closeTo(3.6666666666666665, 1e-12));
-      expect(num('B9'), closeTo(0.9750021048517795, 1e-12));
-      expect(num('B10'), closeTo(0.7475074624530771, 1e-12));
-      expect(num('B11'), closeTo(1.959963984540054, 1e-9));
-      expect(num('B12'), closeTo(0.3989422804014327, 1e-12));
-      expect(num('B13'), closeTo(0.3413447460685429, 1e-12));
-      expect(num('B14'), closeTo(1.3130352854993315, 1e-12));
-      expect(num('B15'), closeTo(0.8509181282393216, 1e-12));
-      expect(num('B16'), closeTo(0.6480542736638855, 1e-12));
-      expect(num('B17'), closeTo(0.7853981633974483, 1e-12));
-      expect(num('B18'), closeTo(0.5493061443340549, 1e-12));
-      expect(num('B19'), closeTo(0.8427007929497149, 1e-12));
-      expect(num('B20'), closeTo(0.15729920705028513, 1e-12));
-      expect(num('B21'), closeTo(0.3222009151366684, 1e-12));
-      expect(num('E1'), 15);
+      double nm(String ref) => (v(w, ref)! as num).toDouble();
+      expect(nm('B1'), closeTo(2, 1e-12));
+      expect(nm('B2'), closeTo(2.138089935299395, 1e-12));
+      expect(nm('B3'), closeTo(4, 1e-12));
+      expect(nm('B4'), closeTo(4.571428571428571, 1e-12));
+      expect(nm('B5'), 4);
+      expect(nm('B6'), closeTo(4.833333333333333, 1e-12));
+      expect(nm('B7'), closeTo(0.65625, 1e-12));
+      expect(nm('B8'), closeTo(3.6666666666666665, 1e-12));
+      expect(nm('B9'), closeTo(0.9750021048517795, 1e-12));
+      expect(nm('B10'), closeTo(0.7475074624530771, 1e-12));
+      expect(nm('B11'), closeTo(1.959963984540054, 1e-9));
+      expect(nm('B12'), closeTo(0.3989422804014327, 1e-12));
+      expect(nm('B13'), closeTo(0.3413447460685429, 1e-12));
+      expect(nm('B14'), closeTo(1.3130352854993315, 1e-12));
+      expect(nm('B15'), closeTo(0.8509181282393216, 1e-12));
+      expect(nm('B16'), closeTo(0.6480542736638855, 1e-12));
+      expect(nm('B17'), closeTo(0.7853981633974483, 1e-12));
+      expect(nm('B18'), closeTo(0.5493061443340549, 1e-12));
+      expect(nm('B19'), closeTo(0.8427007929497149, 1e-12));
+      expect(nm('B20'), closeTo(0.15729920705028513, 1e-12));
+      expect(nm('B21'), closeTo(0.3222009151366684, 1e-12));
+      expect(nm('E1'), 15);
       expect(v(w, 'E2'), '17');
       expect(v(w, 'E3'), 'FF');
       expect(v(w, 'E4'), '1111');
       expect(v(w, 'E5'), '111');
-      expect(num('E6'), closeTo(1.5707963267948966, 1e-12));
-      expect(num('E7'), 25);
+      expect(nm('E6'), closeTo(1.5707963267948966, 1e-12));
+      expect(nm('E7'), 25);
     });
 
     test('Englische Namen werden verstanden', () {
@@ -1034,26 +1034,26 @@ void sortFilterTests() {
       expect(f('=ARCCOSHYP(1)'), '0');
       expect(f('=ARCCOSHYP(0,5)'), '#ZAHL!');
       expect(f('=ARCSINHYP(0)'), '0');
-      expect(num('=ARCSINHYP(1)'), closeTo(0.881373587, 1e-8));
-      expect(num('=ARCSINHYP(-1)'), closeTo(-0.881373587, 1e-8));
+      expect(nm('=ARCSINHYP(1)'), closeTo(0.881373587, 1e-8));
+      expect(nm('=ARCSINHYP(-1)'), closeTo(-0.881373587, 1e-8));
       expect(f('=ARCTANHYP(0)'), '0');
       expect(f('=ARCTANHYP(1)'), '#ZAHL!');
-      expect(num('=ARCTANHYP(0,5)'), closeTo(0.549306144, 1e-8));
-      expect(num('=KOTANGENS(PI()/4)'), closeTo(1, 1e-9));
-      expect(num('=COSEC(PI()/2)'), closeTo(1, 1e-9));
+      expect(nm('=ARCTANHYP(0,5)'), closeTo(0.549306144, 1e-8));
+      expect(nm('=KOTANGENS(PI()/4)'), closeTo(1, 1e-9));
+      expect(nm('=COSEC(PI()/2)'), closeTo(1, 1e-9));
       expect(f('=SEKANS(0)'), '1');
       expect(f('=COSEC(0)'), '#DIV/0!');
     });
 
     test('Zinsfunktionen: ZSATZINVEST, ZZR2, ISPMT, KUMZINSZ, KUMKAPITAL', () {
-      expect(num('=ZSATZINVEST(2;100;121)'), closeTo(0.1, 1e-9));
+      expect(nm('=ZSATZINVEST(2;100;121)'), closeTo(0.1, 1e-9));
       expect(f('=ZSATZINVEST(0;100;121)'), '#ZAHL!');
-      expect(num('=ZZR2(0,1;100;121)'), closeTo(2, 1e-9));
+      expect(nm('=ZZR2(0,1;100;121)'), closeTo(2, 1e-9));
       expect(f('=ZZR2(0;100;121)'), '#ZAHL!');
-      expect(num('=ISPMT(0,1;1;4;4000)'), closeTo(-300, 1e-9));
+      expect(nm('=ISPMT(0,1;1;4;4000)'), closeTo(-300, 1e-9));
       // Beispiel aus der Excel-Hilfe: 125.000 € über 30 Jahre, 9 %, Monate 13–24.
-      expect(num('=KUMZINSZ(0,09/12;360;125000;13;24;0)'), closeTo(-11135.23, 0.01));
-      expect(num('=KUMKAPITAL(0,09/12;360;125000;13;24;0)'), closeTo(-934.1071, 0.01));
+      expect(nm('=KUMZINSZ(0,09/12;360;125000;13;24;0)'), closeTo(-11135.23, 0.01));
+      expect(nm('=KUMKAPITAL(0,09/12;360;125000;13;24;0)'), closeTo(-934.1071, 0.01));
       expect(f('=KUMZINSZ(0,09/12;360;125000;13;24;1)'), '#ZAHL!');
     });
 
