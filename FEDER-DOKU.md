@@ -613,3 +613,15 @@ Entscheidung Kay: Variante C (eigener Schreiber nur zum Anhängen; PDFium bleibt
 - **Unsicher:** `pread64` über den SAF-Deskriptor der SD-Karte; Verhalten bei 185 MB und linearisierten Büchern.
 
 - **Entscheidung Kay (01.12.2026):** Verschlüsselte PDFs (z. B. ein 186-MB-Handbuch, Besitzer-Passwort vermutet) werden nur angezeigt und gelesen, aber nicht annotiert ("Ablehnen lassen"). Alle unverschlüsselten Dateien sind annotierbar. Der Schreiber meldet sie mit `PdfAppendError('verschlüsselt')`; die spätere Bibliothek zeigt dafür "Nur lesen (geschützt)" statt der Zeichenwerkzeuge. Verschlüsselung selbst unterstützen: bewusst zurückgestellt. Ein App-internes Annotationsformat für geschützte Dateien wäre eine spätere Option.
+
+## 47.d PDF-Bibliothek Phase 1, Zwischenstand 1 (01.12.2026, Build grün)
+
+- **Fakt (Gerätetest Kay, 01.12.2026):** Phase-0-Ergebnis vollständig: Aufsatz, Magazin und ein 252-MB-Heft nehmen Annotationen als Anhang (2–4 KB) an, per `wa` auf der SD-Karte, Rücklesen und Anzeige in Foxit bestätigt. Verschlüsselte PDFs: nur lesen (§47.c.1). Kay hat die Freigabe für die nächste Phase gegeben.
+- **Neu, Menü:** Fünfter Punkt "PDF" in der Navigation (`HomePage.pdfSubpage`, `RoutePaths.pdfRead`).
+- **Neu, Ordnerzugriff:** Kotlin `pickTree` (`ACTION_OPEN_DOCUMENT_TREE`, dauerhafte Freigabe) und `list` (rekursiv, nur PDF, Punktdateien ausgenommen, Tiefe 8). Kein `MANAGE_EXTERNAL_STORAGE`.
+- **Neu, Bibliothek:** `lib/data/pdf_library/pdf_library.dart`: mehrere Wurzeln mit Kurzname (Annahme N2), Regale = Favoriten, Wurzel selbst, direkte Unterordner; tiefere Ordner als Ordnerkarten. Zustand lokal in `pdf_library/state.json` im App-Ordner (nicht im Sync, A2). Letzte bekannte Liste bleibt erhalten, wenn eine Wurzel nicht lesbar ist.
+- **Neu, Oberfläche:** `lib/pages/pdf_library/`: Regalleiste, Buchkacheln mit Vorschau der ersten Seite (`PdfDocument.openCustom` über Dateideskriptor und `pread`, höchstens zwei gleichzeitig, kein Komplettladen), Favoriten (zunächst nur lokal), Sortierung (Name, zuletzt geöffnet, zuletzt geändert), Langdruck-Menü (Favorit, Info), Ziehen zum Aktualisieren, Neuscan beim Zurückkehren in die App.
+- **Neu, Leser:** `pdf_reader_page.dart`, nur lesend: horizontal blättern oder vertikal scrollen, Zoom, Seitenregler, "zuletzt gelesene Seite" wird gemerkt.
+- **Tests:** `test/pdf_library_test.dart` (Regale, Sortierung, Favoriten, Wurzel umbenennen).
+- **Noch offen in Phase 1:** Umblätter-Effekt und Geräusch, Doppelblatt, Seitenübersicht, Vorschaubilder im Cache auf dem Gerät (aktuell bei jedem Anzeigen neu gerendert), Favoriten über Nextcloud (`/_PDF/favoriten.json`), Fingerabdruck der Favoriten, Eintrag "PDF" in den Einstellungen für Wurzeln, SD-Karte-fehlt-Hinweis je Regal, Prüfung, dass die neuen Ordner nicht im Sync landen (Test).
+- **Unsicher:** pdfrx `openCustom` mit dem Dateideskriptor der SD-Karte bei großen Dateien; Vorschau-Last bei vielen Büchern.
