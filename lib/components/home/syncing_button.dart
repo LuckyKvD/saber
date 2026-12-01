@@ -5,7 +5,7 @@ import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
 
-class const SyncingButton({super.key}) extends HookWidget {
+class const SyncingButton({super.key, final Color? color}) extends HookWidget {
   /// The number of files transferred this session.
   static final filesTransferred = ValueNotifier(0);
 
@@ -72,6 +72,7 @@ class const SyncingButton({super.key}) extends HookWidget {
         : '${(percentage * 100).floor()} % · $pending offen';
 
     final button = IconButton(
+      color: color,
       onPressed: stows.loggedIn
           ? onPressed
           : (debugForceButtonActive ? () {} : null),
@@ -90,6 +91,7 @@ class const SyncingButton({super.key}) extends HookWidget {
               child: _AnimatedCircularProgressIndicator(
                 duration: const Duration(milliseconds: 200),
                 percentage: percentage,
+                color: color,
               ),
             ),
           ),
@@ -111,7 +113,10 @@ class const SyncingButton({super.key}) extends HookWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (syncing)
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
+          ),
         button,
       ],
     );
@@ -119,9 +124,10 @@ class const SyncingButton({super.key}) extends HookWidget {
 }
 
 class _AnimatedCircularProgressIndicator extends ImplicitlyAnimatedWidget {
-  const new({required super.duration, required this.percentage});
+  const new({required super.duration, required this.percentage, this.color});
 
   final double? percentage;
+  final Color? color;
 
   @override
   ImplicitlyAnimatedWidgetState<ImplicitlyAnimatedWidget> createState() =>
@@ -150,6 +156,7 @@ class _AnimatedCircularProgressIndicatorState
     return CircularProgressIndicator(
       semanticsLabel: 'Syncing progress',
       value: percentage,
+      color: widget.color,
     );
   }
 }

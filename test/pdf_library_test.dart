@@ -36,9 +36,9 @@ void main() {
   test('Regale: Favoriten zuerst, dann Wurzel und Ordner alphabetisch (N2)', () {
     final s = lib.shelves();
     expect(s.first.favorites, isTrue);
-    expect([for (final x in s.skip(1)) x.title], ['Bücher', 'Leer', 'SD', 'Zeitschriften']);
-    // Wurzel ohne PDFs erscheint trotzdem als leeres Regal.
-    expect(s.any((x) => x.rootName == 'Leer' && x.folder.isEmpty), isTrue);
+    expect([for (final x in s.skip(1)) x.title], ['Bücher', 'SD', 'Zeitschriften']);
+    // Eine Wurzel ohne PDFs direkt darin ist kein Regal (nur ihre Unterordner).
+    expect(s.any((x) => x.rootName == 'Leer'), isFalse);
   });
 
   test('Sortierung nach Name, Änderung und zuletzt geöffnet', () {

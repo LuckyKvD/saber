@@ -299,10 +299,7 @@ class PdfLibrary extends ChangeNotifier {
       final id = '${b.rootName}|$top';
       if (seen.add(id)) list.add(PdfShelf(rootName: b.rootName, folder: top));
     }
-    for (final r in roots) {
-      final id = '${r.name}|';
-      if (seen.add(id)) list.add(PdfShelf(rootName: r.name, folder: ''));
-    }
+    // Die Wurzel selbst erscheint nur, wenn PDFs direkt darin liegen (siehe oben).
     list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     return result..addAll(list);
   }

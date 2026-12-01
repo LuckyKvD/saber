@@ -48,6 +48,36 @@ class PdfCoverCache extends ChangeNotifier {
     return f != null && f.existsSync() ? f : null;
   }
 
+  final _aspects = <String, double>{};
+
+  /// Breite/Höhe des Vorschaubilds (aus dem PNG-Kopf, ohne Dekodieren).
+  double aspectOf(PdfBook b) {
+    final n = _name(b);
+    final known = _aspects[n];
+    if (known != null) return known;
+    final f = _fileFor(b);
+    double a = 0.75;
+    try {
+      if (f != null && f.existsSync()) {
+        final raf = f.openSync();
+        try {
+          final h = raf.readSync(24);
+          if (h.length == 24) {
+            final w = (h[16] << 24) | (h[17] << 16) | (h[18] << 8) | h[19];
+            final ht = (h[20] << 24) | (h[21] << 16) | (h[22] << 8) | h[23];
+            if (w > 0 && ht > 0) a = w / ht;
+          }
+        } finally {
+          raf.closeSync();
+        }
+        _aspects[n] = a;
+      }
+    } on Object {
+      // Standard 3:4
+    }
+    return a;
+  }
+
   bool hasFailed(PdfBook b) => _failed.contains(_name(b));
 
   /// Wird beim Anzeigen aufgerufen; erzeugt das Bild im Hintergrund.

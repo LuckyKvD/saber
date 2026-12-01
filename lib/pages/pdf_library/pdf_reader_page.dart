@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_perf_log.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
@@ -31,6 +32,9 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
   void initState() {
     super.initState();
     _pc = PageController();
+    PdfCoverCache.instance.init().then((_) {
+      if (mounted && _opened == null) setState(() {});
+    });
     _load();
   }
 
@@ -115,7 +119,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
       body: _error != null
           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Konnte nicht geöffnet werden:\n$_error', textAlign: TextAlign.center)))
           : o == null
-          ? const Center(child: CircularProgressIndicator())
+          ? _loadingView()
           : Column(
               children: [
                 Expanded(
@@ -143,6 +147,19 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
                   ),
               ],
             ),
+    );
+  }
+
+  /// Während das PDF öffnet: sofort die gemerkte Vorschau der ersten Seite zeigen.
+  Widget _loadingView() {
+    final b = lib.byKey(widget.bookKey);
+    final f = b == null ? null : PdfCoverCache.instance.cached(b);
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        if (f != null) Positioned.fill(child: Image.file(f, fit: BoxFit.contain)),
+        const CircularProgressIndicator(),
+      ],
     );
   }
 

@@ -96,21 +96,30 @@ class _PdfCoverState extends State<PdfCover> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final f = cache.cached(widget.book);
-    final Widget child;
+    Widget inner;
+    var aspect = 0.75;
     if (f != null) {
-      child = Image.file(f, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: 300);
+      aspect = cache.aspectOf(widget.book);
+      inner = Image.file(f, fit: BoxFit.fill, gaplessPlayback: true, cacheWidth: 300);
     } else if (cache.hasFailed(widget.book)) {
-      child = Center(child: Icon(Icons.picture_as_pdf, color: cs.outline, size: 40));
+      inner = Center(child: Icon(Icons.picture_as_pdf, color: cs.outline, size: 40));
     } else {
-      child = const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)));
+      inner = const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)));
     }
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(4),
-        boxShadow: const [BoxShadow(blurRadius: 6, offset: Offset(2, 3), color: Color(0x44000000))],
+    // Ganze Seite zeigen (nichts abschneiden), unten auf dem Regalbrett stehend.
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: AspectRatio(
+        aspectRatio: aspect,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(3),
+            boxShadow: const [BoxShadow(blurRadius: 6, offset: Offset(2, 3), color: Color(0x44000000))],
+          ),
+          child: ClipRRect(borderRadius: BorderRadius.circular(3), child: inner),
+        ),
       ),
-      child: ClipRRect(borderRadius: BorderRadius.circular(4), child: child),
     );
   }
 }
