@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -129,6 +130,35 @@ void main() {
         () => PdfAppender.buildSparse(good.length ~/ 2, reader, (w, h) => _specs),
         throwsA(isA<PdfAppendError>()),
       );
+    });
+    test('Klassische Xref-Tabelle liegt weiter als 64 KB vor dem Dateiende', () {
+      final out = BytesBuilder();
+      final offs = <int>[];
+      void w(String s) => out.add(latin1.encode(s));
+      void obj(int n, String body) {
+        offs.add(out.length);
+        w('$n 0 obj\n$body\nendobj\n');
+      }
+
+      w('%PDF-1.4\n');
+      obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+      obj(2, '<< /Type /Pages /Count 1 /Kids [3 0 R] >>');
+      obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>');
+      for (var n = 4; n <= 6000; n++) {
+        obj(n, 'null');
+      }
+      final x = out.length;
+      w('xref\n0 6001\n0000000000 65535 f \n');
+      for (final o in offs) {
+        w('${o.toString().padLeft(10, '0')} 00000 n \n');
+      }
+      w('trailer\n<< /Size 6001 /Root 1 0 R >>\nstartxref\n$x\n%%EOF\n');
+      final input = out.toBytes();
+      expect(input.length - x, greaterThan(100000));
+      void reader(Uint8List dst, int off, int len) => dst.setRange(off, off + len, input, off);
+      final mem = PdfAppender.build(input, _specs);
+      final sparse = PdfAppender.buildSparse(input.length, reader, (w, h) => _specs);
+      expect(sparse.tail, mem.tail);
     });
   });
 }

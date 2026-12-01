@@ -401,6 +401,7 @@ class PdfDoc {
     while (off != null) {
       if (seen.contains(off) || off >= b.length) throw PdfAppendError('Xref-Kette');
       seen.add(off);
+      _need(off, 64); // erst laden, dann prüfen, ob dort "xref" steht
       p = _skipWs(b, off);
       Map<String, Object?> tr;
       if (_startsWith(b, p, 'xref')) {
@@ -440,7 +441,7 @@ class PdfDoc {
   late final int lastStartxref;
 
   Map<String, Object?> _classic(int p) {
-    _need(p, 8 << 20);
+    _need(p, 32 << 20);
     while (true) {
       p = _skipWs(b, p);
       if (_startsWith(b, p, 'trailer')) {
