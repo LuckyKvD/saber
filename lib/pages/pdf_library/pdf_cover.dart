@@ -21,7 +21,7 @@ class PdfOpened {
     try {
       // Weg 1 (schnell, vermutet): PDFium liest nativ über /proc/self/fd/<n>.
       try {
-        final doc = await PdfDocument.openFile('/proc/self/fd/$fd', sourceName: b.fileName);
+        final doc = await PdfDocument.openFile('/proc/self/fd/$fd');
         return PdfOpened(doc, fd, 'Pfad');
       } on Object catch (e) {
         PdfPerfLog.add('Weg Pfad fehlgeschlagen (${b.title}): $e');
