@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:saber/data/pdf_lab/pdf_append.dart';
+import 'package:saber/data/pdf_lab/pdf_fd_reader.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_perf_log.dart';
@@ -47,6 +50,10 @@ class _Item {
   final bool blank;
   var selected = false;
 }
+
+/// Eigenes Top-Level, damit der Isolate-Closure nichts vom Widget-Zustand einfängt.
+Future<Uint8List> _rewriteInIsolate(TransferableTypedData t, List<PdfRewriteItem> items) =>
+    Isolate.run(() => PdfRewriter.build(t.materialize().asUint8List(), items));
 
 /// Minimales PDF mit einer leeren Seite (für „Leerseite einfügen“).
 Uint8List blankPagePdf(double w, double h) {
@@ -284,26 +291,48 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
     PdfDocument? blankDoc;
     PdfDocument? nd;
     try {
-      final list = <PdfPage>[];
-      for (final it in _items) {
-        if (it.blank) {
-          blankDoc ??= await PdfDocument.openData(blankPagePdf(it.w, it.h), sourceName: 'leer-${DateTime.now().microsecondsSinceEpoch}');
-          list.add(blankDoc.pages.first);
-        } else {
-          var pg = _doc.pages[it.src];
-          for (var k = 0; k < it.rot % 4; k++) {
-            pg = pg.rotatedCW90();
-          }
-          list.add(pg);
+      Uint8List? bytes;
+      // 1. Eigener Neuschreiber: übernimmt nur, was die behaltenen Seiten brauchen.
+      try {
+        final fd = await PdfLabNative.openFd(widget.book.uri);
+        final Uint8List raw;
+        try {
+          raw = PdfFdReader(fd).bytesAt(0, widget.book.size);
+        } finally {
+          await PdfLabNative.closeFd(fd);
         }
+        final items = [
+          for (final it in _items) it.blank ? PdfRewriteItem.blank(it.w, it.h) : PdfRewriteItem.page(it.src, it.rot),
+        ];
+        final t = TransferableTypedData.fromList([raw]);
+        bytes = await _rewriteInIsolate(t, items);
+        PdfPerfLog.add('Neu geschrieben (eigener Schreiber): ${widget.book.size} -> ${bytes.length} Byte, ${_items.length} Seiten');
+      } on PdfAppendError catch (e) {
+        PdfPerfLog.add('Eigener Schreiber nicht möglich ($e), Rückfall auf PDFium');
+        bytes = null;
       }
-      // Ergebnis in einem frischen Dokument aufbauen: pdfrx' Seitenumbau
-      // überspringt Änderungen, wenn nur hintere Seiten fehlen (nichts
-      // "verschoben"), und löscht dann nichts. Importe aus fremden Dokumenten
-      // lösen den Umbau sicher aus (wie beim Extrahieren).
-      nd = await PdfDocument.createNew(sourceName: 'neu-${DateTime.now().microsecondsSinceEpoch}');
-      nd.pages = list;
-      final bytes = await nd.encodePdf();
+      // 2. Rückfall (z. B. verschlüsselte Dateien): PDFium in frischem Dokument.
+      if (bytes == null) {
+        final list = <PdfPage>[];
+        for (final it in _items) {
+          if (it.blank) {
+            blankDoc ??= await PdfDocument.openData(blankPagePdf(it.w, it.h), sourceName: 'leer-${DateTime.now().microsecondsSinceEpoch}');
+            list.add(blankDoc.pages.first);
+          } else {
+            var pg = _doc.pages[it.src];
+            for (var k = 0; k < it.rot % 4; k++) {
+              pg = pg.rotatedCW90();
+            }
+            list.add(pg);
+          }
+        }
+        // pdfrx' Seitenumbau überspringt Änderungen, wenn nur hintere Seiten
+        // fehlen; Importe aus einem anderen Dokument lösen ihn sicher aus.
+        nd = await PdfDocument.createNew(sourceName: 'neu-${DateTime.now().microsecondsSinceEpoch}');
+        nd.pages = list;
+        bytes = await nd.encodePdf();
+        PdfPerfLog.add('Neu geschrieben (PDFium): ${widget.book.size} -> ${bytes.length} Byte');
+      }
       // Prüfen, dass das Ergebnis lesbar ist und die erwartete Seitenzahl hat.
       final check = await PdfDocument.openData(bytes, sourceName: 'pruefung-${DateTime.now().microsecondsSinceEpoch}');
       final n = check.pages.length;

@@ -295,4 +295,47 @@ void main() {
       expect(sparse.tail, mem.tail);
     });
   });
+
+  group('PdfRewriter: Neuschreiben', () {
+    int count(PdfDoc d) {
+      var n = 0;
+      while (true) {
+        try {
+          d.pageAt(n);
+        } on PdfAppendError {
+          return n;
+        }
+        n++;
+      }
+    }
+
+    test('hintere Seite entfernen, MediaBox wird übernommen', () {
+      final out = PdfRewriter.build(_threePagePdf(), const [PdfRewriteItem.page(0, 0), PdfRewriteItem.page(1, 0)]);
+      final d = PdfDoc(out);
+      expect(count(d), 2);
+      final box = d.pageBox(d.pageAt(0).$2);
+      expect((box.$3, box.$4), (200.0, 400.0));
+    });
+
+    test('Drehen, Kopieren, Leerseite, Umsortieren', () {
+      final out = PdfRewriter.build(_threePagePdf(), const [
+        PdfRewriteItem.page(2, 1),
+        PdfRewriteItem.page(0, 0),
+        PdfRewriteItem.page(0, 0),
+        PdfRewriteItem.blank(100, 50),
+      ]);
+      final d = PdfDoc(out);
+      expect(count(d), 4);
+      expect(d.pageBox(d.pageAt(0).$2).$5, 90);
+      final blank = d.pageBox(d.pageAt(3).$2);
+      expect((blank.$3, blank.$4), (100.0, 50.0));
+      // Jede Seite ist ein eigenes Objekt (kein doppelter Eintrag im Seitenbaum).
+      final refs = {for (var i = 0; i < 4; i++) (d.pageAt(i).$1! as PdfRef).n};
+      expect(refs.length, 4);
+    });
+
+    test('ohne Seiten wird abgelehnt', () {
+      expect(() => PdfRewriter.build(_threePagePdf(), const []), throwsA(isA<PdfAppendError>()));
+    });
+  });
 }

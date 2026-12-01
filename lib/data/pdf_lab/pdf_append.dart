@@ -1208,3 +1208,230 @@ abstract class PdfAppender {
     return PdfUpdate(out.toBytes(), base);
   }
 }
+
+/// Eine Seite des Ergebnisses für [PdfRewriter.build].
+class PdfRewriteItem {
+  const PdfRewriteItem.page(this.src, this.rot) : w = 0, h = 0;
+  const PdfRewriteItem.blank(this.w, this.h) : src = -1, rot = 0;
+
+  /// Seite im Original (ab 0); -1 = leere Seite.
+  final int src;
+
+  /// Zusätzliche Viertelumdrehungen im Uhrzeigersinn.
+  final int rot;
+  final double w;
+  final double h;
+}
+
+const Object _dead = Object();
+
+/// Schreibt ein PDF komplett neu: nur die von den gewählten Seiten erreichbaren
+/// Objekte werden übernommen, Streams byteweise unverändert. Entfernte Seiten
+/// und alles, was nur an ihnen hängt, sind danach nicht mehr in der Datei.
+///
+/// Nicht übernommen werden Lesezeichen, benannte Ziele, Formularfelder
+/// (AcroForm), Seitenbeschriftungen und Strukturbaum. Verweise (Links) auf
+/// entfernte Seiten werden entfernt. Verschlüsselte Dateien: [PdfAppendError].
+abstract class PdfRewriter {
+  static Uint8List build(Uint8List data, List<PdfRewriteItem> items) {
+    if (items.isEmpty) throw PdfAppendError('keine Seiten');
+    try {
+      return _build(data, items);
+    } on PdfAppendError {
+      rethrow;
+    } on Object catch (e) {
+      throw PdfAppendError('unerwartet: $e');
+    }
+  }
+
+  static Uint8List _build(Uint8List data, List<PdfRewriteItem> items) {
+    final doc = PdfDoc(data);
+    final k = items.length;
+    // Nummern: 1 Katalog, 2 Seitenbaum, 3.. Seiten, danach übernommene Objekte.
+    var next = 3 + k;
+    final map = <int, int>{}; // alte Objektnummer -> neue
+    final queue = <int>[];
+    final keptPage = <int, int>{}; // alte Seitenobjekt-Nummer -> neue (erste Verwendung)
+
+    // Alte Seitenobjekte der behaltenen Seiten bestimmen.
+    for (var i = 0; i < k; i++) {
+      final it = items[i];
+      if (it.src < 0) continue;
+      final (ref, _) = doc.pageAt(it.src);
+      if (ref is PdfRef) keptPage.putIfAbsent(ref.n, () => 3 + i);
+    }
+
+    Object? conv(Object? v) {
+      if (v is PdfRef) {
+        final t = doc.get(v.n);
+        if (t == null) return null;
+        if (t is Map<String, Object?>) {
+          final ty = t['Type'];
+          if (ty is PdfName && (ty.name == 'Page' || ty.name == 'Pages')) {
+            final nn = keptPage[v.n];
+            return nn == null ? _dead : PdfRef(nn, 0);
+          }
+        }
+        var nn = map[v.n];
+        if (nn == null) {
+          nn = next++;
+          map[v.n] = nn;
+          queue.add(v.n);
+        }
+        return PdfRef(nn, 0);
+      }
+      if (v is Map<String, Object?>) return convMap(v, const {});
+      if (v is List) {
+        final out = <Object?>[];
+        for (var i = 0; i < v.length; i++) {
+          final c = conv(v[i]);
+          if (identical(c, _dead)) {
+            if (i == 0 && v.length > 1) return _dead; // Ziel-Array auf entfernte Seite
+            out.add(null);
+          } else {
+            out.add(c);
+          }
+        }
+        return out;
+      }
+      return v;
+    }
+
+    Map<String, Object?> convMap(Map<String, Object?> m, Set<String> skip) {
+      final out = <String, Object?>{};
+      m.forEach((key, val) {
+        if (skip.contains(key)) return;
+        final c = conv(val);
+        if (identical(c, _dead)) return;
+        out[key] = c;
+      });
+      return out;
+    }
+
+    // Vererbte Seiteneigenschaften sammeln.
+    Object? inherited(Map<String, Object?> page, String key) {
+      Object? node = page;
+      for (var i = 0; i < 32; i++) {
+        final d = doc.res(node);
+        if (d is! Map<String, Object?>) return null;
+        if (d.containsKey(key)) return d[key];
+        node = d['Parent'];
+        if (node == null) return null;
+      }
+      return null;
+    }
+
+    final pageBodies = <Uint8List>[];
+    for (var i = 0; i < k; i++) {
+      final it = items[i];
+      Map<String, Object?> d;
+      if (it.src < 0) {
+        d = <String, Object?>{
+          'Type': const PdfName('Page'),
+          'MediaBox': [0, 0, PdfNum(_fnum(it.w)), PdfNum(_fnum(it.h))],
+          'Resources': <String, Object?>{},
+        };
+        final r = (it.rot % 4) * 90;
+        if (r != 0) d['Rotate'] = r;
+      } else {
+        final (_, src) = doc.pageAt(it.src);
+        d = convMap(src, const {'Parent'});
+        for (final key in const ['Resources', 'MediaBox', 'CropBox', 'Rotate']) {
+          if (!d.containsKey(key)) {
+            final iv = inherited(src, key);
+            if (iv != null) {
+              final c = conv(iv);
+              if (!identical(c, _dead)) d[key] = c;
+            }
+          }
+        }
+        d['Type'] = const PdfName('Page');
+        if (it.rot % 4 != 0) {
+          final cur = d['Rotate'];
+          final base = cur == null ? 0 : _num(doc.res(cur));
+          d['Rotate'] = (((base ~/ 90) + it.rot) % 4) * 90;
+        }
+      }
+      d['Parent'] = const PdfRef(2, 0);
+      pageBodies.add(_serBytes(d));
+    }
+
+    // Katalog (nur unkritische Einträge).
+    final srcRoot = doc.res(doc.trailer!['Root']);
+    if (srcRoot is! Map<String, Object?>) throw PdfAppendError('Root');
+    final cat = <String, Object?>{'Type': const PdfName('Catalog'), 'Pages': const PdfRef(2, 0)};
+    for (final key in const ['Lang', 'ViewerPreferences', 'PageLayout', 'PageMode', 'Metadata', 'OCProperties']) {
+      if (srcRoot.containsKey(key)) {
+        final c = conv(srcRoot[key]);
+        if (!identical(c, _dead) && c != null) cat[key] = c;
+      }
+    }
+    final tr = <String, Object?>{'Root': const PdfRef(1, 0)};
+    if (doc.trailer!.containsKey('Info')) {
+      final c = conv(doc.trailer!['Info']);
+      if (c is PdfRef) tr['Info'] = c;
+    }
+    if (doc.trailer!.containsKey('ID')) {
+      final c = conv(doc.trailer!['ID']);
+      if (c is List) tr['ID'] = c;
+    }
+
+    // Übernommene Objekte abarbeiten.
+    final bodies = <int, Uint8List>{};
+    var qi = 0;
+    while (qi < queue.length) {
+      final old = queue[qi++];
+      final nn = map[old]!;
+      final o = doc.get(old);
+      if (o is PdfStream) {
+        final ty = o.dict['Type'];
+        if (ty is PdfName && (ty.name == 'ObjStm' || ty.name == 'XRef')) {
+          bodies[nn] = _serBytes(null);
+          continue;
+        }
+        final dd = convMap(o.dict, const {'Length'});
+        dd['Length'] = o.raw.length;
+        bodies[nn] = (BytesBuilder()
+              ..add(_serBytes(dd))
+              ..add(latin1.encode('\nstream\n'))
+              ..add(o.raw)
+              ..add(latin1.encode('\nendstream')))
+            .toBytes();
+      } else {
+        final c = conv(o);
+        bodies[nn] = _serBytes(identical(c, _dead) ? null : c);
+      }
+    }
+    bodies[1] = _serBytes(cat);
+    bodies[2] = _serBytes(<String, Object?>{
+      'Type': const PdfName('Pages'),
+      'Kids': [for (var i = 0; i < k; i++) PdfRef(3 + i, 0)],
+      'Count': k,
+    });
+    for (var i = 0; i < k; i++) {
+      bodies[3 + i] = pageBodies[i];
+    }
+
+    final out = BytesBuilder()..add(latin1.encode('%PDF-1.7\n'))..add([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]);
+    final offs = List<int>.filled(next, 0);
+    for (var n = 1; n < next; n++) {
+      offs[n] = out.length;
+      out
+        ..add(latin1.encode('$n 0 obj\n'))
+        ..add(bodies[n] ?? _serBytes(null))
+        ..add(latin1.encode('\nendobj\n'));
+    }
+    final xpos = out.length;
+    final xr = StringBuffer('xref\n0 $next\n0000000000 65535 f \n');
+    for (var n = 1; n < next; n++) {
+      xr.write('${offs[n].toString().padLeft(10, '0')} 00000 n \n');
+    }
+    out.add(latin1.encode(xr.toString()));
+    final t = Map<String, Object?>.of(tr)..['Size'] = next;
+    out
+      ..add(latin1.encode('trailer\n'))
+      ..add(_serBytes(t))
+      ..add(latin1.encode('\nstartxref\n$xpos\n%%EOF\n'));
+    return out.toBytes();
+  }
+}
