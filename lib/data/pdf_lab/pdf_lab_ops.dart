@@ -32,6 +32,7 @@ abstract class PdfLabOps {
     PdfDocument doc,
     String id, {
     Set<String> kinds = const {'ink', 'highlight', 'freetext', 'stamp'},
+    bool generateContent = false,
     void Function(String)? trace,
   }) {
     return doc.useNativeDocumentHandle((h) {
@@ -151,9 +152,11 @@ abstract class PdfLabOps {
           trace?.call('   ← Stempel fertig');
           }
         });
-        trace?.call('   → Seiteninhalt erzeugen');
-        lib.FPDFPage_GenerateContent(page);
-        trace?.call('   ← Seiteninhalt fertig');
+        if (generateContent) {
+          trace?.call('   → Seiteninhalt erzeugen');
+          lib.FPDFPage_GenerateContent(page);
+          trace?.call('   ← Seiteninhalt fertig');
+        }
       } finally {
         lib.FPDF_ClosePage(page);
       }
@@ -162,7 +165,11 @@ abstract class PdfLabOps {
   }
 
   /// Liest die Annotationen von Seite 1 aus (Anzahl, Typ, NM, Feder_Data, AP-Länge).
-  static Future<List<String>> inspectFirstPage(PdfDocument doc) {
+  static Future<List<String>> inspectFirstPage(
+    PdfDocument doc, {
+    bool deep = false,
+    void Function(String)? trace,
+  }) {
     return doc.useNativeDocumentHandle((h) {
       final lib = _lib;
       final log = <String>[];
@@ -170,16 +177,28 @@ abstract class PdfLabOps {
       final page = lib.FPDF_LoadPage(document, 0);
       if (page == nullptr) throw StateError('Seite 1 nicht ladbar');
       try {
+        trace?.call('   Seite 1 geladen, zähle Annotationen …');
         final count = lib.FPDFPage_GetAnnotCount(page);
+        trace?.call('   Anzahl: $count');
         log.add('COUNT:$count');
         for (var i = 0; i < count; i++) {
+          trace?.call('   → Annotation $i holen');
           final a = lib.FPDFPage_GetAnnot(page, i);
           if (a == nullptr) continue;
           using((arena) {
             final sub = lib.FPDFAnnot_GetSubtype(a);
+            trace?.call('   Annotation $i: Typ $sub');
+            if (!deep) {
+              log.add('  [$i] Typ $sub');
+              return;
+            }
+            trace?.call('   → NM lesen');
             final nm = _readString(lib, a, 'NM', arena);
+            trace?.call('   → Feder_Data lesen');
             final fd = _readString(lib, a, 'Feder_Data', arena);
+            trace?.call('   → AP-Länge lesen');
             final apLen = _apLength(lib, a, arena);
+            trace?.call('   → Objekte zählen');
             final objs = lib.FPDFAnnot_GetObjectCount(a);
             log.add(
               '  [$i] Typ $sub, NM=${nm ?? "-"}, Feder_Data=${fd ?? "-"}, '

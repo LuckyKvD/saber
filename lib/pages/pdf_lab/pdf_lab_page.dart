@@ -35,6 +35,8 @@ class _PdfLabPageState extends State<PdfLabPage> {
 
   File? _logFile;
   bool _dryRun = false;
+  bool _deep = false;
+  bool _genContent = false;
   bool _runOpen = false;
   final _kinds = <String>{'ink', 'highlight', 'freetext', 'stamp'};
 
@@ -174,7 +176,7 @@ class _PdfLabPageState extends State<PdfLabPage> {
       await _logFile?.writeAsString('', flush: true); // neues Protokoll je Lauf
     } catch (_) {}
     _runOpen = true;
-    _add('LAUF BEGINN: ${t.name}, Modus "$_mode", nur prüfen: $_dryRun, Arten: ${_kinds.join(",")}');
+    _add('LAUF BEGINN: ${t.name}, Modus "$_mode", nur prüfen: $_dryRun, tief: $_deep, Inhalt neu: $_genContent, Arten: ${_kinds.join(",")}');
     _add('   Speicher der App: ${_mb()}');
     final before = await PdfLabNative.stat(t.uri);
     if (before.size > _maxBytes) {
@@ -217,7 +219,7 @@ class _PdfLabPageState extends State<PdfLabPage> {
       _add('3 Geöffnet: ${doc.pages.length} Seiten');
       sigs = await PdfLabOps.signatureCount(doc);
       _add('   Signaturen: $sigs${sigs > 0 ? "  → ACHTUNG: Änderung bricht die Signatur" : ""}');
-      beforeInfo = await PdfLabOps.inspectFirstPage(doc);
+      beforeInfo = await PdfLabOps.inspectFirstPage(doc, deep: _deep, trace: _add);
       final c0 = PdfLabOps.countFrom(beforeInfo);
       _add('   Annotationen Seite 1 vorher: $c0');
       for (final l in beforeInfo.where((l) => !l.startsWith('COUNT:'))) {
@@ -227,7 +229,7 @@ class _PdfLabPageState extends State<PdfLabPage> {
       // 4 Annotieren
       final id = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
       _add('4 Annotieren startet, Speicher ${_mb()}');
-      final ann = await PdfLabOps.annotateFirstPage(doc, id, kinds: _kinds, trace: _add);
+      final ann = await PdfLabOps.annotateFirstPage(doc, id, kinds: _kinds, generateContent: _genContent, trace: _add);
       _add('4 Annotieren:');
       for (final l in ann) {
         _add('   $l');
@@ -241,6 +243,7 @@ class _PdfLabPageState extends State<PdfLabPage> {
       final out = await doc.encodePdf(incremental: true);
       _add('5 Inkrementell kodiert: ${out.length} Byte (+${out.length - orig.length}) in ${sw.elapsedMilliseconds} ms, Speicher ${_mb()}');
       final append = PdfLabOps.startsWith(out, orig);
+      _add('   Zuwachs: ${(100 * (out.length - orig.length) / orig.length).toStringAsFixed(1)} % der Originalgröße');
       _add('   Original-Bytes unverändert am Anfang (reines Anhängen): ${append ? "JA" : "NEIN"}');
       final header = out.length > 5 ? String.fromCharCodes(out.sublist(0, 5)) : '';
       _add('   Kopfzeile "$header" ${header == "%PDF-" ? "OK" : "FEHLER"}');
@@ -250,9 +253,11 @@ class _PdfLabPageState extends State<PdfLabPage> {
       }
 
       // 6 Gegenprobe im Speicher
+      _add('6 öffne das Ergebnis aus dem Speicher …');
       final doc2 = await PdfDocument.openData(out, sourceName: 'check');
+      _add('   Ergebnis geöffnet: ${doc2.pages.length} Seiten');
       try {
-        final after = await PdfLabOps.inspectFirstPage(doc2);
+        final after = await PdfLabOps.inspectFirstPage(doc2, deep: _deep, trace: _add);
         final c1 = PdfLabOps.countFrom(after);
         final want = PdfLabOps.countFrom(beforeInfo) + 4;
         _add('6 Gegenprobe im Speicher: $c1 Annotationen (erwartet $want) ${c1 == want ? "OK" : "ABWEICHUNG"}');
@@ -300,9 +305,10 @@ class _PdfLabPageState extends State<PdfLabPage> {
       }
 
       // 9 Neu einlesen aus der Datei
+      _add('9 öffne die geschriebene Datei …');
       final doc3 = await PdfDocument.openData(back, sourceName: 'final');
       try {
-        final fin = await PdfLabOps.inspectFirstPage(doc3);
+        final fin = await PdfLabOps.inspectFirstPage(doc3, deep: _deep, trace: _add);
         final c2 = PdfLabOps.countFrom(fin);
         _add('9 Neu eingelesen aus der Datei: $c2 Annotationen ${c2 == PdfLabOps.countFrom(beforeInfo) + 4 ? "OK" : "ABWEICHUNG"}');
       } finally {
@@ -384,6 +390,16 @@ class _PdfLabPageState extends State<PdfLabPage> {
                       DropdownMenuItem(value: 'w', child: Text('Modus w')),
                     ],
                     onChanged: _busy ? null : (v) => setState(() => _mode = v ?? 'wt'),
+                  ),
+                  FilterChip(
+                    label: const Text('Tiefe Prüfung (Namen, AP)'),
+                    selected: _deep,
+                    onSelected: _busy ? null : (v) => setState(() => _deep = v),
+                  ),
+                  FilterChip(
+                    label: const Text('Seiteninhalt neu erzeugen'),
+                    selected: _genContent,
+                    onSelected: _busy ? null : (v) => setState(() => _genContent = v),
                   ),
                   FilterChip(
                     label: const Text('Nur im Speicher prüfen'),
