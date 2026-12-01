@@ -40,6 +40,24 @@ class PdfFdReader {
     _loaded.add((off, off + len));
   }
 
+  /// Liest [len] Byte ab [off] direkt (ohne Zwischenspeicher), z. B. zur Prüfung nach dem Schreiben.
+  Uint8List bytesAt(int off, int len) {
+    final out = Uint8List(len);
+    final buf = malloc<Uint8>(len == 0 ? 1 : len);
+    try {
+      var done = 0;
+      while (done < len) {
+        final n = _pread(fd, buf + done, len - done, off + done);
+        if (n <= 0) throw StateError('pread lieferte $n bei ${off + done}');
+        done += n;
+      }
+      out.setRange(0, len, buf.asTypedList(len));
+    } finally {
+      malloc.free(buf);
+    }
+    return out;
+  }
+
   static const _block = 256 * 1024;
   static const _maxBlocks = 160; // ca. 40 MB
   final _cache = <int, Uint8List>{}; // LinkedHashMap: älteste zuerst

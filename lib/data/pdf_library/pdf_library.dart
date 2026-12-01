@@ -131,6 +131,15 @@ class PdfLibrary extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Nach dem Anhängen von Anmerkungen: neue Größe und Zeit des Buchs merken.
+  Future<PdfBook> updateBookMeta(PdfBook b, int size, int modified) async {
+    final nb = PdfBook(rootName: b.rootName, rel: b.rel, uri: b.uri, size: size, modified: modified);
+    books = [for (final x in books) x.key == b.key ? nb : x];
+    await _save();
+    notifyListeners();
+    return nb;
+  }
+
   Future<void> _save() async {
     final f = _file;
     if (f == null) return;

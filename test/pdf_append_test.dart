@@ -24,7 +24,93 @@ const _specs = [
 Uint8List _read(String name) =>
     File('test/fixtures/pdf_append/$name').readAsBytesSync();
 
+
+Uint8List _threePagePdf() {
+  final objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 /MediaBox [0 0 200 400] >>',
+    '<< /Type /Pages /Parent 2 0 R /Kids [5 0 R 6 0 R] /Count 2 >>',
+    '<< /Type /Page /Parent 2 0 R >>',
+    '<< /Type /Page /Parent 3 0 R >>',
+    '<< /Type /Page /Parent 3 0 R >>',
+  ];
+  final b = StringBuffer('%PDF-1.4\n');
+  final offs = <int>[];
+  for (var i = 0; i < objs.length; i++) {
+    offs.add(b.length);
+    b.write('${i + 1} 0 obj\n${objs[i]}\nendobj\n');
+  }
+  final x = b.length;
+  b.write('xref\n0 ${objs.length + 1}\n0000000000 65535 f \n');
+  for (final o in offs) {
+    b.write('${o.toString().padLeft(10, '0')} 00000 n \n');
+  }
+  b.write('trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n$x\n%%EOF\n');
+  return Uint8List.fromList(latin1.encode(b.toString()));
+}
+
+void _multiPageTests() {
+  group('PdfAppender: beliebige Seiten, Striche in Seitenkoordinaten', () {
+    test('pageAt findet Seiten im verschachtelten Seitenbaum', () {
+      final doc = PdfDoc(_threePagePdf());
+      expect((doc.pageAt(0).$1! as PdfRef).n, 5);
+      expect((doc.pageAt(1).$1! as PdfRef).n, 6);
+      expect((doc.pageAt(2).$1! as PdfRef).n, 4);
+      expect(() => doc.pageAt(3), throwsA(isA<PdfAppendError>()));
+    });
+
+    test('Striche auf Seite 2 und 3, zweimal hintereinander gespeichert', () {
+      final input = _threePagePdf();
+      const a = PdfAnnotSpec.stroke(
+        page: 1,
+        points: [(0.5, 0.25), (0.6, 0.3)],
+        rgb: [0, 0, 1],
+        width: 0.01,
+      );
+      const b = PdfAnnotSpec.stroke(
+        page: 2,
+        points: [(0.1, 0.1)],
+        rgb: [1, 0.9, 0],
+        width: 0.05,
+        alpha: 0.4,
+      );
+      final once = PdfAppender.build(input, [a, b]).apply(input);
+      final twice = PdfAppender.build(once, [a]).apply(once);
+      expect(twice.sublist(0, once.length), once);
+      final doc = PdfDoc(twice);
+      List<Object?> annots(int i) {
+        final (_, pg) = doc.pageAt(i);
+        final v = doc.res(pg['Annots']);
+        return v is List ? v : const [];
+      }
+
+      expect(annots(0), isEmpty);
+      expect(annots(1).length, 2);
+      expect(annots(2).length, 1);
+      final first = doc.res(annots(1).first)! as Map<String, Object?>;
+      final ink = doc.res(first['InkList'])! as List;
+      final pts = doc.res(ink.first)! as List;
+      expect((pts[0] as num).toDouble(), closeTo(100, 1e-6));
+      expect((pts[1] as num).toDouble(), closeTo(300, 1e-6));
+      final marker = doc.res(annots(2).first)! as Map<String, Object?>;
+      expect(marker['CA'], 0.4);
+    });
+
+    test('Gedrehte Seiten werden abgelehnt', () {
+      final s = latin1.decode(_threePagePdf()).replaceFirst('/Type /Page /Parent 3 0 R >>', '/Type /Page /Parent 3 0 R /Rotate 90 >>');
+      // Offsets verschieben sich nicht gültig; deshalb nur prüfen, dass nicht still falsch geschrieben wird.
+      expect(
+        () => PdfAppender.build(Uint8List.fromList(latin1.encode(s)), [
+          const PdfAnnotSpec.stroke(page: 0, points: [(0.5, 0.5)], rgb: [0, 0, 0], width: 0.01),
+        ]),
+        throwsA(isA<PdfAppendError>()),
+      );
+    });
+  });
+}
+
 void main() {
+  _multiPageTests();
   group('PdfAppender: anhängendes Update', () {
     for (final n in [
       'classic',

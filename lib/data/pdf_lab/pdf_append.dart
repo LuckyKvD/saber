@@ -624,6 +624,72 @@ class PdfDoc {
     return (595, 842);
   }
 
+  /// Seite mit Nummer [index] (ab 0) samt Verweis; durchläuft den Seitenbaum über `Count`.
+  (Object?, Map<String, Object?>) pageAt(int index) {
+    if (index == 0) return page1();
+    final root = res(trailer!['Root']);
+    if (root is! Map<String, Object?>) throw PdfAppendError('Root');
+    var nodeRef = root['Pages'];
+    var idx = index;
+    for (var depth = 0; depth < 64; depth++) {
+      final node = res(nodeRef);
+      if (node is! Map<String, Object?>) throw PdfAppendError('Seitenbaum');
+      final kids = res(node['Kids']);
+      if (kids is! List) {
+        if (idx == 0) return (nodeRef, node);
+        throw PdfAppendError('Seite $index fehlt');
+      }
+      Object? next;
+      for (final k in kids) {
+        final c = res(k);
+        if (c is! Map<String, Object?>) throw PdfAppendError('Seitenbaum');
+        if (c.containsKey('Kids')) {
+          final cnt = res(c['Count']);
+          if (cnt is! num) throw PdfAppendError('Count');
+          if (idx < cnt) {
+            next = k;
+            break;
+          }
+          idx -= cnt.toInt();
+        } else {
+          if (idx == 0) return (k, c);
+          idx--;
+        }
+      }
+      if (next == null) throw PdfAppendError('Seite $index fehlt');
+      nodeRef = next;
+    }
+    throw PdfAppendError('Seitenbaum');
+  }
+
+  /// Sichtbarer Bereich der Seite (CropBox, sonst MediaBox, auch geerbt):
+  /// links, unten, Breite, Höhe. Seiten mit /Rotate ungleich 0 werden abgelehnt.
+  (double, double, double, double) pageBox(Map<String, Object?> page) {
+    Object? node = page;
+    Object? crop;
+    Object? media;
+    Object? rot;
+    for (var i = 0; i < 16; i++) {
+      final n = res(node);
+      if (n is! Map<String, Object?>) break;
+      crop ??= n['CropBox'];
+      media ??= n['MediaBox'];
+      rot ??= n['Rotate'];
+      node = n['Parent'];
+    }
+    final r = res(rot);
+    if (r is num && r.toInt() % 360 != 0) throw PdfAppendError('Seite gedreht');
+    final box = res(crop ?? media);
+    if (box is! List || box.length != 4) throw PdfAppendError('MediaBox');
+    final v = box.map((e) => _dbl(res(e))).toList();
+    final x0 = v[0] < v[2] ? v[0] : v[2];
+    final y0 = v[1] < v[3] ? v[1] : v[3];
+    final w = (v[2] - v[0]).abs();
+    final h = (v[3] - v[1]).abs();
+    if (w <= 0 || h <= 0) throw PdfAppendError('MediaBox');
+    return (x0, y0, w, h);
+  }
+
   (Object?, Map<String, Object?>) page1() {
     final root = res(trailer!['Root']);
     if (root is! Map<String, Object?>) throw PdfAppendError('Root');
@@ -644,22 +710,40 @@ class PdfDoc {
   }
 }
 
-/// Eine anzuhängende Annotation (Seite 1).
+/// Eine anzuhängende Annotation.
 class PdfAnnotSpec {
   const PdfAnnotSpec.ink({
     required this.rect,
     required this.points,
     required this.rgb,
     required this.width,
+    this.alpha = 1,
+    this.page = 0,
   }) : kind = 'ink',
-       alpha = 1;
+       normalized = false;
+
+  /// Freihandstrich mit Seitenkoordinaten von 0 bis 1 (Ursprung oben links,
+  /// Breite und Höhe der Seite = 1). [width] ist der Anteil der Seitenbreite.
+  /// Der Textmarker ([alpha] < 1) wird multiplikativ gezeichnet.
+  const PdfAnnotSpec.stroke({
+    required this.page,
+    required this.points,
+    required this.rgb,
+    required this.width,
+    this.alpha = 1,
+  }) : kind = 'ink',
+       rect = const [],
+       normalized = true;
+
   const PdfAnnotSpec.highlight({
     required this.rect,
     required this.rgb,
     required this.alpha,
+    this.page = 0,
   }) : kind = 'highlight',
        points = const [],
-       width = 0;
+       width = 0,
+       normalized = false;
 
   final String kind;
   final List<num> rect; // links, unten, rechts, oben (PDF-Koordinaten)
@@ -667,6 +751,8 @@ class PdfAnnotSpec {
   final List<num> rgb;
   final num width;
   final num alpha;
+  final int page;
+  final bool normalized;
 }
 
 /// Ergebnis: nur der angehängte Teil. Gesamtdatei = Original + [tail].
@@ -749,19 +835,52 @@ abstract class PdfAppender {
   ) {
     final doc = PdfDoc(data, load);
     final size = _num(doc.trailer!['Size']);
-    final (pref, page) = doc.page1();
-    if (pref is! PdfRef) throw PdfAppendError('Seitenverweis');
     final List<PdfAnnotSpec> specs;
     if (specsFor != null) {
-      final (pw, ph) = doc.pageSize(page);
+      final (_, p0) = doc.page1();
+      final (pw, ph) = doc.pageSize(p0);
       specs = specsFor(pw, ph);
     } else {
       specs = specs0;
     }
     var nxt = size;
     final objs = <int, Uint8List>{};
-    final newRefs = <Object?>[];
-    for (final sp in specs) {
+    final gens = <int, int>{};
+    final pages = <int, (PdfRef, Map<String, Object?>, (double, double, double, double))>{};
+    final newRefsByPage = <int, List<Object?>>{};
+    for (final sp0 in specs) {
+      var pg = pages[sp0.page];
+      if (pg == null) {
+        final (r, pm) = doc.pageAt(sp0.page);
+        if (r is! PdfRef) throw PdfAppendError('Seitenverweis');
+        pg = (r, pm, sp0.normalized ? doc.pageBox(pm) : (0.0, 0.0, 0.0, 0.0));
+        pages[sp0.page] = pg;
+      }
+      final pref = pg.$1;
+      final (bx, by, bw, bh) = pg.$3;
+      // Seitenkoordinaten (0..1, oben links) in PDF-Koordinaten umrechnen.
+      var sp = sp0;
+      if (sp0.normalized) {
+        final pts = [for (final q in sp0.points) (bx + q.$1 * bw, by + (1 - q.$2) * bh)];
+        if (pts.isEmpty) continue;
+        final w = sp0.width * bw;
+        var minX = pts.first.$1, maxX = minX, minY = pts.first.$2, maxY = minY;
+        for (final q in pts) {
+          if (q.$1 < minX) minX = q.$1;
+          if (q.$1 > maxX) maxX = q.$1;
+          if (q.$2 < minY) minY = q.$2;
+          if (q.$2 > maxY) maxY = q.$2;
+        }
+        final pad = w / 2 + 1;
+        sp = PdfAnnotSpec.ink(
+          rect: [minX - pad, minY - pad, maxX + pad, maxY + pad],
+          points: pts,
+          rgb: sp0.rgb,
+          width: w,
+          alpha: sp0.alpha,
+          page: sp0.page,
+        );
+      }
       final apN = nxt;
       final anN = nxt + 1;
       nxt += 2;
@@ -770,16 +889,32 @@ abstract class PdfAppender {
       final Map<String, Object?> apd;
       final String apc;
       if (sp.kind == 'ink') {
+        final soft = sp.alpha < 1;
         apd = {
           'Type': const PdfName('XObject'),
           'Subtype': const PdfName('Form'),
           'BBox': List<Object?>.of(sp.rect),
-          'Resources': <String, Object?>{},
+          'Resources': soft
+              ? {
+                  'ExtGState': {
+                    'GS': {
+                      'Type': const PdfName('ExtGState'),
+                      'CA': sp.alpha,
+                      'ca': sp.alpha,
+                      'AIS': false,
+                      'BM': const PdfName('Multiply'),
+                    },
+                  },
+                }
+              : <String, Object?>{},
         };
-        final buf = StringBuffer(
-          '${_fnum(sp.rgb[0])} ${_fnum(sp.rgb[1])} ${_fnum(sp.rgb[2])} RG ${_fnum(sp.width)} w 1 J 1 j\n',
-        );
+        final buf = StringBuffer(soft ? '/GS gs\n' : '');
+        buf.write('${_fnum(sp.rgb[0])} ${_fnum(sp.rgb[1])} ${_fnum(sp.rgb[2])} RG ${_fnum(sp.width)} w 1 J 1 j\n');
         buf.write('${_fnum(sp.points[0].$1)} ${_fnum(sp.points[0].$2)} m\n');
+        if (sp.points.length == 1) {
+          // Einzelner Punkt: winzige Linie, damit die runde Kappe einen Punkt zeichnet.
+          buf.write('${_fnum(sp.points[0].$1 + 0.01)} ${_fnum(sp.points[0].$2)} l\n');
+        }
         for (final p in sp.points.skip(1)) {
           buf.write('${_fnum(p.$1)} ${_fnum(p.$2)} l\n');
         }
@@ -791,7 +926,7 @@ abstract class PdfAppender {
           'Rect': List<Object?>.of(sp.rect),
           'F': 4,
           'C': List<Object?>.of(sp.rgb),
-          'CA': 1,
+          'CA': sp.alpha,
           'BS': {'W': sp.width},
           'NM': PdfRaw(_nm(nm)),
           'InkList': [
@@ -834,20 +969,25 @@ abstract class PdfAppender {
       annot['P'] = pref;
       objs[apN] = _streamObj(apd, Uint8List.fromList(latin1.encode(apc)));
       objs[anN] = _serBytes(annot);
-      newRefs.add(PdfRef(anN, 0));
+      (newRefsByPage[sp0.page] ??= []).add(PdfRef(anN, 0));
     }
-    final old = page['Annots'];
-    final gens = <int, int>{pref.n: pref.g};
-    if (old is PdfRef) {
-      final arr = doc.get(old.n);
-      if (arr is! List) throw PdfAppendError('Annots');
-      objs[old.n] = _serBytes([...arr, ...newRefs]);
-      gens[old.n] = old.g;
-    } else {
-      final newPage = Map<String, Object?>.of(page)
-        ..['Annots'] = [if (old is List) ...old, ...newRefs];
-      objs[pref.n] = _serBytes(newPage);
+    for (final e in newRefsByPage.entries) {
+      final (pref, page, _) = pages[e.key]!;
+      final newRefs = e.value;
+      gens[pref.n] = pref.g;
+      final old = page['Annots'];
+      if (old is PdfRef) {
+        final arr = doc.get(old.n);
+        if (arr is! List) throw PdfAppendError('Annots');
+        objs[old.n] = _serBytes([...arr, ...newRefs]);
+        gens[old.n] = old.g;
+      } else {
+        final newPage = Map<String, Object?>.of(page)
+          ..['Annots'] = [if (old is List) ...old, ...newRefs];
+        objs[pref.n] = _serBytes(newPage);
+      }
     }
+    if (objs.isEmpty) throw PdfAppendError('nichts zu speichern');
 
     final out = BytesBuilder();
     final base = data.length;

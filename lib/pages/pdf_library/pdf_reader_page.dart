@@ -7,6 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/components/canvas/page_curl_painter.dart';
+import 'package:saber/data/pdf_lab/pdf_append.dart';
+import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/data/pdf_library/pdf_annot_saver.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_perf_log.dart';
@@ -42,6 +45,20 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   final _sc = ScrollController();
   var _chrome = true;
 
+  // Phase 2: Anmerkungen
+  var _annot = false;
+  var _tool = _AnnotTool.pen;
+  var _penColor = 1;
+  var _markerColor = 0;
+  final _strokes = <_Stroke>[];
+  _Stroke? _cur;
+  var _drawing = false;
+  var _saving = false;
+  var _canWrite = false;
+  var _expSize = -1;
+  var _expMod = -1;
+  var _forcePop = false;
+
   @override
   void initState() {
     super.initState();
@@ -55,8 +72,20 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   Future<void> _load() async {
     try {
       await lib.load();
+      final rec = await PdfAnnotSaver.recover();
+      if (rec != null && mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(rec)));
+      }
       final b = lib.byKey(widget.bookKey);
       if (b == null) throw StateError('Datei nicht in der Bibliothek gefunden.');
+      try {
+        final st = await PdfLabNative.stat(b.uri);
+        _expSize = st.size;
+        _expMod = st.modified;
+        _canWrite = st.canWrite;
+      } on Object {
+        _canWrite = false;
+      }
       final sw = Stopwatch()..start();
       final o = await PdfOpened.open(b);
       PdfPerfLog.add('Leser öffnet ${b.title}: ${sw.elapsedMilliseconds} ms (${o.how}), ${o.document.pages.length} Seiten, ${(b.size / 1048576).toStringAsFixed(1)} MB');
@@ -96,6 +125,230 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     _opened?.dispose();
     PdfCoverCache.instance.resume();
     super.dispose();
+  }
+
+  static bool _isPen(PointerDeviceKind k) =>
+      k == PointerDeviceKind.stylus || k == PointerDeviceKind.invertedStylus || k == PointerDeviceKind.mouse;
+
+  static const _penColors = [Color(0xFF111111), Color(0xFF1E4FCC), Color(0xFFCC1A1A), Color(0xFF1B8A3A)];
+  static const _markerColors = [Color(0xFFFFEB3B), Color(0xFF8BE36B), Color(0xFFFF8FC8), Color(0xFFFFAB40)];
+
+  Widget _strokeLayer() {
+    return LayoutBuilder(
+      builder: (c, b) {
+        final size = b.biggest;
+        Offset norm(Offset l) => Offset((l.dx / size.width).clamp(0.0, 1.0), (l.dy / size.height).clamp(0.0, 1.0));
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (e) {
+            if (!_annot || _saving || !_isPen(e.kind)) return;
+            if (_tool == _AnnotTool.eraser || e.kind == PointerDeviceKind.invertedStylus) {
+              _erase(norm(e.localPosition), size);
+              setState(() => _drawing = true);
+              return;
+            }
+            final marker = _tool == _AnnotTool.marker;
+            final col = marker ? _markerColors[_markerColor] : _penColors[_penColor];
+            setState(() {
+              _drawing = true;
+              _cur = _Stroke(_page, [norm(e.localPosition)], col, marker ? 0.022 : 0.0022, marker ? 0.4 : 1.0);
+            });
+          },
+          onPointerMove: (e) {
+            if (!_annot || !_drawing) return;
+            if (_tool == _AnnotTool.eraser || e.kind == PointerDeviceKind.invertedStylus) {
+              _erase(norm(e.localPosition), size);
+              return;
+            }
+            final cur = _cur;
+            if (cur == null) return;
+            final q = norm(e.localPosition);
+            if ((q - cur.pts.last).distance < 0.0007) return;
+            setState(() => cur.pts.add(q));
+          },
+          onPointerUp: (e) {
+            if (!_drawing) return;
+            setState(() {
+              final cur = _cur;
+              if (cur != null) _strokes.add(cur);
+              _cur = null;
+              _drawing = false;
+            });
+          },
+          onPointerCancel: (e) {
+            if (!_drawing) return;
+            setState(() {
+              _cur = null;
+              _drawing = false;
+            });
+          },
+          child: CustomPaint(
+            size: size,
+            painter: _StrokePainter([
+              for (final st in _strokes)
+                if (st.page == _page) st,
+              if (_cur != null && _cur!.page == _page) _cur!,
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Radiert ungespeicherte Striche der aktuellen Seite in der Nähe von [q] (0..1).
+  void _erase(Offset q, Size size) {
+    final r = 14 / size.width; // etwa 14 Bildpunkte
+    final before = _strokes.length;
+    bool hit(_Stroke st) {
+      for (final pt in st.pts) {
+        final dx = (pt.dx - q.dx);
+        final dy = (pt.dy - q.dy) * size.height / size.width;
+        if (dx * dx + dy * dy < r * r) return true;
+      }
+      return false;
+    }
+
+    _strokes.removeWhere((st) => st.page == _page && hit(st));
+    if (_strokes.length != before) setState(() {});
+  }
+
+  Widget _annotBar() {
+    final cs = Theme.of(context).colorScheme;
+    final colors = _tool == _AnnotTool.marker ? _markerColors : _penColors;
+    final sel = _tool == _AnnotTool.marker ? _markerColor : _penColor;
+    Widget toolBtn(_AnnotTool t, IconData icon, String tip) => IconButton.filledTonal(
+      tooltip: tip,
+      isSelected: _tool == t,
+      icon: Icon(icon),
+      onPressed: () => setState(() => _tool = t),
+    );
+    return Material(
+      color: cs.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            runSpacing: 2,
+            children: [
+              toolBtn(_AnnotTool.pen, Icons.create, 'Stift'),
+              toolBtn(_AnnotTool.marker, Icons.border_color, 'Textmarker'),
+              toolBtn(_AnnotTool.eraser, Icons.cleaning_services, 'Radierer (nur ungespeichert)'),
+              if (_tool != _AnnotTool.eraser)
+                for (var i = 0; i < colors.length; i++)
+                  GestureDetector(
+                    onTap: () => setState(() {
+                      if (_tool == _AnnotTool.marker) {
+                        _markerColor = i;
+                      } else {
+                        _penColor = i;
+                      }
+                    }),
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      margin: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        color: colors[i],
+                        shape: BoxShape.circle,
+                        border: Border.all(color: i == sel ? cs.primary : cs.outlineVariant, width: i == sel ? 3 : 1),
+                      ),
+                    ),
+                  ),
+              IconButton(
+                tooltip: 'Letzten Strich zurücknehmen',
+                icon: const Icon(Icons.undo),
+                onPressed: _strokes.isEmpty ? null : () => setState(_strokes.removeLast),
+              ),
+              _saving
+                  ? const Padding(padding: EdgeInsets.all(10), child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))
+                  : FilledButton.icon(
+                      onPressed: _strokes.isEmpty ? null : _saveAnnotations,
+                      icon: const Icon(Icons.save),
+                      label: Text('Speichern (${_strokes.length})'),
+                    ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _saveAnnotations() async {
+    final b = _book;
+    if (b == null || _saving || _strokes.isEmpty) return false;
+    setState(() => _saving = true);
+    try {
+      final specs = [
+        for (final st in _strokes)
+          PdfAnnotSpec.stroke(
+            page: st.page,
+            points: [for (final q in st.pts) (q.dx, q.dy)],
+            rgb: [st.color.r, st.color.g, st.color.b],
+            width: st.width,
+            alpha: st.alpha,
+          ),
+      ];
+      final res = await PdfAnnotSaver.save(b, _expSize, _expMod, specs);
+      final nb = await lib.updateBookMeta(b, res.size, res.modified);
+      lib.markOpened(nb, _page);
+      final old = _opened;
+      setState(() {
+        _strokes.clear();
+        _opened = null;
+        _book = nb;
+      });
+      await old?.dispose();
+      if (!mounted) return true;
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${res.count} Strich(e) im PDF gespeichert.')));
+      }
+      return true;
+    } on PdfSaveException catch (e) {
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Speichern nicht möglich'),
+            content: Text(e.message),
+            actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+          ),
+        );
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _askLeave() async {
+    final r = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Ungespeicherte Anmerkungen'),
+        content: Text('${_strokes.length} Strich(e) sind noch nicht im PDF gespeichert.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, 'cancel'), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.pop(c, 'discard'), child: const Text('Verwerfen')),
+          FilledButton(onPressed: () => Navigator.pop(c, 'save'), child: const Text('Speichern')),
+        ],
+      ),
+    );
+    if (!mounted || r == null || r == 'cancel') return;
+    if (r == 'save') {
+      if (!await _saveAnnotations()) return;
+    } else {
+      _strokes.clear();
+    }
+    if (!mounted) return;
+    setState(() => _forcePop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).maybePop();
+    });
   }
 
   void _jump(int p) {
@@ -186,7 +439,12 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   Widget build(BuildContext context) {
     final o = _opened;
     final cs = Theme.of(context).colorScheme;
-    return Scaffold(
+    return PopScope<Object?>(
+      canPop: _strokes.isEmpty || _forcePop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _askLeave();
+      },
+      child: Scaffold(
       backgroundColor: cs.surfaceContainerLowest,
       appBar: _chrome
           ? AppBar(
@@ -201,13 +459,26 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                       if (mounted) setState(() {});
                     },
                   ),
+                if (o != null && _canWrite && !_vertical)
+                  IconButton(
+                    tooltip: _annot ? 'Anmerkungen beenden' : 'Anmerkungen machen',
+                    icon: Icon(_annot ? Icons.edit_off : Icons.edit),
+                    onPressed: () => setState(() => _annot = !_annot),
+                  ),
                 if (o != null)
                   IconButton(
                     tooltip: _vertical ? 'Horizontal blättern' : 'Vertikal scrollen',
                     icon: Icon(_vertical ? Icons.swap_horiz : Icons.swap_vert),
                     onPressed: () {
+                      if (_strokes.isNotEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Erst die Anmerkungen speichern oder verwerfen.')));
+                        return;
+                      }
                       final p = _page;
-                      setState(() => _vertical = !_vertical);
+                      setState(() {
+                        _vertical = !_vertical;
+                        _annot = false;
+                      });
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         if (!mounted) return;
                         if (_vertical) {
@@ -233,7 +504,9 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                       ? GestureDetector(onTap: () => setState(() => _chrome = !_chrome), child: _verticalView(o))
                       : _horizontalView(o),
                 ),
-                if (_chrome)
+                if (_annot)
+                  _annotBar()
+                else if (_chrome)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Row(
@@ -252,6 +525,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                   ),
               ],
             ),
+      ),
     );
   }
 
@@ -274,6 +548,12 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   var _maxPtr = 0;
 
   void _pointerUp(PointerUpEvent e) {
+    if (_annot && _isPen(e.kind)) {
+      // Stift/Maus zeichnen nur; kein Blättern oder Menüwechsel.
+      _ptr.remove(e.pointer);
+      if (_ptr.isEmpty) _maxPtr = 0;
+      return;
+    }
     final single = _maxPtr == 1 && _ptr.length == 1;
     _ptr.remove(e.pointer);
     if (_ptr.isEmpty) {
@@ -325,10 +605,18 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                 child: InteractiveViewer(
                   transformationController: _tc,
                   maxScale: 6,
+                  panEnabled: !_drawing,
+                  scaleEnabled: !_drawing,
                   child: Center(
                     child: AspectRatio(
                       aspectRatio: pg.width / pg.height,
-                      child: PdfPageView(key: ValueKey(_page), document: o.document, pageNumber: _page + 1),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          PdfPageView(key: ValueKey(_page), document: o.document, pageNumber: _page + 1),
+                          _strokeLayer(),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -377,4 +665,45 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       },
     );
   }
+}
+
+
+enum _AnnotTool { pen, marker, eraser }
+
+class _Stroke {
+  _Stroke(this.page, this.pts, this.color, this.width, this.alpha);
+  final int page;
+  final List<Offset> pts; // 0..1, Ursprung oben links
+  final Color color;
+  final double width; // Anteil der Seitenbreite
+  final double alpha;
+}
+
+class _StrokePainter extends CustomPainter {
+  _StrokePainter(this.strokes);
+  final List<_Stroke> strokes;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final st in strokes) {
+      final paint = Paint()
+        ..color = st.color.withValues(alpha: st.alpha)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = st.width * size.width;
+      if (st.pts.length == 1) {
+        canvas.drawCircle(Offset(st.pts[0].dx * size.width, st.pts[0].dy * size.height), paint.strokeWidth / 2, paint..style = PaintingStyle.fill);
+        continue;
+      }
+      final path = Path()..moveTo(st.pts[0].dx * size.width, st.pts[0].dy * size.height);
+      for (final q in st.pts.skip(1)) {
+        path.lineTo(q.dx * size.width, q.dy * size.height);
+      }
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StrokePainter old) => true;
 }
