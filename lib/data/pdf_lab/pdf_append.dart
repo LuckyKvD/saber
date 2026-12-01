@@ -515,7 +515,13 @@ class PdfDoc {
     _need(off, 65536);
     var p = _skipWs(b, off);
     final n = _readInt(b, p);
-    if (n == null) throw PdfAppendError('obj bei $off');
+    if (n == null) {
+      final e = off + 16 > b.length ? b.length : off + 16;
+      final hx = off >= 0 && off < b.length
+          ? b.sublist(off, e).map((v) => v.toRadixString(16).padLeft(2, '0')).join(' ')
+          : '-';
+      throw PdfAppendError('obj bei $off (Länge ${b.length}, Bytes: $hx)');
+    }
     p = _skipWs(b, n.$2);
     final g = _readInt(b, p);
     if (g == null) throw PdfAppendError('obj bei $off');
