@@ -564,7 +564,7 @@ Hinweis: Der Prompt nennt "Abschnitt 46"; der ist belegt (Sicherheit). Die PDF-B
 
 **Nächster Schritt:** Ein verstecktes "PDF-Labor" in der App (nur Test): wählt per SAF eine PDF, legt Ink/FreeText/Stamp an, speichert inkrementell zurück, liest neu ein und zeigt Ergebnis plus Dateigröße/Dauer. Damit macht Kay die Gerätetests (SD-Karte, FolderSync, Sicht in Samsung Notes/Acrobat/Xodo).
 
-### 47.a PDF-Labor (Stand 30.11.2026, Build folgt)
+### 47.a PDF-Labor (Stand 01.12.2026, Build grün)
 
 **Was es ist (Fakt):** Einstellungen → "PDF-Labor (Test)". Reines Testwerkzeug, keine Bibliothek. Kotlin-Kanal `de.luckykvd.feder/pdflib` (`PdfLab.kt`: Auswahl/Anlegen per SAF, Lesen, Schreiben in den Modi `wt`/`rwt`/`w`, Status) plus Dart (`lib/data/pdf_lab/`, `lib/pages/pdf_lab/`). Keine neue Berechtigung, kein Netzwerk. PDFium-Zugriff über `PdfDocument.useNativeDocumentHandle` (pdfrx pausiert dabei den Worker); `pdfium_dart 0.4.2` und `ffi 2.2.0` sind jetzt direkte, festgenagelte Abhängigkeiten.
 
@@ -577,3 +577,5 @@ Hinweis: Der Prompt nennt "Abschnitt 46"; der ist belegt (Sicherheit). Die PDF-B
 ### 45.aa Funktionen, Stapel 6 (Stand 30.11.2026)
 
 Neu: ARCCOSHYP, ARCSINHYP, ARCTANHYP, KOTANGENS, COSEC, SEKANS, ZSATZINVEST, ZZR2, ISPMT, ZAHLENWERT, KUMZINSZ, KUMKAPITAL (zusammen 223). **Unsicher:** Die deutschen Namen stammen aus meiner Kenntnis der Excel-Namen, nicht aus einer geprüften Liste; Abweichungen in Excel/Planmaker fallen beim Import auf. KUMZINSZ/KUMKAPITAL unterstützen bewusst nur Typ 0 (Zahlung am Periodenende), Typ 1 liefert #ZAHL!, damit keine falschen Zahlen entstehen. Testwerte stammen aus dem Excel-Hilfebeispiel (125.000 €, 30 Jahre, 9 %, Monate 13–24).
+
+**Erster Gerätetest (01.12.2026, Fakt nach Kays Bericht):** Beim Test verließ die App den Vordergrund (Kay landete im Dateimanager), das Protokoll war weg, die Arbeitskopie enthielt keine Annotation. Vermutung: Absturz oder Speichermangel vor dem Schreiben (Schritt 8); die Datei war nur die Kopie aus Schritt 2. **Unsicher:** Ursache. Gegenmaßnahme: Das Protokoll wird jetzt zeilenweise sofort in `feder_pdf_lab/lab-log.txt` (app-privat) geschrieben und beim nächsten Öffnen des Labors wieder angezeigt, samt Hinweis "kein LAUF ENDE = App wurde beendet". Jede Annotationsart hat einen eigenen Schalter, "Nur im Speicher prüfen" schreibt nichts. Der App-Speicher (RSS) wird bei Lesen, Annotieren und Kodieren mitprotokolliert.

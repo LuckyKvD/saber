@@ -33,9 +33,49 @@ class _PdfLabPageState extends State<PdfLabPage> {
   final _log = <String>[];
   String? _lastBackup;
 
+  File? _logFile;
+  bool _dryRun = false;
+  bool _runOpen = false;
+  final _kinds = <String>{'ink', 'highlight', 'freetext', 'stamp'};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPrevLog();
+  }
+
+  /// Das Protokoll wird zeilenweise sofort in eine Datei geschrieben, damit
+  /// es einen Absturz überlebt, und beim nächsten Öffnen wieder angezeigt.
+  Future<void> _loadPrevLog() async {
+    final dir = await _backupDir();
+    final f = File(p.join(dir.path, 'lab-log.txt'));
+    _logFile = f;
+    if (await f.exists()) {
+      final lines = await f.readAsLines();
+      if (lines.isNotEmpty && mounted) {
+        final began = lines.lastIndexWhere((l) => l.contains('LAUF BEGINN'));
+        final ended = lines.lastIndexWhere((l) => l.contains('LAUF ENDE'));
+        setState(() {
+          _log.add('── Protokoll des vorherigen Laufs (${lines.length} Zeilen) ──');
+          _log.addAll(lines.length > 400 ? lines.sublist(lines.length - 400) : lines);
+          if (began > ended) {
+            _log.add('!! Der vorherige Lauf hat kein ENDE geschrieben: die App wurde währenddessen beendet (Absturz oder Speichermangel). Die letzte Zeile oben zeigt den letzten erreichten Schritt.');
+          }
+          _log.add('── Ende vorheriges Protokoll ──');
+        });
+      }
+    }
+  }
+
+  String _mb() => '${ProcessInfo.currentRss ~/ 1048576} MB (max ${ProcessInfo.maxRss ~/ 1048576} MB)';
+
   void _add(String line) {
     final t = DateTime.now().toIso8601String().substring(11, 19);
-    setState(() => _log.add('$t  $line'));
+    final full = '$t  $line';
+    try {
+      _logFile?.writeAsStringSync('$full\n', mode: FileMode.append, flush: true);
+    } catch (_) {}
+    if (mounted) setState(() => _log.add(full));
   }
 
   Future<void> _guard(Future<void> Function() job) async {
@@ -47,6 +87,10 @@ class _PdfLabPageState extends State<PdfLabPage> {
       _add('FEHLER: $e');
       _add(st.toString().split('\n').take(3).join(' | '));
     } finally {
+      if (_runOpen) {
+        _runOpen = false;
+        _add('LAUF ENDE');
+      }
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -126,7 +170,12 @@ class _PdfLabPageState extends State<PdfLabPage> {
         return;
       }
     }
-    _add('── Test startet: ${t.name}, Modus "$_mode" ──');
+    try {
+      await _logFile?.writeAsString('', flush: true); // neues Protokoll je Lauf
+    } catch (_) {}
+    _runOpen = true;
+    _add('LAUF BEGINN: ${t.name}, Modus "$_mode", nur prüfen: $_dryRun, Arten: ${_kinds.join(",")}');
+    _add('   Speicher der App: ${_mb()}');
     final before = await PdfLabNative.stat(t.uri);
     if (before.size > _maxBytes) {
       _add('Datei größer als 200 MB, Test bricht ab (Speicherschutz).');
@@ -134,7 +183,7 @@ class _PdfLabPageState extends State<PdfLabPage> {
     }
     final sw = Stopwatch()..start();
     final orig = await PdfLabNative.read(t.uri);
-    _add('1 Gelesen: ${orig.length} Byte in ${sw.elapsedMilliseconds} ms, SHA ${_sha(orig)}');
+    _add('1 Gelesen: ${orig.length} Byte in ${sw.elapsedMilliseconds} ms, SHA ${_sha(orig)}, Speicher ${_mb()}');
     if (orig.length != before.size && before.size >= 0) {
       _add('   Warnung: gelesene Länge ≠ gemeldete Größe (${before.size})');
     }
@@ -155,6 +204,7 @@ class _PdfLabPageState extends State<PdfLabPage> {
     // 3 Öffnen und Analyse
     PdfDocument doc;
     try {
+      _add('   öffne mit PDFium …');
       doc = await PdfDocument.openData(orig, sourceName: t.name);
     } catch (e) {
       _add('3 Öffnen FEHLGESCHLAGEN (Passwort/defekt?): $e');
@@ -176,7 +226,8 @@ class _PdfLabPageState extends State<PdfLabPage> {
 
       // 4 Annotieren
       final id = DateTime.now().millisecondsSinceEpoch.toRadixString(36);
-      final ann = await PdfLabOps.annotateFirstPage(doc, id);
+      _add('4 Annotieren startet, Speicher ${_mb()}');
+      final ann = await PdfLabOps.annotateFirstPage(doc, id, kinds: _kinds, trace: _add);
       _add('4 Annotieren:');
       for (final l in ann) {
         _add('   $l');
@@ -186,8 +237,9 @@ class _PdfLabPageState extends State<PdfLabPage> {
       sw
         ..reset()
         ..start();
+      _add('5 Kodieren startet (inkrementell) …');
       final out = await doc.encodePdf(incremental: true);
-      _add('5 Inkrementell kodiert: ${out.length} Byte (+${out.length - orig.length}) in ${sw.elapsedMilliseconds} ms');
+      _add('5 Inkrementell kodiert: ${out.length} Byte (+${out.length - orig.length}) in ${sw.elapsedMilliseconds} ms, Speicher ${_mb()}');
       final append = PdfLabOps.startsWith(out, orig);
       _add('   Original-Bytes unverändert am Anfang (reines Anhängen): ${append ? "JA" : "NEIN"}');
       final header = out.length > 5 ? String.fromCharCodes(out.sublist(0, 5)) : '';
@@ -213,6 +265,11 @@ class _PdfLabPageState extends State<PdfLabPage> {
         }
       } finally {
         await doc2.dispose();
+      }
+
+      if (_dryRun) {
+        _add('── Nur-Prüfen-Modus: nichts geschrieben. Ergebnis im Speicher in Ordnung. ──');
+        return;
       }
 
       // 7 Konfliktprüfung
@@ -328,6 +385,26 @@ class _PdfLabPageState extends State<PdfLabPage> {
                     ],
                     onChanged: _busy ? null : (v) => setState(() => _mode = v ?? 'wt'),
                   ),
+                  FilterChip(
+                    label: const Text('Nur im Speicher prüfen'),
+                    selected: _dryRun,
+                    onSelected: _busy ? null : (v) => setState(() => _dryRun = v),
+                  ),
+                  for (final k in const {
+                    'ink': 'Ink',
+                    'highlight': 'Marker',
+                    'freetext': 'Text',
+                    'stamp': 'Stempel',
+                  }.entries)
+                    FilterChip(
+                      label: Text(k.value),
+                      selected: _kinds.contains(k.key),
+                      onSelected: _busy
+                          ? null
+                          : (v) => setState(() {
+                              v ? _kinds.add(k.key) : _kinds.remove(k.key);
+                            }),
+                    ),
                   FilterChip(
                     label: const Text('Original direkt ändern'),
                     selected: _allowOriginal,

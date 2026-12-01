@@ -28,7 +28,12 @@ abstract class PdfLabOps {
 
   /// Legt auf Seite 1 vier Test-Annotationen an: Ink, Textmarker, FreeText, Stempel.
   /// Gibt Protokollzeilen zurück. Wirft bei Totalausfall.
-  static Future<List<String>> annotateFirstPage(PdfDocument doc, String id) {
+  static Future<List<String>> annotateFirstPage(
+    PdfDocument doc,
+    String id, {
+    Set<String> kinds = const {'ink', 'highlight', 'freetext', 'stamp'},
+    void Function(String)? trace,
+  }) {
     return doc.useNativeDocumentHandle((h) {
       final lib = _lib;
       final log = <String>[];
@@ -40,6 +45,7 @@ abstract class PdfLabOps {
         final ph = lib.FPDF_GetPageHeightF(page);
         log.add('Seite 1: ${pw.toStringAsFixed(1)} x ${ph.toStringAsFixed(1)} pt');
         final top = ph - 60;
+        trace?.call('   Seite geladen, lege Annotationen an …');
         using((arena) {
           void common(pd.FPDF_ANNOTATION a, String kind, double l, double t, double r, double b) {
             final rect = arena<pd.FS_RECTF>();
@@ -59,6 +65,8 @@ abstract class PdfLabOps {
           }
 
           // 1) Ink (Stift)
+          if (kinds.contains('ink')) {
+          trace?.call('   → Ink: anlegen');
           final ink = lib.FPDFPage_CreateAnnot(page, pd.FPDF_ANNOT_INK);
           if (ink == nullptr) {
             log.add('FEHLER Ink: Anlegen nicht möglich');
@@ -77,8 +85,12 @@ abstract class PdfLabOps {
             log.add('Ink angelegt, Strich-Index $idx');
             lib.FPDFPage_CloseAnnot(ink);
           }
+          trace?.call('   ← Ink fertig');
+          }
 
           // 2) Textmarker
+          if (kinds.contains('highlight')) {
+          trace?.call('   → Textmarker: anlegen');
           final hl = lib.FPDFPage_CreateAnnot(page, pd.FPDF_ANNOT_HIGHLIGHT);
           if (hl == nullptr) {
             log.add('FEHLER Textmarker: Anlegen nicht möglich');
@@ -102,8 +114,12 @@ abstract class PdfLabOps {
             log.add('Textmarker angelegt (t=$t b=$b ungenutzt)');
             lib.FPDFPage_CloseAnnot(hl);
           }
+          trace?.call('   ← Textmarker fertig');
+          }
 
           // 3) FreeText (ohne eigenen Appearance-Stream: Viewer-Test)
+          if (kinds.contains('freetext')) {
+          trace?.call('   → FreeText: anlegen');
           final ft = lib.FPDFPage_CreateAnnot(page, pd.FPDF_ANNOT_FREETEXT);
           if (ft == nullptr) {
             log.add('FEHLER FreeText: Anlegen nicht möglich');
@@ -114,8 +130,12 @@ abstract class PdfLabOps {
             log.add('FreeText angelegt (ohne eigenen Appearance-Stream)');
             lib.FPDFPage_CloseAnnot(ft);
           }
+          trace?.call('   ← FreeText fertig');
+          }
 
           // 4) Stempel mit Pfad-Objekt (erzeugt Appearance-Stream)
+          if (kinds.contains('stamp')) {
+          trace?.call('   → Stempel: anlegen');
           final st = lib.FPDFPage_CreateAnnot(page, pd.FPDF_ANNOT_STAMP);
           if (st == nullptr) {
             log.add('FEHLER Stempel: Anlegen nicht möglich');
@@ -128,8 +148,12 @@ abstract class PdfLabOps {
             log.add('Stempel angelegt, Objekt angehängt: ${ok ? "ja" : "NEIN"}');
             lib.FPDFPage_CloseAnnot(st);
           }
+          trace?.call('   ← Stempel fertig');
+          }
         });
+        trace?.call('   → Seiteninhalt erzeugen');
         lib.FPDFPage_GenerateContent(page);
+        trace?.call('   ← Seiteninhalt fertig');
       } finally {
         lib.FPDF_ClosePage(page);
       }
