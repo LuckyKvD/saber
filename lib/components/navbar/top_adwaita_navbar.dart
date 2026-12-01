@@ -16,6 +16,8 @@ class const TopAdwaitaNavbar({
     final routes = HomeRoutes.routes;
     final screenSize = MediaQuery.sizeOf(context);
     final topInset = MediaQuery.paddingOf(context).top;
+    // Genug Platz für alle Namen? Sonst nur beim gewählten Reiter.
+    final labelsForAll = screenSize.width / routes.length >= 150;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: ColoredBox(
@@ -35,11 +37,14 @@ class const TopAdwaitaNavbar({
               mainAxisAlignment: .center,
               spacing: 3,
               children: [
+                // Eng: nur der gewählte Reiter zeigt Symbol und Namen, die anderen nur das Symbol.
                 for (int i = 0; i < routes.length; ++i)
                   Expanded(
+                    flex: !labelsForAll && i == selectedIndex ? 3 : 1,
                     child: _Tab(
                       route: routes[i],
                       selected: i == selectedIndex,
+                      showLabel: labelsForAll || i == selectedIndex,
                       onTap: () => onDestinationSelected?.call(i),
                     ),
                   ),
@@ -60,6 +65,7 @@ class const TopAdwaitaNavbar({
 class const _Tab({
   required final HomeRoute route,
   required final bool selected,
+  required final bool showLabel,
   required final VoidCallback? onTap,
 }) extends StatelessWidget {
   @override
@@ -79,25 +85,34 @@ class const _Tab({
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
             overlayColor: selected ? Colors.transparent : null,
           ),
-          child: _TabContent(route: route),
+          child: _TabContent(route: route, showLabel: showLabel),
         ),
       ),
     );
   }
 }
 
-class const _TabContent({required final HomeRoute route})
-    extends StatelessWidget {
+class const _TabContent({
+  required final HomeRoute route,
+  required final bool showLabel,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    if (!showLabel) {
+      return Tooltip(message: route.destination.label, child: route.destination.icon);
+    }
     return Row(
       mainAxisSize: .min,
       spacing: 6,
       children: [
         route.destination.icon,
-        Text(
-          route.destination.label,
-          style: const TextStyle(fontWeight: .w600, fontSize: 16),
+        Flexible(
+          child: Text(
+            route.destination.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: .w600, fontSize: 16),
+          ),
         ),
       ],
     );

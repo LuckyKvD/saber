@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
+import 'package:saber/data/pdf_library/pdf_perf_log.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
 
 /// Einfacher Leser (nur lesend): horizontal blättern oder vertikal scrollen,
@@ -38,7 +39,9 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
       await lib.load();
       final b = lib.byKey(widget.bookKey);
       if (b == null) throw StateError('Datei nicht in der Bibliothek gefunden.');
+      final sw = Stopwatch()..start();
       final o = await PdfOpened.open(b);
+      PdfPerfLog.add('Leser öffnet ${b.title}: ${sw.elapsedMilliseconds} ms (${o.how}), ${o.document.pages.length} Seiten, ${(b.size / 1048576).toStringAsFixed(1)} MB');
       final start = (lib.lastPage[b.key] ?? 0).clamp(0, o.document.pages.length - 1);
       if (!mounted) {
         await o.dispose();

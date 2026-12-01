@@ -109,10 +109,10 @@ abstract class HomeRoutes {
     HomeRoute._(
       _homeFunction({'subpage': HomePage.pdfSubpage}),
       destination: const NavigationDestination(
-        label: 'PDF',
+        label: 'Lesestube',
         icon: AdaptiveIcon(
-          icon: Icons.picture_as_pdf,
-          cupertinoIcon: CupertinoIcons.doc_richtext,
+          icon: Icons.menu_book,
+          cupertinoIcon: CupertinoIcons.book,
         ),
       ),
     ),

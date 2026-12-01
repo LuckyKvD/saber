@@ -1,28 +1,39 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/data/pdf_lab/pdf_fd_reader.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
+import 'package:saber/data/pdf_library/pdf_perf_log.dart';
 
 /// Öffnet ein PDF aus der Bibliothek ohne es ganz zu laden (Bereichslesen).
 class PdfOpened {
-  PdfOpened(this.document, this._fd);
+  PdfOpened(this.document, this._fd, this.how);
   final PdfDocument document;
   final int _fd;
+
+  /// Welcher Weg genutzt wurde ("Pfad" = nativ über den Dateideskriptor, "Bereiche" = Dart-Rückruf).
+  final String how;
   var _closed = false;
 
   static Future<PdfOpened> open(PdfBook b) async {
     final fd = await PdfLabNative.openFd(b.uri);
     try {
+      // Weg 1 (schnell, vermutet): PDFium liest nativ über /proc/self/fd/<n>.
+      try {
+        final doc = await PdfDocument.openFile('/proc/self/fd/$fd', sourceName: b.fileName);
+        return PdfOpened(doc, fd, 'Pfad');
+      } on Object catch (e) {
+        PdfPerfLog.add('Weg Pfad fehlgeschlagen (${b.title}): $e');
+      }
+      // Weg 2: Bereichslesen per Rückruf.
       final rd = PdfFdReader(fd);
       final doc = await PdfDocument.openCustom(
         read: (buffer, position, size) => rd.readAt(buffer, position, size),
         fileSize: b.size,
         sourceName: b.fileName,
       );
-      return PdfOpened(doc, fd);
+      return PdfOpened(doc, fd, 'Bereiche');
     } on Object {
       await PdfLabNative.closeFd(fd);
       rethrow;
@@ -37,31 +48,7 @@ class PdfOpened {
   }
 }
 
-/// Höchstens zwei Vorschaubilder gleichzeitig laden.
-class _Gate {
-  static var _free = 2;
-  static final _waiting = <Completer<void>>[];
-
-  static Future<void> enter() async {
-    if (_free > 0) {
-      _free--;
-      return;
-    }
-    final c = Completer<void>();
-    _waiting.add(c);
-    await c.future;
-  }
-
-  static void leave() {
-    if (_waiting.isNotEmpty) {
-      _waiting.removeAt(0).complete();
-    } else {
-      _free++;
-    }
-  }
-}
-
-/// Vorschau der ersten Seite eines Buchs.
+/// Vorschau der ersten Seite eines Buchs (aus dem Zwischenspeicher, sonst Platzhalter).
 class PdfCover extends StatefulWidget {
   const PdfCover({super.key, required this.book});
 
@@ -72,52 +59,47 @@ class PdfCover extends StatefulWidget {
 }
 
 class _PdfCoverState extends State<PdfCover> {
-  PdfOpened? _opened;
-  Object? _error;
-  var _disposed = false;
+  final cache = PdfCoverCache.instance;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    cache.addListener(_changed);
+    cache.init().then((_) {
+      if (!mounted) return;
+      cache.request(widget.book);
+      setState(() {});
+    });
   }
 
-  Future<void> _load() async {
-    if (widget.book.size <= 0) {
-      setState(() => _error = 'leer');
-      return;
+  @override
+  void didUpdateWidget(PdfCover old) {
+    super.didUpdateWidget(old);
+    if (old.book.key != widget.book.key || old.book.modified != widget.book.modified || old.book.size != widget.book.size) {
+      cache.release(old.book);
+      cache.request(widget.book);
     }
-    await _Gate.enter();
-    try {
-      if (_disposed) return;
-      final o = await PdfOpened.open(widget.book);
-      if (_disposed) {
-        await o.dispose();
-        return;
-      }
-      if (mounted) setState(() => _opened = o);
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    } finally {
-      _Gate.leave();
-    }
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _disposed = true;
-    _opened?.dispose();
+    cache.removeListener(_changed);
+    cache.release(widget.book);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final o = _opened;
-    Widget child;
-    if (o != null) {
-      child = PdfPageView(document: o.document, pageNumber: 1);
-    } else if (_error != null) {
+    final f = cache.cached(widget.book);
+    final Widget child;
+    if (f != null) {
+      child = Image.file(f, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: 300);
+    } else if (cache.hasFailed(widget.book)) {
       child = Center(child: Icon(Icons.picture_as_pdf, color: cs.outline, size: 40));
     } else {
       child = const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)));
