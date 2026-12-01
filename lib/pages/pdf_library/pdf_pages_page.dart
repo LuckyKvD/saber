@@ -282,7 +282,7 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
     if (ok != true || !mounted) return;
     setState(() => _busy = true);
     PdfDocument? blankDoc;
-    var tainted = false;
+    PdfDocument? nd;
     try {
       final list = <PdfPage>[];
       for (final it in _items) {
@@ -297,9 +297,13 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
           list.add(pg);
         }
       }
-      tainted = true;
-      _doc.pages = list;
-      final bytes = await _doc.encodePdf();
+      // Ergebnis in einem frischen Dokument aufbauen: pdfrx' Seitenumbau
+      // überspringt Änderungen, wenn nur hintere Seiten fehlen (nichts
+      // "verschoben"), und löscht dann nichts. Importe aus fremden Dokumenten
+      // lösen den Umbau sicher aus (wie beim Extrahieren).
+      nd = await PdfDocument.createNew(sourceName: 'neu-${DateTime.now().microsecondsSinceEpoch}');
+      nd.pages = list;
+      final bytes = await nd.encodePdf();
       // Prüfen, dass das Ergebnis lesbar ist und die erwartete Seitenzahl hat.
       final check = await PdfDocument.openData(bytes, sourceName: 'pruefung-${DateTime.now().microsecondsSinceEpoch}');
       final n = check.pages.length;
@@ -317,9 +321,9 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
             actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
           ),
         );
-        if (tainted && mounted) Navigator.of(context).pop(PdfPagesResult.reload(widget.current));
       }
     } finally {
+      await nd?.dispose();
       await blankDoc?.dispose();
       if (mounted) setState(() => _busy = false);
     }
