@@ -156,6 +156,72 @@ void main() {
       expect(v(w, 'B11'), 7);
     });
 
+
+    test('Funktionsblock 1: Statistik, Normalverteilung, Umrechnungen', () {
+      final w = wb({
+        'A1': '2', 'A2': '4', 'A3': '4', 'A4': '4', 'A5': '5', 'A6': '5', 'A7': '7', 'A8': '9',
+        'C1': '1', 'C2': '2', 'C3': '3', 'C4': '4',
+        'D1': '2', 'D2': '4', 'D3': '5', 'D4': '9',
+        'B1': '=STABW.N(A1:A8)',
+        'B2': '=STABW.S(A1:A8)',
+        'B3': '=VAR.P(A1:A8)',
+        'B4': '=VAR.S(A1:A8)',
+        'B5': '=MODUS.EINF(A1:A8)',
+        'B6': '=GESTUTZTMITTEL(A1:A8;0,25)',
+        'B7': '=SCHIEFE.P(A1:A8)',
+        'B8': '=KOVARIANZ.S(C1:C4;D1:D4)',
+        'B9': '=NORM.S.VERT(1,96;WAHR)',
+        'B10': '=NORM.VERT(110;100;15;WAHR)',
+        'B11': '=NORM.INV(0,975;0;1)',
+        'B12': '=PHI(0)',
+        'B13': '=GAUSS(1)',
+        'B14': '=COTH(1)',
+        'B15': '=CSCH(1)',
+        'B16': '=SECH(1)',
+        'B17': '=ARCCOT(1)',
+        'B18': '=ARCCOTH(2)',
+        'B19': '=GAUSSFEHLER(1)',
+        'B20': '=GAUSSFKOMPL(1)',
+        'B21': '=GAUSSFEHLER(0,5;1)',
+        'E1': '=OKTINDEZ("17")',
+        'E2': '=DEZINOKT(15)',
+        'E3': '=BININHEX("11111111")',
+        'E4': '=HEXINBIN("F")',
+        'E5': '=OKTINBIN("7")',
+        'E6': '=ARCSIN(1)',
+        'E7': '=QUADRATESUMME(3;4)',
+      });
+      double num(String ref) => (v(w, ref)! as num).toDouble();
+      expect(num('B1'), closeTo(2, 1e-12));
+      expect(num('B2'), closeTo(2.138089935299395, 1e-12));
+      expect(num('B3'), closeTo(4, 1e-12));
+      expect(num('B4'), closeTo(4.571428571428571, 1e-12));
+      expect(num('B5'), 4);
+      expect(num('B6'), closeTo(4.833333333333333, 1e-12));
+      expect(num('B7'), closeTo(0.65625, 1e-12));
+      expect(num('B8'), closeTo(3.6666666666666665, 1e-12));
+      expect(num('B9'), closeTo(0.9750021048517795, 1e-12));
+      expect(num('B10'), closeTo(0.7475074624530771, 1e-12));
+      expect(num('B11'), closeTo(1.959963984540054, 1e-9));
+      expect(num('B12'), closeTo(0.3989422804014327, 1e-12));
+      expect(num('B13'), closeTo(0.3413447460685429, 1e-12));
+      expect(num('B14'), closeTo(1.3130352854993315, 1e-12));
+      expect(num('B15'), closeTo(0.8509181282393216, 1e-12));
+      expect(num('B16'), closeTo(0.6480542736638855, 1e-12));
+      expect(num('B17'), closeTo(0.7853981633974483, 1e-12));
+      expect(num('B18'), closeTo(0.5493061443340549, 1e-12));
+      expect(num('B19'), closeTo(0.8427007929497149, 1e-12));
+      expect(num('B20'), closeTo(0.15729920705028513, 1e-12));
+      expect(num('B21'), closeTo(0.3222009151366684, 1e-12));
+      expect(num('E1'), 15);
+      expect(v(w, 'E2'), '17');
+      expect(v(w, 'E3'), 'FF');
+      expect(v(w, 'E4'), '1111');
+      expect(v(w, 'E5'), '111');
+      expect(num('E6'), closeTo(1.5707963267948966, 1e-12));
+      expect(num('E7'), 25);
+    });
+
     test('Englische Namen werden verstanden', () {
       final w = wb({'A1': '2', 'A2': '3', 'A3': '=SUM(A1:A2)', 'A4': '=IF(A3>4;"ja";"nein")'});
       expect(v(w, 'A3'), 5);

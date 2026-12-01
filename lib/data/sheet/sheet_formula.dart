@@ -359,6 +359,29 @@ const Map<String, String> _deToEn = {
   'FALSCH': 'FALSE',
 };
 
+
+/// Weitere deutsche Namen (Synonyme und neue Namen). Absichtlich getrennt von
+/// [_deToEn], damit die Anzeige weiter den gewohnten Namen verwendet.
+const Map<String, String> _deAlias = {
+  'ARCSIN': 'ASIN', 'ARCCOS': 'ACOS', 'ARCTAN': 'ATAN', 'ARCSINH': 'ASINH',
+  'ARCCOSH': 'ACOSH', 'ARCTANH': 'ATANH', 'QUADRATESUMME': 'SUMSQ',
+  'STABW.S': 'STDEV', 'STABW.N': 'STDEVP', 'VAR.S': 'VAR', 'VAR.P': 'VARP',
+  'MODUS.EINF': 'MODE', 'QUARTILE.INKL': 'QUARTILE', 'QUANTIL.INKL': 'PERCENTILE',
+  'RANG.GLEICH': 'RANK', 'KOVARIANZ.P': 'COVAR', 'PROGNOSE.LINEAR': 'FORECAST',
+  'PROGNOSE': 'FORECAST', 'BITVERSCHIEBLINKS': 'BITLSHIFT',
+  'BITVERSCHIEBRECHTS': 'BITRSHIFT', 'ISTLOG': 'ISLOGICAL',
+  'NORM.VERT': 'NORM.DIST', 'NORMVERT': 'NORM.DIST', 'NORM.INV': 'NORM.INV',
+  'NORMINV': 'NORM.INV', 'NORM.S.VERT': 'NORM.S.DIST', 'NORMSVERT': 'NORM.S.DIST',
+  'NORM.S.INV': 'NORM.S.INV', 'NORMSINV': 'NORM.S.INV', 'PHI': 'PHI',
+  'GAUSS': 'GAUSS', 'COTH': 'COTH', 'CSCH': 'CSCH', 'SECH': 'SECH',
+  'ARCCOT': 'ACOT', 'ARCCOTH': 'ACOTH', 'KOVARIANZ.S': 'COVARIANCE.S',
+  'GESTUTZTMITTEL': 'TRIMMEAN', 'SCHIEFE.P': 'SKEW.P',
+  'GAUSSFEHLER': 'ERF', 'GAUSSFEHLER.GENAU': 'ERF', 'GAUSSFKOMPL': 'ERFC',
+  'GAUSSFKOMPL.GENAU': 'ERFC', 'DEZINOKT': 'DEC2OCT', 'OKTINDEZ': 'OCT2DEC',
+  'BININHEX': 'BIN2HEX', 'BININOKT': 'BIN2OCT', 'HEXINBIN': 'HEX2BIN',
+  'HEXINOKT': 'HEX2OCT', 'OKTINBIN': 'OCT2BIN', 'OKTINHEX': 'OCT2HEX',
+};
+
 final Map<String, String> _enToDe = () {
   final m = <String, String>{};
   for (final e in _deToEn.entries) {
@@ -587,6 +610,49 @@ const List<(String, String)> sheetFunctionHelp = [
   ('VERWEIS', 'VERWEIS(Suchwert; Suchbereich; Ergebnisbereich) sortiert'),
   ('TEXTVOR', 'TEXTVOR(Text; Trenner; Vorkommen)'),
   ('TEXTNACH', 'TEXTNACH(Text; Trenner; Vorkommen)'),
+  ('NORM.VERT', 'NORM.VERT(x; Mittelwert; Standabw; Kumuliert)'),
+  ('NORM.S.VERT', 'NORM.S.VERT(z; Kumuliert)'),
+  ('NORM.INV', 'NORM.INV(Wahrsch; Mittelwert; Standabw)'),
+  ('NORM.S.INV', 'NORM.S.INV(Wahrsch)'),
+  ('PHI', 'PHI(x) Dichte der Standardnormalverteilung'),
+  ('GAUSS', 'GAUSS(z) = NORM.S.VERT(z) − 0,5'),
+  ('COTH', 'COTH(Zahl) Hyperbelkotangens'),
+  ('CSCH', 'CSCH(Zahl) Hyperbelkosekans'),
+  ('SECH', 'SECH(Zahl) Hyperbelsekans'),
+  ('ARCCOT', 'ARCCOT(Zahl) Arkuskotangens'),
+  ('ARCCOTH', 'ARCCOTH(Zahl) inverser Hyperbelkotangens'),
+  ('KOVARIANZ.S', 'KOVARIANZ.S(Bereich1; Bereich2) Stichprobe'),
+  ('KOVARIANZ.P', 'KOVARIANZ.P(Bereich1; Bereich2) Grundgesamtheit'),
+  ('GESTUTZTMITTEL', 'GESTUTZTMITTEL(Bereich; Prozent)'),
+  ('SCHIEFE.P', 'SCHIEFE.P(Bereich) Grundgesamtheit'),
+  ('STABW.S', 'STABW.S(Bereich; …) Stichprobe'),
+  ('STABW.N', 'STABW.N(Bereich; …) Grundgesamtheit'),
+  ('VAR.S', 'VAR.S(Bereich; …) Stichprobe'),
+  ('VAR.P', 'VAR.P(Bereich; …) Grundgesamtheit'),
+  ('MODUS.EINF', 'MODUS.EINF(Bereich; …) häufigster Wert'),
+  ('QUARTILE.INKL', 'QUARTILE.INKL(Bereich; Quartil)'),
+  ('QUANTIL.INKL', 'QUANTIL.INKL(Bereich; k)'),
+  ('RANG.GLEICH', 'RANG.GLEICH(Wert; Bereich; Reihenfolge)'),
+  ('PROGNOSE.LINEAR', 'PROGNOSE.LINEAR(x; Y; X)'),
+  ('GAUSSFEHLER', 'GAUSSFEHLER(Untergrenze; Obergrenze)'),
+  ('GAUSSFKOMPL', 'GAUSSFKOMPL(Zahl)'),
+  ('DEZINOKT', 'DEZINOKT(Zahl; Stellen)'),
+  ('OKTINDEZ', 'OKTINDEZ(Text)'),
+  ('BININHEX', 'BININHEX(Text; Stellen)'),
+  ('BININOKT', 'BININOKT(Text; Stellen)'),
+  ('HEXINBIN', 'HEXINBIN(Text; Stellen)'),
+  ('HEXINOKT', 'HEXINOKT(Text; Stellen)'),
+  ('OKTINBIN', 'OKTINBIN(Text; Stellen)'),
+  ('OKTINHEX', 'OKTINHEX(Text; Stellen)'),
+  ('ARCSIN', 'ARCSIN(Zahl)'),
+  ('ARCCOS', 'ARCCOS(Zahl)'),
+  ('ARCTAN', 'ARCTAN(Zahl)'),
+  ('ARCSINH', 'ARCSINH(Zahl)'),
+  ('ARCCOSH', 'ARCCOSH(Zahl)'),
+  ('ARCTANH', 'ARCTANH(Zahl)'),
+  ('QUADRATESUMME', 'QUADRATESUMME(Zahl1; …)'),
+  ('BITVERSCHIEBLINKS', 'BITVERSCHIEBLINKS(Zahl; Verschiebung)'),
+  ('BITVERSCHIEBRECHTS', 'BITVERSCHIEBRECHTS(Zahl; Verschiebung)'),
 ];
 
 
@@ -617,6 +683,10 @@ const Set<String> sheetFunctionNames = {
   'MULTINOMIAL', 'COMBINA', 'STANDARDIZE', 'FISHER', 'FISHERINV', 'PEARSON',
   'ACOSH', 'ASINH', 'ATANH', 'COT', 'CSC', 'SEC', 'RRI', 'PDURATION', 'ISPMT', 'NUMBERVALUE',
   'CUMIPMT', 'CUMPRINC',
+  'NORM.DIST', 'NORM.S.DIST', 'NORM.INV', 'NORM.S.INV', 'PHI', 'GAUSS', 'COTH',
+  'CSCH', 'SECH', 'ACOT', 'ACOTH', 'COVARIANCE.S', 'TRIMMEAN', 'SKEW.P', 'ERF',
+  'ERFC', 'DEC2OCT', 'OCT2DEC', 'BIN2HEX', 'BIN2OCT', 'HEX2BIN', 'HEX2OCT',
+  'OCT2BIN', 'OCT2HEX',
 };
 
 /// Ob alle Funktionen und Namen der Formel bekannt sind (für den Import).
@@ -862,7 +932,7 @@ class FormulaParser {
   String _canonical(String word) {
     final up = word.toUpperCase();
     if (english) return up;
-    return _deToEn[up] ?? up;
+    return _deToEn[up] ?? _deAlias[up] ?? up;
   }
 
   Node _ident() {
@@ -1423,6 +1493,73 @@ int _days360(DateTime a, DateTime b, bool euro) {
   return (b.year - a.year) * 360 + (b.month - a.month) * 30 + (d2 - d1);
 }
 
+
+/// Verteilungsfunktion der Standardnormalverteilung (Genauigkeit ca. 1e-16).
+double _normCdf(double x) {
+  final xa = x.abs();
+  double c;
+  if (xa > 37) {
+    c = 0;
+  } else {
+    final e = math.exp(-xa * xa / 2);
+    if (xa < 7.07106781186547) {
+      var b = 0.0352624965998911 * xa + 0.700383064443688;
+      b = b * xa + 6.37396220353165;
+      b = b * xa + 33.912866078383;
+      b = b * xa + 112.079291497871;
+      b = b * xa + 221.213596169931;
+      b = b * xa + 220.206867912376;
+      c = e * b;
+      b = 0.0883883476483184 * xa + 1.75566716318264;
+      b = b * xa + 16.064177579207;
+      b = b * xa + 86.7807322029461;
+      b = b * xa + 296.564248779674;
+      b = b * xa + 637.333633378831;
+      b = b * xa + 793.826512519948;
+      b = b * xa + 440.413735824752;
+      c = c / b;
+    } else {
+      var b = xa + 0.65;
+      b = xa + 4 / b;
+      b = xa + 3 / b;
+      b = xa + 2 / b;
+      b = xa + 1 / b;
+      c = e / b / 2.506628274631;
+    }
+  }
+  return x > 0 ? 1 - c : c;
+}
+
+/// Umkehrfunktion der Standardnormalverteilung (p zwischen 0 und 1, ausschließlich).
+double _normInv(double p) {
+  const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
+  const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01];
+  const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
+  const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00];
+  const pl = 0.02425;
+  double x;
+  if (p < pl) {
+    final q = math.sqrt(-2 * math.log(p));
+    x = (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+        ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  } else if (p > 1 - pl) {
+    final q = math.sqrt(-2 * math.log(1 - p));
+    x = -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+        ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  } else {
+    final q = p - 0.5;
+    final r = q * q;
+    x = (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
+        (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+  }
+  // Ein Halley-Schritt bringt die Genauigkeit auf Rechnerniveau.
+  final e = _normCdf(x) - p;
+  final u = e * math.sqrt(2 * math.pi) * math.exp(x * x / 2);
+  return x - u / (1 + x * u / 2);
+}
+
+double _erf(double x) => 2 * _normCdf(x * math.sqrt2) - 1;
+
 Object? _call(CallNode n, EvalCtx x) {
   final args = n.args;
   void need(int lo, [int? hi]) {
@@ -1526,7 +1663,7 @@ Object? _call(CallNode n, EvalCtx x) {
       final qlo = qpos.floor();
       final qhi = qpos.ceil();
       return qn[qlo] + (qn[qhi] - qn[qlo]) * (qpos - qlo);
-    case 'RSQ' || 'STEYX' || 'COVAR':
+    case 'RSQ' || 'STEYX' || 'COVAR' || 'COVARIANCE.S':
       need(2, 2);
       final ys = _cells(rv(0), x.host).toList();
       final xs = _cells(rv(1), x.host).toList();
@@ -1551,6 +1688,7 @@ Object? _call(CallNode n, EvalCtx x) {
         syy += (py[i] - my) * (py[i] - my);
       }
       if (n.name == 'COVAR') return sxy / px.length;
+      if (n.name == 'COVARIANCE.S') return sxy / (px.length - 1);
       if (sxx == 0) throw SheetEx(SheetError.div0);
       if (n.name == 'RSQ') {
         if (syy == 0) throw SheetEx(SheetError.div0);
@@ -1890,6 +2028,116 @@ Object? _call(CallNode n, EvalCtx x) {
       final den = n.name == 'SEC' ? math.cos(ta) : (n.name == 'CSC' ? math.sin(ta) : math.tan(ta));
       if (den == 0) throw SheetEx(SheetError.div0);
       return ok(1 / den);
+    case 'NORM.DIST':
+      need(4, 4);
+      final nmu = nv(1), nsd = nv(2);
+      if (nsd <= 0) throw SheetEx(SheetError.number);
+      final nz = (nv(0) - nmu) / nsd;
+      if (_truthy(sv(3))) return _normCdf(nz);
+      return math.exp(-nz * nz / 2) / (nsd * math.sqrt(2 * math.pi));
+    case 'NORM.S.DIST':
+      need(1, 2);
+      final nsz = nv(0);
+      if (has(1) && !_truthy(sv(1))) return math.exp(-nsz * nsz / 2) / math.sqrt(2 * math.pi);
+      return _normCdf(nsz);
+    case 'NORM.INV':
+      need(3, 3);
+      final ip = nv(0), imu = nv(1), isd = nv(2);
+      if (ip <= 0 || ip >= 1 || isd <= 0) throw SheetEx(SheetError.number);
+      return ok(imu + isd * _normInv(ip));
+    case 'NORM.S.INV':
+      need(1, 1);
+      final sp = nv(0);
+      if (sp <= 0 || sp >= 1) throw SheetEx(SheetError.number);
+      return ok(_normInv(sp));
+    case 'PHI':
+      need(1, 1);
+      final phx = nv(0);
+      return math.exp(-phx * phx / 2) / math.sqrt(2 * math.pi);
+    case 'GAUSS':
+      need(1, 1);
+      return _normCdf(nv(0)) - 0.5;
+    case 'COTH' || 'CSCH' || 'SECH':
+      need(1, 1);
+      final hy = nv(0);
+      final hep = math.exp(hy), hen = math.exp(-hy);
+      final hs = (hep - hen) / 2, hc = (hep + hen) / 2;
+      final hden = n.name == 'SECH' ? hc : (n.name == 'CSCH' ? hs : (hy.abs() > 20 ? (hy > 0 ? 1.0 : -1.0) : hs / hc));
+      if (n.name == 'COTH') {
+        if (hy == 0) throw SheetEx(SheetError.div0);
+        return ok(1 / hden);
+      }
+      if (hden == 0) throw SheetEx(SheetError.div0);
+      return ok(1 / hden);
+    case 'ACOT':
+      need(1, 1);
+      return math.pi / 2 - math.atan(nv(0));
+    case 'ACOTH':
+      need(1, 1);
+      final ah = nv(0);
+      if (ah.abs() <= 1) throw SheetEx(SheetError.number);
+      return ok(0.5 * math.log((ah + 1) / (ah - 1)));
+    case 'TRIMMEAN':
+      need(2, 2);
+      final tl = _numbers([av(0)], x)..sort();
+      final tp = nv(1);
+      if (tl.isEmpty || tp < 0 || tp >= 1) throw SheetEx(SheetError.number);
+      final tk = (tl.length * tp / 2).floor();
+      final rest = tl.sublist(tk, tl.length - tk);
+      return rest.reduce((a, b) => a + b) / rest.length;
+    case 'SKEW.P':
+      need(1);
+      final sl = _numbers(all(), x);
+      if (sl.isEmpty) throw SheetEx(SheetError.div0);
+      final sm = sl.reduce((a, b) => a + b) / sl.length;
+      final ssd = math.sqrt(sl.fold<double>(0, (a, b) => a + (b - sm) * (b - sm)) / sl.length);
+      if (ssd == 0) throw SheetEx(SheetError.div0);
+      return sl.fold<double>(0, (a, b) => a + math.pow((b - sm) / ssd, 3)) / sl.length;
+    case 'ERF':
+      need(1, 2);
+      final elo = nv(0);
+      if (has(1)) return _erf(nv(1)) - _erf(elo);
+      return _erf(elo);
+    case 'ERFC':
+      need(1, 1);
+      return 2 * _normCdf(-nv(0) * math.sqrt2);
+    case 'OCT2DEC':
+      need(1, 1);
+      final ot = _str(sv(0)).trim();
+      var ov = int.tryParse(ot, radix: 8);
+      if (ot.isEmpty || ot.length > 10 || ov == null) throw SheetEx(SheetError.number);
+      if (ot.length == 10 && ov >= (1 << 29)) ov -= 1 << 30;
+      return ov.toDouble();
+    case 'DEC2OCT' || 'BIN2HEX' || 'BIN2OCT' || 'HEX2BIN' || 'HEX2OCT' || 'OCT2BIN' || 'OCT2HEX':
+      need(1, 2);
+      final bc = switch (n.name) {
+        'DEC2OCT' => (10, 8),
+        'BIN2HEX' => (2, 16),
+        'BIN2OCT' => (2, 8),
+        'HEX2BIN' => (16, 2),
+        'HEX2OCT' => (16, 8),
+        'OCT2BIN' => (8, 2),
+        _ => (8, 16),
+      };
+      int bval;
+      if (bc.$1 == 10) {
+        bval = nv(0).truncate();
+        if (bval < -(1 << 29) || bval > (1 << 29) - 1) throw SheetEx(SheetError.number);
+      } else {
+        final bt = _str(sv(0)).trim();
+        final parsed = int.tryParse(bt, radix: bc.$1);
+        if (bt.isEmpty || bt.length > 10 || parsed == null) throw SheetEx(SheetError.number);
+        final inBits = bc.$1 == 2 ? 10 : (bc.$1 == 8 ? 30 : 40);
+        bval = parsed;
+        if (bt.length == 10 && bval >= (1 << (inBits - 1))) bval -= 1 << inBits;
+      }
+      final outBits = bc.$2 == 2 ? 10 : (bc.$2 == 8 ? 30 : 40);
+      if (bval < -(1 << (outBits - 1)) || bval > (1 << (outBits - 1)) - 1) throw SheetEx(SheetError.number);
+      if (bval < 0) return (bval + (1 << outBits)).toRadixString(bc.$2).toUpperCase();
+      final btxt = bval.toRadixString(bc.$2).toUpperCase();
+      final bpl = has(1) ? nv(1).truncate() : 0;
+      if (bpl < 0 || bpl > 10 || (has(1) && btxt.length > bpl)) throw SheetEx(SheetError.number);
+      return btxt.padLeft(bpl, '0');
     case 'RRI':
       need(3, 3);
       final rn = nv(0), rpv = nv(1), rfv = nv(2);
