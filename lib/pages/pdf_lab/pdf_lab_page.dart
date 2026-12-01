@@ -394,10 +394,16 @@ class _PdfLabPageState extends State<PdfLabPage> {
     final full = upd.apply(orig);
     _add('5 Gesamtdatei im Speicher: ${full.length} Byte, SHA ${_sha(full)}');
     _add('   Original-Bytes unverändert am Anfang: ${PdfLabOps.startsWith(full, orig) ? "JA" : "NEIN"}');
+    _add('6a Öffne Gesamtdatei mit PDFium …');
     final doc2 = await PdfDocument.openData(full, sourceName: 'check');
     try {
-      final c1 = PdfLabOps.countFrom(await PdfLabOps.inspectFirstPage(doc2));
-      _add('6 Gegenprobe im Speicher: $c1 Annotationen, ${doc2.pages.length} Seiten');
+      _add('6b Geöffnet: ${doc2.pages.length} Seiten');
+      if (_deep) {
+        final c1 = PdfLabOps.countFrom(await PdfLabOps.inspectFirstPage(doc2, trace: _add));
+        _add('6c Annotationen gezählt: $c1');
+      } else {
+        _add('6c Annotationen zählen übersprungen (Chip "Tiefe Prüfung" einschalten, um es zu testen)');
+      }
     } finally {
       await doc2.dispose();
     }
@@ -429,8 +435,11 @@ class _PdfLabPageState extends State<PdfLabPage> {
     }
     final doc3 = await PdfDocument.openData(back, sourceName: 'final');
     try {
-      final c2 = PdfLabOps.countFrom(await PdfLabOps.inspectFirstPage(doc3));
-      _add('9 Neu eingelesen aus der Datei: $c2 Annotationen');
+      _add('9 Neu eingelesen aus der Datei: ${doc3.pages.length} Seiten');
+      if (_deep) {
+        final c2 = PdfLabOps.countFrom(await PdfLabOps.inspectFirstPage(doc3, trace: _add));
+        _add('   Annotationen: $c2');
+      }
     } finally {
       await doc3.dispose();
     }
