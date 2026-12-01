@@ -47,6 +47,7 @@ Future<Uint8List> renderTextStamp(String text, Color color, {bool plain = false,
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout();
+    const gold = Color(0xFFC9A227);
     const m = 8.0;
     final w = tp.width + 2 * m;
     final h = tp.height + 2 * m + 16;
@@ -55,7 +56,7 @@ Future<Uint8List> renderTextStamp(String text, Color color, {bool plain = false,
         tp.paint(canvas, const Offset(m, m));
         final y = m + tp.height + 8;
         final line = Paint()
-          ..color = color
+          ..color = gold
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.6
           ..strokeCap = StrokeCap.round;
@@ -68,11 +69,12 @@ Future<Uint8List> renderTextStamp(String text, Color color, {bool plain = false,
           ..lineTo(cx, y + 5)
           ..lineTo(cx - 5, y)
           ..close();
-        canvas.drawPath(d, Paint()..color = color);
+        canvas.drawPath(d, Paint()..color = gold);
       },
       w.ceil(),
       h.ceil(),
       color,
+      gold,
     );
   }
   if (plain) {
