@@ -1,9 +1,7 @@
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
-import 'package:saber/data/pdf_library/pdf_perf_log.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
 
 /// Feder-Rubrik „PDF“: Regale und Bücher aus den gewählten Ordnern (Phase 1).
@@ -109,28 +107,6 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
     }
   }
 
-  Future<void> _perfDialog() async {
-    final text = PdfPerfLog.recent(120).join('\n');
-    await showDialog<void>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Leistungsprotokoll'),
-        content: SizedBox(
-          width: 520,
-          height: 360,
-          child: SingleChildScrollView(child: SelectableText(text.isEmpty ? 'Noch keine Einträge.' : text, style: const TextStyle(fontSize: 11))),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Clipboard.setData(ClipboardData(text: text)),
-            child: const Text('Kopieren'),
-          ),
-          TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Schließen')),
-        ],
-      ),
-    );
-  }
-
   Future<void> _rootsDialog() async {
     await showDialog<void>(
       context: context,
@@ -162,13 +138,6 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
                   ),
           ),
           actions: [
-            TextButton(
-              onPressed: () async {
-                Navigator.of(c).pop();
-                await _perfDialog();
-              },
-              child: const Text('Protokoll'),
-            ),
             TextButton(
               onPressed: () async {
                 Navigator.of(c).pop();

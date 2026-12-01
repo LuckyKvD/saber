@@ -32,6 +32,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
   void initState() {
     super.initState();
     _pc = PageController();
+    PdfCoverCache.instance.pause();
     PdfCoverCache.instance.init().then((_) {
       if (mounted && _opened == null) setState(() {});
     });
@@ -69,6 +70,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
     _pc.dispose();
     _sc.dispose();
     _opened?.dispose();
+    PdfCoverCache.instance.resume();
     super.dispose();
   }
 

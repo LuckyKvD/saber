@@ -100,7 +100,19 @@ class PdfCoverCache extends ChangeNotifier {
     }
   }
 
+  var _paused = 0;
+
+  /// Solange ein Buch gelesen wird, laufen keine neuen Vorschau-Aufträge
+  /// (sie bremsen sonst das Öffnen und Blättern).
+  void pause() => _paused++;
+
+  void resume() {
+    if (_paused > 0) _paused--;
+    if (_paused == 0) _pump();
+  }
+
   void _pump() {
+    if (_paused > 0) return;
     while (_running < _parallel && _queue.isNotEmpty) {
       final b = _queue.removeLast(); // zuletzt angefragt = sichtbar, zuerst
       if (!_wanted.containsKey(_name(b))) continue;

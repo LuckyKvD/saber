@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -25,6 +26,8 @@ abstract class PdfPerfLog {
   /// Zeile anhängen (nicht blockierend).
   static void add(String line) {
     final l = '${_ts()}  $line';
+    // Auch ins allgemeine Protokoll (Einstellungen → Protokoll).
+    Logger('Lesestube').info(line);
     _recent.add(l);
     if (_recent.length > 300) _recent.removeRange(0, 100);
     () async {

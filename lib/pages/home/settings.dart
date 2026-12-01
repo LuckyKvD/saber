@@ -805,6 +805,29 @@ class _SettingsPageState extends State<SettingsPage> {
                   },
                 ),
                 SettingsButton(
+                  title: 'Lesestube-Protokoll als Datei teilen',
+                  subtitle:
+                      'Öffnen, Vorschaubilder und Fehler der Lesestube. '
+                      'Enthält Buchtitel. Die Zeilen stehen auch im '
+                      'allgemeinen Protokoll.',
+                  icon: Icons.menu_book,
+                  onPressed: () async {
+                    final lines = [
+                      for (final r in logsHistory.history)
+                        if (r.loggerName == 'Lesestube')
+                          '${r.time.toIso8601String().substring(11, 23)} '
+                              '${r.message}',
+                    ];
+                    if (lines.isEmpty) return;
+                    final dir = await getTemporaryDirectory();
+                    final file = File('${dir.path}/lesestube-protokoll.txt');
+                    await file.writeAsString(lines.join('\n'));
+                    await SharePlus.instance.share(
+                      ShareParams(files: [XFile(file.path)]),
+                    );
+                  },
+                ),
+                SettingsButton(
                   title: t.logs.viewLogs,
                   subtitle: t.logs.debuggingInfo,
                   icon: Icons.receipt_long,
