@@ -445,7 +445,7 @@ class _ToolbarState extends State<Toolbar> {
         onTap: () async {
           final result = await showTextStampDialog(context);
           if (result != null) {
-            StampPen.onPlaceText?.call(result.$1, result.$2, plain: result.$3);
+            StampPen.onPlaceText?.call(result.$1, result.$2, plain: result.$3, diary: result.$4);
           }
         },
       ),

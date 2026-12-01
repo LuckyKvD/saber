@@ -2746,14 +2746,19 @@ class EditorState extends State<Editor> {
   }
 
   /// Feder: Text-Stempel als Bild in die Bildmitte legen.
-  Future<void> _placeTextStamp(String text, Color color, {bool plain = false}) async {
-    final bytes = await renderTextStamp(text, color, plain: plain);
+  Future<void> _placeTextStamp(String text, Color color, {bool plain = false, bool diary = false}) async {
+    final bytes = await renderTextStamp(text, color, plain: plain, diary: diary);
     // Dialog erst ganz schließen lassen, sonst deaktiviert dessen
     // Abschlussgeste den neuen Rahmen sofort wieder.
     await Future<void>.delayed(const Duration(milliseconds: 450));
     if (!mounted) return;
     _lastPickedImages = const [];
-    await _pickPhotos([_PhotoInfo(bytes, '.png')]);
+    _topStampPlacement = diary;
+    try {
+      await _pickPhotos([_PhotoInfo(bytes, '.png')]);
+    } finally {
+      _topStampPlacement = false;
+    }
     for (final image in _lastPickedImages) {
       image.stamp = true;
     }
@@ -2766,6 +2771,9 @@ class EditorState extends State<Editor> {
   }
 
   List<EditorImage> _lastPickedImages = const [];
+
+  /// Tagebuch-Zeitstempel: oben mittig auf der Seite statt in Bildmitte/Fotoleiste.
+  bool _topStampPlacement = false;
 
   /// Prompts the user to pick photos from their device.
   /// Returns the number of photos picked.
@@ -2803,7 +2811,9 @@ class EditorState extends State<Editor> {
             onMiscChange: autosaveAfterDelay,
             onLoad: () => setState(() {}),
             assetCache: coreInfo.assetCache,
-          )..centerHint = visibleCenter + Offset(24.0, 24.0) * (staggerCount++).toDouble(),
+          )..centerHint = (_topStampPlacement && coreInfo.pages[currentPageIndex].size.isFinite
+                  ? Offset(coreInfo.pages[currentPageIndex].size.width / 2, coreInfo.pages[currentPageIndex].size.height * 0.05)
+                  : visibleCenter) + Offset(24.0, 24.0) * (staggerCount++).toDouble(),
         );
       } else {
         images.add(
@@ -2818,13 +2828,15 @@ class EditorState extends State<Editor> {
             onMiscChange: autosaveAfterDelay,
             onLoad: () => setState(() {}),
             assetCache: coreInfo.assetCache,
-          )..centerHint = visibleCenter + Offset(24.0, 24.0) * (staggerCount++).toDouble(),
+          )..centerHint = (_topStampPlacement && coreInfo.pages[currentPageIndex].size.isFinite
+                  ? Offset(coreInfo.pages[currentPageIndex].size.width / 2, coreInfo.pages[currentPageIndex].size.height * 0.05)
+                  : visibleCenter) + Offset(24.0, 24.0) * (staggerCount++).toDouble(),
         );
       }
     }
 
     // Feder-Tagebuch: Fotos kommen in die Fotoleiste am unteren Seitenrand.
-    if (Diary.isDiaryPath(coreInfo.filePath) && images.isNotEmpty) {
+    if (Diary.isDiaryPath(coreInfo.filePath) && images.isNotEmpty && !_topStampPlacement) {
       final ps = coreInfo.pages[currentPageIndex].size;
       if (ps.isFinite) {
         var slot = coreInfo.pages[currentPageIndex].images

@@ -205,7 +205,7 @@ class StampPen extends FederPen {
   static var current = StampPen();
 
   /// Vom Editor gesetzt: legt einen Text-Stempel als Bild aufs Blatt.
-  static void Function(String text, Color color, {bool plain})? onPlaceText;
+  static void Function(String text, Color color, {bool plain, bool diary})? onPlaceText;
 
   static const symbolNames = ['Häkchen', 'Kreuz', 'Stern', 'Herz', 'Pfeil', 'Kästchen'];
 

@@ -27,8 +27,54 @@ const textStampColors = <(String, Color)>[
 ///
 /// Mit [plain] entsteht stattdessen ein schlichter Zeitstempel ohne Rahmen
 /// (Schrift nicht in Großbuchstaben, dünnerer Schnitt).
-Future<Uint8List> renderTextStamp(String text, Color color, {bool plain = false}) async {
+Future<Uint8List> renderTextStamp(String text, Color color, {bool plain = false, bool diary = false}) async {
   const fontSize = 96.0;
+  if (diary) {
+    // Tagebuch-Stil: Serife kursiv, einfarbig (renderInkPng prüft eine Farbe),
+    // darunter ein feiner Schmuckstrich mit Mittelraute.
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: color,
+          fontSize: 84,
+          fontStyle: FontStyle.italic,
+          fontWeight: FontWeight.w500,
+          fontFamily: 'serif',
+          letterSpacing: 1.5,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    const m = 20.0;
+    final w = tp.width + 2 * m;
+    final h = tp.height + 2 * m + 34;
+    return renderInkPng(
+      (canvas) {
+        tp.paint(canvas, const Offset(m, m));
+        final y = m + tp.height + 18;
+        final line = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.round;
+        final cx = w / 2;
+        canvas.drawLine(Offset(m + 40, y), Offset(cx - 22, y), line);
+        canvas.drawLine(Offset(cx + 22, y), Offset(w - m - 40, y), line);
+        final d = Path()
+          ..moveTo(cx, y - 10)
+          ..lineTo(cx + 10, y)
+          ..lineTo(cx, y + 10)
+          ..lineTo(cx - 10, y)
+          ..close();
+        canvas.drawPath(d, Paint()..color = color);
+      },
+      w.ceil(),
+      h.ceil(),
+      color,
+    );
+  }
   if (plain) {
     final tp = TextPainter(
       text: TextSpan(
@@ -99,10 +145,20 @@ String timeStampTime(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
 /// Aktuelles Datum `TT.MM.JJJJ`.
 String timeStampDate(DateTime t) => '${_two(t.day)}.${_two(t.month)}.${t.year}';
 
-/// Fragt Text und Farbe ab (dritter Wert: schlichter Zeitstempel statt Rahmenstempel).
-/// Gibt null zurück, wenn abgebrochen wurde.
-Future<(String, Color, bool)?> showTextStampDialog(BuildContext context) {
-  return showDialog<(String, Color, bool)>(
+const _weekdays = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+const _months = [
+  'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
+  'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember',
+];
+
+/// Tagebuch-Zeitstempel, z. B. `Dienstag, 1. Dezember 2026 · 15:42 Uhr`.
+String diaryStampText(DateTime t) =>
+    '${_weekdays[t.weekday - 1]}, ${t.day}. ${_months[t.month - 1]} ${t.year} · ${timeStampTime(t)} Uhr';
+
+/// Fragt Text und Farbe ab (dritter Wert: schlichter Zeitstempel statt Rahmenstempel,
+/// vierter: Tagebuch-Stil, oben auf der Seite). Gibt null zurück, wenn abgebrochen wurde.
+Future<(String, Color, bool, bool)?> showTextStampDialog(BuildContext context) {
+  return showDialog<(String, Color, bool, bool)>(
     context: context,
     builder: (_) => const _TextStampDialog(),
   );
@@ -149,8 +205,14 @@ class _TextStampDialogState extends State<_TextStampDialog> {
                     avatar: const Icon(Icons.schedule, size: 18),
                     label: Text(s),
                     // Ohne eigene Farbwahl: Schwarz, nicht das rote Stempel-Rot
-                    onPressed: () => Navigator.of(context).pop((s, colorTouched ? color : textStampColors[3].$2, true)),
+                    onPressed: () => Navigator.of(context).pop((s, colorTouched ? color : textStampColors[3].$2, true, false)),
                   ),
+                ActionChip(
+                  key: const Key('time-stamp-diary'),
+                  avatar: const Icon(Icons.auto_stories, size: 18),
+                  label: Text(diaryStampText(now)),
+                  onPressed: () => Navigator.of(context).pop((diaryStampText(now), colorTouched ? color : const Color(0xFF1F3A5F), true, true)),
+                ),
               ],
             ),
             const Divider(height: 20),
@@ -209,7 +271,7 @@ class _TextStampDialogState extends State<_TextStampDialog> {
           onPressed: () {
             final text = controller.text.trim();
             if (text.isEmpty) return;
-            Navigator.of(context).pop((text, color, false));
+            Navigator.of(context).pop((text, color, false, false));
           },
           child: const Text('Stempeln'),
         ),
