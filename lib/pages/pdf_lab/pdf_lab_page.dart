@@ -437,10 +437,6 @@ class _PdfLabPageState extends State<PdfLabPage> {
     _runOpen = true;
     _add('LAUF BEGINN (Variante C anhängend): ${t.name}, Modus "$_mode"');
     final before = await PdfLabNative.stat(t.uri);
-    if (before.size > _maxBytes) {
-      _add('Datei größer als 200 MB, Test bricht ab (Speicherschutz).');
-      return;
-    }
     if (before.size > _bigBytes) {
       await _runAppendBig(t, before);
       return;
