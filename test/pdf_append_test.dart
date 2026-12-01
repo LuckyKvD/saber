@@ -93,4 +93,42 @@ void main() {
       }
     });
   });
+
+  group('PdfAppender: Bereichslesen (buildSparse)', () {
+    for (final n in ['classic', 'objstm', 'linear', 'indirect_annots', 'direct_annots', 'chain', 'chain_x']) {
+      test('$n: gleicher Anhang wie im Speicher-Weg', () {
+        final input = _read('$n.pdf');
+        void reader(Uint8List dst, int off, int len) => dst.setRange(off, off + len, input, off);
+        final mem = PdfAppender.build(input, _specs);
+        final sparse = PdfAppender.buildSparse(input.length, reader, (w, h) => _specs);
+        expect(sparse.originalLength, mem.originalLength);
+        expect(sparse.tail, mem.tail);
+        final full = sparse.apply(input);
+        void reader2(Uint8List dst, int off, int len) => dst.setRange(off, off + len, full, off);
+        expect(PdfAppender.countPage1Annots(full.length, reader2), greaterThanOrEqualTo(2));
+      });
+    }
+
+    test('Seitengröße kommt aus der MediaBox', () {
+      final input = _read('classic.pdf');
+      void reader(Uint8List dst, int off, int len) => dst.setRange(off, off + len, input, off);
+      double? w, h;
+      PdfAppender.buildSparse(input.length, reader, (pw, ph) {
+        w = pw;
+        h = ph;
+        return _specs;
+      });
+      expect(w, greaterThan(100));
+      expect(h, greaterThan(100));
+    });
+
+    test('Kaputte Eingabe wirft PdfAppendError', () {
+      final good = _read('classic.pdf');
+      void reader(Uint8List dst, int off, int len) => dst.setRange(off, off + len, good, off);
+      expect(
+        () => PdfAppender.buildSparse(good.length ~/ 2, reader, (w, h) => _specs),
+        throwsA(isA<PdfAppendError>()),
+      );
+    });
+  });
 }

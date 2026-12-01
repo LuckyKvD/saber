@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/data/pdf_lab/pdf_append.dart';
+import 'package:saber/data/pdf_lab/pdf_fd_reader.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_ops.dart';
 
@@ -106,8 +107,10 @@ class _PdfLabPageState extends State<PdfLabPage> {
     if (f == null) return;
     _source = f;
     _target = f;
-    _targetIsCopy = false;
-    _add('Quelle gewählt: $f');
+    // Dateien, die du selbst kopiert und "...FEDER-TEST..." genannt hast, gelten als Arbeitskopie
+    // (nötig für große Dateien, die das Labor nicht selbst kopieren kann).
+    _targetIsCopy = f.name.contains('FEDER-TEST');
+    _add('Quelle gewählt: $f${_targetIsCopy ? "  → als Arbeitskopie erkannt (Name enthält FEDER-TEST)" : ""}');
   });
 
   Future<void> _makeCopy() => _guard(() async {
@@ -323,6 +326,99 @@ class _PdfLabPageState extends State<PdfLabPage> {
     }
   });
 
+  static const _bigBytes = 20 * 1024 * 1024;
+
+  /// Variante C für große Dateien: nur benötigte Bereiche lesen (pread), nur den
+  /// Anhang schreiben (Modus wa), danach am Dateiende prüfen, sonst zurückkürzen.
+  Future<void> _runAppendBig(PdfLabFile t, PdfLabFile before) async {
+    _add('GROSSE DATEI (${before.size} Byte): Bereichslesen statt Ganzdatei, Schreiben nur als Anhang (wa).');
+    if (before.size > 450 * 1024 * 1024) {
+      _add('Über 450 MB: derzeit nicht unterstützt (Speicher), Abbruch ohne Änderung.');
+      return;
+    }
+    final fd = await PdfLabNative.openFd(t.uri);
+    PdfUpdate? upd;
+    var annBefore = -1;
+    final scratch = Uint8List(before.size + (16 << 20)); // ein Puffer für alle Schritte
+    try {
+      final rd = PdfFdReader(fd);
+      final sw = Stopwatch()..start();
+      double? pw, ph;
+      try {
+        upd = PdfAppender.buildSparse(before.size, rd.read, (w, h) {
+          pw = w;
+          ph = h;
+          final top = h - 60;
+          return [
+            PdfAnnotSpec.ink(
+              rect: [50, top - 70, 300, top],
+              points: [for (var i = 0; i < 40; i++) (60 + i * 6, top - 35 + 25 * math.sin(i / 3))],
+              rgb: const [0.78, 0, 0],
+              width: 3,
+            ),
+            PdfAnnotSpec.highlight(rect: [50, top - 120, 300, top - 100], rgb: const [1, 0.92, 0], alpha: 0.43),
+          ];
+        }, scratch: scratch);
+      } on PdfAppendError catch (e) {
+        _add('2 Schreiber lehnt die Datei ab: ${e.message}. Datei unverändert.');
+        return;
+      }
+      _add('2 Update gebaut: Seite 1 ${pw?.toStringAsFixed(0)} x ${ph?.toStringAsFixed(0)} pt, '
+          '${upd.tail.length} Byte Anhang in ${sw.elapsedMilliseconds} ms, Speicher ${_mb()}');
+      _add('   Zuwachs: ${(100 * upd.tail.length / before.size).toStringAsFixed(4)} %');
+      annBefore = PdfAppender.countPage1Annots(before.size, PdfFdReader(fd).read, scratch: scratch);
+      _add('   Annotationen Seite 1 vorher (eigener Parser): $annBefore');
+    } finally {
+      await PdfLabNative.closeFd(fd);
+    }
+    if (upd == null) return;
+    if (_dryRun) {
+      _add('── Nur-Prüfen-Modus: nichts geschrieben. ──');
+      return;
+    }
+    if (upd.tail.length > 16 << 20) {
+      _add('Anhang unerwartet groß, Abbruch ohne Änderung.');
+      return;
+    }
+    final now = await PdfLabNative.stat(t.uri);
+    if (now.size != before.size || now.modified != before.modified) {
+      _add('3 Konfliktprüfung: Datei VERÄNDERT, nichts geschrieben.');
+      return;
+    }
+    _add('3 Konfliktprüfung: unverändert');
+    final w = await PdfLabNative.write(t.uri, upd.tail, mode: 'wa');
+    final want = before.size + upd.tail.length;
+    _add('4 Anhang geschrieben (${upd.tail.length} Byte), gemeldete Größe ${w.size}, erwartet $want');
+    var ok = w.size == want;
+    final fd2 = await PdfLabNative.openFd(t.uri);
+    try {
+      final rd = PdfFdReader(fd2);
+      if (ok) {
+        final back = Uint8List.sublistView(scratch, 0, want);
+        rd.read(back, before.size, upd.tail.length);
+        ok = _sha(Uint8List.sublistView(back, before.size)) == _sha(upd.tail);
+        _add('5 Anhang rückgelesen: Inhalt ${ok ? "OK" : "FEHLER"}');
+      }
+      if (ok) {
+        final n = PdfAppender.countPage1Annots(want, PdfFdReader(fd2).read, scratch: scratch);
+        _add('6 Neu eingelesen (eigener Parser): $n Annotationen auf Seite 1 (erwartet ${annBefore + 2})');
+        ok = n == annBefore + 2;
+      }
+    } on Object catch (e) {
+      ok = false;
+      _add('   Prüfung fehlgeschlagen: $e');
+    } finally {
+      await PdfLabNative.closeFd(fd2);
+    }
+    if (!ok) {
+      _add('   !! Abweichung: kürze Datei auf die Originalgröße ${before.size} …');
+      final r = await PdfLabNative.truncate(t.uri, before.size);
+      _add('   Größe nach Kürzen: ${r.size} (${r.size == before.size ? "OK" : "FEHLER"})');
+      return;
+    }
+    _add('── Fertig. Öffne die Datei in Foxit: Seite 1 oben soll eine rote Welle und ein gelber Marker zeigen. ──');
+  }
+
   /// Variante C: eigener anhängender Schreiber (ohne PDFium-Speichern).
   Future<void> _runAppendTest() => _guard(() async {
     final t = _target;
@@ -343,6 +439,10 @@ class _PdfLabPageState extends State<PdfLabPage> {
     final before = await PdfLabNative.stat(t.uri);
     if (before.size > _maxBytes) {
       _add('Datei größer als 200 MB, Test bricht ab (Speicherschutz).');
+      return;
+    }
+    if (before.size > _bigBytes) {
+      await _runAppendBig(t, before);
       return;
     }
     final sw = Stopwatch()..start();

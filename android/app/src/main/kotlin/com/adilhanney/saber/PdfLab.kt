@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import java.io.FileOutputStream
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import io.flutter.plugin.common.MethodCall
@@ -62,7 +64,15 @@ object PdfLab {
         )
     }
 
+    fun closeFd(fd: Int) {
+        ParcelFileDescriptor.adoptFd(fd).close()
+    }
+
     fun handle(ctx: Context, method: String, call: MethodCall): Any? {
+        if (method == "closeFd") {
+            closeFd((call.argument<Number>("fd") ?: throw IllegalArgumentException("fd fehlt")).toInt())
+            return null
+        }
         val uri = Uri.parse(call.argument<String>("uri") ?: throw IllegalArgumentException("uri fehlt"))
         return when (method) {
             "stat" -> stat(ctx, uri)
@@ -77,6 +87,20 @@ object PdfLab {
                 val out = ctx.contentResolver.openOutputStream(uri, mode)
                     ?: throw IllegalStateException("Datei nicht schreibbar")
                 out.use { it.write(bytes); it.flush() }
+                stat(ctx, uri)
+            }
+            // Dateideskriptor zum synchronen Bereichslesen (pread) aus Dart. Muss mit closeFd freigegeben werden.
+            "openFd" -> {
+                val pfd = ctx.contentResolver.openFileDescriptor(uri, "r")
+                    ?: throw IllegalStateException("Datei nicht lesbar")
+                pfd.detachFd()
+            }
+            // Datei auf [size] Byte kürzen (Rückbau eines misslungenen Anhangs).
+            "truncate" -> {
+                val size = (call.argument<Number>("size") ?: throw IllegalArgumentException("size fehlt")).toLong()
+                val pfd = ctx.contentResolver.openFileDescriptor(uri, "rw")
+                    ?: throw IllegalStateException("Datei nicht schreibbar")
+                pfd.use { FileOutputStream(it.fileDescriptor).use { fo -> fo.channel.truncate(size) } }
                 stat(ctx, uri)
             }
             else -> throw UnsupportedOperationException(method)

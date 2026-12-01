@@ -73,4 +73,19 @@ abstract class PdfLabNative {
     });
     return PdfLabFile.fromMap(m!);
   }
+
+  /// Öffnet einen Dateideskriptor (nur lesen). Mit [closeFd] freigeben.
+  static Future<int> openFd(String uri) async =>
+      (await _ch.invokeMethod<int>('openFd', {'uri': uri}))!;
+
+  static Future<void> closeFd(int fd) => _ch.invokeMethod<void>('closeFd', {'fd': fd});
+
+  /// Kürzt die Datei auf [size] Byte.
+  static Future<PdfLabFile> truncate(String uri, int size) async {
+    final m = await _ch.invokeMethod<Map<Object?, Object?>>('truncate', {
+      'uri': uri,
+      'size': size,
+    });
+    return PdfLabFile.fromMap(m!);
+  }
 }

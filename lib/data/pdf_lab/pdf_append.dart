@@ -307,6 +307,12 @@ int _num(Object? v) {
   throw PdfAppendError('Zahl erwartet');
 }
 
+double _dbl(Object? v) {
+  if (v is PdfNum) return double.parse(v.raw);
+  if (v is int) return v.toDouble();
+  throw PdfAppendError('Zahl erwartet');
+}
+
 Uint8List _decodeStream(PdfStream st) {
   final f = st.dict['Filter'];
   final fl = f is PdfName ? [f] : (f is List ? f : const []);
@@ -374,7 +380,8 @@ class _XEntry {
 }
 
 class PdfDoc {
-  PdfDoc(this.b) {
+  PdfDoc(this.b, [this._load]) {
+    _need(b.length - 65536, 65536);
     final tailStart = b.length > 4096 ? b.length - 4096 : 0;
     var e = _indexOf(b, '/Encrypt', tailStart);
     while (e >= 0) {
@@ -412,6 +419,20 @@ class PdfDoc {
   }
 
   final Uint8List b;
+
+  /// Lädt bei Bedarf einen Bereich in [b] nach (nur bei [PdfAppender.buildSparse]).
+  final void Function(int off, int len)? _load;
+
+  void _need(int off, int len) {
+    final l = _load;
+    if (l == null) return;
+    var o = off < 0 ? 0 : off;
+    if (o >= b.length) return;
+    var n = len;
+    if (o + n > b.length) n = b.length - o;
+    if (n > 0) l(o, n);
+  }
+
   final Map<int, _XEntry> x = {};
   final Map<int, Object?> _cache = {};
   Map<String, Object?>? trailer;
@@ -419,6 +440,7 @@ class PdfDoc {
   late final int lastStartxref;
 
   Map<String, Object?> _classic(int p) {
+    _need(p, 8 << 20);
     while (true) {
       p = _skipWs(b, p);
       if (_startsWith(b, p, 'trailer')) {
@@ -490,6 +512,7 @@ class PdfDoc {
   }
 
   Object? _parseIndirectAt(int off) {
+    _need(off, 65536);
     var p = _skipWs(b, off);
     final n = _readInt(b, p);
     if (n == null) throw PdfAppendError('obj bei $off');
@@ -517,6 +540,7 @@ class PdfDoc {
       }
       var len = ln ?? 0;
       var ok = false;
+      if (ln != null && ln >= 0) _need(q, ln + 64);
       if (ln != null && q + ln <= b.length) {
         var t = q + ln;
         final lim = q + ln + 20 > b.length ? b.length : q + ln + 20;
@@ -526,6 +550,7 @@ class PdfDoc {
         ok = _startsWith(b, t, 'endstream');
       }
       if (!ok) {
+        _need(q, 32 << 20);
         final e = _indexOf(b, 'endstream', q);
         if (e < 0) throw PdfAppendError('endstream');
         len = e - q;
@@ -571,6 +596,25 @@ class PdfDoc {
       if (++guard > 32) throw PdfAppendError('Verweiskette');
     }
     return v;
+  }
+
+  /// Seitengröße (Breite, Höhe) aus MediaBox, auch geerbt; Rückfall A4.
+  (double, double) pageSize(Map<String, Object?> page) {
+    Object? node = page;
+    for (var i = 0; i < 16; i++) {
+      final n = res(node);
+      if (n is! Map<String, Object?>) break;
+      final mb = res(n['MediaBox']);
+      if (mb is List && mb.length == 4) {
+        final v = mb.map((e) => _dbl(res(e))).toList();
+        final w = (v[2] - v[0]).abs();
+        final h = (v[3] - v[1]).abs();
+        if (w > 0 && h > 0 && v[0] == 0 && v[1] == 0) return (w, h);
+        break;
+      }
+      node = n['Parent'];
+    }
+    return (595, 842);
   }
 
   (Object?, Map<String, Object?>) page1() {
@@ -649,7 +693,7 @@ abstract class PdfAppender {
   /// sicher angehängt werden kann (Original bleibt dann unberührt).
   static PdfUpdate build(Uint8List data, List<PdfAnnotSpec> specs) {
     try {
-      return _build(data, specs);
+      return _build(data, specs, null, null);
     } on PdfAppendError {
       rethrow;
     } on Object catch (e) {
@@ -658,11 +702,55 @@ abstract class PdfAppender {
     }
   }
 
-  static PdfUpdate _build(Uint8List data, List<PdfAnnotSpec> specs) {
-    final doc = PdfDoc(data);
+  /// Wie [build], liest aber nur die benötigten Bereiche der Datei über
+  /// [read] (z. B. pread auf einem Dateideskriptor). Für große Dateien.
+  /// [specsFor] bekommt Breite und Höhe von Seite 1 (pt).
+  static PdfUpdate buildSparse(
+    int length,
+    void Function(Uint8List dst, int off, int len) read,
+    List<PdfAnnotSpec> Function(double w, double h) specsFor, {
+    Uint8List? scratch,
+  }) {
+    try {
+      final buf = scratch != null ? Uint8List.sublistView(scratch, 0, length) : Uint8List(length);
+      return _build(buf, const [], (o, n) => read(buf, o, n), specsFor);
+    } on PdfAppendError {
+      rethrow;
+    } on Object catch (e) {
+      throw PdfAppendError('unerwartet: $e');
+    }
+  }
+
+  /// Zählt die Annotationen auf Seite 1 mit dem eigenen Parser (ohne PDFium).
+  static int countPage1Annots(
+    int length,
+    void Function(Uint8List dst, int off, int len) read, {
+    Uint8List? scratch,
+  }) {
+    final buf = scratch != null ? Uint8List.sublistView(scratch, 0, length) : Uint8List(length);
+    final doc = PdfDoc(buf, (o, n) => read(buf, o, n));
+    final (_, page) = doc.page1();
+    final a = doc.res(page['Annots']);
+    return a is List ? a.length : 0;
+  }
+
+  static PdfUpdate _build(
+    Uint8List data,
+    List<PdfAnnotSpec> specs0,
+    void Function(int off, int len)? load,
+    List<PdfAnnotSpec> Function(double w, double h)? specsFor,
+  ) {
+    final doc = PdfDoc(data, load);
     final size = _num(doc.trailer!['Size']);
     final (pref, page) = doc.page1();
     if (pref is! PdfRef) throw PdfAppendError('Seitenverweis');
+    final List<PdfAnnotSpec> specs;
+    if (specsFor != null) {
+      final (pw, ph) = doc.pageSize(page);
+      specs = specsFor(pw, ph);
+    } else {
+      specs = specs0;
+    }
     var nxt = size;
     final objs = <int, Uint8List>{};
     final newRefs = <Object?>[];
