@@ -100,6 +100,42 @@ class PdfCoverCache extends ChangeNotifier {
     }
   }
 
+  // Stapelauftrag: alle Bücher ohne Vorschaubild nacheinander erzeugen.
+  final _batchNames = <String>{};
+  var batchTotal = 0;
+  var batchDone = 0;
+  bool get batchRunning => _batchNames.isNotEmpty;
+
+  /// Startet die Erzeugung für alle übergebenen Bücher ohne Bild (nur im Vordergrund).
+  int startBatch(Iterable<PdfBook> books) {
+    batchDone = 0;
+    for (final b in books) {
+      if (_dir == null || cached(b) != null || hasFailed(b)) continue;
+      final n = _name(b);
+      if (_batchNames.add(n) && !_queue.any((q) => _name(q) == n)) _queue.add(b);
+    }
+    batchTotal = _batchNames.length;
+    PdfPerfLog.add('Stapel gestartet: $batchTotal Vorschaubilder');
+    notifyListeners();
+    _pump();
+    return batchTotal;
+  }
+
+  void cancelBatch() {
+    if (_batchNames.isEmpty) return;
+    PdfPerfLog.add('Stapel abgebrochen nach $batchDone von $batchTotal');
+    _batchNames.clear();
+    notifyListeners();
+  }
+
+  void _batchStep(String n) {
+    if (_batchNames.remove(n)) {
+      batchDone++;
+      if (_batchNames.isEmpty) PdfPerfLog.add('Stapel fertig: $batchDone von $batchTotal');
+      notifyListeners();
+    }
+  }
+
   var _paused = 0;
 
   /// Solange ein Buch gelesen wird, laufen keine neuen Vorschau-Aufträge
@@ -115,7 +151,7 @@ class PdfCoverCache extends ChangeNotifier {
     if (_paused > 0) return;
     while (_running < _parallel && _queue.isNotEmpty) {
       final b = _queue.removeLast(); // zuletzt angefragt = sichtbar, zuerst
-      if (!_wanted.containsKey(_name(b))) continue;
+      if (!_wanted.containsKey(_name(b)) && !_batchNames.contains(_name(b))) continue;
       _running++;
       _make(b).whenComplete(() {
         _running--;
@@ -157,6 +193,7 @@ class PdfCoverCache extends ChangeNotifier {
       PdfPerfLog.add('Vorschau ${b.title} FEHLER nach ${sw.elapsedMilliseconds} ms: $e');
       notifyListeners();
     } finally {
+      _batchStep(_name(b));
       await o?.dispose();
     }
   }

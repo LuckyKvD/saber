@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
 
@@ -139,6 +140,16 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
                   ),
           ),
           actions: [
+            TextButton(
+              onPressed: () async {
+                Navigator.of(c).pop();
+                final cc = PdfCoverCache.instance;
+                await cc.init();
+                final n = cc.startBatch(lib.books);
+                _snack(n == 0 ? 'Alle Vorschaubilder sind schon da.' : '$n Vorschaubilder werden erzeugt (App im Vordergrund lassen).');
+              },
+              child: const Text('Vorschaubilder erzeugen'),
+            ),
             TextButton(
               onPressed: () async {
                 Navigator.of(c).pop();
@@ -300,6 +311,31 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
               ),
             ],
           ),
+        ListenableBuilder(
+          listenable: PdfCoverCache.instance,
+          builder: (c, _) {
+            final cc = PdfCoverCache.instance;
+            if (!cc.batchRunning) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 4, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Vorschaubilder ${cc.batchDone} / ${cc.batchTotal}', style: Theme.of(c).textTheme.bodySmall),
+                        const SizedBox(height: 2),
+                        LinearProgressIndicator(value: cc.batchTotal == 0 ? null : cc.batchDone / cc.batchTotal),
+                      ],
+                    ),
+                  ),
+                  TextButton(onPressed: cc.cancelBatch, child: const Text('Abbrechen')),
+                ],
+              ),
+            );
+          },
+        ),
         if (lib.unavailableRoots.isNotEmpty)
           Padding(
             padding: const EdgeInsets.all(8),
