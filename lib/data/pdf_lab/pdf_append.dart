@@ -1261,6 +1261,8 @@ abstract class PdfRewriter {
       if (ref is PdfRef) keptPage.putIfAbsent(ref.n, () => 3 + i);
     }
 
+    late Map<String, Object?> Function(Map<String, Object?>, Set<String>) convMap;
+
     Object? conv(Object? v) {
       if (v is PdfRef) {
         final t = doc.get(v.n);
@@ -1297,7 +1299,7 @@ abstract class PdfRewriter {
       return v;
     }
 
-    Map<String, Object?> convMap(Map<String, Object?> m, Set<String> skip) {
+    convMap = (Map<String, Object?> m, Set<String> skip) {
       final out = <String, Object?>{};
       m.forEach((key, val) {
         if (skip.contains(key)) return;
@@ -1306,7 +1308,7 @@ abstract class PdfRewriter {
         out[key] = c;
       });
       return out;
-    }
+    };
 
     // Vererbte Seiteneigenschaften sammeln.
     Object? inherited(Map<String, Object?> page, String key) {
