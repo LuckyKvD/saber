@@ -37,36 +37,36 @@ Future<Uint8List> renderTextStamp(String text, Color color, {bool plain = false,
         text: text,
         style: TextStyle(
           color: color,
-          fontSize: 84,
+          fontSize: 36,
           fontStyle: FontStyle.italic,
           fontWeight: FontWeight.w500,
           fontFamily: 'serif',
-          letterSpacing: 1.5,
+          letterSpacing: 0.8,
         ),
       ),
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout();
-    const m = 20.0;
+    const m = 8.0;
     final w = tp.width + 2 * m;
-    final h = tp.height + 2 * m + 34;
+    final h = tp.height + 2 * m + 16;
     return renderInkPng(
       (canvas) {
         tp.paint(canvas, const Offset(m, m));
-        final y = m + tp.height + 18;
+        final y = m + tp.height + 8;
         final line = Paint()
           ..color = color
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
+          ..strokeWidth = 1.6
           ..strokeCap = StrokeCap.round;
         final cx = w / 2;
-        canvas.drawLine(Offset(m + 40, y), Offset(cx - 22, y), line);
-        canvas.drawLine(Offset(cx + 22, y), Offset(w - m - 40, y), line);
+        canvas.drawLine(Offset(m + 20, y), Offset(cx - 10, y), line);
+        canvas.drawLine(Offset(cx + 10, y), Offset(w - m - 20, y), line);
         final d = Path()
-          ..moveTo(cx, y - 10)
-          ..lineTo(cx + 10, y)
-          ..lineTo(cx, y + 10)
-          ..lineTo(cx - 10, y)
+          ..moveTo(cx, y - 5)
+          ..lineTo(cx + 5, y)
+          ..lineTo(cx, y + 5)
+          ..lineTo(cx - 5, y)
           ..close();
         canvas.drawPath(d, Paint()..color = color);
       },

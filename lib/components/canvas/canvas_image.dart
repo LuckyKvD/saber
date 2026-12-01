@@ -270,7 +270,7 @@ class _CanvasImageState extends State<CanvasImage> {
         return widget.acceptStylus;
       case PointerDeviceKind.touch:
         // Frisch gesetzter Text-Stempel: auch mit dem Finger verschiebbar.
-        return widget.image.stamp && active;
+        return widget.image.stamp;
       default:
         return false;
     }
@@ -345,6 +345,9 @@ class _CanvasImageState extends State<CanvasImage> {
     } else if (!widget.image.stamp) {
       // Stempel bleiben aktiv, bis man woanders hintippt.
       active = !active;
+    } else if (!active) {
+      // Stempel: Antippen aktiviert ihn wieder (verschiebbar mit dem Finger).
+      active = true;
     }
   }
 
