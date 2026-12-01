@@ -60,6 +60,98 @@ abstract class PdfAnnotSaver {
     }
   }
 
+  static Future<Directory> _backupDir() async {
+    final d = Directory(p.join((await getApplicationSupportDirectory()).path, 'pdf_library', 'backup'));
+    await d.create(recursive: true);
+    return d;
+  }
+
+  /// Streamt die Datei [uri] ([size] Byte) in eine Sicherungskopie; gibt deren Pfad zurück.
+  static Future<String> _backupOriginal(PdfBook book, int size) async {
+    final dir = await _backupDir();
+    // Alte Sicherungen (über 14 Tage) aufräumen.
+    final cutoff = DateTime.now().subtract(const Duration(days: 14));
+    for (final f in dir.listSync().whereType<File>()) {
+      if (f.statSync().modified.isBefore(cutoff)) {
+        try {
+          f.deleteSync();
+        } on Object {
+          // egal
+        }
+      }
+    }
+    final path = p.join(dir.path, '${DateTime.now().millisecondsSinceEpoch}-${book.fileName}');
+    final fd = await PdfLabNative.openFd(book.uri);
+    final raf = await File(path).open(mode: FileMode.write);
+    try {
+      final rd = PdfFdReader(fd);
+      const chunk = 4 << 20;
+      for (var off = 0; off < size; off += chunk) {
+        await raf.writeFrom(rd.bytesAt(off, size - off < chunk ? size - off : chunk));
+      }
+      await raf.flush();
+    } finally {
+      await raf.close();
+      await PdfLabNative.closeFd(fd);
+    }
+    if (File(path).lengthSync() != size) throw PdfSaveException('Sicherungskopie unvollständig.');
+    return path;
+  }
+
+  static Future<int> _hashFile(String uri, int size) async {
+    final fd = await PdfLabNative.openFd(uri);
+    try {
+      final rd = PdfFdReader(fd);
+      var h = 0x811c9dc5;
+      const chunk = 4 << 20;
+      for (var off = 0; off < size; off += chunk) {
+        for (final x in rd.bytesAt(off, size - off < chunk ? size - off : chunk)) {
+          h = ((h ^ x) * 0x01000193) & 0xffffffff;
+        }
+      }
+      return h;
+    } finally {
+      await PdfLabNative.closeFd(fd);
+    }
+  }
+
+  /// Ersetzt die ganze Datei durch [bytes] (nach Löschen/Einfügen/Umsortieren von Seiten).
+  /// Vorher wird eine Sicherungskopie angelegt; bei jedem Fehler wird das Original wiederhergestellt.
+  static Future<PdfSaveResult> rewrite(PdfBook book, int expectedSize, int expectedModified, Uint8List bytes) async {
+    final sw = Stopwatch()..start();
+    final st = await PdfLabNative.stat(book.uri);
+    if (!st.canWrite) throw PdfSaveException('Die Datei ist schreibgeschützt.');
+    if (st.size != expectedSize || st.modified != expectedModified) {
+      throw PdfSaveException('Die Datei wurde seit dem Öffnen von außen verändert. Nichts wurde gespeichert.');
+    }
+    if (bytes.length < 200) throw PdfSaveException('Das neue PDF ist unplausibel klein.');
+    final backup = await _backupOriginal(book, st.size);
+    final hash = _hash(bytes);
+    final jf = await _journal();
+    await jf.writeAsString(
+      jsonEncode({'kind': 'rewrite', 'uri': book.uri, 'name': book.fileName, 'orig': st.size, 'newSize': bytes.length, 'hash': hash, 'backup': backup}),
+      flush: true,
+    );
+    try {
+      final after = await PdfLabNative.write(book.uri, bytes, mode: 'wt');
+      if (after.size != bytes.length) throw PdfSaveException('Größe nach dem Schreiben stimmt nicht (${after.size} statt ${bytes.length}).');
+      if (await _hashFile(book.uri, bytes.length) != hash) throw PdfSaveException('Die geschriebene Datei stimmt nicht mit der geplanten überein.');
+      await jf.delete();
+      PdfPerfLog.add('Neu geschrieben: ${st.size} -> ${bytes.length} Byte, ${sw.elapsedMilliseconds} ms, Sicherung $backup');
+      return PdfSaveResult(after.size, after.modified, 0);
+    } on Object catch (e) {
+      PdfPerfLog.add('Neu schreiben fehlgeschlagen: $e; stelle Original wieder her');
+      try {
+        await PdfLabNative.write(book.uri, await File(backup).readAsBytes(), mode: 'wt');
+        await jf.delete();
+      } on Object catch (e2) {
+        PdfPerfLog.add('Wiederherstellung fehlgeschlagen: $e2 (Journal bleibt; Sicherung: $backup)');
+      }
+      if (e is PdfSaveException) rethrow;
+      throw PdfSaveException('Neu schreiben fehlgeschlagen: $e. Das Original wurde wiederhergestellt.');
+    }
+  }
+
   /// Beim App-Start: unterbrochene Speicherung abschließen oder zurückrollen.
   /// Gibt eine Meldung zurück, wenn etwas repariert wurde.
   static Future<String?> recover() async {
@@ -69,6 +161,24 @@ abstract class PdfAnnotSaver {
       final j = jsonDecode(await jf.readAsString()) as Map<String, Object?>;
       final uri = j['uri']! as String;
       final orig = (j['orig']! as num).toInt();
+      if (j['kind'] == 'rewrite') {
+        final newSize = (j['newSize']! as num).toInt();
+        final hash = (j['hash']! as num).toInt();
+        final backup = j['backup']! as String;
+        final st = await PdfLabNative.stat(uri);
+        String? msg;
+        if (st.size == newSize && await _hashFile(uri, newSize) == hash) {
+          msg = null;
+        } else if (File(backup).existsSync()) {
+          await PdfLabNative.write(uri, await File(backup).readAsBytes(), mode: 'wt');
+          msg = 'Unterbrochenes Neuschreiben von ${j['name']} zurückgerollt (Original aus Sicherung).';
+        } else {
+          msg = 'Neuschreiben von ${j['name']} war unterbrochen, die Sicherung fehlt. Bitte Datei prüfen.';
+        }
+        await jf.delete();
+        if (msg != null) PdfPerfLog.add('Speichern: $msg');
+        return msg;
+      }
       final tail = (j['tail']! as num).toInt();
       final hash = (j['hash']! as num).toInt();
       final st = await PdfLabNative.stat(uri);

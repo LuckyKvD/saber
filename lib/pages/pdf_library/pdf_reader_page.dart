@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -15,6 +16,7 @@ import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_perf_log.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
+import 'package:saber/pages/pdf_library/pdf_pages_page.dart';
 
 /// Einfacher Leser (nur lesend): horizontal blättern oder vertikal scrollen,
 /// Zoom per Zwei-Finger-Geste, „zuletzt gelesene Seite“ wird gemerkt.
@@ -538,6 +540,72 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     }
   }
 
+  Future<void> _openOverview() async {
+    final o = _opened;
+    final b = _book;
+    if (o == null || b == null || _saving) return;
+    if (_dirty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Erst die Anmerkungen speichern oder verwerfen.')));
+      return;
+    }
+    final r = await Navigator.of(context).push<PdfPagesResult>(
+      MaterialPageRoute(builder: (_) => PdfPagesPage(opened: o, book: b, current: _page, canWrite: _canWrite)),
+    );
+    if (!mounted || r == null) return;
+    if (r.reload) {
+      final old = _opened;
+      setState(() => _opened = null);
+      await old?.dispose();
+      if (mounted) await _load();
+      if (mounted && r.page != null) _jump(r.page!);
+    } else if (r.page != null) {
+      _jump(r.page!);
+    } else if (r.rotate != null) {
+      await _commit(rotate: r.rotate);
+    } else if (r.rewrite != null) {
+      await _rewriteFile(r.rewrite!);
+    }
+  }
+
+  Future<void> _rewriteFile(Uint8List bytes) async {
+    final b = _book;
+    if (b == null || _saving) return;
+    setState(() => _saving = true);
+    String? error;
+    PdfBook? nb;
+    try {
+      final res = await PdfAnnotSaver.rewrite(b, _expSize, _expMod, bytes);
+      nb = await lib.updateBookMeta(b, res.size, res.modified);
+    } on PdfSaveException catch (e) {
+      error = e.message;
+    } on Object catch (e) {
+      error = '$e';
+    }
+    final old = _opened;
+    setState(() {
+      _resetEdits();
+      _opened = null;
+      if (nb != null) _book = nb;
+    });
+    await old?.dispose();
+    if (!mounted) return;
+    setState(() => _saving = false);
+    await _load();
+    if (!mounted) return;
+    if (error != null) {
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Neu schreiben nicht möglich'),
+          content: Text('$error\n\nDas Original ist unverändert.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PDF neu geschrieben. Sicherungskopie des Originals liegt 14 Tage im App-Ordner.')));
+    }
+  }
+
   /// Aktuelle Seite um [delta] Grad drehen (90 oder -90); offene Änderungen werden mitgespeichert.
   Future<void> _rotateCurrent(int delta) async {
     final o = _opened;
@@ -680,6 +748,12 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                       await lib.setFlipSound(!lib.flipSound);
                       if (mounted) setState(() {});
                     },
+                  ),
+                if (o != null)
+                  IconButton(
+                    tooltip: 'Seitenübersicht',
+                    icon: const Icon(Icons.grid_view),
+                    onPressed: _openOverview,
                   ),
                 if (o != null && _canWrite && !_vertical) ...[
                   IconButton(
