@@ -56,6 +56,15 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   var _eraserR = 14.0; // Bildpunkte
   final _strokes = <_Stroke>[];
   _Stroke? _cur;
+  // Bereits gespeicherte Feder-Striche je Seite (zum Radieren), zu entfernende Objekte,
+  // und Bereiche, in denen das Original ohne Anmerkungen gezeigt wird.
+  final _stored = <int, List<PdfStoredStroke>>{};
+  final _loadingStored = <int>{};
+  final _removed = <int, Set<int>>{};
+  final _patch = <int, List<Rect>>{};
+  final _patchImages = <int, ui.Image>{};
+  final _undo = <_Snap>[];
+  bool get _dirty => _strokes.isNotEmpty || _removed.values.any((e) => e.isNotEmpty);
   var _drawing = false;
   var _saving = false;
   var _canWrite = false;
@@ -125,10 +134,102 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     _anim.dispose();
     _tc.dispose();
     _curlImage?.dispose();
+    for (final i in _patchImages.values) {
+      i.dispose();
+    }
     _sc.dispose();
     _opened?.dispose();
     PdfCoverCache.instance.resume();
     super.dispose();
+  }
+
+  void _pushUndo() {
+    _undo.add(
+      _Snap(
+        List<_Stroke>.of(_strokes),
+        {for (final e in _removed.entries) e.key: Set<int>.of(e.value)},
+        {for (final e in _patch.entries) e.key: List<Rect>.of(e.value)},
+        {for (final e in _stored.entries) e.key: List<PdfStoredStroke>.of(e.value)},
+      ),
+    );
+    if (_undo.length > 60) _undo.removeAt(0);
+  }
+
+  void _undoLast() {
+    if (_undo.isEmpty) return;
+    final sn = _undo.removeLast();
+    setState(() {
+      _strokes
+        ..clear()
+        ..addAll(sn.strokes);
+      _removed
+        ..clear()
+        ..addAll(sn.removed);
+      _patch
+        ..clear()
+        ..addAll(sn.patch);
+      _stored
+        ..clear()
+        ..addAll(sn.stored);
+    });
+  }
+
+  void _resetEdits() {
+    _strokes.clear();
+    _removed.clear();
+    _patch.clear();
+    _stored.clear();
+    _loadingStored.clear();
+    _undo.clear();
+    for (final i in _patchImages.values) {
+      i.dispose();
+    }
+    _patchImages.clear();
+  }
+
+  /// Lädt die bereits gespeicherten Feder-Striche der aktuellen Seite (für den Radierer).
+  void _ensureStored() {
+    final b = _book;
+    final pg = _page;
+    if (b == null || !_annot || _stored.containsKey(pg) || _loadingStored.contains(pg)) return;
+    _loadingStored.add(pg);
+    PdfAnnotSaver.loadStrokes(b, pg)
+        .then((r) {
+          if (mounted) setState(() => _stored[pg] = r.$1);
+        })
+        .catchError((Object e) {
+          PdfPerfLog.add('Gespeicherte Striche lesen fehlgeschlagen (Seite ${pg + 1}): $e');
+          if (mounted) setState(() => _stored[pg] = []);
+        })
+        .whenComplete(() => _loadingStored.remove(pg));
+  }
+
+  /// Original ohne Anmerkungen rendern: darüber werden umgewandelte Striche neu gezeichnet.
+  Future<void> _ensurePatchImage(int pg) async {
+    final o = _opened;
+    if (o == null || _patchImages.containsKey(pg) || _box.isEmpty) return;
+    final page = o.document.pages[pg];
+    final scale = math.min(_box.width / page.width, _box.height / page.height);
+    final dpr = math.min(MediaQuery.devicePixelRatioOf(context), 2.0);
+    final pw = (page.width * scale * dpr).round().clamp(50, 2400);
+    final ph = (page.height * scale * dpr).round().clamp(50, 3400);
+    final img = await page.render(
+      width: pw,
+      height: ph,
+      fullWidth: pw.toDouble(),
+      fullHeight: ph.toDouble(),
+      annotationRenderingMode: PdfAnnotationRenderingMode.none,
+    );
+    if (img == null) return;
+    final c = Completer<ui.Image>();
+    ui.decodeImageFromPixels(img.pixels, img.width, img.height, ui.PixelFormat.bgra8888, c.complete);
+    final out = await c.future;
+    img.dispose();
+    if (!mounted || !identical(_opened, o)) {
+      out.dispose();
+      return;
+    }
+    setState(() => _patchImages[pg] = out);
   }
 
   static bool _isPen(PointerDeviceKind k) =>
@@ -146,6 +247,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
           behavior: HitTestBehavior.translucent,
           onPointerDown: (e) {
             if (!_annot || _saving || !_isPen(e.kind)) return;
+            _pushUndo();
             if (_tool == _AnnotTool.eraser || e.kind == PointerDeviceKind.invertedStylus) {
               _erase(norm(e.localPosition), size);
               setState(() => _drawing = true);
@@ -188,32 +290,106 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
           },
           child: CustomPaint(
             size: size,
-            painter: _StrokePainter([
-              for (final st in _strokes)
-                if (st.page == _page) st,
-              if (_cur != null && _cur!.page == _page) _cur!,
-            ]),
+            painter: _StrokePainter(
+              [
+                for (final st in _strokes)
+                  if (st.page == _page) st,
+                if (_cur != null && _cur!.page == _page) _cur!,
+              ],
+              _patchImages[_page],
+              _patch[_page] ?? const [],
+            ),
           ),
         );
       },
     );
   }
 
-  /// Radiert ungespeicherte Striche der aktuellen Seite in der Nähe von [q] (0..1).
+  /// Radiert in der Nähe von [q] (0..1): gespeicherte Striche werden dabei erst in
+  /// bearbeitbare umgewandelt; Striche werden an der Radierstelle geteilt.
   void _erase(Offset q, Size size) {
     final r = _eraserR / size.width;
-    final before = _strokes.length;
-    bool hit(_Stroke st) {
-      for (final pt in st.pts) {
-        final dx = (pt.dx - q.dx);
-        final dy = (pt.dy - q.dy) * size.height / size.width;
-        if (dx * dx + dy * dy < r * r) return true;
-      }
-      return false;
+    bool near(double x, double y) {
+      final dx = x - q.dx;
+      final dy = (y - q.dy) * size.height / size.width;
+      return dx * dx + dy * dy < r * r;
     }
 
-    _strokes.removeWhere((st) => st.page == _page && hit(st));
-    if (_strokes.length != before) setState(() {});
+    List<Offset> dense(List<Offset> pts) {
+      final out = <Offset>[];
+      for (var i = 0; i < pts.length; i++) {
+        if (i > 0) {
+          final a = pts[i - 1], b = pts[i];
+          final n = ((b - a).distance / 0.0015).floor();
+          for (var k = 1; k <= n; k++) {
+            out.add(Offset.lerp(a, b, k / (n + 1))!);
+          }
+        }
+        out.add(pts[i]);
+      }
+      return out;
+    }
+
+    var changed = false;
+    final st = _stored[_page];
+    if (st != null) {
+      for (final s in List<PdfStoredStroke>.of(st)) {
+        final pts = dense([for (final p in s.points) Offset(p.$1, p.$2)]);
+        if (!pts.any((p) => near(p.dx, p.dy))) continue;
+        changed = true;
+        st.remove(s);
+        (_removed[_page] ??= <int>{}).add(s.objNum);
+        var l = pts.first.dx, t = pts.first.dy, rr = l, bb = t;
+        for (final p in pts) {
+          l = math.min(l, p.dx);
+          rr = math.max(rr, p.dx);
+          t = math.min(t, p.dy);
+          bb = math.max(bb, p.dy);
+        }
+        final pad = s.width;
+        (_patch[_page] ??= []).add(Rect.fromLTRB(l - pad, t - pad * 1.5, rr + pad, bb + pad * 1.5));
+        _strokes.add(
+          _Stroke(
+            _page,
+            pts,
+            Color.from(alpha: 1, red: s.rgb[0], green: s.rgb[1], blue: s.rgb[2]),
+            s.width,
+            s.alpha,
+          ),
+        );
+        _ensurePatchImage(_page);
+      }
+    }
+    final out = <_Stroke>[];
+    for (final s in _strokes) {
+      if (s.page != _page) {
+        out.add(s);
+        continue;
+      }
+      final pts = dense(s.pts);
+      if (!pts.any((p) => near(p.dx, p.dy))) {
+        out.add(s);
+        continue;
+      }
+      changed = true;
+      var run = <Offset>[];
+      for (final p in pts) {
+        if (near(p.dx, p.dy)) {
+          if (run.length >= 2) out.add(_Stroke(s.page, run, s.color, s.width, s.alpha));
+          run = <Offset>[];
+        } else {
+          run.add(p);
+        }
+      }
+      if (run.length >= 2) out.add(_Stroke(s.page, run, s.color, s.width, s.alpha));
+    }
+    if (changed) {
+      setState(() {
+        _strokes
+          ..clear()
+          ..addAll(out);
+      });
+    }
   }
 
   Widget _annotBar() {
@@ -291,16 +467,16 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                 ),
               ),
               IconButton(
-                tooltip: 'Letzten Strich zurücknehmen',
+                tooltip: 'Rückgängig',
                 icon: const Icon(Icons.undo),
-                onPressed: _strokes.isEmpty ? null : () => setState(_strokes.removeLast),
+                onPressed: _undo.isEmpty ? null : _undoLast,
               ),
               _saving
                   ? const Padding(padding: EdgeInsets.all(10), child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))
                   : FilledButton.icon(
-                      onPressed: _strokes.isEmpty ? null : _saveAnnotations,
+                      onPressed: _dirty ? _saveAnnotations : null,
                       icon: const Icon(Icons.save),
-                      label: Text('Speichern (${_strokes.length})'),
+                      label: Text('Speichern (${_strokes.length + _removed.values.fold<int>(0, (a, b) => a + b.length)})'),
                     ),
             ],
           ),
@@ -309,9 +485,12 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     );
   }
 
-  Future<bool> _saveAnnotations() async {
+  Future<bool> _saveAnnotations() => _commit();
+
+  /// Schreibt neue Striche, entfernte Striche und Drehungen sicher ins PDF und lädt es neu.
+  Future<bool> _commit({Map<int, int>? rotate}) async {
     final b = _book;
-    if (b == null || _saving || _strokes.isEmpty) return false;
+    if (b == null || _saving || (!_dirty && (rotate == null || rotate.isEmpty))) return false;
     setState(() => _saving = true);
     try {
       final specs = [
@@ -324,12 +503,12 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
             alpha: st.alpha,
           ),
       ];
-      final res = await PdfAnnotSaver.save(b, _expSize, _expMod, specs);
+      final res = await PdfAnnotSaver.save(b, _expSize, _expMod, specs, remove: _removed, rotate: rotate);
       final nb = await lib.updateBookMeta(b, res.size, res.modified);
       lib.markOpened(nb, _page);
       final old = _opened;
       setState(() {
-        _strokes.clear();
+        _resetEdits();
         _opened = null;
         _book = nb;
       });
@@ -337,7 +516,9 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       if (!mounted) return true;
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${res.count} Strich(e) im PDF gespeichert.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(rotate != null && rotate.isNotEmpty ? 'Seite gedreht und gespeichert.' : 'Änderungen im PDF gespeichert.')),
+        );
       }
       return true;
     } on PdfSaveException catch (e) {
@@ -357,12 +538,21 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     }
   }
 
+  /// Aktuelle Seite um [delta] Grad drehen (90 oder -90); offene Änderungen werden mitgespeichert.
+  Future<void> _rotateCurrent(int delta) async {
+    final o = _opened;
+    if (o == null || _saving) return;
+    final cur = o.document.pages[_page].rotation.index * 90;
+    final target = ((cur + delta) % 360 + 360) % 360;
+    await _commit(rotate: {_page: target});
+  }
+
   Future<void> _askLeave() async {
     final r = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Ungespeicherte Anmerkungen'),
-        content: Text('${_strokes.length} Strich(e) sind noch nicht im PDF gespeichert.'),
+        content: const Text('Es gibt Änderungen, die noch nicht im PDF gespeichert sind.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, 'cancel'), child: const Text('Abbrechen')),
           TextButton(onPressed: () => Navigator.pop(c, 'discard'), child: const Text('Verwerfen')),
@@ -374,7 +564,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     if (r == 'save') {
       if (!await _saveAnnotations()) return;
     } else {
-      _strokes.clear();
+      _resetEdits();
     }
     if (!mounted) return;
     setState(() => _forcePop = true);
@@ -472,7 +662,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     final o = _opened;
     final cs = Theme.of(context).colorScheme;
     return PopScope<Object?>(
-      canPop: _strokes.isEmpty || _forcePop,
+      canPop: !_dirty || _forcePop,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _askLeave();
       },
@@ -491,18 +681,33 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                       if (mounted) setState(() {});
                     },
                   ),
+                if (o != null && _canWrite && !_vertical) ...[
+                  IconButton(
+                    tooltip: 'Seite nach links drehen',
+                    icon: const Icon(Icons.rotate_left),
+                    onPressed: () => _rotateCurrent(-90),
+                  ),
+                  IconButton(
+                    tooltip: 'Seite nach rechts drehen',
+                    icon: const Icon(Icons.rotate_right),
+                    onPressed: () => _rotateCurrent(90),
+                  ),
+                ],
                 if (o != null && _canWrite && !_vertical)
                   IconButton(
                     tooltip: _annot ? 'Anmerkungen beenden' : 'Anmerkungen machen',
                     icon: Icon(_annot ? Icons.edit_off : Icons.edit),
-                    onPressed: () => setState(() => _annot = !_annot),
+                    onPressed: () {
+                      setState(() => _annot = !_annot);
+                      _ensureStored();
+                    },
                   ),
                 if (o != null)
                   IconButton(
                     tooltip: _vertical ? 'Horizontal blättern' : 'Vertikal scrollen',
                     icon: Icon(_vertical ? Icons.swap_horiz : Icons.swap_vert),
                     onPressed: () {
-                      if (_strokes.isNotEmpty) {
+                      if (_dirty) {
                         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Erst die Anmerkungen speichern oder verwerfen.')));
                         return;
                       }
@@ -615,6 +820,11 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       builder: (c, box) {
         _box = box.biggest;
         final pg = o.document.pages[_page.clamp(0, o.document.pages.length - 1)];
+        if (_annot && !_stored.containsKey(_page) && !_loadingStored.contains(_page)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _ensureStored();
+          });
+        }
         return Listener(
           onPointerDown: (e) {
             _ptr[e.pointer] = e.position;
@@ -711,12 +921,38 @@ class _Stroke {
   final double alpha;
 }
 
-class _StrokePainter extends CustomPainter {
-  _StrokePainter(this.strokes);
+class _Snap {
+  _Snap(this.strokes, this.removed, this.patch, this.stored);
   final List<_Stroke> strokes;
+  final Map<int, Set<int>> removed;
+  final Map<int, List<Rect>> patch;
+  final Map<int, List<PdfStoredStroke>> stored;
+}
+
+class _StrokePainter extends CustomPainter {
+  _StrokePainter(this.strokes, this.patch, this.patchRects);
+  final List<_Stroke> strokes;
+  final ui.Image? patch;
+  final List<Rect> patchRects; // 0..1
 
   @override
   void paint(Canvas canvas, Size size) {
+    final pimg = patch;
+    if (pimg != null && patchRects.isNotEmpty) {
+      canvas.save();
+      final clip = Path();
+      for (final r in patchRects) {
+        clip.addRect(Rect.fromLTRB(r.left * size.width, r.top * size.height, r.right * size.width, r.bottom * size.height));
+      }
+      canvas.clipPath(clip);
+      canvas.drawImageRect(
+        pimg,
+        Rect.fromLTWH(0, 0, pimg.width.toDouble(), pimg.height.toDouble()),
+        Offset.zero & size,
+        Paint()..filterQuality = FilterQuality.high,
+      );
+      canvas.restore();
+    }
     for (final st in strokes) {
       final paint = Paint()
         ..color = st.color.withValues(alpha: st.alpha)

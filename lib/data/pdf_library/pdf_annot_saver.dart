@@ -94,13 +94,30 @@ abstract class PdfAnnotSaver {
   }
 
   /// Hängt [specs] an [book] an. [expectedSize]/[expectedModified]: Stand beim Öffnen.
+  /// Liest die von Feder gespeicherten Striche der Seite [page] (ab 0) und deren Seitendrehung.
+  static Future<(List<PdfStoredStroke>, int)> loadStrokes(PdfBook book, int page) async {
+    final st = await PdfLabNative.stat(book.uri);
+    final fd = await PdfLabNative.openFd(book.uri);
+    try {
+      return PdfAppender.readStrokes(st.size, PdfFdReader(fd).read, page);
+    } on PdfAppendError catch (e) {
+      throw PdfSaveException(e.message);
+    } finally {
+      await PdfLabNative.closeFd(fd);
+    }
+  }
+
   static Future<PdfSaveResult> save(
     PdfBook book,
     int expectedSize,
     int expectedModified,
-    List<PdfAnnotSpec> specs,
-  ) async {
-    if (specs.isEmpty) throw PdfSaveException('Nichts zu speichern.');
+    List<PdfAnnotSpec> specs, {
+    Map<int, Set<int>>? remove,
+    Map<int, int>? rotate,
+  }) async {
+    if (specs.isEmpty && (remove == null || remove.values.every((e) => e.isEmpty)) && (rotate == null || rotate.isEmpty)) {
+      throw PdfSaveException('Nichts zu speichern.');
+    }
     final sw = Stopwatch()..start();
     final st = await PdfLabNative.stat(book.uri);
     if (!st.canWrite) throw PdfSaveException('Die Datei ist schreibgeschützt.');
@@ -113,7 +130,7 @@ abstract class PdfAnnotSaver {
     final PdfUpdate upd;
     final fd = await PdfLabNative.openFd(book.uri);
     try {
-      upd = PdfAppender.buildSparse(st.size, PdfFdReader(fd).read, (_, _) => specs);
+      upd = PdfAppender.buildSparse(st.size, PdfFdReader(fd).read, (_, _) => specs, remove: remove, rotate: rotate);
     } on PdfAppendError catch (e) {
       throw PdfSaveException('Dieses PDF lässt sich nicht sicher ergänzen (${e.message}). Es bleibt unverändert.');
     } finally {
@@ -135,7 +152,7 @@ abstract class PdfAnnotSaver {
         throw PdfSaveException('Die geschriebenen Bytes stimmen nicht mit den geplanten überein.');
       }
       await jf.delete();
-      PdfPerfLog.add('Speichern: ${specs.length} Anmerkung(en), +${tail.length} Byte, ${sw.elapsedMilliseconds} ms');
+      PdfPerfLog.add('Speichern: ${specs.length} neu, ${remove?.values.fold<int>(0, (a, b) => a + b.length) ?? 0} entfernt, ${rotate?.length ?? 0} gedreht, +${tail.length} Byte, ${sw.elapsedMilliseconds} ms');
       return PdfSaveResult(after.size, after.modified, specs.length);
     } on Object catch (e) {
       PdfPerfLog.add('Speichern fehlgeschlagen: $e; rolle zurück');
