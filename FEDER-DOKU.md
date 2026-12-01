@@ -603,3 +603,11 @@ Entscheidung Kay: Variante C (eigener Schreiber nur zum Anhängen; PDFium bleibt
 - **Fakt:** Labor-Test "3b Variante C (anhängend)" läuft nur auf Arbeitskopien: lesen, sichern, bauen, Gegenprobe im Speicher, Konfliktprüfung, schreiben (`wt` ganze Datei oder `wa` nur Anhang), Rücklesen per SHA, neu öffnen.
 - **Unsicher:** Ob die SD-Karte den Modus `wa` unterstützt, ob Moon+ Reader und Foxit Pro die Annotationen anzeigen, und wie sich echte Magazin-Dateien verhalten.
 - **Offen:** Annotationstypen FreeText und Stamp, Formulare, Signaturen.
+
+#### 47.c.1 Große Dateien und Anhang-Prüfung (01.12.2026, Build grün)
+
+- **Fakt (Gerätetest Kay):** Variante C auf der SD-Karte: Aufsatz (4,2 MB, `wt` und `wa`) und Magazin (39 MB, `wt`) erfolgreich; Anhang 2199 bzw. 3949 Byte; Welle und Marker in Foxit sichtbar. `wa` hängt auf der SD-Karte wirklich an (Größe vorher + Anhang). Marker auf rotem Grund unsichtbar ist gewollt (Multiply).
+- **Fakt:** Buch mit 185 MB scheiterte schon beim Anlegen der Arbeitskopie (Ganzdatei über den Kanal; Vermutung: Speichermangel, Heap-Maximum ca. 560 MB).
+- **Neu:** `PdfAppender.buildSparse` liest nur benötigte Bereiche (`PdfFdReader`, `pread64` auf Dateideskriptor aus Kotlin `openFd`), Seitengröße aus MediaBox, Prüfung mit `countPage1Annots` (eigener Parser), bei Fehler Kürzen per Kotlin `truncate`. Grenze 450 MB (ein Puffer in Dateigröße). Ab 20 MB nutzt Labor-Test 3b diesen Weg (immer Modus `wa`).
+- **Neu:** Dateien mit "FEDER-TEST" im Namen gelten als Arbeitskopie (für große Dateien, die du selbst kopierst).
+- **Unsicher:** `pread64` über den SAF-Deskriptor der SD-Karte; Verhalten bei 185 MB und linearisierten Büchern.
