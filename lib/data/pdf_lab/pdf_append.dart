@@ -662,8 +662,8 @@ class PdfDoc {
   }
 
   /// Sichtbarer Bereich der Seite (CropBox, sonst MediaBox, auch geerbt):
-  /// links, unten, Breite, Höhe. Seiten mit /Rotate ungleich 0 werden abgelehnt.
-  (double, double, double, double) pageBox(Map<String, Object?> page) {
+  /// links, unten, Breite, Höhe (unrotiert) und Drehung (0, 90, 180, 270).
+  (double, double, double, double, int) pageBox(Map<String, Object?> page) {
     Object? node = page;
     Object? crop;
     Object? media;
@@ -676,8 +676,9 @@ class PdfDoc {
       rot ??= n['Rotate'];
       node = n['Parent'];
     }
-    final r = res(rot);
-    if (r != null && _num(r) % 360 != 0) throw PdfAppendError('Seite gedreht');
+    final r0 = res(rot);
+    final rotation = r0 == null ? 0 : ((_num(r0) % 360) + 360) % 360;
+    if (rotation % 90 != 0) throw PdfAppendError('Seitendrehung');
     final box = res(crop ?? media);
     if (box is! List || box.length != 4) throw PdfAppendError('MediaBox');
     final v = box.map((e) => _dbl(res(e))).toList();
@@ -686,7 +687,7 @@ class PdfDoc {
     final w = (v[2] - v[0]).abs();
     final h = (v[3] - v[1]).abs();
     if (w <= 0 || h <= 0) throw PdfAppendError('MediaBox');
-    return (x0, y0, w, h);
+    return (x0, y0, w, h, rotation);
   }
 
   (Object?, Map<String, Object?>) page1() {
@@ -768,7 +769,112 @@ class PdfUpdate {
   }
 }
 
+/// Zeigerkoordinaten (0..1, oben links, wie angezeigt) -> PDF-Seitenkoordinaten.
+(double, double) _displayToUser(num u, num v, double x0, double y0, double w, double h, int rot) {
+  switch (rot) {
+    case 90:
+      return (x0 + v * w, y0 + u * h);
+    case 180:
+      return (x0 + (1 - u) * w, y0 + v * h);
+    case 270:
+      return (x0 + (1 - v) * w, y0 + (1 - u) * h);
+    default:
+      return (x0 + u * w, y0 + (1 - v) * h);
+  }
+}
+
+/// Umkehrung von [_displayToUser].
+(double, double) _userToDisplay(num x, num y, double x0, double y0, double w, double h, int rot) {
+  switch (rot) {
+    case 90:
+      return ((y - y0) / h, (x - x0) / w);
+    case 180:
+      return (1 - (x - x0) / w, (y - y0) / h);
+    case 270:
+      return (1 - (y - y0) / h, 1 - (x - x0) / w);
+    default:
+      return ((x - x0) / w, 1 - (y - y0) / h);
+  }
+}
+
+/// Ein von Feder geschriebener Strich, wieder eingelesen (Seitenkoordinaten 0..1).
+class PdfStoredStroke {
+  const PdfStoredStroke({
+    required this.objNum,
+    required this.page,
+    required this.points,
+    required this.rgb,
+    required this.alpha,
+    required this.width,
+  });
+  final int objNum;
+  final int page;
+  final List<(double, double)> points;
+  final List<double> rgb;
+  final double alpha;
+  final double width; // Anteil der angezeigten Seitenbreite
+}
+
 abstract class PdfAppender {
+  /// Liest die von Feder geschriebenen Striche einer Seite (NM beginnt mit `feder:proto:`)
+  /// und gibt die Seitendrehung zurück. Fremde Annotationen werden nicht angefasst.
+  static (List<PdfStoredStroke>, int) readStrokes(
+    int length,
+    void Function(Uint8List dst, int off, int len) read,
+    int pageIndex, {
+    Uint8List? scratch,
+  }) {
+    try {
+      final buf = scratch != null ? Uint8List.sublistView(scratch, 0, length) : Uint8List(length);
+      final doc = PdfDoc(buf, (o, n) => read(buf, o, n));
+      final (_, page) = doc.pageAt(pageIndex);
+      final (x0, y0, w, h, rot) = doc.pageBox(page);
+      final annots = doc.res(page['Annots']);
+      final out = <PdfStoredStroke>[];
+      if (annots is List) {
+        for (final a in annots) {
+          if (a is! PdfRef) continue;
+          final d = doc.res(a);
+          if (d is! Map<String, Object?>) continue;
+          final st = doc.res(d['Subtype']);
+          if (st is! PdfName || st.name != 'Ink') continue;
+          final nm = doc.res(d['NM']);
+          if (nm is! PdfRaw || !latin1.decode(nm.bytes).contains('feder:proto:')) continue;
+          final il = doc.res(d['InkList']);
+          if (il is! List || il.isEmpty) continue;
+          final first = doc.res(il.first);
+          if (first is! List || first.length < 2) continue;
+          final nums = [for (final e in first) _dbl(doc.res(e))];
+          final pts = <(double, double)>[];
+          for (var i = 0; i + 1 < nums.length; i += 2) {
+            pts.add(_userToDisplay(nums[i], nums[i + 1], x0, y0, w, h, rot));
+          }
+          final c = doc.res(d['C']);
+          final rgb = c is List && c.length >= 3 ? [for (final e in c.take(3)) _dbl(doc.res(e))] : <double>[0, 0, 0];
+          final ca = doc.res(d['CA']);
+          final bs = doc.res(d['BS']);
+          var width = 1.0;
+          if (bs is Map<String, Object?> && bs['W'] != null) width = _dbl(doc.res(bs['W']));
+          out.add(
+            PdfStoredStroke(
+              objNum: a.n,
+              page: pageIndex,
+              points: pts,
+              rgb: rgb,
+              alpha: ca == null ? 1 : _dbl(ca),
+              width: width / (rot % 180 == 0 ? w : h),
+            ),
+          );
+        }
+      }
+      return (out, rot);
+    } on PdfAppendError {
+      rethrow;
+    } on Object catch (e) {
+      throw PdfAppendError('unerwartet: $e');
+    }
+  }
+
   static Uint8List _streamObj(Map<String, Object?> d, Uint8List content) {
     final dd = Map<String, Object?>.of(d)..['Length'] = content.length;
     final out = BytesBuilder()
@@ -783,9 +889,14 @@ abstract class PdfAppender {
 
   /// Baut die Update-Revision. Wirft [PdfAppendError], wenn die Datei nicht
   /// sicher angehängt werden kann (Original bleibt dann unberührt).
-  static PdfUpdate build(Uint8List data, List<PdfAnnotSpec> specs) {
+  static PdfUpdate build(
+    Uint8List data,
+    List<PdfAnnotSpec> specs, {
+    Map<int, Set<int>>? remove,
+    Map<int, int>? rotate,
+  }) {
     try {
-      return _build(data, specs, null, null);
+      return _build(data, specs, null, null, remove: remove, rotate: rotate);
     } on PdfAppendError {
       rethrow;
     } on Object catch (e) {
@@ -802,10 +913,12 @@ abstract class PdfAppender {
     void Function(Uint8List dst, int off, int len) read,
     List<PdfAnnotSpec> Function(double w, double h) specsFor, {
     Uint8List? scratch,
+    Map<int, Set<int>>? remove,
+    Map<int, int>? rotate,
   }) {
     try {
       final buf = scratch != null ? Uint8List.sublistView(scratch, 0, length) : Uint8List(length);
-      return _build(buf, const [], (o, n) => read(buf, o, n), specsFor);
+      return _build(buf, const [], (o, n) => read(buf, o, n), specsFor, remove: remove, rotate: rotate);
     } on PdfAppendError {
       rethrow;
     } on Object catch (e) {
@@ -830,8 +943,10 @@ abstract class PdfAppender {
     Uint8List data,
     List<PdfAnnotSpec> specs0,
     void Function(int off, int len)? load,
-    List<PdfAnnotSpec> Function(double w, double h)? specsFor,
-  ) {
+    List<PdfAnnotSpec> Function(double w, double h)? specsFor, {
+    Map<int, Set<int>>? remove,
+    Map<int, int>? rotate,
+  }) {
     final doc = PdfDoc(data, load);
     final size = _num(doc.trailer!['Size']);
     final List<PdfAnnotSpec> specs;
@@ -845,24 +960,32 @@ abstract class PdfAppender {
     var nxt = size;
     final objs = <int, Uint8List>{};
     final gens = <int, int>{};
-    final pages = <int, (PdfRef, Map<String, Object?>, (double, double, double, double))>{};
+    final pages = <int, (PdfRef, Map<String, Object?>, (double, double, double, double, int))>{};
+    (PdfRef, Map<String, Object?>, (double, double, double, double, int)) ensurePage(int index, bool needBox) {
+      var pg = pages[index];
+      if (pg == null) {
+        final (r, pm) = doc.pageAt(index);
+        if (r is! PdfRef) throw PdfAppendError('Seitenverweis');
+        pg = (r, pm, needBox ? doc.pageBox(pm) : (0.0, 0.0, 0.0, 0.0, 0));
+        pages[index] = pg;
+      } else if (needBox && pg.$3.$3 == 0) {
+        pg = (pg.$1, pg.$2, doc.pageBox(pg.$2));
+        pages[index] = pg;
+      }
+      return pg;
+    }
+
     final newRefsByPage = <int, List<Object?>>{};
     for (final sp0 in specs) {
-      var pg = pages[sp0.page];
-      if (pg == null) {
-        final (r, pm) = doc.pageAt(sp0.page);
-        if (r is! PdfRef) throw PdfAppendError('Seitenverweis');
-        pg = (r, pm, sp0.normalized ? doc.pageBox(pm) : (0.0, 0.0, 0.0, 0.0));
-        pages[sp0.page] = pg;
-      }
+      final pg = ensurePage(sp0.page, sp0.normalized);
       final pref = pg.$1;
-      final (bx, by, bw, bh) = pg.$3;
-      // Seitenkoordinaten (0..1, oben links) in PDF-Koordinaten umrechnen.
+      final (bx, by, bw, bh, brot) = pg.$3;
+      // Seitenkoordinaten (0..1, oben links, wie angezeigt) in PDF-Koordinaten umrechnen.
       var sp = sp0;
       if (sp0.normalized) {
-        final pts = [for (final q in sp0.points) (bx + q.$1 * bw, by + (1 - q.$2) * bh)];
+        final pts = [for (final q in sp0.points) _displayToUser(q.$1, q.$2, bx, by, bw, bh, brot)];
         if (pts.isEmpty) continue;
-        final w = sp0.width * bw;
+        final w = sp0.width * (brot % 180 == 0 ? bw : bh);
         var minX = pts.first.$1, maxX = minX, minY = pts.first.$2, maxY = minY;
         for (final q in pts) {
           if (q.$1 < minX) minX = q.$1;
@@ -970,21 +1093,37 @@ abstract class PdfAppender {
       objs[anN] = _serBytes(annot);
       (newRefsByPage[sp0.page] ??= []).add(PdfRef(anN, 0));
     }
-    for (final e in newRefsByPage.entries) {
-      final (pref, page, _) = pages[e.key]!;
-      final newRefs = e.value;
+    final touched = <int>{...newRefsByPage.keys, ...?remove?.keys, ...?rotate?.keys};
+    for (final index in touched) {
+      final (pref, page, _) = ensurePage(index, false);
+      final newRefs = newRefsByPage[index] ?? const <Object?>[];
+      final drop = remove?[index] ?? const <int>{};
+      final newRot = rotate?[index];
       gens[pref.n] = pref.g;
       final old = page['Annots'];
-      if (old is PdfRef) {
-        final arr = doc.get(old.n);
-        if (arr is! List) throw PdfAppendError('Annots');
-        objs[old.n] = _serBytes([...arr, ...newRefs]);
-        gens[old.n] = old.g;
-      } else {
-        final newPage = Map<String, Object?>.of(page)
-          ..['Annots'] = [if (old is List) ...old, ...newRefs];
-        objs[pref.n] = _serBytes(newPage);
+      var pageDict = page;
+      var pageChanged = false;
+      if (newRot != null) {
+        pageDict = Map<String, Object?>.of(pageDict)..['Rotate'] = ((newRot % 360) + 360) % 360;
+        pageChanged = true;
       }
+      List<Object?> merge(List<Object?> arr) => [
+        for (final x in arr)
+          if (!(x is PdfRef && drop.contains(x.n))) x,
+        ...newRefs,
+      ];
+      if (newRefs.isNotEmpty || drop.isNotEmpty) {
+        if (old is PdfRef) {
+          final arr = doc.get(old.n);
+          if (arr is! List) throw PdfAppendError('Annots');
+          objs[old.n] = _serBytes(merge(List<Object?>.of(arr)));
+          gens[old.n] = old.g;
+        } else {
+          pageDict = Map<String, Object?>.of(pageDict)..['Annots'] = merge([if (old is List) ...old]);
+          pageChanged = true;
+        }
+      }
+      if (pageChanged) objs[pref.n] = _serBytes(pageDict);
     }
     if (objs.isEmpty) throw PdfAppendError('nichts zu speichern');
 

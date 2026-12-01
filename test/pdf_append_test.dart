@@ -25,13 +25,13 @@ Uint8List _read(String name) =>
     File('test/fixtures/pdf_append/$name').readAsBytesSync();
 
 
-Uint8List _threePagePdf() {
+Uint8List _threePagePdf({String page0Extra = ''}) {
   final objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 3 /MediaBox [0 0 200 400] >>',
     '<< /Type /Pages /Parent 2 0 R /Kids [5 0 R 6 0 R] /Count 2 >>',
     '<< /Type /Page /Parent 2 0 R >>',
-    '<< /Type /Page /Parent 3 0 R >>',
+    '<< /Type /Page /Parent 3 0 R $page0Extra>>',
     '<< /Type /Page /Parent 3 0 R >>',
   ];
   final b = StringBuffer('%PDF-1.4\n');
@@ -48,6 +48,8 @@ Uint8List _threePagePdf() {
   b.write('trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n$x\n%%EOF\n');
   return Uint8List.fromList(latin1.encode(b.toString()));
 }
+
+double _dbl0(Object? v) => v is PdfNum ? double.parse(v.raw) : (v! as num).toDouble();
 
 void _multiPageTests() {
   group('PdfAppender: beliebige Seiten, Striche in Seitenkoordinaten', () {
@@ -97,15 +99,60 @@ void _multiPageTests() {
       expect(d(doc.res(marker['CA'])), closeTo(0.4, 1e-9));
     });
 
-    test('Gedrehte Seiten werden abgelehnt', () {
-      final s = latin1.decode(_threePagePdf()).replaceFirst('/Type /Page /Parent 3 0 R >>', '/Type /Page /Parent 3 0 R /Rotate 90 >>');
-      // Offsets verschieben sich nicht gültig; deshalb nur prüfen, dass nicht still falsch geschrieben wird.
-      expect(
-        () => PdfAppender.build(Uint8List.fromList(latin1.encode(s)), [
-          const PdfAnnotSpec.stroke(page: 0, points: [(0.5, 0.5)], rgb: [0, 0, 0], width: 0.01),
-        ]),
-        throwsA(isA<PdfAppendError>()),
-      );
+    test('Gedrehte Seite: Striche landen richtig, Wiedereinlesen ergibt dieselben Werte', () {
+      final input = _threePagePdf(page0Extra: '/Rotate 90 ');
+      const a = PdfAnnotSpec.stroke(page: 0, points: [(0.5, 0.25), (0.6, 0.3)], rgb: [1, 0, 0], width: 0.01);
+      final out = PdfAppender.build(input, [a]).apply(input);
+      final doc = PdfDoc(out);
+      final (_, pg) = doc.pageAt(0);
+      final annotList = doc.res(pg['Annots'])! as List;
+      final ann = doc.res(annotList.first)! as Map<String, Object?>;
+      final ink = doc.res((doc.res(ann['InkList'])! as List).first)! as List;
+      double d(Object? v) => v is PdfNum ? double.parse(v.raw) : (v! as num).toDouble();
+      // 90 Grad: x = v * Breite, y = u * Höhe
+      expect(d(ink[0]), closeTo(50, 1e-6));
+      expect(d(ink[1]), closeTo(200, 1e-6));
+      final (strokes, rot) = PdfAppender.readStrokes(out.length, (dst, off, len) => dst.setRange(off, off + len, out, off), 0);
+      expect(rot, 90);
+      expect(strokes.length, 1);
+      expect(strokes.first.points.first.$1, closeTo(0.5, 1e-6));
+      expect(strokes.first.points.first.$2, closeTo(0.25, 1e-6));
+      expect(strokes.first.width, closeTo(0.01, 1e-6));
+      expect(strokes.first.rgb[0], closeTo(1, 1e-9));
+    });
+
+    test('Alle vier Drehungen: Hin- und Rückrechnung stimmt', () {
+      for (final rot in [0, 90, 180, 270]) {
+        final input = _threePagePdf(page0Extra: '/Rotate $rot ');
+        const a = PdfAnnotSpec.stroke(page: 0, points: [(0.2, 0.7), (0.9, 0.1)], rgb: [0, 0, 0], width: 0.02);
+        final out = PdfAppender.build(input, [a]).apply(input);
+        final (strokes, r) = PdfAppender.readStrokes(out.length, (dst, off, len) => dst.setRange(off, off + len, out, off), 0);
+        expect(r, rot);
+        expect(strokes.first.points[0].$1, closeTo(0.2, 1e-6), reason: 'u bei $rot');
+        expect(strokes.first.points[0].$2, closeTo(0.7, 1e-6), reason: 'v bei $rot');
+        expect(strokes.first.points[1].$1, closeTo(0.9, 1e-6));
+        expect(strokes.first.points[1].$2, closeTo(0.1, 1e-6));
+        expect(strokes.first.width, closeTo(0.02, 1e-6));
+      }
+    });
+
+    test('Seite drehen setzt /Rotate; Strich entfernen nimmt ihn aus Annots', () {
+      final input = _threePagePdf();
+      const a = PdfAnnotSpec.stroke(page: 1, points: [(0.5, 0.5)], rgb: [0, 0, 0], width: 0.01);
+      final once = PdfAppender.build(input, [a]).apply(input);
+      final (strokes, _) = PdfAppender.readStrokes(once.length, (dst, off, len) => dst.setRange(off, off + len, once, off), 1);
+      expect(strokes.length, 1);
+      final upd = PdfAppender.build(once, const [], remove: {1: {strokes.first.objNum}}, rotate: {1: 270, 2: 90});
+      final out = upd.apply(once);
+      final doc = PdfDoc(out);
+      final (_, p1) = doc.pageAt(1);
+      expect(doc.res(p1['Annots']) as List, isEmpty);
+      expect(_dbl0(doc.res(p1['Rotate'])), 270);
+      final (_, p2) = doc.pageAt(2);
+      expect(_dbl0(doc.res(p2['Rotate'])), 90);
+      final (again, rot) = PdfAppender.readStrokes(out.length, (dst, off, len) => dst.setRange(off, off + len, out, off), 1);
+      expect(again, isEmpty);
+      expect(rot, 270);
     });
   });
 }
