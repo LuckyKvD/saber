@@ -1034,26 +1034,26 @@ void sortFilterTests() {
       expect(f('=ARCCOSHYP(1)'), '0');
       expect(f('=ARCCOSHYP(0,5)'), '#ZAHL!');
       expect(f('=ARCSINHYP(0)'), '0');
-      expect(nm('=ARCSINHYP(1)'), closeTo(0.881373587, 1e-8));
-      expect(nm('=ARCSINHYP(-1)'), closeTo(-0.881373587, 1e-8));
+      expect(num('=ARCSINHYP(1)'), closeTo(0.881373587, 1e-8));
+      expect(num('=ARCSINHYP(-1)'), closeTo(-0.881373587, 1e-8));
       expect(f('=ARCTANHYP(0)'), '0');
       expect(f('=ARCTANHYP(1)'), '#ZAHL!');
-      expect(nm('=ARCTANHYP(0,5)'), closeTo(0.549306144, 1e-8));
-      expect(nm('=KOTANGENS(PI()/4)'), closeTo(1, 1e-9));
-      expect(nm('=COSEC(PI()/2)'), closeTo(1, 1e-9));
+      expect(num('=ARCTANHYP(0,5)'), closeTo(0.549306144, 1e-8));
+      expect(num('=KOTANGENS(PI()/4)'), closeTo(1, 1e-9));
+      expect(num('=COSEC(PI()/2)'), closeTo(1, 1e-9));
       expect(f('=SEKANS(0)'), '1');
       expect(f('=COSEC(0)'), '#DIV/0!');
     });
 
     test('Zinsfunktionen: ZSATZINVEST, ZZR2, ISPMT, KUMZINSZ, KUMKAPITAL', () {
-      expect(nm('=ZSATZINVEST(2;100;121)'), closeTo(0.1, 1e-9));
+      expect(num('=ZSATZINVEST(2;100;121)'), closeTo(0.1, 1e-9));
       expect(f('=ZSATZINVEST(0;100;121)'), '#ZAHL!');
-      expect(nm('=ZZR2(0,1;100;121)'), closeTo(2, 1e-9));
+      expect(num('=ZZR2(0,1;100;121)'), closeTo(2, 1e-9));
       expect(f('=ZZR2(0;100;121)'), '#ZAHL!');
-      expect(nm('=ISPMT(0,1;1;4;4000)'), closeTo(-300, 1e-9));
+      expect(num('=ISPMT(0,1;1;4;4000)'), closeTo(-300, 1e-9));
       // Beispiel aus der Excel-Hilfe: 125.000 € über 30 Jahre, 9 %, Monate 13–24.
-      expect(nm('=KUMZINSZ(0,09/12;360;125000;13;24;0)'), closeTo(-11135.23, 0.01));
-      expect(nm('=KUMKAPITAL(0,09/12;360;125000;13;24;0)'), closeTo(-934.1071, 0.01));
+      expect(num('=KUMZINSZ(0,09/12;360;125000;13;24;0)'), closeTo(-11135.23, 0.01));
+      expect(num('=KUMKAPITAL(0,09/12;360;125000;13;24;0)'), closeTo(-934.1071, 0.01));
       expect(f('=KUMZINSZ(0,09/12;360;125000;13;24;1)'), '#ZAHL!');
     });
 
