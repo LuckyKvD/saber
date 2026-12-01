@@ -90,10 +90,11 @@ void _multiPageTests() {
       final first = doc.res(annots(1).first)! as Map<String, Object?>;
       final ink = doc.res(first['InkList'])! as List;
       final pts = doc.res(ink.first)! as List;
-      expect((pts[0] as num).toDouble(), closeTo(100, 1e-6));
-      expect((pts[1] as num).toDouble(), closeTo(300, 1e-6));
+      double d(Object? v) => v is PdfNum ? double.parse(v.raw) : (v! as num).toDouble();
+      expect(d(pts[0]), closeTo(100, 1e-6));
+      expect(d(pts[1]), closeTo(300, 1e-6));
       final marker = doc.res(annots(2).first)! as Map<String, Object?>;
-      expect(marker['CA'], 0.4);
+      expect(d(doc.res(marker['CA'])), closeTo(0.4, 1e-9));
     });
 
     test('Gedrehte Seiten werden abgelehnt', () {

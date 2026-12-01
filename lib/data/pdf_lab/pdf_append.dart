@@ -644,13 +644,12 @@ class PdfDoc {
         final c = res(k);
         if (c is! Map<String, Object?>) throw PdfAppendError('Seitenbaum');
         if (c.containsKey('Kids')) {
-          final cnt = res(c['Count']);
-          if (cnt is! num) throw PdfAppendError('Count');
+          final cnt = _num(res(c['Count']));
           if (idx < cnt) {
             next = k;
             break;
           }
-          idx -= cnt.toInt();
+          idx -= cnt;
         } else {
           if (idx == 0) return (k, c);
           idx--;
@@ -678,7 +677,7 @@ class PdfDoc {
       node = n['Parent'];
     }
     final r = res(rot);
-    if (r is num && r.toInt() % 360 != 0) throw PdfAppendError('Seite gedreht');
+    if (r != null && _num(r) % 360 != 0) throw PdfAppendError('Seite gedreht');
     final box = res(crop ?? media);
     if (box is! List || box.length != 4) throw PdfAppendError('MediaBox');
     final v = box.map((e) => _dbl(res(e))).toList();
