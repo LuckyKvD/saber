@@ -35,7 +35,7 @@ class PdfCoverCache extends ChangeNotifier {
     _dir = d;
   }
 
-  String _name(PdfBook b) => sha256.convert('${b.key}|${b.size}|${b.modified}'.codeUnits).toString().substring(0, 24);
+  String _name(PdfBook b) => sha256.convert('v2|${b.key}|${b.size}|${b.modified}'.codeUnits).toString().substring(0, 24);
 
   File? _fileFor(PdfBook b) {
     final d = _dir;
@@ -122,7 +122,7 @@ class PdfCoverCache extends ChangeNotifier {
       final tOpen = sw.elapsedMilliseconds;
       final page = o.document.pages.first;
       final h = (width * page.height / page.width).round().clamp(60, 900);
-      final img = await page.render(width: width, height: h);
+      final img = await page.render(width: width, height: h, fullWidth: width.toDouble(), fullHeight: h.toDouble());
       if (img == null) throw StateError('Seite lieferte kein Bild');
       final tRender = sw.elapsedMilliseconds;
       final completer = Completer<ui.Image>();

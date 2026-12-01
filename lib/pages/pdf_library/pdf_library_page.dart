@@ -210,7 +210,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
 
     final List<PdfBook> shown;
     final missing = <String>[];
-    final subfolders = <String>{};
+    final subfolders = <String, List<PdfBook>>{};
     if (shelf.favorites) {
       shown = lib.sorted([for (final k in lib.favorites) ?lib.byKey(k)]);
       for (final k in lib.favorites) {
@@ -223,15 +223,15 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
         if (b.folder == folder) {
           here.add(b);
         } else if (folder.isNotEmpty && b.folder.startsWith('$folder/')) {
-          subfolders.add(b.folder.substring(folder.length + 1).split('/').first);
+          (subfolders[b.folder.substring(folder.length + 1).split('/').first] ??= []).add(b);
         }
       }
       shown = lib.sorted(here);
     }
 
     final tiles = <Widget>[
-      for (final f in subfolders.toList()..sort())
-        _FolderTile(name: f, onTap: () => setState(() => _sub = [..._sub, f])),
+      for (final f in subfolders.keys.toList()..sort())
+        _FolderTile(name: f, books: lib.sorted(subfolders[f]!), onTap: () => setState(() => _sub = [..._sub, f])),
       for (final b in shown)
         _BookTile(book: b, favorite: lib.isFavorite(b), onTap: () => _openBook(b), onLong: () => _bookMenu(b)),
       for (final k in missing)
@@ -349,21 +349,77 @@ class _BookTile extends StatelessWidget {
 }
 
 class _FolderTile extends StatelessWidget {
-  const _FolderTile({required this.name, required this.onTap});
+  const _FolderTile({required this.name, required this.books, required this.onTap});
 
   final String name;
+  final List<PdfBook> books;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final tx = Theme.of(context).textTheme;
+    const back = Color(0xFF1B2F55);
+    const front = Color(0xFF26407A);
+    final peek = books.take(3).toList();
+    const angles = [-0.07, 0.0, 0.07];
     return InkWell(
       onTap: onTap,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: DecoratedBox(decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(4)), child: Center(child: Icon(Icons.folder, size: 56, color: cs.onSecondaryContainer)))),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (c, box) {
+                final w = box.maxWidth;
+                final h = box.maxHeight;
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    // Rückwand mit Reiter
+                    Positioned(
+                      left: 0, top: h * 0.06, width: w * 0.42, height: h * 0.12,
+                      child: const DecoratedBox(decoration: BoxDecoration(color: back, borderRadius: BorderRadius.vertical(top: Radius.circular(6)))),
+                    ),
+                    Positioned(
+                      left: 0, right: 0, top: h * 0.14, bottom: 0,
+                      child: const DecoratedBox(decoration: BoxDecoration(color: back, borderRadius: BorderRadius.only(topRight: Radius.circular(6), bottomLeft: Radius.circular(6), bottomRight: Radius.circular(6)))),
+                    ),
+                    // Bücher schauen oben aus der Mappe
+                    for (var i = 0; i < peek.length; i++)
+                      Positioned(
+                        left: w * (0.10 + 0.24 * i), width: w * 0.46, top: h * 0.02, height: h * 0.62,
+                        child: Transform.rotate(
+                          angle: angles[peek.length == 1 ? 1 : (peek.length == 2 ? (i == 0 ? 0 : 2) : i)],
+                          alignment: Alignment.bottomCenter,
+                          child: PdfCover(book: peek[i]),
+                        ),
+                      ),
+                    // Vorderseite
+                    Positioned(
+                      left: 0, right: 0, top: h * 0.40, bottom: 0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: front,
+                          borderRadius: BorderRadius.circular(6),
+                          boxShadow: const [BoxShadow(blurRadius: 5, offset: Offset(0, 2), color: Color(0x55000000))],
+                        ),
+                        child: Align(
+                          alignment: Alignment.bottomRight,
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Text('${books.length}', style: tx.labelMedium?.copyWith(color: const Color(0xFFE0B030), fontWeight: FontWeight.w700)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
           const SizedBox(height: 6),
-          Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+          Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: tx.bodySmall?.copyWith(color: cs.onSurface, fontWeight: FontWeight.w600)),
         ],
       ),
     );
