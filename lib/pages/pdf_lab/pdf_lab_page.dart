@@ -177,6 +177,7 @@ class _PdfLabPageState extends State<PdfLabPage> {
     try {
       await _logFile?.writeAsString('', flush: true); // neues Protokoll je Lauf
     } catch (_) {}
+    if (mounted) setState(_log.clear);
     _runOpen = true;
     _add('LAUF BEGINN: ${t.name}, Modus "$_mode", nur prüfen: $_dryRun, tief: $_deep, Inhalt neu: $_genContent, Arten: ${_kinds.join(",")}');
     _add('   Speicher der App: ${_mb()}');
@@ -336,6 +337,7 @@ class _PdfLabPageState extends State<PdfLabPage> {
     try {
       await _logFile?.writeAsString('', flush: true);
     } catch (_) {}
+    if (mounted) setState(_log.clear); // Anzeige leeren: kein Altprotokoll mehr
     _runOpen = true;
     _add('LAUF BEGINN (Variante C anhängend): ${t.name}, Modus "$_mode"');
     final before = await PdfLabNative.stat(t.uri);
