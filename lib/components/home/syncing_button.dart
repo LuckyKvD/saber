@@ -9,6 +9,17 @@ class const SyncingButton({super.key, final Color? color}) extends HookWidget {
   /// The number of files transferred this session.
   static final filesTransferred = ValueNotifier(0);
 
+  static var _counting = false;
+
+  /// Zählt Übertragungen genau einmal (nicht pro Widget-Instanz) und nie
+  /// während des Bauens eines Widgets.
+  static void _ensureCounting() {
+    if (_counting) return;
+    _counting = true;
+    syncer.downloader.transferStream.listen((_) => filesTransferred.value++);
+    syncer.uploader.transferStream.listen((_) => filesTransferred.value++);
+  }
+
   /// Whether to force the button to look tappable (for screenshots).
   @visibleForTesting
   static var debugForceButtonActive = false;
@@ -47,16 +58,10 @@ class const SyncingButton({super.key, final Color? color}) extends HookWidget {
     useStream(syncer.downloader.queueStream);
     useStream(syncer.uploader.queueStream);
 
-    final transferredFile = useStream(syncer.downloader.transferStream);
-    useMemoized(() {
-      // Increment count when a file is transferred
-      if (transferredFile.data != null) filesTransferred.value++;
-    }, [transferredFile.data]);
-
-    final uploadedFile = useStream(syncer.uploader.transferStream);
-    useMemoized(() {
-      if (uploadedFile.data != null) filesTransferred.value++;
-    }, [uploadedFile.data]);
+    useEffect(() {
+      _ensureCounting();
+      return null;
+    }, const []);
 
     useOnListenableChange(stows.username, () {
       // Reset count when the username changes

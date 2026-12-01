@@ -301,10 +301,11 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
             onRefresh: lib.rescan,
             child: tiles.isEmpty
                 ? ListView(children: [Padding(padding: const EdgeInsets.all(32), child: Center(child: Text(lib.scanning ? 'Lese Ordner …' : (shelf.favorites ? 'Noch keine Favoriten. Langdruck auf ein Buch.' : 'Keine PDFs in diesem Regal.'))))])
-                : GridView(
+                : GridView.builder(
                     padding: const EdgeInsets.all(12),
                     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 170, childAspectRatio: 0.6, crossAxisSpacing: 14, mainAxisSpacing: 14),
-                    children: tiles,
+                    itemCount: tiles.length,
+                    itemBuilder: (c, i) => tiles[i],
                   ),
           ),
         ),
