@@ -51,6 +51,9 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   var _tool = _AnnotTool.pen;
   var _penColor = 1;
   var _markerColor = 0;
+  var _penWidth = 0.0022; // Anteil der Seitenbreite
+  var _markerWidth = 0.022;
+  var _eraserR = 14.0; // Bildpunkte
   final _strokes = <_Stroke>[];
   _Stroke? _cur;
   var _drawing = false;
@@ -152,7 +155,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
             final col = marker ? _markerColors[_markerColor] : _penColors[_penColor];
             setState(() {
               _drawing = true;
-              _cur = _Stroke(_page, [norm(e.localPosition)], col, marker ? 0.022 : 0.0022, marker ? 0.4 : 1.0);
+              _cur = _Stroke(_page, [norm(e.localPosition)], col, marker ? _markerWidth : _penWidth, marker ? 0.4 : 1.0);
             });
           },
           onPointerMove: (e) {
@@ -198,7 +201,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
 
   /// Radiert ungespeicherte Striche der aktuellen Seite in der Nähe von [q] (0..1).
   void _erase(Offset q, Size size) {
-    final r = 14 / size.width; // etwa 14 Bildpunkte
+    final r = _eraserR / size.width;
     final before = _strokes.length;
     bool hit(_Stroke st) {
       for (final pt in st.pts) {
@@ -259,6 +262,34 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                       ),
                     ),
                   ),
+              SizedBox(
+                width: 170,
+                child: Row(
+                  children: [
+                    Icon(_tool == _AnnotTool.eraser ? Icons.circle_outlined : Icons.line_weight, size: 18),
+                    Expanded(
+                      child: Slider(
+                        value: _tool == _AnnotTool.eraser
+                            ? _eraserR
+                            : _tool == _AnnotTool.marker
+                            ? _markerWidth
+                            : _penWidth,
+                        min: _tool == _AnnotTool.eraser ? 6 : (_tool == _AnnotTool.marker ? 0.010 : 0.0008),
+                        max: _tool == _AnnotTool.eraser ? 60 : (_tool == _AnnotTool.marker ? 0.060 : 0.012),
+                        onChanged: (v) => setState(() {
+                          if (_tool == _AnnotTool.eraser) {
+                            _eraserR = v;
+                          } else if (_tool == _AnnotTool.marker) {
+                            _markerWidth = v;
+                          } else {
+                            _penWidth = v;
+                          }
+                        }),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               IconButton(
                 tooltip: 'Letzten Strich zurücknehmen',
                 icon: const Icon(Icons.undo),
