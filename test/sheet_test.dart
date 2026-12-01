@@ -422,6 +422,23 @@ void main() {
       final e = FormulaParser.parse('IF(A1>1.5,SUM(B1:B3),"x")', english: true);
       expect(formulaText(e), 'WENN(A1>1,5;SUMME(B1:B3);"x")');
     });
+
+    test('moderne englische Excel-Namen (xlsx) werden erkannt', () {
+      for (final (src, internal) in [
+        ('STDEV.P(A1:A4)', 'STDEVP(A1:A4)'),
+        ('STDEV.S(A1:A4)', 'STDEV(A1:A4)'),
+        ('VAR.P(A1:A4)', 'VARP(A1:A4)'),
+        ('MODE.SNGL(A1:A4)', 'MODE(A1:A4)'),
+        ('COVARIANCE.P(A1:A4,B1:B4)', 'COVAR(A1:A4,B1:B4)'),
+        ('QUARTILE.INC(A1:A4,1)', 'QUARTILE(A1:A4,1)'),
+        ('PERCENTILE.INC(A1:A4,0.5)', 'PERCENTILE(A1:A4,0.5)'),
+        ('RANK.EQ(5,A1:A4)', 'RANK(5,A1:A4)'),
+        ('NORMSDIST(1)', 'NORM.S.DIST(1)'),
+      ]) {
+        final e = FormulaParser.parse(src, english: true);
+        expect(formulaText(e, english: true), internal, reason: src);
+      }
+    });
   });
 
   group('Speichern', () {

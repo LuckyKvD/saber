@@ -360,6 +360,14 @@ const Map<String, String> _deToEn = {
 };
 
 
+/// Moderne englische Excel-Namen (xlsx) auf die internen Namen abgebildet.
+const Map<String, String> _enAlias = {
+  'STDEV.S': 'STDEV', 'STDEV.P': 'STDEVP', 'VAR.S': 'VAR', 'VAR.P': 'VARP',
+  'MODE.SNGL': 'MODE', 'COVARIANCE.P': 'COVAR', 'QUARTILE.INC': 'QUARTILE',
+  'PERCENTILE.INC': 'PERCENTILE', 'RANK.EQ': 'RANK', 'NORMSDIST': 'NORM.S.DIST',
+  'NORMSINV': 'NORM.S.INV', 'NORMDIST': 'NORM.DIST', 'NORMINV': 'NORM.INV',
+};
+
 /// Weitere deutsche Namen (Synonyme und neue Namen). Absichtlich getrennt von
 /// [_deToEn], damit die Anzeige weiter den gewohnten Namen verwendet.
 const Map<String, String> _deAlias = {
@@ -931,7 +939,7 @@ class FormulaParser {
 
   String _canonical(String word) {
     final up = word.toUpperCase();
-    if (english) return up;
+    if (english) return _enAlias[up] ?? up;
     return _deToEn[up] ?? _deAlias[up] ?? up;
   }
 
