@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
-import 'package:saber/components/canvas/image/png_editor_image.dart';
 
 /// Feder-Tagebuch: Fotos stehen als kleine Bildleiste über dem Blatt, getrennt vom
 /// Text. Antippen vergrößert ein Foto auf etwa die halbe Höhe; erneutes Antippen
