@@ -1,36 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/call_log.dart';
-import 'package:saber/data/documents.dart';
-import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
-import 'package:saber/data/sheets.dart';
+import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/pages/home/dashboard_edit.dart';
 import 'package:saber/pages/home/dashboard_month.dart';
 import 'package:saber/pages/home/home.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Eine zuletzt bearbeitete Datei für die Startseite.
-class DashRecent {
-  const DashRecent(this.kind, this.path, this.modified);
-
-  /// `doc`, `sheet` oder `note`.
-  final String kind;
-
-  /// Pfad ohne Endung.
-  final String path;
-  final DateTime modified;
-}
-
 /// Feder-Startseite: Termine und Aufgaben der nächsten Tage aus Nextcloud,
-/// zuletzt bearbeitete Dateien und Sprünge in die Bereiche.
+/// Favoriten-Kontakte und Sprünge in die Bereiche.
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
 
@@ -48,7 +33,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   List<DavTask> _tasks = const [];
   List<DavEvent> _monthEvents = const [];
   DateTime _monthShown = DateTime(DateTime.now().year, DateTime.now().month);
-  List<DashRecent> _recent = const [];
+  List<DavContact> _favs = const [];
+  List<DavContact> _allContacts = const [];
   String? _error;
   var _loading = false;
   DateTime? _stand;
@@ -64,7 +50,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _readCache();
-    unawaited(_loadRecent());
+    unawaited(_loadFavs());
     unawaited(_loadCalls());
     unawaited(_refresh());
   }
@@ -78,7 +64,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(_loadRecent());
+      unawaited(_loadFavs());
       unawaited(_loadCalls());
       unawaited(_refresh());
     }
@@ -152,31 +138,125 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     }
   }
 
-  Future<void> _loadRecent() async {
-    final found = <DashRecent>[];
-    Future<void> scan(String dir, String ext, String kind, {String? skip}) async {
-      final d = Directory('${FileManager.documentsDirectory}$dir');
-      if (!d.existsSync()) return;
-      await for (final e in d.list(recursive: true, followLinks: false)) {
-        if (e is! File || !e.path.endsWith(ext)) continue;
-        if (skip != null && e.path.contains(skip)) continue;
-        final rel = e.path.substring(FileManager.documentsDirectory.length).replaceAll(Platform.pathSeparator, '/');
-        found.add(DashRecent(kind, rel.substring(0, rel.length - ext.length), e.lastModifiedSync()));
-      }
+  /// Favoriten: Kontakte, die in Nextcloud als Favorit/„starred“ markiert sind,
+  /// plus die hier von Hand gewählten.
+  Future<void> _loadFavs() async {
+    if (_favs.isEmpty) {
+      try {
+        final raw = stows.dashFavCache.value;
+        if (raw.isNotEmpty) {
+          final l = [for (final e in jsonDecode(raw) as List) DavContact.fromJson(e)].whereType<DavContact>().toList();
+          if (mounted) setState(() => _favs = l);
+        }
+      } catch (_) {}
     }
-
+    if (NextcloudDav.notReadyReason() != null) return;
     try {
-      await scan(Documents.root, Documents.extension, 'doc', skip: '/${Documents.templatesName}/');
-      await scan(Sheets.root, Sheets.extension, 'sheet');
-      for (final p in stows.recentFiles.value) {
-        final f = FileManager.getFile('$p.sbn2');
-        if (f.existsSync()) found.add(DashRecent('note', p, f.lastModifiedSync()));
+      final books = await NextcloudDav.fetchCollections(NcKind.contact);
+      final all = <DavContact>[];
+      for (final b in books) {
+        all.addAll(await NextcloudDav.fetchContacts(b));
       }
+      all.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      final picked = stows.dashFavContacts.value.toSet();
+      final favs = [for (final c in all) if (c.markedFavorite || picked.contains(c.uid)) c];
+      if (mounted) {
+        setState(() {
+          _allContacts = all;
+          _favs = favs;
+        });
+      }
+      stows.dashFavCache.value = jsonEncode([for (final c in favs) c.toJson()]);
     } catch (e) {
-      _log.warning('Zuletzt bearbeitet nicht lesbar: $e');
+      _log.warning('Favoriten nicht ladbar: $e');
     }
-    found.sort((a, b) => b.modified.compareTo(a.modified));
-    if (mounted) setState(() => _recent = found.take(6).toList());
+  }
+
+  Future<void> _chooseFavs() async {
+    if (NextcloudDav.notReadyReason() != null) {
+      _snack('Du bist nicht bei Nextcloud angemeldet.');
+      return;
+    }
+    if (_allContacts.isEmpty) await _loadFavs();
+    if (!mounted) return;
+    if (_allContacts.isEmpty) {
+      _snack('Keine Kontakte gefunden.');
+      return;
+    }
+    final picked = stows.dashFavContacts.value.toSet();
+    final res = await showDialog<Set<String>>(
+      context: context,
+      builder: (c) {
+        final sel = {...picked};
+        return StatefulBuilder(
+          builder: (c, set) => AlertDialog(
+            title: const Text('Favoriten wählen'),
+            content: SizedBox(
+              width: 360,
+              height: 420,
+              child: ListView(
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      'In Nextcloud als Favorit („starred“) markierte Kontakte erscheinen automatisch. '
+                      'Hier kannst du weitere von Hand hinzufügen.',
+                    ),
+                  ),
+                  for (final k in _allContacts)
+                    CheckboxListTile(
+                      dense: true,
+                      value: k.markedFavorite || sel.contains(k.uid),
+                      onChanged: k.markedFavorite ? null : (v) => set(() => v == true ? sel.add(k.uid) : sel.remove(k.uid)),
+                      title: Text(k.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(k.markedFavorite ? 'In Nextcloud markiert' : (k.phones.isEmpty ? 'Keine Rufnummer' : '${k.phones.length} Rufnummer(n)')),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
+              FilledButton(onPressed: () => Navigator.pop(c, sel), child: const Text('Übernehmen')),
+            ],
+          ),
+        );
+      },
+    );
+    if (res == null) return;
+    stows.dashFavContacts.value = res.toList();
+    final favs = [for (final c in _allContacts) if (c.markedFavorite || res.contains(c.uid)) c];
+    stows.dashFavCache.value = jsonEncode([for (final c in favs) c.toJson()]);
+    if (mounted) setState(() => _favs = favs);
+  }
+
+  Future<void> _callContact(DavContact c) async {
+    if (c.phones.isEmpty) {
+      _snack('${c.name} hat keine Rufnummer.');
+      return;
+    }
+    if (c.phones.length == 1) {
+      await launchUrl(Uri(scheme: 'tel', path: c.phones.first.number));
+      return;
+    }
+    final n = await showModalBottomSheet<DavPhone>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(c.name, style: Theme.of(ctx).textTheme.titleMedium)),
+            for (final p in c.phones)
+              ListTile(
+                leading: const Icon(Icons.phone),
+                title: Text(p.number),
+                subtitle: Text(p.label),
+                onTap: () => Navigator.pop(ctx, p),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (n != null) await launchUrl(Uri(scheme: 'tel', path: n.number));
   }
 
   // --------------------------------------------------------------- Hilfen
@@ -194,18 +274,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   }
 
   void _go(String subpage) => context.go('${RoutePaths.prefixOfHome}/$subpage');
-
-  Future<void> _open(DashRecent r) async {
-    switch (r.kind) {
-      case 'doc':
-        await context.push(RoutePaths.docPath(r.path));
-      case 'sheet':
-        await context.push(RoutePaths.sheetPath(r.path));
-      default:
-        await context.push(RoutePaths.editFilePath(r.path));
-    }
-    unawaited(_loadRecent());
-  }
 
   Future<void> _choose() async {
     if (NextcloudDav.notReadyReason() != null) {
@@ -461,7 +529,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     );
     final month = DashMonthCard(events: _monthEvents, onMonth: (m) => unawaited(_loadMonth(m)), onDay: _showDay);
     final monthSmall = DashMonthCard(events: _monthEvents, onMonth: (m) => unawaited(_loadMonth(m)), onDay: _showDay, compact: true);
-    final recent = _panel(cs, Icons.history, 'Zuletzt bearbeitet', _recentRows());
+    final recent = _panel(cs, Icons.star, 'Favoriten', _favRows(cs), onAdd: _chooseFavs);
     final calls = _panel(cs, Icons.phone, 'Anrufe', _callRows(cs));
     return Scaffold(
       appBar: AppBar(
@@ -477,7 +545,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               tooltip: 'Aktualisieren',
               icon: const Icon(Icons.refresh),
               onPressed: () {
-                unawaited(_loadRecent());
+                unawaited(_loadFavs());
                 unawaited(_loadCalls());
                 unawaited(_refresh());
               },
@@ -535,7 +603,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           // schmale Fenster: untereinander, Seite scrollt
           return RefreshIndicator(
             onRefresh: () async {
-              unawaited(_loadRecent());
+              unawaited(_loadFavs());
               unawaited(_loadCalls());
               await _refresh();
             },
@@ -732,24 +800,38 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     return rows;
   }
 
-  List<Widget> _recentRows() {
-    if (_recent.isEmpty) {
-      return [const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 8), child: Text('Noch nichts bearbeitet.'))];
+  List<Widget> _favRows(ColorScheme cs) {
+    if (_favs.isEmpty) {
+      return [
+        ListTile(
+          leading: const Icon(Icons.star_border),
+          title: const Text('Keine Favoriten'),
+          subtitle: const Text('Antippen und Kontakte wählen. In Nextcloud markierte Favoriten erscheinen automatisch.'),
+          onTap: _chooseFavs,
+        ),
+      ];
     }
-    IconData icon(String k) => switch (k) {
-      'doc' => Icons.description,
-      'sheet' => Icons.table_chart,
-      _ => Icons.edit_note,
-    };
     return [
-      for (final r in _recent)
+      for (final c in _favs)
         ListTile(
           dense: true,
           visualDensity: VisualDensity.compact,
-          leading: Icon(icon(r.kind)),
-          title: Text(r.path.split('/').last, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text('${r.modified.day}.${r.modified.month}.${r.modified.year} ${_two(r.modified.hour)}:${_two(r.modified.minute)}'),
-          onTap: () => _open(r),
+          leading: CircleAvatar(
+            radius: 18,
+            backgroundColor: cs.primaryContainer,
+            foregroundColor: cs.onPrimaryContainer,
+            backgroundImage: c.photo == null ? null : MemoryImage(c.photo!),
+            onBackgroundImageError: c.photo == null ? null : (_, _) {},
+            child: c.photo == null ? Text(c.initials, style: const TextStyle(fontSize: 13)) : null,
+          ),
+          title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            c.phones.isEmpty ? 'Keine Rufnummer' : (c.phones.length == 1 ? c.phones.first.number : '${c.phones.length} Rufnummern'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: Icon(Icons.phone, size: 20, color: cs.primary),
+          onTap: () => _callContact(c),
         ),
     ];
   }

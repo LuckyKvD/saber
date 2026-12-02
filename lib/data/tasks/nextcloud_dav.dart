@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:saber/data/nextcloud/nextcloud_client_extension.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tasks/dav_contacts.dart';
 
 /// Was aus einer Handschrift-Auswahl in Nextcloud entstehen kann.
 enum NcKind {
@@ -257,7 +258,7 @@ abstract class NextcloudDav {
 
   // ------------------------------------------------------------- Lesen
 
-  static Future<List<({String href, String ics})>> _report(Uri url, String body) async {
+  static Future<List<({String href, String ics})>> _report(Uri url, String body, {String tag = 'calendar-data'}) async {
     final client = NextcloudClientExtension.newHttpClient();
     try {
       final request = http.Request('REPORT', url)
@@ -276,7 +277,7 @@ abstract class NextcloudDav {
       for (final block in RegExp(r'<(?:\w+:)?response\b[\s\S]*?</(?:\w+:)?response>').allMatches(xml)) {
         final b = block.group(0)!;
         final href = RegExp(r'<(?:\w+:)?href>([\s\S]*?)</(?:\w+:)?href>').firstMatch(b)?.group(1);
-        final data = RegExp(r'<(?:\w+:)?calendar-data[^>]*>([\s\S]*?)</(?:\w+:)?calendar-data>').firstMatch(b)?.group(1);
+        final data = RegExp('<(?:\\w+:)?$tag[^>]*>([\\s\\S]*?)</(?:\\w+:)?$tag>').firstMatch(b)?.group(1);
         if (href == null || data == null) continue;
         out.add((
           href: _unescape(href.trim()),
@@ -311,6 +312,23 @@ abstract class NextcloudDav {
         for (final e in parseEvents(r.ics))
           e.withSource(href: _base.replace(path: r.href).toString(), calendar: calendar.name, calendarUrl: calendar.url.toString()),
     ];
+  }
+
+  /// Alle Kontakte eines Adressbuchs (nur Name, Nummern, Kategorien, Foto).
+  static Future<List<DavContact>> fetchContacts(DavCollection book) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final blobs = await _report(
+      book.url,
+      '<?xml version="1.0" encoding="utf-8"?>'
+      '<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
+      '<d:prop><c:address-data>'
+      '<c:prop name="UID"/><c:prop name="FN"/><c:prop name="N"/><c:prop name="TEL"/>'
+      '<c:prop name="CATEGORIES"/><c:prop name="PHOTO"/>'
+      '</c:address-data></d:prop></c:addressbook-query>',
+      tag: 'address-data',
+    );
+    return [for (final r in blobs) ...DavContacts.parse(r.ics)];
   }
 
   /// Offene Aufgaben (nicht erledigt, nicht abgebrochen).

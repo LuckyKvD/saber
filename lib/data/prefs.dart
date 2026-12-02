@@ -584,6 +584,18 @@ class Stows {
     <String>[],
     volatile: !_isOnMainIsolate,
   );
+  /// Feder-Startseite: von Hand gewählte Favoriten-Kontakte (UIDs) und der
+  /// zuletzt geladene Stand der Favoriten (JSON) für die Anzeige ohne Netz.
+  final dashFavContacts = PlainStow(
+    'dashFavContacts',
+    <String>[],
+    volatile: !_isOnMainIsolate,
+  );
+  final dashFavCache = PlainStow(
+    'dashFavCache',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
   final dashTaskLists = PlainStow(
     'dashTaskLists',
     <String>[],
