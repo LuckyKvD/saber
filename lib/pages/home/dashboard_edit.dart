@@ -256,6 +256,9 @@ Future<bool> showTaskEditor(
   DavCollection? list = lists.where((c) => c.url.toString() == wanted).firstOrNull ?? lists.firstOrNull;
   String? error;
   var busy = false;
+  // Priorität in drei Stufen wie in Nextcloud: 0 keine, 1 hoch, 5 mittel, 9 niedrig.
+  final oldPrio = taskPriorityBucket(task?.priority ?? 0);
+  var prio = oldPrio;
 
   final result = await showDialog<bool>(
     context: context,
@@ -326,6 +329,18 @@ Future<bool> showTaskEditor(
                         ),
                       ],
                     ),
+                  const SizedBox(height: 8),
+                  SegmentedButton<int>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 1, label: Text('Hoch')),
+                      ButtonSegment(value: 5, label: Text('Mittel')),
+                      ButtonSegment(value: 9, label: Text('Niedrig')),
+                      ButtonSegment(value: 0, label: Text('Keine')),
+                    ],
+                    selected: {prio},
+                    onSelectionChanged: (v) => set(() => prio = v.first),
+                  ),
                   if (task == null) ...[
                     const SizedBox(height: 8),
                     DropdownButton<DavCollection>(
@@ -378,6 +393,7 @@ Future<bool> showTaskEditor(
                             due: due,
                             dueHasTime: hasDue && hasTime,
                             noDue: !hasDue,
+                            priority: prio,
                           ),
                         );
                       } else {
@@ -388,6 +404,8 @@ Future<bool> showTaskEditor(
                             changeDue: true,
                             due: hasDue ? due : null,
                             dueHasTime: hasTime,
+                            changePriority: prio != oldPrio,
+                            priority: prio,
                           ),
                         );
                       }
@@ -401,3 +419,6 @@ Future<bool> showTaskEditor(
   );
   return result == true;
 }
+
+/// Priorität (RFC 5545, 0–9) auf die drei Stufen 1 hoch, 5 mittel, 9 niedrig (0 keine) abbilden.
+int taskPriorityBucket(int p) => p <= 0 ? 0 : (p <= 4 ? 1 : (p == 5 ? 5 : 9));

@@ -423,6 +423,15 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     }
   }
 
+  Future<void> _setPriority(DavTask t, int p) async {
+    try {
+      await NextcloudDav.updateTask(t, changePriority: true, priority: p);
+      await _refresh();
+    } catch (e) {
+      _snack('$e');
+    }
+  }
+
   Future<void> _pickRescheduleDate(DavTask t) async {
     final d = await showDatePicker(
       context: context,
@@ -751,7 +760,15 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final shown = [
       for (final t in _tasks)
         if (t.due != null && t.due!.isBefore(end)) t,
-    ]..sort((a, b) => a.due!.compareTo(b.due!));
+    ]..sort((a, b) {
+        // Erst nach Tag, innerhalb des Tages nach Priorität (hoch zuerst), dann Uhrzeit, dann Titel.
+        final d = _day(a.due!).compareTo(_day(b.due!));
+        if (d != 0) return d;
+        final p = a.priorityRank.compareTo(b.priorityRank);
+        if (p != 0) return p;
+        final t = a.due!.compareTo(b.due!);
+        return t != 0 ? t : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      });
     final undated = _tasks.where((t) => t.due == null).length;
     final rows = <Widget>[];
     for (final t in shown) {
@@ -771,7 +788,25 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: PopupMenuButton<String>(
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PopupMenuButton<int>(
+                tooltip: 'Priorität',
+                icon: Icon(
+                  t.priority == 0 ? Icons.outlined_flag : Icons.flag,
+                  size: 20,
+                  color: switch (taskPriorityBucket(t.priority)) { 1 => cs.error, 5 => Colors.orange, 9 => cs.primary, _ => null },
+                ),
+                onSelected: t.href == null ? null : (v) => _setPriority(t, v),
+                itemBuilder: (c) => const [
+                  PopupMenuItem(value: 1, child: Text('Hoch')),
+                  PopupMenuItem(value: 5, child: Text('Mittel')),
+                  PopupMenuItem(value: 9, child: Text('Niedrig')),
+                  PopupMenuItem(value: 0, child: Text('Keine')),
+                ],
+              ),
+              PopupMenuButton<String>(
             tooltip: 'Neu terminieren',
             icon: const Icon(Icons.event_repeat, size: 20),
             onSelected: (v) {
@@ -795,6 +830,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               PopupMenuItem(value: 'day2', child: Text('Übermorgen')),
               PopupMenuItem(value: 'week', child: Text('In einer Woche')),
               PopupMenuItem(value: 'pick', child: Text('Datum wählen …')),
+            ],
+          ),
             ],
           ),
           onTap: () => _editTask(t),

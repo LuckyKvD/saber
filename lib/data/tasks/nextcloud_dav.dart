@@ -89,15 +89,21 @@ class DavEvent {
 
 /// Eine offene Aufgabe aus Nextcloud.
 class DavTask {
-  const DavTask({required this.title, this.due, this.dueHasTime = false, this.list, this.href, this.listUrl});
+  const DavTask({required this.title, this.due, this.dueHasTime = false, this.list, this.href, this.listUrl, this.priority = 0});
 
   final String title;
   final DateTime? due;
   final bool dueHasTime;
   final String? list, href, listUrl;
 
+  /// Priorität nach RFC 5545: 0 = keine, 1 = höchste … 9 = niedrigste (Nextcloud: 1–4 hoch, 5 mittel, 6–9 niedrig).
+  final int priority;
+
+  /// Sortierwert: 1 (hoch) vor 5 vor 9; ohne Priorität zuletzt.
+  int get priorityRank => priority <= 0 ? 10 : priority;
+
   DavTask withSource({String? href, String? list, String? listUrl}) =>
-      DavTask(title: title, due: due, dueHasTime: dueHasTime, list: list, href: href, listUrl: listUrl);
+      DavTask(title: title, due: due, dueHasTime: dueHasTime, list: list, href: href, listUrl: listUrl, priority: priority);
 
   Map<String, dynamic> toJson() => {
     't': title,
@@ -106,6 +112,7 @@ class DavTask {
     if (list != null) 'n': list,
     if (href != null) 'f': href,
     if (listUrl != null) 'u': listUrl,
+    if (priority != 0) 'p': priority,
   };
 
   static DavTask fromJson(Map<String, dynamic> j) => DavTask(
@@ -115,6 +122,7 @@ class DavTask {
     list: j['n'] as String?,
     href: j['f'] as String?,
     listUrl: j['u'] as String?,
+    priority: (j['p'] as int?) ?? 0,
   );
 }
 
@@ -442,7 +450,8 @@ abstract class NextcloudDav {
       if ((int.tryParse(c['PERCENT-COMPLETE']?.value ?? '') ?? 0) >= 100) continue;
       final due = _parseWhen(c['DUE']);
       final title = c['SUMMARY'] == null ? '(ohne Titel)' : _unIcs(c['SUMMARY']!.value);
-      out.add(DavTask(title: title, due: due?.$1, dueHasTime: due?.$2 ?? false, list: list));
+      final prio = (int.tryParse(c['PRIORITY']?.value.trim() ?? '') ?? 0).clamp(0, 9);
+      out.add(DavTask(title: title, due: due?.$1, dueHasTime: due?.$2 ?? false, list: list, priority: prio));
     }
     return out;
   }
@@ -749,6 +758,8 @@ abstract class NextcloudDav {
     DateTime? due,
     bool dueHasTime = false,
     bool complete = false,
+    bool changePriority = false,
+    int priority = 0,
   }) async {
     final href = t.href;
     if (href == null) throw StateError('Diese Aufgabe kann nicht geändert werden (keine Adresse).');
@@ -761,6 +772,7 @@ abstract class NextcloudDav {
     };
     if (title != null) props['SUMMARY'] = 'SUMMARY:${_icsText(title)}';
     if (changeDue) props['DUE'] = due == null ? null : _whenLines('DUE', due, dueHasTime);
+    if (changePriority) props['PRIORITY'] = priority <= 0 ? null : 'PRIORITY:$priority';
     if (complete) {
       props['STATUS'] = 'STATUS:COMPLETED';
       props['COMPLETED'] = 'COMPLETED:$now';
@@ -837,6 +849,7 @@ abstract class NextcloudDav {
     required DateTime due,
     required bool dueHasTime,
     bool noDue = false,
+    int priority = 0,
   }) async {
     final uid = _newUid();
     final now = _stamp(DateTime.now().toUtc());
@@ -851,6 +864,7 @@ abstract class NextcloudDav {
       'LAST-MODIFIED:$now',
       'SUMMARY:${_icsText(summary)}',
       if (!noDue) dueLine,
+      if (priority > 0) 'PRIORITY:$priority',
       'STATUS:NEEDS-ACTION',
       'END:VTODO',
     ]);

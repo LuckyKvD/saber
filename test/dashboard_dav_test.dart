@@ -32,6 +32,17 @@ void main() {
     expect(t[1].list, 'Arbeit');
   });
 
+  test('Aufgaben: Priorität wird gelesen und sortiert hoch vor ohne', () {
+    const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nSUMMARY:A\r\nPRIORITY:9\r\nEND:VTODO\r\n'
+        'BEGIN:VTODO\r\nSUMMARY:B\r\nEND:VTODO\r\n'
+        'BEGIN:VTODO\r\nSUMMARY:C\r\nPRIORITY:1\r\nEND:VTODO\r\nEND:VCALENDAR\r\n';
+    final t = NextcloudDav.parseTasks(ics, 'L');
+    expect(t.map((e) => e.priority), [9, 0, 1]);
+    final sorted = [...t]..sort((a, b) => a.priorityRank.compareTo(b.priorityRank));
+    expect(sorted.map((e) => e.title), ['C', 'A', 'B']);
+    expect(DavTask.fromJson(t[2].toJson()).priority, 1);
+  });
+
   test('editComponent ändert gezielt und lässt Erinnerungen stehen', () {
     const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Alt\r\n'
         'DTSTART;TZID=Europe/Berlin:20261203T090000\r\nDURATION:PT1H\r\nLOCATION:Büro\r\n'
