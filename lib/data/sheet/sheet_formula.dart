@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:saber/data/sheet/sheet_distributions.dart';
+import 'package:saber/data/sheet/sheet_finance.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 
 // ---------------------------------------------------------------- Bezüge
@@ -181,6 +182,48 @@ const Map<String, String> _deToEn = {
   'EFFEKTIV': 'EFFECT',
   'NOMINALZINS': 'NOMINAL',
   'ZW2': 'FVSCHEDULE',
+  'DM': 'DOLLAR',
+  'WERTALSTEXT': 'VALUETOTEXT',
+  'BLATT': 'SHEET',
+  'DBSUMME': 'DSUM',
+  'DBANZAHL': 'DCOUNT',
+  'DBANZAHL2': 'DCOUNTA',
+  'DBMITTELWERT': 'DAVERAGE',
+  'DBMAX': 'DMAX',
+  'DBMIN': 'DMIN',
+  'DBAUSZUG': 'DGET',
+  'DBPRODUKT': 'DPRODUCT',
+  'DBSTDABW': 'DSTDEV',
+  'DBSTDABWN': 'DSTDEVP',
+  'DBVARIANZ': 'DVAR',
+  'DBVARIANZEN': 'DVARP',
+  'GDA2': 'DB',
+  'GDA': 'DDB',
+  'QIKV': 'MIRR',
+  'XKAPITALWERT': 'XNPV',
+  'XINTZINSFUSS': 'XIRR',
+  'NOTIERUNGDEZ': 'DOLLARDE',
+  'NOTIERUNGBRU': 'DOLLARFR',
+  'ZINSTERMTAGVA': 'COUPDAYBS',
+  'ZINSTERMTAGE': 'COUPDAYS',
+  'ZINSTERMTAGNZ': 'COUPDAYSNC',
+  'ZINSTERMNZ': 'COUPNCD',
+  'ZINSTERMZAHL': 'COUPNUM',
+  'ZINSTERMVZ': 'COUPPCD',
+  'AUFGELZINS': 'ACCRINT',
+  'AUFGELZINSF': 'ACCRINTM',
+  'KURS': 'PRICE',
+  'KURSDISAGIO': 'PRICEDISC',
+  'KURSFÄLLIG': 'PRICEMAT',
+  'RENDITE': 'YIELD',
+  'RENDITEDIS': 'YIELDDISC',
+  'RENDITEFÄLL': 'YIELDMAT',
+  'DISAGIO': 'DISC',
+  'ZINSSATZ': 'INTRATE',
+  'AUSZAHLUNG': 'RECEIVED',
+  'TBILLÄQUIV': 'TBILLEQ',
+  'TBILLKURS': 'TBILLPRICE',
+  'TBILLRENDITE': 'TBILLYIELD',
   'NV': 'NA',
   'ISTFEHL': 'ISERR',
   'INDIREKT': 'INDIRECT',
@@ -422,6 +465,9 @@ const Map<String, String> _enAlias = {
 /// Weitere deutsche Namen (Synonyme und neue Namen). Absichtlich getrennt von
 /// [_deToEn], damit die Anzeige weiter den gewohnten Namen verwendet.
 const Map<String, String> _deAlias = {
+  'KURSFAELLIG': 'PRICEMAT',
+  'RENDITEFAELL': 'YIELDMAT',
+  'TBILLAEQUIV': 'TBILLEQ',
   'ARCSIN': 'ASIN', 'ARCCOS': 'ACOS', 'ARCTAN': 'ATAN', 'ARCSINH': 'ASINH',
   'ARCCOSH': 'ACOSH', 'ARCTANH': 'ATANH', 'QUADRATESUMME': 'SUMSQ',
   'STABW.S': 'STDEV', 'STABW.N': 'STDEVP', 'VAR.S': 'VAR', 'VAR.P': 'VARP',
@@ -661,6 +707,56 @@ const List<(String, String)> sheetFunctionHelp = [
   ('EFFEKTIV', 'EFFEKTIV(Nominalzins; Perioden)'),
   ('NOMINALZINS', 'NOMINALZINS(Effektivzins; Perioden)'),
   ('ZW2', 'ZW2(Kapital; Zinssätze)'),
+  ('DM', 'DM(Zahl; Dezimalen) als Euro-Text'),
+  ('REGEXTEST', 'REGEXTEST(Text; Muster; Groß/Klein 0/1) passt das Muster?'),
+  ('REGEXEXTRACT', 'REGEXEXTRACT(Text; Muster; 0; Groß/Klein 0/1) erster Treffer'),
+  ('REGEXREPLACE', 'REGEXREPLACE(Text; Muster; Ersatz; Vorkommen; Groß/Klein) mit \$1 für Gruppen'),
+  ('WERTALSTEXT', 'WERTALSTEXT(Wert; Format 0/1)'),
+  ('BLATT', 'BLATT() Nummer des aktuellen Blatts'),
+  ('DBSUMME', 'DBSUMME(Datenbank; Feld; Suchkriterien) Summe der passenden Datensätze'),
+  ('DBANZAHL', 'DBANZAHL(Datenbank; Feld; Suchkriterien) zählt Zahlen'),
+  ('DBANZAHL2', 'DBANZAHL2(Datenbank; Feld; Suchkriterien) zählt nicht leere Zellen'),
+  ('DBMITTELWERT', 'DBMITTELWERT(Datenbank; Feld; Suchkriterien) Mittelwert'),
+  ('DBMAX', 'DBMAX(Datenbank; Feld; Suchkriterien) Maximum'),
+  ('DBMIN', 'DBMIN(Datenbank; Feld; Suchkriterien) Minimum'),
+  ('DBAUSZUG', 'DBAUSZUG(Datenbank; Feld; Suchkriterien) genau ein Treffer'),
+  ('DBPRODUKT', 'DBPRODUKT(Datenbank; Feld; Suchkriterien) Produkt'),
+  ('DBSTDABW', 'DBSTDABW(Datenbank; Feld; Suchkriterien) Standardabweichung Stichprobe'),
+  ('DBSTDABWN', 'DBSTDABWN(Datenbank; Feld; Suchkriterien) Standardabweichung Grundgesamtheit'),
+  ('DBVARIANZ', 'DBVARIANZ(Datenbank; Feld; Suchkriterien) Varianz Stichprobe'),
+  ('DBVARIANZEN', 'DBVARIANZEN(Datenbank; Feld; Suchkriterien) Varianz Grundgesamtheit'),
+  ('GDA2', 'GDA2(Ansch; Rest; Dauer; Periode; Monate) geometrisch-degressiv'),
+  ('GDA', 'GDA(Ansch; Rest; Dauer; Periode; Faktor) degressiv'),
+  ('VDB', 'VDB(Ansch; Rest; Dauer; Start; Ende; Faktor; Kein_Wechsel) variabel degressiv'),
+  ('QIKV', 'QIKV(Werte; Investition; Reinvestition) modifizierter Zinsfuß'),
+  ('XKAPITALWERT', 'XKAPITALWERT(Zins; Werte; Daten) unregelmäßige Zeitpunkte'),
+  ('XINTZINSFUSS', 'XINTZINSFUSS(Werte; Daten) unregelmäßige Zeitpunkte'),
+  ('NOTIERUNGDEZ', 'NOTIERUNGDEZ(Bruchzahl; Nenner)'),
+  ('NOTIERUNGBRU', 'NOTIERUNGBRU(Dezimalzahl; Nenner)'),
+  ('ZINSTERMTAGVA', 'ZINSTERMTAGVA(Abrechnung; Fälligkeit; Häufigkeit; Basis) Tage seit letztem Zins'),
+  ('ZINSTERMTAGE', 'ZINSTERMTAGE(Abrechnung; Fälligkeit; Häufigkeit; Basis) Tage der Zinsperiode'),
+  ('ZINSTERMTAGNZ', 'ZINSTERMTAGNZ(Abrechnung; Fälligkeit; Häufigkeit; Basis) Tage bis nächsten Zins'),
+  ('ZINSTERMNZ', 'ZINSTERMNZ(Abrechnung; Fälligkeit; Häufigkeit; Basis) nächster Zinstermin'),
+  ('ZINSTERMZAHL', 'ZINSTERMZAHL(Abrechnung; Fälligkeit; Häufigkeit; Basis) Anzahl Zinstermine'),
+  ('ZINSTERMVZ', 'ZINSTERMVZ(Abrechnung; Fälligkeit; Häufigkeit; Basis) letzter Zinstermin'),
+  ('AUFGELZINS', 'AUFGELZINS(Ausgabe; Erster_Zins; Abrechnung; Satz; Nennwert; Häufigkeit; Basis; Methode) Stückzinsen'),
+  ('AUFGELZINSF', 'AUFGELZINSF(Ausgabe; Abrechnung; Satz; Nennwert; Basis) Stückzinsen bei Fälligkeit'),
+  ('KURS', 'KURS(Abrechnung; Fälligkeit; Satz; Rendite; Rückzahlung; Häufigkeit; Basis)'),
+  ('KURSDISAGIO', 'KURSDISAGIO(Abrechnung; Fälligkeit; Disagio; Rückzahlung; Basis)'),
+  ('KURSFÄLLIG', 'KURSFÄLLIG(Abrechnung; Fälligkeit; Ausgabe; Satz; Rendite; Basis)'),
+  ('RENDITE', 'RENDITE(Abrechnung; Fälligkeit; Satz; Kurs; Rückzahlung; Häufigkeit; Basis)'),
+  ('RENDITEDIS', 'RENDITEDIS(Abrechnung; Fälligkeit; Kurs; Rückzahlung; Basis)'),
+  ('RENDITEFÄLL', 'RENDITEFÄLL(Abrechnung; Fälligkeit; Ausgabe; Satz; Kurs; Basis)'),
+  ('DURATION', 'DURATION(Abrechnung; Fälligkeit; Satz; Rendite; Häufigkeit; Basis) Macaulay'),
+  ('MDURATION', 'MDURATION(Abrechnung; Fälligkeit; Satz; Rendite; Häufigkeit; Basis) modifiziert'),
+  ('DISAGIO', 'DISAGIO(Abrechnung; Fälligkeit; Kurs; Rückzahlung; Basis)'),
+  ('ZINSSATZ', 'ZINSSATZ(Abrechnung; Fälligkeit; Anlage; Rückzahlung; Basis)'),
+  ('AUSZAHLUNG', 'AUSZAHLUNG(Abrechnung; Fälligkeit; Anlage; Disagio; Basis)'),
+  ('TBILLÄQUIV', 'TBILLÄQUIV(Abrechnung; Fälligkeit; Disagio)'),
+  ('TBILLKURS', 'TBILLKURS(Abrechnung; Fälligkeit; Disagio)'),
+  ('TBILLRENDITE', 'TBILLRENDITE(Abrechnung; Fälligkeit; Kurs)'),
+  ('AMORLINC', 'AMORLINC(Ansch; Kaufdatum; Erste_Periode; Rest; Periode; Satz; Basis) französisch linear'),
+  ('AMORDEGRC', 'AMORDEGRC(Ansch; Kaufdatum; Erste_Periode; Rest; Periode; Satz; Basis) französisch degressiv'),
   ('BITUND', 'BITUND(Zahl1; Zahl2)'),
   ('BITODER', 'BITODER(Zahl1; Zahl2)'),
   ('BITXODER', 'BITXODER(Zahl1; Zahl2)'),
@@ -790,6 +886,9 @@ const Set<String> sheetFunctionNames = {
   'MULTINOMIAL', 'COMBINA', 'STANDARDIZE', 'FISHER', 'FISHERINV', 'PEARSON',
   'ACOSH', 'ASINH', 'ATANH', 'COT', 'CSC', 'SEC', 'RRI', 'PDURATION', 'ISPMT', 'NUMBERVALUE',
   'CUMIPMT', 'CUMPRINC',
+  'DOLLAR', 'REGEXTEST', 'REGEXEXTRACT', 'REGEXREPLACE', 'VALUETOTEXT', 'SHEET',
+  'DSUM', 'DCOUNT', 'DCOUNTA', 'DAVERAGE', 'DMAX', 'DMIN', 'DGET', 'DPRODUCT', 'DSTDEV', 'DSTDEVP', 'DVAR', 'DVARP',
+  'ACCRINT', 'ACCRINTM', 'AMORDEGRC', 'AMORLINC', 'COUPDAYBS', 'COUPDAYS', 'COUPDAYSNC', 'COUPNCD', 'COUPNUM', 'COUPPCD', 'DB', 'DDB', 'DISC', 'DOLLARDE', 'DOLLARFR', 'DURATION', 'INTRATE', 'MDURATION', 'MIRR', 'PRICE', 'PRICEDISC', 'PRICEMAT', 'RECEIVED', 'TBILLEQ', 'TBILLPRICE', 'TBILLYIELD', 'VDB', 'XIRR', 'XNPV', 'YIELD', 'YIELDDISC', 'YIELDMAT',
   'NORM.DIST', 'NORM.S.DIST', 'NORM.INV', 'NORM.S.INV', 'PHI', 'GAUSS', 'COTH',
   'CSCH', 'SECH', 'ACOT', 'ACOTH', 'COVARIANCE.S', 'TRIMMEAN', 'SKEW.P', 'ERF',
   'ERFC', 'DEC2OCT', 'OCT2DEC', 'BIN2HEX', 'BIN2OCT', 'HEX2BIN', 'HEX2OCT',
@@ -1699,6 +1798,81 @@ double _normInv(double p) {
 
 double _erf(double x) => 2 * _normCdf(x * math.sqrt2) - 1;
 
+/// Datenbankfunktionen: Werte der Feldspalte aller Datensätze, die das Kriterium erfüllen.
+/// [field] null = ganze Datensätze zählen (nur DCOUNT/DCOUNTA).
+List<Object?> _dbMatches(RangeVal db, Object? field, RangeVal crit, EvalCtx x) {
+  final h = x.host;
+  final last = math.min(db.r2, h.maxRow(db.sheet));
+  final cols = db.c2 - db.c1 + 1;
+  String head(int c) => _str(h.valueAt(db.sheet, db.c1 + c, db.r1)).trim().toLowerCase();
+  int fc = -1;
+  if (field != null) {
+    if (field is String) {
+      final t = field.trim().toLowerCase();
+      for (var c = 0; c < cols; c++) {
+        if (head(c) == t) {
+          fc = c;
+          break;
+        }
+      }
+    } else if (field is double) {
+      final i = field.truncate();
+      if (i >= 1 && i <= cols) fc = i - 1;
+    }
+    if (fc < 0) throw SheetEx(SheetError.value);
+  }
+  // Kriterien: je Zeile UND über die Spalten, Zeilen ODER-verknüpft.
+  final rows = <List<(int, bool Function(Object?))>>[];
+  final cLast = math.min(crit.r2, h.maxRow(crit.sheet));
+  for (var r = crit.r1 + 1; r <= cLast; r++) {
+    final conds = <(int, bool Function(Object?))>[];
+    var impossible = false;
+    for (var c = crit.c1; c <= crit.c2; c++) {
+      final hv = h.valueAt(crit.sheet, c, crit.r1);
+      final cv = h.valueAt(crit.sheet, c, r);
+      if (cv == null || (cv is String && cv.isEmpty)) continue;
+      if (hv == null) continue;
+      final name = _str(hv).trim().toLowerCase();
+      var di = -1;
+      for (var k = 0; k < cols; k++) {
+        if (head(k) == name) {
+          di = k;
+          break;
+        }
+      }
+      if (di < 0) {
+        impossible = true;
+        break;
+      }
+      var cr = cv;
+      if (cv is String && !RegExp(r'^(<>|<=|>=|=|<|>)').hasMatch(cv)) cr = '$cv*';
+      conds.add((di, _criteria(cr)));
+    }
+    if (impossible) continue;
+    rows.add(conds);
+  }
+  final out = <Object?>[];
+  for (var r = db.r1 + 1; r <= last; r++) {
+    var ok = rows.isEmpty;
+    for (final conds in rows) {
+      var all = true;
+      for (final (di, test) in conds) {
+        if (!test(h.valueAt(db.sheet, db.c1 + di, r))) {
+          all = false;
+          break;
+        }
+      }
+      if (all) {
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) continue;
+    out.add(fc < 0 ? 1.0 : h.valueAt(db.sheet, db.c1 + fc, r));
+  }
+  return out;
+}
+
 Object? _call(CallNode n, EvalCtx x) {
   final args = n.args;
   void need(int lo, [int? hi]) {
@@ -2419,6 +2593,51 @@ Object? _call(CallNode n, EvalCtx x) {
       }
       if (hit < 0 || hit >= res.length) throw SheetEx(SheetError.na);
       return res[hit];
+    case 'DOLLAR':
+      need(1, 2);
+      final dlv = nv(0);
+      final dld = has(1) ? nv(1).truncate() : 2;
+      return '${dld >= 0 ? formatFixed(dlv, dld.clamp(0, 15), thousands: true) : formatFixed(roundTo(dlv, dld), 0, thousands: true)} €';
+    case 'REGEXTEST' || 'REGEXEXTRACT' || 'REGEXREPLACE':
+      final isRep = n.name == 'REGEXREPLACE';
+      need(2, isRep ? 5 : 4);
+      final rtext = _str(sv(0));
+      final rpat = _str(sv(1));
+      final rci = switch (n.name) {
+        'REGEXTEST' => has(2) && nv(2) == 1,
+        'REGEXEXTRACT' => has(3) && nv(3) == 1,
+        _ => has(4) && nv(4) == 1,
+      };
+      RegExp re;
+      try {
+        re = RegExp(rpat, caseSensitive: !rci, unicode: true);
+      } catch (_) {
+        throw SheetEx(SheetError.value);
+      }
+      if (n.name == 'REGEXTEST') return re.hasMatch(rtext);
+      if (n.name == 'REGEXEXTRACT') {
+        final mode = has(2) ? nv(2).truncate() : 0;
+        if (mode != 0) throw SheetEx(SheetError.value);
+        final mt = re.firstMatch(rtext);
+        if (mt == null) throw SheetEx(SheetError.na);
+        return mt.group(0) ?? '';
+      }
+      final rrep = has(2) ? _str(sv(2)) : '';
+      final occ = has(3) ? nv(3).truncate() : 0;
+      var idx = 0;
+      return rtext.replaceAllMapped(re, (m) {
+        idx++;
+        if (occ != 0 && idx != occ) return m.group(0) ?? '';
+        return rrep.replaceAllMapped(RegExp(r'\$(\d)'), (g) => m.group(int.parse(g.group(1)!)) ?? '');
+      });
+    case 'VALUETOTEXT':
+      need(1, 2);
+      final vt = sv(0);
+      if (vt is String && has(1) && nv(1).truncate() == 1) return '"${vt.replaceAll('"', '""')}"';
+      return _str(vt);
+    case 'SHEET':
+      need(0, 1);
+      return (x.sheet + 1).toDouble();
     case 'TEXTBEFORE' || 'TEXTAFTER':
       need(2, 3);
       final tt = _str(sv(0));
@@ -3533,6 +3752,64 @@ Object? _call(CallNode n, EvalCtx x) {
       if (cta <= 0 || cta >= 1 || cts <= 0 || ctn < 1) throw SheetEx(SheetError.number);
       if (ctn == 1) throw SheetEx(SheetError.div0);
       return ok(tInv2T(cta, ctn - 1.0) * cts / math.sqrt(ctn));
+    case 'DSUM' || 'DCOUNT' || 'DCOUNTA' || 'DAVERAGE' || 'DMAX' || 'DMIN' || 'DGET' || 'DPRODUCT' || 'DSTDEV' || 'DSTDEVP' || 'DVAR' || 'DVARP':
+      need(3, 3);
+      final dbm = _dbMatches(rv(0), has(1) ? sv(1) : null, rv(2), x);
+      for (final e in dbm) {
+        if (e is SheetError && n.name != 'DGET' && n.name != 'DCOUNTA') throw SheetEx(e);
+      }
+      final dnums = [for (final e in dbm) if (e is double) e];
+      switch (n.name) {
+        case 'DCOUNT':
+          return has(1) ? dnums.length.toDouble() : dbm.length.toDouble();
+        case 'DCOUNTA':
+          return has(1) ? dbm.where((e) => e != null && e != '').length.toDouble() : dbm.length.toDouble();
+        case 'DGET':
+          if (dbm.isEmpty) throw SheetEx(SheetError.value);
+          if (dbm.length > 1) throw SheetEx(SheetError.number);
+          final g = dbm.first;
+          if (g is SheetError) throw SheetEx(g);
+          return g ?? 0.0;
+        case 'DSUM':
+          return dnums.fold<double>(0, (a, b) => a + b);
+        case 'DPRODUCT':
+          return ok(dnums.isEmpty ? 0.0 : dnums.fold<double>(1, (a, b) => a * b));
+        case 'DMAX':
+          return dnums.isEmpty ? 0.0 : dnums.reduce(math.max);
+        case 'DMIN':
+          return dnums.isEmpty ? 0.0 : dnums.reduce(math.min);
+        case 'DAVERAGE':
+          if (dnums.isEmpty) throw SheetEx(SheetError.div0);
+          return dnums.fold<double>(0, (a, b) => a + b) / dnums.length;
+        default:
+          final sample = n.name == 'DSTDEV' || n.name == 'DVAR';
+          if (dnums.length < (sample ? 2 : 1)) throw SheetEx(SheetError.div0);
+          final mean = dnums.fold<double>(0, (a, b) => a + b) / dnums.length;
+          final ss = dnums.fold<double>(0, (a, b) => a + (b - mean) * (b - mean));
+          final variance = ss / (sample ? dnums.length - 1 : dnums.length);
+          return n.name.contains('STDEV') ? math.sqrt(variance) : variance;
+      }
+    case 'MIRR':
+      need(3, 3);
+      final mv = _numbers([av(0)], x);
+      return ok(sheetMirr(mv, nv(1), nv(2)));
+    case 'XNPV' || 'XIRR':
+      final xi = n.name == 'XNPV' ? 1 : 0;
+      need(xi + 2, xi + 3);
+      final xv = _numbers([av(xi)], x);
+      final xd = _numbers([av(xi + 1)], x);
+      return ok(n.name == 'XNPV' ? sheetXnpv(nv(0), xv, xd) : sheetXirr(xv, xd));
+    case _ when sheetFinSpec.containsKey(n.name):
+      final fspec = sheetFinSpec[n.name]!;
+      need(fspec.$1, fspec.$2);
+      final fa = <double?>[
+        for (var i = 0; i < args.length; i++)
+          has(i) ? (i == fspec.$3 ? (_truthy(sv(i)) ? 1.0 : 0.0) : nv(i)) : null,
+      ];
+      for (var i = 0; i < fspec.$1; i++) {
+        if (fa[i] == null) throw SheetEx(SheetError.value);
+      }
+      return ok(sheetFin(n.name, fa));
     case _ when sheetDistSpec.containsKey(n.name):
       final spec = sheetDistSpec[n.name]!;
       need(spec.$1, spec.$2);
