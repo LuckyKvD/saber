@@ -13,6 +13,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/pages/home/dashboard_edit.dart';
+import 'package:saber/pages/home/dashboard_month.dart';
 import 'package:saber/pages/home/home.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -45,6 +46,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   List<DavEvent> _events = const [];
   List<DavTask> _tasks = const [];
+  List<DavEvent> _monthEvents = const [];
+  DateTime _monthShown = DateTime(DateTime.now().year, DateTime.now().month);
   List<DashRecent> _recent = const [];
   String? _error;
   var _loading = false;
@@ -140,6 +143,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         _tasks = tasks;
         _stand = now;
       });
+      unawaited(_loadMonth());
     } catch (e, st) {
       _log.warning('Startseite: Abruf fehlgeschlagen: $e', e, st);
       if (mounted) setState(() => _error = 'Abruf nicht möglich (zeige letzten Stand). $e');
@@ -378,6 +382,62 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (what == 'task') await _editTask();
   }
 
+  /// Lädt die Termine des angezeigten Monats für den Monatskalender.
+  Future<void> _loadMonth([DateTime? month]) async {
+    if (month != null) _monthShown = month;
+    final shown = _monthShown;
+    final cals = stows.dashCalendars.value;
+    if (cals.isEmpty) {
+      if (mounted) setState(() => _monthEvents = const []);
+      return;
+    }
+    try {
+      final from = DateTime(shown.year, shown.month);
+      final to = DateTime(shown.year, shown.month + 1);
+      final events = <DavEvent>[];
+      for (final c in await NextcloudDav.fetchCollections(NcKind.event).timeout(const Duration(seconds: 15))) {
+        if (!cals.contains(c.url.toString())) continue;
+        events.addAll(await NextcloudDav.fetchEvents(c, from, to).timeout(const Duration(seconds: 15)));
+      }
+      events.sort((a, b) => a.start.compareTo(b.start));
+      if (mounted && shown == _monthShown) setState(() => _monthEvents = events);
+    } catch (e, st) {
+      _log.warning('Startseite: Monatsabruf fehlgeschlagen: $e', e, st);
+    }
+  }
+
+  Future<void> _showDay(DateTime d) async {
+    final next = DateTime(d.year, d.month, d.day + 1);
+    final list = [
+      for (final e in _monthEvents)
+        if (e.start.isBefore(next) && (e.end.isAfter(d) || e.start == d)) e,
+    ];
+    final picked = await showModalBottomSheet<DavEvent?>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(title: Text('${_wd[d.weekday - 1]}, ${d.day}. ${_mon[d.month - 1]} ${d.year}', style: Theme.of(ctx).textTheme.titleMedium)),
+            if (list.isEmpty) const ListTile(leading: Icon(Icons.event_available), title: Text('Keine Termine')),
+            for (final e in list)
+              ListTile(
+                leading: const Icon(Icons.event),
+                title: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: Text(e.allDay ? 'ganztägig' : '${_two(e.start.hour)}:${_two(e.start.minute)}–${_two(e.end.hour)}:${_two(e.end.minute)}'),
+                onTap: () => Navigator.pop(ctx, e),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      await _editEvent(picked);
+      unawaited(_loadMonth());
+    }
+  }
+
   // --------------------------------------------------------------- Bauen
 
   @override
@@ -399,6 +459,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       nothingChosen ? [_choosePrompt()] : _taskRows(cs),
       onAdd: () => _editTask(),
     );
+    final month = DashMonthCard(events: _monthEvents, onMonth: (m) => unawaited(_loadMonth(m)), onDay: _showDay);
     final recent = _panel(cs, Icons.history, 'Zuletzt bearbeitet', _recentRows());
     final calls = _panel(cs, Icons.phone, 'Anrufe', _callRows(cs));
     return Scaffold(
@@ -442,9 +503,29 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                   _jumpRow(cs),
                   if (_error != null) _note(cs, _error!),
                   const SizedBox(height: 8),
-                  Expanded(flex: 5, child: Row(children: [Expanded(child: events), const SizedBox(width: 8), Expanded(child: tasks)])),
+                  Expanded(
+                    flex: 6,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 4,
+                          child: Column(
+                            children: [
+                              SizedBox(height: 270, child: month),
+                              const SizedBox(height: 8),
+                              Expanded(child: calls),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(flex: 5, child: events),
+                        const SizedBox(width: 8),
+                        Expanded(flex: 5, child: tasks),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 8),
-                  Expanded(flex: 4, child: Row(children: [Expanded(child: recent), const SizedBox(width: 8), Expanded(child: calls)])),
+                  Expanded(flex: 3, child: recent),
                   if (stand != null) Padding(padding: const EdgeInsets.only(top: 4), child: stand),
                 ],
               ),
@@ -462,6 +543,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               children: [
                 _jumpRow(cs),
                 if (_error != null) _note(cs, _error!),
+                const SizedBox(height: 8),
+                SizedBox(height: 300, child: month),
                 const SizedBox(height: 8),
                 SizedBox(height: 300, child: events),
                 const SizedBox(height: 8),
