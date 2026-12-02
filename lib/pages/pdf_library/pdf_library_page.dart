@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
+import 'package:saber/data/pdf_library/pdf_state_sync.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
 
 /// Feder-Rubrik „PDF“: Regale und Bücher aus den gewählten Ordnern (Phase 1).
@@ -26,6 +27,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
     lib.addListener(_changed);
     () async {
       await lib.load();
+      PdfStateSync.start();
       if (lib.roots.isNotEmpty) await lib.rescan();
     }();
   }
@@ -39,7 +41,10 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && lib.roots.isNotEmpty) lib.rescan();
+    if (state == AppLifecycleState.resumed) {
+      PdfStateSync.schedule(delay: const Duration(seconds: 2));
+      if (lib.roots.isNotEmpty) lib.rescan();
+    }
   }
 
   void _changed() {

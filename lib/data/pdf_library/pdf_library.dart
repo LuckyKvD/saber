@@ -76,6 +76,11 @@ class PdfLibrary extends ChangeNotifier {
 
   /// Favorisierte Ordner als `Wurzel/Pfad`.
   final favoriteFolders = <String>{};
+
+  /// Zeitpunkt (ms) der letzten Änderung je Favorit/Ordner, auch für entfernte
+  /// (Grabstein). Grundlage für den Abgleich zwischen Geräten.
+  final favTimes = <String, int>{};
+  final folderTimes = <String, int>{};
   final lastOpened = <String, int>{};
   final lastPage = <String, int>{};
   PdfSort sort = PdfSort.name;
@@ -104,6 +109,12 @@ class PdfLibrary extends ChangeNotifier {
         favoriteFolders
           ..clear()
           ..addAll([for (final k in (j['favoriteFolders'] as List? ?? const [])) k as String]);
+        favTimes
+          ..clear()
+          ..addAll(((j['favTimes'] as Map?) ?? const {}).cast<String, int>());
+        folderTimes
+          ..clear()
+          ..addAll(((j['folderTimes'] as Map?) ?? const {}).cast<String, int>());
         flipSound = (j['flipSound'] as bool?) ?? true;
         lastOpened
           ..clear()
@@ -148,6 +159,8 @@ class PdfLibrary extends ChangeNotifier {
       'favorites': favorites.toList()..sort(),
       'flipSound': flipSound,
       'favoriteFolders': favoriteFolders.toList()..sort(),
+      'favTimes': favTimes,
+      'folderTimes': folderTimes,
       'lastOpened': lastOpened,
       'lastPage': lastPage,
       'sort': sort.name,
@@ -201,6 +214,19 @@ class PdfLibrary extends ChangeNotifier {
             : b,
     ];
     String re(String k) => k.startsWith('$old/') ? '$n/${k.substring(old.length + 1)}' : k;
+    final now = _now();
+    for (final k in favorites.toList()) {
+      if (re(k) != k) {
+        favTimes[k] = now;
+        favTimes[re(k)] = now;
+      }
+    }
+    for (final k in favoriteFolders.toList()) {
+      if (re(k) != k) {
+        folderTimes[k] = now;
+        folderTimes[re(k)] = now;
+      }
+    }
     final fav = favorites.map(re).toList();
     favorites
       ..clear()
@@ -261,10 +287,17 @@ class PdfLibrary extends ChangeNotifier {
 
   bool isFavorite(PdfBook b) => favorites.contains(b.key);
 
+  static int _now() => DateTime.now().millisecondsSinceEpoch;
+
+  /// Wird nach jeder Favoriten-Änderung aufgerufen (setzt der Abgleich).
+  void Function()? onFavoritesChanged;
+
   Future<void> toggleFavorite(PdfBook b) async {
     if (!favorites.remove(b.key)) favorites.add(b.key);
+    favTimes[b.key] = _now();
     notifyListeners();
     await _save();
+    onFavoritesChanged?.call();
   }
 
   Future<void> setFlipSound(bool v) async {
@@ -277,14 +310,68 @@ class PdfLibrary extends ChangeNotifier {
 
   Future<void> toggleFavoriteFolder(String key) async {
     if (!favoriteFolders.remove(key)) favoriteFolders.add(key);
+    folderTimes[key] = _now();
     notifyListeners();
     await _save();
+    onFavoritesChanged?.call();
   }
 
   Future<void> removeFavoriteKey(String key) async {
     favorites.remove(key);
+    favTimes[key] = _now();
     notifyListeners();
     await _save();
+    onFavoritesChanged?.call();
+  }
+
+  // ------------------------------------------------- Abgleich zwischen Geräten
+
+  /// Stand der Favoriten für die Datei dieses Geräts: Schlüssel → [1/0, Zeit].
+  /// Entfernte Einträge bleiben als Grabstein (0) erhalten, damit das Entfernen
+  /// auf anderen Geräten ankommt.
+  Map<String, Object?> favoritesJson() {
+    Map<String, List<int>> part(Set<String> on, Map<String, int> times) => {
+      for (final k in {...on, ...times.keys}) k: [on.contains(k) ? 1 : 0, times[k] ?? 0],
+    };
+    return {
+      'v': 1,
+      'b': part(favorites, favTimes),
+      'f': part(favoriteFolders, folderTimes),
+    };
+  }
+
+  /// Übernimmt den Stand eines anderen Geräts: je Eintrag gewinnt die neuere
+  /// Änderung. Gibt zurück, ob sich lokal etwas geändert hat.
+  Future<bool> mergeFavorites(Map<String, Object?> remote) async {
+    var changed = false;
+    bool part(Object? raw, Set<String> on, Map<String, int> times) {
+      var any = false;
+      if (raw is! Map) return false;
+      for (final e in raw.entries) {
+        final v = e.value;
+        if (e.key is! String || v is! List || v.length < 2) continue;
+        final key = e.key as String;
+        final fav = (v[0] as num).toInt() == 1;
+        final t = (v[1] as num).toInt();
+        final mine = times[key] ?? (on.contains(key) ? 0 : -1);
+        if (t <= mine) continue;
+        times[key] = t;
+        if (fav) {
+          on.add(key);
+        } else {
+          on.remove(key);
+        }
+        any = true;
+      }
+      return any;
+    }
+
+    changed = part(remote['b'], favorites, favTimes) | part(remote['f'], favoriteFolders, folderTimes);
+    if (changed) {
+      notifyListeners();
+      await _save();
+    }
+    return changed;
   }
 
   Future<void> setSort(PdfSort s) async {

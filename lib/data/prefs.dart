@@ -555,6 +555,12 @@ class Stows {
     <String>[],
     volatile: !_isOnMainIsolate,
   );
+  /// Kennung dieses Geräts für den Favoriten-Abgleich der Lesestube.
+  final pdfDeviceId = PlainStow(
+    'pdfDeviceId',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
   final dashCache = PlainStow(
     'dashCache',
     '',
