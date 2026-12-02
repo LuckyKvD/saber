@@ -636,7 +636,10 @@ class Workbook implements EvalHost {
 
   String displayAt(int si, int col, int row) {
     final cell = sheets[si].at(col, row);
-    if (cell == null) return '';
+    if (cell == null || cell.raw.isEmpty) {
+      final sp = _spillValue(si, col, row);
+      return sp == null ? '' : formatValue(sp, cell?.style.numFmt ?? NumFmt.general);
+    }
     return formatValue(valueAt(si, col, row), cell.style.numFmt);
   }
 
