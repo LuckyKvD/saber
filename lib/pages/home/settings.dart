@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/components/settings/about_feder.dart';
 import 'package:saber/components/settings/ai_settings_tile.dart';
+import 'package:saber/components/settings/sync_detail_tile.dart';
 import 'package:saber/components/settings/local_encryption_tile.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/security/app_lock.dart';
@@ -222,6 +223,7 @@ class _SettingsPageState extends State<SettingsPage> {
             sliver: SliverList.list(
               children: [
                 const NextcloudProfile(),
+                const SyncDetailTile(),
                 const AboutFeder(),
                 const LocalEncryptionTile(),
                 const ServerCleanupTile(),

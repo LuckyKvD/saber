@@ -168,10 +168,20 @@ void startSyncAfterLoaded() async {
   // lokale Dateien automatisch verschlüsseln (einmalig, danach nur Neues)
   await LocalMigration.encryptAll();
 
+  // Feder: Zeitpunkt der letzten Übertragung merken (Anzeige in den Einstellungen)
+  if (!_syncStampHooked) {
+    _syncStampHooked = true;
+    void stamp(_) => stows.lastSyncAt.value = DateTime.now();
+    syncer.downloader.transferStream.listen(stamp);
+    syncer.uploader.transferStream.listen(stamp);
+  }
+
   // start syncing
   syncer.downloader.refresh();
   syncer.uploader.refresh();
 }
+
+var _syncStampHooked = false;
 
 void setLocale() {
   if (stows.locale.value.isNotEmpty &&

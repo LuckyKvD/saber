@@ -648,6 +648,15 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Feder: Zeitpunkt der letzten Dateiübertragung (Hoch- oder Herunterladen).
+  /// 1970 = noch keine.
+  final lastSyncAt = PlainStow(
+    'lastSyncAt',
+    DateTime.fromMillisecondsSinceEpoch(0),
+    codec: const DateTimeCodec(),
+    volatile: !_isOnMainIsolate,
+  );
+
   /// The last storage quota that was fetched from Nextcloud
   final lastStorageQuota = PlainStow<Quota?>(
     'lastStorageQuota',
