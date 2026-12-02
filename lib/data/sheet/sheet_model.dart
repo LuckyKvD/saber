@@ -587,13 +587,16 @@ class Workbook implements EvalHost {
       // Alle Überlauf-Formeln des Blatts einmal auswerten, damit ihre Nachbarzellen bekannt sind.
       for (final e in sheets[si].cells.entries.toList()) {
         final raw = e.value.raw;
-        if (raw.length > 10 && raw.startsWith('=') && raw.toUpperCase().contains('TEXTSPLIT')) {
+        if (raw.length > 10 && raw.startsWith('=') && _isSpillFormula(raw)) {
           valueAt(si, Sheet.colOf(e.key), Sheet.rowOf(e.key));
         }
       }
     }
     return _spillOf(si)[Sheet.key(col, row)];
   }
+
+  static final _spillRe = RegExp('TEXTSPLIT|TEXTTEILEN', caseSensitive: false);
+  static bool _isSpillFormula(String raw) => _spillRe.hasMatch(raw);
 
   /// Ob die Zelle ein Überlaufwert ist (leere Zelle, die gefüllt angezeigt wird).
   bool isSpill(int si, int col, int row) {
