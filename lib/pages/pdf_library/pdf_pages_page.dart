@@ -51,6 +51,10 @@ class _Item {
   var selected = false;
 }
 
+/// Seiten mit Anmerkungen (Isolate; liest über den Dateideskriptor nur das Nötige).
+Future<List<int>> _annotatedInIsolate(int fd, int size) =>
+    Isolate.run(() => PdfAppender.annotatedPages(size, PdfFdReader(fd).read));
+
 /// Eigenes Top-Level, damit der Isolate-Closure nichts vom Widget-Zustand einfängt.
 Future<Uint8List> _rewriteInIsolate(TransferableTypedData t, List<PdfRewriteItem> items) =>
     Isolate.run(() => PdfRewriter.build(t.materialize().asUint8List(), items));
@@ -98,6 +102,10 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
   var _busy = false;
   var _structural = false; // Löschen, Einfügen, Umsortieren, Duplikate
   late final PdfDocument _doc = widget.opened.document;
+  var _filter = 0; // 0 alle, 1 mit Anmerkung, 2 mit Lesezeichen
+  Set<int>? _annotPages;
+  Set<int>? _bookPages;
+  var _filterBusy = false;
 
   @override
   void initState() {
@@ -118,6 +126,62 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
         _items.add(_Item.original(i, 0, p.width, p.height));
       }
       _ready = true;
+    });
+  }
+
+  /// Indizes in [_items], die der Filter zeigt.
+  List<int> get _visible {
+    if (_filter == 0) return [for (var i = 0; i < _items.length; i++) i];
+    final set = _filter == 1 ? _annotPages : _bookPages;
+    return [
+      for (var i = 0; i < _items.length; i++)
+        if (!_items[i].blank && (set?.contains(_items[i].src) ?? false)) i,
+    ];
+  }
+
+  Future<void> _setFilter(int f) async {
+    if (f == _filter) return;
+    if (f == 1 && _annotPages == null) {
+      setState(() => _filterBusy = true);
+      try {
+        final fd = await PdfLabNative.openFd(widget.book.uri);
+        try {
+          _annotPages = (await _annotatedInIsolate(fd, widget.book.size)).toSet();
+        } finally {
+          await PdfLabNative.closeFd(fd);
+        }
+      } on Object catch (e) {
+        PdfPerfLog.add('Filter Anmerkung fehlgeschlagen: $e');
+        _annotPages = null;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Anmerkungen konnten nicht gelesen werden: $e')));
+          setState(() => _filterBusy = false);
+        }
+        return;
+      }
+    } else if (f == 2 && _bookPages == null) {
+      setState(() => _filterBusy = true);
+      try {
+        final pages = <int>{};
+        void walk(List<PdfOutlineNode> nodes) {
+          for (final n in nodes) {
+            final d = n.dest;
+            if (d != null) pages.add(d.pageNumber - 1);
+            walk(n.children);
+          }
+        }
+
+        walk(await _doc.loadOutline());
+        _bookPages = pages;
+      } on Object catch (e) {
+        PdfPerfLog.add('Filter Lesezeichen fehlgeschlagen: $e');
+        _bookPages = <int>{};
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _filter = f;
+      _filterBusy = false;
     });
   }
 
@@ -394,13 +458,14 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
             TextButton(
               onPressed: _ready
                   ? () => setState(() {
-                      final all = sel.length == _items.length;
-                      for (final e in _items) {
-                        e.selected = !all;
+                      final vis = _visible;
+                      final all = vis.isNotEmpty && vis.every((i) => _items[i].selected);
+                      for (final i in vis) {
+                        _items[i].selected = !all;
                       }
                     })
                   : null,
-              child: Text(sel.length == _items.length && _items.isNotEmpty ? 'Keine' : 'Alle'),
+              child: Text(_visible.isNotEmpty && _visible.every((i) => _items[i].selected) ? 'Keine' : 'Alle'),
             ),
             TextButton(onPressed: _ready && !_busy ? _done : null, child: Text(_changed ? 'Anwenden' : 'Fertig')),
           ],
@@ -412,11 +477,14 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
                   Column(
                     children: [
                       _toolbar(cs, sel),
+                      _filterBar(),
                       const Divider(height: 1),
                       Expanded(
                         child: LayoutBuilder(
                           builder: (c, box) {
                             final cols = (box.maxWidth / 170).floor().clamp(2, 8);
+                            final vis = _visible;
+                            if (vis.isEmpty) return const Center(child: Text('Keine Seiten gefunden.'));
                             return GridView.builder(
                               padding: const EdgeInsets.all(12),
                               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -425,15 +493,15 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
                                 crossAxisSpacing: 12,
                                 childAspectRatio: 0.72,
                               ),
-                              itemCount: _items.length,
-                              itemBuilder: (c, i) => _tile(i, cs),
+                              itemCount: vis.length,
+                              itemBuilder: (c, k) => _tile(vis[k], cs),
                             );
                           },
                         ),
                       ),
                     ],
                   ),
-                  if (_busy)
+                  if (_busy || _filterBusy)
                     Positioned.fill(
                       child: ColoredBox(
                         color: Colors.black38,
@@ -449,6 +517,21 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
                     ),
                 ],
               ),
+      ),
+    );
+  }
+
+  Widget _filterBar() {
+    const labels = ['Alle Seiten', 'Mit Anmerkung', 'Mit Lesezeichen'];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        children: [
+          for (var f = 0; f < labels.length; f++) ...[
+            ChoiceChip(label: Text(labels[f]), selected: _filter == f, onSelected: (_) => _setFilter(f)),
+            const SizedBox(width: 8),
+          ],
+        ],
       ),
     );
   }

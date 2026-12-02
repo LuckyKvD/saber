@@ -368,6 +368,15 @@ void main() {
       expect((d.res(page['Annots'])! as List).length, 1);
     });
 
+    test('annotatedPages: Links und Felder zählen nicht', () {
+      final b = _formPdf();
+      // Seite 2 bekommt statt Widget eine Textmarker-Annotation.
+      final txt = latin1.decode(b).replaceFirst('/Subtype /Widget /FT /Tx /T (b)', '/Subtype /Highlight /T (b)');
+      final bytes = Uint8List.fromList(latin1.encode(txt));
+      final r = PdfAppender.annotatedPages(bytes.length, (dst, off, len) => dst.setRange(off, off + len, bytes.sublist(off, off + len)));
+      expect(r, [1]);
+    });
+
     test('ohne Seiten wird abgelehnt', () {
       expect(() => PdfRewriter.build(_threePagePdf(), const []), throwsA(isA<PdfAppendError>()));
     });

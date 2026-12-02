@@ -690,6 +690,31 @@ class PdfDoc {
     return (x0, y0, w, h, rotation);
   }
 
+  /// Alle Seitenwörterbücher in Dokumentreihenfolge (einmaliger Baumdurchlauf).
+  List<Map<String, Object?>> allPages() {
+    final root = res(trailer!['Root']);
+    if (root is! Map<String, Object?>) throw PdfAppendError('Root');
+    final out = <Map<String, Object?>>[];
+    final seen = <Object>{};
+    void walk(Object? ref, int depth) {
+      if (depth > 64) throw PdfAppendError('Seitenbaum');
+      final node = res(ref);
+      if (node is! Map<String, Object?>) return;
+      if (!seen.add(node)) return;
+      final kids = res(node['Kids']);
+      if (kids is List) {
+        for (final k in kids) {
+          walk(k, depth + 1);
+        }
+      } else {
+        out.add(node);
+      }
+    }
+
+    walk(root['Pages'], 0);
+    return out;
+  }
+
   (Object?, Map<String, Object?>) page1() {
     final root = res(trailer!['Root']);
     if (root is! Map<String, Object?>) throw PdfAppendError('Root');
@@ -924,6 +949,34 @@ abstract class PdfAppender {
     } on Object catch (e) {
       throw PdfAppendError('unerwartet: $e');
     }
+  }
+
+  /// Indizes (ab 0) aller Seiten mit Anmerkungen. Links, Formularfelder und
+  /// Popups zählen nicht. Liest nur die nötigen Dateibereiche.
+  static List<int> annotatedPages(
+    int length,
+    void Function(Uint8List dst, int off, int len) read,
+  ) {
+    final buf = Uint8List(length);
+    final doc = PdfDoc(buf, (o, n) => read(buf, o, n));
+    final out = <int>[];
+    var idx = 0;
+    for (final page in doc.allPages()) {
+      final a = doc.res(page['Annots']);
+      if (a is List) {
+        for (final r in a) {
+          final an = doc.res(r);
+          if (an is! Map<String, Object?>) continue;
+          final st = doc.res(an['Subtype']);
+          final name = st is PdfName ? st.name : '';
+          if (name == 'Link' || name == 'Widget' || name == 'Popup' || name == 'Screen') continue;
+          out.add(idx);
+          break;
+        }
+      }
+      idx++;
+    }
+    return out;
   }
 
   /// Zählt die Annotationen auf Seite 1 mit dem eigenen Parser (ohne PDFium).
