@@ -1011,10 +1011,30 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     }
   }
 
-  /// Kopie des Seitenbilds (der Aufrufer gibt sie frei) oder null.
-  Future<ui.Image?> _cloneImg(int idx, bool spread) async {
-    await _ensureImg(idx, spread);
+  /// Kopie des Seitenbilds (der Aufrufer gibt sie frei) oder null. Wartet höchstens
+  /// [ms] Millisekunden; das Blättern darf nie auf ein Bild warten müssen.
+  Future<ui.Image?> _cloneImg(int idx, bool spread, {int ms = 450}) async {
+    if (!_imgs.containsKey('$idx')) {
+      try {
+        await _ensureImg(idx, spread).timeout(Duration(milliseconds: ms));
+      } on Object {
+        // zu langsam: ohne Bild weiter
+      }
+    }
     return _imgs['$idx']?.clone();
+  }
+
+  final _shownKey = GlobalKey();
+
+  /// Bild der gerade angezeigten Seite (sofort, ohne neu zu rendern).
+  Future<ui.Image?> _captureShown() async {
+    try {
+      final obj = _shownKey.currentContext?.findRenderObject();
+      if (obj is! RenderRepaintBoundary) return null;
+      return await obj.toImage(pixelRatio: _dpr);
+    } on Object {
+      return null;
+    }
   }
 
   /// Leeres weißes Blatt (z. B. links neben Seite 1) in Seitengröße.
@@ -1116,10 +1136,13 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       }
     }
     try {
-      final ok = spread ? await _turnSpread(o, from, to, forward) : await _turnSingle(o, from, to, forward);
+      final ok = await (spread ? _turnSpread(o, from, to, forward) : _turnSingle(o, from, to, forward)).timeout(const Duration(seconds: 4));
+      if (!ok) PdfPerfLog.add('Umblättern ohne Effekt (${spread ? 'Doppelblatt' : 'Einzelseite'} $from→$to): Seitenbild nicht rechtzeitig fertig');
       if (!ok && mounted) setState(() => _page = to);
-    } on Object catch (_) {
+    } on Object catch (e) {
       // Unvorhergesehen (z. B. Seite nicht renderbar): ohne Effekt weiterblättern, nicht abstürzen.
+      PdfPerfLog.add('Umblättern fehlgeschlagen ($from→$to): $e');
+      _anim.stop();
       _dropOverlays();
       if (mounted) setState(() => _page = to);
     } finally {
@@ -1135,8 +1158,9 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
 
   Future<bool> _turnSingle(PdfOpened o, int from, int to, bool forward) async {
     final turning = forward ? from : to;
-    final curl = await _cloneImg(turning, false);
-    final under = await _cloneImg(forward ? to : from, false);
+    // Vorwärts klappt die gerade sichtbare Seite weg: ihr Bild gibt es sofort.
+    final curl = forward ? (await _captureShown() ?? await _cloneImg(turning, false)) : await _cloneImg(turning, false);
+    final under = await _cloneImg(forward ? to : from, false, ms: 250);
     if (!mounted || curl == null) {
       curl?.dispose();
       under?.dispose();
@@ -1189,10 +1213,16 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     final fi = rightOf(low);
     final bi = leftOf(high);
     final si = forward ? rightOf(high) : leftOf(low);
-    Future<ui.Image> img(int? i) async => (i == null ? null : await _cloneImg(i, true)) ?? await _blankImg(true);
+    Future<ui.Image?> img(int? i) async => i == null ? await _blankImg(true) : await _cloneImg(i, true);
     final front = await img(fi);
     final back = await img(bi);
     final base = await img(si);
+    if (front == null || back == null || base == null) {
+      front?.dispose();
+      back?.dispose();
+      base?.dispose();
+      return false;
+    }
     if (!mounted) {
       front.dispose();
       back.dispose();
@@ -1481,13 +1511,16 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                   child: Center(
                     child: AspectRatio(
                       aspectRatio: pg.width / pg.height,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          PdfPageView(key: ValueKey(_page), document: o.document, pageNumber: _page + 1),
-                          _strokeLayer(),
-                          if (!_annot) _formLayer(pg),
-                        ],
+                      child: RepaintBoundary(
+                        key: _shownKey,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            PdfPageView(key: ValueKey(_page), document: o.document, pageNumber: _page + 1),
+                            _strokeLayer(),
+                            if (!_annot) _formLayer(pg),
+                          ],
+                        ),
                       ),
                     ),
                   ),
