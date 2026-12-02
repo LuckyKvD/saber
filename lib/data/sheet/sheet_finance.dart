@@ -40,6 +40,10 @@ const Map<String, (int, int, int)> sheetFinSpec = {
   'DB': (4, 5, -1),
   'DDB': (4, 5, -1),
   'VDB': (5, 7, 6),
+  'ODDFPRICE': (8, 9, -1),
+  'ODDFYIELD': (8, 9, -1),
+  'ODDLPRICE': (7, 8, -1),
+  'ODDLYIELD': (7, 8, -1),
   'DOLLARDE': (2, 2, -1),
   'DOLLARFR': (2, 2, -1),
 };
@@ -188,6 +192,92 @@ double _yield(_Coupon c, double rate, double pr, double red) {
   return (lo + hi) / 2;
 }
 
+
+// ------------------------------------------------ Kurse mit unregelmäßiger Periode
+
+/// Nennlänge einer (Quasi-)Zinsperiode nach Zinsberechnungsmethode.
+double _normLen(DateTime a, DateTime b, int f, int basis) =>
+    basis == 1 ? _days(a, b).toDouble() : (basis == 3 ? 365.0 / f : 360.0 / f);
+
+DateTime _minD(DateTime a, DateTime b) => a.isBefore(b) ? a : b;
+DateTime _maxD(DateTime a, DateTime b) => a.isAfter(b) ? a : b;
+
+/// Kurs bei kurzer oder langer erster Periode (ODDFPRICE). Quasi-Kupons laufen vom
+/// ersten Kupon rückwärts bis zur Emission.
+double _oddfPrice(DateTime s, DateTime m, DateTime iss, DateTime fc, double rate, double yld, double red, int f, int basis) {
+  final step = 12 ~/ f;
+  final eomF = fc.day == _lastDay(fc.year, fc.month);
+  final q = <DateTime>[fc];
+  while (q.last.isAfter(iss) && q.length < 5000) {
+    q.add(_addM(fc, -q.length * step, eomF));
+  }
+  var sumDc = 0.0, sumA = 0.0, t0 = 0.0;
+  for (var j = 1; j < q.length; j++) {
+    final st = q[j], en = q[j - 1];
+    final nl = _normLen(st, en, f, basis);
+    final lo = _maxD(st, iss);
+    sumDc += _count(lo, en, basis) / nl;
+    if (s.isAfter(lo)) sumA += _count(lo, _minD(s, en), basis) / nl;
+    if (s.isBefore(en)) t0 += _count(_maxD(s, st), en, basis) / nl;
+  }
+  final months = (m.year - fc.year) * 12 + (m.month - fc.month);
+  final n = (months / step).ceil() + 1;
+  final cp = 100 * rate / f;
+  final g = 1 + yld / f;
+  var p = red / math.pow(g, n - 1 + t0) + cp * sumDc / math.pow(g, t0);
+  for (var k = 2; k <= n; k++) {
+    p += cp / math.pow(g, k - 1 + t0);
+  }
+  return p - cp * sumA;
+}
+
+double _oddfYield(DateTime s, DateTime m, DateTime iss, DateTime fc, double rate, double pr, double red, int f, int basis) {
+  double g(double y) => _oddfPrice(s, m, iss, fc, rate, y, red, f, basis) - pr;
+  var lo = -0.99 * f + 1e-9, hi = 10.0;
+  if (g(lo) < 0 || g(hi) > 0) return _nan;
+  for (var i = 0; i < 200; i++) {
+    final mid = (lo + hi) / 2;
+    if (g(mid) > 0) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return (lo + hi) / 2;
+}
+
+/// Summen über die Quasi-Perioden der letzten (unregelmäßigen) Periode: (DCI/NL, A/NL, DSM/NL).
+(double, double, double) _oddlParts(DateTime s, DateTime m, DateTime last, int f, int basis) {
+  final step = 12 ~/ f;
+  final eom = last.day == _lastDay(last.year, last.month);
+  final q = <DateTime>[last];
+  while (q.last.isBefore(m) && q.length < 5000) {
+    q.add(_addM(last, q.length * step, eom));
+  }
+  var dc = 0.0, a = 0.0, dsm = 0.0;
+  for (var j = 1; j < q.length; j++) {
+    final st = q[j - 1], en = q[j];
+    final nl = _normLen(st, en, f, basis);
+    dc += _count(st, _minD(m, en), basis) / nl;
+    if (s.isAfter(st)) a += _count(st, _minD(s, en), basis) / nl;
+    final from = _maxD(s, st), to = _minD(m, en);
+    if (to.isAfter(from)) dsm += _count(from, to, basis) / nl;
+  }
+  return (dc, a, dsm);
+}
+
+double _oddlPrice(DateTime s, DateTime m, DateTime last, double rate, double yld, double red, int f, int basis) {
+  final (dc, a, dsm) = _oddlParts(s, m, last, f, basis);
+  final cp = 100 * rate / f;
+  return (red + cp * dc) / (1 + dsm * yld / f) - cp * a;
+}
+
+double _oddlYield(DateTime s, DateTime m, DateTime last, double rate, double pr, double red, int f, int basis) {
+  final (dc, a, dsm) = _oddlParts(s, m, last, f, basis);
+  final cp = 100 * rate / f;
+  return ((red + cp * dc) - (pr + cp * a)) / (pr + cp * a) * f / dsm;
+}
+
 /// Berechnet die Funktion [name] mit den Argumenten [a] (fehlende = null).
 double sheetFin(String name, List<double?> a) {
   double v(int i) => a[i]!;
@@ -221,6 +311,26 @@ double sheetFin(String name, List<double?> a) {
       if (badBasis(b) || (f != 1 && f != 2 && f != 4) || v(0).floor() >= v(1).floor() || rate < 0 || y < 0) return _nan;
       final d = _duration(_Coupon(_d(v(0)), _d(v(1)), f, b), rate, y);
       return name == 'DURATION' ? d : d / (1 + y / f);
+    case 'ODDFPRICE' || 'ODDFYIELD':
+      final f = v(7).truncate(), b = basisAt(8);
+      final se = _d(v(0)), ma = _d(v(1)), is_ = _d(v(2)), fc = _d(v(3));
+      final isP = name == 'ODDFPRICE';
+      if (badBasis(b) || (f != 1 && f != 2 && f != 4)) return _nan;
+      if (!(ma.isAfter(fc) && fc.isAfter(se) && se.isAfter(is_))) return _nan;
+      if (v(4) < 0 || v(6) <= 0 || (isP ? v(5) < 0 : v(5) <= 0)) return _nan;
+      return isP
+          ? _oddfPrice(se, ma, is_, fc, v(4), v(5), v(6), f, b)
+          : _oddfYield(se, ma, is_, fc, v(4), v(5), v(6), f, b);
+    case 'ODDLPRICE' || 'ODDLYIELD':
+      final f = v(6).truncate(), b = basisAt(7);
+      final se = _d(v(0)), ma = _d(v(1)), la = _d(v(2));
+      final isP = name == 'ODDLPRICE';
+      if (badBasis(b) || (f != 1 && f != 2 && f != 4)) return _nan;
+      if (!(ma.isAfter(se) && se.isAfter(la))) return _nan;
+      if (v(3) < 0 || v(5) <= 0 || (isP ? v(4) < 0 : v(4) <= 0)) return _nan;
+      return isP
+          ? _oddlPrice(se, ma, la, v(3), v(4), v(5), f, b)
+          : _oddlYield(se, ma, la, v(3), v(4), v(5), f, b);
     case 'PRICEDISC' || 'DISC' || 'YIELDDISC' || 'RECEIVED' || 'INTRATE':
       final b = basisAt(4);
       if (badBasis(b) || v(0).floor() >= v(1).floor() || v(2) <= 0 || v(3) <= 0) return _nan;

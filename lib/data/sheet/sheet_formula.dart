@@ -213,6 +213,10 @@ const Map<String, String> _deToEn = {
   'AUFGELZINS': 'ACCRINT',
   'AUFGELZINSF': 'ACCRINTM',
   'KURS': 'PRICE',
+  'UNREGER.KURS': 'ODDFPRICE',
+  'UNREGER.REND': 'ODDFYIELD',
+  'UNREGLE.KURS': 'ODDLPRICE',
+  'UNREGLE.REND': 'ODDLYIELD',
   'KURSDISAGIO': 'PRICEDISC',
   'KURSFÄLLIG': 'PRICEMAT',
   'RENDITE': 'YIELD',
@@ -248,6 +252,7 @@ const Map<String, String> _deToEn = {
   'PEARSON': 'PEARSON',
   'TEXTVOR': 'TEXTBEFORE',
   'TEXTNACH': 'TEXTAFTER',
+  'TEXTTEILEN': 'TEXTSPLIT',
   'SUMQUADRAT': 'SUMSQ',
   'GEOMITTEL': 'GEOMEAN',
   'HARMITTEL': 'HARMEAN',
@@ -881,14 +886,14 @@ const Set<String> sheetFunctionNames = {
   'DAYS', 'PMT', 'PV', 'FV', 'NPER', 'RATE', 'IPMT', 'PPMT', 'NPV',
   'DAY', 'TEXT', 'CONCATENATE', 'LEN', 'UPPER', 'LOWER', 'TRIM', 'LEFT',
   'RIGHT', 'MID', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISERROR', 'TRUE', 'FALSE',
-  'ADDRESS', 'ARABIC', 'ATAN2', 'BASE', 'BIN2DEC', 'COSH', 'COVAR', 'DAYS360', 'DEC2BIN', 'DEC2HEX', 'DECIMAL', 'EFFECT', 'FACTDOUBLE', 'FIXED', 'FVSCHEDULE', 'HEX2DEC', 'INDIRECT', 'ISERR', 'ISOWEEKNUM', 'KURT', 'LOOKUP', 'NA', 'NOMINAL', 'OFFSET', 'QUARTILE', 'ROMAN', 'RSQ', 'SINH', 'SKEW', 'STEYX', 'TANH', 'TEXTAFTER', 'TEXTBEFORE', 'TIMEVALUE', 'UNICHAR', 'UNICODE', 'YEARFRAC',
+  'ADDRESS', 'ARABIC', 'ATAN2', 'BASE', 'BIN2DEC', 'COSH', 'COVAR', 'DAYS360', 'DEC2BIN', 'DEC2HEX', 'DECIMAL', 'EFFECT', 'FACTDOUBLE', 'FIXED', 'FVSCHEDULE', 'HEX2DEC', 'INDIRECT', 'ISERR', 'ISOWEEKNUM', 'KURT', 'LOOKUP', 'NA', 'NOMINAL', 'OFFSET', 'QUARTILE', 'ROMAN', 'RSQ', 'SINH', 'SKEW', 'STEYX', 'TANH', 'TEXTAFTER', 'TEXTBEFORE', 'TEXTSPLIT', 'TIMEVALUE', 'UNICHAR', 'UNICODE', 'YEARFRAC',
   'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'DELTA', 'GESTEP', 'SUMX2MY2', 'SUMX2PY2', 'SUMXMY2',
   'MULTINOMIAL', 'COMBINA', 'STANDARDIZE', 'FISHER', 'FISHERINV', 'PEARSON',
   'ACOSH', 'ASINH', 'ATANH', 'COT', 'CSC', 'SEC', 'RRI', 'PDURATION', 'ISPMT', 'NUMBERVALUE',
   'CUMIPMT', 'CUMPRINC',
   'DOLLAR', 'REGEXTEST', 'REGEXEXTRACT', 'REGEXREPLACE', 'VALUETOTEXT', 'SHEET',
   'DSUM', 'DCOUNT', 'DCOUNTA', 'DAVERAGE', 'DMAX', 'DMIN', 'DGET', 'DPRODUCT', 'DSTDEV', 'DSTDEVP', 'DVAR', 'DVARP',
-  'ACCRINT', 'ACCRINTM', 'AMORDEGRC', 'AMORLINC', 'COUPDAYBS', 'COUPDAYS', 'COUPDAYSNC', 'COUPNCD', 'COUPNUM', 'COUPPCD', 'DB', 'DDB', 'DISC', 'DOLLARDE', 'DOLLARFR', 'DURATION', 'INTRATE', 'MDURATION', 'MIRR', 'PRICE', 'PRICEDISC', 'PRICEMAT', 'RECEIVED', 'TBILLEQ', 'TBILLPRICE', 'TBILLYIELD', 'VDB', 'XIRR', 'XNPV', 'YIELD', 'YIELDDISC', 'YIELDMAT',
+  'ACCRINT', 'ACCRINTM', 'AMORDEGRC', 'AMORLINC', 'COUPDAYBS', 'COUPDAYS', 'COUPDAYSNC', 'COUPNCD', 'COUPNUM', 'COUPPCD', 'DB', 'DDB', 'DISC', 'DOLLARDE', 'DOLLARFR', 'DURATION', 'INTRATE', 'MDURATION', 'MIRR', 'ODDFPRICE', 'ODDFYIELD', 'ODDLPRICE', 'ODDLYIELD', 'PRICE', 'PRICEDISC', 'PRICEMAT', 'RECEIVED', 'TBILLEQ', 'TBILLPRICE', 'TBILLYIELD', 'VDB', 'XIRR', 'XNPV', 'YIELD', 'YIELDDISC', 'YIELDMAT',
   'NORM.DIST', 'NORM.S.DIST', 'NORM.INV', 'NORM.S.INV', 'PHI', 'GAUSS', 'COTH',
   'CSCH', 'SECH', 'ACOT', 'ACOTH', 'COVARIANCE.S', 'TRIMMEAN', 'SKEW.P', 'ERF',
   'ERFC', 'DEC2OCT', 'OCT2DEC', 'BIN2HEX', 'BIN2OCT', 'HEX2BIN', 'HEX2OCT',
@@ -1423,6 +1428,12 @@ class RangeVal {
   final int sheet, c1, r1, c2, r2;
   int get rows => r2 - r1 + 1;
   int get cols => c2 - c1 + 1;
+}
+
+/// Ergebnis mit mehreren Zellen (zum Beispiel TEXTTEILEN); die Arbeitsmappe lässt es in die Nachbarzellen überlaufen.
+class ArrayVal {
+  const ArrayVal(this.rows);
+  final List<List<Object?>> rows;
 }
 
 /// Was der Rechner von der Arbeitsmappe braucht.
@@ -2638,6 +2649,66 @@ Object? _call(CallNode n, EvalCtx x) {
     case 'SHEET':
       need(0, 1);
       return (x.sheet + 1).toDouble();
+    case 'TEXTSPLIT':
+      need(2, 6);
+      final tsText = _str(sv(0));
+      List<String> tsDelims(int i) {
+        if (!has(i)) return const [];
+        final v = av(i);
+        final l = v is RangeVal ? _cells(v, x.host).toList() : [v];
+        final out = <String>[];
+        for (final e in l) {
+          if (e is SheetError) throw SheetEx(e);
+          final t = _str(e);
+          if (t.isNotEmpty) out.add(t);
+        }
+        out.sort((a, b) => b.length.compareTo(a.length));
+        return out;
+      }
+
+      final cd = tsDelims(1), rd = tsDelims(2);
+      if (cd.isEmpty && rd.isEmpty) throw SheetEx(SheetError.value);
+      final ign = has(3) && _bool(sv(3));
+      final ci = has(4) && nv(4).truncate() == 1;
+      final padV = has(5) ? sv(5) : SheetError.na;
+      List<String> cut(String t, List<String> ds) {
+        if (ds.isEmpty) return [t];
+        final hay = ci ? t.toLowerCase() : t;
+        final dl = ci ? [for (final d in ds) d.toLowerCase()] : ds;
+        final parts = <String>[];
+        var st = 0, i = 0;
+        while (i < t.length) {
+          String? hit;
+          for (final d in dl) {
+            if (hay.startsWith(d, i)) {
+              hit = d;
+              break;
+            }
+          }
+          if (hit != null) {
+            parts.add(t.substring(st, i));
+            i += hit.length;
+            st = i;
+          } else {
+            i++;
+          }
+        }
+        parts.add(t.substring(st));
+        return ign ? [for (final p in parts) if (p.isNotEmpty) p] : parts;
+      }
+
+      final grid = <List<String>>[];
+      for (final r in cut(tsText, rd)) {
+        final cells = cut(r, cd);
+        if (cells.isEmpty) continue;
+        grid.add(cells);
+      }
+      if (grid.isEmpty) return '';
+      final width = grid.fold<int>(0, (a, r) => math.max(a, r.length));
+      if (grid.length == 1 && width == 1) return grid[0][0];
+      return ArrayVal([
+        for (final r in grid) [...r, for (var k = r.length; k < width; k++) padV],
+      ]);
     case 'TEXTBEFORE' || 'TEXTAFTER':
       need(2, 3);
       final tt = _str(sv(0));

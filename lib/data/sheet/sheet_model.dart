@@ -410,6 +410,10 @@ class Workbook implements EvalHost {
 
   final List<Sheet> sheets = [];
   var _cache = <Map<int, Object?>>[];
+
+  /// Überlaufwerte (Nachbarzellen von Formeln wie TEXTTEILEN), je Blatt: Zellschlüssel -> Wert.
+  var _spills = <Map<int, Object?>>[];
+  final Set<int> _spillScanned = {};
   final Set<int> _stack = {};
   DateTime Function() clock = DateTime.now;
 
@@ -422,6 +426,8 @@ class Workbook implements EvalHost {
   void _changed() {
     condCache.clear();
     _cache = [];
+    _spills = [];
+    _spillScanned.clear();
     rev++;
   }
 
@@ -537,7 +543,7 @@ class Workbook implements EvalHost {
   Object? valueAt(int si, int col, int row) {
     if (si < 0 || si >= sheets.length) return SheetError.ref;
     final cell = sheets[si].cells[Sheet.key(col, row)];
-    if (cell == null) return null;
+    if (cell == null || cell.raw.isEmpty) return _spillValue(si, col, row);
     final p = cell.parsed;
     if (p.error != null) return p.error;
     final f = p.formula;
@@ -553,6 +559,7 @@ class Workbook implements EvalHost {
       if (r is RangeVal) {
         r = (r.rows == 1 && r.cols == 1) ? valueAt(r.sheet, r.c1, r.r1) : SheetError.value;
       }
+      if (r is ArrayVal) r = _registerSpill(si, col, row, r);
       r ??= 0.0;
     } on SheetEx catch (e) {
       r = e.err;
@@ -563,6 +570,58 @@ class Workbook implements EvalHost {
     }
     cache[k] = r;
     return r;
+  }
+
+  // ---- Überlauf
+
+  Map<int, Object?> _spillOf(int si) {
+    while (_spills.length < sheets.length) {
+      _spills.add(<int, Object?>{});
+    }
+    return _spills[si];
+  }
+
+  /// Wert einer leeren Zelle, die von einer Formel darüber/daneben befüllt wird (sonst null).
+  Object? _spillValue(int si, int col, int row) {
+    if (_spillScanned.add(si)) {
+      // Alle Überlauf-Formeln des Blatts einmal auswerten, damit ihre Nachbarzellen bekannt sind.
+      for (final e in sheets[si].cells.entries.toList()) {
+        final raw = e.value.raw;
+        if (raw.length > 10 && raw.startsWith('=') && raw.toUpperCase().contains('TEXTSPLIT')) {
+          valueAt(si, Sheet.colOf(e.key), Sheet.rowOf(e.key));
+        }
+      }
+    }
+    return _spillOf(si)[Sheet.key(col, row)];
+  }
+
+  /// Ob die Zelle ein Überlaufwert ist (leere Zelle, die gefüllt angezeigt wird).
+  bool isSpill(int si, int col, int row) {
+    final cell = sheets[si].cells[Sheet.key(col, row)];
+    if (cell != null && cell.raw.isNotEmpty) return false;
+    return _spillValue(si, col, row) != null;
+  }
+
+  /// Trägt das Ergebnis [a] ab der Zelle ein; blockierte Ziele ergeben #ÜBERLAUF! in der Formelzelle.
+  Object? _registerSpill(int si, int col, int row, ArrayVal a) {
+    final rows = a.rows.length, cols = a.rows.first.length;
+    if (col + cols > maxSheetCols || row + rows > maxSheetRows) return SheetError.spill;
+    final map = _spillOf(si);
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        if (r == 0 && c == 0) continue;
+        final k = Sheet.key(col + c, row + r);
+        final cell = sheets[si].cells[k];
+        if ((cell != null && cell.raw.isNotEmpty) || map.containsKey(k)) return SheetError.spill;
+      }
+    }
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        if (r == 0 && c == 0) continue;
+        map[Sheet.key(col + c, row + r)] = a.rows[r][c] ?? 0.0;
+      }
+    }
+    return a.rows[0][0];
   }
 
   // ---- Zugriff

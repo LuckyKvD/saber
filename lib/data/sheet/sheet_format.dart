@@ -13,8 +13,9 @@ class SheetError {
   static const na = SheetError('#NV');
   static const circular = SheetError('#ZIRKEL!');
   static const formula = SheetError('#FORMEL!');
+  static const spill = SheetError('#ÜBERLAUF!');
 
-  static const all = [div0, value, ref, name, number, na, circular, formula];
+  static const all = [div0, value, ref, name, number, na, circular, formula, spill];
 
   @override
   String toString() => code;

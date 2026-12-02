@@ -920,6 +920,7 @@ class _XlsxReader {
     '#REF!' => '#BEZUG!',
     '#NUM!' => '#ZAHL!',
     '#N/A' => '#NV',
+    '#SPILL!' => '#ÜBERLAUF!',
     _ => v,
   };
 
@@ -1365,6 +1366,7 @@ class _XlsxWriter {
     '#BEZUG!' => '#REF!',
     '#ZAHL!' => '#NUM!',
     '#NV' => '#N/A',
+    '#ÜBERLAUF!' => '#SPILL!',
     '#DIV/0!' => '#DIV/0!',
     '#NAME?' => '#NAME?',
     _ => '#VALUE!',
@@ -1512,7 +1514,7 @@ class _XlsxWriter {
 String _unXlfn(String t) => t.replaceAll(RegExp(r'_xl(fn|ws)\.(_xlws\.)?', caseSensitive: false), '');
 
 const _xlfnNames = [
-  'ARABIC', 'BASE', 'DECIMAL', 'UNICODE', 'UNICHAR', 'ISOWEEKNUM', 'TEXTBEFORE', 'TEXTAFTER',
+  'ARABIC', 'BASE', 'DECIMAL', 'UNICODE', 'UNICHAR', 'ISOWEEKNUM', 'TEXTBEFORE', 'TEXTAFTER', 'TEXTSPLIT',
   'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'COMBINA', 'DAYS', 'IFNA', 'XOR',
   'IFS', 'MAXIFS', 'MINIFS', 'SWITCH', 'TEXTJOIN', 'CONCAT', 'XLOOKUP',
   'COT', 'CSC', 'SEC', 'RRI', 'PDURATION', 'NUMBERVALUE',

@@ -18,6 +18,19 @@ void main() {
     expect(md, closeTo(5.735669, 1e-6));
   });
 
+  test('Anleihen mit unregelmäßiger Periode (Excel-Hilfe)', () {
+    final fp = sheetFin('ODDFPRICE', [d(2008, 11, 11), d(2021, 3, 1), d(2008, 10, 15), d(2009, 3, 1), 0.0785, 0.0625, 100, 2, 1]);
+    expect(fp, closeTo(113.597717, 1e-5));
+    final fy = sheetFin('ODDFYIELD', [d(2008, 11, 11), d(2021, 3, 1), d(2008, 10, 15), d(2009, 3, 1), 0.0575, 84.5, 100, 2, 0]);
+    expect(fy, closeTo(0.0772455, 1e-6));
+    final lp = sheetFin('ODDLPRICE', [d(2008, 2, 7), d(2008, 6, 15), d(2007, 10, 15), 0.0375, 0.0405, 100, 2, 0]);
+    expect(lp, closeTo(99.87829, 1e-5));
+    final ly = sheetFin('ODDLYIELD', [d(2008, 4, 20), d(2008, 6, 15), d(2007, 12, 24), 0.0375, 99.875, 100, 2, 0]);
+    expect(ly, closeTo(0.0451923, 1e-6));
+    // Ungültige Reihenfolge der Daten -> NaN (#ZAHL!)
+    expect(sheetFin('ODDFPRICE', [d(2009, 4, 1), d(2021, 3, 1), d(2008, 10, 15), d(2009, 3, 1), 0.05, 0.05, 100, 2, 0]).isNaN, isTrue);
+  });
+
   test('Zinstermine', () {
     final s = d(2007, 1, 25), m = d(2008, 11, 15);
     expect(sheetFin('COUPNUM', [s, m, 2, 1]), 4);

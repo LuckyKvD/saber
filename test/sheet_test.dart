@@ -1047,7 +1047,34 @@ void sortFilterTests() {
 
     double num(String formula) => double.parse(f(formula).replaceAll(',', '.'));
 
-    test('Hyperbel-Umkehr, Kotangens/Sekans/Kosekans', () {
+    test('TEXTTEILEN läuft in Nachbarzellen über', () {
+    final w = wb({'A1': 'a,b;c,d,e;f', 'B3': '=TEXTTEILEN(A1;",";";")'});
+    // 2 Zeilen: [a,b] und [c,d,e] und [f] -> 3 Zeilen, 3 Spalten, Rest #NV
+    expect(d(w, 'B3'), 'a');
+    expect(d(w, 'C3'), 'b');
+    expect(d(w, 'D3'), '#NV');
+    expect(d(w, 'B4'), 'c');
+    expect(d(w, 'D4'), 'e');
+    expect(d(w, 'B5'), 'f');
+    expect(d(w, 'C5'), '#NV');
+    // Überlaufbereich lässt sich in anderen Formeln lesen
+    w.setInput(0, 6, 0, '=ANZAHL2(B3:D5)');
+    expect(d(w, 'G1'), '9');
+    // Blockade: belegte Zelle im Weg -> #ÜBERLAUF!
+    w.setInput(0, 2, 2, 'x');
+    expect(d(w, 'B3'), '#ÜBERLAUF!');
+    expect(d(w, 'B4'), '');
+    w.setInput(0, 2, 2, '');
+    expect(d(w, 'B3'), 'a');
+    // Einzelner Treffer bleibt ein Skalar; leere Teile ignorieren
+    expect(d(wb({'A1': '=TEXTTEILEN("x";",")'}), 'A1'), 'x');
+    final w2 = wb({'A1': '=TEXTTEILEN("a,,b";",";;WAHR)'});
+    expect(d(w2, 'B1'), 'b');
+    expect(d(w2, 'C1'), '');
+    expect(d(wb({'A1': '=TEXTTEILEN("a1B2c";"b";;;1)'}), 'B1'), '2c');
+  });
+
+  test('Hyperbel-Umkehr, Kotangens/Sekans/Kosekans', () {
       expect(f('=ARCCOSHYP(1)'), '0');
       expect(f('=ARCCOSHYP(0,5)'), '#ZAHL!');
       expect(f('=ARCSINHYP(0)'), '0');

@@ -234,8 +234,11 @@ class GridPainter extends CustomPainter {
       if (g.rowH(r) <= 0) continue;
       for (var c = c0; c <= c1; c++) {
         if (visMerges.isNotEmpty && sh.mergeAt(c, r) != null) continue;
-        final cell = sh.at(c, r);
-        if (cell == null || cell.raw.isEmpty) continue;
+        var cell = sh.at(c, r);
+        if (cell == null || cell.raw.isEmpty) {
+          if (!wb.isSpill(si, c, r)) continue;
+          cell ??= SheetCell('');
+        }
         _paintCell(canvas, sh, cell, c, r, cellRect(c, r), z, size, cf: hasCond ? wb.condAt(si, c, r) : null);
       }
     }
