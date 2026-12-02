@@ -15,6 +15,8 @@ import 'package:saber/pages/document/doc_toolbar.dart';
 import 'package:saber/pages/document/hf_editor.dart';
 import 'package:saber/pages/document/paged_editor.dart';
 import 'package:saber/data/spell_check.dart';
+import 'package:saber/data/ai/ai_tasks.dart';
+import 'package:saber/pages/ai/ai_dialog.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// Editor für Feder-Textdokumente (A4-Blatt, Ränder, Export als PDF/Word).
@@ -362,6 +364,27 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     }
   }
 
+  Future<void> _ai() async {
+    final c = _controller;
+    if (c == null) return;
+    final sel = c.selection;
+    final len = sel.end - sel.start;
+    if (len <= 0) {
+      _snack('Markiere zuerst den Text, den die KI bearbeiten soll.');
+      return;
+    }
+    final text = c.document.toPlainText().substring(sel.start, sel.end);
+    if (text.contains('\uFFFC')) {
+      _snack('Die Markierung enthält Bilder oder Tabellen. Markiere nur Text.');
+      return;
+    }
+    final result = await showAiDialog(context, text: text, tasks: docTasks, canApply: true);
+    if (result == null || !mounted) return;
+    c.replaceText(sel.start, len, result, TextSelection(baseOffset: sel.start, extentOffset: sel.start + result.length));
+    _rev++;
+    _markDirty();
+  }
+
   Future<void> _checkSpelling() async {
     final c = _controller;
     if (c != null) await _spell(c.document.toPlainText());
@@ -441,6 +464,11 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                     _rev++;
                     _markDirty();
                   },
+          ),
+          IconButton(
+            tooltip: 'KI: markierten Text bearbeiten',
+            icon: const Icon(Icons.auto_awesome),
+            onPressed: c == null ? null : _ai,
           ),
           IconButton(
             tooltip: 'Rechtschreibung prüfen',

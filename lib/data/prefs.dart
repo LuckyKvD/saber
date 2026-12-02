@@ -212,6 +212,40 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// KI-Anbieter (Feder): 'mistral', 'claude' oder 'gemini'. Schlüssel liegen
+  /// verschlüsselt im Android-Keystore (SecureStow), werden nicht synchronisiert.
+  final aiProvider = PlainStow(
+    'aiProvider',
+    'mistral',
+    volatile: !_isOnMainIsolate,
+  );
+  final aiModelMistral = PlainStow(
+    'aiModelMistral',
+    'mistral-small-latest',
+    volatile: !_isOnMainIsolate,
+  );
+  final aiModelClaude = PlainStow(
+    'aiModelClaude',
+    'claude-haiku-5-5',
+    volatile: !_isOnMainIsolate,
+  );
+  final aiModelGemini = PlainStow(
+    'aiModelGemini',
+    'gemini-flash-latest',
+    volatile: !_isOnMainIsolate,
+  );
+  final aiKeyMistral = SecureStow(
+    'aiKeyMistral',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+  final aiKeyClaude = SecureStow('aiKeyClaude', '', volatile: !_isOnMainIsolate);
+  final aiKeyGemini = SecureStow(
+    'aiKeyGemini',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
   /// App-Sperre per Biometrie oder Geräte-PIN (Feder).
   final appLockEnabled = PlainStow(
     'appLockEnabled',

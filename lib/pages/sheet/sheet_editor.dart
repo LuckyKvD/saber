@@ -17,6 +17,8 @@ import 'package:saber/data/sheets.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_spell.dart';
 import 'package:saber/data/spell_check.dart';
+import 'package:saber/data/ai/ai_tasks.dart';
+import 'package:saber/pages/ai/ai_dialog.dart';
 import 'package:saber/pages/sheet/chart_dialog.dart';
 import 'package:saber/data/sheet/sheet_pdf.dart';
 import 'package:saber/data/sheet/sheet_series.dart';
@@ -1712,6 +1714,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'sort', child: Text('Sortieren …')),
                 PopupMenuItem(value: 'filter', child: Text('Filter ein/aus')),
                 PopupMenuItem(value: 'spell', child: Text('Rechtschreibung prüfen …')),
+                PopupMenuItem(value: 'ai', child: Text('KI: Auswahl prüfen …')),
                 PopupMenuDivider(),
                 PopupMenuItem(value: 'm-clear', child: Text('Löschen …')),
                 PopupMenuItem(value: 'm-size', child: Text('Spaltenbreite / Zeilenhöhe …')),
@@ -1859,6 +1862,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _series(down: true);
       case 'sright':
         _series(down: false);
+      case 'ai':
+        _aiSheet();
       case 'names':
         _namesDialog();
       case 'lock':
@@ -1890,6 +1895,33 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       case 'print':
         _print();
     }
+  }
+
+  /// KI-Vorschlag zur Auswahl. Schreibt nie in die Tabelle, nur Vorschau/Kopieren.
+  Future<void> _aiSheet() async {
+    _commit();
+    final wb = _wb!;
+    final r = _rng;
+    if ((r.r2 - r.r1 + 1) * (r.c2 - r.c1 + 1) > 2000) {
+      _snack('Auswahl zu groß für die KI (höchstens 2000 Zellen).');
+      return;
+    }
+    final lines = <String>[];
+    for (var row = r.r1; row <= r.r2; row++) {
+      final texts = <String>[];
+      for (var c = r.c1; c <= r.c2; c++) {
+        final raw = wb.rawAt(_si, c, row);
+        texts.add(raw.replaceAll('\t', ' ').replaceAll('\n', ' '));
+      }
+      lines.add(texts.join('\t'));
+    }
+    await showAiDialog(
+      context,
+      text: lines.join('\n'),
+      tasks: sheetTasks,
+      canApply: false,
+      wishLabel: 'Wunsch, z. B. „Summe der Spalte B bilden“ (optional)',
+    );
   }
 
   /// Zeilen/Spalten der Auswahl einfügen (davor, Anzahl wird erfragt) oder löschen.

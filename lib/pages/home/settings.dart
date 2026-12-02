@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/components/settings/about_feder.dart';
+import 'package:saber/components/settings/ai_settings_tile.dart';
 import 'package:saber/components/settings/local_encryption_tile.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/security/app_lock.dart';
@@ -224,6 +225,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const AboutFeder(),
                 const LocalEncryptionTile(),
                 const ServerCleanupTile(),
+                const AiSettingsTile(),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.general),
                 SettingsSwitch(
                   title: 'App-Sperre',
