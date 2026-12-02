@@ -1633,28 +1633,34 @@ class EditorState extends State<Editor> {
     }
 
     if (!mounted) return;
-    final page = coreInfo.pages.first;
-    final previewHeight = page.previewHeight(lineHeight: coreInfo.lineHeight);
-    final thumbnailSize = Size(720, 720 * previewHeight / page.size.width);
-    final thumbnail = await EditorExporter.screenshotPage(
-      coreInfo: coreInfo,
-      pageIndex: 0,
-      rasterizeAllStrokes: true,
-      targetSize: thumbnailSize,
-      cropHeight: previewHeight,
-      pixelRatio: 1,
-    );
-    final thumbnailPng = await thumbnail.toByteData(format: .png);
-    thumbnail.dispose();
-    if (coreInfo.filePath == QuickNote.path) {
-      unawaited(
-        QuickNote.updatePreview(thumbnailPng!.buffer.asUint8List()),
+    // Tagebuch: Ist ein Foto im Eintrag, wird es die Vorschau (statt der Textseite).
+    final diaryPhoto = Diary.isDiaryPath(coreInfo.filePath) ? await Diary.photoPreview(coreInfo) : null;
+    final Uint8List previewBytes;
+    if (diaryPhoto != null) {
+      previewBytes = diaryPhoto;
+    } else {
+      final page = coreInfo.pages.first;
+      final previewHeight = page.previewHeight(lineHeight: coreInfo.lineHeight);
+      final thumbnailSize = Size(720, 720 * previewHeight / page.size.width);
+      final thumbnail = await EditorExporter.screenshotPage(
+        coreInfo: coreInfo,
+        pageIndex: 0,
+        rasterizeAllStrokes: true,
+        targetSize: thumbnailSize,
+        cropHeight: previewHeight,
+        pixelRatio: 1,
       );
+      final thumbnailPng = await thumbnail.toByteData(format: .png);
+      thumbnail.dispose();
+      previewBytes = thumbnailPng!.buffer.asUint8List();
+    }
+    if (coreInfo.filePath == QuickNote.path) {
+      unawaited(QuickNote.updatePreview(previewBytes));
     }
     await FileManager.writeFile(
       // Note that this ends with .sbn2.p
       '$filePath.p',
-      thumbnailPng!.buffer.asUint8List(),
+      previewBytes,
       awaitWrite: true,
     );
     // Feder: Suchindex dieser Notiz im Hintergrund nachziehen.

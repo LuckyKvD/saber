@@ -1,10 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart' show FileImage, MemoryImage;
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:saber/components/canvas/image/png_editor_image.dart';
+import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/pages/editor/editor.dart';
 
@@ -225,5 +230,52 @@ abstract class Diary {
     if (FileManager.doesFileExist(_locPath(path))) {
       await FileManager.deleteFile(_locPath(path));
     }
+  }
+
+  /// Vorschaubild für die Tagebuchliste: das erste eingefügte Foto (Stempel zählen
+  /// nicht), auf 360 Pixel Breite verkleinert, als PNG. Ohne Foto null.
+  static Future<Uint8List?> photoPreview(EditorCoreInfo core) async {
+    try {
+      for (final page in core.pages) {
+        for (final img in page.images) {
+          if (img.stamp || img is! PngEditorImage) continue;
+          final p = img.imageProvider;
+          final Uint8List bytes;
+          if (p is MemoryImage) {
+            bytes = p.bytes;
+          } else if (p is FileImage) {
+            bytes = await FileManager.readBytes(p.file);
+          } else {
+            continue;
+          }
+          if (bytes.isEmpty) continue;
+          final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+          try {
+            final desc = await ui.ImageDescriptor.encoded(buffer);
+            try {
+              final codec = await desc.instantiateCodec(targetWidth: desc.width > 360 ? 360 : desc.width);
+              try {
+                final image = (await codec.getNextFrame()).image;
+                try {
+                  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+                  return data?.buffer.asUint8List();
+                } finally {
+                  image.dispose();
+                }
+              } finally {
+                codec.dispose();
+              }
+            } finally {
+              desc.dispose();
+            }
+          } finally {
+            buffer.dispose();
+          }
+        }
+      }
+    } on Object catch (e, st) {
+      _log.warning('Foto-Vorschau fürs Tagebuch fehlgeschlagen: $e', e, st);
+    }
+    return null;
   }
 }
