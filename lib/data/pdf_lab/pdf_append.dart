@@ -690,6 +690,34 @@ class PdfDoc {
     return (x0, y0, w, h, rotation);
   }
 
+  /// Objektnummern der Seiten in Dokumentreihenfolge (0, wenn die Seite kein eigenes Objekt ist).
+  List<int> pageObjNums() {
+    final root = res(trailer!['Root']);
+    if (root is! Map<String, Object?>) throw PdfAppendError('Root');
+    final out = <int>[];
+    final seen = <int>{};
+    void walk(Object? ref, int depth) {
+      if (depth > 64) throw PdfAppendError('Seitenbaum');
+      final node = res(ref);
+      if (node is! Map<String, Object?>) return;
+      final kids = res(node['Kids']);
+      if (kids is List) {
+        for (final k in kids) {
+          walk(k, depth + 1);
+        }
+      } else {
+        final n = ref is PdfRef ? ref.n : 0;
+        if (n != 0 && !seen.add(n)) return;
+        out.add(n);
+      }
+    }
+
+    walk(root['Pages'], 0);
+    return out;
+  }
+
+  int genOf(int n) => x[n]?.kind == 'n' ? x[n]!.b : 0;
+
   /// Alle Seitenwörterbücher in Dokumentreihenfolge (einmaliger Baumdurchlauf).
   List<Map<String, Object?>> allPages() {
     final root = res(trailer!['Root']);
@@ -2140,6 +2168,258 @@ abstract class PdfFormWriter {
           throw PdfAppendError('Feldtyp ${ch.kind}');
       }
     }
+    return PdfAppender._emit(doc, data, objs, gens, nxt);
+  }
+}
+
+
+// ================================================================== Lesezeichen
+
+/// Ein Eintrag der PDF-Gliederung (Lesezeichen).
+class PdfBookmark {
+  const PdfBookmark(this.objNum, this.title, this.page, this.depth);
+  final int objNum;
+  final String title;
+
+  /// Seite ab 0, -1 wenn das Ziel nicht aufgelöst werden konnte.
+  final int page;
+  final int depth;
+}
+
+/// Eine Änderung an der Gliederung.
+class PdfBookmarkOp {
+  const PdfBookmarkOp.add(this.title, this.page) : objNum = 0, remove = false;
+  const PdfBookmarkOp.remove(this.objNum) : title = '', page = 0, remove = true;
+  const PdfBookmarkOp.rename(this.objNum, this.title) : page = -1, remove = false;
+  final int objNum;
+  final String title;
+  final int page;
+  final bool remove;
+  bool get isAdd => objNum == 0 && !remove;
+}
+
+abstract class PdfBookmarkReader {
+  static List<PdfBookmark> readAll(int length, void Function(Uint8List dst, int off, int len) read) {
+    final buf = Uint8List(length);
+    final doc = PdfDoc(buf, (o, n) => read(buf, o, n));
+    final root = doc.res(doc.trailer!['Root']);
+    if (root is! Map<String, Object?>) return const [];
+    final ol = doc.res(root['Outlines']);
+    if (ol is! Map<String, Object?> || ol['First'] == null) return const [];
+    final pageNums = doc.pageObjNums();
+    final pageOf = {for (var i = 0; i < pageNums.length; i++) if (pageNums[i] != 0) pageNums[i]: i};
+    final out = <PdfBookmark>[];
+    final seen = <int>{};
+
+    int destPage(Object? d, int guard) {
+      final v = doc.res(d);
+      if (v is List && v.isNotEmpty) {
+        final f = v.first;
+        if (f is PdfRef) return pageOf[f.n] ?? -1;
+        final fv = doc.res(f);
+        if (fv is PdfNum) {
+          final i = fv.intValue;
+          return i >= 0 && i < pageNums.length ? i : -1;
+        }
+        return -1;
+      }
+      if (guard > 0) {
+        if (v is Map<String, Object?> && v.containsKey('D')) return destPage(v['D'], guard - 1);
+        final name = _pdfString(v);
+        if (name != null && v is! Map) {
+          final target = _namedDest(doc, root, name);
+          if (target != null) return destPage(target, guard - 1);
+        }
+      }
+      return -1;
+    }
+
+    void walk(Object? first, int depth) {
+      var cur = first;
+      var count = 0;
+      while (cur is PdfRef && count++ < 20000) {
+        if (!seen.add(cur.n)) return;
+        final d = doc.res(cur);
+        if (d is! Map<String, Object?>) return;
+        var page = -1;
+        if (d['Dest'] != null) {
+          page = destPage(d['Dest'], 3);
+        } else if (d['A'] != null) {
+          final a = doc.res(d['A']);
+          if (a is Map<String, Object?>) page = destPage(a['D'], 3);
+        }
+        out.add(PdfBookmark(cur.n, _pdfString(doc.res(d['Title'])) ?? '', page, depth));
+        if (d['First'] != null && depth < 8) walk(d['First'], depth + 1);
+        cur = d['Next'];
+      }
+    }
+
+    walk(ol['First'], 0);
+    return out;
+  }
+
+  static Object? _namedDest(PdfDoc doc, Map<String, Object?> root, String name) {
+    final dests = doc.res(root['Dests']);
+    if (dests is Map<String, Object?> && dests.containsKey(name)) {
+      final v = doc.res(dests[name]);
+      return v is Map<String, Object?> ? v['D'] : v;
+    }
+    final names = doc.res(root['Names']);
+    final tree = names is Map<String, Object?> ? doc.res(names['Dests']) : null;
+    Object? look(Object? node, int depth) {
+      final n = doc.res(node);
+      if (n is! Map<String, Object?> || depth > 12) return null;
+      final arr = doc.res(n['Names']);
+      if (arr is List) {
+        for (var i = 0; i + 1 < arr.length; i += 2) {
+          if (_pdfString(doc.res(arr[i])) == name) {
+            final v = doc.res(arr[i + 1]);
+            return v is Map<String, Object?> ? v['D'] : v;
+          }
+        }
+      }
+      final kids = doc.res(n['Kids']);
+      if (kids is List) {
+        for (final k in kids) {
+          final r = look(k, depth + 1);
+          if (r != null) return r;
+        }
+      }
+      return null;
+    }
+
+    return tree == null ? null : look(tree, 0);
+  }
+}
+
+abstract class PdfBookmarkWriter {
+  static PdfUpdate buildSparse(
+    int length,
+    void Function(Uint8List dst, int off, int len) read,
+    List<PdfBookmarkOp> ops,
+  ) {
+    try {
+      final buf = Uint8List(length);
+      final doc = PdfDoc(buf, (o, n) => read(buf, o, n));
+      return _build(doc, buf, ops);
+    } on PdfAppendError {
+      rethrow;
+    } on Object catch (e) {
+      throw PdfAppendError('unerwartet: $e');
+    }
+  }
+
+  static PdfUpdate _build(PdfDoc doc, Uint8List data, List<PdfBookmarkOp> ops) {
+    if (ops.isEmpty) throw PdfAppendError('nichts zu speichern');
+    var nxt = _num(doc.trailer!['Size']);
+    final mod = <int, Map<String, Object?>>{};
+    Map<String, Object?> dict(int n) {
+      final m = mod[n];
+      if (m != null) return m;
+      final o = doc.get(n);
+      if (o is! Map<String, Object?>) throw PdfAppendError('Objekt $n');
+      return mod[n] = Map<String, Object?>.of(o);
+    }
+
+    final rootRef = doc.trailer!['Root'];
+    if (rootRef is! PdfRef) throw PdfAppendError('Root');
+    PdfRef? olRef;
+    {
+      final cat = doc.res(rootRef);
+      if (cat is! Map<String, Object?>) throw PdfAppendError('Root');
+      final o = cat['Outlines'];
+      if (o is PdfRef) {
+        olRef = o;
+      } else if (o != null) {
+        throw PdfAppendError('Gliederung liegt direkt im Katalog');
+      }
+    }
+    final pageNums = doc.pageObjNums();
+    final fresh = <int, Uint8List>{};
+    PdfRef ensureOutlines() {
+      final cur = olRef;
+      if (cur != null) return cur;
+      final n = nxt++;
+      final ref = PdfRef(n, 0);
+      mod[n] = {'Type': const PdfName('Outlines'), 'Count': 0};
+      dict(rootRef.n)['Outlines'] = ref;
+      olRef = ref;
+      return ref;
+    }
+
+    void bumpCount(Map<String, Object?> d, int delta) {
+      final c = d['Count'] == null ? 0 : _num(doc.res(d['Count']));
+      final nc = c >= 0 ? (c + delta).clamp(0, 1 << 30) : c;
+      if (nc == 0 && d['Count'] == null) return;
+      d['Count'] = nc;
+    }
+
+    for (final op in ops) {
+      if (op.isAdd) {
+        if (op.page < 0 || op.page >= pageNums.length || pageNums[op.page] == 0) throw PdfAppendError('Seite ${op.page + 1} nicht adressierbar');
+        final ol = ensureOutlines();
+        final od = dict(ol.n);
+        final item = nxt++;
+        final itemRef = PdfRef(item, 0);
+        final last = od['Last'];
+        final d = <String, Object?>{
+          'Title': _pdfStringOut(op.title),
+          'Parent': ol,
+          'Dest': [PdfRef(pageNums[op.page], doc.genOf(pageNums[op.page])), const PdfName('XYZ'), null, null, null],
+        };
+        if (last is PdfRef) {
+          d['Prev'] = last;
+          dict(last.n)['Next'] = itemRef;
+        } else {
+          od['First'] = itemRef;
+        }
+        od['Last'] = itemRef;
+        bumpCount(od, 1);
+        if (od['Count'] == null) od['Count'] = 1;
+        mod[item] = d;
+      } else if (op.remove) {
+        final d = dict(op.objNum);
+        final parent = d['Parent'];
+        if (parent is! PdfRef) throw PdfAppendError('Eintrag ohne Parent');
+        final prev = d['Prev'];
+        final next = d['Next'];
+        final pd = dict(parent.n);
+        if (prev is PdfRef) {
+          final m = dict(prev.n);
+          if (next is PdfRef) {
+            m['Next'] = next;
+          } else {
+            m.remove('Next');
+          }
+        } else if (next is PdfRef) {
+          pd['First'] = next;
+        } else {
+          pd.remove('First');
+        }
+        if (next is PdfRef) {
+          final m = dict(next.n);
+          if (prev is PdfRef) {
+            m['Prev'] = prev;
+          } else {
+            m.remove('Prev');
+          }
+        } else if (prev is PdfRef) {
+          pd['Last'] = prev;
+        } else {
+          pd.remove('Last');
+        }
+        final own = d['Count'] == null ? 0 : _num(doc.res(d['Count']));
+        bumpCount(pd, -(1 + (own > 0 ? own : 0)));
+      } else {
+        dict(op.objNum)['Title'] = _pdfStringOut(op.title);
+      }
+    }
+    final objs = <int, Uint8List>{...fresh};
+    final gens = <int, int>{};
+    mod.forEach((n, d) {
+      objs[n] = _serBytes(d);
+      gens[n] = doc.genOf(n);
+    });
     return PdfAppender._emit(doc, data, objs, gens, nxt);
   }
 }

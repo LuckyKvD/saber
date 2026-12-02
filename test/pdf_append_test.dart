@@ -404,6 +404,38 @@ void main() {
       expect((d.res(d.pageAt(0).$2['Annots'])! as List).length, 1);
     });
 
+    test('Lesezeichen: setzen, lesen, umbenennen, löschen', () {
+      var data = _threePagePdf();
+      void run(List<PdfBookmarkOp> ops) {
+        final cur = data;
+        final u = PdfBookmarkWriter.buildSparse(cur.length, (d, o, l) => d.setRange(o, o + l, cur.sublist(o, o + l)), ops);
+        data = u.apply(cur);
+      }
+
+      List<PdfBookmark> rd() {
+        final cur = data;
+        return PdfBookmarkReader.readAll(cur.length, (d, o, l) => d.setRange(o, o + l, cur.sublist(o, o + l)));
+      }
+
+      expect(rd(), isEmpty);
+      run(const [PdfBookmarkOp.add('Eins', 0)]);
+      run(const [PdfBookmarkOp.add('Zwei', 2)]);
+      var m = rd();
+      expect([for (final x in m) x.title], ['Eins', 'Zwei']);
+      expect([for (final x in m) x.page], [0, 2]);
+      run([PdfBookmarkOp.rename(m[0].objNum, 'Ärger')]);
+      m = rd();
+      expect(m[0].title, 'Ärger');
+      run([PdfBookmarkOp.remove(m[0].objNum)]);
+      m = rd();
+      expect(m.length, 1);
+      expect(m[0].title, 'Zwei');
+      run([PdfBookmarkOp.remove(m[0].objNum)]);
+      expect(rd(), isEmpty);
+      // Seitenbaum ist weiter intakt.
+      expect(PdfDoc(data).pageAt(2).$1, isNotNull);
+    });
+
     test('ohne Seiten wird abgelehnt', () {
       expect(() => PdfRewriter.build(_threePagePdf(), const []), throwsA(isA<PdfAppendError>()));
     });

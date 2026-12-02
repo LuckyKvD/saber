@@ -232,6 +232,32 @@ abstract class PdfAnnotSaver {
     }
   }
 
+  /// Liest die Gliederung (Lesezeichen) des PDFs.
+  static Future<List<PdfBookmark>> loadBookmarks(PdfBook book) async {
+    final st = await PdfLabNative.stat(book.uri);
+    final fd = await PdfLabNative.openFd(book.uri);
+    final size = st.size;
+    try {
+      return await Isolate.run(() => PdfBookmarkReader.readAll(size, PdfFdReader(fd).read));
+    } on PdfAppendError catch (e) {
+      throw PdfSaveException(e.message);
+    } finally {
+      await PdfLabNative.closeFd(fd);
+    }
+  }
+
+  /// Fügt Lesezeichen hinzu, benennt sie um oder entfernt sie (anhängendes Update).
+  static Future<PdfSaveResult> saveBookmarks(PdfBook book, int expectedSize, int expectedModified, List<PdfBookmarkOp> ops) {
+    if (ops.isEmpty) throw PdfSaveException('Nichts zu speichern.');
+    return _appendUpdate(
+      book,
+      expectedSize,
+      expectedModified,
+      (size, read) => PdfBookmarkWriter.buildSparse(size, read, ops),
+      '${ops.length} Lesezeichen',
+    );
+  }
+
   /// Schreibt Formularwerte als anhängendes Update (gleiche Sicherungskette wie [save]).
   static Future<PdfSaveResult> saveForm(PdfBook book, int expectedSize, int expectedModified, List<PdfFormChange> changes) {
     if (changes.isEmpty) throw PdfSaveException('Nichts zu speichern.');

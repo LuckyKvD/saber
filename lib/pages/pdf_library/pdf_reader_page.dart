@@ -77,6 +77,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
 
   // Formularfelder (AcroForm): geladene Felder und noch nicht gespeicherte Eingaben.
   // Schlüssel: Widget-Objekt (Text, Ankreuzfeld, Auswahl) bzw. Feldobjekt (Auswahlknopf-Gruppe).
+  List<PdfBookmark>? _bookmarks;
   List<PdfFormField>? _fields;
   final _formVals = <int, String>{};
 
@@ -121,7 +122,9 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
         _page = start;
       });
       _fields = null;
+      _bookmarks = null;
       if (_canWrite) unawaited(_loadForm(b));
+      unawaited(_loadBookmarks(b));
       // Seitengrößen im Hintergrund nachladen, beginnend bei der aktuellen Seite.
       unawaited(o.document.loadPagesProgressively<void>(
         startPageNumber: start + 1,
@@ -144,6 +147,115 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     } on Object catch (e) {
       PdfPerfLog.add('Formularfelder lesen fehlgeschlagen: $e');
       if (mounted) setState(() => _fields = const []);
+    }
+  }
+
+  Future<void> _loadBookmarks(PdfBook b) async {
+    try {
+      final m = await PdfAnnotSaver.loadBookmarks(b);
+      if (mounted) setState(() => _bookmarks = m);
+    } on Object catch (e) {
+      PdfPerfLog.add('Lesezeichen lesen fehlgeschlagen: $e');
+      if (mounted) setState(() => _bookmarks = const []);
+    }
+  }
+
+  bool get _hasMark => _bookmarks?.any((m) => m.page == _page) ?? false;
+
+  Future<String?> _askTitle(String title, String initial) {
+    final c = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Titel')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('OK')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _toggleBookmark() async {
+    if (_dirty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Erst die Änderungen speichern oder verwerfen.')));
+      return;
+    }
+    final here = [for (final m in _bookmarks ?? const <PdfBookmark>[]) if (m.page == _page) m];
+    if (here.isNotEmpty) {
+      await _commit(bookmarkOps: [for (final m in here) PdfBookmarkOp.remove(m.objNum)], message: 'Lesezeichen entfernt.');
+      return;
+    }
+    final t = await _askTitle('Lesezeichen setzen', 'Seite ${_page + 1}');
+    if (t == null || t.isEmpty || !mounted) return;
+    await _commit(bookmarkOps: [PdfBookmarkOp.add(t, _page)], message: 'Lesezeichen gesetzt.');
+  }
+
+  Future<void> _openBookmarks() async {
+    final marks = _bookmarks ?? const <PdfBookmark>[];
+    final act = await showModalBottomSheet<(String, PdfBookmark)>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        builder: (c, sc) => marks.isEmpty
+            ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Keine Lesezeichen in diesem PDF.')))
+            : ListView.builder(
+                controller: sc,
+                itemCount: marks.length,
+                itemBuilder: (c, i) {
+                  final m = marks[i];
+                  return ListTile(
+                    contentPadding: EdgeInsets.only(left: 16 + 20.0 * m.depth, right: 4),
+                    leading: Icon(m.page == _page ? Icons.bookmark : Icons.bookmark_border),
+                    title: Text(m.title.isEmpty ? '(ohne Titel)' : m.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(m.page >= 0 ? 'Seite ${m.page + 1}' : 'Ziel unbekannt'),
+                    onTap: m.page >= 0 ? () => Navigator.pop(ctx, ('jump', m)) : null,
+                    trailing: _canWrite
+                        ? PopupMenuButton<String>(
+                            onSelected: (v) => Navigator.pop(ctx, (v, m)),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
+                              PopupMenuItem(value: 'delete', child: Text('Löschen')),
+                            ],
+                          )
+                        : null,
+                  );
+                },
+              ),
+      ),
+    );
+    if (act == null || !mounted) return;
+    final (what, m) = act;
+    if (what == 'jump') {
+      _jump(m.page);
+    } else if (what == 'rename') {
+      if (_dirty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Erst die Änderungen speichern oder verwerfen.')));
+        return;
+      }
+      final t = await _askTitle('Lesezeichen umbenennen', m.title);
+      if (t == null || t.isEmpty || !mounted) return;
+      await _commit(bookmarkOps: [PdfBookmarkOp.rename(m.objNum, t)], message: 'Lesezeichen umbenannt.');
+    } else if (what == 'delete') {
+      if (_dirty) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Erst die Änderungen speichern oder verwerfen.')));
+        return;
+      }
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Lesezeichen löschen?'),
+          content: Text(m.title),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Löschen')),
+          ],
+        ),
+      );
+      if (ok == true && mounted) await _commit(bookmarkOps: [PdfBookmarkOp.remove(m.objNum)], message: 'Lesezeichen gelöscht.');
     }
   }
 
@@ -625,9 +737,10 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   Future<bool> _saveAnnotations() => _commit();
 
   /// Schreibt neue Striche, entfernte Striche und Drehungen sicher ins PDF und lädt es neu.
-  Future<bool> _commit({Map<int, int>? rotate}) async {
+  Future<bool> _commit({Map<int, int>? rotate, List<PdfBookmarkOp>? bookmarkOps, String? message}) async {
     final b = _book;
-    if (b == null || _saving || (!_dirty && (rotate == null || rotate.isEmpty))) return false;
+    final hasMarks = bookmarkOps != null && bookmarkOps.isNotEmpty;
+    if (b == null || _saving || (!_dirty && !hasMarks && (rotate == null || rotate.isEmpty))) return false;
     setState(() => _saving = true);
     try {
       final specs = [
@@ -649,6 +762,11 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       }
       final hasEdits = specs.isNotEmpty || _removed.values.any((e) => e.isNotEmpty) || (rotate != null && rotate.isNotEmpty);
       if (hasEdits) res = await PdfAnnotSaver.save(b, _expSize, _expMod, specs, remove: _removed, rotate: rotate);
+      if (hasMarks) {
+        res = await PdfAnnotSaver.saveBookmarks(b, _expSize, _expMod, bookmarkOps);
+        _expSize = res.size;
+        _expMod = res.modified;
+      }
       final nb = await lib.updateBookMeta(b, res!.size, res.modified);
       lib.markOpened(nb, _page);
       final old = _opened;
@@ -662,7 +780,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       await _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(rotate != null && rotate.isNotEmpty ? 'Seite gedreht und gespeichert.' : 'Änderungen im PDF gespeichert.')),
+          SnackBar(content: Text(message ?? (rotate != null && rotate.isNotEmpty ? 'Seite gedreht und gespeichert.' : 'Änderungen im PDF gespeichert.'))),
         );
       }
       return true;
@@ -892,6 +1010,14 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                       if (mounted) setState(() {});
                     },
                   ),
+                if (o != null && _canWrite)
+                  IconButton(
+                    tooltip: _hasMark ? 'Lesezeichen dieser Seite entfernen' : 'Lesezeichen setzen',
+                    icon: Icon(_hasMark ? Icons.bookmark : Icons.bookmark_add_outlined),
+                    onPressed: _toggleBookmark,
+                  ),
+                if (o != null)
+                  IconButton(tooltip: 'Lesezeichen', icon: const Icon(Icons.bookmarks_outlined), onPressed: _openBookmarks),
                 if (o != null)
                   IconButton(
                     tooltip: 'Seitenübersicht',
