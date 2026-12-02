@@ -4,6 +4,7 @@ import 'package:saber/components/home/sentry_consent_dialog.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/update_manager.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
+import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/home/browse.dart';
 import 'package:saber/pages/home/dashboard.dart';
 import 'package:saber/pages/home/diary.dart';
@@ -28,6 +29,7 @@ class HomePage extends StatefulWidget {
   static const documentsSubpage = 'documents';
   static const sheetsSubpage = 'sheets';
   static const pdfSubpage = 'pdf';
+  static const calcSubpage = 'calc';
   static const settingsSubpage = 'settings';
   static const List<String> subpages = [
     dashboardSubpage,
@@ -36,6 +38,7 @@ class HomePage extends StatefulWidget {
     documentsSubpage,
     sheetsSubpage,
     pdfSubpage,
+    calcSubpage,
     settingsSubpage,
   ];
 }
@@ -72,6 +75,7 @@ class _HomePageState extends State<HomePage> {
           HomePage.documentsSubpage => const DocumentsPage(),
           HomePage.sheetsSubpage => const SheetsPage(),
           HomePage.pdfSubpage => const PdfLibraryPage(),
+          HomePage.calcSubpage => const CalcPage(),
           HomePage.settingsSubpage => const SettingsPage(),
           _ => BrowsePage(path: widget.path),
         },

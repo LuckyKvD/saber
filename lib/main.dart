@@ -29,6 +29,7 @@ import 'package:saber/data/tools/stroke_properties.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/data/search/search_index.dart';
 import 'package:saber/pages/calc/calc_page.dart';
+import 'package:saber/pages/pdf_library/pdf_split_page.dart';
 import 'package:saber/pages/pdf_library/pdf_reader_page.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:saber/pages/search/handwriting_search_page.dart';
@@ -89,6 +90,7 @@ Future<void> appRunner(List<String> args) async {
     };
   }
 
+  // Feder zeigt nur noch die Ubuntu-Ansicht (Yaru).
   StrokeOptionsExtension.setDefaults();
   Stows.markAsOnMainIsolate();
 
@@ -106,6 +108,11 @@ Future<void> appRunner(List<String> args) async {
     stows.url.waitUntilRead(),
     stows.allowInsecureConnections.waitUntilRead(),
     stows.appLockEnabled.waitUntilRead(),
+    stows.platform.waitUntilRead().then((_) {
+      if (stows.platform.value != TargetPlatform.linux) {
+        stows.platform.value = TargetPlatform.linux;
+      }
+    }),
     PencilShader.init(),
     Printing.info().then((info) {
       Editor.canRasterPdf = info.canRaster;
@@ -143,6 +150,22 @@ Future<void> appRunner(List<String> args) async {
       );
     }
   });
+
+  // Feder: Ein Fehler beim Bauen eines Bildschirmteils soll nur diesen Teil
+  // ersetzen, nicht die ganze App lahmlegen.
+  ErrorWidget.builder = (details) => Material(
+    color: const Color(0x00000000),
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          'Hier ist etwas schiefgegangen.\nBitte zurückgehen und es erneut versuchen.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
+        ),
+      ),
+    ),
+  );
 
   HttpOverrides.global = NcHttpOverrides();
   runApp(SentryWidget(child: TranslationProvider(child: const App())));
@@ -303,6 +326,13 @@ class const App({super.key}) extends StatefulWidget {
         path: RoutePaths.sheet,
         builder: (context, state) =>
             SheetEditorPage(path: state.uri.queryParameters['path'] ?? ''),
+      ),
+      GoRoute(
+        path: RoutePaths.pdfSplit,
+        builder: (context, state) => PdfSplitPage(
+          left: state.uri.queryParameters['left'] ?? '',
+          right: state.uri.queryParameters['right'],
+        ),
       ),
       GoRoute(
         path: RoutePaths.calc,

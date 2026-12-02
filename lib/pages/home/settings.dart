@@ -351,42 +351,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   ],
                 ),
                 SettingsSelection(
-                  title: t.settings.prefLabels.platform,
-                  iconBuilder: (i) => switch (stows.platform.value) {
-                    .iOS || .macOS => Icons.apple,
-                    .linux => FontAwesomeIcons.ubuntu,
-                    _ => materialIcon,
-                  },
-                  pref: _SettingsStows.platform,
-                  optionsWidth: 60,
-                  options: [
-                    ToggleButtonsOption(() {
-                      if (usesMaterialByDefault)
-                        return defaultTargetPlatform.index;
-                      return TargetPlatform.android.index;
-                    }(), UniIcon(materialIcon, semanticLabel: 'Material')),
-                    ToggleButtonsOption(() {
-                      // Hack to allow screenshot golden tests
-                      if (kDebugMode && stows.platform.value.isCupertino)
-                        return stows.platform.value.index;
-                      if (usesCupertinoByDefault)
-                        return defaultTargetPlatform.index;
-                      return TargetPlatform.iOS.index;
-                    }(), const Icon(Icons.apple, semanticLabel: 'Cupertino')),
-                    ToggleButtonsOption(
-                      () {
-                        if (usesYaruByDefault)
-                          return defaultTargetPlatform.index;
-                        return TargetPlatform.linux.index;
-                      }(),
-                      const UniIcon(
-                        FontAwesomeIcons.ubuntu,
-                        semanticLabel: 'Yaru',
-                      ),
-                    ),
-                  ],
-                ),
-                SettingsSelection(
                   title: t.settings.prefLabels.layoutSize,
                   subtitle: switch (stows.layoutSize.value) {
                     .auto => t.settings.layoutSizes.auto,

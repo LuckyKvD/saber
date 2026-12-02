@@ -65,7 +65,14 @@ class _CalcPageState extends State<CalcPage> {
   /// Führt eine Taste aus; je nach Wirkung Klick-, Druck- oder Summengeräusch.
   void _press(void Function() f, {_K kind = _K.key}) {
     final before = c.tape.length;
-    setState(f);
+    try {
+      setState(f);
+    } on Object {
+      // Unvorhergesehen: Rechner zurücksetzen statt abzustürzen.
+      setState(c.clearAll);
+      _snack('Unerwarteter Fehler – der Rechner wurde zurückgesetzt.');
+      return;
+    }
     final printed = c.tape.length > before;
     if (kind == _K.total || (printed && c.tape.last.isTotal)) {
       HapticFeedback.mediumImpact();

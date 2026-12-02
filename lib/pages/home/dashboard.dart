@@ -667,7 +667,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             padding: const EdgeInsets.symmetric(horizontal: 3),
             child: FilledButton.tonal(
               style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
-              onPressed: () => context.push(RoutePaths.calc),
+              onPressed: () => _go(HomePage.calcSubpage),
               child: const Column(children: [Icon(Icons.calculate), SizedBox(height: 2), Text('Rechner', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12))]),
             ),
           ),

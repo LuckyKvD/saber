@@ -17,6 +17,12 @@ abstract class RoutePaths {
   static const sheet = '/sheet';
   static const pdfRead = '/pdfread';
   static const calc = '/calc';
+  static const pdfSplit = '/pdfsplit';
+
+  /// Feder: zwei PDFs nebeneinander (Schlüssel der Lesestube).
+  static String pdfSplitKeys(String left, String right) =>
+      '$pdfSplit?left=${Uri.encodeQueryComponent(left)}'
+      '&right=${Uri.encodeQueryComponent(right)}';
 
   /// Feder: Textdokument öffnen (Pfad ohne Endung).
   static String docPath(String path) =>
@@ -124,6 +130,16 @@ abstract class HomeRoutes {
         icon: AdaptiveIcon(
           icon: Icons.menu_book,
           cupertinoIcon: CupertinoIcons.book,
+        ),
+      ),
+    ),
+    HomeRoute._(
+      _homeFunction({'subpage': HomePage.calcSubpage}),
+      destination: const NavigationDestination(
+        label: 'Rechner',
+        icon: AdaptiveIcon(
+          icon: Icons.calculate,
+          cupertinoIcon: CupertinoIcons.plus_slash_minus,
         ),
       ),
     ),

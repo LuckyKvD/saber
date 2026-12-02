@@ -7,7 +7,10 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:saber/data/routes.dart';
+import 'package:saber/pages/pdf_library/pdf_split_page.dart';
 import 'package:saber/components/canvas/page_curl_painter.dart';
 import 'package:saber/pages/pdf_library/pdf_form_fields.dart';
 import 'package:saber/data/pdf_lab/pdf_append.dart';
@@ -23,9 +26,13 @@ import 'package:saber/pages/pdf_library/pdf_pages_page.dart';
 /// Zoom per Zwei-Finger-Geste, „zuletzt gelesene Seite“ wird gemerkt.
 /// Phase 1, Zwischenstand: Umblätter-Effekt, Doppelblatt und Geräusch folgen.
 class PdfReaderPage extends StatefulWidget {
-  const PdfReaderPage({super.key, required this.bookKey});
+  const PdfReaderPage({super.key, required this.bookKey, this.embedded = false, this.onClose});
 
   final String bookKey;
+
+  /// Zwei-Dateien-Ansicht: kein Zurückpfeil, stattdessen [onClose].
+  final bool embedded;
+  final VoidCallback? onClose;
 
   @override
   State<PdfReaderPage> createState() => _PdfReaderPageState();
@@ -40,6 +47,8 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   var _vertical = false;
   // Doppelseitenansicht (Buchansicht, nur Querformat, ohne Anmerkungen).
   var _spread = false;
+  int? _holdSlot; // Doppelblatt: linke Seite bleibt beim Umblättern kurz stehen
+  int _rightOf(int st) => st == 0 ? 0 : st + 1;
   bool get _isSpread => _spread && !_vertical && !_annot && _box.width > _box.height * 1.1;
   int _slotStart(int p) => p <= 0 ? 0 : (p.isOdd ? p : p - 1);
   final _tc = TransformationController();
@@ -918,11 +927,12 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   }
 
   /// Rendert die Seite [idx] in der Größe, in der sie angezeigt wird (für den Umblätter-Effekt).
-  Future<({ui.Image image, Rect rect})?> _capture(int idx) async {
+  Future<({ui.Image image, Rect rect})?> _capture(int idx, {bool rightHalf = false}) async {
     final o = _opened;
     if (o == null || _box.isEmpty) return null;
     final pg = o.document.pages[idx];
-    final scale = math.min(_box.width / pg.width, _box.height / pg.height);
+    final bw = rightHalf ? _box.width / 2 : _box.width;
+    final scale = math.min(bw / pg.width, _box.height / pg.height);
     final w = pg.width * scale;
     final h = pg.height * scale;
     final dpr = math.min(MediaQuery.devicePixelRatioOf(context), 2.0);
@@ -934,7 +944,8 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     ui.decodeImageFromPixels(img.pixels, img.width, img.height, ui.PixelFormat.bgra8888, c.complete);
     final ui1 = await c.future;
     img.dispose();
-    return (image: ui1, rect: Rect.fromLTWH((_box.width - w) / 2, (_box.height - h) / 2, w, h));
+    final x = rightHalf ? _box.width / 2 : (_box.width - w) / 2;
+    return (image: ui1, rect: Rect.fromLTWH(x, (_box.height - h) / 2, w, h));
   }
 
   /// Blättert um [delta] Seiten mit dem Seitenwelleneffekt (wie bei Notizen).
@@ -942,22 +953,19 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     final o = _opened;
     if (o == null || _vertical || _curlBusy) return;
     final n = o.document.pages.length;
-    if (_isSpread) {
-      final st = _slotStart(_page);
-      final t = delta > 0 ? (st == 0 ? 1 : st + 2) : (st <= 1 ? 0 : st - 2);
-      final to = t.clamp(0, n - 1);
-      if (to == st) return;
-      if (lib.flipSound) {
-        _soundChannel.invokeMethod<void>('pageFlip').catchError((_) {});
-      }
-      _tc.value = Matrix4.identity();
-      setState(() => _page = to);
-      return;
+    final spread = _isSpread;
+    final int to;
+    if (spread) {
+      final st0 = _slotStart(_page);
+      final t = delta > 0 ? (st0 == 0 ? 1 : st0 + 2) : (st0 <= 1 ? 0 : st0 - 2);
+      to = t.clamp(0, n - 1);
+      if (to == st0) return;
+    } else {
+      to = (_page + delta).clamp(0, n - 1);
+      if (to == _page) return;
     }
-    final to = (_page + delta).clamp(0, n - 1);
-    if (to == _page) return;
     _curlBusy = true;
-    final from = _page;
+    final from = spread ? _slotStart(_page) : _page;
     final forward = to > from;
     if (lib.flipSound) {
       try {
@@ -967,7 +975,9 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       }
     }
     try {
-      final cap = await _capture(forward ? from : to);
+      // Doppelblatt: die rechte Seite des umschlagenden Blatts.
+      final capIdx = spread ? _rightOf(forward ? from : to) : (forward ? from : to);
+      final cap = capIdx >= n ? null : await _capture(capIdx, rightHalf: spread);
       if (!mounted) {
         cap?.image.dispose();
         return;
@@ -976,6 +986,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
         setState(() => _page = to);
         return;
       }
+      if (spread && forward) _holdSlot = from;
       _tc.value = Matrix4.identity();
       _anim.value = 0;
       setState(() {
@@ -992,15 +1003,39 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       if (!mounted) return;
       setState(() {
         _page = to;
+        _holdSlot = null;
         _curlImage?.dispose();
         _curlImage = null;
       });
+    } on Object catch (_) {
+      // Unvorhergesehen (z. B. Seite nicht renderbar): ohne Effekt weiterblättern, nicht abstürzen.
+      if (mounted) {
+        setState(() {
+          _page = to;
+          _curlImage?.dispose();
+          _curlImage = null;
+        });
+      }
     } finally {
+      _holdSlot = null;
       _curlBusy = false;
     }
   }
 
   double _vHeight = 800;
+
+  /// Zwei Dateien nebeneinander: zweite Datei wählen und in die Teilansicht wechseln.
+  Future<void> _openSplit() async {
+    if (_dirty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Erst die Anmerkungen speichern oder verwerfen.')));
+      return;
+    }
+    final other = await pickPdfBook(context, excludeKey: widget.bookKey);
+    if (other == null || !mounted) return;
+    final b = _book;
+    if (b != null) lib.markOpened(b, _page);
+    context.pushReplacement(RoutePaths.pdfSplitKeys(widget.bookKey, other));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1015,8 +1050,13 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       backgroundColor: cs.surfaceContainerLowest,
       appBar: _chrome
           ? AppBar(
+              automaticallyImplyLeading: !widget.embedded,
               title: Text(_book?.title ?? 'PDF', maxLines: 1, overflow: TextOverflow.ellipsis),
               actions: [
+                if (!widget.embedded && o != null)
+                  IconButton(tooltip: 'Zweite Datei daneben öffnen', icon: const Icon(Icons.vertical_split), onPressed: _openSplit),
+                if (widget.embedded && widget.onClose != null)
+                  IconButton(tooltip: 'Diese Seite schließen', icon: const Icon(Icons.close), onPressed: widget.onClose),
                 if (o != null)
                   IconButton(
                     tooltip: lib.flipSound ? 'Blättergeräusch aus' : 'Blättergeräusch an',
@@ -1264,6 +1304,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   Widget _spreadView(PdfOpened o) {
     final n = o.document.pages.length;
     final st = _slotStart(_page);
+    final lst = _holdSlot ?? st;
     Widget side(int idx, Alignment al) {
       if (idx < 0 || idx >= n) return const SizedBox.shrink();
       final pg = o.document.pages[idx];
@@ -1276,7 +1317,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       );
     }
 
-    final left = st == 0 ? -1 : st;
+    final left = lst == 0 ? -1 : lst;
     final right = st == 0 ? 0 : st + 1;
     return Listener(
       onPointerDown: (e) {
@@ -1294,17 +1335,32 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
         _ptr.remove(e.pointer);
         if (_ptr.isEmpty) _maxPtr = 0;
       },
-      child: InteractiveViewer(
-        transformationController: _tc,
-        maxScale: 6,
-        child: SizedBox.expand(
-          child: Row(
-            children: [
-              Expanded(child: side(left, Alignment.centerRight)),
-              Expanded(child: side(right, Alignment.centerLeft)),
-            ],
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: InteractiveViewer(
+              transformationController: _tc,
+              maxScale: 6,
+              child: SizedBox.expand(
+                child: Row(
+                  children: [
+                    Expanded(child: side(left, Alignment.centerRight)),
+                    Expanded(child: side(right, Alignment.centerLeft)),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
+          if (_curlImage != null)
+            Positioned.fromRect(
+              rect: _curlRect,
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: PageCurlPainter(image: _curlImage!, animation: _anim, forward: _curlForward),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
