@@ -8,7 +8,7 @@ import 'package:flutter/painting.dart' show FileImage, MemoryImage;
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:saber/components/canvas/image/png_editor_image.dart';
+import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/pages/editor/editor.dart';
