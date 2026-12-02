@@ -5,6 +5,7 @@ import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/update_manager.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/pages/home/browse.dart';
+import 'package:saber/pages/home/dashboard.dart';
 import 'package:saber/pages/home/diary.dart';
 import 'package:saber/pages/home/documents.dart';
 import 'package:saber/pages/home/settings.dart';
@@ -20,6 +21,7 @@ class HomePage extends StatefulWidget {
   @override
   State<HomePage> createState() => _HomePageState();
 
+  static const dashboardSubpage = 'start';
   static const recentSubpage = 'recent';
   static const browseSubpage = 'browse';
   static const diarySubpage = 'diary';
@@ -28,6 +30,7 @@ class HomePage extends StatefulWidget {
   static const pdfSubpage = 'pdf';
   static const settingsSubpage = 'settings';
   static const List<String> subpages = [
+    dashboardSubpage,
     browseSubpage,
     diarySubpage,
     documentsSubpage,
@@ -62,6 +65,7 @@ class _HomePageState extends State<HomePage> {
       child: KeyedSubtree(
         key: ValueKey(widget.subpage),
         child: switch (widget.subpage) {
+          HomePage.dashboardSubpage => const DashboardPage(),
           HomePage.browseSubpage ||
           HomePage.recentSubpage => BrowsePage(path: widget.path),
           HomePage.diarySubpage => const DiaryPage(),
@@ -79,7 +83,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return ResponsiveNavbar(
       selectedIndex: widget.subpage == HomePage.recentSubpage
-          ? 0
+          ? 1
           : HomePage.subpages.indexOf(widget.subpage),
       body: body,
     );

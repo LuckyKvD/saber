@@ -56,7 +56,7 @@ abstract class RoutePaths {
 
 abstract class HomeRoutes {
   static String browseFilePath(String? filePath) {
-    var path = routes[0].path;
+    var path = routes[1].path;
     if (filePath != '/' && filePath != '' && filePath != null) {
       path += '?path=${Uri.encodeQueryComponent(filePath)}';
     }
@@ -66,6 +66,16 @@ abstract class HomeRoutes {
   static final PathFunction _homeFunction = pathToFunction(RoutePaths.home);
 
   static List<HomeRoute> get routes => <HomeRoute>[
+    HomeRoute._(
+      _homeFunction({'subpage': HomePage.dashboardSubpage}),
+      destination: const NavigationDestination(
+        label: 'Start',
+        icon: AdaptiveIcon(
+          icon: Icons.dashboard,
+          cupertinoIcon: CupertinoIcons.square_grid_2x2_fill,
+        ),
+      ),
+    ),
     HomeRoute._(
       _homeFunction({'subpage': HomePage.browseSubpage}),
       destination: const NavigationDestination(

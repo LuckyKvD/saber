@@ -17,6 +17,56 @@ enum NcKind {
   final String collectionLabel;
 }
 
+/// Ein Termin aus Nextcloud (für die Startseite).
+class DavEvent {
+  const DavEvent({required this.title, required this.start, required this.end, required this.allDay, this.location});
+
+  final String title;
+  final DateTime start, end;
+  final bool allDay;
+  final String? location;
+
+  Map<String, dynamic> toJson() => {
+    't': title,
+    's': start.millisecondsSinceEpoch,
+    'e': end.millisecondsSinceEpoch,
+    if (allDay) 'a': 1,
+    if (location != null) 'l': location,
+  };
+
+  static DavEvent fromJson(Map<String, dynamic> j) => DavEvent(
+    title: j['t'] as String,
+    start: DateTime.fromMillisecondsSinceEpoch(j['s'] as int),
+    end: DateTime.fromMillisecondsSinceEpoch(j['e'] as int),
+    allDay: j['a'] == 1,
+    location: j['l'] as String?,
+  );
+}
+
+/// Eine offene Aufgabe aus Nextcloud.
+class DavTask {
+  const DavTask({required this.title, this.due, this.dueHasTime = false, this.list});
+
+  final String title;
+  final DateTime? due;
+  final bool dueHasTime;
+  final String? list;
+
+  Map<String, dynamic> toJson() => {
+    't': title,
+    if (due != null) 'd': due!.millisecondsSinceEpoch,
+    if (dueHasTime) 'h': 1,
+    if (list != null) 'n': list,
+  };
+
+  static DavTask fromJson(Map<String, dynamic> j) => DavTask(
+    title: j['t'] as String,
+    due: j['d'] == null ? null : DateTime.fromMillisecondsSinceEpoch(j['d'] as int),
+    dueHasTime: j['h'] == 1,
+    list: j['n'] as String?,
+  );
+}
+
 /// Eine Sammlung auf dem Server: Aufgabenliste, Kalender oder Adressbuch.
 class DavCollection {
   const DavCollection({required this.name, required this.url});
@@ -144,6 +194,167 @@ abstract class NextcloudDav {
       client.close();
     }
   }
+
+  // ------------------------------------------------------------- Lesen
+
+  static Future<List<String>> _report(Uri url, String body) async {
+    final client = NextcloudClientExtension.newHttpClient();
+    try {
+      final request = http.Request('REPORT', url)
+        ..headers.addAll({
+          'Authorization': _authHeader,
+          'Depth': '1',
+          'Content-Type': 'application/xml; charset=utf-8',
+        })
+        ..body = body;
+      final response = await http.Response.fromStream(await client.send(request));
+      if (response.statusCode != 207) {
+        throw StateError('Abfrage abgelehnt (Status ${response.statusCode}).');
+      }
+      final xml = utf8.decode(response.bodyBytes, allowMalformed: true);
+      return [
+        for (final m in RegExp(
+          r'<(?:\w+:)?calendar-data[^>]*>([\s\S]*?)</(?:\w+:)?calendar-data>',
+        ).allMatches(xml))
+          _unescape(m.group(1)!.replaceAll('&#13;', '').replaceAll('<![CDATA[', '').replaceAll(']]>', '')),
+      ];
+    } finally {
+      client.close();
+    }
+  }
+
+  static String _utcStamp(DateTime d) => _stamp(d.toUtc());
+
+  /// Termine von [from] (inklusive) bis [to] (exklusive). Wiederholungen löst
+  /// der Server auf.
+  static Future<List<DavEvent>> fetchEvents(DavCollection calendar, DateTime from, DateTime to) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final a = _utcStamp(from), b = _utcStamp(to);
+    final blobs = await _report(
+      calendar.url,
+      '<?xml version="1.0" encoding="utf-8"?>'
+      '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
+      '<d:prop><c:calendar-data><c:expand start="$a" end="$b"/></c:calendar-data></d:prop>'
+      '<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">'
+      '<c:time-range start="$a" end="$b"/></c:comp-filter></c:comp-filter></c:filter>'
+      '</c:calendar-query>',
+    );
+    return [for (final blob in blobs) ...parseEvents(blob)];
+  }
+
+  /// Offene Aufgaben (nicht erledigt, nicht abgebrochen).
+  static Future<List<DavTask>> fetchOpenTasks(DavCollection list) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final blobs = await _report(
+      list.url,
+      '<?xml version="1.0" encoding="utf-8"?>'
+      '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
+      '<d:prop><c:calendar-data/></d:prop>'
+      '<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO">'
+      '<c:prop-filter name="COMPLETED"><c:is-not-defined/></c:prop-filter>'
+      '</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>',
+    );
+    return [for (final blob in blobs) ...parseTasks(blob, list.name)];
+  }
+
+  /// Zerlegt ICS-Text in Zeilen (Fortsetzungszeilen werden angehängt) und liefert
+  /// je Komponente [name] ihre Eigenschaften.
+  static List<Map<String, ({String value, String params})>> _components(String ics, String name) {
+    final lines = <String>[];
+    for (final raw in ics.split(RegExp(r'\r?\n'))) {
+      if ((raw.startsWith(' ') || raw.startsWith('\t')) && lines.isNotEmpty) {
+        lines[lines.length - 1] += raw.substring(1);
+      } else {
+        lines.add(raw);
+      }
+    }
+    final out = <Map<String, ({String value, String params})>>[];
+    Map<String, ({String value, String params})>? cur;
+    var depth = 0;
+    for (final l in lines) {
+      if (l == 'BEGIN:$name') {
+        cur = {};
+        depth = 0;
+        continue;
+      }
+      if (cur == null) continue;
+      if (l == 'END:$name') {
+        out.add(cur);
+        cur = null;
+        continue;
+      }
+      if (l.startsWith('BEGIN:')) {
+        depth++;
+        continue;
+      }
+      if (l.startsWith('END:')) {
+        depth--;
+        continue;
+      }
+      if (depth > 0) continue; // z. B. VALARM
+      final colon = l.indexOf(':');
+      if (colon < 0) continue;
+      final head = l.substring(0, colon);
+      final semi = head.indexOf(';');
+      final key = (semi < 0 ? head : head.substring(0, semi)).toUpperCase();
+      cur.putIfAbsent(key, () => (value: l.substring(colon + 1), params: semi < 0 ? '' : head.substring(semi + 1).toUpperCase()));
+    }
+    return out;
+  }
+
+  static String _unIcs(String s) => s
+      .replaceAll(r'\n', '\n')
+      .replaceAll(r'\N', '\n')
+      .replaceAll(r'\,', ',')
+      .replaceAll(r'\;', ';')
+      .replaceAll(r'\\', r'\');
+
+  /// `(Zeitpunkt, hatUhrzeit)`; `…Z` = UTC, sonst Ortszeit des Geräts.
+  static (DateTime, bool)? _parseWhen(({String value, String params})? p) {
+    if (p == null) return null;
+    final v = p.value.trim();
+    final m = RegExp(r'^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$').firstMatch(v);
+    if (m == null) return null;
+    final y = int.parse(m.group(1)!), mo = int.parse(m.group(2)!), d = int.parse(m.group(3)!);
+    if (m.group(4) == null) return (DateTime(y, mo, d), false);
+    final h = int.parse(m.group(4)!), mi = int.parse(m.group(5)!), sec = int.tryParse(m.group(6) ?? '0') ?? 0;
+    final dt = m.group(7) == null ? DateTime(y, mo, d, h, mi, sec) : DateTime.utc(y, mo, d, h, mi, sec).toLocal();
+    return (dt, true);
+  }
+
+  static List<DavEvent> parseEvents(String ics) {
+    final out = <DavEvent>[];
+    for (final c in _components(ics, 'VEVENT')) {
+      final status = c['STATUS']?.value.toUpperCase();
+      if (status == 'CANCELLED') continue;
+      final s = _parseWhen(c['DTSTART']);
+      if (s == null) continue;
+      final e = _parseWhen(c['DTEND']);
+      final allDay = !s.$2;
+      final end = e?.$1 ?? (allDay ? s.$1.add(const Duration(days: 1)) : s.$1);
+      final title = c['SUMMARY'] == null ? '(ohne Titel)' : _unIcs(c['SUMMARY']!.value);
+      final loc = c['LOCATION'] == null ? null : _unIcs(c['LOCATION']!.value).trim();
+      out.add(DavEvent(title: title, start: s.$1, end: end, allDay: allDay, location: loc == null || loc.isEmpty ? null : loc));
+    }
+    return out;
+  }
+
+  static List<DavTask> parseTasks(String ics, String? list) {
+    final out = <DavTask>[];
+    for (final c in _components(ics, 'VTODO')) {
+      final status = c['STATUS']?.value.toUpperCase();
+      if (status == 'COMPLETED' || status == 'CANCELLED') continue;
+      if (c.containsKey('COMPLETED')) continue;
+      if ((int.tryParse(c['PERCENT-COMPLETE']?.value ?? '') ?? 0) >= 100) continue;
+      final due = _parseWhen(c['DUE']);
+      final title = c['SUMMARY'] == null ? '(ohne Titel)' : _unIcs(c['SUMMARY']!.value);
+      out.add(DavTask(title: title, due: due?.$1, dueHasTime: due?.$2 ?? false, list: list));
+    }
+    return out;
+  }
+
 
   static String _icsText(String s) => s
       .replaceAll(r'\', r'\\')

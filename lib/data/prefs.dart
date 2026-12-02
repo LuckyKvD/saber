@@ -543,6 +543,23 @@ class Stows {
     <String>[],
     volatile: !_isOnMainIsolate,
   );
+  /// Feder-Startseite: gewählte Nextcloud-Kalender und Aufgabenlisten (Adressen)
+  /// sowie der zuletzt geladene Stand für die Anzeige ohne Netz.
+  final dashCalendars = PlainStow(
+    'dashCalendars',
+    <String>[],
+    volatile: !_isOnMainIsolate,
+  );
+  final dashTaskLists = PlainStow(
+    'dashTaskLists',
+    <String>[],
+    volatile: !_isOnMainIsolate,
+  );
+  final dashCache = PlainStow(
+    'dashCache',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
   final recentFiles = PlainStow(
     'recentFiles',
     <String>[],
