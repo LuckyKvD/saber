@@ -9,6 +9,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as flutter_quill;
 import 'package:keybinder/keybinder.dart';
@@ -63,6 +64,7 @@ import 'package:saber/data/search/line_grouper.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/diary.dart';
+import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
@@ -1662,6 +1664,11 @@ class EditorState extends State<Editor> {
       '$filePath.p',
       previewBytes,
       awaitWrite: true,
+    );
+    // Die Listen laden die Vorschau per Dateipfad aus dem Bildspeicher; ohne
+    // Verwerfen bliebe dort das alte Bild stehen.
+    PaintingBinding.instance.imageCache.evict(
+      DecryptedFileImage(FileManager.getFile('$filePath.p')),
     );
     // Feder: Suchindex dieser Notiz im Hintergrund nachziehen.
     if (coreInfo.filePath != QuickNote.path) {

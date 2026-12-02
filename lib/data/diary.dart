@@ -238,8 +238,9 @@ abstract class Diary {
     try {
       for (final page in core.pages) {
         for (final img in page.images) {
-          if (img.stamp || img is! PngEditorImage) continue;
+          if (img.stamp || !img.inStrip || img is! PngEditorImage) continue;
           final p = img.imageProvider;
+          _log.info('Foto-Vorschau: ${p.runtimeType}');
           final Uint8List bytes;
           if (p is MemoryImage) {
             bytes = p.bytes;
