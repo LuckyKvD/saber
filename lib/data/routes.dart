@@ -16,6 +16,7 @@ abstract class RoutePaths {
   static const doc = '/doc';
   static const sheet = '/sheet';
   static const pdfRead = '/pdfread';
+  static const calc = '/calc';
 
   /// Feder: Textdokument öffnen (Pfad ohne Endung).
   static String docPath(String path) =>

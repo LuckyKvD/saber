@@ -38,6 +38,10 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   Object? _error;
   var _page = 0;
   var _vertical = false;
+  // Doppelseitenansicht (Buchansicht, nur Querformat, ohne Anmerkungen).
+  var _spread = false;
+  bool get _isSpread => _spread && !_vertical && !_annot && _box.width > _box.height * 1.1;
+  int _slotStart(int p) => p <= 0 ? 0 : (p.isOdd ? p : p - 1);
   final _tc = TransformationController();
   late final AnimationController _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
   ui.Image? _curlImage;
@@ -938,6 +942,18 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     final o = _opened;
     if (o == null || _vertical || _curlBusy) return;
     final n = o.document.pages.length;
+    if (_isSpread) {
+      final st = _slotStart(_page);
+      final t = delta > 0 ? (st == 0 ? 1 : st + 2) : (st <= 1 ? 0 : st - 2);
+      final to = t.clamp(0, n - 1);
+      if (to == st) return;
+      if (lib.flipSound) {
+        _soundChannel.invokeMethod<void>('pageFlip').catchError((_) {});
+      }
+      _tc.value = Matrix4.identity();
+      setState(() => _page = to);
+      return;
+    }
     final to = (_page + delta).clamp(0, n - 1);
     if (to == _page) return;
     _curlBusy = true;
@@ -1024,7 +1040,23 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                     icon: const Icon(Icons.grid_view),
                     onPressed: _openOverview,
                   ),
-                if (o != null && _canWrite && !_vertical) ...[
+                if (o != null && !_vertical && !_annot)
+                  IconButton(
+                    tooltip: _spread ? 'Einzelseite' : 'Doppelseitenansicht (Querformat)',
+                    icon: Icon(_spread ? Icons.crop_portrait : Icons.auto_stories),
+                    onPressed: () {
+                      final s = !_spread;
+                      setState(() {
+                        _spread = s;
+                        _tc.value = Matrix4.identity();
+                      });
+                      if (s && _box.width <= _box.height * 1.1) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                            content: Text('Doppelseiten erscheinen im Querformat – Gerät drehen.')));
+                      }
+                    },
+                  ),
+                if (o != null && _canWrite && !_vertical && !_isSpread) ...[
                   IconButton(
                     tooltip: 'Seite nach links drehen',
                     icon: const Icon(Icons.rotate_left),
@@ -1092,7 +1124,11 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Row(
                       children: [
-                        Text('${_page + 1} / ${o.document.pages.length}'),
+                        Text(_isSpread
+                            ? (_slotStart(_page) == 0
+                                ? '1 / ${o.document.pages.length}'
+                                : '${_slotStart(_page) + 1}–${math.min(_slotStart(_page) + 2, o.document.pages.length)} / ${o.document.pages.length}')
+                            : '${_page + 1} / ${o.document.pages.length}'),
                         Expanded(
                           child: Slider(
                             value: _page.toDouble(),
@@ -1164,6 +1200,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       builder: (c, box) {
         _box = box.biggest;
         final pg = o.document.pages[_page.clamp(0, o.document.pages.length - 1)];
+        if (_isSpread) return _spreadView(o);
         if (_annot && !_stored.containsKey(_page) && !_loadingStored.contains(_page)) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _ensureStored();
@@ -1221,6 +1258,54 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
           ),
         );
       },
+    );
+  }
+
+  Widget _spreadView(PdfOpened o) {
+    final n = o.document.pages.length;
+    final st = _slotStart(_page);
+    Widget side(int idx, Alignment al) {
+      if (idx < 0 || idx >= n) return const SizedBox.shrink();
+      final pg = o.document.pages[idx];
+      return Align(
+        alignment: al,
+        child: AspectRatio(
+          aspectRatio: pg.width / pg.height,
+          child: PdfPageView(key: ValueKey('sp$idx'), document: o.document, pageNumber: idx + 1),
+        ),
+      );
+    }
+
+    final left = st == 0 ? -1 : st;
+    final right = st == 0 ? 0 : st + 1;
+    return Listener(
+      onPointerDown: (e) {
+        _ptr[e.pointer] = e.position;
+        if (_ptr.length == 1) {
+          _down = e.position;
+          _downAt = DateTime.now();
+          _maxPtr = 1;
+        } else {
+          _maxPtr = 2;
+        }
+      },
+      onPointerUp: _pointerUp,
+      onPointerCancel: (e) {
+        _ptr.remove(e.pointer);
+        if (_ptr.isEmpty) _maxPtr = 0;
+      },
+      child: InteractiveViewer(
+        transformationController: _tc,
+        maxScale: 6,
+        child: SizedBox.expand(
+          child: Row(
+            children: [
+              Expanded(child: side(left, Alignment.centerRight)),
+              Expanded(child: side(right, Alignment.centerLeft)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

@@ -662,6 +662,16 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         b(Icons.table_chart, 'Tabellen', HomePage.sheetsSubpage),
         b(Icons.edit_note, 'Notizen', HomePage.browseSubpage),
         b(Icons.menu_book, 'Lesestube', HomePage.pdfSubpage),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: FilledButton.tonal(
+              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
+              onPressed: () => context.push(RoutePaths.calc),
+              child: const Column(children: [Icon(Icons.calculate), SizedBox(height: 2), Text('Rechner', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12))]),
+            ),
+          ),
+        ),
       ],
     );
   }

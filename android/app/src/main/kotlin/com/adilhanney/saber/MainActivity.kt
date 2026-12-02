@@ -29,6 +29,10 @@ import org.bouncycastle.crypto.generators.Argon2BytesGenerator
 import org.bouncycastle.crypto.params.Argon2Parameters
 
 class MainActivity: FlutterFragmentActivity() {
+    // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
+    private var calcPool: android.media.SoundPool? = null
+    private val calcIds = HashMap<String, Int>()
+
     // Feder-Startseite: letzte Anrufe lesen (READ_CALL_LOG, nur anzeigen).
     private var callPermResult: MethodChannel.Result? = null
 
@@ -151,7 +155,33 @@ class MainActivity: FlutterFragmentActivity() {
         // Feder: Blaettergeraeusch (res/raw/page_flip.wav)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/sound")
             .setMethodCallHandler { call, result ->
-                if (call.method == "pageFlip") {
+                if (call.method == "calcInit" || call.method == "calcKey" ||
+                    call.method == "calcPrint" || call.method == "calcTotal") {
+                    try {
+                        if (calcPool == null) {
+                            val attrs = android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build()
+                            val pool = android.media.SoundPool.Builder()
+                                .setMaxStreams(4).setAudioAttributes(attrs).build()
+                            for (n in listOf("calc_key", "calc_print", "calc_total")) {
+                                val rid = resources.getIdentifier(n, "raw", packageName)
+                                if (rid != 0) calcIds[n] = pool.load(this, rid, 1)
+                            }
+                            calcPool = pool
+                        }
+                        val key = when (call.method) {
+                            "calcKey" -> "calc_key"
+                            "calcPrint" -> "calc_print"
+                            "calcTotal" -> "calc_total"
+                            else -> null
+                        }
+                        val sid = if (key != null) calcIds[key] else null
+                        if (sid != null) calcPool?.play(sid, 1f, 1f, 1, 0, 1f)
+                    } catch (e: Throwable) {}
+                    result.success(null)
+                } else if (call.method == "pageFlip") {
                     try {
                         val id = resources.getIdentifier("page_flip", "raw", packageName)
                         if (id != 0) {

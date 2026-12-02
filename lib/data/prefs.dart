@@ -591,6 +591,17 @@ class Stows {
     <String>[],
     volatile: !_isOnMainIsolate,
   );
+  /// Tischrechner: Druckgeräusch und Nachkommastellen (-1 = Gleitkomma).
+  final calcSound = PlainStow(
+    'calcSound',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+  final calcDecimals = PlainStow(
+    'calcDecimals',
+    2,
+    volatile: !_isOnMainIsolate,
+  );
   final dashFavCache = PlainStow(
     'dashFavCache',
     '',
