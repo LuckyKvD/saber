@@ -168,39 +168,6 @@ class _InnerCanvasState extends State<InnerCanvas> {
           child: DeferredPointerHandler(
             child: Stack(
               children: [
-                // Feder-Tagebuch: Beschriftung über der Fotoleiste.
-                if (Diary.isDiaryPath(widget.coreInfo.filePath) &&
-                    page.images.any((i) => i.inStrip))
-                  Positioned(
-                    left: EditorImage.rowMargin,
-                    right: EditorImage.rowMargin,
-                    top: page.images
-                            .where((i) => i.inStrip)
-                            .map((i) => i.dstRect.top)
-                            .reduce((a, b) => a < b ? a : b) -
-                        22,
-                    height: 18,
-                    child: IgnorePointer(
-                      child: Row(
-                        children: [
-                          Text(
-                            'Fotos',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: primaryColor.withValues(alpha: 0.6),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Divider(
-                              height: 1,
-                              color: primaryColor.withValues(alpha: 0.35),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 if (page.backgroundImage != null)
                   CanvasImage(
                     filePath: widget.coreInfo.filePath,
@@ -240,6 +207,8 @@ class _InnerCanvasState extends State<InnerCanvas> {
                     actions: widget.textBoxActions,
                   ),
                 for (int i = 0; i < page.images.length; i++)
+                  // Tagebuch-Fotos stehen in der Bildleiste über dem Blatt, nicht auf der Seite.
+                  if (!(page.images[i].inStrip && Diary.isDiaryPath(widget.coreInfo.filePath)))
                   CanvasImage(
                     filePath: widget.coreInfo.filePath,
                     image: page.images[i],

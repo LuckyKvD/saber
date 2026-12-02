@@ -63,6 +63,7 @@ import 'package:saber/data/search/correction_dictionary.dart';
 import 'package:saber/data/search/line_grouper.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
+import 'package:saber/components/canvas/diary_photo_layer.dart';
 import 'package:saber/data/diary.dart';
 import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -1324,7 +1325,10 @@ class EditorState extends State<Editor> {
           select.selectResult.pageIndexStart = select.selectResult.pageIndex;
         } else {
           shouldSave = false;
-          select.onDragEnd(page.strokes, page.images);
+          select.onDragEnd(page.strokes, [
+            for (final i in page.images)
+              if (!(i.inStrip && Diary.isDiaryPath(coreInfo.filePath))) i,
+          ]);
 
           // Linien und Fotos, die nur teilweise im Lasso liegen, am Rand abschneiden.
           final cuts = select.cutStrokes(List.of(page.strokes));
@@ -2907,6 +2911,7 @@ class EditorState extends State<Editor> {
     final lasso = select.lassoPoints;
     if (lasso.length < 3) return;
     for (final image in List.of(page.images)) {
+      if (image.inStrip && Diary.isDiaryPath(coreInfo.filePath)) continue;
       final rect = image.dstRect;
       if (rect.isEmpty) continue;
       // Anteil der Abtastpunkte des Fotos, die im Lasso liegen.
@@ -3695,6 +3700,22 @@ class EditorState extends State<Editor> {
       ),
     );
 
+    final diaryStrip = Diary.isDiaryPath(coreInfo.filePath)
+        ? <EditorImage>[
+            for (final pg in coreInfo.pages)
+              for (final im in pg.images)
+                if (im.inStrip) im,
+          ]
+        : const <EditorImage>[];
+    final canvasShown = !Diary.isDiaryPath(coreInfo.filePath)
+        ? canvas
+        : DiaryPhotoLayer(
+            images: diaryStrip,
+            readOnly: coreInfo.readOnly,
+            onDelete: onDeleteImage,
+            child: canvas,
+          );
+
     Widget body;
     if (isToolbarVertical) {
       final editorToolbarAlignment = stows.editorToolbarAlignment.value;
@@ -3709,7 +3730,7 @@ class EditorState extends State<Editor> {
                   child: SafeArea(
                     left: editorToolbarAlignment != .left,
                     right: editorToolbarAlignment != .right,
-                    child: canvas,
+                    child: canvasShown,
                   ),
                 ),
                 if (showWritingPad) _buildWritingPad(),
@@ -3732,7 +3753,7 @@ class EditorState extends State<Editor> {
             child: SafeArea(
               top: editorToolbarAlignment != .up,
               bottom: editorToolbarAlignment != .down,
-              child: canvas,
+              child: canvasShown,
             ),
           ),
           if (showWritingPad && editorToolbarAlignment != .up)
