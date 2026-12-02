@@ -508,11 +508,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                     flex: 6,
                     child: Row(
                       children: [
-                        Expanded(flex: 4, child: calls),
+                        Expanded(child: events),
                         const SizedBox(width: 8),
-                        Expanded(flex: 5, child: events),
-                        const SizedBox(width: 8),
-                        Expanded(flex: 5, child: tasks),
+                        Expanded(child: tasks),
                       ],
                     ),
                   ),
@@ -523,7 +521,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                       children: [
                         Expanded(child: recent),
                         const SizedBox(width: 8),
-                        SizedBox(width: 230, child: monthSmall),
+                        Expanded(child: calls),
+                        const SizedBox(width: 8),
+                        SizedBox(width: 210, child: monthSmall),
                       ],
                     ),
                   ),
