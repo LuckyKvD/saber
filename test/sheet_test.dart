@@ -1237,4 +1237,16 @@ void moreFunctionTests() {
     expect(irr, greaterThan(0));
     expect(d('=SUMQUADRAT(A1:A4)'), '30');
   });
+
+  test('DATWERT versteht ISO-Datum; TEXT-Formatcodes werden beim xlsx-Import lokalisiert', () {
+    final w = wb({'A1': '=DATWERT("2024-03-15")', 'A2': '=DATWERT("2024-02-30")'});
+    expect(v(w, 'A1'), 45366.0);
+    expect(d(w, 'A2'), '#WERT!');
+    final n = swapTextFormatSeparators(FormulaParser.parse('TEXT(1234.5,"#,##0.00")', english: true));
+    expect(formulaText(n), 'TEXT(1234,5;"#.##0,00")');
+    final dt = swapTextFormatSeparators(FormulaParser.parse('TEXT(A1,"dd.mm.yyyy")', english: true));
+    expect(formulaText(dt), 'TEXT(A1;"dd.mm.yyyy")');
+    // Hin und zurück ergibt wieder das Original.
+    expect(formulaText(swapTextFormatSeparators(n), english: true), 'TEXT(1234.5,"#,##0.00")');
+  });
 }

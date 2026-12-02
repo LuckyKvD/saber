@@ -836,7 +836,7 @@ class _XlsxReader {
       Node? node;
       try {
         if (text.isNotEmpty) {
-          node = FormulaParser.parse(_unXlfn(text), english: true);
+          node = swapTextFormatSeparators(FormulaParser.parse(_unXlfn(text), english: true));
           if (_a(f, 't') == 'shared' && si != null) masters[si] = (c: col, r: row, node: node);
         } else if (_a(f, 't') == 'shared' && si != null && masters.containsKey(si)) {
           final m = masters[si]!;
@@ -1251,7 +1251,7 @@ class _XlsxWriter {
       final p = cell.parsed;
       if (p.formula != null) {
         final v = wb.valueAt(si, c, r);
-        final f = _esc(_withXlfn(formulaText(p.formula!, english: true)));
+        final f = _esc(_withXlfn(formulaText(swapTextFormatSeparators(p.formula!), english: true)));
         if (v is double) {
           b.write('<c r="$ref"$sAttr><f>$f</f><v>${_num(v)}</v></c>');
         } else if (v is bool) {

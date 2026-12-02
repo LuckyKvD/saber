@@ -1095,6 +1095,37 @@ Node mapRefs(Node n, RefNode? Function(RefNode r) f) {
   return go(n);
 }
 
+/// Vertauscht in den Formatcodes von TEXT() Punkt und Komma (englisch <-> deutsch).
+/// Datumsformate bleiben unberührt. Die Umkehrung ist dieselbe Funktion.
+Node swapTextFormatSeparators(Node n) {
+  String swap(String f) {
+    final bare = f.replaceAll(RegExp(r'"[^"]*"'), '').replaceAll(RegExp(r'\\.'), '');
+    if (RegExp(r'[ymdhsjt]', caseSensitive: false).hasMatch(bare)) return f;
+    final b = StringBuffer();
+    var quoted = false;
+    for (final ch in f.split('')) {
+      if (ch == '"') quoted = !quoted;
+      b.write(quoted ? ch : (ch == '.' ? ',' : (ch == ',' ? '.' : ch)));
+    }
+    return b.toString();
+  }
+
+  Node go(Node n) {
+    if (n is ParenNode) return ParenNode(go(n.e));
+    if (n is UnaryNode) return UnaryNode(n.op, go(n.e));
+    if (n is PercentNode) return PercentNode(go(n.e));
+    if (n is BinaryNode) return BinaryNode(n.op, go(n.l), go(n.r));
+    if (n is CallNode) {
+      final a = [for (final x in n.args) go(x)];
+      if (n.name == 'TEXT' && a.length == 2 && a[1] is StrNode) a[1] = StrNode(swap((a[1] as StrNode).v));
+      return CallNode(n.name, a);
+    }
+    return n;
+  }
+
+  return go(n);
+}
+
 /// Passt Bezüge an, wenn im Blatt [target] Zeilen/Spalten eingefügt
 /// ([delta] > 0) oder gelöscht ([delta] < 0) werden, ab Position [at].
 /// [own] ist das Blatt der Formel (für Bezüge ohne Blattnamen).
@@ -3200,7 +3231,15 @@ Object? _call(CallNode n, EvalCtx x) {
       return (t % 86400) / 86400;
     case 'DATEVALUE':
       need(1, 1);
-      final p = parseLiteral(_str(sv(0))).value;
+      final txt = _str(sv(0)).trim();
+      final iso = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$').firstMatch(txt);
+      if (iso != null) {
+        final y = int.parse(iso.group(1)!), mo = int.parse(iso.group(2)!), da = int.parse(iso.group(3)!);
+        final d = DateTime.utc(y, mo, da);
+        if (mo < 1 || mo > 12 || da < 1 || d.month != mo || d.day != da) throw SheetEx(SheetError.value);
+        return dateToSerial(d).floorToDouble();
+      }
+      final p = parseLiteral(txt).value;
       if (p is double) return p.floorToDouble();
       throw SheetEx(SheetError.value);
     case 'WEEKNUM' || 'ISOWEEKNUM':
