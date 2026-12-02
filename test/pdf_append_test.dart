@@ -379,6 +379,31 @@ void main() {
       expect(r, [1]);
     });
 
+    test('Formular: Felder lesen, Text schreiben (Umlaut), erneut lesen', () {
+      final input = _formPdf();
+      void rd(Uint8List b, Uint8List dst, int off, int len) => dst.setRange(off, off + len, b.sublist(off, off + len));
+      final fields = PdfFormReader.readAll(input.length, (d, o, l) => rd(input, d, o, l));
+      expect(fields.length, 2);
+      expect(fields[0].kind, 'text');
+      expect(fields[0].name, 'a');
+      expect(fields[1].page, 1);
+      expect(fields[0].l, closeTo(0.05, 1e-9));
+      expect(fields[0].t, closeTo(0.9, 1e-9));
+      final upd = PdfFormWriter.buildSparse(input.length, (d, o, l) => rd(input, d, o, l), [
+        PdfFormChange(fields[0].widgetObj, fields[0].fieldObj, 'text', text: 'Müller (€)'),
+      ]);
+      final out = upd.apply(input);
+      final back = PdfFormReader.readAll(out.length, (d, o, l) => rd(out, d, o, l));
+      expect(back[0].value, 'Müller (€)'.replaceAll('€', '€'));
+      expect(back[1].value, '');
+      final tail = latin1.decode(upd.tail);
+      expect(tail.contains('Tj'), isTrue);
+      expect(tail.contains('/Helvetica'), isTrue);
+      // Datei bleibt lesbar: Seitenbaum und Annotationen intakt.
+      final d = PdfDoc(out);
+      expect((d.res(d.pageAt(0).$2['Annots'])! as List).length, 1);
+    });
+
     test('ohne Seiten wird abgelehnt', () {
       expect(() => PdfRewriter.build(_threePagePdf(), const []), throwsA(isA<PdfAppendError>()));
     });

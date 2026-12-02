@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/components/canvas/page_curl_painter.dart';
+import 'package:saber/pages/pdf_library/pdf_form_fields.dart';
 import 'package:saber/data/pdf_lab/pdf_append.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/pdf_annot_saver.dart';
@@ -66,13 +67,18 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   final _patch = <int, List<Rect>>{};
   final _patchImages = <int, ui.Image>{};
   final _undo = <_Snap>[];
-  bool get _dirty => _strokes.isNotEmpty || _removed.values.any((e) => e.isNotEmpty);
+  bool get _dirty => _strokes.isNotEmpty || _removed.values.any((e) => e.isNotEmpty) || _formVals.isNotEmpty;
   var _drawing = false;
   var _saving = false;
   var _canWrite = false;
   var _expSize = -1;
   var _expMod = -1;
   var _forcePop = false;
+
+  // Formularfelder (AcroForm): geladene Felder und noch nicht gespeicherte Eingaben.
+  // Schlüssel: Widget-Objekt (Text, Ankreuzfeld, Auswahl) bzw. Feldobjekt (Auswahlknopf-Gruppe).
+  List<PdfFormField>? _fields;
+  final _formVals = <int, String>{};
 
   @override
   void initState() {
@@ -114,6 +120,8 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
         _opened = o;
         _page = start;
       });
+      _fields = null;
+      if (_canWrite) unawaited(_loadForm(b));
       // Seitengrößen im Hintergrund nachladen, beginnend bei der aktuellen Seite.
       unawaited(o.document.loadPagesProgressively<void>(
         startPageNumber: start + 1,
@@ -127,6 +135,38 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  Future<void> _loadForm(PdfBook b) async {
+    try {
+      final f = await PdfAnnotSaver.loadForm(b);
+      if (mounted) setState(() => _fields = f);
+    } on Object catch (e) {
+      PdfPerfLog.add('Formularfelder lesen fehlgeschlagen: $e');
+      if (mounted) setState(() => _fields = const []);
+    }
+  }
+
+  List<PdfFormChange> _formChanges() {
+    final fs = _fields ?? const <PdfFormField>[];
+    final out = <PdfFormChange>[];
+    final seenGroups = <int>{};
+    for (final f in fs) {
+      if (f.kind == 'radio') {
+        final v = _formVals[f.fieldObj];
+        if (v == null || !seenGroups.add(f.fieldObj)) continue;
+        out.add(PdfFormChange(f.widgetObj, f.fieldObj, 'radio', on: true, onState: v));
+        continue;
+      }
+      final v = _formVals[f.widgetObj];
+      if (v == null) continue;
+      if (f.kind == 'check') {
+        out.add(PdfFormChange(f.widgetObj, f.fieldObj, 'check', on: v == 'on', onState: f.onState));
+      } else {
+        out.add(PdfFormChange(f.widgetObj, f.fieldObj, f.kind, text: v));
+      }
+    }
+    return out;
   }
 
   @override
@@ -177,6 +217,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   }
 
   void _resetEdits() {
+    _formVals.clear();
     _strokes.clear();
     _removed.clear();
     _patch.clear();
@@ -239,6 +280,100 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
 
   static const _penColors = [Color(0xFF111111), Color(0xFF1E4FCC), Color(0xFFCC1A1A), Color(0xFF1B8A3A)];
   static const _markerColors = [Color(0xFFFFEB3B), Color(0xFF8BE36B), Color(0xFFFF8FC8), Color(0xFFFFAB40)];
+
+  Widget _formBar() {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainer,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(
+            children: [
+              const Icon(Icons.edit_note),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Formular geändert (${_formVals.length})')),
+              TextButton(onPressed: _saving ? null : () => setState(_formVals.clear), child: const Text('Verwerfen')),
+              const SizedBox(width: 8),
+              FilledButton(onPressed: _saving ? null : _saveAnnotations, child: Text(_saving ? 'Speichert …' : 'Speichern')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Eingabeelemente über den Formularfeldern der aktuellen Seite.
+  Widget _formLayer(PdfPage pg) {
+    final fs = _fields;
+    if (fs == null || fs.isEmpty) return const SizedBox.shrink();
+    final mine = [for (final f in fs) if (f.page == _page) f];
+    if (mine.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (c, b) {
+        final size = b.biggest;
+        final scale = size.width / pg.width;
+        String? radioSel(int fieldObj) {
+          if (_formVals.containsKey(fieldObj)) return _formVals[fieldObj];
+          for (final f in fs) {
+            if (f.kind == 'radio' && f.fieldObj == fieldObj && f.isOn) return f.onState;
+          }
+          return null;
+        }
+
+        void put(int key, String v, String original) {
+          setState(() {
+            if (v == original) {
+              _formVals.remove(key);
+            } else {
+              _formVals[key] = v;
+            }
+          });
+        }
+
+        return Stack(
+          children: [
+            for (final f in mine)
+              Positioned(
+                left: f.l * size.width,
+                top: f.t * size.height,
+                width: f.w * size.width,
+                height: f.h * size.height,
+                child: switch (f.kind) {
+                  'text' => PdfFormTextInput(
+                    key: ValueKey('ff-${f.widgetObj}'),
+                    field: f,
+                    value: _formVals[f.widgetObj] ?? f.value,
+                    scale: scale,
+                    onChanged: (v) => put(f.widgetObj, v, f.value),
+                  ),
+                  'check' => PdfFormToggle(
+                    field: f,
+                    on: (_formVals[f.widgetObj] ?? (f.isOn ? 'on' : 'off')) == 'on',
+                    onTap: () => put(f.widgetObj, (_formVals[f.widgetObj] ?? (f.isOn ? 'on' : 'off')) == 'on' ? 'off' : 'on', f.isOn ? 'on' : 'off'),
+                  ),
+                  'radio' => PdfFormToggle(
+                    field: f,
+                    on: radioSel(f.fieldObj) == f.onState,
+                    onTap: () {
+                      final orig = fs.where((x) => x.kind == 'radio' && x.fieldObj == f.fieldObj && x.isOn).map((x) => x.onState).firstOrNull;
+                      put(f.fieldObj, f.onState, orig ?? '');
+                    },
+                  ),
+                  _ => PdfFormChoice(
+                    field: f,
+                    value: _formVals[f.widgetObj] ?? f.value,
+                    scale: scale,
+                    onPick: (v) => put(f.widgetObj, v, f.value),
+                  ),
+                },
+              ),
+          ],
+        );
+      },
+    );
+  }
 
   Widget _strokeLayer() {
     return LayoutBuilder(
@@ -505,8 +640,16 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
             alpha: st.alpha,
           ),
       ];
-      final res = await PdfAnnotSaver.save(b, _expSize, _expMod, specs, remove: _removed, rotate: rotate);
-      final nb = await lib.updateBookMeta(b, res.size, res.modified);
+      PdfSaveResult? res;
+      if (_formVals.isNotEmpty) {
+        res = await PdfAnnotSaver.saveForm(b, _expSize, _expMod, _formChanges());
+        _expSize = res.size;
+        _expMod = res.modified;
+        _formVals.clear();
+      }
+      final hasEdits = specs.isNotEmpty || _removed.values.any((e) => e.isNotEmpty) || (rotate != null && rotate.isNotEmpty);
+      if (hasEdits) res = await PdfAnnotSaver.save(b, _expSize, _expMod, specs, remove: _removed, rotate: rotate);
+      final nb = await lib.updateBookMeta(b, res!.size, res.modified);
       lib.markOpened(nb, _page);
       final old = _opened;
       setState(() {
@@ -815,6 +958,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                       ? GestureDetector(onTap: () => setState(() => _chrome = !_chrome), child: _verticalView(o))
                       : _horizontalView(o),
                 ),
+                if (_formVals.isNotEmpty && !_annot) _formBar(),
                 if (_annot)
                   _annotBar()
                 else if (_chrome)
@@ -931,6 +1075,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                         children: [
                           PdfPageView(key: ValueKey(_page), document: o.document, pageNumber: _page + 1),
                           _strokeLayer(),
+                          if (!_annot) _formLayer(pg),
                         ],
                       ),
                     ),

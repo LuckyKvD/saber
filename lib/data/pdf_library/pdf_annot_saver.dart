@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
@@ -217,6 +218,32 @@ abstract class PdfAnnotSaver {
     }
   }
 
+  /// Liest alle ausfüllbaren Formularfelder (leer, wenn das PDF kein AcroForm hat).
+  static Future<List<PdfFormField>> loadForm(PdfBook book) async {
+    final st = await PdfLabNative.stat(book.uri);
+    final fd = await PdfLabNative.openFd(book.uri);
+    final size = st.size;
+    try {
+      return await Isolate.run(() => PdfFormReader.readAll(size, PdfFdReader(fd).read));
+    } on PdfAppendError catch (e) {
+      throw PdfSaveException(e.message);
+    } finally {
+      await PdfLabNative.closeFd(fd);
+    }
+  }
+
+  /// Schreibt Formularwerte als anhängendes Update (gleiche Sicherungskette wie [save]).
+  static Future<PdfSaveResult> saveForm(PdfBook book, int expectedSize, int expectedModified, List<PdfFormChange> changes) {
+    if (changes.isEmpty) throw PdfSaveException('Nichts zu speichern.');
+    return _appendUpdate(
+      book,
+      expectedSize,
+      expectedModified,
+      (size, read) => PdfFormWriter.buildSparse(size, read, changes),
+      '${changes.length} Feld(er)',
+    );
+  }
+
   static Future<PdfSaveResult> save(
     PdfBook book,
     int expectedSize,
@@ -224,10 +251,26 @@ abstract class PdfAnnotSaver {
     List<PdfAnnotSpec> specs, {
     Map<int, Set<int>>? remove,
     Map<int, int>? rotate,
-  }) async {
+  }) {
     if (specs.isEmpty && (remove == null || remove.values.every((e) => e.isEmpty)) && (rotate == null || rotate.isEmpty)) {
       throw PdfSaveException('Nichts zu speichern.');
     }
+    return _appendUpdate(
+      book,
+      expectedSize,
+      expectedModified,
+      (size, read) => PdfAppender.buildSparse(size, read, (_, _) => specs, remove: remove, rotate: rotate),
+      '${specs.length} neu, ${remove?.values.fold<int>(0, (a, b) => a + b.length) ?? 0} entfernt, ${rotate?.length ?? 0} gedreht',
+    );
+  }
+
+  static Future<PdfSaveResult> _appendUpdate(
+    PdfBook book,
+    int expectedSize,
+    int expectedModified,
+    PdfUpdate Function(int size, void Function(Uint8List, int, int) read) build,
+    String what,
+  ) async {
     final sw = Stopwatch()..start();
     final st = await PdfLabNative.stat(book.uri);
     if (!st.canWrite) throw PdfSaveException('Die Datei ist schreibgeschützt.');
@@ -240,7 +283,7 @@ abstract class PdfAnnotSaver {
     final PdfUpdate upd;
     final fd = await PdfLabNative.openFd(book.uri);
     try {
-      upd = PdfAppender.buildSparse(st.size, PdfFdReader(fd).read, (_, _) => specs, remove: remove, rotate: rotate);
+      upd = build(st.size, PdfFdReader(fd).read);
     } on PdfAppendError catch (e) {
       throw PdfSaveException('Dieses PDF lässt sich nicht sicher ergänzen (${e.message}). Es bleibt unverändert.');
     } finally {
@@ -262,8 +305,8 @@ abstract class PdfAnnotSaver {
         throw PdfSaveException('Die geschriebenen Bytes stimmen nicht mit den geplanten überein.');
       }
       await jf.delete();
-      PdfPerfLog.add('Speichern: ${specs.length} neu, ${remove?.values.fold<int>(0, (a, b) => a + b.length) ?? 0} entfernt, ${rotate?.length ?? 0} gedreht, +${tail.length} Byte, ${sw.elapsedMilliseconds} ms');
-      return PdfSaveResult(after.size, after.modified, specs.length);
+      PdfPerfLog.add('Speichern: $what, +${tail.length} Byte, ${sw.elapsedMilliseconds} ms');
+      return PdfSaveResult(after.size, after.modified, 1);
     } on Object catch (e) {
       PdfPerfLog.add('Speichern fehlgeschlagen: $e; rolle zurück');
       try {

@@ -1180,6 +1180,11 @@ abstract class PdfAppender {
     }
     if (objs.isEmpty) throw PdfAppendError('nichts zu speichern');
 
+    return _emit(doc, data, objs, gens, nxt);
+  }
+
+  /// Hängt die Objekte [objs] samt Xref (Tabelle oder Stream wie im Original) an.
+  static PdfUpdate _emit(PdfDoc doc, Uint8List data, Map<int, Uint8List> objs, Map<int, int> gens, int nxt) {
     final out = BytesBuilder();
     final base = data.length;
     if (data.isEmpty || data.last != 10) out.addByte(10);
@@ -1528,5 +1533,613 @@ abstract class PdfRewriter {
       ..add(_serBytes(t))
       ..add(latin1.encode('\nstartxref\n$xpos\n%%EOF\n'));
     return out.toBytes();
+  }
+}
+
+// ==================================================================== Formulare
+
+/// Ein ausfüllbares Formularfeld (AcroForm) auf einer Seite, in Anzeigekoordinaten 0..1
+/// (links/oben, wie die Striche). Nur Werte, die sich einfach ausfüllen lassen.
+class PdfFormField {
+  const PdfFormField({
+    required this.page,
+    required this.widgetObj,
+    required this.fieldObj,
+    required this.kind,
+    required this.name,
+    required this.l,
+    required this.t,
+    required this.w,
+    required this.h,
+    required this.value,
+    required this.fontSize,
+    required this.align,
+    required this.maxLen,
+    required this.multiline,
+    required this.readOnly,
+    required this.password,
+    required this.options,
+    required this.optionValues,
+    required this.onState,
+    required this.pageWidthPt,
+  });
+
+  final int page;
+  final int widgetObj;
+  final int fieldObj;
+
+  /// `text`, `check`, `radio`, `combo` oder `list`.
+  final String kind;
+  final String name;
+  final double l, t, w, h;
+
+  /// Text: Inhalt. Ankreuzfeld/Auswahlknopf: Name des gewählten Zustands (`Off` = aus).
+  final String value;
+  final double fontSize; // pt; 0 = automatisch
+  final int align; // 0 links, 1 mitte, 2 rechts
+  final int maxLen;
+  final bool multiline;
+  final bool readOnly;
+  final bool password;
+  final List<String> options;
+  final List<String> optionValues;
+
+  /// Zustandsname für „an“ (Ankreuzfeld/Auswahlknopf).
+  final String onState;
+
+  /// Seitenbreite in pt (Anzeige), zum Umrechnen der Schriftgröße.
+  final double pageWidthPt;
+
+  bool get isOn => kind == 'check' || kind == 'radio' ? value == onState : false;
+}
+
+/// Eine Änderung eines Feldes.
+class PdfFormChange {
+  const PdfFormChange(this.widgetObj, this.fieldObj, this.kind, {this.text = '', this.on = false, this.onState = 'Yes'});
+  final int widgetObj;
+  final int fieldObj;
+  final String kind;
+  final String text;
+  final bool on;
+  final String onState;
+}
+
+String? _pdfString(Object? v) {
+  if (v is PdfName) return v.name;
+  if (v is! PdfRaw) return null;
+  final b = v.bytes;
+  if (b.isEmpty) return '';
+  Uint8List data;
+  if (b[0] == 0x3c) {
+    final hex = latin1.decode(b).replaceAll(RegExp(r'[<>\s]'), '');
+    final h = hex.length.isOdd ? '${hex}0' : hex;
+    data = Uint8List.fromList([for (var i = 0; i < h.length; i += 2) int.parse(h.substring(i, i + 2), radix: 16)]);
+  } else {
+    final out = <int>[];
+    for (var i = 1; i < b.length - 1; i++) {
+      final c = b[i];
+      if (c != 0x5c) {
+        out.add(c);
+        continue;
+      }
+      i++;
+      if (i >= b.length - 1) break;
+      final e = b[i];
+      switch (e) {
+        case 0x6e:
+          out.add(10);
+        case 0x72:
+          out.add(13);
+        case 0x74:
+          out.add(9);
+        case 0x62:
+          out.add(8);
+        case 0x66:
+          out.add(12);
+        case 0x0d:
+          if (i + 1 < b.length - 1 && b[i + 1] == 0x0a) i++;
+        case 0x0a:
+          break;
+        default:
+          if (e >= 0x30 && e <= 0x37) {
+            var o = e - 0x30;
+            var k = 0;
+            while (k < 2 && i + 1 < b.length - 1 && b[i + 1] >= 0x30 && b[i + 1] <= 0x37) {
+              o = o * 8 + (b[++i] - 0x30);
+              k++;
+            }
+            out.add(o & 255);
+          } else {
+            out.add(e);
+          }
+      }
+    }
+    data = Uint8List.fromList(out);
+  }
+  if (data.length >= 2 && data[0] == 0xfe && data[1] == 0xff) {
+    final units = <int>[for (var i = 2; i + 1 < data.length; i += 2) (data[i] << 8) | data[i + 1]];
+    return String.fromCharCodes(units);
+  }
+  return latin1.decode(data, allowInvalid: true);
+}
+
+/// PDF-Textstring: Latin-1 wenn möglich, sonst UTF-16BE mit BOM.
+PdfRaw _pdfStringOut(String s) {
+  if (s.codeUnits.every((c) => c < 256)) {
+    final b = BytesBuilder()..addByte(0x28);
+    for (final c in s.codeUnits) {
+      if (c == 0x28 || c == 0x29 || c == 0x5c) b.addByte(0x5c);
+      b.addByte(c);
+    }
+    b.addByte(0x29);
+    return PdfRaw(b.toBytes());
+  }
+  final hex = StringBuffer('<FEFF');
+  for (final u in s.codeUnits) {
+    hex.write(u.toRadixString(16).padLeft(4, '0').toUpperCase());
+  }
+  hex.write('>');
+  return PdfRaw(Uint8List.fromList(latin1.encode(hex.toString())));
+}
+
+abstract class PdfFormReader {
+  /// Liest alle ausfüllbaren Felder aller Seiten (ein Durchlauf). Leere Liste, wenn das PDF
+  /// kein AcroForm hat. Signaturen, Knöpfe und versteckte Felder werden übersprungen.
+  static List<PdfFormField> readAll(int length, void Function(Uint8List dst, int off, int len) read) {
+    final buf = Uint8List(length);
+    final doc = PdfDoc(buf, (o, n) => read(buf, o, n));
+    final root = doc.res(doc.trailer!['Root']);
+    if (root is! Map<String, Object?>) return const [];
+    final acro = doc.res(root['AcroForm']);
+    if (acro is! Map<String, Object?>) return const [];
+    final fl = doc.res(acro['Fields']);
+    if (fl is! List || fl.isEmpty) return const [];
+    final out = <PdfFormField>[];
+    final pages = doc.allPages();
+    for (var pi = 0; pi < pages.length; pi++) {
+      final an = doc.res(pages[pi]['Annots']);
+      if (an is! List) continue;
+      PdfFormField? mk;
+      for (final r in an) {
+        if (r is! PdfRef) continue;
+        final wd = doc.res(r);
+        if (wd is! Map<String, Object?>) continue;
+        final st = doc.res(wd['Subtype']);
+        if (st is! PdfName || st.name != 'Widget') continue;
+        try {
+          mk = _field(doc, pi, pages[pi], r, wd);
+        } on PdfAppendError {
+          mk = null;
+        }
+        if (mk != null) out.add(mk);
+      }
+    }
+    return out;
+  }
+
+  static PdfFormField? _field(PdfDoc doc, int pi, Map<String, Object?> page, PdfRef wref, Map<String, Object?> wd) {
+    final flags = wd['F'] == null ? 0 : _num(doc.res(wd['F']));
+    if (flags & 2 != 0 || flags & 32 != 0) return null; // versteckt / nicht sichtbar
+    // Kette Widget -> Eltern
+    final chain = <(int, Map<String, Object?>)>[(wref.n, wd)];
+    var cur = wd;
+    for (var i = 0; i < 16; i++) {
+      final p = cur['Parent'];
+      if (p is! PdfRef) break;
+      final pd = doc.res(p);
+      if (pd is! Map<String, Object?>) break;
+      chain.add((p.n, pd));
+      cur = pd;
+    }
+    Object? inh(String key) {
+      for (final c in chain) {
+        if (c.$2.containsKey(key)) return doc.res(c.$2[key]);
+      }
+      return null;
+    }
+
+    final ftObj = inh('FT');
+    if (ftObj is! PdfName) return null;
+    final ft = ftObj.name;
+    final ff = inh('Ff') == null ? 0 : _num(inh('Ff'));
+    var fieldObj = wref.n;
+    for (final c in chain) {
+      if (c.$2.containsKey('FT')) {
+        fieldObj = c.$1;
+        break;
+      }
+    }
+    final nameParts = <String>[];
+    for (final c in chain.reversed) {
+      final t = _pdfString(doc.res(c.$2['T']));
+      if (t != null && t.isNotEmpty) nameParts.add(t);
+    }
+    final rectO = doc.res(wd['Rect']);
+    if (rectO is! List || rectO.length != 4) return null;
+    final rv = [for (final e in rectO) _dbl(doc.res(e))];
+    final (x0, y0, bw, bh, rot) = doc.pageBox(page);
+    final a = _userToDisplay(rv[0], rv[1], x0, y0, bw, bh, rot);
+    final b = _userToDisplay(rv[2], rv[3], x0, y0, bw, bh, rot);
+    final l = a.$1 < b.$1 ? a.$1 : b.$1;
+    final t = a.$2 < b.$2 ? a.$2 : b.$2;
+    final w = (a.$1 - b.$1).abs();
+    final h = (a.$2 - b.$2).abs();
+    if (w <= 0 || h <= 0) return null;
+    final dispW = rot % 180 == 0 ? bw : bh;
+
+    var kind = '';
+    var value = '';
+    var onState = 'Yes';
+    final opts = <String>[];
+    final optVals = <String>[];
+    switch (ft) {
+      case 'Tx':
+        kind = 'text';
+        value = _pdfString(inh('V')) ?? '';
+      case 'Btn':
+        if (ff & 65536 != 0) return null; // Schaltfläche
+        kind = ff & 32768 != 0 ? 'radio' : 'check';
+        final ap = doc.res(doc.res(wd['AP']) is Map<String, Object?> ? (doc.res(wd['AP']) as Map<String, Object?>)['N'] : null);
+        if (ap is Map<String, Object?>) {
+          for (final k in ap.keys) {
+            if (k != 'Off') {
+              onState = k;
+              break;
+            }
+          }
+        }
+        final asO = doc.res(wd['AS']);
+        value = asO is PdfName ? asO.name : 'Off';
+        if (kind == 'check') {
+          final v = inh('V');
+          if (asO == null && v is PdfName) value = v.name;
+        }
+      case 'Ch':
+        kind = ff & 131072 != 0 ? 'combo' : 'list';
+        value = _pdfString(inh('V')) ?? '';
+        final op = inh('Opt');
+        if (op is List) {
+          for (final o in op) {
+            final oo = doc.res(o);
+            if (oo is List && oo.length >= 2) {
+              optVals.add(_pdfString(doc.res(oo[0])) ?? '');
+              opts.add(_pdfString(doc.res(oo[1])) ?? '');
+            } else {
+              final s = _pdfString(oo) ?? '';
+              optVals.add(s);
+              opts.add(s);
+            }
+          }
+        }
+      default:
+        return null;
+    }
+    var fs = 0.0;
+    final da = inh('DA');
+    final daS = _pdfString(da);
+    if (daS != null) {
+      final m = RegExp(r'([\d.]+)\s+Tf').firstMatch(daS);
+      if (m != null) fs = double.tryParse(m.group(1)!) ?? 0;
+    }
+    return PdfFormField(
+      page: pi,
+      widgetObj: wref.n,
+      fieldObj: fieldObj,
+      kind: kind,
+      name: nameParts.join('.'),
+      l: l,
+      t: t,
+      w: w,
+      h: h,
+      value: value,
+      fontSize: fs,
+      align: inh('Q') == null ? 0 : _num(inh('Q')),
+      maxLen: inh('MaxLen') == null ? 0 : _num(inh('MaxLen')),
+      multiline: ff & 4096 != 0,
+      readOnly: ff & 1 != 0,
+      password: ff & 8192 != 0,
+      options: opts,
+      optionValues: optVals,
+      onState: onState,
+      pageWidthPt: dispW,
+    );
+  }
+}
+
+/// Breiten der Helvetica (WinAnsi) in 1/1000 em für Zeichen 32..126.
+const _helvW = [
+  278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, //  !"#$%&'()*+,-./
+  556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, // 0-9:;<=>?
+  1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, // @A-O
+  667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, // P-Z[\]^_
+  333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, // `a-o
+  556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584, // p-z{|}~
+];
+
+double _tw(String s, double fs) {
+  var w = 0;
+  for (final c in s.codeUnits) {
+    if (c >= 32 && c <= 126) {
+      w += _helvW[c - 32];
+    } else if (c >= 0xc0 && c <= 0xff) {
+      w += c >= 0xe0 ? 556 : 667;
+    } else {
+      w += 556;
+    }
+  }
+  return w * fs / 1000;
+}
+
+/// Zeichen für den Inhaltsstrom (WinAnsi); nicht darstellbare Zeichen werden zu „?“.
+String _winAnsiEsc(String s) {
+  final b = StringBuffer();
+  for (final c in s.codeUnits) {
+    int o;
+    if (c < 256) {
+      o = c;
+    } else if (c == 0x20ac) {
+      o = 0x80;
+    } else {
+      o = 0x3f;
+    }
+    if (o == 0x28 || o == 0x29 || o == 0x5c) {
+      b.write('\\${String.fromCharCode(o)}');
+    } else if (o < 32 || o > 126) {
+      b.write('\\${o.toRadixString(8).padLeft(3, '0')}');
+    } else {
+      b.writeCharCode(o);
+    }
+  }
+  return b.toString();
+}
+
+List<String> _wrap(String text, double fs, double maxW) {
+  final lines = <String>[];
+  for (final para in text.split('\n')) {
+    var cur = '';
+    for (final word in para.split(' ')) {
+      final test = cur.isEmpty ? word : '$cur $word';
+      if (cur.isNotEmpty && _tw(test, fs) > maxW) {
+        lines.add(cur);
+        cur = word;
+      } else {
+        cur = test;
+      }
+    }
+    lines.add(cur);
+  }
+  return lines;
+}
+
+String _colorOp(Object? arr, bool stroke) {
+  if (arr is! List) return '';
+  final v = [for (final e in arr) _dbl(e)];
+  switch (v.length) {
+    case 1:
+      return '${_fnum(v[0])} ${stroke ? 'G' : 'g'} ';
+    case 3:
+      return '${_fnum(v[0])} ${_fnum(v[1])} ${_fnum(v[2])} ${stroke ? 'RG' : 'rg'} ';
+    case 4:
+      return '${_fnum(v[0])} ${_fnum(v[1])} ${_fnum(v[2])} ${_fnum(v[3])} ${stroke ? 'K' : 'k'} ';
+  }
+  return '';
+}
+
+abstract class PdfFormWriter {
+  /// Baut die Update-Revision für [changes]. Liest nur die nötigen Dateibereiche.
+  static PdfUpdate buildSparse(
+    int length,
+    void Function(Uint8List dst, int off, int len) read,
+    List<PdfFormChange> changes,
+  ) {
+    try {
+      final buf = Uint8List(length);
+      final doc = PdfDoc(buf, (o, n) => read(buf, o, n));
+      return _build(doc, buf, changes);
+    } on PdfAppendError {
+      rethrow;
+    } on Object catch (e) {
+      throw PdfAppendError('unerwartet: $e');
+    }
+  }
+
+  static PdfUpdate _build(PdfDoc doc, Uint8List data, List<PdfFormChange> changes) {
+    if (changes.isEmpty) throw PdfAppendError('nichts zu speichern');
+    var nxt = _num(doc.trailer!['Size']);
+    final objs = <int, Uint8List>{};
+    final gens = <int, int>{};
+    int genOf(int n) => doc.x[n]?.kind == 'n' ? doc.x[n]!.b : 0;
+    int? helv;
+    int? zadb;
+    int fontHelv() {
+      if (helv != null) return helv!;
+      helv = nxt++;
+      objs[helv!] = _serBytes({
+        'Type': const PdfName('Font'),
+        'Subtype': const PdfName('Type1'),
+        'BaseFont': const PdfName('Helvetica'),
+        'Encoding': const PdfName('WinAnsiEncoding'),
+      });
+      return helv!;
+    }
+
+    int fontZadb() {
+      if (zadb != null) return zadb!;
+      zadb = nxt++;
+      objs[zadb!] = _serBytes({
+        'Type': const PdfName('Font'),
+        'Subtype': const PdfName('Type1'),
+        'BaseFont': const PdfName('ZapfDingbats'),
+      });
+      return zadb!;
+    }
+
+    PdfRef stream(Map<String, Object?> d, String content) {
+      final n = nxt++;
+      objs[n] = PdfAppender._streamObj(d, Uint8List.fromList(latin1.encode(content)));
+      return PdfRef(n, 0);
+    }
+
+    Map<String, Object?> dictOf(int n) {
+      final o = doc.get(n);
+      if (o is! Map<String, Object?>) throw PdfAppendError('Feldobjekt $n');
+      return Map<String, Object?>.of(o);
+    }
+
+    String frame(Map<String, Object?> wd, double w, double h) {
+      final mk = doc.res(wd['MK']);
+      final sb = StringBuffer();
+      if (mk is Map<String, Object?>) {
+        final bg = _colorOp(doc.res(mk['BG']), false);
+        if (bg.isNotEmpty) sb.write('q $bg 0 0 ${_fnum(w)} ${_fnum(h)} re f Q\n');
+        final bc = _colorOp(doc.res(mk['BC']), true);
+        if (bc.isNotEmpty) {
+          var bwid = 1.0;
+          final bs = doc.res(wd['BS']);
+          if (bs is Map<String, Object?> && bs['W'] != null) bwid = _dbl(doc.res(bs['W']));
+          if (bwid > 0) {
+            sb.write('q $bc ${_fnum(bwid)} w ${_fnum(bwid / 2)} ${_fnum(bwid / 2)} ${_fnum(w - bwid)} ${_fnum(h - bwid)} re S Q\n');
+          }
+        }
+      }
+      return sb.toString();
+    }
+
+    (double, double) size(Map<String, Object?> wd) {
+      final r = doc.res(wd['Rect']);
+      if (r is! List || r.length != 4) throw PdfAppendError('Rect');
+      final v = [for (final e in r) _dbl(doc.res(e))];
+      return ((v[2] - v[0]).abs(), (v[3] - v[1]).abs());
+    }
+
+    PdfRef textAp(Map<String, Object?> wd, String text, {required bool multiline, required bool password, required int q, required double fs0}) {
+      final (w, h) = size(wd);
+      var fs = fs0;
+      final shown = password ? '*' * text.length : text;
+      List<String> lines;
+      if (multiline) {
+        if (fs <= 0) fs = 12;
+        lines = _wrap(shown, fs, w - 4);
+      } else {
+        if (fs <= 0) {
+          fs = (h - 4).clamp(4.0, 12.0).toDouble();
+          final tw0 = _tw(shown, fs);
+          if (tw0 > w - 4 && tw0 > 0) fs = (fs * (w - 4) / tw0).clamp(4.0, 12.0).toDouble();
+        }
+        lines = [shown.replaceAll('\n', ' ')];
+      }
+      final sb = StringBuffer(frame(wd, w, h));
+      sb.write('/Tx BMC q 1 1 ${_fnum(w - 2)} ${_fnum(h - 2)} re W n BT /Helv ${_fnum(fs)} Tf 0 g\n');
+      for (var i = 0; i < lines.length; i++) {
+        final tw = _tw(lines[i], fs);
+        final x = q == 1 ? (w - tw) / 2 : (q == 2 ? w - 2 - tw : 2.0);
+        final y = multiline ? h - 2 - fs * (1 + 1.15 * i) + fs * 0.2 : (h - fs) / 2 + fs * 0.22;
+        sb.write('1 0 0 1 ${_fnum(x)} ${_fnum(y)} Tm (${_winAnsiEsc(lines[i])}) Tj\n');
+      }
+      sb.write('ET Q EMC');
+      return stream({
+        'Type': const PdfName('XObject'),
+        'Subtype': const PdfName('Form'),
+        'BBox': [0, 0, PdfNum(_fnum(w)), PdfNum(_fnum(h))],
+        'Resources': {
+          'Font': {'Helv': PdfRef(fontHelv(), 0)},
+        },
+      }, sb.toString());
+    }
+
+    PdfRef checkAp(Map<String, Object?> wd, bool on) {
+      final (w, h) = size(wd);
+      final sb = StringBuffer(frame(wd, w, h));
+      if (on) {
+        final fs = (h < w ? h : w) * 0.8;
+        sb.write('q BT /ZaDb ${_fnum(fs)} Tf 0 g ${_fnum((w - fs * 0.8) / 2)} ${_fnum((h - fs * 0.7) / 2)} Td (4) Tj ET Q');
+      }
+      return stream({
+        'Type': const PdfName('XObject'),
+        'Subtype': const PdfName('Form'),
+        'BBox': [0, 0, PdfNum(_fnum(w)), PdfNum(_fnum(h))],
+        'Resources': {
+          'Font': {'ZaDb': PdfRef(fontZadb(), 0)},
+        },
+      }, sb.toString());
+    }
+
+    List<int> kidWidgets(Map<String, Object?> field, int fieldObj) {
+      final k = doc.res(field['Kids']);
+      if (k is! List) return [fieldObj];
+      return [for (final x in k) if (x is PdfRef) x.n];
+    }
+
+    for (final ch in changes) {
+      final field = dictOf(ch.fieldObj);
+      gens[ch.fieldObj] = genOf(ch.fieldObj);
+      switch (ch.kind) {
+        case 'text' || 'combo' || 'list':
+          field['V'] = _pdfStringOut(ch.text);
+          final ff = field['Ff'] == null ? 0 : _num(doc.res(field['Ff']));
+          final multiline = ff & 4096 != 0;
+          final password = ff & 8192 != 0;
+          var fs = 0.0;
+          final dS = _pdfString(doc.res(field['DA']));
+          if (dS != null) {
+            final m = RegExp(r'([\d.]+)\s+Tf').firstMatch(dS);
+            if (m != null) fs = double.tryParse(m.group(1)!) ?? 0;
+          }
+          final qv = field['Q'] == null ? 0 : _num(doc.res(field['Q']));
+          final targets = kidWidgets(field, ch.fieldObj);
+          for (final wn in targets) {
+            if (wn == ch.fieldObj) {
+              field['AP'] = {'N': textAp(field, ch.text, multiline: multiline, password: password, q: qv, fs0: fs)};
+            } else {
+              final wd = dictOf(wn);
+              wd['AP'] = {'N': textAp(wd, ch.text, multiline: multiline, password: password, q: qv, fs0: fs)};
+              objs[wn] = _serBytes(wd);
+              gens[wn] = genOf(wn);
+            }
+          }
+          objs[ch.fieldObj] = _serBytes(field);
+        case 'check':
+          final wd = ch.widgetObj == ch.fieldObj ? field : dictOf(ch.widgetObj);
+          final onName = ch.onState;
+          field['V'] = PdfName(ch.on ? onName : 'Off');
+          wd['AS'] = PdfName(ch.on ? onName : 'Off');
+          final ap = doc.res(wd['AP']);
+          final n = ap is Map<String, Object?> ? doc.res(ap['N']) : null;
+          if (n is! Map<String, Object?> || !n.containsKey(onName) || !n.containsKey('Off')) {
+            wd['AP'] = {
+              'N': {onName: checkAp(wd, true), 'Off': checkAp(wd, false)},
+            };
+          }
+          if (identical(wd, field)) {
+            objs[ch.fieldObj] = _serBytes(field);
+          } else {
+            objs[ch.fieldObj] = _serBytes(field);
+            objs[ch.widgetObj] = _serBytes(wd);
+            gens[ch.widgetObj] = genOf(ch.widgetObj);
+          }
+        case 'radio':
+          field['V'] = PdfName(ch.on ? ch.onState : 'Off');
+          for (final wn in kidWidgets(field, ch.fieldObj)) {
+            final wd = wn == ch.fieldObj ? field : dictOf(wn);
+            final ap = doc.res(wd['AP']);
+            final n = ap is Map<String, Object?> ? doc.res(ap['N']) : null;
+            String? my;
+            if (n is Map<String, Object?>) {
+              for (final k in n.keys) {
+                if (k != 'Off') my = k;
+              }
+            }
+            wd['AS'] = PdfName(ch.on && my == ch.onState ? ch.onState : 'Off');
+            if (!identical(wd, field)) {
+              objs[wn] = _serBytes(wd);
+              gens[wn] = genOf(wn);
+            }
+          }
+          objs[ch.fieldObj] = _serBytes(field);
+        default:
+          throw PdfAppendError('Feldtyp ${ch.kind}');
+      }
+    }
+    return PdfAppender._emit(doc, data, objs, gens, nxt);
   }
 }
