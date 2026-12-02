@@ -11,6 +11,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/pdf_library/pdf_split_page.dart';
+import 'package:saber/components/canvas/book_flip_painter.dart';
 import 'package:saber/components/canvas/page_curl_painter.dart';
 import 'package:saber/pages/pdf_library/pdf_form_fields.dart';
 import 'package:saber/data/pdf_lab/pdf_append.dart';
@@ -136,6 +137,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       });
       _fields = null;
       _bookmarks = null;
+      _armPrefetch();
       if (_canWrite) unawaited(_loadForm(b));
       unawaited(_loadBookmarks(b));
       // Seitengrößen im Hintergrund nachladen, beginnend bei der aktuellen Seite.
@@ -300,7 +302,12 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     if (b != null) lib.markOpened(b, _page);
     _anim.dispose();
     _tc.dispose();
-    _curlImage?.dispose();
+    _prefetchTimer?.cancel();
+    _dropOverlays();
+    for (final i in _imgs.values) {
+      i.dispose();
+    }
+    _imgs.clear();
     for (final i in _patchImages.values) {
       i.dispose();
     }
@@ -918,40 +925,173 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   void _jump(int p) {
     final n = _opened!.document.pages.length;
     final t = p.clamp(0, n - 1);
+    _dropOverlays();
     setState(() => _page = t);
     if (_vertical) {
       if (_sc.hasClients) _sc.jumpTo(t * _vHeight);
     } else {
       _tc.value = Matrix4.identity();
+      _armPrefetch();
     }
   }
 
-  /// Rendert die Seite [idx] in der Größe, in der sie angezeigt wird (für den Umblätter-Effekt).
-  Future<({ui.Image image, Rect rect})?> _capture(int idx, {bool rightHalf = false}) async {
-    final o = _opened;
-    if (o == null || _box.isEmpty) return null;
-    final pg = o.document.pages[idx];
-    final bw = rightHalf ? _box.width / 2 : _box.width;
-    final scale = math.min(bw / pg.width, _box.height / pg.height);
-    final w = pg.width * scale;
-    final h = pg.height * scale;
-    final dpr = math.min(MediaQuery.devicePixelRatioOf(context), 2.0);
-    final pw = (w * dpr).round().clamp(50, 2400);
-    final ph = (h * dpr).round().clamp(50, 3400);
-    final img = await pg.render(width: pw, height: ph, fullWidth: pw.toDouble(), fullHeight: ph.toDouble());
-    if (img == null) return null;
-    final c = Completer<ui.Image>();
-    ui.decodeImageFromPixels(img.pixels, img.width, img.height, ui.PixelFormat.bgra8888, c.complete);
-    final ui1 = await c.future;
-    img.dispose();
-    final x = rightHalf ? _box.width / 2 : (_box.width - w) / 2;
-    return (image: ui1, rect: Rect.fromLTWH(x, (_box.height - h) / 2, w, h));
+  // ---------------------------------------------------------------- Umblättern
+  // Wie bei den Notizen: Die Nachbarseiten werden nach kurzer Ruhe vorab als Bild
+  // gerendert. Beim Umblättern steht der Effekt dann sofort bereit, und unter dem
+  // Blatt liegt die fertige Zielseite (keine leere Seite, kein Aufblitzen).
+  final _imgs = <String, ui.Image>{};
+  final _inflight = <String, Future<void>>{};
+  var _imgSig = '';
+  Timer? _prefetchTimer;
+  var _prefetchGen = 0;
+  Timer? _holdTimer;
+  ui.Image? _under;
+  var _underRect = Rect.zero;
+  ui.Image? _bkFront, _bkBack, _bkBase;
+  var _bkBaseRight = true;
+  var _bkRect = Rect.zero;
+  var _pending = 0;
+
+  double get _dpr => math.min(MediaQuery.devicePixelRatioOf(context), 2.0);
+
+  int _refIdx() {
+    final n = _opened?.document.pages.length ?? 1;
+    final st = _slotStart(_page);
+    return (st == 0 ? 0 : st).clamp(0, n - 1);
   }
 
-  /// Blättert um [delta] Seiten mit dem Seitenwelleneffekt (wie bei Notizen).
+  Size _fitSize(PdfPage pg, bool spread) {
+    final bw = spread ? _box.width / 2 : _box.width;
+    final sc = math.min(bw / pg.width, _box.height / pg.height);
+    return Size(pg.width * sc, pg.height * sc);
+  }
+
+  String _sig(bool spread) => '${_box.width.round()}x${_box.height.round()}${spread ? 's' : 'p'}';
+
+  Future<void> _ensureImg(int idx, bool spread) {
+    final o = _opened;
+    if (o == null || _box.isEmpty || idx < 0 || idx >= o.document.pages.length) return Future.value();
+    final sig = _sig(spread);
+    if (sig != _imgSig) {
+      for (final i in _imgs.values) {
+        i.dispose();
+      }
+      _imgs.clear();
+      _imgSig = sig;
+    }
+    if (_imgs.containsKey('$idx')) return Future.value();
+    return _inflight['$sig|$idx'] ??= _renderImg(o, idx, spread, sig).whenComplete(() => _inflight.remove('$sig|$idx'));
+  }
+
+  Future<void> _renderImg(PdfOpened o, int idx, bool spread, String sig) async {
+    try {
+      final ref = o.document.pages[spread ? _refIdx() : idx];
+      final sz = _fitSize(ref, spread);
+      final dpr = _dpr;
+      final pw = (sz.width * dpr).round().clamp(50, 2400);
+      final ph = (sz.height * dpr).round().clamp(50, 3400);
+      final img = await o.document.pages[idx].render(width: pw, height: ph, fullWidth: pw.toDouble(), fullHeight: ph.toDouble());
+      if (img == null) return;
+      final c = Completer<ui.Image>();
+      ui.decodeImageFromPixels(img.pixels, img.width, img.height, ui.PixelFormat.bgra8888, c.complete);
+      final im = await c.future;
+      img.dispose();
+      if (!mounted || sig != _imgSig || !identical(o, _opened)) {
+        im.dispose();
+        return;
+      }
+      _imgs.remove('$idx')?.dispose();
+      _imgs['$idx'] = im;
+      while (_imgs.length > 8) {
+        final far = _imgs.keys.reduce((a, b) => (int.parse(a) - _page).abs() >= (int.parse(b) - _page).abs() ? a : b);
+        _imgs.remove(far)?.dispose();
+      }
+    } on Object {
+      // Vorab-Bild ist nur Zugabe.
+    }
+  }
+
+  /// Kopie des Seitenbilds (der Aufrufer gibt sie frei) oder null.
+  Future<ui.Image?> _cloneImg(int idx, bool spread) async {
+    await _ensureImg(idx, spread);
+    return _imgs['$idx']?.clone();
+  }
+
+  /// Leeres weißes Blatt (z. B. links neben Seite 1) in Seitengröße.
+  Future<ui.Image> _blankImg(bool spread) async {
+    final o = _opened!;
+    final sz = _fitSize(o.document.pages[spread ? _refIdx() : 0], spread);
+    final dpr = _dpr;
+    final w = (sz.width * dpr).round().clamp(50, 2400);
+    final h = (sz.height * dpr).round().clamp(50, 3400);
+    final rec = ui.PictureRecorder();
+    Canvas(rec).drawRect(Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()), Paint()..color = const Color(0xFFFFFFFF));
+    return rec.endRecording().toImage(w, h);
+  }
+
+  void _armPrefetch() {
+    _prefetchTimer?.cancel();
+    final gen = ++_prefetchGen;
+    _prefetchTimer = Timer(const Duration(milliseconds: 250), () async {
+      final o = _opened;
+      if (!mounted || o == null || _vertical || _box.isEmpty) return;
+      final n = o.document.pages.length;
+      final spread = _isSpread;
+      final want = <int>[];
+      if (spread) {
+        final st = _slotStart(_page);
+        final next = st == 0 ? 1 : st + 2;
+        final prev = st <= 1 ? 0 : st - 2;
+        for (final s in [next, prev, st]) {
+          if (s != 0) want.add(s);
+          want.add(s == 0 ? 0 : s + 1);
+        }
+      } else {
+        want.addAll([_page + 1, _page - 1, _page]);
+      }
+      for (final i in want) {
+        if (gen != _prefetchGen || !mounted) return;
+        if (i >= 0 && i < n) await _ensureImg(i, spread);
+      }
+    });
+  }
+
+  /// Zielseite noch kurz als Bild stehen lassen, bis die echte Ansicht fertig ist.
+  void _holdOverlays() {
+    _holdTimer?.cancel();
+    _holdTimer = Timer(const Duration(milliseconds: 450), () {
+      _under?.dispose();
+      _under = null;
+      _bkFront?.dispose();
+      _bkBack?.dispose();
+      _bkBase?.dispose();
+      _bkFront = _bkBack = _bkBase = null;
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _dropOverlays() {
+    _holdTimer?.cancel();
+    _under?.dispose();
+    _under = null;
+    _bkFront?.dispose();
+    _bkBack?.dispose();
+    _bkBase?.dispose();
+    _bkFront = _bkBack = _bkBase = null;
+    _curlImage?.dispose();
+    _curlImage = null;
+    _holdSlot = null;
+  }
+
+  /// Blättert um [delta] Seiten (Doppelblatt: um ein Blatt) mit Umblätter-Effekt.
   Future<void> _turn(int delta) async {
     final o = _opened;
-    if (o == null || _vertical || _curlBusy) return;
+    if (o == null || _vertical) return;
+    if (_curlBusy) {
+      // Schnelles Tippen: nicht verschlucken, sondern (höchstens 3) vormerken.
+      if ((_pending + delta).abs() <= 3) _pending += delta;
+      return;
+    }
     final n = o.document.pages.length;
     final spread = _isSpread;
     final int to;
@@ -965,6 +1105,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       if (to == _page) return;
     }
     _curlBusy = true;
+    _dropOverlays();
     final from = spread ? _slotStart(_page) : _page;
     final forward = to > from;
     if (lib.flipSound) {
@@ -975,51 +1116,117 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       }
     }
     try {
-      // Doppelblatt: die rechte Seite des umschlagenden Blatts.
-      final capIdx = spread ? _rightOf(forward ? from : to) : (forward ? from : to);
-      final cap = capIdx >= n ? null : await _capture(capIdx, rightHalf: spread);
-      if (!mounted) {
-        cap?.image.dispose();
-        return;
-      }
-      if (cap == null) {
-        setState(() => _page = to);
-        return;
-      }
-      if (spread && forward) _holdSlot = from;
-      _tc.value = Matrix4.identity();
-      _anim.value = 0;
-      setState(() {
-        _curlImage = cap.image;
-        _curlRect = cap.rect;
-        _curlForward = forward;
-        if (forward) _page = to; // darunter liegt schon die neue Seite
-      });
-      try {
-        await _anim.forward(from: 0).orCancel;
-      } on TickerCanceled {
-        // Seite wurde verlassen.
-      }
-      if (!mounted) return;
-      setState(() {
-        _page = to;
-        _holdSlot = null;
-        _curlImage?.dispose();
-        _curlImage = null;
-      });
+      final ok = spread ? await _turnSpread(o, from, to, forward) : await _turnSingle(o, from, to, forward);
+      if (!ok && mounted) setState(() => _page = to);
     } on Object catch (_) {
       // Unvorhergesehen (z. B. Seite nicht renderbar): ohne Effekt weiterblättern, nicht abstürzen.
-      if (mounted) {
-        setState(() {
-          _page = to;
-          _curlImage?.dispose();
-          _curlImage = null;
-        });
-      }
+      _dropOverlays();
+      if (mounted) setState(() => _page = to);
     } finally {
-      _holdSlot = null;
       _curlBusy = false;
     }
+    _armPrefetch();
+    if (mounted && _pending != 0) {
+      final d = _pending > 0 ? 1 : -1;
+      _pending -= d;
+      unawaited(_turn(d));
+    }
+  }
+
+  Future<bool> _turnSingle(PdfOpened o, int from, int to, bool forward) async {
+    final turning = forward ? from : to;
+    final curl = await _cloneImg(turning, false);
+    final under = await _cloneImg(forward ? to : from, false);
+    if (!mounted || curl == null) {
+      curl?.dispose();
+      under?.dispose();
+      return false;
+    }
+    final sz = _fitSize(o.document.pages[turning], false);
+    final rect = Rect.fromLTWH((_box.width - sz.width) / 2, (_box.height - sz.height) / 2, sz.width, sz.height);
+    _tc.value = Matrix4.identity();
+    _anim.value = 0;
+    setState(() {
+      _curlImage = curl;
+      _curlRect = rect;
+      _curlForward = forward;
+      _under = under;
+      _underRect = rect;
+      if (forward) _page = to; // darunter liegt schon die neue Seite
+    });
+    try {
+      await _anim.forward(from: 0).orCancel;
+    } on TickerCanceled {
+      return true; // Seite wurde verlassen.
+    }
+    if (!mounted) return true;
+    // Rückwärts: erst jetzt die Zielseite als Bild unterlegen.
+    var fin = under;
+    if (!forward) {
+      fin = await _cloneImg(to, false);
+      under?.dispose();
+    }
+    setState(() {
+      _page = to;
+      _under = fin;
+      _curlImage?.dispose();
+      _curlImage = null;
+    });
+    _holdOverlays();
+    return true;
+  }
+
+  Future<bool> _turnSpread(PdfOpened o, int from, int to, bool forward) async {
+    final n = o.document.pages.length;
+    final low = forward ? from : to;
+    final high = forward ? to : from;
+    int? rightOf(int s) {
+      final i = s == 0 ? 0 : s + 1;
+      return i < n ? i : null;
+    }
+
+    int? leftOf(int s) => s == 0 ? null : s;
+    final fi = rightOf(low);
+    final bi = leftOf(high);
+    final si = forward ? rightOf(high) : leftOf(low);
+    Future<ui.Image> img(int? i) async => (i == null ? null : await _cloneImg(i, true)) ?? await _blankImg(true);
+    final front = await img(fi);
+    final back = await img(bi);
+    final base = await img(si);
+    if (!mounted) {
+      front.dispose();
+      back.dispose();
+      base.dispose();
+      return true;
+    }
+    final sz = _fitSize(o.document.pages[_refIdx()], true);
+    final mid = _box.width / 2;
+    _tc.value = Matrix4.identity();
+    _anim.value = 0;
+    setState(() {
+      _bkFront = front;
+      _bkBack = back;
+      _bkBase = base;
+      _bkBaseRight = forward;
+      _curlForward = forward;
+      _bkRect = Rect.fromLTWH(mid - sz.width - 1, (_box.height - sz.height) / 2, sz.width * 2 + 2, sz.height);
+      if (forward) {
+        _holdSlot = from; // linke Seite bleibt stehen, bis das Blatt drüben liegt
+        _page = to;
+      }
+    });
+    try {
+      await _anim.forward(from: 0).orCancel;
+    } on TickerCanceled {
+      return true;
+    }
+    if (!mounted) return true;
+    setState(() {
+      _page = to;
+      _holdSlot = null;
+    });
+    _holdOverlays(); // Schlussbild bleibt kurz stehen
+    return true;
   }
 
   double _vHeight = 800;
@@ -1090,6 +1297,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                         _spread = s;
                         _tc.value = Matrix4.identity();
                       });
+                      _armPrefetch();
                       if (s && _box.width <= _box.height * 1.1) {
                         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                             content: Text('Doppelseiten erscheinen im Querformat – Gerät drehen.')));
@@ -1285,6 +1493,11 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                   ),
                 ),
               ),
+              if (_under != null)
+                Positioned.fromRect(
+                  rect: _underRect,
+                  child: IgnorePointer(child: RawImage(image: _under, fit: BoxFit.fill, filterQuality: FilterQuality.medium)),
+                ),
               if (_curlImage != null)
                 Positioned.fromRect(
                   rect: _curlRect,
@@ -1351,12 +1564,19 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
               ),
             ),
           ),
-          if (_curlImage != null)
+          if (_bkFront != null && _bkBack != null && _bkBase != null)
             Positioned.fromRect(
-              rect: _curlRect,
+              rect: _bkRect,
               child: IgnorePointer(
                 child: CustomPaint(
-                  painter: PageCurlPainter(image: _curlImage!, animation: _anim, forward: _curlForward),
+                  painter: BookFlipPainter(
+                    front: _bkFront!,
+                    back: _bkBack!,
+                    base: _bkBase!,
+                    baseOnRight: _bkBaseRight,
+                    animation: _anim,
+                    forward: _curlForward,
+                  ),
                 ),
               ),
             ),
