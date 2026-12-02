@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:saber/data/sheet/sheet_distributions.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 
 // ---------------------------------------------------------------- Bezüge
@@ -357,6 +358,40 @@ const Map<String, String> _deToEn = {
   'SUMMENPRODUKT': 'SUMPRODUCT',
   'WAHR': 'TRUE',
   'FALSCH': 'FALSE',
+  'BINOM.VERT': 'BINOM.DIST',
+  'BINOM.INV': 'BINOM.INV',
+  'BINOM.VERT.BEREICH': 'BINOM.DIST.RANGE',
+  'POISSON.VERT': 'POISSON.DIST',
+  'EXPON.VERT': 'EXPON.DIST',
+  'GAMMA.VERT': 'GAMMA.DIST',
+  'GAMMA.INV': 'GAMMA.INV',
+  'CHIQU.VERT': 'CHISQ.DIST',
+  'CHIQU.VERT.RE': 'CHISQ.DIST.RT',
+  'CHIQU.INV': 'CHISQ.INV',
+  'CHIQU.INV.RE': 'CHISQ.INV.RT',
+  'T.VERT': 'T.DIST',
+  'T.VERT.2S': 'T.DIST.2T',
+  'T.VERT.RE': 'T.DIST.RT',
+  'T.INV': 'T.INV',
+  'T.INV.2S': 'T.INV.2T',
+  'TVERT': 'TDIST',
+  'F.VERT': 'F.DIST',
+  'F.VERT.RE': 'F.DIST.RT',
+  'F.INV': 'F.INV',
+  'F.INV.RE': 'F.INV.RT',
+  'BETA.VERT': 'BETA.DIST',
+  'BETA.INV': 'BETA.INV',
+  'BETAVERT': 'BETADIST',
+  'LOGNORM.VERT': 'LOGNORM.DIST',
+  'LOGNORM.INV': 'LOGNORM.INV',
+  'LOGNORMVERT': 'LOGNORMDIST',
+  'WEIBULL.VERT': 'WEIBULL.DIST',
+  'HYPGEOM.VERT': 'HYPGEOM.DIST',
+  'HYPGEOMVERT': 'HYPGEOMDIST',
+  'NEGBINOM.VERT': 'NEGBINOM.DIST',
+  'NEGBINOMVERT': 'NEGBINOMDIST',
+  'KONFIDENZ.NORM': 'CONFIDENCE.NORM',
+  'KONFIDENZ.T': 'CONFIDENCE.T',
 };
 
 
@@ -366,6 +401,22 @@ const Map<String, String> _enAlias = {
   'MODE.SNGL': 'MODE', 'COVARIANCE.P': 'COVAR', 'QUARTILE.INC': 'QUARTILE',
   'PERCENTILE.INC': 'PERCENTILE', 'RANK.EQ': 'RANK', 'NORMSDIST': 'NORM.S.DIST',
   'NORMSINV': 'NORM.S.INV', 'NORMDIST': 'NORM.DIST', 'NORMINV': 'NORM.INV',
+  'BINOMDIST': 'BINOM.DIST',
+  'CRITBINOM': 'BINOM.INV',
+  'POISSON': 'POISSON.DIST',
+  'EXPONDIST': 'EXPON.DIST',
+  'GAMMADIST': 'GAMMA.DIST',
+  'GAMMAINV': 'GAMMA.INV',
+  'GAMMALN.PRECISE': 'GAMMALN',
+  'CHIDIST': 'CHISQ.DIST.RT',
+  'CHIINV': 'CHISQ.INV.RT',
+  'TINV': 'T.INV.2T',
+  'FDIST': 'F.DIST.RT',
+  'FINV': 'F.INV.RT',
+  'BETAINV': 'BETA.INV',
+  'LOGINV': 'LOGNORM.INV',
+  'WEIBULL': 'WEIBULL.DIST',
+  'CONFIDENCE': 'CONFIDENCE.NORM',
 };
 
 /// Weitere deutsche Namen (Synonyme und neue Namen). Absichtlich getrennt von
@@ -388,6 +439,22 @@ const Map<String, String> _deAlias = {
   'GAUSSFKOMPL.GENAU': 'ERFC', 'DEZINOKT': 'DEC2OCT', 'OKTINDEZ': 'OCT2DEC',
   'BININHEX': 'BIN2HEX', 'BININOKT': 'BIN2OCT', 'HEXINBIN': 'HEX2BIN',
   'HEXINOKT': 'HEX2OCT', 'OKTINBIN': 'OCT2BIN', 'OKTINHEX': 'OCT2HEX',
+  'BINOMVERT': 'BINOM.DIST',
+  'KRITBINOM': 'BINOM.INV',
+  'POISSON': 'POISSON.DIST',
+  'EXPONVERT': 'EXPON.DIST',
+  'GAMMAVERT': 'GAMMA.DIST',
+  'GAMMAINV': 'GAMMA.INV',
+  'GAMMALN.GENAU': 'GAMMALN',
+  'CHIVERT': 'CHISQ.DIST.RT',
+  'CHIINV': 'CHISQ.INV.RT',
+  'TINV': 'T.INV.2T',
+  'FVERT': 'F.DIST.RT',
+  'FINV': 'F.INV.RT',
+  'BETAINV': 'BETA.INV',
+  'LOGINV': 'LOGNORM.INV',
+  'WEIBULL': 'WEIBULL.DIST',
+  'KONFIDENZ': 'CONFIDENCE.NORM',
 };
 
 final Map<String, String> _enToDe = () {
@@ -661,6 +728,38 @@ const List<(String, String)> sheetFunctionHelp = [
   ('QUADRATESUMME', 'QUADRATESUMME(Zahl1; …)'),
   ('BITVERSCHIEBLINKS', 'BITVERSCHIEBLINKS(Zahl; Verschiebung)'),
   ('BITVERSCHIEBRECHTS', 'BITVERSCHIEBRECHTS(Zahl; Verschiebung)'),
+  ('BINOM.VERT', 'BINOM.VERT(Erfolge; Versuche; p; Kumuliert)'),
+  ('BINOM.INV', 'BINOM.INV(Versuche; p; Alpha) kleinster Wert mit Verteilung ≥ Alpha'),
+  ('BINOM.VERT.BEREICH', 'BINOM.VERT.BEREICH(Versuche; p; Erfolge; Erfolge2)'),
+  ('POISSON.VERT', 'POISSON.VERT(x; Mittelwert; Kumuliert)'),
+  ('EXPON.VERT', 'EXPON.VERT(x; Lambda; Kumuliert)'),
+  ('GAMMA.VERT', 'GAMMA.VERT(x; Alpha; Beta; Kumuliert)'),
+  ('GAMMA.INV', 'GAMMA.INV(Wahrsch; Alpha; Beta)'),
+  ('GAMMA', 'GAMMA(Zahl) Gammafunktion'),
+  ('GAMMALN', 'GAMMALN(Zahl) natürlicher Logarithmus der Gammafunktion'),
+  ('CHIQU.VERT', 'CHIQU.VERT(x; Freiheitsgrade; Kumuliert)'),
+  ('CHIQU.VERT.RE', 'CHIQU.VERT.RE(x; Freiheitsgrade) rechter Rand'),
+  ('CHIQU.INV', 'CHIQU.INV(Wahrsch; Freiheitsgrade)'),
+  ('CHIQU.INV.RE', 'CHIQU.INV.RE(Wahrsch; Freiheitsgrade) rechter Rand'),
+  ('T.VERT', 'T.VERT(x; Freiheitsgrade; Kumuliert)'),
+  ('T.VERT.2S', 'T.VERT.2S(x; Freiheitsgrade) zweiseitig'),
+  ('T.VERT.RE', 'T.VERT.RE(x; Freiheitsgrade) rechter Rand'),
+  ('T.INV', 'T.INV(Wahrsch; Freiheitsgrade)'),
+  ('T.INV.2S', 'T.INV.2S(Wahrsch; Freiheitsgrade) zweiseitig'),
+  ('TVERT', 'TVERT(x; Freiheitsgrade; Seiten) ältere Form'),
+  ('F.VERT', 'F.VERT(x; FG1; FG2; Kumuliert)'),
+  ('F.VERT.RE', 'F.VERT.RE(x; FG1; FG2) rechter Rand'),
+  ('F.INV', 'F.INV(Wahrsch; FG1; FG2)'),
+  ('F.INV.RE', 'F.INV.RE(Wahrsch; FG1; FG2) rechter Rand'),
+  ('BETA.VERT', 'BETA.VERT(x; Alpha; Beta; Kumuliert; A; B)'),
+  ('BETA.INV', 'BETA.INV(Wahrsch; Alpha; Beta; A; B)'),
+  ('LOGNORM.VERT', 'LOGNORM.VERT(x; Mittelwert; Standabw; Kumuliert)'),
+  ('LOGNORM.INV', 'LOGNORM.INV(Wahrsch; Mittelwert; Standabw)'),
+  ('WEIBULL.VERT', 'WEIBULL.VERT(x; Alpha; Beta; Kumuliert)'),
+  ('HYPGEOM.VERT', 'HYPGEOM.VERT(Erfolge Stichprobe; Stichprobe; Erfolge Gesamt; Gesamt; Kumuliert)'),
+  ('NEGBINOM.VERT', 'NEGBINOM.VERT(Misserfolge; Erfolge; p; Kumuliert)'),
+  ('KONFIDENZ.NORM', 'KONFIDENZ.NORM(Alpha; Standabw; Umfang)'),
+  ('KONFIDENZ.T', 'KONFIDENZ.T(Alpha; Standabw; Umfang)'),
 ];
 
 
@@ -695,6 +794,7 @@ const Set<String> sheetFunctionNames = {
   'CSCH', 'SECH', 'ACOT', 'ACOTH', 'COVARIANCE.S', 'TRIMMEAN', 'SKEW.P', 'ERF',
   'ERFC', 'DEC2OCT', 'OCT2DEC', 'BIN2HEX', 'BIN2OCT', 'HEX2BIN', 'HEX2OCT',
   'OCT2BIN', 'OCT2HEX',
+  'BETA.DIST', 'BETA.INV', 'BETADIST', 'BINOM.DIST', 'BINOM.DIST.RANGE', 'BINOM.INV', 'CHISQ.DIST', 'CHISQ.DIST.RT', 'CHISQ.INV', 'CHISQ.INV.RT', 'CONFIDENCE.NORM', 'CONFIDENCE.T', 'EXPON.DIST', 'F.DIST', 'F.DIST.RT', 'F.INV', 'F.INV.RT', 'GAMMA', 'GAMMA.DIST', 'GAMMA.INV', 'GAMMALN', 'HYPGEOM.DIST', 'HYPGEOMDIST', 'LOGNORM.DIST', 'LOGNORM.INV', 'LOGNORMDIST', 'NEGBINOM.DIST', 'NEGBINOMDIST', 'POISSON.DIST', 'T.DIST', 'T.DIST.2T', 'T.DIST.RT', 'T.INV', 'T.INV.2T', 'TDIST', 'WEIBULL.DIST',
 };
 
 /// Ob alle Funktionen und Namen der Formel bekannt sind (für den Import).
@@ -3408,6 +3508,42 @@ Object? _call(CallNode n, EvalCtx x) {
       return true;
     case 'FALSE':
       return false;
+    case 'LOGNORM.DIST' || 'LOGNORMDIST':
+      need(n.name == 'LOGNORM.DIST' ? 4 : 3, n.name == 'LOGNORM.DIST' ? 4 : 3);
+      final lgx = nv(0), lgmu = nv(1), lgsd = nv(2);
+      if (lgx <= 0 || lgsd <= 0) throw SheetEx(SheetError.number);
+      final lgz = (math.log(lgx) - lgmu) / lgsd;
+      if (n.name == 'LOGNORMDIST' || _truthy(sv(3))) return _normCdf(lgz);
+      return ok(math.exp(-lgz * lgz / 2) / (lgx * lgsd * math.sqrt(2 * math.pi)));
+    case 'LOGNORM.INV':
+      need(3, 3);
+      final lip = nv(0), limu = nv(1), lisd = nv(2);
+      if (lip <= 0 || lip >= 1 || lisd <= 0) throw SheetEx(SheetError.number);
+      return ok(math.exp(limu + lisd * _normInv(lip)));
+    case 'CONFIDENCE.NORM':
+      need(3, 3);
+      final cna = nv(0), cns = nv(1);
+      final cnn = nv(2).truncate();
+      if (cna <= 0 || cna >= 1 || cns <= 0 || cnn < 1) throw SheetEx(SheetError.number);
+      return ok(_normInv(1 - cna / 2) * cns / math.sqrt(cnn));
+    case 'CONFIDENCE.T':
+      need(3, 3);
+      final cta = nv(0), cts = nv(1);
+      final ctn = nv(2).truncate();
+      if (cta <= 0 || cta >= 1 || cts <= 0 || ctn < 1) throw SheetEx(SheetError.number);
+      if (ctn == 1) throw SheetEx(SheetError.div0);
+      return ok(tInv2T(cta, ctn - 1.0) * cts / math.sqrt(ctn));
+    case _ when sheetDistSpec.containsKey(n.name):
+      final spec = sheetDistSpec[n.name]!;
+      need(spec.$1, spec.$2);
+      final da = <double?>[
+        for (var i = 0; i < args.length; i++)
+          has(i) ? (i == spec.$3 ? (_truthy(sv(i)) ? 1.0 : 0.0) : nv(i)) : null,
+      ];
+      for (var i = 0; i < spec.$1; i++) {
+        if (da[i] == null) throw SheetEx(SheetError.value);
+      }
+      return ok(sheetDist(n.name, da));
   }
   throw SheetEx(SheetError.name);
 }
