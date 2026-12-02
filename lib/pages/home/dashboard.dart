@@ -460,6 +460,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       onAdd: () => _editTask(),
     );
     final month = DashMonthCard(events: _monthEvents, onMonth: (m) => unawaited(_loadMonth(m)), onDay: _showDay);
+    final monthSmall = DashMonthCard(events: _monthEvents, onMonth: (m) => unawaited(_loadMonth(m)), onDay: _showDay, compact: true);
     final recent = _panel(cs, Icons.history, 'Zuletzt bearbeitet', _recentRows());
     final calls = _panel(cs, Icons.phone, 'Anrufe', _callRows(cs));
     return Scaffold(
@@ -507,16 +508,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                     flex: 6,
                     child: Row(
                       children: [
-                        Expanded(
-                          flex: 4,
-                          child: Column(
-                            children: [
-                              SizedBox(height: 270, child: month),
-                              const SizedBox(height: 8),
-                              Expanded(child: calls),
-                            ],
-                          ),
-                        ),
+                        Expanded(flex: 4, child: calls),
                         const SizedBox(width: 8),
                         Expanded(flex: 5, child: events),
                         const SizedBox(width: 8),
@@ -525,7 +517,16 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Expanded(flex: 3, child: recent),
+                  Expanded(
+                    flex: 4,
+                    child: Row(
+                      children: [
+                        Expanded(child: recent),
+                        const SizedBox(width: 8),
+                        SizedBox(width: 230, child: monthSmall),
+                      ],
+                    ),
+                  ),
                   if (stand != null) Padding(padding: const EdgeInsets.only(top: 4), child: stand),
                 ],
               ),

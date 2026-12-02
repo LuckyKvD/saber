@@ -9,7 +9,11 @@ class DashMonthCard extends StatefulWidget {
     required this.events,
     required this.onMonth,
     required this.onDay,
+    this.compact = false,
   });
+
+  /// Kleine Fassung: kurzer Monatsname, dichtere Zellen.
+  final bool compact;
 
   /// Termine des angezeigten Monats (vom Aufrufer nachgeladen).
   final List<DavEvent> events;
@@ -21,6 +25,7 @@ class DashMonthCard extends StatefulWidget {
   final ValueChanged<DateTime> onDay;
 
   static const monthNames = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  static const monthShort = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
   static const _wk = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
   /// Alle Kalendertage (nur Datum), die ein Termin berührt.
@@ -78,6 +83,8 @@ class _DashMonthCardState extends State<DashMonthCard> {
     final count = DateTime(first.year, first.month + 1, 0).day;
     final rows = ((offset + count) / 7).ceil();
 
+    final dot = widget.compact ? 22.0 : 30.0;
+
     Widget cell(int i) {
       final dayNo = i - offset + 1;
       if (dayNo < 1 || dayNo > count) return const SizedBox.shrink();
@@ -90,15 +97,15 @@ class _DashMonthCardState extends State<DashMonthCard> {
         onTap: () => widget.onDay(d),
         child: Center(
           child: Container(
-            width: 30,
-            height: 30,
+            width: dot,
+            height: dot,
             decoration: isToday ? BoxDecoration(color: cs.primary, shape: BoxShape.circle) : null,
             child: Stack(
               alignment: Alignment.center,
               children: [
                 Text(
                   '$dayNo',
-                  style: tt.bodySmall?.copyWith(
+                  style: (widget.compact ? tt.labelSmall : tt.bodySmall)?.copyWith(
                     fontWeight: isToday ? FontWeight.bold : FontWeight.normal,
                     color: isToday ? cs.onPrimary : (weekend ? cs.onSurfaceVariant : cs.onSurface),
                   ),
@@ -123,23 +130,23 @@ class _DashMonthCardState extends State<DashMonthCard> {
       elevation: 0,
       color: cs.surfaceContainerLow,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        padding: widget.compact ? const EdgeInsets.fromLTRB(4, 2, 4, 4) : const EdgeInsets.fromLTRB(8, 4, 8, 8),
         child: Column(
           children: [
             Row(
               children: [
-                IconButton(visualDensity: VisualDensity.compact, tooltip: 'Vorheriger Monat', icon: const Icon(Icons.chevron_left), onPressed: () => _go(-1)),
+                IconButton(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, constraints: BoxConstraints.tightFor(width: widget.compact ? 28 : 40, height: widget.compact ? 28 : 40), iconSize: widget.compact ? 18 : 24, tooltip: 'Vorheriger Monat', icon: const Icon(Icons.chevron_left), onPressed: () => _go(-1)),
                 Expanded(
                   child: InkWell(
                     onTap: _today,
                     child: Text(
-                      '${DashMonthCard.monthNames[first.month - 1]} ${first.year}',
+                      '${(widget.compact ? DashMonthCard.monthShort : DashMonthCard.monthNames)[first.month - 1]} ${first.year}',
                       textAlign: TextAlign.center,
-                      style: tt.titleSmall,
+                      style: widget.compact ? tt.labelLarge : tt.titleSmall,
                     ),
                   ),
                 ),
-                IconButton(visualDensity: VisualDensity.compact, tooltip: 'Nächster Monat', icon: const Icon(Icons.chevron_right), onPressed: () => _go(1)),
+                IconButton(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, constraints: BoxConstraints.tightFor(width: widget.compact ? 28 : 40, height: widget.compact ? 28 : 40), iconSize: widget.compact ? 18 : 24, tooltip: 'Nächster Monat', icon: const Icon(Icons.chevron_right), onPressed: () => _go(1)),
               ],
             ),
             Row(
