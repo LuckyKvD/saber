@@ -371,7 +371,9 @@ void main() {
     test('annotatedPages: Links und Felder zählen nicht', () {
       final b = _formPdf();
       // Seite 2 bekommt statt Widget eine Textmarker-Annotation.
-      final txt = latin1.decode(b).replaceFirst('/Subtype /Widget /FT /Tx /T (b)', '/Subtype /Highlight /T (b)');
+      // Gleiche Länge, damit die Xref-Offsets stimmen.
+      const from = '/Subtype /Widget /FT /Tx /T (b)';
+      final txt = latin1.decode(b).replaceFirst(from, '/Subtype /Highlight /T (b)'.padRight(from.length));
       final bytes = Uint8List.fromList(latin1.encode(txt));
       final r = PdfAppender.annotatedPages(bytes.length, (dst, off, len) => dst.setRange(off, off + len, bytes.sublist(off, off + len)));
       expect(r, [1]);
