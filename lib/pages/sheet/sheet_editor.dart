@@ -19,6 +19,8 @@ import 'package:saber/data/sheet/sheet_spell.dart';
 import 'package:saber/data/spell_check.dart';
 import 'package:saber/data/ai/ai_tasks.dart';
 import 'package:saber/pages/ai/ai_dialog.dart';
+import 'package:saber/pages/sheet/validation_dialog.dart';
+import 'package:saber/data/sheet/sheet_validation.dart';
 import 'package:saber/pages/sheet/chart_dialog.dart';
 import 'package:saber/data/sheet/sheet_pdf.dart';
 import 'package:saber/data/sheet/sheet_series.dart';
@@ -29,9 +31,12 @@ import 'package:saber/pages/sheet/sort_filter_dialogs.dart';
 import 'package:saber/pages/sheet/spell_dialog.dart';
 
 class _ClipCell {
-  const _ClipCell(this.raw, this.style);
+  const _ClipCell(this.raw, this.style, [this.val = '']);
   final String raw;
   final CellStyle style;
+
+  /// Berechneter Wert als eintippbarer Text (für „Nur Werte“).
+  final String val;
 }
 
 class _Clip {
@@ -393,6 +398,38 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final wb = _wb!;
     final text = _closeParens(_fx.text);
     if (_editSheet < wb.sheets.length && text != wb.rawAt(_editSheet, _ac, _ar)) {
+      final bad = wb.validateInput(_editSheet, _ac, _ar, text);
+      if (bad != null) {
+        final v = wb.validationAt(_editSheet, _ac, _ar);
+        if (v != null && v.stop) {
+          _snack(bad);
+          _editing = false;
+          _resetPointer();
+          return;
+        }
+        final sheet = _editSheet, col = _ac, row = _ar;
+        final m = ScaffoldMessenger.of(context);
+        m.hideCurrentSnackBar();
+        m.showSnackBar(
+          SnackBar(
+            content: Text(bad),
+            duration: const Duration(seconds: 8),
+            action: SnackBarAction(
+              label: 'Trotzdem übernehmen',
+              onPressed: () {
+                if (!mounted || sheet >= wb.sheets.length) return;
+                _pushUndo();
+                wb.setInput(sheet, col, row, text);
+                _touch();
+                setState(_syncField);
+              },
+            ),
+          ),
+        );
+        _editing = false;
+        _resetPointer();
+        return;
+      }
       _pushUndo();
       wb.setInput(_editSheet, _ac, _ar, text);
       _touch();
@@ -820,6 +857,15 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       _filterDialog(cell.c);
       return;
     }
+    if (!_editing &&
+        _single &&
+        cell.c == _ac &&
+        cell.r == _ar &&
+        (_wb!.validationAt(_si, _ac, _ar)?.isList ?? false) &&
+        p.dx >= _sxR(cell.c) - math.min(24.0 * _zoom, (_sxR(cell.c) - _sxL(cell.c)) * 0.5) - 2) {
+      _pickList();
+      return;
+    }
     if (_editing) {
       if (_refSlot) {
         _insertRef(_refFor(cell.c, cell.r));
@@ -1014,7 +1060,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       final line = <_ClipCell>[];
       final texts = <String>[];
       for (var c = r.c1; c <= r.c2; c++) {
-        line.add(_ClipCell(wb.rawAt(_si, c, row), wb.styleAt(_si, c, row)));
+        line.add(_ClipCell(wb.rawAt(_si, c, row), wb.styleAt(_si, c, row), _valText(wb.valueAt(_si, c, row))));
         texts.add(wb.displayAt(_si, c, row));
       }
       cells.add(line);
@@ -1027,7 +1073,18 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     if (mounted) _snack(cut ? 'Ausgeschnitten.' : 'Kopiert.');
   }
 
-  Future<void> _paste() async {
+  static String _valText(Object? v) {
+    if (v == null || v is SheetError) return '';
+    if (v is bool) return v ? 'WAHR' : 'FALSCH';
+    if (v is num) {
+      if (v == v.roundToDouble() && v.abs() < 1e15) return v.toInt().toString();
+      return v.toString().replaceAll('.', ',');
+    }
+    return v.toString();
+  }
+
+  /// [mode]: `all`, `values` (nur Werte) oder `format` (nur Format).
+  Future<void> _paste({String mode = 'all'}) async {
     _commit();
     if (_deny()) return;
     final wb = _wb!;
@@ -1050,12 +1107,20 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           final src = clip.cells[fillAll ? 0 : dr][fillAll ? 0 : dc];
           final c = sel.c1 + dc;
           final r = sel.r1 + dr;
-          wb.setRaw(_si, c, r, Workbook.shiftRaw(src.raw, c - (clip.c1 + (fillAll ? 0 : dc)), r - (clip.r1 + (fillAll ? 0 : dr))));
-          wb.setStyle(_si, c, r, src.style);
+          if (mode == 'values') {
+            wb.setInput(_si, c, r, src.val);
+          } else {
+            if (mode == 'all') {
+              wb.setRaw(_si, c, r, Workbook.shiftRaw(src.raw, c - (clip.c1 + (fillAll ? 0 : dc)), r - (clip.r1 + (fillAll ? 0 : dr))));
+            }
+            wb.setStyle(_si, c, r, src.style);
+          }
           lastC = c;
           lastR = r;
         }
       }
+    } else if (mode == 'format') {
+      _snack('Zum Einfügen des Formats erst Zellen in Feder kopieren.');
     } else {
       final lines = text.split(RegExp(r'\r?\n'));
       if (lines.isNotEmpty && lines.last.isEmpty) lines.removeLast();
@@ -1707,6 +1772,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'm-zoom', child: Text('Zoom …')),
                 PopupMenuItem(value: 'm-fill', child: Text('Ausfüllen …')),
+                PopupMenuItem(value: 'pastesp', child: Text('Einfügen speziell …')),
+                PopupMenuItem(value: 'find', child: Text('Suchen und Ersetzen …')),
+                PopupMenuItem(value: 'valid', child: Text('Datenüberprüfung / Dropdown …')),
                 PopupMenuDivider(),
                 PopupMenuItem(value: 'names', child: Text('Benannte Bereiche …')),
                 PopupMenuItem(value: 'm-prot', child: Text('Schutz …')),
@@ -1730,6 +1798,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               children: [
                 if (wb.sheets[_si].protected) _protectBanner(cs),
                 _formulaBar(cs),
+                _suggestBar(cs),
                 Expanded(child: _grid(wb, cs)),
                 if (_chartSel != null && _chartSel! < wb.sheets[_si].charts.length) _chartBar(cs),
                 _formatBar(cs),
@@ -1878,6 +1947,22 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _sortDialog();
       case 'filter':
         _toggleFilter();
+      case 'valid':
+        _validDialog();
+      case 'pastesp':
+        _subMenu('Einfügen speziell', [
+          ('paste-values', Icons.pin_outlined, 'Nur Werte (Formeln werden zu Zahlen)'),
+          ('paste-format', Icons.format_paint_outlined, 'Nur Format'),
+          ('paste-all', Icons.content_paste, 'Alles'),
+        ]);
+      case 'paste-values':
+        unawaited(_paste(mode: 'values'));
+      case 'paste-format':
+        unawaited(_paste(mode: 'format'));
+      case 'paste-all':
+        unawaited(_paste());
+      case 'find':
+        _findReplace();
       case 'clear':
         _clearSelection();
       case 'clearfmt':
@@ -2407,6 +2492,249 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   // ------------------------------------------------ Fixieren, Sortieren, Filtern
 
+  /// Autovervollständigung: Einträge derselben Spalte, die mit dem getippten Text beginnen.
+  Widget _suggestBar(ColorScheme cs) {
+    return ListenableBuilder(
+      listenable: _fx,
+      builder: (context, _) {
+        final t = _fx.text;
+        final wb = _wb;
+        if (!_editing || wb == null || t.isEmpty || t.startsWith('=') || _si >= wb.sheets.length) return const SizedBox.shrink();
+        final sh = wb.sheets[_si];
+        final low = t.toLowerCase();
+        final found = <String>{};
+        for (final e in sh.cells.entries) {
+          if (Sheet.colOf(e.key) != _ac || Sheet.rowOf(e.key) == _ar) continue;
+          final raw = e.value.raw;
+          if (raw.isEmpty || raw.startsWith('=') || raw.length <= t.length || double.tryParse(raw.replaceAll(',', '.')) != null) continue;
+          if (raw.toLowerCase().startsWith(low)) found.add(raw);
+          if (found.length >= 8) break;
+        }
+        if (found.isEmpty) return const SizedBox.shrink();
+        return Material(
+          color: cs.surfaceContainerHigh,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            child: Row(
+              children: [
+                for (final f in found)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(f),
+                      onPressed: () {
+                        _fx.text = f;
+                        _fx.selection = TextSelection.collapsed(offset: f.length);
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  CellStyle? _painter;
+
+  /// Format übertragen: 1. Tipp nimmt das Format der aktiven Zelle auf, 2. Tipp wendet es auf die Auswahl an.
+  void _formatPainter() {
+    _commit();
+    final wb = _wb!;
+    if (_painter == null) {
+      setState(() => _painter = wb.styleAt(_si, _ac, _ar));
+      _snack('Format aufgenommen. Zielbereich markieren und den Pinsel nochmal tippen.');
+      return;
+    }
+    final st = _painter!;
+    if (_deny()) return;
+    final r = _rng;
+    _pushUndo();
+    for (var row = r.r1; row <= r.r2; row++) {
+      for (var c = r.c1; c <= r.c2; c++) {
+        wb.setStyle(_si, c, row, st);
+      }
+    }
+    _touch();
+    setState(() => _painter = null);
+  }
+
+  // ------------------------------------------------------------ Suchen & Ersetzen
+
+  bool _findHit(String raw, String q, bool cs, bool whole) {
+    if (q.isEmpty) return false;
+    final a = cs ? raw : raw.toLowerCase();
+    final b = cs ? q : q.toLowerCase();
+    return whole ? a == b : a.contains(b);
+  }
+
+  /// Nächster Treffer hinter der aktiven Zelle (zeilenweise, mit Umbruch). Gibt `false` zurück, wenn keiner da ist.
+  bool _findNext(String q, bool cs, bool whole) {
+    final sh = _wb!.sheets[_si];
+    final keys = sh.cells.keys.where((k) => _findHit(sh.cells[k]!.raw, q, cs, whole)).toList()..sort();
+    if (keys.isEmpty) return false;
+    final cur = Sheet.key(_ac, _ar);
+    final next = keys.firstWhere((k) => k > cur, orElse: () => keys.first);
+    _select(Sheet.colOf(next), Sheet.rowOf(next));
+    return true;
+  }
+
+  String _replaceIn(String raw, String q, String to, bool cs, bool whole) {
+    if (whole) return to;
+    return raw.replaceAllMapped(RegExp(RegExp.escape(q), caseSensitive: cs), (_) => to);
+  }
+
+  Future<void> _findReplace() async {
+    _commit();
+    final wb = _wb!;
+    final fq = TextEditingController();
+    final fr = TextEditingController();
+    var cs = false, whole = false;
+    var info = '';
+    await showDialog<void>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Suchen und Ersetzen'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(controller: fq, autofocus: true, decoration: const InputDecoration(labelText: 'Suchen')),
+                TextField(controller: fr, decoration: const InputDecoration(labelText: 'Ersetzen durch')),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Groß-/Kleinschreibung beachten'),
+                  value: cs,
+                  onChanged: (v) => set(() => cs = v ?? false),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Ganze Zelle'),
+                  value: whole,
+                  onChanged: (v) => set(() => whole = v ?? false),
+                ),
+                Text('Gesucht wird im Zellinhalt (bei Formeln im Formeltext) auf diesem Blatt.', style: Theme.of(c).textTheme.bodySmall),
+                if (info.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(info)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Schließen')),
+            TextButton(
+              onPressed: () {
+                final ok = _findNext(fq.text, cs, whole);
+                set(() => info = ok ? 'Gefunden: ${cellName(_ac, _ar)}' : 'Nichts gefunden.');
+              },
+              child: const Text('Weitersuchen'),
+            ),
+            TextButton(
+              onPressed: () {
+                if (fq.text.isEmpty) return;
+                final raw = wb.rawAt(_si, _ac, _ar);
+                if (!_findHit(raw, fq.text, cs, whole)) {
+                  final ok = _findNext(fq.text, cs, whole);
+                  set(() => info = ok ? 'Gefunden: ${cellName(_ac, _ar)} – nochmal „Ersetzen“.' : 'Nichts gefunden.');
+                  return;
+                }
+                if (_deny((c1: _ac, r1: _ar, c2: _ac, r2: _ar))) return;
+                _pushUndo();
+                wb.setInput(_si, _ac, _ar, _replaceIn(raw, fq.text, fr.text, cs, whole));
+                _touch();
+                final ok = _findNext(fq.text, cs, whole);
+                set(() => info = ok ? 'Ersetzt. Nächster Treffer: ${cellName(_ac, _ar)}' : 'Ersetzt. Keine weiteren Treffer.');
+              },
+              child: const Text('Ersetzen'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (fq.text.isEmpty) return;
+                final sh = wb.sheets[_si];
+                final hits = sh.cells.keys.where((k) => _findHit(sh.cells[k]!.raw, fq.text, cs, whole)).toList();
+                if (hits.isEmpty) {
+                  set(() => info = 'Nichts gefunden.');
+                  return;
+                }
+                final locked = hits.any((k) => wb.isLocked(_si, Sheet.colOf(k), Sheet.rowOf(k)));
+                if (locked) {
+                  set(() => info = 'Gesperrte Zellen im Treffer – Schutz aufheben.');
+                  return;
+                }
+                _pushUndo();
+                for (final k in hits) {
+                  wb.setInput(_si, Sheet.colOf(k), Sheet.rowOf(k), _replaceIn(sh.cells[k]!.raw, fq.text, fr.text, cs, whole));
+                }
+                _touch();
+                set(() => info = '${hits.length} Zelle(n) ersetzt.');
+              },
+              child: const Text('Alle ersetzen'),
+            ),
+          ],
+        ),
+      ),
+    );
+    fq.dispose();
+    fr.dispose();
+    if (mounted) setState(_syncField);
+  }
+
+  Future<void> _validDialog() async {
+    _commit();
+    final wb = _wb!;
+    final r = _rng;
+    final res = await showValidationDialog(
+      context,
+      current: wb.validationAt(_si, _ac, _ar),
+      c1: r.c1,
+      r1: r.r1,
+      c2: r.c2,
+      r2: r.r2,
+    );
+    if (res == null || !mounted) return;
+    _pushUndo();
+    wb.setValidation(_si, r.c1, r.r1, r.c2, r.r2, res.rule);
+    _touch();
+    setState(() {});
+    _snack(res.rule == null ? 'Überprüfung entfernt.' : 'Regel gesetzt: ${res.rule!.describe()}');
+  }
+
+  /// Auswahlliste der aktiven Zelle öffnen und gewählten Eintrag übernehmen.
+  Future<void> _pickList() async {
+    final wb = _wb!;
+    final v = wb.validationAt(_si, _ac, _ar);
+    if (v == null || !v.isList) return;
+    final opts = wb.validationOptions(_si, v);
+    if (opts.isEmpty) {
+      _snack('Die Liste ist leer.');
+      return;
+    }
+    final pick = await showDialog<String>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text('Auswahl für ${cellName(_ac, _ar)}'),
+        children: [
+          SizedBox(
+            width: 320,
+            height: math.min(opts.length * 48.0, 360),
+            child: ListView(
+              children: [for (final o in opts) ListTile(dense: true, title: Text(o), onTap: () => Navigator.pop(c, o))],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (pick == null || !mounted) return;
+    _commit();
+    if (_deny((c1: _ac, r1: _ar, c2: _ac, r2: _ar))) return;
+    _pushUndo();
+    wb.setInput(_si, _ac, _ar, pick);
+    _touch();
+    setState(_syncField);
+  }
+
   Future<void> _freezeDialog() async {
     _commit();
     final sh = _wb!.sheets[_si];
@@ -2628,6 +2956,12 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             icon: const Icon(Icons.summarize_outlined),
             onPressed: _autoSum,
           ),
+          if (_wb!.validationAt(_si, _ac, _ar)?.isList ?? false)
+            IconButton(
+              tooltip: 'Auswahlliste',
+              icon: const Icon(Icons.arrow_drop_down_circle_outlined),
+              onPressed: _pickList,
+            ),
           Expanded(
             child: TextField(
               controller: _fx,
@@ -2978,6 +3312,12 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             _tool(Icons.copy, 'Kopieren', _copy),
             _tool(Icons.content_cut, 'Ausschneiden', () => _copy(cut: true)),
             _tool(Icons.paste, 'Einfügen', _paste),
+            _tool(
+              Icons.format_paint_outlined,
+              _painter == null ? 'Format übertragen: erst Quellzelle wählen, dann tippen' : 'Format auf Auswahl anwenden',
+              _formatPainter,
+              on: _painter != null,
+            ),
             const SizedBox(height: 28, child: VerticalDivider()),
             _tool(Icons.format_align_left, 'Linksbündig', () => _setAlign(1), on: st.align == 1),
             _tool(Icons.format_align_center, 'Zentriert', () => _setAlign(2), on: st.align == 2),

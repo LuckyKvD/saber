@@ -8,6 +8,7 @@ import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheet/sheet_validation.dart';
 import 'package:xml/xml.dart';
 
 class XlsxException implements Exception {
@@ -598,8 +599,104 @@ class _XlsxReader {
     }
     _readMerges(sh, root);
     _readCond(sh, root);
+    _readValidations(sh, root);
     sh.protected = protectedFlag;
     sh.dirty();
+  }
+
+  String? _boundText(String kind, String f) {
+    final v = double.tryParse(f.trim());
+    if (v == null) return null;
+    if (kind == 'date') {
+      final d = serialToDate(v);
+      return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+    }
+    return v == v.roundToDouble() ? v.toInt().toString() : v.toString().replaceAll('.', ',');
+  }
+
+  void _readValidations(Sheet sh, XmlElement root) {
+    const ops = {
+      'between': 'between',
+      'notBetween': 'notBetween',
+      'equal': 'eq',
+      'notEqual': 'ne',
+      'greaterThan': 'gt',
+      'lessThan': 'lt',
+      'greaterThanOrEqual': 'ge',
+      'lessThanOrEqual': 'le',
+    };
+    for (final d in _cs(_c(root, 'dataValidations'), 'dataValidation')) {
+      final kind = switch (_a(d, 'type')) {
+        'list' => 'list',
+        'whole' => 'whole',
+        'decimal' => 'decimal',
+        'date' => 'date',
+        'textLength' => 'len',
+        _ => null,
+      };
+      if (kind == null) continue;
+      final f1 = (_c(d, 'formula1')?.innerText ?? '').trim();
+      final f2 = (_c(d, 'formula2')?.innerText ?? '').trim();
+      final op = ops[_a(d, 'operator') ?? 'between'] ?? 'between';
+      String? a;
+      var b = '';
+      if (kind == 'list') {
+        if (f1.length >= 2 && f1.startsWith('"') && f1.endsWith('"')) {
+          a = f1
+              .substring(1, f1.length - 1)
+              .replaceAll('""', '"')
+              .split(',')
+              .map((e) => e.trim())
+              .where((e) => e.isNotEmpty)
+              .join(';');
+        } else {
+          try {
+            final n = FormulaParser.parse(_unXlfn(f1), english: true);
+            if (n is RefNode || n is RangeNode) {
+              a = '=${formulaText(n)}';
+            } else if (RegExp(r'^[A-Za-z_][A-Za-z0-9_.]*$').hasMatch(f1)) {
+              a = '=$f1';
+            }
+          } catch (_) {
+            if (RegExp(r'^[A-Za-z_][A-Za-z0-9_.]*$').hasMatch(f1)) a = '=$f1';
+          }
+        }
+      } else {
+        a = _boundText(kind, f1);
+        if (op == 'between' || op == 'notBetween') {
+          final t = _boundText(kind, f2);
+          if (t == null) a = null;
+          b = t ?? '';
+        }
+      }
+      if (a == null || a.isEmpty) continue;
+      final style = _a(d, 'errorStyle');
+      final showErr = _truth(_a(d, 'showErrorMessage'));
+      final stop = showErr && (style == null || style == 'stop');
+      final msg = _a(d, 'error') ?? '';
+      for (final part in (_a(d, 'sqref') ?? '').split(RegExp(r'\s+'))) {
+        if (part.isEmpty) continue;
+        final ab = part.split(':');
+        final p1 = parseCellRef(ab.first);
+        final p2 = parseCellRef(ab.length > 1 ? ab[1] : ab.first);
+        if (p1 == null || p2 == null) continue;
+        sh.validations.add(
+          DataValidation(
+            c1: math.min(p1.col, p2.col),
+            r1: math.min(p1.row, p2.row),
+            c2: math.max(p1.col, p2.col),
+            r2: math.max(p1.row, p2.row),
+            kind: kind,
+            op: op,
+            a: a,
+            b: b,
+            allowBlank: _truth(_a(d, 'allowBlank')),
+            stop: stop,
+            message: msg,
+          ),
+        );
+      }
+    }
   }
 
   String? _condFormula(String f, int dc, int dr) {
@@ -1014,6 +1111,72 @@ class _XlsxWriter {
     return _dxfXml.length - 1;
   });
 
+  String _validXml(Sheet sh) {
+    const ops = {
+      'notBetween': 'notBetween',
+      'eq': 'equal',
+      'ne': 'notEqual',
+      'gt': 'greaterThan',
+      'lt': 'lessThan',
+      'ge': 'greaterThanOrEqual',
+      'le': 'lessThanOrEqual',
+    };
+    String? bnd(DataValidation v, String t) {
+      if (v.kind == 'date') {
+        final x = parseLiteral(t).value;
+        return x is num ? x.toInt().toString() : null;
+      }
+      final x = parseNumber(t);
+      if (x == null) return null;
+      return x == x.roundToDouble() ? x.toInt().toString() : x.toString();
+    }
+
+    final items = <String>[];
+    for (final v in sh.validations) {
+      String type;
+      String? f1, f2;
+      if (v.isList) {
+        type = 'list';
+        if (v.a.startsWith('=')) {
+          try {
+            f1 = formulaText(FormulaParser.parse(v.a.substring(1)), english: true);
+          } catch (_) {
+            continue;
+          }
+        } else {
+          final lit = v.a.split(';').map((e) => e.trim().replaceAll('"', '""')).where((e) => e.isNotEmpty).join(',');
+          if (lit.isEmpty || lit.length > 250) continue;
+          f1 = '"$lit"';
+        }
+      } else {
+        type = switch (v.kind) {
+          'whole' => 'whole',
+          'decimal' => 'decimal',
+          'date' => 'date',
+          _ => 'textLength',
+        };
+        f1 = bnd(v, v.a);
+        if (f1 == null) continue;
+        if (v.op == 'between' || v.op == 'notBetween') {
+          f2 = bnd(v, v.b);
+          if (f2 == null) continue;
+        }
+      }
+      final sq = v.c1 == v.c2 && v.r1 == v.r2
+          ? cellName(v.c1, v.r1)
+          : '${cellName(v.c1, v.r1)}:${cellName(v.c2, v.r2)}';
+      final opAttr = !v.isList && ops.containsKey(v.op) ? ' operator="${ops[v.op]}"' : '';
+      final msg = v.message.isEmpty ? '' : ' error="${_esc(v.message.length > 250 ? v.message.substring(0, 250) : v.message)}"';
+      items.add(
+        '<dataValidation type="$type"$opAttr${v.stop ? '' : ' errorStyle="warning"'}'
+        '${v.allowBlank ? ' allowBlank="1"' : ''} showErrorMessage="1"$msg sqref="$sq">'
+        '<formula1>${_esc(f1)}</formula1>${f2 == null ? '' : '<formula2>${_esc(f2)}</formula2>'}</dataValidation>',
+      );
+    }
+    if (items.isEmpty) return '';
+    return '<dataValidations count="${items.length}">${items.join()}</dataValidations>';
+  }
+
   String _condXml(Sheet sh) {
     final b = StringBuffer();
     var prio = 1;
@@ -1319,6 +1482,7 @@ class _XlsxWriter {
       b.write('</mergeCells>');
     }
     b.write(_condXml(sh));
+    b.write(_validXml(sh));
     b.write('</worksheet>');
     return b.toString();
   }

@@ -339,6 +339,26 @@ class GridPainter extends CustomPainter {
       }
     }
 
+    // Dropdown-Pfeil der aktiven Zelle mit Auswahlliste
+    if (activeCol < g.cols && activeRow < g.rows && sel.c1 == sel.c2 && sel.r1 == sel.r2) {
+      final dv = wb.validationAt(si, activeCol, activeRow);
+      if (dv != null && dv.isList && g.rowH(activeRow) > 0) {
+        final rc = cellRect(activeCol, activeRow);
+        final bw = math.min(22.0 * z, rc.width * 0.5);
+        final box = Rect.fromLTWH(rc.right - bw - 2, rc.top + 2, bw, math.max(0.0, rc.height - 4));
+        canvas.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(3)), Paint()..color = scheme.secondaryContainer);
+        final cx = box.center.dx, cy = box.center.dy, t = 4.0 * z;
+        canvas.drawPath(
+          Path()
+            ..moveTo(cx - t, cy - t * 0.5)
+            ..lineTo(cx + t, cy - t * 0.5)
+            ..lineTo(cx, cy + t * 0.6)
+            ..close(),
+          Paint()..color = scheme.onSecondaryContainer,
+        );
+      }
+    }
+
     // Auswahl
     final selRect = Rect.fromLTRB(
       hw + g.colPos[sel.c1] - ox,

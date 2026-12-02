@@ -5,6 +5,7 @@ import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
+import 'package:saber/data/sheet/sheet_validation.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 
 /// Darstellung einer Zelle: Ausrichtung, Farben, Schrift, Zahlenformat.
@@ -242,6 +243,9 @@ class Sheet {
   final List<MergeRange> merges = [];
   final List<CondRule> condRules = [];
   final List<SheetChart> charts = [];
+
+  /// Datenüberprüfung (Dropdown-Listen und Eingaberegeln).
+  final List<DataValidation> validations = [];
 
   /// Manuelle Seitenumbrüche beim Drucken: vor dieser Zeile bzw. Spalte (0-basiert).
   final Set<int> rowBreaks = {}, colBreaks = {};
@@ -758,6 +762,21 @@ class Workbook implements EvalHost {
         });
         if (changed) c.setRaw('=${formulaText(n)}');
       }
+      for (final v in sh.validations) {
+        if (!v.a.startsWith('=')) continue;
+        try {
+          final p = FormulaParser.parse(v.a.substring(1));
+          var changed = false;
+          final n = mapRefs(p, (r) {
+            if (r.sheet != null && r.sheet!.toLowerCase() == oldLow) {
+              changed = true;
+              return r.withSheet(t);
+            }
+            return r;
+          });
+          if (changed) v.a = '=${formulaText(n)}';
+        } catch (_) {}
+      }
     }
     _changed();
     return null;
@@ -923,6 +942,51 @@ class Workbook implements EvalHost {
           ..addAll(nh);
         fl.c1 = na;
         fl.c2 = nb;
+      }
+    }
+    final keepVal = <DataValidation>[];
+    for (final v in sh.validations) {
+      final a = rows ? v.r1 : v.c1;
+      final b = rows ? v.r2 : v.c2;
+      int na, nb;
+      if (delta > 0) {
+        na = a >= at ? a + delta : a;
+        nb = b >= at ? b + delta : b;
+      } else {
+        final k = -delta;
+        na = a < at ? a : (a >= at + k ? a - k : at);
+        nb = b < at ? b : (b >= at + k ? b - k : at - 1);
+      }
+      if (nb < na || nb >= limit) continue;
+      if (rows) {
+        v.r1 = na;
+        v.r2 = nb;
+      } else {
+        v.c1 = na;
+        v.c2 = nb;
+      }
+      keepVal.add(v);
+    }
+    sh.validations
+      ..clear()
+      ..addAll(keepVal);
+    for (final other in sheets) {
+      for (final v in other.validations) {
+        if (!v.a.startsWith('=')) continue;
+        try {
+          final n = FormulaParser.parse(v.a.substring(1));
+          var changed = false;
+          final nn = restructureFormula(
+            n,
+            own: other.name,
+            target: sh.name,
+            rows: rows,
+            at: at,
+            delta: delta,
+            onChange: () => changed = true,
+          );
+          if (changed) v.a = '=${formulaText(nn)}';
+        } catch (_) {}
       }
     }
     restructureRules(
@@ -1168,6 +1232,83 @@ class Workbook implements EvalHost {
     }
   }
 
+  // ---- Datenüberprüfung
+
+  /// Die Regel, die für die Zelle gilt (die zuletzt angelegte gewinnt).
+  DataValidation? validationAt(int si, int col, int row) {
+    if (si < 0 || si >= sheets.length) return null;
+    final l = sheets[si].validations;
+    for (var i = l.length - 1; i >= 0; i--) {
+      if (l[i].contains(col, row)) return l[i];
+    }
+    return null;
+  }
+
+  /// Einträge einer Auswahlliste: feste Liste (mit `;`) oder Bezug/Name (`=Bereich`).
+  List<String> validationOptions(int si, DataValidation v) {
+    final src = v.a.trim();
+    if (!src.startsWith('=')) {
+      return [for (final t in src.split(';')) if (t.trim().isNotEmpty) t.trim()];
+    }
+    var ref = src.substring(1).trim();
+    final nk = _nameKey(ref);
+    if (nk != null) ref = names[nk]!;
+    Node n;
+    try {
+      n = FormulaParser.parse(ref);
+    } catch (_) {
+      return const [];
+    }
+    RefNode a, b;
+    if (n is RangeNode) {
+      a = n.a;
+      b = n.b;
+    } else if (n is RefNode) {
+      a = b = n;
+    } else {
+      return const [];
+    }
+    final idx = a.sheet == null ? si : sheetIndexByName(a.sheet!);
+    if (idx == null || idx < 0 || idx >= sheets.length) return const [];
+    final out = <String>[];
+    final seen = <String>{};
+    final r1 = math.min(a.row, b.row), r2 = math.max(a.row, b.row);
+    final c1 = math.min(a.col, b.col), c2 = math.max(a.col, b.col);
+    outer:
+    for (var r = r1; r <= r2; r++) {
+      for (var c = c1; c <= c2; c++) {
+        final t = displayAt(idx, c, r).trim();
+        if (t.isEmpty || !seen.add(t.toLowerCase())) continue;
+        out.add(t);
+        if (out.length >= 500) break outer;
+      }
+    }
+    return out;
+  }
+
+  /// Prüft eine Eingabe gegen die Regel der Zelle. `null` = erlaubt (oder keine Regel).
+  String? validateInput(int si, int col, int row, String text) {
+    final v = validationAt(si, col, row);
+    if (v == null) return null;
+    return v.check(text, () => validationOptions(si, v));
+  }
+
+  /// Legt für den Bereich eine Regel an (`v == null` entfernt sie). Bestehende Regeln
+  /// werden im Bereich zurückgeschnitten.
+  void setValidation(int si, int c1, int r1, int c2, int r2, DataValidation? v) {
+    final l = sheets[si].validations;
+    final keep = <DataValidation>[];
+    for (final e in l) {
+      keep.addAll(e.minus(c1, r1, c2, r2));
+    }
+    l
+      ..clear()
+      ..addAll(keep);
+    if (v != null) l.add(v.copyAt(c1, r1, c2, r2));
+    sheets[si].dirty();
+    _changed();
+  }
+
   // ---- Speichern
 
   String toJsonString() => jsonEncode({
@@ -1198,6 +1339,7 @@ class Workbook implements EvalHost {
           if (sh.colBreaks.isNotEmpty) 'cb': (sh.colBreaks.toList()..sort()),
           if (sh.charts.isNotEmpty) 'ch': [for (final c in sh.charts) c.toJson()],
           if (sh.condRules.isNotEmpty) 'cf': [for (final r in sh.condRules) r.toJson()],
+          if (sh.validations.isNotEmpty) 'dv': [for (final v in sh.validations) v.toJson()],
           if (sh.colWidths.isNotEmpty)
             'cw': {for (final e in sh.colWidths.entries) '${e.key}': e.value},
           if (sh.rowHeights.isNotEmpty)
@@ -1262,6 +1404,11 @@ class Workbook implements EvalHost {
         if (x is! Map) continue;
         final rule = CondRule.fromJson(x.cast<String, dynamic>());
         if (rule != null) sh.condRules.add(rule);
+      }
+      for (final x in (m['dv'] as List? ?? const [])) {
+        if (x is! Map) continue;
+        final v = DataValidation.fromJson(x.cast<String, dynamic>());
+        if (v != null) sh.validations.add(v);
       }
       (m['cw'] as Map?)?.forEach((k, v) => sh.colWidths[int.parse('$k')] = (v as num).toDouble());
       (m['rh'] as Map?)?.forEach((k, v) => sh.rowHeights[int.parse('$k')] = (v as num).toDouble());
