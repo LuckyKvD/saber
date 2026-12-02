@@ -86,7 +86,7 @@ class _SendDialogState extends State<_SendDialog> {
 
   void _onTextChanged() => setState(_guess);
 
-  /// Vorbelegung aus dem Text, solange Kay nichts selbst gewählt hat.
+  /// Vorbelegung aus dem Text, solange LuckyKvD nichts selbst gewählt hat.
   void _guess() {
     if (_kind == NcKind.contact) {
       if (_contactEdited) return;

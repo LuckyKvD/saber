@@ -556,13 +556,13 @@ Hinweis: Der Prompt nennt "Abschnitt 46"; der ist belegt (Sicherheit). Die PDF-B
 3. SAF-Überschreiben: Modus `"wt"` kürzt die Datei zuerst. Stürzt der Schreibvorgang ab, ist das Original beschädigt. Der Prompt verbietet Zusatzdateien im Bibliotheksordner (A13), also entfällt "Temp-Datei daneben". Absicherung nur über: Sicherungskopie app-privat vor dem Schreiben, Prüfung nach dem Schreiben, Wiederherstellung bei Fehler. **Restrisiko bleibt** (Akkuausfall/Kartenentnahme genau beim Schreiben).
 4. Fingerabdruck aus den ersten 64 KB (SHA-256): Kollisionen bei PDFs mit identischem Anfang (Serienbriefe/Vorlagen) möglich; Länge zusätzlich in den Schlüssel aufnehmen (Vorschlag).
 5. XFA-Formulare: das Standard-PDFium-Binary hat vermutlich kein XFA (Unsicher) → Hinweis "nicht bearbeitbar", Original bleibt unverändert.
-6. Signierte PDFs: jede Änderung bricht die Signatur; nur über Warnung + Speichern als Kopie (Kay entscheidet), nie stillschweigend.
+6. Signierte PDFs: jede Änderung bricht die Signatur; nur über Warnung + Speichern als Kopie (LuckyKvD entscheidet), nie stillschweigend.
 
 **OCR (offen, Entscheidung erst nach Vergleich):** ML Kit Text Recognition (gebündelt, lokal, passt zum bestehenden ML-Kit-Einsatz) gegen Tesseract (Apache-2.0, Deutsch-Daten müssen mitgeliefert werden, APK deutlich größer). Fakt: Ein Vergleich auf echten Scans wurde noch nicht gemacht. Vorläufige Annahme: ML Kit gebündelt.
 
 **Noch nicht gemacht (Fakt):** kein Gerätetest, keine Testdateien, kein Code. Dieser Sandkasten hat kein Flutter und keinen Zugriff auf SD-Karte/FolderSync.
 
-**Nächster Schritt:** Ein verstecktes "PDF-Labor" in der App (nur Test): wählt per SAF eine PDF, legt Ink/FreeText/Stamp an, speichert inkrementell zurück, liest neu ein und zeigt Ergebnis plus Dateigröße/Dauer. Damit macht Kay die Gerätetests (SD-Karte, FolderSync, Sicht in Samsung Notes/Acrobat/Xodo).
+**Nächster Schritt:** Ein verstecktes "PDF-Labor" in der App (nur Test): wählt per SAF eine PDF, legt Ink/FreeText/Stamp an, speichert inkrementell zurück, liest neu ein und zeigt Ergebnis plus Dateigröße/Dauer. Damit macht LuckyKvD die Gerätetests (SD-Karte, FolderSync, Sicht in Samsung Notes/Acrobat/Xodo).
 
 ### 47.a PDF-Labor (Stand 01.12.2026, Build grün)
 
@@ -578,25 +578,25 @@ Hinweis: Der Prompt nennt "Abschnitt 46"; der ist belegt (Sicherheit). Die PDF-B
 
 Neu: ARCCOSHYP, ARCSINHYP, ARCTANHYP, KOTANGENS, COSEC, SEKANS, ZSATZINVEST, ZZR2, ISPMT, ZAHLENWERT, KUMZINSZ, KUMKAPITAL (zusammen 223). **Unsicher:** Die deutschen Namen stammen aus meiner Kenntnis der Excel-Namen, nicht aus einer geprüften Liste; Abweichungen in Excel/Planmaker fallen beim Import auf. KUMZINSZ/KUMKAPITAL unterstützen bewusst nur Typ 0 (Zahlung am Periodenende), Typ 1 liefert #ZAHL!, damit keine falschen Zahlen entstehen. Testwerte stammen aus dem Excel-Hilfebeispiel (125.000 €, 30 Jahre, 9 %, Monate 13–24).
 
-**Erster Gerätetest (01.12.2026, Fakt nach Kays Bericht):** Beim Test verließ die App den Vordergrund (Kay landete im Dateimanager), das Protokoll war weg, die Arbeitskopie enthielt keine Annotation. Vermutung: Absturz oder Speichermangel vor dem Schreiben (Schritt 8); die Datei war nur die Kopie aus Schritt 2. **Unsicher:** Ursache. Gegenmaßnahme: Das Protokoll wird jetzt zeilenweise sofort in `feder_pdf_lab/lab-log.txt` (app-privat) geschrieben und beim nächsten Öffnen des Labors wieder angezeigt, samt Hinweis "kein LAUF ENDE = App wurde beendet". Jede Annotationsart hat einen eigenen Schalter, "Nur im Speicher prüfen" schreibt nichts. Der App-Speicher (RSS) wird bei Lesen, Annotieren und Kodieren mitprotokolliert.
+**Erster Gerätetest (01.12.2026, Fakt nach LuckyKvDs Bericht):** Beim Test verließ die App den Vordergrund (LuckyKvD landete im Dateimanager), das Protokoll war weg, die Arbeitskopie enthielt keine Annotation. Vermutung: Absturz oder Speichermangel vor dem Schreiben (Schritt 8); die Datei war nur die Kopie aus Schritt 2. **Unsicher:** Ursache. Gegenmaßnahme: Das Protokoll wird jetzt zeilenweise sofort in `feder_pdf_lab/lab-log.txt` (app-privat) geschrieben und beim nächsten Öffnen des Labors wieder angezeigt, samt Hinweis "kein LAUF ENDE = App wurde beendet". Jede Annotationsart hat einen eigenen Schalter, "Nur im Speicher prüfen" schreibt nichts. Der App-Speicher (RSS) wird bei Lesen, Annotieren und Kodieren mitprotokolliert.
 
 ### 47.b Phase-0-Ergebnis aus den Gerätetests (01.12.2026)
 
-Grundlage: Protokolle und Ergebnis-PDFs von Kay (Galaxy Tab Active 5; Aufsatz, 4,2 MB, 5 Seiten; Magazin, 39 MB, 136 Seiten). Die Dateien habe ich zusätzlich am Desktop mit PDFium (pypdfium2), qpdf, pikepdf und poppler nachgeprüft.
+Grundlage: Protokolle und Ergebnis-PDFs von LuckyKvD (Galaxy Tab Active 5; Aufsatz, 4,2 MB, 5 Seiten; Magazin, 39 MB, 136 Seiten). Die Dateien habe ich zusätzlich am Desktop mit PDFium (pypdfium2), qpdf, pikepdf und poppler nachgeprüft.
 
 **Fakt (Protokoll + Dateianalyse):**
 1. Annotationen anlegen, inkrementell kodieren, per SAF mit `wt` auf die SD-Karte schreiben, zurücklesen (SHA gleich) und neu einlesen funktionieren (Lauf 1 und 3, 4 Annotationen, Schreiben 120–150 ms bei 8 MB).
 2. Die Original-Bytes bleiben am Dateianfang unverändert, die Xref-Kette (`/Prev`) ist korrekt.
 3. **Der Zuwachs ist viel zu groß:** +99 % (4,2 MB → 8,5 MB) beim Aufsatz, +82 % (39 MB → 71 MB) beim Magazin. Ursache (am Desktop reproduziert): Schon das **Laden einer Seite** (`FPDF_LoadPage`) markiert in PDFium deren Inhalts- und Bildobjekte als geändert; der inkrementelle Speicherlauf schreibt sie komplett neu. pdfrx lädt alle Seiten, daher wächst die Datei um fast ihre ganze Größe. Mit nur Seite 1 geladen sind es immer noch +19 % (ein Hintergrundbild). "Seiteninhalt neu erzeugen" ändert daran nichts.
-4. **Drei von vier Annotationen haben keinen Appearance-Stream** (Ink, Textmarker, FreeText). Nur der Stempel hat einen (aus `AppendObject`). poppler zeichnet alle vier selbst; Viewer, die einen Appearance-Stream verlangen, zeigen Ink/Marker/Text nicht. Das passt zu Kays Beobachtung "keine Annotation drin" (welcher Viewer, ist noch offen).
+4. **Drei von vier Annotationen haben keinen Appearance-Stream** (Ink, Textmarker, FreeText). Nur der Stempel hat einen (aus `AppendObject`). poppler zeichnet alle vier selbst; Viewer, die einen Appearance-Stream verlangen, zeigen Ink/Marker/Text nicht. Das passt zu LuckyKvDs Beobachtung "keine Annotation drin" (welcher Viewer, ist noch offen).
 5. **Absturz der tiefen Prüfung:** `FPDFAnnot_GetAP` mit leerem Puffer stürzt nativ ab (letzte Protokollzeile "AP-Länge lesen" bei der Annotation mit Stream). Der Aufruf wird nicht mehr verwendet werden.
 6. Das Original-Aufsatz hat beschädigte Stream-Längen (qpdf: "expected endstream"); PDFium repariert das beim Laden still. Reale Magazine/Scans sind also nicht immer sauber.
 
-**Folgerung (Vermutung, Entscheidung bei Kay):** PDFium als Schreiber (Variante A) ist für "Originale auf der SD-Karte direkt ändern" ungeeignet: Der Zuwachs frisst Speicher und Schreibzeit, und die Darstellung in fremden Viewern hängt an fehlenden Appearance-Streams. Vorschlag **Variante C:** PDFium nur zum Anzeigen/Lesen; Schreiben mit einem **eigenen, rein anhängenden Schreiber** in Dart (Xref lesen, Annotationsobjekte mit eigenem Appearance-Stream anhängen, neuer Xref-Abschnitt/-Stream mit `/Prev`). Vorteile: Zuwachs im KB-Bereich, volle Kontrolle über Appearance-Streams (Transparenz, Schrift), Original-Bytes garantiert unberührt. Aufwand: PDF-Objektparser (inkl. Xref-Streams und Objekt-Streams) und Tests an vielen realen PDFs; verschlüsselte PDFs werden abgelehnt (Original bleibt unverändert).
+**Folgerung (Vermutung, Entscheidung bei LuckyKvD):** PDFium als Schreiber (Variante A) ist für "Originale auf der SD-Karte direkt ändern" ungeeignet: Der Zuwachs frisst Speicher und Schreibzeit, und die Darstellung in fremden Viewern hängt an fehlenden Appearance-Streams. Vorschlag **Variante C:** PDFium nur zum Anzeigen/Lesen; Schreiben mit einem **eigenen, rein anhängenden Schreiber** in Dart (Xref lesen, Annotationsobjekte mit eigenem Appearance-Stream anhängen, neuer Xref-Abschnitt/-Stream mit `/Prev`). Vorteile: Zuwachs im KB-Bereich, volle Kontrolle über Appearance-Streams (Transparenz, Schrift), Original-Bytes garantiert unberührt. Aufwand: PDF-Objektparser (inkl. Xref-Streams und Objekt-Streams) und Tests an vielen realen PDFs; verschlüsselte PDFs werden abgelehnt (Original bleibt unverändert).
 
 ### 47.c Variante C: anhängender PDF-Schreiber (Stand 01.12.2026, Build grün)
 
-Entscheidung Kay: Variante C (eigener Schreiber nur zum Anhängen; PDFium bleibt Betrachter).
+Entscheidung LuckyKvD: Variante C (eigener Schreiber nur zum Anhängen; PDFium bleibt Betrachter).
 
 - **Fakt:** `lib/data/pdf_lab/pdf_append.dart` liest die Xref-Kette (klassische Tabelle, Xref-Streams mit PNG-Prädiktoren, Hybrid `/XRefStm`, `/Prev`, Objektströme), findet Seite 1 über den Seitenbaum und hängt Ink- und Highlight-Annotationen mit eigenem Appearance-Stream an. Die Original-Bytes bleiben unverändert; verschlüsselte oder nicht lesbare Dateien lehnt er mit `PdfAppendError` ab.
 - **Fakt:** Testdateien in `test/fixtures/pdf_append/` (klassisch, Objektstrom, linearisiert, indirekte und direkte Annots, Kette, Kette mit Xref-Stream). `test/pdf_append_test.dart` prüft byte-genaue Übereinstimmung mit dem Python-Prototyp, Anhang unter 4000 Byte, Doppelanhängen und defekte Eingaben. CI-Lauf 46591289563: Analyse und Tests grün.
@@ -606,17 +606,17 @@ Entscheidung Kay: Variante C (eigener Schreiber nur zum Anhängen; PDFium bleibt
 
 #### 47.c.1 Große Dateien und Anhang-Prüfung (01.12.2026, Build grün)
 
-- **Fakt (Gerätetest Kay):** Variante C auf der SD-Karte: Aufsatz (4,2 MB, `wt` und `wa`) und Magazin (39 MB, `wt`) erfolgreich; Anhang 2199 bzw. 3949 Byte; Welle und Marker in Foxit sichtbar. `wa` hängt auf der SD-Karte wirklich an (Größe vorher + Anhang). Marker auf rotem Grund unsichtbar ist gewollt (Multiply).
+- **Fakt (Gerätetest LuckyKvD):** Variante C auf der SD-Karte: Aufsatz (4,2 MB, `wt` und `wa`) und Magazin (39 MB, `wt`) erfolgreich; Anhang 2199 bzw. 3949 Byte; Welle und Marker in Foxit sichtbar. `wa` hängt auf der SD-Karte wirklich an (Größe vorher + Anhang). Marker auf rotem Grund unsichtbar ist gewollt (Multiply).
 - **Fakt:** Buch mit 185 MB scheiterte schon beim Anlegen der Arbeitskopie (Ganzdatei über den Kanal; Vermutung: Speichermangel, Heap-Maximum ca. 560 MB).
 - **Neu:** `PdfAppender.buildSparse` liest nur benötigte Bereiche (`PdfFdReader`, `pread64` auf Dateideskriptor aus Kotlin `openFd`), Seitengröße aus MediaBox, Prüfung mit `countPage1Annots` (eigener Parser), bei Fehler Kürzen per Kotlin `truncate`. Grenze 450 MB (ein Puffer in Dateigröße). Ab 20 MB nutzt Labor-Test 3b diesen Weg (immer Modus `wa`).
 - **Neu:** Dateien mit "FEDER-TEST" im Namen gelten als Arbeitskopie (für große Dateien, die du selbst kopierst).
 - **Unsicher:** `pread64` über den SAF-Deskriptor der SD-Karte; Verhalten bei 185 MB und linearisierten Büchern.
 
-- **Entscheidung Kay (01.12.2026):** Verschlüsselte PDFs (z. B. ein 186-MB-Handbuch, Besitzer-Passwort vermutet) werden nur angezeigt und gelesen, aber nicht annotiert ("Ablehnen lassen"). Alle unverschlüsselten Dateien sind annotierbar. Der Schreiber meldet sie mit `PdfAppendError('verschlüsselt')`; die spätere Bibliothek zeigt dafür "Nur lesen (geschützt)" statt der Zeichenwerkzeuge. Verschlüsselung selbst unterstützen: bewusst zurückgestellt. Ein App-internes Annotationsformat für geschützte Dateien wäre eine spätere Option.
+- **Entscheidung LuckyKvD (01.12.2026):** Verschlüsselte PDFs (z. B. ein 186-MB-Handbuch, Besitzer-Passwort vermutet) werden nur angezeigt und gelesen, aber nicht annotiert ("Ablehnen lassen"). Alle unverschlüsselten Dateien sind annotierbar. Der Schreiber meldet sie mit `PdfAppendError('verschlüsselt')`; die spätere Bibliothek zeigt dafür "Nur lesen (geschützt)" statt der Zeichenwerkzeuge. Verschlüsselung selbst unterstützen: bewusst zurückgestellt. Ein App-internes Annotationsformat für geschützte Dateien wäre eine spätere Option.
 
 ## 47.d PDF-Bibliothek Phase 1, Zwischenstand 1 (01.12.2026, Build grün)
 
-- **Fakt (Gerätetest Kay, 01.12.2026):** Phase-0-Ergebnis vollständig: Aufsatz, Magazin und ein 252-MB-Heft nehmen Annotationen als Anhang (2–4 KB) an, per `wa` auf der SD-Karte, Rücklesen und Anzeige in Foxit bestätigt. Verschlüsselte PDFs: nur lesen (§47.c.1). Kay hat die Freigabe für die nächste Phase gegeben.
+- **Fakt (Gerätetest LuckyKvD, 01.12.2026):** Phase-0-Ergebnis vollständig: Aufsatz, Magazin und ein 252-MB-Heft nehmen Annotationen als Anhang (2–4 KB) an, per `wa` auf der SD-Karte, Rücklesen und Anzeige in Foxit bestätigt. Verschlüsselte PDFs: nur lesen (§47.c.1). LuckyKvD hat die Freigabe für die nächste Phase gegeben.
 - **Neu, Menü:** Fünfter Punkt "PDF" in der Navigation (`HomePage.pdfSubpage`, `RoutePaths.pdfRead`).
 - **Neu, Ordnerzugriff:** Kotlin `pickTree` (`ACTION_OPEN_DOCUMENT_TREE`, dauerhafte Freigabe) und `list` (rekursiv, nur PDF, Punktdateien ausgenommen, Tiefe 8). Kein `MANAGE_EXTERNAL_STORAGE`.
 - **Neu, Bibliothek:** `lib/data/pdf_library/pdf_library.dart`: mehrere Wurzeln mit Kurzname (Annahme N2), Regale = Favoriten, Wurzel selbst, direkte Unterordner; tiefere Ordner als Ordnerkarten. Zustand lokal in `pdf_library/state.json` im App-Ordner (nicht im Sync, A2). Letzte bekannte Liste bleibt erhalten, wenn eine Wurzel nicht lesbar ist.

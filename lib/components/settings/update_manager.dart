@@ -32,7 +32,7 @@ abstract class UpdateManager {
     bool userTriggered = false,
   }) async {
     // Feder prüft nicht automatisch auf Updates: die Prüfung würde sonst
-    // Versionen der ursprünglichen Saber-App melden. Updates installiert Kay
+    // Versionen der ursprünglichen Saber-App melden. Updates installiert LuckyKvD
     // selbst aus den Builds (gleiche Signatur = Update über die alte App).
     if (!userTriggered) return;
 
