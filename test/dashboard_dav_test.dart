@@ -31,4 +31,29 @@ void main() {
     expect(t[1].dueHasTime, isTrue);
     expect(t[1].list, 'Arbeit');
   });
+
+  test('editComponent ändert gezielt und lässt Erinnerungen stehen', () {
+    const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Alt\r\n'
+        'DTSTART;TZID=Europe/Berlin:20261203T090000\r\nDURATION:PT1H\r\nLOCATION:Büro\r\n'
+        'BEGIN:VALARM\r\nTRIGGER:-PT15M\r\nSUMMARY:Alarm\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+    final out = NextcloudDav.editComponent(ics, 'VEVENT', {
+      'SUMMARY': 'SUMMARY:Neu',
+      'DTSTART': 'DTSTART:20261203T100000Z',
+      'DTEND': 'DTEND:20261203T110000Z',
+      'DURATION': null,
+      'LOCATION': null,
+    });
+    expect(out, contains('SUMMARY:Neu'));
+    expect(out, contains('SUMMARY:Alarm')); // Alarm-Titel unberührt
+    expect(out, isNot(contains('SUMMARY:Alt')));
+    expect(out, isNot(contains('TZID')));
+    expect(out, isNot(contains('DURATION')));
+    expect(out, isNot(contains('LOCATION')));
+    expect(out, contains('DTEND:20261203T110000Z'));
+    expect(out, contains('TRIGGER:-PT15M'));
+    expect(out.indexOf('DTEND'), lessThan(out.indexOf('END:VEVENT')));
+    final back = NextcloudDav.parseEvents(out);
+    expect(back.single.title, 'Neu');
+    expect(back.single.end.difference(back.single.start), const Duration(hours: 1));
+  });
 }

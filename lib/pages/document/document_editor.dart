@@ -197,6 +197,47 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     _markDirty();
   }
 
+  /// Zeichnung (Unterschrift, Markierung) in frei platzierte, transparente Bilder
+  /// umwandeln: verschiebbar, skalierbar, mit Wahl des Textumflusses wie jedes Bild.
+  Future<void> _finishInk() async {
+    final c = _controller;
+    _ink.setActive(false);
+    if (c == null || !_doc.hasInk) return;
+    final items = await _ink.takeImages();
+    if (items.isEmpty || !mounted) return;
+    final placed = <(int, String)>[];
+    for (final it in items) {
+      final id = newDocImageId();
+      _doc.images[id] = DocImage(
+        data: it.png,
+        ext: 'png',
+        wPt: it.rect.width,
+        hPt: it.rect.height,
+        mode: 'free',
+        hrel: 'page',
+        vrel: 'page',
+        x: it.rect.left,
+        y: it.rect.top,
+      );
+      var at = _ink.offsetAt?.call(it.page, it.rect.topLeft) ?? -1;
+      if (at < 0) at = c.selection.start;
+      placed.add((at.clamp(0, c.document.length - 1), id));
+    }
+    ImageStore.preload(_doc.images);
+    // von hinten einfügen, damit die Positionen davor gültig bleiben
+    placed.sort((a, b) => b.$1.compareTo(a.$1));
+    for (final (at, id) in placed) {
+      c.replaceText(at, 0, Embeddable(docImageEmbed, id), TextSelection.collapsed(offset: at + 1));
+    }
+    _rev++;
+    _markDirty();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(items.length == 1 ? 'Als Bild übernommen. Antippen zum Verschieben, Größe und Textumfluss ändern.' : '${items.length} Zeichnungen als Bilder übernommen.')),
+      );
+    }
+  }
+
   Future<void> _insertImage() async {
     final c = _controller;
     if (c == null) return;
@@ -427,7 +468,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                 ListenableBuilder(
                   listenable: _ink,
                   builder: (_, _) => _ink.active
-                      ? DocInkBar(ink: _ink)
+                      ? DocInkBar(ink: _ink, onDone: _finishInk)
                       : ValueListenableBuilder<QuillController?>(
                           valueListenable: _cellCtl,
                           builder: (_, cc, _) => KeyedSubtree(

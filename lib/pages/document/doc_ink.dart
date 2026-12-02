@@ -1,8 +1,22 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
+
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/documents.dart';
+
+/// Eine zusammenhängende Gruppe von Strichen (z. B. eine Unterschrift) auf einer
+/// Seite, als transparentes Bild gerendert.
+class InkImage {
+  const InkImage({required this.page, required this.rect, required this.png});
+  final int page;
+
+  /// Lage auf der Seite in Punkt.
+  final Rect rect;
+  final Uint8List png;
+}
 
 enum DocInkTool { pen, marker, eraser }
 
@@ -27,6 +41,9 @@ class DocInk extends ChangeNotifier {
     _changed = changed;
     _undo.clear();
   }
+
+  /// Vom Editor gesetzt: Textposition (Zeichenversatz) an einem Seitenpunkt in Punkt.
+  int Function(int page, Offset pt)? offsetAt;
 
   bool active = false;
   DocInkTool tool = DocInkTool.pen;
@@ -179,6 +196,76 @@ class DocInk extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ------------------------------------------------- In Bilder umwandeln
+
+  static Rect _bounds(DocStroke s) {
+    var l = double.infinity, t = double.infinity, r = -double.infinity, b = -double.infinity;
+    for (var i = 0; i + 1 < s.pts.length; i += 2) {
+      l = math.min(l, s.pts[i]);
+      r = math.max(r, s.pts[i]);
+      t = math.min(t, s.pts[i + 1]);
+      b = math.max(b, s.pts[i + 1]);
+    }
+    return Rect.fromLTRB(l, t, r, b).inflate(s.w / 2 + 1);
+  }
+
+  /// Fasst alle Striche des Dokuments nach Seite und Nähe zu Gruppen zusammen,
+  /// rendert jede Gruppe als transparentes PNG und entfernt die Striche aus der
+  /// Zeichenebene. Gibt die Bilder zurück (leer, wenn nichts zu tun war).
+  Future<List<InkImage>> takeImages() async {
+    final doc = _doc;
+    if (doc == null) return const [];
+    final out = <InkImage>[];
+    for (final page in doc.ink.keys.toList()) {
+      final strokes = doc.ink[page]!;
+      if (strokes.isEmpty) continue;
+      // Gruppen über sich (leicht vergrößert) berührende Umrisse bilden
+      final rects = [for (final s in strokes) _bounds(s)];
+      final group = List<int>.generate(strokes.length, (i) => i);
+      int find(int i) => group[i] == i ? i : group[i] = find(group[i]);
+      for (var i = 0; i < strokes.length; i++) {
+        for (var j = i + 1; j < strokes.length; j++) {
+          if (rects[i].inflate(18).overlaps(rects[j])) group[find(j)] = find(i);
+        }
+      }
+      final byRoot = <int, List<int>>{};
+      for (var i = 0; i < strokes.length; i++) {
+        byRoot.putIfAbsent(find(i), () => []).add(i);
+      }
+      for (final idx in byRoot.values) {
+        var box = rects[idx.first];
+        for (final i in idx.skip(1)) {
+          box = box.expandToInclude(rects[i]);
+        }
+        box = box.inflate(3);
+        final scale = math.min(4.0, 2400 / math.max(box.width, box.height));
+        final rec = ui.PictureRecorder();
+        final canvas = Canvas(rec)
+          ..scale(scale)
+          ..translate(-box.left, -box.top);
+        for (final i in idx) {
+          final s = strokes[i];
+          paintStroke(canvas, s.pts, s.color, s.w, s.marker);
+        }
+        final image = await rec.endRecording().toImage(
+          math.max(1, (box.width * scale).ceil()),
+          math.max(1, (box.height * scale).ceil()),
+        );
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        image.dispose();
+        if (data == null) continue;
+        out.add(InkImage(page: page, rect: box, png: data.buffer.asUint8List()));
+      }
+    }
+    if (out.isNotEmpty) {
+      doc.ink.clear();
+      _undo.clear();
+      _changed?.call();
+      notifyListeners();
+    }
+    return out;
+  }
+
   // -------------------------------------------------------------- Zeichnen
 
   /// Malt die Striche der Seite [page] (Koordinaten in Punkt).
@@ -221,8 +308,11 @@ class DocInk extends ChangeNotifier {
 
 /// Werkzeugleiste der Zeichenebene (ersetzt die Textleiste, solange aktiv).
 class DocInkBar extends StatelessWidget {
-  const DocInkBar({super.key, required this.ink});
+  const DocInkBar({super.key, required this.ink, required this.onDone});
   final DocInk ink;
+
+  /// „Fertig“: Zeichnung als Bilder übernehmen und die Zeichenleiste schließen.
+  final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -304,7 +394,7 @@ class DocInkBar extends StatelessWidget {
                 icon: const Icon(Icons.undo),
                 onPressed: ink.canUndo ? ink.undo : null,
               ),
-              TextButton(onPressed: () => ink.setActive(false), child: const Text('Fertig')),
+              TextButton(onPressed: onDone, child: const Text('Fertig')),
               const SizedBox(width: 8),
             ],
           ),

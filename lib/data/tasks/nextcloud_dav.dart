@@ -19,12 +19,40 @@ enum NcKind {
 
 /// Ein Termin aus Nextcloud (für die Startseite).
 class DavEvent {
-  const DavEvent({required this.title, required this.start, required this.end, required this.allDay, this.location});
+  const DavEvent({
+    required this.title,
+    required this.start,
+    required this.end,
+    required this.allDay,
+    this.location,
+    this.href,
+    this.calendar,
+    this.calendarUrl,
+    this.recurring = false,
+  });
 
   final String title;
   final DateTime start, end;
   final bool allDay;
   final String? location;
+
+  /// Adresse der Datei auf dem Server und Name/Adresse des Kalenders.
+  final String? href, calendar, calendarUrl;
+
+  /// Teil einer Serie (nur in Nextcloud selbst bearbeiten).
+  final bool recurring;
+
+  DavEvent withSource({String? href, String? calendar, String? calendarUrl}) => DavEvent(
+    title: title,
+    start: start,
+    end: end,
+    allDay: allDay,
+    location: location,
+    href: href,
+    calendar: calendar,
+    calendarUrl: calendarUrl,
+    recurring: recurring,
+  );
 
   Map<String, dynamic> toJson() => {
     't': title,
@@ -32,6 +60,10 @@ class DavEvent {
     'e': end.millisecondsSinceEpoch,
     if (allDay) 'a': 1,
     if (location != null) 'l': location,
+    if (href != null) 'h': href,
+    if (calendar != null) 'c': calendar,
+    if (calendarUrl != null) 'u': calendarUrl,
+    if (recurring) 'r': 1,
   };
 
   static DavEvent fromJson(Map<String, dynamic> j) => DavEvent(
@@ -40,23 +72,32 @@ class DavEvent {
     end: DateTime.fromMillisecondsSinceEpoch(j['e'] as int),
     allDay: j['a'] == 1,
     location: j['l'] as String?,
+    href: j['h'] as String?,
+    calendar: j['c'] as String?,
+    calendarUrl: j['u'] as String?,
+    recurring: j['r'] == 1,
   );
 }
 
 /// Eine offene Aufgabe aus Nextcloud.
 class DavTask {
-  const DavTask({required this.title, this.due, this.dueHasTime = false, this.list});
+  const DavTask({required this.title, this.due, this.dueHasTime = false, this.list, this.href, this.listUrl});
 
   final String title;
   final DateTime? due;
   final bool dueHasTime;
-  final String? list;
+  final String? list, href, listUrl;
+
+  DavTask withSource({String? href, String? list, String? listUrl}) =>
+      DavTask(title: title, due: due, dueHasTime: dueHasTime, list: list, href: href, listUrl: listUrl);
 
   Map<String, dynamic> toJson() => {
     't': title,
     if (due != null) 'd': due!.millisecondsSinceEpoch,
     if (dueHasTime) 'h': 1,
     if (list != null) 'n': list,
+    if (href != null) 'f': href,
+    if (listUrl != null) 'u': listUrl,
   };
 
   static DavTask fromJson(Map<String, dynamic> j) => DavTask(
@@ -64,6 +105,8 @@ class DavTask {
     due: j['d'] == null ? null : DateTime.fromMillisecondsSinceEpoch(j['d'] as int),
     dueHasTime: j['h'] == 1,
     list: j['n'] as String?,
+    href: j['f'] as String?,
+    listUrl: j['u'] as String?,
   );
 }
 
@@ -197,7 +240,7 @@ abstract class NextcloudDav {
 
   // ------------------------------------------------------------- Lesen
 
-  static Future<List<String>> _report(Uri url, String body) async {
+  static Future<List<({String href, String ics})>> _report(Uri url, String body) async {
     final client = NextcloudClientExtension.newHttpClient();
     try {
       final request = http.Request('REPORT', url)
@@ -212,12 +255,18 @@ abstract class NextcloudDav {
         throw StateError('Abfrage abgelehnt (Status ${response.statusCode}).');
       }
       final xml = utf8.decode(response.bodyBytes, allowMalformed: true);
-      return [
-        for (final m in RegExp(
-          r'<(?:\w+:)?calendar-data[^>]*>([\s\S]*?)</(?:\w+:)?calendar-data>',
-        ).allMatches(xml))
-          _unescape(m.group(1)!.replaceAll('&#13;', '').replaceAll('<![CDATA[', '').replaceAll(']]>', '')),
-      ];
+      final out = <({String href, String ics})>[];
+      for (final block in RegExp(r'<(?:\w+:)?response\b[\s\S]*?</(?:\w+:)?response>').allMatches(xml)) {
+        final b = block.group(0)!;
+        final href = RegExp(r'<(?:\w+:)?href>([\s\S]*?)</(?:\w+:)?href>').firstMatch(b)?.group(1);
+        final data = RegExp(r'<(?:\w+:)?calendar-data[^>]*>([\s\S]*?)</(?:\w+:)?calendar-data>').firstMatch(b)?.group(1);
+        if (href == null || data == null) continue;
+        out.add((
+          href: _unescape(href.trim()),
+          ics: _unescape(data.replaceAll('&#13;', '').replaceAll('<![CDATA[', '').replaceAll(']]>', '')),
+        ));
+      }
+      return out;
     } finally {
       client.close();
     }
@@ -240,7 +289,11 @@ abstract class NextcloudDav {
       '<c:time-range start="$a" end="$b"/></c:comp-filter></c:comp-filter></c:filter>'
       '</c:calendar-query>',
     );
-    return [for (final blob in blobs) ...parseEvents(blob)];
+    return [
+      for (final r in blobs)
+        for (final e in parseEvents(r.ics))
+          e.withSource(href: _base.replace(path: r.href).toString(), calendar: calendar.name, calendarUrl: calendar.url.toString()),
+    ];
   }
 
   /// Offene Aufgaben (nicht erledigt, nicht abgebrochen).
@@ -256,7 +309,11 @@ abstract class NextcloudDav {
       '<c:prop-filter name="COMPLETED"><c:is-not-defined/></c:prop-filter>'
       '</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>',
     );
-    return [for (final blob in blobs) ...parseTasks(blob, list.name)];
+    return [
+      for (final r in blobs)
+        for (final t in parseTasks(r.ics, list.name))
+          t.withSource(href: _base.replace(path: r.href).toString(), list: list.name, listUrl: list.url.toString()),
+    ];
   }
 
   /// Zerlegt ICS-Text in Zeilen (Fortsetzungszeilen werden angehängt) und liefert
@@ -336,7 +393,7 @@ abstract class NextcloudDav {
       final end = e?.$1 ?? (allDay ? s.$1.add(const Duration(days: 1)) : s.$1);
       final title = c['SUMMARY'] == null ? '(ohne Titel)' : _unIcs(c['SUMMARY']!.value);
       final loc = c['LOCATION'] == null ? null : _unIcs(c['LOCATION']!.value).trim();
-      out.add(DavEvent(title: title, start: s.$1, end: end, allDay: allDay, location: loc == null || loc.isEmpty ? null : loc));
+      out.add(DavEvent(title: title, start: s.$1, end: end, allDay: allDay, location: loc == null || loc.isEmpty ? null : loc, recurring: c.containsKey('RECURRENCE-ID') || c.containsKey('RRULE')));
     }
     return out;
   }
@@ -355,6 +412,180 @@ abstract class NextcloudDav {
     return out;
   }
 
+
+  // ----------------------------------------------------------- Ändern
+
+  static Future<({String body, String? etag})> _get(Uri url) async {
+    final client = NextcloudClientExtension.newHttpClient();
+    try {
+      final request = http.Request('GET', url)..headers['Authorization'] = _authHeader;
+      final r = await http.Response.fromStream(await client.send(request));
+      if (r.statusCode != 200) throw StateError('Eintrag nicht lesbar (Status ${r.statusCode}).');
+      return (body: utf8.decode(r.bodyBytes, allowMalformed: true), etag: r.headers['etag']);
+    } finally {
+      client.close();
+    }
+  }
+
+  static Future<void> _putOver(Uri url, String ics, String? etag) async {
+    final client = NextcloudClientExtension.newHttpClient();
+    try {
+      final request = http.Request('PUT', url)
+        ..headers.addAll({
+          'Authorization': _authHeader,
+          'Content-Type': 'text/calendar; charset=utf-8',
+          if (etag != null) 'If-Match': etag,
+        })
+        ..body = ics;
+      final r = await http.Response.fromStream(await client.send(request));
+      if (r.statusCode == 412) {
+        throw StateError('Der Eintrag wurde inzwischen woanders geändert. Bitte neu laden.');
+      }
+      if (r.statusCode != 201 && r.statusCode != 204) {
+        throw StateError('Nextcloud hat die Änderung abgelehnt (Status ${r.statusCode}).');
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  static Future<void> delete(String href) async {
+    final client = NextcloudClientExtension.newHttpClient();
+    try {
+      final request = http.Request('DELETE', Uri.parse(href))..headers['Authorization'] = _authHeader;
+      final r = await http.Response.fromStream(await client.send(request));
+      if (r.statusCode != 204 && r.statusCode != 200) {
+        throw StateError('Löschen abgelehnt (Status ${r.statusCode}).');
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Ersetzt/ergänzt/entfernt Eigenschaften der ersten Komponente [comp] eines
+  /// ICS-Textes. [props]: Name → neue Zeile (`NAME:wert`) oder null zum Entfernen.
+  /// Alles andere bleibt unverändert (Erinnerungen, Teilnehmer, Zeitzonen …).
+  static String editComponent(String ics, String comp, Map<String, String?> props) {
+    final lines = <String>[];
+    for (final raw in ics.split(RegExp(r'\r?\n'))) {
+      if ((raw.startsWith(' ') || raw.startsWith('\t')) && lines.isNotEmpty) {
+        lines[lines.length - 1] += raw.substring(1);
+      } else if (raw.isNotEmpty) {
+        lines.add(raw);
+      }
+    }
+    final out = <String>[];
+    var inside = false, done = false, depth = 0;
+    final pending = {for (final e in props.entries) if (e.value != null) e.key.toUpperCase(): e.value!};
+    for (final l in lines) {
+      if (!done && l == 'BEGIN:$comp') {
+        inside = true;
+        depth = 0;
+        out.add(l);
+        continue;
+      }
+      if (inside && !done) {
+        if (l == 'END:$comp') {
+          out.addAll(pending.values);
+          pending.clear();
+          done = true;
+          inside = false;
+          out.add(l);
+          continue;
+        }
+        if (l.startsWith('BEGIN:')) {
+          depth++;
+        } else if (l.startsWith('END:')) {
+          depth--;
+        } else if (depth == 0) {
+          final colon = l.indexOf(':');
+          final head = colon < 0 ? l : l.substring(0, colon);
+          final semi = head.indexOf(';');
+          final key = (semi < 0 ? head : head.substring(0, semi)).toUpperCase();
+          if (props.containsKey(key)) {
+            final repl = pending.remove(key);
+            if (repl != null) out.add(repl);
+            continue;
+          }
+        }
+      }
+      out.add(l);
+    }
+    return '${out.join('\r\n')}\r\n';
+  }
+
+  static String _whenLines(String name, DateTime d, bool hasTime) =>
+      hasTime ? '$name:${_stamp(d.toUtc())}' : '$name;VALUE=DATE:${_dateStr(d)}';
+
+  /// Ändert einen Termin. Mit [moveTo] wandert er in einen anderen Kalender.
+  /// Serientermine werden abgelehnt (dort würde ein Teil-Edit die Serie zerstören).
+  static Future<void> updateEvent(
+    DavEvent e, {
+    required String title,
+    required DateTime start,
+    required DateTime end,
+    required bool allDay,
+    String? location,
+    DavCollection? moveTo,
+  }) async {
+    final href = e.href;
+    if (href == null) throw StateError('Dieser Termin kann nicht geändert werden (keine Adresse).');
+    final url = Uri.parse(href);
+    final cur = await _get(url);
+    if (RegExp(r'^(RRULE|RDATE|RECURRENCE-ID)[:;]', multiLine: true).hasMatch(cur.body)) {
+      throw StateError('Serientermine bitte direkt in Nextcloud ändern.');
+    }
+    final s0 = allDay ? DateTime(start.year, start.month, start.day) : start;
+    final e0 = allDay ? DateTime(end.year, end.month, end.day).add(const Duration(days: 1)) : end;
+    final ics = editComponent(cur.body, 'VEVENT', {
+      'SUMMARY': 'SUMMARY:${_icsText(title)}',
+      'DTSTART': _whenLines('DTSTART', s0, !allDay),
+      'DTEND': _whenLines('DTEND', e0, !allDay),
+      'DURATION': null,
+      'LOCATION': location == null || location.trim().isEmpty ? null : 'LOCATION:${_icsText(location.trim())}',
+      'LAST-MODIFIED': 'LAST-MODIFIED:${_stamp(DateTime.now().toUtc())}',
+      'DTSTAMP': 'DTSTAMP:${_stamp(DateTime.now().toUtc())}',
+    });
+    await _moveOrPut(url, ics, cur.etag, moveTo, e.calendarUrl);
+  }
+
+  static Future<void> _moveOrPut(Uri url, String ics, String? etag, DavCollection? moveTo, String? currentUrl) async {
+    if (moveTo != null && moveTo.url.toString() != currentUrl) {
+      final name = url.pathSegments.isEmpty ? '${_newUid()}.ics' : url.pathSegments.last;
+      await _put(moveTo.url.resolve(name), 'text/calendar; charset=utf-8', ics, 'den Eintrag');
+      await delete(url.toString());
+    } else {
+      await _putOver(url, ics, etag);
+    }
+  }
+
+  /// Ändert eine Aufgabe: Titel, Fälligkeit ([due] null = keine) oder erledigt.
+  static Future<void> updateTask(
+    DavTask t, {
+    String? title,
+    bool changeDue = false,
+    DateTime? due,
+    bool dueHasTime = false,
+    bool complete = false,
+  }) async {
+    final href = t.href;
+    if (href == null) throw StateError('Diese Aufgabe kann nicht geändert werden (keine Adresse).');
+    final url = Uri.parse(href);
+    final cur = await _get(url);
+    final now = _stamp(DateTime.now().toUtc());
+    final props = <String, String?>{
+      'LAST-MODIFIED': 'LAST-MODIFIED:$now',
+      'DTSTAMP': 'DTSTAMP:$now',
+    };
+    if (title != null) props['SUMMARY'] = 'SUMMARY:${_icsText(title)}';
+    if (changeDue) props['DUE'] = due == null ? null : _whenLines('DUE', due, dueHasTime);
+    if (complete) {
+      props['STATUS'] = 'STATUS:COMPLETED';
+      props['COMPLETED'] = 'COMPLETED:$now';
+      props['PERCENT-COMPLETE'] = 'PERCENT-COMPLETE:100';
+    }
+    await _putOver(url, editComponent(cur.body, 'VTODO', props), cur.etag);
+  }
 
   static String _icsText(String s) => s
       .replaceAll(r'\', r'\\')
@@ -423,6 +654,7 @@ abstract class NextcloudDav {
     required String summary,
     required DateTime due,
     required bool dueHasTime,
+    bool noDue = false,
   }) async {
     final uid = _newUid();
     final now = _stamp(DateTime.now().toUtc());
@@ -436,7 +668,7 @@ abstract class NextcloudDav {
       'CREATED:$now',
       'LAST-MODIFIED:$now',
       'SUMMARY:${_icsText(summary)}',
-      dueLine,
+      if (!noDue) dueLine,
       'STATUS:NEEDS-ACTION',
       'END:VTODO',
     ]);
@@ -456,6 +688,7 @@ abstract class NextcloudDav {
     required DateTime start,
     required DateTime end,
     required bool allDay,
+    String? location,
   }) async {
     final uid = _newUid();
     final now = _stamp(DateTime.now().toUtc());
@@ -479,6 +712,7 @@ abstract class NextcloudDav {
       'SUMMARY:${_icsText(summary)}',
       startLine,
       endLine,
+      if (location != null && location.trim().isNotEmpty) 'LOCATION:${_icsText(location.trim())}',
       'TRANSP:OPAQUE',
       'STATUS:CONFIRMED',
       'END:VEVENT',

@@ -5,13 +5,16 @@ import 'dart:io';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/call_log.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/pages/home/dashboard_edit.dart';
 import 'package:saber/pages/home/home.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Eine zuletzt bearbeitete Datei für die Startseite.
 class DashRecent {
@@ -46,6 +49,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   String? _error;
   var _loading = false;
   DateTime? _stand;
+  List<CallEntry> _calls = const [];
+  bool _callsOk = false;
+  List<DavCollection>? _calCache, _listCache;
 
   static const _wd = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
   static const _mon = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -56,6 +62,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     WidgetsBinding.instance.addObserver(this);
     _readCache();
     unawaited(_loadRecent());
+    unawaited(_loadCalls());
     unawaited(_refresh());
   }
 
@@ -69,6 +76,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_loadRecent());
+      unawaited(_loadCalls());
       unawaited(_refresh());
     }
   }
@@ -254,6 +262,122 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     await _refresh();
   }
 
+  Future<void> _loadCalls() async {
+    final ok = await CallLogReader.hasPermission();
+    List<CallEntry> calls = const [];
+    if (ok) {
+      try {
+        calls = await CallLogReader.recent(limit: 15);
+      } catch (e) {
+        _log.warning('Anrufliste nicht lesbar: $e');
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _callsOk = ok;
+        _calls = calls;
+      });
+    }
+  }
+
+  Future<void> _allowCalls() async {
+    await CallLogReader.request();
+    await _loadCalls();
+  }
+
+  Future<void> _dial(CallEntry c) async {
+    if (c.number.isEmpty) return;
+    await launchUrl(Uri(scheme: 'tel', path: c.number));
+  }
+
+  // ----------------------------------------------------------- Bearbeiten
+
+  void _snack(String m) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  Future<List<DavCollection>?> _collections(NcKind kind) async {
+    final reason = NextcloudDav.notReadyReason();
+    if (reason != null) {
+      _snack(reason);
+      return null;
+    }
+    try {
+      if (kind == NcKind.event) return _calCache ??= await NextcloudDav.fetchCollections(kind);
+      return _listCache ??= await NextcloudDav.fetchCollections(kind);
+    } catch (e) {
+      _snack('$e');
+      return null;
+    }
+  }
+
+  Future<void> _editEvent([DavEvent? e]) async {
+    final cals = await _collections(NcKind.event);
+    if (cals == null || !mounted) return;
+    final pref = stows.dashCalendars.value.firstOrNull;
+    if (await showEventEditor(context, event: e, calendars: cals, preferredCalendarUrl: pref)) {
+      await _refresh();
+    }
+  }
+
+  Future<void> _editTask([DavTask? t]) async {
+    final lists = await _collections(NcKind.task);
+    if (lists == null || !mounted) return;
+    final pref = stows.dashTaskLists.value.firstOrNull;
+    if (await showTaskEditor(context, task: t, lists: lists, preferredListUrl: pref)) {
+      await _refresh();
+    }
+  }
+
+  Future<void> _completeTask(DavTask t) async {
+    try {
+      await NextcloudDav.updateTask(t, complete: true);
+      // sofort aus der Anzeige nehmen, dann abgleichen
+      if (mounted) setState(() => _tasks = [for (final x in _tasks) if (x.href != t.href) x]);
+      await _refresh();
+    } catch (e) {
+      _snack('$e');
+    }
+  }
+
+  Future<void> _rescheduleTask(DavTask t, DateTime day) async {
+    final old = t.due;
+    final due = t.dueHasTime && old != null ? DateTime(day.year, day.month, day.day, old.hour, old.minute) : DateTime(day.year, day.month, day.day);
+    try {
+      await NextcloudDav.updateTask(t, changeDue: true, due: due, dueHasTime: t.dueHasTime);
+      await _refresh();
+    } catch (e) {
+      _snack('$e');
+    }
+  }
+
+  Future<void> _pickRescheduleDate(DavTask t) async {
+    final d = await showDatePicker(
+      context: context,
+      initialDate: t.due ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (d != null) await _rescheduleTask(t, d);
+  }
+
+  Future<void> _add() async {
+    final what = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(leading: const Icon(Icons.event), title: const Text('Neuer Termin'), onTap: () => Navigator.of(c).pop('event')),
+            ListTile(leading: const Icon(Icons.checklist), title: const Text('Neue Aufgabe'), onTap: () => Navigator.of(c).pop('task')),
+          ],
+        ),
+      ),
+    );
+    if (what == 'event') await _editEvent();
+    if (what == 'task') await _editTask();
+  }
+
   // --------------------------------------------------------------- Bauen
 
   @override
@@ -261,6 +385,22 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final cs = Theme.of(context).colorScheme;
     final now = DateTime.now();
     final nothingChosen = stows.dashCalendars.value.isEmpty && stows.dashTaskLists.value.isEmpty;
+    final events = _panel(
+      cs,
+      Icons.event,
+      'Termine',
+      nothingChosen ? [_choosePrompt()] : _eventRows(cs),
+      onAdd: () => _editEvent(),
+    );
+    final tasks = _panel(
+      cs,
+      Icons.checklist,
+      'Aufgaben',
+      nothingChosen ? [_choosePrompt()] : _taskRows(cs),
+      onAdd: () => _editTask(),
+    );
+    final recent = _panel(cs, Icons.history, 'Zuletzt bearbeitet', _recentRows());
+    final calls = _panel(cs, Icons.phone, 'Anrufe', _callRows(cs));
     return Scaffold(
       appBar: AppBar(
         title: Text('${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
@@ -271,50 +411,71 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
             )
           else
-            IconButton(tooltip: 'Aktualisieren', icon: const Icon(Icons.refresh), onPressed: () {
-              unawaited(_loadRecent());
-              unawaited(_refresh());
-            }),
+            IconButton(
+              tooltip: 'Aktualisieren',
+              icon: const Icon(Icons.refresh),
+              onPressed: () {
+                unawaited(_loadRecent());
+                unawaited(_loadCalls());
+                unawaited(_refresh());
+              },
+            ),
           IconButton(tooltip: 'Kalender und Aufgabenlisten wählen', icon: const Icon(Icons.tune), onPressed: _choose),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          unawaited(_loadRecent());
-          await _refresh();
-        },
-        child: ListView(
-          padding: const EdgeInsets.all(12),
-          children: [
-            _jumpRow(cs),
-            const SizedBox(height: 12),
-            if (_error != null) _note(cs, _error!),
-            _card(
-              cs,
-              Icons.event,
-              'Termine',
-              nothingChosen
-                  ? [_choosePrompt()]
-                  : _eventRows(cs),
-            ),
-            _card(
-              cs,
-              Icons.checklist,
-              'Aufgaben',
-              nothingChosen ? [_choosePrompt()] : _taskRows(cs),
-            ),
-            _card(cs, Icons.history, 'Zuletzt bearbeitet', _recentRows()),
-            if (_stand != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
+      floatingActionButton: FloatingActionButton(tooltip: 'Termin oder Aufgabe anlegen', onPressed: _add, child: const Icon(Icons.add)),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= 520;
+          final stand = _stand == null
+              ? null
+              : Text(
                   'Stand Nextcloud: ${_day(_stand!) == _day(now) ? 'heute' : '${_stand!.day}.${_stand!.month}.'} ${_two(_stand!.hour)}:${_two(_stand!.minute)}',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall,
-                ),
+                );
+          if (wide) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Column(
+                children: [
+                  _jumpRow(cs),
+                  if (_error != null) _note(cs, _error!),
+                  const SizedBox(height: 8),
+                  Expanded(flex: 5, child: Row(children: [Expanded(child: events), const SizedBox(width: 8), Expanded(child: tasks)])),
+                  const SizedBox(height: 8),
+                  Expanded(flex: 4, child: Row(children: [Expanded(child: recent), const SizedBox(width: 8), Expanded(child: calls)])),
+                  if (stand != null) Padding(padding: const EdgeInsets.only(top: 4), child: stand),
+                ],
               ),
-          ],
-        ),
+            );
+          }
+          // schmale Fenster: untereinander, Seite scrollt
+          return RefreshIndicator(
+            onRefresh: () async {
+              unawaited(_loadRecent());
+              unawaited(_loadCalls());
+              await _refresh();
+            },
+            child: ListView(
+              padding: const EdgeInsets.all(12),
+              children: [
+                _jumpRow(cs),
+                if (_error != null) _note(cs, _error!),
+                const SizedBox(height: 8),
+                SizedBox(height: 300, child: events),
+                const SizedBox(height: 8),
+                SizedBox(height: 300, child: tasks),
+                const SizedBox(height: 8),
+                SizedBox(height: 280, child: recent),
+                const SizedBox(height: 8),
+                SizedBox(height: 280, child: calls),
+                if (stand != null) Padding(padding: const EdgeInsets.only(top: 4), child: stand),
+                const SizedBox(height: 72),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -328,17 +489,17 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   Widget _note(ColorScheme cs, String text) => Card(
     color: cs.errorContainer,
-    child: Padding(padding: const EdgeInsets.all(12), child: Text(text, style: TextStyle(color: cs.onErrorContainer))),
+    child: Padding(padding: const EdgeInsets.all(10), child: Text(text, style: TextStyle(color: cs.onErrorContainer), maxLines: 3, overflow: TextOverflow.ellipsis)),
   );
 
   Widget _jumpRow(ColorScheme cs) {
     Widget b(IconData icon, String label, String sub) => Expanded(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 3),
         child: FilledButton.tonal(
-          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
           onPressed: () => _go(sub),
-          child: Column(children: [Icon(icon), const SizedBox(height: 4), Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)]),
+          child: Column(children: [Icon(icon), const SizedBox(height: 2), Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))]),
         ),
       ),
     );
@@ -353,20 +514,26 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     );
   }
 
-  Widget _card(ColorScheme cs, IconData icon, String title, List<Widget> rows) => Card(
-    margin: const EdgeInsets.only(bottom: 12),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: Row(children: [Icon(icon, color: cs.primary), const SizedBox(width: 8), Text(title, style: Theme.of(context).textTheme.titleMedium)]),
+  /// Karte mit Kopfzeile und eigener, scrollbarer Liste.
+  Widget _panel(ColorScheme cs, IconData icon, String title, List<Widget> rows, {VoidCallback? onAdd}) => Card(
+    margin: EdgeInsets.zero,
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+          child: Row(
+            children: [
+              Icon(icon, color: cs.primary),
+              const SizedBox(width: 8),
+              Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+              if (onAdd != null) IconButton(tooltip: 'Neu', visualDensity: VisualDensity.compact, icon: const Icon(Icons.add), onPressed: onAdd),
+            ],
           ),
-          ...rows,
-        ],
-      ),
+        ),
+        Expanded(child: Scrollbar(child: ListView(padding: const EdgeInsets.only(bottom: 8), children: rows))),
+      ],
     ),
   );
 
@@ -398,14 +565,19 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             dense: true,
             visualDensity: VisualDensity.compact,
             leading: SizedBox(
-              width: 92,
+              width: 86,
               child: Text(
                 e.allDay ? 'ganztägig' : '${_two(e.start.hour)}:${_two(e.start.minute)}–${_two(e.end.hour)}:${_two(e.end.minute)}',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
-            title: Text(e.title),
-            subtitle: e.location == null ? null : Text(e.location!),
+            title: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Text(
+              [if (e.location != null) e.location!, if (e.calendar != null) e.calendar!, if (e.recurring) 'Serie'].join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            onTap: () => _editEvent(e),
           ),
       ],
     ];
@@ -423,19 +595,47 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     for (final t in shown) {
       final late = t.dueHasTime ? t.due!.isBefore(DateTime.now()) : _day(t.due!).isBefore(today);
       final d = t.due!;
-      final when = _day(d) == today
-          ? 'heute'
-          : '${d.day}.${d.month}.';
+      final when = _day(d) == today ? 'heute' : '${d.day}.${d.month}.';
       rows.add(
         ListTile(
           dense: true,
           visualDensity: VisualDensity.compact,
-          leading: Icon(late ? Icons.error_outline : Icons.radio_button_unchecked, color: late ? cs.error : null),
-          title: Text(t.title),
+          contentPadding: const EdgeInsets.only(left: 4, right: 0),
+          leading: Checkbox(value: false, onChanged: t.href == null ? null : (_) => _completeTask(t)),
+          title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: Text(
             '${late ? 'überfällig · ' : ''}$when${t.dueHasTime ? ' ${_two(d.hour)}:${_two(d.minute)}' : ''}${t.list == null ? '' : ' · ${t.list}'}',
             style: late ? TextStyle(color: cs.error) : null,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
+          trailing: PopupMenuButton<String>(
+            tooltip: 'Neu terminieren',
+            icon: const Icon(Icons.event_repeat, size: 20),
+            onSelected: (v) {
+              final base = _day(DateTime.now());
+              switch (v) {
+                case 'today':
+                  _rescheduleTask(t, base);
+                case 'tomorrow':
+                  _rescheduleTask(t, DateTime(base.year, base.month, base.day + 1));
+                case 'day2':
+                  _rescheduleTask(t, DateTime(base.year, base.month, base.day + 2));
+                case 'week':
+                  _rescheduleTask(t, DateTime(base.year, base.month, base.day + 7));
+                default:
+                  _pickRescheduleDate(t);
+              }
+            },
+            itemBuilder: (c) => const [
+              PopupMenuItem(value: 'today', child: Text('Heute')),
+              PopupMenuItem(value: 'tomorrow', child: Text('Morgen')),
+              PopupMenuItem(value: 'day2', child: Text('Übermorgen')),
+              PopupMenuItem(value: 'week', child: Text('In einer Woche')),
+              PopupMenuItem(value: 'pick', child: Text('Datum wählen …')),
+            ],
+          ),
+          onTap: () => _editTask(t),
         ),
       );
     }
@@ -463,9 +663,43 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           dense: true,
           visualDensity: VisualDensity.compact,
           leading: Icon(icon(r.kind)),
-          title: Text(r.path.split('/').last),
+          title: Text(r.path.split('/').last, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text('${r.modified.day}.${r.modified.month}.${r.modified.year} ${_two(r.modified.hour)}:${_two(r.modified.minute)}'),
           onTap: () => _open(r),
+        ),
+    ];
+  }
+
+  List<Widget> _callRows(ColorScheme cs) {
+    if (!_callsOk) {
+      return [
+        ListTile(
+          leading: const Icon(Icons.lock_outline),
+          title: const Text('Anrufliste anzeigen'),
+          subtitle: const Text('Feder liest nur die letzten Anrufe, nichts verlässt das Gerät.'),
+          onTap: _allowCalls,
+        ),
+      ];
+    }
+    if (_calls.isEmpty) {
+      return [const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 8), child: Text('Keine Anrufe.'))];
+    }
+    final today = _day(DateTime.now());
+    return [
+      for (final c in _calls)
+        ListTile(
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          leading: Icon(
+            c.missed ? Icons.call_missed : (c.outgoing ? Icons.call_made : Icons.call_received),
+            color: c.missed ? cs.error : null,
+          ),
+          title: Text(c.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.missed ? TextStyle(color: cs.error) : null),
+          subtitle: Text(
+            '${_day(c.date) == today ? 'heute' : '${c.date.day}.${c.date.month}.'} ${_two(c.date.hour)}:${_two(c.date.minute)}'
+            '${c.missed ? ' · verpasst' : (c.duration > 0 ? ' · ${c.duration ~/ 60}:${_two(c.duration % 60)} min' : '')}',
+          ),
+          onTap: () => _dial(c),
         ),
     ];
   }

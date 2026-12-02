@@ -1,6 +1,9 @@
 package com.adilhanney.saber
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.provider.CallLog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
@@ -26,6 +29,69 @@ import org.bouncycastle.crypto.generators.Argon2BytesGenerator
 import org.bouncycastle.crypto.params.Argon2Parameters
 
 class MainActivity: FlutterFragmentActivity() {
+    // Feder-Startseite: letzte Anrufe lesen (READ_CALL_LOG, nur anzeigen).
+    private var callPermResult: MethodChannel.Result? = null
+
+    private fun registerCallLogChannel(engine: FlutterEngine) {
+        MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/calllog")
+            .setMethodCallHandler { call, result ->
+                val granted = checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
+                when (call.method) {
+                    "status" -> result.success(granted)
+                    "request" -> {
+                        if (granted) {
+                            result.success(true)
+                        } else if (callPermResult != null) {
+                            result.error("busy", "Anfrage läuft bereits", null)
+                        } else {
+                            callPermResult = result
+                            requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), 4711)
+                        }
+                    }
+                    "recent" -> {
+                        if (!granted) {
+                            result.error("denied", "Keine Berechtigung", null)
+                        } else {
+                            val limit = call.argument<Int>("limit") ?: 20
+                            try {
+                                val out = ArrayList<Map<String, Any?>>()
+                                contentResolver.query(
+                                    CallLog.Calls.CONTENT_URI,
+                                    arrayOf(
+                                        CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME,
+                                        CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION,
+                                    ),
+                                    null, null, CallLog.Calls.DATE + " DESC",
+                                )?.use { c ->
+                                    while (c.moveToNext() && out.size < limit) {
+                                        out.add(mapOf(
+                                            "number" to c.getString(0),
+                                            "name" to c.getString(1),
+                                            "type" to c.getInt(2),
+                                            "date" to c.getLong(3),
+                                            "duration" to c.getLong(4),
+                                        ))
+                                    }
+                                }
+                                result.success(out)
+                            } catch (e: Exception) {
+                                result.error("failed", e.message, null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4711) {
+            callPermResult?.success(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
+            callPermResult = null
+        }
+    }
+
     // Feder-Schnellnotiz-Widget: Start über das Widget merken bzw. an Dart melden.
     private var quickNotePending = false
     private var widgetChannel: MethodChannel? = null
@@ -61,6 +127,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerPhotoChannel(flutterEngine)
         registerWidgetChannel(flutterEngine)
         registerLocationChannel(flutterEngine)
+        registerCallLogChannel(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/ink")
             .setMethodCallHandler { call, result ->
                 if (call.method == "recognize") {

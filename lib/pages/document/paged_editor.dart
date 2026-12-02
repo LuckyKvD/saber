@@ -111,6 +111,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     super.initState();
     c.addListener(_onController);
     widget.ink?.addListener(_onInk);
+    widget.ink?.offsetAt = (page, pt) => _layout?.offsetAtPoint(page, pt) ?? -1;
     _focus.addListener(_onFocus);
     ImageStore.changes.addListener(_onImageLoaded);
     ImageStore.preload(widget.doc.images);

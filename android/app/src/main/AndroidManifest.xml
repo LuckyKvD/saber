@@ -16,6 +16,8 @@
     <!-- Feder-Tagebuch: Ort des Tages (nur auf dem Gerät, ohne Google-Dienste) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Feder-Startseite: letzte Anrufe (nur anzeigen, bleibt auf dem Gerät) -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
 
    <application
         android:label="Feder"
