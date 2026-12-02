@@ -51,6 +51,30 @@ Uint8List _threePagePdf({String page0Extra = ''}) {
 
 double _dbl0(Object? v) => v is PdfNum ? double.parse(v.raw) : (v! as num).toDouble();
 
+Uint8List _formPdf() {
+  final objs = [
+    '<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R] /NeedAppearances true >> >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 300] >>',
+    '<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /Annots [6 0 R] >>',
+    '<< /Type /Annot /Subtype /Widget /FT /Tx /T (a) /Rect [10 10 100 30] /P 3 0 R >>',
+    '<< /Type /Annot /Subtype /Widget /FT /Tx /T (b) /Rect [10 10 100 30] /P 4 0 R >>',
+  ];
+  final b = StringBuffer('%PDF-1.4\n');
+  final offs = <int>[];
+  for (var i = 0; i < objs.length; i++) {
+    offs.add(b.length);
+    b.write('${i + 1} 0 obj\n${objs[i]}\nendobj\n');
+  }
+  final x = b.length;
+  b.write('xref\n0 ${objs.length + 1}\n0000000000 65535 f \n');
+  for (final o in offs) {
+    b.write('${o.toString().padLeft(10, '0')} 00000 n \n');
+  }
+  b.write('trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n$x\n%%EOF\n');
+  return Uint8List.fromList(latin1.encode(b.toString()));
+}
+
 void _multiPageTests() {
   group('PdfAppender: beliebige Seiten, Striche in Seitenkoordinaten', () {
     test('pageAt findet Seiten im verschachtelten Seitenbaum', () {
@@ -332,6 +356,16 @@ void main() {
       // Jede Seite ist ein eigenes Objekt (kein doppelter Eintrag im Seitenbaum).
       final refs = {for (var i = 0; i < 4; i++) (d.pageAt(i).$1! as PdfRef).n};
       expect(refs.length, 4);
+    });
+
+    test('Formularfelder gelöschter Seiten entfallen, übrige bleiben', () {
+      final out = PdfRewriter.build(_formPdf(), const [PdfRewriteItem.page(0, 0)]);
+      final d = PdfDoc(out);
+      final root = d.res(d.trailer!['Root'])! as Map<String, Object?>;
+      final af = d.res(root['AcroForm'])! as Map<String, Object?>;
+      expect((d.res(af['Fields'])! as List).length, 1);
+      final page = d.pageAt(0).$2;
+      expect((d.res(page['Annots'])! as List).length, 1);
     });
 
     test('ohne Seiten wird abgelehnt', () {

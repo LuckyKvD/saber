@@ -1229,9 +1229,10 @@ const Object _dead = Object();
 /// Objekte werden übernommen, Streams byteweise unverändert. Entfernte Seiten
 /// und alles, was nur an ihnen hängt, sind danach nicht mehr in der Datei.
 ///
-/// Nicht übernommen werden Lesezeichen, benannte Ziele, Formularfelder
-/// (AcroForm), Seitenbeschriftungen und Strukturbaum. Verweise (Links) auf
-/// entfernte Seiten werden entfernt. Verschlüsselte Dateien: [PdfAppendError].
+/// Formularfelder (AcroForm) bleiben erhalten, soweit ihre Widgets auf
+/// behaltenen Seiten liegen. Nicht übernommen werden Lesezeichen, benannte Ziele,
+/// Seitenbeschriftungen und Strukturbaum. Verweise (Links) auf entfernte Seiten
+/// werden entfernt. Verschlüsselte Dateien: [PdfAppendError].
 abstract class PdfRewriter {
   static Uint8List build(Uint8List data, List<PdfRewriteItem> items) {
     if (items.isEmpty) throw PdfAppendError('keine Seiten');
@@ -1252,6 +1253,8 @@ abstract class PdfRewriter {
     final map = <int, int>{}; // alte Objektnummer -> neue
     final queue = <int>[];
     final keptPage = <int, int>{}; // alte Seitenobjekt-Nummer -> neue (erste Verwendung)
+    final override = <int, Map<String, Object?>>{}; // geänderte Feldknoten (Kids gefiltert)
+    final liveAnnots = <int>{}; // Annotationen auf behaltenen Seiten
 
     // Alte Seitenobjekte der behaltenen Seiten bestimmen.
     for (var i = 0; i < k; i++) {
@@ -1259,6 +1262,30 @@ abstract class PdfRewriter {
       if (it.src < 0) continue;
       final (ref, _) = doc.pageAt(it.src);
       if (ref is PdfRef) keptPage.putIfAbsent(ref.n, () => 3 + i);
+      final an = doc.res(doc.pageAt(it.src).$2['Annots']);
+      if (an is List) {
+        for (final a in an) {
+          if (a is PdfRef) liveAnnots.add(a.n);
+        }
+      }
+    }
+
+    // Feldbaum auf Felder mit Widgets auf behaltenen Seiten beschneiden.
+    bool live(PdfRef r, int depth) {
+      if (depth > 32) return false;
+      final o = doc.get(r.n);
+      if (o is! Map<String, Object?>) return false;
+      final kids = doc.res(o['Kids']);
+      if (kids is List) {
+        final keep = <Object?>[];
+        for (final c in kids) {
+          if (c is PdfRef && live(c, depth + 1)) keep.add(c);
+        }
+        if (keep.isEmpty) return false;
+        override[r.n] = Map<String, Object?>.of(o)..['Kids'] = keep;
+        return true;
+      }
+      return liveAnnots.contains(r.n);
     }
 
     late Map<String, Object?> Function(Map<String, Object?>, Set<String>) convMap;
@@ -1368,6 +1395,19 @@ abstract class PdfRewriter {
         if (!identical(c, _dead) && c != null) cat[key] = c;
       }
     }
+    final acro = doc.res(srcRoot['AcroForm']);
+    final fieldsSrc = acro is Map<String, Object?> ? doc.res(acro['Fields']) : null;
+    if (acro is Map<String, Object?> && fieldsSrc is List) {
+      final keep = <Object?>[];
+      for (final f in fieldsSrc) {
+        if (f is PdfRef && live(f, 0)) keep.add(f);
+      }
+      if (keep.isNotEmpty) {
+        final ad = convMap(acro, const {'Fields', 'CO', 'XFA'});
+        ad['Fields'] = conv(keep);
+        cat['AcroForm'] = ad;
+      }
+    }
     final tr = <String, Object?>{'Root': const PdfRef(1, 0)};
     if (doc.trailer!.containsKey('Info')) {
       final c = conv(doc.trailer!['Info']);
@@ -1384,7 +1424,7 @@ abstract class PdfRewriter {
     while (qi < queue.length) {
       final old = queue[qi++];
       final nn = map[old]!;
-      final o = doc.get(old);
+      final o = override[old] ?? doc.get(old);
       if (o is PdfStream) {
         final ty = o.dict['Type'];
         if (ty is PdfName && (ty.name == 'ObjStm' || ty.name == 'XRef')) {

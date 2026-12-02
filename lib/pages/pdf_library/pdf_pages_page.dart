@@ -257,12 +257,12 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
       Navigator.of(context).pop(PdfPagesResult.rotate(m));
       return;
     }
-    if (widget.book.size > 160 * 1048576) {
+    if (widget.book.size > 400 * 1048576) {
       await showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Datei zu groß'),
-          content: const Text('Löschen, Einfügen und Umsortieren schreiben die ganze Datei neu und brauchen dafür viel Speicher. Über 160 MB ist das nicht sicher. Drehen ist weiterhin möglich.'),
+          content: const Text('Löschen, Einfügen und Umsortieren schreiben die ganze Datei neu und brauchen dafür viel Speicher. Über 400 MB ist das nicht sicher. Drehen ist weiterhin möglich.'),
           actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
         ),
       );
