@@ -665,7 +665,7 @@ abstract class PdfExport {
 
   /// Erzeugt das PDF aus demselben Seitenlayout wie der Editor: gleiche
   /// Zeilenumbrüche, gleiche Seiten, gleicher Textumfluss um Bilder.
-  static Future<Uint8List> build(FederDoc doc) async {
+  static Future<Uint8List> build(FederDoc doc, {bool withInk = true}) async {
     final fonts = <String, List<pw.Font>>{
       for (final name in _files.keys) name: await _family(name),
     };
@@ -851,6 +851,35 @@ abstract class PdfExport {
                         child: picture(im.meta, im.rect.width, im.rect.height),
                       );
                     }(),
+                  // Zeichenebene (Unterschrift, Markierung): als Vektorlinien fest in
+                  // den Seiteninhalt geschrieben, nicht als abtrennbare Anmerkung.
+                  if (withInk && (doc.ink[pg]?.isNotEmpty ?? false))
+                    pw.CustomPaint(
+                      size: const PdfPoint(DocLayout.pageW, DocLayout.pageH),
+                      painter: (canvas, size) {
+                        for (final st in doc.ink[pg]!) {
+                          final v = st.pts;
+                          if (v.length < 2) continue;
+                          canvas
+                            ..saveContext()
+                            ..setGraphicState(PdfGraphicState(opacity: st.marker ? 0.38 : 1, strokeOpacity: st.marker ? 0.38 : 1))
+                            ..setStrokeColor(PdfColor.fromInt(st.color))
+                            ..setLineWidth(st.w)
+                            ..setLineCap(st.marker ? PdfLineCap.butt : PdfLineCap.round)
+                            ..setLineJoin(PdfLineJoin.round)
+                            ..moveTo(v[0], size.y - v[1]);
+                          if (v.length < 4) {
+                            canvas.lineTo(v[0] + 0.01, size.y - v[1]);
+                          }
+                          for (var i = 2; i + 1 < v.length; i += 2) {
+                            canvas.lineTo(v[i], size.y - v[i + 1]);
+                          }
+                          canvas
+                            ..strokePath()
+                            ..restoreContext();
+                        }
+                      },
+                    ),
                 ],
               ),
             );

@@ -455,4 +455,29 @@ void main() {
     );
     expect(xml, contains('w:line="120"'));
   });
+
+  test('Zeichenebene: Striche bleiben je Seite erhalten und kommen ins PDF', () async {
+    final doc = FederDoc(
+      delta: [
+        {'insert': 'Mit freundlichen Grüßen\n'},
+      ],
+      ink: {
+        0: [
+          DocStroke(color: 0xFF1D4ED8, w: 1.6, marker: false, pts: [10, 20, 30.04, 40, 55, 41]),
+          DocStroke(color: 0xFFFACC15, w: 12, marker: true, pts: [5, 5]),
+        ],
+        2: [],
+      },
+    );
+    expect(doc.hasInk, isTrue);
+    final back = FederDoc.fromJsonString(doc.toJsonString());
+    expect(back.ink[0]!.length, 2);
+    expect(back.ink[0]![0].pts, [10, 20, 30, 40, 55, 41]);
+    expect(back.ink[0]![1].marker, isTrue);
+    expect(back.ink.containsKey(2), isFalse);
+    expect(FederDoc().hasInk, isFalse);
+    final withInk = await PdfExport.build(doc);
+    final without = await PdfExport.build(doc, withInk: false);
+    expect(withInk.length, greaterThan(without.length));
+  });
 }

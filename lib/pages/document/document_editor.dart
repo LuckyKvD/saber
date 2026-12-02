@@ -10,6 +10,7 @@ import 'package:saber/data/documents.dart';
 import 'package:saber/pages/document/sheet_table_dialog.dart';
 import 'package:saber/pages/document/table_edit.dart';
 import 'package:saber/pages/document/doc_image_picker.dart';
+import 'package:saber/pages/document/doc_ink.dart';
 import 'package:saber/pages/document/doc_toolbar.dart';
 import 'package:saber/pages/document/hf_editor.dart';
 import 'package:saber/pages/document/paged_editor.dart';
@@ -31,6 +32,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   static const ptPerCm = 28.3465;
 
   QuillController? _controller;
+  final _ink = DocInk();
   FederDoc _doc = FederDoc();
   final _focus = FocusNode();
   final _scroll = ScrollController();
@@ -62,6 +64,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       selection: const TextSelection.collapsed(offset: 0),
     );
     _changes = c.document.changes.listen((_) => _markDirty());
+    _ink.attach(doc, _markDirty);
     setState(() {
       _doc = doc;
       _controller = c;
@@ -107,6 +110,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       unawaited(Documents.save(widget.path, _doc));
     }
     c?.dispose();
+    _ink.dispose();
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
@@ -272,15 +276,38 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     _syncDoc();
     try {
       if (what == 'template') return _saveAsTemplate();
+      var withInk = true;
+      if (what == 'pdf' && _doc.hasInk) {
+        final choice = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            icon: const Icon(Icons.draw_outlined),
+            title: const Text('Zeichnung ins PDF übernehmen?'),
+            content: const Text(
+              'Unterschrift und Markierungen werden fest in die Seiten eingebrannt '
+              'und lassen sich im PDF nicht mehr einzeln herauslösen. Der Text '
+              'bleibt echter, durchsuchbarer Text.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+              TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Ohne Zeichnung')),
+              FilledButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Mit Zeichnung')),
+            ],
+          ),
+        );
+        if (choice == null) return;
+        withInk = choice;
+      }
       if (what == 'pdf' && !await _confirmPlain('PDF')) return;
       if (what == 'word' && !await _confirmPlain('Word')) return;
       switch (what) {
         case 'pdf':
           await Printing.layoutPdf(
             name: _title,
-            onLayout: (_) => PdfExport.build(_doc),
+            onLayout: (_) => PdfExport.build(_doc, withInk: withInk),
           );
         case 'word':
+          if (_doc.hasInk) _snack('Hinweis: Zeichnungen und Unterschriften sind in der Word-Datei nicht enthalten. Dafür den PDF-Export nehmen.');
           final file = await DocxExport.build(_title, _doc);
           await SharePlus.instance.share(
             ShareParams(files: [XFile(file.path)]),
@@ -349,6 +376,15 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             icon: const Icon(Icons.tune),
             onPressed: c == null ? null : _pageSetup,
           ),
+          ListenableBuilder(
+            listenable: _ink,
+            builder: (context, _) => IconButton(
+              tooltip: 'Zeichnen, unterschreiben, markieren',
+              isSelected: _ink.active,
+              icon: const Icon(Icons.draw_outlined),
+              onPressed: c == null ? null : () => _ink.setActive(!_ink.active),
+            ),
+          ),
           IconButton(
             tooltip: 'Bild einfügen',
             icon: const Icon(Icons.add_photo_alternate_outlined),
@@ -388,12 +424,17 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
-                ValueListenableBuilder<QuillController?>(
-                  valueListenable: _cellCtl,
-                  builder: (_, cc, _) => KeyedSubtree(
-                    key: ValueKey(cc ?? c),
-                    child: buildDocToolbar(cc ?? c),
-                  ),
+                ListenableBuilder(
+                  listenable: _ink,
+                  builder: (_, _) => _ink.active
+                      ? DocInkBar(ink: _ink)
+                      : ValueListenableBuilder<QuillController?>(
+                          valueListenable: _cellCtl,
+                          builder: (_, cc, _) => KeyedSubtree(
+                            key: ValueKey(cc ?? c),
+                            child: buildDocToolbar(cc ?? c),
+                          ),
+                        ),
                 ),
                 const Divider(height: 1),
                 Expanded(child: _sheet(c)),
@@ -409,6 +450,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       revision: _rev,
       onDocChanged: _markDirty,
       cellController: _cellCtl,
+      ink: _ink,
       spell: true,
     );
   }

@@ -115,6 +115,34 @@ class DocImage {
   );
 }
 
+/// Ein Federstrich der Zeichenebene (Unterschrift, Markierung). Koordinaten in
+/// Punkt, bezogen auf die Seite (A4, 595,28 x 841,89).
+class DocStroke {
+  DocStroke({required this.color, required this.w, required this.marker, required this.pts});
+
+  /// ARGB ohne Transparenz; Markierer werden beim Zeichnen durchscheinend.
+  final int color;
+  final double w;
+  final bool marker;
+
+  /// x0, y0, x1, y1, …
+  final List<double> pts;
+
+  Map<String, dynamic> toJson() => {
+    'c': color,
+    'w': w,
+    if (marker) 'm': 1,
+    'p': [for (final v in pts) (v * 10).round() / 10],
+  };
+
+  static DocStroke fromJson(Map<String, dynamic> j) => DocStroke(
+    color: (j['c'] as num).toInt(),
+    w: (j['w'] as num).toDouble(),
+    marker: j['m'] == 1,
+    pts: [for (final v in (j['p'] as List)) (v as num).toDouble()],
+  );
+}
+
 /// Art der Bild-Einbettung im Quill-Delta.
 const docImageEmbed = 'fimg';
 
@@ -255,7 +283,9 @@ class FederDoc {
     List<dynamic>? footerFirst,
     this.firstDiff = false,
     Map<String, DocImage>? images,
-  }) : delta = delta ?? const [],
+    Map<int, List<DocStroke>>? ink,
+  }) : ink = ink ?? <int, List<DocStroke>>{},
+       delta = delta ?? const [],
        header = header ?? const [],
        headerFirst = headerFirst ?? const [],
        footer = footer ?? const [],
@@ -271,6 +301,11 @@ class FederDoc {
   bool firstDiff;
   Map<String, DocImage> images;
 
+  /// Zeichenebene: Striche je Seitennummer (ab 0).
+  Map<int, List<DocStroke>> ink;
+
+  bool get hasInk => ink.values.any((l) => l.isNotEmpty);
+
   /// Gleiches Dokument mit anderem Text (teilt Kopfzeilen und Bilder).
   FederDoc withDelta(List<dynamic> d) => FederDoc(
     delta: d,
@@ -281,6 +316,7 @@ class FederDoc {
     footerFirst: footerFirst,
     firstDiff: firstDiff,
     images: images,
+    ink: ink,
   );
 
   /// Kopie für ein neues Dokument aus einer Vorlage: `{Datum}` (und im Text auch
@@ -331,6 +367,11 @@ class FederDoc {
     if (footerFirst.isNotEmpty) 'f1': footerFirst,
     if (firstDiff) 'fx': true,
     if (images.isNotEmpty) 'im': {for (final e in images.entries) e.key: e.value.toJson()},
+    if (hasInk)
+      'ik': {
+        for (final e in ink.entries)
+          if (e.value.isNotEmpty) '${e.key}': [for (final st in e.value) st.toJson()],
+      },
   });
 
   static List<dynamic> _list(Object? o) => o is List ? List<dynamic>.from(o) : const [];
@@ -347,7 +388,19 @@ class FederDoc {
         im['${e.key}'] = DocImage.fromJson((e.value as Map).cast<String, dynamic>());
       }
     }
+    final inkOut = <int, List<DocStroke>>{};
+    final rawInk = json['ik'];
+    if (rawInk is Map) {
+      for (final e in rawInk.entries) {
+        final page = int.tryParse('${e.key}');
+        if (page == null || e.value is! List) continue;
+        inkOut[page] = [
+          for (final st in (e.value as List)) DocStroke.fromJson((st as Map).cast<String, dynamic>()),
+        ];
+      }
+    }
     return FederDoc(
+      ink: inkOut,
       delta: _list(json['d']),
       margins: DocMargins.fromJson(json['m']),
       header: oldH is String ? textDelta(oldH, align: 'center', size: 9) : _list(json['hd']),

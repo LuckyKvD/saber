@@ -14,6 +14,7 @@ import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/pages/document/bg_remove.dart';
+import 'package:saber/pages/document/doc_ink.dart';
 import 'package:saber/pages/document/image_props.dart';
 import 'package:saber/pages/document/sheet_table_dialog.dart';
 import 'package:saber/pages/document/table_edit.dart';
@@ -34,7 +35,11 @@ class PagedEditor extends StatefulWidget {
     this.paraGap = DocLayout.spaceAfter,
     this.spell = false,
     this.onSpell,
+    this.ink,
   });
+
+  /// Zeichenebene (Unterschrift, Markierung) über den Seiten; null = keine.
+  final DocInk? ink;
 
   /// Rechtschreibfehler rot unterstreichen (Wörterbuch wird bei Bedarf geladen).
   final bool spell;
@@ -96,10 +101,16 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
 
   QuillController get c => widget.controller;
 
+  bool get _fingerInk {
+    final k = widget.ink;
+    return k != null && k.active && (k.finger || k.drawing);
+  }
+
   @override
   void initState() {
     super.initState();
     c.addListener(_onController);
+    widget.ink?.addListener(_onInk);
     _focus.addListener(_onFocus);
     ImageStore.changes.addListener(_onImageLoaded);
     ImageStore.preload(widget.doc.images);
@@ -141,8 +152,14 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     _scroll.dispose();
     _cellScroll.dispose();
     _hScroll.dispose();
+    widget.ink?.removeListener(_onInk);
     _repaint.dispose();
     super.dispose();
+  }
+
+  void _onInk() {
+    _repaint.value++;
+    if (mounted) setState(() {});
   }
 
   // ------------------------------------------------------------ Layout
@@ -1957,13 +1974,13 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
               child: SingleChildScrollView(
                 controller: _hScroll,
                 scrollDirection: Axis.horizontal,
-                physics: _pinching ? const NeverScrollableScrollPhysics() : null,
+                physics: _pinching || _fingerInk ? const NeverScrollableScrollPhysics() : null,
                 child: SizedBox(
                   width: contentW,
                   height: box.maxHeight,
                   child: ListView.builder(
                     controller: _scroll,
-                    physics: _pinching ? const NeverScrollableScrollPhysics() : null,
+                    physics: _pinching || _fingerInk ? const NeverScrollableScrollPhysics() : null,
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     itemExtent: _pageExtent,
                     itemCount: l.pages.length,
@@ -2009,21 +2026,41 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
 
   Widget _page(DocLayout l, int i, double w) {
     final h = w * DocLayout.pageH / DocLayout.pageW;
+    final ink = widget.ink;
+    final inking = ink != null && ink.active;
+    final sheet = Material(
+      elevation: 2,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: Size(w, h),
+          painter: _EditPagePainter(this, l, i, Listenable.merge([_repaint, if (ink != null) ink])),
+        ),
+      ),
+    );
+    if (inking) {
+      final k = DocLayout.pageW / w;
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) {
+          if (ink.accepts(e.kind)) ink.down(i, e.localPosition * k, inverted: e.kind == PointerDeviceKind.invertedStylus);
+        },
+        onPointerMove: (e) {
+          if (ink.accepts(e.kind)) ink.move(i, e.localPosition * k);
+        },
+        onPointerUp: (e) {
+          if (ink.accepts(e.kind)) ink.up();
+        },
+        onPointerCancel: (e) => ink.cancel(),
+        child: sheet,
+      );
+    }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapUp: (d) => _tap(i, d.localPosition),
       onLongPressStart: (d) => _longStart(i, d.localPosition),
       onLongPressMoveUpdate: (d) => _longMove(i, d.localPosition),
       onLongPressEnd: (d) => _longEnd(),
-      child: Material(
-        elevation: 2,
-        child: RepaintBoundary(
-          child: CustomPaint(
-            size: Size(w, h),
-            painter: _EditPagePainter(this, l, i, _repaint),
-          ),
-        ),
-      ),
+      child: sheet,
     );
   }
 }
@@ -2049,6 +2086,7 @@ class _EditPagePainter extends CustomPainter {
       guides: true,
       spell: state._spellRanges(),
     );
+    state.widget.ink?.paintPage(canvas, index);
   }
 
   @override
