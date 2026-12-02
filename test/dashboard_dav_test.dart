@@ -56,4 +56,26 @@ void main() {
     expect(back.single.title, 'Neu');
     expect(back.single.end.difference(back.single.start), const Duration(hours: 1));
   });
+
+  test('editComponent: gezielter Block und angehängte EXDATE-Zeilen', () {
+    const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:s\r\nRRULE:FREQ=WEEKLY\r\nEXDATE;TZID=Europe/Berlin:20261201T090000\r\n'
+        'DTSTART;TZID=Europe/Berlin:20261124T090000\r\nSUMMARY:Serie\r\nEND:VEVENT\r\n'
+        'BEGIN:VEVENT\r\nUID:s\r\nRECURRENCE-ID;TZID=Europe/Berlin:20261201T090000\r\nSUMMARY:Ausnahme\r\nDTSTART:20261201T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+    final out = NextcloudDav.editComponent(ics, 'VEVENT', {
+      '+EXDATE': 'EXDATE;TZID=Europe/Berlin:20261208T090000',
+      'SUMMARY': 'SUMMARY:Serie neu',
+    });
+    expect(out, contains('SUMMARY:Serie neu'));
+    expect(out, contains('SUMMARY:Ausnahme'));
+    expect(out, contains('EXDATE;TZID=Europe/Berlin:20261201T090000'));
+    expect(out, contains('EXDATE;TZID=Europe/Berlin:20261208T090000'));
+    final second = NextcloudDav.editComponent(ics, 'VEVENT', {'SUMMARY': 'SUMMARY:Nur Ausnahme'}, index: 1);
+    expect(second, contains('SUMMARY:Serie'));
+    expect(second, contains('SUMMARY:Nur Ausnahme'));
+    expect(second, isNot(contains('SUMMARY:Ausnahme')));
+    final ev = NextcloudDav.parseEvents(ics);
+    expect(ev.length, 2);
+    expect(ev[1].rid, DateTime(2026, 12, 1, 9));
+    expect(ev[1].recurring, isTrue);
+  });
 }

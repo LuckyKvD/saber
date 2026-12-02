@@ -5,6 +5,21 @@ String _two(int n) => n.toString().padLeft(2, '0');
 String _date(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year}';
 String _time(DateTime d) => '${_two(d.hour)}:${_two(d.minute)}';
 
+/// Fragt bei Serien, ob nur dieser Termin oder die ganze Serie gemeint ist.
+Future<DavScope?> _askScope(BuildContext context, String verb) => showDialog<DavScope>(
+  context: context,
+  builder: (c) => AlertDialog(
+    icon: const Icon(Icons.repeat),
+    title: const Text('Serientermin'),
+    content: Text('Was soll $verb werden?'),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+      TextButton(onPressed: () => Navigator.of(c).pop(DavScope.one), child: const Text('Nur dieser Termin')),
+      FilledButton(onPressed: () => Navigator.of(c).pop(DavScope.all), child: const Text('Ganze Serie')),
+    ],
+  ),
+);
+
 /// Termin anlegen ([event] null) oder ändern. true = etwas wurde geändert.
 Future<bool> showEventEditor(
   BuildContext context, {
@@ -12,12 +27,6 @@ Future<bool> showEventEditor(
   required List<DavCollection> calendars,
   String? preferredCalendarUrl,
 }) async {
-  if (event != null && event.recurring) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Serientermine bitte direkt in Nextcloud ändern.')),
-    );
-    return false;
-  }
   final title = TextEditingController(text: event?.title ?? '');
   final place = TextEditingController(text: event?.location ?? '');
   final now = DateTime.now();
@@ -101,7 +110,7 @@ Future<bool> showEventEditor(
                 location: place.text,
               );
             } else {
-              await NextcloudDav.updateEvent(
+              Future<void> doUpdate(DavScope? scope) => NextcloudDav.updateEvent(
                 event,
                 title: title.text.trim(),
                 start: start,
@@ -109,7 +118,18 @@ Future<bool> showEventEditor(
                 allDay: allDay,
                 location: place.text,
                 moveTo: cal,
+                scope: scope,
               );
+              try {
+                await doUpdate(null);
+              } on SeriesChoiceNeeded {
+                final scope = await _askScope(c, 'geändert');
+                if (scope == null) {
+                  set(() => busy = false);
+                  return;
+                }
+                await doUpdate(scope);
+              }
             }
             if (c.mounted) Navigator.of(c).pop(true);
           } catch (e) {
@@ -135,7 +155,16 @@ Future<bool> showEventEditor(
           if (sure != true) return;
           set(() => busy = true);
           try {
-            await NextcloudDav.delete(event!.href!);
+            try {
+              await NextcloudDav.deleteEvent(event!);
+            } on SeriesChoiceNeeded {
+              final scope = await _askScope(c, 'gelöscht');
+              if (scope == null) {
+                set(() => busy = false);
+                return;
+              }
+              await NextcloudDav.deleteEvent(event!, scope: scope);
+            }
             if (c.mounted) Navigator.of(c).pop(true);
           } catch (e) {
             set(() {

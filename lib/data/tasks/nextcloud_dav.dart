@@ -29,6 +29,7 @@ class DavEvent {
     this.calendar,
     this.calendarUrl,
     this.recurring = false,
+    this.rid,
   });
 
   final String title;
@@ -42,6 +43,9 @@ class DavEvent {
   /// Teil einer Serie (nur in Nextcloud selbst bearbeiten).
   final bool recurring;
 
+  /// RECURRENCE-ID der Instanz (Ortszeit), falls der Server sie liefert.
+  final DateTime? rid;
+
   DavEvent withSource({String? href, String? calendar, String? calendarUrl}) => DavEvent(
     title: title,
     start: start,
@@ -52,6 +56,7 @@ class DavEvent {
     calendar: calendar,
     calendarUrl: calendarUrl,
     recurring: recurring,
+    rid: rid,
   );
 
   Map<String, dynamic> toJson() => {
@@ -64,6 +69,7 @@ class DavEvent {
     if (calendar != null) 'c': calendar,
     if (calendarUrl != null) 'u': calendarUrl,
     if (recurring) 'r': 1,
+    if (rid != null) 'i': rid!.millisecondsSinceEpoch,
   };
 
   static DavEvent fromJson(Map<String, dynamic> j) => DavEvent(
@@ -76,6 +82,7 @@ class DavEvent {
     calendar: j['c'] as String?,
     calendarUrl: j['u'] as String?,
     recurring: j['r'] == 1,
+    rid: j['i'] == null ? null : DateTime.fromMillisecondsSinceEpoch(j['i'] as int),
   );
 }
 
@@ -108,6 +115,16 @@ class DavTask {
     href: j['f'] as String?,
     listUrl: j['u'] as String?,
   );
+}
+
+/// Bei Serienterminen: nur diese Instanz oder die ganze Serie.
+enum DavScope { one, all }
+
+/// Wird geworfen, wenn eine Änderung an einer Serie ohne Wahl des Umfangs kommt.
+class SeriesChoiceNeeded implements Exception {
+  const SeriesChoiceNeeded();
+  @override
+  String toString() => 'Serientermin: Umfang wählen.';
 }
 
 /// Eine Sammlung auf dem Server: Aufgabenliste, Kalender oder Adressbuch.
@@ -356,7 +373,7 @@ abstract class NextcloudDav {
       final head = l.substring(0, colon);
       final semi = head.indexOf(';');
       final key = (semi < 0 ? head : head.substring(0, semi)).toUpperCase();
-      cur.putIfAbsent(key, () => (value: l.substring(colon + 1), params: semi < 0 ? '' : head.substring(semi + 1).toUpperCase()));
+      cur.putIfAbsent(key, () => (value: l.substring(colon + 1), params: semi < 0 ? '' : head.substring(semi + 1)));
     }
     return out;
   }
@@ -393,7 +410,7 @@ abstract class NextcloudDav {
       final end = e?.$1 ?? (allDay ? s.$1.add(const Duration(days: 1)) : s.$1);
       final title = c['SUMMARY'] == null ? '(ohne Titel)' : _unIcs(c['SUMMARY']!.value);
       final loc = c['LOCATION'] == null ? null : _unIcs(c['LOCATION']!.value).trim();
-      out.add(DavEvent(title: title, start: s.$1, end: end, allDay: allDay, location: loc == null || loc.isEmpty ? null : loc, recurring: c.containsKey('RECURRENCE-ID') || c.containsKey('RRULE')));
+      out.add(DavEvent(title: title, start: s.$1, end: end, allDay: allDay, location: loc == null || loc.isEmpty ? null : loc, recurring: c.containsKey('RECURRENCE-ID') || c.containsKey('RRULE'), rid: _parseWhen(c['RECURRENCE-ID'])?.$1));
     }
     return out;
   }
@@ -465,7 +482,7 @@ abstract class NextcloudDav {
   /// Ersetzt/ergänzt/entfernt Eigenschaften der ersten Komponente [comp] eines
   /// ICS-Textes. [props]: Name → neue Zeile (`NAME:wert`) oder null zum Entfernen.
   /// Alles andere bleibt unverändert (Erinnerungen, Teilnehmer, Zeitzonen …).
-  static String editComponent(String ics, String comp, Map<String, String?> props) {
+  static String editComponent(String ics, String comp, Map<String, String?> props, {int index = 0}) {
     final lines = <String>[];
     for (final raw in ics.split(RegExp(r'\r?\n'))) {
       if ((raw.startsWith(' ') || raw.startsWith('\t')) && lines.isNotEmpty) {
@@ -475,10 +492,12 @@ abstract class NextcloudDav {
       }
     }
     final out = <String>[];
-    var inside = false, done = false, depth = 0;
-    final pending = {for (final e in props.entries) if (e.value != null) e.key.toUpperCase(): e.value!};
+    var inside = false, done = false, depth = 0, seen = 0;
+    // Schlüssel mit „+“ davor werden nur angehängt (z. B. weitere EXDATE-Zeilen)
+    final appends = [for (final e in props.entries) if (e.key.startsWith('+') && e.value != null) e.value!];
+    final pending = {for (final e in props.entries) if (!e.key.startsWith('+') && e.value != null) e.key.toUpperCase(): e.value!};
     for (final l in lines) {
-      if (!done && l == 'BEGIN:$comp') {
+      if (!done && l == 'BEGIN:$comp' && seen++ == index) {
         inside = true;
         depth = 0;
         out.add(l);
@@ -487,6 +506,7 @@ abstract class NextcloudDav {
       if (inside && !done) {
         if (l == 'END:$comp') {
           out.addAll(pending.values);
+          out.addAll(appends);
           pending.clear();
           done = true;
           inside = false;
@@ -502,7 +522,7 @@ abstract class NextcloudDav {
           final head = colon < 0 ? l : l.substring(0, colon);
           final semi = head.indexOf(';');
           final key = (semi < 0 ? head : head.substring(0, semi)).toUpperCase();
-          if (props.containsKey(key)) {
+          if (!key.startsWith('+') && props.containsKey(key)) {
             final repl = pending.remove(key);
             if (repl != null) out.add(repl);
             continue;
@@ -517,8 +537,40 @@ abstract class NextcloudDav {
   static String _whenLines(String name, DateTime d, bool hasTime) =>
       hasTime ? '$name:${_stamp(d.toUtc())}' : '$name;VALUE=DATE:${_dateStr(d)}';
 
+  static String _fmtLocal(DateTime d) => '${_dateStr(d)}T${_two(d.hour)}${_two(d.minute)}00';
+
+  /// Zeile `NAME…:wert` im Format der Vorlage [like] (Zeitzone, ganztägig oder UTC).
+  static String _fmtLike(String name, ({String value, String params})? like, DateTime local, bool allDay) {
+    if (allDay) return '$name;VALUE=DATE:${_dateStr(local)}';
+    final tz = RegExp(r'TZID=([^;:]+)', caseSensitive: false).firstMatch(like?.params ?? '')?.group(1);
+    if (tz != null) return '$name;TZID=$tz:${_fmtLocal(local)}';
+    return '$name:${_stamp(local.toUtc())}';
+  }
+
+  static ({List<String> lines, List<({int a, int b})> blocks}) _blocks(String ics) {
+    final lines = <String>[];
+    for (final raw in ics.split(RegExp(r'\r?\n'))) {
+      if ((raw.startsWith(' ') || raw.startsWith('\t')) && lines.isNotEmpty) {
+        lines[lines.length - 1] += raw.substring(1);
+      } else if (raw.isNotEmpty) {
+        lines.add(raw);
+      }
+    }
+    final blocks = <({int a, int b})>[];
+    var a = -1;
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i] == 'BEGIN:VEVENT' && a < 0) a = i;
+      if (lines[i] == 'END:VEVENT' && a >= 0) {
+        blocks.add((a: a, b: i));
+        a = -1;
+      }
+    }
+    return (lines: lines, blocks: blocks);
+  }
+
   /// Ändert einen Termin. Mit [moveTo] wandert er in einen anderen Kalender.
-  /// Serientermine werden abgelehnt (dort würde ein Teil-Edit die Serie zerstören).
+  /// Bei Serien muss [scope] gesetzt sein; sonst wird [SeriesChoiceNeeded]
+  /// geworfen und der Aufrufer fragt nach.
   static Future<void> updateEvent(
     DavEvent e, {
     required String title,
@@ -527,26 +579,138 @@ abstract class NextcloudDav {
     required bool allDay,
     String? location,
     DavCollection? moveTo,
+    DavScope? scope,
   }) async {
     final href = e.href;
     if (href == null) throw StateError('Dieser Termin kann nicht geändert werden (keine Adresse).');
     final url = Uri.parse(href);
     final cur = await _get(url);
-    if (RegExp(r'^(RRULE|RDATE|RECURRENCE-ID)[:;]', multiLine: true).hasMatch(cur.body)) {
-      throw StateError('Serientermine bitte direkt in Nextcloud ändern.');
-    }
+    final comps = _components(cur.body, 'VEVENT');
+    final series = comps.any((c) => c.containsKey('RRULE') || c.containsKey('RDATE') || c.containsKey('RECURRENCE-ID'));
     final s0 = allDay ? DateTime(start.year, start.month, start.day) : start;
     final e0 = allDay ? DateTime(end.year, end.month, end.day).add(const Duration(days: 1)) : end;
-    final ics = editComponent(cur.body, 'VEVENT', {
+    final loc = location == null || location.trim().isEmpty ? null : 'LOCATION:${_icsText(location.trim())}';
+    final now = _stamp(DateTime.now().toUtc());
+
+    if (!series) {
+      final ics = editComponent(cur.body, 'VEVENT', {
+        'SUMMARY': 'SUMMARY:${_icsText(title)}',
+        'DTSTART': _whenLines('DTSTART', s0, !allDay),
+        'DTEND': _whenLines('DTEND', e0, !allDay),
+        'DURATION': null,
+        'LOCATION': loc,
+        'LAST-MODIFIED': 'LAST-MODIFIED:$now',
+        'DTSTAMP': 'DTSTAMP:$now',
+      });
+      await _moveOrPut(url, ics, cur.etag, moveTo, e.calendarUrl);
+      return;
+    }
+
+    if (scope == null) throw const SeriesChoiceNeeded();
+    if (moveTo != null && moveTo.url.toString() != e.calendarUrl) {
+      throw StateError('Serientermine lassen sich nicht in einen anderen Kalender verschieben.');
+    }
+    final masterIdx = comps.indexWhere((c) => c.containsKey('RRULE'));
+    final masterStart = masterIdx < 0 ? null : comps[masterIdx]['DTSTART'];
+    final rid = e.rid ?? e.start;
+    final common = <String, String?>{
       'SUMMARY': 'SUMMARY:${_icsText(title)}',
-      'DTSTART': _whenLines('DTSTART', s0, !allDay),
-      'DTEND': _whenLines('DTEND', e0, !allDay),
       'DURATION': null,
-      'LOCATION': location == null || location.trim().isEmpty ? null : 'LOCATION:${_icsText(location.trim())}',
-      'LAST-MODIFIED': 'LAST-MODIFIED:${_stamp(DateTime.now().toUtc())}',
-      'DTSTAMP': 'DTSTAMP:${_stamp(DateTime.now().toUtc())}',
+      'LOCATION': loc,
+      'LAST-MODIFIED': 'LAST-MODIFIED:$now',
+      'DTSTAMP': 'DTSTAMP:$now',
+    };
+
+    if (scope == DavScope.all) {
+      if (masterIdx < 0 || masterStart == null) {
+        throw StateError('Die Serie hat keinen Haupttermin in diesem Kalender. Bitte in Nextcloud ändern.');
+      }
+      final ms = _parseWhen(masterStart);
+      if (ms == null) throw StateError('Serienbeginn nicht lesbar.');
+      final shift = DateTime(start.year, start.month, start.day).difference(DateTime(e.start.year, e.start.month, e.start.day)).inDays;
+      final newStart = allDay
+          ? DateTime(ms.$1.year, ms.$1.month, ms.$1.day + shift)
+          : DateTime(ms.$1.year, ms.$1.month, ms.$1.day + shift, start.hour, start.minute);
+      final newEnd = allDay ? newStart.add(e0.difference(s0)) : newStart.add(end.difference(start));
+      final ics = editComponent(cur.body, 'VEVENT', {
+        ...common,
+        'DTSTART': _fmtLike('DTSTART', masterStart, newStart, allDay),
+        'DTEND': _fmtLike('DTEND', masterStart, newEnd, allDay),
+      }, index: masterIdx);
+      await _putOver(url, ics, cur.etag);
+      return;
+    }
+
+    // Nur diese Instanz: vorhandene Ausnahme ändern oder neue anlegen
+    final ovIdx = comps.indexWhere((c) {
+      final r = _parseWhen(c['RECURRENCE-ID'])?.$1;
+      return r != null && r.isAtSameMomentAs(rid);
     });
-    await _moveOrPut(url, ics, cur.etag, moveTo, e.calendarUrl);
+    final times = <String, String?>{
+      'DTSTART': _fmtLike('DTSTART', masterStart, s0, allDay),
+      'DTEND': _fmtLike('DTEND', masterStart, e0, allDay),
+    };
+    if (ovIdx >= 0) {
+      await _putOver(url, editComponent(cur.body, 'VEVENT', {...common, ...times}, index: ovIdx), cur.etag);
+      return;
+    }
+    final uid = comps.firstWhere((c) => c.containsKey('UID'), orElse: () => {})['UID']?.value;
+    if (uid == null) throw StateError('Serie ohne Kennung. Bitte in Nextcloud ändern.');
+    final masterAllDay = masterStart != null && !masterStart.value.contains('T');
+    final b = _blocks(cur.body);
+    final endCal = b.lines.lastIndexOf('END:VCALENDAR');
+    if (endCal < 0) throw StateError('Kalendereintrag unlesbar.');
+    final block = <String>[
+      'BEGIN:VEVENT',
+      'UID:$uid',
+      'DTSTAMP:$now',
+      _fmtLike('RECURRENCE-ID', masterStart, masterAllDay ? DateTime(rid.year, rid.month, rid.day) : rid, masterAllDay),
+      'SUMMARY:${_icsText(title)}',
+      times['DTSTART']!,
+      times['DTEND']!,
+      if (loc != null) loc,
+      'END:VEVENT',
+    ];
+    final out = [...b.lines.sublist(0, endCal), ...block, ...b.lines.sublist(endCal)];
+    await _putOver(url, '${out.join('\r\n')}\r\n', cur.etag);
+  }
+
+  /// Löscht einen Termin; bei Serien je nach [scope] eine Instanz (EXDATE) oder alles.
+  static Future<void> deleteEvent(DavEvent e, {DavScope? scope}) async {
+    final href = e.href;
+    if (href == null) throw StateError('Dieser Termin kann nicht gelöscht werden (keine Adresse).');
+    final url = Uri.parse(href);
+    final cur = await _get(url);
+    final comps = _components(cur.body, 'VEVENT');
+    final series = comps.any((c) => c.containsKey('RRULE') || c.containsKey('RDATE') || c.containsKey('RECURRENCE-ID'));
+    if (!series || scope == DavScope.all) {
+      await delete(href);
+      return;
+    }
+    if (scope == null) throw const SeriesChoiceNeeded();
+    final masterIdx = comps.indexWhere((c) => c.containsKey('RRULE'));
+    if (masterIdx < 0) throw StateError('Die Serie hat keinen Haupttermin in diesem Kalender. Bitte in Nextcloud ändern.');
+    final masterStart = comps[masterIdx]['DTSTART'];
+    final rid = e.rid ?? e.start;
+    final masterAllDay = masterStart != null && !masterStart.value.contains('T');
+    var ics = editComponent(cur.body, 'VEVENT', {
+      '+EXDATE': _fmtLike('EXDATE', masterStart, masterAllDay ? DateTime(rid.year, rid.month, rid.day) : rid, masterAllDay),
+      'LAST-MODIFIED': 'LAST-MODIFIED:${_stamp(DateTime.now().toUtc())}',
+    }, index: masterIdx);
+    // vorhandene Ausnahme dieser Instanz entfernen
+    final ovIdx = comps.indexWhere((c) {
+      final r = _parseWhen(c['RECURRENCE-ID'])?.$1;
+      return r != null && r.isAtSameMomentAs(rid);
+    });
+    if (ovIdx >= 0) {
+      final b = _blocks(ics);
+      if (ovIdx < b.blocks.length) {
+        final r = b.blocks[ovIdx];
+        final lines = [...b.lines.sublist(0, r.a), ...b.lines.sublist(r.b + 1)];
+        ics = '${lines.join('\r\n')}\r\n';
+      }
+    }
+    await _putOver(url, ics, cur.etag);
   }
 
   static Future<void> _moveOrPut(Uri url, String ics, String? etag, DavCollection? moveTo, String? currentUrl) async {

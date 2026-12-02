@@ -47,7 +47,7 @@ class DocInk extends ChangeNotifier {
 
   bool active = false;
   DocInkTool tool = DocInkTool.pen;
-  int color = 0xFF111827;
+  int color = 0xFF1D4ED8;
   double penWidth = 1.6;
   double markerWidth = 12;
 
@@ -64,7 +64,7 @@ class DocInk extends ChangeNotifier {
   List<double>? _live;
   _InkOp? _erased;
 
-  static const colors = <int>[0xFF111827, 0xFF1D4ED8, 0xFFDC2626, 0xFF15803D, 0xFFFACC15];
+  static const colors = <int>[0xFF1D4ED8, 0xFF111827, 0xFFDC2626, 0xFF15803D, 0xFFFACC15];
 
   void setActive(bool v) {
     active = v;
@@ -319,6 +319,9 @@ class DocInkBar extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     Widget tool(IconData icon, String tip, DocInkTool t) => IconButton(
       tooltip: tip,
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
       isSelected: ink.tool == t,
       icon: Icon(icon),
       onPressed: () => ink.update(() {
@@ -335,22 +338,22 @@ class DocInkBar extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              const SizedBox(width: 8),
+              const SizedBox(width: 2),
               tool(Icons.edit, 'Stift', DocInkTool.pen),
               tool(Icons.border_color, 'Markierer', DocInkTool.marker),
               tool(Icons.auto_fix_normal, 'Radierer (ganzer Strich)', DocInkTool.eraser),
-              const VerticalDivider(width: 16),
+              const VerticalDivider(width: 8),
               for (final c in DocInk.colors)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
                   child: GestureDetector(
                     onTap: () => ink.update(() {
                       ink.color = c;
                       if (ink.tool == DocInkTool.eraser) ink.tool = DocInkTool.pen;
                     }),
                     child: Container(
-                      width: 28,
-                      height: 28,
+                      width: 26,
+                      height: 26,
                       decoration: BoxDecoration(
                         color: Color(c),
                         shape: BoxShape.circle,
@@ -362,9 +365,9 @@ class DocInkBar extends StatelessWidget {
                     ),
                   ),
                 ),
-              const VerticalDivider(width: 16),
+              const VerticalDivider(width: 8),
               SizedBox(
-                width: 150,
+                width: 96,
                 child: Slider(
                   min: ink.tool == DocInkTool.marker ? 6 : 0.8,
                   max: ink.tool == DocInkTool.marker ? 24 : 6,
@@ -384,18 +387,28 @@ class DocInkBar extends StatelessWidget {
                 ),
               ),
               IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                 tooltip: ink.finger ? 'Finger zeichnet (antippen: nur Stift)' : 'Nur Stift zeichnet (antippen: Finger zeichnet auch)',
                 isSelected: ink.finger,
                 icon: const Icon(Icons.touch_app),
                 onPressed: () => ink.update(() => ink.finger = !ink.finger),
               ),
               IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                 tooltip: 'Rückgängig',
                 icon: const Icon(Icons.undo),
                 onPressed: ink.canUndo ? ink.undo : null,
               ),
-              TextButton(onPressed: onDone, child: const Text('Fertig')),
-              const SizedBox(width: 8),
+              TextButton(
+                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 40)),
+                onPressed: onDone,
+                child: const Text('Fertig'),
+              ),
+              const SizedBox(width: 12),
             ],
           ),
         ),
