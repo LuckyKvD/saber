@@ -650,6 +650,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 
 ### Lesestube (PDF)
 - **Fakt:** **Umblättern wie bei den Notizen:** Nachbarseiten werden nach 250 ms Ruhe vorgerendert (höchstens 8 Bilder im Speicher), der Effekt steht ohne Wartezeit bereit, unter dem Blatt liegt das fertige Zielbild (kein leeres Aufblitzen), schnelles Tippen wird bis zu dreimal vorgemerkt.
+- **Fakt:** **Korrektur Build 335 (Regression aus Build 333, von Kay bestätigt behoben):** Das Umblättern wartete auf Seitenbilder und konnte hängen bleiben (Geräusch, aber kein Seitenwechsel). Jetzt wird die sichtbare Seite sofort erfasst, Bildbeschaffung hat Zeitgrenzen, ein 4-s-Notaus setzt die Zielseite immer, und der Grund eines Effektausfalls steht im Protokoll. **Unsicher:** Die eigentliche Ursache wurde nie isoliert.
 - **Fakt:** **Doppelseitenansicht** (nur Querformat, ohne Anmerkungen): Seite 1 allein rechts, danach Paare; Umblättern mit dem Buch-Umschlag der Notizen (`BookFlipPainter`: Vorderseite, Rückseite, Seite darunter), Tippen am Rand und Wischen blättern ein Blatt. Beim Einschalten der Anmerkungen wechselt der Leser auf die Einzelseite.
 - **Fakt:** **Zwei Dateien nebeneinander** (`pdf_split_page.dart`, Route `/pdfsplit`): Knopf im Leser, Auswahl der zweiten Datei mit Suchfeld, verschiebbarer Trenner (Doppeltippen = Mitte), jede Hälfte ein vollständiger Leser; dieselbe Datei nicht doppelt.
 - **Zurückgestellt (Entscheidung LuckyKvD):** Eintrag "PDF" in den Einstellungen samt SD-Karte-fehlt-Hinweis.
