@@ -91,9 +91,10 @@ class DataValidation {
     return _needsB ? 'Erlaubt ist $what $o $a und $b.' : 'Erlaubt ist $what $o $a.';
   }
 
-  double? _bound(String s) {
+  double? _bound(String s, double? Function(String formula)? eval) {
     final t = s.trim();
     if (t.isEmpty) return null;
+    if (t.startsWith('=')) return eval?.call(t);
     if (kind == 'date') {
       final v = parseLiteral(t).value;
       return v is num ? v.toDouble() : null;
@@ -103,7 +104,7 @@ class DataValidation {
 
   /// Prüft eine Eingabe. `null` = in Ordnung, sonst die Meldung.
   /// [options] liefert bei Listen die erlaubten Einträge.
-  String? check(String input, List<String> Function() options) {
+  String? check(String input, List<String> Function() options, {double? Function(String formula)? eval}) {
     String msg(String dflt) => message.trim().isNotEmpty ? message.trim() : '$dflt ${describe()}';
     final t = input.trim();
     if (t.isEmpty) return allowBlank ? null : msg('Die Zelle darf nicht leer bleiben.');
@@ -132,8 +133,8 @@ class DataValidation {
       default:
         x = t.length.toDouble();
     }
-    final lo = _bound(a);
-    final hi = _bound(b);
+    final lo = _bound(a, eval);
+    final hi = _bound(b, eval);
     if (lo == null || (_needsB && hi == null)) return null; // unvollständige Regel
     final ok = switch (op) {
       'between' => x >= lo && x <= hi!,

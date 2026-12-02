@@ -614,6 +614,16 @@ class _XlsxReader {
     return v == v.roundToDouble() ? v.toInt().toString() : v.toString().replaceAll('.', ',');
   }
 
+  String? _boundOrFormula(String kind, String f) {
+    final t = _boundText(kind, f);
+    if (t != null || f.trim().isEmpty) return t;
+    try {
+      return '=${formulaText(FormulaParser.parse(_unXlfn(f.trim()), english: true))}';
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _readValidations(Sheet sh, XmlElement root) {
     const ops = {
       'between': 'between',
@@ -654,6 +664,8 @@ class _XlsxReader {
             final n = FormulaParser.parse(_unXlfn(f1), english: true);
             if (n is RefNode || n is RangeNode) {
               a = '=${formulaText(n)}';
+            } else if (n is CallNode) {
+              a = '=${formulaText(n)}';
             } else if (RegExp(r'^[A-Za-z_][A-Za-z0-9_.]*$').hasMatch(f1)) {
               a = '=$f1';
             }
@@ -662,9 +674,9 @@ class _XlsxReader {
           }
         }
       } else {
-        a = _boundText(kind, f1);
+        a = _boundOrFormula(kind, f1);
         if (op == 'between' || op == 'notBetween') {
-          final t = _boundText(kind, f2);
+          final t = _boundOrFormula(kind, f2);
           if (t == null) a = null;
           b = t ?? '';
         }
@@ -1122,6 +1134,13 @@ class _XlsxWriter {
       'le': 'lessThanOrEqual',
     };
     String? bnd(DataValidation v, String t) {
+      if (t.trim().startsWith('=')) {
+        try {
+          return formulaText(FormulaParser.parse(t.trim().substring(1)), english: true);
+        } catch (_) {
+          return null;
+        }
+      }
       if (v.kind == 'date') {
         final x = parseLiteral(t).value;
         return x is num ? x.toInt().toString() : null;

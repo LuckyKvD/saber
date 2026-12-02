@@ -1109,6 +1109,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           final r = sel.r1 + dr;
           if (mode == 'values') {
             wb.setInput(_si, c, r, src.val);
+            if (src.style.fmt != null && wb.styleAt(_si, c, r).fmt == null) {
+              wb.setStyle(_si, c, r, wb.styleAt(_si, c, r).copyWith(fmt: src.style.fmt));
+            }
           } else {
             if (mode == 'all') {
               wb.setRaw(_si, c, r, Workbook.shiftRaw(src.raw, c - (clip.c1 + (fillAll ? 0 : dc)), r - (clip.r1 + (fillAll ? 0 : dr))));
@@ -2564,27 +2567,58 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   // ------------------------------------------------------------ Suchen & Ersetzen
 
-  bool _findHit(String raw, String q, bool cs, bool whole) {
+  bool _fCase = false, _fWhole = false, _fAll = false, _fValues = false;
+
+  bool _hit(String text, String q) {
     if (q.isEmpty) return false;
-    final a = cs ? raw : raw.toLowerCase();
-    final b = cs ? q : q.toLowerCase();
-    return whole ? a == b : a.contains(b);
+    final a = _fCase ? text : text.toLowerCase();
+    final b = _fCase ? q : q.toLowerCase();
+    return _fWhole ? a == b : a.contains(b);
   }
 
-  /// Nächster Treffer hinter der aktiven Zelle (zeilenweise, mit Umbruch). Gibt `false` zurück, wenn keiner da ist.
-  bool _findNext(String q, bool cs, bool whole) {
-    final sh = _wb!.sheets[_si];
-    final keys = sh.cells.keys.where((k) => _findHit(sh.cells[k]!.raw, q, cs, whole)).toList()..sort();
-    if (keys.isEmpty) return false;
+  /// Text, in dem gesucht wird: Eingabe (bei Formeln der Formeltext) oder angezeigtes Ergebnis.
+  String _hay(int si, int key) {
+    final wb = _wb!;
+    final col = Sheet.colOf(key), row = Sheet.rowOf(key);
+    return _fValues ? wb.displayAt(si, col, row) : wb.sheets[si].cells[key]!.raw;
+  }
+
+  /// Alle Treffer als (Blatt, Zellschlüssel), nach Blatt und Zeile sortiert.
+  List<(int, int)> _hits(String q) {
+    final wb = _wb!;
+    final out = <(int, int)>[];
+    final sheets = _fAll ? [for (var i = 0; i < wb.sheets.length; i++) i] : [_si];
+    for (final si in sheets) {
+      final keys = wb.sheets[si].cells.keys.where((k) => wb.sheets[si].cells[k]!.raw.isNotEmpty && _hit(_hay(si, k), q)).toList()..sort();
+      for (final k in keys) {
+        out.add((si, k));
+      }
+    }
+    return out;
+  }
+
+  /// Nächster Treffer hinter der aktiven Zelle (mit Umbruch). `false`, wenn keiner da ist.
+  bool _findNext(String q) {
+    final hits = _hits(q);
+    if (hits.isEmpty) return false;
     final cur = Sheet.key(_ac, _ar);
-    final next = keys.firstWhere((k) => k > cur, orElse: () => keys.first);
-    _select(Sheet.colOf(next), Sheet.rowOf(next));
+    final next = hits.firstWhere((h) => h.$1 > _si || (h.$1 == _si && h.$2 > cur), orElse: () => hits.first);
+    if (next.$1 != _si) {
+      setState(() {
+        _si = next.$1;
+        _fitSize();
+      });
+    }
+    _select(Sheet.colOf(next.$2), Sheet.rowOf(next.$2));
     return true;
   }
 
-  String _replaceIn(String raw, String q, String to, bool cs, bool whole) {
-    if (whole) return to;
-    return raw.replaceAllMapped(RegExp(RegExp.escape(q), caseSensitive: cs), (_) => to);
+  /// Neuer Zellinhalt nach dem Ersetzen oder `null`, wenn die Zelle nicht ersetzt werden kann (Formel bei „Ergebnisse“).
+  String? _replaced(int si, int key, String q, String to) {
+    final raw = _wb!.sheets[si].cells[key]!.raw;
+    if (_fValues && raw.startsWith('=')) return null;
+    if (_fWhole) return to;
+    return raw.replaceAllMapped(RegExp(RegExp.escape(q), caseSensitive: _fCase), (_) => to);
   }
 
   Future<void> _findReplace() async {
@@ -2592,7 +2626,6 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final wb = _wb!;
     final fq = TextEditingController();
     final fr = TextEditingController();
-    var cs = false, whole = false;
     var info = '';
     await showDialog<void>(
       context: context,
@@ -2608,16 +2641,28 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Groß-/Kleinschreibung beachten'),
-                  value: cs,
-                  onChanged: (v) => set(() => cs = v ?? false),
+                  value: _fCase,
+                  onChanged: (v) => set(() => _fCase = v ?? false),
                 ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Ganze Zelle'),
-                  value: whole,
-                  onChanged: (v) => set(() => whole = v ?? false),
+                  value: _fWhole,
+                  onChanged: (v) => set(() => _fWhole = v ?? false),
                 ),
-                Text('Gesucht wird im Zellinhalt (bei Formeln im Formeltext) auf diesem Blatt.', style: Theme.of(c).textTheme.bodySmall),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('In allen Blättern'),
+                  value: _fAll,
+                  onChanged: (v) => set(() => _fAll = v ?? false),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('In Ergebnissen statt Formeln suchen'),
+                  subtitle: const Text('Ersetzt wird dann nur in Zellen ohne Formel'),
+                  value: _fValues,
+                  onChanged: (v) => set(() => _fValues = v ?? false),
+                ),
                 if (info.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(info)),
               ],
             ),
@@ -2626,49 +2671,58 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             TextButton(onPressed: () => Navigator.pop(c), child: const Text('Schließen')),
             TextButton(
               onPressed: () {
-                final ok = _findNext(fq.text, cs, whole);
-                set(() => info = ok ? 'Gefunden: ${cellName(_ac, _ar)}' : 'Nichts gefunden.');
+                final ok = _findNext(fq.text);
+                set(() => info = ok ? 'Gefunden: ${wb.sheets[_si].name}!${cellName(_ac, _ar)}' : 'Nichts gefunden.');
               },
               child: const Text('Weitersuchen'),
             ),
             TextButton(
               onPressed: () {
                 if (fq.text.isEmpty) return;
-                final raw = wb.rawAt(_si, _ac, _ar);
-                if (!_findHit(raw, fq.text, cs, whole)) {
-                  final ok = _findNext(fq.text, cs, whole);
-                  set(() => info = ok ? 'Gefunden: ${cellName(_ac, _ar)} – nochmal „Ersetzen“.' : 'Nichts gefunden.');
+                final key = Sheet.key(_ac, _ar);
+                final cell = wb.sheets[_si].cells[key];
+                final here = cell != null && cell.raw.isNotEmpty && _hit(_hay(_si, key), fq.text);
+                if (!here) {
+                  final ok = _findNext(fq.text);
+                  set(() => info = ok ? 'Gefunden: ${wb.sheets[_si].name}!${cellName(_ac, _ar)} – nochmal „Ersetzen“.' : 'Nichts gefunden.');
+                  return;
+                }
+                final nv = _replaced(_si, key, fq.text, fr.text);
+                if (nv == null) {
+                  set(() => info = 'Diese Zelle enthält eine Formel – Ersetzen nur im Formeltext möglich.');
                   return;
                 }
                 if (_deny((c1: _ac, r1: _ar, c2: _ac, r2: _ar))) return;
                 _pushUndo();
-                wb.setInput(_si, _ac, _ar, _replaceIn(raw, fq.text, fr.text, cs, whole));
+                wb.setInput(_si, _ac, _ar, nv);
                 _touch();
-                final ok = _findNext(fq.text, cs, whole);
-                set(() => info = ok ? 'Ersetzt. Nächster Treffer: ${cellName(_ac, _ar)}' : 'Ersetzt. Keine weiteren Treffer.');
+                final ok = _findNext(fq.text);
+                set(() => info = ok ? 'Ersetzt. Nächster Treffer: ${wb.sheets[_si].name}!${cellName(_ac, _ar)}' : 'Ersetzt. Keine weiteren Treffer.');
               },
               child: const Text('Ersetzen'),
             ),
             FilledButton(
               onPressed: () {
                 if (fq.text.isEmpty) return;
-                final sh = wb.sheets[_si];
-                final hits = sh.cells.keys.where((k) => _findHit(sh.cells[k]!.raw, fq.text, cs, whole)).toList();
+                final hits = _hits(fq.text);
                 if (hits.isEmpty) {
                   set(() => info = 'Nichts gefunden.');
                   return;
                 }
-                final locked = hits.any((k) => wb.isLocked(_si, Sheet.colOf(k), Sheet.rowOf(k)));
-                if (locked) {
+                if (hits.any((h) => wb.isLocked(h.$1, Sheet.colOf(h.$2), Sheet.rowOf(h.$2)))) {
                   set(() => info = 'Gesperrte Zellen im Treffer – Schutz aufheben.');
                   return;
                 }
                 _pushUndo();
-                for (final k in hits) {
-                  wb.setInput(_si, Sheet.colOf(k), Sheet.rowOf(k), _replaceIn(sh.cells[k]!.raw, fq.text, fr.text, cs, whole));
+                var n = 0;
+                for (final h in hits) {
+                  final nv = _replaced(h.$1, h.$2, fq.text, fr.text);
+                  if (nv == null) continue;
+                  wb.setInput(h.$1, Sheet.colOf(h.$2), Sheet.rowOf(h.$2), nv);
+                  n++;
                 }
                 _touch();
-                set(() => info = '${hits.length} Zelle(n) ersetzt.');
+                set(() => info = '$n Zelle(n) ersetzt${n < hits.length ? ', ${hits.length - n} mit Formel übersprungen' : ''}.');
               },
               child: const Text('Alle ersetzen'),
             ),

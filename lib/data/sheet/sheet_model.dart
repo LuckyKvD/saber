@@ -1259,21 +1259,34 @@ class Workbook implements EvalHost {
     } catch (_) {
       return const [];
     }
-    RefNode a, b;
-    if (n is RangeNode) {
-      a = n.a;
-      b = n.b;
-    } else if (n is RefNode) {
-      a = b = n;
+    int idx, r1, r2, c1, c2;
+    if (n is RangeNode || n is RefNode) {
+      final RefNode a = n is RangeNode ? n.a : n as RefNode;
+      final RefNode b = n is RangeNode ? n.b : a;
+      final i = a.sheet == null ? si : sheetIndexByName(a.sheet!);
+      if (i == null) return const [];
+      idx = i;
+      r1 = math.min(a.row, b.row);
+      r2 = math.max(a.row, b.row);
+      c1 = math.min(a.col, b.col);
+      c2 = math.max(a.col, b.col);
     } else {
-      return const [];
+      // Dynamische Quellen wie INDIRECT oder VERSCHIEBEN.
+      try {
+        final v = evalNode(n, EvalCtx(this, si));
+        if (v is! RangeVal) return const [];
+        idx = v.sheet;
+        r1 = v.r1;
+        r2 = v.r1 + v.rows - 1;
+        c1 = v.c1;
+        c2 = v.c1 + v.cols - 1;
+      } catch (_) {
+        return const [];
+      }
     }
-    final idx = a.sheet == null ? si : sheetIndexByName(a.sheet!);
-    if (idx == null || idx < 0 || idx >= sheets.length) return const [];
+    if (idx < 0 || idx >= sheets.length) return const [];
     final out = <String>[];
     final seen = <String>{};
-    final r1 = math.min(a.row, b.row), r2 = math.max(a.row, b.row);
-    final c1 = math.min(a.col, b.col), c2 = math.max(a.col, b.col);
     outer:
     for (var r = r1; r <= r2; r++) {
       for (var c = c1; c <= c2; c++) {
@@ -1286,11 +1299,22 @@ class Workbook implements EvalHost {
     return out;
   }
 
+  /// Wert einer Grenze, die als Formel angegeben ist (`=B1`, `=HEUTE()`), als Zahl oder `null`.
+  double? _boundValue(int si, String f) {
+    try {
+      var r = evalNode(FormulaParser.parse(f.substring(1)), EvalCtx(this, si));
+      if (r is RangeVal) r = (r.rows == 1 && r.cols == 1) ? valueAt(r.sheet, r.c1, r.r1) : null;
+      return r is num ? r.toDouble() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Prüft eine Eingabe gegen die Regel der Zelle. `null` = erlaubt (oder keine Regel).
   String? validateInput(int si, int col, int row, String text) {
     final v = validationAt(si, col, row);
     if (v == null) return null;
-    return v.check(text, () => validationOptions(si, v));
+    return v.check(text, () => validationOptions(si, v), eval: (f) => _boundValue(si, f));
   }
 
   /// Legt für den Bereich eine Regel an (`v == null` entfernt sie). Bestehende Regeln
