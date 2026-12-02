@@ -531,10 +531,26 @@ class Workbook implements EvalHost {
   }
 
   @override
-  int maxRow(int sheet) => sheets[sheet].maxRow;
+  int maxRow(int sheet) {
+    var m = sheets[sheet].maxRow;
+    _scanSpills(sheet);
+    for (final k in _spillOf(sheet).keys) {
+      final r = Sheet.rowOf(k);
+      if (r > m) m = r;
+    }
+    return m;
+  }
 
   @override
-  int maxCol(int sheet) => sheets[sheet].maxCol;
+  int maxCol(int sheet) {
+    var m = sheets[sheet].maxCol;
+    _scanSpills(sheet);
+    for (final k in _spillOf(sheet).keys) {
+      final c = Sheet.colOf(k);
+      if (c > m) m = c;
+    }
+    return m;
+  }
 
   @override
   DateTime now() => clock();
@@ -583,16 +599,19 @@ class Workbook implements EvalHost {
 
   /// Wert einer leeren Zelle, die von einer Formel darüber/daneben befüllt wird (sonst null).
   Object? _spillValue(int si, int col, int row) {
-    if (_spillScanned.add(si)) {
-      // Alle Überlauf-Formeln des Blatts einmal auswerten, damit ihre Nachbarzellen bekannt sind.
-      for (final e in sheets[si].cells.entries.toList()) {
-        final raw = e.value.raw;
-        if (raw.length > 10 && raw.startsWith('=') && _isSpillFormula(raw)) {
-          valueAt(si, Sheet.colOf(e.key), Sheet.rowOf(e.key));
-        }
+    _scanSpills(si);
+    return _spillOf(si)[Sheet.key(col, row)];
+  }
+
+  /// Wertet alle Überlauf-Formeln des Blatts einmal aus, damit ihre Nachbarzellen bekannt sind.
+  void _scanSpills(int si) {
+    if (!_spillScanned.add(si)) return;
+    for (final e in sheets[si].cells.entries.toList()) {
+      final raw = e.value.raw;
+      if (raw.length > 10 && raw.startsWith('=') && _isSpillFormula(raw)) {
+        valueAt(si, Sheet.colOf(e.key), Sheet.rowOf(e.key));
       }
     }
-    return _spillOf(si)[Sheet.key(col, row)];
   }
 
   static final _spillRe = RegExp('TEXTSPLIT|TEXTTEILEN', caseSensitive: false);
