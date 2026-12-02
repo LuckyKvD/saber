@@ -625,3 +625,40 @@ Entscheidung LuckyKvD: Variante C (eigener Schreiber nur zum Anhängen; PDFium b
 - **Tests:** `test/pdf_library_test.dart` (Regale, Sortierung, Favoriten, Wurzel umbenennen).
 - **Noch offen in Phase 1:** Umblätter-Effekt und Geräusch, Doppelblatt, Seitenübersicht, Vorschaubilder im Cache auf dem Gerät (aktuell bei jedem Anzeigen neu gerendert), Favoriten über Nextcloud (`/_PDF/favoriten.json`), Fingerabdruck der Favoriten, Eintrag "PDF" in den Einstellungen für Wurzeln, SD-Karte-fehlt-Hinweis je Regal, Prüfung, dass die neuen Ordner nicht im Sync landen (Test).
 - **Unsicher:** pdfrx `openCustom` mit dem Dateideskriptor der SD-Karte bei großen Dateien; Vorschau-Last bei vielen Büchern.
+
+## 47.e Lesestube, Startseite, Tabellen, Rechner: Stand 02.12.2026 (Branch `feature/pdf-bibliothek`, Build grün)
+
+Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übersetzt; Gerätetests stehen jeweils dabei. **Unsicher** = auf dem Gerät noch nicht bestätigt.
+
+### Startseite (Dashboard)
+- **Fakt:** Nextcloud-Termine und -Aufgaben (nur gewählte Kalender und Listen), anlegen und bearbeiten, Serientermine bearbeitbar; kleiner Monatskalender (`lib/pages/home/dashboard_month.dart`, dreibuchstabige Monatsnamen); Anrufe (READ_CALL_LOG, nur anzeigen). Der Block "Zuletzt bearbeitet" ist entfallen.
+- **Fakt:** **Favoriten-Kontakte** aus dem Nextcloud-Adressbuch (`lib/data/tasks/dav_contacts.dart`, `NextcloudDav.fetchContacts`): kleines Foto, Rufnummer wählbar (eine Nummer: direkt wählen, mehrere: Auswahl). Favoriten = Kontakte mit der Kategorie starred, Favorit, Favoriten oder Favourite(s) plus von Hand gewählte (`stows.dashFavContacts`, Zwischenspeicher `dashFavCache`).
+- **Unsicher:** Wie Nextcloud Kontakte als Favorit speichert (nur ein Funktionswunsch-Ticket gefunden). Bleibt die Erkennung leer, hilft ein exportierter Kontakt (vCard) zum Nachbessern.
+
+### Einstellungen
+- **Fakt:** Ausführliche **Sync-Anzeige** (`lib/components/settings/sync_detail_tile.dart`): Status, Konto, letzte Übertragung (`stows.lastSyncAt`, gesetzt in `main.dart`), offene Up-/Downloads mit Dateinamen (höchstens 8), ausstehende Löschungen, defekte Dateien, "Jetzt abgleichen".
+- **Fakt:** Die Wahl der Oberfläche (Material/Apple/Ubuntu) ist entfernt. Feder zeigt immer die **Ubuntu-Ansicht (Yaru)**; `main.dart` setzt `stows.platform` beim Start auf Linux. Hell/Dunkel und Layout-Größe bleiben.
+
+### Tabellenkalkulation
+- **Fakt, Komfort:** Datenprüfung mit Auswahlliste (`sheet_validation.dart`, `validation_dialog.dart`, xlsx-Rundlauf), Suchen und Ersetzen (Blatt oder alle Blätter, Werte oder Formeln, Groß-/Kleinschreibung, ganze Zellen), Format übertragen, Inhalte einfügen (alles, Werte, Format; bei "Werte" bleibt das Zahlenformat der Quelle, wenn das Ziel keins hat), Autovervollständigung beim Tippen von Formeln. Grenzen der Datenprüfung dürfen Formeln sein, Listenquellen auch dynamisch (INDIRECT, OFFSET).
+- **Fakt, Formelblöcke:** Verteilungen (`sheet_distributions.dart`), Anleihen/Wertpapiere und Abschreibung (`sheet_finance.dart`: PRICE, YIELD, DURATION, MDURATION, COUP*, DISC, INTRATE, RECEIVED, PRICEDISC/MAT, YIELDDISC/MAT, ACCRINT(M), TBILL*, AMORLINC/DEGRC, DB, DDB, VDB, DOLLARDE/FR, MIRR, XNPV, XIRR), Datenbankfunktionen (DSUM … DVARP; Kriterien: Zeilen = ODER, Spalten = UND, Text = "beginnt mit"), Text (DOLLAR, REGEXTEST/EXTRACT/REPLACE, VALUETOTEXT, SHEET). Bondrechnung ist gegen die Beispiele der Excel-Hilfe geprüft (`test/sheet_finance_test.dart`).
+- **Fakt:** Die Testliste `Feder-Testliste-Alle-Formeln.xlsx` (464 Formeln, Erwartungswerte aus LibreOffice, bei DURATION/MDURATION und DOLLAR aus der Excel-Hilfe bzw. dem deutschen Format) deckt alle in Feder bekannten Funktionen ab. Ergebnisse stehen in Spalte B, Erwartetes in C, Prüfung in D; Fehler als erwartetes Ergebnis gelten als bestanden, wenn Feder ebenfalls einen Fehler liefert.
+- **Offen:** Spill-Bereiche (TEXTSPLIT u. Ä.), ODDF*/ODDL*-Anleihen.
+
+### KI (Texte prüfen/umschreiben)
+- **Fakt:** Anbieterschalter (Gemini, Claude, Mistral) in `lib/pages/ai/`; Text geht nur auf ausdrücklichen Befehl an die KI; Prepaid-Guthaben beim Anbieter begrenzt die Kosten. **Unsicher:** Gerätetest mit eigenem Claude-Schlüssel steht aus.
+
+### Lesestube (PDF)
+- **Fakt:** **Umblättern wie bei den Notizen:** Nachbarseiten werden nach 250 ms Ruhe vorgerendert (höchstens 8 Bilder im Speicher), der Effekt steht ohne Wartezeit bereit, unter dem Blatt liegt das fertige Zielbild (kein leeres Aufblitzen), schnelles Tippen wird bis zu dreimal vorgemerkt.
+- **Fakt:** **Doppelseitenansicht** (nur Querformat, ohne Anmerkungen): Seite 1 allein rechts, danach Paare; Umblättern mit dem Buch-Umschlag der Notizen (`BookFlipPainter`: Vorderseite, Rückseite, Seite darunter), Tippen am Rand und Wischen blättern ein Blatt. Beim Einschalten der Anmerkungen wechselt der Leser auf die Einzelseite.
+- **Fakt:** **Zwei Dateien nebeneinander** (`pdf_split_page.dart`, Route `/pdfsplit`): Knopf im Leser, Auswahl der zweiten Datei mit Suchfeld, verschiebbarer Trenner (Doppeltippen = Mitte), jede Hälfte ein vollständiger Leser; dieselbe Datei nicht doppelt.
+- **Zurückgestellt (Entscheidung LuckyKvD):** Eintrag "PDF" in den Einstellungen samt SD-Karte-fehlt-Hinweis.
+- **Unsicher:** Die neuen Umblätter-Effekte auf dem Tab Active 5 (Speicher und Flüssigkeit bei sehr großen Seiten).
+
+### Tischrechner (`lib/data/calc/`, `lib/pages/calc/`)
+- **Fakt:** Eigener Reiter "Rechner" in der oberen Leiste. Grundrechenarten mit Punkt vor Strich, Klammern (offene werden bei "=" geschlossen), % wie an der Kasse (200 + 10 % = 220, 200 × 10 % = 20), ±, Rückschritt, C (lang: nur Eingabe), Speicher MC/MR/M−/M+. Nachkommastellen einstellbar (Gleitkomma, 0–4), Papierstreifen mit Summenzeilen.
+- **Fakt:** Druckgeräusch über SoundPool (`calc_key.wav`, `calc_print.wav`, `calc_total.wav`, selbst erzeugt) plus Vibration; abschaltbar. Streifen lässt sich in eine neue oder vorhandene Tabelle (Spalte A Zeichen, Spalte B Zahl) oder in ein neues oder vorhandenes Dokument übernehmen oder als Text kopieren (`calc_export.dart`). Test: `test/calc_engine_test.dart`.
+- **Unsicher:** Klang ("wie früher") und Platz der acht Reiter auf dem Handy.
+
+### Robustheit
+- **Fakt:** Fehler beim Umblättern und im Rechner werden abgefangen (Seite blättert ohne Effekt weiter, Rechner setzt sich zurück); ein Fehler beim Bauen eines Bildschirmteils zeigt dort nur einen Hinweis (`ErrorWidget.builder`). Native Abstürze von Android (z. B. Speichermangel) fängt das nicht ab.
