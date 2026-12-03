@@ -11,6 +11,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/pages/home/dashboard_edit.dart';
+import 'package:saber/pages/home/dial_pad.dart';
 import 'package:saber/pages/home/dashboard_month.dart';
 import 'package:saber/pages/home/favorites_strip.dart';
 import 'package:saber/pages/home/home.dart';
@@ -280,6 +281,24 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final favs = [for (final c in _allContacts) if (c.markedFavorite || res.contains(c.uid)) c];
     stows.dashFavCache.value = jsonEncode([for (final c in favs) c.toJson()]);
     if (mounted) setState(() => _favs = favs);
+  }
+
+  /// Wähltastatur: Nummer eingeben oder Kontakt suchen; der Anruf läuft über das Telefon von Android.
+  Future<void> _openDialPad() async {
+    if (_allContacts.isEmpty) {
+      try {
+        await _loadFavs(force: true).timeout(const Duration(seconds: 8));
+      } on Object {
+        // ohne Kontaktliste geht die Tastatur trotzdem
+      }
+    }
+    if (!mounted) return;
+    await showDialPad(
+      context,
+      contacts: _allContacts,
+      onCallNumber: (n) => launchUrl(Uri(scheme: 'tel', path: n)),
+      onCallContact: _callContact,
+    );
   }
 
   Future<void> _callContact(DavContact c) async {
@@ -617,7 +636,19 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           IconButton(tooltip: 'Kalender und Aufgabenlisten wählen', icon: const Icon(Icons.tune), onPressed: _choose),
         ],
       ),
-      floatingActionButton: FloatingActionButton(tooltip: 'Termin oder Aufgabe anlegen', onPressed: _add, child: const Icon(Icons.add)),
+      floatingActionButton: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FloatingActionButton(
+            heroTag: 'dial-fab',
+            tooltip: 'Telefon: Nummer wählen, Kontakte',
+            onPressed: _openDialPad,
+            child: const Icon(Icons.dialpad),
+          ),
+          const SizedBox(width: 12),
+          FloatingActionButton(heroTag: 'add-fab', tooltip: 'Termin oder Aufgabe anlegen', onPressed: _add, child: const Icon(Icons.add)),
+        ],
+      ),
       body: LayoutBuilder(
         builder: (context, box) {
           final wide = box.maxWidth >= 520;
@@ -679,8 +710,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 const FavoritesStrip(),
                 if (_error != null) _note(cs, _error!),
                 const SizedBox(height: 8),
-                SizedBox(height: 300, child: month),
-                const SizedBox(height: 8),
                 events,
                 const SizedBox(height: 8),
                 tasks,
@@ -688,6 +717,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 recent,
                 const SizedBox(height: 8),
                 calls,
+                const SizedBox(height: 8),
+                SizedBox(height: 300, child: month),
                 if (stand != null) Padding(padding: const EdgeInsets.only(top: 4), child: stand),
                 const SizedBox(height: 72),
               ],

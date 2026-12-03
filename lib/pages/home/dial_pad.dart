@@ -1,0 +1,200 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/tasks/dav_contacts.dart';
+
+/// Nur Ziffern und Wählzeichen einer Nummer (für den Vergleich).
+String dialDigits(String s) => s.replaceAll(RegExp(r'[^0-9*#+]'), '');
+
+/// Kontakte, deren Nummer die eingetippten Ziffern enthält (ohne Leerzeichen und Striche).
+/// Mit [name] zusätzlich Treffer im Namen. Höchstens [limit] Treffer.
+List<DavContact> matchContacts(List<DavContact> all, {String digits = '', String name = '', int limit = 50}) {
+  final d = dialDigits(digits);
+  final q = name.trim().toLowerCase();
+  final out = <DavContact>[];
+  for (final c in all) {
+    final byName = q.isNotEmpty && c.name.toLowerCase().contains(q);
+    final byNumber = d.isNotEmpty && c.phones.any((p) => dialDigits(p.number).contains(d));
+    if ((q.isEmpty && d.isEmpty) || byName || byNumber) out.add(c);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+/// Wähltastatur mit Kontaktvorschlägen und Kontaktsuche.
+/// Anrufen übergibt die Nummer an das Telefon von Android.
+Future<void> showDialPad(
+  BuildContext context, {
+  required List<DavContact> contacts,
+  required Future<void> Function(String number) onCallNumber,
+  required Future<void> Function(DavContact contact) onCallContact,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => _DialPad(contacts: contacts, onCallNumber: onCallNumber, onCallContact: onCallContact),
+  );
+}
+
+class _DialPad extends StatefulWidget {
+  const _DialPad({required this.contacts, required this.onCallNumber, required this.onCallContact});
+
+  final List<DavContact> contacts;
+  final Future<void> Function(String number) onCallNumber;
+  final Future<void> Function(DavContact contact) onCallContact;
+
+  @override
+  State<_DialPad> createState() => _DialPadState();
+}
+
+class _DialPadState extends State<_DialPad> {
+  var _number = '';
+  var _searchMode = false;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _add(String c) => setState(() => _number += c);
+
+  void _back() {
+    if (_number.isNotEmpty) setState(() => _number = _number.substring(0, _number.length - 1));
+  }
+
+  Widget _key(String label, {String? sub}) => Expanded(
+    child: Padding(
+      padding: const EdgeInsets.all(3),
+      child: FilledButton.tonal(
+        key: Key('dial-$label'),
+        style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
+        onPressed: () => _add(label),
+        onLongPress: label == '0' ? () => _add('+') : null,
+        child: Column(
+          children: [
+            Text(label, style: const TextStyle(fontSize: 24)),
+            Text(sub ?? ' ', style: const TextStyle(fontSize: 10)),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _row(List<(String, String?)> keys) => Row(children: [for (final k in keys) _key(k.$1, sub: k.$2)]);
+
+  Widget _contactTile(DavContact c) => ListTile(
+    dense: true,
+    leading: const Icon(Icons.person),
+    title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: Text(c.phones.isEmpty ? 'Keine Rufnummer' : c.phones.map((p) => p.number).join('  ·  '), maxLines: 1, overflow: TextOverflow.ellipsis),
+    onTap: () => widget.onCallContact(c),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final height = MediaQuery.sizeOf(context).height * 0.85;
+    return SafeArea(
+      child: SizedBox(
+        height: height,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: _searchMode ? _searchView(cs) : _padView(cs),
+        ),
+      ),
+    );
+  }
+
+  Widget _padView(ColorScheme cs) {
+    final hits = matchContacts(widget.contacts, digits: _number, limit: 20);
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _number.isEmpty ? 'Nummer eingeben' : _number,
+                key: const Key('dial-display'),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 30, color: _number.isEmpty ? cs.outline : cs.onSurface),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Letzte Stelle löschen',
+              icon: const Icon(Icons.backspace_outlined),
+              onPressed: _number.isEmpty ? null : _back,
+            ),
+          ],
+        ),
+        Expanded(
+          child: _number.isEmpty
+              ? const SizedBox.shrink()
+              : ListView(
+                  children: [for (final c in hits) _contactTile(c)],
+                ),
+        ),
+        _row(const [('1', null), ('2', 'ABC'), ('3', 'DEF')]),
+        _row(const [('4', 'GHI'), ('5', 'JKL'), ('6', 'MNO')]),
+        _row(const [('7', 'PQRS'), ('8', 'TUV'), ('9', 'WXYZ')]),
+        _row(const [('*', null), ('0', '+'), ('#', null)]),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() => _searchMode = true),
+                icon: const Icon(Icons.contacts),
+                label: const Text('Kontakte'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: FilledButton.icon(
+                key: const Key('dial-call'),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2E7D32), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
+                onPressed: _number.isEmpty ? null : () => widget.onCallNumber(_number),
+                icon: const Icon(Icons.call),
+                label: const Text('Anrufen'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _searchView(ColorScheme cs) {
+    final hits = matchContacts(widget.contacts, name: _search.text, digits: _search.text, limit: 200);
+    return Column(
+      children: [
+        Row(
+          children: [
+            IconButton(tooltip: 'Zurück zur Tastatur', icon: const Icon(Icons.dialpad), onPressed: () => setState(() => _searchMode = false)),
+            Expanded(
+              child: TextField(
+                key: const Key('dial-search'),
+                controller: _search,
+                autofocus: true,
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Name oder Nummer suchen', isDense: true),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Expanded(
+          child: widget.contacts.isEmpty
+              ? const Center(child: Text('Keine Kontakte geladen (Nextcloud-Anmeldung und Netz prüfen).'))
+              : ListView.builder(
+                  itemCount: hits.length,
+                  itemBuilder: (context, i) => _contactTile(hits[i]),
+                ),
+        ),
+      ],
+    );
+  }
+}
