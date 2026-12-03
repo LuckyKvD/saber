@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/favorites.dart';
+import 'package:saber/data/file_manager/decrypted_file_image.dart';
+import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/pages/pdf_library/pdf_cover.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 
 /// Feder-Startseite: Streifen mit den Favoriten (Notizen, Tabellen, Dokumente,
@@ -50,33 +53,90 @@ class _FavoritesStripState extends State<FavoritesStrip> {
     FavKind.pdf => Icons.menu_book,
   };
 
+  /// Höhe des Streifens: Vorschaubild plus zwei Zeilen Titel.
+  static const stripHeight = 138.0;
+  static const _tileWidth = 104.0;
+
+  Widget _preview(FavItem f, ColorScheme cs) {
+    Widget placeholder(Color color) => ColoredBox(
+      color: color,
+      child: Center(child: Icon(_icon(f.kind), size: 40, color: cs.onSurfaceVariant)),
+    );
+    switch (f.kind) {
+      case FavKind.note:
+        final file = FileManager.getFile('${f.key}.sbn2.p');
+        if (!file.existsSync()) return placeholder(cs.surfaceContainerHighest);
+        return Image(
+          image: DecryptedFileImage(file),
+          fit: BoxFit.cover,
+          alignment: Alignment.topCenter,
+          errorBuilder: (_, _, _) => placeholder(cs.surfaceContainerHighest),
+        );
+      case FavKind.pdf:
+        for (final b in PdfLibrary.instance.books) {
+          if (b.key == f.key) return PdfCover(book: b);
+        }
+        return placeholder(cs.surfaceContainerHighest);
+      case FavKind.sheet:
+        return placeholder(const Color(0xFFD7EBD9));
+      case FavKind.doc:
+        return placeholder(const Color(0xFFD8E4F5));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = Favorites.instance.all;
     if (items.isEmpty) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
     return SizedBox(
-      height: 44,
+      height: stripHeight,
       child: ListView.separated(
         key: const Key('favorites-strip'),
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(vertical: 4),
         itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, i) {
           final f = items[i];
-          return GestureDetector(
-            onLongPress: f.kind == FavKind.pdf
-                ? null
-                : () async {
-                    await Favorites.instance.toggle(f.key);
-                  },
-            child: ActionChip(
-              avatar: Icon(_icon(f.kind), size: 18),
-              label: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 150),
-                child: Text(f.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          return SizedBox(
+            width: _tileWidth,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => context.push(f.route),
+              onLongPress: f.kind == FavKind.pdf ? null : () => Favorites.instance.toggle(f.key),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _preview(f, cs),
+                          Positioned(
+                            left: 4,
+                            bottom: 4,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(color: cs.surface.withValues(alpha: 0.85), shape: BoxShape.circle),
+                              child: Padding(padding: const EdgeInsets.all(3), child: Icon(_icon(f.kind), size: 14)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    f.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               ),
-              onPressed: () => context.push(f.route),
             ),
           );
         },
