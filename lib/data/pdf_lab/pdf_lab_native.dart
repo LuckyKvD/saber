@@ -97,8 +97,9 @@ abstract class PdfLabNative {
   }
 
   /// Alle PDFs unterhalb eines gewählten Ordners (rekursiv).
-  static Future<List<Map<Object?, Object?>>> listTree(String treeUri) async {
-    final l = await _ch.invokeMethod<List<Object?>>('list', {'uri': treeUri});
+  /// [kind]: `pdf` (Standard) oder `video` (Feder-Kino: mp4, mkv, …).
+  static Future<List<Map<Object?, Object?>>> listTree(String treeUri, {String kind = 'pdf'}) async {
+    final l = await _ch.invokeMethod<List<Object?>>('list', {'uri': treeUri, 'kind': kind});
     return [for (final e in l ?? const <Object?>[]) (e! as Map).cast<Object?, Object?>()];
   }
 }

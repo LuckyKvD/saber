@@ -57,6 +57,23 @@ class MainActivity: FlutterFragmentActivity() {
         false
     }
 
+    private fun registerScreenChannel(engine: FlutterEngine) {
+        MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/screen")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "keepOn" -> {
+                        val on = call.argument<Boolean>("on") ?: false
+                        runOnUiThread {
+                            if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
     private fun registerPhoneChannel(engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/phone")
             .setMethodCallHandler { call, result ->
@@ -188,6 +205,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerLocationChannel(flutterEngine)
         registerCallLogChannel(flutterEngine)
         registerPhoneChannel(flutterEngine)
+        registerScreenChannel(flutterEngine)
         voice.register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/ink")
             .setMethodCallHandler { call, result ->

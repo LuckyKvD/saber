@@ -40,7 +40,11 @@ object PdfLab {
     }
 
     /** Alle PDFs unterhalb eines gewählten Ordners (rekursiv, mit relativem Pfad). */
-    fun listTree(ctx: Context, treeUri: Uri): List<Map<String, Any?>> {
+    fun listTree(ctx: Context, treeUri: Uri, kind: String = "pdf"): List<Map<String, Any?>> {
+        val videoExt = setOf("mp4", "m4v", "mkv", "mov", "avi", "webm", "ts")
+        fun wanted(name: String, mime: String): Boolean =
+            if (kind == "video") mime.startsWith("video/") || videoExt.contains(name.substringAfterLast('.', "").lowercase())
+            else mime == "application/pdf" || name.lowercase().endsWith(".pdf")
         val out = ArrayList<Map<String, Any?>>()
         val rootId = DocumentsContract.getTreeDocumentId(treeUri)
         fun walk(docId: String, rel: String, depth: Int) {
@@ -65,7 +69,7 @@ object PdfLab {
                     val path = if (rel.isEmpty()) name else "$rel/$name"
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                         walk(id, path, depth + 1)
-                    } else if (mime == "application/pdf" || name.lowercase().endsWith(".pdf")) {
+                    } else if (wanted(name, mime)) {
                         out.add(
                             mapOf(
                                 "rel" to path,
@@ -126,7 +130,7 @@ object PdfLab {
         val uri = Uri.parse(call.argument<String>("uri") ?: throw IllegalArgumentException("uri fehlt"))
         return when (method) {
             "stat" -> stat(ctx, uri)
-            "list" -> listTree(ctx, uri)
+            "list" -> listTree(ctx, uri, call.argument<String>("kind") ?: "pdf")
             "read" -> ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: throw IllegalStateException("Datei nicht lesbar")
             "write" -> {

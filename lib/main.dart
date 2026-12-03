@@ -1,4 +1,5 @@
 import 'package:saber/data/crypto/local_migration.dart';
+import 'package:saber/pages/kino/kino_page.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -333,6 +334,10 @@ class const App({super.key}) extends StatefulWidget {
           left: state.uri.queryParameters['left'] ?? '',
           right: state.uri.queryParameters['right'],
         ),
+      ),
+      GoRoute(
+        path: RoutePaths.kino,
+        builder: (context, state) => const KinoPage(),
       ),
       GoRoute(
         path: RoutePaths.calc,

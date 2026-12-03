@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/call_log.dart';
+import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/phone.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/prefs.dart';
@@ -54,6 +55,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _readCache();
+    unawaited(KinoLibrary.instance.load().then((_) {
+      if (mounted) setState(() {});
+    }));
     unawaited(_loadCalls());
     // Termine und Aufgaben zuerst; die große Kontaktliste erst danach, damit sie
     // die Verbindung zu Nextcloud nicht beim Start blockiert.
@@ -768,6 +772,19 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         b(Icons.table_chart, 'Tabellen', HomePage.sheetsSubpage),
         b(Icons.edit_note, 'Notizen', HomePage.browseSubpage),
         b(Icons.menu_book, 'Lesestube', HomePage.pdfSubpage),
+        // Feder-Kino nur auf Geräten, auf denen ein Filmordner gewählt wurde (pro Gerät).
+        if (KinoLibrary.instance.rootUri != null)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: FilledButton.tonal(
+                key: const Key('jump-kino'),
+                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
+                onPressed: () => context.push(RoutePaths.kino),
+                child: const Column(children: [Icon(Icons.movie), SizedBox(height: 2), Text('Kino', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12))]),
+              ),
+            ),
+          ),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3),

@@ -230,6 +230,16 @@ class _SettingsPageState extends State<SettingsPage> {
                 const ServerCleanupTile(),
                 const AiSettingsTile(),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.general),
+                SettingsButton(
+                  title: 'Feder-Kino (nur dieses Gerät)',
+                  subtitle:
+                      'Filme und Serien aus einem lokalen Ordner mit Plakaten, '
+                      'Beschreibung und eigenem Player. Nichts wird kopiert oder '
+                      'synchronisiert; der Kino-Knopf erscheint erst nach der '
+                      'Ordnerwahl.',
+                  icon: Icons.movie,
+                  onPressed: () => context.push(RoutePaths.kino),
+                ),
                 SettingsSwitch(
                   title: 'App-Sperre',
                   subtitle:

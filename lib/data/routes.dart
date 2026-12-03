@@ -19,6 +19,9 @@ abstract class RoutePaths {
   static const calc = '/calc';
   static const pdfSplit = '/pdfsplit';
 
+  /// Feder-Kino (Filme und Serien aus einem lokalen Ordner dieses Geräts).
+  static const kino = '/kino';
+
   /// Feder: zwei PDFs nebeneinander (Schlüssel der Lesestube).
   static String pdfSplitKeys(String left, String right) =>
       '$pdfSplit?left=${Uri.encodeQueryComponent(left)}'
