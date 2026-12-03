@@ -19,6 +19,7 @@
     <!-- Feder-Startseite: letzte Anrufe (nur anzeigen, bleibt auf dem Gerät) -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
 
    <application
         android:label="Feder"

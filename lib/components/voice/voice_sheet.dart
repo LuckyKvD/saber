@@ -6,19 +6,21 @@ import 'package:saber/data/voice_notes.dart';
 /// Öffnet die Sprachnotizen: Aufnehmen und Abspielen.
 /// Mit [noteName] gehören neue Aufnahmen zu dieser Notiz und nur ihre werden gelistet;
 /// ohne ist es die Schnellaufnahme und die Liste zeigt alle.
-Future<void> showVoiceSheet(BuildContext context, {String? noteName}) {
+/// Mit [autoStart] beginnt die Aufnahme sofort (großer Mikrofon-Knopf der Startseite).
+Future<void> showVoiceSheet(BuildContext context, {String? noteName, bool autoStart = false}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => VoiceSheet(noteName: noteName),
+    builder: (_) => VoiceSheet(noteName: noteName, autoStart: autoStart),
   );
 }
 
 class VoiceSheet extends StatefulWidget {
-  const VoiceSheet({super.key, this.noteName});
+  const VoiceSheet({super.key, this.noteName, this.autoStart = false});
 
   final String? noteName;
+  final bool autoStart;
 
   @override
   State<VoiceSheet> createState() => _VoiceSheetState();
@@ -26,6 +28,10 @@ class VoiceSheet extends StatefulWidget {
 
 class _VoiceSheetState extends State<VoiceSheet> {
   List<VoiceNote> _items = const [];
+  List<String> _folders = const [];
+
+  /// Aktueller Ordner innerhalb von `/Sprachnotizen` (leer = oberste Ebene).
+  var _folder = '';
   var _recording = false;
   var _busy = false;
   var _elapsed = Duration.zero;
@@ -42,6 +48,11 @@ class _VoiceSheetState extends State<VoiceSheet> {
   void initState() {
     super.initState();
     _reload();
+    if (widget.autoStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_recording) unawaited(_toggleRecord());
+      });
+    }
   }
 
   @override
@@ -55,7 +66,8 @@ class _VoiceSheetState extends State<VoiceSheet> {
   }
 
   void _reload() {
-    _items = VoiceNotes.list(noteName: widget.noteName);
+    _items = VoiceNotes.list(noteName: widget.noteName, folder: _folder);
+    _folders = widget.noteName == null ? VoiceNotes.folders(folder: _folder) : const [];
     if (mounted) setState(() {});
   }
 
@@ -157,6 +169,120 @@ class _VoiceSheetState extends State<VoiceSheet> {
     _reload();
   }
 
+  Future<String?> _askText(String title, {String initial = '', String ok = 'OK'}) {
+    final c = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          key: const Key('voice-text-input'),
+          controller: c,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(ok)),
+        ],
+      ),
+    );
+  }
+
+  void _say(String m) {
+    if (mounted) setState(() => _message = m);
+  }
+
+  Future<void> _rename(VoiceNote v) async {
+    final t = await _askText('Aufnahme umbenennen', initial: v.custom, ok: 'Umbenennen');
+    if (t == null) return;
+    if (_playing?.path == v.path) await _stopPlayback();
+    await VoiceNotes.rename(v, t);
+    _reload();
+  }
+
+  Future<void> _archive(VoiceNote v) async {
+    if (_playing?.path == v.path) await _stopPlayback();
+    await VoiceNotes.archive(v);
+    _say('Archiviert (Ordner „${VoiceNotes.archiveFolder}“).');
+    _reload();
+  }
+
+  Future<void> _move(VoiceNote v) async {
+    final targets = <String>['', ...VoiceNotes.allFolders()]..remove(v.folder);
+    final dest = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('Verschieben nach …')),
+            for (final f in targets)
+              ListTile(
+                leading: Icon(f.isEmpty ? Icons.mic : Icons.folder_outlined),
+                title: Text(f.isEmpty ? 'Oberste Ebene' : f),
+                onTap: () => Navigator.pop(ctx, f),
+              ),
+            ListTile(
+              leading: const Icon(Icons.create_new_folder_outlined),
+              title: const Text('Neuer Ordner …'),
+              onTap: () => Navigator.pop(ctx, '\u0000neu'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (dest == null) return;
+    var target = dest;
+    if (dest == '\u0000neu') {
+      final name = await _askText('Neuer Ordner', ok: 'Anlegen');
+      if (name == null) return;
+      final clean = VoiceNotes.cleanFolderName(name);
+      if (clean == null) return _say('Der Ordnername ist nicht brauchbar.');
+      await VoiceNotes.createFolder(_folder, clean);
+      target = _folder.isEmpty ? clean : '$_folder/$clean';
+    }
+    if (_playing?.path == v.path) await _stopPlayback();
+    await VoiceNotes.moveToFolder(v, target);
+    _say('Verschoben nach ${target.isEmpty ? 'Oberste Ebene' : target}.');
+    _reload();
+  }
+
+  Future<void> _newFolder() async {
+    final name = await _askText('Neuer Ordner', ok: 'Anlegen');
+    if (name == null) return;
+    final ok = await VoiceNotes.createFolder(_folder, name);
+    if (!ok) _say('Ordner nicht angelegt (Name unbrauchbar oder schon vorhanden).');
+    _reload();
+  }
+
+  Future<void> _folderMenu(String name, String choice) async {
+    if (choice == 'rename') {
+      final t = await _askText('Ordner umbenennen', initial: name, ok: 'Umbenennen');
+      if (t == null) return;
+      if (!await VoiceNotes.renameFolder(_folder, name, t)) _say('Umbenennen nicht möglich (Name unbrauchbar oder schon vorhanden).');
+    } else if (choice == 'delete') {
+      if (!await VoiceNotes.deleteFolder(_folder, name)) _say('Der Ordner ist nicht leer. Erst die Aufnahmen verschieben oder löschen.');
+    }
+    _reload();
+  }
+
+  void _openFolder(String name) {
+    _folder = _folder.isEmpty ? name : '$_folder/$name';
+    _message = null;
+    unawaited(_stopPlayback());
+    _reload();
+  }
+
+  void _up() {
+    final i = _folder.lastIndexOf('/');
+    _folder = i < 0 ? '' : _folder.substring(0, i);
+    _message = null;
+    unawaited(_stopPlayback());
+    _reload();
+  }
+
   static String _two(int n) => n.toString().padLeft(2, '0');
 
   static String _clock(DateTime t) => '${_two(t.day)}.${_two(t.month)}.${t.year} ${_two(t.hour)}:${_two(t.minute)}';
@@ -204,8 +330,28 @@ class _VoiceSheetState extends State<VoiceSheet> {
                 ),
               const SizedBox(height: 8),
               const Divider(height: 1),
+              if (!forNote)
+                Row(
+                  children: [
+                    if (_folder.isNotEmpty)
+                      IconButton(key: const Key('voice-up'), tooltip: 'Eine Ebene hoch', icon: const Icon(Icons.arrow_back), onPressed: _up),
+                    Expanded(
+                      child: Text(
+                        _folder.isEmpty ? 'Oberste Ebene' : _folder,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                    ),
+                    TextButton.icon(
+                      key: const Key('voice-new-folder'),
+                      onPressed: _newFolder,
+                      icon: const Icon(Icons.create_new_folder_outlined),
+                      label: const Text('Ordner'),
+                    ),
+                  ],
+                ),
               Flexible(
-                child: _items.isEmpty
+                child: (_items.isEmpty && _folders.isEmpty)
                     ? Padding(
                         padding: const EdgeInsets.symmetric(vertical: 24),
                         child: Text(
@@ -213,10 +359,12 @@ class _VoiceSheetState extends State<VoiceSheet> {
                           textAlign: TextAlign.center,
                         ),
                       )
-                    : ListView.builder(
+                    : ListView(
                         shrinkWrap: true,
-                        itemCount: _items.length,
-                        itemBuilder: (context, i) => _row(_items[i]),
+                        children: [
+                          for (final f in _folders) _folderRow(f),
+                          for (final v in _items) _row(v),
+                        ],
                       ),
               ),
             ],
@@ -225,6 +373,23 @@ class _VoiceSheetState extends State<VoiceSheet> {
       ),
     );
   }
+
+  Widget _folderRow(String name) => ListTile(
+    key: Key('voice-folder-$name'),
+    dense: true,
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(Icons.folder_outlined),
+    title: Text(name),
+    onTap: () => _openFolder(name),
+    trailing: PopupMenuButton<String>(
+      tooltip: 'Ordner',
+      onSelected: (c) => _folderMenu(name, c),
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
+        PopupMenuItem(value: 'delete', child: Text('Löschen (nur wenn leer)')),
+      ],
+    ),
+  );
 
   Widget _row(VoiceNote v) {
     final active = _playing?.path == v.path;
@@ -239,12 +404,35 @@ class _VoiceSheetState extends State<VoiceSheet> {
             iconSize: 36,
             onPressed: _recording ? null : () => _play(v),
           ),
-          title: Text(_clock(v.time)),
-          subtitle: widget.noteName == null ? Text(v.title) : null,
-          trailing: IconButton(
-            tooltip: 'Löschen',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () => _delete(v),
+          title: Text(v.custom.isNotEmpty ? v.custom : _clock(v.time)),
+          subtitle: Text(
+            [
+              if (v.custom.isNotEmpty) _clock(v.time),
+              if (widget.noteName == null && v.custom.isEmpty) v.title,
+              if (widget.noteName != null && v.folder.isNotEmpty) v.folder,
+            ].join(' · '),
+          ),
+          trailing: PopupMenuButton<String>(
+            key: Key('voice-menu-${v.path}'),
+            tooltip: 'Mehr',
+            onSelected: (c) {
+              switch (c) {
+                case 'rename':
+                  unawaited(_rename(v));
+                case 'move':
+                  unawaited(_move(v));
+                case 'archive':
+                  unawaited(_archive(v));
+                case 'delete':
+                  unawaited(_delete(v));
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
+              const PopupMenuItem(value: 'move', child: Text('Verschieben …')),
+              if (v.folder != VoiceNotes.archiveFolder) const PopupMenuItem(value: 'archive', child: Text('Archivieren')),
+              const PopupMenuItem(value: 'delete', child: Text('Löschen')),
+            ],
           ),
         ),
         if (active)

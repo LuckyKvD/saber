@@ -224,6 +224,43 @@ class CoverMotifPainter extends CustomPainter {
         }
         skull = Path.combine(PathOperation.difference, skull, holes);
         _emboss(canvas, skull, color);
+      case 6: // Besprechung: zwei Gesprächspartner im Profil, die sich ansehen, mit Sprechblasen
+        for (final dir in [-1.0, 1.0]) {
+          // dir -1: linke Person, schaut nach rechts; dir 1: rechte Person, schaut nach links
+          final cx = c.dx + dir * s * 0.5;
+          final headC = Offset(cx, c.dy - s * 0.08);
+          final head = Path()..addOval(Rect.fromCenter(center: headC, width: s * 0.58, height: s * 0.64));
+          final nose = Path()
+            ..moveTo(cx - dir * s * 0.26, headC.dy - s * 0.1)
+            ..lineTo(cx - dir * s * 0.40, headC.dy + s * 0.04)
+            ..lineTo(cx - dir * s * 0.26, headC.dy + s * 0.1)
+            ..close();
+          final body = Path()
+            ..addRRect(
+              RRect.fromRectAndCorners(
+                Rect.fromLTRB(cx - s * 0.42, c.dy + s * 0.36, cx + s * 0.42, c.dy + s * 0.98),
+                topLeft: Radius.circular(s * 0.36),
+                topRight: Radius.circular(s * 0.36),
+              ),
+            )
+            ..addRect(Rect.fromLTRB(cx - s * 0.1, c.dy + s * 0.2, cx + s * 0.1, c.dy + s * 0.42));
+          _emboss(canvas, Path.combine(PathOperation.union, head, nose), color);
+          _emboss(canvas, body, color);
+          // Sprechblase über dem Kopf, Spitze zur Person
+          final bx = cx + dir * s * 0.12;
+          final bubble = Path()
+            ..addRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromCenter(center: Offset(bx, c.dy - s * 0.72), width: s * 0.62, height: s * 0.3),
+                Radius.circular(s * 0.15),
+              ),
+            )
+            ..moveTo(bx - dir * s * 0.1, c.dy - s * 0.58)
+            ..lineTo(bx - dir * s * 0.24, c.dy - s * 0.42)
+            ..lineTo(bx - dir * s * 0.02, c.dy - s * 0.58)
+            ..close();
+          _emboss(canvas, bubble, color);
+        }
       case 3: // LuckyKvD
         final tp = TextPainter(
           text: TextSpan(

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/call_log.dart';
+import 'package:saber/data/phone.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
@@ -296,7 +297,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     await showDialPad(
       context,
       contacts: _allContacts,
-      onCallNumber: (n) => launchUrl(Uri(scheme: 'tel', path: n)),
+      onCallNumber: Phone.call,
       onCallContact: _callContact,
     );
   }
@@ -307,7 +308,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       return;
     }
     if (c.phones.length == 1) {
-      await launchUrl(Uri(scheme: 'tel', path: c.phones.first.number));
+      await Phone.call(c.phones.first.number);
       return;
     }
     final n = await showModalBottomSheet<DavPhone>(
@@ -328,7 +329,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         ),
       ),
     );
-    if (n != null) await launchUrl(Uri(scheme: 'tel', path: n.number));
+    if (n != null) await Phone.call(n.number);
   }
 
   // --------------------------------------------------------------- Hilfen
@@ -431,7 +432,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   Future<void> _dial(CallEntry c) async {
     if (c.number.isEmpty) return;
-    await launchUrl(Uri(scheme: 'tel', path: c.number));
+    await Phone.call(c.number);
   }
 
   // ----------------------------------------------------------- Bearbeiten
@@ -632,13 +633,20 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 unawaited(_refresh());
               },
             ),
-          IconButton(tooltip: 'Schnelle Sprachaufnahme', icon: const Icon(Icons.mic), onPressed: () => showVoiceSheet(context)),
           IconButton(tooltip: 'Kalender und Aufgabenlisten wählen', icon: const Icon(Icons.tune), onPressed: _choose),
         ],
       ),
       floatingActionButton: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          FloatingActionButton.large(
+            key: const Key('voice-fab'),
+            heroTag: 'voice-fab',
+            tooltip: 'Schnelle Sprachaufnahme (startet sofort)',
+            onPressed: () => showVoiceSheet(context, autoStart: true),
+            child: const Icon(Icons.mic, size: 44),
+          ),
+          const SizedBox(width: 12),
           FloatingActionButton(
             heroTag: 'dial-fab',
             tooltip: 'Telefon: Nummer wählen, Kontakte',

@@ -39,6 +39,48 @@ class MainActivity: FlutterFragmentActivity() {
     // Feder-Startseite: letzte Anrufe lesen (READ_CALL_LOG, nur anzeigen).
     private var callPermResult: MethodChannel.Result? = null
 
+    // Feder-Telefon: direkt anrufen (CALL_PHONE); ohne Berechtigung übernimmt Dart den Wähler.
+    private var dialPermResult: MethodChannel.Result? = null
+    private var dialPending: String? = null
+
+    private fun hasCallPhone() =
+        checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+
+    private fun placeCall(number: String): Boolean = try {
+        val intent = android.content.Intent(
+            android.content.Intent.ACTION_CALL,
+            android.net.Uri.fromParts("tel", number, null),
+        )
+        startActivity(intent)
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun registerPhoneChannel(engine: FlutterEngine) {
+        MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/phone")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(hasCallPhone())
+                    "call" -> {
+                        val number = call.argument<String>("number")
+                        if (number.isNullOrBlank()) {
+                            result.error("args", "Nummer fehlt", null)
+                        } else if (hasCallPhone()) {
+                            result.success(placeCall(number))
+                        } else if (dialPermResult != null) {
+                            result.error("busy", "Anfrage läuft bereits", null)
+                        } else {
+                            dialPermResult = result
+                            dialPending = number
+                            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 4713)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
     private fun registerCallLogChannel(engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/calllog")
             .setMethodCallHandler { call, result ->
@@ -96,6 +138,13 @@ class MainActivity: FlutterFragmentActivity() {
         if (requestCode == VoiceChannel.PERMISSION_CODE) {
             voice.onPermission(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
         }
+        if (requestCode == 4713) {
+            val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val n = dialPending
+            dialPermResult?.success(ok && n != null && placeCall(n))
+            dialPermResult = null
+            dialPending = null
+        }
         if (requestCode == 4711) {
             callPermResult?.success(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
             callPermResult = null
@@ -138,6 +187,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerWidgetChannel(flutterEngine)
         registerLocationChannel(flutterEngine)
         registerCallLogChannel(flutterEngine)
+        registerPhoneChannel(flutterEngine)
         voice.register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/ink")
             .setMethodCallHandler { call, result ->

@@ -181,81 +181,11 @@ class _BookSpineState extends State<BookSpine> {
     final colorScheme = ColorScheme.of(context);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final height = 210.0 + (NoteCover.nameHash(widget.filePath) % 6) * 12;
-    const gold = NoteCover.gold;
-    const spineRadius = BorderRadius.vertical(
-      top: Radius.circular(5),
-      bottom: Radius.circular(2),
-    );
-    final hasMotif = cover.motif != 0;
-    final textMotif = cover.motif == 3;
-
-    final spine = Container(
-      width: _spineWidth,
+    final spine = NoteSpineArt(
+      cover: cover,
+      title: title,
       height: height,
-      decoration: const BoxDecoration(
-        borderRadius: spineRadius,
-        boxShadow: [
-          BoxShadow(color: Color(0x55000000), blurRadius: 4, offset: Offset(2, 0)),
-        ],
-      ),
-      foregroundDecoration: widget.selected
-          ? BoxDecoration(
-              border: Border.all(color: gold, width: 3),
-              borderRadius: spineRadius,
-            )
-          : null,
-      child: ClipRRect(
-        borderRadius: spineRadius,
-        child: RepaintBoundary(
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: CustomPaint(painter: CoverMaterialPainter(cover)),
-              ),
-              for (final top in [12.0, 19.0])
-                Positioned(left: 0, right: 0, top: top, height: 2, child: const ColoredBox(color: gold)),
-              for (final bottom in [12.0, 19.0])
-                Positioned(left: 0, right: 0, bottom: bottom, height: 2, child: const ColoredBox(color: gold)),
-              Positioned.fill(
-                top: 28,
-                bottom: 28,
-                left: 8,
-                right: 8,
-                child: Column(
-                  children: [
-                    if (hasMotif)
-                      SizedBox(
-                        height: textMotif ? 62 : 40,
-                        width: double.infinity,
-                        child: textMotif
-                            ? RotatedBox(
-                                quarterTurns: 3,
-                                child: CustomPaint(
-                                  painter: CoverMotifPainter(cover.motif, cover.ink),
-                                ),
-                              )
-                            : CustomPaint(
-                                painter: CoverMotifPainter(cover.motif, cover.ink),
-                              ),
-                      ),
-                    if (hasMotif) const SizedBox(height: 6),
-                    Expanded(
-                      child: RotatedBox(
-                        quarterTurns: 3,
-                        child: CoverNamePlate(
-                          title: title,
-                          fontSize: 15,
-                          maxLines: 1,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      selected: widget.selected,
     );
 
     final Widget closed = MouseRegion(
@@ -286,6 +216,109 @@ class _BookSpineState extends State<BookSpine> {
           name: RoutePaths.editFilePath(widget.filePath),
         ),
         onClosed: (_) => _reload(),
+      ),
+    );
+  }
+}
+
+/// Feder: Buchrücken eines Notizbuchs (Farbe, Material, Motiv, Name). Wird im Regal
+/// und in der Favoriten-Leiste der Startseite verwendet; [compact] ist die kleinere Fassung.
+class NoteSpineArt extends StatelessWidget {
+  const NoteSpineArt({
+    super.key,
+    required this.cover,
+    required this.title,
+    required this.height,
+    this.selected = false,
+    this.compact = false,
+  });
+
+  final NoteCover cover;
+  final String title;
+  final double height;
+  final bool selected;
+  final bool compact;
+
+  static const width = _spineWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    const gold = NoteCover.gold;
+    const spineRadius = BorderRadius.vertical(
+      top: Radius.circular(5),
+      bottom: Radius.circular(2),
+    );
+    final hasMotif = cover.motif != 0;
+    final textMotif = cover.motif == 3;
+    final bands = compact ? const [7.0, 12.0] : const [12.0, 19.0];
+    final inner = compact ? 18.0 : 28.0;
+    final motifHeight = compact ? (textMotif ? 46.0 : 30.0) : (textMotif ? 62.0 : 40.0);
+    return Container(
+      width: _spineWidth,
+      height: height,
+      decoration: const BoxDecoration(
+        borderRadius: spineRadius,
+        boxShadow: [
+          BoxShadow(color: Color(0x55000000), blurRadius: 4, offset: Offset(2, 0)),
+        ],
+      ),
+      foregroundDecoration: selected
+          ? BoxDecoration(
+              border: Border.all(color: gold, width: 3),
+              borderRadius: spineRadius,
+            )
+          : null,
+      child: ClipRRect(
+        borderRadius: spineRadius,
+        child: RepaintBoundary(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(painter: CoverMaterialPainter(cover)),
+              ),
+              for (final top in bands)
+                Positioned(left: 0, right: 0, top: top, height: 2, child: const ColoredBox(color: gold)),
+              for (final bottom in bands)
+                Positioned(left: 0, right: 0, bottom: bottom, height: 2, child: const ColoredBox(color: gold)),
+              Positioned.fill(
+                top: inner,
+                bottom: inner,
+                left: 8,
+                right: 8,
+                child: Column(
+                  children: [
+                    if (hasMotif)
+                      SizedBox(
+                        height: motifHeight,
+                        width: double.infinity,
+                        child: textMotif
+                            ? RotatedBox(
+                                quarterTurns: 3,
+                                child: CustomPaint(
+                                  painter: CoverMotifPainter(cover.motif, cover.ink),
+                                ),
+                              )
+                            : CustomPaint(
+                                painter: CoverMotifPainter(cover.motif, cover.ink),
+                              ),
+                      ),
+                    if (hasMotif) const SizedBox(height: 6),
+                    Expanded(
+                      child: RotatedBox(
+                        quarterTurns: 3,
+                        child: CoverNamePlate(
+                          title: title,
+                          fontSize: compact ? 12 : 15,
+                          maxLines: 1,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/shelf/shelf_files.dart';
 import 'package:saber/data/favorites.dart';
+import 'package:saber/data/note_cover.dart';
 import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
@@ -99,6 +101,18 @@ class _FavoritesStripState extends State<FavoritesStrip> {
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, i) {
           final f = items[i];
+          if (f.kind == FavKind.note) {
+            return SizedBox(
+              width: NoteSpineArt.width,
+              child: InkWell(
+                key: ValueKey('fav-spine-${f.key}'),
+                borderRadius: BorderRadius.circular(5),
+                onTap: () => context.push(f.route),
+                onLongPress: () => Favorites.instance.toggle(f.key),
+                child: _FavSpine(path: f.key, title: f.title),
+              ),
+            );
+          }
           return SizedBox(
             width: _tileWidth,
             child: InkWell(
@@ -143,4 +157,41 @@ class _FavoritesStripState extends State<FavoritesStrip> {
       ),
     );
   }
+}
+
+/// Notizbuch als Buchrücken (kompakt) in der Favoriten-Leiste.
+class _FavSpine extends StatefulWidget {
+  const _FavSpine({required this.path, required this.title});
+
+  final String path;
+  final String title;
+
+  @override
+  State<_FavSpine> createState() => _FavSpineState();
+}
+
+class _FavSpineState extends State<_FavSpine> {
+  late NoteCover cover = NoteCover.peek(widget.path);
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final loaded = await NoteCover.load(widget.path);
+    if (mounted) setState(() => cover = loaded);
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: NoteSpineArt(
+      cover: cover,
+      title: widget.title,
+      height: FavoritesStrip.stripHeight - 12,
+      compact: true,
+    ),
+  );
 }

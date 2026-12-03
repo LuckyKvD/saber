@@ -9,7 +9,14 @@ import 'package:saber/data/file_manager/file_manager.dart';
 
 /// Eine gespeicherte Sprachnotiz.
 class VoiceNote {
-  const VoiceNote({required this.path, required this.time, required this.title, required this.note});
+  const VoiceNote({
+    required this.path,
+    required this.time,
+    required this.title,
+    required this.note,
+    this.custom = '',
+    this.folder = '',
+  });
 
   /// Pfad der Datei (mit Endung), z. B. `/Sprachnotizen/2026-12-03 14.05.22 - Einkauf.m4a`.
   final String path;
@@ -17,7 +24,15 @@ class VoiceNote {
 
   /// Name der Notiz, zu der aufgenommen wurde (leer = Schnellaufnahme).
   final String note;
+
+  /// Anzeigename: eigener Name (nach dem Umbenennen), sonst Notizname bzw. „Schnellaufnahme“.
   final String title;
+
+  /// Eigener Name, den Kay beim Umbenennen vergeben hat (leer = keiner).
+  final String custom;
+
+  /// Unterordner innerhalb von `/Sprachnotizen` (leer = oberste Ebene), z. B. `Archiv`.
+  final String folder;
 }
 
 /// Feder-Sprachnotizen: Aufnahmen als eigene Dateien `/Sprachnotizen/<Zeit> - <Notiz>.m4a`.
@@ -40,42 +55,144 @@ abstract class VoiceNotes {
 
   static String _two(int n) => n.toString().padLeft(2, '0');
 
-  static String _clean(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|\n\r]'), '_').trim();
+  static String _clean(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|~\n\r]'), '_').trim();
+
+  static String _stamp(DateTime t) =>
+      '${t.year}-${_two(t.month)}-${_two(t.day)} ${_two(t.hour)}.${_two(t.minute)}.${_two(t.second)}';
 
   /// `2026-12-03 14.05.22 - Notizname.m4a` (ohne Notiz: `… - Schnellaufnahme.m4a`).
-  static String fileName(DateTime t, {String? noteName}) {
-    final stamp = '${t.year}-${_two(t.month)}-${_two(t.day)} ${_two(t.hour)}.${_two(t.minute)}.${_two(t.second)}';
+  /// Mit [custom] (nach dem Umbenennen): `… - Notizname ~ Eigener Name.m4a`.
+  static String fileName(DateTime t, {String? noteName, String? custom}) {
     final n = (noteName == null || _clean(noteName).isEmpty) ? quickLabel : _clean(noteName);
-    return '$stamp - $n$extension';
+    final c = custom == null ? '' : _clean(custom);
+    return '${_stamp(t)} - $n${c.isEmpty ? '' : ' ~ $c'}$extension';
   }
 
-  static final _nameRe = RegExp(r'^(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})\.(\d{2}) - (.*)\.m4a$');
+  static final _nameRe = RegExp(r'^(\d{4})-(\d{2})-(\d{2}) (\d{2})\.(\d{2})\.(\d{2}) - (.*?)(?: ~ (.+))?\.m4a$');
 
-  /// Liest Zeit und Notizname aus dem Dateinamen; `null` bei fremden Namen.
-  static VoiceNote? parse(String fileNameOnly) {
+  /// Name des Ordners, in den „Archivieren“ verschiebt.
+  static const archiveFolder = 'Archiv';
+
+  static String _dir(String folder) => folder.isEmpty ? root : '$root/$folder';
+
+  /// Liest Zeit, Notizname und eigenen Namen aus dem Dateinamen; `null` bei fremden Namen.
+  static VoiceNote? parse(String fileNameOnly, {String folder = ''}) {
     final m = _nameRe.firstMatch(fileNameOnly);
     if (m == null) return null;
     final t = DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!), int.parse(m[4]!), int.parse(m[5]!), int.parse(m[6]!));
-    return VoiceNote(path: '$root/$fileNameOnly', time: t, title: m[7]!, note: m[7]! == quickLabel ? '' : m[7]!);
+    final note = m[7]! == quickLabel ? '' : m[7]!;
+    final custom = m[8] ?? '';
+    return VoiceNote(
+      path: '${_dir(folder)}/$fileNameOnly',
+      time: t,
+      title: custom.isNotEmpty ? custom : m[7]!,
+      note: note,
+      custom: custom,
+      folder: folder,
+    );
   }
 
   // --------------------------------------------------------------- Liste
 
-  /// Alle Sprachnotizen, neueste zuerst; mit [noteName] nur die zu dieser Notiz.
-  static List<VoiceNote> list({String? noteName}) {
-    final dir = Directory('${FileManager.documentsDirectory}$root');
-    if (!dir.existsSync()) return const [];
+  /// Sprachnotizen, neueste zuerst.
+  /// Mit [noteName]: nur die zu dieser Notiz, aus allen Ordnern.
+  /// Sonst: nur die aus [folder] (leer = oberste Ebene).
+  static List<VoiceNote> list({String? noteName, String folder = ''}) {
+    final base = Directory('${FileManager.documentsDirectory}$root');
+    if (!base.existsSync()) return const [];
     final out = <VoiceNote>[];
     final wanted = noteName == null ? null : _clean(noteName);
-    for (final e in dir.listSync(followLinks: false)) {
+    final dir = wanted == null ? Directory('${FileManager.documentsDirectory}${_dir(folder)}') : base;
+    if (!dir.existsSync()) return const [];
+    for (final e in dir.listSync(recursive: wanted != null, followLinks: false)) {
       if (e is! File) continue;
-      final v = parse(e.path.substring(e.path.lastIndexOf(Platform.pathSeparator) + 1));
+      final rel = e.path.substring(base.path.length + 1).replaceAll(Platform.pathSeparator, '/');
+      final slash = rel.lastIndexOf('/');
+      final v = parse(slash < 0 ? rel : rel.substring(slash + 1), folder: slash < 0 ? '' : rel.substring(0, slash));
       if (v == null) continue;
       if (wanted != null && v.note != wanted) continue;
       out.add(v);
     }
     out.sort((a, b) => b.time.compareTo(a.time));
     return out;
+  }
+
+  /// Unterordner von [folder] (leer = oberste Ebene), alphabetisch; nur der Name.
+  static List<String> folders({String folder = ''}) {
+    final dir = Directory('${FileManager.documentsDirectory}${_dir(folder)}');
+    if (!dir.existsSync()) return const [];
+    final out = <String>[
+      for (final e in dir.listSync(followLinks: false))
+        if (e is Directory) e.path.substring(e.path.lastIndexOf(Platform.pathSeparator) + 1),
+    ];
+    out.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return out;
+  }
+
+  /// Alle Ordner (auch verschachtelte) als relative Pfade, z. B. `Archiv`, `Projekt/2026`.
+  static List<String> allFolders() {
+    final base = Directory('${FileManager.documentsDirectory}$root');
+    if (!base.existsSync()) return const [];
+    final out = <String>[
+      for (final e in base.listSync(recursive: true, followLinks: false))
+        if (e is Directory) e.path.substring(base.path.length + 1).replaceAll(Platform.pathSeparator, '/'),
+    ];
+    out.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return out;
+  }
+
+  // ------------------------------------------------------------ Verwalten
+
+  /// Gibt `null` zurück, wenn der Ordnername unbrauchbar ist, sonst den bereinigten Namen.
+  static String? cleanFolderName(String raw) {
+    final c = _clean(raw).replaceAll('.', '_');
+    return c.isEmpty ? null : c;
+  }
+
+  /// Benennt [v] um (nur der angezeigte Name; Zeit und Notizzuordnung bleiben).
+  /// Leerer [newTitle] entfernt den eigenen Namen. Gibt die neue Sprachnotiz zurück.
+  static Future<VoiceNote?> rename(VoiceNote v, String newTitle) async {
+    final name = fileName(v.time, noteName: v.note, custom: newTitle);
+    final target = '${_dir(v.folder)}/$name';
+    if (target == v.path) return v;
+    final to = await FileManager.moveFile(v.path, target, alsoMoveAssets: false);
+    final slash = to.lastIndexOf('/');
+    return parse(to.substring(slash + 1), folder: v.folder);
+  }
+
+  /// Verschiebt [v] in den Ordner [folder] (leer = oberste Ebene).
+  static Future<VoiceNote?> moveToFolder(VoiceNote v, String folder) async {
+    if (folder == v.folder) return v;
+    final name = v.path.substring(v.path.lastIndexOf('/') + 1);
+    final to = await FileManager.moveFile(v.path, '${_dir(folder)}/$name', alsoMoveAssets: false);
+    return parse(to.substring(to.lastIndexOf('/') + 1), folder: folder);
+  }
+
+  static Future<VoiceNote?> archive(VoiceNote v) => moveToFolder(v, archiveFolder);
+
+  /// Legt [name] unter [parent] an. Gibt `false` zurück, wenn der Name unbrauchbar ist oder es ihn schon gibt.
+  static Future<bool> createFolder(String parent, String name) async {
+    final c = cleanFolderName(name);
+    if (c == null) return false;
+    if (Directory('${FileManager.documentsDirectory}${_dir(parent)}/$c').existsSync()) return false;
+    await FileManager.createFolder('${_dir(parent)}/$c');
+    return true;
+  }
+
+  static Future<bool> renameFolder(String parent, String oldName, String newName) async {
+    final c = cleanFolderName(newName);
+    if (c == null || c == oldName) return false;
+    final ok = await FileManager.moveDirectory('${_dir(parent)}/$oldName', '${_dir(parent)}/$c');
+    return ok;
+  }
+
+  /// Löscht den Ordner nur, wenn er leer ist. Gibt `false` zurück, wenn noch etwas darin liegt.
+  static Future<bool> deleteFolder(String parent, String name) async {
+    final dir = Directory('${FileManager.documentsDirectory}${_dir(parent)}/$name');
+    if (!dir.existsSync()) return true;
+    if (dir.listSync(followLinks: false).isNotEmpty) return false;
+    await dir.delete();
+    return true;
   }
 
   // ------------------------------------------------------------- Aufnahme

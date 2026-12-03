@@ -52,6 +52,7 @@ class NoteCover {
     'LuckyKvD',
     'Feder',
     'Stern',
+    'Besprechung',
   ];
 
   /// Fertige Einbaende zur schnellen Auswahl.
@@ -66,6 +67,7 @@ class NoteCover {
     ('Violett', NoteCover(color: 0xFF47285E, material: 5, motif: 1)),
     ('Schiefer', NoteCover(color: 0xFF4A5560, material: 3, motif: 2)),
     ('Senf', NoteCover(color: 0xFF9A7414, material: 1, motif: 3)),
+    ('Besprechung', NoteCover(color: 0xFF0F5560, material: 1, motif: 6)),
   ];
 
   static const gold = Color(0xFFE3B84B);

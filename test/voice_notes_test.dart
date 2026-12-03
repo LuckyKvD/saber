@@ -28,4 +28,43 @@ void main() {
     expect(VoiceNotes.parse('foto.m4a'), isNull);
     expect(VoiceNotes.parse('2026-12-03 14.05.07 - x.mp3'), isNull);
   });
+
+  test('Umbenannte Aufnahme behält Zeit und Notiz, trägt aber den eigenen Namen', () {
+    final t = DateTime(2026, 12, 3, 14, 5, 7);
+    final name = VoiceNotes.fileName(t, noteName: 'Einkauf', custom: 'Milch & Eier');
+    expect(name, '2026-12-03 14.05.07 - Einkauf ~ Milch & Eier.m4a');
+    final v = VoiceNotes.parse(name)!;
+    expect(v.time, t);
+    expect(v.note, 'Einkauf');
+    expect(v.custom, 'Milch & Eier');
+    expect(v.title, 'Milch & Eier');
+    // leerer eigener Name = zurück zum Ausgangsnamen
+    expect(VoiceNotes.fileName(t, noteName: 'Einkauf', custom: '  '), '2026-12-03 14.05.07 - Einkauf.m4a');
+  });
+
+  test('Tilde im Notiznamen trennt nicht den eigenen Namen ab', () {
+    final t = DateTime(2026, 1, 2, 3, 4, 5);
+    final name = VoiceNotes.fileName(t, noteName: 'a ~ b');
+    final v = VoiceNotes.parse(name)!;
+    expect(v.note, 'a _ b');
+    expect(v.custom, '');
+  });
+
+  test('Schnellaufnahme mit eigenem Namen bleibt Schnellaufnahme (keine Notiz)', () {
+    final v = VoiceNotes.parse('2026-12-03 14.05.07 - Schnellaufnahme ~ Idee.m4a')!;
+    expect(v.note, '');
+    expect(v.title, 'Idee');
+  });
+
+  test('Pfad enthält den Unterordner', () {
+    final v = VoiceNotes.parse('2026-12-03 14.05.07 - Einkauf.m4a', folder: 'Archiv')!;
+    expect(v.path, '/Sprachnotizen/Archiv/2026-12-03 14.05.07 - Einkauf.m4a');
+    expect(v.folder, 'Archiv');
+  });
+
+  test('Ordnernamen werden bereinigt', () {
+    expect(VoiceNotes.cleanFolderName('  Projekt/2026 '), 'Projekt_2026');
+    expect(VoiceNotes.cleanFolderName('a.b'), 'a_b');
+    expect(VoiceNotes.cleanFolderName('   '), isNull);
+  });
 }
