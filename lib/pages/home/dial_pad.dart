@@ -24,6 +24,7 @@ List<DavContact> matchContacts(List<DavContact> all, {String digits = '', String
 Future<void> showDialPad(
   BuildContext context, {
   required List<DavContact> contacts,
+  List<DavContact> favorites = const [],
   required Future<void> Function(String number) onCallNumber,
   required Future<void> Function(DavContact contact) onCallContact,
 }) {
@@ -31,14 +32,15 @@ Future<void> showDialPad(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _DialPad(contacts: contacts, onCallNumber: onCallNumber, onCallContact: onCallContact),
+    builder: (_) => _DialPad(contacts: contacts, favorites: favorites, onCallNumber: onCallNumber, onCallContact: onCallContact),
   );
 }
 
 class _DialPad extends StatefulWidget {
-  const _DialPad({required this.contacts, required this.onCallNumber, required this.onCallContact});
+  const _DialPad({required this.contacts, this.favorites = const [], required this.onCallNumber, required this.onCallContact});
 
   final List<DavContact> contacts;
+  final List<DavContact> favorites;
   final Future<void> Function(String number) onCallNumber;
   final Future<void> Function(DavContact contact) onCallContact;
 
@@ -49,6 +51,7 @@ class _DialPad extends StatefulWidget {
 class _DialPadState extends State<_DialPad> {
   var _number = '';
   var _searchMode = false;
+  var _favMode = false;
   final _search = TextEditingController();
 
   @override
@@ -100,7 +103,7 @@ class _DialPadState extends State<_DialPad> {
         height: height,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: _searchMode ? _searchView(cs) : _padView(cs),
+          child: _favMode ? _favView() : (_searchMode ? _searchView(cs) : _padView(cs)),
         ),
       ),
     );
@@ -145,6 +148,15 @@ class _DialPadState extends State<_DialPad> {
           children: [
             Expanded(
               child: OutlinedButton.icon(
+                key: const Key('dial-favs'),
+                onPressed: () => setState(() => _favMode = true),
+                icon: const Icon(Icons.star),
+                label: const Text('Favoriten'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
                 onPressed: () => setState(() => _searchMode = true),
                 icon: const Icon(Icons.contacts),
                 label: const Text('Kontakte'),
@@ -162,6 +174,31 @@ class _DialPadState extends State<_DialPad> {
               ),
             ),
           ],
+        ),
+      ],
+    );
+  }
+
+  /// Kontakt-Favoriten (in Nextcloud als Favorit markiert oder auf der Startseite gewählt).
+  Widget _favView() {
+    return Column(
+      children: [
+        Row(
+          children: [
+            IconButton(
+              key: const Key('dial-favs-back'),
+              tooltip: 'Zurück zur Tastatur',
+              icon: const Icon(Icons.dialpad),
+              onPressed: () => setState(() => _favMode = false),
+            ),
+            const Expanded(child: Text('Favoriten', style: TextStyle(fontSize: 20))),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Expanded(
+          child: widget.favorites.isEmpty
+              ? const Center(child: Text('Noch keine Favoriten. Auf der Startseite im Bereich „Kontakte“ auf + tippen oder in Nextcloud einen Kontakt als Favorit markieren.', textAlign: TextAlign.center))
+              : ListView(children: [for (final c in widget.favorites) _contactTile(c)]),
         ),
       ],
     );

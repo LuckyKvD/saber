@@ -297,6 +297,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     await showDialPad(
       context,
       contacts: _allContacts,
+      favorites: _favs,
       onCallNumber: Phone.call,
       onCallContact: _callContact,
     );
@@ -639,12 +640,12 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       floatingActionButton: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          FloatingActionButton.large(
+          FloatingActionButton(
             key: const Key('voice-fab'),
             heroTag: 'voice-fab',
             tooltip: 'Schnelle Sprachaufnahme (startet sofort)',
             onPressed: () => showVoiceSheet(context, autoStart: true),
-            child: const Icon(Icons.mic, size: 44),
+            child: const Icon(Icons.mic),
           ),
           const SizedBox(width: 12),
           FloatingActionButton(

@@ -56,7 +56,7 @@ class _FavoritesStripState extends State<FavoritesStrip> {
   };
 
   /// Höhe des Streifens: Vorschaubild plus zwei Zeilen Titel.
-  static const stripHeight = 138.0;
+  static const stripHeight = 184.0;
   static const _tileWidth = 104.0;
 
   Widget _preview(FavItem f, ColorScheme cs) {
@@ -103,7 +103,7 @@ class _FavoritesStripState extends State<FavoritesStrip> {
           final f = items[i];
           if (f.kind == FavKind.note) {
             return SizedBox(
-              width: NoteSpineArt.width,
+              width: NoteSpineArt.compactWidth,
               child: InkWell(
                 key: ValueKey('fav-spine-${f.key}'),
                 borderRadius: BorderRadius.circular(5),

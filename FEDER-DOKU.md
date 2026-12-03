@@ -708,3 +708,9 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - **Fakt:** Bisher wählte das Lasso nur Handschrift, Bilder und Formen; ein Lasso nur um Textfelder blieb leer und verschwand sofort (Doku §34). Jetzt gilt: Ist die Lasso-Auswahl leer, aber liegen Textfelder (freie Textfelder der Seite) zu mindestens der Hälfte im Lasso, erscheint ein Menü „Als Aufgabe / Als Termin / Als Kontakt“; der Text (mehrere Felder untereinander) landet im bekannten Bestätigungsfenster. Das Wolken-Symbol im Textmodus bleibt.
 - **Fakt:** Das Fenster „Aufgabe an Nextcloud“ hat jetzt die Auswahl Priorität (Hoch 1, Mittel 5, Niedrig 9, Keine 0) wie in der Startseite; sie wird als PRIORITY in die Aufgabe geschrieben.
 - **Unsicher/Grenze:** Das Lasso verschiebt, löscht oder kopiert Textfelder weiterhin nicht. Der seitenweite Text des alten Schreibfelds (ohne eigenen Rahmen) hat keine Lage und wird vom Lasso nicht erfasst. Mischauswahl (Handschrift und Textfeld): es zählt nur die Handschrift.
+
+### Startseite: Knopfgrößen, schmale Rücken, Favoriten in der Wähltastatur (Build 358)
+- **Fakt:** Der Mikrofon-Knopf ist wieder normal groß (wie Wähltaste und Plus).
+- **Fakt:** Favoriten-Leiste 184 statt 138 dp hoch (4 statt 3 Einheiten); die Buchrücken darin sind mit 52 statt 74 dp schmaler, der Name hat in der Höhe mehr Platz (Schrift 13). Das Regal behält 74 dp.
+- **Fakt:** Wähltastatur hat neben „Kontakte“ den Knopf „Favoriten“ (Stern): zeigt die Kontakt-Favoriten der Startseite (in Nextcloud markierte plus gewählte); Tippen wählt, bei mehreren Nummern fragt Feder nach.
+- **Unsicher:** Aussehen auf Active 5 und S26 Ultra ungeprüft; ob 13 pt Schrift auf dem 52-dp-Rücken lesbar genug ist, zeigt erst das Gerät.

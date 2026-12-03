@@ -241,6 +241,9 @@ class NoteSpineArt extends StatelessWidget {
 
   static const width = _spineWidth;
 
+  /// Breite der schmalen Fassung (Favoriten-Leiste): mehr Platz für den Namen in der Höhe.
+  static const compactWidth = 52.0;
+
   @override
   Widget build(BuildContext context) {
     const gold = NoteCover.gold;
@@ -252,9 +255,9 @@ class NoteSpineArt extends StatelessWidget {
     final textMotif = cover.motif == 3;
     final bands = compact ? const [7.0, 12.0] : const [12.0, 19.0];
     final inner = compact ? 18.0 : 28.0;
-    final motifHeight = compact ? (textMotif ? 46.0 : 30.0) : (textMotif ? 62.0 : 40.0);
+    final motifHeight = compact ? (textMotif ? 40.0 : 26.0) : (textMotif ? 62.0 : 40.0);
     return Container(
-      width: _spineWidth,
+      width: compact ? compactWidth : _spineWidth,
       height: height,
       decoration: const BoxDecoration(
         borderRadius: spineRadius,
@@ -283,8 +286,8 @@ class NoteSpineArt extends StatelessWidget {
               Positioned.fill(
                 top: inner,
                 bottom: inner,
-                left: 8,
-                right: 8,
+                left: compact ? 6 : 8,
+                right: compact ? 6 : 8,
                 child: Column(
                   children: [
                     if (hasMotif)
@@ -308,7 +311,7 @@ class NoteSpineArt extends StatelessWidget {
                         quarterTurns: 3,
                         child: CoverNamePlate(
                           title: title,
-                          fontSize: compact ? 12 : 15,
+                          fontSize: compact ? 13 : 15,
                           maxLines: 1,
                         ),
                       ),

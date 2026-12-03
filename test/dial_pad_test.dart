@@ -67,4 +67,41 @@ void main() {
     await tester.pump();
     expect(called, 'Anna Beispiel');
   });
+
+  testWidgets('Wähltastatur: Favoriten-Ansicht zeigt nur Favoriten und wählt per Tipp', (tester) async {
+    String? called;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDialPad(
+                context,
+                contacts: [_anna, _bert],
+                favorites: [_bert],
+                onCallNumber: (n) async => called = n,
+                onCallContact: (c) async => called = c.name,
+              ),
+              child: const Text('auf'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('auf'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('dial-favs')));
+    await tester.pumpAndSettle();
+    expect(find.text('Bert Muster'), findsOneWidget);
+    expect(find.text('Anna Beispiel'), findsNothing);
+
+    await tester.tap(find.text('Bert Muster'));
+    await tester.pump();
+    expect(called, 'Bert Muster');
+
+    await tester.tap(find.byKey(const Key('dial-favs-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('dial-call')), findsOneWidget);
+  });
 }
