@@ -522,6 +522,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final cs = Theme.of(context).colorScheme;
     final now = DateTime.now();
     final nothingChosen = stows.dashCalendars.value.isEmpty && stows.dashTaskLists.value.isEmpty;
+    _flow = MediaQuery.sizeOf(context).width < 520;
     final events = _panel(
       cs,
       Icons.event,
@@ -624,13 +625,13 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 const SizedBox(height: 8),
                 SizedBox(height: 300, child: month),
                 const SizedBox(height: 8),
-                SizedBox(height: 300, child: events),
+                events,
                 const SizedBox(height: 8),
-                SizedBox(height: 300, child: tasks),
+                tasks,
                 const SizedBox(height: 8),
-                SizedBox(height: 280, child: recent),
+                recent,
                 const SizedBox(height: 8),
-                SizedBox(height: 280, child: calls),
+                calls,
                 if (stand != null) Padding(padding: const EdgeInsets.only(top: 4), child: stand),
                 const SizedBox(height: 72),
               ],
@@ -686,6 +687,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   }
 
   /// Karte mit Kopfzeile und eigener, scrollbarer Liste.
+  /// Schmale Anzeige: Felder wachsen mit ihrem Inhalt, nur die Seite scrollt (kein Scrollen im Scrollen).
+  bool _flow = false;
+
   Widget _panel(ColorScheme cs, IconData icon, String title, List<Widget> rows, {VoidCallback? onAdd}) => Card(
     margin: EdgeInsets.zero,
     clipBehavior: Clip.antiAlias,
@@ -703,7 +707,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             ],
           ),
         ),
-        Expanded(child: Scrollbar(child: ListView(padding: const EdgeInsets.only(bottom: 8), children: rows))),
+        if (_flow)
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows))
+        else
+          Expanded(child: Scrollbar(child: ListView(padding: const EdgeInsets.only(bottom: 8), children: rows))),
       ],
     ),
   );

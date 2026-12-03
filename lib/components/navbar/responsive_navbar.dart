@@ -40,7 +40,9 @@ class ResponsiveNavbar extends HookWidget {
       },
     );
 
-    if (isLargeScreen && theme.platform == .linux) {
+    // Die Ubuntu-Ansicht nutzt die obere Leiste auch auf dem Handy: Die schwebende
+    // Leiste unten war dort zu breit und ließ sich nicht ganz erreichen.
+    if (theme.platform == .linux) {
       return Scaffold(
         body: Column(
           crossAxisAlignment: .stretch,

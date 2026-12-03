@@ -1,0 +1,39 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/navbar/top_adwaita_navbar.dart';
+
+/// Auf einem schmalen Handy (S26 Ultra, ca. 412 dp) müssen alle Reiter in der oberen
+/// Leiste sichtbar und antippbar sein; nichts darf überlaufen.
+void main() {
+  for (final width in [360.0, 412.0, 450.0]) {
+    testWidgets('obere Leiste passt auf ${width.toInt()} dp', (tester) async {
+      tester.view.physicalSize = Size(width * 3, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      var tapped = -1;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                TopAdwaitaNavbar(selectedIndex: 1, onDestinationSelected: (i) => tapped = i),
+                const Expanded(child: SizedBox()),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      final buttons = find.byType(FilledButton);
+      expect(buttons, findsNWidgets(8));
+      for (var i = 0; i < 8; i++) {
+        final r = tester.getRect(buttons.at(i));
+        expect(r.left, greaterThanOrEqualTo(0), reason: 'Reiter $i links sichtbar');
+        expect(r.right, lessThanOrEqualTo(width), reason: 'Reiter $i rechts sichtbar');
+        expect(r.width, greaterThanOrEqualTo(24), reason: 'Reiter $i breit genug zum Tippen');
+      }
+      await tester.tap(buttons.at(7));
+      expect(tapped, 7);
+    });
+  }
+}
