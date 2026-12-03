@@ -216,7 +216,10 @@ class const SaberSyncInterface()
     if (client == null)
       throw Exception('Tried to download file without being logged in');
 
-    return await client.webdav.get(PathUri.parse(file.remotePath));
+    // Feder: Ohne Zeitgrenze blockiert eine hängende Verbindung die ganze Warteschlange.
+    return await client.webdav
+        .get(PathUri.parse(file.remotePath))
+        .timeout(transferTimeout);
   }
 
   @override
@@ -347,9 +350,9 @@ class const SaberSyncInterface()
         if (remoteNow != null &&
             (remoteNow.size ?? 0) > 0 &&
             KnownMtimes.differs(known, remoteNow.lastModified)) {
-          final remoteBytes = await client.webdav.get(
-            PathUri.parse(file.remotePath),
-          );
+          final remoteBytes = await client.webdav
+              .get(PathUri.parse(file.remotePath))
+              .timeout(transferTimeout);
           final plain = await FederCrypto.decryptFile(
             FederSession.masterKey,
             remoteBytes,
@@ -370,11 +373,13 @@ class const SaberSyncInterface()
         log.severe('Konfliktprüfung vor dem Hochladen fehlgeschlagen', e, st);
       }
     }
-    await client.webdav.put(
-      encryptedBytes,
-      PathUri.parse(file.remotePath),
-      lastModified: lastModified,
-    );
+    await client.webdav
+        .put(
+          encryptedBytes,
+          PathUri.parse(file.remotePath),
+          lastModified: lastModified,
+        )
+        .timeout(transferTimeout);
     if (encryptedBytes.isNotEmpty) {
       KnownMtimes.set(rel, lastModified);
     } else {
@@ -385,6 +390,12 @@ class const SaberSyncInterface()
       stows.fileSyncPendingDeletes.notifyListeners();
     }
   }
+
+  /// Feder: Zeitgrenzen, damit eine hängende Verbindung die Warteschlange nicht
+  /// ewig blockiert; danach gilt die Datei als fehlgeschlagen und wird wiederholt.
+  static const transferTimeout = Duration(minutes: 2);
+  static const listTimeout = Duration(seconds: 60);
+  static const statTimeout = Duration(seconds: 30);
 
   static NextcloudClient? _client;
   static NextcloudClient? get client {
@@ -433,6 +444,7 @@ class const SaberSyncInterface()
               davGetlastmodified: true,
             ),
           )
+          .timeout(listTimeout)
           .then(
             (multistatus) => multistatus
                 .toWebDavFiles()
@@ -611,6 +623,7 @@ class const SaberSyncInterface()
               davGetlastmodified: true,
             ),
           )
+          .timeout(statTimeout)
           .then((multistatus) => multistatus.toWebDavFiles().first);
     } catch (e, st) {
       log.fine('Remote file not found for $remotePath: $e', e, st);
