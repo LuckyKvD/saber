@@ -1441,7 +1441,15 @@ class EditorState extends State<Editor> {
           }
 
           if (select.selectResult.isEmpty) {
+            // Feder: Lasso um Textfelder. Handschrift wird nicht gewählt, aber der
+            // Text darin lässt sich an Nextcloud senden.
+            final boxText = _textInLasso(select, page);
             Select.currentSelect.unselect();
+            if (boxText.isNotEmpty) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) unawaited(_offerTextToNextcloud(boxText));
+              });
+            }
           }
         }
       } else if (currentTool is LaserPointer) {
@@ -1961,6 +1969,71 @@ class EditorState extends State<Editor> {
       problem: problem,
     );
     if (created == true) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('${kind.label} in Nextcloud angelegt.')),
+      );
+    }
+  }
+
+  /// Feder: Text der Textfelder, die zu mindestens der Hälfte im Lasso liegen.
+  String _textInLasso(Select select, EditorPage page) {
+    final parts = <String>[];
+    for (final box in page.textBoxes) {
+      final t = box.quill.controller.document.toPlainText().trim();
+      if (t.isEmpty || box.linkPath != null) continue;
+      if (Select.rectPercentInside(select.selectResult.path, box.rect) >= 0.5) {
+        parts.add(t);
+      }
+    }
+    return parts.join('\n');
+  }
+
+  /// Feder: Nach dem Lasso um Text fragen, was daraus werden soll.
+  Future<void> _offerTextToNextcloud(String text) async {
+    final kind = await showModalBottomSheet<NcKind>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(title: Text('Text im Lasso an Nextcloud senden')),
+            ListTile(
+              leading: const Icon(Icons.task_alt),
+              title: const Text('Als Aufgabe'),
+              onTap: () => Navigator.pop(c, NcKind.task),
+            ),
+            ListTile(
+              leading: const Icon(Icons.event),
+              title: const Text('Als Termin'),
+              onTap: () => Navigator.pop(c, NcKind.event),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_add),
+              title: const Text('Als Kontakt'),
+              onTap: () => Navigator.pop(c, NcKind.contact),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (kind == null || !mounted) return;
+    await _sendPlainTextToNextcloud(kind, text);
+  }
+
+  Future<void> _sendPlainTextToNextcloud(NcKind kind, String text) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final notReady = NextcloudDav.notReadyReason();
+    if (notReady != null) {
+      messenger.showSnackBar(SnackBar(content: Text(notReady)));
+      return;
+    }
+    final created = await showSendToNextcloudDialog(
+      context,
+      kind: kind,
+      candidates: [text.trim()],
+      problem: null,
+    );
+    if (created == true && mounted) {
       messenger.showSnackBar(
         SnackBar(content: Text('${kind.label} in Nextcloud angelegt.')),
       );

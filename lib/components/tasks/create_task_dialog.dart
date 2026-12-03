@@ -60,6 +60,9 @@ class _SendDialogState extends State<_SendDialog> {
   bool _allDay = false;
   DateTime? _end;
 
+  /// Nur Aufgabe: 1 hoch, 5 mittel, 9 niedrig, 0 keine (wie Nextcloud-PRIORITY).
+  int _prio = 0;
+
   bool _sending = false;
   String? _error;
 
@@ -255,6 +258,7 @@ class _SendDialogState extends State<_SendDialog> {
             summary: _text.text.trim(),
             due: _when!,
             dueHasTime: _hasTime,
+            priority: _prio,
           );
         case NcKind.event:
           await NextcloudDav.createEvent(
@@ -480,6 +484,23 @@ class _SendDialogState extends State<_SendDialog> {
                   onChanged: (c) => setState(() => _target = c),
                 ),
               if (!isContact) ..._whenFields(context),
+              if (_kind == NcKind.task) ...[
+                const SizedBox(height: 12),
+                Text('Priorität', style: Theme.of(context).textTheme.labelMedium),
+                const SizedBox(height: 4),
+                SegmentedButton<int>(
+                  key: const Key('send-priority'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 1, label: Text('Hoch')),
+                    ButtonSegment(value: 5, label: Text('Mittel')),
+                    ButtonSegment(value: 9, label: Text('Niedrig')),
+                    ButtonSegment(value: 0, label: Text('Keine')),
+                  ],
+                  selected: {_prio},
+                  onSelectionChanged: (v) => setState(() => _prio = v.first),
+                ),
+              ],
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
