@@ -25,37 +25,44 @@ class const TopAdwaitaNavbar({
         color: _navy,
         child: Padding(
           padding: EdgeInsets.fromLTRB(14, topInset + 10, 14, 10),
-          child: Semantics(
-        role: SemanticsRole.tabBar,
-        explicitChildNodes: true,
-        container: true,
-        child: Center(
-          child: SizedBox(
-            width: screenSize.width < 340 * routes.length
-                ? double.infinity
-                : 280.0 * routes.length,
-            child: Row(
-              mainAxisAlignment: .center,
-              spacing: 3,
-              children: [
-                // Eng: nur der gewählte Reiter zeigt Symbol und Namen, die anderen nur das Symbol.
-                for (int i = 0; i < routes.length; ++i)
+          child: Center(
+            child: SizedBox(
+              width: screenSize.width < 340 * routes.length
+                  ? double.infinity
+                  : 280.0 * routes.length,
+              child: Row(
+                children: [
                   Expanded(
-                    flex: !labelsForAll && i == selectedIndex ? 3 : 1,
-                    child: _Tab(
-                      route: routes[i],
-                      selected: i == selectedIndex,
-                      showLabel: labelsForAll || i == selectedIndex,
-                      onTap: () => onDestinationSelected?.call(i),
+                    child: Semantics(
+                      role: SemanticsRole.tabBar,
+                      explicitChildNodes: true,
+                      container: true,
+                      child: Row(
+                        mainAxisAlignment: .center,
+                        spacing: 3,
+                        children: [
+                          // Eng: nur der gewählte Reiter zeigt Symbol und Namen, die anderen nur das Symbol.
+                          for (int i = 0; i < routes.length; ++i)
+                            Expanded(
+                              flex: !labelsForAll && i == selectedIndex ? 3 : 1,
+                              child: _Tab(
+                                route: routes[i],
+                                selected: i == selectedIndex,
+                                showLabel: labelsForAll || i == selectedIndex,
+                                onTap: () => onDestinationSelected?.call(i),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                // Immer sichtbar: Stand des Nextcloud-Abgleichs (Tippen = jetzt abgleichen).
-                const NavSyncCloud(),
-              ],
+                  // Immer sichtbar: Stand des Nextcloud-Abgleichs (Tippen = jetzt abgleichen).
+                  const SizedBox(width: 3),
+                  const NavSyncCloud(),
+                ],
+              ),
             ),
           ),
-        ),
-      ),
         ),
       ),
     );
