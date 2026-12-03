@@ -11,18 +11,35 @@ class SaberImportButton extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final key = useValueListenable(stows.key);
-    if (key.isEmpty) return const SizedBox.shrink();
     return IconButton(
       tooltip: 'Notizen aus Saber importieren',
       icon: const Icon(Icons.move_to_inbox),
-      onPressed: () => showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => const _ImportDialog(),
+      onPressed: () => showSaberImportDialog(context),
+    );
+  }
+}
+
+/// Öffnet den Import. Ohne eingerichtete Verschlüsselung erklärt ein Hinweis, was fehlt.
+Future<void> showSaberImportDialog(BuildContext context) {
+  if (stows.key.value.isEmpty) {
+    return showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Import aus Saber'),
+        content: const Text(
+          'Zuerst die Nextcloud-Anmeldung und die Verschlüsselung einrichten '
+          '(Einstellungen → Nextcloud). Danach steht der Import hier zur Verfügung. '
+          'Er liest den Ordner „Saber“ nur und legt Kopien unter „Import aus Saber“ an.',
+        ),
+        actions: [TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('OK'))],
       ),
     );
   }
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const _ImportDialog(),
+  );
 }
 
 class _ImportDialog extends HookWidget {

@@ -31,6 +31,7 @@ import 'package:saber/components/theming/adaptive_toggle_buttons.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/theming/uni_icon.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:saber/components/import/saber_import_tile.dart';
 import 'package:saber/data/backup.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
@@ -740,6 +741,16 @@ class _SettingsPageState extends State<SettingsPage> {
                       );
                     }
                   },
+                ),
+                SettingsButton(
+                  title: 'Notizen aus Saber importieren',
+                  subtitle:
+                      'Liest den Nextcloud-Ordner „Saber“ nur und legt '
+                      'Kopien unter „Import aus Saber“ an. Braucht die '
+                      'eingerichtete Verschlüsselung und das alte '
+                      'Saber-Passwort.',
+                  icon: Icons.move_to_inbox,
+                  onPressed: () => showSaberImportDialog(context),
                 ),
                 SettingsButton(
                   title: 'Sicherung der letzten 7 Tage',
