@@ -190,7 +190,7 @@ class _FavSpineState extends State<_FavSpine> {
     child: NoteSpineArt(
       cover: cover,
       title: widget.title,
-      height: FavoritesStrip.stripHeight - 12,
+      height: _FavoritesStripState.stripHeight - 12,
       compact: true,
     ),
   );
