@@ -11,6 +11,7 @@ import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/pages/home/dashboard_edit.dart';
 import 'package:saber/pages/home/dashboard_month.dart';
+import 'package:saber/pages/home/favorites_strip.dart';
 import 'package:saber/pages/home/home.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -539,7 +540,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     );
     final month = DashMonthCard(events: _monthEvents, onMonth: (m) => unawaited(_loadMonth(m)), onDay: _showDay);
     final monthSmall = DashMonthCard(events: _monthEvents, onMonth: (m) => unawaited(_loadMonth(m)), onDay: _showDay, compact: true);
-    final recent = _panel(cs, Icons.star, 'Favoriten', _favRows(cs), onAdd: _chooseFavs);
+    final recent = _panel(cs, Icons.star, 'Kontakte', _favRows(cs), onAdd: _chooseFavs);
     final calls = _panel(cs, Icons.phone, 'Anrufe', _callRows(cs));
     return Scaffold(
       appBar: AppBar(
@@ -580,6 +581,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               child: Column(
                 children: [
                   _jumpRow(cs),
+                  const FavoritesStrip(),
                   if (_error != null) _note(cs, _error!),
                   const SizedBox(height: 8),
                   Expanded(
@@ -621,6 +623,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               padding: const EdgeInsets.all(12),
               children: [
                 _jumpRow(cs),
+                const FavoritesStrip(),
                 if (_error != null) _note(cs, _error!),
                 const SizedBox(height: 8),
                 SizedBox(height: 300, child: month),

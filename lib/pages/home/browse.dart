@@ -9,6 +9,8 @@ import 'package:path/path.dart' as p;
 import 'package:saber/components/home/local_migration_status.dart';
 import 'package:saber/components/home/delete_note_button.dart';
 import 'package:saber/components/home/export_note_button.dart';
+import 'package:saber/components/home/favorite_note_button.dart';
+import 'package:saber/data/favorites.dart';
 import 'package:saber/components/home/grid_folders.dart';
 import 'package:saber/components/home/home_layout_button.dart';
 import 'package:saber/components/home/masonry_files.dart';
@@ -21,7 +23,6 @@ import 'package:saber/components/home/sort_button.dart';
 import 'package:saber/components/home/syncing_button.dart';
 import 'package:saber/components/shelf/cover_dialogs.dart';
 import 'package:saber/components/shelf/shelf_files.dart';
-import 'package:saber/components/import/saber_import_tile.dart';
 import 'package:saber/components/shelf/pick_folder_dialog.dart';
 import 'package:saber/components/shelf/shelf_tabs.dart';
 import 'package:saber/data/diary.dart';
@@ -66,6 +67,7 @@ class _BrowsePageState extends State<BrowsePage> {
       fileWriteListener,
     );
     selectedFiles.addListener(_setState);
+    Favorites.instance.addListener(_favoritesChanged);
 
     super.initState();
   }
@@ -73,6 +75,7 @@ class _BrowsePageState extends State<BrowsePage> {
   @override
   void dispose() {
     selectedFiles.removeListener(_setState);
+    Favorites.instance.removeListener(_favoritesChanged);
     fileWriteSubscription?.cancel();
     super.dispose();
   }
@@ -94,14 +97,18 @@ class _BrowsePageState extends State<BrowsePage> {
       if (!location.startsWith(RoutePaths.prefixOfHome)) return;
     }
 
-    children =
-        BrowsePage.overrideChildren ??
+    children = favShelf
+        ? DirectoryChildren(
+            const [],
+            [for (final f in Favorites.instance.ownNotes) f.substring(1)],
+          )
+        : BrowsePage.overrideChildren ??
         await FileManager.getChildrenOfDirectory(
           path ?? '/',
           sortMetric: stows.browseSortMetric.value,
         );
 
-    if (path == null || path!.isEmpty) {
+    if ((path == null || path!.isEmpty) && !favShelf) {
       rootFolders = [
         ...?children?.directories.where((f) => f != Diary.rootName && f != Documents.rootName && f != Sheets.rootName && f != PdfStateSync.dirName),
       ];
@@ -116,6 +123,7 @@ class _BrowsePageState extends State<BrowsePage> {
   }
 
   void onDirectoryTap(String folder) {
+    favShelf = false;
     selectedFiles.value = [];
     if (folder == '..') {
       path = p.dirname(path ?? '/');
@@ -146,7 +154,23 @@ class _BrowsePageState extends State<BrowsePage> {
   bool get isDeeperThanShelf =>
       (path ?? '').split('/').where((s) => s.isNotEmpty).length > 1;
 
+  /// Feder: Favoriten-Regal (kein Ordner, zeigt die als Favorit markierten Notizen).
+  bool favShelf = false;
+
+  void selectFavorites() {
+    selectedFiles.value = [];
+    favShelf = true;
+    path = null;
+    context.go(HomeRoutes.browseFilePath('/'));
+    findChildrenOfPath();
+  }
+
+  void _favoritesChanged() {
+    if (favShelf) findChildrenOfPath();
+  }
+
   void selectShelf(String? folder) {
+    favShelf = false;
     selectedFiles.value = [];
     path = folder == null ? null : '/$folder';
     context.go(HomeRoutes.browseFilePath(path ?? '/'));
@@ -246,7 +270,6 @@ class _BrowsePageState extends State<BrowsePage> {
                       : RoutePaths.searchIn(path!),
                 ),
               ),
-              const SaberImportButton(),
               const BrowseSortButton(),
               const HomeLayoutButton(),
               const SyncingButton(),
@@ -256,6 +279,8 @@ class _BrowsePageState extends State<BrowsePage> {
             child: ShelfTabs(
               folders: rootFolders,
               selected: selectedShelf,
+              favoritesSelected: favShelf,
+              onFavorites: selectFavorites,
               onSelect: selectShelf,
               createFolder: createShelf,
               renameFolder: renameShelf,
@@ -391,6 +416,10 @@ class _BrowsePageState extends State<BrowsePage> {
                       : selectedFiles.value.first,
                   unselectNotes: () => selectedFiles.value = [],
                 ),
+              ),
+              FavoriteNoteButton(
+                files: selectedFiles.value,
+                unselectNotes: () => selectedFiles.value = [],
               ),
               MoveNoteButton(
                 filesToMove: selectedFiles.value,

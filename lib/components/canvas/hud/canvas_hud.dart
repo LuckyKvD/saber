@@ -19,7 +19,11 @@ class CanvasHud extends HookWidget {
     required this.setSingleFingerPanLock,
     required this.axisAlignedPanLock,
     required this.setAxisAlignedPanLock,
+    this.showLocks = true,
   });
+
+  /// Feder: Die drei Sperr-Schaltflächen am linken Rand anzeigen (sonst im ⋮-Menü).
+  final bool showLocks;
 
   final TransformationController transformationController;
   final bool zoomLock;
@@ -57,6 +61,7 @@ class CanvasHud extends HookWidget {
         duration: const Duration(milliseconds: 200),
         child: Stack(
           children: [
+            if (showLocks)
             Positioned(
               top: 5,
               left: 5,
@@ -69,6 +74,7 @@ class CanvasHud extends HookWidget {
                     : t.editor.hud.lockZoom,
               ),
             ),
+            if (showLocks)
             Positioned(
               top: 45,
               left: 5,
@@ -81,6 +87,7 @@ class CanvasHud extends HookWidget {
                     : t.editor.hud.lockSingleFingerPan,
               ),
             ),
+            if (showLocks)
             Positioned(
               top: 85,
               left: 5,

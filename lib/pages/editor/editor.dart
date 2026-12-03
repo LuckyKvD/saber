@@ -54,6 +54,7 @@ import 'package:saber/components/toolbar/page_overview.dart';
 import 'package:saber/components/toolbar/pick_notebook_dialog.dart';
 import 'package:saber/data/page_transfer.dart';
 import 'package:saber/components/toolbar/toolbar.dart';
+import 'package:material_symbols_icons/symbols.dart' show Symbols;
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
@@ -68,6 +69,7 @@ import 'package:saber/data/diary.dart';
 import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/nextcloud/own_versions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
@@ -521,10 +523,89 @@ class EditorState extends State<Editor> {
       );
     }
 
+    // Feder: Liegt auf dem Server ein neuerer Stand (anderes Gerät), erst den holen.
+    await SaberSyncInterface.pullIfNewer(filePath + Editor.extension);
     await _loadCoreInfo(filePath);
+    await _rememberDiskState(filePath + Editor.extension);
 
     if (widget.pdfPath != null) {
       await importPdfFromFilePath(widget.pdfPath!);
+    }
+  }
+
+  /// Feder: Gesten-Sperren (Zoom, Ein-Finger-Verschieben, Achsen) fürs ⋮-Menü.
+  List<GestureLockItem> _gestureLocks() {
+    final d = _canvasGestureDetectorKey.currentState;
+    if (d == null) return const [];
+    return [
+      GestureLockItem(
+        tooltip: stows.lastZoomLock.value ? 'Zoom entsperren' : 'Zoom sperren',
+        icon: stows.lastZoomLock.value ? Icons.lock : Icons.lock_open,
+        selected: stows.lastZoomLock.value,
+        onTap: () {
+          d.toggleZoomLock();
+          _setState();
+        },
+      ),
+      GestureLockItem(
+        tooltip: stows.lastSingleFingerPanLock.value
+            ? 'Ein-Finger-Verschieben freigeben'
+            : 'Ein-Finger-Verschieben sperren',
+        icon: stows.lastSingleFingerPanLock.value ? Icons.pinch : Icons.swipe_up,
+        selected: stows.lastSingleFingerPanLock.value,
+        onTap: () {
+          d.toggleSingleFingerPanLock();
+          _setState();
+        },
+      ),
+      GestureLockItem(
+        tooltip: stows.lastAxisAlignedPanLock.value
+            ? 'Verschieben in alle Richtungen'
+            : 'Verschieben nur waagerecht/senkrecht',
+        icon: Symbols.drag_pan,
+        selected: stows.lastAxisAlignedPanLock.value,
+        onTap: () {
+          d.toggleAxisAlignedPanLock();
+          _setState();
+        },
+      ),
+    ];
+  }
+
+  /// Feder: Prüfsumme der Notiz auf dem Datenträger, wie wir sie zuletzt geladen
+  /// oder gespeichert haben. Ändert der Abgleich die Datei, während sie offen ist
+  /// (anderes Gerät), weicht sie ab: vor dem Speichern wird diese Fassung als
+  /// Konfliktkopie gesichert, damit nichts verloren geht.
+  String? _diskHash;
+
+  Future<void> _rememberDiskState(String relativePath) async {
+    try {
+      final file = FileManager.getFile(relativePath);
+      _diskHash = file.existsSync() ? OwnVersions.hash(await FileManager.readBytes(file)) : null;
+    } catch (e, st) {
+      log.warning('Dateistand nicht lesbar: $e', e, st);
+      _diskHash = null;
+    }
+  }
+
+  /// Gibt true zurück, wenn eine fremde Fassung als Kopie gesichert wurde.
+  Future<bool> _protectForeignChange(String relativePath) async {
+    final known = _diskHash;
+    if (known == null) return false;
+    try {
+      final file = FileManager.getFile(relativePath);
+      if (!file.existsSync()) return false;
+      final bytes = await FileManager.readBytes(file);
+      if (bytes.isEmpty || OwnVersions.hash(bytes) == known) return false;
+      await FileManager.writeFile(
+        KnownMtimes.conflictPath(relativePath),
+        bytes,
+        awaitWrite: true,
+      );
+      return true;
+    } catch (e, st) {
+      log.severe('Fremde Änderung nicht gesichert: $e', e, st);
+      return false;
     }
   }
 
@@ -1591,6 +1672,18 @@ class EditorState extends State<Editor> {
     await _renameFileNow();
 
     final filePath = coreInfo.filePath + Editor.extension;
+    final foreignChange = await _protectForeignChange(filePath);
+    if (foreignChange && mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Diese Notiz wurde auf einem anderen Gerät geändert. '
+            'Die andere Fassung liegt als „Konflikt“-Kopie daneben.',
+          ),
+          duration: Duration(seconds: 8),
+        ),
+      );
+    }
     // Fotos, die noch auf eine Datei zeigen, werden vor dem Speichern in den
     // Arbeitsspeicher geholt. Sonst koennen sich die Dateinummern beim
     // Speichern verschieben und ein Foto zeigt auf das Bild eines anderen.
@@ -1631,6 +1724,7 @@ class EditorState extends State<Editor> {
       ]);
       savingState.value = .saved;
       history.markLastChangeAsSaved();
+      await _rememberDiskState(filePath);
     } catch (e, st) {
       log.severe('Failed to save file: $e', e, st);
       savingState.value = .waitingToSave;
@@ -3688,6 +3782,7 @@ class EditorState extends State<Editor> {
               lastSeenPointerCount = 0;
             });
           },
+          gestureLocks: _gestureLocks(),
           pickPhoto: _pickPhotos,
           toggleWritingPad: _toggleWritingPad,
           toggleGuide: _toggleGuide,

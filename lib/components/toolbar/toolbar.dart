@@ -53,6 +53,7 @@ class Toolbar extends StatefulWidget {
     required this.redo,
     required this.isRedoPossible,
     required this.toggleFingerDrawing,
+    this.gestureLocks = const [],
     required this.pickPhoto,
     required this.toggleWritingPad,
     required this.toggleGuide,
@@ -101,6 +102,9 @@ class Toolbar extends StatefulWidget {
   final bool isRedoPossible;
 
   final VoidCallback toggleFingerDrawing;
+
+  /// Feder: Zoom-, Ein-Finger- und Achsen-Sperre als Einträge im ⋮-Menü.
+  final List<GestureLockItem> gestureLocks;
 
   final VoidCallback pickPhoto;
 
@@ -517,6 +521,14 @@ class _ToolbarState extends State<Toolbar> {
           selected: stows.editorFingerDrawing.value,
           enabled: !readOnly,
           onTap: widget.toggleFingerDrawing,
+        ),
+      for (final g in widget.gestureLocks)
+        _ToolItem(
+          tooltip: g.tooltip,
+          icon: g.icon,
+          selected: g.selected,
+          enabled: true,
+          onTap: g.onTap,
         ),
       _ToolItem(
         tooltip: 'Tabelle einfügen',
@@ -1017,6 +1029,21 @@ class _MenuEntry {
 }
 
 /// Ein Werkzeug der Leiste (Knopf in der Reihe oder Eintrag im Menü).
+/// Feder: Eintrag der Gesten-Sperren im ⋮-Menü.
+class GestureLockItem {
+  const GestureLockItem({
+    required this.tooltip,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+}
+
 class _ToolItem {
   const _ToolItem({
     required this.tooltip,

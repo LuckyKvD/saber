@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/favorites.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/home/doc_templates.dart';
 
@@ -234,6 +235,11 @@ class _DocumentsPageState extends State<DocumentsPage> {
           children: [
             ListTile(title: Text(name, style: Theme.of(c).textTheme.titleMedium)),
             ListTile(
+              leading: Icon(Favorites.instance.isFav(path) ? Icons.star : Icons.star_border),
+              title: Text(Favorites.instance.isFav(path) ? 'Aus Favoriten nehmen' : 'Zu Favoriten'),
+              onTap: () => Navigator.of(c).pop('fav'),
+            ),
+            ListTile(
               leading: const Icon(Icons.edit),
               title: const Text('Umbenennen'),
               onTap: () => Navigator.of(c).pop('rename'),
@@ -254,6 +260,8 @@ class _DocumentsPageState extends State<DocumentsPage> {
     );
     if (!mounted || choice == null) return;
     switch (choice) {
+      case 'fav':
+        await Favorites.instance.toggle(path);
       case 'move':
         final target = await _pickFolder();
         if (target == null || !mounted) return;
@@ -262,6 +270,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
           return;
         }
         await Documents.move(path, '$target/$name');
+        Favorites.instance.moved(path, '$target/$name');
         _snack('„$name“ verschoben nach ${target == Documents.root ? 'Dokumente' : target.substring(Documents.root.length + 1)}.');
       case 'rename':
         final newName = await _askText('Umbenennen', name);
@@ -271,6 +280,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
           return;
         }
         await Documents.move(path, '$dir/$newName');
+        Favorites.instance.moved(path, '$dir/$newName');
       case 'delete':
         final ok = await showDialog<bool>(
           context: context,

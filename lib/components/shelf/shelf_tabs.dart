@@ -19,7 +19,13 @@ class ShelfTabs extends StatelessWidget {
     required this.isFolderEmpty,
     required this.moveFolder,
     required this.onQuickNote,
+    this.favoritesSelected = false,
+    this.onFavorites,
   });
+
+  /// Feder: Favoriten-Regal ist gewählt / wird gewählt.
+  final bool favoritesSelected;
+  final VoidCallback? onFavorites;
 
   /// Öffnet die Schnellnotiz.
   final VoidCallback onQuickNote;
@@ -209,9 +215,16 @@ class ShelfTabs extends StatelessWidget {
           _Tab(
             label: 'Hauptregal',
             icon: Icons.collections_bookmark,
-            selected: current == null,
+            selected: current == null && !favoritesSelected,
             onTap: () => onSelect(null),
           ),
+          if (onFavorites != null)
+            _Tab(
+              label: 'Favoriten',
+              icon: Icons.star,
+              selected: favoritesSelected,
+              onTap: onFavorites!,
+            ),
           for (final name in fixedShelves)
             _Tab(
               label: name,

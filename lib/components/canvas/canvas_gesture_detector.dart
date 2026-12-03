@@ -1541,6 +1541,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector>
           ),
         Positioned.fill(
           child: CanvasHud(
+            showLocks: stows.showGestureHud.value,
             transformationController: widget._transformationController,
             zoomLock: zoomLockedValue != null,
             setZoomLock: (bool zoomLock) => setState(() {
@@ -1565,6 +1566,26 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector>
       ],
     );
   }
+
+  /// Feder: Sperren aus dem ⋮-Menü der Werkzeugleiste umschalten.
+  bool get isZoomLocked => zoomLockedValue != null;
+
+  void toggleZoomLock() => setState(() {
+    zoomLockedValue = zoomLockedValue == null
+        ? widget._transformationController.value.approxScale
+        : null;
+    stows.lastZoomLock.value = zoomLockedValue != null;
+  });
+
+  void toggleSingleFingerPanLock() => setState(() {
+    singleFingerPanLock = !singleFingerPanLock;
+    stows.lastSingleFingerPanLock.value = singleFingerPanLock;
+  });
+
+  void toggleAxisAlignedPanLock() => setState(() {
+    axisAlignedPanLock = !axisAlignedPanLock;
+    stows.lastAxisAlignedPanLock.value = axisAlignedPanLock;
+  });
 
   @override
   void dispose() {

@@ -619,6 +619,53 @@ class const SaberSyncInterface()
     return null;
   }
 
+  /// Feder: Holt eine einzelne Notiz (samt Anhängen) vom Server, wenn dort ein
+  /// neuerer Stand liegt. Wird vor dem Öffnen im Editor aufgerufen, damit man
+  /// nicht in einer veralteten Fassung weiterschreibt. Bricht nach [timeout]
+  /// ab; ohne Netz oder Anmeldung passiert nichts.
+  static Future<bool> pullIfNewer(
+    String relativePath, {
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    if (!stows.loggedIn || !KnownMtimes.isNote(relativePath)) return false;
+    try {
+      return await _pullIfNewer(relativePath).timeout(timeout, onTimeout: () => false);
+    } catch (e, st) {
+      log.warning('pullIfNewer fehlgeschlagen für $relativePath: $e', e, st);
+      return false;
+    }
+  }
+
+  static Future<bool> _pullIfNewer(String relativePath) async {
+    const interface = SaberSyncInterface();
+    var pulled = false;
+    // Hauptdatei, danach Anhänge `.0`, `.1`, … bis keiner mehr auf dem Server liegt
+    for (var i = -1; i < 200; i++) {
+      final rel = i < 0 ? relativePath : '$relativePath.$i';
+      final syncFile = await SaberSyncFile.relative(rel);
+      final remote = await _getWebDavFileUncached(syncFile.remotePath);
+      if (remote == null || (remote.size ?? 0) <= 0) {
+        if (i < 0) return false;
+        break;
+      }
+      syncFile.remoteFile = remote;
+      final best = await getBestFile(
+        syncFile,
+        onLocalFileNotFound: BestFile.remote,
+        onEqualFiles: BestFile.local,
+        preferCache: false,
+      );
+      if (best != BestFile.remote) {
+        if (i < 0) return false;
+        continue;
+      }
+      final bytes = await interface.downloadRemoteFile(syncFile);
+      await interface.writeLocalFile(syncFile, bytes, awaitWrite: true);
+      pulled = true;
+    }
+    return pulled;
+  }
+
   /// the file extension of an encrypted base64 note
   static const encExtension = '.fde';
 

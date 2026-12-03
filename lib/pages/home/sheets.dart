@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/favorites.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
@@ -214,6 +215,11 @@ class _SheetsPageState extends State<SheetsPage> {
           children: [
             ListTile(title: Text(name, style: Theme.of(c).textTheme.titleMedium)),
             ListTile(
+              leading: Icon(Favorites.instance.isFav(path) ? Icons.star : Icons.star_border),
+              title: Text(Favorites.instance.isFav(path) ? 'Aus Favoriten nehmen' : 'Zu Favoriten'),
+              onTap: () => Navigator.of(c).pop('fav'),
+            ),
+            ListTile(
               leading: const Icon(Icons.edit),
               title: const Text('Umbenennen'),
               onTap: () => Navigator.of(c).pop('rename'),
@@ -234,6 +240,8 @@ class _SheetsPageState extends State<SheetsPage> {
     );
     if (!mounted || choice == null) return;
     switch (choice) {
+      case 'fav':
+        await Favorites.instance.toggle(path);
       case 'move':
         final target = await _pickFolder();
         if (target == null || !mounted) return;
@@ -242,6 +250,7 @@ class _SheetsPageState extends State<SheetsPage> {
           return;
         }
         await Sheets.move(path, '$target/$name');
+        Favorites.instance.moved(path, '$target/$name');
       case 'rename':
         final newName = await _askText('Umbenennen', name);
         if (newName == null || newName.isEmpty || newName == name) return;
@@ -250,6 +259,7 @@ class _SheetsPageState extends State<SheetsPage> {
           return;
         }
         await Sheets.move(path, '$dir/$newName');
+        Favorites.instance.moved(path, '$dir/$newName');
       case 'delete':
         final ok = await showDialog<bool>(
           context: context,

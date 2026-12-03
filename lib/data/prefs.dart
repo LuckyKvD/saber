@@ -139,9 +139,19 @@ class Stows {
     true,
     volatile: !_isOnMainIsolate,
   );
+  /// Feder: Standard „aus“ (frische Geräte). Bestehende Einstellungen bleiben.
+  /// Gilt je Gerät und wird bewusst nicht synchronisiert (S-Pen- und Finger-Geräte
+  /// brauchen unterschiedliche Werte).
   final editorFingerDrawing = PlainStow(
     'editorFingerDrawing',
-    true,
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+  /// Feder: schwebende Gesten-Schaltflächen (Zoom-, Finger-, Achsen-Sperre) am
+  /// linken Rand des Editors. Aus: sie stehen im ⋮-Menü der Werkzeugleiste.
+  final showGestureHud = PlainStow(
+    'showGestureHud',
+    false,
     volatile: !_isOnMainIsolate,
   );
   final editorAutoInvert = PlainStow(
@@ -589,6 +599,13 @@ class Stows {
   final dashFavContacts = PlainStow(
     'dashFavContacts',
     <String>[],
+    volatile: !_isOnMainIsolate,
+  );
+  /// Feder: Favoriten über alle Bereiche (Notizen, Tabellen, Dokumente) als JSON:
+  /// Pfad ohne Endung → [1/0, Zeit in ms]. Wird über Nextcloud abgeglichen.
+  final favItems = PlainStow(
+    'favItems',
+    '',
     volatile: !_isOnMainIsolate,
   );
   /// Tischrechner: Druckgeräusch und Nachkommastellen (-1 = Gleitkomma).

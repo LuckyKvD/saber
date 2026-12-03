@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/home/grid_folders.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
+import 'package:saber/data/favorites.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -249,6 +250,10 @@ class _MoveNoteDialogState extends State<_MoveNoteDialog> {
               await FileManager.moveFile(
                 '${widget.filesToMove[i]}$extension',
                 '$currentFolder${newFileNames[i]}$extension',
+              );
+              Favorites.instance.moved(
+                widget.filesToMove[i],
+                '$currentFolder${newFileNames[i]}',
               );
             }
             widget.unselectNotes();

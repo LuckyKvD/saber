@@ -663,3 +663,27 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 
 ### Robustheit
 - **Fakt:** Fehler beim Umblättern und im Rechner werden abgefangen (Seite blättert ohne Effekt weiter, Rechner setzt sich zurück); ein Fehler beim Bauen eines Bildschirmteils zeigt dort nur einen Hinweis (`ErrorWidget.builder`). Native Abstürze von Android (z. B. Speichermangel) fängt das nicht ab.
+
+## 48. Stand 03.12.2026 (Branch `feature/pdf-bibliothek`)
+
+### Funktionen seit 47.e
+- **Fakt:** **TEXTTEILEN/TEXTSPLIT** mit Überlauf in Nachbarzellen (`#ÜBERLAUF!` bei blockiertem Ziel); **ODDFPRICE/ODDFYIELD/ODDLPRICE/ODDLYIELD** (deutsch UNREGER.*/UNREGLE.*), Werte aus der Excel-Dokumentation getestet. **Unsicher:** Basis 1 weicht bei ODDL von LibreOffice um 0,001–0,008 ab (welche Seite Excel trifft, ist offen); lange erste Periode bei ODDF ungeprüft; Export des Überlaufs nach xlsx ohne Dynamic-Array-Kennung ungeprüft.
+- **Fakt:** **Tagebuch:** Fotos stehen als Miniaturreihe über dem Blatt (Antippen = größer/kleiner), die Übersicht zeigt weiter die Vorschau.
+- **Fakt:** **Startseite:** Aufgaben je Tag nach Priorität sortiert, Priorität setz- und änderbar (Nextcloud-Feld PRIORITY). **Handy (< 520 dp):** Menüleiste immer oben, Dashboard-Felder untereinander ohne Scrollen im Scrollen.
+- **Fakt:** **Sicherung der letzten 7 Tage** (`Backup.create(lastDays:)`, Notiz samt Vorschau und Anhängen als Familie). **Saber-Import** nur noch in den Einstellungen (immer sichtbar, ohne Verschlüsselung mit Hinweis).
+
+### Lehre Tresor und Schlüssel (nach Datenverlust-Beinahe am 02.12.)
+- **Fakt:** Ein Tresor (`feder-vault.json`) enthält einen Hauptschlüssel, einmal mit dem Passwort und einmal mit dem Wiederherstellungsschlüssel verpackt. Der Wiederherstellungsschlüssel entsteht nur beim Anlegen des Tresors; es gibt keine Funktion, ihn für einen bestehenden Tresor neu zu erzeugen. Passwortwechsel lässt ihn gültig.
+- **Fakt:** Ein neuer Tresor bedeutet einen neuen Hauptschlüssel. Lokale Sicherungen, die mit dem alten Schlüssel verschlüsselt wurden, sind dann nicht mehr lesbar. Behoben wurde das durch Zurückbenennen der Nextcloud-Ordner. **Regel:** Vor jedem Zurücksetzen Nextcloud-Ordner nur umbenennen, nie löschen, und Sicherung samt Schlüssel getrennt ablegen.
+
+### Konfliktschutz (Build 346)
+- **Fakt:** Vor dem Öffnen einer Notiz wird nur diese Datei samt Anhängen auf neueren Serverstand geprüft und bei Bedarf geholt (`SaberSyncInterface.pullIfNewer`, höchstens 4 s Wartezeit, ohne Netz oder Anmeldung ohne Wirkung).
+- **Fakt:** Beim Speichern prüft der Editor, ob die Datei seit dem Laden von außen (Abgleich) verändert wurde. Dann wird diese Fassung vorher als „Name (Konflikt Datum Uhrzeit)“ gesichert und ein Hinweis gezeigt. **Unsicher:** Der Editor lädt die fremde Fassung nicht selbst nach; der letzte Speichernde gewinnt, die andere Fassung liegt daneben. Gilt nur für `.sbn2`-Notizen, nicht für Tabellen und Dokumente.
+
+### Favoriten (Build 346)
+- **Fakt:** `lib/data/favorites.dart`: Favoriten für Notizen, Tabellen und Dokumente (Pfad ohne Endung, Zeitstempel je Eintrag) in `stows.favItems`; PDFs kommen aus den Lesestube-Favoriten dazu. Abgleich über die Datei `/_PDF/start.<Gerät>.json` je Gerät (wie `PdfStateSync`): kein Schreibkonflikt, je Eintrag gewinnt die neuere Zeit. Test: `test/favorites_test.dart`.
+- **Fakt:** Anzeige: Streifen über der Startseite (antippen = öffnen, lange drücken = herausnehmen), Favoriten-Regal bei den Notizen, Stern im Menü von Tabellen und Dokumenten sowie in der Fußleiste der Notizauswahl. Das bisherige Kontakte-Feld der Startseite heißt jetzt „Kontakte“. **Unsicher:** Notizen, die außerhalb von Feder umbenannt oder verschoben werden, verschwinden still aus den Favoriten.
+
+### Editor
+- **Fakt:** Zoom-, Ein-Finger- und Achsen-Sperre (früher drei schwebende Knöpfe am linken Rand, die nach 5 s verschwanden) stehen im ⋮-Menü der Werkzeugleiste; die schwebende Anzeige lässt sich in den Einstellungen zuschalten (`showGestureHud`, Standard aus).
+- **Fakt:** Fingerzeichnen steht auf neuen Geräten standardmäßig aus und bleibt bewusst **je Gerät** (kein Abgleich), weil Geräte mit S-Pen und ohne Stift verschieden eingestellt sein müssen.

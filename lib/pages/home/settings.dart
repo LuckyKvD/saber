@@ -490,6 +490,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: FontAwesomeIcons.eraser,
                   pref: stows.disableEraserAfterUse,
                 ),
+                SettingsSwitch(
+                  title: 'Gesten-Schaltflächen am Rand',
+                  subtitle:
+                      'Zoom-, Ein-Finger- und Achsen-Sperre schweben am linken Rand des Editors. '
+                      'Aus: Sie stehen im ⋮-Menü der Werkzeugleiste.',
+                  icon: Icons.lock_open,
+                  pref: stows.showGestureHud,
+                ),
                 ValueListenableBuilder(
                   valueListenable: stows.hideFingerDrawingToggle,
                   builder: (context, _, _) {
