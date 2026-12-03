@@ -23,26 +23,39 @@ abstract class Backup {
 
   /// Erstellt die Sicherung lokal (außerhalb des Sync-Ordners) und gibt die
   /// Datei zurück. Es bleiben die letzten [keepLocal] Sicherungen erhalten.
-  static Future<File> create() async {
+  ///
+  /// Mit [lastDays] enthält die Sicherung nur Notizen, die in den letzten
+  /// [lastDays] Tagen geändert wurden (samt Vorschau und Anhängen), dazu kürzlich
+  /// geänderte Einzeldateien wie Tagebuch-Orte. Solche Sicherungen heißen
+  /// `feder-woche-…` und werden getrennt von den vollen Sicherungen aufbewahrt.
+  static Future<File> create({int? lastDays}) async {
     final dir = await _backupDir();
     final now = DateTime.now();
+    final prefix = lastDays == null ? 'feder-sicherung' : 'feder-woche';
+    final cutoff = lastDays == null
+        ? 0
+        : now.subtract(Duration(days: lastDays)).millisecondsSinceEpoch;
     final name =
-        'feder-sicherung-${now.year}-${_two(now.month)}-${_two(now.day)}_'
+        '$prefix-${now.year}-${_two(now.month)}-${_two(now.day)}_'
         '${_two(now.hour)}${_two(now.minute)}.zip';
     final target = '${dir.path}/$name';
     final source = FileManager.documentsDirectory;
 
-    final count = await compute(_zip, [source, target]);
+    final count = await compute(_zip, [source, target, '$cutoff']);
     if (count == 0) {
       File(target).deleteSync();
-      throw StateError('Keine Dateien zum Sichern gefunden.');
+      throw StateError(
+        lastDays == null
+            ? 'Keine Dateien zum Sichern gefunden.'
+            : 'Keine Dateien aus den letzten $lastDays Tagen gefunden.',
+      );
     }
 
     final old =
         dir
             .listSync()
             .whereType<File>()
-            .where((f) => f.path.endsWith('.zip'))
+            .where((f) => f.path.endsWith('.zip') && f.uri.pathSegments.last.startsWith(prefix))
             .toList()
           ..sort((a, b) => b.path.compareTo(a.path));
     for (final f in old.skip(keepLocal)) {
@@ -53,13 +66,39 @@ abstract class Backup {
     return File(target);
   }
 
-  static Future<int> _zip(List<String> args) async {
-    final source = Directory(args[0]);
-    final encoder = ZipFileEncoder()..create(args[1]);
+  static Future<int> _zip(List<String> args) async => zipFiles(args[0], args[1], int.parse(args[2]));
+
+  /// Gehört eine Datei zu einer Notiz (`x.sbn2`, `x.sbn2.p`, `x.sbn2.3`)? Dann ist der
+  /// Rückgabewert der Pfad der Notiz, sonst der Pfad der Datei selbst.
+  static String familyOf(String path) {
+    var p = path;
+    // Anhänge (.N) und Vorschau (.p) hängen an der Notiz.
+    final m = RegExp(r'^(.*\.sb[a-z0-9]*)\.(?:p|\d+)$').firstMatch(p);
+    if (m != null) p = m.group(1)!;
+    return p;
+  }
+
+  /// Packt Dateien aus [sourceDir] in [target]. [cutoffMs] > 0: nur Notizfamilien, von
+  /// denen mindestens eine Datei seit diesem Zeitpunkt geändert wurde. Gibt die Anzahl zurück.
+  @visibleForTesting
+  static Future<int> zipFiles(String sourceDir, String target, int cutoffMs) async {
+    final source = Directory(sourceDir);
+    final files = [
+      for (final e in source.listSync(recursive: true, followLinks: false))
+        if (e is File && !e.path.endsWith('.feder-tmp')) e,
+    ];
+    final fresh = <String>{};
+    if (cutoffMs > 0) {
+      for (final f in files) {
+        if (f.lastModifiedSync().millisecondsSinceEpoch >= cutoffMs) {
+          fresh.add(familyOf(f.path));
+        }
+      }
+    }
+    final encoder = ZipFileEncoder()..create(target);
     var count = 0;
-    for (final entity in source.listSync(recursive: true, followLinks: false)) {
-      if (entity is! File) continue;
-      if (entity.path.endsWith('.feder-tmp')) continue;
+    for (final entity in files) {
+      if (cutoffMs > 0 && !fresh.contains(familyOf(entity.path))) continue;
       final relative = entity.path
           .substring(source.path.length)
           .replaceAll('\\', '/')

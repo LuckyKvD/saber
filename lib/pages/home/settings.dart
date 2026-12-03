@@ -742,6 +742,34 @@ class _SettingsPageState extends State<SettingsPage> {
                   },
                 ),
                 SettingsButton(
+                  title: 'Sicherung der letzten 7 Tage',
+                  subtitle:
+                      'Packt nur Notizen, Dokumente, Tabellen und Tagebuch, '
+                      'die in der letzten Woche geändert wurden (mit '
+                      'Vorschau und Anhängen). Lässt sich später auf jeden '
+                      'Datenbestand einspielen. Auf dem Gerät erstellen, auf '
+                      'dem die Dateien zuletzt bearbeitet wurden.',
+                  icon: Icons.date_range,
+                  onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    messenger.showSnackBar(
+                      const SnackBar(content: Text('Sicherung wird erstellt …')),
+                    );
+                    try {
+                      final file = await Backup.create(lastDays: 7);
+                      messenger.hideCurrentSnackBar();
+                      await SharePlus.instance.share(
+                        ShareParams(files: [XFile(file.path)]),
+                      );
+                    } catch (e) {
+                      messenger.hideCurrentSnackBar();
+                      messenger.showSnackBar(
+                        SnackBar(content: Text('Sicherung fehlgeschlagen: $e')),
+                      );
+                    }
+                  },
+                ),
+                SettingsButton(
                   title: 'Sicherung einspielen',
                   subtitle:
                       'Stellt Notizen und Tagebuch aus einer ZIP-Sicherung '
