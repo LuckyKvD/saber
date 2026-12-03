@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/favorites.dart';
+import 'package:saber/data/flavor_config.dart';
 
 void main() {
   final fav = Favorites.instance;
 
+  setUpAll(FlavorConfig.setup);
   setUp(fav.reset);
 
   test('Art und Titel nach Pfad', () {
