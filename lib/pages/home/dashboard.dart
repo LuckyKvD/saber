@@ -52,9 +52,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _readCache();
-    unawaited(_loadFavs());
     unawaited(_loadCalls());
-    unawaited(_refresh());
+    // Termine und Aufgaben zuerst; die große Kontaktliste erst danach, damit sie
+    // die Verbindung zu Nextcloud nicht beim Start blockiert.
+    unawaited(_refresh().whenComplete(_loadFavs));
   }
 
   @override
@@ -101,6 +102,21 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       _error = null;
     });
     try {
+      await _fetchAll(cals, lists, retryOnTimeout: true);
+    } catch (e, st) {
+      _log.warning('Startseite: Abruf fehlgeschlagen: $e', e, st);
+      if (mounted) {
+        setState(() => _error = e is TimeoutException
+            ? 'Nextcloud hat nicht rechtzeitig geantwortet (zeige letzten Stand). Zum Wiederholen nach unten ziehen oder auf Aktualisieren tippen.'
+            : 'Abruf nicht möglich (zeige letzten Stand). $e');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _fetchAll(List<String> cals, List<String> lists, {required bool retryOnTimeout}) async {
+    try {
       final today = DateTime.now();
       final from = DateTime(today.year, today.month, today.day);
       final to = DateTime(from.year, from.month, from.day + DashboardPage.days);
@@ -132,11 +148,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         _stand = now;
       });
       unawaited(_loadMonth());
-    } catch (e, st) {
-      _log.warning('Startseite: Abruf fehlgeschlagen: $e', e, st);
-      if (mounted) setState(() => _error = 'Abruf nicht möglich (zeige letzten Stand). $e');
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    } on TimeoutException {
+      // Eine langsame Antwort einmal wiederholen, bevor ein Fehler gezeigt wird.
+      if (!retryOnTimeout) rethrow;
+      await _fetchAll(cals, lists, retryOnTimeout: false);
     }
   }
 
