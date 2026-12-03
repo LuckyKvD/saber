@@ -141,7 +141,15 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   /// Favoriten: Kontakte, die in Nextcloud als Favorit/„starred“ markiert sind,
   /// plus die hier von Hand gewählten.
-  Future<void> _loadFavs() async {
+  DateTime? _favsLoadedAt;
+
+  Future<void> _loadFavs({bool force = false}) async {
+    // Alle Kontakte aller Adressbücher zu laden ist teuer (Netz und Auswertung):
+    // nicht bei jedem Zurückkehren in die App, nur alle 15 Minuten oder auf Wunsch.
+    final last = _favsLoadedAt;
+    if (!force && last != null && _allContacts.isNotEmpty && DateTime.now().difference(last) < const Duration(minutes: 15)) {
+      return;
+    }
     if (_favs.isEmpty) {
       try {
         final raw = stows.dashFavCache.value;
@@ -168,6 +176,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         });
       }
       stows.dashFavCache.value = jsonEncode([for (final c in favs) c.toJson()]);
+      _favsLoadedAt = DateTime.now();
     } catch (e) {
       _log.warning('Favoriten nicht ladbar: $e');
     }
@@ -189,37 +198,64 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       context: context,
       builder: (c) {
         final sel = {...picked};
+        var query = '';
         return StatefulBuilder(
-          builder: (c, set) => AlertDialog(
-            title: const Text('Favoriten wählen'),
-            content: SizedBox(
-              width: 360,
-              height: 420,
-              child: ListView(
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      'In Nextcloud als Favorit („starred“) markierte Kontakte erscheinen automatisch. '
-                      'Hier kannst du weitere von Hand hinzufügen.',
+          builder: (c, set) {
+            final q = query.trim().toLowerCase();
+            final shown = q.isEmpty
+                ? _allContacts
+                : [
+                    for (final k in _allContacts)
+                      if (k.name.toLowerCase().contains(q) || k.phones.any((p) => p.number.replaceAll(' ', '').contains(q.replaceAll(' ', '')))) k,
+                  ];
+            return AlertDialog(
+              title: const Text('Kontakte wählen'),
+              content: SizedBox(
+                width: 360,
+                height: 460,
+                child: Column(
+                  children: [
+                    TextField(
+                      key: const Key('contact-search'),
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Name oder Nummer suchen',
+                        isDense: true,
+                      ),
+                      onChanged: (v) => set(() => query = v),
                     ),
-                  ),
-                  for (final k in _allContacts)
-                    CheckboxListTile(
-                      dense: true,
-                      value: k.markedFavorite || sel.contains(k.uid),
-                      onChanged: k.markedFavorite ? null : (v) => set(() => v == true ? sel.add(k.uid) : sel.remove(k.uid)),
-                      title: Text(k.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(k.markedFavorite ? 'In Nextcloud markiert' : (k.phones.isEmpty ? 'Keine Rufnummer' : '${k.phones.length} Rufnummer(n)')),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(
+                        '${sel.length} von Hand gewählt, ${shown.length} von ${_allContacts.length} angezeigt. '
+                        'In Nextcloud als Favorit („starred“) markierte erscheinen automatisch.',
+                        style: Theme.of(c).textTheme.bodySmall,
+                      ),
                     ),
-                ],
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: shown.length,
+                        itemBuilder: (c, i) {
+                          final k = shown[i];
+                          return CheckboxListTile(
+                            dense: true,
+                            value: k.markedFavorite || sel.contains(k.uid),
+                            onChanged: k.markedFavorite ? null : (v) => set(() => v == true ? sel.add(k.uid) : sel.remove(k.uid)),
+                            title: Text(k.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(k.markedFavorite ? 'In Nextcloud markiert' : (k.phones.isEmpty ? 'Keine Rufnummer' : '${k.phones.length} Rufnummer(n)')),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
-              FilledButton(onPressed: () => Navigator.pop(c, sel), child: const Text('Übernehmen')),
-            ],
-          ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
+                FilledButton(onPressed: () => Navigator.pop(c, sel), child: const Text('Übernehmen')),
+              ],
+            );
+          },
         );
       },
     );
@@ -556,7 +592,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               tooltip: 'Aktualisieren',
               icon: const Icon(Icons.refresh),
               onPressed: () {
-                unawaited(_loadFavs());
+                unawaited(_loadFavs(force: true));
                 unawaited(_loadCalls());
                 unawaited(_refresh());
               },
@@ -615,7 +651,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           // schmale Fenster: untereinander, Seite scrollt
           return RefreshIndicator(
             onRefresh: () async {
-              unawaited(_loadFavs());
+              unawaited(_loadFavs(force: true));
               unawaited(_loadCalls());
               await _refresh();
             },
