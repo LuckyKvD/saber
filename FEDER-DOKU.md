@@ -687,3 +687,8 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 ### Editor
 - **Fakt:** Zoom-, Ein-Finger- und Achsen-Sperre (früher drei schwebende Knöpfe am linken Rand, die nach 5 s verschwanden) stehen im ⋮-Menü der Werkzeugleiste; die schwebende Anzeige lässt sich in den Einstellungen zuschalten (`showGestureHud`, Standard aus).
 - **Fakt:** Fingerzeichnen steht auf neuen Geräten standardmäßig aus und bleibt bewusst **je Gerät** (kein Abgleich), weil Geräte mit S-Pen und ohne Stift verschieden eingestellt sein müssen.
+
+### Sprachnotizen (Build 350)
+- **Fakt:** Aufnahmen sind eigene Dateien `/Sprachnotizen/<JJJJ-MM-TT HH.mm.ss> - <Notizname|Schnellaufnahme>.m4a` (AAC, mono, 64 kbit/s). Sie laufen durch lokale Verschlüsselung, Nextcloud-Sync und Sicherung wie jede Datei; der Ordner steht nicht als Regal in der Notizenansicht. Aufnahme und Wiedergabe nativ (`VoiceChannel.kt`: MediaRecorder und MediaPlayer, Kanal `de.luckykvd.feder/voice`, Berechtigung RECORD_AUDIO wird beim ersten Start abgefragt). Dart: `lib/data/voice_notes.dart`, Oberfläche `lib/components/voice/voice_sheet.dart`.
+- **Fakt:** Einstieg: Mikrofon-Symbol in der Kopfzeile der Startseite (Schnellaufnahme, Liste aller Aufnahmen) und Eintrag „Sprachaufnahme“ im ⋮-Menü einer Notiz (Aufnahme zu dieser Notiz, Liste ihrer Aufnahmen). Wird das Fenster während einer Aufnahme geschlossen, wird sie gespeichert.
+- **Unsicher:** Die Zuordnung zur Notiz läuft über den Notiznamen im Dateinamen. Wird eine Notiz umbenannt, bleiben ihre Aufnahmen in „Sprachnotizen“, gehören aber nicht mehr zu ihr; gleichnamige Notizen in verschiedenen Ordnern teilen sich die Liste. Nicht umgesetzt: Marker auf dem Blatt, Mitlaufen des Textes, Umwandlung in Text.

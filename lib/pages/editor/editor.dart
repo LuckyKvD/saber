@@ -69,6 +69,8 @@ import 'package:saber/data/diary.dart';
 import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/components/voice/voice_sheet.dart';
+import 'package:saber/data/voice_notes.dart';
 import 'package:saber/data/nextcloud/own_versions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
@@ -3783,6 +3785,9 @@ class EditorState extends State<Editor> {
             });
           },
           gestureLocks: _gestureLocks(),
+          onVoice: VoiceNotes.supported
+              ? () => showVoiceSheet(context, noteName: p.basename(coreInfo.filePath))
+              : null,
           pickPhoto: _pickPhotos,
           toggleWritingPad: _toggleWritingPad,
           toggleGuide: _toggleGuide,

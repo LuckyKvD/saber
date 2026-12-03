@@ -18,6 +18,7 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Feder-Startseite: letzte Anrufe (nur anzeigen, bleibt auf dem Gerät) -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
    <application
         android:label="Feder"

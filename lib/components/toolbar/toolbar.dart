@@ -54,6 +54,7 @@ class Toolbar extends StatefulWidget {
     required this.isRedoPossible,
     required this.toggleFingerDrawing,
     this.gestureLocks = const [],
+    this.onVoice,
     required this.pickPhoto,
     required this.toggleWritingPad,
     required this.toggleGuide,
@@ -105,6 +106,9 @@ class Toolbar extends StatefulWidget {
 
   /// Feder: Zoom-, Ein-Finger- und Achsen-Sperre als Einträge im ⋮-Menü.
   final List<GestureLockItem> gestureLocks;
+
+  /// Feder: Sprachaufnahme zu dieser Notiz (Eintrag im ⋮-Menü).
+  final VoidCallback? onVoice;
 
   final VoidCallback pickPhoto;
 
@@ -529,6 +533,14 @@ class _ToolbarState extends State<Toolbar> {
           selected: g.selected,
           enabled: true,
           onTap: g.onTap,
+        ),
+      if (widget.onVoice != null)
+        _ToolItem(
+          tooltip: 'Sprachaufnahme',
+          icon: Icons.mic_none,
+          selected: false,
+          enabled: true,
+          onTap: widget.onVoice!,
         ),
       _ToolItem(
         tooltip: 'Tabelle einfügen',

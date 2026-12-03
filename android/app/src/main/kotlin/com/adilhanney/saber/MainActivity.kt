@@ -29,6 +29,9 @@ import org.bouncycastle.crypto.generators.Argon2BytesGenerator
 import org.bouncycastle.crypto.params.Argon2Parameters
 
 class MainActivity: FlutterFragmentActivity() {
+    // Feder-Sprachnotizen: Aufnahme und Wiedergabe (siehe VoiceChannel).
+    private val voice by lazy { VoiceChannel(this) }
+
     // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
     private var calcPool: android.media.SoundPool? = null
     private val calcIds = HashMap<String, Int>()
@@ -90,6 +93,9 @@ class MainActivity: FlutterFragmentActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == VoiceChannel.PERMISSION_CODE) {
+            voice.onPermission(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
+        }
         if (requestCode == 4711) {
             callPermResult?.success(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
             callPermResult = null
@@ -132,6 +138,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerWidgetChannel(flutterEngine)
         registerLocationChannel(flutterEngine)
         registerCallLogChannel(flutterEngine)
+        voice.register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/ink")
             .setMethodCallHandler { call, result ->
                 if (call.method == "recognize") {

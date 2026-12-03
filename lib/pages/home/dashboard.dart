@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/call_log.dart';
+import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
@@ -597,6 +598,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 unawaited(_refresh());
               },
             ),
+          IconButton(tooltip: 'Schnelle Sprachaufnahme', icon: const Icon(Icons.mic), onPressed: () => showVoiceSheet(context)),
           IconButton(tooltip: 'Kalender und Aufgabenlisten wählen', icon: const Icon(Icons.tune), onPressed: _choose),
         ],
       ),
