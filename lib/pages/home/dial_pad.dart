@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
 import 'package:saber/data/phone_state.dart';
@@ -125,7 +126,7 @@ class _DialPadState extends State<_DialPad> {
 
   Widget _contactTile(DavContact c) => ListTile(
     dense: true,
-    leading: const Icon(Icons.person),
+    leading: ContactAvatar(c),
     title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: Text(c.phones.isEmpty ? 'Keine Rufnummer' : c.phones.map((p) => p.number).join('  ·  '), maxLines: 1, overflow: TextOverflow.ellipsis),
     onTap: () => widget.onCallContact(c),

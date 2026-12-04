@@ -1,19 +1,17 @@
 import 'package:saber/data/tasks/dav_contacts.dart';
 
-/// Warum Kontakte als Doppelte gelten.
-enum DupReason {
-  name('Gleicher Name'),
-  email('Gleiche E-Mail'),
-  phone('Gleiche Telefonnummer');
-
-  const DupReason(this.label);
-  final String label;
-}
-
 class DupGroup {
-  const DupGroup(this.contacts, this.reasons);
+  const DupGroup(this.contacts, {required this.phonesSame, required this.emailsSame});
   final List<DavContact> contacts;
-  final Set<DupReason> reasons;
+
+  /// Alle Kontakte der Gruppe haben dieselben Nummern.
+  final bool phonesSame;
+
+  /// Alle Kontakte der Gruppe haben dieselben E-Mails (oder keiner hat eine).
+  final bool emailsSame;
+
+  /// Nur der Name unterscheidet sich nicht: Nummern und E-Mails stimmen ebenfalls überein.
+  bool get identical => phonesSame && emailsSame;
 }
 
 /// Sucht Kontakte, die zusammengehören: gleicher Name (Reihenfolge, Komma, Umlaute egal),
@@ -62,56 +60,33 @@ abstract class ContactDuplicates {
     return v.contains('@') ? v : null;
   }
 
-  static Set<String> _keys(DavContact c, DupReason r) => switch (r) {
-    DupReason.name => {?nameKey(c.name)},
-    DupReason.email => {for (final e in c.emails) ?emailKey(e)},
-    DupReason.phone => {for (final p in c.phones) ?phoneKey(p.number)},
-  };
-
+  /// Gruppiert ausschließlich nach Name. Nummern und E-Mails gleicher Namen werden nur verglichen
+  /// (für die Anzeige), nie als Grund für eine Gruppe benutzt (Firmennummern teilen sich viele Personen).
   static List<DupGroup> find(List<DavContact> all) {
-    final parent = List<int>.generate(all.length, (i) => i);
-    int root(int i) {
-      while (parent[i] != i) {
-        parent[i] = parent[parent[i]];
-        i = parent[i];
-      }
-      return i;
+    final byName = <String, List<DavContact>>{};
+    for (final c in all) {
+      final k = nameKey(c.name);
+      if (k != null) byName.putIfAbsent(k, () => []).add(c);
+    }
+    bool same(Iterable<Set<String>> sets) {
+      final l = sets.toList();
+      return l.every((e) => e.length == l.first.length && e.containsAll(l.first));
     }
 
-    for (final r in DupReason.values) {
-      final first = <String, int>{};
-      for (var i = 0; i < all.length; i++) {
-        for (final k in _keys(all[i], r)) {
-          final j = first[k];
-          if (j == null) {
-            first[k] = i;
-          } else {
-            parent[root(i)] = root(j);
-          }
-        }
-      }
-    }
-    final comps = <int, List<DavContact>>{};
-    for (var i = 0; i < all.length; i++) {
-      comps.putIfAbsent(root(i), () => []).add(all[i]);
-    }
     final out = <DupGroup>[];
-    for (final members in comps.values) {
+    for (final members in byName.values) {
       if (members.length < 2) continue;
-      final reasons = <DupReason>{};
-      for (final r in DupReason.values) {
-        final seen = <String>{};
-        for (final c in members) {
-          for (final k in _keys(c, r)) {
-            if (!seen.add(k)) reasons.add(r);
-          }
-        }
-      }
       members.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-      out.add(DupGroup(members, reasons));
+      out.add(
+        DupGroup(
+          members,
+          phonesSame: same(members.map((c) => {for (final p in c.phones) ?phoneKey(p.number)})),
+          emailsSame: same(members.map((c) => {for (final e in c.emails) ?emailKey(e)})),
+        ),
+      );
     }
     out.sort((a, b) {
-      final c = b.contacts.length.compareTo(a.contacts.length);
+      final c = a.identical == b.identical ? 0 : (a.identical ? -1 : 1);
       return c != 0 ? c : a.contacts.first.name.toLowerCase().compareTo(b.contacts.first.name.toLowerCase());
     });
     return out;

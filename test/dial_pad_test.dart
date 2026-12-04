@@ -274,24 +274,28 @@ void main() {
     expect(ContactDuplicates.emailKey('kein-at'), isNull);
   });
 
-  test('Doppelte: Gruppen, Gründe, Verkettung, Vorschlag, Zusammenführen', () {
+  test('Doppelte: nur der Name gruppiert, Nummern/E-Mails nur Vergleich', () {
     const a = DavContact(uid: 'a', name: 'Hans Müller', phones: [DavPhone('Mobil', '0171 1234567')], emails: ['h@x.de']);
-    const b = DavContact(uid: 'b', name: 'Müller, Hans', phones: [DavPhone('Privat', '06701 555')]);
-    const c = DavContact(uid: 'c', name: 'H. M.', phones: [DavPhone('Mobil', '+49 171 1234567'), DavPhone('Arbeit', '06701 9999')], emails: ['H@X.de']);
-    const d = DavContact(uid: 'd', name: 'Karl Klein', phones: [DavPhone('Mobil', '0160 1111111')]);
-    const e = DavContact(uid: 'e', name: 'Karl Klein', phones: [DavPhone('Mobil', '0170 2222222')]);
+    const b = DavContact(uid: 'b', name: 'Müller, Hans', phones: [DavPhone('Privat', '+49 171 1234567')], emails: ['H@X.de']);
+    const c = DavContact(uid: 'c', name: 'Hans Müller', phones: [DavPhone('Arbeit', '06701 9999')]);
+    // gleiche Firmennummer, andere Namen: dürfen NICHT zusammenfallen
+    const p = DavContact(uid: 'p', name: 'Peter Meyer', phones: [DavPhone('Arbeit', '06701 100')]);
+    const g = DavContact(uid: 'g', name: 'Günther Philipp', phones: [DavPhone('Arbeit', '06701 100')], emails: ['info@firma.de']);
+    const q = DavContact(uid: 'q', name: 'Günther Philipp', phones: [DavPhone('Arbeit', '06701 200')], emails: ['info@firma.de']);
     const f = DavContact(uid: 'f', name: 'Einzeln');
-    final groups = ContactDuplicates.find([a, b, c, d, e, f]);
+    final groups = ContactDuplicates.find([a, b, c, p, g, q, f]);
     expect(groups.length, 2);
-    // a, b (Name) und c (Nummer + E-Mail) hängen zusammen
-    expect(groups.first.contacts.map((x) => x.uid).toSet(), {'a', 'b', 'c'});
-    expect(groups.first.reasons, {DupReason.name, DupReason.email, DupReason.phone});
-    expect(groups.last.contacts.map((x) => x.uid).toSet(), {'d', 'e'});
-    expect(groups.last.reasons, {DupReason.name});
-    expect(ContactDuplicates.suggestKeeper(groups.first.contacts).uid, 'c');
-    final extra = ContactDuplicates.extraPhones(c, [a, b]);
-    expect(extra.map((p) => p.number), ['06701 555']); // 0171… steckt schon im Haupteintrag
-    expect(ContactDuplicates.find([a, f]), isEmpty);
+    final hans = groups.firstWhere((x) => x.contacts.any((k) => k.uid == 'a'));
+    expect(hans.contacts.map((k) => k.uid).toSet(), {'a', 'b', 'c'});
+    expect(hans.phonesSame, isFalse);
+    final gp = groups.firstWhere((x) => x.contacts.any((k) => k.uid == 'g'));
+    expect(gp.contacts.map((k) => k.uid).toSet(), {'g', 'q'});
+    expect(gp.phonesSame, isFalse);
+    expect(gp.emailsSame, isTrue);
+    expect(ContactDuplicates.find([a, b]).single.identical, isTrue);
+    expect(ContactDuplicates.find([p, f]), isEmpty);
+    expect(ContactDuplicates.suggestKeeper(hans.contacts).uid, 'a');
+    expect(ContactDuplicates.extraPhones(c, [a, b]).map((x) => x.number), ['0171 1234567']);
   });
 
   test('Kontakt: E-Mail wird gelesen und überlebt JSON', () {
@@ -305,8 +309,8 @@ void main() {
     const b = DavContact(uid: 'b', name: 'Hans Müller', phones: [DavPhone('Mobil', '0171 1234567')]);
     await tester.pumpWidget(MaterialApp(home: DuplicateContactsPage(initial: const [a, b], reload: () async => const [a, b])));
     expect(find.byKey(const Key('dup-group-0')), findsOneWidget);
-    expect(find.text('Gleicher Name'), findsOneWidget);
-    expect(find.text('Gleiche Telefonnummer'), findsOneWidget);
+    expect(find.text('Komplett identisch'), findsOneWidget);
+    expect(find.byKey(const Key('dup-check-0')), findsOneWidget);
     expect(find.text('Hans Müller'), findsNWidgets(2));
     await tester.pumpWidget(MaterialApp(home: DuplicateContactsPage(key: UniqueKey(), initial: const [a], reload: () async => const [a])));
     expect(find.textContaining('Keine doppelten Kontakte'), findsOneWidget);

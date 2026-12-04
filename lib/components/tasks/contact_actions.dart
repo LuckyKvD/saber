@@ -45,9 +45,9 @@ Future<bool> deleteContact(BuildContext context, DavContact c) async {
 /// Doppelte zusammenführen: [keep] bekommt fehlende Nummern, E-Mail und Foto der [others], danach
 /// werden die [others] im Adressbuch gelöscht. Wirft bei Fehlern (dann ist nichts gelöscht, solange
 /// schon das Ändern des Haupteintrags scheitert).
-Future<void> mergeContacts(DavContact keep, List<DavContact> others) async {
+Future<void> mergeContacts(DavContact keep, List<DavContact> others, {bool takePhones = true}) async {
   final d = DavContacts.detail(await NextcloudDav.fetchContactCard(keep));
-  final extra = ContactDuplicates.extraPhones(keep, others);
+  final extra = takePhones ? ContactDuplicates.extraPhones(keep, others) : const <DavPhone>[];
   final email = d.email.isNotEmpty ? d.email : (others.expand((o) => o.emails).firstOrNull ?? '');
   final photo = keep.photo == null ? others.map((o) => o.photo).whereType<Uint8List>().firstOrNull : null;
   await NextcloudDav.updateContact(

@@ -790,10 +790,15 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Beobachtet beim Speichern eines Kontakts mit Foto: Nextcloud lehnte das `PUT` mit `If-Match` ab (412). Ursache nicht bestätigt (Vermutung: ETag beim Lesen verändert, z. B. `-gzip` oder `W/` durch Proxy/Kompression).
 - Maßnahmen: vCard wird ohne Kompression gelesen (`Accept-Encoding: identity`), der ETag wird normalisiert (`NextcloudDav.normalizeEtag`). Bei erneutem 412 liest Feder frisch und wiederholt; beim dritten Versuch wird ohne `If-Match` geschrieben, weil zwischen Lesen und Schreiben nur Millisekunden liegen. Ein echter Konflikt mit einem anderen Gerät im selben Moment würde dadurch überschrieben (Restrisiko, bewusst in Kauf genommen).
 
-## Doppelte Kontakte (Build 376)
+## Doppelte Kontakte (Build 378)
 
-- Einstieg: Dashboard-AppBar, Symbol „Personen“ (`dup-contacts-btn`). Lädt die Kontakte frisch aus Nextcloud und öffnet `DuplicateContactsPage`.
-- Erkennung (`lib/data/tasks/contact_duplicates.dart`): gleicher Name (Groß-/Kleinschreibung, Reihenfolge, Komma, Umlaute/ß/Akzente egal; reine Ziffernnamen zählen nicht), gleiche E-Mail (Kleinschreibung), gleiche Telefonnummer (nur Ziffern, `(0)` weg, +49/0049 → 0; unter 6 Ziffern ignoriert). Kontakte, die über mehrere Merkmale verkettet sind, landen in einer Gruppe (Union-Find). Gründe werden als Chips angezeigt.
-- Aktionen je Kontakt: Bearbeiten / Löschen (⋮). Je Gruppe: „Zusammenführen …“ – Haupteintrag wählbar (Vorschlag: meiste Angaben). Übernommen werden fehlende Nummern, E-Mail (nur eine) und Foto, danach werden die anderen in Nextcloud gelöscht (nicht rückgängig).
-- Grenzen: Notizen/Adressen der gelöschten Einträge gehen verloren; „Das sind verschiedene Personen“ lässt sich nicht merken (Gruppe erscheint bei jeder Suche wieder); gleicher Name heißt nicht immer dieselbe Person.
-- EMAIL wird jetzt im REPORT mitgeladen (`DavContact.emails`); alte Zwischenspeicher haben keine E-Mails, bis neu geladen wird.
+- Einstieg: Dashboard-AppBar, Symbol „Personen“ (`dup-contacts-btn`); lädt die Kontakte frisch aus Nextcloud.
+- Gruppiert wird **ausschließlich nach Name** (`ContactDuplicates.nameKey`: Groß-/Kleinschreibung, Reihenfolge, Komma, Umlaute/ß/Akzente egal; reine Ziffernnamen zählen nicht). Gleiche Nummern/E-Mails bei verschiedenen Namen (Firmennummer) bilden keine Gruppe. Nummern (`phoneKey`: nur Ziffern, +49/0049→0, unter 6 Ziffern ignoriert) und E-Mails werden nur verglichen und als Chips gezeigt: „Komplett identisch“, „Nummern gleich/abweichend“, „E-Mails abweichend“.
+- Mehrfachauswahl: Häkchen je Gruppe; Menü „Auswählen“: alle / nur komplett identische / nur Nummern weichen ab / aufheben. Dann „n Gruppen zusammenführen …“: je Gruppe ein Dialog (Gruppe i von n) mit Haupteintrag (Vorschlag: meiste Angaben), Häkchen „Abweichende Nummern übernehmen“, Knöpfe Abbrechen / Überspringen / Rest automatisch (Vorschlag ohne Nachfrage) / Zusammenführen. Jede bestätigte Gruppe wird sofort ausgeführt.
+- Zusammenführen: Haupteintrag bekommt fehlende Nummern (optional), E-Mail (nur eine) und Foto; die anderen werden in Nextcloud gelöscht (nicht rückgängig). Notizen/Adressen der gelöschten gehen verloren. Einzeln bearbeiten/löschen über ⋮.
+- Grenzen: „verschiedene Personen“ lässt sich nicht merken; gleicher Name = gleiche Gruppe, auch wenn es zwei Personen sind.
+
+## Kontaktfotos überall (Build 378)
+
+- `ContactAvatar` (`lib/components/tasks/contact_avatar.dart`) zeigt Foto, sonst Initialen; benutzt in Telefontastatur (Favoriten, Suche, Kontaktliste), Dashboard-Favoriten, Kontakte-wählen-Dialog, Duplikate-Seite und Merge-Dialog.
+- Fotolimit beim Lesen von 200 KB auf 800 KB erhöht (größere Fotos wurden vorher verworfen; Vermutung: Ursache für fehlende Bilder bei manchen Kontakten). Größere bleiben ohne Foto.

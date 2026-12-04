@@ -219,7 +219,7 @@ abstract class DavContacts {
   }
 
   /// Größte Bilddatei, die wir für die Startseite behalten (Bytes).
-  static const maxPhotoBytes = 200 * 1024;
+  static const maxPhotoBytes = 800 * 1024;
 
   static String _unescape(String s) => s
       .replaceAll(r'\n', '\n')

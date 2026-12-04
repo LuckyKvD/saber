@@ -9,6 +9,7 @@ import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/phone.dart';
 import 'package:saber/components/tasks/new_contact_dialog.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
+import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/pages/home/duplicate_contacts_page.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/prefs.dart';
@@ -328,11 +329,17 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                             onChanged: k.markedFavorite ? null : (v) => set(() => v == true ? sel.add(k.uid) : sel.remove(k.uid)),
                             title: Text(k.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                             subtitle: Text(k.markedFavorite ? 'In Nextcloud markiert' : (k.phones.isEmpty ? 'Keine Rufnummer' : '${k.phones.length} Rufnummer(n)')),
-                            secondary: ContactMenuButton(
-                              onSelected: (a) {
-                                wantAct = (a, k);
-                                Navigator.pop(c);
-                              },
+                            secondary: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ContactAvatar(k, radius: 16),
+                                ContactMenuButton(
+                                  onSelected: (a) {
+                                    wantAct = (a, k);
+                                    Navigator.pop(c);
+                                  },
+                                ),
+                              ],
                             ),
                           );
                         },
@@ -1107,14 +1114,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         ListTile(
           dense: true,
           visualDensity: VisualDensity.compact,
-          leading: CircleAvatar(
-            radius: 18,
-            backgroundColor: cs.primaryContainer,
-            foregroundColor: cs.onPrimaryContainer,
-            backgroundImage: c.photo == null ? null : MemoryImage(c.photo!),
-            onBackgroundImageError: c.photo == null ? null : (_, _) {},
-            child: c.photo == null ? Text(c.initials, style: const TextStyle(fontSize: 13)) : null,
-          ),
+          leading: ContactAvatar(c),
           title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(
             c.phones.isEmpty ? 'Keine Rufnummer' : (c.phones.length == 1 ? c.phones.first.number : '${c.phones.length} Rufnummern'),
