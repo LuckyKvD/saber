@@ -466,13 +466,25 @@ abstract class NextcloudDav {
   static Future<({String body, String? etag})> _get(Uri url) async {
     final client = NextcloudClientExtension.newHttpClient();
     try {
-      final request = http.Request('GET', url)..headers['Authorization'] = _authHeader;
+      // Ohne Kompression lesen: komprimierte Antworten bekommen bei manchen Servern einen veränderten ETag (…-gzip, W/…).
+      final request = http.Request('GET', url)
+        ..headers['Authorization'] = _authHeader
+        ..headers['Accept-Encoding'] = 'identity';
       final r = await http.Response.fromStream(await client.send(request));
       if (r.statusCode != 200) throw StateError('Eintrag nicht lesbar (Status ${r.statusCode}).');
-      return (body: utf8.decode(r.bodyBytes, allowMalformed: true), etag: r.headers['etag']);
+      return (body: utf8.decode(r.bodyBytes, allowMalformed: true), etag: normalizeEtag(r.headers['etag']));
     } finally {
       client.close();
     }
+  }
+
+  /// ETag für `If-Match` vergleichbar machen: ohne `W/`-Präfix und ohne `-gzip`-Anhängsel.
+  static String? normalizeEtag(String? e) {
+    if (e == null) return null;
+    var v = e.trim();
+    if (v.startsWith('W/')) v = v.substring(2);
+    v = v.replaceFirst(RegExp(r'-(gzip|br|deflate)(?=")'), '');
+    return v.isEmpty ? null : v;
   }
 
   static Future<void> _putOver(Uri url, String ics, String? etag, {String contentType = 'text/calendar; charset=utf-8'}) async {
@@ -968,9 +980,19 @@ abstract class NextcloudDav {
     final reason = notReadyReason();
     if (reason != null) throw StateError(reason);
     final url = _contactUrl(c);
-    final cur = await _get(url);
-    final text = DavContacts.rewrite(cur.body, first: firstName, last: lastName, org: organization, phones: phones, email: email, note: note, photo: photo, removePhoto: removePhoto);
-    await _putOver(url, text, cur.etag, contentType: 'text/vcard; charset=utf-8');
+    // Lesen und Schreiben liegen Millisekunden auseinander. Lehnt der Server das If-Match trotzdem ab
+    // (412), einmal frisch lesen und wiederholen; hilft das nicht, ist der ETag dort nicht vergleichbar
+    // (Proxy, Kompression) und es wird ohne If-Match geschrieben.
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final cur = await _get(url);
+      final text = DavContacts.rewrite(cur.body, first: firstName, last: lastName, org: organization, phones: phones, email: email, note: note, photo: photo, removePhoto: removePhoto);
+      try {
+        await _putOver(url, text, attempt < 2 ? cur.etag : null, contentType: 'text/vcard; charset=utf-8');
+        return;
+      } on StateError catch (e) {
+        if (!e.message.startsWith('Der Eintrag wurde inzwischen') || attempt == 2) rethrow;
+      }
+    }
   }
 
   /// Löscht einen Kontakt im Adressbuch (endgültig auf dem Server; Nextcloud hat dafür keinen Papierkorb für Kontakte).

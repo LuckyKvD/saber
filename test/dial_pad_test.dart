@@ -5,6 +5,7 @@ import 'package:image/image.dart' as img;
 import 'package:saber/components/tasks/contact_photo.dart';
 import 'package:saber/data/phone_state.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/pages/home/dial_pad.dart';
 
 const _anna = DavContact(uid: '1', name: 'Anna Beispiel', phones: [DavPhone('Handy', '0171 234-5678')]);
@@ -247,5 +248,14 @@ void main() {
     expect(back.height, 400);
     expect(out.length, lessThan(DavContacts.maxPhotoBytes));
     expect(await prepareContactPhoto(Uint8List.fromList([1, 2, 3])), isNull);
+  });
+
+  test('ETag für If-Match: W/ und -gzip entfernt', () {
+    expect(NextcloudDav.normalizeEtag('"abc123"'), '"abc123"');
+    expect(NextcloudDav.normalizeEtag('W/"abc123"'), '"abc123"');
+    expect(NextcloudDav.normalizeEtag('"abc123-gzip"'), '"abc123"');
+    expect(NextcloudDav.normalizeEtag('W/"abc-br"'), '"abc"');
+    expect(NextcloudDav.normalizeEtag(null), isNull);
+    expect(NextcloudDav.normalizeEtag('  '), isNull);
   });
 }
