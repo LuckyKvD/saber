@@ -604,12 +604,14 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           children: [
             ListTile(leading: const Icon(Icons.event), title: const Text('Neuer Termin'), onTap: () => Navigator.of(c).pop('event')),
             ListTile(leading: const Icon(Icons.checklist), title: const Text('Neue Aufgabe'), onTap: () => Navigator.of(c).pop('task')),
+            ListTile(key: const Key('add-contact'), leading: const Icon(Icons.person_add_alt_1), title: const Text('Neuer Kontakt'), onTap: () => Navigator.of(c).pop('contact')),
           ],
         ),
       ),
     );
     if (what == 'event') await _editEvent();
     if (what == 'task') await _editTask();
+    if (what == 'contact') await _newContact();
   }
 
   /// Lädt die Termine des angezeigten Monats für den Monatskalender.
@@ -735,7 +737,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             child: const Icon(Icons.dialpad),
           ),
           const SizedBox(width: 12),
-          FloatingActionButton(heroTag: 'add-fab', tooltip: 'Termin oder Aufgabe anlegen', onPressed: _add, child: const Icon(Icons.add)),
+          FloatingActionButton(heroTag: 'add-fab', tooltip: 'Termin, Aufgabe oder Kontakt anlegen', onPressed: _add, child: const Icon(Icons.add)),
         ],
       ),
       body: LayoutBuilder(
