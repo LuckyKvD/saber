@@ -1771,6 +1771,16 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             onPressed: _redo.isEmpty ? null : () => _undoRedo(false),
           ),
           if (wb != null)
+            IconButton(
+              key: const Key('sheet-ai-btn'),
+              tooltip: 'KI',
+              icon: const Icon(Icons.auto_awesome),
+              onPressed: () => _subMenu('KI', [
+                ('ai', Icons.fact_check_outlined, 'Auswahl prüfen, erklären, Formel …'),
+                ('ai-new', Icons.table_chart_outlined, 'Tabelle erstellen …'),
+              ]),
+            ),
+          if (wb != null)
             PopupMenuButton<String>(
               onSelected: _onMenu,
               itemBuilder: (_) => const [

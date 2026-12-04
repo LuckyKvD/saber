@@ -185,13 +185,18 @@ class NewsApi {
     }
   }
 
-  static NewsException _fail(http.Response r, {String? what}) {
+  static NewsException _fail(
+    http.Response r, {
+    String? what,
+    String exists = 'Diesen Feed gibt es schon.',
+    String invalid = 'Der Server kann diesen Feed nicht lesen. Prüfe die Adresse.',
+  }) {
     final msg = switch (r.statusCode) {
       401 || 403 => 'Anmeldung abgelehnt. Prüfe Nutzername und Passwort unter Einstellungen → Nextcloud.',
       404 => 'Die News-App ist auf diesem Server nicht installiert oder nicht aktiviert '
           '(oder der Eintrag existiert nicht mehr).',
-      409 => 'Diesen Feed gibt es schon.',
-      422 => 'Der Server kann diesen Feed nicht lesen. Prüfe die Adresse.',
+      409 => exists,
+      422 => invalid,
       >= 500 => 'Der Server meldet einen Fehler (${r.statusCode}). Später erneut versuchen.',
       _ => 'Fehler ${r.statusCode}${what == null ? '' : ' bei $what'}.',
     };
@@ -225,9 +230,12 @@ class NewsApi {
     ];
   }
 
-  Future<List<NewsFeed>> feeds() async {
+  Future<List<NewsFeed>> feeds() async => (await feedsInfo()).feeds;
+
+  /// Feeds samt der neuesten Artikel-Id (0, wenn es noch keine Artikel gibt).
+  Future<({List<NewsFeed> feeds, int newestItemId})> feedsInfo() async {
     final j = await _getJson('/feeds', what: 'Feeds');
-    return parseFeeds(j);
+    return (feeds: parseFeeds(j), newestItemId: (j['newestItemId'] as num?)?.toInt() ?? 0);
   }
 
   static List<NewsFeed> parseFeeds(Map<String, dynamic> j) {
@@ -271,17 +279,27 @@ class NewsApi {
     ];
   }
 
-  /// Schreibende Aufrufe: laut Doku PUT, manche Versionen kennen nur POST.
-  Future<void> _write(String path, {Object? json}) async {
+  /// Schreibende Aufrufe. Die aktuelle Doku nennt für Gelesen/Verschieben/Umbenennen POST,
+  /// ältere Fassungen PUT; deshalb wird die andere Methode bei 404/405 nachversucht.
+  /// [put] stellt PUT an die erste Stelle (Ordner umbenennen).
+  Future<void> _write(
+    String path, {
+    Object? json,
+    bool put = false,
+    String exists = 'Diesen Feed gibt es schon.',
+    String invalid = 'Der Server kann diesen Feed nicht lesen. Prüfe die Adresse.',
+  }) async {
     final url = _uri(path);
-    final r = await _send('PUT', url, json: json);
+    final order = put ? const ['PUT', 'POST'] : const ['POST', 'PUT'];
+    final r = await _send(order[0], url, json: json);
     if (r.statusCode == 200 || r.statusCode == 204) return;
     if (r.statusCode == 405 || r.statusCode == 404) {
-      final r2 = await _send('POST', url, json: json);
+      final r2 = await _send(order[1], url, json: json);
       if (r2.statusCode == 200 || r2.statusCode == 204) return;
-      throw _fail(r2);
+      // 405 sagt nur „falsche Methode“; die aussagekräftigere Antwort melden.
+      throw _fail(r2.statusCode == 405 ? r : r2, exists: exists, invalid: invalid);
     }
-    throw _fail(r);
+    throw _fail(r, exists: exists, invalid: invalid);
   }
 
   Future<void> setRead(int itemId, bool read) => _write('/items/$itemId/${read ? 'read' : 'unread'}');
@@ -300,6 +318,50 @@ class NewsApi {
       // fällt unten auf die Meldung zurück
     }
     throw const NewsException('Der Feed wurde angelegt, die Antwort war aber nicht lesbar. Aktualisiere die Liste.');
+  }
+
+  /// Markiert alles bis [newestItemId] als gelesen (Feed, Ordner oder alle).
+  Future<void> markAllRead(NewsScope scope, int id, int newestItemId) {
+    final path = switch (scope) {
+      NewsScope.feed => '/feeds/$id/read',
+      NewsScope.folder => '/folders/$id/read',
+      _ => '/items/read',
+    };
+    return _write(path, json: {'newestItemId': newestItemId});
+  }
+
+  Future<void> moveFeed(int feedId, int? folderId) => _write('/feeds/$feedId/move', json: {'folderId': folderId});
+
+  Future<void> renameFeed(int feedId, String title) =>
+      _write('/feeds/$feedId/rename', json: {'feedTitle': title.trim()});
+
+  static const _folderExists = 'Einen Ordner mit diesem Namen gibt es schon.';
+  static const _folderInvalid = 'Dieser Ordnername ist nicht erlaubt.';
+
+  Future<NewsFolder> createFolder(String name) async {
+    final r = await _send('POST', _uri('/folders'), json: {'name': name.trim()});
+    if (r.statusCode != 200 && r.statusCode != 201) {
+      throw _fail(r, exists: _folderExists, invalid: _folderInvalid);
+    }
+    try {
+      final j = jsonDecode(utf8.decode(r.bodyBytes));
+      final l = j is Map ? j['folders'] : null;
+      if (l is List && l.isNotEmpty && l.first is Map<String, dynamic>) {
+        return NewsFolder.fromJson(l.first as Map<String, dynamic>);
+      }
+    } on FormatException {
+      // fällt unten auf die Meldung zurück
+    }
+    throw const NewsException('Der Ordner wurde angelegt, die Antwort war aber nicht lesbar. Aktualisiere die Liste.');
+  }
+
+  Future<void> renameFolder(int folderId, String name) =>
+      _write('/folders/$folderId', json: {'name': name.trim()}, put: true, exists: _folderExists, invalid: _folderInvalid);
+
+  /// Löscht den Ordner **mit allen Feeds darin** (so arbeitet die News-App).
+  Future<void> deleteFolder(int folderId) async {
+    final r = await _send('DELETE', _uri('/folders/$folderId'));
+    if (r.statusCode != 200 && r.statusCode != 204) throw _fail(r);
   }
 
   Future<void> deleteFeed(int feedId) async {

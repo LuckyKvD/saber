@@ -57,6 +57,9 @@ class NewsCache {
   List<NewsFolder> folders = [];
   List<NewsFeed> feeds = [];
   int structureTime = 0;
+
+  /// Neueste bekannte Artikel-Id (für „alle als gelesen“).
+  int newestItemId = 0;
   final Map<String, ({int time, List<NewsItem> items})> lists = {};
 
   bool get hasStructure => structureTime > 0;
@@ -69,6 +72,7 @@ class NewsCache {
       folders = [for (final e in (j['folders'] as List? ?? const [])) NewsFolder.fromJson(e as Map<String, dynamic>)];
       feeds = [for (final e in (j['feeds'] as List? ?? const [])) NewsFeed.fromJson(e as Map<String, dynamic>)];
       structureTime = (j['time'] as num?)?.toInt() ?? 0;
+      newestItemId = (j['newest'] as num?)?.toInt() ?? 0;
       lists.clear();
       final l = j['lists'] as Map<String, dynamic>? ?? const {};
       for (final e in l.entries) {
@@ -89,6 +93,7 @@ class NewsCache {
 
   Future<void> save() => store.write(jsonEncode({
     'time': structureTime,
+    'newest': newestItemId,
     'folders': [for (final f in folders) f.toJson()],
     'feeds': [for (final f in feeds) f.toJson()],
     'lists': {
@@ -97,9 +102,10 @@ class NewsCache {
     },
   }));
 
-  void putStructure(List<NewsFolder> fo, List<NewsFeed> fe) {
+  void putStructure(List<NewsFolder> fo, List<NewsFeed> fe, {int? newest}) {
     folders = fo;
     feeds = fe;
+    if (newest != null) newestItemId = newest;
     structureTime = DateTime.now().millisecondsSinceEpoch;
   }
 

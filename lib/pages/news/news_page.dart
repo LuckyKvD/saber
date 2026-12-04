@@ -60,8 +60,9 @@ class _NewsPageState extends State<NewsPage> {
       _error = null;
     });
     try {
-      final r = await Future.wait([_api.folders(), _api.feeds()]);
-      _cache.putStructure(r[0] as List<NewsFolder>, r[1] as List<NewsFeed>);
+      final r = await Future.wait<Object>([_api.folders(), _api.feedsInfo()]);
+      final info = r[1] as ({List<NewsFeed> feeds, int newestItemId});
+      _cache.putStructure(r[0] as List<NewsFolder>, info.feeds, newest: info.newestItemId);
       await _cache.save();
       if (mounted) setState(() => _offline = false);
     } on NewsException catch (e) {
@@ -136,6 +137,105 @@ class _NewsPageState extends State<NewsPage> {
     }
   }
 
+  /// Führt eine Serveränderung aus, meldet das Ergebnis und lädt die Übersicht neu.
+  Future<void> _run(Future<void> Function() job, String done) async {
+    try {
+      await job();
+      _snack(done);
+    } on NewsException catch (e) {
+      _snack(e.message);
+    }
+    if (mounted) await _refresh();
+  }
+
+  Future<String?> _askName(String title, String label, {String initial = ''}) {
+    return showDialog<String>(
+      context: context,
+      builder: (_) => _NameDialog(title: title, label: label, initial: initial),
+    );
+  }
+
+  Future<void> _markAll(String name, NewsScope scope, int id, int unread) async {
+    if (!await _confirmMarkAll(context, name, unread: unread) || !mounted) return;
+    if (_cache.newestItemId <= 0) {
+      _snack('Es gibt noch keine Artikel.');
+      return;
+    }
+    await _run(() => _api.markAllRead(scope, id, _cache.newestItemId), '„$name“: alles als gelesen markiert.');
+  }
+
+  Future<void> _newFolder() async {
+    final name = await _askName('Ordner anlegen', 'Name des Ordners');
+    if (name == null || !mounted) return;
+    await _run(() async => _api.createFolder(name), 'Ordner „$name“ angelegt.');
+  }
+
+  Future<void> _renameFolder(NewsFolder f) async {
+    final name = await _askName('Ordner umbenennen', 'Neuer Name', initial: f.name);
+    if (name == null || name == f.name || !mounted) return;
+    await _run(() => _api.renameFolder(f.id, name), 'Ordner heißt jetzt „$name“.');
+  }
+
+  Future<void> _deleteFolder(NewsFolder f, int feedCount) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Ordner löschen?'),
+        content: Text(
+          feedCount == 0
+              ? '„${f.name}“ ist leer und wird gelöscht.'
+              : 'Achtung: Die News-App löscht mit dem Ordner „${f.name}“ auch die $feedCount '
+                    'Feed${feedCount == 1 ? '' : 's'} darin samt allen Artikeln auf deinem Server. '
+                    'Das lässt sich nicht rückgängig machen. Wenn du die Feeds behalten willst, verschiebe sie '
+                    'vorher in einen anderen Ordner.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
+          FilledButton(
+            key: const Key('news-folder-delete-confirm'),
+            onPressed: () => Navigator.of(c).pop(true),
+            child: Text(feedCount == 0 ? 'Löschen' : 'Ordner und Feeds löschen'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _run(() => _api.deleteFolder(f.id), 'Ordner „${f.name}“ gelöscht.');
+  }
+
+  Future<void> _renameFeed(NewsFeed f) async {
+    final name = await _askName('Feed umbenennen', 'Neuer Name', initial: f.title);
+    if (name == null || name == f.title || !mounted) return;
+    await _run(() => _api.renameFeed(f.id, name), 'Feed heißt jetzt „$name“.');
+  }
+
+  Future<void> _moveFeed(NewsFeed f) async {
+    // -1 = ohne Ordner (null lässt sich im Dialog nicht von „abgebrochen“ unterscheiden).
+    final pick = await showDialog<int>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text('„${f.title}“ verschieben nach'),
+        children: [
+          SimpleDialogOption(
+            key: const Key('news-move-none'),
+            onPressed: () => Navigator.of(c).pop(-1),
+            child: Text('Ohne Ordner${f.folderId == null ? '  (aktuell)' : ''}'),
+          ),
+          for (final fo in _cache.folders)
+            SimpleDialogOption(
+              key: Key('news-move-${fo.id}'),
+              onPressed: () => Navigator.of(c).pop(fo.id),
+              child: Text('${fo.name}${f.folderId == fo.id ? '  (aktuell)' : ''}'),
+            ),
+        ],
+      ),
+    );
+    if (pick == null || !mounted) return;
+    final target = pick < 0 ? null : pick;
+    if (target == f.folderId) return;
+    await _run(() => _api.moveFeed(f.id, target), 'Feed verschoben.');
+  }
+
   void _snack(String t) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -158,16 +258,26 @@ class _NewsPageState extends State<NewsPage> {
           PopupMenuButton<String>(
             key: Key('news-feed-menu-${f.id}'),
             onSelected: (v) {
-              if (v == 'delete') {
-                _deleteFeed(f);
-              } else if (v == 'site') {
-                final u = Uri.tryParse(f.link.isEmpty ? f.url : f.link);
-                if (u != null && (u.scheme == 'https' || u.scheme == 'http')) newsOpenUrl(u);
+              switch (v) {
+                case 'read':
+                  _markAll(f.title, NewsScope.feed, f.id, f.unread);
+                case 'rename':
+                  _renameFeed(f);
+                case 'move':
+                  _moveFeed(f);
+                case 'delete':
+                  _deleteFeed(f);
+                case 'site':
+                  final u = Uri.tryParse(f.link.isEmpty ? f.url : f.link);
+                  if (u != null && (u.scheme == 'https' || u.scheme == 'http')) newsOpenUrl(u);
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'site', child: Text('Webseite im Browser öffnen')),
-              PopupMenuItem(value: 'delete', child: Text('Feed löschen …')),
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'read', child: Text('Alle als gelesen markieren')),
+              const PopupMenuItem(value: 'rename', child: Text('Umbenennen …')),
+              const PopupMenuItem(value: 'move', child: Text('In anderen Ordner verschieben …')),
+              const PopupMenuItem(value: 'site', child: Text('Webseite im Browser öffnen')),
+              const PopupMenuItem(value: 'delete', child: Text('Feed löschen …')),
             ],
           ),
         ],
@@ -189,6 +299,12 @@ class _NewsPageState extends State<NewsPage> {
         title: const Text('Nachrichten'),
         actions: [
           IconButton(key: const Key('news-refresh'), tooltip: 'Aktualisieren', icon: const Icon(Icons.refresh), onPressed: _loading ? null : _refresh),
+          IconButton(
+            key: const Key('news-add-folder'),
+            tooltip: 'Ordner anlegen',
+            icon: const Icon(Icons.create_new_folder_outlined),
+            onPressed: _cache.hasStructure && !_offline ? _newFolder : null,
+          ),
           IconButton(
             key: const Key('news-add'),
             tooltip: 'Feed hinzufügen',
@@ -217,7 +333,18 @@ class _NewsPageState extends State<NewsPage> {
                 key: const Key('news-all'),
                 leading: const Icon(Icons.inbox),
                 title: const Text('Alle ungelesenen'),
-                trailing: unreadOf(feeds) > 0 ? Text('${unreadOf(feeds)}', style: const TextStyle(fontWeight: FontWeight.bold)) : null,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (unreadOf(feeds) > 0) Text('${unreadOf(feeds)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    PopupMenuButton<String>(
+                      key: const Key('news-all-menu'),
+                      enabled: _cache.hasStructure && !_offline,
+                      onSelected: (_) => _markAll('Alle Feeds', NewsScope.all, 0, unreadOf(feeds)),
+                      itemBuilder: (_) => const [PopupMenuItem(value: 'read', child: Text('Alle als gelesen markieren'))],
+                    ),
+                  ],
+                ),
                 onTap: _cache.hasStructure ? () => _open('Alle ungelesenen', NewsScope.all, 0) : null,
               ),
               ListTile(
@@ -236,9 +363,31 @@ class _NewsPageState extends State<NewsPage> {
                 return ExpansionTile(
                   key: Key('news-folder-${fo.id}'),
                   leading: const Icon(Icons.folder_outlined),
-                  title: Text(fo.name),
+                  title: Row(
+                    children: [
+                      Expanded(child: Text(fo.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      if (unread > 0) Text('$unread', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      PopupMenuButton<String>(
+                        key: Key('news-folder-menu-${fo.id}'),
+                        onSelected: (v) {
+                          switch (v) {
+                            case 'read':
+                              _markAll(fo.name, NewsScope.folder, fo.id, unread);
+                            case 'rename':
+                              _renameFolder(fo);
+                            case 'delete':
+                              _deleteFolder(fo, inside.length);
+                          }
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'read', child: Text('Alle als gelesen markieren')),
+                          PopupMenuItem(value: 'rename', child: Text('Umbenennen …')),
+                          PopupMenuItem(value: 'delete', child: Text('Ordner löschen …')),
+                        ],
+                      ),
+                    ],
+                  ),
                   subtitle: Text('${inside.length} Feed${inside.length == 1 ? '' : 's'}'),
-                  trailing: unread > 0 ? Text('$unread', style: const TextStyle(fontWeight: FontWeight.bold)) : null,
                   children: [
                     ListTile(
                       key: Key('news-folder-open-${fo.id}'),
@@ -339,6 +488,69 @@ class _AddFeedDialogState extends State<_AddFeedDialog> {
   }
 }
 
+Future<bool> _confirmMarkAll(BuildContext context, String name, {int? unread}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Alle als gelesen markieren?'),
+      content: Text(
+        unread == null
+            ? 'Alle Artikel in „$name“ werden als gelesen markiert.'
+            : '$unread ungelesene Artikel in „$name“ werden als gelesen markiert.',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
+        FilledButton(
+          key: const Key('news-markall-confirm'),
+          onPressed: () => Navigator.of(c).pop(true),
+          child: const Text('Markieren'),
+        ),
+      ],
+    ),
+  );
+  return r == true;
+}
+
+class _NameDialog extends StatefulWidget {
+  const _NameDialog({required this.title, required this.label, required this.initial});
+  final String title, label, initial;
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  late final _c = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        key: const Key('news-name'),
+        controller: _c,
+        autofocus: true,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(labelText: widget.label),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Abbrechen')),
+        FilledButton(
+          key: const Key('news-name-ok'),
+          onPressed: _c.text.trim().isEmpty ? null : () => Navigator.of(context).pop(_c.text.trim()),
+          child: const Text('OK'),
+        ),
+      ],
+    );
+  }
+}
+
 /// Artikelliste eines Feeds, Ordners, aller ungelesenen oder der Sterne.
 class NewsListPage extends StatefulWidget {
   const NewsListPage({
@@ -412,6 +624,24 @@ class _NewsListPageState extends State<NewsListPage> {
     }
   }
 
+  Future<void> _markAll() async {
+    if (!await _confirmMarkAll(context, widget.title) || !mounted) return;
+    final newest = widget.cache.newestItemId;
+    if (newest <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Es gibt noch keine Artikel.')));
+      return;
+    }
+    try {
+      await widget.api.markAllRead(widget.scope, widget.id, newest);
+      if (!mounted) return;
+      setState(() => _items = _unreadOnly ? [] : [for (final i in _items) i.copyWith(unread: false)]);
+      widget.cache.putList(_key, _items);
+      await widget.cache.save();
+    } on NewsException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   Future<void> _toggleStar(NewsItem i) async {
     final next = i.copyWith(starred: !i.starred);
     _replace(next);
@@ -436,6 +666,8 @@ class _NewsListPageState extends State<NewsListPage> {
     );
     if (r != null && mounted) {
       _replace(r);
+      // In der Ungelesen-Ansicht verschwindet, was gelesen ist.
+      if (_unreadOnly && !r.unread) setState(() => _items = _items.where((i) => i.id != r.id).toList());
       await widget.cache.save();
     }
   }
@@ -446,6 +678,13 @@ class _NewsListPageState extends State<NewsListPage> {
       appBar: AppBar(
         title: Text(widget.title),
         actions: [
+          if (widget.scope != NewsScope.starred)
+            IconButton(
+              key: const Key('news-list-markall'),
+              tooltip: 'Alle als gelesen markieren',
+              icon: const Icon(Icons.done_all),
+              onPressed: _markAll,
+            ),
           if (widget.scope != NewsScope.starred)
             IconButton(
               key: const Key('news-toggle-read'),

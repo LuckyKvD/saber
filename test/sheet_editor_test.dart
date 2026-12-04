@@ -582,4 +582,15 @@ void main() {
     expect(wb.names.keys, contains('Umsatz'));
   });
 
+
+  testWidgets('KI-Symbol in der Kopfleiste: Auswahl prüfen oder Tabelle erstellen', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('sheet-ai-btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Auswahl prüfen, erklären, Formel …'), findsOneWidget);
+    await tester.tap(find.text('Tabelle erstellen …'));
+    await tester.pumpAndSettle();
+    expect(find.text('KI: Tabelle erstellen'), findsOneWidget);
+    expect(find.byKey(const Key('ai-table-wish')), findsOneWidget);
+  });
 }

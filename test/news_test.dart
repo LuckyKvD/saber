@@ -17,6 +17,11 @@ class _Server {
   final bodies = <String, Object?>{};
   int? failItems;
   int? failFolders;
+  var newestItemId = 100;
+  var folderList = <Map<String, dynamic>>[
+    {'id': 1, 'name': 'Nachrichten'},
+    {'id': 2, 'name': 'Leer'},
+  ];
   var feeds = <Map<String, dynamic>>[
     {'id': 11, 'title': 'Tagesschau', 'url': 'https://t.de/rss', 'link': 'https://t.de', 'folderId': 1, 'unreadCount': 2},
     {'id': 12, 'title': 'Heise', 'url': 'https://h.de/rss', 'folderId': 1, 'unreadCount': 0},
@@ -51,16 +56,32 @@ class _Server {
     requests.add('${req.method} $path${req.url.query.isEmpty ? '' : '?${req.url.query}'}');
     if (req.body.isNotEmpty) bodies['${req.method} $path'] = jsonDecode(req.body);
     expect(req.headers['Authorization'], startsWith('Basic '));
-    if (path == '/folders') {
+    if (path == '/folders' && req.method == 'GET') {
       if (failFolders != null) return _json({}, failFolders!);
-      return _json({
-        'folders': [
-          {'id': 1, 'name': 'Nachrichten'},
-          {'id': 2, 'name': 'Leer'},
-        ],
-      });
+      return _json({'folders': folderList});
     }
-    if (path == '/feeds' && req.method == 'GET') return _json({'feeds': feeds, 'starredCount': 1});
+    if (path == '/folders' && req.method == 'POST') {
+      final n = (jsonDecode(req.body) as Map)['name'];
+      if (folderList.any((f) => f['name'] == n)) return _json({}, 409);
+      final f = {'id': 7, 'name': n};
+      folderList = [...folderList, f];
+      return _json({'folders': [f]});
+    }
+    if (RegExp(r'^/folders/\d+$').hasMatch(path) && req.method == 'PUT') {
+      final id = int.parse(path.substring(9));
+      folderList = [for (final f in folderList) f['id'] == id ? {...f, 'name': (jsonDecode(req.body) as Map)['name']} : f];
+      return _json({});
+    }
+    if (RegExp(r'^/folders/\d+$').hasMatch(path) && req.method == 'DELETE') {
+      final id = int.parse(path.substring(9));
+      folderList = folderList.where((f) => f['id'] != id).toList();
+      feeds = feeds.where((f) => f['folderId'] != id).toList();
+      return _json({});
+    }
+    if (req.method == 'POST' && RegExp(r'^/(feeds|folders)/\d+/(read|move|rename)$').hasMatch(path) || path == '/items/read' && req.method == 'POST') {
+      return _json({});
+    }
+    if (path == '/feeds' && req.method == 'GET') return _json({'feeds': feeds, 'starredCount': 1, 'newestItemId': newestItemId});
     if (path == '/feeds' && req.method == 'POST') {
       final b = jsonDecode(req.body) as Map;
       if (b['url'] == 'https://doppelt.de/rss') return _json({}, 409);
@@ -81,7 +102,9 @@ class _Server {
       if (q['type'] == '2') l = items.where((i) => i['starred'] == true);
       return _json({'items': l.toList()});
     }
-    if (RegExp(r'^/items/\d+/(read|unread|star|unstar)$').hasMatch(path)) return _json({});
+    if (RegExp(r'^/items/\d+/(read|unread|star|unstar)$').hasMatch(path)) {
+      return req.method == 'POST' ? _json({}) : _json({}, 405);
+    }
     return _json({}, 404);
   });
 }
@@ -124,23 +147,23 @@ void main() {
       expect(s.requests.last, 'GET /items?type=0&id=11&getRead=false&batchSize=40&offset=55&oldestFirst=false');
     });
 
-    test('Lesen und Stern: PUT, bei 405 Rückfall auf POST', () async {
+    test('Lesen und Stern: POST, bei 405 Rückfall auf PUT', () async {
       final calls = <String>[];
       final api = NewsApi(
         base: Uri.parse('https://c.de'),
         auth: 'Basic x',
         client: MockClient((req) async {
           calls.add('${req.method} ${req.url.path}');
-          return req.method == 'PUT' ? http.Response('', 405) : http.Response('', 200);
+          return req.method == 'POST' ? http.Response('', 405) : http.Response('', 200);
         }),
       );
       await api.setRead(5, true);
       await api.setStarred(5, false);
       expect(calls, [
-        'PUT /index.php/apps/news/api/v1-3/items/5/read',
         'POST /index.php/apps/news/api/v1-3/items/5/read',
-        'PUT /index.php/apps/news/api/v1-3/items/5/unstar',
+        'PUT /index.php/apps/news/api/v1-3/items/5/read',
         'POST /index.php/apps/news/api/v1-3/items/5/unstar',
+        'PUT /index.php/apps/news/api/v1-3/items/5/unstar',
       ]);
     });
 
@@ -227,7 +250,7 @@ void main() {
     Finder selectable(String t) => find.byWidgetPredicate((w) => w is SelectableText && w.data == t);
     expect(selectable('Hallo & willkommen'), findsOneWidget);
     expect(selectable('Zweiter Absatz'), findsOneWidget);
-    expect(s.requests, contains('PUT /items/100/read'), reason: 'Öffnen markiert als gelesen');
+    expect(s.requests, contains('POST /items/100/read'), reason: 'Öffnen markiert als gelesen');
     expect(opened, isNull, reason: 'Browser nur auf Knopfdruck');
     await tester.tap(find.byKey(const Key('news-open-browser')));
     await tester.pump();
@@ -235,7 +258,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('news-article-star')));
     await tester.pump();
-    expect(s.requests, contains('PUT /items/100/star'));
+    expect(s.requests, contains('POST /items/100/star'));
   });
 
   testWidgets('Stern in der Liste, Gelesene einblenden, Stern-Ansicht', (tester) async {
@@ -246,7 +269,7 @@ void main() {
     expect(find.byKey(const Key('news-item-99')), findsOneWidget);
     await tester.tap(find.byKey(const Key('news-star-100')));
     await tester.pumpAndSettle();
-    expect(s.requests, contains('PUT /items/100/star'));
+    expect(s.requests, contains('POST /items/100/star'));
     await tester.tap(find.byKey(const Key('news-toggle-read')));
     await tester.pumpAndSettle();
     expect(s.requests.last, contains('getRead=true'));
@@ -307,5 +330,136 @@ void main() {
     expect(find.textContaining('nicht installiert'), findsOneWidget);
     final add = tester.widget<IconButton>(find.byKey(const Key('news-add')));
     expect(add.onPressed, isNull, reason: 'ohne Daten kein Anlegen');
+  });
+
+  test('API: alles gelesen, verschieben, umbenennen, Ordner', () async {
+    final s = _Server();
+    final api = _api(s);
+    await api.markAllRead(NewsScope.folder, 1, 100);
+    await api.markAllRead(NewsScope.feed, 11, 100);
+    await api.markAllRead(NewsScope.all, 0, 100);
+    await api.moveFeed(13, 2);
+    await api.moveFeed(13, null);
+    await api.renameFeed(13, ' Neuer Name ');
+    expect(s.requests, [
+      'POST /folders/1/read',
+      'POST /feeds/11/read',
+      'POST /items/read',
+      'POST /feeds/13/move',
+      'POST /feeds/13/move',
+      'POST /feeds/13/rename',
+    ]);
+    expect(s.bodies['POST /folders/1/read'], {'newestItemId': 100});
+    expect(s.bodies['POST /feeds/13/rename'], {'feedTitle': 'Neuer Name'});
+    expect(s.bodies['POST /feeds/13/move'], {'folderId': null});
+
+    final f = await api.createFolder(' Neu ');
+    expect(f.name, 'Neu');
+    await expectLater(api.createFolder('Leer'), throwsA(isA<NewsException>().having((e) => e.message, 'm', contains('Ordner mit diesem Namen'))));
+    await api.renameFolder(2, 'Umbenannt');
+    expect(s.requests.contains('PUT /folders/2'), isTrue);
+    await api.deleteFolder(1);
+    expect(s.feeds.map((e) => e['id']), [13], reason: 'Server löscht die Feeds des Ordners mit');
+    final info = await api.feedsInfo();
+    expect(info.newestItemId, 100);
+  });
+
+  Future<void> menu(WidgetTester tester, String key, String entry) async {
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(entry));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Alle als gelesen: Ordner, Feed und Gesamtliste, jeweils nach Rückfrage', (tester) async {
+    final s = await pumpNews(tester);
+    await menu(tester, 'news-folder-menu-1', 'Alle als gelesen markieren');
+    expect(find.textContaining('2 ungelesene Artikel in „Nachrichten“'), findsOneWidget);
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+    expect(s.requests.where((r) => r.contains('/read')), isEmpty);
+
+    await menu(tester, 'news-folder-menu-1', 'Alle als gelesen markieren');
+    await tester.tap(find.byKey(const Key('news-markall-confirm')));
+    await tester.pumpAndSettle();
+    expect(s.requests, contains('POST /folders/1/read'));
+    expect(s.bodies['POST /folders/1/read'], {'newestItemId': 100});
+
+    await menu(tester, 'news-feed-menu-13', 'Alle als gelesen markieren');
+    await tester.tap(find.byKey(const Key('news-markall-confirm')));
+    await tester.pumpAndSettle();
+    expect(s.requests, contains('POST /feeds/13/read'));
+
+    await menu(tester, 'news-all-menu', 'Alle als gelesen markieren');
+    await tester.tap(find.byKey(const Key('news-markall-confirm')));
+    await tester.pumpAndSettle();
+    expect(s.requests, contains('POST /items/read'));
+  });
+
+  testWidgets('Ordner anlegen, umbenennen, löschen (mit Warnung)', (tester) async {
+    final s = await pumpNews(tester);
+    await tester.tap(find.byKey(const Key('news-add-folder')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.byKey(const Key('news-name-ok'))).onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('news-name')), 'Technik');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('news-name-ok')));
+    await tester.pumpAndSettle();
+    expect(s.bodies['POST /folders'], {'name': 'Technik'});
+    expect(find.byKey(const Key('news-folder-7')), findsOneWidget);
+
+    await menu(tester, 'news-folder-menu-2', 'Umbenennen …');
+    await tester.enterText(find.byKey(const Key('news-name')), 'Bald leer');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('news-name-ok')));
+    await tester.pumpAndSettle();
+    expect(s.bodies['PUT /folders/2'], {'name': 'Bald leer'});
+    expect(find.text('Bald leer'), findsOneWidget);
+
+    // Ordner mit Feeds: Warnung nennt die Feeds, erst Bestätigung löscht.
+    await menu(tester, 'news-folder-menu-1', 'Ordner löschen …');
+    expect(find.textContaining('auch die 2 Feeds'), findsOneWidget);
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+    expect(s.requests.where((r) => r.startsWith('DELETE')), isEmpty);
+    await menu(tester, 'news-folder-menu-1', 'Ordner löschen …');
+    await tester.tap(find.byKey(const Key('news-folder-delete-confirm')));
+    await tester.pumpAndSettle();
+    expect(s.requests, contains('DELETE /folders/1'));
+    expect(find.byKey(const Key('news-folder-1')), findsNothing);
+    expect(s.feeds.map((e) => e['id']), [13]);
+  });
+
+  testWidgets('Feed umbenennen und verschieben', (tester) async {
+    final s = await pumpNews(tester);
+    await menu(tester, 'news-feed-menu-13', 'Umbenennen …');
+    await tester.enterText(find.byKey(const Key('news-name')), 'Mein Blog');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('news-name-ok')));
+    await tester.pumpAndSettle();
+    expect(s.bodies['POST /feeds/13/rename'], {'feedTitle': 'Mein Blog'});
+
+    await menu(tester, 'news-feed-menu-13', 'In anderen Ordner verschieben …');
+    await tester.tap(find.byKey(const Key('news-move-2')));
+    await tester.pumpAndSettle();
+    expect(s.bodies['POST /feeds/13/move'], {'folderId': 2});
+  });
+
+  testWidgets('Ungelesen-Liste: gelesener Artikel verschwindet, „alle gelesen“ leert sie', (tester) async {
+    final s = await pumpNews(tester);
+    await tester.tap(find.byKey(const Key('news-all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('news-item-100')));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('news-item-100')), findsNothing);
+    expect(find.byKey(const Key('news-item-99')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('news-list-markall')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('news-markall-confirm')));
+    await tester.pumpAndSettle();
+    expect(s.requests, contains('POST /items/read'));
+    expect(find.byKey(const Key('news-item-99')), findsNothing);
   });
 }
