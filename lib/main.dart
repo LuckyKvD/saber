@@ -1,3 +1,4 @@
+import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/crypto/local_migration.dart';
 import 'package:saber/pages/kino/kino_page.dart';
 import 'dart:async';
@@ -300,6 +301,7 @@ class const App({super.key}) extends StatefulWidget {
     'subpage': HomePage.dashboardSubpage,
   });
   static final _router = GoRouter(
+    navigatorKey: kinoNavigatorKey,
     initialLocation: initialLocation,
     routes: <GoRoute>[
       GoRoute(path: '/', redirect: (context, state) => initialLocation),

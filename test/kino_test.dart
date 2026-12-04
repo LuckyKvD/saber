@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/kino_parse.dart';
+import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/kino/tmdb.dart';
 import 'package:saber/data/kino/trakt.dart';
 
@@ -135,5 +136,26 @@ void main() {
     final season = (show['seasons']! as List).single as Map;
     expect(season['number'], 2);
     expect(((season['episodes']! as List).single as Map)['number'], 5);
+  });
+
+  test('Mini-Player: Größen wechseln, nächste Folge aus der Warteschlange', () {
+    final svc = KinoPlayerService.instance;
+    expect(svc.active, isFalse);
+    expect(svc.miniWidth, 240);
+    svc.cycleMiniSize();
+    expect(svc.miniWidth, 340);
+    svc.cycleMiniSize();
+    expect(svc.miniWidth, 460);
+    svc.cycleMiniSize();
+    expect(svc.miniWidth, 240);
+    final a = kf('S/V (2016)/Season 01/V (2016) – S01E01 – a.mp4');
+    final b = kf('S/V (2016)/Season 01/V (2016) – S01E02 – b.mp4');
+    svc.queue = [a, b];
+    svc.file = a;
+    expect(svc.nextFile!.rel, b.rel);
+    svc.file = b;
+    expect(svc.nextFile, isNull);
+    svc.file = null;
+    svc.queue = const [];
   });
 }

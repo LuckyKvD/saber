@@ -116,6 +116,60 @@ class MainActivity: FlutterFragmentActivity() {
             }
     }
 
+    // Feder-Kino: System-Bild-in-Bild
+    private var pipEnabled = false
+    private var pipChannel: MethodChannel? = null
+
+    private fun pipParams(w: Int, h: Int): android.app.PictureInPictureParams {
+        // Seitenverhältnis muss zwischen 1:2,39 und 2,39:1 liegen
+        var ww = w.coerceAtLeast(1)
+        var hh = h.coerceAtLeast(1)
+        val r = ww.toDouble() / hh.toDouble()
+        if (r > 2.39) { ww = 239; hh = 100 } else if (r < 1.0 / 2.39) { ww = 100; hh = 239 }
+        val b = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(ww, hh))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(pipEnabled)
+        return b.build()
+    }
+
+    private fun registerPipChannel(engine: FlutterEngine) {
+        val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/pip")
+        pipChannel = ch
+        ch.setMethodCallHandler { call, result ->
+            val w = call.argument<Int>("w") ?: 16
+            val h = call.argument<Int>("h") ?: 9
+            when (call.method) {
+                "set" -> {
+                    pipEnabled = call.argument<Boolean>("enabled") ?: false
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) setPictureInPictureParams(pipParams(w, h))
+                    } catch (_: Throwable) {}
+                    result.success(null)
+                }
+                "enter" -> {
+                    try {
+                        result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && enterPictureInPictureMode(pipParams(w, h)))
+                    } catch (_: Throwable) {
+                        result.success(false)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    // Vor Android 12 gibt es kein Auto-Eintreten: beim Verlassen der App selbst eintreten.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            try { enterPictureInPictureMode(pipParams(16, 9)) } catch (_: Throwable) {}
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipChannel?.invokeMethod("pip", isInPictureInPictureMode)
+    }
+
     private fun registerPhoneChannel(engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/phone")
             .setMethodCallHandler { call, result ->
@@ -249,6 +303,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerPhoneChannel(flutterEngine)
         registerScreenChannel(flutterEngine)
         registerFrameChannel(flutterEngine)
+        registerPipChannel(flutterEngine)
         voice.register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/ink")
             .setMethodCallHandler { call, result ->

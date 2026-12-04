@@ -1,0 +1,274 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:saber/data/kino/kino_library.dart';
+import 'package:video_player/video_player.dart';
+
+/// Schlüssel des Haupt-Navigators (für das Mini-Fenster, das über dem Navigator liegt).
+final kinoNavigatorKey = GlobalKey<NavigatorState>();
+
+/// Feder-Kino: der laufende Film lebt hier, nicht in der Wiedergabeseite. So läuft er
+/// weiter, wenn die Seite zum schwebenden Mini-Fenster verkleinert wird, und lässt sich
+/// beim Verlassen der App ins System-Bild-in-Bild übergeben.
+class KinoPlayerService extends ChangeNotifier {
+  KinoPlayerService._();
+  static final instance = KinoPlayerService._();
+
+  static const _screen = MethodChannel('de.luckykvd.feder/screen');
+  static const _pip = MethodChannel('de.luckykvd.feder/pip');
+
+  final lib = KinoLibrary.instance;
+
+  KinoFile? file;
+  String title = '';
+  String overview = '';
+  List<KinoFile> queue = const [];
+  VideoPlayerController? controller;
+  String? error;
+  double speed = 1.0;
+
+  /// Verkleinert: Die Seite ist zu, das Mini-Fenster zeigt den Film.
+  bool mini = false;
+
+  /// Mini-Fenster: linke obere Ecke und Breite (Pixel in Feder-Koordinaten).
+  Offset miniPos = const Offset(16, 96);
+  double miniWidth = 240;
+
+  /// Android hat das Feder-Fenster ins System-Bild-in-Bild verkleinert.
+  bool inPip = false;
+
+  bool _finishing = false;
+  bool _wasPlaying = false;
+  Timer? _save;
+  Timer? _pauseLater;
+  bool _inited = false;
+
+  bool get active => file != null;
+  bool get playing => controller?.value.isPlaying ?? false;
+
+  void _init() {
+    if (_inited) return;
+    _inited = true;
+    _pip.setMethodCallHandler((call) async {
+      if (call.method == 'pip') {
+        inPip = (call.arguments as bool?) ?? false;
+        if (inPip) _pauseLater?.cancel();
+        notifyListeners();
+      }
+    });
+  }
+
+  /// Startet [f]. Läuft dieselbe Datei schon, wird einfach weitergespielt.
+  Future<void> start({required KinoFile f, required String title, List<KinoFile> queue = const [], String overview = ''}) async {
+    _init();
+    this.title = title;
+    this.queue = queue;
+    this.overview = overview;
+    mini = false;
+    if (file?.rel == f.rel && controller != null) {
+      notifyListeners();
+      return;
+    }
+    _save ??= Timer.periodic(const Duration(seconds: 5), (_) => persist());
+    unawaited(_keepOn(true));
+    await open(f);
+  }
+
+  Future<void> open(KinoFile f) async {
+    final old = controller;
+    persist();
+    old?.removeListener(_tick);
+    file = f;
+    error = null;
+    controller = null;
+    _finishing = false;
+    notifyListeners();
+    await old?.dispose();
+    final c = VideoPlayerController.contentUri(Uri.parse(f.uri));
+    try {
+      await c.initialize();
+    } on Object catch (e) {
+      await c.dispose();
+      if (file?.rel == f.rel) {
+        error = 'Diese Datei lässt sich nicht abspielen (Format oder Codec): $e';
+        notifyListeners();
+      }
+      return;
+    }
+    if (file?.rel != f.rel) {
+      await c.dispose();
+      return;
+    }
+    final resume = lib.progressOf(f).posMs;
+    if (resume > 5000 && resume < c.value.duration.inMilliseconds) {
+      await c.seekTo(Duration(milliseconds: resume));
+    }
+    await c.setPlaybackSpeed(speed);
+    c.addListener(_tick);
+    controller = c;
+    notifyListeners();
+    await c.play();
+    unawaited(_syncPip());
+  }
+
+  void _tick() {
+    final c = controller;
+    if (c == null) return;
+    final v = c.value;
+    if (!_finishing && v.duration > Duration.zero && v.position >= v.duration - const Duration(milliseconds: 500) && !v.isPlaying) {
+      _finishing = true;
+      unawaited(next());
+    }
+    if (v.isPlaying != _wasPlaying) {
+      _wasPlaying = v.isPlaying;
+      unawaited(_syncPip());
+    }
+    notifyListeners();
+  }
+
+  void persist() {
+    final c = controller;
+    final f = file;
+    if (c == null || f == null || !c.value.isInitialized) return;
+    unawaited(lib.saveProgress(f, c.value.position.inMilliseconds, c.value.duration.inMilliseconds));
+  }
+
+  KinoFile? get nextFile {
+    final f = file;
+    if (f == null) return null;
+    final i = queue.indexWhere((x) => x.rel == f.rel);
+    return i >= 0 && i + 1 < queue.length ? queue[i + 1] : null;
+  }
+
+  /// Folge zu Ende: speichern und die nächste starten, sonst schließen.
+  Future<void> next() async {
+    final c = controller;
+    final f = file;
+    if (c != null && f != null) {
+      await lib.saveProgress(f, c.value.duration.inMilliseconds, c.value.duration.inMilliseconds);
+    }
+    final n = nextFile;
+    if (n != null) {
+      await open(n);
+    } else {
+      await close();
+    }
+  }
+
+  Future<void> seekBy(int sec) async {
+    final c = controller;
+    if (c == null) return;
+    final t = c.value.position + Duration(seconds: sec);
+    await c.seekTo(t < Duration.zero ? Duration.zero : (t > c.value.duration ? c.value.duration : t));
+  }
+
+  Future<void> playPause() async {
+    final c = controller;
+    if (c == null) return;
+    if (c.value.isPlaying) {
+      await c.pause();
+    } else {
+      await c.play();
+    }
+  }
+
+  Future<void> setSpeed(double v) async {
+    speed = v;
+    await controller?.setPlaybackSpeed(v);
+    notifyListeners();
+  }
+
+  /// Seite zu, Film läuft im Mini-Fenster weiter.
+  void minimize() {
+    mini = true;
+    notifyListeners();
+  }
+
+  void expand() {
+    mini = false;
+    notifyListeners();
+  }
+
+  void cycleMiniSize() {
+    miniWidth = miniWidth < 280 ? 340 : (miniWidth < 400 ? 460 : 240);
+    notifyListeners();
+  }
+
+  Future<void> close() async {
+    persist();
+    _save?.cancel();
+    _save = null;
+    _pauseLater?.cancel();
+    final c = controller;
+    c?.removeListener(_tick);
+    controller = null;
+    file = null;
+    mini = false;
+    inPip = false;
+    error = null;
+    _wasPlaying = false;
+    notifyListeners();
+    await c?.dispose();
+    await _keepOn(false);
+    await _setPip(false, 16, 9);
+  }
+
+  /// App im Hintergrund: läuft der Film, übernimmt das System-Bild-in-Bild (siehe [_syncPip]);
+  /// sonst wird nach kurzer Wartezeit pausiert.
+  void onAppPaused() {
+    if (!active) return;
+    persist();
+    _pauseLater?.cancel();
+    _pauseLater = Timer(const Duration(milliseconds: 900), () {
+      if (!inPip) unawaited(controller?.pause());
+    });
+  }
+
+  void onAppResumed() => _pauseLater?.cancel();
+
+  // ------------------------------------------------------------------ nativ
+
+  Future<void> _keepOn(bool on) async {
+    try {
+      await _screen.invokeMethod<void>('keepOn', {'on': on});
+    } on Object {
+      // nicht Android: egal
+    }
+  }
+
+  Future<void> _setPip(bool enabled, int w, int h) async {
+    try {
+      await _pip.invokeMethod<void>('set', {'enabled': enabled, 'w': w, 'h': h});
+    } on Object {
+      // nicht Android oder kein PiP: egal
+    }
+  }
+
+  /// Automatisches Bild-in-Bild nur, solange ein Film läuft.
+  Future<void> _syncPip() async {
+    final v = controller?.value;
+    var w = 16;
+    var h = 9;
+    if (v != null && v.isInitialized && v.size.width > 0 && v.size.height > 0) {
+      w = v.size.width.round();
+      h = v.size.height.round();
+    }
+    await _setPip(playing, w, h);
+  }
+
+  /// Sofort ins Bild-in-Bild (Knopf).
+  Future<bool> enterPip() async {
+    try {
+      final v = controller?.value;
+      final ok = await _pip.invokeMethod<bool>('enter', {
+        'w': (v != null && v.size.width > 0) ? v.size.width.round() : 16,
+        'h': (v != null && v.size.height > 0) ? v.size.height.round() : 9,
+      });
+      return ok ?? false;
+    } on Object {
+      return false;
+    }
+  }
+}

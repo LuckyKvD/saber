@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/kino_parse.dart';
+import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:video_player/video_player.dart';
 
 /// Feder-Kino: eigener Player. Querformat = Vollbild mit Steuerung zum Einblenden;
@@ -29,109 +30,49 @@ class KinoPlayerPage extends StatefulWidget {
   State<KinoPlayerPage> createState() => _KinoPlayerPageState();
 }
 
-class _KinoPlayerPageState extends State<KinoPlayerPage> with WidgetsBindingObserver {
-  static const _screen = MethodChannel('de.luckykvd.feder/screen');
+class _KinoPlayerPageState extends State<KinoPlayerPage> {
+  final svc = KinoPlayerService.instance;
   final lib = KinoLibrary.instance;
 
-  late KinoFile _file = widget.file;
-  VideoPlayerController? _c;
-  String? _error;
   var _controls = true;
-  var _speed = 1.0;
+  var _started = false;
   Timer? _hide;
-  Timer? _save;
-  var _finishing = false;
+
+  VideoPlayerController? get _c => svc.controller;
+  KinoFile get _file => svc.file ?? widget.file;
+  String? get _error => svc.error;
+  double get _speed => svc.speed;
+  KinoFile? get _nextFile => svc.nextFile;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
+    svc.addListener(_changed);
     unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
-    unawaited(_keepOn(true));
-    unawaited(_open(_file));
-    _save = Timer.periodic(const Duration(seconds: 5), (_) => _persist());
-  }
-
-  Future<void> _keepOn(bool on) async {
-    try {
-      await _screen.invokeMethod<void>('keepOn', {'on': on});
-    } on Object {
-      // nicht Android: egal
-    }
-  }
-
-  Future<void> _open(KinoFile f) async {
-    final old = _c;
-    _persist();
-    setState(() {
-      _file = f;
-      _error = null;
-      _c = null;
-      _finishing = false;
+    // erst nach dem Aufbau, sonst baut das Mini-Fenster mitten im Aufbau um
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _started = true;
+      if (mounted) unawaited(svc.start(f: widget.file, title: widget.title, queue: widget.queue, overview: widget.overview));
     });
-    await old?.dispose();
-    final c = VideoPlayerController.contentUri(Uri.parse(f.uri));
-    try {
-      await c.initialize();
-    } on Object catch (e) {
-      await c.dispose();
-      if (mounted) setState(() => _error = 'Diese Datei lässt sich nicht abspielen (Format oder Codec): $e');
-      return;
-    }
-    if (!mounted) {
-      await c.dispose();
-      return;
-    }
-    final resume = lib.progressOf(f).posMs;
-    if (resume > 5000 && resume < c.value.duration.inMilliseconds) {
-      await c.seekTo(Duration(milliseconds: resume));
-    }
-    await c.setPlaybackSpeed(_speed);
-    c.addListener(_tick);
-    setState(() => _c = c);
-    await c.play();
-    _scheduleHide();
   }
 
-  void _tick() {
-    final c = _c;
-    if (c == null || !mounted) return;
-    final v = c.value;
-    if (!_finishing && v.duration > Duration.zero && v.position >= v.duration - const Duration(milliseconds: 500) && !v.isPlaying) {
-      _finishing = true;
-      unawaited(_next());
+  void _changed() {
+    if (!mounted) return;
+    // Zu Ende (keine nächste Folge): Seite schließen
+    if (_started && !svc.active && !svc.mini) {
+      Navigator.of(context).maybePop();
+      return;
     }
     setState(() {});
   }
 
-  void _persist() {
-    final c = _c;
-    if (c == null || !c.value.isInitialized) return;
-    unawaited(lib.saveProgress(_file, c.value.position.inMilliseconds, c.value.duration.inMilliseconds));
-  }
-
-  KinoFile? get _nextFile {
-    final i = widget.queue.indexWhere((f) => f.rel == _file.rel);
-    return i >= 0 && i + 1 < widget.queue.length ? widget.queue[i + 1] : null;
-  }
-
-  Future<void> _next() async {
-    final c = _c;
-    if (c != null) {
-      await lib.saveProgress(_file, c.value.duration.inMilliseconds, c.value.duration.inMilliseconds);
-    }
-    final n = _nextFile;
-    if (n != null && mounted) {
-      await _open(n);
-    } else if (mounted) {
-      Navigator.of(context).maybePop();
-    }
-  }
+  Future<void> _open(KinoFile f) => svc.open(f);
+  Future<void> _next() => svc.next();
 
   void _scheduleHide() {
     _hide?.cancel();
     _hide = Timer(const Duration(seconds: 4), () {
-      if (mounted && (_c?.value.isPlaying ?? false)) setState(() => _controls = false);
+      if (mounted && svc.playing) setState(() => _controls = false);
     });
   }
 
@@ -141,42 +82,31 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> with WidgetsBindingObse
   }
 
   Future<void> _seekBy(int sec) async {
-    final c = _c;
-    if (c == null) return;
-    final t = c.value.position + Duration(seconds: sec);
-    await c.seekTo(t < Duration.zero ? Duration.zero : (t > c.value.duration ? c.value.duration : t));
+    await svc.seekBy(sec);
     _scheduleHide();
   }
 
   Future<void> _playPause() async {
-    final c = _c;
-    if (c == null) return;
-    if (c.value.isPlaying) {
-      await c.pause();
-      _hide?.cancel();
-    } else {
-      await c.play();
+    await svc.playPause();
+    if (svc.playing) {
       _scheduleHide();
+    } else {
+      _hide?.cancel();
     }
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) {
-      _persist();
-      unawaited(_c?.pause());
-    }
+  /// Film als schwebendes Mini-Fenster weiterlaufen lassen und zu Feder zurück.
+  void _minimize() {
+    svc.minimize();
+    Navigator.of(context).maybePop();
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    svc.removeListener(_changed);
     _hide?.cancel();
-    _save?.cancel();
-    _persist();
-    _c?.removeListener(_tick);
-    unawaited(_c?.dispose());
-    unawaited(_keepOn(false));
+    // Seite weg ohne Verkleinern (z. B. Zurück): Wiedergabe beenden
+    if (!svc.mini) unawaited(svc.close());
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     super.dispose();
   }
@@ -224,9 +154,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> with WidgetsBindingObse
               icon: Icon(Icons.speed, color: fg),
               initialValue: _speed,
               onSelected: (v) {
-                _speed = v;
-                unawaited(_c?.setPlaybackSpeed(v));
-                setState(() {});
+                unawaited(svc.setSpeed(v));
               },
               itemBuilder: (_) => [for (final s in const [0.75, 1.0, 1.25, 1.5, 2.0]) PopupMenuItem(value: s, child: Text('${s}x'))],
             ),
@@ -270,6 +198,8 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> with WidgetsBindingObse
                       children: [
                         IconButton(tooltip: 'Zurück', icon: const Icon(Icons.arrow_back, color: Colors.white), onPressed: () => Navigator.of(context).maybePop()),
                         Expanded(child: Text(_heading(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16))),
+                        IconButton(key: const Key('kino-mini-btn'), tooltip: 'Verkleinern (schwebendes Fenster)', icon: const Icon(Icons.picture_in_picture_alt, color: Colors.white), onPressed: _minimize),
+                        IconButton(key: const Key('kino-pip-btn'), tooltip: 'Bild-in-Bild (über anderen Apps)', icon: const Icon(Icons.open_in_new, color: Colors.white), onPressed: () => svc.enterPip()),
                       ],
                     ),
                   ),
@@ -306,7 +236,13 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> with WidgetsBindingObse
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      appBar: AppBar(
+        title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          IconButton(key: const Key('kino-mini-btn'), tooltip: 'Verkleinern (schwebendes Fenster)', icon: const Icon(Icons.picture_in_picture_alt), onPressed: _minimize),
+          IconButton(key: const Key('kino-pip-btn'), tooltip: 'Bild-in-Bild (über anderen Apps)', icon: const Icon(Icons.open_in_new), onPressed: () => svc.enterPip()),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -347,9 +283,6 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> with WidgetsBindingObse
   @override
   Widget build(BuildContext context) {
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
-    return PopScope(
-      onPopInvokedWithResult: (_, _) => _persist(),
-      child: landscape ? _landscape() : _portrait(),
-    );
+    return landscape ? _landscape() : _portrait();
   }
 }
