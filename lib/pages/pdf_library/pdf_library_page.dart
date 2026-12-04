@@ -5,6 +5,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
+import 'package:saber/pages/news/news_page.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
 
 /// Feder-Rubrik „PDF“: Regale und Bücher aus den gewählten Ordnern (Phase 1).
@@ -174,6 +175,25 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
     final cs = Theme.of(context).colorScheme;
     if (!lib.loaded) return const Center(child: CircularProgressIndicator());
     if (lib.roots.isEmpty) {
+      return Column(
+        children: [
+          Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.only(right: 4, top: 4), child: _newsButton())),
+          Expanded(child: _emptyState(cs)),
+        ],
+      );
+    }
+    return _shelves(cs);
+  }
+
+  Widget _newsButton() => IconButton(
+    key: const Key('pdf-news-btn'),
+    icon: const Icon(Icons.newspaper),
+    tooltip: 'Nachrichten (Nextcloud News)',
+    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NewsPage())),
+  );
+
+  Widget _emptyState(ColorScheme cs) {
+    {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -190,6 +210,9 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
         ),
       );
     }
+  }
+
+  Widget _shelves(ColorScheme cs) {
     final shelves = lib.shelves();
     final shelf = _currentShelf(shelves)!;
     final folder = [if (shelf.folder.isNotEmpty) shelf.folder, ..._sub].join('/');
@@ -295,6 +318,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
                 ],
               ),
               IconButton(icon: const Icon(Icons.folder_open), tooltip: 'Bibliotheksordner', onPressed: _rootsDialog),
+              _newsButton(),
             ],
           ),
         ),

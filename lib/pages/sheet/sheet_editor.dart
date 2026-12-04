@@ -18,6 +18,7 @@ import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_spell.dart';
 import 'package:saber/data/spell_check.dart';
 import 'package:saber/data/ai/ai_tasks.dart';
+import 'package:saber/pages/ai/ai_create_dialog.dart';
 import 'package:saber/pages/ai/ai_dialog.dart';
 import 'package:saber/pages/sheet/validation_dialog.dart';
 import 'package:saber/data/sheet/sheet_validation.dart';
@@ -1786,6 +1787,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'filter', child: Text('Filter ein/aus')),
                 PopupMenuItem(value: 'spell', child: Text('Rechtschreibung prüfen …')),
                 PopupMenuItem(value: 'ai', child: Text('KI: Auswahl prüfen …')),
+                PopupMenuItem(value: 'ai-new', child: Text('KI: Tabelle erstellen …')),
                 PopupMenuDivider(),
                 PopupMenuItem(value: 'm-clear', child: Text('Löschen …')),
                 PopupMenuItem(value: 'm-size', child: Text('Spaltenbreite / Zeilenhöhe …')),
@@ -1936,6 +1938,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _series(down: false);
       case 'ai':
         _aiSheet();
+      case 'ai-new':
+        unawaited(_aiCreateSheet());
       case 'names':
         _namesDialog();
       case 'lock':
@@ -2010,6 +2014,79 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       canApply: false,
       wishLabel: 'Wunsch, z. B. „Summe der Spalte B bilden“ (optional)',
     );
+  }
+
+  /// KI erstellt eine Tabelle. Nach Vorschau und Bestätigung als neues Blatt oder
+  /// ab der markierten Zelle (nur in leere Zellen, es wird nie etwas überschrieben).
+  Future<void> _aiCreateSheet() async {
+    _commit();
+    final wb = _wb!;
+    final r = _rng;
+    var selection = '';
+    final cells = (r.r2 - r.r1 + 1) * (r.c2 - r.c1 + 1);
+    if (cells > 1 && cells <= 2000) {
+      final lines = <String>[
+        for (var row = r.r1; row <= r.r2; row++)
+          [
+            for (var c = r.c1; c <= r.c2; c++)
+              wb.rawAt(_si, c, row).replaceAll('\t', ' ').replaceAll('\n', ' '),
+          ].join('\t'),
+      ];
+      selection = lines.join('\n');
+    }
+    final choice = await showAiTableDialog(
+      context,
+      insertLabel: 'Ab ${cellName(r.c1, r.r1)} einfügen',
+      selection: selection,
+    );
+    if (choice == null || !mounted) return;
+    _applyAiTable(choice, r.c1, r.r1);
+  }
+
+  void _applyAiTable(AiTableChoice choice, int col, int row) {
+    final wb = _wb!;
+    final rows = choice.rows;
+    final width = rows.isEmpty ? 0 : rows.first.length;
+    var newSheet = choice.newSheet;
+    if (!newSheet) {
+      final sh = wb.sheets[_si];
+      var free = !sh.protected && col + width <= maxSheetCols && row + rows.length <= maxSheetRows;
+      if (free) {
+        for (var r = 0; r < rows.length && free; r++) {
+          for (var c = 0; c < width; c++) {
+            if (wb.rawAt(_si, col + c, row + r).isNotEmpty || wb.isSpill(_si, col + c, row + r)) {
+              free = false;
+              break;
+            }
+          }
+        }
+      }
+      if (!free) {
+        newSheet = true;
+        _snack('Ab ${cellName(col, row)} ist nicht genug Platz oder das Blatt ist geschützt. '
+            'Die Tabelle steht stattdessen in einem neuen Blatt.');
+      }
+    }
+    _pushUndo();
+    final si = newSheet ? wb.addSheet(wb.uniqueSheetName('KI-Tabelle')) : _si;
+    final dc = newSheet ? 0 : col;
+    final dr = newSheet ? 0 : row;
+    for (var r = 0; r < rows.length; r++) {
+      for (var c = 0; c < width; c++) {
+        final v = rows[r][c];
+        if (v.isEmpty) continue;
+        wb.setInput(si, dc + c, dr + r, Workbook.shiftRaw(v, dc, dr));
+      }
+    }
+    for (var c = 0; c < width; c++) {
+      wb.setStyle(si, dc + c, dr, wb.styleAt(si, dc + c, dr).copyWith(bold: true));
+    }
+    _touch();
+    if (newSheet) {
+      _selectSheet(si);
+    } else {
+      setState(_fitSize);
+    }
   }
 
   /// Zeilen/Spalten der Auswahl einfügen (davor, Anzahl wird erfragt) oder löschen.

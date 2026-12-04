@@ -16,6 +16,7 @@ import 'package:saber/pages/document/hf_editor.dart';
 import 'package:saber/pages/document/paged_editor.dart';
 import 'package:saber/data/spell_check.dart';
 import 'package:saber/data/ai/ai_tasks.dart';
+import 'package:saber/pages/ai/ai_create_dialog.dart';
 import 'package:saber/pages/ai/ai_dialog.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -370,7 +371,13 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     final sel = c.selection;
     final len = sel.end - sel.start;
     if (len <= 0) {
-      _snack('Markiere zuerst den Text, den die KI bearbeiten soll.');
+      // Nichts markiert: die KI schreibt einen neuen Text an die Schreibmarke.
+      final text = await showAiWriteDialog(context);
+      if (text == null || text.trim().isEmpty || !mounted) return;
+      final at = sel.baseOffset.clamp(0, c.document.length - 1);
+      c.replaceText(at, 0, text, TextSelection.collapsed(offset: at + text.length));
+      _rev++;
+      _markDirty();
       return;
     }
     final text = c.document.toPlainText().substring(sel.start, sel.end);
@@ -466,7 +473,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                   },
           ),
           IconButton(
-            tooltip: 'KI: markierten Text bearbeiten',
+            tooltip: 'KI: markierten Text bearbeiten, ohne Markierung neuen Text schreiben',
             icon: const Icon(Icons.auto_awesome),
             onPressed: c == null ? null : _ai,
           ),
