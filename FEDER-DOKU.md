@@ -817,8 +817,8 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Merkliste lokal (`kinoMediathekFavs`, JSON), nicht synchronisiert.
 - Nicht umgesetzt: Altersfreigabe der Sender (Jugendschutz-Zeiten gelten hier nicht), Live-TV, TMDB-Daten.
 
-## Live-TV und Schalter (Build 381)
+## Live-TV und Schalter (Build 381, überarbeitet 382)
 
 - Einstellungen: zwei Schalter „Kino: Mediathek“ und „Kino: Live-TV“ (`kinoMediathekOn`, `kinoLiveOn`, Standard aus). Sind beide aus, gibt es den Kino-Knopf (`kino-mediathek-btn`) nicht; ist nur einer an, zeigt die Seite nur diesen Bereich, sind beide an, zwei Reiter.
-- Live-TV (`LiveTv`, `LivePanel`): eingebaute HLS-Adressen für Das Erste, ZDF, ZDFneo, ZDFinfo, 3sat (aus Foren/Playlists, UNSICHER, nicht getestet; Sender ändern Adressen). Eigene Sender über „Sender“ (Name + https-Adresse, `kinoLiveCustom`); gleicher Name ersetzt den eingebauten.
+- Live-TV (`LiveTv`, `LivePanel`): Senderliste komplett änderbar. Nie geändert → Startliste (Das Erste, ZDF, Arte, NDR Niedersachsen/Hamburg, SWR RP, hr, WDR Köln, MDR Sachsen/Sachsen-Anhalt/Thüringen, ZDFneo, ZDFinfo, 3sat, tagesschau24; Adressen aus iptv-org, Dezember 2026, UNSICHER, nicht abgespielt). Sobald etwas geändert wird, steht die ganze Liste in `kinoLiveCustom` (JSON, Name+Adresse): hinzufügen („Sender“), bearbeiten (Stift), löschen (Papierkorb, mit Rückfrage), „Startliste wiederherstellen“. Ganz leere Liste bleibt leer. WDR Köln = Hauptprogramm WDR Fernsehen (nicht Lokalzeit).
 - Wiedergabe im Kino-Player als `live:<Name>`: kein Fortschritt, kein Weiterschauen, kein Ende-Erkennen. Keine Programmübersicht (EPG), keine Aufnahme.

@@ -257,7 +257,7 @@ class _MediathekTabState extends State<_MediathekTab> {
   }
 }
 
-/// Live-TV: eingebaute Sender plus eigene (Name und Adresse), weil Sender ihre Stream-Adressen ab und zu ändern.
+/// Live-TV: Senderliste, komplett änderbar (hinzufügen, bearbeiten, löschen, Startliste wiederherstellen).
 class LivePanel extends StatefulWidget {
   const LivePanel({super.key});
 
@@ -270,18 +270,19 @@ class _LivePanelState extends State<LivePanel> {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => KinoPlayerPage(file: c.toFile(), title: c.name)));
   }
 
-  Future<void> _add() async {
-    final name = TextEditingController();
-    final url = TextEditingController();
+  /// Dialog für neuen oder zu ändernden Sender; [old] == null → neu.
+  Future<void> _edit([LiveChannel? old]) async {
+    final name = TextEditingController(text: old?.name ?? '');
+    final url = TextEditingController(text: old?.url ?? '');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Sender hinzufügen'),
+        title: Text(old == null ? 'Sender hinzufügen' : 'Sender bearbeiten'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(key: const Key('live-name'), controller: name, decoration: const InputDecoration(labelText: 'Name')),
-            TextField(key: const Key('live-url'), controller: url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Stream-Adresse (https://…m3u8)')),
+            TextField(key: const Key('live-url'), controller: url, keyboardType: TextInputType.url, maxLines: 3, minLines: 1, decoration: const InputDecoration(labelText: 'Stream-Adresse (https://…m3u8)')),
           ],
         ),
         actions: [
@@ -296,7 +297,37 @@ class _LivePanelState extends State<LivePanel> {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Name und eine https-Adresse sind nötig.')));
       return;
     }
-    setState(() => LiveTv.addCustom(c));
+    setState(() => old == null ? LiveTv.add(c) : LiveTv.update(old, c));
+  }
+
+  Future<void> _delete(LiveChannel c) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sender löschen?'),
+        content: Text('„${c.name}“ wird aus der Liste entfernt. Über „Startliste wiederherstellen“ kommt die Standardliste zurück.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+          FilledButton(key: const Key('live-delete-confirm'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (ok == true) setState(() => LiveTv.remove(c));
+  }
+
+  Future<void> _reset() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Startliste wiederherstellen?'),
+        content: const Text('Alle Änderungen, eigenen Sender und gelöschten Sender werden durch die Standardliste ersetzt.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+          FilledButton(key: const Key('live-reset-confirm'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Wiederherstellen')),
+        ],
+      ),
+    );
+    if (ok == true) setState(LiveTv.reset);
   }
 
   @override
@@ -304,16 +335,16 @@ class _LivePanelState extends State<LivePanel> {
     final all = LiveTv.all();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton.extended(key: const Key('live-add'), onPressed: _add, icon: const Icon(Icons.add), label: const Text('Sender')),
+      floatingActionButton: FloatingActionButton.extended(key: const Key('live-add'), onPressed: _edit, icon: const Icon(Icons.add), label: const Text('Sender')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 88),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
             child: Text(
-              'Live-Streams der öffentlich-rechtlichen Sender, wie sie ihre Server ausliefern (kein offizielles Angebot für Dritt-Apps). '
-              'Die Sender ändern ihre Adressen gelegentlich: Läuft einer nicht mehr, über „Sender“ die neue Adresse eintragen. '
-              'Nur Streaming, ohne Aufnahme und ohne Zurückspulen.',
+              'Live-Streams der öffentlich-rechtlichen Sender, wie ihre Server sie ausliefern (kein offizielles Angebot für Dritt-Apps; '
+              'viele nur aus Deutschland). Die Sender ändern ihre Adressen gelegentlich: Läuft einer nicht, über das Stift-Symbol die '
+              'Adresse ändern. Alles ist änderbar und löschbar. Nur Streaming, ohne Aufnahme und ohne Zurückspulen.',
               key: const Key('live-note'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -323,10 +354,23 @@ class _LivePanelState extends State<LivePanel> {
               key: Key('live-${c.name}'),
               leading: const Icon(Icons.live_tv),
               title: Text(c.name),
-              subtitle: Text(c.custom ? 'Eigene Adresse' : 'Eingebaut'),
+              subtitle: Text(c.url, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
               onTap: () => unawaited(_play(c)),
-              trailing: c.custom ? IconButton(key: Key('live-del-${c.name}'), tooltip: 'Entfernen', icon: const Icon(Icons.delete_outline), onPressed: () => setState(() => LiveTv.removeCustom(c))) : null,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(key: Key('live-edit-${c.name}'), tooltip: 'Bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => unawaited(_edit(c))),
+                  IconButton(key: Key('live-del-${c.name}'), tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(_delete(c))),
+                ],
+              ),
             ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(key: const Key('live-reset'), icon: const Icon(Icons.restore), label: const Text('Startliste wiederherstellen'), onPressed: _reset),
+            ),
+          ),
         ],
       ),
     );

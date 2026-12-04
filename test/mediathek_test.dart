@@ -91,23 +91,53 @@ void main() {
     expect(find.byKey(const Key('mt-error')), findsOneWidget);
   });
 
-  test('Live: eingebaute Sender, eigene ersetzen gleiche Namen', () {
+  test('Live: Startliste, hinzufügen, ändern, löschen, wiederherstellen', () {
     var store = '';
     LiveTv.read = () => store;
     LiveTv.write = (v) => store = v;
-    expect(LiveTv.all().map((c) => c.name), containsAll(['Das Erste', 'ZDF']));
+    final names = LiveTv.all().map((c) => c.name).toList();
+    expect(names, containsAll(['Das Erste', 'ZDF', 'Arte', 'NDR Niedersachsen', 'SWR RP', 'hr', 'WDR Köln', 'MDR Sachsen']));
     expect(LiveTv.all().every((c) => c.valid), isTrue);
-    LiveTv.addCustom(const LiveChannel('ZDF', 'https://neu.example/zdf.m3u8'));
-    LiveTv.addCustom(const LiveChannel('tagesschau24', 'https://x.example/t24.m3u8'));
-    final all = LiveTv.all();
-    expect(all.where((c) => c.name == 'ZDF').single.url, 'https://neu.example/zdf.m3u8');
-    expect(all.where((c) => c.name == 'ZDF').single.custom, isTrue);
-    expect(all.map((c) => c.name), contains('tagesschau24'));
-    LiveTv.removeCustom(const LiveChannel('ZDF', ''));
-    expect(LiveTv.all().where((c) => c.name == 'ZDF').single.custom, isFalse);
+    expect(store, isEmpty); // nur lesen ändert nichts
+
+    LiveTv.add(const LiveChannel('Neu', 'https://x.example/n.m3u8'));
+    expect(LiveTv.all().length, names.length + 1);
+    LiveTv.update(const LiveChannel('ZDF', ''), const LiveChannel('ZDF HD', 'https://neu.example/zdf.m3u8'));
+    expect(LiveTv.all().map((c) => c.name), isNot(contains('ZDF')));
+    expect(LiveTv.all().firstWhere((c) => c.name == 'ZDF HD').url, 'https://neu.example/zdf.m3u8');
+    expect(LiveTv.all().indexWhere((c) => c.name == 'ZDF HD'), 1); // gleiche Stelle
+    LiveTv.remove(const LiveChannel('Das Erste', ''));
+    expect(LiveTv.all().map((c) => c.name), isNot(contains('Das Erste')));
+    for (final c in LiveTv.all()) {
+      LiveTv.remove(c);
+    }
+    expect(LiveTv.all(), isEmpty); // ganz leer bleibt leer
+    LiveTv.reset();
+    expect(LiveTv.all().length, names.length);
     expect(LiveChannel.cleanUrl(' http://a.de/x.m3u8 '), 'https://a.de/x.m3u8');
     expect(const LiveChannel('A', 'ftp://x').valid, isFalse);
     expect(const LiveChannel('Das Erste', 'https://a.de/x.m3u8').toFile().rel, 'live:Das Erste');
+  });
+
+  testWidgets('Live-Seite: bearbeiten und löschen', (tester) async {
+    var store = '';
+    LiveTv.read = () => store;
+    LiveTv.write = (v) => store = v;
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: LivePanel())));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-Das Erste')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('live-edit-hr')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('live-url')), 'https://neu.example/hr.m3u8');
+    await tester.tap(find.byKey(const Key('live-save')));
+    await tester.pumpAndSettle();
+    expect(LiveTv.all().firstWhere((c) => c.name == 'hr').url, 'https://neu.example/hr.m3u8');
+    await tester.tap(find.byKey(const Key('live-del-hr')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('live-delete-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-hr')), findsNothing);
+    expect(LiveTv.all().map((c) => c.name), isNot(contains('hr')));
   });
 
   testWidgets('Seite: Reiter je nach Schalter', (tester) async {
