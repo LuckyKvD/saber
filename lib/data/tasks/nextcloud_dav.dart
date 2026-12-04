@@ -927,12 +927,22 @@ abstract class NextcloudDav {
       .replaceAll(',', r'\,')
       .replaceAll('\n', r'\n');
 
-  /// Legt einen Kontakt (vCard 3.0) an.
-  static Future<void> createContact({
+  static String _telType(String label) => switch (label) {
+    'Mobil' => 'CELL',
+    'Arbeit' => 'WORK',
+    'Privat' => 'HOME',
+    'Haupt' => 'PREF',
+    _ => 'VOICE',
+  };
+
+  /// Legt einen Kontakt (vCard 3.0) an und gibt dessen UID zurück.
+  /// [phones] (mit Bezeichnung) hat Vorrang vor der einzelnen [phone].
+  static Future<String> createContact({
     required DavCollection book,
     required String firstName,
     required String lastName,
     String phone = '',
+    List<DavPhone> phones = const [],
     String email = '',
     String organization = '',
     String note = '',
@@ -954,7 +964,11 @@ abstract class NextcloudDav {
       'N:${_vcardText(lastName.trim())};${_vcardText(firstName.trim())};;;',
       if (organization.trim().isNotEmpty)
         'ORG:${_vcardText(organization.trim())}',
-      if (phone.trim().isNotEmpty) 'TEL;TYPE=CELL:${_vcardText(phone.trim())}',
+      if (phones.isNotEmpty)
+        for (final p in phones)
+          if (p.number.trim().isNotEmpty) 'TEL;TYPE=${_telType(p.label)}:${_vcardText(p.number.trim())}'
+      else if (phone.trim().isNotEmpty)
+        'TEL;TYPE=CELL:${_vcardText(phone.trim())}',
       if (email.trim().isNotEmpty)
         'EMAIL;TYPE=INTERNET:${_vcardText(email.trim())}',
       if (note.trim().isNotEmpty) 'NOTE:${_vcardText(note.trim())}',
@@ -967,5 +981,6 @@ abstract class NextcloudDav {
       '${lines.join('\r\n')}\r\n',
       'den Kontakt',
     );
+    return uid;
   }
 }

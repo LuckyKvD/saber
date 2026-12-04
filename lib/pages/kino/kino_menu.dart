@@ -40,6 +40,24 @@ Future<void> showKinoEntryMenu(BuildContext context, KinoEntry e) {
                 },
               ),
           ListTile(
+            key: const Key('kino-menu-rate'),
+            leading: const Icon(Icons.star_outline),
+            title: Text(lib.myRating[e.key] == null ? 'Bewerten …' : 'Meine Bewertung ändern …'),
+            onTap: () {
+              Navigator.pop(ctx);
+              rateKinoEntry(context, e);
+            },
+          ),
+          ListTile(
+            key: const Key('kino-menu-genres'),
+            leading: const Icon(Icons.label_outline),
+            title: const Text('Genres ändern …'),
+            onTap: () {
+              Navigator.pop(ctx);
+              editKinoGenres(context, e);
+            },
+          ),
+          ListTile(
             key: const Key('kino-menu-seen'),
             leading: Icon(lib.isSeen(e) ? Icons.visibility_off : Icons.check_circle_outline),
             title: Text(lib.isSeen(e) ? 'Als ungesehen markieren' : (e.isSeries ? 'Ganze Serie als gesehen markieren' : 'Als gesehen markieren')),
@@ -52,6 +70,121 @@ Future<void> showKinoEntryMenu(BuildContext context, KinoEntry e) {
       ),
     ),
   );
+}
+
+/// Fünf Sterne in halben Schritten (Wert 0 bis 10). Linke Hälfte eines Sterns = halber Stern,
+/// rechte Hälfte = ganzer; erneutes Antippen desselben Werts löscht die Bewertung.
+class KinoStars extends StatelessWidget {
+  const KinoStars({super.key, required this.value, required this.onChanged, this.size = 32});
+
+  final int value;
+  final ValueChanged<int> onChanged;
+  final double size;
+
+  static IconData iconFor(int value, int star) {
+    // star = 1..5; value in halben Sternen
+    if (value >= star * 2) return Icons.star;
+    if (value == star * 2 - 1) return Icons.star_half;
+    return Icons.star_border;
+  }
+
+  /// Anzeige wie „4,5“ für 9 halbe Sterne.
+  static String label(int value) => value % 2 == 0 ? '${value ~/ 2}' : '${value ~/ 2},5';
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Colors.amber.shade700;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var star = 1; star <= 5; star++)
+          SizedBox(
+            width: size,
+            height: size,
+            child: Stack(
+              children: [
+                Center(child: Icon(iconFor(value, star), color: color, size: size)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        key: Key('kino-star-${star * 2 - 1}'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onChanged(value == star * 2 - 1 ? 0 : star * 2 - 1),
+                      ),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        key: Key('kino-star-${star * 2}'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onChanged(value == star * 2 ? 0 : star * 2),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+Future<void> rateKinoEntry(BuildContext context, KinoEntry e) {
+  final lib = KinoLibrary.instance;
+  var v = lib.myRating[e.key] ?? 0;
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => AlertDialog(
+        title: Text(lib.titleOf(e), maxLines: 2, overflow: TextOverflow.ellipsis),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            KinoStars(value: v, size: 40, onChanged: (n) => set(() => v = n)),
+            const SizedBox(height: 8),
+            Text(v == 0 ? 'Keine Bewertung' : '${KinoStars.label(v)} von 5 Sternen'),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
+          FilledButton(
+            key: const Key('kino-rate-save'),
+            onPressed: () {
+              lib.setMyRating(e, v);
+              Navigator.pop(ctx);
+            },
+            child: const Text('Speichern'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+Future<void> editKinoGenres(BuildContext context, KinoEntry e) async {
+  final lib = KinoLibrary.instance;
+  final c = TextEditingController(text: lib.genresOf(e).join(', '));
+  final v = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Genres ändern'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Mit Komma trennen. Das erste Genre bestimmt die Gruppe bei „nach Genre“. Leer lassen setzt auf die Genres von TMDB zurück.'),
+          const SizedBox(height: 8),
+          TextField(key: const Key('kino-genres-field'), controller: c, autofocus: true),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
+        TextButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Speichern')),
+      ],
+    ),
+  );
+  c.dispose();
+  if (v != null) await lib.setCustomGenres(e, v.split(','));
 }
 
 Future<void> renameKinoEntry(BuildContext context, KinoEntry e) async {

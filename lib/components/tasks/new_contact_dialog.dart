@@ -1,0 +1,191 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tasks/dav_contacts.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
+
+/// Ergebnis von [showNewContactDialog]: der angelegte Kontakt und ob er als Favorit
+/// auf der Startseite erscheinen soll.
+class NewContactResult {
+  const NewContactResult(this.contact, {required this.favorite});
+  final DavContact contact;
+  final bool favorite;
+}
+
+/// Kontakt erfassen: wird als vCard im gewählten Nextcloud-Adressbuch gespeichert
+/// (nichts liegt nur auf dem Gerät). [phone] belegt die Mobilnummer vor.
+Future<NewContactResult?> showNewContactDialog(BuildContext context, {String phone = ''}) {
+  return showDialog<NewContactResult>(
+    context: context,
+    builder: (_) => NewContactDialog(phone: phone),
+  );
+}
+
+class NewContactDialog extends StatefulWidget {
+  const NewContactDialog({super.key, this.phone = ''});
+
+  final String phone;
+
+  @override
+  State<NewContactDialog> createState() => _NewContactDialogState();
+}
+
+class _NewContactDialogState extends State<NewContactDialog> {
+  late final _first = TextEditingController();
+  late final _last = TextEditingController();
+  late final _org = TextEditingController();
+  late final _mobile = TextEditingController(text: widget.phone);
+  late final _work = TextEditingController();
+  late final _home = TextEditingController();
+  late final _mail = TextEditingController();
+  final _note = TextEditingController();
+  List<DavCollection>? _books;
+  DavCollection? _book;
+  String? _loadError;
+  String? _error;
+  var _favorite = false;
+  var _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_first, _last, _org, _mobile, _work, _home, _mail, _note]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final reason = NextcloudDav.notReadyReason();
+    if (reason != null) {
+      setState(() => _loadError = reason);
+      return;
+    }
+    try {
+      final all = await NextcloudDav.fetchCollections(NcKind.contact);
+      if (!mounted) return;
+      final last = stows.contactLastBook.value;
+      setState(() {
+        _books = all;
+        _book = all.cast<DavCollection?>().firstWhere((c) => c!.url.toString() == last, orElse: () => all.length == 1 ? all.first : null);
+        if (all.isEmpty) _loadError = 'Kein Adressbuch gefunden. Lege in Nextcloud zuerst eines an.';
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _loadError = 'Adressbücher nicht ladbar: $e');
+    }
+  }
+
+  Future<void> _save() async {
+    final first = _first.text.trim(), last = _last.text.trim(), org = _org.text.trim();
+    final phones = [
+      if (_mobile.text.trim().isNotEmpty) DavPhone('Mobil', _mobile.text.trim()),
+      if (_work.text.trim().isNotEmpty) DavPhone('Arbeit', _work.text.trim()),
+      if (_home.text.trim().isNotEmpty) DavPhone('Privat', _home.text.trim()),
+    ];
+    if (first.isEmpty && last.isEmpty && org.isEmpty && phones.isEmpty) {
+      setState(() => _error = 'Mindestens Name, Firma oder eine Nummer eintragen.');
+      return;
+    }
+    final book = _book;
+    if (book == null) {
+      setState(() => _error = 'Adressbuch wählen.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final uid = await NextcloudDav.createContact(
+        book: book,
+        firstName: first,
+        lastName: last,
+        phones: phones,
+        email: _mail.text,
+        organization: org,
+        note: _note.text,
+      );
+      stows.contactLastBook.value = book.url.toString();
+      final name = [first, last].where((s) => s.isNotEmpty).join(' ');
+      final contact = DavContact(uid: uid, name: name.isNotEmpty ? name : (org.isNotEmpty ? org : phones.first.number), phones: phones);
+      if (mounted) Navigator.of(context).pop(NewContactResult(contact, favorite: _favorite));
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Speichern fehlgeschlagen: $e';
+        });
+      }
+    }
+  }
+
+  Widget _field(String key, TextEditingController c, String label, {TextInputType? type, TextCapitalization cap = TextCapitalization.none, int lines = 1}) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: TextField(
+      key: Key(key),
+      controller: c,
+      keyboardType: type,
+      textCapitalization: cap,
+      minLines: lines,
+      maxLines: lines,
+      decoration: InputDecoration(labelText: label, isDense: true, border: const OutlineInputBorder()),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: const Text('Neuer Kontakt'),
+      content: SizedBox(
+        width: 380,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _field('new-contact-first', _first, 'Vorname', cap: TextCapitalization.words),
+              _field('new-contact-last', _last, 'Nachname', cap: TextCapitalization.words),
+              _field('new-contact-org', _org, 'Firma', cap: TextCapitalization.words),
+              _field('new-contact-mobile', _mobile, 'Mobil', type: TextInputType.phone),
+              _field('new-contact-work', _work, 'Arbeit', type: TextInputType.phone),
+              _field('new-contact-home', _home, 'Privat', type: TextInputType.phone),
+              _field('new-contact-mail', _mail, 'E-Mail', type: TextInputType.emailAddress),
+              _field('new-contact-note', _note, 'Notiz', lines: 2),
+              const SizedBox(height: 8),
+              if (_books == null && _loadError == null)
+                const LinearProgressIndicator()
+              else if (_loadError != null)
+                Text(_loadError!, style: TextStyle(color: cs.error))
+              else
+                DropdownButtonFormField<DavCollection>(
+                  key: const Key('new-contact-book'),
+                  initialValue: _book,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Adressbuch', isDense: true, border: OutlineInputBorder()),
+                  items: [for (final b in _books!) DropdownMenuItem(value: b, child: Text(b.name))],
+                  onChanged: (b) => setState(() => _book = b),
+                ),
+              SwitchListTile(
+                key: const Key('new-contact-fav'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Auf der Startseite als Favorit'),
+                value: _favorite,
+                onChanged: (v) => setState(() => _favorite = v),
+              ),
+              if (_error != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_error!, style: TextStyle(color: cs.error))),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Abbrechen')),
+        FilledButton(key: const Key('new-contact-save'), onPressed: _saving || _loadError != null ? null : _save, child: Text(_saving ? 'Speichere …' : 'Speichern')),
+      ],
+    );
+  }
+}

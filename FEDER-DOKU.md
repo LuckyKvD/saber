@@ -747,3 +747,13 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 ### Angefangene Filme in der Favoriten-Leiste (Build 362)
 - **Fakt:** Der eigene „Angefangen“-Streifen auf der Startseite entfällt. Angefangene Filme und Serien (nur mit Kino-Ordner) hängen am Ende der bestehenden, wischbaren Favoriten-Leiste (gleiche Höhe und Kachelbreite wie PDFs, Symbol Film, Fortschrittsbalken, bei Serien SxxExx). Antippen/langer Druck wie bisher. Insgesamt höchstens 15 Plätze, mindestens 3 davon für Filme.
 - **Annahme:** „hin und her schieben“ heißt seitliches Wischen. Die Reihenfolge der Favoriten per Ziehen zu ändern gibt es nicht; Filme sortieren sich nach zuletzt gesehen.
+
+### Kontakte erfassen (Build 364)
+- Dashboard: Button „Neu“ in der Kontakt-Ansicht und Plus in der AppBar öffnen `NewContactDialog` (Name, Telefonnummern, E-Mail …). Gespeichert wird als vCard 3.0 per CardDAV im gewählten Nextcloud-Adressbuch (`NextcloudDav.createContact`, gibt die UID zurück).
+- Wähltastatur: „Nummer speichern“ (`dial-save`) übergibt die Nummer an den Dialog.
+- Grenzen: kein Bearbeiten/Löschen in Feder; ungetestet gegen echte Nextcloud (Unsicher).
+
+### Kino: Genres und eigene Bewertung (Build 364)
+- Eigene Bewertung in halben Sternen (1–10), nur lokal in `library.json` (`myr`), nicht zu Trakt synchronisiert. Eingabe: Sterne in der Detailseite, „Bewerten …“ im Long-Press-Menü.
+- Genres: TMDB-Genres, überschreibbar per „Genres ändern …“ (`cgenre`; leer = zurück auf TMDB). Filter über ⋮ → „Genre wählen …“ (alle Reiter, mit Anzahl).
+- Sortierung neu: „Meine Bewertung“ (unbewertet zuletzt), „Nach Genre (gruppiert)“ mit Überschriften nach erstem Genre, „Ohne Genre“ zuletzt. „Bewertung“ heißt jetzt „TMDB-Bewertung“.

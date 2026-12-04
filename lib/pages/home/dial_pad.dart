@@ -27,22 +27,24 @@ Future<void> showDialPad(
   List<DavContact> favorites = const [],
   required Future<void> Function(String number) onCallNumber,
   required Future<void> Function(DavContact contact) onCallContact,
+  Future<void> Function(String number)? onSaveNumber,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _DialPad(contacts: contacts, favorites: favorites, onCallNumber: onCallNumber, onCallContact: onCallContact),
+    builder: (_) => _DialPad(contacts: contacts, favorites: favorites, onCallNumber: onCallNumber, onCallContact: onCallContact, onSaveNumber: onSaveNumber),
   );
 }
 
 class _DialPad extends StatefulWidget {
-  const _DialPad({required this.contacts, this.favorites = const [], required this.onCallNumber, required this.onCallContact});
+  const _DialPad({required this.contacts, this.favorites = const [], required this.onCallNumber, required this.onCallContact, this.onSaveNumber});
 
   final List<DavContact> contacts;
   final List<DavContact> favorites;
   final Future<void> Function(String number) onCallNumber;
   final Future<void> Function(DavContact contact) onCallContact;
+  final Future<void> Function(String number)? onSaveNumber;
 
   @override
   State<_DialPad> createState() => _DialPadState();
@@ -125,6 +127,13 @@ class _DialPadState extends State<_DialPad> {
                 style: TextStyle(fontSize: 30, color: _number.isEmpty ? cs.outline : cs.onSurface),
               ),
             ),
+            if (widget.onSaveNumber != null && _number.isNotEmpty)
+              IconButton(
+                key: const Key('dial-save'),
+                tooltip: 'Als neuen Kontakt speichern',
+                icon: const Icon(Icons.person_add_alt_1),
+                onPressed: () => widget.onSaveNumber!(_number),
+              ),
             IconButton(
               tooltip: 'Letzte Stelle löschen',
               icon: const Icon(Icons.backspace_outlined),

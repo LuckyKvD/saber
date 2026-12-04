@@ -131,6 +131,8 @@ class _KinoDetailPageState extends State<KinoDetailPage> {
                   _otherHit(e);
                 case 'rename':
                   renameKinoEntry(context, e);
+                case 'genres':
+                  editKinoGenres(context, e);
                 case 'move':
                   lib.setCategory(e, own ? (e.isSeries ? KinoCat.serie : KinoCat.film) : KinoCat.eigene);
                 case 'seen':
@@ -142,6 +144,7 @@ class _KinoDetailPageState extends State<KinoDetailPage> {
             itemBuilder: (_) => [
               if (!own) const PopupMenuItem(value: 'other', child: Text('Anderer TMDB-Treffer …')),
               const PopupMenuItem(value: 'rename', child: Text('Titel ändern …')),
+              const PopupMenuItem(value: 'genres', child: Text('Genres ändern …')),
               PopupMenuItem(value: 'move', child: Text(own ? (e.isSeries ? 'Nach „Serien“ verschieben' : 'Nach „Filme“ verschieben') : 'Nach „Eigene Filme“ verschieben')),
               const PopupMenuItem(value: 'seen', child: Text('Als gesehen markieren')),
               const PopupMenuItem(value: 'unseen', child: Text('Als ungesehen markieren')),
@@ -176,7 +179,16 @@ class _KinoDetailPageState extends State<KinoDetailPage> {
                       if ((m?.rating ?? 0) > 0) '★ ${m!.rating.toStringAsFixed(1)}',
                       if (e.isSeries && (m?.seasons ?? 0) > 0) '${m!.seasons} Staffeln',
                     ].join('  ·  ')),
-                    if (m != null && m.genres.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(m.genres.join(', '), style: TextStyle(color: cs.onSurfaceVariant))),
+                    if (lib.genresOf(e).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(lib.genresOf(e).join(', '), style: TextStyle(color: cs.onSurfaceVariant))),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Row(
+                        children: [
+                          KinoStars(key: const Key('kino-my-stars'), value: lib.myRating[e.key] ?? 0, size: 28, onChanged: (v) => lib.setMyRating(e, v)),
+                          if ((lib.myRating[e.key] ?? 0) > 0) Padding(padding: const EdgeInsets.only(left: 6), child: Text(KinoStars.label(lib.myRating[e.key]!))),
+                        ],
+                      ),
+                    ),
                     if (movieFile != null) ...[
                       const SizedBox(height: 12),
                       FilledButton.icon(

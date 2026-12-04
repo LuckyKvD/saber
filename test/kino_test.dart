@@ -4,6 +4,8 @@ import 'package:saber/data/kino/kino_parse.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/kino/tmdb.dart';
 import 'package:saber/data/kino/trakt.dart';
+import 'package:saber/pages/kino/kino_menu.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   test('Film: Name (Jahr).mp4', () {
@@ -164,5 +166,36 @@ void main() {
     final v = Trakt.newVerifier();
     expect(v.length, inInclusiveRange(43, 128));
     expect(RegExp(r'^[A-Za-z0-9\-._~]+$').hasMatch(v), isTrue);
+  });
+
+  test('Eigene Bewertung und Genres: Sortierung, Zählung, Gruppe, Sterne', () {
+    final lib = KinoLibrary.instance;
+    lib.progress.clear();
+    lib.myRating.clear();
+    lib.customGenres.clear();
+    lib.files = [kf('Filme/A (2000).mp4'), kf('Filme/B (2001).mp4'), kf('Filme/C (2002).mp4')];
+    final es = {for (final e in lib.entries) e.title: e};
+    final a = es['A']!, b = es['B']!, c = es['C']!;
+    lib.meta[a.key] = const KinoMeta(tmdbId: 1, isTv: false, title: 'A', genres: ['Komödie', 'Drama']);
+    lib.meta[b.key] = const KinoMeta(tmdbId: 2, isTv: false, title: 'B', genres: ['Action']);
+    expect(lib.genresOf(c), isEmpty);
+    expect(lib.mainGenre(c), KinoLibrary.noGenre);
+    expect(lib.mainGenre(a), 'Komödie');
+    expect(lib.genreCounts(lib.entries), {'Action': 1, 'Drama': 1, 'Komödie': 1});
+    expect(lib.sorted(lib.entries, KinoSort.genre).map((x) => x.title), ['B', 'A', 'C']);
+    lib.myRating[a.key] = 7;
+    lib.myRating[c.key] = 9;
+    expect(lib.sorted(lib.entries, KinoSort.myRating).map((x) => x.title), ['C', 'A', 'B']);
+    lib.customGenres[c.key] = ['Action'];
+    expect(lib.genreCounts(lib.entries)['Action'], 2);
+    expect(lib.sorted(lib.entries, KinoSort.genre).map((x) => x.title), ['B', 'C', 'A']);
+    expect(KinoStars.label(9), '4,5');
+    expect(KinoStars.label(10), '5');
+    expect(KinoStars.iconFor(9, 5), Icons.star_half);
+    expect(KinoStars.iconFor(9, 4), Icons.star);
+    expect(KinoStars.iconFor(0, 1), Icons.star_border);
+    lib.myRating.clear();
+    lib.customGenres.clear();
+    lib.meta.clear();
   });
 }

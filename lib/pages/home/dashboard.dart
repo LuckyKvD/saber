@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/call_log.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/phone.dart';
+import 'package:saber/components/tasks/new_contact_dialog.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
@@ -204,6 +205,17 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     }
   }
 
+  /// Kontakt erfassen (Nextcloud-Adressbuch); optional gleich als Favorit auf der Startseite.
+  Future<void> _newContact({String phone = ''}) async {
+    final r = await showNewContactDialog(context, phone: phone);
+    if (r == null || !mounted) return;
+    if (r.favorite) {
+      stows.dashFavContacts.value = [...stows.dashFavContacts.value, r.contact.uid];
+    }
+    _snack('${r.contact.name} gespeichert.');
+    await _loadFavs(force: true);
+  }
+
   Future<void> _chooseFavs() async {
     if (NextcloudDav.notReadyReason() != null) {
       _snack('Du bist nicht bei Nextcloud angemeldet.');
@@ -212,10 +224,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (_allContacts.isEmpty) await _loadFavs();
     if (!mounted) return;
     if (_allContacts.isEmpty) {
-      _snack('Keine Kontakte gefunden.');
+      await _newContact();
       return;
     }
     final picked = stows.dashFavContacts.value.toSet();
+    var wantNew = false;
     final res = await showDialog<Set<String>>(
       context: context,
       builder: (c) {
@@ -273,6 +286,15 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 ),
               ),
               actions: [
+                TextButton.icon(
+                  key: const Key('contact-new'),
+                  onPressed: () {
+                    wantNew = true;
+                    Navigator.pop(c);
+                  },
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: const Text('Neu'),
+                ),
                 TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
                 FilledButton(onPressed: () => Navigator.pop(c, sel), child: const Text('Übernehmen')),
               ],
@@ -281,6 +303,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         );
       },
     );
+    if (wantNew) {
+      await _newContact();
+      return;
+    }
     if (res == null) return;
     stows.dashFavContacts.value = res.toList();
     final favs = [for (final c in _allContacts) if (c.markedFavorite || res.contains(c.uid)) c];
@@ -304,6 +330,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       favorites: _favs,
       onCallNumber: Phone.call,
       onCallContact: _callContact,
+      onSaveNumber: (n) => _newContact(phone: n),
     );
   }
 
@@ -623,6 +650,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       appBar: AppBar(
         title: Text('${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
         actions: [
+          IconButton(key: const Key('new-contact-btn'), tooltip: 'Neuer Kontakt', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _newContact()),
           if (_loading)
             const Padding(
               padding: EdgeInsets.all(14),

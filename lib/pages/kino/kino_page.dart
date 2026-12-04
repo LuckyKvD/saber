@@ -19,6 +19,7 @@ class _KinoPageState extends State<KinoPage> {
   var _sort = KinoSort.title;
   var _onlyUnseen = false;
   var _onlyFav = false;
+  String? _genre;
   var _query = '';
   var _searching = false;
 
@@ -100,6 +101,7 @@ class _KinoPageState extends State<KinoPage> {
     var l = lib.inCategory(cat);
     if (_onlyUnseen) l = [for (final e in l) if (!lib.isSeen(e)) e];
     if (_onlyFav) l = [for (final e in l) if (lib.favorites.contains(e.key)) e];
+    if (_genre != null) l = [for (final e in l) if (_genre == KinoLibrary.noGenre ? lib.genresOf(e).isEmpty : lib.genresOf(e).contains(_genre)) e];
     final q = _query.trim().toLowerCase();
     if (q.isNotEmpty) l = [for (final e in l) if (lib.titleOf(e).toLowerCase().contains(q) || e.title.toLowerCase().contains(q)) e];
     return lib.sorted(l, _sort);
@@ -109,7 +111,9 @@ class _KinoPageState extends State<KinoPage> {
     KinoSort.title => 'Titel A–Z',
     KinoSort.year => 'Jahr (neu zuerst)',
     KinoSort.added => 'Zuletzt hinzugefügt',
-    KinoSort.rating => 'Bewertung',
+    KinoSort.rating => 'TMDB-Bewertung',
+    KinoSort.myRating => 'Meine Bewertung',
+    KinoSort.genre => 'Nach Genre (gruppiert)',
     KinoSort.unseen => 'Ungesehen zuerst',
   };
 
@@ -142,6 +146,8 @@ class _KinoPageState extends State<KinoPage> {
                     setState(() => _onlyUnseen = !_onlyUnseen);
                   case 'fav':
                     setState(() => _onlyFav = !_onlyFav);
+                  case 'genre':
+                    _pickGenre();
                   case 'folder':
                     _pick();
                   case 'rescan':
@@ -159,6 +165,7 @@ class _KinoPageState extends State<KinoPage> {
               itemBuilder: (_) => [
                 CheckedPopupMenuItem(value: 'unseen', checked: _onlyUnseen, child: const Text('Nur ungesehene')),
                 CheckedPopupMenuItem(value: 'fav', checked: _onlyFav, child: const Text('Nur Favoriten')),
+                PopupMenuItem(value: 'genre', child: Text(_genre == null ? 'Genre wählen …' : 'Genre: $_genre …')),
                 const PopupMenuDivider(),
                 const PopupMenuItem(value: 'folder', child: Text('Ordner wählen …')),
                 const PopupMenuItem(value: 'rescan', child: Text('Neu einlesen')),
@@ -247,15 +254,68 @@ class _KinoPageState extends State<KinoPage> {
     );
   }
 
+  /// Genre-Filter: alle Genres der Einträge in allen Reitern, mit Anzahl.
+  Future<void> _pickGenre() async {
+    final counts = lib.genreCounts(lib.entries);
+    final none = lib.entries.where((e) => lib.genresOf(e).isEmpty).length;
+    final res = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(key: const Key('kino-genre-all'), title: const Text('Alle Genres'), selected: _genre == null, onTap: () => Navigator.pop(ctx, '')),
+              for (final g in counts.entries) ListTile(key: Key('kino-genre-${g.key}'), title: Text(g.key), trailing: Text('${g.value}'), selected: _genre == g.key, onTap: () => Navigator.pop(ctx, g.key)),
+              if (none > 0) ListTile(title: const Text(KinoLibrary.noGenre), trailing: Text('$none'), selected: _genre == KinoLibrary.noGenre, onTap: () => Navigator.pop(ctx, KinoLibrary.noGenre)),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (res == null) return;
+    setState(() => _genre = res.isEmpty ? null : res);
+  }
+
   Widget _grid(String cat) {
     final l = _visible(cat);
     if (l.isEmpty) {
       return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(lib.files.isEmpty ? 'Keine Videos im Ordner gefunden.' : cat == KinoCat.eigene ? 'Hierher kommen Videos, die nicht „Name (Jahr)“ heißen. Per langem Druck lässt sich jeder Eintrag in einen anderen Reiter verschieben.' : 'Nichts gefunden.', textAlign: TextAlign.center)));
     }
+    const delegate = SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 150, childAspectRatio: 0.52, crossAxisSpacing: 8, mainAxisSpacing: 8);
+    if (_sort == KinoSort.genre) {
+      // Gruppen nach dem ersten Genre; die Liste ist schon danach sortiert.
+      final groups = <String, List<KinoEntry>>{};
+      for (final e in l) {
+        groups.putIfAbsent(lib.mainGenre(e), () => []).add(e);
+      }
+      return CustomScrollView(
+        key: Key('kino-grid-$cat'),
+        slivers: [
+          for (final g in groups.entries) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 2),
+                child: Text('${g.key} (${g.value.length})', key: Key('kino-group-${g.key}'), style: Theme.of(context).textTheme.titleSmall),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.all(8),
+              sliver: SliverGrid(
+                gridDelegate: delegate,
+                delegate: SliverChildBuilderDelegate((_, i) => _tile(g.value[i]), childCount: g.value.length),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
     return GridView.builder(
       key: Key('kino-grid-$cat'),
       padding: const EdgeInsets.all(8),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 150, childAspectRatio: 0.52, crossAxisSpacing: 8, mainAxisSpacing: 8),
+      gridDelegate: delegate,
       itemCount: l.length,
       itemBuilder: (_, i) => _tile(l[i]),
     );
@@ -286,6 +346,15 @@ class _KinoPageState extends State<KinoPage> {
                   else
                     ColoredBox(color: cs.surfaceContainerHighest, child: Center(child: Padding(padding: const EdgeInsets.all(8), child: Text(title, textAlign: TextAlign.center, maxLines: 5, overflow: TextOverflow.ellipsis)))),
                   if (seen) const Positioned(right: 4, top: 4, child: Icon(Icons.check_circle, color: Colors.greenAccent, shadows: [Shadow(blurRadius: 4)])),
+                  if ((lib.myRating[e.key] ?? 0) > 0)
+                    Positioned(
+                      right: 4,
+                      bottom: 4,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4)),
+                        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1), child: Text('★ ${KinoStars.label(lib.myRating[e.key]!)}', key: Key('kino-rating-${e.key}'), style: const TextStyle(color: Colors.amber, fontSize: 11))),
+                      ),
+                    ),
                   if (lib.favorites.contains(e.key)) const Positioned(left: 4, top: 4, child: Icon(Icons.favorite, color: Colors.redAccent, size: 20, shadows: [Shadow(blurRadius: 4)])),
                   if (lib.notFound.contains(e.key) && lib.category(e) != KinoCat.eigene) const Positioned(left: 4, bottom: 4, child: Icon(Icons.help_outline, color: Colors.amber, size: 20)),
                 ],

@@ -104,4 +104,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('dial-call')), findsOneWidget);
   });
+
+  testWidgets('Wähltastatur: eingetippte Nummer als neuen Kontakt speichern', (tester) async {
+    String? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDialPad(
+                context,
+                contacts: [_anna],
+                onCallNumber: (n) async {},
+                onCallContact: (c) async {},
+                onSaveNumber: (n) async => saved = n,
+              ),
+              child: const Text('auf'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('auf'));
+    await tester.pumpAndSettle();
+    // ohne Eingabe kein Speichern-Knopf
+    expect(find.byKey(const Key('dial-save')), findsNothing);
+    for (final k in ['0', '1', '5']) {
+      await tester.tap(find.byKey(Key('dial-$k')));
+    }
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('dial-save')));
+    await tester.pump();
+    expect(saved, '015');
+  });
 }

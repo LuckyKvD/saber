@@ -63,7 +63,7 @@ class KinoProgress {
   static KinoProgress fromJson(List<dynamic> l) => KinoProgress(posMs: (l[0] as num).toInt(), durMs: (l[1] as num).toInt(), watched: l[2] == 1, ts: (l[3] as num).toInt());
 }
 
-enum KinoSort { title, year, added, rating, unseen }
+enum KinoSort { title, year, added, rating, myRating, genre, unseen }
 
 /// Reiter der Plakatwand. Gespeichert wird nur eine Abweichung von der automatischen Einordnung.
 class KinoCat {
@@ -104,6 +104,12 @@ class KinoLibrary extends ChangeNotifier {
   final favorites = <String>{};
   final categoryOverride = <String, String>{};
   final customTitle = <String, String>{};
+
+  /// Eigene Bewertung in halben Sternen: 1 bis 10 (10 = fünf Sterne). Nur auf diesem Gerät.
+  final myRating = <String, int>{};
+
+  /// Von Hand gesetzte Genres (ersetzen die von TMDB).
+  final customGenres = <String, List<String>>{};
   final _frameTried = <String>{};
 
   // Trakt (nur lokal auf diesem Gerät)
@@ -159,6 +165,12 @@ class KinoLibrary extends ChangeNotifier {
         for (final e in ((j['ctitle'] as Map?) ?? const {}).entries) {
           customTitle[e.key as String] = e.value as String;
         }
+        for (final e in ((j['myr'] as Map?) ?? const {}).entries) {
+          myRating[e.key as String] = (e.value as num).toInt();
+        }
+        for (final e in ((j['cgenre'] as Map?) ?? const {}).entries) {
+          customGenres[e.key as String] = [for (final g in e.value as List) g as String];
+        }
         final t = ((j['trakt'] as Map?) ?? const {}).cast<String, Object?>();
         traktId = (t['id'] as String?) ?? '';
         traktSecret = (t['secret'] as String?) ?? '';
@@ -188,6 +200,8 @@ class KinoLibrary extends ChangeNotifier {
       'favs': favorites.toList(),
       'cat': categoryOverride,
       'ctitle': customTitle,
+      'myr': myRating,
+      'cgenre': customGenres,
       'trakt': {'id': traktId, 'secret': traktSecret, 'access': traktAccess, 'refresh': traktRefresh, 'exp': traktExpires, 'queue': traktQueue},
     };
     try {
@@ -270,6 +284,46 @@ class KinoLibrary extends ChangeNotifier {
     return e.files.first.name.kind == KinoKind.unknown ? KinoCat.eigene : KinoCat.film;
   }
 
+  /// Genres: von Hand gesetzte, sonst die von TMDB; leer bei Einträgen ohne beides.
+  List<String> genresOf(KinoEntry e) => customGenres[e.key] ?? meta[e.key]?.genres ?? const [];
+
+  /// Alle vorkommenden Genres der Einträge [l] mit Anzahl, nach Name sortiert.
+  Map<String, int> genreCounts(Iterable<KinoEntry> l) {
+    final m = <String, int>{};
+    for (final e in l) {
+      for (final g in genresOf(e)) {
+        m[g] = (m[g] ?? 0) + 1;
+      }
+    }
+    return Map.fromEntries(m.entries.toList()..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase())));
+  }
+
+  /// Gruppe für „nach Genre“: das erste Genre, sonst [noGenre].
+  static const noGenre = 'Ohne Genre';
+  String mainGenre(KinoEntry e) => genresOf(e).firstOrNull ?? noGenre;
+
+  /// Eigene Bewertung setzen (1 bis 10 halbe Sterne); 0 oder `null` löscht sie.
+  Future<void> setMyRating(KinoEntry e, int? v) async {
+    if (v == null || v <= 0) {
+      myRating.remove(e.key);
+    } else {
+      myRating[e.key] = v.clamp(1, 10);
+    }
+    notifyListeners();
+    await _save();
+  }
+
+  Future<void> setCustomGenres(KinoEntry e, List<String> genres) async {
+    final g = [for (final x in genres) if (x.trim().isNotEmpty) x.trim()];
+    if (g.isEmpty) {
+      customGenres.remove(e.key);
+    } else {
+      customGenres[e.key] = g;
+    }
+    notifyListeners();
+    await _save();
+  }
+
   String titleOf(KinoEntry e) => customTitle[e.key] ?? meta[e.key]?.title ?? e.title;
 
   Future<void> setCategory(KinoEntry e, String cat) async {
@@ -309,6 +363,18 @@ class KinoLibrary extends ChangeNotifier {
         out.sort((a, b) => b.added.compareTo(a.added));
       case KinoSort.rating:
         out.sort((a, b) => (meta[b.key]?.rating ?? 0).compareTo(meta[a.key]?.rating ?? 0));
+      case KinoSort.myRating:
+        out.sort((a, b) {
+          final c = (myRating[b.key] ?? 0).compareTo(myRating[a.key] ?? 0);
+          return c != 0 ? c : t(a).compareTo(t(b));
+        });
+      case KinoSort.genre:
+        out.sort((a, b) {
+          final ga = genresOf(a).isEmpty ? '\uffff' : genresOf(a).first.toLowerCase();
+          final gb = genresOf(b).isEmpty ? '\uffff' : genresOf(b).first.toLowerCase();
+          final c = ga.compareTo(gb);
+          return c != 0 ? c : t(a).compareTo(t(b));
+        });
       case KinoSort.unseen:
         out.sort((a, b) {
           final c = (isSeen(a) ? 1 : 0).compareTo(isSeen(b) ? 1 : 0);
