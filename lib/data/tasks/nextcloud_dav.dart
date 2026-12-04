@@ -333,7 +333,7 @@ abstract class NextcloudDav {
       '<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
       '<d:prop><c:address-data>'
       '<c:prop name="UID"/><c:prop name="FN"/><c:prop name="N"/><c:prop name="TEL"/>'
-      '<c:prop name="CATEGORIES"/><c:prop name="PHOTO"/>'
+      '<c:prop name="CATEGORIES"/><c:prop name="PHOTO"/><c:prop name="EMAIL"/>'
       '</c:address-data></d:prop></c:addressbook-query>',
       tag: 'address-data',
     );

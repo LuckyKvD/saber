@@ -9,6 +9,7 @@ import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/phone.dart';
 import 'package:saber/components/tasks/new_contact_dialog.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
+import 'package:saber/pages/home/duplicate_contacts_page.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
@@ -216,6 +217,26 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     _snack('${r.contact.name} gespeichert.');
     await _loadFavs(force: true);
     return (all: _allContacts, favs: _favs);
+  }
+
+  Future<void> _openDuplicates() async {
+    await _loadFavs(force: true);
+    if (!mounted) return;
+    if (_allContacts.isEmpty) {
+      _snack('Keine Kontakte geladen. Zuerst Kalender und Adressbuch wählen.');
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DuplicateContactsPage(
+          initial: _allContacts,
+          reload: () async {
+            await _loadFavs(force: true);
+            return _allContacts;
+          },
+        ),
+      ),
+    );
   }
 
   /// Ältere Zwischenspeicher kennen den Serverpfad (href) noch nicht: dann erst neu laden.
@@ -700,6 +721,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       appBar: AppBar(
         title: Text('${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
         actions: [
+          IconButton(key: const Key('dup-contacts-btn'), tooltip: 'Doppelte Kontakte suchen', icon: const Icon(Icons.people_alt_outlined), onPressed: _openDuplicates),
           IconButton(key: const Key('new-contact-btn'), tooltip: 'Neuer Kontakt', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _newContact()),
           if (_loading)
             const Padding(

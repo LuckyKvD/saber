@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:saber/components/tasks/contact_photo.dart';
 import 'package:saber/data/phone_state.dart';
+import 'package:saber/data/tasks/contact_duplicates.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
+import 'package:saber/pages/home/duplicate_contacts_page.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/pages/home/dial_pad.dart';
 
@@ -257,5 +259,56 @@ void main() {
     expect(NextcloudDav.normalizeEtag('W/"abc-br"'), '"abc"');
     expect(NextcloudDav.normalizeEtag(null), isNull);
     expect(NextcloudDav.normalizeEtag('  '), isNull);
+  });
+
+  test('Doppelte: Namen, Nummern, E-Mails normalisiert', () {
+    expect(ContactDuplicates.nameKey('Müller, Hans'), ContactDuplicates.nameKey('hans mueller'));
+    expect(ContactDuplicates.nameKey('0171 1234567'), isNull);
+    expect(ContactDuplicates.nameKey('  '), isNull);
+    expect(ContactDuplicates.phoneKey('+49 171 1234567'), ContactDuplicates.phoneKey('0171/1234567'));
+    expect(ContactDuplicates.phoneKey('0049 171 1234567'), '01711234567');
+    expect(ContactDuplicates.phoneKey('+49 (0) 6701 1234'), ContactDuplicates.phoneKey('06701 1234'));
+    expect(ContactDuplicates.phoneKey('0044 20 7946 0958'), '+442079460958');
+    expect(ContactDuplicates.phoneKey('112'), isNull);
+    expect(ContactDuplicates.emailKey(' A@B.de '), 'a@b.de');
+    expect(ContactDuplicates.emailKey('kein-at'), isNull);
+  });
+
+  test('Doppelte: Gruppen, Gründe, Verkettung, Vorschlag, Zusammenführen', () {
+    const a = DavContact(uid: 'a', name: 'Hans Müller', phones: [DavPhone('Mobil', '0171 1234567')], emails: ['h@x.de']);
+    const b = DavContact(uid: 'b', name: 'Müller, Hans', phones: [DavPhone('Privat', '06701 555')]);
+    const c = DavContact(uid: 'c', name: 'H. M.', phones: [DavPhone('Mobil', '+49 171 1234567'), DavPhone('Arbeit', '06701 9999')], emails: ['H@X.de']);
+    const d = DavContact(uid: 'd', name: 'Karl Klein', phones: [DavPhone('Mobil', '0160 1111111')]);
+    const e = DavContact(uid: 'e', name: 'Karl Klein', phones: [DavPhone('Mobil', '0170 2222222')]);
+    const f = DavContact(uid: 'f', name: 'Einzeln');
+    final groups = ContactDuplicates.find([a, b, c, d, e, f]);
+    expect(groups.length, 2);
+    // a, b (Name) und c (Nummer + E-Mail) hängen zusammen
+    expect(groups.first.contacts.map((x) => x.uid).toSet(), {'a', 'b', 'c'});
+    expect(groups.first.reasons, {DupReason.name, DupReason.email, DupReason.phone});
+    expect(groups.last.contacts.map((x) => x.uid).toSet(), {'d', 'e'});
+    expect(groups.last.reasons, {DupReason.name});
+    expect(ContactDuplicates.suggestKeeper(groups.first.contacts).uid, 'c');
+    final extra = ContactDuplicates.extraPhones(c, [a, b]);
+    expect(extra.map((p) => p.number), ['06701 555']); // 0171… steckt schon im Haupteintrag
+    expect(ContactDuplicates.find([a, f]), isEmpty);
+  });
+
+  test('Kontakt: E-Mail wird gelesen und überlebt JSON', () {
+    final c = DavContacts.parse(card).single;
+    expect(c.emails, ['a@b.de']);
+    expect(DavContact.fromJson(c.toJson())!.emails, ['a@b.de']);
+  });
+
+  testWidgets('Seite „Doppelte Kontakte“ zeigt Gruppen und Gründe', (tester) async {
+    const a = DavContact(uid: 'a', name: 'Hans Müller', phones: [DavPhone('Mobil', '0171 1234567')]);
+    const b = DavContact(uid: 'b', name: 'Hans Müller', phones: [DavPhone('Mobil', '0171 1234567')]);
+    await tester.pumpWidget(MaterialApp(home: DuplicateContactsPage(initial: const [a, b], reload: () async => const [a, b])));
+    expect(find.byKey(const Key('dup-group-0')), findsOneWidget);
+    expect(find.text('Gleicher Name'), findsOneWidget);
+    expect(find.text('Gleiche Telefonnummer'), findsOneWidget);
+    expect(find.text('Hans Müller'), findsNWidgets(2));
+    await tester.pumpWidget(MaterialApp(home: DuplicateContactsPage(initial: const [a], reload: () async => const [a])));
+    expect(find.textContaining('Keine doppelten Kontakte'), findsOneWidget);
   });
 }

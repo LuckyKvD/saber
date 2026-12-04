@@ -789,3 +789,11 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 ### Kontakt speichern: 412 „Der Eintrag wurde inzwischen woanders geändert“ (Build 375)
 - Beobachtet beim Speichern eines Kontakts mit Foto: Nextcloud lehnte das `PUT` mit `If-Match` ab (412). Ursache nicht bestätigt (Vermutung: ETag beim Lesen verändert, z. B. `-gzip` oder `W/` durch Proxy/Kompression).
 - Maßnahmen: vCard wird ohne Kompression gelesen (`Accept-Encoding: identity`), der ETag wird normalisiert (`NextcloudDav.normalizeEtag`). Bei erneutem 412 liest Feder frisch und wiederholt; beim dritten Versuch wird ohne `If-Match` geschrieben, weil zwischen Lesen und Schreiben nur Millisekunden liegen. Ein echter Konflikt mit einem anderen Gerät im selben Moment würde dadurch überschrieben (Restrisiko, bewusst in Kauf genommen).
+
+## Doppelte Kontakte (Build 376)
+
+- Einstieg: Dashboard-AppBar, Symbol „Personen“ (`dup-contacts-btn`). Lädt die Kontakte frisch aus Nextcloud und öffnet `DuplicateContactsPage`.
+- Erkennung (`lib/data/tasks/contact_duplicates.dart`): gleicher Name (Groß-/Kleinschreibung, Reihenfolge, Komma, Umlaute/ß/Akzente egal; reine Ziffernnamen zählen nicht), gleiche E-Mail (Kleinschreibung), gleiche Telefonnummer (nur Ziffern, `(0)` weg, +49/0049 → 0; unter 6 Ziffern ignoriert). Kontakte, die über mehrere Merkmale verkettet sind, landen in einer Gruppe (Union-Find). Gründe werden als Chips angezeigt.
+- Aktionen je Kontakt: Bearbeiten / Löschen (⋮). Je Gruppe: „Zusammenführen …“ – Haupteintrag wählbar (Vorschlag: meiste Angaben). Übernommen werden fehlende Nummern, E-Mail (nur eine) und Foto, danach werden die anderen in Nextcloud gelöscht (nicht rückgängig).
+- Grenzen: Notizen/Adressen der gelöschten Einträge gehen verloren; „Das sind verschiedene Personen“ lässt sich nicht merken (Gruppe erscheint bei jeder Suche wieder); gleicher Name heißt nicht immer dieselbe Person.
+- EMAIL wird jetzt im REPORT mitgeladen (`DavContact.emails`); alte Zwischenspeicher haben keine E-Mails, bis neu geladen wird.

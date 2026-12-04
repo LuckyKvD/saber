@@ -17,6 +17,7 @@ class DavContact {
     this.categories = const [],
     this.photo,
     this.href,
+    this.emails = const [],
   });
 
   final String uid;
@@ -28,13 +29,17 @@ class DavContact {
   /// Pfad der vCard auf dem Server (zum Ändern und Löschen); fehlt bei älteren Zwischenspeichern.
   final String? href;
 
-  DavContact copyWith({String? name, List<DavPhone>? phones, String? href, Uint8List? photo, bool clearPhoto = false}) => DavContact(
+  /// E-Mail-Adressen (für die Suche nach Doppelten).
+  final List<String> emails;
+
+  DavContact copyWith({String? name, List<DavPhone>? phones, String? href, Uint8List? photo, bool clearPhoto = false, List<String>? emails}) => DavContact(
     uid: uid,
     name: name ?? this.name,
     phones: phones ?? this.phones,
     categories: categories,
     photo: clearPhoto ? null : (photo ?? this.photo),
     href: href ?? this.href,
+    emails: emails ?? this.emails,
   );
 
   /// Kategorien, die Nextcloud-Kontakte und gängige Apps für Favoriten nutzen.
@@ -58,6 +63,7 @@ class DavContact {
     if (categories.isNotEmpty) 'c': categories,
     if (photo != null) 'f': base64Encode(photo!),
     if (href != null) 'h': href,
+    if (emails.isNotEmpty) 'e': emails,
   };
 
   static DavContact? fromJson(Object? o) {
@@ -84,6 +90,7 @@ class DavContact {
       ],
       photo: photo,
       href: o['h'] is String ? o['h'] as String : null,
+      emails: [for (final e in (o['e'] as List?) ?? const []) e as String],
     );
   }
 }
@@ -237,6 +244,7 @@ abstract class DavContacts {
     String? uid, fn, nameFromN;
     var phones = <DavPhone>[];
     var cats = <String>[];
+    var mails = <String>[];
     Uint8List? photo;
     var inCard = false;
     for (final raw in unfolded.split(RegExp(r'\r?\n'))) {
@@ -248,6 +256,7 @@ abstract class DavContacts {
         uid = fn = nameFromN = null;
         phones = <DavPhone>[];
         cats = <String>[];
+        mails = <String>[];
         photo = null;
         continue;
       }
@@ -255,7 +264,7 @@ abstract class DavContacts {
         if (inCard) {
           final name = (fn ?? nameFromN ?? '').trim();
           if (name.isNotEmpty || phones.isNotEmpty) {
-            out.add(DavContact(uid: uid ?? name, name: name.isEmpty ? phones.first.number : name, phones: phones, categories: cats, photo: photo));
+            out.add(DavContact(uid: uid ?? name, name: name.isEmpty ? phones.first.number : name, phones: phones, categories: cats, photo: photo, emails: mails));
           }
         }
         inCard = false;
@@ -286,6 +295,9 @@ abstract class DavContacts {
           var number = _unescape(value).trim();
           if (number.toLowerCase().startsWith('tel:')) number = number.substring(4);
           if (number.isNotEmpty) phones.add(DavPhone(_label(params), number));
+        case 'EMAIL':
+          final m = _unescape(value).trim();
+          if (m.isNotEmpty) mails.add(m.toLowerCase().startsWith('mailto:') ? m.substring(7) : m);
         case 'CATEGORIES':
           cats.addAll(value.split(RegExp(r'(?<!\\),')).map(_unescape).map((s) => s.trim()).where((s) => s.isNotEmpty));
         case 'PHOTO':
