@@ -776,3 +776,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - **Kino:** unter dem Cover „30 von 90 Min. · 33 %“ (Film) bzw. „5 von 12 Folgen · 42 %“ (Serie, gezählt werden gesehene Folgen), in der Übersicht und in der Favoritenleiste (`KinoLibrary.progressLabel`).
 - **Zeitschriften/PDF-Bibliothek:** Balken unter dem Cover und „Seite 30 von 90 · 33 %“. Gemerkt wird nur die zuletzt gelesene Seite (nicht, was schon durchgeblättert wurde); die Seitenzahl wird erst beim Öffnen eines Hefts gespeichert, Hefte ohne Lesestand über Seite 1 zeigen nichts. Unsicher: ungetestet auf dem Gerät; Lesestand von anderen Geräten kommt ohne Seitenzahl an, bis das Heft hier einmal geöffnet wurde.
 - **Startseite:** PDF-Favoriten in der Favoritenleiste zeigen denselben Balken und „Seite 30 von 90 · 33 %“ (nur Hefte, die einmal geöffnet wurden; die Leiste hört auf Änderungen der Lesestube).
+
+### Startseite: Kontaktnamen wieder lesbar (Build 371)
+- Fehler aus Build 366: das ⋮-Menü in jeder Kontaktzeile der Karte „Kontakte“ nahm so viel Breite, dass der Name verschwand. Jetzt steht dort wieder nur das Hörer-Symbol; **Bearbeiten/Löschen per langem Drücken** auf die Zeile (`_contactSheet`).
+- Der kleine Monatskalender (unten rechts) lässt unter sich 68 px frei, damit die drei runden Buttons (Mikrofon, Telefon, Plus) ihn nicht mehr verdecken; er ist dadurch etwas kürzer und 200 px breit.

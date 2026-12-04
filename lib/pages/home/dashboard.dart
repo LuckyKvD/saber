@@ -778,7 +778,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                         const SizedBox(width: 8),
                         Expanded(child: calls),
                         const SizedBox(width: 8),
-                        SizedBox(width: 210, child: monthSmall),
+                        // Unten rechts liegen die drei runden Buttons: darüber endet der Kalender.
+                        SizedBox(
+                          width: 200,
+                          child: Column(children: [Expanded(child: monthSmall), const SizedBox(height: 68)]),
+                        ),
                       ],
                     ),
                   ),
@@ -1045,6 +1049,26 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     return rows;
   }
 
+  /// Langes Drücken auf einen Kontakt: bearbeiten oder löschen (kein ⋮ in der schmalen Karte).
+  Future<void> _contactSheet(DavContact c) async {
+    final a = await showModalBottomSheet<ContactAction>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(ctx).textTheme.titleMedium)),
+            ListTile(key: const Key('contact-sheet-edit'), leading: const Icon(Icons.edit), title: const Text('Bearbeiten …'), onTap: () => Navigator.pop(ctx, ContactAction.edit)),
+            ListTile(key: const Key('contact-sheet-delete'), leading: const Icon(Icons.delete_outline), title: const Text('Löschen …'), onTap: () => Navigator.pop(ctx, ContactAction.delete)),
+          ],
+        ),
+      ),
+    );
+    if (a == ContactAction.edit) await _editContact(c);
+    if (a == ContactAction.delete) await _removeContact(c);
+  }
+
   List<Widget> _favRows(ColorScheme cs) {
     if (_favs.isEmpty) {
       return [
@@ -1075,14 +1099,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.phone, size: 20, color: cs.primary),
-              ContactMenuButton(onSelected: (a) => a == ContactAction.edit ? _editContact(c) : _removeContact(c)),
-            ],
-          ),
+          trailing: Icon(Icons.phone, size: 20, color: cs.primary),
           onTap: () => _callContact(c),
+          onLongPress: () => _contactSheet(c),
         ),
     ];
   }
