@@ -13,7 +13,12 @@ Future<Uint8List?> prepareContactPhoto(Uint8List bytes, {int size = 400}) => com
 Uint8List? _prepare(List<Object> args) {
   final bytes = args[0] as Uint8List;
   final size = args[1] as int;
-  var im = img.decodeImage(bytes);
+  img.Image? im;
+  try {
+    im = img.decodeImage(bytes);
+  } on Object {
+    return null; // kaputte oder unbekannte Bilddaten: die Bibliothek wirft statt null zu liefern
+  }
   if (im == null) return null;
   im = img.bakeOrientation(im);
   final side = im.width < im.height ? im.width : im.height;
