@@ -848,3 +848,9 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Schreibende Aufrufe senden jetzt **zuerst POST** (so nennt es die aktuelle Doku für gelesen/verschieben/umbenennen/alle gelesen) und weichen bei 404/405 auf PUT aus; Ordner umbenennen zuerst PUT. Vorher war es umgekehrt. UNSICHER: nicht gegen deinen Server geprüft.
 - Ungelesen-Liste: ein geöffneter, damit gelesener Artikel verschwindet nach dem Zurückgehen aus der Liste (mit „Gelesene zeigen“ bleibt er sichtbar).
 - Tabelle: KI-Symbol in der Kopfleiste (Auswahl prüfen/erklären/Formel oder Tabelle erstellen).
+
+## Build 388: KI-Formel, Tippstreifen-Blatt, News-Zähler, Text → Dokument
+- Tabelle/KI: Aufgabe „Formel“ und „Fehler beheben“ liefern die Formel getrennt (kopieren oder direkt in die erste markierte Zelle einsetzen); „Erklären“ max. 5 Stichpunkte.
+- Taschenrechner: Tippstreifen in vorhandener Tabelle immer in eigenem Blatt „Tippstreifen“ (bei Bedarf nummeriert).
+- Nachrichten: Zähler (ungelesen) je Feed/Ordner/Gesamt, Badge am News-Symbol der Lesestube, Listenkopf „n ungelesen“ bzw. „Nichts Ungelesenes“. Die News-API liefert nur Ungelesen-Zahlen, keine Gesamtzahl je Feed.
+- Artikel: Text markieren (oder nichts markieren = ganzer Artikel) → Symbol „In Dokument“ → vorhandenes oder neues Dokument, mit kursiver Quellenzeile.
