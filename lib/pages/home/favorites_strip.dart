@@ -7,6 +7,8 @@ import 'package:saber/data/favorites.dart';
 import 'package:saber/data/note_cover.dart';
 import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/pages/home/kino_started_strip.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 
@@ -25,6 +27,8 @@ class _FavoritesStripState extends State<FavoritesStrip> {
   void initState() {
     super.initState();
     Favorites.instance.addListener(_refresh);
+    KinoLibrary.instance.addListener(_refresh);
+    unawaited(KinoLibrary.instance.load());
     FavoritesSync.start();
     unawaited(_loadPdf());
   }
@@ -45,6 +49,7 @@ class _FavoritesStripState extends State<FavoritesStrip> {
   @override
   void dispose() {
     Favorites.instance.removeListener(_refresh);
+    KinoLibrary.instance.removeListener(_refresh);
     super.dispose();
   }
 
@@ -89,7 +94,10 @@ class _FavoritesStripState extends State<FavoritesStrip> {
   @override
   Widget build(BuildContext context) {
     final items = Favorites.instance.all;
-    if (items.isEmpty) return const SizedBox.shrink();
+    // Angefangene Filme/Serien (nur mit Kino-Ordner) laufen am Ende derselben wischbaren Leiste mit;
+    // insgesamt höchstens 15 Plätze, mindestens 3 davon für Filme.
+    final kino = KinoLibrary.instance.loaded && KinoLibrary.instance.rootUri != null ? KinoLibrary.instance.started.take((15 - items.length).clamp(3, 15)).toList() : const <KinoStarted>[];
+    if (items.isEmpty && kino.isEmpty) return const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
     return SizedBox(
       height: stripHeight,
@@ -97,9 +105,10 @@ class _FavoritesStripState extends State<FavoritesStrip> {
         key: const Key('favorites-strip'),
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(vertical: 4),
-        itemCount: items.length,
+        itemCount: items.length + kino.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, i) {
+          if (i >= items.length) return KinoStartedTile(key: ValueKey('kino-started-${kino[i - items.length].entry.key}'), item: kino[i - items.length]);
           final f = items[i];
           if (f.kind == FavKind.note) {
             return SizedBox(
