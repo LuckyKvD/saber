@@ -836,7 +836,15 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Zugang: dieselben Nextcloud-Daten wie sonst (Basic-Auth) gegen `/index.php/apps/news/api/v1-3/…` (`NewsApi`). Nichts über Fremddienste.
 - Aufbau: Ordner und Feeds kommen vom Server (Ordner aufklappbar, Feeds ohne Ordner darunter), „Alle ungelesenen“, „Mit Stern“, Ungelesen-Zähler. Artikelliste mit Titel, Quelle, Datum, Textanfang; Gelesene lassen sich einblenden; „Mehr laden“.
 - Artikel: Vorschau aus dem Feed-Text (`NewsHtml`: Absätze, Listen, Bilder; keine Skripte, Bilder nur https). „Im Browser öffnen“ nur auf Knopfdruck (Standardbrowser). Öffnen markiert als gelesen, Stern und „ungelesen“ per Symbol; wird mit dem Server abgeglichen.
-- Feeds: „+“ legt einen Feed an (optional in einem Ordner; der Server lädt den Feed), Menü am Feed: Webseite öffnen, löschen (mit Rückfrage, löscht auch die Artikel auf dem Server). Ordner anlegen/umbenennen geht nicht, das bleibt in der News-App.
+- Feeds: „+“ legt einen Feed an (optional in einem Ordner; der Server lädt den Feed), Menü am Feed: Webseite öffnen, löschen (mit Rückfrage, löscht auch die Artikel auf dem Server). 
 - Zwischenspeicher: Datei `news_cache.json` (Ordner, Feeds, bis zu 100 Artikel je Liste, 8 Listen, Text je Artikel auf 20.000 Zeichen gekürzt). Ohne Netz erscheint der letzte Stand mit Hinweis; Anlegen/Löschen sind dann gesperrt.
 - UNSICHER (nicht gegen einen echten Server getestet): genaue Antwortfelder der News-App 25 auf Nextcloud 28; die schreibenden Aufrufe (gelesen/Stern) senden PUT und weichen bei 404/405 auf POST aus, weil Doku und Routen sich widersprechen.
-- Nicht dabei: Podcasts/Anhänge, Ordner verwalten, „alles als gelesen“, Übernahme in die Merkliste.
+- Nicht dabei: Podcasts/Anhänge, Übernahme in die Merkliste.
+
+## Nachrichten: Verwaltung und „alle gelesen“ (Build 386)
+
+- Ordner: „Ordner anlegen“ in der Kopfleiste, Menü am Ordner: alle als gelesen markieren, umbenennen, löschen. **Die News-App löscht beim Ordner auch alle Feeds darin samt Artikeln**; der Dialog nennt die Zahl der Feeds, verschieben geht vorher.
+- Feed-Menü: alle als gelesen, umbenennen, in anderen Ordner (oder „ohne Ordner“) verschieben, Webseite öffnen, löschen. Auch „Alle ungelesenen“ hat ein Menü „alle als gelesen“; die Artikelliste hat dafür das Symbol „doppelter Haken“. Alle Fälle fragen vorher nach und markieren bis zur neuesten bekannten Artikel-Id (`newestItemId` aus `/feeds`).
+- Schreibende Aufrufe senden jetzt **zuerst POST** (so nennt es die aktuelle Doku für gelesen/verschieben/umbenennen/alle gelesen) und weichen bei 404/405 auf PUT aus; Ordner umbenennen zuerst PUT. Vorher war es umgekehrt. UNSICHER: nicht gegen deinen Server geprüft.
+- Ungelesen-Liste: ein geöffneter, damit gelesener Artikel verschwindet nach dem Zurückgehen aus der Liste (mit „Gelesene zeigen“ bleibt er sichtbar).
+- Tabelle: KI-Symbol in der Kopfleiste (Auswahl prüfen/erklären/Formel oder Tabelle erstellen).
