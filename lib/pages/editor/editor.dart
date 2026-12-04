@@ -1661,7 +1661,40 @@ class EditorState extends State<Editor> {
     history.markLastChangeAsSaved();
   }
 
-  Future<void> saveToFile() async {
+  Future<void>? _inFlightSave;
+
+  /// Speichert; läuft schon ein Speichern, wartet der Aufruf auf dessen Ende.
+  Future<void> saveToFile() {
+    if (savingState.value == .saving && _inFlightSave != null) return _inFlightSave!;
+    final f = _saveToFileImpl();
+    _inFlightSave = f;
+    return f.whenComplete(() {
+      if (identical(_inFlightSave, f)) _inFlightSave = null;
+    });
+  }
+
+  bool _leaving = false;
+
+  /// Zurück-Taste bei ungespeicherten Änderungen: speichern und danach selbst zurückgehen
+  /// (früher: Meldung und ein zweiter Tipp nötig).
+  Future<void> _saveThenLeave() async {
+    if (_leaving) return;
+    _leaving = true;
+    try {
+      await saveToFile();
+      await Future<void>.delayed(Duration.zero); // PopScope sieht den neuen Zustand
+      if (!mounted) return;
+      if (savingState.value == .saved) {
+        await Navigator.of(context).maybePop();
+      } else {
+        snackBarNeedsToSaveBeforeExiting();
+      }
+    } finally {
+      _leaving = false;
+    }
+  }
+
+  Future<void> _saveToFileImpl() async {
     if (coreInfo.readOnly) return;
 
     switch (savingState.value) {
@@ -3953,12 +3986,9 @@ class EditorState extends State<Editor> {
           onPopInvokedWithResult: (didPop, _) {
             switch (savingState) {
               case .waitingToSave:
-                assert(!didPop);
-                saveToFile(); // trigger save now
-                snackBarNeedsToSaveBeforeExiting();
               case .saving:
                 assert(!didPop);
-                snackBarNeedsToSaveBeforeExiting();
+                unawaited(_saveThenLeave());
               case .saved:
                 break;
             }

@@ -144,12 +144,16 @@ class _DiaryPageState extends State<DiaryPage> {
         ? Diary.captureLocation()
         : null;
     await context.push(RoutePaths.editFilePath(path));
+    // Erst die Übersicht neu laden, die Ortung (kann dauern) kommt danach nach.
+    if (mounted) _reload();
     if (location != null &&
         FileManager.doesFileExist('$path${Editor.extension}')) {
       final loc = await location;
-      if (loc != null) await Diary.saveLocation(path, loc);
+      if (loc != null) {
+        await Diary.saveLocation(path, loc);
+        if (mounted) _reload();
+      }
     }
-    if (mounted) _reload();
   }
 
   Future<void> _entryMenu(String path) async {
