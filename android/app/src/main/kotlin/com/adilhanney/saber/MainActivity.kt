@@ -31,6 +31,7 @@ import org.bouncycastle.crypto.params.Argon2Parameters
 class MainActivity: FlutterFragmentActivity() {
     // Feder-Sprachnotizen: Aufnahme und Wiedergabe (siehe VoiceChannel).
     private val voice by lazy { VoiceChannel(this) }
+    private val calls by lazy { CallStateChannel(this) }
 
     // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
     private var calcPool: android.media.SoundPool? = null
@@ -251,6 +252,7 @@ class MainActivity: FlutterFragmentActivity() {
         if (requestCode == VoiceChannel.PERMISSION_CODE) {
             voice.onPermission(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)
         }
+        if (requestCode == CallStateChannel.PERMISSION_CODE) calls.onPermission(grantResults)
         if (requestCode == 4713) {
             val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             val n = dialPending
@@ -305,6 +307,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerFrameChannel(flutterEngine)
         registerPipChannel(flutterEngine)
         voice.register(flutterEngine)
+        calls.register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/ink")
             .setMethodCallHandler { call, result ->
                 if (call.method == "recognize") {

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
+import 'package:saber/components/tasks/contact_actions.dart';
+import 'package:saber/data/phone_state.dart';
 
 /// Nur Ziffern und Wählzeichen einer Nummer (für den Vergleich).
 String dialDigits(String s) => s.replaceAll(RegExp(r'[^0-9*#+]'), '');
@@ -19,6 +21,9 @@ List<DavContact> matchContacts(List<DavContact> all, {String digits = '', String
   return out;
 }
 
+/// Neue Kontaktlisten nach Anlegen, Ändern oder Löschen (Rückgabe der Aktionen unten).
+typedef ContactLists = ({List<DavContact> all, List<DavContact> favs});
+
 /// Wähltastatur mit Kontaktvorschlägen und Kontaktsuche.
 /// Anrufen übergibt die Nummer an das Telefon von Android.
 Future<void> showDialPad(
@@ -27,24 +32,30 @@ Future<void> showDialPad(
   List<DavContact> favorites = const [],
   required Future<void> Function(String number) onCallNumber,
   required Future<void> Function(DavContact contact) onCallContact,
-  Future<void> Function(String number)? onSaveNumber,
+  Future<Object?> Function(String number)? onSaveNumber,
+  Future<Object?> Function()? onNewContact,
+  Future<Object?> Function(DavContact contact)? onEditContact,
+  Future<Object?> Function(DavContact contact)? onDeleteContact,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _DialPad(contacts: contacts, favorites: favorites, onCallNumber: onCallNumber, onCallContact: onCallContact, onSaveNumber: onSaveNumber),
+    builder: (_) => _DialPad(contacts: contacts, favorites: favorites, onCallNumber: onCallNumber, onCallContact: onCallContact, onSaveNumber: onSaveNumber, onNewContact: onNewContact, onEditContact: onEditContact, onDeleteContact: onDeleteContact),
   );
 }
 
 class _DialPad extends StatefulWidget {
-  const _DialPad({required this.contacts, this.favorites = const [], required this.onCallNumber, required this.onCallContact, this.onSaveNumber});
+  const _DialPad({required this.contacts, this.favorites = const [], required this.onCallNumber, required this.onCallContact, this.onSaveNumber, this.onNewContact, this.onEditContact, this.onDeleteContact});
 
   final List<DavContact> contacts;
   final List<DavContact> favorites;
   final Future<void> Function(String number) onCallNumber;
   final Future<void> Function(DavContact contact) onCallContact;
-  final Future<void> Function(String number)? onSaveNumber;
+  final Future<Object?> Function(String number)? onSaveNumber;
+  final Future<Object?> Function()? onNewContact;
+  final Future<Object?> Function(DavContact contact)? onEditContact;
+  final Future<Object?> Function(DavContact contact)? onDeleteContact;
 
   @override
   State<_DialPad> createState() => _DialPadState();
@@ -55,9 +66,33 @@ class _DialPadState extends State<_DialPad> {
   var _searchMode = false;
   var _favMode = false;
   final _search = TextEditingController();
+  final _phone = PhoneState.instance;
+  late List<DavContact> _contacts = widget.contacts;
+  late List<DavContact> _favorites = widget.favorites;
+
+  void _take(Object? r) {
+    if (r is ContactLists && mounted) {
+      setState(() {
+        _contacts = r.all;
+        _favorites = r.favs;
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _phone.addListener(_phoneChanged);
+    _phone.start(ask: true);
+  }
+
+  void _phoneChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
+    _phone.removeListener(_phoneChanged);
     _search.dispose();
     super.dispose();
   }
@@ -94,6 +129,14 @@ class _DialPadState extends State<_DialPad> {
     title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: Text(c.phones.isEmpty ? 'Keine Rufnummer' : c.phones.map((p) => p.number).join('  ·  '), maxLines: 1, overflow: TextOverflow.ellipsis),
     onTap: () => widget.onCallContact(c),
+    trailing: widget.onEditContact == null && widget.onDeleteContact == null
+        ? null
+        : ContactMenuButton(
+            onSelected: (a) async {
+              final cb = a == ContactAction.edit ? widget.onEditContact : widget.onDeleteContact;
+              if (cb != null) _take(await cb(c));
+            },
+          ),
   );
 
   @override
@@ -112,7 +155,7 @@ class _DialPadState extends State<_DialPad> {
   }
 
   Widget _padView(ColorScheme cs) {
-    final hits = matchContacts(widget.contacts, digits: _number, limit: 20);
+    final hits = matchContacts(_contacts, digits: _number, limit: 20);
     return Column(
       children: [
         Row(
@@ -132,7 +175,7 @@ class _DialPadState extends State<_DialPad> {
                 key: const Key('dial-save'),
                 tooltip: 'Als neuen Kontakt speichern',
                 icon: const Icon(Icons.person_add_alt_1),
-                onPressed: () => widget.onSaveNumber!(_number),
+                onPressed: () async => _take(await widget.onSaveNumber!(_number)),
               ),
             IconButton(
               tooltip: 'Letzte Stelle löschen',
@@ -174,15 +217,48 @@ class _DialPadState extends State<_DialPad> {
             const SizedBox(width: 8),
             Expanded(
               flex: 2,
-              child: FilledButton.icon(
-                key: const Key('dial-call'),
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2E7D32), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
-                onPressed: _number.isEmpty ? null : () => widget.onCallNumber(_number),
-                icon: const Icon(Icons.call),
-                label: const Text('Anrufen'),
-              ),
+              child: _callButton(),
             ),
           ],
+        ),
+      ],
+    );
+  }
+
+  /// Grün „Anrufen“, bei klingelndem Anruf zusätzlich „Annehmen“, bei laufendem Anruf rot „Auflegen“.
+  Widget _callButton() {
+    ButtonStyle st(Color c) => FilledButton.styleFrom(backgroundColor: c, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14));
+    if (_phone.state == CallState.idle) {
+      return FilledButton.icon(
+        key: const Key('dial-call'),
+        style: st(const Color(0xFF2E7D32)),
+        onPressed: _number.isEmpty ? null : () => widget.onCallNumber(_number),
+        icon: const Icon(Icons.call),
+        label: const Text('Anrufen'),
+      );
+    }
+    final ringing = _phone.state == CallState.ringing;
+    return Row(
+      children: [
+        if (ringing)
+          Expanded(
+            child: FilledButton.icon(
+              key: const Key('dial-answer'),
+              style: st(const Color(0xFF2E7D32)),
+              onPressed: _phone.answer,
+              icon: const Icon(Icons.call),
+              label: const Text('Annehmen'),
+            ),
+          ),
+        if (ringing) const SizedBox(width: 6),
+        Expanded(
+          child: FilledButton.icon(
+            key: const Key('dial-hangup'),
+            style: st(const Color(0xFFC62828)),
+            onPressed: _phone.hangup,
+            icon: const Icon(Icons.call_end),
+            label: Text(ringing ? 'Ablehnen' : 'Auflegen'),
+          ),
         ),
       ],
     );
@@ -205,21 +281,22 @@ class _DialPadState extends State<_DialPad> {
         ),
         const SizedBox(height: 4),
         Expanded(
-          child: widget.favorites.isEmpty
+          child: _favorites.isEmpty
               ? const Center(child: Text('Noch keine Favoriten. Auf der Startseite im Bereich „Kontakte“ auf + tippen oder in Nextcloud einen Kontakt als Favorit markieren.', textAlign: TextAlign.center))
-              : ListView(children: [for (final c in widget.favorites) _contactTile(c)]),
+              : ListView(children: [for (final c in _favorites) _contactTile(c)]),
         ),
       ],
     );
   }
 
   Widget _searchView(ColorScheme cs) {
-    final hits = matchContacts(widget.contacts, name: _search.text, digits: _search.text, limit: 200);
+    final hits = matchContacts(_contacts, name: _search.text, digits: _search.text, limit: 200);
     return Column(
       children: [
         Row(
           children: [
             IconButton(tooltip: 'Zurück zur Tastatur', icon: const Icon(Icons.dialpad), onPressed: () => setState(() => _searchMode = false)),
+            if (widget.onNewContact != null) IconButton(key: const Key('dial-new-contact'), tooltip: 'Neuer Kontakt', icon: const Icon(Icons.person_add_alt_1), onPressed: () async => _take(await widget.onNewContact!())),
             Expanded(
               child: TextField(
                 key: const Key('dial-search'),
@@ -233,7 +310,7 @@ class _DialPadState extends State<_DialPad> {
         ),
         const SizedBox(height: 4),
         Expanded(
-          child: widget.contacts.isEmpty
+          child: _contacts.isEmpty
               ? const Center(child: Text('Keine Kontakte geladen (Nextcloud-Anmeldung und Netz prüfen).'))
               : ListView.builder(
                   itemCount: hits.length,

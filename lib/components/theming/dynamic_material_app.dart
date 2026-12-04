@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/security/app_lock.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/pages/kino/kino_mini_overlay.dart';
+import 'package:saber/pages/home/call_bar.dart';
 import 'package:saber/components/feder_splash.dart';
 import 'package:saber/components/theming/yaru_builder.dart';
 import 'package:saber/data/prefs.dart';
@@ -264,6 +265,7 @@ class ExplicitlyThemedApp extends StatelessWidget {
         // ignore: deprecated_member_use (It's marked as deprecated since it's a temporary migration helper.)
         (_, child) => MaterialUiCompatibilityBridge(child: child!),
         (_, child) => KinoMiniOverlay(child: child!),
+        (_, child) => CallBarOverlay(child: child!),
         (_, child) => AppLock(child: child!),
         (_, child) => FederSplash(child: child!),
       ]),

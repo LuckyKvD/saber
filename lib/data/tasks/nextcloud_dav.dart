@@ -336,7 +336,10 @@ abstract class NextcloudDav {
       '</c:address-data></d:prop></c:addressbook-query>',
       tag: 'address-data',
     );
-    return [for (final r in blobs) ...DavContacts.parse(r.ics)];
+    return [
+      for (final r in blobs)
+        for (final c in DavContacts.parse(r.ics)) c.copyWith(href: r.href),
+    ];
   }
 
   /// Offene Aufgaben (nicht erledigt, nicht abgebrochen).
@@ -471,13 +474,13 @@ abstract class NextcloudDav {
     }
   }
 
-  static Future<void> _putOver(Uri url, String ics, String? etag) async {
+  static Future<void> _putOver(Uri url, String ics, String? etag, {String contentType = 'text/calendar; charset=utf-8'}) async {
     final client = NextcloudClientExtension.newHttpClient();
     try {
       final request = http.Request('PUT', url)
         ..headers.addAll({
           'Authorization': _authHeader,
-          'Content-Type': 'text/calendar; charset=utf-8',
+          'Content-Type': contentType,
           if (etag != null) 'If-Match': etag,
         })
         ..body = ics;
@@ -934,6 +937,45 @@ abstract class NextcloudDav {
     'Haupt' => 'PREF',
     _ => 'VOICE',
   };
+
+  static Uri _contactUrl(DavContact c) {
+    final h = c.href;
+    if (h == null || h.isEmpty) throw StateError('Für diesen Kontakt fehlt der Serverpfad. Kontakte neu laden und noch einmal versuchen.');
+    return _base.resolve(h);
+  }
+
+  /// Die vollständige vCard eines Kontakts (für den Bearbeiten-Dialog).
+  static Future<String> fetchContactCard(DavContact c) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    return (await _get(_contactUrl(c))).body;
+  }
+
+  /// Ändert einen Kontakt: Name, Firma, Nummern, E-Mail und Notiz werden ersetzt,
+  /// Foto, Adresse und weitere Felder der vCard bleiben erhalten.
+  static Future<void> updateContact(
+    DavContact c, {
+    required String firstName,
+    required String lastName,
+    String organization = '',
+    List<DavPhone> phones = const [],
+    String email = '',
+    String note = '',
+  }) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final url = _contactUrl(c);
+    final cur = await _get(url);
+    final text = DavContacts.rewrite(cur.body, first: firstName, last: lastName, org: organization, phones: phones, email: email, note: note);
+    await _putOver(url, text, cur.etag, contentType: 'text/vcard; charset=utf-8');
+  }
+
+  /// Löscht einen Kontakt im Adressbuch (endgültig auf dem Server; Nextcloud hat dafür keinen Papierkorb für Kontakte).
+  static Future<void> deleteContact(DavContact c) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    await delete(_contactUrl(c).toString());
+  }
 
   /// Legt einen Kontakt (vCard 3.0) an und gibt dessen UID zurück.
   /// [phones] (mit Bezeichnung) hat Vorrang vor der einzelnen [phone].

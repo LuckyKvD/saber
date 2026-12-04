@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/phone_state.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/pages/home/dial_pad.dart';
 
@@ -136,5 +137,77 @@ void main() {
     await tester.tap(find.byKey(const Key('dial-save')));
     await tester.pump();
     expect(saved, '015');
+  });
+
+  const card = 'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:abc\r\nFN:Anna Alt\r\nN:Alt;Anna;;;\r\nORG:Firma\\, GmbH\r\n'
+      'TEL;TYPE=CELL:0171 1\r\nTEL;TYPE=WORK:0221 2\r\nTEL;TYPE=FAX:0221 99\r\nEMAIL;TYPE=INTERNET:a@b.de\r\n'
+      'NOTE:Hallo\r\nCATEGORIES:starred\r\nADR;TYPE=HOME:;;Weg 1;Ort;;12345;DE\r\nREV:20200101T000000Z\r\nEND:VCARD\r\n';
+
+  test('vCard lesen: Name, Firma, E-Mail, Notiz, Nummern', () {
+    final d = DavContacts.detail(card);
+    expect(d.first, 'Anna');
+    expect(d.last, 'Alt');
+    expect(d.org, 'Firma, GmbH');
+    expect(d.email, 'a@b.de');
+    expect(d.note, 'Hallo');
+    expect(d.phones.map((p) => '${p.label}:${p.number}'), ['Mobil:0171 1', 'Arbeit:0221 2']);
+  });
+
+  test('vCard ändern: Felder ersetzt, Adresse/Kategorie/Fax bleiben, Nummern ersetzt', () {
+    final out = DavContacts.rewrite(
+      card,
+      first: 'Anna',
+      last: 'Neu',
+      org: 'Neue; Firma',
+      phones: const [DavPhone('Mobil', '0172 5'), DavPhone('Telefon', '030 1')],
+      email: '',
+      note: '',
+      now: DateTime.utc(2026, 12, 4, 10, 30, 5),
+    );
+    expect(out, contains('UID:abc'));
+    expect(out, contains('ADR;TYPE=HOME:;;Weg 1;Ort;;12345;DE'));
+    expect(out, contains('CATEGORIES:starred'));
+    expect(out, contains('TEL;TYPE=FAX:0221 99'));
+    expect(out, contains('FN:Anna Neu'));
+    expect(out, contains('N:Neu;Anna;;;'));
+    expect(out, contains(r'ORG:Neue\; Firma'));
+    expect(out, contains('TEL;TYPE=CELL:0172 5'));
+    expect(out, contains('TEL;TYPE=VOICE:030 1'));
+    expect(out, isNot(contains('0171 1')));
+    expect(out, isNot(contains('EMAIL')));
+    expect(out, isNot(contains('NOTE')));
+    expect(out, isNot(contains('Anna Alt')));
+    expect(out, contains('REV:20261204T103005Z'));
+    expect(out.endsWith('END:VCARD\r\n'), isTrue);
+    expect('FN:'.allMatches(out).length, 1);
+    expect(() => DavContacts.rewrite('kaputt', first: 'a', last: 'b'), throwsFormatException);
+  });
+
+  test('Kontakt: href überlebt JSON, copyWith ändert Name und Nummern', () {
+    const c = DavContact(uid: 'u', name: 'A', href: '/remote.php/dav/addressbooks/users/k/c/u.vcf');
+    final back = DavContact.fromJson(c.toJson())!;
+    expect(back.href, c.href);
+    final n = back.copyWith(name: 'B', phones: const [DavPhone('Mobil', '1')]);
+    expect(n.name, 'B');
+    expect(n.phones.single.number, '1');
+    expect(n.href, c.href);
+  });
+
+  test('Anrufstatus: Zustände, Dauer', () {
+    expect(PhoneState.fromNative(0), CallState.idle);
+    expect(PhoneState.fromNative(1), CallState.ringing);
+    expect(PhoneState.fromNative(2), CallState.active);
+    expect(PhoneState.fromNative(null), CallState.idle);
+    final p = PhoneState.instance;
+    var n = 0;
+    p.addListener(() => n++);
+    p.apply(CallState.active);
+    expect(p.since, isNotNull);
+    p.apply(CallState.active);
+    expect(n, 1);
+    p.apply(CallState.idle);
+    expect(p.since, isNull);
+    expect(PhoneState.duration(const Duration(seconds: 75)), '01:15');
+    expect(PhoneState.duration(const Duration(hours: 1, minutes: 2, seconds: 3)), '1:02:03');
   });
 }

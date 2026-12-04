@@ -321,6 +321,11 @@ class _KinoPageState extends State<KinoPage> {
     );
   }
 
+  Widget _ratingBadge(String text, Color color, Key key) => DecoratedBox(
+    decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(4)),
+    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1), child: Text(text, key: key, style: TextStyle(color: color, fontSize: 11))),
+  );
+
   Widget _tile(KinoEntry e) {
     final m = lib.meta[e.key];
     final cs = Theme.of(context).colorScheme;
@@ -346,13 +351,17 @@ class _KinoPageState extends State<KinoPage> {
                   else
                     ColoredBox(color: cs.surfaceContainerHighest, child: Center(child: Padding(padding: const EdgeInsets.all(8), child: Text(title, textAlign: TextAlign.center, maxLines: 5, overflow: TextOverflow.ellipsis)))),
                   if (seen) const Positioned(right: 4, top: 4, child: Icon(Icons.check_circle, color: Colors.greenAccent, shadows: [Shadow(blurRadius: 4)])),
-                  if ((lib.myRating[e.key] ?? 0) > 0)
+                  if ((lib.myRating[e.key] ?? 0) > 0 || (lib.meta[e.key]?.rating ?? 0) > 0)
                     Positioned(
+                      left: 4,
                       right: 4,
                       bottom: 4,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4)),
-                        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1), child: Text('★ ${KinoStars.label(lib.myRating[e.key]!)}', key: Key('kino-rating-${e.key}'), style: const TextStyle(color: Colors.amber, fontSize: 11))),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          if ((lib.meta[e.key]?.rating ?? 0) > 0) _ratingBadge('TMDB ${lib.meta[e.key]!.rating.toStringAsFixed(1).replaceAll('.', ',')}', Colors.white, Key('kino-tmdb-${e.key}')) else const SizedBox.shrink(),
+                          if ((lib.myRating[e.key] ?? 0) > 0) _ratingBadge('★ ${KinoStars.label(lib.myRating[e.key]!)}', Colors.amber, Key('kino-rating-${e.key}')),
+                        ],
                       ),
                     ),
                   if (lib.favorites.contains(e.key)) const Positioned(left: 4, top: 4, child: Icon(Icons.favorite, color: Colors.redAccent, size: 20, shadows: [Shadow(blurRadius: 4)])),

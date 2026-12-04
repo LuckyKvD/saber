@@ -16,6 +16,7 @@ class DavContact {
     this.phones = const [],
     this.categories = const [],
     this.photo,
+    this.href,
   });
 
   final String uid;
@@ -23,6 +24,18 @@ class DavContact {
   final List<DavPhone> phones;
   final List<String> categories;
   final Uint8List? photo;
+
+  /// Pfad der vCard auf dem Server (zum Ändern und Löschen); fehlt bei älteren Zwischenspeichern.
+  final String? href;
+
+  DavContact copyWith({String? name, List<DavPhone>? phones, String? href}) => DavContact(
+    uid: uid,
+    name: name ?? this.name,
+    phones: phones ?? this.phones,
+    categories: categories,
+    photo: photo,
+    href: href ?? this.href,
+  );
 
   /// Kategorien, die Nextcloud-Kontakte und gängige Apps für Favoriten nutzen.
   static const _favMarkers = {'starred', 'favorit', 'favoriten', 'favorite', 'favorites', 'favourite', 'favourites'};
@@ -44,6 +57,7 @@ class DavContact {
     if (phones.isNotEmpty) 'p': [for (final p in phones) [p.label, p.number]],
     if (categories.isNotEmpty) 'c': categories,
     if (photo != null) 'f': base64Encode(photo!),
+    if (href != null) 'h': href,
   };
 
   static DavContact? fromJson(Object? o) {
@@ -69,11 +83,118 @@ class DavContact {
         if (o['c'] is List) for (final e in o['c'] as List) '$e',
       ],
       photo: photo,
+      href: o['h'] is String ? o['h'] as String : null,
     );
   }
 }
 
+/// Felder einer vCard, die der Bearbeiten-Dialog zeigt.
+class DavContactDetail {
+  const DavContactDetail({this.first = '', this.last = '', this.org = '', this.email = '', this.note = '', this.phones = const []});
+  final String first, last, org, email, note;
+  final List<DavPhone> phones;
+}
+
 abstract class DavContacts {
+  static String escape(String s) => s.replaceAll(r'\', r'\\').replaceAll(';', r'\;').replaceAll(',', r'\,').replaceAll('\n', r'\n');
+
+  static String _prop(String line) {
+    final colon = line.indexOf(':');
+    var head = colon < 0 ? line : line.substring(0, colon);
+    final dot = head.indexOf('.');
+    if (dot > 0 && !head.substring(0, dot).contains(';')) head = head.substring(dot + 1);
+    final semi = head.indexOf(';');
+    return (semi < 0 ? head : head.substring(0, semi)).toUpperCase();
+  }
+
+  /// Liest Vor-/Nachname, Firma, E-Mail, Notiz und Nummern der ersten vCard in [text].
+  static DavContactDetail detail(String text) {
+    final lines = text.replaceAll(RegExp(r'\r?\n[ \t]'), '').split(RegExp(r'\r?\n'));
+    var first = '', last = '', org = '', email = '', note = '';
+    var inCard = false;
+    for (final l in lines) {
+      final u = l.trim().toUpperCase();
+      if (u == 'BEGIN:VCARD') {
+        inCard = true;
+        continue;
+      }
+      if (u == 'END:VCARD') break;
+      if (!inCard) continue;
+      final colon = l.indexOf(':');
+      if (colon <= 0) continue;
+      final v = l.substring(colon + 1);
+      switch (_prop(l)) {
+        case 'N':
+          final p = v.split(RegExp(r'(?<!\\);'));
+          last = _unescape(p.first);
+          first = p.length > 1 ? _unescape(p[1]) : '';
+        case 'ORG':
+          if (org.isEmpty) org = _unescape(v.split(RegExp(r'(?<!\\);')).first);
+        case 'EMAIL':
+          if (email.isEmpty) email = _unescape(v);
+        case 'NOTE':
+          note = _unescape(v);
+      }
+    }
+    final phones = parse(text).firstOrNull?.phones ?? const <DavPhone>[];
+    return DavContactDetail(first: first, last: last, org: org, email: email, note: note, phones: phones);
+  }
+
+  static String _telType(String label) => switch (label) {
+    'Mobil' => 'CELL',
+    'Arbeit' => 'WORK',
+    'Privat' => 'HOME',
+    'Haupt' => 'PREF',
+    _ => 'VOICE',
+  };
+
+  /// Setzt Name, Firma, Nummern, E-Mail und Notiz in der vCard [text] neu; alles andere
+  /// (Foto, Adresse, Kategorien, Geburtstag …) bleibt unverändert. Faxnummern bleiben ebenfalls.
+  static String rewrite(
+    String text, {
+    required String first,
+    required String last,
+    String org = '',
+    List<DavPhone> phones = const [],
+    String email = '',
+    String note = '',
+    DateTime? now,
+  }) {
+    final lines = text.replaceAll(RegExp(r'\r?\n[ \t]'), '').split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
+    final end = lines.indexWhere((l) => l.trim().toUpperCase() == 'END:VCARD');
+    if (end < 0) throw const FormatException('Keine gültige vCard.');
+    final keep = <String>[];
+    var inCard = false;
+    for (var i = 0; i < end; i++) {
+      final l = lines[i];
+      if (l.trim().toUpperCase() == 'BEGIN:VCARD') inCard = true;
+      if (inCard && l.trim().toUpperCase() != 'BEGIN:VCARD') {
+        final p = _prop(l);
+        if (const {'FN', 'N', 'ORG', 'EMAIL', 'NOTE', 'REV'}.contains(p)) continue;
+        if (p == 'TEL' && !l.toLowerCase().contains('fax')) continue;
+      }
+      keep.add(l);
+    }
+    final f = first.trim(), la = last.trim(), o = org.trim();
+    final nums = [for (final p in phones) if (p.number.trim().isNotEmpty) p];
+    final display = [f, la].where((s) => s.isNotEmpty).join(' ').trim();
+    final fn = display.isNotEmpty ? display : (o.isNotEmpty ? o : (nums.isNotEmpty ? nums.first.number.trim() : ''));
+    final t = (now ?? DateTime.now()).toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final rev = '${t.year}${two(t.month)}${two(t.day)}T${two(t.hour)}${two(t.minute)}${two(t.second)}Z';
+    return [
+      ...keep,
+      'FN:${escape(fn)}',
+      'N:${escape(la)};${escape(f)};;;',
+      if (o.isNotEmpty) 'ORG:${escape(o)}',
+      for (final p in nums) 'TEL;TYPE=${_telType(p.label)}:${escape(p.number.trim())}',
+      if (email.trim().isNotEmpty) 'EMAIL;TYPE=INTERNET:${escape(email.trim())}',
+      if (note.trim().isNotEmpty) 'NOTE:${escape(note.trim())}',
+      'REV:$rev',
+      'END:VCARD',
+    ].join('\r\n') + '\r\n';
+  }
+
   /// Größte Bilddatei, die wir für die Startseite behalten (Bytes).
   static const maxPhotoBytes = 200 * 1024;
 

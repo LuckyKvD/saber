@@ -8,6 +8,7 @@ import 'package:saber/data/call_log.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/phone.dart';
 import 'package:saber/components/tasks/new_contact_dialog.dart';
+import 'package:saber/components/tasks/contact_actions.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
@@ -206,14 +207,41 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   }
 
   /// Kontakt erfassen (Nextcloud-Adressbuch); optional gleich als Favorit auf der Startseite.
-  Future<void> _newContact({String phone = ''}) async {
+  Future<ContactLists?> _newContact({String phone = ''}) async {
     final r = await showNewContactDialog(context, phone: phone);
-    if (r == null || !mounted) return;
+    if (r == null || !mounted) return null;
     if (r.favorite) {
       stows.dashFavContacts.value = [...stows.dashFavContacts.value, r.contact.uid];
     }
     _snack('${r.contact.name} gespeichert.');
     await _loadFavs(force: true);
+    return (all: _allContacts, favs: _favs);
+  }
+
+  /// Ältere Zwischenspeicher kennen den Serverpfad (href) noch nicht: dann erst neu laden.
+  Future<DavContact> _withHref(DavContact c) async {
+    if (c.href != null) return c;
+    await _loadFavs(force: true);
+    return _allContacts.cast<DavContact?>().firstWhere((k) => k!.uid == c.uid, orElse: () => null) ?? c;
+  }
+
+  Future<ContactLists?> _editContact(DavContact c) async {
+    final cur = await _withHref(c);
+    if (!mounted) return null;
+    final r = await editContact(context, cur);
+    if (r == null || !mounted) return null;
+    _snack('${r.contact.name} geändert.');
+    await _loadFavs(force: true);
+    return (all: _allContacts, favs: _favs);
+  }
+
+  Future<ContactLists?> _removeContact(DavContact c) async {
+    final cur = await _withHref(c);
+    if (!mounted) return null;
+    if (!await deleteContact(context, cur)) return null;
+    _snack('${c.name} gelöscht.');
+    await _loadFavs(force: true);
+    return (all: _allContacts, favs: _favs);
   }
 
   Future<void> _chooseFavs() async {
@@ -229,6 +257,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     }
     final picked = stows.dashFavContacts.value.toSet();
     var wantNew = false;
+    (ContactAction, DavContact)? wantAct;
     final res = await showDialog<Set<String>>(
       context: context,
       builder: (c) {
@@ -278,6 +307,12 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                             onChanged: k.markedFavorite ? null : (v) => set(() => v == true ? sel.add(k.uid) : sel.remove(k.uid)),
                             title: Text(k.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                             subtitle: Text(k.markedFavorite ? 'In Nextcloud markiert' : (k.phones.isEmpty ? 'Keine Rufnummer' : '${k.phones.length} Rufnummer(n)')),
+                            secondary: ContactMenuButton(
+                              onSelected: (a) {
+                                wantAct = (a, k);
+                                Navigator.pop(c);
+                              },
+                            ),
                           );
                         },
                       ),
@@ -307,6 +342,16 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       await _newContact();
       return;
     }
+    final act = wantAct;
+    if (act != null) {
+      if (act.$1 == ContactAction.edit) {
+        await _editContact(act.$2);
+      } else {
+        await _removeContact(act.$2);
+      }
+      if (mounted) await _chooseFavs();
+      return;
+    }
     if (res == null) return;
     stows.dashFavContacts.value = res.toList();
     final favs = [for (final c in _allContacts) if (c.markedFavorite || res.contains(c.uid)) c];
@@ -331,6 +376,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       onCallNumber: Phone.call,
       onCallContact: _callContact,
       onSaveNumber: (n) => _newContact(phone: n),
+      onNewContact: _newContact,
+      onEditContact: _editContact,
+      onDeleteContact: _removeContact,
     );
   }
 
@@ -1025,7 +1073,13 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: Icon(Icons.phone, size: 20, color: cs.primary),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.phone, size: 20, color: cs.primary),
+              ContactMenuButton(onSelected: (a) => a == ContactAction.edit ? _editContact(c) : _removeContact(c)),
+            ],
+          ),
           onTap: () => _callContact(c),
         ),
     ];

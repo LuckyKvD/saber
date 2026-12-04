@@ -1,0 +1,75 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+enum CallState { idle, ringing, active }
+
+/// Anrufstatus des Telefons (Android: TelephonyCallback). Feder zeigt damit eine Leiste mit
+/// Annehmen/Auflegen. Berechtigungen (READ_PHONE_STATE, ANSWER_PHONE_CALLS) werden erst beim
+/// ersten Öffnen der Wähltastatur abgefragt; vorher hört Feder nur zu, wenn sie schon erteilt sind.
+class PhoneState extends ChangeNotifier {
+  PhoneState._();
+  static final instance = PhoneState._();
+
+  static const _ch = MethodChannel('de.luckykvd.feder/callstate');
+
+  CallState state = CallState.idle;
+  DateTime? since;
+  var _started = false;
+  var granted = false;
+
+  static CallState fromNative(int? s) => switch (s) {
+    1 => CallState.ringing,
+    2 => CallState.active,
+    _ => CallState.idle,
+  };
+
+  void apply(CallState s) {
+    if (s == state) return;
+    state = s;
+    since = s == CallState.active ? DateTime.now() : null;
+    notifyListeners();
+  }
+
+  /// [ask] = true fragt fehlende Berechtigungen ab.
+  Future<bool> start({bool ask = false}) async {
+    if (kIsWeb || !Platform.isAndroid) return false;
+    if (!_started) {
+      _started = true;
+      _ch.setMethodCallHandler((call) async {
+        if (call.method == 'state') apply(fromNative(call.arguments as int?));
+      });
+    }
+    try {
+      granted = await _ch.invokeMethod<bool>('start', {'ask': ask}) ?? false;
+      if (granted) apply(fromNative(await _ch.invokeMethod<int>('state')));
+    } on Object {
+      granted = false;
+    }
+    return granted;
+  }
+
+  Future<bool> answer() async {
+    try {
+      return await _ch.invokeMethod<bool>('answer') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<bool> hangup() async {
+    try {
+      return await _ch.invokeMethod<bool>('hangup') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  static String duration(Duration d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final h = d.inHours;
+    return h > 0 ? '$h:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}' : '${two(d.inMinutes)}:${two(d.inSeconds % 60)}';
+  }
+}

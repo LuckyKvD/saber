@@ -20,10 +20,22 @@ Future<NewContactResult?> showNewContactDialog(BuildContext context, {String pho
   );
 }
 
+/// Bestehenden Kontakt ändern: lädt die vCard, ändert nur die hier gezeigten Felder
+/// (Foto, Adresse und weitere Felder bleiben erhalten).
+Future<NewContactResult?> showEditContactDialog(BuildContext context, DavContact contact) {
+  return showDialog<NewContactResult>(
+    context: context,
+    builder: (_) => NewContactDialog(edit: contact),
+  );
+}
+
 class NewContactDialog extends StatefulWidget {
-  const NewContactDialog({super.key, this.phone = ''});
+  const NewContactDialog({super.key, this.phone = '', this.edit});
 
   final String phone;
+
+  /// Gesetzt: vorhandenen Kontakt ändern statt neu anlegen.
+  final DavContact? edit;
 
   @override
   State<NewContactDialog> createState() => _NewContactDialogState();
@@ -36,6 +48,7 @@ class _NewContactDialogState extends State<NewContactDialog> {
   late final _mobile = TextEditingController(text: widget.phone);
   late final _work = TextEditingController();
   late final _home = TextEditingController();
+  final _other = TextEditingController();
   late final _mail = TextEditingController();
   final _note = TextEditingController();
   List<DavCollection>? _books;
@@ -44,16 +57,63 @@ class _NewContactDialogState extends State<NewContactDialog> {
   String? _error;
   var _favorite = false;
   var _saving = false;
+  var _loadingCard = false;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    final e = widget.edit;
+    if (e == null) {
+      _load();
+    } else {
+      _favorite = stows.dashFavContacts.value.contains(e.uid);
+      _loadCard(e);
+    }
+  }
+
+  Future<void> _loadCard(DavContact e) async {
+    setState(() => _loadingCard = true);
+    try {
+      final d = DavContacts.detail(await NextcloudDav.fetchContactCard(e));
+      if (!mounted) return;
+      final other = <String>[];
+      var m = false, w = false, h = false;
+      for (final p in d.phones) {
+        if (p.label == 'Mobil' && !m) {
+          _mobile.text = p.number;
+          m = true;
+        } else if (p.label == 'Arbeit' && !w) {
+          _work.text = p.number;
+          w = true;
+        } else if (p.label == 'Privat' && !h) {
+          _home.text = p.number;
+          h = true;
+        } else {
+          other.add(p.number);
+        }
+      }
+      setState(() {
+        _first.text = d.first;
+        _last.text = d.last;
+        _org.text = d.org;
+        _mail.text = d.email;
+        _note.text = d.note;
+        _other.text = other.join('\n');
+        _loadingCard = false;
+      });
+    } on Object catch (err) {
+      if (mounted) {
+        setState(() {
+          _loadingCard = false;
+          _loadError = 'Kontakt nicht ladbar: $err';
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
-    for (final c in [_first, _last, _org, _mobile, _work, _home, _mail, _note]) {
+    for (final c in [_first, _last, _org, _mobile, _work, _home, _other, _mail, _note]) {
       c.dispose();
     }
     super.dispose();
@@ -85,9 +145,31 @@ class _NewContactDialogState extends State<NewContactDialog> {
       if (_mobile.text.trim().isNotEmpty) DavPhone('Mobil', _mobile.text.trim()),
       if (_work.text.trim().isNotEmpty) DavPhone('Arbeit', _work.text.trim()),
       if (_home.text.trim().isNotEmpty) DavPhone('Privat', _home.text.trim()),
+      for (final l in _other.text.split('\n')) if (l.trim().isNotEmpty) DavPhone('Telefon', l.trim()),
     ];
     if (first.isEmpty && last.isEmpty && org.isEmpty && phones.isEmpty) {
       setState(() => _error = 'Mindestens Name, Firma oder eine Nummer eintragen.');
+      return;
+    }
+    final edit = widget.edit;
+    if (edit != null) {
+      setState(() {
+        _saving = true;
+        _error = null;
+      });
+      try {
+        await NextcloudDav.updateContact(edit, firstName: first, lastName: last, organization: org, phones: phones, email: _mail.text, note: _note.text);
+        final name = [first, last].where((s) => s.isNotEmpty).join(' ');
+        final c = edit.copyWith(name: name.isNotEmpty ? name : (org.isNotEmpty ? org : (phones.isNotEmpty ? phones.first.number : edit.name)), phones: phones);
+        if (mounted) Navigator.of(context).pop(NewContactResult(c, favorite: _favorite));
+      } on Object catch (e) {
+        if (mounted) {
+          setState(() {
+            _saving = false;
+            _error = 'Speichern fehlgeschlagen: $e';
+          });
+        }
+      }
       return;
     }
     final book = _book;
@@ -111,7 +193,7 @@ class _NewContactDialogState extends State<NewContactDialog> {
       );
       stows.contactLastBook.value = book.url.toString();
       final name = [first, last].where((s) => s.isNotEmpty).join(' ');
-      final contact = DavContact(uid: uid, name: name.isNotEmpty ? name : (org.isNotEmpty ? org : phones.first.number), phones: phones);
+      final contact = DavContact(uid: uid, name: name.isNotEmpty ? name : (org.isNotEmpty ? org : phones.first.number), phones: phones, href: book.url.resolve('$uid.vcf').path);
       if (mounted) Navigator.of(context).pop(NewContactResult(contact, favorite: _favorite));
     } on Object catch (e) {
       if (mounted) {
@@ -140,7 +222,7 @@ class _NewContactDialogState extends State<NewContactDialog> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return AlertDialog(
-      title: const Text('Neuer Kontakt'),
+      title: Text(widget.edit == null ? 'Neuer Kontakt' : 'Kontakt bearbeiten'),
       content: SizedBox(
         width: 380,
         child: SingleChildScrollView(
@@ -153,10 +235,13 @@ class _NewContactDialogState extends State<NewContactDialog> {
               _field('new-contact-mobile', _mobile, 'Mobil', type: TextInputType.phone),
               _field('new-contact-work', _work, 'Arbeit', type: TextInputType.phone),
               _field('new-contact-home', _home, 'Privat', type: TextInputType.phone),
+              if (widget.edit != null) _field('new-contact-other', _other, 'Weitere Nummern (je Zeile eine)', type: TextInputType.multiline, lines: 2),
               _field('new-contact-mail', _mail, 'E-Mail', type: TextInputType.emailAddress),
               _field('new-contact-note', _note, 'Notiz', lines: 2),
               const SizedBox(height: 8),
-              if (_books == null && _loadError == null)
+              if (widget.edit != null)
+                (_loadingCard ? const LinearProgressIndicator() : (_loadError != null ? Text(_loadError!, style: TextStyle(color: cs.error)) : const SizedBox.shrink()))
+              else if (_books == null && _loadError == null)
                 const LinearProgressIndicator()
               else if (_loadError != null)
                 Text(_loadError!, style: TextStyle(color: cs.error))
@@ -184,7 +269,7 @@ class _NewContactDialogState extends State<NewContactDialog> {
       ),
       actions: [
         TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Abbrechen')),
-        FilledButton(key: const Key('new-contact-save'), onPressed: _saving || _loadError != null ? null : _save, child: Text(_saving ? 'Speichere …' : 'Speichern')),
+        FilledButton(key: const Key('new-contact-save'), onPressed: _saving || _loadingCard || _loadError != null ? null : _save, child: Text(_saving ? 'Speichere …' : 'Speichern')),
       ],
     );
   }
