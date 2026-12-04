@@ -83,6 +83,9 @@ class PdfLibrary extends ChangeNotifier {
   final folderTimes = <String, int>{};
   final lastOpened = <String, int>{};
   final lastPage = <String, int>{};
+
+  /// Seitenzahl je Buch, gemerkt beim Lesen (nötig für „Seite 30 von 90“).
+  final pageCount = <String, int>{};
   PdfSort sort = PdfSort.name;
   bool loaded = false;
   bool scanning = false;
@@ -122,6 +125,9 @@ class PdfLibrary extends ChangeNotifier {
         lastPage
           ..clear()
           ..addAll(((j['lastPage'] as Map?) ?? const {}).cast<String, int>());
+        pageCount
+          ..clear()
+          ..addAll(((j['pageCount'] as Map?) ?? const {}).cast<String, int>());
         sort = PdfSort.values.firstWhere((s) => s.name == j['sort'], orElse: () => PdfSort.name);
         final cached = (j['books'] as List?) ?? const [];
         books = [
@@ -163,6 +169,7 @@ class PdfLibrary extends ChangeNotifier {
       'folderTimes': folderTimes,
       'lastOpened': lastOpened,
       'lastPage': lastPage,
+      'pageCount': pageCount,
       'sort': sort.name,
       // Zwischenspeicher der letzten Liste: Regale erscheinen sofort, auch ohne SD-Karte.
       'books': [
@@ -235,7 +242,7 @@ class PdfLibrary extends ChangeNotifier {
     favoriteFolders
       ..clear()
       ..addAll(ff);
-    for (final m in [lastOpened, lastPage]) {
+    for (final m in [lastOpened, lastPage, pageCount]) {
       final e = {for (final k in m.keys) re(k): m[k]!};
       m
         ..clear()
@@ -374,15 +381,33 @@ class PdfLibrary extends ChangeNotifier {
     return changed;
   }
 
+  /// Lesestand 0 bis 1 (aktuelle Seite von allen); `null`, wenn das Buch nie über die erste Seite hinaus gelesen wurde.
+  double? readFraction(PdfBook b) {
+    final n = pageCount[b.key];
+    final p = lastPage[b.key];
+    if (n == null || n < 2 || p == null || p <= 0) return null;
+    return ((p + 1) / n).clamp(0.0, 1.0);
+  }
+
+  /// „Seite 30 von 90 · 33 %“ (Lesezeichen-Seite 1-basiert).
+  String? readLabel(PdfBook b) {
+    final f = readFraction(b);
+    if (f == null) return null;
+    return 'Seite ${lastPage[b.key]! + 1} von ${pageCount[b.key]} · ${(f * 100).round()} %';
+  }
+
   Future<void> setSort(PdfSort s) async {
     sort = s;
     notifyListeners();
     await _save();
   }
 
-  Future<void> markOpened(PdfBook b, int page) async {
+  Future<void> markOpened(PdfBook b, int page, {int? total}) async {
     lastOpened[b.key] = DateTime.now().millisecondsSinceEpoch;
     lastPage[b.key] = page;
+    if (total != null && total > 0) pageCount[b.key] = total;
+    // Nicht sofort: markOpened läuft oft beim Schließen des Lesers.
+    Future.microtask(notifyListeners);
     await _save();
   }
 

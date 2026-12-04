@@ -138,6 +138,7 @@ class KinoStartedTile extends StatelessWidget {
             ),
             const SizedBox(height: 3),
             Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+            if (lib.progressLabel(s.entry) != null) FittedBox(fit: BoxFit.scaleDown, child: Text(lib.progressLabel(s.entry)!, key: Key('kino-started-label-${s.entry.key}'), style: TextStyle(fontSize: 10, color: cs.primary))),
           ],
         ),
       ),

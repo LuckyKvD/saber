@@ -410,6 +410,7 @@ class _KinoPageState extends State<KinoPage> {
           const SizedBox(height: 4),
           Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
           Text('${m?.year ?? e.year ?? ''}', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+          if (lib.progressLabel(e) != null) FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(lib.progressLabel(e)!, key: Key('kino-progress-label-${e.key}'), style: TextStyle(fontSize: 11, color: cs.primary))),
         ],
       ),
     );

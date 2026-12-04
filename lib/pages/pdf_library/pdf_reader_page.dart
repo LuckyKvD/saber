@@ -300,7 +300,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   @override
   void dispose() {
     final b = _book;
-    if (b != null) lib.markOpened(b, _page);
+    if (b != null) lib.markOpened(b, _page, total: _opened?.document.pages.length);
     _anim.dispose();
     _tc.dispose();
     _prefetchTimer?.cancel();
@@ -789,7 +789,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
         _expMod = res.modified;
       }
       final nb = await lib.updateBookMeta(b, res!.size, res.modified);
-      lib.markOpened(nb, _page);
+      lib.markOpened(nb, _page, total: _opened?.document.pages.length);
       final old = _opened;
       setState(() {
         _resetEdits();
@@ -1271,7 +1271,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     final other = await pickPdfBook(context, excludeKey: widget.bookKey);
     if (other == null || !mounted) return;
     final b = _book;
-    if (b != null) lib.markOpened(b, _page);
+    if (b != null) lib.markOpened(b, _page, total: _opened?.document.pages.length);
     context.pushReplacement(RoutePaths.pdfSplitKeys(widget.bookKey, other));
   }
 

@@ -62,4 +62,22 @@ void main() {
     expect(lib.byKey('Karte/lose.pdf'), isNotNull);
     expect(lib.byKey('SD/lose.pdf'), isNull);
   });
+
+  test('Lesestand: Seite von Seiten und Prozent', () {
+    final b = _b('SD', 'Zeitschriften/Heft 1.pdf');
+    lib.lastPage.clear();
+    lib.pageCount.clear();
+    expect(lib.readFraction(b), isNull);
+    lib.pageCount[b.key] = 90;
+    expect(lib.readFraction(b), isNull);
+    lib.lastPage[b.key] = 0;
+    expect(lib.readLabel(b), isNull);
+    lib.lastPage[b.key] = 29;
+    expect(lib.readFraction(b), closeTo(30 / 90, 1e-9));
+    expect(lib.readLabel(b), 'Seite 30 von 90 · 33 %');
+    lib.lastPage[b.key] = 89;
+    expect(lib.readLabel(b), 'Seite 90 von 90 · 100 %');
+    lib.lastPage.clear();
+    lib.pageCount.clear();
+  });
 }

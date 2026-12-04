@@ -339,6 +339,19 @@ class KinoLibrary extends ChangeNotifier {
     return any ? (done / e.files.length).clamp(0.0, 1.0) : null;
   }
 
+  /// Text zum Balken: Film „30 von 90 Min. · 33 %“, Serie „5 von 12 Folgen · 42 %“; `null` ohne Fortschritt.
+  String? progressLabel(KinoEntry e) {
+    final f = progressFraction(e);
+    if (f == null) return null;
+    final pct = '${(f * 100).round()} %';
+    if (e.isSeries) {
+      final n = e.files.where((x) => progress[x.rel]?.watched ?? false).length;
+      return '$n von ${e.files.length} Folgen · $pct';
+    }
+    final pr = progress[e.files.first.rel]!;
+    return '${pr.posMs ~/ 60000} von ${(pr.durMs / 60000).round()} Min. · $pct';
+  }
+
   /// Gruppe für „nach Genre“: das erste Genre, sonst [noGenre].
   static const noGenre = 'Ohne Genre';
   String mainGenre(KinoEntry e) => genresOf(e).firstOrNull ?? noGenre;

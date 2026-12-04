@@ -223,6 +223,10 @@ void main() {
     lib.progress[serie.files[0].rel] = const KinoProgress(watched: true, ts: 1);
     lib.progress[serie.files[1].rel] = const KinoProgress(posMs: 50, durMs: 100, ts: 2);
     expect(lib.progressFraction(serie), closeTo(1.5 / 4, 1e-9));
+    expect(lib.progressLabel(serie), '1 von 4 Folgen · 38 %');
+    lib.progress[film.files.first.rel] = const KinoProgress(posMs: 30 * 60000, durMs: 90 * 60000, ts: 3);
+    expect(lib.progressLabel(film), '30 von 90 Min. · 33 %');
+    lib.progress[film.files.first.rel] = const KinoProgress(watched: true, ts: 2);
 
     lib.meta[film.key] = const KinoMeta(tmdbId: 1, isTv: false, title: 'A', countries: ['Frankreich', 'Italien']);
     lib.meta[b.key] = const KinoMeta(tmdbId: 2, isTv: false, title: 'B', countries: ['Deutschland']);

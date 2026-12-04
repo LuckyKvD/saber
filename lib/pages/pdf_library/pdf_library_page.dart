@@ -390,8 +390,15 @@ class _BookTile extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          if (PdfLibrary.instance.readFraction(book) != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: ClipRRect(borderRadius: BorderRadius.circular(2), child: LinearProgressIndicator(key: Key('pdf-progress-${book.key}'), value: PdfLibrary.instance.readFraction(book), minHeight: 5)),
+            ),
+          const SizedBox(height: 4),
           Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+          if (PdfLibrary.instance.readLabel(book) != null)
+            FittedBox(fit: BoxFit.scaleDown, child: Text(PdfLibrary.instance.readLabel(book)!, key: Key('pdf-label-${book.key}'), style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.primary))),
         ],
       ),
     );
