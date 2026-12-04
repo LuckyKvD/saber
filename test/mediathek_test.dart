@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/kino/live_tv.dart';
 import 'package:saber/data/kino/mediathek.dart';
 import 'package:saber/pages/kino/mediathek_page.dart';
 
@@ -69,6 +70,9 @@ void main() {
     var store = '';
     MediathekFavs.read = () => store;
     MediathekFavs.write = (v) => store = v;
+    var live = '';
+    LiveTv.read = () => live;
+    LiveTv.write = (v) => live = v;
     final r = MediathekApi.parse(utf8.encode(apiJson));
     await tester.pumpWidget(MaterialApp(home: MediathekPage(searcher: ({String text = '', String? channel, int minMinutes = 0, int offset = 0}) async => r)));
     await tester.pumpAndSettle();
@@ -85,5 +89,51 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: MediathekPage(key: UniqueKey(), searcher: ({String text = '', String? channel, int minMinutes = 0, int offset = 0}) async => throw StateError('offline'))));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('mt-error')), findsOneWidget);
+  });
+
+  test('Live: eingebaute Sender, eigene ersetzen gleiche Namen', () {
+    var store = '';
+    LiveTv.read = () => store;
+    LiveTv.write = (v) => store = v;
+    expect(LiveTv.all().map((c) => c.name), containsAll(['Das Erste', 'ZDF']));
+    expect(LiveTv.all().every((c) => c.valid), isTrue);
+    LiveTv.addCustom(const LiveChannel('ZDF', 'https://neu.example/zdf.m3u8'));
+    LiveTv.addCustom(const LiveChannel('tagesschau24', 'https://x.example/t24.m3u8'));
+    final all = LiveTv.all();
+    expect(all.where((c) => c.name == 'ZDF').single.url, 'https://neu.example/zdf.m3u8');
+    expect(all.where((c) => c.name == 'ZDF').single.custom, isTrue);
+    expect(all.map((c) => c.name), contains('tagesschau24'));
+    LiveTv.removeCustom(const LiveChannel('ZDF', ''));
+    expect(LiveTv.all().where((c) => c.name == 'ZDF').single.custom, isFalse);
+    expect(LiveChannel.cleanUrl(' http://a.de/x.m3u8 '), 'https://a.de/x.m3u8');
+    expect(const LiveChannel('A', 'ftp://x').valid, isFalse);
+    expect(const LiveChannel('Das Erste', 'https://a.de/x.m3u8').toFile().rel, 'live:Das Erste');
+  });
+
+  testWidgets('Seite: Reiter je nach Schalter', (tester) async {
+    var live = '';
+    LiveTv.read = () => live;
+    LiveTv.write = (v) => live = v;
+    MediathekFavs.read = () => '';
+    final r = MediathekApi.parse(utf8.encode(apiJson));
+    Future<MediathekResult> search({String text = '', String? channel, int minMinutes = 0, int offset = 0}) async => r;
+
+    await tester.pumpWidget(MaterialApp(home: MediathekPage(searcher: search, showLive: false)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mt-tab-live')), findsNothing);
+    expect(find.byKey(const Key('mt-search')), findsOneWidget);
+
+    await tester.pumpWidget(MaterialApp(home: MediathekPage(key: UniqueKey(), searcher: search, showMediathek: false)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mt-search')), findsNothing);
+    expect(find.byKey(const Key('live-Das Erste')), findsOneWidget);
+    expect(find.byKey(const Key('live-note')), findsOneWidget);
+
+    await tester.pumpWidget(MaterialApp(home: MediathekPage(key: UniqueKey(), searcher: search)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mt-tab-live')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('mt-tab-live')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-ZDF')), findsOneWidget);
   });
 }

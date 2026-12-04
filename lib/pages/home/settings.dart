@@ -241,6 +241,24 @@ class _SettingsPageState extends State<SettingsPage> {
                   onPressed: () => context.push(RoutePaths.kino),
                 ),
                 SettingsSwitch(
+                  title: 'Kino: Mediathek (ARD, ZDF, Arte …)',
+                  subtitle:
+                      'Schaltet im Kino die Mediathek der öffentlich-rechtlichen '
+                      'Sender ein (Suche über die Community-Schnittstelle '
+                      'MediathekViewWeb, nur Streaming). Aus: kein Menüpunkt im Kino.',
+                  icon: Icons.live_tv_outlined,
+                  pref: stows.kinoMediathekOn,
+                ),
+                SettingsSwitch(
+                  title: 'Kino: Live-TV (ARD, ZDF …)',
+                  subtitle:
+                      'Schaltet im Kino die Live-Streams der öffentlich-rechtlichen '
+                      'Sender ein. Die Adressen ändern sich gelegentlich und lassen '
+                      'sich selbst eintragen. Aus: kein Menüpunkt im Kino.',
+                  icon: Icons.tv,
+                  pref: stows.kinoLiveOn,
+                ),
+                SettingsSwitch(
                   title: 'App-Sperre',
                   subtitle:
                       'Fingerabdruck, Gesicht oder Geräte-PIN beim Start und '

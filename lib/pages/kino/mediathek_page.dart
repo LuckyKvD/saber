@@ -2,24 +2,52 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/kino/live_tv.dart';
 import 'package:saber/data/kino/mediathek.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
 
 typedef MediathekSearcher = Future<MediathekResult> Function({String text, String? channel, int minMinutes, int offset});
 
-/// Mediathek der öffentlich-rechtlichen Sender: Suche, Senderfilter, Mindestdauer, Merkliste.
-/// Nur Streaming; die Beiträge laufen im Kino-Player.
-class MediathekPage extends StatefulWidget {
-  const MediathekPage({super.key, this.searcher});
+/// Mediathek und Live-TV der öffentlich-rechtlichen Sender. Welche Reiter es gibt, bestimmen die
+/// Schalter in den Einstellungen ([showMediathek], [showLive]). Alles läuft im Kino-Player (nur Streaming).
+class MediathekPage extends StatelessWidget {
+  const MediathekPage({super.key, this.searcher, this.showMediathek = true, this.showLive = true});
 
   /// Für Tests: ersetzt die Netzabfrage.
   final MediathekSearcher? searcher;
+  final bool showMediathek, showLive;
 
   @override
-  State<MediathekPage> createState() => _MediathekPageState();
+  Widget build(BuildContext context) {
+    final both = showMediathek && showLive;
+    final body = [
+      if (showMediathek) _MediathekTab(searcher: searcher),
+      if (showLive) const LivePanel(),
+    ];
+    return DefaultTabController(
+      length: body.length.clamp(1, 2),
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(both ? 'Mediathek und Live' : (showLive ? 'Live-TV' : 'Mediathek')),
+          bottom: both ? const TabBar(tabs: [Tab(key: Key('mt-tab-mediathek'), text: 'Mediathek'), Tab(key: Key('mt-tab-live'), text: 'Live')]) : null,
+        ),
+        body: body.isEmpty
+            ? const Center(child: Text('Mediathek und Live-TV sind in den Einstellungen ausgeschaltet.'))
+            : (both ? TabBarView(children: body) : body.first),
+      ),
+    );
+  }
 }
 
-class _MediathekPageState extends State<MediathekPage> {
+class _MediathekTab extends StatefulWidget {
+  const _MediathekTab({this.searcher});
+  final MediathekSearcher? searcher;
+
+  @override
+  State<_MediathekTab> createState() => _MediathekTabState();
+}
+
+class _MediathekTabState extends State<_MediathekTab> {
   final lib = KinoLibrary.instance;
   final _text = TextEditingController();
   Timer? _debounce;
@@ -127,21 +155,21 @@ class _MediathekPageState extends State<MediathekPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final shown = _favs ? MediathekFavs.load() : _items;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mediathek'),
-        actions: [
-          IconButton(
+    return Column(
+      children: [
+        if (_loading) const LinearProgressIndicator(),
+        Align(
+          alignment: Alignment.centerRight,
+          child: IconButton(
             key: const Key('mt-favs'),
             tooltip: _favs ? 'Suche anzeigen' : 'Merkliste anzeigen',
             icon: Icon(_favs ? Icons.star : Icons.star_border),
             onPressed: () => setState(() => _favs = !_favs),
           ),
-        ],
-        bottom: _loading ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator()) : null,
-      ),
-      body: Column(
-        children: [
+        ),
+        Expanded(
+          child: Column(
+            children: [
           if (!_favs)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -196,8 +224,10 @@ class _MediathekPageState extends State<MediathekPage> {
                     },
                   ),
           ),
-        ],
-      ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -223,6 +253,82 @@ class _MediathekPageState extends State<MediathekPage> {
         ),
         if (frac > 0 && !p.watched) LinearProgressIndicator(key: Key('mt-progress-${i.id}'), value: frac, minHeight: 3),
       ],
+    );
+  }
+}
+
+/// Live-TV: eingebaute Sender plus eigene (Name und Adresse), weil Sender ihre Stream-Adressen ab und zu ändern.
+class LivePanel extends StatefulWidget {
+  const LivePanel({super.key});
+
+  @override
+  State<LivePanel> createState() => _LivePanelState();
+}
+
+class _LivePanelState extends State<LivePanel> {
+  Future<void> _play(LiveChannel c) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => KinoPlayerPage(file: c.toFile(), title: c.name)));
+  }
+
+  Future<void> _add() async {
+    final name = TextEditingController();
+    final url = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sender hinzufügen'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(key: const Key('live-name'), controller: name, decoration: const InputDecoration(labelText: 'Name')),
+            TextField(key: const Key('live-url'), controller: url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Stream-Adresse (https://…m3u8)')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+          FilledButton(key: const Key('live-save'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Speichern')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final c = LiveChannel(name.text.trim(), LiveChannel.cleanUrl(url.text));
+    if (c.name.isEmpty || !c.valid) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Name und eine https-Adresse sind nötig.')));
+      return;
+    }
+    setState(() => LiveTv.addCustom(c));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = LiveTv.all();
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      floatingActionButton: FloatingActionButton.extended(key: const Key('live-add'), onPressed: _add, icon: const Icon(Icons.add), label: const Text('Sender')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 88),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Text(
+              'Live-Streams der öffentlich-rechtlichen Sender, wie sie ihre Server ausliefern (kein offizielles Angebot für Dritt-Apps). '
+              'Die Sender ändern ihre Adressen gelegentlich: Läuft einer nicht mehr, über „Sender“ die neue Adresse eintragen. '
+              'Nur Streaming, ohne Aufnahme und ohne Zurückspulen.',
+              key: const Key('live-note'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          for (final c in all)
+            ListTile(
+              key: Key('live-${c.name}'),
+              leading: const Icon(Icons.live_tv),
+              title: Text(c.name),
+              subtitle: Text(c.custom ? 'Eigene Adresse' : 'Eingebaut'),
+              onTap: () => unawaited(_play(c)),
+              trailing: c.custom ? IconButton(key: Key('live-del-${c.name}'), tooltip: 'Entfernen', icon: const Icon(Icons.delete_outline), onPressed: () => setState(() => LiveTv.removeCustom(c))) : null,
+            ),
+        ],
+      ),
     );
   }
 }

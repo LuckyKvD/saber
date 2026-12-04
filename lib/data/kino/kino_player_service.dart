@@ -101,7 +101,7 @@ class KinoPlayerService extends ChangeNotifier {
       await c.dispose();
       return;
     }
-    final resume = lib.progressOf(f).posMs;
+    final resume = f.rel.startsWith('live:') ? 0 : lib.progressOf(f).posMs;
     if (resume > 5000 && resume < c.value.duration.inMilliseconds) {
       await c.seekTo(Duration(milliseconds: resume));
     }
@@ -117,7 +117,7 @@ class KinoPlayerService extends ChangeNotifier {
     final c = controller;
     if (c == null) return;
     final v = c.value;
-    if (!_finishing && v.duration > Duration.zero && v.position >= v.duration - const Duration(milliseconds: 500) && !v.isPlaying) {
+    if (!_finishing && !(file?.rel.startsWith('live:') ?? false) && v.duration > Duration.zero && v.position >= v.duration - const Duration(milliseconds: 500) && !v.isPlaying) {
       _finishing = true;
       unawaited(next());
     }
@@ -131,7 +131,7 @@ class KinoPlayerService extends ChangeNotifier {
   void persist() {
     final c = controller;
     final f = file;
-    if (c == null || f == null || !c.value.isInitialized) return;
+    if (c == null || f == null || !c.value.isInitialized || f.rel.startsWith('live:')) return;
     unawaited(lib.saveProgress(f, c.value.position.inMilliseconds, c.value.duration.inMilliseconds));
   }
 
@@ -146,7 +146,7 @@ class KinoPlayerService extends ChangeNotifier {
   Future<void> next() async {
     final c = controller;
     final f = file;
-    if (c != null && f != null) {
+    if (c != null && f != null && !f.rel.startsWith('live:')) {
       await lib.saveProgress(f, c.value.duration.inMilliseconds, c.value.duration.inMilliseconds);
     }
     final n = nextFile;

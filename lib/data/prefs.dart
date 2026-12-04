@@ -619,6 +619,23 @@ class Stows {
     2,
     volatile: !_isOnMainIsolate,
   );
+  /// Feder-Kino: Mediathek und Live-TV (öffentlich-rechtliche Sender) ein-/ausschalten; ohne beides fehlt der Menüpunkt im Kino.
+  final kinoMediathekOn = PlainStow(
+    'kinoMediathekOn',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+  final kinoLiveOn = PlainStow(
+    'kinoLiveOn',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+  /// Feder-Kino: eigene Live-Sender (JSON-Liste aus Name und Adresse).
+  final kinoLiveCustom = PlainStow(
+    'kinoLiveCustom',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
   /// Feder-Kino: gemerkte Mediathek-Beiträge (JSON-Liste).
   final kinoMediathekFavs = PlainStow(
     'kinoMediathekFavs',

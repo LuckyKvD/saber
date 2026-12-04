@@ -3,6 +3,7 @@ import 'package:saber/pages/kino/mediathek_page.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/kino/kino_menu.dart';
 import 'package:saber/pages/kino/kino_detail_page.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
@@ -132,7 +133,13 @@ class _KinoPageState extends State<KinoPage> {
               ? TextField(autofocus: true, decoration: const InputDecoration(hintText: 'Titel suchen', border: InputBorder.none), onChanged: (v) => setState(() => _query = v))
               : const Text('Kino'),
           actions: [
-            IconButton(key: const Key('kino-mediathek-btn'), tooltip: 'Mediathek (ARD, ZDF, Arte …)', icon: const Icon(Icons.live_tv_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MediathekPage()))),
+            if (stows.kinoMediathekOn.value || stows.kinoLiveOn.value)
+              IconButton(
+                key: const Key('kino-mediathek-btn'),
+                tooltip: stows.kinoMediathekOn.value && stows.kinoLiveOn.value ? 'Mediathek und Live-TV' : (stows.kinoLiveOn.value ? 'Live-TV' : 'Mediathek (ARD, ZDF, Arte …)'),
+                icon: const Icon(Icons.live_tv_outlined),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MediathekPage(showMediathek: stows.kinoMediathekOn.value, showLive: stows.kinoLiveOn.value))),
+              ),
             IconButton(tooltip: 'Suchen', icon: Icon(_searching ? Icons.close : Icons.search), onPressed: () => setState(() {
               _searching = !_searching;
               if (!_searching) _query = '';

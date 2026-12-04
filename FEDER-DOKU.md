@@ -816,3 +816,9 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Wiedergabe: Beitrag → `KinoFile(rel: 'mediathek:<id>', uri: https-URL)` → bestehender Kino-Player (`VideoPlayerController.networkUrl` für http-URIs), mit Fortschritt/Weiterschauen. HD vor normal vor niedrig. Kein Download, keine Untertitel.
 - Merkliste lokal (`kinoMediathekFavs`, JSON), nicht synchronisiert.
 - Nicht umgesetzt: Altersfreigabe der Sender (Jugendschutz-Zeiten gelten hier nicht), Live-TV, TMDB-Daten.
+
+## Live-TV und Schalter (Build 381)
+
+- Einstellungen: zwei Schalter „Kino: Mediathek“ und „Kino: Live-TV“ (`kinoMediathekOn`, `kinoLiveOn`, Standard aus). Sind beide aus, gibt es den Kino-Knopf (`kino-mediathek-btn`) nicht; ist nur einer an, zeigt die Seite nur diesen Bereich, sind beide an, zwei Reiter.
+- Live-TV (`LiveTv`, `LivePanel`): eingebaute HLS-Adressen für Das Erste, ZDF, ZDFneo, ZDFinfo, 3sat (aus Foren/Playlists, UNSICHER, nicht getestet; Sender ändern Adressen). Eigene Sender über „Sender“ (Name + https-Adresse, `kinoLiveCustom`); gleicher Name ersetzt den eingebauten.
+- Wiedergabe im Kino-Player als `live:<Name>`: kein Fortschritt, kein Weiterschauen, kein Ende-Erkennen. Keine Programmübersicht (EPG), keine Aufnahme.
