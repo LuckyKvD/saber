@@ -283,6 +283,27 @@ void main() {
     expect(again.sheets[0].condRules.last.type, 'scale');
   });
 
+  test('Excel-Datei lesen: Inline-Text, der wie Zahl/Formel aussieht, bleibt Text', () {
+    const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    final bytes = zip({
+      '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+      'xl/workbook.xml': '<workbook xmlns="$ns" xmlns:r="$rel"><sheets><sheet name="T" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels':
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+              '<Relationship Id="rId1" Type="$rel/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/worksheets/sheet1.xml':
+          '<worksheet xmlns="$ns"><sheetData>'
+              '<row r="1"><c r="A1" t="inlineStr"><is><t>1234,50</t></is></c><c r="B1" t="inlineStr"><is><t>26%</t></is></c>'
+              '<c r="C1" t="inlineStr"><is><t>=1+1</t></is></c></row>'
+              '</sheetData></worksheet>',
+    });
+    final w = XlsxImport.parse(bytes).workbook;
+    expect(w.valueAt(0, 0, 0), '1234,50');
+    expect(w.valueAt(0, 1, 0), '26%');
+    expect(w.valueAt(0, 2, 0), '=1+1');
+  });
+
   test('Bedingte Formatierung: alle Regeltypen überstehen den xlsx-Round-Trip', () {
     final w = Workbook();
     w.setInput(0, 0, 0, '1');

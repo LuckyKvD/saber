@@ -892,8 +892,10 @@ class _XlsxReader {
     final v = _c(cell, 'v')?.innerText;
     final inline = _c(cell, 'is');
     if (t == 'inlineStr' && inline != null) {
-      return _cs(inline, 't').map((e) => e.innerText).join() +
-          _cs(inline, 'r').expand((r) => _cs(r, 't')).map((e) => e.innerText).join();
+      return _text(
+        _cs(inline, 't').map((e) => e.innerText).join() +
+            _cs(inline, 'r').expand((r) => _cs(r, 't')).map((e) => e.innerText).join(),
+      );
     }
     if (v == null) return null;
     switch (t) {

@@ -757,3 +757,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Eigene Bewertung in halben Sternen (1–10), nur lokal in `library.json` (`myr`), nicht zu Trakt synchronisiert. Eingabe: Sterne in der Detailseite, „Bewerten …“ im Long-Press-Menü.
 - Genres: TMDB-Genres, überschreibbar per „Genres ändern …“ (`cgenre`; leer = zurück auf TMDB). Filter über ⋮ → „Genre wählen …“ (alle Reiter, mit Anzahl).
 - Sortierung neu: „Meine Bewertung“ (unbewertet zuletzt), „Nach Genre (gruppiert)“ mit Überschriften nach erstem Genre, „Ohne Genre“ zuletzt. „Bewertung“ heißt jetzt „TMDB-Bewertung“.
+
+### xlsx-Import: Inline-Text bleibt Text (Build 364)
+- Fund aus der Formel-Testliste (476 OK, 4 FEHLER): Zellen mit `t="inlineStr"` (z. B. von openpyxl/Skripten erzeugt) wurden beim Import als Eingabe gelesen — „1234,50“ wurde Zahl, „26%“ Prozentzahl, „=…“ Formel. Shared Strings und `t="str"` waren schon geschützt. Jetzt laufen alle drei Wege durch `_text`.
+- Die 4 FEHLER (TEXT „0.00“, TEXT „0%“, FIXED, DOLLAR) waren damit Fehler der Erwartungsspalte beim Import, nicht der Funktionen selbst (Vermutung, bis die neue Liste geprüft ist).
