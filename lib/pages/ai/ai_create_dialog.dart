@@ -30,10 +30,28 @@ const aiWriteKinds = <AiWriteKind>[
   ),
 ];
 
-String _senderNote(AiProvider p) => AiClient.configured
-    ? 'Beim Senden verlässt nur dein Auftrag das Gerät und geht an ${p.label} (${p.model}). '
-          'Nichts wird automatisch gesendet.'
-    : 'Noch kein Schlüssel für ${p.label}. Eintragen unter Einstellungen → KI.';
+/// Name des gewählten Anbieters; ohne geladene Einstellungen (Tests) ein Ersatztext.
+String _who({bool model = true}) {
+  try {
+    final p = AiClient.provider;
+    return model ? '${p.label} (${p.model})' : p.label;
+  } catch (_) {
+    return 'dem KI-Anbieter';
+  }
+}
+
+String _senderNote(bool configured) => configured
+    ? 'Beim Senden verlässt nur dein Auftrag das Gerät und geht an ${_who()}. Nichts wird automatisch gesendet.'
+    : 'Noch kein Schlüssel für ${_who(model: false)}. Eintragen unter Einstellungen → KI.';
+
+bool _configured(bool injected) {
+  if (injected) return true;
+  try {
+    return AiClient.configured;
+  } catch (_) {
+    return false;
+  }
+}
 
 /// Dialog „KI schreibt einen Text“. Gibt bei „Einfügen“ den Text zurück.
 /// [complete] ist nur für Tests austauschbar.
@@ -90,10 +108,9 @@ class _AiWriteDialogState extends State<_AiWriteDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final p = AiClient.provider;
     if (_busy) {
       return AlertDialog(
-        title: Text('Warte auf ${p.label} …'),
+        title: Text('Warte auf ${_who(model: false)} …'),
         content: const SizedBox(height: 56, child: Center(child: CircularProgressIndicator())),
       );
     }
@@ -128,7 +145,7 @@ class _AiWriteDialogState extends State<_AiWriteDialog> {
         ],
       );
     }
-    final configured = AiClient.configured || widget.complete != null;
+    final configured = _configured(widget.complete != null);
     return AlertDialog(
       title: const Text('KI: Text schreiben'),
       content: SizedBox(
@@ -162,7 +179,7 @@ class _AiWriteDialogState extends State<_AiWriteDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                _senderNote(p),
+                _senderNote(configured),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 4),
@@ -352,10 +369,9 @@ class _AiTableDialogState extends State<_AiTableDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final p = AiClient.provider;
     if (_busy) {
       return AlertDialog(
-        title: Text('Warte auf ${p.label} …'),
+        title: Text('Warte auf ${_who(model: false)} …'),
         content: const SizedBox(height: 56, child: Center(child: CircularProgressIndicator())),
       );
     }
@@ -422,7 +438,7 @@ class _AiTableDialogState extends State<_AiTableDialog> {
         ],
       );
     }
-    final configured = AiClient.configured || widget.complete != null;
+    final configured = _configured(widget.complete != null);
     return AlertDialog(
       title: const Text('KI: Tabelle erstellen'),
       content: SizedBox(
@@ -459,9 +475,9 @@ class _AiTableDialogState extends State<_AiTableDialog> {
               Text(
                 configured
                     ? 'Beim Senden verlässt dein Auftrag${_useSelection ? ' und die markierten Zellen' : ''} '
-                          'das Gerät und geht an ${p.label} (${p.model}). Nichts wird automatisch gesendet. '
+                          'das Gerät und geht an ${_who()}. Nichts wird automatisch gesendet. '
                           'Eingefügt wird erst nach deiner Bestätigung, vorhandene Zellen werden nie überschrieben.'
-                    : 'Noch kein Schlüssel für ${p.label}. Eintragen unter Einstellungen → KI.',
+                    : 'Noch kein Schlüssel für ${_who(model: false)}. Eintragen unter Einstellungen → KI.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               if (_error != null) ...[

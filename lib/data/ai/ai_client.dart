@@ -163,13 +163,17 @@ class AiClient {
     }
   }
 
+  /// Erstes Element einer Liste, sonst null (leere Listen kommen bei Sicherheitsfiltern vor).
+  static Map<String, dynamic>? _first(Object? l) =>
+      l is List && l.isNotEmpty && l.first is Map<String, dynamic> ? l.first as Map<String, dynamic> : null;
+
   /// Liest den Antworttext aus dem JSON des Anbieters (öffentlich für Tests).
   static String parseResponse(AiProvider p, String body) {
     final j = jsonDecode(body);
     String? text;
     switch (p) {
       case AiProvider.mistral:
-        final content = j['choices']?[0]?['message']?['content'];
+        final content = _first(j['choices'])?['message']?['content'];
         text = content is String
             ? content
             : content is List
@@ -181,7 +185,7 @@ class AiClient {
           text = parts.where((e) => e is Map && e['type'] == 'text').map((e) => e['text']).join();
         }
       case AiProvider.gemini:
-        final parts = j['candidates']?[0]?['content']?['parts'];
+        final parts = _first(j['candidates'])?['content']?['parts'];
         if (parts is List) text = parts.map((e) => e is Map ? (e['text'] ?? '') : '').join();
     }
     if (text == null || text.trim().isEmpty) {

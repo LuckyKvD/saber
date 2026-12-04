@@ -43,10 +43,11 @@ void main() {
       expect(errs.single, startsWith('B5 (=SUMMENPRODUKTX(B2:B3)): '));
     });
 
-    test('englische Schreibweise ergibt einen Fehler', () {
-      final rows = AiCreate.parseTable('x\t1\ny\t2\nsum\t=SUM(B1:B2)');
-      final wb = AiCreate.toWorkbook(rows);
-      expect(AiCreate.formulaErrors(wb, rows), isNotEmpty);
+    test('englische Namen kennt Feder, kaputte Klammer ergibt Fehler', () {
+      final ok = AiCreate.parseTable('x\t1\ny\t2\nsum\t=SUM(B1:B2)');
+      expect(AiCreate.formulaErrors(AiCreate.toWorkbook(ok), ok), isEmpty);
+      final bad = AiCreate.parseTable('x\t1\ny\t2\nsum\t=SUMME(B1:B2');
+      expect(AiCreate.formulaErrors(AiCreate.toWorkbook(bad), bad), isNotEmpty);
     });
 
     test('Verschieben der Formeln beim Einfügen ab C5', () {
