@@ -308,7 +308,7 @@ void main() {
     expect(find.text('Gleicher Name'), findsOneWidget);
     expect(find.text('Gleiche Telefonnummer'), findsOneWidget);
     expect(find.text('Hans Müller'), findsNWidgets(2));
-    await tester.pumpWidget(MaterialApp(home: DuplicateContactsPage(initial: const [a], reload: () async => const [a])));
+    await tester.pumpWidget(MaterialApp(home: DuplicateContactsPage(key: UniqueKey(), initial: const [a], reload: () async => const [a])));
     expect(find.textContaining('Keine doppelten Kontakte'), findsOneWidget);
   });
 }
