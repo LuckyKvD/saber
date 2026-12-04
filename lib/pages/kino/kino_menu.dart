@@ -131,11 +131,11 @@ class _TraktDialogState extends State<TraktDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(linked ? 'Verbunden. Ein fertig gesehener Film bzw. eine Folge wird an Trakt gemeldet; wartende Meldungen: ${lib.traktQueue.length}.' : 'Lege auf trakt.tv unter Einstellungen → Your API Apps eine App an (Redirect URI: urn:ietf:wg:oauth:2.0:oob) und trage Client-ID und Client-Secret ein. Beides bleibt nur auf diesem Gerät.'),
+            Text(linked ? 'Verbunden. Ein fertig gesehener Film bzw. eine Folge wird an Trakt gemeldet; wartende Meldungen: ${lib.traktQueue.length}.' : 'Lege auf trakt.tv unter Einstellungen → Your API Apps eine App an (Redirect URI: urn:ietf:wg:oauth:2.0:oob) und trage die Client-ID ein. Ein Client-Secret ist nur nötig, wenn Trakt für die App eins ausgestellt hat; neue Apps haben keins (PKCE). Alles bleibt nur auf diesem Gerät.'),
             if (!linked) ...[
               const SizedBox(height: 8),
               TextField(key: const Key('trakt-id'), controller: _id, decoration: const InputDecoration(labelText: 'Client-ID')),
-              TextField(key: const Key('trakt-secret'), controller: _secret, decoration: const InputDecoration(labelText: 'Client-Secret')),
+              TextField(key: const Key('trakt-secret'), controller: _secret, decoration: const InputDecoration(labelText: 'Client-Secret (leer lassen, wenn keins)')),
             ],
             if (_code != null) ...[
               const SizedBox(height: 12),

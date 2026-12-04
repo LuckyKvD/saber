@@ -158,4 +158,11 @@ void main() {
     svc.file = null;
     svc.queue = const [];
   });
+
+  test('Trakt: PKCE-Challenge nach RFC 7636 und Verifier-Form', () {
+    expect(Trakt.challenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'), 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+    final v = Trakt.newVerifier();
+    expect(v.length, inInclusiveRange(43, 128));
+    expect(RegExp(r'^[A-Za-z0-9\-._~]+$').hasMatch(v), isTrue);
+  });
 }

@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 /// Ergebnis von `oauth/device/code`: Der Code wird Kay angezeigt, `device_code` zum Abfragen.
@@ -33,6 +35,7 @@ class TraktException implements Exception {
 
 /// Schmaler Trakt-Client (API v2): Anmeldung per Geräte-Code und „gesehen“-Verlauf.
 class Trakt {
+  /// [clientSecret] ist optional: Neue Trakt-Apps (seit 2026-10-01) bekommen keins und melden sich mit PKCE an.
   Trakt(this.clientId, this.clientSecret, {http.Client? client}) : _client = client ?? http.Client();
 
   final String clientId;
@@ -40,7 +43,20 @@ class Trakt {
   final http.Client _client;
 
   static const _base = 'https://api.trakt.tv';
+  static const _auth = 'https://auth.trakt.tv';
   static const redirect = 'urn:ietf:wg:oauth:2.0:oob';
+
+  /// Zufälliger PKCE-Verifier (43 bis 128 Zeichen aus A–Z a–z 0–9 - . _ ~).
+  static String newVerifier([Random? rnd]) {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+    final r = rnd ?? Random.secure();
+    return List.generate(64, (_) => chars[r.nextInt(chars.length)]).join();
+  }
+
+  /// S256: SHA-256 des Verifiers, base64url ohne Auffüllung.
+  static String challenge(String verifier) => base64Url.encode(sha256.convert(ascii.encode(verifier)).bytes).replaceAll('=', '');
+
+  Map<String, Object?> _secretPart() => clientSecret.isEmpty ? const {} : {'client_secret': clientSecret};
 
   Map<String, String> _headers([String? token]) => {
     'Content-Type': 'application/json',
@@ -49,8 +65,14 @@ class Trakt {
     if (token != null) 'Authorization': 'Bearer $token',
   };
 
-  Future<TraktDeviceCode> deviceCode() async {
-    final r = await _client.post(Uri.parse('$_base/oauth/device/code'), headers: _headers(), body: jsonEncode({'client_id': clientId})).timeout(const Duration(seconds: 20));
+  Future<TraktDeviceCode> deviceCode({String? verifier}) async {
+    final r = await _client
+        .post(
+          Uri.parse('$_auth/oauth/device/code'),
+          headers: _headers(),
+          body: jsonEncode({'client_id': clientId, if (verifier != null) 'code_challenge': challenge(verifier), if (verifier != null) 'code_challenge_method': 'S256'}),
+        )
+        .timeout(const Duration(seconds: 20));
     if (r.statusCode != 200) throw TraktException('Trakt: Anmeldung nicht möglich (${r.statusCode}). Client-ID prüfen.', status: r.statusCode);
     final j = (jsonDecode(r.body) as Map).cast<String, Object?>();
     return TraktDeviceCode(
@@ -71,12 +93,12 @@ class Trakt {
 
   /// Ein Abfrageschritt: `null` = noch nicht freigegeben (weiter abfragen),
   /// Tokens = fertig; sonst [TraktException] mit Grund (abgelaufen, abgelehnt, …).
-  Future<TraktTokens?> pollToken(String deviceCode) async {
+  Future<TraktTokens?> pollToken(String deviceCode, {String? verifier}) async {
     final r = await _client
         .post(
-          Uri.parse('$_base/oauth/device/token'),
+          Uri.parse('$_auth/oauth/device/token'),
           headers: _headers(),
-          body: jsonEncode({'code': deviceCode, 'client_id': clientId, 'client_secret': clientSecret}),
+          body: jsonEncode({'code': deviceCode, 'client_id': clientId, ..._secretPart(), if (verifier != null) 'code_verifier': verifier}),
         )
         .timeout(const Duration(seconds: 20));
     switch (r.statusCode) {
@@ -100,9 +122,9 @@ class Trakt {
   Future<TraktTokens> refresh(String refreshToken) async {
     final r = await _client
         .post(
-          Uri.parse('$_base/oauth/token'),
+          Uri.parse('$_auth/oauth/token'),
           headers: _headers(),
-          body: jsonEncode({'refresh_token': refreshToken, 'client_id': clientId, 'client_secret': clientSecret, 'redirect_uri': redirect, 'grant_type': 'refresh_token'}),
+          body: jsonEncode({'refresh_token': refreshToken, 'client_id': clientId, ..._secretPart(), 'redirect_uri': redirect, 'grant_type': 'refresh_token'}),
         )
         .timeout(const Duration(seconds: 20));
     if (r.statusCode != 200) throw TraktException('Trakt: Anmeldung abgelaufen (${r.statusCode}). Neu verbinden.', status: r.statusCode);

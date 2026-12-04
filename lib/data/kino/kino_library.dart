@@ -587,11 +587,12 @@ class KinoLibrary extends ChangeNotifier {
   /// Geräte-Anmeldung. [onCode] zeigt Kay Code und Adresse an; danach wird abgefragt, bis Kay
   /// freigegeben hat, der Code abläuft oder [traktCancel] aufgerufen wird. Rückgabe: Fehlertext oder `null`.
   Future<String?> traktConnect(void Function(TraktDeviceCode code) onCode) async {
-    if (traktId.isEmpty || traktSecret.isEmpty) return 'Client-ID und Client-Secret fehlen.';
+    if (traktId.isEmpty) return 'Client-ID fehlt.';
     final api = Trakt(traktId, traktSecret);
+    final verifier = Trakt.newVerifier();
     _traktCancel = false;
     try {
-      final dc = await api.deviceCode();
+      final dc = await api.deviceCode(verifier: verifier);
       onCode(dc);
       final wait = dc.interval;
       final end = DateTime.now().add(Duration(seconds: dc.expiresIn));
@@ -599,7 +600,7 @@ class KinoLibrary extends ChangeNotifier {
         await Future<void>.delayed(Duration(seconds: wait));
         if (_traktCancel) return 'Abgebrochen.';
         try {
-          final t = await api.pollToken(dc.deviceCode);
+          final t = await api.pollToken(dc.deviceCode, verifier: verifier);
           if (t != null) {
             traktAccess = t.access;
             traktRefresh = t.refresh;
