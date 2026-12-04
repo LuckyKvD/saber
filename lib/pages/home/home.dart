@@ -4,6 +4,8 @@ import 'package:saber/components/home/sentry_consent_dialog.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/update_manager.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
+import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/pages/kino/kino_page.dart';
 import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/home/browse.dart';
 import 'package:saber/pages/home/dashboard.dart';
@@ -29,15 +31,20 @@ class HomePage extends StatefulWidget {
   static const documentsSubpage = 'documents';
   static const sheetsSubpage = 'sheets';
   static const pdfSubpage = 'pdf';
+  static const kinoSubpage = 'kino';
   static const calcSubpage = 'calc';
   static const settingsSubpage = 'settings';
-  static const List<String> subpages = [
+
+  /// Reihenfolge wie die Navigationsleiste ([HomeRoutes.routes]). Das Kino steht nur
+  /// auf Geräten darin, auf denen ein Filmordner gewählt ist.
+  static List<String> get subpages => [
     dashboardSubpage,
     browseSubpage,
     diarySubpage,
     documentsSubpage,
     sheetsSubpage,
     pdfSubpage,
+    if (KinoLibrary.instance.rootUri != null) kinoSubpage,
     calcSubpage,
     settingsSubpage,
   ];
@@ -48,6 +55,9 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     DynamicMaterialApp.addFullscreenListener(_setState);
     super.initState();
+    // Kino-Eintrag der Leiste hängt am gewählten Filmordner dieses Geräts.
+    KinoLibrary.instance.addListener(_setState);
+    KinoLibrary.instance.load().then((_) => _setState());
     _showDialogs();
   }
 
@@ -75,6 +85,7 @@ class _HomePageState extends State<HomePage> {
           HomePage.documentsSubpage => const DocumentsPage(),
           HomePage.sheetsSubpage => const SheetsPage(),
           HomePage.pdfSubpage => const PdfLibraryPage(),
+          HomePage.kinoSubpage => const KinoPage(),
           HomePage.calcSubpage => const CalcPage(),
           HomePage.settingsSubpage => const SettingsPage(),
           _ => BrowsePage(path: widget.path),
@@ -96,6 +107,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     DynamicMaterialApp.removeFullscreenListener(_setState);
+    KinoLibrary.instance.removeListener(_setState);
 
     super.dispose();
   }

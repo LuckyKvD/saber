@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/kino_parse.dart';
 import 'package:saber/data/kino/tmdb.dart';
+import 'package:saber/data/kino/trakt.dart';
 
 void main() {
   test('Film: Name (Jahr).mp4', () {
@@ -75,5 +76,64 @@ void main() {
     expect(Tmdb.best([b, a], 'Anon', 2018)!.id, 1);
     expect(Tmdb.best([b, a], 'Anon', null)!.id, 2);
     expect(Tmdb.best(const [], 'x', 2000), isNull);
+  });
+
+  KinoFile kf(String rel, {int size = 1, int mod = 1}) => KinoFile(rel: rel, uri: 'content://x/$rel', size: size, modified: mod);
+
+  test('Eigene Filme: ohne „Name (Jahr)“ automatisch, Umsortieren hat Vorrang', () {
+    final lib = KinoLibrary.instance;
+    lib.categoryOverride.clear();
+    lib.customTitle.clear();
+    lib.files = [kf('SaveTV/0815.mp4'), kf('Filme/X (2000).mp4'), kf('Serien/V (2016)/Season 01/V (2016) – S01E01 – A.mp4')];
+    KinoEntry find(String t) => lib.entries.firstWhere((e) => e.title == t);
+    expect(lib.category(find('0815')), KinoCat.eigene);
+    expect(lib.category(find('X')), KinoCat.film);
+    expect(lib.category(find('V')), KinoCat.serie);
+    lib.categoryOverride[find('0815').key] = KinoCat.film;
+    lib.categoryOverride[find('X').key] = KinoCat.eigene;
+    expect(lib.inCategory(KinoCat.eigene).map((e) => e.title), ['X']);
+    expect(lib.inCategory(KinoCat.film).map((e) => e.title), ['0815']);
+    lib.customTitle[find('X').key] = 'Urlaub 2019';
+    expect(lib.titleOf(find('X')), 'Urlaub 2019');
+    lib.categoryOverride.clear();
+    lib.customTitle.clear();
+  });
+
+  test('Angefangen: Film mit Position, Serie mit nächster Folge, Fertige nicht', () {
+    final lib = KinoLibrary.instance;
+    lib.progress.clear();
+    lib.files = [
+      kf('Filme/A (2000).mp4'),
+      kf('Filme/B (2001).mp4'),
+      kf('S/V (2016)/Season 01/V (2016) – S01E01 – a.mp4'),
+      kf('S/V (2016)/Season 01/V (2016) – S01E02 – b.mp4'),
+      kf('S/V (2016)/Season 01/V (2016) – S01E03 – c.mp4'),
+    ];
+    lib.progress['Filme/A (2000).mp4'] = const KinoProgress(posMs: 60000, durMs: 600000, ts: 5);
+    lib.progress['Filme/B (2001).mp4'] = const KinoProgress(watched: true, ts: 6);
+    lib.progress['S/V (2016)/Season 01/V (2016) – S01E01 – a.mp4'] = const KinoProgress(watched: true, ts: 9);
+    final s = lib.started;
+    expect(s.map((x) => x.entry.title), ['V', 'A']);
+    expect(s.first.file.name.episode, 2);
+    expect(s.first.posMs, 0);
+    expect(s.last.fraction, closeTo(0.1, 0.001));
+    lib.progress['S/V (2016)/Season 01/V (2016) – S01E02 – b.mp4'] = const KinoProgress(posMs: 1000, durMs: 100000, ts: 10);
+    expect(lib.started.first.file.name.episode, 2);
+    expect(lib.started.first.posMs, 1000);
+    lib.progress.clear();
+    expect(lib.started, isEmpty);
+  });
+
+  test('Trakt: JSON für Film und Folge über TMDB-Nummern', () {
+    final at = DateTime.utc(2026, 12, 4, 20, 15);
+    final m = Trakt.movieBody(603, at);
+    expect(((m['movies']! as List).single as Map)['ids'], {'tmdb': 603});
+    expect(((m['movies']! as List).single as Map)['watched_at'], '2026-12-04T20:15:00.000Z');
+    final e = Trakt.episodeBody(1399, 2, 5, at);
+    final show = (e['shows']! as List).single as Map;
+    expect(show['ids'], {'tmdb': 1399});
+    final season = (show['seasons']! as List).single as Map;
+    expect(season['number'], 2);
+    expect(((season['episodes']! as List).single as Map)['number'], 5);
   });
 }

@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_to_regexp/path_to_regexp.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
+import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/home/home.dart';
 
@@ -136,6 +137,17 @@ abstract class HomeRoutes {
         ),
       ),
     ),
+    if (KinoLibrary.instance.rootUri != null)
+      HomeRoute._(
+        _homeFunction({'subpage': HomePage.kinoSubpage}),
+        destination: const NavigationDestination(
+          label: 'Kino',
+          icon: AdaptiveIcon(
+            icon: Icons.movie,
+            cupertinoIcon: CupertinoIcons.film,
+          ),
+        ),
+      ),
     HomeRoute._(
       _homeFunction({'subpage': HomePage.calcSubpage}),
       destination: const NavigationDestination(

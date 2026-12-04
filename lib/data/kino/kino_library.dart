@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/kino/kino_parse.dart';
 import 'package:saber/data/kino/tmdb.dart';
+import 'package:saber/data/kino/trakt.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 
 /// Eine Videodatei im gewählten Ordner.
@@ -62,6 +65,28 @@ class KinoProgress {
 
 enum KinoSort { title, year, added, rating, unseen }
 
+/// Reiter der Plakatwand. Gespeichert wird nur eine Abweichung von der automatischen Einordnung.
+class KinoCat {
+  static const film = 'film';
+  static const serie = 'serie';
+  static const eigene = 'eigene';
+}
+
+/// Angefangener Film bzw. angefangene Serie für die Startseite.
+class KinoStarted {
+  const KinoStarted({required this.entry, required this.file, required this.posMs, required this.durMs, required this.ts});
+
+  final KinoEntry entry;
+
+  /// Datei zum Weiterschauen (bei Serien die angefangene oder nächste Folge).
+  final KinoFile file;
+  final int posMs;
+  final int durMs;
+  final int ts;
+
+  double get fraction => durMs > 0 ? (posMs / durMs).clamp(0.0, 1.0) : 0;
+}
+
 /// Feder-Kino: Bibliothek aus einem lokalen Ordner (Videos bleiben dort, nichts wird kopiert).
 /// Metadaten und Plakate liegen nur lokal im App-Ordner und werden nicht synchronisiert.
 class KinoLibrary extends ChangeNotifier {
@@ -77,6 +102,20 @@ class KinoLibrary extends ChangeNotifier {
   final notFound = <String>{};
   final progress = <String, KinoProgress>{};
   final favorites = <String>{};
+  final categoryOverride = <String, String>{};
+  final customTitle = <String, String>{};
+  final _frameTried = <String>{};
+
+  // Trakt (nur lokal auf diesem Gerät)
+  String traktId = '';
+  String traktSecret = '';
+  String traktAccess = '';
+  String traktRefresh = '';
+  int traktExpires = 0;
+  final traktQueue = <Map<String, Object?>>[];
+  String? traktStatus;
+  bool _traktFlushing = false;
+  bool _traktCancel = false;
 
   bool loaded = false;
   bool scanning = false;
@@ -90,6 +129,7 @@ class KinoLibrary extends ChangeNotifier {
 
   File get _file => File(p.join(_dir.path, 'library.json'));
   Directory get _posterDir => Directory(p.join(_dir.path, 'posters'));
+  Directory get _frameDir => Directory(p.join(_dir.path, 'frames'));
 
   Future<void> load() async {
     if (loaded) return;
@@ -113,6 +153,21 @@ class KinoLibrary extends ChangeNotifier {
           progress[e.key as String] = KinoProgress.fromJson(e.value as List);
         }
         favorites.addAll([for (final k in (j['favs'] as List? ?? const [])) k as String]);
+        for (final e in ((j['cat'] as Map?) ?? const {}).entries) {
+          categoryOverride[e.key as String] = e.value as String;
+        }
+        for (final e in ((j['ctitle'] as Map?) ?? const {}).entries) {
+          customTitle[e.key as String] = e.value as String;
+        }
+        final t = ((j['trakt'] as Map?) ?? const {}).cast<String, Object?>();
+        traktId = (t['id'] as String?) ?? '';
+        traktSecret = (t['secret'] as String?) ?? '';
+        traktAccess = (t['access'] as String?) ?? '';
+        traktRefresh = (t['refresh'] as String?) ?? '';
+        traktExpires = ((t['exp'] as num?) ?? 0).toInt();
+        for (final q in (t['queue'] as List? ?? const [])) {
+          traktQueue.add((q as Map).cast<String, Object?>());
+        }
       }
     } on Object catch (e) {
       _log.warning('Kino-Bibliothek nicht lesbar: $e');
@@ -131,6 +186,9 @@ class KinoLibrary extends ChangeNotifier {
       'notFound': notFound.toList(),
       'progress': {for (final e in progress.entries) e.key: e.value.toJson()},
       'favs': favorites.toList(),
+      'cat': categoryOverride,
+      'ctitle': customTitle,
+      'trakt': {'id': traktId, 'secret': traktSecret, 'access': traktAccess, 'refresh': traktRefresh, 'exp': traktExpires, 'queue': traktQueue},
     };
     try {
       await _file.writeAsString(jsonEncode(j));
@@ -203,9 +261,45 @@ class KinoLibrary extends ChangeNotifier {
     return [...movies.values, ...series.values];
   }
 
+  /// Automatisch: Filme ohne „Name (Jahr)“ kommen zu „Eigene Filme“, Serien zu „Serien“.
+  /// Eine von Kay gesetzte Zuordnung hat Vorrang.
+  String category(KinoEntry e) {
+    final o = categoryOverride[e.key];
+    if (o != null) return o;
+    if (e.isSeries) return KinoCat.serie;
+    return e.files.first.name.kind == KinoKind.unknown ? KinoCat.eigene : KinoCat.film;
+  }
+
+  String titleOf(KinoEntry e) => customTitle[e.key] ?? meta[e.key]?.title ?? e.title;
+
+  Future<void> setCategory(KinoEntry e, String cat) async {
+    final auto = e.isSeries ? KinoCat.serie : (e.files.first.name.kind == KinoKind.unknown ? KinoCat.eigene : KinoCat.film);
+    if (cat == auto) {
+      categoryOverride.remove(e.key);
+    } else {
+      categoryOverride[e.key] = cat;
+    }
+    notifyListeners();
+    await _save();
+    if (cat != KinoCat.eigene) unawaited(fetchMeta());
+  }
+
+  Future<void> setCustomTitle(KinoEntry e, String title) async {
+    final t = title.trim();
+    if (t.isEmpty) {
+      customTitle.remove(e.key);
+    } else {
+      customTitle[e.key] = t;
+    }
+    notifyListeners();
+    await _save();
+  }
+
+  List<KinoEntry> inCategory(String cat) => [for (final e in entries) if (category(e) == cat) e];
+
   List<KinoEntry> sorted(List<KinoEntry> l, KinoSort s) {
     final out = [...l];
-    String t(KinoEntry e) => (meta[e.key]?.title ?? e.title).toLowerCase().replaceFirst(RegExp(r'^(der|die|das|the|ein|eine|a|an) '), '');
+    String t(KinoEntry e) => titleOf(e).toLowerCase().replaceFirst(RegExp(r'^(der|die|das|the|ein|eine|a|an) '), '');
     switch (s) {
       case KinoSort.title:
         out.sort((a, b) => t(a).compareTo(t(b)));
@@ -235,16 +329,73 @@ class KinoLibrary extends ChangeNotifier {
     final old = progress[f.rel];
     progress[f.rel] = KinoProgress(posMs: done ? 0 : posMs, durMs: durMs, watched: done || (old?.watched ?? false), ts: DateTime.now().millisecondsSinceEpoch);
     notifyListeners();
+    if (done && !(old?.watched ?? false)) _traktEnqueue(f);
     await _save();
+    if (done && traktQueue.isNotEmpty) unawaited(flushTrakt());
   }
 
+  /// Markiert Dateien als gesehen/ungesehen. Nur ein einzelner Film bzw. eine einzelne
+  /// Folge wird zu Trakt gemeldet; ganze Serien oder Staffeln auf einmal nicht.
   Future<void> setWatched(Iterable<KinoFile> fs, {required bool watched}) async {
-    for (final f in fs) {
+    final list = fs.toList();
+    for (final f in list) {
       final old = progress[f.rel];
       progress[f.rel] = KinoProgress(posMs: 0, durMs: old?.durMs ?? 0, watched: watched, ts: DateTime.now().millisecondsSinceEpoch);
+      if (watched && list.length == 1 && !(old?.watched ?? false)) _traktEnqueue(f);
     }
     notifyListeners();
     await _save();
+    if (traktQueue.isNotEmpty) unawaited(flushTrakt());
+  }
+
+  /// Setzt angefangene Wiedergaben der Einträge zurück (gesehen-Markierungen bleiben).
+  Future<void> resetPosition(KinoEntry e) async {
+    for (final f in e.files) {
+      final old = progress[f.rel];
+      if (old != null && old.posMs > 0) progress[f.rel] = KinoProgress(posMs: 0, durMs: old.durMs, watched: old.watched, ts: old.ts);
+    }
+    notifyListeners();
+    await _save();
+  }
+
+  /// Angefangene Filme und Serien, zuletzt benutzte zuerst. Serien: die angefangene
+  /// Folge, sonst die nächste ungesehene nach der zuletzt gesehenen, sofern schon etwas gesehen ist.
+  List<KinoStarted> get started {
+    final out = <KinoStarted>[];
+    for (final e in entries) {
+      if (!e.isSeries) {
+        final f = e.files.first;
+        final pr = progress[f.rel];
+        if (pr != null && pr.posMs > 0) out.add(KinoStarted(entry: e, file: f, posMs: pr.posMs, durMs: pr.durMs, ts: pr.ts));
+        continue;
+      }
+      final ordered = [for (final l in e.seasons.values) ...l];
+      KinoFile? part;
+      var pts = 0;
+      var lastWatched = -1;
+      var watchedTs = 0;
+      for (var i = 0; i < ordered.length; i++) {
+        final pr = progress[ordered[i].rel];
+        if (pr == null) continue;
+        if (pr.posMs > 0 && pr.ts > pts) {
+          pts = pr.ts;
+          part = ordered[i];
+        }
+        if (pr.watched) {
+          lastWatched = i;
+          if (pr.ts > watchedTs) watchedTs = pr.ts;
+        }
+      }
+      if (part != null) {
+        final pr = progress[part.rel]!;
+        out.add(KinoStarted(entry: e, file: part, posMs: pr.posMs, durMs: pr.durMs, ts: pts > watchedTs ? pts : watchedTs));
+      } else if (lastWatched >= 0 && !isSeen(e)) {
+        final next = ordered.skip(lastWatched + 1).where((f) => !(progress[f.rel]?.watched ?? false)).firstOrNull ?? ordered.firstWhere((f) => !(progress[f.rel]?.watched ?? false));
+        out.add(KinoStarted(entry: e, file: next, posMs: 0, durMs: 0, ts: watchedTs));
+      }
+    }
+    out.sort((a, b) => b.ts.compareTo(a.ts));
+    return out;
   }
 
   Future<void> toggleFavorite(KinoEntry e) async {
@@ -300,7 +451,7 @@ class KinoLibrary extends ChangeNotifier {
     _fetching = true;
     error = null;
     if (retryMissing) notFound.clear();
-    final todo = [for (final e in entries) if (!meta.containsKey(e.key) && !notFound.contains(e.key)) e];
+    final todo = [for (final e in entries) if (category(e) != KinoCat.eigene && !meta.containsKey(e.key) && !notFound.contains(e.key)) e];
     fetchTotal = todo.length;
     fetchDone = 0;
     notifyListeners();
@@ -308,11 +459,12 @@ class KinoLibrary extends ChangeNotifier {
     try {
       for (final e in todo) {
         try {
-          var hits = await api.search(e.title, year: e.year, tv: e.isSeries);
-          var hit = Tmdb.best(hits, e.title, e.year);
+          final q = customTitle[e.key] ?? e.title;
+          var hits = await api.search(q, year: e.year, tv: e.isSeries);
+          var hit = Tmdb.best(hits, q, e.year);
           if (hit == null && e.year != null) {
-            hits = await api.search(e.title, tv: e.isSeries);
-            hit = Tmdb.best(hits, e.title, e.year);
+            hits = await api.search(q, tv: e.isSeries);
+            hit = Tmdb.best(hits, q, e.year);
           }
           if (hit == null) {
             notFound.add(e.key);
@@ -356,4 +508,175 @@ class KinoLibrary extends ChangeNotifier {
   }
 
   Future<List<TmdbHit>> search(String q, {required bool tv}) => Tmdb(tmdbKey).search(q, tv: tv);
+
+  // ------------------------------------------------------------ Einzelbild-Plakate
+
+  static String _hash(String s) {
+    var h = 0x811c9dc5;
+    for (final c in s.codeUnits) {
+      h = ((h ^ c) * 0x01000193) & 0xffffffff;
+    }
+    return h.toRadixString(16);
+  }
+
+  File _frameFileFor(KinoEntry e) => File(p.join(_frameDir.path, '${_hash(e.files.first.rel)}.jpg'));
+
+  /// Plakat von TMDB, sonst ein Einzelbild aus dem Video.
+  File? posterOf(KinoEntry e) {
+    final m = meta[e.key];
+    final tm = m == null ? null : posterFile(m);
+    if (tm != null) return tm;
+    final fr = _frameFileFor(e);
+    return fr.existsSync() ? fr : null;
+  }
+
+  static const _frameCh = MethodChannel('de.luckykvd.feder/frame');
+  bool _framing = false;
+
+  /// Zieht für Einträge ohne Plakat ein Bild aus dem Video (nacheinander, im Hintergrund).
+  Future<void> makeFrames() async {
+    if (_framing || !loaded || rootUri == null) return;
+    _framing = true;
+    try {
+      await _frameDir.create(recursive: true);
+      var n = 0;
+      for (final e in entries) {
+        final m = meta[e.key];
+        if (m != null && posterFile(m) != null) continue;
+        final out = _frameFileFor(e);
+        if (out.existsSync() || !_frameTried.add(e.key)) continue;
+        try {
+          final b = await _frameCh.invokeMethod<Uint8List>('frame', {'uri': e.files.first.uri, 'width': 342});
+          if (b != null && b.isNotEmpty) await out.writeAsBytes(b);
+        } on Object catch (x) {
+          _log.warning('Einzelbild für ${e.title}: $x');
+        }
+        if (++n % 3 == 0) notifyListeners();
+      }
+    } finally {
+      _framing = false;
+      notifyListeners();
+    }
+  }
+
+  // ------------------------------------------------------------------ Trakt
+
+  bool get traktLinked => traktAccess.isNotEmpty;
+  bool get traktCancelled => _traktCancel;
+
+  Future<void> setTraktApp(String id, String secret) async {
+    traktId = id.trim();
+    traktSecret = secret.trim();
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> traktDisconnect() async {
+    traktAccess = '';
+    traktRefresh = '';
+    traktExpires = 0;
+    traktQueue.clear();
+    traktStatus = null;
+    _traktCancel = true;
+    await _save();
+    notifyListeners();
+  }
+
+  void traktCancel() => _traktCancel = true;
+
+  /// Geräte-Anmeldung. [onCode] zeigt Kay Code und Adresse an; danach wird abgefragt, bis Kay
+  /// freigegeben hat, der Code abläuft oder [traktCancel] aufgerufen wird. Rückgabe: Fehlertext oder `null`.
+  Future<String?> traktConnect(void Function(TraktDeviceCode code) onCode) async {
+    if (traktId.isEmpty || traktSecret.isEmpty) return 'Client-ID und Client-Secret fehlen.';
+    final api = Trakt(traktId, traktSecret);
+    _traktCancel = false;
+    try {
+      final dc = await api.deviceCode();
+      onCode(dc);
+      final wait = dc.interval;
+      final end = DateTime.now().add(Duration(seconds: dc.expiresIn));
+      while (DateTime.now().isBefore(end)) {
+        await Future<void>.delayed(Duration(seconds: wait));
+        if (_traktCancel) return 'Abgebrochen.';
+        try {
+          final t = await api.pollToken(dc.deviceCode);
+          if (t != null) {
+            traktAccess = t.access;
+            traktRefresh = t.refresh;
+            traktExpires = t.expiresAt;
+            traktStatus = 'Verbunden.';
+            await _save();
+            notifyListeners();
+            unawaited(flushTrakt());
+            return null;
+          }
+        } on TraktException catch (x) {
+          return x.message;
+        }
+      }
+      return 'Code abgelaufen. Neu verbinden.';
+    } on TraktException catch (x) {
+      return x.message;
+    } on Object catch (x) {
+      _log.warning('Trakt-Anmeldung: $x');
+      return 'Keine Verbindung zu Trakt.';
+    }
+  }
+
+  void _traktEnqueue(KinoFile f) {
+    if (!traktLinked) return;
+    final n = f.name;
+    KinoEntry? e;
+    for (final x in entries) {
+      if (x.files.any((y) => y.rel == f.rel)) e = x;
+    }
+    if (e == null || category(e) == KinoCat.eigene) return;
+    final m = meta[e.key];
+    if (m == null || m.isTv != (n.kind == KinoKind.episode)) return;
+    final at = DateTime.now();
+    final Map<String, Object?> body;
+    if (n.kind == KinoKind.episode) {
+      if (n.season == null || n.episode == null) return;
+      body = Trakt.episodeBody(m.tmdbId, n.season!, n.episode!, at);
+    } else {
+      body = Trakt.movieBody(m.tmdbId, at);
+    }
+    traktQueue.add({'rel': f.rel, 'body': body});
+  }
+
+  /// Sendet wartende Meldungen. Bleibt etwas liegen (offline, Limit), bleibt es in der Warteschlange.
+  Future<void> flushTrakt() async {
+    if (_traktFlushing || !traktLinked || traktQueue.isEmpty) return;
+    _traktFlushing = true;
+    final api = Trakt(traktId, traktSecret);
+    try {
+      if (DateTime.now().millisecondsSinceEpoch ~/ 1000 > traktExpires - 300) {
+        final t = await api.refresh(traktRefresh);
+        traktAccess = t.access;
+        traktRefresh = t.refresh;
+        traktExpires = t.expiresAt;
+      }
+      while (traktQueue.isNotEmpty) {
+        final item = traktQueue.first;
+        final ok = await api.addHistory(traktAccess, (item['body']! as Map).cast<String, Object?>());
+        traktStatus = ok ? 'Zuletzt an Trakt gemeldet.' : 'Trakt kennt einen Eintrag nicht (übersprungen).';
+        traktQueue.removeAt(0);
+        await _save();
+        notifyListeners();
+      }
+    } on TraktException catch (x) {
+      traktStatus = x.message;
+      if (x.status == 401 || x.status == 400 || x.status == 403) {
+        traktAccess = '';
+        traktStatus = 'Trakt-Anmeldung abgelaufen. In den Kino-Einstellungen neu verbinden.';
+      }
+    } on Object catch (x) {
+      _log.info('Trakt später erneut: $x');
+      traktStatus = 'Trakt nicht erreichbar, ${traktQueue.length} Meldung(en) warten.';
+    } finally {
+      _traktFlushing = false;
+      await _save();
+      notifyListeners();
+    }
+  }
 }

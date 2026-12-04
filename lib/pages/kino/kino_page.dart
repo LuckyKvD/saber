@@ -2,6 +2,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/pages/kino/kino_menu.dart';
 import 'package:saber/pages/kino/kino_detail_page.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
 
@@ -30,6 +31,8 @@ class _KinoPageState extends State<KinoPage> {
       if (lib.rootUri != null) {
         await lib.rescan();
         await lib.fetchMeta();
+        await lib.makeFrames();
+        await lib.flushTrakt();
       }
     }();
   }
@@ -50,6 +53,7 @@ class _KinoPageState extends State<KinoPage> {
     try {
       await lib.pickRoot();
       await lib.fetchMeta();
+      await lib.makeFrames();
     } on PlatformException catch (e) {
       _snack('Ordner nicht wählbar: ${e.message}');
     }
@@ -78,7 +82,10 @@ class _KinoPageState extends State<KinoPage> {
     if (v == null) return;
     await lib.setKey(v);
     await lib.fetchMeta(retryMissing: true);
+    await lib.makeFrames();
   }
+
+  Future<void> _traktDialog() => showDialog<void>(context: context, builder: (_) => const TraktDialog());
 
   void _about() => showDialog<void>(
     context: context,
@@ -89,12 +96,12 @@ class _KinoPageState extends State<KinoPage> {
     ),
   );
 
-  List<KinoEntry> _visible(bool series) {
-    var l = [for (final e in lib.entries) if (e.isSeries == series) e];
+  List<KinoEntry> _visible(String cat) {
+    var l = lib.inCategory(cat);
     if (_onlyUnseen) l = [for (final e in l) if (!lib.isSeen(e)) e];
     if (_onlyFav) l = [for (final e in l) if (lib.favorites.contains(e.key)) e];
     final q = _query.trim().toLowerCase();
-    if (q.isNotEmpty) l = [for (final e in l) if ((lib.meta[e.key]?.title ?? e.title).toLowerCase().contains(q) || e.title.toLowerCase().contains(q)) e];
+    if (q.isNotEmpty) l = [for (final e in l) if (lib.titleOf(e).toLowerCase().contains(q) || e.title.toLowerCase().contains(q)) e];
     return lib.sorted(l, _sort);
   }
 
@@ -110,7 +117,7 @@ class _KinoPageState extends State<KinoPage> {
   Widget build(BuildContext context) {
     final hasRoot = lib.rootUri != null;
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: _searching
@@ -138,11 +145,13 @@ class _KinoPageState extends State<KinoPage> {
                   case 'folder':
                     _pick();
                   case 'rescan':
-                    lib.rescan().then((_) => lib.fetchMeta());
+                    lib.rescan().then((_) => lib.fetchMeta()).then((_) => lib.makeFrames());
                   case 'meta':
                     lib.fetchMeta(retryMissing: true);
                   case 'key':
                     _askKey();
+                  case 'trakt':
+                    _traktDialog();
                   case 'about':
                     _about();
                 }
@@ -155,11 +164,12 @@ class _KinoPageState extends State<KinoPage> {
                 const PopupMenuItem(value: 'rescan', child: Text('Neu einlesen')),
                 const PopupMenuItem(value: 'meta', child: Text('Metadaten laden (auch Fehlschläge)')),
                 const PopupMenuItem(value: 'key', child: Text('TMDB-Schlüssel …')),
+                const PopupMenuItem(value: 'trakt', child: Text('Trakt.tv verbinden …')),
                 const PopupMenuItem(value: 'about', child: Text('Über / TMDB')),
               ],
             ),
           ],
-          bottom: const TabBar(tabs: [Tab(text: 'Filme'), Tab(text: 'Serien')]),
+          bottom: const TabBar(tabs: [Tab(text: 'Filme'), Tab(text: 'Serien'), Tab(text: 'Eigene Filme')]),
         ),
         body: !lib.loaded
             ? const Center(child: CircularProgressIndicator())
@@ -169,7 +179,7 @@ class _KinoPageState extends State<KinoPage> {
                 children: [
                   if (lib.scanning || lib.fetching || lib.error != null || lib.tmdbKey.isEmpty) _banner(),
                   _resume(),
-                  Expanded(child: TabBarView(children: [_grid(false), _grid(true)])),
+                  Expanded(child: TabBarView(children: [_grid(KinoCat.film), _grid(KinoCat.serie), _grid(KinoCat.eigene)])),
                 ],
               ),
       ),
@@ -222,7 +232,7 @@ class _KinoPageState extends State<KinoPage> {
     if (f == null) return const SizedBox.shrink();
     final pr = lib.progressOf(f);
     final entry = [for (final e in lib.entries) if (e.files.any((x) => x.rel == f.rel)) e].firstOrNull;
-    final title = lib.meta[entry?.key]?.title ?? f.name.title;
+    final title = entry == null ? f.name.title : lib.titleOf(entry);
     return ListTile(
       key: const Key('kino-resume'),
       dense: true,
@@ -237,13 +247,13 @@ class _KinoPageState extends State<KinoPage> {
     );
   }
 
-  Widget _grid(bool series) {
-    final l = _visible(series);
+  Widget _grid(String cat) {
+    final l = _visible(cat);
     if (l.isEmpty) {
-      return Center(child: Text(lib.files.isEmpty ? 'Keine Videos im Ordner gefunden.' : 'Nichts gefunden.'));
+      return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(lib.files.isEmpty ? 'Keine Videos im Ordner gefunden.' : cat == KinoCat.eigene ? 'Hierher kommen Videos, die nicht „Name (Jahr)“ heißen. Per langem Druck lässt sich jeder Eintrag in einen anderen Reiter verschieben.' : 'Nichts gefunden.', textAlign: TextAlign.center)));
     }
     return GridView.builder(
-      key: Key(series ? 'kino-grid-serien' : 'kino-grid-filme'),
+      key: Key('kino-grid-$cat'),
       padding: const EdgeInsets.all(8),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 150, childAspectRatio: 0.52, crossAxisSpacing: 8, mainAxisSpacing: 8),
       itemCount: l.length,
@@ -254,12 +264,13 @@ class _KinoPageState extends State<KinoPage> {
   Widget _tile(KinoEntry e) {
     final m = lib.meta[e.key];
     final cs = Theme.of(context).colorScheme;
-    final poster = m == null ? null : lib.posterFile(m);
+    final poster = lib.posterOf(e);
     final seen = lib.isSeen(e);
-    final title = m?.title ?? e.title;
+    final title = lib.titleOf(e);
     return InkWell(
       key: Key('kino-tile-${e.key}'),
       borderRadius: BorderRadius.circular(8),
+      onLongPress: () => showKinoEntryMenu(context, e),
       onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => KinoDetailPage(entryKey: e.key))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -276,7 +287,7 @@ class _KinoPageState extends State<KinoPage> {
                     ColoredBox(color: cs.surfaceContainerHighest, child: Center(child: Padding(padding: const EdgeInsets.all(8), child: Text(title, textAlign: TextAlign.center, maxLines: 5, overflow: TextOverflow.ellipsis)))),
                   if (seen) const Positioned(right: 4, top: 4, child: Icon(Icons.check_circle, color: Colors.greenAccent, shadows: [Shadow(blurRadius: 4)])),
                   if (lib.favorites.contains(e.key)) const Positioned(left: 4, top: 4, child: Icon(Icons.favorite, color: Colors.redAccent, size: 20, shadows: [Shadow(blurRadius: 4)])),
-                  if (lib.notFound.contains(e.key)) const Positioned(left: 4, bottom: 4, child: Icon(Icons.help_outline, color: Colors.amber, size: 20)),
+                  if (lib.notFound.contains(e.key) && lib.category(e) != KinoCat.eigene) const Positioned(left: 4, bottom: 4, child: Icon(Icons.help_outline, color: Colors.amber, size: 20)),
                 ],
               ),
             ),

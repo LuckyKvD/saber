@@ -16,6 +16,7 @@ import 'package:saber/pages/home/dashboard_edit.dart';
 import 'package:saber/pages/home/dial_pad.dart';
 import 'package:saber/pages/home/dashboard_month.dart';
 import 'package:saber/pages/home/favorites_strip.dart';
+import 'package:saber/pages/home/kino_started_strip.dart';
 import 'package:saber/pages/home/home.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -679,6 +680,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 children: [
                   _jumpRow(cs),
                   const FavoritesStrip(),
+                  const KinoStartedStrip(),
                   if (_error != null) _note(cs, _error!),
                   const SizedBox(height: 8),
                   Expanded(
@@ -721,6 +723,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               children: [
                 _jumpRow(cs),
                 const FavoritesStrip(),
+                  const KinoStartedStrip(),
                 if (_error != null) _note(cs, _error!),
                 const SizedBox(height: 8),
                 events,
@@ -780,7 +783,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               child: FilledButton.tonal(
                 key: const Key('jump-kino'),
                 style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
-                onPressed: () => context.push(RoutePaths.kino),
+                onPressed: () => _go(HomePage.kinoSubpage),
                 child: const Column(children: [Icon(Icons.movie), SizedBox(height: 2), Text('Kino', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12))]),
               ),
             ),

@@ -74,6 +74,48 @@ class MainActivity: FlutterFragmentActivity() {
             }
     }
 
+    private fun registerFrameChannel(engine: FlutterEngine) {
+        MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/frame")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "frame") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val uri = call.argument<String>("uri")
+                val width = call.argument<Int>("width") ?: 342
+                if (uri == null) {
+                    result.error("args", "uri fehlt", null)
+                    return@setMethodCallHandler
+                }
+                Thread {
+                    var bytes: ByteArray? = null
+                    val r = android.media.MediaMetadataRetriever()
+                    try {
+                        r.setDataSource(this, Uri.parse(uri))
+                        val dur = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        // ~18 % der Laufzeit: meist hinter Vorspann und Schwarzbild
+                        val at = (dur * 1000L * 18L) / 100L
+                        var bmp = r.getFrameAtTime(at, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                            ?: r.getFrameAtTime(-1)
+                        if (bmp != null) {
+                            if (bmp.width > width) {
+                                val h = (bmp.height.toLong() * width / bmp.width).toInt().coerceAtLeast(1)
+                                bmp = Bitmap.createScaledBitmap(bmp, width, h, true)
+                            }
+                            val out = java.io.ByteArrayOutputStream()
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                            bytes = out.toByteArray()
+                        }
+                    } catch (t: Throwable) {
+                        bytes = null
+                    } finally {
+                        try { r.release() } catch (_: Throwable) {}
+                    }
+                    runOnUiThread { result.success(bytes) }
+                }.start()
+            }
+    }
+
     private fun registerPhoneChannel(engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/phone")
             .setMethodCallHandler { call, result ->
@@ -206,6 +248,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerCallLogChannel(flutterEngine)
         registerPhoneChannel(flutterEngine)
         registerScreenChannel(flutterEngine)
+        registerFrameChannel(flutterEngine)
         voice.register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/ink")
             .setMethodCallHandler { call, result ->

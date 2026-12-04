@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/tmdb.dart';
+import 'package:saber/pages/kino/kino_menu.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
 
 /// Feder-Kino: Detailseite eines Films oder einer Serie.
@@ -110,8 +111,9 @@ class _KinoDetailPageState extends State<KinoDetailPage> {
     if (e == null) return Scaffold(appBar: AppBar(), body: const Center(child: Text('Nicht mehr in der Bibliothek.')));
     final m = lib.meta[e.key];
     final cs = Theme.of(context).colorScheme;
-    final title = m?.title ?? e.title;
-    final poster = m == null ? null : lib.posterFile(m);
+    final title = lib.titleOf(e);
+    final poster = lib.posterOf(e);
+    final own = lib.category(e) == KinoCat.eigene;
     final fav = lib.favorites.contains(e.key);
     final seasons = e.seasons;
     final season = _season ?? (seasons.keys.isEmpty ? 0 : seasons.keys.first);
@@ -127,16 +129,22 @@ class _KinoDetailPageState extends State<KinoDetailPage> {
               switch (v) {
                 case 'other':
                   _otherHit(e);
+                case 'rename':
+                  renameKinoEntry(context, e);
+                case 'move':
+                  lib.setCategory(e, own ? (e.isSeries ? KinoCat.serie : KinoCat.film) : KinoCat.eigene);
                 case 'seen':
                   lib.setWatched(e.files, watched: true);
                 case 'unseen':
                   lib.setWatched(e.files, watched: false);
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'other', child: Text('Anderer TMDB-Treffer …')),
-              PopupMenuItem(value: 'seen', child: Text('Als gesehen markieren')),
-              PopupMenuItem(value: 'unseen', child: Text('Als ungesehen markieren')),
+            itemBuilder: (_) => [
+              if (!own) const PopupMenuItem(value: 'other', child: Text('Anderer TMDB-Treffer …')),
+              const PopupMenuItem(value: 'rename', child: Text('Titel ändern …')),
+              PopupMenuItem(value: 'move', child: Text(own ? (e.isSeries ? 'Nach „Serien“ verschieben' : 'Nach „Filme“ verschieben') : 'Nach „Eigene Filme“ verschieben')),
+              const PopupMenuItem(value: 'seen', child: Text('Als gesehen markieren')),
+              const PopupMenuItem(value: 'unseen', child: Text('Als ungesehen markieren')),
             ],
           ),
         ],
@@ -177,6 +185,13 @@ class _KinoDetailPageState extends State<KinoDetailPage> {
                         icon: const Icon(Icons.play_arrow),
                         label: Text(pr != null && pr.posMs > 5000 ? 'Weiter ab ${KinoPlayerPage.clock(Duration(milliseconds: pr.posMs))}' : 'Abspielen'),
                       ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        key: const Key('kino-mark-seen'),
+                        onPressed: () => lib.setWatched([movieFile], watched: !(pr?.watched ?? false) || (pr?.posMs ?? 0) > 0),
+                        icon: Icon((pr?.watched ?? false) && (pr?.posMs ?? 0) == 0 ? Icons.visibility_off : Icons.check_circle_outline),
+                        label: Text((pr?.watched ?? false) && (pr?.posMs ?? 0) == 0 ? 'Als ungesehen markieren' : 'Als gesehen markieren'),
+                      ),
                     ],
                   ],
                 ),
@@ -184,7 +199,7 @@ class _KinoDetailPageState extends State<KinoDetailPage> {
             ],
           ),
           const SizedBox(height: 16),
-          if (m != null && m.overview.isNotEmpty) Text(m.overview) else if (m == null) Text(lib.tmdbKey.isEmpty ? 'Keine Beschreibung: TMDB-Schlüssel fehlt.' : 'Keine Beschreibung gefunden. Über ⋮ → „Anderer TMDB-Treffer“ zuordnen.', style: TextStyle(color: cs.onSurfaceVariant)),
+          if (m != null && m.overview.isNotEmpty) Text(m.overview) else if (m == null && !own) Text(lib.tmdbKey.isEmpty ? 'Keine Beschreibung: TMDB-Schlüssel fehlt.' : 'Keine Beschreibung gefunden. Über ⋮ → „Anderer TMDB-Treffer“ zuordnen.', style: TextStyle(color: cs.onSurfaceVariant)),
           if (e.isSeries) ...[
             const SizedBox(height: 16),
             Wrap(
