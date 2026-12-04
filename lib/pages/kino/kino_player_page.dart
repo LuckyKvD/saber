@@ -224,7 +224,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
 
   String _heading() {
     final n = _file.name;
-    if (n.kind == KinoKind.episode) {
+    if (!_file.rel.startsWith('mediathek:') && n.kind == KinoKind.episode) {
       final s = (n.season ?? 0).toString().padLeft(2, '0');
       final e = (n.episode ?? 0).toString().padLeft(2, '0');
       return '${widget.title}  ·  S${s}E$e${n.episodeTitle.isEmpty ? '' : '  ·  ${n.episodeTitle}'}';

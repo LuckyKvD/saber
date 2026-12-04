@@ -619,6 +619,12 @@ class Stows {
     2,
     volatile: !_isOnMainIsolate,
   );
+  /// Feder-Kino: gemerkte Mediathek-Beiträge (JSON-Liste).
+  final kinoMediathekFavs = PlainStow(
+    'kinoMediathekFavs',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
   final dashFavCache = PlainStow(
     'dashFavCache',
     '',

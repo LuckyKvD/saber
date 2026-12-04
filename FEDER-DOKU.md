@@ -808,3 +808,11 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Einstieg: Duplikate-Seite → Symbol „Besen“ (`dup-cleanup`). Listet Kontakte, in denen dieselbe Nummer (gleich nach `phoneKey`) oder E-Mail (Kleinschreibung) mehrfach steht; alle vorausgewählt, „n Kontakte bereinigen“.
 - `ContactDuplicates.dedupCard` entfernt nur doppelte TEL-/EMAIL-Zeilen der vCard (Rest unverändert, Fortsetzungszeilen bleiben). Von gleichen Nummern bleibt die mit Art Mobil/Arbeit/Privat/Fax statt Standard, sonst die erste. Geschrieben über `NextcloudDav.transformContactCard` (If-Match, Wiederholung wie `updateContact`).
 - Fehler behoben: `DavContacts.rewrite` (Bearbeiten-Dialog, Zusammenführen) hat bisher alle E-Mails außer der einen im Dialog gelöscht. Jetzt wird nur die erste ersetzt, weitere bleiben (Wiederholungen entfallen).
+
+## Mediathek ÖR (Build 380)
+
+- Einstieg: Kino-AppBar → Symbol „Fernseher“ (`kino-mediathek-btn`) → `MediathekPage`.
+- Daten: Community-Suche MediathekViewWeb (`POST https://mediathekviewweb.de/api/query`, Content-Type text/plain, JSON-Rumpf mit `queries` [Titel/Thema, Sender], `duration_min`, `offset`, `size`). Kein offizielles Angebot der Sender; kann sich ändern oder ausfallen. Antwort wird als UTF-8, bei Fehler als Latin-1 gelesen. Beiträge ohne Video-URL werden übergangen; `http://` wird zu `https://` (Android sperrt Klartext).
+- Wiedergabe: Beitrag → `KinoFile(rel: 'mediathek:<id>', uri: https-URL)` → bestehender Kino-Player (`VideoPlayerController.networkUrl` für http-URIs), mit Fortschritt/Weiterschauen. HD vor normal vor niedrig. Kein Download, keine Untertitel.
+- Merkliste lokal (`kinoMediathekFavs`, JSON), nicht synchronisiert.
+- Nicht umgesetzt: Altersfreigabe der Sender (Jugendschutz-Zeiten gelten hier nicht), Live-TV, TMDB-Daten.

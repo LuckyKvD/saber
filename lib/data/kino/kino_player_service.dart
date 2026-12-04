@@ -86,13 +86,13 @@ class KinoPlayerService extends ChangeNotifier {
     _finishing = false;
     notifyListeners();
     await old?.dispose();
-    final c = VideoPlayerController.contentUri(Uri.parse(f.uri));
+    final c = f.uri.startsWith('http') ? VideoPlayerController.networkUrl(Uri.parse(f.uri)) : VideoPlayerController.contentUri(Uri.parse(f.uri));
     try {
       await c.initialize();
     } on Object catch (e) {
       await c.dispose();
       if (file?.rel == f.rel) {
-        error = 'Diese Datei lässt sich nicht abspielen (Format oder Codec): $e';
+        error = f.uri.startsWith('http') ? 'Dieser Beitrag lässt sich nicht abspielen (offline, abgelaufen oder vom Sender gesperrt): $e' : 'Diese Datei lässt sich nicht abspielen (Format oder Codec): $e';
         notifyListeners();
       }
       return;
