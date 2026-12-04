@@ -28,6 +28,7 @@ class _FavoritesStripState extends State<FavoritesStrip> {
     super.initState();
     Favorites.instance.addListener(_refresh);
     KinoLibrary.instance.addListener(_refresh);
+    PdfLibrary.instance.addListener(_refresh);
     unawaited(KinoLibrary.instance.load());
     FavoritesSync.start();
     unawaited(_loadPdf());
@@ -50,8 +51,11 @@ class _FavoritesStripState extends State<FavoritesStrip> {
   void dispose() {
     Favorites.instance.removeListener(_refresh);
     KinoLibrary.instance.removeListener(_refresh);
+    PdfLibrary.instance.removeListener(_refresh);
     super.dispose();
   }
+
+  static PdfBook? _pdfBook(FavItem f) => PdfLibrary.instance.byKey(f.key);
 
   static IconData _icon(FavKind k) => switch (k) {
     FavKind.note => Icons.edit_note,
@@ -138,9 +142,16 @@ class _FavoritesStripState extends State<FavoritesStrip> {
                         fit: StackFit.expand,
                         children: [
                           _preview(f, cs),
+                          if (f.kind == FavKind.pdf && _pdfBook(f) != null && PdfLibrary.instance.readFraction(_pdfBook(f)!) != null)
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              child: ColoredBox(color: Colors.black54, child: LinearProgressIndicator(key: Key('fav-pdf-progress-${f.key}'), value: PdfLibrary.instance.readFraction(_pdfBook(f)!), minHeight: 6)),
+                            ),
                           Positioned(
                             left: 4,
-                            bottom: 4,
+                            bottom: f.kind == FavKind.pdf && _pdfBook(f) != null && PdfLibrary.instance.readFraction(_pdfBook(f)!) != null ? 10 : 4,
                             child: DecoratedBox(
                               decoration: BoxDecoration(color: cs.surface.withValues(alpha: 0.85), shape: BoxShape.circle),
                               child: Padding(padding: const EdgeInsets.all(3), child: Icon(_icon(f.kind), size: 14)),
@@ -158,6 +169,8 @@ class _FavoritesStripState extends State<FavoritesStrip> {
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
+                  if (f.kind == FavKind.pdf && _pdfBook(f) != null && PdfLibrary.instance.readLabel(_pdfBook(f)!) != null)
+                    FittedBox(fit: BoxFit.scaleDown, child: Text(PdfLibrary.instance.readLabel(_pdfBook(f)!)!, key: Key('fav-pdf-label-${f.key}'), style: TextStyle(fontSize: 10, color: cs.primary))),
                 ],
               ),
             ),
