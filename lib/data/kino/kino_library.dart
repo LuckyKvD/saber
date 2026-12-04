@@ -63,7 +63,7 @@ class KinoProgress {
   static KinoProgress fromJson(List<dynamic> l) => KinoProgress(posMs: (l[0] as num).toInt(), durMs: (l[1] as num).toInt(), watched: l[2] == 1, ts: (l[3] as num).toInt());
 }
 
-enum KinoSort { title, year, added, rating, myRating, genre, unseen }
+enum KinoSort { title, year, added, rating, myRating, genre, country, unseen }
 
 /// Reiter der Plakatwand. Gespeichert wird nur eine Abweichung von der automatischen Einordnung.
 class KinoCat {
@@ -298,6 +298,47 @@ class KinoLibrary extends ChangeNotifier {
     return Map.fromEntries(m.entries.toList()..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase())));
   }
 
+  /// Herkunftsländer (TMDB-Produktionsländer); bei Einträgen ohne TMDB-Daten leer.
+  List<String> countriesOf(KinoEntry e) => meta[e.key]?.countries ?? const [];
+
+  Map<String, int> countryCounts(Iterable<KinoEntry> l) {
+    final m = <String, int>{};
+    for (final e in l) {
+      for (final c in countriesOf(e)) {
+        m[c] = (m[c] ?? 0) + 1;
+      }
+    }
+    return Map.fromEntries(m.entries.toList()..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase())));
+  }
+
+  static const noCountry = 'Ohne Land';
+  String mainCountry(KinoEntry e) => countriesOf(e).firstOrNull ?? noCountry;
+
+  /// Wie weit der Eintrag gesehen ist (0 bis 1), `null` wenn nicht angefangen oder ganz gesehen.
+  /// Film: Stand der Wiedergabe. Serie: gesehene Folgen plus Stand der angefangenen Folge.
+  double? progressFraction(KinoEntry e) {
+    if (e.files.isEmpty || isSeen(e)) return null;
+    if (!e.isSeries) {
+      final pr = progress[e.files.first.rel];
+      if (pr == null || pr.posMs <= 0 || pr.durMs <= 0) return null;
+      return (pr.posMs / pr.durMs).clamp(0.0, 1.0);
+    }
+    var done = 0.0;
+    var any = false;
+    for (final f in e.files) {
+      final pr = progress[f.rel];
+      if (pr == null) continue;
+      if (pr.watched) {
+        done += 1;
+        any = true;
+      } else if (pr.posMs > 0 && pr.durMs > 0) {
+        done += (pr.posMs / pr.durMs).clamp(0.0, 1.0);
+        any = true;
+      }
+    }
+    return any ? (done / e.files.length).clamp(0.0, 1.0) : null;
+  }
+
   /// Gruppe für „nach Genre“: das erste Genre, sonst [noGenre].
   static const noGenre = 'Ohne Genre';
   String mainGenre(KinoEntry e) => genresOf(e).firstOrNull ?? noGenre;
@@ -373,6 +414,13 @@ class KinoLibrary extends ChangeNotifier {
           final ga = genresOf(a).isEmpty ? '\uffff' : genresOf(a).first.toLowerCase();
           final gb = genresOf(b).isEmpty ? '\uffff' : genresOf(b).first.toLowerCase();
           final c = ga.compareTo(gb);
+          return c != 0 ? c : t(a).compareTo(t(b));
+        });
+      case KinoSort.country:
+        out.sort((a, b) {
+          final ca = countriesOf(a).isEmpty ? '\uffff' : countriesOf(a).first.toLowerCase();
+          final cb = countriesOf(b).isEmpty ? '\uffff' : countriesOf(b).first.toLowerCase();
+          final c = ca.compareTo(cb);
           return c != 0 ? c : t(a).compareTo(t(b));
         });
       case KinoSort.unseen:
@@ -518,7 +566,9 @@ class KinoLibrary extends ChangeNotifier {
     error = null;
     if (retryMissing) notFound.clear();
     final todo = [for (final e in entries) if (category(e) != KinoCat.eigene && !meta.containsKey(e.key) && !notFound.contains(e.key)) e];
-    fetchTotal = todo.length;
+    // Ältere Metadaten kennen das Herkunftsland noch nicht: einmal pro App-Start nachladen.
+    final upd = [for (final e in entries) if (meta[e.key] != null && meta[e.key]!.countries.isEmpty && !_countryTried.contains(e.key)) e];
+    fetchTotal = todo.length + upd.length;
     fetchDone = 0;
     notifyListeners();
     final api = Tmdb(tmdbKey);
@@ -553,6 +603,41 @@ class KinoLibrary extends ChangeNotifier {
           await _save();
         }
       }
+      for (final e in upd) {
+        if (error != null) break;
+        _countryTried.add(e.key);
+        final old = meta[e.key];
+        if (old == null) continue;
+        try {
+          final m = await api.details(old.tmdbId, tv: old.isTv);
+          if (m.countries.isNotEmpty) {
+            meta[e.key] = KinoMeta(
+              tmdbId: old.tmdbId,
+              isTv: old.isTv,
+              title: old.title,
+              originalTitle: old.originalTitle,
+              year: old.year,
+              overview: old.overview,
+              genres: old.genres,
+              runtime: old.runtime,
+              rating: m.rating > 0 ? m.rating : old.rating,
+              posterPath: old.posterPath,
+              seasons: old.seasons,
+              countries: m.countries,
+            );
+          }
+        } on TmdbException catch (x) {
+          error = x.message;
+        } on Object catch (x) {
+          _log.warning('TMDB-Land für ${e.title}: $x');
+          error = 'Netzwerkfehler bei TMDB. Später „Metadaten laden“ erneut starten.';
+        }
+        fetchDone++;
+        if (fetchDone % 5 == 0) {
+          notifyListeners();
+          await _save();
+        }
+      }
     } finally {
       _fetching = false;
       await _save();
@@ -561,6 +646,7 @@ class KinoLibrary extends ChangeNotifier {
   }
 
   bool get fetching => _fetching;
+  final _countryTried = <String>{};
 
   /// Manuelle Zuordnung nach „anderer Treffer“.
   Future<void> assign(KinoEntry e, TmdbHit hit) async {

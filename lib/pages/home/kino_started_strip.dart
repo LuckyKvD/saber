@@ -110,7 +110,7 @@ class KinoStartedTile extends StatelessWidget {
                     const Center(child: Icon(Icons.play_circle_fill, color: Colors.white70, size: 30, shadows: [Shadow(blurRadius: 6)])),
                     Positioned(
                       left: 4,
-                      bottom: s.posMs > 0 ? 8 : 4,
+                      bottom: (lib.progressFraction(s.entry) != null || s.posMs > 0) ? 10 : 4,
                       child: DecoratedBox(
                         decoration: BoxDecoration(color: cs.surface.withValues(alpha: 0.85), shape: BoxShape.circle),
                         child: const Padding(padding: EdgeInsets.all(3), child: Icon(Icons.movie, size: 14)),
@@ -125,7 +125,13 @@ class KinoStartedTile extends StatelessWidget {
                           child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1), child: Text(_ep(s.file), style: const TextStyle(color: Colors.white, fontSize: 10))),
                         ),
                       ),
-                    if (s.posMs > 0) Positioned(left: 0, right: 0, bottom: 0, child: LinearProgressIndicator(value: s.fraction, minHeight: 4)),
+                    if (lib.progressFraction(s.entry) != null || s.posMs > 0)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: ColoredBox(color: Colors.black54, child: LinearProgressIndicator(key: Key('kino-started-progress-${s.entry.key}'), value: lib.progressFraction(s.entry) ?? s.fraction, minHeight: 6)),
+                      ),
                   ],
                 ),
               ),

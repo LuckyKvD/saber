@@ -179,6 +179,7 @@ class _KinoDetailPageState extends State<KinoDetailPage> {
                       if ((m?.rating ?? 0) > 0) '★ ${m!.rating.toStringAsFixed(1)}',
                       if (e.isSeries && (m?.seasons ?? 0) > 0) '${m!.seasons} Staffeln',
                     ].join('  ·  ')),
+                    if (lib.countriesOf(e).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(lib.countriesOf(e).join(', '), key: const Key('kino-countries'), style: TextStyle(color: cs.onSurfaceVariant))),
                     if (lib.genresOf(e).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(lib.genresOf(e).join(', '), style: TextStyle(color: cs.onSurfaceVariant))),
                     Padding(
                       padding: const EdgeInsets.only(top: 6),

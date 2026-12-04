@@ -198,4 +198,43 @@ void main() {
     lib.customGenres.clear();
     lib.meta.clear();
   });
+
+  test('Fortschrittsbalken: Film, Serie, fertig; Land: Sortierung, Zählung, JSON', () {
+    final lib = KinoLibrary.instance;
+    lib.progress.clear();
+    lib.meta.clear();
+    lib.files = [
+      kf('Filme/A (2000).mp4'),
+      kf('Filme/B (2001).mp4'),
+      kf('Serien/V (2016)/Season 01/V (2016) – S01E01 – x.mp4'),
+      kf('Serien/V (2016)/Season 01/V (2016) – S01E02 – x.mp4'),
+      kf('Serien/V (2016)/Season 01/V (2016) – S01E03 – x.mp4'),
+      kf('Serien/V (2016)/Season 01/V (2016) – S01E04 – x.mp4'),
+    ];
+    final film = lib.entries.firstWhere((e) => e.title == 'A');
+    final b = lib.entries.firstWhere((e) => e.title == 'B');
+    final serie = lib.entries.firstWhere((e) => e.isSeries);
+    expect(lib.progressFraction(film), isNull);
+    lib.progress[film.files.first.rel] = const KinoProgress(posMs: 30, durMs: 120, ts: 1);
+    expect(lib.progressFraction(film), 0.25);
+    lib.progress[film.files.first.rel] = const KinoProgress(watched: true, ts: 2);
+    expect(lib.progressFraction(film), isNull);
+    expect(lib.progressFraction(serie), isNull);
+    lib.progress[serie.files[0].rel] = const KinoProgress(watched: true, ts: 1);
+    lib.progress[serie.files[1].rel] = const KinoProgress(posMs: 50, durMs: 100, ts: 2);
+    expect(lib.progressFraction(serie), closeTo(1.5 / 4, 1e-9));
+
+    lib.meta[film.key] = const KinoMeta(tmdbId: 1, isTv: false, title: 'A', countries: ['Frankreich', 'Italien']);
+    lib.meta[b.key] = const KinoMeta(tmdbId: 2, isTv: false, title: 'B', countries: ['Deutschland']);
+    expect(lib.mainCountry(film), 'Frankreich');
+    expect(lib.mainCountry(serie), KinoLibrary.noCountry);
+    expect(lib.countryCounts(lib.entries), {'Deutschland': 1, 'Frankreich': 1, 'Italien': 1});
+    expect(lib.sorted(lib.entries, KinoSort.country).map((x) => x.title).take(2), ['B', 'A']);
+    final back = KinoMeta.fromJson(lib.meta[film.key]!.toJson());
+    expect(back.countries, ['Frankreich', 'Italien']);
+    expect(Tmdb.countriesFrom({'production_countries': [{'iso_3166_1': 'DE', 'name': 'Deutschland'}]}), ['Deutschland']);
+    expect(Tmdb.countriesFrom({'production_countries': [], 'origin_country': ['US']}), ['US']);
+    lib.progress.clear();
+    lib.meta.clear();
+  });
 }

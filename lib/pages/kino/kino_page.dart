@@ -20,6 +20,7 @@ class _KinoPageState extends State<KinoPage> {
   var _onlyUnseen = false;
   var _onlyFav = false;
   String? _genre;
+  String? _country;
   var _query = '';
   var _searching = false;
 
@@ -101,6 +102,7 @@ class _KinoPageState extends State<KinoPage> {
     var l = lib.inCategory(cat);
     if (_onlyUnseen) l = [for (final e in l) if (!lib.isSeen(e)) e];
     if (_onlyFav) l = [for (final e in l) if (lib.favorites.contains(e.key)) e];
+    if (_country != null) l = [for (final e in l) if (_country == KinoLibrary.noCountry ? lib.countriesOf(e).isEmpty : lib.countriesOf(e).contains(_country)) e];
     if (_genre != null) l = [for (final e in l) if (_genre == KinoLibrary.noGenre ? lib.genresOf(e).isEmpty : lib.genresOf(e).contains(_genre)) e];
     final q = _query.trim().toLowerCase();
     if (q.isNotEmpty) l = [for (final e in l) if (lib.titleOf(e).toLowerCase().contains(q) || e.title.toLowerCase().contains(q)) e];
@@ -114,6 +116,7 @@ class _KinoPageState extends State<KinoPage> {
     KinoSort.rating => 'TMDB-Bewertung',
     KinoSort.myRating => 'Meine Bewertung',
     KinoSort.genre => 'Nach Genre (gruppiert)',
+    KinoSort.country => 'Nach Land (gruppiert)',
     KinoSort.unseen => 'Ungesehen zuerst',
   };
 
@@ -148,6 +151,8 @@ class _KinoPageState extends State<KinoPage> {
                     setState(() => _onlyFav = !_onlyFav);
                   case 'genre':
                     _pickGenre();
+                  case 'country':
+                    _pickCountry();
                   case 'folder':
                     _pick();
                   case 'rescan':
@@ -166,6 +171,7 @@ class _KinoPageState extends State<KinoPage> {
                 CheckedPopupMenuItem(value: 'unseen', checked: _onlyUnseen, child: const Text('Nur ungesehene')),
                 CheckedPopupMenuItem(value: 'fav', checked: _onlyFav, child: const Text('Nur Favoriten')),
                 PopupMenuItem(value: 'genre', child: Text(_genre == null ? 'Genre wählen …' : 'Genre: $_genre …')),
+                PopupMenuItem(value: 'country', child: Text(_country == null ? 'Land wählen …' : 'Land: $_country …')),
                 const PopupMenuDivider(),
                 const PopupMenuItem(value: 'folder', child: Text('Ordner wählen …')),
                 const PopupMenuItem(value: 'rescan', child: Text('Neu einlesen')),
@@ -279,17 +285,41 @@ class _KinoPageState extends State<KinoPage> {
     setState(() => _genre = res.isEmpty ? null : res);
   }
 
+  Future<void> _pickCountry() async {
+    final counts = lib.countryCounts(lib.entries);
+    final none = lib.entries.where((e) => lib.countriesOf(e).isEmpty).length;
+    final res = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(key: const Key('kino-country-all'), title: const Text('Alle Länder'), selected: _country == null, onTap: () => Navigator.pop(ctx, '')),
+              for (final g in counts.entries) ListTile(key: Key('kino-country-${g.key}'), title: Text(g.key), trailing: Text('${g.value}'), selected: _country == g.key, onTap: () => Navigator.pop(ctx, g.key)),
+              if (none > 0) ListTile(title: const Text(KinoLibrary.noCountry), trailing: Text('$none'), selected: _country == KinoLibrary.noCountry, onTap: () => Navigator.pop(ctx, KinoLibrary.noCountry)),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (res == null) return;
+    setState(() => _country = res.isEmpty ? null : res);
+  }
+
   Widget _grid(String cat) {
     final l = _visible(cat);
     if (l.isEmpty) {
       return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(lib.files.isEmpty ? 'Keine Videos im Ordner gefunden.' : cat == KinoCat.eigene ? 'Hierher kommen Videos, die nicht „Name (Jahr)“ heißen. Per langem Druck lässt sich jeder Eintrag in einen anderen Reiter verschieben.' : 'Nichts gefunden.', textAlign: TextAlign.center)));
     }
     const delegate = SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 150, childAspectRatio: 0.52, crossAxisSpacing: 8, mainAxisSpacing: 8);
-    if (_sort == KinoSort.genre) {
-      // Gruppen nach dem ersten Genre; die Liste ist schon danach sortiert.
+    if (_sort == KinoSort.genre || _sort == KinoSort.country) {
+      // Gruppen nach dem ersten Genre bzw. Land; die Liste ist schon danach sortiert.
       final groups = <String, List<KinoEntry>>{};
       for (final e in l) {
-        groups.putIfAbsent(lib.mainGenre(e), () => []).add(e);
+        groups.putIfAbsent(_sort == KinoSort.country ? lib.mainCountry(e) : lib.mainGenre(e), () => []).add(e);
       }
       return CustomScrollView(
         key: Key('kino-grid-$cat'),
@@ -351,11 +381,18 @@ class _KinoPageState extends State<KinoPage> {
                   else
                     ColoredBox(color: cs.surfaceContainerHighest, child: Center(child: Padding(padding: const EdgeInsets.all(8), child: Text(title, textAlign: TextAlign.center, maxLines: 5, overflow: TextOverflow.ellipsis)))),
                   if (seen) const Positioned(right: 4, top: 4, child: Icon(Icons.check_circle, color: Colors.greenAccent, shadows: [Shadow(blurRadius: 4)])),
+                  if (lib.progressFraction(e) != null)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: ColoredBox(color: Colors.black54, child: LinearProgressIndicator(key: Key('kino-progress-${e.key}'), value: lib.progressFraction(e), minHeight: 6)),
+                    ),
                   if ((lib.myRating[e.key] ?? 0) > 0 || (lib.meta[e.key]?.rating ?? 0) > 0)
                     Positioned(
                       left: 4,
                       right: 4,
-                      bottom: 4,
+                      bottom: lib.progressFraction(e) != null ? 10 : 4,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [

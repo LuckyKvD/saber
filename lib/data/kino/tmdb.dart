@@ -28,6 +28,7 @@ class KinoMeta {
     this.rating = 0,
     this.posterPath,
     this.seasons = 0,
+    this.countries = const [],
   });
 
   final int tmdbId;
@@ -42,6 +43,9 @@ class KinoMeta {
   final String? posterPath;
   final int seasons;
 
+  /// Produktionsländer (deutsche Namen von TMDB), das erste zählt als Herkunftsland.
+  final List<String> countries;
+
   Map<String, Object?> toJson() => {
     'id': tmdbId,
     'tv': isTv,
@@ -54,6 +58,7 @@ class KinoMeta {
     'rating': rating,
     'poster': posterPath,
     'seasons': seasons,
+    'countries': countries,
   };
 
   static KinoMeta fromJson(Map<String, Object?> j) => KinoMeta(
@@ -68,6 +73,7 @@ class KinoMeta {
     rating: ((j['rating'] as num?) ?? 0).toDouble(),
     posterPath: j['poster'] as String?,
     seasons: ((j['seasons'] as num?) ?? 0).toInt(),
+    countries: [for (final c in (j['countries'] as List?) ?? const []) c as String],
   );
 }
 
@@ -133,6 +139,20 @@ class Tmdb {
     return hits.first;
   }
 
+  /// Produktionsländer aus der Detailantwort; bei Serien notfalls die Ursprungsländer (Codes).
+  static List<String> countriesFrom(Map<String, Object?> j) {
+    final out = <String>[
+      for (final c in (j['production_countries'] as List? ?? const []))
+        if (c is Map && ((c['name'] as String?) ?? (c['iso_3166_1'] as String?) ?? '').isNotEmpty) ((c['name'] as String?) ?? c['iso_3166_1'] as String),
+    ];
+    if (out.isEmpty) {
+      for (final c in (j['origin_country'] as List? ?? const [])) {
+        if (c is String && c.isNotEmpty) out.add(c);
+      }
+    }
+    return out;
+  }
+
   Future<KinoMeta> details(int id, {required bool tv}) async {
     final j = await _get('${tv ? 'tv' : 'movie'}/$id');
     return KinoMeta(
@@ -149,6 +169,7 @@ class Tmdb {
       rating: ((j['vote_average'] as num?) ?? 0).toDouble(),
       posterPath: j['poster_path'] as String?,
       seasons: tv ? ((j['number_of_seasons'] as num?) ?? 0).toInt() : 0,
+      countries: countriesFrom(j),
     );
   }
 
