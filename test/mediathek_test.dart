@@ -123,6 +123,9 @@ void main() {
     var store = '';
     LiveTv.read = () => store;
     LiveTv.write = (v) => store = v;
+    tester.view.physicalSize = const Size(900, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: LivePanel())));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('live-Das Erste')), findsOneWidget);
