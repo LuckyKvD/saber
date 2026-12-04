@@ -1,9 +1,13 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
+import 'package:saber/data/news/news_badge.dart';
 import 'package:saber/data/news/news_cache.dart';
 import 'package:saber/data/news/news_html.dart';
+import 'package:saber/data/news/news_to_doc.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
+import 'package:saber/data/routes.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Öffnet eine Adresse im Standardbrowser (in Tests austauschbar).
@@ -17,7 +21,10 @@ String newsDate(DateTime? d) =>
 /// Nachrichten aus der Nextcloud-News-App: Ordner und Feeds des Servers,
 /// Artikel mit Vorschau, Feeds anlegen und löschen.
 class NewsPage extends StatefulWidget {
-  const NewsPage({super.key, this.api, this.store});
+  const NewsPage({super.key, this.api, this.store, this.docs});
+
+  /// Nur für Tests: eigene Dokumentablage.
+  final NewsDocSink? docs;
 
   /// Nur für Tests: eigener Zugang und Zwischenspeicher.
   final NewsApi? api;
@@ -63,6 +70,7 @@ class _NewsPageState extends State<NewsPage> {
       final r = await Future.wait<Object>([_api.folders(), _api.feedsInfo()]);
       final info = r[1] as ({List<NewsFeed> feeds, int newestItemId});
       _cache.putStructure(r[0] as List<NewsFolder>, info.feeds, newest: info.newestItemId);
+      NewsBadge.unread.value = NewsBadge.sum(info.feeds);
       await _cache.save();
       if (mounted) setState(() => _offline = false);
     } on NewsException catch (e) {
@@ -89,6 +97,7 @@ class _NewsPageState extends State<NewsPage> {
           scope: scope,
           id: id,
           feedNames: _feedNames,
+          docs: widget.docs,
         ),
       ),
     );
@@ -249,7 +258,11 @@ class _NewsPageState extends State<NewsPage> {
       dense: true,
       leading: const Icon(Icons.rss_feed),
       title: Text(f.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: f.error.isEmpty ? null : Text(f.error, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        f.error.isNotEmpty ? f.error : (f.unread > 0 ? '${f.unread} ungelesen' : 'alles gelesen'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
       onTap: () => _open(f.title, NewsScope.feed, f.id),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -333,6 +346,12 @@ class _NewsPageState extends State<NewsPage> {
                 key: const Key('news-all'),
                 leading: const Icon(Icons.inbox),
                 title: const Text('Alle ungelesenen'),
+                subtitle: Text(
+                  !_cache.hasStructure
+                      ? ''
+                      : (unreadOf(feeds) > 0 ? '${unreadOf(feeds)} ungelesen in ${feeds.length} Feeds' : 'Alles gelesen'),
+                  key: const Key('news-all-count'),
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -387,7 +406,9 @@ class _NewsPageState extends State<NewsPage> {
                       ),
                     ],
                   ),
-                  subtitle: Text('${inside.length} Feed${inside.length == 1 ? '' : 's'}'),
+                  subtitle: Text(
+                    '${inside.length} Feed${inside.length == 1 ? '' : 's'} · ${unread > 0 ? '$unread ungelesen' : 'alles gelesen'}',
+                  ),
                   children: [
                     ListTile(
                       key: Key('news-folder-open-${fo.id}'),
@@ -561,8 +582,10 @@ class NewsListPage extends StatefulWidget {
     required this.scope,
     required this.id,
     required this.feedNames,
+    this.docs,
   });
 
+  final NewsDocSink? docs;
   final NewsApi api;
   final NewsCache cache;
   final String title;
@@ -624,6 +647,14 @@ class _NewsListPageState extends State<NewsListPage> {
     }
   }
 
+  /// Anzahl der geladenen Artikel; „+“ heißt: es gibt mehr.
+  String get _countText {
+    if (_loading && _items.isEmpty) return 'Lade …';
+    if (_items.isEmpty) return _unreadOnly ? 'Nichts Ungelesenes' : 'Leer';
+    final n = '${_items.length}${_more ? '+' : ''}';
+    return _unreadOnly ? '$n ungelesen' : '$n Artikel';
+  }
+
   Future<void> _markAll() async {
     if (!await _confirmMarkAll(context, widget.title) || !mounted) return;
     final newest = widget.cache.newestItemId;
@@ -661,7 +692,7 @@ class _NewsListPageState extends State<NewsListPage> {
   Future<void> _openItem(NewsItem i) async {
     final r = await Navigator.of(context).push<NewsItem>(
       MaterialPageRoute(
-        builder: (_) => NewsArticlePage(api: widget.api, item: i, feedName: widget.feedNames[i.feedId] ?? ''),
+        builder: (_) => NewsArticlePage(api: widget.api, item: i, feedName: widget.feedNames[i.feedId] ?? '', docs: widget.docs),
       ),
     );
     if (r != null && mounted) {
@@ -676,7 +707,13 @@ class _NewsListPageState extends State<NewsListPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.title),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(_countText, key: const Key('news-list-count'), style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
         actions: [
           if (widget.scope != NewsScope.starred)
             IconButton(
@@ -764,8 +801,11 @@ class _NewsListPageState extends State<NewsListPage> {
 
 /// Vorschau eines Artikels. Der Sprung in den Browser passiert nur auf Knopfdruck.
 class NewsArticlePage extends StatefulWidget {
-  const NewsArticlePage({super.key, required this.api, required this.item, required this.feedName});
+  const NewsArticlePage({super.key, required this.api, required this.item, required this.feedName, this.docs});
   final NewsApi api;
+
+  /// Ziel für „In Dokument“ (Tests: eigene Ablage).
+  final NewsDocSink? docs;
   final NewsItem item;
   final String feedName;
 
@@ -776,6 +816,10 @@ class NewsArticlePage extends StatefulWidget {
 class _NewsArticlePageState extends State<NewsArticlePage> {
   late NewsItem _item = widget.item;
   late final List<NewsBlock> _blocks = NewsHtml.blocks(widget.item.body);
+  late final NewsDocSink _docs = widget.docs ?? FederDocSink();
+
+  /// Zuletzt markierter Text im Artikel (leer = nichts markiert).
+  String _selected = '';
 
   @override
   void initState() {
@@ -819,6 +863,74 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
     if (!await newsOpenUrl(u)) _msg('Der Browser konnte nicht geöffnet werden.');
   }
 
+  String get _source {
+    final f = widget.feedName.isEmpty ? '' : '${widget.feedName}, ';
+    return 'Quelle: $f${_item.title.isEmpty ? '' : '„${_item.title}“, '}${_item.url}'.replaceAll(RegExp(r', $'), '');
+  }
+
+  /// Markierten Text (sonst den ganzen Artikel) in ein vorhandenes oder neues Dokument übernehmen.
+  Future<void> _toDocument([String? selected]) async {
+    final sel = (selected ?? _selected).trim();
+    final whole = sel.isEmpty;
+    final text = whole ? _blocks.where((b) => !b.image).map((b) => b.value).join('\n\n') : sel;
+    if (text.trim().isEmpty) {
+      _msg('Dieser Artikel enthält keinen Text zum Übernehmen.');
+      return;
+    }
+    final delta = newsDelta(text, heading: whole ? _item.title : null, source: _source);
+    final docs = _docs.listDocs();
+    final pick = await showDialog<String>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text(whole ? 'Ganzen Artikel übernehmen in' : 'Markierten Text übernehmen in'),
+        children: [
+          SimpleDialogOption(
+            key: const Key('news-doc-new'),
+            onPressed: () => Navigator.of(c).pop(''),
+            child: const Text('Neues Dokument …', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          for (var i = 0; i < docs.length; i++)
+            SimpleDialogOption(
+              key: Key('news-doc-$i'),
+              onPressed: () => Navigator.of(c).pop(docs[i]),
+              child: Text(docs[i].replaceFirst('/Dokumente/', '')),
+            ),
+        ],
+      ),
+    );
+    if (pick == null || !mounted) return;
+    try {
+      String path;
+      if (pick.isEmpty) {
+        final base = _item.title.trim().replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+        final name = await showDialog<String>(
+          context: context,
+          builder: (_) => _NameDialog(
+            title: 'Name des Dokuments',
+            label: 'Name',
+            initial: base.length > 60 ? base.substring(0, 60).trim() : base,
+          ),
+        );
+        if (name == null || !mounted) return;
+        path = await _docs.create(name, delta);
+      } else {
+        path = pick;
+        await _docs.append(path, delta);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${whole ? 'Artikel' : 'Text'} übernommen: ${path.substring(path.lastIndexOf('/') + 1)}'),
+          action: SnackBarAction(label: 'Öffnen', onPressed: () => context.push(RoutePaths.docPath(path))),
+        ),
+      );
+    } on NewsException catch (e) {
+      _msg(e.message);
+    } catch (e) {
+      _msg('Konnte nicht übernommen werden: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
@@ -833,6 +945,12 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
           title: Text(widget.feedName.isEmpty ? 'Artikel' : widget.feedName, maxLines: 1, overflow: TextOverflow.ellipsis),
           actions: [
             IconButton(
+              key: const Key('news-article-to-doc'),
+              tooltip: 'In Dokument übernehmen (Markiertes, sonst den ganzen Artikel)',
+              icon: const Icon(Icons.note_add_outlined),
+              onPressed: () => _toDocument(),
+            ),
+            IconButton(
               key: const Key('news-article-star'),
               tooltip: _item.starred ? 'Stern entfernen' : 'Mit Stern markieren',
               icon: Icon(_item.starred ? Icons.star : Icons.star_border),
@@ -846,10 +964,29 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
             ),
           ],
         ),
-        body: ListView(
+        body: SelectionArea(
+          onSelectionChanged: (c) => _selected = c?.plainText ?? '',
+          contextMenuBuilder: (ctx, state) {
+            final items = [...state.contextMenuButtonItems];
+            if (_selected.trim().isNotEmpty) {
+              final text = _selected;
+              items.insert(
+                0,
+                ContextMenuButtonItem(
+                  label: 'In Dokument',
+                  onPressed: () {
+                    state.hideToolbar();
+                    _toDocument(text);
+                  },
+                ),
+              );
+            }
+            return AdaptiveTextSelectionToolbar.buttonItems(anchors: state.contextMenuAnchors, buttonItems: items);
+          },
+          child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            SelectableText(_item.title.isEmpty ? '(ohne Titel)' : _item.title, style: t.titleLarge),
+            Text(_item.title.isEmpty ? '(ohne Titel)' : _item.title, style: t.titleLarge),
             if (meta.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(meta, style: t.bodySmall),
@@ -867,7 +1004,7 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
                           errorBuilder: (_, _, _) => const SizedBox.shrink(),
                           loadingBuilder: (c, w, p) => p == null ? w : const SizedBox(height: 40, child: Center(child: CircularProgressIndicator())),
                         )
-                      : SelectableText(b.value, style: t.bodyLarge),
+                      : Text(b.value, style: t.bodyLarge),
                 ),
             const SizedBox(height: 8),
             FilledButton.icon(
@@ -878,6 +1015,7 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
             ),
             const SizedBox(height: 24),
           ],
+          ),
         ),
       ),
     );

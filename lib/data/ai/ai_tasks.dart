@@ -1,9 +1,50 @@
 /// Aufträge an die KI: Anweisungstexte (Deutsch) für Dokumente und Tabellen.
+/// Wie die Antwort zu behandeln ist: Fließtext, genau eine Formel oder Zellen
+/// (Tabulator-Tabelle, die in die Auswahl zurückgeschrieben werden kann).
+enum AiKind { text, formula, cells }
+
 class AiTask {
-  const AiTask(this.id, this.label, this.instruction);
+  const AiTask(this.id, this.label, this.instruction, {this.kind = AiKind.text});
   final String id;
   final String label;
   final String instruction;
+  final AiKind kind;
+}
+
+/// Die KI-Antwort zu einem Auftrag samt Auftrag (für den Aufrufer).
+class AiOutcome {
+  const AiOutcome(this.task, this.text);
+  final AiTask task;
+  final String text;
+}
+
+/// Zieht die Formel aus einer Antwort der KI: erste Zeile, die mit `=` beginnt
+/// (auch hinter „Formel:“, Aufzählungszeichen oder Rückwärts-Hochkommas). Der Rest ist der Hinweis.
+class AiFormula {
+  const AiFormula(this.formula, this.note);
+  final String formula;
+  final String note;
+
+  static AiFormula? parse(String answer) {
+    final lines = answer.replaceAll('\r\n', '\n').split('\n');
+    String? found;
+    final rest = <String>[];
+    for (final raw in lines) {
+      final l = raw.trim();
+      if (l.startsWith('```')) continue;
+      if (found == null) {
+        var t = l.replaceFirst(RegExp(r'^(?:[-*•]\s*)?(?:\*\*)?(?:korrigierte\s+)?formel(?:\*\*)?\s*:\s*', caseSensitive: false), '');
+        t = t.replaceAll('`', '').trim();
+        if (t.startsWith('=') && t.length > 1) {
+          found = t;
+          continue;
+        }
+      }
+      if (l.isNotEmpty || rest.isNotEmpty) rest.add(l);
+    }
+    if (found == null) return null;
+    return AiFormula(found, rest.join('\n').trim());
+  }
 }
 
 const _base =
@@ -24,20 +65,31 @@ const docTasks = <AiTask>[
       '$_base Formuliere den Text freundlicher und persönlicher.'),
 ];
 
+const _formulaFormat =
+    'Antworte in genau diesem Format: Erste Zeile nur die Formel, beginnend mit = in deutscher '
+    'Schreibweise (Funktionsnamen wie SUMME, WENN, SVERWEIS; Argumente durch ";" getrennt; Dezimalkomma; '
+    'Bezüge passend zu den gelieferten Zellen). Danach eine Leerzeile und höchstens zwei kurze Sätze '
+    'dazu (was geändert wurde oder was sie tut). Keine Markdown-Zeichen, keine weitere Erklärung.';
+
 const sheetTasks = <AiTask>[
+  AiTask('fix', 'Formel prüfen und korrigieren',
+      'Du bekommst Tabellenzellen (Spalten durch Tabulator, Zeilen durch Zeilenumbruch), die erste Zelle '
+      'enthält eine Formel. Prüfe sie auf Fehler (falsche Funktion, Bezug, Klammer, Trennzeichen). '
+      'Ist sie richtig, gib sie unverändert zurück und sag das. $_formulaFormat',
+      kind: AiKind.formula),
+  AiTask('explain', 'Kurz erklären, was die Daten zeigen',
+      'Du bekommst Tabellenzellen, Spalten durch Tabulator, Zeilen durch Zeilenumbruch. '
+      'Erkläre auf Deutsch in höchstens fünf kurzen Stichpunkten, was sie enthalten oder bei einer Formel '
+      'tut, und weise auf Fehler hin. Keine erfundenen Werte, kein Fließtext, keine Wiederholung der Eingabe.'),
+  AiTask('formula', 'Formel vorschlagen',
+      'Du bekommst Tabellenzellen und einen Wunsch. Schlage eine passende Formel vor. $_formulaFormat',
+      kind: AiKind.formula),
   AiTask('proof', 'Texte in den Zellen korrigieren',
       'Du bekommst Tabellenzellen, Spalten durch Tabulator, Zeilen durch Zeilenumbruch. '
       'Korrigiere Rechtschreibung und Grammatik der Textzellen. Zahlen, Formeln (beginnen mit =) '
       'und Leerzellen bleiben unverändert. Gib exakt dieselbe Struktur (gleiche Zeilen- und '
-      'Spaltenzahl, Tabulatoren) zurück, ohne Erklärung.'),
-  AiTask('explain', 'Erklären, was die Daten zeigen',
-      'Du bekommst Tabellenzellen, Spalten durch Tabulator, Zeilen durch Zeilenumbruch. '
-      'Beschreibe knapp auf Deutsch, was die Tabelle enthält, und weise auf Auffälligkeiten oder '
-      'mögliche Fehler hin. Keine erfundenen Werte.'),
-  AiTask('formula', 'Formel vorschlagen',
-      'Du bekommst Tabellenzellen und einen Wunsch. Schlage eine Formel in deutscher '
-      'Excel-Syntax vor (Funktionsnamen wie SUMME, WENN, SVERWEIS; Argumente getrennt durch ";"; '
-      'Dezimalkomma). Nenne die Formel in einer eigenen Zeile und erkläre sie in ein bis zwei Sätzen.'),
+      'Spaltenzahl, Tabulatoren) zurück, ohne Erklärung.',
+      kind: AiKind.cells),
 ];
 
 /// Baut die Nutzernachricht aus Text und optionalem Zusatzwunsch.

@@ -1,7 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/ai/ai_tasks.dart';
+
+/// Nur für Tests: ersetzt den Netzaufruf der KI.
+@visibleForTesting
+Future<String> Function({required String system, required String user})? aiCompleteOverride;
 
 /// Dialog für KI-Aufträge. Der Text verlässt das Gerät erst, wenn der Knopf
 /// „Senden“ gedrückt wird. Gibt bei „Übernehmen“ den Ergebnistext zurück.
@@ -11,27 +16,72 @@ Future<String?> showAiDialog(
   required List<AiTask> tasks,
   required bool canApply,
   String wishLabel = 'Zusätzlicher Wunsch (optional)',
+}) async {
+  final r = await showAiTaskDialog(context, text: text, tasks: tasks, canApply: canApply, wishLabel: wishLabel);
+  return r?.text;
+}
+
+/// Wie [showAiDialog], liefert aber auch den gewählten Auftrag. Bei Formel-Aufträgen
+/// ([AiKind.formula]) zeigt der Dialog nur die Formel (mit Ergebnis-Vorschau über
+/// [formulaPreview]) und übergibt beim „Einsetzen“ genau diese Formel; bei
+/// [AiKind.cells] die Zellen. [applyLabel] beschriftet den Übernehmen-Knopf je Auftrag.
+Future<AiOutcome?> showAiTaskDialog(
+  BuildContext context, {
+  required String text,
+  required List<AiTask> tasks,
+  required bool canApply,
+  String wishLabel = 'Zusätzlicher Wunsch (optional)',
+  String? initialTaskId,
+  String Function(AiTask task)? applyLabel,
+  String? Function(String formula)? formulaPreview,
+  String? formulaContext,
+  Future<String> Function({required String system, required String user})? complete,
 }) {
-  return showDialog<String>(
+  return showDialog<AiOutcome>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => _AiDialog(text: text, tasks: tasks, canApply: canApply, wishLabel: wishLabel),
+    builder: (_) => _AiDialog(
+      text: text,
+      tasks: tasks,
+      canApply: canApply,
+      wishLabel: wishLabel,
+      initialTaskId: initialTaskId,
+      applyLabel: applyLabel,
+      formulaPreview: formulaPreview,
+      formulaContext: formulaContext,
+      complete: complete,
+    ),
   );
 }
 
 class _AiDialog extends StatefulWidget {
-  const _AiDialog({required this.text, required this.tasks, required this.canApply, required this.wishLabel});
+  const _AiDialog({
+    required this.text,
+    required this.tasks,
+    required this.canApply,
+    required this.wishLabel,
+    this.initialTaskId,
+    this.applyLabel,
+    this.formulaPreview,
+    this.formulaContext,
+    this.complete,
+  });
   final String text;
   final List<AiTask> tasks;
   final bool canApply;
   final String wishLabel;
+  final String? initialTaskId;
+  final String Function(AiTask task)? applyLabel;
+  final String? Function(String formula)? formulaPreview;
+  final String? formulaContext;
+  final Future<String> Function({required String system, required String user})? complete;
 
   @override
   State<_AiDialog> createState() => _AiDialogState();
 }
 
 class _AiDialogState extends State<_AiDialog> {
-  late AiTask _task = widget.tasks.first;
+  late AiTask _task = widget.tasks.firstWhere((t) => t.id == widget.initialTaskId, orElse: () => widget.tasks.first);
   final _wish = TextEditingController();
   bool _busy = false;
   String? _result;
@@ -49,10 +99,13 @@ class _AiDialogState extends State<_AiDialog> {
       _error = null;
     });
     try {
-      final r = await AiClient.complete(
-        system: _task.instruction,
-        user: aiUserMessage(widget.text, wish: _wish.text),
-      );
+      final base = aiUserMessage(widget.text, wish: _wish.text);
+      final ctx = widget.formulaContext;
+      final user = _task.kind == AiKind.formula && ctx != null ? '$ctx\n\n$base' : base;
+      final inject = widget.complete ?? aiCompleteOverride;
+      final r = inject != null
+          ? await inject(system: _task.instruction, user: user)
+          : await AiClient.complete(system: _task.instruction, user: user);
       if (!mounted) return;
       setState(() => _result = r);
     } on AiException catch (e) {
@@ -62,40 +115,107 @@ class _AiDialogState extends State<_AiDialog> {
     }
   }
 
+  /// Anbietername; ohne geladene Einstellungen (Tests) ein Ersatztext.
+  String _who({bool model = true}) {
+    try {
+      final p = AiClient.provider;
+      return model ? '${p.label} (${p.model})' : p.label;
+    } catch (_) {
+      return 'dem KI-Anbieter';
+    }
+  }
+
+  bool get _configured {
+    if (widget.complete != null || aiCompleteOverride != null) return true;
+    try {
+      return AiClient.configured;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Widget _formulaResult(BuildContext context, AiFormula f) {
+    final t = Theme.of(context);
+    final preview = widget.formulaPreview?.call(f.formula);
+    final bad = preview != null && preview.startsWith('#');
+    return SizedBox(
+      width: 520,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: t.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+              child: SelectableText(f.formula, key: const Key('ai-formula'), style: const TextStyle(fontFamily: 'monospace', fontSize: 16)),
+            ),
+            if (preview != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                bad ? 'Ergibt in deiner Tabelle einen Fehler: $preview' : 'Ergebnis in deiner Tabelle: $preview',
+                key: const Key('ai-formula-preview'),
+                style: TextStyle(color: bad ? t.colorScheme.error : null, fontWeight: FontWeight.bold),
+              ),
+            ],
+            if (f.note.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(f.note, key: const Key('ai-formula-note')),
+            ],
+            const SizedBox(height: 8),
+            Text('Die KI kann sich irren. Prüfe das Ergebnis.', style: t.textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final p = AiClient.provider;
     if (_busy) {
       return AlertDialog(
-        title: Text('Warte auf ${p.label} …'),
+        title: Text('Warte auf ${_who(model: false)} …'),
         content: const SizedBox(height: 56, child: Center(child: CircularProgressIndicator())),
       );
     }
     if (_result != null) {
+      final formula = _task.kind == AiKind.formula ? AiFormula.parse(_result!) : null;
+      final copyText = formula?.formula ?? _result!;
+      final applyText = widget.applyLabel?.call(_task) ?? 'Übernehmen';
       return AlertDialog(
-        title: const Text('Vorschlag der KI'),
-        content: SizedBox(
-          width: 520,
-          child: SingleChildScrollView(child: SelectableText(_result!)),
-        ),
+        title: Text(formula != null ? 'Formel der KI' : 'Vorschlag der KI'),
+        content: formula != null
+            ? _formulaResult(context, formula)
+            : SizedBox(
+                width: 520,
+                child: SingleChildScrollView(child: SelectableText(_result!, key: const Key('ai-result'))),
+              ),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Verwerfen')),
           TextButton(
+            key: const Key('ai-copy'),
             onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: _result!));
+              await Clipboard.setData(ClipboardData(text: copyText));
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kopiert.')));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(formula != null ? 'Formel kopiert.' : 'Kopiert.')),
+                );
               }
             },
-            child: const Text('Kopieren'),
+            child: Text(formula != null ? 'Formel kopieren' : 'Kopieren'),
           ),
           TextButton(onPressed: () => setState(() => _result = null), child: const Text('Anderer Auftrag')),
-          if (widget.canApply)
-            FilledButton(onPressed: () => Navigator.of(context).pop(_result), child: const Text('Übernehmen')),
+          if (widget.canApply && (_task.kind == AiKind.text || _task.kind == AiKind.cells || formula != null))
+            FilledButton(
+              key: const Key('ai-apply'),
+              onPressed: () => Navigator.of(context).pop(AiOutcome(_task, copyText)),
+              child: Text(applyText),
+            ),
         ],
       );
     }
-    final configured = AiClient.configured;
+    final configured = _configured;
     return AlertDialog(
       title: const Text('KI'),
       content: SizedBox(
@@ -124,8 +244,8 @@ class _AiDialogState extends State<_AiDialog> {
               Text(
                 configured
                     ? 'Beim Senden verlässt der markierte Text (${widget.text.length} Zeichen) '
-                          'das Gerät und geht an ${p.label} (${p.model}). Nichts wird automatisch gesendet.'
-                    : 'Noch kein Schlüssel für ${p.label}. Eintragen unter Einstellungen → KI.',
+                          'das Gerät und geht an ${_who()}. Nichts wird automatisch gesendet.'
+                    : 'Noch kein Schlüssel für ${_who(model: false)}. Eintragen unter Einstellungen → KI.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               if (_error != null) ...[

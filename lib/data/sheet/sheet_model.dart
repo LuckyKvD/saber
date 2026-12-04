@@ -409,6 +409,9 @@ class Workbook implements EvalHost {
   }
 
   final List<Sheet> sheets = [];
+
+  /// Zuletzt gewähltes Blatt (beim Öffnen vorn).
+  int active = 0;
   var _cache = <Map<int, Object?>>[];
 
   /// Überlaufwerte (Nachbarzellen von Formeln wie TEXTTEILEN), je Blatt: Zellschlüssel -> Wert.
@@ -1422,6 +1425,7 @@ class Workbook implements EvalHost {
   String toJsonString() => jsonEncode({
     'v': 1,
     if (names.isNotEmpty) 'nm': names,
+    if (active > 0) 'a': active,
     's': [
       for (final sh in sheets)
         {
@@ -1523,6 +1527,8 @@ class Workbook implements EvalHost {
       wb.sheets.add(sh);
     }
     if (wb.sheets.isEmpty) wb.sheets.add(Sheet('Tabelle1'));
+    final a = (j['a'] as num?)?.toInt() ?? 0;
+    wb.active = a >= 0 && a < wb.sheets.length ? a : 0;
     return wb;
   }
 }

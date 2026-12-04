@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/news/news_badge.dart';
 import 'package:saber/data/news/news_cache.dart';
+import 'package:saber/data/news/news_to_doc.dart';
 import 'package:saber/data/news/news_html.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/pages/news/news_page.dart';
@@ -27,7 +29,7 @@ class _Server {
     {'id': 12, 'title': 'Heise', 'url': 'https://h.de/rss', 'folderId': 1, 'unreadCount': 0},
     {'id': 13, 'title': 'Blog', 'url': 'https://b.de/rss', 'folderId': null, 'unreadCount': 1},
   ];
-  var items = <Map<String, dynamic>>[
+  List<Map<String, dynamic>> items = <Map<String, dynamic>>[
     {
       'id': 100,
       'feedId': 11,
@@ -205,7 +207,7 @@ void main() {
     expect(NewsCache(MemoryNewsStore('kaputt{')).hasStructure, isFalse);
   });
 
-  Future<_Server> pumpNews(WidgetTester tester, {void Function(Uri)? onOpen, _Server? server}) async {
+  Future<_Server> pumpNews(WidgetTester tester, {void Function(Uri)? onOpen, _Server? server, NewsDocSink? docs}) async {
     tester.view.physicalSize = const Size(900, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -214,7 +216,7 @@ void main() {
       onOpen?.call(u);
       return true;
     };
-    await tester.pumpWidget(MaterialApp(home: NewsPage(api: _api(s), store: MemoryNewsStore())));
+    await tester.pumpWidget(MaterialApp(home: NewsPage(api: _api(s), store: MemoryNewsStore(), docs: docs)));
     await tester.pumpAndSettle();
     return s;
   }
@@ -247,7 +249,7 @@ void main() {
     expect(find.byKey(const Key('news-item-99')), findsNothing, reason: 'anderer Feed');
     await tester.tap(find.byKey(const Key('news-item-100')));
     await tester.pumpAndSettle();
-    Finder selectable(String t) => find.byWidgetPredicate((w) => w is SelectableText && w.data == t);
+    Finder selectable(String t) => find.byWidgetPredicate((w) => w is Text && w.data == t);
     expect(selectable('Hallo & willkommen'), findsOneWidget);
     expect(selectable('Zweiter Absatz'), findsOneWidget);
     expect(s.requests, contains('POST /items/100/read'), reason: 'Öffnen markiert als gelesen');
@@ -462,4 +464,101 @@ void main() {
     expect(s.requests, contains('POST /items/read'));
     expect(find.byKey(const Key('news-item-99')), findsNothing);
   });
+
+  test('Zähler: Zwischenspeicher zuerst, dann Server; Fehler bleiben still', () async {
+    NewsBadge.unread.value = null;
+    final store = MemoryNewsStore();
+    final c = NewsCache(store)..putStructure(const [], [const NewsFeed(id: 1, title: 'A', url: 'u', unread: 4), const NewsFeed(id: 2, title: 'B', url: 'u', unread: 3)]);
+    await c.save();
+    await NewsBadge.refresh(store: store, network: false);
+    expect(NewsBadge.unread.value, 7);
+    final s = _Server();
+    await NewsBadge.refresh(api: _api(s), store: store);
+    expect(NewsBadge.unread.value, 3, reason: 'Server: 2 + 0 + 1 ungelesen');
+    await NewsBadge.refresh(
+      api: NewsApi(base: Uri.parse('https://x.de'), auth: 'Basic x', client: MockClient((_) async => http.Response('', 500))),
+      store: store,
+    );
+    expect(NewsBadge.unread.value, 3, reason: 'bei Fehler bleibt der letzte Stand');
+  });
+
+  test('Dokument-Delta: Absätze, Titel fett, Quelle kursiv, Trennzeile', () {
+    final d = newsDelta('Eins\n\nZwei', heading: ' Titel ', source: 'Quelle: x');
+    expect(d.first, {'insert': 'Titel', 'attributes': {'bold': true}});
+    expect(d.last, {'insert': '\n'});
+    expect(d[d.length - 2], {'insert': 'Quelle: x', 'attributes': {'italic': true}});
+    expect(d.where((o) => o['insert'] == 'Eins').length, 1);
+    expect(appendDelta([{'insert': 'Alt\n'}], d).sublist(0, 2), [
+      {'insert': 'Alt\n'},
+      {'insert': '\n'},
+    ]);
+    expect(appendDelta(const [], d).first['insert'], 'Titel', reason: 'leeres Dokument ohne Trennzeile');
+  });
+
+  testWidgets('Übersicht und Liste zeigen, wie viele Nachrichten da sind', (tester) async {
+    await pumpNews(tester);
+    expect(find.text('3 ungelesen in 3 Feeds'), findsOneWidget);
+    expect(find.text('alles gelesen'), findsWidgets, reason: 'Feed ohne Ungelesene, Ordner „Leer“');
+    expect(find.text('1 ungelesen'), findsOneWidget, reason: 'Feed Blog');
+    expect(NewsBadge.unread.value, 3);
+    await tester.tap(find.byKey(const Key('news-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 ungelesen'), findsOneWidget);
+  });
+
+  testWidgets('Leere Liste sagt es deutlich', (tester) async {
+    final s = _Server()..items = [];
+    await pumpNews(tester, server: s);
+    await tester.tap(find.byKey(const Key('news-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nichts Ungelesenes'), findsWidgets);
+  });
+
+  testWidgets('Artikel ganz oder als Text in Dokument übernehmen', (tester) async {
+    final sink = _Sink();
+    await pumpNews(tester, docs: sink);
+    await tester.tap(find.byKey(const Key('news-all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('news-item-100')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('news-article-to-doc')));
+    await tester.pumpAndSettle();
+    // vorhandenes Dokument
+    await tester.tap(find.byKey(const Key('news-doc-0')));
+    await tester.pumpAndSettle();
+    expect(sink.appended.keys.single, '/Dokumente/Briefe/Notizen');
+    final ops = sink.appended.values.single;
+    expect(ops.first, {'insert': 'Erste Meldung', 'attributes': {'bold': true}});
+    expect(ops.any((o) => o['insert'] == 'Hallo & willkommen'), isTrue);
+    expect(ops.any((o) => o['insert'] == 'Quelle: Tagesschau, „Erste Meldung“, https://t.de/a1'), isTrue);
+
+    // neues Dokument mit Namensvorschlag aus dem Titel
+    await tester.tap(find.byKey(const Key('news-article-to-doc')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('news-doc-new')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byKey(const Key('news-name'))).controller!.text, 'Erste Meldung');
+    await tester.tap(find.byKey(const Key('news-name-ok')));
+    await tester.pumpAndSettle();
+    expect(sink.created.keys.single, 'Erste Meldung');
+  });
+}
+
+class _Sink implements NewsDocSink {
+  final appended = <String, List<Map<String, dynamic>>>{};
+  final created = <String, List<Map<String, dynamic>>>{};
+
+  List<Map<String, dynamic>> _m(List<dynamic> d) => [for (final o in d) Map<String, dynamic>.from(o as Map)];
+
+  @override
+  List<String> listDocs() => ['/Dokumente/Briefe/Notizen'];
+
+  @override
+  Future<void> append(String path, List<dynamic> delta) async => appended[path] = _m(delta);
+
+  @override
+  Future<String> create(String name, List<dynamic> delta) async {
+    created[name] = _m(delta);
+    return '/Dokumente/$name';
+  }
 }

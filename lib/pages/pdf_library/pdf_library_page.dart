@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +7,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
+import 'package:saber/data/news/news_badge.dart';
 import 'package:saber/pages/news/news_page.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
 
@@ -26,6 +29,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     lib.addListener(_changed);
+    unawaited(NewsBadge.refresh());
     () async {
       await lib.load();
       PdfStateSync.start();
@@ -185,11 +189,23 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
     return _shelves(cs);
   }
 
-  Widget _newsButton() => IconButton(
-    key: const Key('pdf-news-btn'),
-    icon: const Icon(Icons.newspaper),
-    tooltip: 'Nachrichten (Nextcloud News)',
-    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NewsPage())),
+  Widget _newsButton() => ValueListenableBuilder<int?>(
+    valueListenable: NewsBadge.unread,
+    builder: (context, n, _) => IconButton(
+      key: const Key('pdf-news-btn'),
+      icon: Badge(
+        key: const Key('pdf-news-badge'),
+        isLabelVisible: n != null && n > 0,
+        label: Text(n != null && n > 99 ? '99+' : '$n'),
+        child: const Icon(Icons.newspaper),
+      ),
+      tooltip: n == null
+          ? 'Nachrichten (Nextcloud News)'
+          : (n > 0 ? 'Nachrichten: $n ungelesen' : 'Nachrichten: alles gelesen'),
+      onPressed: () async {
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NewsPage()));
+      },
+    ),
   );
 
   Widget _emptyState(ColorScheme cs) {

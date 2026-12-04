@@ -46,18 +46,6 @@ int writeTapeToWorkbook(Workbook wb, int si, CalcEngine c, int startRow) {
   return r;
 }
 
-bool _isEmptySheet(Sheet sh) => sh.cells.values.every((c) => c.raw.isEmpty);
-
-int _lastUsedRow(Sheet sh) {
-  var last = -1;
-  for (final e in sh.cells.entries) {
-    if (e.value.raw.isEmpty) continue;
-    final row = e.key ~/ maxSheetCols;
-    if (row > last) last = row;
-  }
-  return last;
-}
-
 /// Neue Tabelle [path] (ohne Endung) mit dem Streifen.
 Future<void> tapeToNewSheet(CalcEngine c, String path) async {
   final wb = Workbook();
@@ -65,13 +53,16 @@ Future<void> tapeToNewSheet(CalcEngine c, String path) async {
   await Sheets.save(path, wb);
 }
 
-/// Hängt den Streifen unter den vorhandenen Inhalt des ersten Blatts von [path].
-Future<void> tapeToExistingSheet(CalcEngine c, String path) async {
+/// Legt den Streifen in einem **eigenen neuen Tabellenblatt** („Tippstreifen“, bei
+/// Bedarf „Tippstreifen 2“ …) der vorhandenen Tabelle [path] ab. Vorhandene Blätter
+/// bleiben unberührt; beim Öffnen steht das neue Blatt vorn. Gibt den Blattnamen zurück.
+Future<String> tapeToExistingSheet(CalcEngine c, String path) async {
   final wb = await Sheets.load(path);
-  final sh = wb.sheets.first;
-  final start = _isEmptySheet(sh) ? 0 : _lastUsedRow(sh) + 2;
-  writeTapeToWorkbook(wb, 0, c, start);
+  final si = wb.addSheet(wb.uniqueSheetName('Tippstreifen'));
+  writeTapeToWorkbook(wb, si, c, 0);
+  wb.active = si;
   await Sheets.save(path, wb);
+  return wb.sheets[si].name;
 }
 
 /// Delta-Operationen des Streifens (Überschrift, dann rechtsbündige Zeilen).

@@ -308,7 +308,7 @@ class _CalcPageState extends State<CalcPage> {
           children: [
             const ListTile(title: Text('Streifen übernehmen in …')),
             ListTile(leading: const Icon(Icons.table_chart_outlined), title: const Text('Neue Tabelle'), onTap: () => Navigator.pop(ctx, 'ns')),
-            ListTile(leading: const Icon(Icons.grid_on), title: const Text('Vorhandene Tabelle'), subtitle: const Text('Wird unter den Inhalt des ersten Blatts angehängt'), onTap: () => Navigator.pop(ctx, 'es')),
+            ListTile(leading: const Icon(Icons.grid_on), title: const Text('Vorhandene Tabelle'), subtitle: const Text('Kommt in ein eigenes neues Blatt „Tippstreifen“'), onTap: () => Navigator.pop(ctx, 'es')),
             ListTile(leading: const Icon(Icons.note_add_outlined), title: const Text('Neues Dokument'), onTap: () => Navigator.pop(ctx, 'nd')),
             ListTile(leading: const Icon(Icons.description_outlined), title: const Text('Vorhandenes Dokument'), subtitle: const Text('Wird am Ende angehängt'), onTap: () => Navigator.pop(ctx, 'ed')),
             ListTile(leading: const Icon(Icons.copy), title: const Text('Als Text kopieren'), onTap: () => Navigator.pop(ctx, 'copy')),

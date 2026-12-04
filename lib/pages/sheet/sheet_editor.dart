@@ -146,6 +146,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     if (!mounted) return;
     setState(() {
       _wb = wb;
+      _si = wb.active >= 0 && wb.active < wb.sheets.length ? wb.active : 0;
       _fitSize();
       _syncField();
     });
@@ -1580,6 +1581,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final wb = _wb!;
     if (i == _si || i < 0 || i >= wb.sheets.length) return;
     if (_editing && !_formulaMode) _commit();
+    wb.active = i;
     setState(() {
       _si = i;
       _chartSel = null;
@@ -1999,7 +2001,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     }
   }
 
-  /// KI-Vorschlag zur Auswahl. Schreibt nie in die Tabelle, nur Vorschau/Kopieren.
+  /// KI-Vorschlag zur Auswahl. Geschrieben wird erst nach „Einsetzen/Übernehmen“ (rückgängig machbar).
   Future<void> _aiSheet() async {
     _commit();
     final wb = _wb!;
@@ -2017,13 +2019,98 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       }
       lines.add(texts.join('\t'));
     }
-    await showAiDialog(
+    final first = wb.rawAt(_si, r.c1, r.r1);
+    final target = cellName(r.c1, r.r1);
+    final out = await showAiTaskDialog(
       context,
       text: lines.join('\n'),
       tasks: sheetTasks,
-      canApply: false,
+      canApply: true,
+      initialTaskId: first.startsWith('=') ? 'fix' : 'explain',
       wishLabel: 'Wunsch, z. B. „Summe der Spalte B bilden“ (optional)',
+      formulaContext:
+          'Die Auswahl ist ${cellName(r.c1, r.r1)}:${cellName(r.c2, r.r2)}; die erste gelieferte Zelle ist $target.',
+      applyLabel: (t) => switch (t.kind) {
+        AiKind.formula => 'In $target einsetzen',
+        AiKind.cells => 'In Auswahl übernehmen',
+        AiKind.text => 'Übernehmen',
+      },
+      formulaPreview: (f) => _previewFormula(f, r.c1, r.r1),
     );
+    if (out == null || !mounted) return;
+    switch (out.task.kind) {
+      case AiKind.formula:
+        _applyAiFormula(out.text, r.c1, r.r1);
+      case AiKind.cells:
+        _applyAiCells(out.text, r);
+      case AiKind.text:
+        break;
+    }
+  }
+
+  /// Ergebnis (oder Fehlercode) der Formel in einer Kopie der Arbeitsmappe; null bei Problemen.
+  String? _previewFormula(String formula, int col, int row) {
+    try {
+      final copy = Workbook.fromJsonString(_wb!.toJsonString());
+      copy.sheets[_si].protected = false;
+      copy.setInput(_si, col, row, formula);
+      final v = copy.valueAt(_si, col, row);
+      return v is SheetError ? v.code : copy.displayAt(_si, col, row);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Setzt die vom Nutzer bestätigte Formel in die Zelle (rückgängig machbar).
+  void _applyAiFormula(String formula, int col, int row) {
+    if (_deny((c1: col, r1: row, c2: col, r2: row))) return;
+    _pushUndo();
+    _wb!.setInput(_si, col, row, formula);
+    _touch();
+    setState(() {
+      _fitSize();
+      _syncField();
+    });
+    _snack('Formel in ${cellName(col, row)} eingesetzt. Rückgängig über den Pfeil oben.');
+  }
+
+  /// Schreibt korrigierte Textzellen zurück, nur wenn die Antwort genau zur Auswahl passt.
+  void _applyAiCells(String answer, CellRange r) {
+    final rows = [
+      for (final l in answer.replaceAll('\r\n', '\n').split('\n')) l.split('\t'),
+    ];
+    while (rows.isNotEmpty && rows.last.length == 1 && rows.last.first.trim().isEmpty) {
+      rows.removeLast();
+    }
+    final h = r.r2 - r.r1 + 1, w = r.c2 - r.c1 + 1;
+    if (rows.length != h || rows.any((x) => x.length != w)) {
+      _snack('Die Antwort passt nicht zur Auswahl ($h × $w Zellen). Es wurde nichts geändert; du kannst sie kopieren.');
+      return;
+    }
+    if (_deny(r)) return;
+    final wb = _wb!;
+    var changed = 0;
+    _pushUndo();
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final old = wb.rawAt(_si, r.c1 + x, r.r1 + y);
+        final now = rows[y][x];
+        if (old.startsWith('=') || old == now) continue;
+        wb.setInput(_si, r.c1 + x, r.r1 + y, now);
+        changed++;
+      }
+    }
+    if (changed == 0) {
+      _undo.removeLast();
+      _snack('Keine Änderung nötig.');
+      return;
+    }
+    _touch();
+    setState(() {
+      _fitSize();
+      _syncField();
+    });
+    _snack('$changed Zelle${changed == 1 ? '' : 'n'} geändert. Rückgängig über den Pfeil oben.');
   }
 
   /// KI erstellt eine Tabelle. Nach Vorschau und Bestätigung als neues Blatt oder
