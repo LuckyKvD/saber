@@ -802,3 +802,9 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 
 - `ContactAvatar` (`lib/components/tasks/contact_avatar.dart`) zeigt Foto, sonst Initialen; benutzt in Telefontastatur (Favoriten, Suche, Kontaktliste), Dashboard-Favoriten, Kontakte-wählen-Dialog, Duplikate-Seite und Merge-Dialog.
 - Fotolimit beim Lesen von 200 KB auf 800 KB erhöht (größere Fotos wurden vorher verworfen; Vermutung: Ursache für fehlende Bilder bei manchen Kontakten). Größere bleiben ohne Foto.
+
+## Kontakte bereinigen (Build 379)
+
+- Einstieg: Duplikate-Seite → Symbol „Besen“ (`dup-cleanup`). Listet Kontakte, in denen dieselbe Nummer (gleich nach `phoneKey`) oder E-Mail (Kleinschreibung) mehrfach steht; alle vorausgewählt, „n Kontakte bereinigen“.
+- `ContactDuplicates.dedupCard` entfernt nur doppelte TEL-/EMAIL-Zeilen der vCard (Rest unverändert, Fortsetzungszeilen bleiben). Von gleichen Nummern bleibt die mit Art Mobil/Arbeit/Privat/Fax statt Standard, sonst die erste. Geschrieben über `NextcloudDav.transformContactCard` (If-Match, Wiederholung wie `updateContact`).
+- Fehler behoben: `DavContacts.rewrite` (Bearbeiten-Dialog, Zusammenführen) hat bisher alle E-Mails außer der einen im Dialog gelöscht. Jetzt wird nur die erste ersetzt, weitere bleiben (Wiederholungen entfallen).

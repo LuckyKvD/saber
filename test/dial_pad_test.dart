@@ -6,6 +6,7 @@ import 'package:saber/components/tasks/contact_photo.dart';
 import 'package:saber/data/phone_state.dart';
 import 'package:saber/data/tasks/contact_duplicates.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
+import 'package:saber/pages/home/contact_cleanup_page.dart';
 import 'package:saber/pages/home/duplicate_contacts_page.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/pages/home/dial_pad.dart';
@@ -314,5 +315,42 @@ void main() {
     expect(find.text('Hans Müller'), findsNWidgets(2));
     await tester.pumpWidget(MaterialApp(home: DuplicateContactsPage(key: UniqueKey(), initial: const [a], reload: () async => const [a])));
     expect(find.textContaining('Keine doppelten Kontakte'), findsOneWidget);
+  });
+
+  test('Bereinigen: doppelte Nummern und E-Mails in einer vCard', () {
+    const v = 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Hans\r\nN:;Hans;;;\r\nTEL:0171 1234567\r\n'
+        'TEL;TYPE=CELL:+49 171 1234567\r\nTEL;TYPE=WORK:06701 555\r\nEMAIL:A@B.de\r\nEMAIL;TYPE=WORK:a@b.de\r\nEMAIL:c@d.de\r\n'
+        'PHOTO;ENCODING=b;TYPE=JPEG:AAAA\r\n BBBB\r\nEND:VCARD\r\n';
+    final r = ContactDuplicates.dedupCard(v);
+    expect(r.phones, 1);
+    expect(r.emails, 1);
+    expect(r.text, contains('TEL;TYPE=CELL:+49 171 1234567'));
+    expect(r.text, isNot(contains('TEL:0171 1234567')));
+    expect(r.text, contains('TEL;TYPE=WORK:06701 555'));
+    expect(r.text, contains('EMAIL:A@B.de'));
+    expect(r.text, isNot(contains('EMAIL;TYPE=WORK')));
+    expect(r.text, contains('EMAIL:c@d.de'));
+    expect(r.text, contains('PHOTO;ENCODING=b;TYPE=JPEG:AAAA\r\n BBBB'));
+    // nichts zu tun → Text bleibt gleich
+    expect(ContactDuplicates.dedupCard(r.text).text, r.text);
+    const c = DavContact(uid: 'x', name: 'X', phones: [DavPhone('Mobil', '0171 1'), DavPhone('Mobil', '0171 1')], emails: ['a@b.de', 'A@B.DE']);
+    expect(ContactDuplicates.repeatsIn(c), (phones: 1, emails: 1));
+  });
+
+  test('Bearbeiten behält weitere E-Mails und ersetzt nur die erste', () {
+    const v = 'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Hans\r\nN:;Hans;;;\r\nEMAIL:a@b.de\r\nEMAIL:c@d.de\r\nEMAIL:NEU@x.de\r\nEND:VCARD\r\n';
+    final out = DavContacts.rewrite(v, first: 'Hans', last: '', email: 'neu@x.de');
+    expect(out, isNot(contains('a@b.de')));
+    expect(out, contains('c@d.de'));
+    expect('neu@x.de'.allMatches(out.toLowerCase()).length, 1);
+  });
+
+  testWidgets('Bereinigen-Seite listet Kontakte mit Wiederholungen', (tester) async {
+    const a = DavContact(uid: 'a', name: 'Doppelt', phones: [DavPhone('Mobil', '0171 1234567'), DavPhone('Privat', '+49 171 1234567')]);
+    const b = DavContact(uid: 'b', name: 'Sauber', phones: [DavPhone('Mobil', '0171 1234567')]);
+    await tester.pumpWidget(MaterialApp(home: ContactCleanupPage(initial: const [a, b], reload: () async => const [a, b])));
+    expect(find.byKey(const Key('cleanup-item-0')), findsOneWidget);
+    expect(find.byKey(const Key('cleanup-item-1')), findsNothing);
+    expect(find.byKey(const Key('cleanup-apply')), findsOneWidget);
   });
 }

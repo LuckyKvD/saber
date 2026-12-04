@@ -186,12 +186,24 @@ abstract class DavContacts {
     if (end < 0) throw const FormatException('Keine gültige vCard.');
     final keep = <String>[];
     var inCard = false;
+    var emailDropped = false;
+    final seenMails = <String>{if (email.trim().isNotEmpty) email.trim().toLowerCase()};
     for (var i = 0; i < end; i++) {
       final l = lines[i];
       if (l.trim().toUpperCase() == 'BEGIN:VCARD') inCard = true;
       if (inCard && l.trim().toUpperCase() != 'BEGIN:VCARD') {
         final p = _prop(l);
-        if (const {'FN', 'N', 'ORG', 'EMAIL', 'NOTE', 'REV'}.contains(p)) continue;
+        if (const {'FN', 'N', 'ORG', 'NOTE', 'REV'}.contains(p)) continue;
+        if (p == 'EMAIL') {
+          // Nur die erste E-Mail ist im Dialog bearbeitbar (sie wird ersetzt); weitere bleiben erhalten,
+          // außer sie sind eine Wiederholung.
+          final v = l.substring(l.indexOf(':') + 1).trim().toLowerCase();
+          if (!emailDropped) {
+            emailDropped = true;
+            continue;
+          }
+          if (!seenMails.add(v)) continue;
+        }
         if (p == 'PHOTO' && (photo != null || removePhoto)) continue;
         if (p == 'TEL' && !l.toLowerCase().contains('fax')) continue;
       }

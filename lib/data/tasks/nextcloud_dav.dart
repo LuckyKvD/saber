@@ -995,6 +995,27 @@ abstract class NextcloudDav {
     }
   }
 
+  /// Schreibt die vCard eines Kontakts um: [transform] bekommt den aktuellen Text und liefert den neuen
+  /// (oder denselben, dann wird nichts geschrieben). Gibt zurück, ob geschrieben wurde. Gleiche Wiederholungen
+  /// wie bei [updateContact].
+  static Future<bool> transformContactCard(DavContact c, String Function(String) transform) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final url = _contactUrl(c);
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final cur = await _get(url);
+      final text = transform(cur.body);
+      if (text == cur.body) return false;
+      try {
+        await _putOver(url, text, attempt < 2 ? cur.etag : null, contentType: 'text/vcard; charset=utf-8');
+        return true;
+      } on StateError catch (e) {
+        if (!e.message.startsWith('Der Eintrag wurde inzwischen') || attempt == 2) rethrow;
+      }
+    }
+    return false;
+  }
+
   /// Löscht einen Kontakt im Adressbuch (endgültig auf dem Server; Nextcloud hat dafür keinen Papierkorb für Kontakte).
   static Future<void> deleteContact(DavContact c) async {
     final reason = notReadyReason();

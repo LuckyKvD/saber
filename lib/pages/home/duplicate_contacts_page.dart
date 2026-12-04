@@ -3,6 +3,7 @@ import 'package:saber/components/tasks/contact_actions.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/data/tasks/contact_duplicates.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
+import 'package:saber/pages/home/contact_cleanup_page.dart';
 
 /// Doppelte Kontakte: Gruppen gleichen Namens. Mehrere Gruppen ankreuzen, dann wird Gruppe für Gruppe
 /// gefragt, welcher Kontakt bleibt. [reload] lädt die Kontakte frisch aus Nextcloud.
@@ -182,6 +183,12 @@ class _DuplicateContactsPageState extends State<DuplicateContactsPage> {
               const PopupMenuItem(value: 'phones', child: Text('Nur Nummern weichen ab')),
               const PopupMenuItem(value: 'none', child: Text('Auswahl aufheben')),
             ],
+          ),
+          IconButton(
+            key: const Key('dup-cleanup'),
+            tooltip: 'Doppelte Nummern/E-Mails im Kontakt bereinigen',
+            icon: const Icon(Icons.cleaning_services_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactCleanupPage(initial: widget.initial, reload: widget.reload))),
           ),
           IconButton(key: const Key('dup-refresh'), tooltip: 'Neu suchen', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _refresh),
         ],

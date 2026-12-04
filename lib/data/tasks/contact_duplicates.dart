@@ -110,4 +110,84 @@ abstract class ContactDuplicates {
     }
     return out;
   }
+
+  /// Was in [c] mehrfach vorkommt: gleiche Nummern (nach [phoneKey]) und gleiche E-Mails.
+  static ({int phones, int emails}) repeatsIn(DavContact c) {
+    final p = <String>{};
+    var dp = 0;
+    for (final x in c.phones) {
+      if (!p.add(phoneKey(x.number) ?? x.number.trim())) dp++;
+    }
+    final m = <String>{};
+    var dm = 0;
+    for (final e in c.emails) {
+      if (!m.add(emailKey(e) ?? e.trim().toLowerCase())) dm++;
+    }
+    return (phones: dp, emails: dm);
+  }
+
+  static String _propName(String line) {
+    final colon = line.indexOf(':');
+    var head = colon < 0 ? line : line.substring(0, colon);
+    final semi = head.indexOf(';');
+    if (semi >= 0) head = head.substring(0, semi);
+    final dot = head.indexOf('.');
+    if (dot > 0) head = head.substring(dot + 1);
+    return head.trim().toUpperCase();
+  }
+
+  static int _telScore(String line) {
+    final u = line.toUpperCase();
+    return (u.contains('CELL') || u.contains('WORK') || u.contains('HOME') || u.contains('FAX')) ? 2 : 1;
+  }
+
+  /// Entfernt in der vCard [text] doppelte TEL- und EMAIL-Zeilen. Von gleichen Nummern bleibt die mit
+  /// der genaueren Art (Mobil/Arbeit/Privat vor Standard), sonst die erste; alles andere bleibt Zeichen für Zeichen.
+  static ({String text, int phones, int emails}) dedupCard(String text) {
+    final eol = text.contains('\r\n') ? '\r\n' : '\n';
+    final raw = text.split(RegExp(r'\r?\n'));
+    // logische Zeilen = Zeile + Fortsetzungen
+    final groups = <List<String>>[];
+    for (final l in raw) {
+      if ((l.startsWith(' ') || l.startsWith('\t')) && groups.isNotEmpty) {
+        groups.last.add(l);
+      } else {
+        groups.add([l]);
+      }
+    }
+    final keepIdx = <String, int>{}; // Schlüssel → Index in out
+    final out = <List<String>?>[];
+    var dp = 0, dm = 0;
+    for (final g in groups) {
+      final unfolded = g.map((x) => x.startsWith(' ') || x.startsWith('\t') ? x.substring(1) : x).join();
+      final p = _propName(unfolded);
+      String? key;
+      if (p == 'TEL') {
+        final v = unfolded.substring(unfolded.indexOf(':') + 1).replaceFirst(RegExp(r'^tel:', caseSensitive: false), '');
+        key = 'T${phoneKey(v) ?? v.trim()}';
+      } else if (p == 'EMAIL') {
+        final v = unfolded.substring(unfolded.indexOf(':') + 1).trim().toLowerCase().replaceFirst('mailto:', '');
+        key = 'E$v';
+      }
+      if (key == null || unfolded.indexOf(':') < 0) {
+        out.add(g);
+        continue;
+      }
+      final at = keepIdx[key];
+      if (at == null) {
+        keepIdx[key] = out.length;
+        out.add(g);
+      } else {
+        if (p == 'TEL') {
+          dp++;
+          final old = out[at]!.join();
+          if (_telScore(unfolded) > _telScore(old)) out[at] = g;
+        } else {
+          dm++;
+        }
+      }
+    }
+    if (dp == 0 && dm == 0) return (text: text, phones: 0, emails: 0);
+    return (text: out.whereType<List<String>>().expand((g) => g).join(eol), phones: dp, emails: dm);
+  }
 }
