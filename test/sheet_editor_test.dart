@@ -592,4 +592,27 @@ void main() {
     // die material_ui-Lokalisierung, die der Dialog braucht).
     expect(find.text('Tabelle erstellen …'), findsOneWidget);
   });
+
+  testWidgets('Tablet: Formatleiste oben, Rückgängig/Wiederholen/KI bleiben in der Titelleiste', (tester) async {
+    await pump(tester);
+    final bar = tester.getTopLeft(find.byTooltip('Kopieren')).dy;
+    final grid = tester.getTopLeft(find.byKey(const Key('sheet-grid'))).dy;
+    expect(bar, lessThan(grid));
+    expect(tester.getTopLeft(find.byTooltip('Rückgängig')).dy, lessThan(bar));
+    expect(find.byKey(const Key('sheet-ai-btn')), findsOneWidget);
+    expect(find.byTooltip('Wiederholen'), findsOneWidget);
+  });
+
+  testWidgets('Smartphone: Formatleiste bleibt unten', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: SheetEditorPage(path: '/Tabellen/Test', initial: Workbook(), persist: false)),
+    );
+    await tester.pump();
+    final bar = tester.getTopLeft(find.byTooltip('Kopieren')).dy;
+    final grid = tester.getTopLeft(find.byKey(const Key('sheet-grid'))).dy;
+    expect(bar, greaterThan(grid));
+  });
 }

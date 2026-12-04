@@ -1755,6 +1755,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     }
     final wb = _wb;
     final cs = Theme.of(context).colorScheme;
+    // Tablets (kürzere Seite ≥ 500 dp): Formatleiste oben statt unten; Rückgängig, Wiederholen
+    // und KI bleiben in der Titelleiste.
+    final barOnTop = MediaQuery.sizeOf(context).shortestSide >= 500;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -1813,12 +1816,13 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
+                if (barOnTop) _formatBar(cs),
                 if (wb.sheets[_si].protected) _protectBanner(cs),
                 _formulaBar(cs),
                 _suggestBar(cs),
                 Expanded(child: _grid(wb, cs)),
                 if (_chartSel != null && _chartSel! < wb.sheets[_si].charts.length) _chartBar(cs),
-                _formatBar(cs),
+                if (!barOnTop) _formatBar(cs),
                 _tabs(wb, cs),
               ],
             ),

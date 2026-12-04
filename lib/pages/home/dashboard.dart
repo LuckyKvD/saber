@@ -779,6 +779,58 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall,
                 );
+          // Große Tablets (S11 Ultra): vier Listen nebeneinander (quer) bzw. 2×2 (hoch),
+          // rechts ein breiter Monatskalender. Kleinere Geräte behalten ihr Layout.
+          if (MediaQuery.sizeOf(context).shortestSide >= 840) {
+            final landscape = box.maxWidth >= 1100;
+            final month = DashMonthCard(events: _monthEvents, onMonth: (m) => unawaited(_loadMonth(m)), onDay: _showDay);
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Column(
+                children: [
+                  _jumpRow(cs),
+                  const FavoritesStrip(),
+                  if (_error != null) _note(cs, _error!),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: landscape
+                              ? Row(
+                                  children: [
+                                    Expanded(child: events),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: tasks),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: recent),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: calls),
+                                  ],
+                                )
+                              : Column(
+                                  children: [
+                                    Expanded(child: Row(children: [Expanded(child: events), const SizedBox(width: 8), Expanded(child: tasks)])),
+                                    const SizedBox(height: 8),
+                                    Expanded(child: Row(children: [Expanded(child: recent), const SizedBox(width: 8), Expanded(child: calls)])),
+                                  ],
+                                ),
+                        ),
+                        const SizedBox(width: 8),
+                        // Unten rechts liegen die drei runden Buttons: darüber endet der Kalender.
+                        SizedBox(
+                          width: landscape ? 380 : 320,
+                          child: Column(children: [Expanded(child: month), const SizedBox(height: 68)]),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (stand != null) Padding(padding: const EdgeInsets.only(top: 4), child: stand),
+                ],
+              ),
+            );
+          }
           if (wide) {
             return Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
