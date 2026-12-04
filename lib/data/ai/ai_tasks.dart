@@ -33,7 +33,7 @@ class AiFormula {
       final l = raw.trim();
       if (l.startsWith('```')) continue;
       if (found == null) {
-        var t = l.replaceFirst(RegExp(r'^(?:[-*•]\s*)?(?:\*\*)?(?:korrigierte\s+)?formel(?:\*\*)?\s*:\s*', caseSensitive: false), '');
+        var t = l.replaceFirst(RegExp(r'^(?:[-*•]\s*)?(?:\*\*)?(?:korrigierte\s+)?formel\s*(?:\*\*)?\s*:\s*(?:\*\*)?\s*', caseSensitive: false), '');
         t = t.replaceAll('`', '').trim();
         if (t.startsWith('=') && t.length > 1) {
           found = t;
