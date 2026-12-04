@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
@@ -961,12 +962,14 @@ abstract class NextcloudDav {
     List<DavPhone> phones = const [],
     String email = '',
     String note = '',
+    Uint8List? photo,
+    bool removePhoto = false,
   }) async {
     final reason = notReadyReason();
     if (reason != null) throw StateError(reason);
     final url = _contactUrl(c);
     final cur = await _get(url);
-    final text = DavContacts.rewrite(cur.body, first: firstName, last: lastName, org: organization, phones: phones, email: email, note: note);
+    final text = DavContacts.rewrite(cur.body, first: firstName, last: lastName, org: organization, phones: phones, email: email, note: note, photo: photo, removePhoto: removePhoto);
     await _putOver(url, text, cur.etag, contentType: 'text/vcard; charset=utf-8');
   }
 
@@ -988,6 +991,7 @@ abstract class NextcloudDav {
     String email = '',
     String organization = '',
     String note = '',
+    Uint8List? photo,
   }) async {
     final uid = _newUid();
     final fullName = [firstName, lastName]
@@ -1014,6 +1018,7 @@ abstract class NextcloudDav {
       if (email.trim().isNotEmpty)
         'EMAIL;TYPE=INTERNET:${_vcardText(email.trim())}',
       if (note.trim().isNotEmpty) 'NOTE:${_vcardText(note.trim())}',
+      if (photo != null) DavContacts.photoLine(photo),
       'REV:${_stamp(DateTime.now().toUtc())}',
       'END:VCARD',
     ];

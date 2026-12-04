@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/tasks/contact_photo.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -58,6 +61,9 @@ class _NewContactDialogState extends State<NewContactDialog> {
   var _favorite = false;
   var _saving = false;
   var _loadingCard = false;
+  Uint8List? _photo;
+  var _photoChanged = false;
+  var _photoRemoved = false;
 
   @override
   void initState() {
@@ -67,6 +73,7 @@ class _NewContactDialogState extends State<NewContactDialog> {
       _load();
     } else {
       _favorite = stows.dashFavContacts.value.contains(e.uid);
+      _photo = e.photo;
       _loadCard(e);
     }
   }
@@ -74,7 +81,8 @@ class _NewContactDialogState extends State<NewContactDialog> {
   Future<void> _loadCard(DavContact e) async {
     setState(() => _loadingCard = true);
     try {
-      final d = DavContacts.detail(await NextcloudDav.fetchContactCard(e));
+      final text = await NextcloudDav.fetchContactCard(e);
+      final d = DavContacts.detail(text);
       if (!mounted) return;
       final other = <String>[];
       var m = false, w = false, h = false;
@@ -99,6 +107,7 @@ class _NewContactDialogState extends State<NewContactDialog> {
         _mail.text = d.email;
         _note.text = d.note;
         _other.text = other.join('\n');
+        if (!_photoChanged && !_photoRemoved) _photo ??= DavContacts.parse(text).firstOrNull?.photo;
         _loadingCard = false;
       });
     } on Object catch (err) {
@@ -158,9 +167,9 @@ class _NewContactDialogState extends State<NewContactDialog> {
         _error = null;
       });
       try {
-        await NextcloudDav.updateContact(edit, firstName: first, lastName: last, organization: org, phones: phones, email: _mail.text, note: _note.text);
+        await NextcloudDav.updateContact(edit, firstName: first, lastName: last, organization: org, phones: phones, email: _mail.text, note: _note.text, photo: _photoChanged ? _photo : null, removePhoto: _photoRemoved);
         final name = [first, last].where((s) => s.isNotEmpty).join(' ');
-        final c = edit.copyWith(name: name.isNotEmpty ? name : (org.isNotEmpty ? org : (phones.isNotEmpty ? phones.first.number : edit.name)), phones: phones);
+        final c = edit.copyWith(name: name.isNotEmpty ? name : (org.isNotEmpty ? org : (phones.isNotEmpty ? phones.first.number : edit.name)), phones: phones, photo: _photoChanged ? _photo : null, clearPhoto: _photoRemoved);
         if (mounted) Navigator.of(context).pop(NewContactResult(c, favorite: _favorite));
       } on Object catch (e) {
         if (mounted) {
@@ -190,10 +199,11 @@ class _NewContactDialogState extends State<NewContactDialog> {
         email: _mail.text,
         organization: org,
         note: _note.text,
+        photo: _photo,
       );
       stows.contactLastBook.value = book.url.toString();
       final name = [first, last].where((s) => s.isNotEmpty).join(' ');
-      final contact = DavContact(uid: uid, name: name.isNotEmpty ? name : (org.isNotEmpty ? org : phones.first.number), phones: phones, href: book.url.resolve('$uid.vcf').path);
+      final contact = DavContact(uid: uid, name: name.isNotEmpty ? name : (org.isNotEmpty ? org : phones.first.number), phones: phones, photo: _photo, href: book.url.resolve('$uid.vcf').path);
       if (mounted) Navigator.of(context).pop(NewContactResult(contact, favorite: _favorite));
     } on Object catch (e) {
       if (mounted) {
@@ -203,6 +213,16 @@ class _NewContactDialogState extends State<NewContactDialog> {
         });
       }
     }
+  }
+
+  Future<void> _pickPhoto() async {
+    final p = await pickContactPhoto(context);
+    if (p == null || !mounted) return;
+    setState(() {
+      _photo = p;
+      _photoChanged = true;
+      _photoRemoved = false;
+    });
   }
 
   Widget _field(String key, TextEditingController c, String label, {TextInputType? type, TextCapitalization cap = TextCapitalization.none, int lines = 1}) => Padding(
@@ -229,6 +249,42 @@ class _NewContactDialogState extends State<NewContactDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    key: const Key('new-contact-avatar'),
+                    radius: 36,
+                    backgroundColor: cs.primaryContainer,
+                    foregroundColor: cs.onPrimaryContainer,
+                    backgroundImage: _photo == null ? null : MemoryImage(_photo!),
+                    child: _photo == null ? const Icon(Icons.person, size: 36) : null,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          key: const Key('new-contact-photo'),
+                          icon: const Icon(Icons.add_a_photo, size: 18),
+                          label: Text(_photo == null ? 'Foto' : 'Foto ändern'),
+                          onPressed: _saving ? null : _pickPhoto,
+                        ),
+                        if (_photo != null)
+                          TextButton(
+                            key: const Key('new-contact-photo-remove'),
+                            onPressed: _saving ? null : () => setState(() {
+                              _photo = null;
+                              _photoChanged = false;
+                              _photoRemoved = true;
+                            }),
+                            child: const Text('Entfernen'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
               _field('new-contact-first', _first, 'Vorname', cap: TextCapitalization.words),
               _field('new-contact-last', _last, 'Nachname', cap: TextCapitalization.words),
               _field('new-contact-org', _org, 'Firma', cap: TextCapitalization.words),

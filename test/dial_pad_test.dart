@@ -1,5 +1,8 @@
+import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:saber/components/tasks/contact_photo.dart';
 import 'package:saber/data/phone_state.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/pages/home/dial_pad.dart';
@@ -209,5 +212,40 @@ void main() {
     expect(p.since, isNull);
     expect(PhoneState.duration(const Duration(seconds: 75)), '01:15');
     expect(PhoneState.duration(const Duration(hours: 1, minutes: 2, seconds: 3)), '1:02:03');
+  });
+
+  test('Kontaktfoto: PHOTO-Zeile gefaltet, ersetzt, entfernt, bleibt', () {
+    final jpeg = Uint8List.fromList(List.generate(300, (i) => i % 256));
+    final line = DavContacts.photoLine(jpeg);
+    expect(line, startsWith('PHOTO;ENCODING=b;TYPE=JPEG:'));
+    for (final l in line.split('\r\n')) {
+      expect(l.length, lessThanOrEqualTo(75));
+    }
+    expect(DavContacts.photoLine(jpeg, v4: true), startsWith('PHOTO:data:image/jpeg;base64,'));
+    final withPhoto = DavContacts.rewrite(card, first: 'Anna', last: 'Alt', photo: jpeg);
+    final back = DavContacts.parse(withPhoto).single;
+    expect(back.photo, jpeg);
+    expect('PHOTO'.allMatches(withPhoto).length, 1);
+    // ohne Angabe bleibt ein vorhandenes Foto
+    final kept = DavContacts.rewrite(withPhoto, first: 'Anna', last: 'Neu');
+    expect(DavContacts.parse(kept).single.photo, jpeg);
+    // anderes Foto ersetzt, Entfernen löscht
+    final other = Uint8List.fromList([1, 2, 3, 4]);
+    expect(DavContacts.parse(DavContacts.rewrite(withPhoto, first: 'A', last: 'B', photo: other)).single.photo, other);
+    expect(DavContacts.parse(DavContacts.rewrite(withPhoto, first: 'A', last: 'B', removePhoto: true)).single.photo, isNull);
+    final c = DavContacts.parse(withPhoto).single;
+    expect(c.copyWith(clearPhoto: true).photo, isNull);
+    expect(c.copyWith(name: 'X').photo, jpeg);
+  });
+
+  test('Kontaktfoto: beliebiges Bild wird quadratisch und klein', () async {
+    final wide = img.Image(width: 1000, height: 600)..clear(img.ColorRgb8(10, 120, 200));
+    final out = await prepareContactPhoto(Uint8List.fromList(img.encodePng(wide)));
+    expect(out, isNotNull);
+    final back = img.decodeJpg(out!)!;
+    expect(back.width, 400);
+    expect(back.height, 400);
+    expect(out.length, lessThan(DavContacts.maxPhotoBytes));
+    expect(await prepareContactPhoto(Uint8List.fromList([1, 2, 3])), isNull);
   });
 }

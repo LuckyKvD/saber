@@ -780,3 +780,8 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 ### Startseite: Kontaktnamen wieder lesbar (Build 371)
 - Fehler aus Build 366: das ⋮-Menü in jeder Kontaktzeile der Karte „Kontakte“ nahm so viel Breite, dass der Name verschwand. Jetzt steht dort wieder nur das Hörer-Symbol; **Bearbeiten/Löschen per langem Drücken** auf die Zeile (`_contactSheet`).
 - Der kleine Monatskalender (unten rechts) lässt unter sich 68 px frei, damit die drei runden Buttons (Mikrofon, Telefon, Plus) ihn nicht mehr verdecken; er ist dadurch etwas kürzer und 200 px breit.
+
+### Kontaktfotos (Build 373)
+- Im Dialog „Neuer Kontakt“/„Kontakt bearbeiten“: runde Vorschau, „Foto“/„Foto ändern“ (Galerie, Kamera, Dateien … wie bei Dokumenten) und „Entfernen“. Das Bild wird mittig quadratisch zugeschnitten, auf 400 px verkleinert und als JPEG (Qualität 85, meist 20–60 KB) in die vCard geschrieben (`PHOTO;ENCODING=b;TYPE=JPEG`, bei vCard-4.0-Karten als data-URI, gefaltet auf 75 Zeichen).
+- Beim Bearbeiten bleibt ein vorhandenes Foto, wenn du es nicht anfasst; ein ersetztes oder entferntes Foto überschreibt das alte (`DavContacts.rewrite(photo:/removePhoto:)`).
+- Grenze: Feder liest Fotos bis 200 KB aus der vCard; größere Fotos anderer Programme zeigt Feder nicht an und behält sie beim Speichern, sofern du das Foto nicht änderst. Unsicher: gegen echte Nextcloud/Samsung-Kontakte ungetestet.

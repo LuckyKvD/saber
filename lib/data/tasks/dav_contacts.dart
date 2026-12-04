@@ -28,12 +28,12 @@ class DavContact {
   /// Pfad der vCard auf dem Server (zum Ändern und Löschen); fehlt bei älteren Zwischenspeichern.
   final String? href;
 
-  DavContact copyWith({String? name, List<DavPhone>? phones, String? href}) => DavContact(
+  DavContact copyWith({String? name, List<DavPhone>? phones, String? href, Uint8List? photo, bool clearPhoto = false}) => DavContact(
     uid: uid,
     name: name ?? this.name,
     phones: phones ?? this.phones,
     categories: categories,
-    photo: photo,
+    photo: clearPhoto ? null : (photo ?? this.photo),
     href: href ?? this.href,
   );
 
@@ -140,6 +140,18 @@ abstract class DavContacts {
     return DavContactDetail(first: first, last: last, org: org, email: email, note: note, phones: phones);
   }
 
+  /// PHOTO-Zeile für ein JPEG (vCard 3.0: ENCODING=b; vCard 4.0: data-URI), nach Spezifikation auf 75 Zeichen gefaltet.
+  static String photoLine(Uint8List jpeg, {bool v4 = false}) {
+    final b64 = base64Encode(jpeg);
+    final line = v4 ? 'PHOTO:data:image/jpeg;base64,$b64' : 'PHOTO;ENCODING=b;TYPE=JPEG:$b64';
+    final sb = StringBuffer(line.substring(0, line.length < 75 ? line.length : 75));
+    for (var i = 75; i < line.length; i += 74) {
+      sb.write('\r\n ');
+      sb.write(line.substring(i, i + 74 > line.length ? line.length : i + 74));
+    }
+    return sb.toString();
+  }
+
   static String _telType(String label) => switch (label) {
     'Mobil' => 'CELL',
     'Arbeit' => 'WORK',
@@ -159,6 +171,8 @@ abstract class DavContacts {
     String email = '',
     String note = '',
     DateTime? now,
+    Uint8List? photo,
+    bool removePhoto = false,
   }) {
     final lines = text.replaceAll(RegExp(r'\r?\n[ \t]'), '').split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
     final end = lines.indexWhere((l) => l.trim().toUpperCase() == 'END:VCARD');
@@ -171,6 +185,7 @@ abstract class DavContacts {
       if (inCard && l.trim().toUpperCase() != 'BEGIN:VCARD') {
         final p = _prop(l);
         if (const {'FN', 'N', 'ORG', 'EMAIL', 'NOTE', 'REV'}.contains(p)) continue;
+        if (p == 'PHOTO' && (photo != null || removePhoto)) continue;
         if (p == 'TEL' && !l.toLowerCase().contains('fax')) continue;
       }
       keep.add(l);
@@ -190,6 +205,7 @@ abstract class DavContacts {
       for (final p in nums) 'TEL;TYPE=${_telType(p.label)}:${escape(p.number.trim())}',
       if (email.trim().isNotEmpty) 'EMAIL;TYPE=INTERNET:${escape(email.trim())}',
       if (note.trim().isNotEmpty) 'NOTE:${escape(note.trim())}',
+      if (photo != null && !removePhoto) photoLine(photo, v4: lines.any((l) => l.trim().toUpperCase() == 'VERSION:4.0')),
       'REV:$rev',
       'END:VCARD',
     ].join('\r\n') + '\r\n';
