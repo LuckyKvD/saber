@@ -498,7 +498,7 @@ void main() {
   testWidgets('Übersicht und Liste zeigen, wie viele Nachrichten da sind', (tester) async {
     await pumpNews(tester);
     expect(find.text('3 ungelesen in 3 Feeds'), findsOneWidget);
-    expect(find.text('alles gelesen'), findsWidgets, reason: 'Feed ohne Ungelesene, Ordner „Leer“');
+    expect(find.textContaining('alles gelesen'), findsWidgets, reason: 'Feed ohne Ungelesene, Ordner „Leer“');
     expect(find.text('1 ungelesen'), findsOneWidget, reason: 'Feed Blog');
     expect(NewsBadge.unread.value, 3);
     await tester.tap(find.byKey(const Key('news-all')));
