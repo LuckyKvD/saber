@@ -903,3 +903,13 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
   - Grenze (Fakt): Beide Handys melden einen Termin zur selben Zeit, es gibt keine zentrale Abstimmung in Echtzeit. Wegwischen allein wird von Android nicht gemeldet, nur „OK“/Antippen zählt als erledigt.
 - Tests: `test/notices_test.dart` (Planung, Abgleich, News-Zustände mit Attrappe für die Plattform).
 - Noch offen: Kalender als „vollwertiger Kalender“ (Wochen-/Tagesansicht, Bearbeiten, Serien) und Aufgabenverwaltung folgen in den nächsten Schritten.
+
+## Kalender (Phase 1, Branch `feature/kalender`)
+
+Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen den Nextcloud-Server (CalDAV).
+
+- `lib/data/calendar/`: `cal_model` (Kalender, Dateien, Termine, Warteschlange), `ics` (Lesen/Schreiben; beim Ändern bleiben Teilnehmer, Erinnerungen und unbekannte Eigenschaften erhalten), `recurrence` (Serien: RRULE, EXDATE, RDATE, abweichende Instanzen), `cal_store` (Zwischenspeicher `calendar_cache.fdl` im App-Ordner, mit Feder-Verschlüsselung FDL1 sobald aktiv; wird nicht synchronisiert), `cal_transport` (CalDAV; für Tests austauschbar), `cal_repo` (Abgleich per CTag/ETag, Offline-Warteschlange, Konflikte).
+- Änderungen gelten sofort lokal und werden bei Netz übertragen (`If-Match` mit dem ETag der Ausgangsfassung, neue Termine mit `If-None-Match: *`). Wurde der Termin inzwischen auf dem Server geändert (412), wird nichts überschrieben: Der Nutzer entscheidet („Meine behalten“ oder „Server-Stand übernehmen“).
+- Hinweis „Auf dem Server liegen Kalenderdaten unverschlüsselt“ einmalig als Dialog und dauerhaft im Kalender-Auswahlblatt.
+- Neue Termine bekommen eine UUID ohne Sonderzeichen als UID und Dateinamen `<UID>.ics`.
+- Tests: `test/calendar_data_test.dart` (Fake-Server im Speicher, nur Beispieldaten).

@@ -1,0 +1,407 @@
+import 'package:flutter/foundation.dart';
+import 'package:saber/data/calendar/cal_model.dart';
+import 'package:saber/data/calendar/cal_store.dart';
+import 'package:saber/data/calendar/cal_transport.dart';
+import 'package:saber/data/calendar/ics.dart';
+import 'package:saber/data/calendar/recurrence.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
+
+class SyncReport {
+  const SyncReport({this.pushed = 0, this.pulled = 0, this.removed = 0, this.error});
+
+  final int pushed, pulled, removed;
+  final String? error;
+}
+
+/// Ein Konflikt: deine Änderung gegen die inzwischen geänderte Fassung auf dem Server.
+class CalConflict {
+  const CalConflict(this.op, this.mine, this.server);
+
+  final CalOp op;
+
+  /// Deine Fassung (bei „löschen“ die zuletzt bekannte).
+  final CalEvent? mine;
+
+  /// Fassung auf dem Server, `null` = dort gelöscht.
+  final CalEvent? server;
+}
+
+/// Lokaler Kalenderbestand: Zwischenspeicher, Warteschlange und Abgleich mit Nextcloud.
+class CalRepo extends ChangeNotifier {
+  CalRepo({required this.store, required this.transport, String? Function()? notReady, DateTime Function()? clock, this.autoSync = true})
+    : _notReady = notReady ?? NextcloudDav.notReadyReason,
+      _clock = clock ?? DateTime.now;
+
+  static CalRepo? _instance;
+  static CalRepo get instance => _instance ??= CalRepo(store: FileCalStore(), transport: DavCalTransport());
+
+  /// Nach jeder Änderung sofort versuchen zu übertragen (in Tests aus).
+  final bool autoSync;
+  final CalStore store;
+  final CalTransport transport;
+  final String? Function() _notReady;
+  final DateTime Function() _clock;
+
+  CalState state = CalState();
+  bool loaded = false;
+  bool syncing = false;
+  String? lastError;
+
+  // ----------------------------------------------------------- Laden
+
+  Future<void> load() async {
+    if (loaded) return;
+    state = await store.load();
+    loaded = true;
+    _dirty = true;
+    notifyListeners();
+  }
+
+  Future<void> _save() async {
+    _dirty = true;
+    try {
+      await store.save(state);
+    } on Object catch (e) {
+      lastError = 'Zwischenspeicher nicht schreibbar: $e';
+    }
+    notifyListeners();
+  }
+
+  /// Alles Zwischengespeicherte verwerfen (z. B. nach Abmeldung).
+  Future<void> reset() async {
+    state = CalState();
+    _dirty = true;
+    await store.clear();
+    notifyListeners();
+  }
+
+  // ----------------------------------------------------------- Lesen
+
+  List<CalCalendar> get calendars => state.calendars;
+  CalCalendar? calendar(String url) {
+    for (final c in state.calendars) {
+      if (c.url == url) return c;
+    }
+    return null;
+  }
+
+  bool isVisible(String url) => !state.hidden.contains(url);
+
+  Future<void> setVisible(String url, bool visible) async {
+    visible ? state.hidden.remove(url) : state.hidden.add(url);
+    await _save();
+  }
+
+  int get pendingCount => state.ops.length;
+  bool hasOp(String href) => state.ops.any((o) => o.href == href);
+
+  final Map<String, ({CalObject obj, List<CalEvent> events})> _parsed = {};
+  Map<String, List<CalEvent>> _groups = {};
+  bool _dirty = true;
+
+  void _index() {
+    if (!_dirty) return;
+    final groups = <String, List<CalEvent>>{};
+    final keep = <String>{};
+    for (final o in state.objects.values) {
+      keep.add(o.href);
+      var c = _parsed[o.href];
+      if (c == null || !identical(c.obj, o)) {
+        List<CalEvent> ev;
+        try {
+          ev = Ics.parseEvents(o);
+        } on Object {
+          ev = const [];
+        }
+        c = (obj: o, events: ev);
+        _parsed[o.href] = c;
+      }
+      for (final e in c.events) {
+        (groups['${e.calendarUrl}|${e.uid}'] ??= []).add(e);
+      }
+    }
+    _parsed.removeWhere((k, _) => !keep.contains(k));
+    _groups = groups;
+    _dirty = false;
+  }
+
+  /// Alle Vorkommen im Zeitraum [from, to), sortiert (ganztägig zuerst, dann nach Beginn).
+  List<CalOccurrence> occurrences(DateTime from, DateTime to, {bool onlyVisible = true}) {
+    _index();
+    final out = <CalOccurrence>[];
+    for (final g in _groups.values) {
+      if (onlyVisible && state.hidden.contains(g.first.calendarUrl)) continue;
+      out.addAll(Recurrence.expand(g, from, to));
+    }
+    out.sort((a, b) {
+      if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
+      final c = a.start.compareTo(b.start);
+      return c != 0 ? c : a.event.title.compareTo(b.event.title);
+    });
+    return out;
+  }
+
+  /// Farbe des Kalenders eines Termins (ARGB), sonst `null`.
+  int? colorOf(CalEvent e) => e.color ?? calendar(e.calendarUrl)?.color;
+
+  CalEvent? master(String calendarUrl, String uid) {
+    _index();
+    for (final e in _groups['$calendarUrl|$uid'] ?? const <CalEvent>[]) {
+      if (e.rid == null) return e;
+    }
+    return null;
+  }
+
+  List<CalConflict> get conflicts {
+    _index();
+    final out = <CalConflict>[];
+    for (final op in state.ops.where((o) => o.state == CalOpState.conflict || o.state == CalOpState.rejected)) {
+      CalEvent? parse(String? ics) {
+        if (ics == null) return null;
+        final ev = Ics.parseEvents(CalObject(href: op.href, calendarUrl: op.calendarUrl, ics: ics));
+        for (final e in ev) {
+          if (e.rid == null) return e;
+        }
+        return ev.isEmpty ? null : ev.first;
+      }
+
+      final mine = op.ics != null ? parse(op.ics) : master(op.calendarUrl, op.uid);
+      out.add(CalConflict(op, mine, parse(op.serverIcs)));
+    }
+    return out;
+  }
+
+  // ----------------------------------------------------------- Ändern (sofort lokal, später zum Server)
+
+  CalOp _newOp(CalOpKind kind, String calUrl, String href, String uid, {String? ics, String? base}) {
+    final op = CalOp(id: state.nextOpId++, kind: kind, calendarUrl: calUrl, href: href, uid: uid, ics: ics, baseEtag: base);
+    state.ops.add(op);
+    return op;
+  }
+
+  Future<CalEvent> create(CalCalendar cal, EventEdit e) async {
+    final uid = Ics.newUid();
+    final href = '${cal.url}$uid.ics';
+    final ics = Ics.build(uid, e, now: _clock());
+    final obj = CalObject(href: href, calendarUrl: cal.url, ics: ics);
+    state.objects[href] = obj;
+    _newOp(CalOpKind.put, cal.url, href, uid, ics: ics);
+    await _save();
+    _scheduleSync();
+    return Ics.parseEvents(obj).first;
+  }
+
+  Future<void> update(CalEvent ev, EventEdit e) async {
+    final obj = state.objects[ev.href];
+    if (obj == null) return;
+    final ics = Ics.applyEdit(obj.ics, e, tzid: ev.tzid, rid: ev.rid, now: _clock());
+    state.objects[ev.href] = obj.copyWith(ics: ics);
+    final existing = state.ops.where((o) => o.href == ev.href).toList();
+    if (existing.isEmpty) {
+      _newOp(CalOpKind.put, obj.calendarUrl, ev.href, ev.uid, ics: ics, base: obj.etag);
+    } else {
+      existing.first
+        ..ics = ics
+        ..state = existing.first.state == CalOpState.rejected ? CalOpState.pending : existing.first.state;
+    }
+    await _save();
+    _scheduleSync();
+  }
+
+  Future<void> delete(CalEvent ev) async {
+    final obj = state.objects[ev.href];
+    if (obj == null) return;
+    state.objects.remove(ev.href);
+    final existing = state.ops.where((o) => o.href == ev.href).toList();
+    if (existing.isNotEmpty) {
+      final op = existing.first;
+      if (op.kind == CalOpKind.put && op.baseEtag == null) {
+        // Nie zum Server gelangt: einfach verwerfen.
+        state.ops.remove(op);
+        await _save();
+        return;
+      }
+      state.ops.remove(op);
+      _newOp(CalOpKind.delete, obj.calendarUrl, ev.href, ev.uid, ics: obj.ics, base: op.baseEtag ?? obj.etag);
+    } else {
+      _newOp(CalOpKind.delete, obj.calendarUrl, ev.href, ev.uid, ics: obj.ics, base: obj.etag);
+    }
+    await _save();
+    _scheduleSync();
+  }
+
+  void _scheduleSync() {
+    if (!autoSync) return;
+    Future<void>(() async {
+      if (!syncing) await sync();
+    });
+  }
+
+  // ----------------------------------------------------------- Konflikte entscheiden
+
+  /// [keepMine]: meine Fassung gewinnt (wird gegen die Server-Fassung gesendet). Sonst gilt der Server.
+  Future<void> resolve(int opId, {required bool keepMine}) async {
+    final i = state.ops.indexWhere((o) => o.id == opId);
+    if (i < 0) return;
+    final op = state.ops[i];
+    final wasConflict = op.state == CalOpState.conflict;
+    if (keepMine && wasConflict) {
+      if (op.kind == CalOpKind.delete && op.serverIcs == null) {
+        state.ops.removeAt(i); // auf dem Server schon gelöscht
+      } else {
+        op
+          ..baseEtag = op.serverIcs == null ? null : op.serverEtag
+          ..state = CalOpState.pending
+          ..error = null;
+      }
+    } else {
+      state.ops.removeAt(i);
+      if (op.serverIcs != null) {
+        state.objects[op.href] = CalObject(href: op.href, calendarUrl: op.calendarUrl, ics: op.serverIcs!, etag: op.serverEtag);
+      } else if (wasConflict) {
+        state.objects.remove(op.href); // auf dem Server gelöscht
+      } else {
+        // abgelehnt: Fassung vom Server neu holen lassen
+        final o = state.objects[op.href];
+        if (o != null) {
+          if (op.baseEtag == null) {
+            state.objects.remove(op.href);
+          } else {
+            state.objects[op.href] = o.copyWith(etag: 'stale');
+          }
+        }
+      }
+    }
+    _dirty = true;
+    await _save();
+    if (keepMine && wasConflict) _scheduleSync();
+  }
+
+  // ----------------------------------------------------------- Abgleich
+
+  Future<SyncReport> sync({bool force = false}) async {
+    if (syncing) return const SyncReport();
+    final reason = _notReady();
+    if (reason != null) {
+      lastError = reason;
+      notifyListeners();
+      return SyncReport(error: reason);
+    }
+    syncing = true;
+    lastError = null;
+    notifyListeners();
+    var pushed = 0, pulled = 0, removed = 0;
+    try {
+      final fresh = await transport.listCalendars();
+      final old = {for (final c in state.calendars) c.url: c};
+      final gone = old.keys.where((u) => !fresh.any((c) => c.url == u)).toSet();
+      for (final u in gone) {
+        state.objects.removeWhere((_, o) => o.calendarUrl == u && !hasOp(o.href));
+        state.hidden.remove(u);
+      }
+
+      pushed = await _push();
+
+      final next = <CalCalendar>[];
+      for (final c in fresh) {
+        final prev = old[c.url];
+        final touched = state.objects.values.any((o) => o.calendarUrl == c.url && o.etag == null) || pushed > 0;
+        if (force || touched || prev == null || prev.ctag == null || prev.ctag != c.ctag) {
+          final r = await _pull(c);
+          pulled += r.$1;
+          removed += r.$2;
+        }
+        next.add(c);
+      }
+      state.calendars
+        ..clear()
+        ..addAll(next);
+      state.lastSync = _clock().millisecondsSinceEpoch;
+      await _save();
+      return SyncReport(pushed: pushed, pulled: pulled, removed: removed);
+    } on NetworkError catch (e) {
+      lastError = e.message;
+      await _save();
+      return SyncReport(pushed: pushed, pulled: pulled, removed: removed, error: e.message);
+    } finally {
+      syncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<(int, int)> _pull(CalCalendar c) async {
+    final server = await transport.listEtags(c.url);
+    final local = {for (final o in state.objects.values.where((o) => o.calendarUrl == c.url)) o.href: o};
+    final need = <String>[
+      for (final e in server.entries)
+        if (!hasOp(e.key) && (local[e.key] == null || local[e.key]!.etag != e.value)) e.key,
+    ];
+    var removed = 0;
+    for (final h in local.keys) {
+      if (!server.containsKey(h) && !hasOp(h) && local[h]!.etag != null) {
+        state.objects.remove(h);
+        removed++;
+      }
+    }
+    final got = need.isEmpty ? <CalObject>[] : await transport.multiget(c.url, need);
+    for (final o in got) {
+      state.objects[o.href] = o;
+    }
+    return (got.length, removed);
+  }
+
+  Future<int> _push() async {
+    var done = 0;
+    final ops = state.ops.where((o) => o.state == CalOpState.pending).toList()..sort((a, b) => a.created.compareTo(b.created));
+    for (final op in ops) {
+      if (op.kind == CalOpKind.put) {
+        final r = op.baseEtag == null
+            ? await transport.put(op.href, op.ics!, ifNoneMatch: true)
+            : await transport.put(op.href, op.ics!, ifMatch: op.baseEtag);
+        if (r.ok) {
+          var etag = r.etag;
+          etag ??= (await transport.fetch(op.calendarUrl, op.href))?.etag;
+          final o = state.objects[op.href];
+          if (o != null) state.objects[op.href] = o.copyWith(ics: op.ics, etag: etag, clearEtag: etag == null);
+          state.ops.remove(op);
+          done++;
+        } else if (r.precondition) {
+          await _markConflict(op);
+        } else if (r.status >= 500 || r.status == 423 || r.status == 429 || r.status == 408) {
+          throw NetworkError('Server meldet Status ${r.status}.');
+        } else {
+          op
+            ..state = CalOpState.rejected
+            ..error = 'Der Server hat die Änderung abgelehnt (Status ${r.status}).';
+        }
+      } else {
+        final r = await transport.delete(op.href, ifMatch: op.baseEtag);
+        if (r.ok || r.status == 404) {
+          state.ops.remove(op);
+          done++;
+        } else if (r.precondition) {
+          await _markConflict(op);
+        } else if (r.status >= 500 || r.status == 423 || r.status == 429 || r.status == 408) {
+          throw NetworkError('Server meldet Status ${r.status}.');
+        } else {
+          op
+            ..state = CalOpState.rejected
+            ..error = 'Der Server hat das Löschen abgelehnt (Status ${r.status}).';
+        }
+      }
+    }
+    return done;
+  }
+
+  Future<void> _markConflict(CalOp op) async {
+    final server = await transport.fetch(op.calendarUrl, op.href);
+    if (server == null && op.kind == CalOpKind.delete) {
+      state.ops.remove(op); // auf dem Server schon gelöscht – nichts zu tun
+      return;
+    }
+    op
+      ..state = CalOpState.conflict
+      ..serverIcs = server?.ics
+      ..serverEtag = server?.etag;
+  }
+}

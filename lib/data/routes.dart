@@ -128,6 +128,16 @@ abstract class HomeRoutes {
       ),
     ),
     HomeRoute._(
+      _homeFunction({'subpage': HomePage.calendarSubpage}),
+      destination: const NavigationDestination(
+        label: 'Kalender',
+        icon: AdaptiveIcon(
+          icon: Icons.calendar_month,
+          cupertinoIcon: CupertinoIcons.calendar,
+        ),
+      ),
+    ),
+    HomeRoute._(
       _homeFunction({'subpage': HomePage.pdfSubpage}),
       destination: const NavigationDestination(
         label: 'Lesestube',

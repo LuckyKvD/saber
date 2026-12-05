@@ -681,6 +681,18 @@ class Stows {
     15,
     volatile: !_isOnMainIsolate,
   );
+  /// Kalender: Hinweis „auf dem Server unverschlüsselt“ wurde einmal bestätigt.
+  final calendarHintSeen = PlainStow(
+    'calendarHintSeen',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+  /// Kalender: Ansicht beim Öffnen (0 = Monat, 1 = Agenda).
+  final calendarView = PlainStow(
+    'calendarView',
+    0,
+    volatile: !_isOnMainIsolate,
+  );
   /// Feder-Startseite: Widget-Layouts (JSON, je Ausrichtung und Spaltenzahl), nur lokal.
   final dashLayouts = PlainStow(
     'dashLayouts',

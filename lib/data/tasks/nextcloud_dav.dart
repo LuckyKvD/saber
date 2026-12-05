@@ -850,6 +850,40 @@ abstract class NextcloudDav {
     }
   }
 
+  // ------------------------------------------- Rohzugriff für lib/data/calendar
+
+  /// Eine beliebige DAV-Anfrage mit den gespeicherten Zugangsdaten (Kalender-Datenschicht).
+  static Future<http.Response> davSend(
+    String method,
+    Uri url, {
+    Map<String, String> headers = const {},
+    String? body,
+  }) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final client = NextcloudClientExtension.newHttpClient();
+    try {
+      final request = http.Request(method, url)
+        ..headers['Authorization'] = _authHeader
+        ..headers.addAll(headers);
+      if (body != null) request.body = body;
+      return await http.Response.fromStream(await client.send(request));
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Absolute Adresse zu einem Pfad/Verweis des Servers.
+  static Uri davResolve(String hrefOrPath) => _base.resolve(hrefOrPath);
+
+  /// Adresse unterhalb der Serverwurzel (berücksichtigt einen Unterpfad).
+  static Uri davUri(String path) => _davUri(path);
+
+  /// Nutzerkennung für DAV-Adressen.
+  static Future<String> davUserId() => _userId();
+
+  static String unescapeXml(String s) => _unescape(s);
+
   // ------------------------------------------------- Labor (Phase 0, nur Prüfungen)
 
   /// Adressen des Nutzers laut Server (`calendar-user-address-set`). Nur wenn der
