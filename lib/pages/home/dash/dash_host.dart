@@ -18,6 +18,9 @@ class DashSize {
 abstract class DashHost {
   BuildContext get hostContext;
 
+  /// Bearbeitungsmodus aktiv (Videos pausieren dann).
+  bool get editing;
+
   /// Termine der nächsten 7 Tage (ab heute) und alle Termine des angezeigten Monats.
   List<DavEvent> get events;
   List<DavEvent> get monthEvents;

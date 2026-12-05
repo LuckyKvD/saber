@@ -875,6 +875,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   }
 
   @override
+  bool get editing => _editing;
+
+  @override
   Future<void> configure(DashItem item) => _widgetSettings(item);
 
   @override

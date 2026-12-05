@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
+import 'package:saber/data/call_log.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/dash/dash_layout.dart';
 import 'package:saber/data/documents.dart';
@@ -19,6 +20,7 @@ import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/components/shelf/shelf_files.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
+import 'package:saber/pages/home/dash/dash_kino.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
 import 'package:saber/pages/home/dash/dash_util.dart';
 import 'package:saber/pages/home/dashboard_edit.dart' show taskPriorityBucket;
@@ -33,6 +35,7 @@ void registerDashWidgets() {
   if (_registered) return;
   _registered = true;
   _registerPhase2();
+  registerDashKino();
   DashRegistry.register(
     const DashWidgetType(
       id: DashTypes.zuletzt,

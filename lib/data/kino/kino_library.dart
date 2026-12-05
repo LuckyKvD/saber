@@ -695,6 +695,26 @@ class KinoLibrary extends ChangeNotifier {
     return fr.existsSync() ? fr : null;
   }
 
+  /// Standbild (16:9, 640 px) für das Startseiten-Widget. Wird einmal aus dem Video gezogen
+  /// und gemerkt; ohne laufendes Decoding. Null, wenn die Datei nicht erreichbar ist.
+  Future<File?> stillFor(KinoFile f) async {
+    final dir = Directory(p.join(_dir.path, 'stills'));
+    final out = File(p.join(dir.path, '${_hash(f.rel)}.jpg'));
+    if (out.existsSync()) return out;
+    try {
+      final b = await _stillCh.invokeMethod<Uint8List>('frame', {'uri': f.uri, 'width': 640});
+      if (b == null || b.isEmpty) return null;
+      await dir.create(recursive: true);
+      await out.writeAsBytes(b);
+      return out;
+    } on Object catch (x) {
+      _log.warning('Standbild für ${f.rel}: $x');
+      return null;
+    }
+  }
+
+  static const _stillCh = MethodChannel('de.luckykvd.feder/frame');
+
   static const _frameCh = MethodChannel('de.luckykvd.feder/frame');
   bool _framing = false;
 
