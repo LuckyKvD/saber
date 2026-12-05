@@ -863,3 +863,10 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Speicherung lokal pro Gerät und Ausrichtung (`stows.dashLayouts`, Schlüssel `q<spalten>`/`h<spalten>`), JSON mit `schemaVersion`; defekte/unbekannte Einträge werden übersprungen. Kein Nextcloud-Sync.
 - Tests: `test/dash_layout_test.dart`, `test/dash_grid_test.dart`, `test/dash_golden_test.dart`. Golden-Bilder enthalten das Tagesdatum und werden daher nicht als Referenz committet; CI legt sie im Branch `dash-goldens` ab (Artifact-Download ist aus der Agent-Umgebung gesperrt).
 - Offen: Löschen-Button überdeckt im Bearbeitungsmodus den „›"-Pfeil des Monatskalenders; Phase 2 (News, Dokument/Tabelle, Tagesübersicht) und Phase 3 (Kino) warten auf Freigabe.
+
+## Dashboard Phase 2/3 und Tagebuch-Erweiterungen
+
+- Ziehen: Stift/Maus sofort, Finger nach ~0,2 s Halten (sonst scrollt die Seite); Größen-Griff 22 dp vom Rand, damit der Scrollbalken nicht stört (`_DragZone` in `dash_grid.dart`).
+- Phase 2 Widgets (`dash_widgets.dart`): Tagesübersicht, Lesestube-News (aus dem News-Zwischenspeicher, optional Abruf), Dokument, Tabelle (optional Zellbereich, lädt bei Speichern neu).
+- Phase 3 Kino (`dash_kino.dart`): nutzt die Kino-Bibliothek (SAF-Ordner, Positionen). Tippen startet stumm, Auto-Freigabe bei nicht sichtbar / Bearbeiten / Hintergrund / anderem Video, Doppeltipp Vollbild, Wischen zurück. Player: `video_player` (auf Android ExoPlayer). Formate werden nach Endung eingestuft (`kino_formats.dart`).
+- Tagebuch: Zurück-Pfeil schließt nach dem Speichern direkt (`_saveThenLeave`); Frontkamera vorgewählt (Extras an die Kamera-App, Umschalten möglich); Videos bis 120 s als `<Eintrag>.videoN.mp4` neben dem Eintrag; PDF-Export Monat / komplett / je Tag (`diary_export.dart`), Fotos der Bildleiste als Fotoseite, Videos nicht im PDF.
