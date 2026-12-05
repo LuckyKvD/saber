@@ -5,6 +5,7 @@ import 'package:saber/data/calendar/cal_store.dart';
 import 'package:saber/data/calendar/cal_transport.dart';
 import 'package:saber/data/calendar/ics.dart';
 import 'package:saber/data/calendar/overlays.dart';
+import 'package:saber/data/calendar/repeat_spec.dart';
 import 'package:saber/data/calendar/recurrence.dart';
 
 /// Server im Speicher: Kalender → (Adresse → Datei).
@@ -506,6 +507,74 @@ void main() {
       expect(r.search('serie').single.event.uid, 'd1');
       expect(r.search('gibtsnicht'), isEmpty);
       expect(r.search('  '), isEmpty);
+    });
+  });
+
+  group('Serientermine anlegen', () {
+    test('Wiederholung: Formular <-> RRULE', () {
+      final w = RepeatSpec(kind: RepeatKind.weekly, interval: 2, weekdays: {1, 3}, end: RepeatEnd.count, count: 6);
+      expect(w.toRrule(allDay: false), 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=6');
+      final back = RepeatSpec.parse('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=6');
+      expect(back.kind, RepeatKind.weekly);
+      expect(back.interval, 2);
+      expect(back.weekdays, {1, 3});
+      expect(back.end, RepeatEnd.count);
+      expect(back.count, 6);
+      expect(RepeatSpec(kind: RepeatKind.none).toRrule(allDay: false), isNull);
+      final u = RepeatSpec(kind: RepeatKind.daily, end: RepeatEnd.until, until: DateTime(2026, 5, 31));
+      expect(u.toRrule(allDay: true), 'FREQ=DAILY;UNTIL=20260531');
+      expect(RepeatSpec.parse('FREQ=DAILY;UNTIL=20260531').until, DateTime(2026, 5, 31));
+    });
+
+    test('Komplizierte Regel bleibt unverändert', () {
+      final c = RepeatSpec.parse('FREQ=MONTHLY;BYDAY=2TU');
+      expect(c.custom, isTrue);
+      expect(c.toRrule(allDay: false), 'FREQ=MONTHLY;BYDAY=2TU');
+      expect(RepeatSpec.parse('FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=1').custom, isTrue);
+    });
+
+    test('Neuer Serientermin wird mit Regel geschrieben und wiederholt sich', () {
+      final s = DateTime(2026, 6, 1, 9);
+      final out = Ics.build(
+        'neu-1',
+        EventEdit(title: 'Jeden Montag', start: s, end: s.add(const Duration(hours: 1)), allDay: false, rrule: 'FREQ=WEEKLY;COUNT=3'),
+        now: DateTime.utc(2026, 5, 1),
+      );
+      expect(out, contains('RRULE:FREQ=WEEKLY;COUNT=3'));
+      final occ = Recurrence.expand(Ics.parseEvents(_obj(out)), DateTime(2026, 6), DateTime(2026, 8));
+      expect(occ.length, 3);
+    });
+
+    test('Regel nachträglich setzen, ändern und entfernen; anderes bleibt erhalten', () {
+      final e = Ics.parseEvents(_obj(_simple)).single;
+      EventEdit ed(String? r, {bool edit = true}) =>
+          EventEdit(title: 'T', start: e.start, end: e.end, allDay: false, rrule: r, editRrule: edit);
+      var out = Ics.applyEdit(_simple, ed('FREQ=DAILY;COUNT=2'));
+      expect(out, contains('RRULE:FREQ=DAILY;COUNT=2'));
+      expect(out, contains('X-UNKNOWN-PROP'));
+      out = Ics.applyEdit(out, ed('FREQ=WEEKLY'));
+      expect('RRULE'.allMatches(out).length, 1);
+      expect(out, contains('RRULE:FREQ=WEEKLY'));
+      // unberührt lassen
+      expect(Ics.applyEdit(out, ed(null, edit: false)), contains('RRULE:FREQ=WEEKLY'));
+      out = Ics.applyEdit(out, ed(null));
+      expect(out, isNot(contains('RRULE')));
+      expect(out, contains('ATTENDEE'));
+    });
+
+    test('Im Repo: Serie anlegen und zum Server übertragen', () async {
+      final t = FakeTransport();
+      final r = _repo(t);
+      await r.load();
+      await r.sync();
+      final s = DateTime(2026, 7, 6, 10);
+      await r.create(
+        t.calendars.first,
+        EventEdit(title: 'Serie neu', start: s, end: s.add(const Duration(hours: 1)), allDay: false, rrule: 'FREQ=DAILY;COUNT=4'),
+      );
+      await r.sync();
+      expect(t.server['/cal/a/']!.values.single.ics, contains('RRULE:FREQ=DAILY;COUNT=4'));
+      expect(r.occurrences(DateTime(2026, 7), DateTime(2026, 8)).where((o) => o.event.title == 'Serie neu').length, 4);
     });
   });
 

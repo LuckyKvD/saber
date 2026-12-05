@@ -335,6 +335,7 @@ abstract class Ics {
     'BEGIN:VEVENT',
     'UID:$uid',
     ..._editLines(e, now: now ?? DateTime.now()),
+    if (e.rrule != null && e.rrule!.isNotEmpty) 'RRULE:${e.rrule}',
     'SEQUENCE:0',
     'END:VEVENT',
     'END:VCALENDAR',
@@ -383,6 +384,8 @@ abstract class Ics {
               keep.add(b); // Inhalt von Erinnerungen u. Ä. unangetastet
             } else if (n == 'SEQUENCE') {
               seq = int.tryParse(b.substring(b.indexOf(':') + 1).trim()) ?? 0;
+            } else if (n == 'RRULE' && e.editRrule && rid == null) {
+              continue; // wird unten neu geschrieben
             } else if (!_managed.contains(n)) {
               keep.add(b);
             }
@@ -390,6 +393,7 @@ abstract class Ics {
           out.add(l);
           out.addAll(keep);
           out.addAll(_editLines(e, tzid: tzid, now: now ?? DateTime.now()));
+          if (e.editRrule && rid == null && e.rrule != null && e.rrule!.isNotEmpty) out.add('RRULE:${e.rrule}');
           out.add('SEQUENCE:${seq + 1}');
           out.add(lines[j]);
           i = j + 1;

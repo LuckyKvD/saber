@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
@@ -48,6 +50,13 @@ class _TimeGridState extends State<TimeGrid> {
   String? _resizeKey;
   double _resize = 0;
 
+  /// Während Verschieben/Dauer-Ziehen darf der Raster nicht scrollen (sonst gewinnt bei Fingern das Scrollen).
+  bool _busy = false;
+  Timer? _timer;
+  String? _pendingKey;
+  Offset _down = Offset.zero;
+  bool _suppressTap = false;
+
   @override
   void initState() {
     super.initState();
@@ -57,6 +66,7 @@ class _TimeGridState extends State<TimeGrid> {
 
   @override
   void dispose() {
+    _timer?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -184,11 +194,13 @@ class _TimeGridState extends State<TimeGrid> {
             Expanded(
               child: SingleChildScrollView(
                 controller: _scroll,
+                physics: _busy ? const NeverScrollableScrollPhysics() : null,
                 child: SizedBox(
                   height: 24 * hourH,
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onLongPressStart: (d) {
+                      if (_pendingKey != null || _dragKey != null || _resizeKey != null) return;
                       final x = d.localPosition.dx - labelW;
                       if (x < 0) return;
                       final i = (x / colW).floor().clamp(0, days.length - 1).toInt();
@@ -262,6 +274,40 @@ class _TimeGridState extends State<TimeGrid> {
     );
   }
 
+  void _endDrag(CalOccurrence o, String key, double colW, {bool commit = true}) {
+    _timer?.cancel();
+    _pendingKey = null;
+    if (_dragKey != key) return;
+    final dy = _drag.dy, dx = _drag.dx;
+    setState(() {
+      _dragKey = null;
+      _drag = Offset.zero;
+      _busy = false;
+    });
+    // Das Antippen nach dem Loslassen nicht als Tipp werten.
+    Future<void>.delayed(const Duration(milliseconds: 250), () => _suppressTap = false);
+    if (!commit) return;
+    final dm = _snap(dy / hourH * 60);
+    final dd = widget.days.length > 1 ? (dx / colW).round() : 0;
+    if (dm == 0 && dd == 0) return;
+    final s = o.start;
+    final ns = DateTime(s.year, s.month, s.day + dd, s.hour, s.minute + dm);
+    widget.onChange(o, ns, ns.add(o.end.difference(o.start)));
+  }
+
+  void _endResize(CalOccurrence o, {required bool commit}) {
+    final dm = _snap(_resize / hourH * 60);
+    setState(() {
+      _resizeKey = null;
+      _resize = 0;
+      _busy = false;
+    });
+    if (!commit || dm == 0) return;
+    var ne = o.end.add(Duration(minutes: dm));
+    if (ne.difference(o.start) < const Duration(minutes: 15)) ne = o.start.add(const Duration(minutes: 15));
+    widget.onChange(o, o.start, ne);
+  }
+
   Widget _event(_Placed p, int dayIdx, double colW) {
     final o = p.o;
     final c = CalFormat.color(context, widget.repo.colorOf(o.event));
@@ -287,46 +333,59 @@ class _TimeGridState extends State<TimeGrid> {
       child: Stack(
         children: [
           Positioned.fill(
-            child: GestureDetector(
-              onTap: () => widget.onTap(o),
-              onLongPressStart: writable
-                  ? (_) => setState(() {
-                      _dragKey = key;
-                      _drag = Offset.zero;
-                    })
-                  : null,
-              onLongPressMoveUpdate: writable ? (d) => setState(() => _drag = d.offsetFromOrigin) : null,
-              onLongPressEnd: writable
-                  ? (_) async {
-                      final dy = _drag.dy, dx = _drag.dx;
-                      setState(() {
-                        _dragKey = null;
-                        _drag = Offset.zero;
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: writable
+                  ? (e) {
+                      _down = e.position;
+                      _pendingKey = key;
+                      _timer?.cancel();
+                      _timer = Timer(const Duration(milliseconds: 380), () {
+                        if (!mounted || _pendingKey != key) return;
+                        HapticFeedback.mediumImpact();
+                        setState(() {
+                          _dragKey = key;
+                          _busy = true;
+                          _suppressTap = true;
+                          _drag = Offset.zero;
+                        });
                       });
-                      final dm = _snap(dy / hourH * 60);
-                      final dd = widget.days.length > 1 ? (dx / colW).round() : 0;
-                      if (dm == 0 && dd == 0) return;
-                      final s = o.start;
-                      final ns = DateTime(s.year, s.month, s.day + dd, s.hour, s.minute + dm);
-                      await widget.onChange(o, ns, ns.add(o.end.difference(o.start)));
                     }
                   : null,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
-                decoration: BoxDecoration(
-                  color: dark ? c : c.withAlpha(215),
-                  borderRadius: BorderRadius.circular(4),
-                  border: dragging ? Border.all(color: Colors.white, width: 2) : null,
-                  boxShadow: dragging ? const [BoxShadow(blurRadius: 6, color: Colors.black38)] : null,
-                ),
-                child: DefaultTextStyle(
-                  style: TextStyle(fontSize: 11, color: CalFormat.onColor(c)),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(o.event.title.isEmpty ? '(ohne Titel)' : o.event.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      if (height > 36) Text('${CalFormat.time(o.start)}–${CalFormat.time(o.end)}', maxLines: 1, overflow: TextOverflow.clip),
-                    ],
+              onPointerMove: writable
+                  ? (e) {
+                      if (_dragKey == key) {
+                        setState(() => _drag = e.position - _down);
+                      } else if (_pendingKey == key && (e.position - _down).distance > 12) {
+                        _timer?.cancel();
+                        _pendingKey = null;
+                      }
+                    }
+                  : null,
+              onPointerUp: writable ? (_) => _endDrag(o, key, colW) : null,
+              onPointerCancel: writable ? (_) => _endDrag(o, key, colW, commit: false) : null,
+              child: GestureDetector(
+                onTap: () {
+                  if (_suppressTap) return;
+                  widget.onTap(o);
+                },
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+                  decoration: BoxDecoration(
+                    color: dark ? c : c.withAlpha(215),
+                    borderRadius: BorderRadius.circular(4),
+                    border: dragging ? Border.all(color: Colors.white, width: 2) : null,
+                    boxShadow: dragging ? const [BoxShadow(blurRadius: 6, color: Colors.black38)] : null,
+                  ),
+                  child: DefaultTextStyle(
+                    style: TextStyle(fontSize: 11, color: CalFormat.onColor(c)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(o.event.title.isEmpty ? '(ohne Titel)' : o.event.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
+                        if (height > 36) Text('${CalFormat.time(o.start)}–${CalFormat.time(o.end)}', maxLines: 1, overflow: TextOverflow.clip),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -337,32 +396,27 @@ class _TimeGridState extends State<TimeGrid> {
               left: 0,
               right: 0,
               bottom: 0,
-              height: 14,
-              child: GestureDetector(
+              height: 24,
+              child: Listener(
                 behavior: HitTestBehavior.opaque,
-                onVerticalDragStart: (_) => setState(() {
+                onPointerDown: (e) => setState(() {
+                  _timer?.cancel();
+                  _pendingKey = null;
                   _resizeKey = key;
                   _resize = 0;
+                  _down = e.position;
+                  _busy = true;
                 }),
-                onVerticalDragUpdate: (d) => setState(() => _resize += d.delta.dy),
-                onVerticalDragEnd: (_) async {
-                  final dm = _snap(_resize / hourH * 60);
-                  setState(() {
-                    _resizeKey = null;
-                    _resize = 0;
-                  });
-                  if (dm == 0) return;
-                  var ne = o.end.add(Duration(minutes: dm));
-                  if (ne.difference(o.start) < const Duration(minutes: 15)) ne = o.start.add(const Duration(minutes: 15));
-                  await widget.onChange(o, o.start, ne);
-                },
+                onPointerMove: (e) => setState(() => _resize = e.position.dy - _down.dy),
+                onPointerUp: (_) => _endResize(o, commit: true),
+                onPointerCancel: (_) => _endResize(o, commit: false),
                 child: Align(
                   alignment: Alignment.bottomCenter,
                   child: Container(
-                    width: 24,
-                    height: 3,
-                    margin: const EdgeInsets.only(bottom: 2),
-                    decoration: BoxDecoration(color: CalFormat.onColor(c).withAlpha(160), borderRadius: BorderRadius.circular(2)),
+                    width: 32,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 3),
+                    decoration: BoxDecoration(color: CalFormat.onColor(c).withAlpha(190), borderRadius: BorderRadius.circular(2)),
                   ),
                 ),
               ),

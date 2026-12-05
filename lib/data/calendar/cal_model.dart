@@ -178,12 +178,19 @@ class EventEdit {
     this.location,
     this.description,
     this.status,
+    this.rrule,
+    this.editRrule = false,
   });
 
   final String title;
   final DateTime start, end;
   final bool allDay;
   final String? location, description, status;
+
+  /// Wiederholungsregel (RRULE ohne „RRULE:“). Beim Ändern nur wirksam, wenn [editRrule] gesetzt ist
+  /// (dann ersetzt sie die bisherige Regel; `null` entfernt die Wiederholung).
+  final String? rrule;
+  final bool editRrule;
 }
 
 /// Eine noch nicht zum Server übertragene Änderung.

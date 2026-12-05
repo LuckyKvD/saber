@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
+import 'package:saber/data/calendar/repeat_spec.dart';
 import 'package:saber/pages/calendar/cal_format.dart';
 
 /// Termin anlegen oder ändern.
@@ -33,12 +34,17 @@ class _EventEditorPageState extends State<EventEditorPage> {
   late bool _allDay;
   late CalCalendar? _cal;
   String? _status;
+  late RepeatSpec _rep;
+  bool _repTouched = false;
+
+  bool get _showRepeat => !widget.instanceOnly && (widget.event == null || widget.event!.rid == null);
 
   @override
   void initState() {
     super.initState();
     final e = widget.event;
     final writable = repo.calendars.where((c) => !c.readOnly).toList();
+    _rep = RepeatSpec.parse(e?.rrule);
     if (e != null) {
       _title = TextEditingController(text: e.title);
       _location = TextEditingController(text: e.location ?? '');
@@ -120,6 +126,138 @@ class _EventEditorPageState extends State<EventEditorPage> {
     });
   }
 
+  String? _saveRrule() {
+    if (_rep.kind == RepeatKind.weekly && _rep.weekdays.isEmpty) _rep.weekdays = {_start.weekday};
+    if (_rep.end == RepeatEnd.until && _rep.until == null) _rep.until = DateTime(_start.year, _start.month + 3, _start.day);
+    return _rep.toRrule(allDay: _allDay);
+  }
+
+  Future<void> _pickUntil() async {
+    final init = _rep.until ?? DateTime(_start.year, _start.month + 3, _start.day);
+    final d = await showDatePicker(context: context, initialDate: init, firstDate: DateTime(2000), lastDate: DateTime(2100));
+    if (d != null) setState(() => _rep.until = d);
+  }
+
+  Widget _repeatSection() {
+    final kindLabel = const {
+      RepeatKind.none: 'Keine',
+      RepeatKind.daily: 'Täglich',
+      RepeatKind.weekly: 'Wöchentlich',
+      RepeatKind.monthly: 'Monatlich',
+      RepeatKind.yearly: 'Jährlich',
+    };
+    final unit = const {
+      RepeatKind.daily: 'Tag(e)',
+      RepeatKind.weekly: 'Woche(n)',
+      RepeatKind.monthly: 'Monat(e)',
+      RepeatKind.yearly: 'Jahr(e)',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<RepeatKind>(
+          initialValue: _rep.custom ? null : _rep.kind,
+          hint: const Text('Benutzerdefiniert (bleibt unverändert)'),
+          decoration: const InputDecoration(labelText: 'Wiederholung', border: OutlineInputBorder(), prefixIcon: Icon(Icons.repeat)),
+          items: [for (final e in kindLabel.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+          onChanged: (v) => setState(() {
+            if (v == null) return;
+            final keepEnd = !_rep.custom;
+            _rep = RepeatSpec(
+              kind: v,
+              interval: keepEnd ? _rep.interval : 1,
+              weekdays: v == RepeatKind.weekly ? (keepEnd ? _rep.weekdays : {_start.weekday}) : <int>{},
+              end: keepEnd ? _rep.end : RepeatEnd.never,
+              count: _rep.count,
+              until: _rep.until,
+            );
+            _repTouched = true;
+          }),
+        ),
+        if (!_rep.custom && _rep.kind != RepeatKind.none) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Text('Alle '),
+              SizedBox(
+                width: 64,
+                child: TextFormField(
+                  key: ValueKey('int-${_rep.kind}'),
+                  initialValue: '${_rep.interval}',
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
+                  onChanged: (v) {
+                    _rep.interval = (int.tryParse(v) ?? 1).clamp(1, 999).toInt();
+                    _repTouched = true;
+                  },
+                ),
+              ),
+              Text(' ${unit[_rep.kind]}'),
+            ],
+          ),
+          if (_rep.kind == RepeatKind.weekly) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (var d = 1; d <= 7; d++)
+                  FilterChip(
+                    label: Text(CalFormat.weekdays[d - 1]),
+                    selected: _rep.weekdays.contains(d),
+                    onSelected: (v) => setState(() {
+                      v ? _rep.weekdays.add(d) : _rep.weekdays.remove(d);
+                      _repTouched = true;
+                    }),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<RepeatEnd>(
+                  initialValue: _rep.end,
+                  decoration: const InputDecoration(labelText: 'Endet', border: OutlineInputBorder()),
+                  items: const [
+                    DropdownMenuItem(value: RepeatEnd.never, child: Text('Nie')),
+                    DropdownMenuItem(value: RepeatEnd.count, child: Text('Nach Anzahl')),
+                    DropdownMenuItem(value: RepeatEnd.until, child: Text('Am Datum')),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _rep.end = v ?? RepeatEnd.never;
+                    _repTouched = true;
+                  }),
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (_rep.end == RepeatEnd.count)
+                SizedBox(
+                  width: 96,
+                  child: TextFormField(
+                    initialValue: '${_rep.count}',
+                    keyboardType: TextInputType.number,
+                    textAlign: TextAlign.center,
+                    decoration: const InputDecoration(labelText: 'Mal', border: OutlineInputBorder()),
+                    onChanged: (v) {
+                      _rep.count = (int.tryParse(v) ?? 1).clamp(1, 999).toInt();
+                      _repTouched = true;
+                    },
+                  ),
+                ),
+              if (_rep.end == RepeatEnd.until)
+                OutlinedButton(
+                  onPressed: _pickUntil,
+                  child: Text(CalFormat.date(_rep.until ?? DateTime(_start.year, _start.month + 3, _start.day))),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
   Future<void> _save() async {
     final cal = _cal;
     if (cal == null) return;
@@ -137,6 +275,8 @@ class _EventEditorPageState extends State<EventEditorPage> {
       location: _location.text.trim(),
       description: _desc.text.trim(),
       status: _status,
+      rrule: _showRepeat ? _saveRrule() : null,
+      editRrule: _showRepeat && (widget.event == null || _repTouched),
     );
     final nav = Navigator.of(context);
     if (widget.event == null) {
@@ -245,6 +385,10 @@ class _EventEditorPageState extends State<EventEditorPage> {
             const SizedBox(height: 8),
             _row('Ende', _end, start: false),
             const SizedBox(height: 12),
+            if (_showRepeat) ...[
+              _repeatSection(),
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _location,
               decoration: const InputDecoration(labelText: 'Ort', border: OutlineInputBorder(), prefixIcon: Icon(Icons.place_outlined)),
