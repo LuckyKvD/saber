@@ -45,6 +45,20 @@ class NewsHtml {
     return u.startsWith('https://') ? u : null;
   }
 
+  /// Erstes brauchbares Bild im HTML (ohne 1-Pixel-Zählbilder), oder null.
+  static String? firstImage(String html) {
+    for (final m in _img.allMatches(html)) {
+      final tag = m[0]!;
+      if (_pixel.hasMatch(tag)) continue;
+      final src = _src.firstMatch(tag);
+      final raw = src == null ? null : (src[1] ?? src[2]);
+      final url = raw == null ? null : imageUrl(raw);
+      if (url != null) return url;
+    }
+    return null;
+  }
+
+  static final _pixel = RegExp(r'''\b(?:width|height)\s*=\s*["']?1["']?(?![\d%])''', caseSensitive: false);
   static final _img = RegExp(r'<img\b[^>]*>', caseSensitive: false);
   static final _src = RegExp(r'''\b(?:data-src|src)\s*=\s*(?:"([^"]*)"|'([^']*)')''', caseSensitive: false);
 

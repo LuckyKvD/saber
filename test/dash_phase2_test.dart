@@ -125,6 +125,21 @@ void main() {
       expect(find.text('Gelesen'), findsOneWidget);
     });
 
+    testWidgets('Vorschaubild aus dem Feed steht vorn, Artikel ohne Bild zeigen keins', (t) async {
+      final s = MemoryNewsStore();
+      final c = NewsCache(s);
+      c.putStructure(const [], const [NewsFeed(id: 1, title: 'Heise', url: 'a')]);
+      c.putList('3:0:unread', [
+        NewsItem(id: 1, feedId: 1, title: 'Mit Bild', url: 'u', body: '<p>x</p><img src="https://x.de/a.jpg">', published: DateTime.now()),
+        NewsItem(id: 2, feedId: 1, title: 'Ohne Bild', url: 'u', body: '<p>nur Text</p>', published: DateTime.now().subtract(const Duration(minutes: 5))),
+      ]);
+      await c.save();
+      dashNewsStore = () => s;
+      await _show(t, _item(DashTypes.news));
+      expect(find.byKey(const Key('dash-news-thumb-1')), findsOneWidget);
+      expect(find.byKey(const Key('dash-news-thumb-2')), findsNothing);
+    });
+
     testWidgets('Tippen öffnet genau den angetippten Artikel', (t) async {
       final s = MemoryNewsStore();
       await fill(s);

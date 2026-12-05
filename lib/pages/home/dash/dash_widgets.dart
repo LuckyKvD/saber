@@ -27,6 +27,7 @@ import 'package:saber/pages/home/dashboard_edit.dart' show taskPriorityBucket;
 import 'package:saber/pages/home/dashboard_month.dart';
 import 'package:saber/pages/home/favorites_strip.dart';
 import 'package:saber/pages/news/news_page.dart';
+import 'package:saber/pages/news/news_thumb.dart';
 
 bool _registered = false;
 
@@ -1128,7 +1129,15 @@ class _NewsBodyState extends State<_NewsBody> {
             key: ValueKey('news-${i.id}'),
             dense: true,
             visualDensity: VisualDensity.compact,
-            leading: i.unread ? Icon(Icons.circle, size: 10, color: cs.primary) : const SizedBox(width: 10),
+            leading: i.previewImage.isEmpty
+                ? (i.unread ? Icon(Icons.circle, size: 10, color: cs.primary) : const SizedBox(width: 10))
+                : Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      NewsThumb(key: Key('dash-news-thumb-${i.id}'), url: i.previewImage, size: 48),
+                      if (i.unread) Positioned(left: -3, top: -3, child: Icon(Icons.circle, size: 10, color: cs.primary)),
+                    ],
+                  ),
             title: Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text([?_feedNames[i.feedId], _ago(i.published)].where((e) => e.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
             onTap: () => _openItem(i),

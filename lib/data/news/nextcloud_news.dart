@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:saber/data/news/news_html.dart';
+
 import 'package:http/http.dart' as http;
 import 'package:saber/data/prefs.dart';
 
@@ -73,10 +75,11 @@ class NewsItem {
     this.unread = true,
     this.starred = false,
     this.thumbnail = '',
+    this.enclosureImage = '',
   });
 
   final int id, feedId;
-  final String title, url, body, author, thumbnail;
+  final String title, url, body, author, thumbnail, enclosureImage;
   final DateTime? published;
   final bool unread, starred;
 
@@ -91,7 +94,18 @@ class NewsItem {
     unread: unread ?? this.unread,
     starred: starred ?? this.starred,
     thumbnail: thumbnail,
+    enclosureImage: enclosureImage,
   );
+
+  /// Bild für die Vorschau in Listen: Feed-Vorschaubild, sonst Bildanhang des Eintrags,
+  /// sonst das erste Bild im Text. Leer, wenn der Artikel kein Bild hat.
+  String get previewImage {
+    for (final raw in [thumbnail, enclosureImage]) {
+      final u = raw.isEmpty ? null : NewsHtml.imageUrl(raw);
+      if (u != null) return u;
+    }
+    return NewsHtml.firstImage(body) ?? '';
+  }
 
   /// Gekürzt, damit der Zwischenspeicher klein bleibt.
   static const maxCachedBody = 20000;
@@ -107,6 +121,8 @@ class NewsItem {
     'unread': unread,
     'starred': starred,
     'mediaThumbnail': thumbnail,
+    'enclosureLink': enclosureImage,
+    'enclosureMime': enclosureImage.isEmpty ? '' : 'image/*',
   };
 
   static NewsItem fromJson(Map<String, dynamic> j) {
@@ -122,6 +138,7 @@ class NewsItem {
       unread: j['unread'] != false,
       starred: j['starred'] == true,
       thumbnail: (j['mediaThumbnail'] ?? '').toString(),
+      enclosureImage: (j['enclosureMime'] ?? '').toString().startsWith('image/') ? (j['enclosureLink'] ?? '').toString() : '',
     );
   }
 }

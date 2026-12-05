@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:saber/data/news/news_badge.dart';
 import 'package:saber/data/news/news_cache.dart';
 import 'package:saber/data/news/news_html.dart';
+import 'package:saber/pages/news/news_thumb.dart';
 import 'package:saber/data/news/news_to_doc.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/routes.dart';
@@ -758,6 +759,7 @@ class _NewsListPageState extends State<NewsListPage> {
             for (final i in _items)
               ListTile(
                 key: Key('news-item-${i.id}'),
+                leading: i.previewImage.isEmpty ? null : NewsThumb(key: Key('news-thumb-${i.id}'), url: i.previewImage, size: 72),
                 title: Text(
                   i.title.isEmpty ? '(ohne Titel)' : i.title,
                   maxLines: 2,
