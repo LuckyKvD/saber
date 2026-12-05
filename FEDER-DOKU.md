@@ -913,3 +913,10 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Hinweis „Auf dem Server liegen Kalenderdaten unverschlüsselt“ einmalig als Dialog und dauerhaft im Kalender-Auswahlblatt.
 - Neue Termine bekommen eine UUID ohne Sonderzeichen als UID und Dateinamen `<UID>.ics`.
 - Tests: `test/calendar_data_test.dart` (Fake-Server im Speicher, nur Beispieldaten).
+
+### Kalender Phase 2
+
+- Ansichten: Monat, Woche, Tag, Jahr, Agenda (`time_grid.dart`, `year_view.dart`). Termine im Raster lange drücken und ziehen (Verschieben, 15-Minuten-Raster, in der Woche auch über Tage), unten ziehen ändert die Dauer; lange auf freie Stelle drücken legt an.
+- Serien: einzelne Wiederholung ändern (`RECURRENCE-ID`-Instanz) oder löschen (`EXDATE`), jeweils mit Abfrage „Nur diese / Ganze Serie“ (`Ics.overrideOccurrence`, `Ics.deleteOccurrence`).
+- Suche: `CalRepo.search` über Titel, Ort und Notizen.
+- Ebenen (`overlays.dart`, nur lesbar, lokal zwischengespeichert, nicht in Nextcloud): Feiertage Rheinland-Pfalz (berechnet, Ostern nach Gauß), Gamescom (feste Liste bekannter Messewochen: 2026, 2027), FC St. Pauli (OpenLigaDB `bl1`/`bl2`/`dfb`, Saison wechselt im Juli; Ergebnis steht nach dem Spiel im Titel; bei laufendem Spiel alle 10 Minuten, sonst alle 12 Stunden neu geholt, nur wenn der Kalender geöffnet/abgeglichen wird), eigene Abos mit ICS-Adresse.

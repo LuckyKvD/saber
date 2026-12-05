@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/calendar/cal_model.dart';
+import 'package:saber/data/calendar/overlays.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 
 /// Alles, was lokal zwischengespeichert wird.
@@ -13,12 +14,18 @@ class CalState {
     Map<String, CalObject>? objects,
     List<CalOp>? ops,
     Set<String>? hidden,
+    Map<String, List<CalObject>>? overlays,
+    Map<String, int>? overlayTimes,
+    List<OverlaySub>? subs,
     this.lastSync,
     this.nextOpId = 1,
   }) : calendars = calendars ?? [],
        objects = objects ?? {},
        ops = ops ?? [],
-       hidden = hidden ?? {};
+       hidden = hidden ?? {},
+       overlays = overlays ?? {},
+       overlayTimes = overlayTimes ?? {},
+       subs = subs ?? [];
 
   final List<CalCalendar> calendars;
 
@@ -28,6 +35,11 @@ class CalState {
 
   /// Ausgeblendete Kalender (Adressen).
   final Set<String> hidden;
+
+  /// Zusätzliche Ebenen (Feiertage, Spielplan, Abos): Ebenen-Kennung → Dateien.
+  final Map<String, List<CalObject>> overlays;
+  final Map<String, int> overlayTimes;
+  final List<OverlaySub> subs;
   int? lastSync;
   int nextOpId;
 
@@ -37,6 +49,9 @@ class CalState {
     'obj': [for (final o in objects.values) o.toJson()],
     'ops': [for (final o in ops) o.toJson()],
     'hid': hidden.toList(),
+    'ov': {for (final e in overlays.entries) e.key: [for (final o in e.value) o.toJson()]},
+    'ot': overlayTimes,
+    'sb': [for (final x in subs) x.toJson()],
     if (lastSync != null) 'ls': lastSync,
     'no': nextOpId,
   };
@@ -46,6 +61,12 @@ class CalState {
       calendars: [for (final c in (j['cal'] as List? ?? [])) CalCalendar.fromJson(c as Map<String, dynamic>)],
       ops: [for (final o in (j['ops'] as List? ?? [])) CalOp.fromJson(o as Map<String, dynamic>)],
       hidden: {for (final h in (j['hid'] as List? ?? [])) h as String},
+      overlays: {
+        for (final e in ((j['ov'] as Map?) ?? const {}).entries)
+          e.key as String: [for (final o in (e.value as List)) CalObject.fromJson(o as Map<String, dynamic>)],
+      },
+      overlayTimes: {for (final e in ((j['ot'] as Map?) ?? const {}).entries) e.key as String: (e.value as num).toInt()},
+      subs: [for (final x in (j['sb'] as List? ?? [])) OverlaySub.fromJson(x as Map<String, dynamic>)],
       lastSync: (j['ls'] as num?)?.toInt(),
       nextOpId: (j['no'] as num?)?.toInt() ?? 1,
     );

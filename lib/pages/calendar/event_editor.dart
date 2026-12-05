@@ -5,13 +5,19 @@ import 'package:saber/pages/calendar/cal_format.dart';
 
 /// Termin anlegen oder ändern.
 class EventEditorPage extends StatefulWidget {
-  const EventEditorPage({super.key, this.event, this.day});
+  const EventEditorPage({super.key, this.event, this.day, this.occurrence, this.instanceOnly = false});
 
   /// `null` = neuer Termin.
   final CalEvent? event;
 
   /// Vorgabetag für einen neuen Termin.
   final DateTime? day;
+
+  /// Das angetippte Vorkommen (bei Serien).
+  final CalOccurrence? occurrence;
+
+  /// Nur diese Wiederholung ändern, nicht die ganze Serie.
+  final bool instanceOnly;
 
   @override
   State<EventEditorPage> createState() => _EventEditorPageState();
@@ -38,9 +44,11 @@ class _EventEditorPageState extends State<EventEditorPage> {
       _location = TextEditingController(text: e.location ?? '');
       _desc = TextEditingController(text: e.description ?? '');
       _allDay = e.allDay;
-      _start = e.start;
+      final occ = widget.instanceOnly ? widget.occurrence : null;
+      _start = occ?.start ?? e.start;
       // Ganztägig: Ende ist exklusiv gespeichert, im Formular zeigen wir den letzten Tag.
-      _end = e.allDay ? e.end.subtract(const Duration(days: 1)) : e.end;
+      final endRaw = occ?.end ?? e.end;
+      _end = e.allDay ? endRaw.subtract(const Duration(days: 1)) : endRaw;
       if (e.allDay && _end.isBefore(_start)) _end = _start;
       _cal = repo.calendar(e.calendarUrl);
       _status = e.status;
@@ -52,7 +60,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
       _location = TextEditingController();
       _desc = TextEditingController();
       _allDay = false;
-      _start = DateTime(d.year, d.month, d.day, h);
+      _start = (d.hour != 0 || d.minute != 0) ? DateTime(d.year, d.month, d.day, d.hour, d.minute) : DateTime(d.year, d.month, d.day, h);
       _end = _start.add(const Duration(hours: 1));
       _cal = writable.isEmpty ? null : writable.first;
     }
@@ -133,6 +141,8 @@ class _EventEditorPageState extends State<EventEditorPage> {
     final nav = Navigator.of(context);
     if (widget.event == null) {
       await repo.create(cal, edit);
+    } else if (widget.instanceOnly && widget.occurrence != null) {
+      await repo.updateInstance(widget.event!, widget.occurrence!.start, edit);
     } else {
       await repo.update(widget.event!, edit);
     }
@@ -182,7 +192,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
                   color: Theme.of(context).colorScheme.secondaryContainer,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Text('Serientermin: Eine Änderung gilt für die ganze Serie. Einzelne Wiederholungen ändern kommt in einer späteren Stufe.'),
+                child: Text(widget.instanceOnly ? 'Nur diese eine Wiederholung wird geändert.' : 'Serientermin: Die Änderung gilt für die ganze Serie.'),
               ),
             if (e != null && e.hasAttendees)
               Container(

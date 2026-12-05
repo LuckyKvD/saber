@@ -401,4 +401,124 @@ abstract class Ics {
     }
     return _join(out);
   }
+
+  // ---------------------------------------------------- Einzelne Wiederholungen
+
+  static List<(int, int)> _eventBlocks(List<String> lines) {
+    final out = <(int, int)>[];
+    var i = 0;
+    while (i < lines.length) {
+      if (lines[i].toUpperCase() == 'BEGIN:VEVENT') {
+        var j = i + 1;
+        while (j < lines.length && lines[j].toUpperCase() != 'END:VEVENT') {
+          j++;
+        }
+        out.add((i, j));
+        i = j + 1;
+      } else {
+        i++;
+      }
+    }
+    return out;
+  }
+
+  static DateTime? _ridOf(List<String> lines, (int, int) b) {
+    for (var k = b.$1 + 1; k < b.$2; k++) {
+      if (_name(lines[k]) == 'RECURRENCE-ID') return parseTime(_parseLine(lines[k]))?.time;
+    }
+    return null;
+  }
+
+  static bool _hasRid(List<String> lines, (int, int) b) {
+    for (var k = b.$1 + 1; k < b.$2; k++) {
+      if (_name(lines[k]) == 'RECURRENCE-ID') return true;
+    }
+    return false;
+  }
+
+  /// Nimmt eine einzelne Wiederholung aus der Serie (EXDATE). Eine abweichende Instanz dazu wird entfernt.
+  static String deleteOccurrence(String ics, DateTime occStart, {required bool allDay, String? tzid, DateTime? now}) {
+    final lines = unfold(ics);
+    final blocks = _eventBlocks(lines);
+    final drop = <int>{};
+    int? masterEnd;
+    for (final b in blocks) {
+      if (_hasRid(lines, b)) {
+        final r = _ridOf(lines, b);
+        if (r != null && (allDay ? DateTime(r.year, r.month, r.day) == DateTime(occStart.year, occStart.month, occStart.day) : r.millisecondsSinceEpoch == occStart.millisecondsSinceEpoch)) {
+          for (var k = b.$1; k <= b.$2; k++) {
+            drop.add(k);
+          }
+        }
+      } else {
+        masterEnd ??= b.$2;
+      }
+    }
+    if (masterEnd == null) return ics;
+    final out = <String>[];
+    for (var k = 0; k < lines.length; k++) {
+      if (drop.contains(k)) continue;
+      if (k == masterEnd) out.add(timeLine('EXDATE', occStart, allDay: allDay, tzid: tzid));
+      out.add(lines[k]);
+    }
+    return _join(out);
+  }
+
+  /// Ändert nur eine Wiederholung: legt eine abweichende Instanz (RECURRENCE-ID) an oder ändert die vorhandene.
+  static String overrideOccurrence(String ics, DateTime occStart, EventEdit e, {String? tzid, DateTime? now}) {
+    final lines = unfold(ics);
+    final blocks = _eventBlocks(lines);
+    bool same(DateTime? r) =>
+        r != null && (e.allDay ? DateTime(r.year, r.month, r.day) == DateTime(occStart.year, occStart.month, occStart.day) : r.millisecondsSinceEpoch == occStart.millisecondsSinceEpoch);
+    for (final b in blocks) {
+      if (_hasRid(lines, b) && same(_ridOf(lines, b))) {
+        return applyEdit(ics, e, tzid: tzid, rid: _ridOf(lines, b), now: now);
+      }
+    }
+    (int, int)? master;
+    for (final b in blocks) {
+      if (!_hasRid(lines, b)) {
+        master = b;
+        break;
+      }
+    }
+    if (master == null) return ics;
+    final keep = <String>[];
+    var depth = 0;
+    for (final l in lines.sublist(master.$1 + 1, master.$2)) {
+      final n = _name(l);
+      if (n == 'BEGIN') {
+        depth++;
+        keep.add(l);
+      } else if (n == 'END') {
+        depth--;
+        keep.add(l);
+      } else if (depth > 0) {
+        keep.add(l);
+      } else if (_managed.contains(n) || const {'RRULE', 'RDATE', 'EXDATE', 'SEQUENCE', 'RECURRENCE-ID'}.contains(n)) {
+        continue;
+      } else {
+        keep.add(l);
+      }
+    }
+    final block = [
+      'BEGIN:VEVENT',
+      ...keep,
+      timeLine('RECURRENCE-ID', occStart, allDay: e.allDay, tzid: tzid),
+      ..._editLines(e, tzid: tzid, now: now ?? DateTime.now()),
+      'SEQUENCE:1',
+      'END:VEVENT',
+    ];
+    final out = <String>[];
+    var inserted = false;
+    for (final l in lines) {
+      if (!inserted && l.toUpperCase() == 'END:VCALENDAR') {
+        out.addAll(block);
+        inserted = true;
+      }
+      out.add(l);
+    }
+    if (!inserted) out.addAll(block);
+    return _join(out);
+  }
 }

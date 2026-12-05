@@ -3,6 +3,7 @@ import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_store.dart';
 import 'package:saber/data/calendar/cal_transport.dart';
 import 'package:saber/data/calendar/ics.dart';
+import 'package:saber/data/calendar/overlays.dart';
 import 'package:saber/data/calendar/recurrence.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
@@ -28,9 +29,10 @@ class CalConflict {
 
 /// Lokaler Kalenderbestand: Zwischenspeicher, Warteschlange und Abgleich mit Nextcloud.
 class CalRepo extends ChangeNotifier {
-  CalRepo({required this.store, required this.transport, String? Function()? notReady, DateTime Function()? clock, this.autoSync = true})
+  CalRepo({required this.store, required this.transport, String? Function()? notReady, DateTime Function()? clock, this.autoSync = true, OverlayHttp? overlayHttp})
     : _notReady = notReady ?? NextcloudDav.notReadyReason,
-      _clock = clock ?? DateTime.now;
+      _clock = clock ?? DateTime.now,
+      _overlayHttp = overlayHttp ?? LiveOverlayHttp();
 
   static CalRepo? _instance;
   static CalRepo get instance => _instance ??= CalRepo(store: FileCalStore(), transport: DavCalTransport());
@@ -41,6 +43,7 @@ class CalRepo extends ChangeNotifier {
   final CalTransport transport;
   final String? Function() _notReady;
   final DateTime Function() _clock;
+  final OverlayHttp _overlayHttp;
 
   CalState state = CalState();
   bool loaded = false;
@@ -82,8 +85,20 @@ class CalRepo extends ChangeNotifier {
     for (final c in state.calendars) {
       if (c.url == url) return c;
     }
+    for (final c in overlayCalendars) {
+      if (c.url == url) return c;
+    }
     return null;
   }
+
+  /// Zusätzliche Ebenen (Feiertage, Spielplan, Gamescom, eigene Abos), immer nur lesbar.
+  List<CalCalendar> get overlayCalendars => [
+    for (final d in Overlays.defs) CalCalendar(url: d.id, name: d.name, color: d.color, readOnly: true),
+    for (final x in state.subs) CalCalendar(url: x.id, name: x.name, color: x.color, readOnly: true),
+  ];
+
+  /// Alle Kalender für die Auswahl: Nextcloud zuerst, dann die Ebenen.
+  List<CalCalendar> get allCalendars => [...state.calendars, ...overlayCalendars];
 
   bool isVisible(String url) => !state.hidden.contains(url);
 
@@ -103,7 +118,7 @@ class CalRepo extends ChangeNotifier {
     if (!_dirty) return;
     final groups = <String, List<CalEvent>>{};
     final keep = <String>{};
-    for (final o in state.objects.values) {
+    for (final o in [...state.objects.values, for (final l in state.overlays.values) ...l]) {
       keep.add(o.href);
       var c = _parsed[o.href];
       if (c == null || !identical(c.obj, o)) {
@@ -194,7 +209,10 @@ class CalRepo extends ChangeNotifier {
   Future<void> update(CalEvent ev, EventEdit e) async {
     final obj = state.objects[ev.href];
     if (obj == null) return;
-    final ics = Ics.applyEdit(obj.ics, e, tzid: ev.tzid, rid: ev.rid, now: _clock());
+    await _putIcs(ev, obj, Ics.applyEdit(obj.ics, e, tzid: ev.tzid, rid: ev.rid, now: _clock()));
+  }
+
+  Future<void> _putIcs(CalEvent ev, CalObject obj, String ics) async {
     state.objects[ev.href] = obj.copyWith(ics: ics);
     final existing = state.ops.where((o) => o.href == ev.href).toList();
     if (existing.isEmpty) {
@@ -206,6 +224,109 @@ class CalRepo extends ChangeNotifier {
     }
     await _save();
     _scheduleSync();
+  }
+
+  /// Zeitzone des Haupttermins (für EXDATE/RECURRENCE-ID).
+  String? _masterTz(CalEvent ev) => master(ev.calendarUrl, ev.uid)?.tzid ?? ev.tzid;
+
+  /// Nur eine Wiederholung einer Serie ändern.
+  Future<void> updateInstance(CalEvent ev, DateTime occStart, EventEdit e) async {
+    final obj = state.objects[ev.href];
+    if (obj == null) return;
+    await _putIcs(ev, obj, Ics.overrideOccurrence(obj.ics, occStart, e, tzid: _masterTz(ev), now: _clock()));
+  }
+
+  /// Nur eine Wiederholung einer Serie löschen.
+  Future<void> deleteInstance(CalEvent ev, DateTime occStart) async {
+    final obj = state.objects[ev.href];
+    if (obj == null) return;
+    final m = master(ev.calendarUrl, ev.uid) ?? ev;
+    await _putIcs(
+      ev,
+      obj,
+      Ics.deleteOccurrence(obj.ics, ev.rid ?? occStart, allDay: m.allDay, tzid: _masterTz(ev), now: _clock()),
+    );
+  }
+
+  // ----------------------------------------------------------- Suche
+
+  /// Termine, deren Titel, Ort oder Notizen den Suchtext enthalten (alle Kalender, auch ausgeblendete nicht).
+  List<CalOccurrence> search(String query, {int limit = 200}) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    _index();
+    final now = _clock();
+    final out = <CalOccurrence>[];
+    for (final g in _groups.values) {
+      if (state.hidden.contains(g.first.calendarUrl)) continue;
+      final m = g.firstWhere((e) => e.rid == null, orElse: () => g.first);
+      bool hit(CalEvent e) =>
+          e.title.toLowerCase().contains(q) ||
+          (e.location?.toLowerCase().contains(q) ?? false) ||
+          (e.description?.toLowerCase().contains(q) ?? false);
+      if (!g.any(hit)) continue;
+      if (m.isSeries) {
+        final next = Recurrence.expand(g, now, DateTime(now.year + 2, now.month, now.day));
+        out.add(next.isNotEmpty ? next.first : CalOccurrence(m, m.start, m.end));
+      } else {
+        out.add(CalOccurrence(m, m.start, m.end));
+      }
+    }
+    // Bevorstehende zuerst, dann die jüngsten vergangenen.
+    out.sort((a, b) {
+      final fa = !a.start.isBefore(now), fb = !b.start.isBefore(now);
+      if (fa != fb) return fa ? -1 : 1;
+      return fa ? a.start.compareTo(b.start) : b.start.compareTo(a.start);
+    });
+    return out.length > limit ? out.sublist(0, limit) : out;
+  }
+
+  // ----------------------------------------------------------- Ebenen
+
+  Future<void> addSub(String name, String url) async {
+    final id = '${Overlays.subPrefix}${_clock().millisecondsSinceEpoch}';
+    state.subs.add(OverlaySub(id, name.trim().isEmpty ? 'Abo' : name.trim(), url.trim()));
+    await _save();
+    await refreshOverlays(force: true);
+  }
+
+  Future<void> removeSub(String id) async {
+    state.subs.removeWhere((x) => x.id == id);
+    state.overlays.remove(id);
+    state.overlayTimes.remove(id);
+    state.hidden.remove(id);
+    await _save();
+  }
+
+  /// Feiertage/Gamescom (offline berechnet), Spielplan und Abos (Netz, nur wenn veraltet oder [force]).
+  Future<void> refreshOverlays({bool force = false}) async {
+    final now = _clock();
+    state.overlays[Overlays.holidaysId] = Overlays.buildHolidays(now);
+    state.overlays[Overlays.gamescomId] = Overlays.buildGamescom();
+    try {
+      final cached = state.overlays[Overlays.stPauliId] ?? const <CalObject>[];
+      if (force || Overlays.stPauliStale(cached, state.overlayTimes[Overlays.stPauliId], now)) {
+        final fresh = await Overlays.fetchStPauli(_overlayHttp, now);
+        if (fresh != null) {
+          state.overlays[Overlays.stPauliId] = fresh;
+          state.overlayTimes[Overlays.stPauliId] = now.millisecondsSinceEpoch;
+        }
+      }
+      for (final x in List.of(state.subs)) {
+        final last = state.overlayTimes[x.id];
+        if (!force && last != null && now.millisecondsSinceEpoch - last < const Duration(hours: 6).inMilliseconds) continue;
+        final uri = Overlays.subUri(x.url);
+        if (uri == null) continue;
+        final fresh = await Overlays.fetchSub(_overlayHttp, x.id, uri);
+        if (fresh != null) {
+          state.overlays[x.id] = fresh;
+          state.overlayTimes[x.id] = now.millisecondsSinceEpoch;
+        }
+      }
+    } on Object catch (e) {
+      lastError ??= 'Ebenen nicht aktualisiert: $e';
+    }
+    await _save();
   }
 
   Future<void> delete(CalEvent ev) async {
@@ -318,6 +439,7 @@ class CalRepo extends ChangeNotifier {
         ..addAll(next);
       state.lastSync = _clock().millisecondsSinceEpoch;
       await _save();
+      await refreshOverlays(force: force);
       return SyncReport(pushed: pushed, pulled: pulled, removed: removed);
     } on NetworkError catch (e) {
       lastError = e.message;

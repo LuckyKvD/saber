@@ -4,6 +4,7 @@ import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/calendar/cal_store.dart';
 import 'package:saber/data/calendar/cal_transport.dart';
 import 'package:saber/data/calendar/ics.dart';
+import 'package:saber/data/calendar/overlays.dart';
 import 'package:saber/data/calendar/recurrence.dart';
 
 /// Server im Speicher: Kalender → (Adresse → Datei).
@@ -83,12 +84,38 @@ const _simple = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u1\r\nDTS
 
 CalObject _obj(String ics, {String href = '/cal/a/x.ics'}) => CalObject(href: href, calendarUrl: '/cal/a/', ics: ics, etag: '"1"');
 
-CalRepo _repo(FakeTransport t) => CalRepo(
+class FakeHttp implements OverlayHttp {
+  final Map<String, String> pages = {};
+  final List<String> calls = [];
+
+  @override
+  Future<String?> get(Uri url) async {
+    calls.add(url.toString());
+    for (final e in pages.entries) {
+      if (url.toString().contains(e.key)) return e.value;
+    }
+    return null;
+  }
+}
+
+const _daily = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:d1\r\nDTSTART:20260105T080000Z\r\nDTEND:20260105T090000Z\r\n'
+    'RRULE:FREQ=DAILY;COUNT=3\r\nSUMMARY:Serie\r\nATTENDEE:mailto:test@example.org\r\n'
+    'BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Alarm\r\nTRIGGER:-PT10M\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+
+const _liga = '[{"matchID":1,"matchDateTimeUTC":"2026-08-09T11:30:00Z","team1":{"teamName":"FC St. Pauli"},'
+    '"team2":{"teamName":"SpVgg Greuther Fürth"},"matchIsFinished":true,"leagueName":"2. Bundesliga 2026/27",'
+    '"group":{"groupName":"1. Spieltag"},"matchResults":[{"resultTypeID":1,"pointsTeam1":0,"pointsTeam2":1},'
+    '{"resultTypeID":2,"pointsTeam1":2,"pointsTeam2":1}],"location":{"locationStadium":"Millerntor-Stadion"}},'
+    '{"matchID":2,"matchDateTimeUTC":"2026-08-14T16:30:00Z","team1":{"teamName":"Holstein Kiel"},'
+    '"team2":{"teamName":"FC St. Pauli"},"matchIsFinished":false,"leagueName":"2. Bundesliga 2026/27","matchResults":[]}]';
+
+CalRepo _repo(FakeTransport t, {OverlayHttp? http}) => CalRepo(
   store: MemoryCalStore(),
   transport: t,
   notReady: () => null,
   autoSync: false,
   clock: () => DateTime.utc(2026, 3, 1, 12),
+  overlayHttp: http ?? FakeHttp(),
 );
 
 void main() {
@@ -322,6 +349,161 @@ void main() {
       final occ = r.occurrences(DateTime.utc(2026, 3), DateTime.utc(2026, 4));
       expect(occ, isNotEmpty);
       expect(sw.elapsedMilliseconds, lessThan(3000));
+    });
+  });
+
+  group('Einzelne Wiederholungen', () {
+    test('Löschen einer Wiederholung setzt EXDATE', () {
+      final out = Ics.deleteOccurrence(_daily, DateTime.utc(2026, 1, 6, 8), allDay: false);
+      expect(out, contains('EXDATE:20260106T080000Z'));
+      final occ = Recurrence.expand(Ics.parseEvents(_obj(out)), DateTime(2026), DateTime(2027));
+      expect(occ.length, 2);
+    });
+
+    test('Eine Wiederholung ändern: abweichende Instanz, Serie und Alarm bleiben', () {
+      final start = DateTime.utc(2026, 1, 6, 8);
+      final out = Ics.overrideOccurrence(
+        _daily,
+        start,
+        EventEdit(title: 'Nur heute', start: DateTime.utc(2026, 1, 6, 14), end: DateTime.utc(2026, 1, 6, 15), allDay: false),
+        now: DateTime.utc(2026, 1, 1),
+      );
+      expect(out, contains('RECURRENCE-ID:20260106T080000Z'));
+      expect(out, contains('RRULE:FREQ=DAILY;COUNT=3'));
+      expect(out, contains('DESCRIPTION:Alarm'));
+      final occ = Recurrence.expand(Ics.parseEvents(_obj(out)), DateTime(2026), DateTime(2027));
+      expect(occ.length, 3);
+      final o = occ.firstWhere((x) => x.event.title == 'Nur heute');
+      expect(o.start.toUtc(), DateTime.utc(2026, 1, 6, 14));
+      // nochmal ändern: keine zweite Instanz
+      final again = Ics.overrideOccurrence(
+        out,
+        start,
+        EventEdit(title: 'Noch mal', start: DateTime.utc(2026, 1, 6, 14), end: DateTime.utc(2026, 1, 6, 15), allDay: false),
+      );
+      expect('RECURRENCE-ID'.allMatches(again).length, 1);
+    });
+
+    test('Abweichende Instanz löschen entfernt sie und setzt EXDATE', () {
+      final start = DateTime.utc(2026, 1, 6, 8);
+      var out = Ics.overrideOccurrence(
+        _daily,
+        start,
+        EventEdit(title: 'X', start: DateTime.utc(2026, 1, 6, 14), end: DateTime.utc(2026, 1, 6, 15), allDay: false),
+      );
+      out = Ics.deleteOccurrence(out, start, allDay: false);
+      expect(out, isNot(contains('RECURRENCE-ID')));
+      expect(Recurrence.expand(Ics.parseEvents(_obj(out)), DateTime(2026), DateTime(2027)).length, 2);
+    });
+  });
+
+  group('Ebenen', () {
+    test('Feiertage Rheinland-Pfalz 2027', () {
+      expect(Overlays.easter(2027), DateTime(2027, 3, 28));
+      expect(Overlays.easter(2026), DateTime(2026, 4, 5));
+      final h = {for (final x in Overlays.holidays(2027)) x.name: x.date};
+      expect(h['Karfreitag'], DateTime(2027, 3, 26));
+      expect(h['Ostermontag'], DateTime(2027, 3, 29));
+      expect(h['Christi Himmelfahrt'], DateTime(2027, 5, 6));
+      expect(h['Pfingstmontag'], DateTime(2027, 5, 17));
+      expect(h['Fronleichnam'], DateTime(2027, 5, 27));
+      expect(h.length, 11);
+      expect(h.containsKey('Reformationstag'), isFalse);
+    });
+
+    test('Spielplan: Ergebnis steht nach dem Spiel im Titel', () {
+      final objs = Overlays.parseOpenLiga(_liga);
+      final ev = [for (final o in objs) ...Ics.parseEvents(o)];
+      expect(ev.length, 2);
+      expect(ev[0].title, 'FC St. Pauli 2:1 SpVgg Greuther Fürth');
+      expect(ev[0].location, 'Millerntor-Stadion');
+      expect(ev[0].start.toUtc(), DateTime.utc(2026, 8, 9, 11, 30));
+      expect(ev[1].title, 'Holstein Kiel – FC St. Pauli');
+    });
+
+    test('Spielplan: häufiger nachfragen, wenn ein Spiel läuft', () {
+      final objs = Overlays.parseOpenLiga(_liga);
+      final fetched = DateTime.utc(2026, 8, 14, 15).millisecondsSinceEpoch;
+      // Spiel 2 läuft (16:30 UTC) – nach 20 Minuten veraltet
+      expect(Overlays.stPauliStale(objs, fetched, DateTime.utc(2026, 8, 14, 17)), isTrue);
+      // kein Spiel in der Nähe: erst nach 12 Stunden
+      expect(Overlays.stPauliStale(objs, fetched, DateTime.utc(2026, 8, 20, 15, 30)), isFalse);
+      expect(Overlays.stPauliStale(objs, fetched, DateTime.utc(2026, 8, 21, 4)), isTrue);
+    });
+
+    test('Saison wechselt im Juli', () {
+      expect(Overlays.season(DateTime(2026, 12, 5)), 2026);
+      expect(Overlays.season(DateTime(2027, 3, 1)), 2026);
+      expect(Overlays.season(DateTime(2027, 7, 1)), 2027);
+    });
+
+    test('Repo zeigt Feiertage, Gamescom, Spielplan und ein Abo; Ausblenden wirkt', () async {
+      final t = FakeTransport();
+      final http = FakeHttp()
+        ..pages['getmatchdata/bl2/'] = _liga
+        ..pages['abo.example.org'] = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a1\r\nDTSTART;VALUE=DATE:20260320\r\nSUMMARY:Abo-Termin\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+      final r = _repo(t, http: http);
+      await r.load();
+      await r.addSub('Mein Abo', 'webcal://abo.example.org/x.ics');
+      await r.refreshOverlays(force: true);
+      final feb = r.occurrences(DateTime(2026, 8, 1), DateTime(2026, 9, 1));
+      expect(feb.any((o) => o.event.title.contains('FC St. Pauli 2:1')), isTrue);
+      expect(feb.any((o) => o.event.title.startsWith('Gamescom 2026')), isTrue);
+      final dec = r.occurrences(DateTime(2026, 12, 24), DateTime(2026, 12, 28));
+      expect(dec.map((o) => o.event.title), containsAll(['1. Weihnachtstag', '2. Weihnachtstag']));
+      expect(r.occurrences(DateTime(2026, 3, 1), DateTime(2026, 4, 1)).any((o) => o.event.title == 'Abo-Termin'), isTrue);
+      await r.setVisible(Overlays.holidaysId, false);
+      expect(r.occurrences(DateTime(2026, 12, 24), DateTime(2026, 12, 28)), isEmpty);
+      // Neustart: aus dem Zwischenspeicher
+      final r2 = CalRepo(store: r.store, transport: t, notReady: () => null, autoSync: false, overlayHttp: FakeHttp());
+      await r2.load();
+      expect(r2.occurrences(DateTime(2026, 8, 1), DateTime(2026, 9, 1)).any((o) => o.event.title.contains('2:1')), isTrue);
+    });
+
+    test('Nicht erreichbarer Spielplan lässt den alten Stand stehen', () async {
+      final t = FakeTransport();
+      final http = FakeHttp()..pages['getmatchdata/bl2/'] = _liga;
+      final r = _repo(t, http: http);
+      await r.load();
+      await r.refreshOverlays(force: true);
+      http.pages.clear();
+      await r.refreshOverlays(force: true);
+      expect(r.occurrences(DateTime(2026, 8, 1), DateTime(2026, 9, 1)).any((o) => o.event.title.contains('2:1')), isTrue);
+    });
+  });
+
+  group('Serie im Repo', () {
+    test('Eine Wiederholung ändern/löschen wird zum Server übertragen', () async {
+      final t = FakeTransport();
+      t.seed('/cal/a/', 'd.ics', _daily);
+      final r = _repo(t);
+      await r.load();
+      await r.sync();
+      final all = r.occurrences(DateTime.utc(2026, 1), DateTime.utc(2026, 2));
+      expect(all.length, 3);
+      final second = all[1];
+      await r.updateInstance(second.event, second.start, EventEdit(title: 'Nur ich', start: second.start, end: second.end, allDay: false));
+      await r.deleteInstance(all[2].event, all[2].start);
+      await r.sync();
+      final onServer = t.server['/cal/a/']!['/cal/a/d.ics']!.ics;
+      expect(onServer, contains('RECURRENCE-ID'));
+      expect(onServer, contains('EXDATE'));
+      final now = r.occurrences(DateTime.utc(2026, 1), DateTime.utc(2026, 2));
+      expect(now.length, 2);
+      expect(now.any((o) => o.event.title == 'Nur ich'), isTrue);
+    });
+
+    test('Suche findet Titel, Ort und Notizen; Serien mit nächstem Vorkommen', () async {
+      final t = FakeTransport();
+      t.seed('/cal/a/', 'x.ics', _simple);
+      t.seed('/cal/a/', 'd.ics', _daily);
+      final r = _repo(t);
+      await r.load();
+      await r.sync();
+      expect(r.search('komma').single.event.uid, 'u1');
+      expect(r.search('serie').single.event.uid, 'd1');
+      expect(r.search('gibtsnicht'), isEmpty);
+      expect(r.search('  '), isEmpty);
     });
   });
 

@@ -1,9 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
+import 'package:saber/data/calendar/overlays.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/calendar/cal_format.dart';
 import 'package:saber/pages/calendar/event_editor.dart';
+import 'package:saber/pages/calendar/search_page.dart';
+import 'package:saber/pages/calendar/time_grid.dart';
+import 'package:saber/pages/calendar/year_view.dart';
 
 const kCalendarServerHint =
     'Auf dem Nextcloud-Server liegen Kalenderdaten unverschlüsselt (so arbeitet der Kalender-Standard CalDAV). '
@@ -30,7 +34,7 @@ class _CalendarPageState extends State<CalendarPage> {
     final now = DateTime.now();
     _month = DateTime(now.year, now.month);
     _selected = CalFormat.day(now);
-    _view = stows.calendarView.value == 1 ? 1 : 0;
+    _view = const {0, 1, 2, 3, 4}.contains(stows.calendarView.value) ? stows.calendarView.value : 0;
     repo.addListener(_onRepo);
     _start();
   }
@@ -42,6 +46,7 @@ class _CalendarPageState extends State<CalendarPage> {
     if (!stows.calendarHintSeen.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showHint());
     }
+    await repo.refreshOverlays();
     await repo.sync();
   }
 
@@ -77,16 +82,45 @@ class _CalendarPageState extends State<CalendarPage> {
 
   // ----------------------------------------------------------- Aktionen
 
-  Future<void> _edit(CalEvent? e, {DateTime? day}) async {
-    await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => EventEditorPage(event: e, day: day)));
+  Future<void> _edit(CalEvent? e, {DateTime? day, CalOccurrence? occ, bool instanceOnly = false}) async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => EventEditorPage(event: e, day: day, occurrence: occ, instanceOnly: instanceOnly)),
+    );
   }
 
-  Future<void> _delete(CalEvent e) async {
+  /// Bei Serien: nur diese Wiederholung oder die ganze Serie? `null` = abbrechen.
+  Future<bool?> _askScope(String verb) {
+    return showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Serientermin $verb'),
+        content: const Text('Soll nur diese eine Wiederholung betroffen sein oder die ganze Serie?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+          OutlinedButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Ganze Serie')),
+          FilledButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Nur diese')),
+        ],
+      ),
+    );
+  }
+
+  bool _isGeneratedInstance(CalOccurrence o) => o.event.isSeries && o.event.rid == null;
+
+  Future<void> _deleteOcc(CalOccurrence o) async {
+    final e = o.event;
+    if (e.isSeries) {
+      final only = e.rid != null ? true : await _askScope('löschen');
+      if (only == null) return;
+      if (only) {
+        await repo.deleteInstance(e, o.start);
+        return;
+      }
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Termin löschen?'),
-        content: Text(e.isSeries ? '„${e.title}“ ist ein Serientermin. Es wird die ganze Serie gelöscht.' : '„${e.title}“ wird gelöscht.'),
+        content: Text(e.isSeries ? '„${e.title}“: Die ganze Serie wird gelöscht.' : '„${e.title}“ wird gelöscht.'),
         actions: [
           TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
           FilledButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Löschen')),
@@ -94,6 +128,43 @@ class _CalendarPageState extends State<CalendarPage> {
       ),
     );
     if (ok == true) await repo.delete(e);
+  }
+
+  Future<void> _editOcc(CalOccurrence o) async {
+    final e = o.event;
+    if (_isGeneratedInstance(o)) {
+      final only = await _askScope('ändern');
+      if (only == null) return;
+      await _edit(e, occ: o, instanceOnly: only);
+    } else {
+      await _edit(e, occ: o, instanceOnly: e.rid != null);
+    }
+  }
+
+  EventEdit _editOf(CalEvent e, DateTime start, DateTime end) => EventEdit(
+    title: e.title,
+    start: start,
+    end: end,
+    allDay: e.allDay,
+    location: e.location,
+    description: e.description,
+    status: e.status,
+  );
+
+  /// Verschieben oder Dauer ändern aus der Raster-Ansicht.
+  Future<void> _change(CalOccurrence o, DateTime ns, DateTime ne) async {
+    final e = o.event;
+    if (_isGeneratedInstance(o)) {
+      final only = await _askScope('verschieben');
+      if (only == null) return;
+      if (only) {
+        await repo.updateInstance(e, o.start, _editOf(e, ns, ne));
+      } else {
+        await repo.update(e, _editOf(e, e.start.add(ns.difference(o.start)), e.end.add(ne.difference(o.end))));
+      }
+      return;
+    }
+    await repo.update(e, _editOf(e, ns, ne));
   }
 
   Future<void> _show(CalOccurrence o) async {
@@ -148,8 +219,45 @@ class _CalendarPageState extends State<CalendarPage> {
       ),
     );
     if (!mounted) return;
-    if (action == 'edit') await _edit(e);
-    if (action == 'delete') await _delete(e);
+    if (action == 'edit') await _editOcc(o);
+    if (action == 'delete') await _deleteOcc(o);
+  }
+
+  Future<void> _addSub() async {
+    final name = TextEditingController();
+    final url = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Kalender-Abo hinzufügen'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
+            TextField(
+              controller: url,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(labelText: 'Adresse (https:// oder webcal://)'),
+            ),
+            const SizedBox(height: 8),
+            const Text('Die Adresse eines öffentlichen Kalenders (.ics). Feder holt ihn selbst und zeigt ihn nur an.', style: TextStyle(fontSize: 12)),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Hinzufügen')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      if (Overlays.subUri(url.text) == null) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Das ist keine gültige Adresse.')));
+      } else {
+        await repo.addSub(name.text, url.text);
+      }
+    }
+    name.dispose();
+    url.dispose();
   }
 
   Future<void> _filter() async {
@@ -177,6 +285,41 @@ class _CalendarPageState extends State<CalendarPage> {
                   title: Text(cal.name),
                   subtitle: cal.readOnly ? const Text('nur lesen') : null,
                 ),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: Text('Zusätzliche Ebenen', style: Theme.of(c).textTheme.titleMedium),
+              ),
+              for (final cal in repo.overlayCalendars)
+                CheckboxListTile(
+                  value: repo.isVisible(cal.url),
+                  onChanged: (v) => repo.setVisible(cal.url, v ?? true),
+                  secondary: Icon(Icons.circle, color: CalFormat.color(c, cal.color)),
+                  title: Text(cal.name),
+                  subtitle: Text(
+                    switch (cal.url) {
+                      Overlays.stPauliId => 'Spielplan und Ergebnisse (Quelle: OpenLigaDB)',
+                      Overlays.gamescomId => 'Messewoche in Köln',
+                      Overlays.holidaysId => 'gesetzliche Feiertage',
+                      _ => 'Abo',
+                    },
+                  ),
+                  controlAffinity: ListTileControlAffinity.trailing,
+                ),
+              for (final x in repo.state.subs)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => repo.removeSub(x.id),
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    label: Text('Abo „${x.name}“ entfernen'),
+                  ),
+                ),
+              ListTile(
+                leading: const Icon(Icons.add_link),
+                title: const Text('Kalender-Abo mit Adresse hinzufügen'),
+                onTap: _addSub,
+              ),
               const Divider(),
               Padding(padding: const EdgeInsets.all(16), child: Text(kCalendarServerHint, style: Theme.of(c).textTheme.bodySmall)),
             ],
@@ -270,9 +413,44 @@ class _CalendarPageState extends State<CalendarPage> {
 
   // ----------------------------------------------------------- Kopf
 
+  static int _isoWeek(DateTime d) {
+    final thursday = DateTime(d.year, d.month, d.day + 4 - d.weekday);
+    final jan1 = DateTime(thursday.year);
+    return (thursday.difference(jan1).inDays ~/ 7) + 1;
+  }
+
+  DateTime get _weekStart => DateTime(_selected.year, _selected.month, _selected.day - (_selected.weekday - 1));
+
+  String get _title {
+    switch (_view) {
+      case 2:
+        final s = _weekStart;
+        final e = DateTime(s.year, s.month, s.day + 6);
+        return 'KW ${_isoWeek(s)} · ${s.day}.${s.month}. – ${e.day}.${e.month}.${e.year}';
+      case 3:
+        return CalFormat.dayShort(_selected);
+      case 4:
+        return '${_selected.year}';
+      default:
+        return '${CalFormat.months[_month.month - 1]} ${_month.year}';
+    }
+  }
+
   void _step(int dir) => setState(() {
-    _month = DateTime(_month.year, _month.month + dir);
-    _selected = DateTime(_month.year, _month.month, 1);
+    switch (_view) {
+      case 2:
+        _selected = DateTime(_selected.year, _selected.month, _selected.day + 7 * dir);
+        _month = DateTime(_selected.year, _selected.month);
+      case 3:
+        _selected = DateTime(_selected.year, _selected.month, _selected.day + dir);
+        _month = DateTime(_selected.year, _selected.month);
+      case 4:
+        _selected = DateTime(_selected.year + dir, 1, 1);
+        _month = DateTime(_selected.year, 1);
+      default:
+        _month = DateTime(_month.year, _month.month + dir);
+        _selected = DateTime(_month.year, _month.month, 1);
+    }
   });
 
   void _today() => setState(() {
@@ -281,16 +459,37 @@ class _CalendarPageState extends State<CalendarPage> {
     _selected = CalFormat.day(now);
   });
 
+  void _setView(int v) {
+    setState(() {
+      _view = v;
+      _month = DateTime(_selected.year, _selected.month);
+    });
+    stows.calendarView.value = v;
+  }
+
+  Future<void> _search() async {
+    final o = await Navigator.of(context).push<CalOccurrence>(MaterialPageRoute(builder: (_) => CalendarSearchPage(repo: repo)));
+    if (o != null && mounted) {
+      setState(() {
+        _selected = CalFormat.day(o.start);
+        _month = DateTime(o.start.year, o.start.month);
+      });
+      await _show(o);
+    }
+  }
+
   Widget _syncButton() {
     final pending = repo.pendingCount;
     final icon = repo.syncing
         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
         : Icon(repo.lastError != null ? Icons.cloud_off : Icons.cloud_sync_outlined);
     return IconButton(
+      visualDensity: VisualDensity.compact,
       tooltip: repo.lastError ?? (pending > 0 ? '$pending Änderung(en) warten auf den Server' : 'Mit Nextcloud abgleichen'),
       onPressed: repo.syncing
           ? null
           : () async {
+              await repo.refreshOverlays(force: true);
               final r = await repo.sync(force: true);
               if (!mounted) return;
               final msg = r.error != null
@@ -303,39 +502,36 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   Widget _header() {
-    final cs = Theme.of(context).colorScheme;
+    const labels = {0: 'Monat', 1: 'Agenda', 2: 'Woche', 3: 'Tag', 4: 'Jahr'};
+    const compact = VisualDensity.compact;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 4, 0),
+      padding: const EdgeInsets.fromLTRB(4, 4, 0, 0),
       child: Row(
         children: [
-          if (_view == 0) ...[
-            IconButton(tooltip: 'Vorheriger Monat', icon: const Icon(Icons.chevron_left), onPressed: () => _step(-1)),
-            Flexible(
-              child: Text(
-                '${CalFormat.months[_month.month - 1]} ${_month.year}',
-                style: Theme.of(context).textTheme.titleLarge,
-                overflow: TextOverflow.ellipsis,
-              ),
+          if (_view != 1)
+            IconButton(visualDensity: compact, tooltip: 'Zurück', icon: const Icon(Icons.chevron_left), onPressed: () => _step(-1)),
+          Flexible(
+            child: Text(
+              _view == 1 ? 'Agenda' : _title,
+              style: Theme.of(context).textTheme.titleMedium,
+              overflow: TextOverflow.ellipsis,
             ),
-            IconButton(tooltip: 'Nächster Monat', icon: const Icon(Icons.chevron_right), onPressed: () => _step(1)),
-          ] else
-            Padding(padding: const EdgeInsets.only(left: 8), child: Text('Agenda', style: Theme.of(context).textTheme.titleLarge)),
-          const Spacer(),
-          TextButton(onPressed: _today, child: const Text('Heute')),
-          SegmentedButton<int>(
-            showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            segments: const [
-              ButtonSegment(value: 0, icon: Icon(Icons.calendar_view_month), tooltip: 'Monat'),
-              ButtonSegment(value: 1, icon: Icon(Icons.view_agenda_outlined), tooltip: 'Agenda'),
-            ],
-            selected: {_view},
-            onSelectionChanged: (s) {
-              setState(() => _view = s.first);
-              stows.calendarView.value = s.first;
-            },
           ),
-          IconButton(tooltip: 'Kalender auswählen', icon: Icon(Icons.layers_outlined, color: cs.onSurface), onPressed: _filter),
+          if (_view != 1)
+            IconButton(visualDensity: compact, tooltip: 'Weiter', icon: const Icon(Icons.chevron_right), onPressed: () => _step(1)),
+          const Spacer(),
+          IconButton(visualDensity: compact, tooltip: 'Heute', icon: const Icon(Icons.today), onPressed: _today),
+          PopupMenuButton<int>(
+            tooltip: 'Ansicht',
+            icon: const Icon(Icons.dashboard_customize_outlined),
+            onSelected: _setView,
+            itemBuilder: (c) => [
+              for (final e in labels.entries)
+                CheckedPopupMenuItem(value: e.key, checked: _view == e.key, child: Text(e.value)),
+            ],
+          ),
+          IconButton(visualDensity: compact, tooltip: 'Suchen', icon: const Icon(Icons.search), onPressed: _search),
+          IconButton(visualDensity: compact, tooltip: 'Kalender und Ebenen', icon: const Icon(Icons.layers_outlined), onPressed: _filter),
           _syncButton(),
         ],
       ),
@@ -582,6 +778,25 @@ class _CalendarPageState extends State<CalendarPage> {
     );
   }
 
+  Widget _grid(List<DateTime> days) => TimeGrid(
+    key: ValueKey('grid-${days.first}-${days.length}'),
+    days: days,
+    repo: repo,
+    onTap: _show,
+    onCreate: (start) => _createAt(start),
+    onChange: _change,
+    onDayTap: days.length > 1
+        ? (d) => setState(() {
+            _selected = d;
+            _view = 3;
+          })
+        : null,
+  );
+
+  Future<void> _createAt(DateTime start) async {
+    await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => EventEditorPage(day: start)));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -598,27 +813,44 @@ class _CalendarPageState extends State<CalendarPage> {
             Expanded(
               child: !repo.loaded
                   ? const Center(child: CircularProgressIndicator())
-                  : _view == 1
-                  ? _agenda()
-                  : LayoutBuilder(
-                      builder: (context, box) {
-                        final wide = box.maxWidth > box.maxHeight * 1.15;
-                        if (wide) {
-                          return Row(
+                  : switch (_view) {
+                      1 => _agenda(),
+                      2 => _grid([for (var i = 0; i < 7; i++) DateTime(_weekStart.year, _weekStart.month, _weekStart.day + i)]),
+                      3 => _grid([CalFormat.day(_selected)]),
+                      4 => YearView(
+                        year: _selected.year,
+                        repo: repo,
+                        onDay: (d) => setState(() {
+                          _selected = d;
+                          _month = DateTime(d.year, d.month);
+                          _view = 3;
+                        }),
+                        onMonth: (m) => setState(() {
+                          _selected = m;
+                          _month = m;
+                          _view = 0;
+                        }),
+                      ),
+                      _ => LayoutBuilder(
+                        builder: (context, box) {
+                          final wide = box.maxWidth > box.maxHeight * 1.15;
+                          if (wide) {
+                            return Row(
+                              children: [
+                                Expanded(flex: 3, child: LayoutBuilder(builder: (c, b) => _month_(b))),
+                                SizedBox(width: 340, child: _dayList()),
+                              ],
+                            );
+                          }
+                          return Column(
                             children: [
-                              Expanded(flex: 3, child: LayoutBuilder(builder: (c, b) => _month_(b))),
-                              SizedBox(width: 340, child: _dayList()),
+                              Expanded(flex: 5, child: LayoutBuilder(builder: (c, b) => _month_(b))),
+                              Expanded(flex: 4, child: _dayList()),
                             ],
                           );
-                        }
-                        return Column(
-                          children: [
-                            Expanded(flex: 5, child: LayoutBuilder(builder: (c, b) => _month_(b))),
-                            Expanded(flex: 4, child: _dayList()),
-                          ],
-                        );
-                      },
-                    ),
+                        },
+                      ),
+                    },
             ),
           ],
         ),
