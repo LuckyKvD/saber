@@ -16,7 +16,16 @@ import 'package:saber/data/pdf_library/pdf_library.dart';
 /// PDFs der Lesestube). Antippen öffnet, lange drücken nimmt den Favoriten
 /// heraus (PDFs verwaltet die Lesestube selbst).
 class FavoritesStrip extends StatefulWidget {
-  const FavoritesStrip({super.key});
+  const FavoritesStrip({super.key, this.only, this.height, this.empty});
+
+  /// Nur diese Einträge (Schlüssel), in dieser Reihenfolge. null/leer = alle Favoriten.
+  final List<String>? only;
+
+  /// Höhe des Streifens; ohne Angabe [stripHeight].
+  final double? height;
+
+  /// Wird statt eines leeren Streifens gezeigt.
+  final Widget? empty;
 
   @override
   State<FavoritesStrip> createState() => _FavoritesStripState();
@@ -97,14 +106,21 @@ class _FavoritesStripState extends State<FavoritesStrip> {
 
   @override
   Widget build(BuildContext context) {
-    final items = Favorites.instance.all;
+    var items = Favorites.instance.all;
+    final only = widget.only;
+    final filtered = only != null && only.isNotEmpty;
+    if (filtered) {
+      final byKey = {for (final f in items) f.key: f};
+      items = [for (final k in only) if (byKey[k] != null) byKey[k]!];
+    }
     // Angefangene Filme/Serien (nur mit Kino-Ordner) laufen am Ende derselben wischbaren Leiste mit;
     // insgesamt höchstens 15 Plätze, mindestens 3 davon für Filme.
-    final kino = KinoLibrary.instance.loaded && KinoLibrary.instance.rootUri != null ? KinoLibrary.instance.started.take((15 - items.length).clamp(3, 15)).toList() : const <KinoStarted>[];
-    if (items.isEmpty && kino.isEmpty) return const SizedBox.shrink();
+    final kino = !filtered && KinoLibrary.instance.loaded && KinoLibrary.instance.rootUri != null ? KinoLibrary.instance.started.take((15 - items.length).clamp(3, 15)).toList() : const <KinoStarted>[];
+    if (items.isEmpty && kino.isEmpty) return widget.empty ?? const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
+    final height = widget.height ?? stripHeight;
     return SizedBox(
-      height: stripHeight,
+      height: height,
       child: ListView.separated(
         key: const Key('favorites-strip'),
         scrollDirection: Axis.horizontal,
@@ -122,7 +138,7 @@ class _FavoritesStripState extends State<FavoritesStrip> {
                 borderRadius: BorderRadius.circular(5),
                 onTap: () => context.push(f.route),
                 onLongPress: () => Favorites.instance.toggle(f.key),
-                child: _FavSpine(path: f.key, title: f.title),
+                child: FavSpine(path: f.key, title: f.title, height: height - 12),
               ),
             );
           }
@@ -182,17 +198,18 @@ class _FavoritesStripState extends State<FavoritesStrip> {
 }
 
 /// Notizbuch als Buchrücken (kompakt) in der Favoriten-Leiste.
-class _FavSpine extends StatefulWidget {
-  const _FavSpine({required this.path, required this.title});
+class FavSpine extends StatefulWidget {
+  const FavSpine({super.key, required this.path, required this.title, this.height = _FavoritesStripState.stripHeight - 12});
 
   final String path;
   final String title;
+  final double height;
 
   @override
-  State<_FavSpine> createState() => _FavSpineState();
+  State<FavSpine> createState() => _FavSpineState();
 }
 
-class _FavSpineState extends State<_FavSpine> {
+class _FavSpineState extends State<FavSpine> {
   late NoteCover cover = NoteCover.peek(widget.path);
 
   @override
@@ -212,7 +229,7 @@ class _FavSpineState extends State<_FavSpine> {
     child: NoteSpineArt(
       cover: cover,
       title: widget.title,
-      height: _FavoritesStripState.stripHeight - 12,
+      height: widget.height,
       compact: true,
     ),
   );

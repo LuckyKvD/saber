@@ -1,0 +1,355 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/dash/dash_layout.dart';
+import 'package:saber/pages/home/dash/dash_host.dart';
+import 'package:saber/pages/home/dash/dash_registry.dart';
+
+/// Das Raster der Startseite. Normalmodus: Widgets nur benutzen. Bearbeitungsmodus:
+/// verschieben, Größe ändern, löschen, einstellen. Die Seite scrollt senkrecht.
+class DashGridView extends StatefulWidget {
+  const DashGridView({
+    super.key,
+    required this.layout,
+    required this.host,
+    required this.editing,
+    required this.onChanged,
+    required this.onDelete,
+    required this.onSettings,
+    required this.onEnterEdit,
+    this.bottomPadding = 96,
+  });
+
+  final DashLayout layout;
+  final DashHost host;
+  final bool editing;
+
+  /// Neuer Stand nach Verschieben oder Größenänderung (beim Loslassen).
+  final ValueChanged<DashLayout> onChanged;
+  final ValueChanged<DashItem> onDelete;
+  final ValueChanged<DashItem> onSettings;
+  final VoidCallback onEnterEdit;
+
+  /// Platz unten, damit die runden Buttons kein Widget verdecken.
+  final double bottomPadding;
+
+  @override
+  State<DashGridView> createState() => _DashGridViewState();
+}
+
+enum _Mode { move, resize }
+
+class _DashGridViewState extends State<DashGridView> {
+  final _scroll = ScrollController();
+  final _stackKey = GlobalKey();
+  final _viewKey = GlobalKey();
+
+  // Zug-Zustand
+  String? _dragId;
+  _Mode _mode = _Mode.move;
+  List<DashItem> _base = const [];
+  List<DashItem>? _preview;
+  Offset _grab = Offset.zero; // Fingerposition relativ zur linken oberen Ecke des Widgets
+  Offset _pointer = Offset.zero; // Fingerposition im Stack
+  Offset _global = Offset.zero;
+  Size _startSize = Size.zero;
+  Timer? _edgeTimer;
+  final _frozen = <String, Widget>{};
+
+  @override
+  void dispose() {
+    _edgeTimer?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  // ------------------------------------------------------------ Geometrie
+
+  double _cw = 100;
+  int get _cols => widget.layout.cols;
+  double get _stepX => _cw + DashGrid.gap;
+  static const _stepY = DashGrid.rowHeight + DashGrid.gap;
+
+  Rect _rect(DashItem i) => Rect.fromLTWH(i.x * _stepX, i.y * _stepY, i.w * _stepX - DashGrid.gap, i.h * _stepY - DashGrid.gap);
+
+  List<DashItem> get _items => _preview ?? widget.layout.items;
+
+  // --------------------------------------------------------------- Ziehen
+
+  void _startMove(DashItem it, DragStartDetails d) {
+    HapticFeedback.selectionClick();
+    final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    final local = box?.globalToLocal(d.globalPosition) ?? Offset.zero;
+    final r = _rect(it);
+    setState(() {
+      _dragId = it.id;
+      _mode = _Mode.move;
+      _base = widget.layout.items;
+      _preview = _base;
+      _grab = local - r.topLeft;
+      _pointer = local;
+      _global = d.globalPosition;
+    });
+    _startEdgeScroll();
+  }
+
+  void _startResize(DashItem it, DragStartDetails d) {
+    HapticFeedback.selectionClick();
+    final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    final local = box?.globalToLocal(d.globalPosition) ?? Offset.zero;
+    final r = _rect(it);
+    setState(() {
+      _dragId = it.id;
+      _mode = _Mode.resize;
+      _base = widget.layout.items;
+      _preview = _base;
+      _grab = local - r.bottomRight;
+      _pointer = local;
+      _global = d.globalPosition;
+      _startSize = r.size;
+    });
+    _startEdgeScroll();
+  }
+
+  void _update(Offset global) {
+    if (_dragId == null) return;
+    final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    _global = global;
+    _pointer = box.globalToLocal(global);
+    final it = _base.firstWhere((i) => i.id == _dragId);
+    final type = DashRegistry.byId(it.type);
+    List<DashItem> next;
+    if (_mode == _Mode.move) {
+      final tl = _pointer - _grab;
+      final tx = (tl.dx / _stepX).round();
+      final ty = (tl.dy / _stepY).round();
+      next = DashGrid.place(_base, it.id, tx, ty, it.w, it.h, _cols);
+    } else {
+      final br = _pointer - _grab; // untere rechte Ecke
+      final r = _rect(it);
+      var nw = ((br.dx - r.left + DashGrid.gap) / _stepX).round();
+      var nh = ((br.dy - r.top + DashGrid.gap) / _stepY).round();
+      final c = type?.clampSize(nw, nh, _cols) ?? (w: math.max(1, nw), h: math.max(1, nh));
+      nw = math.min(c.w, _cols - it.x);
+      nh = c.h;
+      next = DashGrid.place(_base, it.id, it.x, it.y, nw, nh, _cols);
+    }
+    setState(() => _preview = next);
+  }
+
+  void _end() {
+    _edgeTimer?.cancel();
+    final p = _preview;
+    final changed = p != null && _dragId != null;
+    setState(() {
+      _dragId = null;
+      _preview = null;
+      _frozen.clear();
+    });
+    if (changed) widget.onChanged(widget.layout.withItems(p));
+  }
+
+  /// Am oberen oder unteren Rand des sichtbaren Bereichs scrollt die Seite mit.
+  void _startEdgeScroll() {
+    _edgeTimer?.cancel();
+    _edgeTimer = Timer.periodic(const Duration(milliseconds: 16), (_) {
+      if (_dragId == null || !_scroll.hasClients) return;
+      final vb = _viewKey.currentContext?.findRenderObject() as RenderBox?;
+      if (vb == null) return;
+      final top = vb.localToGlobal(Offset.zero).dy;
+      final bottom = top + vb.size.height;
+      var dy = 0.0;
+      if (_global.dy < top + 56) dy = -12;
+      if (_global.dy > bottom - 56) dy = 12;
+      if (dy == 0) return;
+      final to = (_scroll.offset + dy).clamp(0.0, _scroll.position.maxScrollExtent);
+      if (to == _scroll.offset) return;
+      _scroll.jumpTo(to);
+      _update(_global);
+    });
+  }
+
+  // ---------------------------------------------------------------- Bauen
+
+  Widget _content(BuildContext context, DashItem it, DashSize size) {
+    final type = DashRegistry.byId(it.type);
+    if (type == null) return const SizedBox.shrink();
+    Widget build() => type.builder(context, widget.host, it, size);
+    if (_dragId == null) return build();
+    // Beim Ziehen den Inhalt nicht bei jedem Bild neu bauen (flüssig bleiben).
+    return _frozen.putIfAbsent('${it.id}:${it.w}x${it.h}:${it.settings}', build);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        _cw = (box.maxWidth - DashGrid.gap * (_cols - 1)) / _cols;
+        final items = _items;
+        final rows = items.fold<int>(0, (m, i) => math.max(m, i.bottom)) + (widget.editing ? 2 : 0);
+        final totalH = math.max(rows * _stepY, 0.0) + widget.bottomPadding;
+        final viewH = box.maxHeight.isFinite ? box.maxHeight : 2000.0;
+        return KeyedSubtree(
+          key: _viewKey,
+          child: AnimatedBuilder(
+            animation: _scroll,
+            builder: (context, _) {
+              final off = _scroll.hasClients ? _scroll.offset : 0.0;
+              final from = off - viewH * 0.5;
+              final to = off + viewH * 1.5;
+              return SingleChildScrollView(
+                controller: _scroll,
+                physics: _dragId != null ? const NeverScrollableScrollPhysics() : null,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onLongPress: widget.editing ? null : widget.onEnterEdit,
+                  child: SizedBox(
+                    key: _stackKey,
+                    width: box.maxWidth,
+                    height: totalH,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        if (_dragId != null) _ghost(items),
+                        for (final it in items)
+                          // Außerhalb des sichtbaren Bereichs wird nichts gebaut (und nichts aktualisiert).
+                          if (_rect(it).bottom >= from && _rect(it).top <= to || it.id == _dragId) _tile(context, it),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  /// Zielplatz des gezogenen Widgets.
+  Widget _ghost(List<DashItem> items) {
+    final it = items.where((i) => i.id == _dragId).firstOrNull;
+    if (it == null) return const SizedBox.shrink();
+    final r = _rect(it);
+    final cs = Theme.of(context).colorScheme;
+    return Positioned.fromRect(
+      rect: r,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: cs.primary.withValues(alpha: 0.12), border: Border.all(color: cs.primary, width: 2), borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+    );
+  }
+
+  Widget _tile(BuildContext context, DashItem it) {
+    final cs = Theme.of(context).colorScheme;
+    final type = DashRegistry.byId(it.type);
+    final dragging = it.id == _dragId;
+    var r = _rect(it);
+    if (dragging) {
+      if (_mode == _Mode.move) {
+        final tl = _pointer - _grab;
+        r = Rect.fromLTWH(tl.dx.clamp(0.0, math.max(0.0, _cw * _cols + DashGrid.gap * (_cols - 1) - r.width)), math.max(0, tl.dy), r.width, r.height);
+      } else {
+        final br = _pointer - _grab;
+        final w = (br.dx - r.left).clamp(_startSize.width * 0.3, _cw * _cols + DashGrid.gap * (_cols - 1) - r.left);
+        final h = math.max(DashGrid.rowHeight, br.dy - r.top);
+        r = Rect.fromLTWH(r.left, r.top, w, h);
+      }
+    }
+    final size = DashSize(it.w, it.h);
+    Widget body = type == null ? const SizedBox.shrink() : _content(context, it, size);
+
+    if (!widget.editing) {
+      // Ein längerer Druck auf ein Widget startet das Bearbeiten (innere Gesten haben Vorrang).
+      body = GestureDetector(behavior: HitTestBehavior.translucent, onLongPress: widget.onEnterEdit, child: body);
+    } else {
+      body = Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(child: body),
+          // Verschieben: ganze Fläche
+          Positioned.fill(
+            child: GestureDetector(
+              key: Key('dash-tile-${it.id}'),
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (d) => _startMove(it, d),
+              onPanUpdate: (d) => _update(d.globalPosition),
+              onPanEnd: (_) => _end(),
+              onPanCancel: _end,
+              child: DecoratedBox(
+                decoration: BoxDecoration(border: Border.all(color: cs.primary, width: 2), borderRadius: BorderRadius.circular(12), color: cs.primary.withValues(alpha: 0.04)),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 2,
+            right: 2,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (type?.settings != null) _roundButton(cs, Key('dash-settings-${it.id}'), Icons.settings, 'Einstellungen', () => widget.onSettings(it)),
+                const SizedBox(width: 4),
+                _roundButton(cs, Key('dash-delete-${it.id}'), Icons.close, 'Entfernen', () => widget.onDelete(it), error: true),
+              ],
+            ),
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: GestureDetector(
+              key: Key('dash-resize-${it.id}'),
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (d) => _startResize(it, d),
+              onPanUpdate: (d) => _update(d.globalPosition),
+              onPanEnd: (_) => _end(),
+              onPanCancel: _end,
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Align(
+                  alignment: Alignment.bottomRight,
+                  child: Container(
+                    margin: const EdgeInsets.all(4),
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
+                    child: Icon(Icons.open_in_full, size: 16, color: cs.onPrimary),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    body = RepaintBoundary(child: dragging ? Material(elevation: 8, color: Colors.transparent, borderRadius: BorderRadius.circular(12), child: body) : body);
+    return AnimatedPositioned(
+      key: ValueKey('dash-pos-${it.id}'),
+      duration: dragging || !widget.editing ? Duration.zero : const Duration(milliseconds: 160),
+      curve: Curves.easeOut,
+      left: r.left,
+      top: r.top,
+      width: r.width,
+      height: r.height,
+      child: body,
+    );
+  }
+
+  Widget _roundButton(ColorScheme cs, Key key, IconData icon, String tip, VoidCallback onTap, {bool error = false}) => Tooltip(
+    message: tip,
+    child: Material(
+      color: error ? cs.errorContainer : cs.primaryContainer,
+      shape: const CircleBorder(),
+      child: InkWell(
+        key: key,
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(width: 32, height: 32, child: Icon(icon, size: 18, color: error ? cs.onErrorContainer : cs.onPrimaryContainer)),
+      ),
+    ),
+  );
+}

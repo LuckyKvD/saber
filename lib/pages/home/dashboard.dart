@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/call_log.dart';
+import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/phone.dart';
 import 'package:saber/components/tasks/new_contact_dialog.dart';
@@ -16,26 +18,37 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/data/dash/dash_layout.dart';
+import 'package:saber/data/dash/dash_ops.dart';
+import 'package:saber/data/dash/dash_store.dart';
+import 'package:saber/pages/home/dash/dash_gallery.dart';
+import 'package:saber/pages/home/dash/dash_grid.dart';
+import 'package:saber/pages/home/dash/dash_host.dart';
+import 'package:saber/pages/home/dash/dash_registry.dart';
+import 'package:saber/pages/home/dash/dash_util.dart';
+import 'package:saber/pages/home/dash/dash_widgets.dart';
 import 'package:saber/pages/home/dashboard_edit.dart';
 import 'package:saber/pages/home/dial_pad.dart';
 import 'package:saber/pages/home/dashboard_month.dart';
-import 'package:saber/pages/home/favorites_strip.dart';
 import 'package:saber/pages/home/home.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Feder-Startseite: Termine und Aufgaben der nächsten Tage aus Nextcloud,
 /// Favoriten-Kontakte und Sprünge in die Bereiche.
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key});
+  const DashboardPage({super.key, this.store});
 
-  /// Wie viele Kalendertage (ab heute) Termine und Aufgaben gezeigt werden.
-  static const days = 3;
+  /// Wie viele Kalendertage (ab heute) geladen werden; jedes Termine-Widget zeigt davon 1, 3 oder 7.
+  static const days = 7;
+
+  /// Ablage der Layouts (Tests übergeben eine im Speicher).
+  final DashStore? store;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
 }
 
-class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserver {
+class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserver implements DashHost {
   static final _log = Logger('Dashboard');
 
   List<DavEvent> _events = const [];
@@ -50,6 +63,14 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   List<CallEntry> _calls = const [];
   bool _callsOk = false;
   List<DavCollection>? _calCache, _listCache;
+  final List<DavTask> _doneTasks = [];
+  DateTime? _filterDay;
+
+  // Widget-Layout
+  late final DashStore _store = widget.store ?? PrefsDashStore();
+  DashLayout? _layout;
+  String _layoutKey = '';
+  var _editing = false;
 
   static const _wd = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
   static const _mon = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -57,6 +78,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   @override
   void initState() {
     super.initState();
+    registerDashWidgets();
     WidgetsBinding.instance.addObserver(this);
     _readCache();
     unawaited(KinoLibrary.instance.load().then((_) {
@@ -586,7 +608,12 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     try {
       await NextcloudDav.updateTask(t, complete: true);
       // sofort aus der Anzeige nehmen, dann abgleichen
-      if (mounted) setState(() => _tasks = [for (final x in _tasks) if (x.href != t.href) x]);
+      if (mounted) {
+        setState(() {
+          _tasks = [for (final x in _tasks) if (x.href != t.href) x];
+          _doneTasks.add(t);
+        });
+      }
       await _refresh();
     } catch (e) {
       _snack('$e');
@@ -698,55 +725,225 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     }
   }
 
+  // ------------------------------------------------- Widget-Layout (Raster)
+
+  bool _isKnown(String type) => DashRegistry.isKnown(type);
+
+  /// Holt das Layout für Ausrichtung und Spaltenzahl (gespeichert oder Standard).
+  DashLayout _layoutFor(int cols, bool landscape) {
+    final key = DashStore.keyFor(landscape: landscape, cols: cols);
+    if (_layout == null || key != _layoutKey) {
+      _layoutKey = key;
+      _layout = _store.loadOrDefault(key, cols, known: _isKnown);
+    }
+    return _layout!;
+  }
+
+  void _commitLayout(DashLayout l) {
+    setState(() => _layout = l);
+    _store.save(_layoutKey, l);
+  }
+
+  Future<void> _addWidget() async {
+    final type = await showDashGallery(context);
+    final l = _layout;
+    if (type == null || l == null || !mounted) return;
+    final c = type.clampSize(type.defW, type.defH, l.cols);
+    _commitLayout(DashOps.add(l, type.id, c.w, c.h).$1);
+  }
+
+  void _deleteWidget(DashItem it) {
+    final l = _layout;
+    if (l == null) return;
+    _commitLayout(DashOps.remove(l, it.id));
+    final m = ScaffoldMessenger.of(context)..clearSnackBars();
+    m.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        content: Text('${DashRegistry.byId(it.type)?.name ?? 'Widget'} entfernt'),
+        action: SnackBarAction(
+          label: 'Rückgängig',
+          onPressed: () {
+            final cur = _layout;
+            if (cur == null || !mounted) return;
+            _commitLayout(DashOps.restore(cur, it));
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _widgetSettings(DashItem it) async {
+    final type = DashRegistry.byId(it.type);
+    final l = _layout;
+    if (type?.settings == null || l == null) return;
+    final res = await type!.settings!(context, this, it);
+    if (res == null || !mounted) return;
+    final cur = _layout;
+    if (cur == null) return;
+    _commitLayout(DashOps.setSettings(cur, it.id, res));
+  }
+
+  void _resetLayout() {
+    final before = _layout;
+    if (before == null) return;
+    _commitLayout(DashDefaults.forCols(before.cols));
+    final m = ScaffoldMessenger.of(context)..clearSnackBars();
+    m.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        content: const Text('Auf Standard zurückgesetzt'),
+        action: SnackBarAction(label: 'Rückgängig', onPressed: () => _commitLayout(before)),
+      ),
+    );
+  }
+
+  void _setEditing(bool v) {
+    if (_editing == v) return;
+    setState(() => _editing = v);
+  }
+
+  // --------------------------------------------------------- DashHost
+
+  @override
+  BuildContext get hostContext => context;
+  @override
+  List<DavEvent> get events => _events;
+  @override
+  List<DavEvent> get monthEvents => _monthEvents;
+  @override
+  List<DavTask> get tasks => _tasks;
+  @override
+  List<DavTask> get doneTasks => _doneTasks;
+  @override
+  List<DavContact> get favContacts => _favs;
+  @override
+  List<CallEntry> get calls => _calls;
+  @override
+  bool get callsAllowed => _callsOk;
+  @override
+  bool get nextcloudChosen => !(stows.dashCalendars.value.isEmpty && stows.dashTaskLists.value.isEmpty);
+  @override
+  DateTime? get filterDay => _filterDay;
+  @override
+  String? get filterTargetId => _layout?.items.where((i) => i.type == DashTypes.termine).firstOrNull?.id;
+  @override
+  void setFilterDay(DateTime? d) => setState(() => _filterDay = d);
+  @override
+  Future<void> editEvent([DavEvent? e]) => _editEvent(e);
+  @override
+  Future<void> editTask([DavTask? t]) => _editTask(t);
+  @override
+  Future<void> completeTask(DavTask t) => _completeTask(t);
+  @override
+  Future<void> setPriority(DavTask t, int p) => _setPriority(t, p);
+  @override
+  Future<void> rescheduleTask(DavTask t, String when) {
+    final base = _day(DateTime.now());
+    return switch (when) {
+      'today' => _rescheduleTask(t, base),
+      'tomorrow' => _rescheduleTask(t, DateTime(base.year, base.month, base.day + 1)),
+      'day2' => _rescheduleTask(t, DateTime(base.year, base.month, base.day + 2)),
+      'week' => _rescheduleTask(t, DateTime(base.year, base.month, base.day + 7)),
+      _ => _pickRescheduleDate(t),
+    };
+  }
+
+  @override
+  Future<void> callContact(DavContact c) => _callContact(c);
+  @override
+  Future<void> contactSheet(DavContact c) => _contactSheet(c);
+  @override
+  Future<void> chooseFavContacts() => _chooseFavs();
+  @override
+  Future<void> allowCalls() => _allowCalls();
+  @override
+  Future<void> dial(CallEntry c) => _dial(c);
+  @override
+  Future<void> chooseSources() => _choose();
+  @override
+  void loadMonth(DateTime month) => unawaited(_loadMonth(month));
+
+  @override
+  void onDay(DateTime d) {
+    // Mit einem Termine-Widget: Tag dort als Filter zeigen (nochmal antippen hebt ihn auf).
+    if (filterTargetId != null) {
+      setState(() => _filterDay = _filterDay != null && _day(_filterDay!) == _day(d) ? null : d);
+      return;
+    }
+    unawaited(_showDay(d));
+  }
+
+  @override
+  Future<List<String>> calendarNames() => _names(NcKind.event, stows.dashCalendars.value, {for (final e in _events) ?e.calendar});
+
+  @override
+  Future<List<String>> taskListNames() => _names(NcKind.task, stows.dashTaskLists.value, {for (final t in _tasks) ?t.list});
+
+  Future<List<String>> _names(NcKind kind, List<String> chosen, Set<String> fallback) async {
+    try {
+      final l = await _collections(kind);
+      if (l != null) {
+        final n = [for (final c in l) if (chosen.contains(c.url.toString())) c.name];
+        if (n.isNotEmpty) return n;
+      }
+    } on Object {
+      // dann die Namen aus den geladenen Daten
+    }
+    return fallback.toList()..sort();
+  }
+
   // --------------------------------------------------------------- Bauen
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final now = DateTime.now();
-    final nothingChosen = stows.dashCalendars.value.isEmpty && stows.dashTaskLists.value.isEmpty;
-    _flow = MediaQuery.sizeOf(context).width < 520;
-    final events = _panel(
-      cs,
-      Icons.event,
-      'Termine',
-      nothingChosen ? [_choosePrompt()] : _eventRows(cs),
-      onAdd: () => _editEvent(),
-    );
-    final tasks = _panel(
-      cs,
-      Icons.checklist,
-      'Aufgaben',
-      nothingChosen ? [_choosePrompt()] : _taskRows(cs),
-      onAdd: () => _editTask(),
-    );
-    final month = DashMonthCard(events: _monthEvents, onMonth: (m) => unawaited(_loadMonth(m)), onDay: _showDay);
-    final monthSmall = DashMonthCard(events: _monthEvents, onMonth: (m) => unawaited(_loadMonth(m)), onDay: _showDay, compact: true);
-    final recent = _panel(cs, Icons.star, 'Kontakte', _favRows(cs), onAdd: _chooseFavs);
-    final calls = _panel(cs, Icons.phone, 'Anrufe', _callRows(cs));
+    final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     return Scaffold(
       appBar: AppBar(
-        title: Text('${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
-        actions: [
-          IconButton(key: const Key('dup-contacts-btn'), tooltip: 'Doppelte Kontakte suchen', icon: const Icon(Icons.people_alt_outlined), onPressed: _openDuplicates),
-          IconButton(key: const Key('new-contact-btn'), tooltip: 'Neuer Kontakt', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _newContact()),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(14),
-              child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-            )
-          else
-            IconButton(
-              tooltip: 'Aktualisieren',
-              icon: const Icon(Icons.refresh),
-              onPressed: () {
-                unawaited(_loadFavs(force: true));
-                unawaited(_loadCalls());
-                unawaited(_refresh());
-              },
-            ),
-          IconButton(tooltip: 'Kalender und Aufgabenlisten wählen', icon: const Icon(Icons.tune), onPressed: _choose),
-        ],
+        title: Text(_editing ? 'Startseite bearbeiten' : '${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
+        actions: _editing
+            ? [
+                IconButton(key: const Key('dash-add'), tooltip: 'Widget hinzufügen', icon: const Icon(Icons.add), onPressed: _addWidget),
+                PopupMenuButton<String>(
+                  key: const Key('dash-more'),
+                  onSelected: (v) {
+                    if (v == 'reset') _resetLayout();
+                  },
+                  itemBuilder: (_) => const [PopupMenuItem(value: 'reset', child: Text('Auf Standard zurücksetzen'))],
+                ),
+                TextButton(key: const Key('dash-done'), onPressed: () => _setEditing(false), child: const Text('Fertig')),
+              ]
+            : [
+                IconButton(key: const Key('dash-edit-btn'), tooltip: 'Startseite bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => _setEditing(true)),
+                IconButton(key: const Key('new-contact-btn'), tooltip: 'Neuer Kontakt', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _newContact()),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                  )
+                else
+                  IconButton(
+                    tooltip: 'Aktualisieren',
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () {
+                      unawaited(_loadFavs(force: true));
+                      unawaited(_loadCalls());
+                      unawaited(_refresh());
+                    },
+                  ),
+                PopupMenuButton<String>(
+                  key: const Key('dash-menu'),
+                  onSelected: (v) {
+                    if (v == 'choose') _choose();
+                    if (v == 'dups') _openDuplicates();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'choose', child: Text('Kalender und Aufgabenlisten wählen …')),
+                    PopupMenuItem(key: Key('dup-contacts-btn'), value: 'dups', child: Text('Doppelte Kontakte suchen …')),
+                  ],
+                ),
+              ],
       ),
       floatingActionButton: Row(
         mainAxisSize: MainAxisSize.min,
@@ -771,7 +968,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       ),
       body: LayoutBuilder(
         builder: (context, box) {
-          final wide = box.maxWidth >= 520;
+          final cs = Theme.of(context).colorScheme;
+          final cols = DashGrid.colsFor(box.maxWidth);
+          final layout = _layoutFor(cols, landscape);
           final stand = _stand == null
               ? null
               : Text(
@@ -779,124 +978,46 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall,
                 );
-          // Große Tablets (S11 Ultra): vier Listen nebeneinander (quer) bzw. 2×2 (hoch),
-          // rechts ein breiter Monatskalender. Kleinere Geräte behalten ihr Layout.
-          if (MediaQuery.sizeOf(context).shortestSide >= 840) {
-            final landscape = box.maxWidth >= 1100;
-            final month = DashMonthCard(events: _monthEvents, onMonth: (m) => unawaited(_loadMonth(m)), onDay: _showDay);
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Column(
-                children: [
-                  _jumpRow(cs),
-                  const FavoritesStrip(),
-                  if (_error != null) _note(cs, _error!),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: landscape
-                              ? Row(
-                                  children: [
-                                    Expanded(child: events),
-                                    const SizedBox(width: 8),
-                                    Expanded(child: tasks),
-                                    const SizedBox(width: 8),
-                                    Expanded(child: recent),
-                                    const SizedBox(width: 8),
-                                    Expanded(child: calls),
-                                  ],
-                                )
-                              : Column(
-                                  children: [
-                                    Expanded(child: Row(children: [Expanded(child: events), const SizedBox(width: 8), Expanded(child: tasks)])),
-                                    const SizedBox(height: 8),
-                                    Expanded(child: Row(children: [Expanded(child: recent), const SizedBox(width: 8), Expanded(child: calls)])),
-                                  ],
-                                ),
-                        ),
-                        const SizedBox(width: 8),
-                        // Unten rechts liegen die drei runden Buttons: darüber endet der Kalender.
-                        SizedBox(
-                          width: landscape ? 380 : 320,
-                          child: Column(children: [Expanded(child: month), const SizedBox(height: 68)]),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (stand != null) Padding(padding: const EdgeInsets.only(top: 4), child: stand),
-                ],
-              ),
-            );
-          }
-          if (wide) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Column(
-                children: [
-                  _jumpRow(cs),
-                  const FavoritesStrip(),
-                  if (_error != null) _note(cs, _error!),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    flex: 6,
-                    child: Row(
-                      children: [
-                        Expanded(child: events),
-                        const SizedBox(width: 8),
-                        Expanded(child: tasks),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    flex: 4,
-                    child: Row(
-                      children: [
-                        Expanded(child: recent),
-                        const SizedBox(width: 8),
-                        Expanded(child: calls),
-                        const SizedBox(width: 8),
-                        // Unten rechts liegen die drei runden Buttons: darüber endet der Kalender.
-                        SizedBox(
-                          width: 200,
-                          child: Column(children: [Expanded(child: monthSmall), const SizedBox(height: 68)]),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (stand != null) Padding(padding: const EdgeInsets.only(top: 4), child: stand),
-                ],
-              ),
-            );
-          }
-          // schmale Fenster: untereinander, Seite scrollt
-          return RefreshIndicator(
-            onRefresh: () async {
-              unawaited(_loadFavs(force: true));
-              unawaited(_loadCalls());
-              await _refresh();
+          final grid = DashGridView(
+            key: ValueKey('dash-grid-$_layoutKey'),
+            layout: layout,
+            host: this,
+            editing: _editing,
+            onChanged: _commitLayout,
+            onDelete: _deleteWidget,
+            onSettings: _widgetSettings,
+            onEnterEdit: () {
+              HapticFeedback.mediumImpact();
+              _setEditing(true);
             },
-            child: ListView(
-              padding: const EdgeInsets.all(12),
+            // Unten liegen die runden Buttons: darüber endet der Inhalt.
+            bottomPadding: 96,
+          );
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Column(
               children: [
-                _jumpRow(cs),
-                const FavoritesStrip(),
-                if (_error != null) _note(cs, _error!),
+                if (!_editing) _jumpRow(cs),
+                if (_editing)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text('Ziehen zum Verschieben, Ecke unten rechts zum Vergrößern, × zum Entfernen.', style: Theme.of(context).textTheme.bodySmall),
+                  ),
+                if (_error != null && !_editing) _note(cs, _error!),
                 const SizedBox(height: 8),
-                events,
-                const SizedBox(height: 8),
-                tasks,
-                const SizedBox(height: 8),
-                recent,
-                const SizedBox(height: 8),
-                calls,
-                const SizedBox(height: 8),
-                SizedBox(height: 300, child: month),
-                if (stand != null) Padding(padding: const EdgeInsets.only(top: 4), child: stand),
-                const SizedBox(height: 72),
+                Expanded(
+                  child: _editing
+                      ? grid
+                      : RefreshIndicator(
+                          onRefresh: () async {
+                            unawaited(_loadFavs(force: true));
+                            unawaited(_loadCalls());
+                            await _refresh();
+                          },
+                          child: grid,
+                        ),
+                ),
+                if (stand != null && !_editing) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: stand),
               ],
             ),
           );
@@ -904,13 +1025,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       ),
     );
   }
-
-  Widget _choosePrompt() => ListTile(
-    leading: const Icon(Icons.add_circle_outline),
-    title: const Text('Kalender und Aufgabenlisten wählen'),
-    subtitle: const Text('Nur die gewählten werden angezeigt.'),
-    onTap: _choose,
-  );
 
   Widget _note(ColorScheme cs, String text) => Card(
     color: cs.errorContainer,
@@ -962,174 +1076,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     );
   }
 
-  /// Karte mit Kopfzeile und eigener, scrollbarer Liste.
-  /// Schmale Anzeige: Felder wachsen mit ihrem Inhalt, nur die Seite scrollt (kein Scrollen im Scrollen).
-  bool _flow = false;
-
-  Widget _panel(ColorScheme cs, IconData icon, String title, List<Widget> rows, {VoidCallback? onAdd}) => Card(
-    margin: EdgeInsets.zero,
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-          child: Row(
-            children: [
-              Icon(icon, color: cs.primary),
-              const SizedBox(width: 8),
-              Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
-              if (onAdd != null) IconButton(tooltip: 'Neu', visualDensity: VisualDensity.compact, icon: const Icon(Icons.add), onPressed: onAdd),
-            ],
-          ),
-        ),
-        if (_flow)
-          Padding(padding: const EdgeInsets.only(bottom: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows))
-        else
-          Expanded(child: Scrollbar(child: ListView(padding: const EdgeInsets.only(bottom: 8), children: rows))),
-      ],
-    ),
-  );
-
-  List<Widget> _eventRows(ColorScheme cs) {
-    final today = _day(DateTime.now());
-    final end = DateTime(today.year, today.month, today.day + DashboardPage.days);
-    final byDay = <DateTime, List<DavEvent>>{};
-    for (final e in _events) {
-      // mehrtägige Termine an jedem Tag im Zeitraum zeigen
-      var d = _day(e.start).isBefore(today) ? today : _day(e.start);
-      final last = e.allDay ? e.end.subtract(const Duration(seconds: 1)) : e.end;
-      do {
-        if (d.isBefore(end)) byDay.putIfAbsent(d, () => []).add(e);
-        d = DateTime(d.year, d.month, d.day + 1);
-      } while (!d.isAfter(_day(last)));
-    }
-    if (byDay.isEmpty) {
-      return [const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 8), child: Text('Keine Termine in den nächsten Tagen.'))];
-    }
-    final days = byDay.keys.toList()..sort();
-    return [
-      for (final d in days) ...[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Text(_dayLabel(d), style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600)),
-        ),
-        for (final e in byDay[d]!)
-          ListTile(
-            dense: true,
-            visualDensity: VisualDensity.compact,
-            leading: SizedBox(
-              width: 86,
-              child: Text(
-                e.allDay ? 'ganztägig' : '${_two(e.start.hour)}:${_two(e.start.minute)}–${_two(e.end.hour)}:${_two(e.end.minute)}',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-            title: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-              [if (e.location != null) e.location!, if (e.calendar != null) e.calendar!, if (e.recurring) 'Serie'].join(' · '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            onTap: () => _editEvent(e),
-          ),
-      ],
-    ];
-  }
-
-  List<Widget> _taskRows(ColorScheme cs) {
-    final today = _day(DateTime.now());
-    final end = DateTime(today.year, today.month, today.day + DashboardPage.days);
-    final shown = [
-      for (final t in _tasks)
-        if (t.due != null && t.due!.isBefore(end)) t,
-    ]..sort((a, b) {
-        // Erst nach Tag, innerhalb des Tages nach Priorität (hoch zuerst), dann Uhrzeit, dann Titel.
-        final d = _day(a.due!).compareTo(_day(b.due!));
-        if (d != 0) return d;
-        final p = a.priorityRank.compareTo(b.priorityRank);
-        if (p != 0) return p;
-        final t = a.due!.compareTo(b.due!);
-        return t != 0 ? t : a.title.toLowerCase().compareTo(b.title.toLowerCase());
-      });
-    final undated = _tasks.where((t) => t.due == null).length;
-    final rows = <Widget>[];
-    for (final t in shown) {
-      final late = t.dueHasTime ? t.due!.isBefore(DateTime.now()) : _day(t.due!).isBefore(today);
-      final d = t.due!;
-      final when = _day(d) == today ? 'heute' : '${d.day}.${d.month}.';
-      rows.add(
-        ListTile(
-          dense: true,
-          visualDensity: VisualDensity.compact,
-          contentPadding: const EdgeInsets.only(left: 4, right: 0),
-          leading: Checkbox(value: false, onChanged: t.href == null ? null : (_) => _completeTask(t)),
-          title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            '${late ? 'überfällig · ' : ''}$when${t.dueHasTime ? ' ${_two(d.hour)}:${_two(d.minute)}' : ''}${t.list == null ? '' : ' · ${t.list}'}',
-            style: late ? TextStyle(color: cs.error) : null,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PopupMenuButton<int>(
-                tooltip: 'Priorität',
-                icon: Icon(
-                  t.priority == 0 ? Icons.outlined_flag : Icons.flag,
-                  size: 20,
-                  color: switch (taskPriorityBucket(t.priority)) { 1 => cs.error, 5 => Colors.orange, 9 => cs.primary, _ => null },
-                ),
-                onSelected: t.href == null ? null : (v) => _setPriority(t, v),
-                itemBuilder: (c) => const [
-                  PopupMenuItem(value: 1, child: Text('Hoch')),
-                  PopupMenuItem(value: 5, child: Text('Mittel')),
-                  PopupMenuItem(value: 9, child: Text('Niedrig')),
-                  PopupMenuItem(value: 0, child: Text('Keine')),
-                ],
-              ),
-              PopupMenuButton<String>(
-            tooltip: 'Neu terminieren',
-            icon: const Icon(Icons.event_repeat, size: 20),
-            onSelected: (v) {
-              final base = _day(DateTime.now());
-              switch (v) {
-                case 'today':
-                  _rescheduleTask(t, base);
-                case 'tomorrow':
-                  _rescheduleTask(t, DateTime(base.year, base.month, base.day + 1));
-                case 'day2':
-                  _rescheduleTask(t, DateTime(base.year, base.month, base.day + 2));
-                case 'week':
-                  _rescheduleTask(t, DateTime(base.year, base.month, base.day + 7));
-                default:
-                  _pickRescheduleDate(t);
-              }
-            },
-            itemBuilder: (c) => const [
-              PopupMenuItem(value: 'today', child: Text('Heute')),
-              PopupMenuItem(value: 'tomorrow', child: Text('Morgen')),
-              PopupMenuItem(value: 'day2', child: Text('Übermorgen')),
-              PopupMenuItem(value: 'week', child: Text('In einer Woche')),
-              PopupMenuItem(value: 'pick', child: Text('Datum wählen …')),
-            ],
-          ),
-            ],
-          ),
-          onTap: () => _editTask(t),
-        ),
-      );
-    }
-    if (rows.isEmpty) {
-      rows.add(const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 8), child: Text('Keine fälligen Aufgaben in den nächsten Tagen.')));
-    }
-    if (undated > 0) {
-      rows.add(Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: Text('Dazu $undated Aufgabe(n) ohne Fälligkeitsdatum.', style: Theme.of(context).textTheme.bodySmall)));
-    }
-    return rows;
-  }
-
   /// Langes Drücken auf einen Kontakt: bearbeiten oder löschen (kein ⋮ in der schmalen Karte).
   Future<void> _contactSheet(DavContact c) async {
     final a = await showModalBottomSheet<ContactAction>(
@@ -1148,69 +1094,5 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     );
     if (a == ContactAction.edit) await _editContact(c);
     if (a == ContactAction.delete) await _removeContact(c);
-  }
-
-  List<Widget> _favRows(ColorScheme cs) {
-    if (_favs.isEmpty) {
-      return [
-        ListTile(
-          leading: const Icon(Icons.star_border),
-          title: const Text('Keine Favoriten'),
-          subtitle: const Text('Antippen und Kontakte wählen. In Nextcloud markierte Favoriten erscheinen automatisch.'),
-          onTap: _chooseFavs,
-        ),
-      ];
-    }
-    return [
-      for (final c in _favs)
-        ListTile(
-          dense: true,
-          visualDensity: VisualDensity.compact,
-          leading: ContactAvatar(c),
-          title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            c.phones.isEmpty ? 'Keine Rufnummer' : (c.phones.length == 1 ? c.phones.first.number : '${c.phones.length} Rufnummern'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: Icon(Icons.phone, size: 20, color: cs.primary),
-          onTap: () => _callContact(c),
-          onLongPress: () => _contactSheet(c),
-        ),
-    ];
-  }
-
-  List<Widget> _callRows(ColorScheme cs) {
-    if (!_callsOk) {
-      return [
-        ListTile(
-          leading: const Icon(Icons.lock_outline),
-          title: const Text('Anrufliste anzeigen'),
-          subtitle: const Text('Feder liest nur die letzten Anrufe, nichts verlässt das Gerät.'),
-          onTap: _allowCalls,
-        ),
-      ];
-    }
-    if (_calls.isEmpty) {
-      return [const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 8), child: Text('Keine Anrufe.'))];
-    }
-    final today = _day(DateTime.now());
-    return [
-      for (final c in _calls)
-        ListTile(
-          dense: true,
-          visualDensity: VisualDensity.compact,
-          leading: Icon(
-            c.missed ? Icons.call_missed : (c.outgoing ? Icons.call_made : Icons.call_received),
-            color: c.missed ? cs.error : null,
-          ),
-          title: Text(c.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: c.missed ? TextStyle(color: cs.error) : null),
-          subtitle: Text(
-            '${_day(c.date) == today ? 'heute' : '${c.date.day}.${c.date.month}.'} ${_two(c.date.hour)}:${_two(c.date.minute)}'
-            '${c.missed ? ' · verpasst' : (c.duration > 0 ? ' · ${c.duration ~/ 60}:${_two(c.duration % 60)} min' : '')}',
-          ),
-          onTap: () => _dial(c),
-        ),
-    ];
   }
 }

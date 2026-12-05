@@ -658,6 +658,12 @@ class Stows {
     '',
     volatile: !_isOnMainIsolate,
   );
+  /// Feder-Startseite: Widget-Layouts (JSON, je Ausrichtung und Spaltenzahl), nur lokal.
+  final dashLayouts = PlainStow(
+    'dashLayouts',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
   final dashCache = PlainStow(
     'dashCache',
     '',

@@ -10,7 +10,11 @@ class DashMonthCard extends StatefulWidget {
     required this.onMonth,
     required this.onDay,
     this.compact = false,
+    this.selected,
   });
+
+  /// Vom Nutzer gewählter Tag (filtert das Termine-Widget); wird umrandet.
+  final DateTime? selected;
 
   /// Kleine Fassung: kurzer Monatsname, dichtere Zellen.
   final bool compact;
@@ -90,6 +94,7 @@ class _DashMonthCardState extends State<DashMonthCard> {
       if (dayNo < 1 || dayNo > count) return const SizedBox.shrink();
       final d = DateTime(first.year, first.month, dayNo);
       final isToday = d == today;
+      final isSel = widget.selected != null && DateTime(widget.selected!.year, widget.selected!.month, widget.selected!.day) == d;
       final has = marked.contains(d);
       final weekend = d.weekday >= 6;
       return InkWell(
@@ -99,7 +104,9 @@ class _DashMonthCardState extends State<DashMonthCard> {
           child: Container(
             width: dot,
             height: dot,
-            decoration: isToday ? BoxDecoration(color: cs.primary, shape: BoxShape.circle) : null,
+            decoration: isToday
+                ? BoxDecoration(color: cs.primary, shape: BoxShape.circle, border: isSel ? Border.all(color: cs.tertiary, width: 2) : null)
+                : (isSel ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: cs.primary, width: 2)) : null),
             child: Stack(
               alignment: Alignment.center,
               children: [

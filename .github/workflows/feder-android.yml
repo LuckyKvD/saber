@@ -72,7 +72,25 @@ jobs:
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
 
       - name: Krypto-Tests (Feder-Verschlüsselung)
-        run: flutter test test/fast_bson_test.dart test/feder_crypto_test.dart test/saber_legacy_crypto_test.dart test/local_crypto_test.dart test/shape_recognizer_test.dart test/due_date_parser_test.dart test/contact_parser_test.dart test/math_solver_test.dart test/table_builder_test.dart test/note_templates_test.dart test/handwriting_pixels_test.dart test/search_text_test.dart test/hunspell_test.dart test/doc_model_test.dart test/doc_editor_test.dart test/doc_perf_test.dart test/doc_table_test.dart test/doc_import_test.dart test/own_versions_test.dart test/doc_spell_test.dart test/sheet_test.dart test/xlsx_test.dart test/sheet_editor_test.dart test/sheet_spell_doc_test.dart test/pdf_append_test.dart test/pdf_library_test.dart test/phone_navbar_test.dart test/backup_week_test.dart test/favorites_test.dart test/voice_notes_test.dart test/dial_pad_test.dart test/cover_spine_test.dart test/kino_test.dart test/mediathek_test.dart test/ai_create_test.dart test/news_test.dart test/ai_client_test.dart test/ai_formula_test.dart
+        run: flutter test test/fast_bson_test.dart test/feder_crypto_test.dart test/saber_legacy_crypto_test.dart test/local_crypto_test.dart test/shape_recognizer_test.dart test/due_date_parser_test.dart test/contact_parser_test.dart test/math_solver_test.dart test/table_builder_test.dart test/note_templates_test.dart test/handwriting_pixels_test.dart test/search_text_test.dart test/hunspell_test.dart test/doc_model_test.dart test/doc_editor_test.dart test/doc_perf_test.dart test/doc_table_test.dart test/doc_import_test.dart test/own_versions_test.dart test/doc_spell_test.dart test/sheet_test.dart test/xlsx_test.dart test/sheet_editor_test.dart test/sheet_spell_doc_test.dart test/pdf_append_test.dart test/pdf_library_test.dart test/phone_navbar_test.dart test/backup_week_test.dart test/favorites_test.dart test/voice_notes_test.dart test/dial_pad_test.dart test/cover_spine_test.dart test/kino_test.dart test/mediathek_test.dart test/ai_create_test.dart test/news_test.dart test/ai_client_test.dart test/ai_formula_test.dart test/dash_layout_test.dart test/dash_grid_test.dart
+
+      - name: Startseiten-Bilder (Goldens in vier Größen)
+        run: |
+          n=$(ls test/goldens/dash_*.png 2>/dev/null | wc -l)
+          if [ "$n" -ge 8 ]; then
+            flutter test test/dash_golden_test.dart
+          else
+            echo "Noch keine Referenzbilder: werden erzeugt (nur Rendern ohne Fehler wird geprüft)."
+            flutter test --update-goldens test/dash_golden_test.dart
+          fi
+
+      - name: Startseiten-Bilder hochladen
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dash-goldens-${{ github.run_number }}
+          path: test/goldens/dash_*.png
+          if-no-files-found: ignore
 
       - name: Build apk
         run: |
