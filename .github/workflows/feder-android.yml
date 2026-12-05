@@ -8,6 +8,9 @@ on:
     paths-ignore:
       - "**.md"
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build APK (FOSS)
@@ -91,6 +94,21 @@ jobs:
           name: dash-goldens-${{ github.run_number }}
           path: test/goldens/dash_*.png
           if-no-files-found: ignore
+
+      - name: Startseiten-Bilder in Branch dash-goldens ablegen
+        if: always() && github.event_name != 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          ls test/goldens/dash_*.png >/dev/null 2>&1 || exit 0
+          rm -rf /tmp/g && mkdir /tmp/g && cp test/goldens/dash_*.png /tmp/g/
+          git config user.name "feder-ci"; git config user.email "ci@feder.invalid"
+          git checkout --orphan dash-goldens && git rm -rf . >/dev/null 2>&1
+          cp /tmp/g/*.png . && git add *.png
+          git commit -m "Startseiten-Goldens Lauf ${GITHUB_RUN_NUMBER}" >/dev/null
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dash-goldens
 
       - name: Build apk
         run: |
