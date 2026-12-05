@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_localizations/flutter_localizations.dart' as fl;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
@@ -58,7 +59,7 @@ void main() {
       MaterialApp(
         home: Localizations(
           locale: const Locale('en'),
-          delegates: const [DefaultMaterialLocalizations.delegate, DefaultWidgetsLocalizations.delegate],
+          delegates: [fl.GlobalMaterialLocalizations.delegate, fl.GlobalWidgetsLocalizations.delegate],
           child: Scaffold(
           body: DiaryPhotoLayer(
             images: [a, b, c],
@@ -69,6 +70,7 @@ void main() {
         )),
       ),
     );
+    await t.pumpAndSettle();
     final g = await t.startGesture(t.getCenter(find.byKey(const ValueKey('diary-strip-1'))));
     await t.pump(const Duration(milliseconds: 700));
     for (var i = 0; i < 12; i++) {
@@ -89,7 +91,7 @@ void main() {
       MaterialApp(
         home: Localizations(
           locale: const Locale('en'),
-          delegates: const [DefaultMaterialLocalizations.delegate, DefaultWidgetsLocalizations.delegate],
+          delegates: [fl.GlobalMaterialLocalizations.delegate, fl.GlobalWidgetsLocalizations.delegate],
           child: Scaffold(
           body: DiaryPhotoLayer(
             images: [a, b],
@@ -101,6 +103,7 @@ void main() {
         )),
       ),
     );
+    await t.pumpAndSettle();
     final g = await t.startGesture(t.getCenter(find.byKey(const ValueKey('diary-strip-1'))));
     await t.pump(const Duration(milliseconds: 700));
     await g.moveBy(const Offset(200, 0));
