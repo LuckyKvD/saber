@@ -147,7 +147,7 @@ void main() {
   group('Serien', () {
     CalEvent series(String rrule, {String extra = ''}) {
       final ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:s\r\nDTSTART:20260105T080000\r\nDTEND:20260105T090000\r\n'
-          'RRULE:$rrule\r\n$extra SUMMARY:S\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+          'RRULE:$rrule\r\n${extra}SUMMARY:S\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
       return Ics.parseEvents(_obj(ics)).single;
     }
 
