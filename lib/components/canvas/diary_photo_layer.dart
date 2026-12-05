@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/data/diary_media.dart';
 
 /// Feder-Tagebuch: Fotos stehen als kleine Bildleiste über dem Blatt, getrennt vom
 /// Text. Antippen vergrößert ein Foto auf etwa die halbe Höhe; erneutes Antippen
@@ -12,6 +13,9 @@ class DiaryPhotoLayer extends StatefulWidget {
     required this.onDelete,
     required this.child,
     this.onReorder,
+    this.media = const [],
+    this.onOpenMedia,
+    this.onDeleteMedia,
     this.readOnly = false,
   });
 
@@ -24,6 +28,13 @@ class DiaryPhotoLayer extends StatefulWidget {
   final void Function(int oldIndex, int newIndex)? onReorder;
   final bool readOnly;
   final Widget child;
+
+  /// Videos und Sprachnotizen des Eintrags; sie stehen hinter den Fotos in der Leiste.
+  final List<DiaryMedia> media;
+  final void Function(DiaryMedia media)? onOpenMedia;
+
+  /// Wird nach der Rückfrage aufgerufen.
+  final void Function(DiaryMedia media)? onDeleteMedia;
 
   @override
   State<DiaryPhotoLayer> createState() => _DiaryPhotoLayerState();
@@ -82,9 +93,79 @@ class _DiaryPhotoLayerState extends State<DiaryPhotoLayer> {
     }
   }
 
+  Future<void> _confirmDeleteMedia(DiaryMedia m) async {
+    final what = m.isVideo ? 'Video' : 'Sprachnotiz';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('$what löschen?'),
+        content: Text(
+          m.isVideo
+              ? 'Das Video wird endgültig entfernt (auch auf dem Server).'
+              : 'Die Sprachnotiz wird endgültig entfernt (auch auf dem Server).',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (ok == true && mounted) widget.onDeleteMedia?.call(m);
+  }
+
+  Widget _mediaTile(DiaryMedia m, ColorScheme scheme) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: SizedBox(
+        width: 78,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Material(
+                color: scheme.secondaryContainer,
+                borderRadius: BorderRadius.circular(6),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => widget.onOpenMedia?.call(m),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(m.isVideo ? Icons.play_circle_outline : Icons.mic, color: scheme.onSecondaryContainer),
+                      Text(
+                        '${two(m.time.hour)}:${two(m.time.minute)}',
+                        style: TextStyle(fontSize: 12, color: scheme.onSecondaryContainer),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (!widget.readOnly && widget.onDeleteMedia != null)
+              Positioned(
+                right: 0,
+                top: 0,
+                child: InkResponse(
+                  key: Key('diary-media-delete-${m.isVideo ? 'v' : 's'}-${m.time.millisecondsSinceEpoch}'),
+                  radius: 16,
+                  onTap: () => _confirmDeleteMedia(m),
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: Icon(Icons.close, size: 16, color: scheme.onSecondaryContainer),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final images = widget.images;
+    final media = widget.media;
+    final total = images.length + media.length;
     if (_open != null && !images.contains(_open)) _open = null;
     final scheme = Theme.of(context).colorScheme;
     final screenH = MediaQuery.sizeOf(context).height;
@@ -93,18 +174,21 @@ class _DiaryPhotoLayerState extends State<DiaryPhotoLayer> {
         Column(
           children: [
             Container(
-              height: images.isEmpty ? 0 : _barHeight,
+              height: total == 0 ? 0 : _barHeight,
               width: double.infinity,
               color: scheme.surfaceContainerHighest,
-              padding: images.isEmpty ? EdgeInsets.zero : const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-              child: images.isEmpty ? null : ReorderableListView.builder(
+              padding: total == 0 ? EdgeInsets.zero : const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+              child: total == 0 ? null : ReorderableListView.builder(
                 scrollDirection: Axis.horizontal,
                 buildDefaultDragHandles: false,
-                itemCount: images.length,
+                itemCount: total,
                 onReorderStart: (_) => setState(() => _open = null),
                 onReorder: (oldIndex, newIndex) {
                   if (widget.readOnly || widget.onReorder == null) return;
                   if (newIndex > oldIndex) newIndex -= 1;
+                  // Nur Fotos lassen sich verschieben; Videos und Sprachnotizen bleiben dahinter.
+                  if (oldIndex >= images.length) return;
+                  if (newIndex >= images.length) newIndex = images.length - 1;
                   if (newIndex == oldIndex) return;
                   widget.onReorder!(oldIndex, newIndex);
                 },
@@ -115,6 +199,13 @@ class _DiaryPhotoLayerState extends State<DiaryPhotoLayer> {
                   child: child,
                 ),
                 itemBuilder: (context, i) {
+                  if (i >= images.length) {
+                    final m = media[i - images.length];
+                    return KeyedSubtree(
+                      key: ValueKey('diary-strip-media-${m.isVideo ? 'v' : 's'}-${m.time.millisecondsSinceEpoch}'),
+                      child: _mediaTile(m, scheme),
+                    );
+                  }
                   final image = images[i];
                   final open = identical(_open, image);
                   final tile = Listener(

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' as fl;
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/diary_photo_layer.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/data/diary_media.dart';
+import 'package:saber/data/voice_notes.dart';
 
 // ignore: missing_override_of_must_be_overridden
 class StripImage extends PngEditorImage {
@@ -110,5 +114,92 @@ void main() {
     await g.up();
     await t.pumpAndSettle();
     expect(called, isFalse);
+  });
+
+  group('Medien in der Leiste', () {
+    final vid = DiaryMedia.video(File('/nicht/da.mp4'), DateTime(2026, 12, 5, 12, 30));
+    final aud = DiaryMedia.voice(
+      VoiceNote(path: '/Sprachnotizen/x.m4a', time: DateTime(2026, 12, 5, 18, 5), title: 'Schnellaufnahme', note: ''),
+    );
+
+    Future<void> pump(
+      WidgetTester t, {
+      List<EditorImage> images = const [],
+      bool readOnly = false,
+      void Function(DiaryMedia)? open,
+      void Function(DiaryMedia)? del,
+      void Function(int, int)? reorder,
+    }) async {
+      await t.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: [fl.GlobalMaterialLocalizations.delegate, fl.GlobalWidgetsLocalizations.delegate],
+          home: Scaffold(
+            body: DiaryPhotoLayer(
+              images: images,
+              readOnly: readOnly,
+              onDelete: (_) {},
+              onReorder: reorder,
+              media: [vid, aud],
+              onOpenMedia: open,
+              onDeleteMedia: del,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('Video und Sprachnotiz stehen mit Uhrzeit in der Leiste, auch ohne Fotos', (t) async {
+      await pump(t);
+      expect(find.text('12:30'), findsOneWidget);
+      expect(find.text('18:05'), findsOneWidget);
+    });
+
+    testWidgets('Antippen öffnet das Medium', (t) async {
+      final opened = <DiaryMedia>[];
+      await pump(t, open: opened.add);
+      await t.tap(find.text('12:30'));
+      await t.tap(find.text('18:05'));
+      expect(opened, [vid, aud]);
+    });
+
+    testWidgets('Löschen fragt nach und löscht erst nach Bestätigung', (t) async {
+      final deleted = <DiaryMedia>[];
+      await pump(t, del: deleted.add);
+      await t.tap(find.byKey(Key('diary-media-delete-v-${vid.time.millisecondsSinceEpoch}')));
+      await t.pumpAndSettle();
+      expect(find.text('Video löschen?'), findsOneWidget);
+      await t.tap(find.text('Abbrechen'));
+      await t.pumpAndSettle();
+      expect(deleted, isEmpty);
+
+      await t.tap(find.byKey(Key('diary-media-delete-s-${aud.time.millisecondsSinceEpoch}')));
+      await t.pumpAndSettle();
+      expect(find.text('Sprachnotiz löschen?'), findsOneWidget);
+      await t.tap(find.text('Löschen'));
+      await t.pumpAndSettle();
+      expect(deleted, [aud]);
+    });
+
+    testWidgets('schreibgeschützt: kein Löschknopf', (t) async {
+      await pump(t, readOnly: true, del: (_) {});
+      expect(find.byIcon(Icons.close), findsNothing);
+    });
+
+    testWidgets('Fotos lassen sich nicht hinter die Medien ziehen', (t) async {
+      final a = StripImage(1), b = StripImage(2);
+      (int, int)? moved;
+      await pump(t, images: [a, b], reorder: (o, n) => moved = (o, n));
+      final g = await t.startGesture(t.getCenter(find.byKey(const ValueKey('diary-strip-1'))));
+      await t.pump(const Duration(milliseconds: 700));
+      for (var i = 0; i < 20; i++) {
+        await g.moveBy(const Offset(20, 0));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      await g.up();
+      await t.pumpAndSettle();
+      if (moved != null) expect(moved!.$2, lessThan(2), reason: 'Foto darf nicht hinter die Videos rutschen');
+    });
   });
 }

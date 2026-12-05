@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/diary.dart';
+import 'package:saber/data/diary_media.dart';
 import 'package:saber/data/diary_export.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/pages/camera/feder_camera_page.dart';

@@ -38,7 +38,9 @@ import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/tools/extra_pens.dart';
 import 'package:saber/components/canvas/image/image_clip.dart';
 import 'package:saber/data/photo_sources.dart';
+import 'package:saber/data/diary_media.dart';
 import 'package:saber/pages/camera/feder_camera_page.dart';
+import 'package:saber/pages/home/diary_video_page.dart';
 import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
@@ -530,6 +532,7 @@ class EditorState extends State<Editor> {
     await SaberSyncInterface.pullIfNewer(filePath + Editor.extension);
     await _loadCoreInfo(filePath);
     await _rememberDiskState(filePath + Editor.extension);
+    unawaited(_reloadDiaryMedia());
 
     if (widget.pdfPath != null) {
       await importPdfFromFilePath(widget.pdfPath!);
@@ -1523,6 +1526,40 @@ class EditorState extends State<Editor> {
     autosaveAfterDelay();
   }
 
+  /// Videos und Sprachnotizen dieses Tagebucheintrags (für die Leiste oben).
+  List<DiaryMedia> _diaryMedia = const [];
+
+  Future<void> _reloadDiaryMedia() async {
+    if (!Diary.isDiaryPath(coreInfo.filePath)) return;
+    final list = await Diary.mediaOfEntry(coreInfo.filePath);
+    if (mounted) setState(() => _diaryMedia = list);
+  }
+
+  Future<void> _openDiaryMedia(DiaryMedia m) async {
+    if (m.isVideo) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DiaryVideoPlayerPage(file: m.file!)));
+    } else {
+      final note = m.voice!.note;
+      await showVoiceSheet(context, noteName: note.isEmpty ? null : note);
+    }
+    await _reloadDiaryMedia();
+  }
+
+  Future<void> _deleteDiaryMedia(DiaryMedia m) async {
+    if (m.isVideo) {
+      await Diary.deleteVideo(m.file!);
+    } else {
+      await VoiceNotes.delete(m.voice!);
+    }
+    await _reloadDiaryMedia();
+  }
+
+  /// Sprachaufnahme zu diesem Tagebucheintrag.
+  Future<void> _recordDiaryAudio() async {
+    await showVoiceSheet(context, noteName: p.basename(coreInfo.filePath));
+    await _reloadDiaryMedia();
+  }
+
   /// Nimmt ein kurzes Video (Frontkamera, bis 120 s) auf und legt es neben den Eintrag.
   Future<void> _recordDiaryVideo() async {
     final messenger = ScaffoldMessenger.of(context);
@@ -1531,6 +1568,7 @@ class EditorState extends State<Editor> {
       if (tmp == null || !mounted) return;
       await Diary.addVideo(coreInfo.filePath, File(tmp));
       messenger.showSnackBar(const SnackBar(content: Text('Video gespeichert (verschlüsselt).')));
+      await _reloadDiaryMedia();
     } on Object catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Video konnte nicht gespeichert werden: $e')));
     }
@@ -3938,7 +3976,8 @@ class EditorState extends State<Editor> {
             });
           },
           gestureLocks: _gestureLocks(),
-          onVoice: VoiceNotes.supported
+          // Im Tagebuch steht die Sprachaufnahme als Knopf oben in der Leiste, nicht im ⋮-Menü.
+          onVoice: VoiceNotes.supported && !Diary.isDiaryPath(coreInfo.filePath)
               ? () => showVoiceSheet(context, noteName: p.basename(coreInfo.filePath))
               : null,
           pickPhoto: _pickPhotos,
@@ -3966,6 +4005,9 @@ class EditorState extends State<Editor> {
             readOnly: coreInfo.readOnly,
             onDelete: onDeleteImage,
             onReorder: onReorderStrip,
+            media: _diaryMedia,
+            onOpenMedia: _openDiaryMedia,
+            onDeleteMedia: _deleteDiaryMedia,
             child: canvas,
           );
 
@@ -4074,6 +4116,13 @@ class EditorState extends State<Editor> {
                       icon: const Icon(Icons.videocam),
                       tooltip: 'Video aufnehmen (bis 2 Minuten)',
                       onPressed: _recordDiaryVideo,
+                    ),
+                  if (Diary.isDiaryPath(coreInfo.filePath) && !coreInfo.readOnly && VoiceNotes.supported)
+                    IconButton(
+                      key: const Key('diary-editor-audio'),
+                      icon: const Icon(Icons.mic),
+                      tooltip: 'Sprachaufnahme',
+                      onPressed: _recordDiaryAudio,
                     ),
                   IconButton(
                     icon: const AdaptiveIcon(
