@@ -19,6 +19,7 @@ class ShelfTabs extends StatelessWidget {
     required this.isFolderEmpty,
     required this.moveFolder,
     required this.onQuickNote,
+    this.onVoiceNotes,
     this.favoritesSelected = false,
     this.onFavorites,
   });
@@ -29,6 +30,9 @@ class ShelfTabs extends StatelessWidget {
 
   /// Öffnet die Schnellnotiz.
   final VoidCallback onQuickNote;
+
+  /// Öffnet die Sprachnotizen (Schnellaufnahmen); ohne Wert gibt es keinen Reiter.
+  final VoidCallback? onVoiceNotes;
 
   final List<String> folders;
 
@@ -212,6 +216,13 @@ class ShelfTabs extends StatelessWidget {
             selected: false,
             onTap: onQuickNote,
           ),
+          if (onVoiceNotes != null)
+            _Tab(
+              label: 'Sprachnotizen',
+              icon: Icons.mic,
+              selected: false,
+              onTap: onVoiceNotes!,
+            ),
           _Tab(
             label: 'Hauptregal',
             icon: Icons.collections_bookmark,

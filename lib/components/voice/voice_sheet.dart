@@ -26,7 +26,7 @@ class VoiceSheet extends StatefulWidget {
   State<VoiceSheet> createState() => _VoiceSheetState();
 }
 
-class _VoiceSheetState extends State<VoiceSheet> {
+class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
   List<VoiceNote> _items = const [];
   List<String> _folders = const [];
 
@@ -47,6 +47,7 @@ class _VoiceSheetState extends State<VoiceSheet> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _reload();
     if (widget.autoStart) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -57,12 +58,32 @@ class _VoiceSheetState extends State<VoiceSheet> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
     _poll?.cancel();
     // Nichts verlieren: laufende Aufnahme beim Schließen speichern
     if (VoiceNotes.isRecording) unawaited(VoiceNotes.stop());
     unawaited(VoiceNotes.stopPlay());
     super.dispose();
+  }
+
+  /// Geht die App in den Hintergrund, endet die Aufnahme sofort (gespeichert) und die
+  /// Wiedergabe stoppt. Aufnahmen im Hintergrund soll es nie geben.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.hidden && state != AppLifecycleState.paused) return;
+    if (_recording) {
+      _tick?.cancel();
+      _recording = false;
+      unawaited(
+        VoiceNotes.stop().then((v) {
+          if (!mounted) return;
+          _message = v == null ? 'Aufnahme zu kurz, nicht gespeichert.' : 'Aufnahme beendet (App im Hintergrund): ${_clock(v.time)}';
+          _reload();
+        }),
+      );
+    }
+    if (_playing != null) unawaited(_stopPlayback());
   }
 
   void _reload() {

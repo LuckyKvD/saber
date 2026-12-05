@@ -267,25 +267,19 @@ abstract class Diary {
     }
   }
 
-  /// Videos und Sprachnotizen je Eintrag, zeitlich sortiert. Sprachnotizen, die zu
-  /// einem Eintrag aufgenommen wurden, gehören dazu; Schnellaufnahmen desselben Tages
-  /// hängen am ersten Eintrag dieses Tages.
+  /// Videos und Sprachnotizen je Eintrag, zeitlich sortiert. Sprachnotizen gehören nur
+  /// dazu, wenn sie zu diesem Eintrag aufgenommen wurden; Schnellaufnahmen (ohne Notiz)
+  /// bleiben außen vor, sie liegen im Reiter „Sprachnotizen“ der Notizen.
   static Map<String, List<DiaryMedia>> mediaFor(List<String> entries, List<VoiceNote> voices) {
     final result = <String, List<DiaryMedia>>{for (final e in entries) e: <DiaryMedia>[]};
     final byName = <String, String>{for (final e in entries) baseName(e): e};
-    final firstOfDay = <DateTime, String>{};
-    for (final e in entries) {
-      final d = dayFromName(baseName(e));
-      if (d != null) firstOfDay.putIfAbsent(d, () => e);
-    }
     for (final e in entries) {
       for (final f in videosOf(e)) {
         result[e]!.add(DiaryMedia.video(f, f.lastModifiedSync()));
       }
     }
     for (final v in voices) {
-      String? target = v.note.isEmpty ? null : byName[v.note];
-      target ??= v.note.isEmpty ? firstOfDay[DateTime(v.time.year, v.time.month, v.time.day)] : null;
+      final target = v.note.isEmpty ? null : byName[v.note];
       if (target != null) result[target]!.add(DiaryMedia.voice(v));
     }
     for (final l in result.values) {

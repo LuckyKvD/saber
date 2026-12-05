@@ -35,7 +35,7 @@ void main() {
     });
     tearDown(() => tmp.deleteSync(recursive: true));
 
-    test('Sprachnotizen und Videos stehen zeitlich sortiert unter ihrem Eintrag', () {
+    test('Videos und Sprachnotizen stehen unter ihrem Eintrag, Schnellaufnahmen nicht', () {
       const a = '/Tagebuch/2026/12/2026-12-05';
       const b = '/Tagebuch/2026/12/2026-12-05 Abend';
       Directory('${tmp.path}/Tagebuch/2026/12').createSync(recursive: true);
@@ -46,14 +46,13 @@ void main() {
         [a, b],
         [
           _voice(DateTime(2026, 12, 5, 9, 15), note: '2026-12-05 Abend'),
-          _voice(DateTime(2026, 12, 5, 18, 0)), // Schnellaufnahme, gleicher Tag -> erster Eintrag
-          _voice(DateTime(2026, 12, 6, 8, 0)), // anderer Tag, kein Eintrag -> fällt weg
+          _voice(DateTime(2026, 12, 5, 18, 0)), // Schnellaufnahme: gehört nicht ins Tagebuch
+          _voice(DateTime(2026, 12, 6, 8, 0), note: 'gibt es nicht'), // Notiz ohne Eintrag -> fällt weg
         ],
       );
 
-      expect([for (final m in media[a]!) m.isVideo], [true, false]);
-      expect(media[a]!.first.time, DateTime(2026, 12, 5, 12, 30));
-      expect(media[a]!.last.time, DateTime(2026, 12, 5, 18, 0));
+      expect([for (final m in media[a]!) m.isVideo], [true]);
+      expect(media[a]!.single.time, DateTime(2026, 12, 5, 12, 30));
       expect(media[b]!.length, 1);
       expect(media[b]!.single.time, DateTime(2026, 12, 5, 9, 15));
     });

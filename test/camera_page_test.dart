@@ -1,3 +1,5 @@
+import 'dart:ui' show AppLifecycleState;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/pages/camera/camera_backend.dart';
@@ -150,5 +152,43 @@ void main() {
     final b = FakeBackend(lensList: const [CameraLens('f', front: true)]);
     await _show(t, b, video: false);
     expect(find.byKey(const Key('camera-switch')), findsNothing);
+  });
+
+  Future<void> background(WidgetTester t) async {
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('Hintergrund: laufende Videoaufnahme stoppt sofort, das Aufgenommene bleibt', (t) async {
+    final b = FakeBackend();
+    String? result = 'x';
+    await _show(t, b, video: true, onResult: (r) => result = r);
+    await t.tap(find.byKey(const Key('camera-shutter')));
+    await t.pump(const Duration(seconds: 2));
+    await background(t);
+    expect(b.log, containsAllInOrder(['start', 'stop']));
+    expect(result, '/tmp/video.mp4');
+    expect(find.byKey(const Key('camera-shutter')), findsNothing, reason: 'Kamera-Seite ist geschlossen');
+  });
+
+  testWidgets('Hintergrund: Fotokamera schließt ohne Aufnahme', (t) async {
+    final b = FakeBackend();
+    String? result = 'x';
+    await _show(t, b, video: false, onResult: (r) => result = r);
+    await background(t);
+    expect(result, isNull);
+    expect(b.log.where((l) => l.startsWith('foto')), isEmpty);
+    expect(find.byKey(const Key('camera-shutter')), findsNothing);
+  });
+
+  testWidgets('nur kurz inaktiv (z. B. Berechtigungsfenster): Kamera bleibt offen', (t) async {
+    final b = FakeBackend();
+    await _show(t, b, video: false);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('camera-shutter')), findsOneWidget);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
 }

@@ -27,7 +27,7 @@ class FederCameraPage extends StatefulWidget {
   State<FederCameraPage> createState() => _FederCameraPageState();
 }
 
-class _FederCameraPageState extends State<FederCameraPage> {
+class _FederCameraPageState extends State<FederCameraPage> with WidgetsBindingObserver {
   List<CameraLens> _lenses = const [];
   var _index = 0;
   CameraSession? _session;
@@ -40,6 +40,7 @@ class _FederCameraPageState extends State<FederCameraPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_start());
   }
 
@@ -138,8 +139,36 @@ class _FederCameraPageState extends State<FederCameraPage> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  /// Geht die App in den Hintergrund, wird sofort alles beendet: eine laufende
+  /// Videoaufnahme stoppt (das bis dahin Aufgenommene bleibt erhalten), die Kamera schließt.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.hidden && state != AppLifecycleState.paused) return;
+    if (_leaving) return;
+    _leaving = true;
+    unawaited(_stopForBackground());
+  }
+
+  var _leaving = false;
+
+  Future<void> _stopForBackground() async {
+    final s = _session;
+    _tick?.cancel();
+    String? path;
+    if (_recording && s != null) {
+      _recording = false;
+      try {
+        path = await s.stopVideo();
+      } on Object {
+        path = null;
+      }
+    }
+    if (mounted) Navigator.of(context).pop(path);
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
     unawaited(_session?.dispose());
     super.dispose();

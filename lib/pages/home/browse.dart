@@ -29,6 +29,7 @@ import 'package:saber/data/diary.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
 import 'package:saber/data/sheets.dart';
+import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/voice_notes.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -290,6 +291,7 @@ class _BrowsePageState extends State<BrowsePage> {
               moveFolder: moveShelf,
               onQuickNote: () =>
                   context.push(RoutePaths.editFilePath(QuickNote.path)),
+              onVoiceNotes: VoiceNotes.supported ? () => showVoiceSheet(context) : null,
             ),
           ),
           // Nur für ältere, tiefer verschachtelte Ordner
