@@ -270,7 +270,7 @@ class Notices {
         title: n == 1 ? items.first.title : '$n neue Nachrichten',
         body: 'Neu in der Lesestube',
         channel: NoticeChannel.news,
-        payload: {'k': 'n', 'ids': shown.toList()},
+        payload: {'k': 'n', 'ids': (shown.toList()..sort())},
         actions: const [NoticeAction('read', 'Gelesen')],
         lines: n == 1 ? const [] : [for (final i in items.take(6)) i.title],
         quiet: fresh.isEmpty,
