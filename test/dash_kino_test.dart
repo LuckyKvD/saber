@@ -107,7 +107,8 @@ void main() {
   String keyOf(String title) => KinoLibrary.instance.entries.firstWhere((e) => e.title == title).key;
 
   Future<FakeHost> show(WidgetTester t, {Map<String, dynamic>? settings, bool editing = false, FakeHost? host, int w = 5, int h = 4}) async {
-    final hst = host ?? FakeHost()..editing = editing;
+    final hst = host ?? FakeHost();
+    if (host == null) hst.editing = editing;
     final item = DashItem(id: 'kino-1', type: DashTypes.kino, x: 0, y: 0, w: w, h: h, settings: settings ?? {'film': keyOf('Matrix')});
     await t.pumpWidget(
       MaterialApp(
