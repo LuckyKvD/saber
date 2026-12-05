@@ -63,7 +63,7 @@ class RepeatSpec {
       }
     }
     if (!simple) return RepeatSpec(custom: true, raw: rrule);
-    final spec = RepeatSpec(kind: kind, interval: int.tryParse(m['INTERVAL'] ?? '') ?? 1, weekdays: days, raw: rrule);
+    final spec = RepeatSpec(kind: kind!, interval: int.tryParse(m['INTERVAL'] ?? '') ?? 1, weekdays: days, raw: rrule);
     if (m['COUNT'] != null) {
       spec
         ..end = RepeatEnd.count
