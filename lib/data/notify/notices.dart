@@ -1,0 +1,335 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:logging/logging.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/news/nextcloud_news.dart';
+import 'package:saber/data/notify/notice_ack.dart';
+import 'package:saber/data/notify/notice_background.dart';
+import 'package:saber/data/notify/notice_platform.dart';
+import 'package:saber/data/notify/reminder_planner.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
+
+/// Merkt sich, was dieses Gerät schon gemeldet hat (nur lokal, auch im
+/// Hintergrund-Isolate nutzbar, daher eine Datei statt der Einstellungen).
+abstract class NoticeStateStore {
+  Future<Map<String, dynamic>> read();
+  Future<void> write(Map<String, dynamic> state);
+}
+
+class FileNoticeStateStore implements NoticeStateStore {
+  Future<File> _file() async => File('${(await getApplicationSupportDirectory()).path}/notice_state.json');
+
+  @override
+  Future<Map<String, dynamic>> read() async {
+    try {
+      final f = await _file();
+      if (!await f.exists()) return {};
+      final j = jsonDecode(await f.readAsString());
+      return j is Map<String, dynamic> ? j : {};
+    } on Object {
+      return {};
+    }
+  }
+
+  @override
+  Future<void> write(Map<String, dynamic> state) async {
+    try {
+      await (await _file()).writeAsString(jsonEncode(state));
+    } on Object {
+      // Nur eine Merkhilfe; ein Fehler führt höchstens zu einer doppelten Meldung.
+    }
+  }
+}
+
+class MemoryNoticeStateStore implements NoticeStateStore {
+  Map<String, dynamic> data = {};
+  @override
+  Future<Map<String, dynamic>> read() async => Map<String, dynamic>.from(data);
+  @override
+  Future<void> write(Map<String, dynamic> state) async => data = Map<String, dynamic>.from(state);
+}
+
+/// Woher die Daten kommen (Nextcloud). In Tests durch Attrappen ersetzt.
+class NoticeSources {
+  const NoticeSources({
+    required this.calendar,
+    required this.unreadNews,
+    required this.markNewsRead,
+    required this.completeTask,
+  });
+
+  final Future<({List<DavEvent> events, List<DavTask> tasks})> Function() calendar;
+  final Future<List<NewsItem>> Function() unreadNews;
+  final Future<void> Function(int id) markNewsRead;
+  final Future<void> Function(String href) completeTask;
+
+  /// Die echten Nextcloud-Abfragen (Kalender/Listen der Startseite, News-App).
+  static NoticeSources live() => NoticeSources(
+    calendar: () async {
+      final cals = stows.dashCalendars.value;
+      final lists = stows.dashTaskLists.value;
+      final now = DateTime.now();
+      final from = DateTime(now.year, now.month, now.day);
+      final to = from.add(ReminderPlanner.horizon + const Duration(days: 1));
+      final events = <DavEvent>[];
+      final tasks = <DavTask>[];
+      const t = Duration(seconds: 20);
+      if (cals.isNotEmpty) {
+        for (final c in await NextcloudDav.fetchCollections(NcKind.event).timeout(t)) {
+          if (cals.contains(c.url.toString())) events.addAll(await NextcloudDav.fetchEvents(c, from, to).timeout(t));
+        }
+      }
+      if (lists.isNotEmpty) {
+        for (final c in await NextcloudDav.fetchCollections(NcKind.task).timeout(t)) {
+          if (lists.contains(c.url.toString())) tasks.addAll(await NextcloudDav.fetchOpenTasks(c).timeout(t));
+        }
+      }
+      return (events: events, tasks: tasks);
+    },
+    unreadNews: () => NewsApi().items(batch: 40),
+    markNewsRead: (id) => NewsApi().setRead(id, true),
+    completeTask: (href) => NextcloudDav.updateTask(DavTask(title: '', href: href), complete: true),
+  );
+}
+
+/// Feder: Benachrichtigungen. Erinnerungen an Termine und Aufgaben (geplant mit
+/// dem Android-Alarmdienst, laufen also auch ohne offene App) und eine
+/// Sammelmeldung über neue News.
+///
+/// Abgleich zwischen Geräten:
+///  * News: „gelesen“ steht in der Nextcloud-News-App; auf einem Gerät gelesene
+///    Artikel verschwinden beim nächsten Abruf auch aus der Meldung des anderen.
+///  * Aufgaben: „Erledigt“ in der Meldung schließt die Aufgabe in Nextcloud.
+///  * Termine: „OK“ landet in `/_Meldungen/ack.<Gerät>.json` ([NoticeAck]) und
+///    wirkt auf anderen Geräten, sobald sie die Datei erhalten haben.
+class Notices {
+  Notices({
+    required this.platform,
+    required this.store,
+    required this.ack,
+    required this.sources,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
+  static final _log = Logger('Notices');
+
+  /// Feste Id der Sammelmeldung für neue News.
+  static const newsId = 1;
+
+  final NoticePlatform platform;
+  final NoticeStateStore store;
+  final NoticeAck ack;
+  final NoticeSources sources;
+  final DateTime Function() _clock;
+
+  /// Für die App: wohin Antippen führt (Navigation liegt in der Oberfläche).
+  void Function(Map<String, Object?> payload)? onOpen;
+
+  static Notices? _instance;
+  static Notices get instance => _instance ??= Notices(
+    platform: LocalNoticePlatform(onBackground: noticeBackgroundResponse),
+    store: FileNoticeStateStore(),
+    ack: NoticeAck(),
+    sources: NoticeSources.live(),
+  );
+
+  static set testInstance(Notices? n) => _instance = n;
+
+  bool get wantsAny => stows.noticeEvents.value || stows.noticeTasks.value || stows.noticeNews.value;
+
+  Future<void> init() async {
+    await platform.init(onTap: handleTap);
+  }
+
+  // ------------------------------------------------------------ Kalender
+
+  /// Plant die Erinnerungen aus dem übergebenen Stand neu (z. B. direkt nach dem
+  /// Laden der Startseite, ohne zweiten Abruf).
+  ///
+  /// [until] ist das Ende des Zeitraums, den die Daten abdecken. Frühere
+  /// Erinnerungen jenseits davon bleiben unangetastet (der Stand deckt sie nicht ab).
+  Future<int> planCalendar({
+    required List<DavEvent> events,
+    required List<DavTask> tasks,
+    DateTime? until,
+  }) async {
+    final state = await store.read();
+    final cover = (until ?? _clock().add(ReminderPlanner.horizon * 2)).millisecondsSinceEpoch;
+    final old = <String, ({int id, int when})>{
+      for (final e in ((state['sched'] as Map?) ?? const {}).entries)
+        if (e.value is List && (e.value as List).length == 2)
+          e.key.toString(): (id: ((e.value as List)[0] as num).toInt(), when: ((e.value as List)[1] as num).toInt()),
+    };
+    final withEvents = stows.noticeEvents.value, withTasks = stows.noticeTasks.value;
+    await ack.load(now: _clock());
+    final planned = (withEvents || withTasks)
+        ? ReminderPlanner.plan(
+            events: events,
+            tasks: tasks,
+            now: _clock(),
+            withEvents: withEvents,
+            withTasks: withTasks,
+            leadMinutes: stows.noticeEventLead.value,
+            acked: ack.isAcked,
+          )
+        : const <PlannedNotice>[];
+    final keep = {for (final p in planned) p.key};
+    // Was nicht mehr geplant ist (erledigt, gelöscht, verschoben, Funktion aus) wird zurückgenommen.
+    final stay = <String, List<int>>{};
+    for (final e in old.entries) {
+      if (keep.contains(e.key)) continue;
+      if (e.value.when >= cover) {
+        stay[e.key] = [e.value.id, e.value.when];
+      } else {
+        await platform.cancel(e.value.id);
+      }
+    }
+    for (final p in planned) {
+      await platform.schedule(
+        NoticeRequest(
+          id: p.id,
+          title: p.title,
+          body: p.body,
+          channel: NoticeChannel.calendar,
+          payload: {'k': p.isTask ? 't' : 'e', 'key': p.key, if (p.href != null) 'href': p.href},
+          actions: [p.isTask ? const NoticeAction('done', 'Erledigt') : const NoticeAction('ok', 'OK')],
+        ),
+        p.when,
+      );
+    }
+    state['sched'] = {
+      ...stay,
+      for (final p in planned) p.key: [p.id, p.when.millisecondsSinceEpoch],
+    };
+    await store.write(state);
+    return planned.length;
+  }
+
+  /// Holt Termine und Aufgaben aus Nextcloud und plant neu.
+  Future<int> refreshCalendar() async {
+    if (!stows.noticeEvents.value && !stows.noticeTasks.value) return planCalendar(events: const [], tasks: const []);
+    if (!stows.loggedIn) return 0;
+    try {
+      final r = await sources.calendar();
+      return await planCalendar(events: r.events, tasks: r.tasks);
+    } on Object catch (e, st) {
+      _log.warning('Erinnerungen: Abruf fehlgeschlagen: $e', e, st);
+      return -1;
+    }
+  }
+
+  // ---------------------------------------------------------------- News
+
+  /// Prüft auf neue ungelesene Artikel und aktualisiert die Sammelmeldung.
+  /// Der erste Lauf meldet nichts (sonst käme der gesamte Rückstand auf einmal).
+  Future<void> checkNews() async {
+    if (!stows.noticeNews.value) {
+      await _clearNews();
+      return;
+    }
+    if (!stows.loggedIn) return;
+    final List<NewsItem> unread;
+    try {
+      unread = (await sources.unreadNews()).where((i) => i.unread).toList();
+    } on Object catch (e) {
+      _log.warning('News-Meldung: Abruf fehlgeschlagen: $e');
+      return;
+    }
+    final state = await store.read();
+    final last = (state['newsLast'] as num?)?.toInt();
+    final shownBefore = <int>{for (final i in (state['newsShown'] as List? ?? const [])) (i as num).toInt()};
+    final unreadIds = {for (final i in unread) i.id};
+    final newest = unread.isEmpty ? (last ?? 0) : unread.map((i) => i.id).reduce((a, b) => a > b ? a : b);
+
+    if (last == null) {
+      state['newsLast'] = newest;
+      state['newsShown'] = <int>[];
+      await store.write(state);
+      return;
+    }
+    final fresh = unread.where((i) => i.id > last).toList();
+    // Auf einem anderen Gerät gelesene Artikel fallen hier heraus.
+    final shown = {...shownBefore.where(unreadIds.contains), ...fresh.map((i) => i.id)};
+    state['newsLast'] = newest > last ? newest : last;
+    state['newsShown'] = shown.toList()..sort();
+    await store.write(state);
+
+    if (shown.isEmpty) {
+      await platform.cancel(newsId);
+      return;
+    }
+    if (fresh.isEmpty && shown.length == shownBefore.length) return;
+    final items = unread.where((i) => shown.contains(i.id)).toList();
+    final n = items.length;
+    await platform.show(
+      NoticeRequest(
+        id: newsId,
+        title: n == 1 ? items.first.title : '$n neue Nachrichten',
+        body: 'Neu in der Lesestube',
+        channel: NoticeChannel.news,
+        payload: {'k': 'n', 'ids': shown.toList()},
+        actions: const [NoticeAction('read', 'Gelesen')],
+        lines: n == 1 ? const [] : [for (final i in items.take(6)) i.title],
+        quiet: fresh.isEmpty,
+      ),
+    );
+  }
+
+  Future<void> _clearNews() async {
+    final state = await store.read();
+    if (state.containsKey('newsShown') && (state['newsShown'] as List).isNotEmpty) {
+      await platform.cancel(newsId);
+      state['newsShown'] = <int>[];
+      await store.write(state);
+    }
+  }
+
+  // --------------------------------------------------------------- Tippen
+
+  /// Antippen der Meldung oder einer Schaltfläche.
+  Future<void> handleTap(Map<String, Object?> payload, String? actionId) async {
+    final kind = payload['k'];
+    try {
+      switch (kind) {
+        case 'e':
+        case 't':
+          final key = payload['key'] as String?;
+          if (key == null) return;
+          if (kind == 't' && actionId == 'done') {
+            final href = payload['href'] as String?;
+            if (href != null) await sources.completeTask(href);
+          }
+          if (actionId != null || kind == 'e') {
+            // Bestätigt (Schaltfläche) oder gesehen (Termin angetippt).
+            await ack.load(now: _clock());
+            ack.ack(key, now: _clock());
+            await ack.save(now: _clock());
+          }
+          if (actionId == null) onOpen?.call(payload);
+        case 'n':
+          final ids = [for (final i in (payload['ids'] as List? ?? const [])) (i as num).toInt()];
+          if (actionId == 'read') {
+            for (final id in ids) {
+              await sources.markNewsRead(id);
+            }
+            final state = await store.read();
+            state['newsShown'] = <int>[];
+            await store.write(state);
+          } else {
+            onOpen?.call(payload);
+          }
+      }
+    } on Object catch (e, st) {
+      _log.warning('Meldung: Aktion fehlgeschlagen: $e', e, st);
+    }
+  }
+
+  /// Alle Prüfungen auf einmal (Hintergrundlauf, App-Start).
+  Future<void> runAll() async {
+    await refreshCalendar();
+    await checkNews();
+  }
+}

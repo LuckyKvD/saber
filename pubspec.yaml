@@ -72,6 +72,8 @@ dependencies:
   http: ^1.1.0
   video_player: ^2.9.0
   camera: ^0.12.0  # Feder-Tagebuch: eigene Kamera (Selfie zuerst)
+  flutter_local_notifications: ^23.0.4  # Feder: Erinnerungen und News-Meldungen
+  timezone: ^0.11.0  # nötig für geplante Meldungen
 
   keybinder: ^1.0.1
 

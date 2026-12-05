@@ -658,6 +658,29 @@ class Stows {
     '',
     volatile: !_isOnMainIsolate,
   );
+  /// Feder-Benachrichtigungen: Erinnerungen für Termine und Aufgaben (aus den
+  /// Nextcloud-Kalendern/-Listen der Startseite) und Meldungen über neue News.
+  final noticeEvents = PlainStow(
+    'noticeEvents',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+  final noticeTasks = PlainStow(
+    'noticeTasks',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+  final noticeNews = PlainStow(
+    'noticeNews',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+  /// Vorlauf der Termin-Erinnerung in Minuten.
+  final noticeEventLead = PlainStow(
+    'noticeEventLead',
+    15,
+    volatile: !_isOnMainIsolate,
+  );
   /// Feder-Startseite: Widget-Layouts (JSON, je Ausrichtung und Spaltenzahl), nur lokal.
   final dashLayouts = PlainStow(
     'dashLayouts',

@@ -888,3 +888,18 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - **Hintergrund = Stopp**: Geht die App in den Hintergrund (`hidden`/`paused`), endet eine Sprachaufnahme sofort (wird gespeichert) und die Wiedergabe stoppt; die Kamera-Seite beendet eine laufende Videoaufnahme (das Aufgenommene bleibt) und schließt sich. Nur kurz „inaktiv" (z. B. Berechtigungsfenster) stört nicht.
 - **Schnellaufnahmen** (Mikrofon der Startseite, Aufnahmen ohne Notiz) erscheinen nicht mehr im Tagebuch. Sie haben in den Notizen den Reiter „Sprachnotizen" (Leiste neben „Schnellnotiz").
 - **News mit Bildern** (Lesestube und Startseiten-Widget): Vor jedem Artikel steht ein Vorschaubild. Reihenfolge: `mediaThumbnail` des Feeds, Bildanhang (`enclosureLink` mit Bild-MIME), sonst das erste Bild im Artikeltext (ohne 1-Pixel-Zählbilder). Artikel ohne Bild bleiben wie bisher. Die Bilder werden erst beim Anzeigen von der Seite des Feeds geladen (die Seite sieht deine IP-Adresse, wie beim Öffnen des Artikels); es gibt keinen Bild-Zwischenspeicher auf der Platte.
+
+## Benachrichtigungen (Termine, Aufgaben, News)
+
+- **Paket**: `flutter_local_notifications` + `timezone`; Android: `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `USE_EXACT_ALARM` (ab Android 13) bzw. `SCHEDULE_EXACT_ALARM` (bis 12), Desugaring in `build.gradle.kts`, drei Empfänger im Manifest (geplante Meldungen, Neustart, Schaltflächen). Ohne Erlaubnis für exakte Alarme fällt Feder auf ungefähre Zeit zurück.
+- **Einstellungen** (Einstellungen → „Benachrichtigungen“, alles zunächst aus): Termine (Vorlauf 5/15/30/60 Min.), Aufgaben-Fälligkeit, neue News, „Testmeldung senden“. Die Android-Erlaubnis wird beim Einschalten abgefragt.
+- **Quelle** sind die Kalender und Aufgabenlisten, die auf der Startseite gewählt sind (`stows.dashCalendars`/`dashTaskLists`), also Nextcloud (CalDAV). Planung 14 Tage voraus, höchstens 60 Erinnerungen (`ReminderPlanner`). Ganztägige Termine und Aufgaben ohne Uhrzeit melden sich um 8 Uhr; überfällige Aufgaben werden nicht erneut gemeldet.
+- **Neu planen**: beim App-Start, bei jedem Laden der Startseite (aus demselben Stand, ohne zweiten Abruf) und alle 30 Minuten im Hintergrund (WorkManager-Auftrag `feder-notices`, nur mit Netz; Android erlaubt mindestens 15 Minuten). Verschobene/gelöschte/erledigte Einträge nimmt der nächste Lauf zurück.
+- **News**: Sammelmeldung („3 neue Nachrichten“ mit Titelzeilen). Der erste Lauf meldet nichts (Rückstand). Zustand nur lokal in `notice_state.json` (Hintergrund-Isolate dürfen keine Einstellungen schreiben).
+- **Abgleich zwischen Geräten**:
+  - News: „gelesen“ liegt in der Nextcloud-News-App. Auf einem Gerät gelesene Artikel verschwinden beim nächsten Lauf (höchstens ~30 Min.) aus der Meldung der anderen; Schaltfläche „Gelesen“ markiert alle gemeldeten Artikel.
+  - Aufgaben: „Erledigt“ in der Meldung schließt die Aufgabe in Nextcloud (wirkt überall, andere Geräte nehmen die Erinnerung beim nächsten Lauf zurück).
+  - Termine: „OK“ oder Antippen schreibt den Schlüssel in `/_Meldungen/ack.<Gerät>.json` (je Gerät eine eigene Datei, wie bei den Favoriten; läuft durch den verschlüsselten Feder-Sync). Andere Geräte lesen die Dateien beim nächsten Planen. Einträge älter als 30 Tage werden vergessen.
+  - Grenze (Fakt): Beide Handys melden einen Termin zur selben Zeit, es gibt keine zentrale Abstimmung in Echtzeit. Wegwischen allein wird von Android nicht gemeldet, nur „OK“/Antippen zählt als erledigt.
+- Tests: `test/notices_test.dart` (Planung, Abgleich, News-Zustände mit Attrappe für die Plattform).
+- Noch offen: Kalender als „vollwertiger Kalender“ (Wochen-/Tagesansicht, Bearbeiten, Serien) und Aufgabenverwaltung folgen in den nächsten Schritten.

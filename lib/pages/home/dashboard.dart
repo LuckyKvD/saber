@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/call_log.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/phone.dart';
 import 'package:saber/components/tasks/new_contact_dialog.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
@@ -180,6 +182,17 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         _stand = now;
       });
       unawaited(_loadMonth());
+      if (Platform.isAndroid && Notices.instance.wantsAny) {
+        // Erinnerungen aus demselben Stand planen, ohne zweiten Abruf.
+        unawaited(() async {
+          try {
+            await Notices.instance.init();
+            await Notices.instance.planCalendar(events: events, tasks: tasks, until: to);
+          } on Object catch (e) {
+            _log.warning('Erinnerungen konnten nicht geplant werden: $e');
+          }
+        }());
+      }
     } on TimeoutException {
       // Eine langsame Antwort einmal wiederholen, bevor ein Fehler gezeigt wird.
       if (!retryOnTimeout) rethrow;

@@ -23,6 +23,9 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/nextcloud/nc_http_overrides.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/notify/notice_background.dart';
+import 'package:saber/data/notify/notices.dart';
+import 'package:saber/pages/news/news_page.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/routes.dart';
@@ -173,6 +176,42 @@ Future<void> appRunner(List<String> args) async {
   runApp(SentryWidget(child: TranslationProvider(child: const App())));
   startSyncAfterLoaded();
   setupBackgroundSync();
+  unawaited(startNotices());
+}
+
+/// Meldungen in der laufenden App: anbinden, beim Start und bei jeder Änderung
+/// der Einstellungen neu planen, Antippen führt zur Lesestube.
+Future<void> startNotices() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await Future.wait([
+      stows.noticeEvents.waitUntilRead(),
+      stows.noticeTasks.waitUntilRead(),
+      stows.noticeNews.waitUntilRead(),
+      stows.noticeEventLead.waitUntilRead(),
+      stows.username.waitUntilRead(),
+      stows.key.waitUntilRead(),
+    ]);
+    final n = Notices.instance;
+    n.onOpen = (payload) {
+      if (payload['k'] == 'n') {
+        kinoNavigatorKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => const NewsPage()));
+      }
+    };
+    await n.init();
+    Future<void> apply({bool askPermission = false}) async {
+      if (askPermission && n.wantsAny) await n.platform.requestPermission();
+      await n.runAll();
+    }
+
+    for (final s in [stows.noticeEvents, stows.noticeTasks, stows.noticeNews]) {
+      s.addListener(() => unawaited(apply(askPermission: true)));
+    }
+    stows.noticeEventLead.addListener(() => unawaited(apply()));
+    if (n.wantsAny) await apply();
+  } on Object catch (e, st) {
+    Logger('Notices').warning('Meldungen konnten nicht gestartet werden: $e', e, st);
+  }
 }
 
 void startSyncAfterLoaded() async {
@@ -218,6 +257,9 @@ void setLocale() {
   }
 }
 
+/// Name des Hintergrundauftrags für Meldungen (Termine, Aufgaben, News).
+const noticeTaskName = 'feder-notices';
+
 void setupBackgroundSync() {
   if (!Platform.isAndroid && !Platform.isIOS) return;
   if (!stows.syncInBackground.loaded) {
@@ -225,9 +267,11 @@ void setupBackgroundSync() {
   } else {
     stows.syncInBackground.removeListener(setupBackgroundSync);
   }
-  if (!stows.syncInBackground.value) return;
 
   Workmanager().initialize(doBackgroundSync);
+  setupNoticeTask();
+  if (!stows.syncInBackground.value) return;
+
   const uniqueName = 'background-sync';
   const initialDelay = Duration(hours: 12);
   final constraints = Constraints(
@@ -255,9 +299,39 @@ void setupBackgroundSync() {
     );
 }
 
+/// Meldungen: alle 30 Minuten (Android erlaubt mindestens 15) Kalender und News
+/// prüfen, solange mindestens eine Meldungsart eingeschaltet ist.
+void setupNoticeTask() {
+  if (!Platform.isAndroid) return;
+  Future<void> apply() async {
+    await Future.wait([
+      stows.noticeEvents.waitUntilRead(),
+      stows.noticeTasks.waitUntilRead(),
+      stows.noticeNews.waitUntilRead(),
+    ]);
+    final on = stows.noticeEvents.value || stows.noticeTasks.value || stows.noticeNews.value;
+    if (on) {
+      await Workmanager().registerPeriodicTask(
+        noticeTaskName,
+        noticeTaskName,
+        frequency: const Duration(minutes: 30),
+        constraints: Constraints(networkType: NetworkType.connected),
+      );
+    } else {
+      await Workmanager().cancelByUniqueName(noticeTaskName);
+    }
+  }
+
+  unawaited(apply());
+  for (final s in [stows.noticeEvents, stows.noticeTasks, stows.noticeNews]) {
+    s.addListener(() => unawaited(apply()));
+  }
+}
+
 @pragma('vm:entry-point')
 void doBackgroundSync() {
-  Workmanager().executeTask((_, _) async {
+  Workmanager().executeTask((task, _) async {
+    if (task == noticeTaskName) return runNoticeBackground();
     FlavorConfig.setupFromEnvironment();
     StrokeOptionsExtension.setDefaults();
     Editor.canRasterPdf = false;
