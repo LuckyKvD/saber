@@ -850,6 +850,93 @@ abstract class NextcloudDav {
     }
   }
 
+  // ------------------------------------------------- Labor (Phase 0, nur Prüfungen)
+
+  /// Adressen des Nutzers laut Server (`calendar-user-address-set`). Nur wenn der
+  /// ORGANIZER einer davon entspricht, plant der Server Einladungen.
+  static Future<List<String>> labUserAddresses() async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final uid = await _userId();
+    final client = NextcloudClientExtension.newHttpClient();
+    try {
+      final request = http.Request('PROPFIND', _davUri('/remote.php/dav/principals/users/$uid/'))
+        ..headers.addAll({'Authorization': _authHeader, 'Depth': '0', 'Content-Type': 'application/xml; charset=utf-8'})
+        ..body = '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
+            '<d:prop><c:calendar-user-address-set/></d:prop></d:propfind>';
+      final r = await http.Response.fromStream(await client.send(request));
+      final body = utf8.decode(r.bodyBytes, allowMalformed: true);
+      return [
+        for (final m in RegExp(r'<(?:\w+:)?href>\s*(mailto:[^<]+)</(?:\w+:)?href>', caseSensitive: false).allMatches(body))
+          _unescape(m.group(1)!.trim()),
+      ];
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Legt einen Test-Termin mit fester [uid] an und meldet, was der Server antwortet.
+  /// Mit [organizer] und [attendee] zum Prüfen der Einladungs-Mails (ohne SCHEDULE-AGENT).
+  static Future<({int status, String? scheduleTag, String? etag})> labPutEvent({
+    required DavCollection calendar,
+    required String uid,
+    required String summary,
+    required DateTime start,
+    String? organizer,
+    String? attendee,
+  }) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final now = _stamp(DateTime.now().toUtc());
+    final ics = _calendar([
+      'BEGIN:VEVENT',
+      'UID:$uid',
+      'DTSTAMP:$now',
+      'SUMMARY:${_icsText(summary)}',
+      'DTSTART:${_stamp(start.toUtc())}',
+      'DTEND:${_stamp(start.add(const Duration(hours: 1)).toUtc())}',
+      if (organizer != null && attendee != null) ...[
+        'ORGANIZER:mailto:$organizer',
+        'ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:$attendee',
+      ],
+      'END:VEVENT',
+    ]);
+    final client = NextcloudClientExtension.newHttpClient();
+    try {
+      final request = http.Request('PUT', calendar.url.resolve('$uid.ics'))
+        ..headers.addAll({'Authorization': _authHeader, 'Content-Type': 'text/calendar; charset=utf-8'})
+        ..body = ics;
+      final r = await http.Response.fromStream(await client.send(request));
+      return (status: r.statusCode, scheduleTag: r.headers['schedule-tag'], etag: r.headers['etag']);
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Sucht in den Kalendern nach einem Termin mit dieser UID (Kalendername + Adresse).
+  static Future<List<({String calendar, String href, String summary})>> labFindUid(
+    List<DavCollection> calendars,
+    String uid,
+  ) async {
+    final out = <({String calendar, String href, String summary})>[];
+    for (final c in calendars) {
+      final blobs = await _report(
+        c.url,
+        '<?xml version="1.0" encoding="utf-8"?>'
+        '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
+        '<d:prop><c:calendar-data/></d:prop>'
+        '<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">'
+        '<c:prop-filter name="UID"><c:text-match collation="i;octet">${uid.replaceAll('&', '&amp;')}</c:text-match></c:prop-filter>'
+        '</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>',
+      );
+      for (final b in blobs) {
+        final m = RegExp(r'^SUMMARY[^:]*:(.*)$', multiLine: true).firstMatch(b.ics);
+        out.add((calendar: c.name, href: b.href, summary: m?.group(1)?.trim() ?? ''));
+      }
+    }
+    return out;
+  }
+
   static String _calendar(List<String> component) => [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',

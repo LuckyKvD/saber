@@ -6,6 +6,7 @@ import 'package:saber/components/theming/adaptive_toggle_buttons.dart';
 import 'package:saber/data/notify/notice_platform.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/home/calendar_lab_page.dart';
 
 /// Einstellungen für Benachrichtigungen (Termine, Aufgaben, neue News).
 class NoticeSettingsTile extends StatelessWidget {
@@ -53,6 +54,12 @@ class NoticeSettingsTile extends StatelessWidget {
               'liest, verschwindet auch aus der Meldung der anderen.',
           icon: Icons.newspaper_outlined,
           pref: stows.noticeNews,
+        ),
+        ListTile(
+          leading: const Icon(Icons.science_outlined),
+          title: const Text('Kalender-Labor (Phase 0)'),
+          subtitle: const Text('Prüft UID-Erhalt, Einladungs-Mails und exakte Alarme.'),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CalendarLabPage())),
         ),
         ListTile(
           leading: const Icon(Icons.notifications_active_outlined),

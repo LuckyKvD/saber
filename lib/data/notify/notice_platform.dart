@@ -57,6 +57,9 @@ abstract class NoticePlatform {
   Future<void> init({NoticeTap? onTap});
   Future<bool> requestPermission();
   Future<bool> enabled();
+
+  /// Darf Feder exakte Alarme setzen? (`null`: unbekannt)
+  Future<bool?> canScheduleExact();
   Future<void> show(NoticeRequest r);
   Future<void> schedule(NoticeRequest r, DateTime when);
   Future<void> cancel(int id);
@@ -109,6 +112,9 @@ class LocalNoticePlatform implements NoticePlatform {
 
   @override
   Future<bool> enabled() async => await _android?.areNotificationsEnabled() ?? false;
+
+  @override
+  Future<bool?> canScheduleExact() async => _android?.canScheduleExactNotifications();
 
   NotificationDetails _details(NoticeRequest r) => NotificationDetails(
     android: AndroidNotificationDetails(

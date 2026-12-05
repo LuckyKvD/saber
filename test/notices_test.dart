@@ -25,6 +25,8 @@ class FakePlatform implements NoticePlatform {
   @override
   Future<bool> enabled() async => permission;
   @override
+  Future<bool?> canScheduleExact() async => true;
+  @override
   Future<void> show(NoticeRequest r) async => shown[r.id] = r;
   @override
   Future<void> schedule(NoticeRequest r, DateTime when) async => scheduled[r.id] = (r: r, when: when);
