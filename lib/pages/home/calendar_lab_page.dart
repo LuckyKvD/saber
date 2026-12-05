@@ -69,15 +69,23 @@ class _CalendarLabPageState extends State<CalendarLabPage> {
     final cal = _calendar;
     if (cal == null) return _say('Kein Kalender gewählt.');
     final uid = _newUid();
+    final start = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day, DateTime.now().hour + 1);
     final r = await NextcloudDav.labPutEvent(
       calendar: cal,
       uid: uid,
       summary: 'Feder-Labor UID-Test',
-      start: DateTime.now().add(const Duration(days: 1, hours: 2)),
+      start: start,
     );
+    final ok = r.status == 201 || r.status == 204;
+    final when = '${start.day}.${start.month}. um ${TimeOfDay.fromDateTime(start).format(context)}';
+    if (!ok) return _say('Server hat den Termin NICHT angenommen (Status ${r.status}) in „${cal.name}“.');
     setState(() => _uid = uid);
-    _say('Angelegt (Status ${r.status}) in „${cal.name}“. Jetzt in Nextcloud-Web den Titel ändern '
-        'und/oder den Termin in einen anderen Kalender verschieben, dann „UID suchen“.');
+    // Gegenprobe: vom Server zurücklesen.
+    final back = await NextcloudDav.labFindUid([cal], uid);
+    _say('Server nahm an (Status ${r.status}). Zurückgelesen: ${back.isEmpty ? 'NEIN, nicht auffindbar' : 'ja'}. '
+        'Kalender „${cal.name}“, Termin am $when (1 Stunde).');
+    _say('Sieh in Nextcloud-Web im Kalender „${cal.name}“ nach (er muss dort eingeblendet sein). '
+        'Dann den Titel ändern und/oder in einen anderen Kalender verschieben, danach „UID suchen“.');
   });
 
   /// (a) Nach der Bearbeitung in Nextcloud-Web wiederfinden.
