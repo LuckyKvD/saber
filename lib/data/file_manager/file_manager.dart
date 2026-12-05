@@ -474,19 +474,25 @@ class FileManager {
   /// Feder-Rücksicherung: schreibt Rohbytes (genau so, wie sie auf dem Gerät
   /// liegen, also ggf. schon lokal verschlüsselt) an [relativePath] und stößt
   /// den Abgleich mit der Nextcloud an.
+  ///
+  /// Mit [alsoUpload] = false (Download vom Server) wird nichts hochgeladen;
+  /// [lastModified] setzt den Zeitstempel wie auf dem Server.
   static Future<void> restoreRawFile(
     String relativePath,
-    List<int> bytes,
-  ) async {
+    List<int> bytes, {
+    bool alsoUpload = true,
+    DateTime? lastModified,
+  }) async {
     if (!relativePath.startsWith('/')) relativePath = '/$relativePath';
     relativePath = _sanitisePath(relativePath);
     final file = getFile(relativePath);
     await _createFileDirectory(relativePath);
     await file.writeAsBytes(bytes);
+    if (lastModified != null) await file.setLastModified(lastModified);
     stows.fileSyncAlreadyDeleted.value.remove(relativePath);
     stows.fileSyncPendingDeletes.value.remove(relativePath);
     broadcastFileWrite(FileOperationType.write, relativePath);
-    syncer.uploader.enqueueRel(relativePath);
+    if (alsoUpload) syncer.uploader.enqueueRel(relativePath);
   }
 
   static Future deleteFile(

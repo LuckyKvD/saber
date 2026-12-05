@@ -38,6 +38,7 @@ import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/tools/extra_pens.dart';
 import 'package:saber/components/canvas/image/image_clip.dart';
 import 'package:saber/data/photo_sources.dart';
+import 'package:saber/pages/camera/feder_camera_page.dart';
 import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
@@ -1526,12 +1527,10 @@ class EditorState extends State<Editor> {
   Future<void> _recordDiaryVideo() async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final tmp = await PhotoSources.recordVideo();
+      final tmp = await FederCameraPage.open(context, video: true);
       if (tmp == null || !mounted) return;
       await Diary.addVideo(coreInfo.filePath, File(tmp));
-      messenger.showSnackBar(const SnackBar(content: Text('Video gespeichert.')));
-    } on PhotoSourceUnavailable {
-      messenger.showSnackBar(const SnackBar(content: Text('Keine Kamera-App gefunden.')));
+      messenger.showSnackBar(const SnackBar(content: Text('Video gespeichert (verschlüsselt).')));
     } on Object catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Video konnte nicht gespeichert werden: $e')));
     }
@@ -3256,6 +3255,22 @@ class EditorState extends State<Editor> {
     );
     if (source == null) return const [];
     if (source == PhotoSource.files) return _pickPhotosWithFilePicker();
+
+    // Tagebuch: eigene Kamera, startet mit der Selfie-Kamera (die Samsung-Kamera ignoriert die Vorgabe).
+    if (source == PhotoSource.camera && Diary.isDiaryPath(coreInfo.filePath)) {
+      final tmp = await FederCameraPage.open(context, video: false);
+      if (tmp == null) return const [];
+      final file = File(tmp);
+      try {
+        return [_PhotoInfo(await file.readAsBytes(), '.jpg')];
+      } finally {
+        try {
+          await file.delete();
+        } on Object {
+          // Zwischenspeicher wird von Android geleert
+        }
+      }
+    }
 
     if (!stows.maxImageSize.loaded) await stows.maxImageSize.waitUntilRead();
     try {

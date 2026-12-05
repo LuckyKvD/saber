@@ -71,6 +71,7 @@ dependencies:
 
   http: ^1.1.0
   video_player: ^2.9.0
+  camera: ^0.12.0  # Feder-Tagebuch: eigene Kamera (Selfie zuerst)
 
   keybinder: ^1.0.1
 

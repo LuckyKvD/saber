@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:abstract_sync/abstract_sync.dart';
 import 'package:collection/collection.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
+import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
@@ -219,7 +220,7 @@ class const SaberSyncInterface()
     // Feder: Ohne Zeitgrenze blockiert eine hängende Verbindung die ganze Warteschlange.
     return await client.webdav
         .get(PathUri.parse(file.remotePath))
-        .timeout(transferTimeout);
+        .timeout(_timeoutFor(file.relativeLocalPath));
   }
 
   @override
@@ -241,6 +242,21 @@ class const SaberSyncInterface()
     final client = SaberSyncInterface.client;
     if (client == null)
       throw Exception('Tried to decrypt file without being logged in');
+
+    // Feder: Videos und Sprachnotizen liegen auf dem Server in der lokalen
+    // Verschlüsselung (FDL1); sie werden unverändert übernommen.
+    if (LocalCrypto.isMediaPath(file.relativeLocalPath) &&
+        LocalCrypto.isEncrypted(encryptedBytes)) {
+      await FileManager.restoreRawFile(
+        file.relativeLocalPath,
+        encryptedBytes,
+        alsoUpload: false,
+        lastModified: file.remoteFile?.lastModified,
+      );
+      final t = file.remoteFile?.lastModified;
+      if (t != null) KnownMtimes.set(file.relativeLocalPath, t);
+      return;
+    }
 
     final Uint8List decryptedData;
     try {
@@ -295,6 +311,12 @@ class const SaberSyncInterface()
 
   @override
   Future<Uint8List> readLocalFile(SaberSyncFile file) async {
+    // Feder: Ist ein Video / eine Sprachnotiz lokal schon verschlüsselt, geht genau
+    // diese Fassung zum Server (spart ein Entschlüsseln und Neu-Verschlüsseln).
+    if (LocalCrypto.isMediaPath(file.relativeLocalPath) && file.localFile.existsSync()) {
+      final raw = await file.localFile.readAsBytes();
+      if (LocalCrypto.isEncrypted(raw)) return raw;
+    }
     final decryptedBytes = file.localFile.existsSync()
         ? await FileManager.readBytes(file.localFile)
         : Uint8List(0);
@@ -379,7 +401,7 @@ class const SaberSyncInterface()
           PathUri.parse(file.remotePath),
           lastModified: lastModified,
         )
-        .timeout(transferTimeout);
+        .timeout(_timeoutFor(rel));
     if (encryptedBytes.isNotEmpty) {
       KnownMtimes.set(rel, lastModified);
     } else {
@@ -394,6 +416,11 @@ class const SaberSyncInterface()
   /// Feder: Zeitgrenzen, damit eine hängende Verbindung die Warteschlange nicht
   /// ewig blockiert; danach gilt die Datei als fehlgeschlagen und wird wiederholt.
   static const transferTimeout = Duration(minutes: 2);
+  static const mediaTransferTimeout = Duration(minutes: 15);
+
+  /// Videos und Sprachnotizen sind groß: längere Zeitgrenze.
+  static Duration _timeoutFor(String relativePath) =>
+      LocalCrypto.isMediaPath(relativePath) ? mediaTransferTimeout : transferTimeout;
   static const listTimeout = Duration(seconds: 60);
   static const statTimeout = Duration(seconds: 30);
 

@@ -876,3 +876,10 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Foto-Leiste: Foto ca. 0,5 s halten, dann ziehen. Die Reihenfolge steckt in den Bild-IDs (`EditorImage.reorderStrip`); das erste Foto ist das Vorschaubild der Liste (`Diary.photoPreview` nimmt die kleinste ID).
 - News-Widget: Tippen öffnet den angetippten Artikel (`NewsArticlePage`), nicht mehr nur die News-Seite.
 - Größen-Griff am Widget: 68 px Trefferfläche statt 56 px.
+
+### Nachtrag: eigene Kamera, verschlüsselte Videos, Medien-Übersicht
+- **Kamera im Tagebuch** (`lib/pages/camera/`): eigene Kamera-Seite über das Paket `camera` (CameraX). Startet immer mit der Frontkamera, Umschalter vorhanden. Grund: die Samsung-Kamera ignoriert die Selfie-Vorgabe per Intent. Foto: 1080p ohne Ton; Video: 720p, 3 Mbit/s, höchstens 120 s (ca. 3 MB pro Minute). Außerhalb des Tagebuchs bleibt die Systemkamera.
+- **Verschlüsselung**: `.mp4` und `.m4a` gehören jetzt zu den lokal verschlüsselten Dateitypen (`LocalCrypto`, Format FDL1). Die Umwandlung bestehender Dateien übernimmt `LocalMigration`.
+- **Nextcloud**: Videos und Sprachnotizen gehen in der lokalen Verschlüsselung (FDL1) unverändert zum Server und zurück (`SaberSyncInterface.readLocalFile/writeLocalFile`). Das vermeidet ein zweites Ver-/Entschlüsseln im Hauptthread. Zeitgrenze für Medien 15 min statt 2 min. Grenze: Der Pfad ist an diese Dateien nicht gebunden (wie bei der lokalen Verschlüsselung); wer den Server beherrscht, könnte zwei Mediendateien vertauschen, aber nicht lesen. Ganze Datei liegt beim Übertragen im Arbeitsspeicher (bei 3 MB/min unkritisch, ältere große Videos könnten Probleme machen).
+- **Wiedergabe**: Entschlüsselung in eine Zwischendatei im Cache, die beim Verlassen der Seite und beim Öffnen des Tagebuchs gelöscht wird.
+- **Tagebuchliste**: unter jedem Eintrag stehen Videos und Sprachnotizen als Uhrzeit-Chips (Tippen = Abspielen). Schnellaufnahmen ohne Notiz hängen am ersten Eintrag desselben Tages.

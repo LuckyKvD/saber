@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/diary.dart';
 import 'package:saber/data/diary_export.dart';
-import 'package:saber/data/photo_sources.dart';
+import 'package:saber/components/voice/voice_sheet.dart';
+import 'package:saber/pages/camera/feder_camera_page.dart';
+import 'package:saber/data/voice_notes.dart';
 import 'package:saber/pages/home/diary_video_page.dart';
 import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -44,14 +46,16 @@ class _DiaryPageState extends State<DiaryPage> {
   List<String> strays = [];
   Map<String, DiaryLocation?> locations = {};
   Map<String, int> videoCounts = {};
+  Map<String, List<DiaryMedia>> media = {};
   StreamSubscription<FileOperation>? _sub;
 
   @override
   void initState() {
     super.initState();
     _reload();
+    unawaited(Diary.cleanTempVideos());
     _sub = FileManager.fileWriteStream.stream.listen((event) {
-      if (event.filePath.startsWith(Diary.root)) _reload();
+      if (event.filePath.startsWith(Diary.root) || event.filePath.startsWith(VoiceNotes.root)) _reload();
     });
   }
 
@@ -75,12 +79,14 @@ class _DiaryPageState extends State<DiaryPage> {
       vids[e] = Diary.videosOf(e).length;
     }
     final stray = await Diary.strayEntries();
+    final mediaMap = Diary.mediaFor(found, VoiceNotes.listAll());
     if (!mounted || shown != month) return;
     setState(() {
       strays = stray;
       entries = found;
       locations = locs;
       videoCounts = vids;
+      media = mediaMap;
     });
   }
 
@@ -296,15 +302,13 @@ class _DiaryPageState extends State<DiaryPage> {
   /// Kurzes Video (Frontkamera, bis 120 s) aufnehmen und dem Eintrag zuordnen.
   Future<void> _recordVideo(String path) async {
     try {
-      final tmp = await PhotoSources.recordVideo();
+      final tmp = await FederCameraPage.open(context, video: true);
       if (tmp == null || !mounted) return;
       await Diary.addVideo(path, File(tmp));
       if (mounted) {
-        _snack('Video gespeichert.');
+        _snack('Video gespeichert (verschlüsselt).');
         _reload();
       }
-    } on PhotoSourceUnavailable {
-      if (mounted) _snack('Keine Kamera-App gefunden.');
     } on Object catch (e) {
       if (mounted) _snack('Video konnte nicht gespeichert werden: $e');
     }
@@ -539,6 +543,45 @@ class _DiaryPageState extends State<DiaryPage> {
     );
   }
 
+  /// Ort und darunter alle Videos und Sprachnotizen des Eintrags mit Uhrzeit.
+  Widget? _subtitle(String path, DiaryLocation? loc) {
+    final items = media[path] ?? const <DiaryMedia>[];
+    if (loc == null && items.isEmpty) return null;
+    String two(int n) => n.toString().padLeft(2, '0');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (loc != null) Text('Ort: ${loc.label}'),
+        if (items.isNotEmpty)
+          Wrap(
+            spacing: 6,
+            runSpacing: 0,
+            children: [
+              for (final m in items)
+                ActionChip(
+                  key: Key('diary-media-${m.isVideo ? 'v' : 's'}-${m.time.millisecondsSinceEpoch}'),
+                  visualDensity: VisualDensity.compact,
+                  avatar: Icon(m.isVideo ? Icons.videocam : Icons.mic, size: 16),
+                  label: Text('${two(m.time.hour)}:${two(m.time.minute)}'),
+                  tooltip: m.isVideo ? 'Video abspielen' : 'Sprachnotiz anhören',
+                  onPressed: () async {
+                    if (m.isVideo) {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => DiaryVideoPlayerPage(file: m.file!)),
+                      );
+                    } else {
+                      final note = m.voice!.note;
+                      await showVoiceSheet(context, noteName: note.isEmpty ? null : note);
+                    }
+                    if (mounted) _reload();
+                  },
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
   Widget _entryTile(String path) {
     const wd = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
     final parsed = Diary.parseName(Diary.baseName(path));
@@ -578,7 +621,7 @@ class _DiaryPageState extends State<DiaryPage> {
         '${wd[day.weekday - 1]}, ${two(day.day)}.${two(day.month)}.${day.year}'
         '${parsed.rest}',
       ),
-      subtitle: loc == null ? null : Text('Ort: ${loc.label}'),
+      subtitle: _subtitle(path, loc),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

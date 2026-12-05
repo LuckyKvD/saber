@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -36,11 +37,7 @@ class _DiaryVideosPageState extends State<DiaryVideosPage> {
       ),
     );
     if (ok != true) return;
-    try {
-      await f.delete();
-    } on FileSystemException {
-      // bleibt in der Liste, wenn es nicht ging
-    }
+    await Diary.deleteVideo(f);
     if (mounted) setState(() => videos = Diary.videosOf(widget.path));
   }
 
@@ -75,39 +72,65 @@ class DiaryVideoPlayerPage extends StatefulWidget {
 }
 
 class _DiaryVideoPlayerPageState extends State<DiaryVideoPlayerPage> {
-  late final VideoPlayerController _c = VideoPlayerController.file(widget.file);
+  VideoPlayerController? _ctl;
+  File? _plain;
   Object? _error;
+
+  VideoPlayerController get _c => _ctl!;
 
   @override
   void initState() {
     super.initState();
-    _c.initialize().then((_) {
+    _start();
+  }
+
+  /// Das Video liegt verschlüsselt auf dem Gerät: für die Wiedergabe entsteht eine
+  /// Klartext-Zwischendatei, die beim Verlassen der Seite gelöscht wird.
+  Future<void> _start() async {
+    try {
+      final plain = await Diary.decryptedCopy(widget.file);
+      _plain = plain;
+      if (!mounted) {
+        unawaited(plain.delete());
+        return;
+      }
+      final c = VideoPlayerController.file(plain);
+      _ctl = c;
+      await c.initialize();
       if (!mounted) return;
+      c.addListener(() {
+        if (mounted) setState(() {});
+      });
       setState(() {});
-      _c.play();
-    }).catchError((Object e) {
+      unawaited(c.play());
+    } on Object catch (e) {
       if (mounted) setState(() => _error = e);
-    });
-    _c.addListener(() {
-      if (mounted) setState(() {});
-    });
+    }
   }
 
   @override
   void dispose() {
-    _c.dispose();
+    _ctl?.dispose();
+    final p = _plain;
+    if (p != null) {
+      try {
+        p.deleteSync();
+      } on FileSystemException {
+        // wird beim nächsten Start aufgeräumt
+      }
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final v = _c.value;
+    final v = _ctl?.value;
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
       body: _error != null
           ? const Center(child: Text('Video lässt sich nicht abspielen.', style: TextStyle(color: Colors.white)))
-          : !v.isInitialized
+          : v == null || !v.isInitialized
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [

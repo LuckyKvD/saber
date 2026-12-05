@@ -7,10 +7,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart' show FileImage, MemoryImage;
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/voice_notes.dart';
 import 'package:saber/pages/editor/editor.dart';
 
 /// Ort, an dem ein Tagebuchtag begonnen wurde.
@@ -212,37 +214,83 @@ abstract class Diary {
     return [for (final f in found) f.$2];
   }
 
-  /// Übernimmt eine aufgenommene Datei als nächstes Video des Eintrags (verschiebt sie).
+  /// Übernimmt eine aufgenommene Datei als nächstes Video des Eintrags: Sie wird
+  /// lokal verschlüsselt abgelegt, mit der Nextcloud abgeglichen und die Quelle gelöscht.
   static Future<File> addVideo(String basePath, File source) async {
-    final dir = _entryDir(basePath);
-    if (!dir.existsSync()) dir.createSync(recursive: true);
     final used = [
       for (final f in videosOf(basePath)) ?videoIndex(f.path.substring(f.path.lastIndexOf('/') + 1)),
     ];
     final next = used.isEmpty ? 1 : used.reduce((a, b) => a > b ? a : b) + 1;
-    final target = File('${FileManager.documentsDirectory}${videoPath(basePath, next)}');
+    final rel = videoPath(basePath, next);
+    final bytes = await source.readAsBytes();
+    if (bytes.isEmpty) throw const FileSystemException('Video ist leer');
+    await FileManager.writeFile(rel, bytes, awaitWrite: true);
     try {
-      await source.rename(target.path);
-    } on FileSystemException {
-      // Anderes Laufwerk: kopieren und Quelle löschen.
-      await source.copy(target.path);
       await source.delete();
+    } on FileSystemException catch (e) {
+      _log.warning('Aufnahme-Zwischendatei nicht löschbar: $e');
     }
-    return target;
+    return File('${FileManager.documentsDirectory}$rel');
+  }
+
+  /// Die Bytes eines Videos im Klartext (für die Wiedergabe) in eine Zwischendatei.
+  /// Der Aufrufer löscht sie nach dem Abspielen wieder.
+  static Future<File> decryptedCopy(File video) async {
+    final bytes = await FileManager.readBytes(video);
+    final dir = await getTemporaryDirectory();
+    final out = File('${dir.path}/feder-video-${DateTime.now().microsecondsSinceEpoch}.mp4');
+    await out.writeAsBytes(bytes, flush: true);
+    return out;
+  }
+
+  /// Entfernt übrig gebliebene Klartext-Zwischendateien (z. B. nach einem Absturz).
+  static Future<void> cleanTempVideos() async {
+    try {
+      final dir = await getTemporaryDirectory();
+      for (final e in dir.listSync()) {
+        if (e is File && e.path.contains('/feder-video-')) await e.delete();
+      }
+    } on Object catch (e) {
+      _log.fine('Zwischendateien nicht aufgeräumt: $e');
+    }
   }
 
   static Future<void> _moveVideos(String oldPath, String newPath) async {
     for (final f in videosOf(oldPath)) {
       final n = videoIndex(f.path.substring(f.path.lastIndexOf('/') + 1))!;
-      final target = '${FileManager.documentsDirectory}${videoPath(newPath, n)}';
-      File(target).parent.createSync(recursive: true);
-      try {
-        await f.rename(target);
-      } on FileSystemException {
-        await f.copy(target);
-        await f.delete();
+      await FileManager.moveFile(
+        videoPath(oldPath, n),
+        videoPath(newPath, n),
+        alsoMoveAssets: false,
+      );
+    }
+  }
+
+  /// Videos und Sprachnotizen je Eintrag, zeitlich sortiert. Sprachnotizen, die zu
+  /// einem Eintrag aufgenommen wurden, gehören dazu; Schnellaufnahmen desselben Tages
+  /// hängen am ersten Eintrag dieses Tages.
+  static Map<String, List<DiaryMedia>> mediaFor(List<String> entries, List<VoiceNote> voices) {
+    final result = <String, List<DiaryMedia>>{for (final e in entries) e: <DiaryMedia>[]};
+    final byName = <String, String>{for (final e in entries) baseName(e): e};
+    final firstOfDay = <DateTime, String>{};
+    for (final e in entries) {
+      final d = dayFromName(baseName(e));
+      if (d != null) firstOfDay.putIfAbsent(d, () => e);
+    }
+    for (final e in entries) {
+      for (final f in videosOf(e)) {
+        result[e]!.add(DiaryMedia.video(f, f.lastModifiedSync()));
       }
     }
+    for (final v in voices) {
+      String? target = v.note.isEmpty ? null : byName[v.note];
+      target ??= v.note.isEmpty ? firstOfDay[DateTime(v.time.year, v.time.month, v.time.day)] : null;
+      if (target != null) result[target]!.add(DiaryMedia.voice(v));
+    }
+    for (final l in result.values) {
+      l.sort((a, b) => a.time.compareTo(b.time));
+    }
+    return result;
   }
 
   /// Alle Tagebuch-Einträge (Pfade ohne Endung) mit Datum, nach Datum und Name sortiert.
@@ -317,11 +365,19 @@ abstract class Diary {
       await FileManager.deleteFile(_locPath(path));
     }
     for (final f in videosOf(path)) {
-      try {
-        await f.delete();
-      } on FileSystemException catch (e) {
-        _log.warning('Video nicht löschbar: $e');
-      }
+      await deleteVideo(f);
+    }
+  }
+
+  /// Löscht ein Video lokal und (beim nächsten Abgleich) auf dem Server.
+  static Future<void> deleteVideo(File f) async {
+    try {
+      await FileManager.deleteFile(
+        f.path.substring(FileManager.documentsDirectory.length),
+        alsoDeleteAssets: false,
+      );
+    } on FileSystemException catch (e) {
+      _log.warning('Video nicht löschbar: $e');
     }
   }
 
@@ -377,4 +433,17 @@ abstract class Diary {
     }
     return null;
   }
+}
+
+
+/// Ein Video oder eine Sprachnotiz, die in der Tagebuchliste unter einem Eintrag steht.
+class DiaryMedia {
+  const DiaryMedia.video(File this.file, this.time) : voice = null;
+  DiaryMedia.voice(VoiceNote note) : voice = note, file = null, time = note.time;
+
+  final File? file;
+  final VoiceNote? voice;
+  final DateTime time;
+
+  bool get isVideo => file != null;
 }

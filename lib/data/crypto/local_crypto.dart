@@ -19,10 +19,16 @@ class LocalCrypto {
   static const _overhead = 4 + 24 + 16;
 
   /// Dateien, die lokal verschlüsselt werden: Notizen, alte JSON-Notizen,
-  /// Vorschaubilder und Anhänge (`.sbn2.0`, `.sbn2.p` …).
-  static final _encryptablePath = RegExp(r'(\.sbn2?(\.[\dpc]+)?|\.ort|\.fdoc|\.ftab|\.fdict)$');
+  /// Vorschaubilder, Anhänge (`.sbn2.0`, `.sbn2.p` …), Tagebuch-Videos (`.mp4`) und
+  /// Sprachnotizen (`.m4a`).
+  static final _encryptablePath = RegExp(r'(\.sbn2?(\.[\dpc]+)?|\.ort|\.fdoc|\.ftab|\.fdict|\.mp4|\.m4a)$');
 
   static bool isEncryptablePath(String path) => _encryptablePath.hasMatch(path);
+
+  /// Große Mediendateien (Tagebuch-Videos, Sprachnotizen). Sie gehen verschlüsselt
+  /// unverändert zur Nextcloud und zurück (kein zweites Ver-/Entschlüsseln im Hauptthread).
+  static final _mediaPath = RegExp(r'\.(mp4|m4a)$');
+  static bool isMediaPath(String path) => _mediaPath.hasMatch(path);
 
   /// Lokale Verschlüsselung ist nur aktiv, wenn der Hauptschlüssel vorliegt.
   static bool get isActive => FederSession.isUnlocked;

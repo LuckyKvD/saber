@@ -117,6 +117,22 @@ abstract class VoiceNotes {
     return out;
   }
 
+  /// Alle Sprachnotizen aus allen Ordnern (auch Archiv), älteste zuerst.
+  static List<VoiceNote> listAll() {
+    final base = Directory('${FileManager.documentsDirectory}$root');
+    if (!base.existsSync()) return const [];
+    final out = <VoiceNote>[];
+    for (final e in base.listSync(recursive: true, followLinks: false)) {
+      if (e is! File) continue;
+      final rel = e.path.substring(base.path.length + 1).replaceAll(Platform.pathSeparator, '/');
+      final slash = rel.lastIndexOf('/');
+      final v = parse(slash < 0 ? rel : rel.substring(slash + 1), folder: slash < 0 ? '' : rel.substring(0, slash));
+      if (v != null) out.add(v);
+    }
+    out.sort((a, b) => a.time.compareTo(b.time));
+    return out;
+  }
+
   /// Unterordner von [folder] (leer = oberste Ebene), alphabetisch; nur der Name.
   static List<String> folders({String folder = ''}) {
     final dir = Directory('${FileManager.documentsDirectory}${_dir(folder)}');
