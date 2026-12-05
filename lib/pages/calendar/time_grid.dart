@@ -42,6 +42,7 @@ class _Placed {
 
 class _TimeGridState extends State<TimeGrid> {
   static const hourH = 52.0;
+  static const bottomPad = 64.0;
   static const labelW = 44.0;
   late final ScrollController _scroll;
 
@@ -196,7 +197,10 @@ class _TimeGridState extends State<TimeGrid> {
                 controller: _scroll,
                 physics: _busy ? const NeverScrollableScrollPhysics() : null,
                 child: SizedBox(
-                  height: 24 * hourH,
+                  // Unten Luft lassen: Termine kurz vor Mitternacht (z. B. 23:55)
+                  // ragen mit ihrer Mindesthöhe über 24 h hinaus und waren sonst
+                  // abgeschnitten und nicht antippbar.
+                  height: 24 * hourH + bottomPad,
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onLongPressStart: (d) {

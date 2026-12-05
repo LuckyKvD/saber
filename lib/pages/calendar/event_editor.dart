@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/calendar/repeat_spec.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/calendar/cal_format.dart';
 
 /// Termin anlegen oder ändern.
@@ -36,6 +37,8 @@ class _EventEditorPageState extends State<EventEditorPage> {
   String? _status;
   late RepeatSpec _rep;
   bool _repTouched = false;
+  List<int> _alarms = [];
+  bool _alarmsTouched = false;
 
   bool get _showRepeat => !widget.instanceOnly && (widget.event == null || widget.event!.rid == null);
 
@@ -58,6 +61,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
       if (e.allDay && _end.isBefore(_start)) _end = _start;
       _cal = repo.calendar(e.calendarUrl);
       _status = e.status;
+      _alarms = [...e.alarms];
     } else {
       final d = widget.day ?? DateTime.now();
       final now = DateTime.now();
@@ -69,6 +73,8 @@ class _EventEditorPageState extends State<EventEditorPage> {
       _start = (d.hour != 0 || d.minute != 0) ? DateTime(d.year, d.month, d.day, d.hour, d.minute) : DateTime(d.year, d.month, d.day, h);
       _end = _start.add(const Duration(hours: 1));
       _cal = writable.isEmpty ? null : writable.first;
+      final def = stows.calendarDefaultAlarm.value;
+      _alarms = def >= 0 ? [def] : [];
     }
   }
 
@@ -136,6 +142,94 @@ class _EventEditorPageState extends State<EventEditorPage> {
     final init = _rep.until ?? DateTime(_start.year, _start.month + 3, _start.day);
     final d = await showDatePicker(context: context, initialDate: init, firstDate: DateTime(2000), lastDate: DateTime(2100));
     if (d != null) setState(() => _rep.until = d);
+  }
+
+  static const _alarmPresets = <int, String>{
+    0: 'Zum Beginn',
+    5: '5 Minuten vorher',
+    10: '10 Minuten vorher',
+    15: '15 Minuten vorher',
+    30: '30 Minuten vorher',
+    60: '1 Stunde vorher',
+    120: '2 Stunden vorher',
+    1440: '1 Tag vorher',
+    2880: '2 Tage vorher',
+    10080: '1 Woche vorher',
+  };
+
+  static String alarmLabel(int m, {required bool allDay}) {
+    if (allDay) {
+      // Ganztägig: Bezug ist 00:00 des Tages.
+      if (m <= 0) return m == 0 ? 'Am Tag um 00:00 Uhr' : 'Am Tag um ${(-m ~/ 60).toString().padLeft(2, '0')}:${(-m % 60).toString().padLeft(2, '0')} Uhr';
+      final days = (m + 1439) ~/ 1440;
+      final back = days * 1440 - m; // Minuten ab 00:00 des Tages `days` Tage vorher
+      final hh = (back ~/ 60).toString().padLeft(2, '0');
+      final mm = (back % 60).toString().padLeft(2, '0');
+      return '${days == 1 ? 'Am Vortag' : '$days Tage vorher'} um $hh:$mm Uhr';
+    }
+    return _alarmPresets[m] ?? (m < 0 ? '${-m} Minuten nach Beginn' : '$m Minuten vorher');
+  }
+
+  Future<void> _addAlarm() async {
+    final choices = _allDay
+        ? <int, String>{
+            -540: 'Am Tag um 09:00 Uhr',
+            -480: 'Am Tag um 08:00 Uhr',
+            900: 'Am Vortag um 09:00 Uhr',
+            360: 'Am Vortag um 18:00 Uhr',
+            2340: '2 Tage vorher um 09:00 Uhr',
+            9540: '1 Woche vorher um 09:00 Uhr',
+          }
+        : _alarmPresets;
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final e in choices.entries)
+              ListTile(title: Text(e.value), enabled: !_alarms.contains(e.key), onTap: () => Navigator.pop(ctx, e.key)),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    setState(() {
+      _alarms = [..._alarms, picked]..sort((a, b) => b.compareTo(a));
+      _alarmsTouched = true;
+    });
+  }
+
+  Widget _alarmSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.notifications_outlined),
+            const SizedBox(width: 12),
+            const Expanded(child: Text('Erinnerungen')),
+            TextButton.icon(onPressed: _addAlarm, icon: const Icon(Icons.add), label: const Text('Hinzufügen')),
+          ],
+        ),
+        if (_alarms.isEmpty)
+          const Padding(padding: EdgeInsets.only(left: 36), child: Text('Keine Erinnerung')),
+        for (final m in _alarms)
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.only(left: 36),
+            title: Text(alarmLabel(m, allDay: _allDay)),
+            trailing: IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Entfernen',
+              onPressed: () => setState(() {
+                _alarms = [..._alarms]..remove(m);
+                _alarmsTouched = true;
+              }),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _repeatSection() {
@@ -277,6 +371,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
       status: _status,
       rrule: _showRepeat ? _saveRrule() : null,
       editRrule: _showRepeat && (widget.event == null || _repTouched),
+      alarms: (widget.event == null || _alarmsTouched) ? _alarms : null,
     );
     final nav = Navigator.of(context);
     if (widget.event == null) {
@@ -389,6 +484,8 @@ class _EventEditorPageState extends State<EventEditorPage> {
               _repeatSection(),
               const SizedBox(height: 12),
             ],
+            _alarmSection(),
+            const SizedBox(height: 12),
             TextField(
               controller: _location,
               decoration: const InputDecoration(labelText: 'Ort', border: OutlineInputBorder(), prefixIcon: Icon(Icons.place_outlined)),

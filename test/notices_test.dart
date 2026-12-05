@@ -207,7 +207,7 @@ void main() {
       expect(n, 2);
       final byTitle = {for (final s in platform.scheduled.values) s.r.title: s};
       expect(byTitle['Vorstand']!.when, DateTime(2026, 12, 5, 13, 45));
-      expect(byTitle['Vorstand']!.r.actions.single.id, 'ok');
+      expect(byTitle['Vorstand']!.r.actions.map((a) => a.id), ['ok', 'snooze']);
       expect(byTitle['Anruf']!.r.actions.single.id, 'done');
       expect(byTitle['Anruf']!.r.payload['href'], 'h-task');
     });

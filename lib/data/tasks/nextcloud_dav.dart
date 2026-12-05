@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
+import 'package:saber/data/calendar/ics.dart';
 import 'package:saber/data/nextcloud/nextcloud_client_extension.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
@@ -32,6 +33,7 @@ class DavEvent {
     this.calendarUrl,
     this.recurring = false,
     this.rid,
+    this.alarms = const [],
   });
 
   final String title;
@@ -48,6 +50,10 @@ class DavEvent {
   /// RECURRENCE-ID der Instanz (Ortszeit), falls der Server sie liefert.
   final DateTime? rid;
 
+  /// Eigene Erinnerungen des Termins (VALARM) als Minuten vor Beginn (negativ = danach).
+  /// Ganztägig: Bezug ist 00:00 des Tages. Leer = keine eigene Erinnerung bekannt.
+  final List<int> alarms;
+
   DavEvent withSource({String? href, String? calendar, String? calendarUrl}) => DavEvent(
     title: title,
     start: start,
@@ -59,6 +65,7 @@ class DavEvent {
     calendarUrl: calendarUrl,
     recurring: recurring,
     rid: rid,
+    alarms: alarms,
   );
 
   Map<String, dynamic> toJson() => {
@@ -72,6 +79,7 @@ class DavEvent {
     if (calendarUrl != null) 'u': calendarUrl,
     if (recurring) 'r': 1,
     if (rid != null) 'i': rid!.millisecondsSinceEpoch,
+    if (alarms.isNotEmpty) 'm': alarms,
   };
 
   static DavEvent fromJson(Map<String, dynamic> j) => DavEvent(
@@ -85,6 +93,7 @@ class DavEvent {
     calendarUrl: j['u'] as String?,
     recurring: j['r'] == 1,
     rid: j['i'] == null ? null : DateTime.fromMillisecondsSinceEpoch(j['i'] as int),
+    alarms: [for (final m in (j['m'] as List? ?? const [])) (m as num).toInt()],
   );
 }
 
@@ -377,6 +386,7 @@ abstract class NextcloudDav {
     final out = <Map<String, ({String value, String params})>>[];
     Map<String, ({String value, String params})>? cur;
     var depth = 0;
+    var inAlarm = false;
     for (final l in lines) {
       if (l == 'BEGIN:$name') {
         cur = {};
@@ -391,13 +401,32 @@ abstract class NextcloudDav {
       }
       if (l.startsWith('BEGIN:')) {
         depth++;
+        inAlarm = depth == 1 && l == 'BEGIN:VALARM';
         continue;
       }
       if (l.startsWith('END:')) {
         depth--;
+        inAlarm = false;
         continue;
       }
-      if (depth > 0) continue; // z. B. VALARM
+      if (depth > 0) {
+        // Erinnerung: nur den Auslöser merken (Dauer relativ zu Beginn oder Ende).
+        if (inAlarm && depth == 1 && l.toUpperCase().startsWith('TRIGGER')) {
+          final colon = l.indexOf(':');
+          if (colon > 0) {
+            final head = l.substring(0, colon).toUpperCase();
+            if (!head.contains('VALUE=DATE-TIME')) {
+              final d = Ics.parseDuration(l.substring(colon + 1));
+              if (d != null) {
+                final tag = '${(-d.inSeconds / 60).round()}${head.contains('RELATED=END') ? 'e' : ''}';
+                final old = cur['@ALARMS']?.value;
+                cur['@ALARMS'] = (value: old == null ? tag : '$old,$tag', params: '');
+              }
+            }
+          }
+        }
+        continue; // z. B. VALARM
+      }
       final colon = l.indexOf(':');
       if (colon < 0) continue;
       final head = l.substring(0, colon);
@@ -440,7 +469,14 @@ abstract class NextcloudDav {
       final end = e?.$1 ?? (allDay ? s.$1.add(const Duration(days: 1)) : s.$1);
       final title = c['SUMMARY'] == null ? '(ohne Titel)' : _unIcs(c['SUMMARY']!.value);
       final loc = c['LOCATION'] == null ? null : _unIcs(c['LOCATION']!.value).trim();
-      out.add(DavEvent(title: title, start: s.$1, end: end, allDay: allDay, location: loc == null || loc.isEmpty ? null : loc, recurring: c.containsKey('RECURRENCE-ID') || c.containsKey('RRULE'), rid: _parseWhen(c['RECURRENCE-ID'])?.$1));
+      final alarms = <int>{};
+      for (final t in (c['@ALARMS']?.value ?? '').split(',')) {
+        if (t.isEmpty) continue;
+        final m = int.tryParse(t.endsWith('e') ? t.substring(0, t.length - 1) : t);
+        if (m == null) continue;
+        alarms.add(t.endsWith('e') ? m - end.difference(s.$1).inMinutes : m);
+      }
+      out.add(DavEvent(title: title, start: s.$1, end: end, allDay: allDay, location: loc == null || loc.isEmpty ? null : loc, recurring: c.containsKey('RECURRENCE-ID') || c.containsKey('RRULE'), rid: _parseWhen(c['RECURRENCE-ID'])?.$1, alarms: alarms.toList()..sort((a, b) => b.compareTo(a))));
     }
     return out;
   }

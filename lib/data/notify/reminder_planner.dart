@@ -39,6 +39,9 @@ abstract class ReminderPlanner {
 
   static String eventKey(DavEvent e) => 'e:${e.href ?? e.title}|${e.start.millisecondsSinceEpoch}';
 
+  /// Schlüssel einer Erinnerung (VALARM) eines Termins.
+  static String alarmKey(DavEvent e, int minutes) => '${eventKey(e)}|a$minutes';
+
   static String taskKey(DavTask t) => 't:${t.href ?? t.title}|${t.due?.millisecondsSinceEpoch ?? 0}';
 
   /// Positive 31-Bit-Zahl aus dem Schlüssel (FNV-1a), stabil über Starts hinweg.
@@ -83,6 +86,25 @@ abstract class ReminderPlanner {
 
     if (withEvents) {
       for (final e in events) {
+        if (e.alarms.isNotEmpty) {
+          // Eigene Erinnerungen des Termins (VALARM) gehen vor dem globalen Vorlauf.
+          final where = e.location == null || e.location!.isEmpty ? '' : ' · ${e.location}';
+          for (final m in e.alarms) {
+            final key = alarmKey(e, m);
+            final base = e.allDay ? DateTime(e.start.year, e.start.month, e.start.day) : e.start;
+            final when = base.subtract(Duration(minutes: m));
+            final String body;
+            if (e.allDay) {
+              body = 'Ganztägig am ${_two(e.start.day)}.${_two(e.start.month)}.$where';
+            } else if (m > 0) {
+              body = '${_leadText(m)} um ${clock(e.start)}$where';
+            } else {
+              body = m == 0 ? 'Jetzt um ${clock(e.start)}$where' : 'Begann um ${clock(e.start)}$where';
+            }
+            add(PlannedNotice(key: key, id: idFor(key), when: when, title: e.title, body: body, isTask: false));
+          }
+          continue;
+        }
         final key = eventKey(e);
         final DateTime when;
         final String body;

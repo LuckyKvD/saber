@@ -39,6 +39,9 @@ class CalRepo extends ChangeNotifier {
 
   /// Nach jeder Änderung sofort versuchen zu übertragen (in Tests aus).
   final bool autoSync;
+
+  /// Wird nach einem Abgleich mit Änderungen aufgerufen (z. B. um Erinnerungen neu zu planen).
+  Future<void> Function()? afterSync;
   final CalStore store;
   final CalTransport transport;
   final String? Function() _notReady;
@@ -440,6 +443,13 @@ class CalRepo extends ChangeNotifier {
       state.lastSync = _clock().millisecondsSinceEpoch;
       await _save();
       await refreshOverlays(force: force);
+      if (force || pushed > 0 || pulled > 0 || removed > 0) {
+        try {
+          await afterSync?.call();
+        } on Object catch (_) {
+          // Erinnerungen sind nachrangig; der Abgleich selbst war erfolgreich.
+        }
+      }
       return SyncReport(pushed: pushed, pulled: pulled, removed: removed);
     } on NetworkError catch (e) {
       lastError = e.message;

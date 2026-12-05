@@ -687,6 +687,14 @@ class Stows {
     false,
     volatile: !_isOnMainIsolate,
   );
+
+  /// Kalender: Standard-Erinnerung für neue Termine in Minuten vor Beginn (-1 = keine).
+  final calendarDefaultAlarm = PlainStow(
+    'calendarDefaultAlarm',
+    15,
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Kalender: Ansicht beim Öffnen (0 = Monat, 1 = Agenda).
   final calendarView = PlainStow(
     'calendarView',

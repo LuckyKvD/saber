@@ -194,8 +194,16 @@ class Notices {
           title: p.title,
           body: p.body,
           channel: NoticeChannel.calendar,
-          payload: {'k': p.isTask ? 't' : 'e', 'key': p.key, if (p.href != null) 'href': p.href},
-          actions: [p.isTask ? const NoticeAction('done', 'Erledigt') : const NoticeAction('ok', 'OK')],
+          payload: {
+            'k': p.isTask ? 't' : 'e',
+            'key': p.key,
+            if (p.href != null) 'href': p.href,
+            if (!p.isTask) 't': p.title,
+            if (!p.isTask) 'b': p.body,
+          },
+          actions: p.isTask
+              ? const [NoticeAction('done', 'Erledigt')]
+              : const [NoticeAction('ok', 'OK'), NoticeAction('snooze', '10 Min.')],
         ),
         p.when,
       );
@@ -298,6 +306,21 @@ class Notices {
         case 't':
           final key = payload['key'] as String?;
           if (key == null) return;
+          if (kind == 'e' && actionId == 'snooze') {
+            // Schlummern: gleiche Meldung in 10 Minuten noch einmal, nicht bestätigen.
+            await platform.schedule(
+              NoticeRequest(
+                id: ReminderPlanner.idFor('snooze:$key'),
+                title: (payload['t'] as String?) ?? 'Termin',
+                body: (payload['b'] as String?) ?? '',
+                channel: NoticeChannel.calendar,
+                payload: {'k': 'e', 'key': key, 't': payload['t'], 'b': payload['b']},
+                actions: const [NoticeAction('ok', 'OK'), NoticeAction('snooze', '10 Min.')],
+              ),
+              _clock().add(const Duration(minutes: 10)),
+            );
+            return;
+          }
           if (kind == 't' && actionId == 'done') {
             final href = payload['href'] as String?;
             if (href != null) await sources.completeTask(href);

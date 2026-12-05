@@ -920,3 +920,12 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Serien: einzelne Wiederholung ändern (`RECURRENCE-ID`-Instanz) oder löschen (`EXDATE`), jeweils mit Abfrage „Nur diese / Ganze Serie“ (`Ics.overrideOccurrence`, `Ics.deleteOccurrence`).
 - Suche: `CalRepo.search` über Titel, Ort und Notizen.
 - Ebenen (`overlays.dart`, nur lesbar, lokal zwischengespeichert, nicht in Nextcloud): Feiertage Rheinland-Pfalz (berechnet, Ostern nach Gauß), Gamescom (feste Liste bekannter Messewochen: 2026, 2027), FC St. Pauli (OpenLigaDB `bl1`/`bl2`/`dfb`, Saison wechselt im Juli; Ergebnis steht nach dem Spiel im Titel; bei laufendem Spiel alle 10 Minuten, sonst alle 12 Stunden neu geholt, nur wenn der Kalender geöffnet/abgeglichen wird), eigene Abos mit ICS-Adresse.
+
+## Kalender (Phase 3: Erinnerungen, Branch `feature/kalender`)
+
+- **Tagesansicht-Fehler (Fakt, Ursache):** Termine kurz vor Mitternacht (z. B. 23:55) ragten mit ihrer Mindesthöhe über die 24-Stunden-Fläche hinaus und waren abgeschnitten und nicht antippbar. Jetzt 64 px Luft unten (`TimeGrid.bottomPad`).
+- **Erinnerungen je Termin (VALARM):** `CalEvent.alarms` / `DavEvent.alarms` = Minuten vor Beginn (negativ = danach; ganztägig: Bezug 00:00). Gelesen werden relative Auslöser (`TRIGGER`, auch `RELATED=END`); absolute Zeitpunkte werden übergangen, aber beim Ändern nicht angefasst. `EventEdit.alarms`: `null` = bestehende VALARM unverändert lassen, Liste = ersetzt alle (leer = keine).
+- **Editor:** Abschnitt „Erinnerungen“ mit Voreinstellungen (zum Beginn … 1 Woche vorher; ganztägig: Uhrzeit am Tag/Vortag). Neue Termine bekommen die Standard-Erinnerung `stows.calendarDefaultAlarm` (15 Min.; -1 = keine). Eine Einstellung dafür in der Oberfläche gibt es noch nicht.
+- **Planung:** `ReminderPlanner` erzeugt je VALARM eine Meldung (Schlüssel `…|a<Minuten>`); Termine ohne eigene Erinnerung verhalten sich wie bisher (globaler Vorlauf). Neu planen: App-Start, Hintergrundlauf alle 30 Min., und nach jedem Kalender-Abgleich mit Änderungen (`CalRepo.afterSync`).
+- **Meldung:** Schaltflächen „OK“ und „10 Min.“ (Schlummern: gleiche Meldung in 10 Minuten, nicht bestätigt).
+- **Unsicher:** ob der Server bei `c:expand` die VALARM mitliefert (sabre/dav tut das nach Kenntnis, nicht am Gerät geprüft). Fehlt sie, greift der globale Vorlauf.

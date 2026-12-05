@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/calendar/overlays.dart';
+import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/calendar/cal_format.dart';
 import 'package:saber/pages/calendar/event_editor.dart';
@@ -36,6 +37,10 @@ class _CalendarPageState extends State<CalendarPage> {
     _selected = CalFormat.day(now);
     _view = const {0, 1, 2, 3, 4}.contains(stows.calendarView.value) ? stows.calendarView.value : 0;
     repo.addListener(_onRepo);
+    // Nach jedem Abgleich mit Änderungen die Erinnerungen neu planen.
+    repo.afterSync = () async {
+      await Notices.instance.refreshCalendar();
+    };
     _start();
   }
 

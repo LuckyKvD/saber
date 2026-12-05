@@ -7,6 +7,8 @@ import 'package:saber/data/calendar/ics.dart';
 import 'package:saber/data/calendar/overlays.dart';
 import 'package:saber/data/calendar/repeat_spec.dart';
 import 'package:saber/data/calendar/recurrence.dart';
+import 'package:saber/data/notify/reminder_planner.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
 
 /// Server im Speicher: Kalender → (Adresse → Datei).
 class FakeTransport implements CalTransport {
@@ -575,6 +577,71 @@ void main() {
       await r.sync();
       expect(t.server['/cal/a/']!.values.single.ics, contains('RRULE:FREQ=DAILY;COUNT=4'));
       expect(r.occurrences(DateTime(2026, 7), DateTime(2026, 8)).where((o) => o.event.title == 'Serie neu').length, 4);
+    });
+  });
+
+  group('Erinnerungen', () {
+    test('VALARM wird gelesen (relativ zu Beginn und Ende, absolute werden übergangen)', () {
+      const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a1\r\nDTSTART:20260310T090000Z\r\nDTEND:20260310T100000Z\r\nSUMMARY:X\r\n'
+          'BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\n'
+          'BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-P1D\r\nEND:VALARM\r\n'
+          'BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;RELATED=END:-PT10M\r\nEND:VALARM\r\n'
+          'BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER;VALUE=DATE-TIME:20260309T080000Z\r\nEND:VALARM\r\n'
+          'END:VEVENT\r\nEND:VCALENDAR\r\n';
+      final e = Ics.parseEvents(_obj(ics)).single;
+      expect(e.alarms, [1440, 15, -50]);
+      final d = NextcloudDav.parseEvents(ics).single;
+      expect(d.alarms, [1440, 15, -50]);
+    });
+
+    test('Erinnerungen ersetzen, unverändert lassen und neu anlegen', () {
+      final e = Ics.parseEvents(_obj(_simple)).single;
+      expect(e.alarms, [15]);
+      EventEdit ed(List<int>? a) => EventEdit(title: 'T', start: e.start, end: e.end, allDay: false, alarms: a);
+      // null: unverändert
+      expect(Ics.applyEdit(_simple, ed(null)), contains('TRIGGER:-PT15M'));
+      // ersetzen
+      var out = Ics.applyEdit(_simple, ed([60, 0, 2880]));
+      expect(out, isNot(contains('-PT15M')));
+      expect(out, contains('TRIGGER:-PT1H'));
+      expect(out, contains('TRIGGER:PT0S'));
+      expect(out, contains('TRIGGER:-P2D'));
+      expect('BEGIN:VALARM'.allMatches(out).length, 3);
+      expect(out, contains('ATTENDEE'));
+      expect(out, contains('X-UNKNOWN-PROP'));
+      // alle entfernen
+      out = Ics.applyEdit(out, ed([]));
+      expect(out, isNot(contains('VALARM')));
+      // neuer Termin
+      final n = Ics.build('n1', EventEdit(title: 'N', start: e.start, end: e.end, allDay: false, alarms: [30]));
+      expect(Ics.parseEvents(_obj(n)).single.alarms, [30]);
+    });
+
+    test('Planer: eigene Erinnerungen vor globalem Vorlauf; ganztägig bezogen auf 00:00', () {
+      final now = DateTime(2026, 3, 1, 12);
+      final timed = DavEvent(title: 'A', start: DateTime(2026, 3, 2, 10), end: DateTime(2026, 3, 2, 11), allDay: false, href: '/h/a.ics', alarms: const [60, 0]);
+      final plain = DavEvent(title: 'B', start: DateTime(2026, 3, 3, 10), end: DateTime(2026, 3, 3, 11), allDay: false, href: '/h/b.ics');
+      final day = DavEvent(title: 'C', start: DateTime(2026, 3, 5), end: DateTime(2026, 3, 6), allDay: true, href: '/h/c.ics', alarms: const [900]);
+      final p = ReminderPlanner.plan(
+        events: [timed, plain, day],
+        tasks: const [],
+        now: now,
+        withEvents: true,
+        withTasks: false,
+        leadMinutes: 15,
+        acked: (_) => false,
+      );
+      expect(p.map((n) => n.when).toList(), [
+        DateTime(2026, 3, 2, 9),
+        DateTime(2026, 3, 2, 10),
+        DateTime(2026, 3, 3, 9, 45),
+        DateTime(2026, 3, 4, 9),
+      ]);
+      expect(p.map((n) => n.key).toSet().length, 4);
+      // Bestätigte Erinnerung kommt nicht wieder
+      final key = ReminderPlanner.alarmKey(timed, 60);
+      final q = ReminderPlanner.plan(events: [timed], tasks: const [], now: now, withEvents: true, withTasks: false, leadMinutes: 15, acked: (k) => k == key);
+      expect(q.length, 1);
     });
   });
 

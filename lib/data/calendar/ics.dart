@@ -269,8 +269,52 @@ abstract class Ics {
       categories: [
         for (final p in ev.all('CATEGORIES')) ...p.value.split(',').map(unescapeText).where((s) => s.isNotEmpty),
       ],
+      alarms: _alarms(ev, end.difference(st.time)),
     );
   }
+
+  /// Relative Erinnerungen eines Termins als Minuten vor dem Beginn. Absolute Zeitpunkte
+  /// (`VALUE=DATE-TIME`) und unlesbare Auslöser werden übergangen, aber nicht verändert.
+  static List<int> _alarms(IcsComp ev, Duration length) {
+    final out = <int>{};
+    for (final a in ev.children.where((c) => c.name == 'VALARM')) {
+      final t = a.prop('TRIGGER');
+      if (t == null) continue;
+      if ((t.params['VALUE'] ?? '').toUpperCase() == 'DATE-TIME') continue;
+      final d = parseDuration(t.value);
+      if (d == null) continue;
+      var before = -d.inSeconds; // Sekunden vor dem Bezugspunkt
+      if ((t.params['RELATED'] ?? '').toUpperCase() == 'END') before -= length.inSeconds;
+      out.add((before / 60).round());
+    }
+    return out.toList()..sort((a, b) => b.compareTo(a));
+  }
+
+  static String _triggerValue(int minutes) {
+    final neg = minutes > 0;
+    final m = minutes.abs();
+    final String d;
+    if (m == 0) {
+      return 'PT0S';
+    } else if (m % 1440 == 0) {
+      d = 'P${m ~/ 1440}D';
+    } else if (m % 60 == 0) {
+      d = 'PT${m ~/ 60}H';
+    } else {
+      d = 'PT${m}M';
+    }
+    return neg ? '-$d' : d;
+  }
+
+  static List<String> _alarmLines(List<int> minutes) => [
+    for (final m in {...minutes}) ...[
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:Erinnerung',
+      'TRIGGER:${_triggerValue(m)}',
+      'END:VALARM',
+    ],
+  ];
 
   // ------------------------------------------------------------ Schreiben
 
@@ -337,6 +381,7 @@ abstract class Ics {
     ..._editLines(e, now: now ?? DateTime.now()),
     if (e.rrule != null && e.rrule!.isNotEmpty) 'RRULE:${e.rrule}',
     'SEQUENCE:0',
+    if (e.alarms != null) ..._alarmLines(e.alarms!),
     'END:VEVENT',
     'END:VCALENDAR',
   ]);
@@ -372,16 +417,19 @@ abstract class Ics {
           var seq = 0;
           final keep = <String>[];
           var depth = 0;
+          var dropAlarm = false;
           for (final b in block) {
             final n = _name(b);
             if (n == 'BEGIN') {
               depth++;
-              keep.add(b);
+              if (e.alarms != null && depth == 1 && b.toUpperCase() == 'BEGIN:VALARM') dropAlarm = true;
+              if (!dropAlarm) keep.add(b);
             } else if (n == 'END') {
+              if (!dropAlarm) keep.add(b);
+              if (dropAlarm && depth == 1) dropAlarm = false;
               depth--;
-              keep.add(b);
             } else if (depth > 0) {
-              keep.add(b); // Inhalt von Erinnerungen u. Ä. unangetastet
+              if (!dropAlarm) keep.add(b); // Inhalt von Erinnerungen u. Ä. unangetastet
             } else if (n == 'SEQUENCE') {
               seq = int.tryParse(b.substring(b.indexOf(':') + 1).trim()) ?? 0;
             } else if (n == 'RRULE' && e.editRrule && rid == null) {
@@ -395,6 +443,7 @@ abstract class Ics {
           out.addAll(_editLines(e, tzid: tzid, now: now ?? DateTime.now()));
           if (e.editRrule && rid == null && e.rrule != null && e.rrule!.isNotEmpty) out.add('RRULE:${e.rrule}');
           out.add('SEQUENCE:${seq + 1}');
+          if (e.alarms != null) out.addAll(_alarmLines(e.alarms!));
           out.add(lines[j]);
           i = j + 1;
           continue;
@@ -489,16 +538,19 @@ abstract class Ics {
     if (master == null) return ics;
     final keep = <String>[];
     var depth = 0;
+    var dropAlarm = false;
     for (final l in lines.sublist(master.$1 + 1, master.$2)) {
       final n = _name(l);
       if (n == 'BEGIN') {
         depth++;
-        keep.add(l);
+        if (e.alarms != null && depth == 1 && l.toUpperCase() == 'BEGIN:VALARM') dropAlarm = true;
+        if (!dropAlarm) keep.add(l);
       } else if (n == 'END') {
+        if (!dropAlarm) keep.add(l);
+        if (dropAlarm && depth == 1) dropAlarm = false;
         depth--;
-        keep.add(l);
       } else if (depth > 0) {
-        keep.add(l);
+        if (!dropAlarm) keep.add(l);
       } else if (_managed.contains(n) || const {'RRULE', 'RDATE', 'EXDATE', 'SEQUENCE', 'RECURRENCE-ID'}.contains(n)) {
         continue;
       } else {
@@ -511,6 +563,7 @@ abstract class Ics {
       timeLine('RECURRENCE-ID', occStart, allDay: e.allDay, tzid: tzid),
       ..._editLines(e, tzid: tzid, now: now ?? DateTime.now()),
       'SEQUENCE:1',
+      if (e.alarms != null) ..._alarmLines(e.alarms!),
       'END:VEVENT',
     ];
     final out = <String>[];

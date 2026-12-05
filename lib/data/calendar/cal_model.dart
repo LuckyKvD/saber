@@ -101,6 +101,7 @@ class CalEvent {
     this.sequence = 0,
     this.transparent = false,
     this.categories = const [],
+    this.alarms = const [],
   });
 
   final String uid, href, calendarUrl, title;
@@ -131,6 +132,10 @@ class CalEvent {
   /// „Frei“ statt „belegt“ (TRANSP:TRANSPARENT).
   final bool transparent;
   final List<String> categories;
+
+  /// Erinnerungen (VALARM) als Minuten vor dem Beginn (negativ = danach). Bei ganztägigen
+  /// Terminen gilt der Tagesbeginn (00:00) als Beginn.
+  final List<int> alarms;
 
   bool get isSeries => rrule != null || rdates.isNotEmpty || rid != null;
   bool get isCancelled => status == 'CANCELLED';
@@ -180,6 +185,7 @@ class EventEdit {
     this.status,
     this.rrule,
     this.editRrule = false,
+    this.alarms,
   });
 
   final String title;
@@ -191,6 +197,10 @@ class EventEdit {
   /// (dann ersetzt sie die bisherige Regel; `null` entfernt die Wiederholung).
   final String? rrule;
   final bool editRrule;
+
+  /// Erinnerungen in Minuten vor dem Beginn. `null` = bestehende Erinnerungen unverändert lassen,
+  /// sonst ersetzt die Liste alle bisherigen (leer = keine).
+  final List<int>? alarms;
 }
 
 /// Eine noch nicht zum Server übertragene Änderung.

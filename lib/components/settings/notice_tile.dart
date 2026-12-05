@@ -21,7 +21,9 @@ class NoticeSettingsTile extends StatelessWidget {
           title: 'Termine: Erinnerung',
           subtitle:
               'Meldung kurz vor jedem Termin aus den Kalendern, die auf der Startseite '
-              'gewählt sind. Ganztägige Termine melden sich morgens um 8 Uhr.',
+              'gewählt sind. Hat ein Termin eigene Erinnerungen (im Kalender einstellbar), '
+              'gelten diese; sonst der Vorlauf unten. Ganztägige Termine ohne eigene '
+              'Erinnerung melden sich morgens um 8 Uhr.',
           icon: Icons.event_available_outlined,
           pref: stows.noticeEvents,
         ),
