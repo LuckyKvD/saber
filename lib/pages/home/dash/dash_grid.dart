@@ -214,7 +214,7 @@ class _DashGridViewState extends State<DashGridView> {
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        if (_dragId != null) _ghost(items),
+                        _dragId != null ? _ghost(items) : const SizedBox.shrink(key: ValueKey('dash-ghost')),
                         for (final it in items)
                           // Außerhalb des sichtbaren Bereichs wird nichts gebaut (und nichts aktualisiert).
                           if (_rect(it).bottom >= from && _rect(it).top <= to || it.id == _dragId) _tile(context, it),
@@ -233,10 +233,11 @@ class _DashGridViewState extends State<DashGridView> {
   /// Zielplatz des gezogenen Widgets.
   Widget _ghost(List<DashItem> items) {
     final it = items.where((i) => i.id == _dragId).firstOrNull;
-    if (it == null) return const SizedBox.shrink();
+    if (it == null) return const SizedBox.shrink(key: ValueKey('dash-ghost'));
     final r = _rect(it);
     final cs = Theme.of(context).colorScheme;
     return Positioned.fromRect(
+      key: const ValueKey('dash-ghost'),
       rect: r,
       child: IgnorePointer(
         child: DecoratedBox(
@@ -330,7 +331,10 @@ class _DashGridViewState extends State<DashGridView> {
         ],
       );
     }
-    body = RepaintBoundary(child: dragging ? Material(elevation: 8, color: Colors.transparent, borderRadius: BorderRadius.circular(12), child: body) : body);
+    // Gleicher Aufbau mit und ohne Ziehen (sonst würde die laufende Geste abgebrochen).
+    body = RepaintBoundary(
+      child: Material(elevation: dragging ? 8 : 0, color: Colors.transparent, shadowColor: Colors.black, borderRadius: BorderRadius.circular(12), child: body),
+    );
     return AnimatedPositioned(
       key: ValueKey('dash-pos-${it.id}'),
       duration: dragging || !widget.editing ? Duration.zero : const Duration(milliseconds: 160),
