@@ -104,10 +104,10 @@ jobs:
           set +e
           ls test/goldens/dash_*.png >/dev/null 2>&1 || exit 0
           rm -rf /tmp/g && mkdir /tmp/g && cp test/goldens/dash_*.png /tmp/g/
+          mkdir /tmp/gb && cd /tmp/gb && git init -q -b dash-goldens
           git config user.name "feder-ci"; git config user.email "ci@feder.invalid"
-          git checkout --orphan dash-goldens && git rm -rf . >/dev/null 2>&1
           cp /tmp/g/*.png . && git add *.png
-          git commit -m "Startseiten-Goldens Lauf ${GITHUB_RUN_NUMBER}" >/dev/null
+          git commit -qm "Startseiten-Goldens Lauf ${GITHUB_RUN_NUMBER}"
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" dash-goldens
 
       - name: Build apk

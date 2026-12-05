@@ -854,3 +854,12 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Taschenrechner: Tippstreifen in vorhandener Tabelle immer in eigenem Blatt „Tippstreifen“ (bei Bedarf nummeriert).
 - Nachrichten: Zähler (ungelesen) je Feed/Ordner/Gesamt, Badge am News-Symbol der Lesestube, Listenkopf „n ungelesen“ bzw. „Nichts Ungelesenes“. Die News-API liefert nur Ungelesen-Zahlen, keine Gesamtzahl je Feed.
 - Artikel: Text markieren (oder nichts markieren = ganzer Artikel) → Symbol „In Dokument“ → vorhandenes oder neues Dokument, mit kursiver Quellenzeile.
+
+## Widget-Dashboard (Startseite, Phase 1)
+
+- Startseite = frei gestaltbares Raster (Spalten: ≥1200 dp → 12, 600–1199 → 8, <600 → 4; Zeilenhöhe 80 dp, Seite scrollt vertikal).
+- Normalmodus: nur Bedienen. Bearbeiten: Langdruck auf freie Fläche/Widget oder Stift-Button. Verschieben/Größe per Raster-Einrasten, andere Widgets weichen aus (keine Überlappung). „+" öffnet die Galerie, Löschen mit 5-s-Rückgängig, „Fertig" speichert, „Auf Standard zurücksetzen" im Menü.
+- Widgets Phase 1: Zuletzt geöffnet, Favoriten, Termine, Aufgaben, Monatskalender (Tag filtert Termine), Kontakt-Favoriten, Anrufe. Zentrale Registry: `lib/pages/home/dash/dash_registry.dart`.
+- Speicherung lokal pro Gerät und Ausrichtung (`stows.dashLayouts`, Schlüssel `q<spalten>`/`h<spalten>`), JSON mit `schemaVersion`; defekte/unbekannte Einträge werden übersprungen. Kein Nextcloud-Sync.
+- Tests: `test/dash_layout_test.dart`, `test/dash_grid_test.dart`, `test/dash_golden_test.dart`. Golden-Bilder enthalten das Tagesdatum und werden daher nicht als Referenz committet; CI legt sie im Branch `dash-goldens` ab (Artifact-Download ist aus der Agent-Umgebung gesperrt).
+- Offen: Löschen-Button überdeckt im Bearbeitungsmodus den „›"-Pfeil des Monatskalenders; Phase 2 (News, Dokument/Tabelle, Tagesübersicht) und Phase 3 (Kino) warten auf Freigabe.
