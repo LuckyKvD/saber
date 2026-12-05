@@ -26,6 +26,17 @@ class _Rec {
   _Rec(this.layout);
 }
 
+/// Zieht in vielen kleinen Schritten (wie ein Finger) und lässt dann los.
+Future<void> dragBy(WidgetTester t, Finder f, Offset total, {int steps = 12}) async {
+  final g = await t.startGesture(t.getCenter(f));
+  for (var i = 0; i < steps; i++) {
+    await g.moveBy(total / steps.toDouble());
+    await t.pump(const Duration(milliseconds: 16));
+  }
+  await g.up();
+  await t.pumpAndSettle();
+}
+
 void main() {
   setUpAll(registerDashForTests);
 
@@ -151,8 +162,7 @@ void main() {
     testWidgets('Verschieben: Ziel nimmt den Platz, das andere weicht aus, nichts überlappt', (tester) async {
       final rec = await pump(tester, editing: true);
       // 12 Spalten: Zelle 114 dp breit + 8 Abstand = 122 dp. Anrufe (x 10) drei Spalten nach links auf x 7.
-      await tester.drag(find.byKey(const Key('dash-tile-anrufe-1')), const Offset(-366, 0));
-      await tester.pumpAndSettle();
+      await dragBy(tester, find.byKey(const Key('dash-tile-anrufe-1')), const Offset(-360, 0));
       expect(rec.changed, 1);
       final a = rec.layout.byId('anrufe-1')!;
       expect(a.x, 7);
@@ -164,18 +174,18 @@ void main() {
 
     testWidgets('Verschieben bleibt im Raster (nicht über den rechten Rand)', (tester) async {
       final rec = await pump(tester, editing: true);
-      await tester.drag(find.byKey(const Key('dash-tile-anrufe-1')), const Offset(900, 0));
-      await tester.pumpAndSettle();
+      await dragBy(tester, find.byKey(const Key('dash-tile-anrufe-1')), const Offset(900, 0));
       final a = rec.layout.byId('anrufe-1')!;
+      expect(rec.changed, 1);
       expect(a.right, lessThanOrEqualTo(12));
+      expect(a.x, 10, reason: 'ganz rechts ist schon das Ende');
       expect(noOverlap(rec.layout.items), isTrue);
     });
 
     testWidgets('Größe ändern über den Anfasser (mit Ausweichen)', (tester) async {
       final rec = await pump(tester, editing: true);
       final before = rec.layout.byId('termine-1')!;
-      await tester.drag(find.byKey(const Key('dash-resize-termine-1')), const Offset(244, 88));
-      await tester.pumpAndSettle();
+      await dragBy(tester, find.byKey(const Key('dash-resize-termine-1')), const Offset(240, 84));
       final t = rec.layout.byId('termine-1')!;
       expect(t.w, before.w + 2);
       expect(t.h, before.h + 1);
@@ -184,8 +194,7 @@ void main() {
 
     testWidgets('Größe bleibt zwischen Mindest- und Höchstgröße des Typs', (tester) async {
       final rec = await pump(tester, editing: true);
-      await tester.drag(find.byKey(const Key('dash-resize-anrufe-1')), const Offset(-900, -900));
-      await tester.pumpAndSettle();
+      await dragBy(tester, find.byKey(const Key('dash-resize-anrufe-1')), const Offset(-900, -900));
       final t = DashRegistry.byId('anrufe')!;
       final a = rec.layout.byId('anrufe-1')!;
       expect(a.w, t.minW);

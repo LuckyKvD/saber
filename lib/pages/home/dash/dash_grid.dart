@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/dash/dash_layout.dart';
@@ -277,6 +278,8 @@ class _DashGridViewState extends State<DashGridView> {
             child: GestureDetector(
               key: Key('dash-tile-${it.id}'),
               behavior: HitTestBehavior.opaque,
+              // Ab dem ersten Berühren zählen: das Widget folgt dem Finger ohne Sprung.
+              dragStartBehavior: DragStartBehavior.down,
               onPanStart: (d) => _startMove(it, d),
               onPanUpdate: (d) => _update(d.globalPosition),
               onPanEnd: (_) => _end(),
@@ -304,6 +307,7 @@ class _DashGridViewState extends State<DashGridView> {
             child: GestureDetector(
               key: Key('dash-resize-${it.id}'),
               behavior: HitTestBehavior.opaque,
+              dragStartBehavior: DragStartBehavior.down,
               onPanStart: (d) => _startResize(it, d),
               onPanUpdate: (d) => _update(d.globalPosition),
               onPanEnd: (_) => _end(),
