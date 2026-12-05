@@ -875,6 +875,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   }
 
   @override
+  Future<void> configure(DashItem item) => _widgetSettings(item);
+
+  @override
   Future<List<String>> calendarNames() => _names(NcKind.event, stows.dashCalendars.value, {for (final e in _events) ?e.calendar});
 
   @override

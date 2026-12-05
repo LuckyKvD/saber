@@ -1682,10 +1682,12 @@ class EditorState extends State<Editor> {
     _leaving = true;
     try {
       await saveToFile();
-      await Future<void>.delayed(Duration.zero); // PopScope sieht den neuen Zustand
       if (!mounted) return;
       if (savingState.value == .saved) {
-        await Navigator.of(context).maybePop();
+        // Direkt schließen: PopScope kennt den neuen Zustand erst im nächsten Frame,
+        // maybePop() würde sonst noch abgewiesen (Pfeil blieb hängen).
+        final navigator = Navigator.of(context);
+        if (navigator.canPop()) navigator.pop();
       } else {
         snackBarNeedsToSaveBeforeExiting();
       }
@@ -3232,6 +3234,8 @@ class EditorState extends State<Editor> {
       final picked = await PhotoSources.pick(
         source,
         maxSize: stows.maxImageSize.value.round(),
+        // Tagebuch: Selfie-Kamera vorwählen (Umschalten bleibt möglich).
+        frontCamera: Diary.isDiaryPath(coreInfo.filePath),
       );
       return [for (final p in picked) _PhotoInfo(p.bytes, p.extension)];
     } on PhotoSourceUnavailable {

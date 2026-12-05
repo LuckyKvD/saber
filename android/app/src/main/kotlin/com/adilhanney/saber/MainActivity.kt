@@ -274,6 +274,7 @@ class MainActivity: FlutterFragmentActivity() {
     private var photoResult: MethodChannel.Result? = null
     private var photoMaxSize = 2048
     private var cameraFile: File? = null
+    private var videoFile: File? = null
     private val photoLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { res ->
@@ -551,12 +552,38 @@ class MainActivity: FlutterFragmentActivity() {
     private fun registerPhotoChannel(flutterEngine: FlutterEngine) {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/photos")
             .setMethodCallHandler { call, result ->
-                if (call.method != "pick") {
+                if (call.method != "pick" && call.method != "video") {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
                 if (photoResult != null) {
                     result.error("busy", "Auswahl läuft bereits", null)
+                    return@setMethodCallHandler
+                }
+                if (call.method == "video") {
+                    // Kurzes Video (Tagebuch): Systemkamera, Standard Frontkamera, Länge begrenzt.
+                    val dir = File(cacheDir, "camera").apply { mkdirs() }
+                    val file = File(dir, "vid_${System.nanoTime()}.mp4")
+                    videoFile = file
+                    val uri = FileProvider.getUriForFile(this, "$packageName.federprovider", file)
+                    val vintent = Intent(MediaStore.ACTION_VIDEO_CAPTURE)
+                        .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                        .putExtra(MediaStore.EXTRA_DURATION_LIMIT, call.argument<Int>("maxSeconds") ?: 120)
+                        .putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 1)
+                        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (call.argument<Boolean>("front") != false) preferFrontCamera(vintent)
+                    try {
+                        photoResult = result
+                        photoLauncher.launch(vintent)
+                    } catch (e: ActivityNotFoundException) {
+                        photoResult = null
+                        videoFile = null
+                        result.error("not_installed", "Keine Kamera-App gefunden", null)
+                    } catch (e: SecurityException) {
+                        photoResult = null
+                        videoFile = null
+                        result.error("not_installed", "Kamera nicht erreichbar", null)
+                    }
                     return@setMethodCallHandler
                 }
                 val source = call.argument<String>("source") ?: "system"
@@ -571,9 +598,11 @@ class MainActivity: FlutterFragmentActivity() {
                     val file = File(dir, "cam_${System.nanoTime()}.jpg")
                     cameraFile = file
                     val uri = FileProvider.getUriForFile(this, "$packageName.federprovider", file)
-                    Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                    val cam = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
                         .putExtra(MediaStore.EXTRA_OUTPUT, uri)
                         .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (call.argument<Boolean>("front") == true) preferFrontCamera(cam)
+                    cam
                 } else if (source == "system" && Build.VERSION.SDK_INT >= 33) {
                     Intent(MediaStore.ACTION_PICK_IMAGES).putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 30)
                 } else {
@@ -596,7 +625,27 @@ class MainActivity: FlutterFragmentActivity() {
             }
     }
 
+    // Bittet die Kamera-App, mit der Frontkamera (Selfie) zu starten. Die Hersteller kennen
+    // verschiedene Extras; unbekannte werden ignoriert. Umschalten bleibt in der Kamera-App möglich.
+    private fun preferFrontCamera(intent: Intent) {
+        intent.putExtra("android.intent.extras.CAMERA_FACING", 1)
+        intent.putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
+        intent.putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
+        intent.putExtra("com.google.assistant.extra.USE_FRONT_CAMERA", true)
+    }
+
     private fun handlePhotoResult(result: MethodChannel.Result, code: Int, data: Intent?) {
+        val vid = videoFile
+        videoFile = null
+        if (vid != null) {
+            if (code == Activity.RESULT_OK && vid.exists() && vid.length() > 0L) {
+                result.success(vid.absolutePath)
+            } else {
+                vid.delete()
+                result.success(null)
+            }
+            return
+        }
         val camFile = cameraFile
         cameraFile = null
         if (camFile != null) {

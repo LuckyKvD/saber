@@ -57,6 +57,9 @@ class FakeHost implements DashHost {
   String? filterTargetId = 'termine-1';
 
   late BuildContext ctx;
+  final configured = <String>[];
+  @override
+  Future<void> configure(DashItem item) async => configured.add(item.id);
   @override
   BuildContext get hostContext => ctx;
 

@@ -179,6 +179,91 @@ abstract class Diary {
     return result;
   }
 
+
+  // ---------------------------------------------------------------- Videos
+
+  /// Videos liegen als `<Eintrag>.video1.mp4`, `.video2.mp4` … neben dem Eintrag.
+  static String videoPath(String basePath, int n) => '$basePath.video$n.mp4';
+
+  /// Nummer aus `…video3.mp4`, sonst null.
+  static int? videoIndex(String fileName) {
+    final m = RegExp(r'\.video(\d+)\.mp4$').firstMatch(fileName);
+    return m == null ? null : int.tryParse(m.group(1)!);
+  }
+
+  static Directory _entryDir(String basePath) => Directory(
+    '${FileManager.documentsDirectory}${basePath.substring(0, basePath.lastIndexOf('/'))}',
+  );
+
+  /// Videos eines Eintrags, nach Nummer sortiert.
+  static List<File> videosOf(String basePath) {
+    final dir = _entryDir(basePath);
+    if (!dir.existsSync()) return const [];
+    final name = baseName(basePath);
+    final found = <(int, File)>[];
+    for (final e in dir.listSync()) {
+      if (e is! File) continue;
+      final fn = e.path.substring(e.path.lastIndexOf('/') + 1);
+      if (!fn.startsWith('$name.video')) continue;
+      final n = videoIndex(fn);
+      if (n != null && fn == '$name.video$n.mp4') found.add((n, e));
+    }
+    found.sort((a, b) => a.$1.compareTo(b.$1));
+    return [for (final f in found) f.$2];
+  }
+
+  /// Übernimmt eine aufgenommene Datei als nächstes Video des Eintrags (verschiebt sie).
+  static Future<File> addVideo(String basePath, File source) async {
+    final dir = _entryDir(basePath);
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    final used = [
+      for (final f in videosOf(basePath)) ?videoIndex(f.path.substring(f.path.lastIndexOf('/') + 1)),
+    ];
+    final next = used.isEmpty ? 1 : used.reduce((a, b) => a > b ? a : b) + 1;
+    final target = File('${FileManager.documentsDirectory}${videoPath(basePath, next)}');
+    try {
+      await source.rename(target.path);
+    } on FileSystemException {
+      // Anderes Laufwerk: kopieren und Quelle löschen.
+      await source.copy(target.path);
+      await source.delete();
+    }
+    return target;
+  }
+
+  static Future<void> _moveVideos(String oldPath, String newPath) async {
+    for (final f in videosOf(oldPath)) {
+      final n = videoIndex(f.path.substring(f.path.lastIndexOf('/') + 1))!;
+      final target = '${FileManager.documentsDirectory}${videoPath(newPath, n)}';
+      File(target).parent.createSync(recursive: true);
+      try {
+        await f.rename(target);
+      } on FileSystemException {
+        await f.copy(target);
+        await f.delete();
+      }
+    }
+  }
+
+  /// Alle Tagebuch-Einträge (Pfade ohne Endung) mit Datum, nach Datum und Name sortiert.
+  static Future<List<String>> allEntries() async {
+    final all = await FileManager.getAllFiles();
+    final list = [
+      for (final p in all)
+        if (isDiaryPath(p) && dayFromName(baseName(p)) != null) p,
+    ];
+    list.sort((a, b) {
+      final c = dayFromName(baseName(a))!.compareTo(dayFromName(baseName(b))!);
+      return c != 0 ? c : a.compareTo(b);
+    });
+    return list;
+  }
+
+  /// Teilt [items] in Stücke zu höchstens [size] Elementen (für speichersparenden PDF-Export).
+  static List<List<T>> chunks<T>(List<T> items, int size) => [
+    for (var i = 0; i < items.length; i += size) items.sublist(i, i + size > items.length ? items.length : i + size),
+  ];
+
   static String _locPath(String basePath) => '$basePath.ort';
 
   static Future<void> saveLocation(String basePath, DiaryLocation loc) async {
@@ -221,6 +306,7 @@ abstract class Diary {
     if (FileManager.doesFileExist(_locPath(oldPath))) {
       await FileManager.moveFile(_locPath(oldPath), _locPath(newPath));
     }
+    await _moveVideos(oldPath, newPath);
     return newPath;
   }
 
@@ -229,6 +315,13 @@ abstract class Diary {
     await FileManager.deleteFile(path + Editor.extension);
     if (FileManager.doesFileExist(_locPath(path))) {
       await FileManager.deleteFile(_locPath(path));
+    }
+    for (final f in videosOf(path)) {
+      try {
+        await f.delete();
+      } on FileSystemException catch (e) {
+        _log.warning('Video nicht löschbar: $e');
+      }
     }
   }
 

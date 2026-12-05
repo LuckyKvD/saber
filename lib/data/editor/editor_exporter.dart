@@ -34,6 +34,7 @@ abstract class EditorExporter {
     EditorCoreInfo coreInfo,
     BuildContext context, {
     bool dropEmptyLastPage = true,
+    pw.Document? into,
   }) async {
     if (dropEmptyLastPage &&
         coreInfo.pages.isNotEmpty &&
@@ -44,7 +45,7 @@ abstract class EditorExporter {
       );
     }
 
-    final pdf = pw.Document();
+    final pdf = into ?? pw.Document();
 
     // screenshot each page
     final pool = Pool((Platform.numberOfProcessors ~/ 2).clamp(1, 4));

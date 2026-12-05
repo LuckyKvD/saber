@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/diary.dart';
+import 'package:saber/data/diary_export.dart';
+import 'package:saber/data/photo_sources.dart';
+import 'package:saber/pages/home/diary_video_page.dart';
 import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/routes.dart';
@@ -39,6 +43,7 @@ class _DiaryPageState extends State<DiaryPage> {
   List<String> entries = []; // Pfade ohne Endung
   List<String> strays = [];
   Map<String, DiaryLocation?> locations = {};
+  Map<String, int> videoCounts = {};
   StreamSubscription<FileOperation>? _sub;
 
   @override
@@ -64,8 +69,10 @@ class _DiaryPageState extends State<DiaryPage> {
     final shown = month;
     final found = await Diary.entriesInMonth(shown.year, shown.month);
     final locs = <String, DiaryLocation?>{};
+    final vids = <String, int>{};
     for (final e in found) {
       locs[e] = await Diary.readLocation(e);
+      vids[e] = Diary.videosOf(e).length;
     }
     final stray = await Diary.strayEntries();
     if (!mounted || shown != month) return;
@@ -73,6 +80,7 @@ class _DiaryPageState extends State<DiaryPage> {
       strays = stray;
       entries = found;
       locations = locs;
+      videoCounts = vids;
     });
   }
 
@@ -175,6 +183,17 @@ class _DiaryPageState extends State<DiaryPage> {
               onTap: () => Navigator.of(sheetContext).pop('label'),
             ),
             ListTile(
+              leading: const Icon(Icons.videocam),
+              title: const Text('Video aufnehmen (bis 2 Minuten)'),
+              onTap: () => Navigator.of(sheetContext).pop('video'),
+            ),
+            if ((videoCounts[path] ?? 0) > 0)
+              ListTile(
+                leading: const Icon(Icons.video_library),
+                title: Text('Videos ansehen (${videoCounts[path]})'),
+                onTap: () => Navigator.of(sheetContext).pop('videos'),
+              ),
+            ListTile(
               leading: const Icon(Icons.event),
               title: const Text('Auf anderes Datum verschieben'),
               onTap: () => Navigator.of(sheetContext).pop('date'),
@@ -191,6 +210,13 @@ class _DiaryPageState extends State<DiaryPage> {
     if (!mounted || choice == null) return;
     final parsed = Diary.parseName(Diary.baseName(path));
     switch (choice) {
+      case 'video':
+        await _recordVideo(path);
+        return;
+      case 'videos':
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DiaryVideosPage(path: path)));
+        if (mounted) _reload();
+        return;
       case 'label':
         final text = await _askText(
           'Beschriftung',
@@ -267,6 +293,92 @@ class _DiaryPageState extends State<DiaryPage> {
     );
   }
 
+  /// Kurzes Video (Frontkamera, bis 120 s) aufnehmen und dem Eintrag zuordnen.
+  Future<void> _recordVideo(String path) async {
+    try {
+      final tmp = await PhotoSources.recordVideo();
+      if (tmp == null || !mounted) return;
+      await Diary.addVideo(path, File(tmp));
+      if (mounted) {
+        _snack('Video gespeichert.');
+        _reload();
+      }
+    } on PhotoSourceUnavailable {
+      if (mounted) _snack('Keine Kamera-App gefunden.');
+    } on Object catch (e) {
+      if (mounted) _snack('Video konnte nicht gespeichert werden: $e');
+    }
+  }
+
+  var _exporting = false;
+
+  Future<void> _export() async {
+    if (_exporting) return;
+    final scope = await showModalBottomSheet<DiaryExportScope>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(title: Text('Tagebuch als PDF exportieren')),
+            ListTile(
+              leading: const Icon(Icons.calendar_month),
+              title: Text('Dieser Monat (${_months[month.month - 1]} ${month.year})'),
+              subtitle: const Text('Ein PDF'),
+              onTap: () => Navigator.of(sheetContext).pop(DiaryExportScope.month),
+            ),
+            ListTile(
+              leading: const Icon(Icons.menu_book),
+              title: const Text('Komplettes Tagebuch'),
+              subtitle: const Text('Chronologisch; bei sehr vielen Seiten mehrere PDFs als ZIP'),
+              onTap: () => Navigator.of(sheetContext).pop(DiaryExportScope.all),
+            ),
+            ListTile(
+              leading: const Icon(Icons.today),
+              title: const Text('Ein PDF pro Tag'),
+              subtitle: const Text('Alle Tage als ZIP, nach Datum sortiert'),
+              onTap: () => Navigator.of(sheetContext).pop(DiaryExportScope.perDay),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (scope == null || !mounted) return;
+    setState(() => _exporting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final progress = ValueNotifier<String>('Einträge werden vorbereitet …');
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(minutes: 10),
+        content: ValueListenableBuilder<String>(valueListenable: progress, builder: (_, v, _) => Text(v)),
+      ),
+    );
+    try {
+      final list = scope == DiaryExportScope.month ? List.of(entries) : await Diary.allEntries();
+      if (!mounted) return;
+      final label = scope == DiaryExportScope.month ? '${month.year}-${month.month.toString().padLeft(2, '0')}' : 'komplett';
+      final out = await DiaryExport.build(
+        context,
+        scope: scope,
+        entries: list,
+        label: label,
+        onProgress: (d, t) => progress.value = 'PDF wird erstellt: Eintrag $d von $t',
+      );
+      messenger.hideCurrentSnackBar();
+      if (out == null) {
+        if (mounted) _snack('Keine Einträge zum Exportieren.');
+      } else if (mounted) {
+        await FileManager.exportFile(out.name, out.bytes, context: context);
+      }
+    } on Object catch (e) {
+      messenger.hideCurrentSnackBar();
+      if (mounted) _snack('Export fehlgeschlagen: $e');
+    } finally {
+      progress.dispose();
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   void _snack(String text) => ScaffoldMessenger.of(
     context,
   ).showSnackBar(SnackBar(content: Text(text)));
@@ -294,12 +406,22 @@ class _DiaryPageState extends State<DiaryPage> {
           children: [
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                icon: const Icon(Icons.public),
-                label: const Text('Karte'),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const DiaryMapPage()),
-                ),
+              child: Wrap(
+                children: [
+                  TextButton.icon(
+                    key: const Key('diary-export'),
+                    icon: const Icon(Icons.picture_as_pdf),
+                    label: const Text('PDF'),
+                    onPressed: _exporting ? null : _export,
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.public),
+                    label: const Text('Karte'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const DiaryMapPage()),
+                    ),
+                  ),
+                ],
               ),
             ),
             Row(
@@ -460,6 +582,15 @@ class _DiaryPageState extends State<DiaryPage> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if ((videoCounts[path] ?? 0) > 0)
+            IconButton(
+              tooltip: 'Videos ansehen (${videoCounts[path]})',
+              icon: const Icon(Icons.videocam),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DiaryVideosPage(path: path)));
+                if (mounted) _reload();
+              },
+            ),
           if (loc != null)
             IconButton(
               tooltip: 'Auf Karte zeigen',

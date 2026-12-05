@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/call_log.dart';
+import 'package:saber/data/dash/dash_layout.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
@@ -46,6 +47,8 @@ abstract class DashHost {
   Future<void> allowCalls();
   Future<void> dial(CallEntry c);
   Future<void> chooseSources();
+  /// Öffnet den Einstellungsdialog des Widgets (z. B. aus einem leeren Widget heraus).
+  Future<void> configure(DashItem item);
   void loadMonth(DateTime month);
   void onDay(DateTime d);
 

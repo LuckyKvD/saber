@@ -41,6 +41,7 @@ class PhotoSources {
   static Future<List<PickedPhoto>> pick(
     PhotoSource source, {
     required int maxSize,
+    bool frontCamera = false,
   }) async {
     assert(source != PhotoSource.files);
     final List<dynamic>? raw;
@@ -48,6 +49,7 @@ class PhotoSources {
       raw = await _channel.invokeListMethod<dynamic>('pick', {
         'source': source.id,
         'maxSize': maxSize,
+        'front': frontCamera,
       });
     } on PlatformException catch (e) {
       if (e.code == 'not_installed') throw PhotoSourceUnavailable(source);
@@ -69,5 +71,20 @@ class PhotoSources {
       }
     }
     return result;
+  }
+
+  /// Nimmt ein kurzes Video mit der Systemkamera auf (Standard: Frontkamera).
+  /// Gibt den Pfad der temporären Datei zurück oder null bei Abbruch. Der Aufrufer
+  /// verschiebt oder löscht die Datei.
+  static Future<String?> recordVideo({bool front = true, int maxSeconds = 120}) async {
+    try {
+      return await _channel.invokeMethod<String>('video', {
+        'front': front,
+        'maxSeconds': maxSeconds,
+      });
+    } on PlatformException catch (e) {
+      if (e.code == 'not_installed') throw const PhotoSourceUnavailable(PhotoSource.camera);
+      rethrow;
+    }
   }
 }

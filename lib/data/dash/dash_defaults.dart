@@ -9,6 +9,11 @@ abstract final class DashTypes {
   static const monat = 'monat';
   static const kontakte = 'kontakte';
   static const anrufe = 'anrufe';
+  // Phase 2
+  static const news = 'news';
+  static const dokument = 'dokument';
+  static const tabelle = 'tabelle';
+  static const tag = 'tagesuebersicht';
 }
 
 /// Standard-Layouts, wenn für Gerät, Ausrichtung und Spaltenzahl noch nichts gespeichert ist.
