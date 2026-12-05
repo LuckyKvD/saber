@@ -117,7 +117,10 @@ class _DiaryPhotoLayerState extends State<DiaryPhotoLayer> {
     String two(int n) => n.toString().padLeft(2, '0');
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: SizedBox(
+      // Die verschiebbare Liste liegt in einer eigenen Ebene ohne Material darüber.
+      child: Material(
+        type: MaterialType.transparency,
+        child: SizedBox(
         width: 78,
         child: Stack(
           children: [
@@ -157,6 +160,7 @@ class _DiaryPhotoLayerState extends State<DiaryPhotoLayer> {
               ),
           ],
         ),
+      ),
       ),
     );
   }
