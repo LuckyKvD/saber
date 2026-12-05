@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
@@ -56,6 +57,7 @@ void main() {
     (int, int)? moved;
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
           body: DiaryPhotoLayer(
             images: [a, b, c],
@@ -84,6 +86,7 @@ void main() {
     var called = false;
     await t.pumpWidget(
       MaterialApp(
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
           body: DiaryPhotoLayer(
             images: [a, b],
