@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/notify/notice_ack.dart';
 import 'package:saber/data/notify/notice_platform.dart';
@@ -51,6 +52,9 @@ NewsItem _news(int id, String title, {bool unread = true}) =>
     NewsItem(id: id, feedId: 1, title: title, url: 'https://x/$id', body: '', unread: unread);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  FlavorConfig.setup();
+
   final now = DateTime(2026, 12, 5, 10);
 
   group('Planung der Erinnerungen', () {
