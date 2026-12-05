@@ -113,6 +113,8 @@ class _EventEditorPageState extends State<EventEditorPage> {
     final picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: cur.hour, minute: cur.minute),
+      // Eingabe per Tastatur: jede Minute genau, nicht nur 5er-Schritte des Zifferblatts.
+      initialEntryMode: TimePickerEntryMode.input,
       builder: (c, child) => MediaQuery(
         data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true),
         child: child!,
@@ -167,7 +169,67 @@ class _EventEditorPageState extends State<EventEditorPage> {
       final mm = (back % 60).toString().padLeft(2, '0');
       return '${days == 1 ? 'Am Vortag' : '$days Tage vorher'} um $hh:$mm Uhr';
     }
-    return _alarmPresets[m] ?? (m < 0 ? '${-m} Minuten nach Beginn' : '$m Minuten vorher');
+    final preset = _alarmPresets[m];
+    if (preset != null) return preset;
+    final a = m.abs();
+    final t = a % 1440 == 0 ? '${a ~/ 1440} Tag(e)' : a % 60 == 0 ? '${a ~/ 60} Std.' : '$a Min.';
+    return m < 0 ? '$t nach Beginn' : '$t vorher';
+  }
+
+  /// Beliebige Minute: Zahl + Einheit + vor/nach Beginn. Ergebnis in Minuten vor Beginn.
+  Future<int?> _customAlarm(BuildContext ctx) {
+    final num = TextEditingController(text: '10');
+    var unit = 1; // Minuten pro Einheit
+    var after = false;
+    return showDialog<int>(
+      context: ctx,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Eigene Erinnerung'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: num,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Anzahl', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(value: 1, label: Text('Min.')),
+                  ButtonSegment(value: 60, label: Text('Std.')),
+                  ButtonSegment(value: 1440, label: Text('Tage')),
+                ],
+                selected: {unit},
+                onSelectionChanged: (v) => set(() => unit = v.first),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('vorher')),
+                  ButtonSegment(value: true, label: Text('nachher')),
+                ],
+                selected: {after},
+                onSelectionChanged: (v) => set(() => after = v.first),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
+            FilledButton(
+              onPressed: () {
+                final n = int.tryParse(num.text.trim());
+                if (n == null || n < 0 || n > 100000) return;
+                Navigator.pop(c, after ? -n * unit : n * unit);
+              },
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _addAlarm() async {
@@ -183,17 +245,26 @@ class _EventEditorPageState extends State<EventEditorPage> {
         : _alarmPresets;
     final picked = await showModalBottomSheet<int>(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
         child: ListView(
           shrinkWrap: true,
           children: [
             for (final e in choices.entries)
               ListTile(title: Text(e.value), enabled: !_alarms.contains(e.key), onTap: () => Navigator.pop(ctx, e.key)),
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: const Text('Eigene Zeit …'),
+              onTap: () async {
+                final v = await _customAlarm(ctx);
+                if (v != null && ctx.mounted) Navigator.pop(ctx, v);
+              },
+            ),
           ],
         ),
       ),
     );
-    if (picked == null) return;
+    if (picked == null || _alarms.contains(picked)) return;
     setState(() {
       _alarms = [..._alarms, picked]..sort((a, b) => b.compareTo(a));
       _alarmsTouched = true;

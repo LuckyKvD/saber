@@ -117,7 +117,7 @@ class _TimeGridState extends State<TimeGrid> {
     return placed;
   }
 
-  static int _snap(double minutes) => (minutes / 15).round() * 15;
+  static int _snap(double minutes) => (minutes / 5).round() * 5;
 
   @override
   Widget build(BuildContext context) {
@@ -208,7 +208,7 @@ class _TimeGridState extends State<TimeGrid> {
                       final x = d.localPosition.dx - labelW;
                       if (x < 0) return;
                       final i = (x / colW).floor().clamp(0, days.length - 1).toInt();
-                      final minutes = _snap(d.localPosition.dy / hourH * 60).clamp(0, 23 * 60 + 45).toInt();
+                      final minutes = _snap(d.localPosition.dy / hourH * 60).clamp(0, 23 * 60 + 55).toInt();
                       final day = days[i];
                       widget.onCreate(DateTime(day.year, day.month, day.day, minutes ~/ 60, minutes % 60));
                     },
