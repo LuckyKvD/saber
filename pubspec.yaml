@@ -72,8 +72,8 @@ dependencies:
   http: ^1.1.0
   video_player: ^2.9.0
   camera: ^0.12.0  # Feder-Tagebuch: eigene Kamera (Selfie zuerst)
-  flutter_local_notifications: ^23.0.4  # Feder: Erinnerungen und News-Meldungen
-  timezone: ^0.11.0  # nötig für geplante Meldungen
+  flutter_local_notifications: '>=20.0.0 <24.0.0'  # Feder: Erinnerungen und News-Meldungen (ab 20: benannte Parameter; die neueste Fassung passt nicht zu timezone 0.10 von nextcloud)
+  timezone: ^0.10.1  # nötig für geplante Meldungen (nextcloud legt 0.10 fest)
 
   keybinder: ^1.0.1
 
