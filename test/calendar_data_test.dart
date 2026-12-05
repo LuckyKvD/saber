@@ -427,8 +427,9 @@ void main() {
       // Spiel 2 läuft (16:30 UTC) – nach 20 Minuten veraltet
       expect(Overlays.stPauliStale(objs, fetched, DateTime.utc(2026, 8, 14, 17)), isTrue);
       // kein Spiel in der Nähe: erst nach 12 Stunden
-      expect(Overlays.stPauliStale(objs, fetched, DateTime.utc(2026, 8, 20, 15, 30)), isFalse);
-      expect(Overlays.stPauliStale(objs, fetched, DateTime.utc(2026, 8, 21, 4)), isTrue);
+      final calm = DateTime.utc(2026, 8, 20, 10).millisecondsSinceEpoch;
+      expect(Overlays.stPauliStale(objs, calm, DateTime.utc(2026, 8, 20, 15, 30)), isFalse);
+      expect(Overlays.stPauliStale(objs, calm, DateTime.utc(2026, 8, 21, 4)), isTrue);
     });
 
     test('Saison wechselt im Juli', () {
@@ -479,7 +480,8 @@ void main() {
       final r = _repo(t);
       await r.load();
       await r.sync();
-      final all = r.occurrences(DateTime.utc(2026, 1), DateTime.utc(2026, 2));
+      List<CalOccurrence> mine() => r.occurrences(DateTime.utc(2026, 1), DateTime.utc(2026, 2)).where((o) => o.event.uid == 'd1').toList();
+      final all = mine();
       expect(all.length, 3);
       final second = all[1];
       await r.updateInstance(second.event, second.start, EventEdit(title: 'Nur ich', start: second.start, end: second.end, allDay: false));
@@ -488,7 +490,7 @@ void main() {
       final onServer = t.server['/cal/a/']!['/cal/a/d.ics']!.ics;
       expect(onServer, contains('RECURRENCE-ID'));
       expect(onServer, contains('EXDATE'));
-      final now = r.occurrences(DateTime.utc(2026, 1), DateTime.utc(2026, 2));
+      final now = mine();
       expect(now.length, 2);
       expect(now.any((o) => o.event.title == 'Nur ich'), isTrue);
     });
