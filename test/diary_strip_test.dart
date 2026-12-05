@@ -56,15 +56,17 @@ void main() {
     (int, int)? moved;
     await t.pumpWidget(
       MaterialApp(
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: Scaffold(
+        home: Localizations(
+          locale: const Locale('en'),
+          delegates: const [DefaultMaterialLocalizations.delegate, DefaultWidgetsLocalizations.delegate],
+          child: Scaffold(
           body: DiaryPhotoLayer(
             images: [a, b, c],
             onDelete: (_) {},
             onReorder: (o, n) => moved = (o, n),
             child: const SizedBox.expand(),
           ),
-        ),
+        )),
       ),
     );
     final g = await t.startGesture(t.getCenter(find.byKey(const ValueKey('diary-strip-1'))));
@@ -85,8 +87,10 @@ void main() {
     var called = false;
     await t.pumpWidget(
       MaterialApp(
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: Scaffold(
+        home: Localizations(
+          locale: const Locale('en'),
+          delegates: const [DefaultMaterialLocalizations.delegate, DefaultWidgetsLocalizations.delegate],
+          child: Scaffold(
           body: DiaryPhotoLayer(
             images: [a, b],
             readOnly: true,
@@ -94,7 +98,7 @@ void main() {
             onReorder: (_, _) => called = true,
             child: const SizedBox.expand(),
           ),
-        ),
+        )),
       ),
     );
     final g = await t.startGesture(t.getCenter(find.byKey(const ValueKey('diary-strip-1'))));
