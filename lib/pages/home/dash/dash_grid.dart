@@ -79,10 +79,10 @@ class _DashGridViewState extends State<DashGridView> {
 
   // --------------------------------------------------------------- Ziehen
 
-  void _startMove(DashItem it, DragStartDetails d) {
+  void _startMove(DashItem it, Offset global) {
     HapticFeedback.selectionClick();
     final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
-    final local = box?.globalToLocal(d.globalPosition) ?? Offset.zero;
+    final local = box?.globalToLocal(global) ?? Offset.zero;
     final r = _rect(it);
     setState(() {
       _dragId = it.id;
@@ -91,15 +91,15 @@ class _DashGridViewState extends State<DashGridView> {
       _preview = _base;
       _grab = local - r.topLeft;
       _pointer = local;
-      _global = d.globalPosition;
+      _global = global;
     });
     _startEdgeScroll();
   }
 
-  void _startResize(DashItem it, DragStartDetails d) {
+  void _startResize(DashItem it, Offset global) {
     HapticFeedback.selectionClick();
     final box = _stackKey.currentContext?.findRenderObject() as RenderBox?;
-    final local = box?.globalToLocal(d.globalPosition) ?? Offset.zero;
+    final local = box?.globalToLocal(global) ?? Offset.zero;
     final r = _rect(it);
     setState(() {
       _dragId = it.id;
@@ -108,7 +108,7 @@ class _DashGridViewState extends State<DashGridView> {
       _preview = _base;
       _grab = local - r.bottomRight;
       _pointer = local;
-      _global = d.globalPosition;
+      _global = global;
       _startSize = r.size;
     });
     _startEdgeScroll();
@@ -276,15 +276,11 @@ class _DashGridViewState extends State<DashGridView> {
           IgnorePointer(child: body),
           // Verschieben: ganze Fläche
           Positioned.fill(
-            child: GestureDetector(
+            child: _DragZone(
               key: Key('dash-tile-${it.id}'),
-              behavior: HitTestBehavior.opaque,
-              // Ab dem ersten Berühren zählen: das Widget folgt dem Finger ohne Sprung.
-              dragStartBehavior: DragStartBehavior.down,
-              onPanStart: (d) => _startMove(it, d),
-              onPanUpdate: (d) => _update(d.globalPosition),
-              onPanEnd: (_) => _end(),
-              onPanCancel: _end,
+              onStart: (g) => _startMove(it, g),
+              onUpdate: _update,
+              onEnd: _end,
               child: DecoratedBox(
                 decoration: BoxDecoration(border: Border.all(color: cs.primary, width: 2), borderRadius: BorderRadius.circular(12), color: cs.primary.withValues(alpha: 0.04)),
               ),
@@ -302,27 +298,25 @@ class _DashGridViewState extends State<DashGridView> {
               ],
             ),
           ),
+          // Der Griff sitzt etwas nach innen: am rechten Rand liegt der Scrollbalken der Seite.
           Positioned(
-            right: 0,
-            bottom: 0,
-            child: GestureDetector(
+            right: 22,
+            bottom: 2,
+            child: _DragZone(
               key: Key('dash-resize-${it.id}'),
-              behavior: HitTestBehavior.opaque,
-              dragStartBehavior: DragStartBehavior.down,
-              onPanStart: (d) => _startResize(it, d),
-              onPanUpdate: (d) => _update(d.globalPosition),
-              onPanEnd: (_) => _end(),
-              onPanCancel: _end,
+              immediate: true,
+              onStart: (g) => _startResize(it, g),
+              onUpdate: _update,
+              onEnd: _end,
               child: SizedBox(
-                width: 44,
-                height: 44,
+                width: 56,
+                height: 56,
                 child: Align(
-                  alignment: Alignment.bottomRight,
+                  alignment: Alignment.center,
                   child: Container(
-                    margin: const EdgeInsets.all(4),
-                    padding: const EdgeInsets.all(3),
+                    padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
-                    child: Icon(Icons.open_in_full, size: 16, color: cs.onPrimary),
+                    child: Icon(Icons.open_in_full, size: 18, color: cs.onPrimary),
                   ),
                 ),
               ),
@@ -360,4 +354,60 @@ class _DashGridViewState extends State<DashGridView> {
       ),
     ),
   );
+}
+
+
+/// Zieh-Zone fürs Bearbeiten. Stift und Maus ziehen sofort; ein Finger zieht nach kurzem
+/// Halten und scrollt sonst die Seite. Dadurch konkurriert die Geste nicht mehr zufällig
+/// mit dem Scrollen. [immediate] (Größen-Griff) zieht auch mit dem Finger sofort.
+class _DragZone extends StatelessWidget {
+  const _DragZone({super.key, required this.onStart, required this.onUpdate, required this.onEnd, required this.child, this.immediate = false});
+
+  final void Function(Offset global) onStart;
+  final void Function(Offset global) onUpdate;
+  final VoidCallback onEnd;
+  final Widget child;
+  final bool immediate;
+
+  static const holdDelay = Duration(milliseconds: 200);
+  static const _pointerKinds = {PointerDeviceKind.stylus, PointerDeviceKind.invertedStylus, PointerDeviceKind.mouse, PointerDeviceKind.trackpad, PointerDeviceKind.unknown};
+
+  Drag _begin(Offset pos) {
+    onStart(pos);
+    return _ZoneDrag(onUpdate, onEnd);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      gestures: {
+        ImmediateMultiDragGestureRecognizer: GestureRecognizerFactoryWithHandlers<ImmediateMultiDragGestureRecognizer>(
+          () => ImmediateMultiDragGestureRecognizer(supportedDevices: immediate ? null : _pointerKinds),
+          (r) => r.onStart = _begin,
+        ),
+        if (!immediate)
+          DelayedMultiDragGestureRecognizer: GestureRecognizerFactoryWithHandlers<DelayedMultiDragGestureRecognizer>(
+            () => DelayedMultiDragGestureRecognizer(delay: holdDelay, supportedDevices: const {PointerDeviceKind.touch}),
+            (r) => r.onStart = _begin,
+          ),
+      },
+      child: child,
+    );
+  }
+}
+
+class _ZoneDrag extends Drag {
+  _ZoneDrag(this._update, this._end);
+  final void Function(Offset global) _update;
+  final VoidCallback _end;
+
+  @override
+  void update(DragUpdateDetails details) => _update(details.globalPosition);
+
+  @override
+  void end(DragEndDetails details) => _end();
+
+  @override
+  void cancel() => _end();
 }

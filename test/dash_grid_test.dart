@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
@@ -27,8 +28,10 @@ class _Rec {
 }
 
 /// Zieht in vielen kleinen Schritten (wie ein Finger) und lässt dann los.
-Future<void> dragBy(WidgetTester t, Finder f, Offset total, {int steps = 12}) async {
-  final g = await t.startGesture(t.getCenter(f));
+Future<void> dragBy(WidgetTester t, Finder f, Offset total, {int steps = 12, PointerDeviceKind kind = PointerDeviceKind.touch, bool hold = true}) async {
+  final g = await t.startGesture(t.getCenter(f), kind: kind);
+  // Finger: kurz halten, dann zieht das Widget (sonst scrollt die Seite).
+  if (hold && kind == PointerDeviceKind.touch) await t.pump(const Duration(milliseconds: 260));
   for (var i = 0; i < steps; i++) {
     await g.moveBy(total / steps.toDouble());
     await t.pump(const Duration(milliseconds: 16));
@@ -180,6 +183,19 @@ void main() {
       expect(a.right, lessThanOrEqualTo(12));
       expect(a.x, 10, reason: 'ganz rechts ist schon das Ende');
       expect(noOverlap(rec.layout.items), isTrue);
+    });
+
+    testWidgets('Stift zieht sofort, ohne Halten', (tester) async {
+      final rec = await pump(tester, editing: true);
+      await dragBy(tester, find.byKey(const Key('dash-tile-anrufe-1')), const Offset(-360, 0), kind: PointerDeviceKind.stylus);
+      expect(rec.changed, 1);
+      expect(rec.layout.byId('anrufe-1')!.x, 7);
+    });
+
+    testWidgets('Finger ohne Halten verschiebt nichts (Seite scrollt stattdessen)', (tester) async {
+      final rec = await pump(tester, editing: true, size: const Size(1480, 600));
+      await dragBy(tester, find.byKey(const Key('dash-tile-termine-1')), const Offset(0, -150), hold: false);
+      expect(rec.changed, 0, reason: 'schnelles Wischen ist Scrollen, kein Verschieben');
     });
 
     testWidgets('Größe ändern über den Anfasser (mit Ausweichen)', (tester) async {
