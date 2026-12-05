@@ -183,7 +183,8 @@ void main() {
     });
 
     testWidgets('Größe ändern über den Anfasser (mit Ausweichen)', (tester) async {
-      final rec = await pump(tester, editing: true);
+      // Hoher Bildschirm: der Finger bleibt vom unteren Rand (Mitscrollen) weg.
+      final rec = await pump(tester, editing: true, size: const Size(1480, 1300));
       final before = rec.layout.byId('termine-1')!;
       await dragBy(tester, find.byKey(const Key('dash-resize-termine-1')), const Offset(240, 84));
       final t = rec.layout.byId('termine-1')!;

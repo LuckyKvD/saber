@@ -199,15 +199,24 @@ class _Summary extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 2, 12, 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          for (var i = 0; i < lines.length; i++)
-            Text(lines[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: i == 0 ? Theme.of(context).textTheme.titleMedium : Theme.of(context).textTheme.bodyMedium),
-        ],
+    child: LayoutBuilder(
+      builder: (context, box) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 12, 6),
+        // Passt der Text nicht ganz hinein (kleinste Größe), wird er abgeschnitten statt zu überlaufen.
+        child: SingleChildScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: (box.maxHeight - 8).clamp(0.0, double.infinity), minWidth: double.infinity),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < lines.length; i++)
+                  Text(lines[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: i == 0 ? Theme.of(context).textTheme.titleMedium : Theme.of(context).textTheme.bodyMedium),
+              ],
+            ),
+          ),
+        ),
       ),
     ),
   );
