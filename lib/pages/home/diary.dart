@@ -591,6 +591,12 @@ class _DiaryPageState extends State<DiaryPage> {
                 if (mounted) _reload();
               },
             ),
+          IconButton(
+            key: Key('diary-record-$path'),
+            tooltip: 'Video aufnehmen (bis 2 Minuten)',
+            icon: const Icon(Icons.video_call_outlined),
+            onPressed: () => _recordVideo(path),
+          ),
           if (loc != null)
             IconButton(
               tooltip: 'Auf Karte zeigen',

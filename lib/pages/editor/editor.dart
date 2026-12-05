@@ -1522,6 +1522,34 @@ class EditorState extends State<Editor> {
     autosaveAfterDelay();
   }
 
+  /// Nimmt ein kurzes Video (Frontkamera, bis 120 s) auf und legt es neben den Eintrag.
+  Future<void> _recordDiaryVideo() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final tmp = await PhotoSources.recordVideo();
+      if (tmp == null || !mounted) return;
+      await Diary.addVideo(coreInfo.filePath, File(tmp));
+      messenger.showSnackBar(const SnackBar(content: Text('Video gespeichert.')));
+    } on PhotoSourceUnavailable {
+      messenger.showSnackBar(const SnackBar(content: Text('Keine Kamera-App gefunden.')));
+    } on Object catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Video konnte nicht gespeichert werden: $e')));
+    }
+  }
+
+  /// Verschiebt ein Foto der Tagebuch-Leiste. Die Reihenfolge steckt in den Bild-IDs:
+  /// die vorhandenen IDs werden in neuer Reihenfolge verteilt. Das erste Foto ist das
+  /// Vorschaubild in der Tagebuchliste.
+  void onReorderStrip(int oldIndex, int newIndex) {
+    setState(() {
+      EditorImage.reorderStrip([for (final pg in coreInfo.pages) ...pg.images], oldIndex, newIndex);
+      for (final pg in coreInfo.pages) {
+        EditorImage.layoutStrip(pg.images, pg.size);
+      }
+    });
+    autosaveAfterDelay();
+  }
+
   void onDeleteImage(EditorImage image) {
     history.recordChange(HistoricDelete(strokes: [], images: [image]));
     setState(() {
@@ -3910,19 +3938,19 @@ class EditorState extends State<Editor> {
       ),
     );
 
-    final diaryStrip = Diary.isDiaryPath(coreInfo.filePath)
-        ? <EditorImage>[
-            for (final pg in coreInfo.pages)
-              for (final im in pg.images)
-                if (im.inStrip) im,
-          ]
-        : const <EditorImage>[];
+    final diaryStrip = <EditorImage>[
+      if (Diary.isDiaryPath(coreInfo.filePath))
+        for (final pg in coreInfo.pages)
+          for (final im in pg.images)
+            if (im.inStrip) im,
+    ]..sort((a, b) => a.id.compareTo(b.id));
     final canvasShown = !Diary.isDiaryPath(coreInfo.filePath)
         ? canvas
         : DiaryPhotoLayer(
             images: diaryStrip,
             readOnly: coreInfo.readOnly,
             onDelete: onDeleteImage,
+            onReorder: onReorderStrip,
             child: canvas,
           );
 
@@ -4025,6 +4053,13 @@ class EditorState extends State<Editor> {
                   triggerSave: saveToFile,
                 ),
                 actions: [
+                  if (Diary.isDiaryPath(coreInfo.filePath) && !coreInfo.readOnly)
+                    IconButton(
+                      key: const Key('diary-editor-video'),
+                      icon: const Icon(Icons.videocam),
+                      tooltip: 'Video aufnehmen (bis 2 Minuten)',
+                      onPressed: _recordDiaryVideo,
+                    ),
                   IconButton(
                     icon: const AdaptiveIcon(
                       icon: Icons.insert_page_break,

@@ -329,9 +329,14 @@ abstract class Diary {
   /// nicht), auf 360 Pixel Breite verkleinert, als PNG. Ohne Foto null.
   static Future<Uint8List?> photoPreview(EditorCoreInfo core) async {
     try {
-      for (final page in core.pages) {
-        for (final img in page.images) {
-          if (img.stamp || !img.inStrip || img is! PngEditorImage) continue;
+      // Das erste Foto der Leiste (kleinste id) ist das Vorschaubild.
+      final strip = <PngEditorImage>[
+        for (final page in core.pages)
+          for (final img in page.images)
+            if (!img.stamp && img.inStrip && img is PngEditorImage) img,
+      ]..sort((a, b) => a.id.compareTo(b.id));
+      {
+        for (final img in strip) {
           final p = img.imageProvider;
           _log.info('Foto-Vorschau: ${p.runtimeType}');
           final Uint8List bytes;

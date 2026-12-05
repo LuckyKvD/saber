@@ -309,14 +309,14 @@ class _DashGridViewState extends State<DashGridView> {
               onUpdate: _update,
               onEnd: _end,
               child: SizedBox(
-                width: 56,
-                height: 56,
+                width: 68,
+                height: 68,
                 child: Align(
                   alignment: Alignment.center,
                   child: Container(
-                    padding: const EdgeInsets.all(6),
+                    padding: const EdgeInsets.all(9),
                     decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
-                    child: Icon(Icons.open_in_full, size: 18, color: cs.onPrimary),
+                    child: Icon(Icons.open_in_full, size: 22, color: cs.onPrimary),
                   ),
                 ),
               ),

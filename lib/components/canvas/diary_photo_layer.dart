@@ -11,12 +11,17 @@ class DiaryPhotoLayer extends StatefulWidget {
     required this.images,
     required this.onDelete,
     required this.child,
+    this.onReorder,
     this.readOnly = false,
   });
 
   /// Alle Leistenfotos des Eintrags in Reihenfolge.
   final List<EditorImage> images;
   final void Function(EditorImage image) onDelete;
+
+  /// Wird nach dem Umsortieren aufgerufen (Indizes wie bei [ReorderableListView.onReorder],
+  /// [newIndex] ist bereits korrigiert). Null = nicht umsortierbar.
+  final void Function(int oldIndex, int newIndex)? onReorder;
   final bool readOnly;
   final Widget child;
 
@@ -92,29 +97,51 @@ class _DiaryPhotoLayerState extends State<DiaryPhotoLayer> {
               width: double.infinity,
               color: scheme.surfaceContainerHighest,
               padding: images.isEmpty ? EdgeInsets.zero : const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-              child: images.isEmpty ? null : ListView.separated(
+              child: images.isEmpty ? null : ReorderableListView.builder(
                 scrollDirection: Axis.horizontal,
+                buildDefaultDragHandles: false,
                 itemCount: images.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                onReorderStart: (_) => setState(() => _open = null),
+                onReorder: (oldIndex, newIndex) {
+                  if (widget.readOnly || widget.onReorder == null) return;
+                  if (newIndex > oldIndex) newIndex -= 1;
+                  if (newIndex == oldIndex) return;
+                  widget.onReorder!(oldIndex, newIndex);
+                },
+                proxyDecorator: (child, _, _) => Material(
+                  color: Colors.transparent,
+                  elevation: 6,
+                  borderRadius: BorderRadius.circular(6),
+                  child: child,
+                ),
                 itemBuilder: (context, i) {
                   final image = images[i];
                   final open = identical(_open, image);
-                  return Listener(
+                  final tile = Listener(
                     onPointerDown: (_) => _down(image),
                     onPointerUp: (_) => _up(image),
                     onPointerCancel: (_) => _downAt = null,
-                    child: Container(
-                      width: 78,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: open ? scheme.primary : scheme.outlineVariant,
-                          width: open ? 2.5 : 1,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Container(
+                        width: 78,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: open ? scheme.primary : scheme.outlineVariant,
+                            width: open ? 2.5 : 1,
+                          ),
                         ),
+                        clipBehavior: Clip.antiAlias,
+                        child: _picture(image, BoxFit.cover),
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: _picture(image, BoxFit.cover),
                     ),
+                  );
+                  return KeyedSubtree(
+                    key: ValueKey('diary-strip-${image.id}'),
+                    child: widget.readOnly || widget.onReorder == null
+                        ? tile
+                        : ReorderableDelayedDragStartListener(index: i, child: tile),
                   );
                 },
               ),

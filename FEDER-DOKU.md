@@ -870,3 +870,9 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Phase 2 Widgets (`dash_widgets.dart`): Tagesübersicht, Lesestube-News (aus dem News-Zwischenspeicher, optional Abruf), Dokument, Tabelle (optional Zellbereich, lädt bei Speichern neu).
 - Phase 3 Kino (`dash_kino.dart`): nutzt die Kino-Bibliothek (SAF-Ordner, Positionen). Tippen startet stumm, Auto-Freigabe bei nicht sichtbar / Bearbeiten / Hintergrund / anderem Video, Doppeltipp Vollbild, Wischen zurück. Player: `video_player` (auf Android ExoPlayer). Formate werden nach Endung eingestuft (`kino_formats.dart`).
 - Tagebuch: Zurück-Pfeil schließt nach dem Speichern direkt (`_saveThenLeave`); Frontkamera vorgewählt (Extras an die Kamera-App, Umschalten möglich); Videos bis 120 s als `<Eintrag>.videoN.mp4` neben dem Eintrag; PDF-Export Monat / komplett / je Tag (`diary_export.dart`), Fotos der Bildleiste als Fotoseite, Videos nicht im PDF.
+
+### Nachtrag: Tagebuch-Videos sichtbar, Fotos umsortieren, News-Artikel
+- Video aufnehmen: Kamera-Symbol in der Editor-Leiste jedes Tagebucheintrags und Symbol „Video aufnehmen" in jeder Kachel der Tagebuchliste (nicht mehr nur im ⋮-Menü).
+- Foto-Leiste: Foto ca. 0,5 s halten, dann ziehen. Die Reihenfolge steckt in den Bild-IDs (`EditorImage.reorderStrip`); das erste Foto ist das Vorschaubild der Liste (`Diary.photoPreview` nimmt die kleinste ID).
+- News-Widget: Tippen öffnet den angetippten Artikel (`NewsArticlePage`), nicht mehr nur die News-Seite.
+- Größen-Griff am Widget: 68 px Trefferfläche statt 56 px.

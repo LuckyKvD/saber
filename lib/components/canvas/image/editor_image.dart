@@ -110,6 +110,19 @@ sealed class EditorImage extends ChangeNotifier {
     }
   }
 
+  /// Verschiebt ein Leistenbild von [oldIndex] nach [newIndex] (beide in der Reihenfolge
+  /// nach `id`). Die vorhandenen IDs werden in der neuen Reihenfolge neu verteilt, so
+  /// dass sie eindeutig bleiben und die Reihenfolge gespeichert wird.
+  static void reorderStrip(Iterable<EditorImage> all, int oldIndex, int newIndex) {
+    final strip = all.where((i) => i.inStrip).toList()..sort((a, b) => a.id.compareTo(b.id));
+    if (oldIndex < 0 || oldIndex >= strip.length || newIndex < 0 || newIndex >= strip.length) return;
+    final ids = [for (final im in strip) im.id];
+    strip.insert(newIndex, strip.removeAt(oldIndex));
+    for (var i = 0; i < strip.length; i++) {
+      strip[i].id = ids[i];
+    }
+  }
+
   /// Rechteck für die erste Platzierung: um [centerHint] herum, sonst oben links.
   Rect placeRect(Size size) {
     final slot = rowSlot;

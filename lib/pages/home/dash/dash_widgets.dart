@@ -856,6 +856,10 @@ NewsStore Function() dashNewsStore = FileNewsStore.new;
 /// Holt neueste Artikel vom Server (null = nicht möglich, dann gilt der Zwischenspeicher).
 Future<List<NewsItem>?> Function(bool unreadOnly) dashNewsFetch = _defaultNewsFetch;
 
+/// Öffnet einen Artikel in der Lesestube-Ansicht; gibt den (evtl. als gelesen markierten) Artikel zurück.
+Future<NewsItem?> Function(BuildContext context, NewsItem item, String feedName) dashNewsOpen = (context, item, feed) =>
+    Navigator.of(context).push<NewsItem>(MaterialPageRoute(builder: (_) => NewsArticlePage(api: NewsApi(), item: item, feedName: feed)));
+
 DateTime? _lastNewsFetch;
 
 Future<List<NewsItem>?> _defaultNewsFetch(bool unreadOnly) async {
@@ -1032,6 +1036,7 @@ class _NewsBody extends StatefulWidget {
 
 class _NewsBodyState extends State<_NewsBody> {
   List<NewsItem> _items = const [];
+  NewsCache? _cache;
   Map<int, String> _feedNames = const {};
   bool _loaded = false;
 
@@ -1051,6 +1056,7 @@ class _NewsBodyState extends State<_NewsBody> {
 
   Future<void> _load() async {
     final cache = NewsCache(dashNewsStore());
+    _cache = cache;
     await cache.load();
     final fresh = await dashNewsFetch(_unreadOnly);
     if (fresh != null && fresh.isNotEmpty) {
@@ -1090,6 +1096,22 @@ class _NewsBodyState extends State<_NewsBody> {
 
   void _open() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NewsPage()));
 
+  /// Öffnet genau den angetippten Artikel; ein als gelesen markierter Artikel wird übernommen.
+  Future<void> _openItem(NewsItem i) async {
+    final NewsItem? r;
+    try {
+      r = await dashNewsOpen(context, i, _feedNames[i.feedId] ?? '');
+    } on Object {
+      if (mounted) _open();
+      return;
+    }
+    if (r != null && _cache != null) {
+      _cache!.updateItem(r);
+      await _cache!.save();
+    }
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -1109,7 +1131,7 @@ class _NewsBodyState extends State<_NewsBody> {
             leading: i.unread ? Icon(Icons.circle, size: 10, color: cs.primary) : const SizedBox(width: 10),
             title: Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Text([?_feedNames[i.feedId], _ago(i.published)].where((e) => e.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
-            onTap: _open,
+            onTap: () => _openItem(i),
           ),
       ]),
     );

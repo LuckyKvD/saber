@@ -125,6 +125,23 @@ void main() {
       expect(find.text('Gelesen'), findsOneWidget);
     });
 
+    testWidgets('Tippen öffnet genau den angetippten Artikel', (t) async {
+      final s = MemoryNewsStore();
+      await fill(s);
+      dashNewsStore = () => s;
+      final opened = <String>[];
+      final old = dashNewsOpen;
+      addTearDown(() => dashNewsOpen = old);
+      dashNewsOpen = (ctx, item, feed) async {
+        opened.add('${item.id}:${item.title}:$feed');
+        return null;
+      };
+      await _show(t, _item(DashTypes.news));
+      await t.tap(find.text('Mitte'));
+      await t.pump();
+      expect(opened, ['3:Mitte:Heise']);
+    });
+
     testWidgets('leerer Zwischenspeicher: Hinweis statt Absturz', (t) async {
       dashNewsStore = MemoryNewsStore.new;
       await _show(t, _item(DashTypes.news));
