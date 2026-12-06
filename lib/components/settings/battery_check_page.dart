@@ -150,7 +150,7 @@ class _BatteryCheckPageState extends State<BatteryCheckPage> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              'Fakt: Android erlaubt Hintergrundläufe frühestens alle 15 Minuten. „5 Min.“ gilt deshalb nur bei geöffneter Feder (Meldungen); im Hintergrund wird daraus 15 Min. Die Schalter wirken nur auf Hintergrundläufe, nicht auf das, was du in der geöffneten App auslöst.',
+              'Fakt: Android erlaubt Hintergrundläufe frühestens alle 15 Minuten, deshalb beginnt die Auswahl dort. Die Schalter wirken nur auf Hintergrundläufe, nicht auf das, was du in der geöffneten App auslöst.',
               style: TextStyle(fontSize: 12),
             ),
           ),

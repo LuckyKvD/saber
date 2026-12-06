@@ -3,7 +3,7 @@ import 'package:workmanager/workmanager.dart';
 /// Auswahl für Prüf- und Sync-Intervalle sowie die Netz-Bedingungen der Hintergrundläufe.
 abstract class SyncOptions {
   /// Minuten; 1440 = einmal am Tag.
-  static const intervals = [5, 15, 30, 60, 120, 180, 300, 600, 1440];
+  static const intervals = [15, 30, 60, 120, 180, 300, 600, 1440];
 
   /// Android erlaubt wiederkehrende Hintergrundarbeit frühestens alle 15 Minuten (Fakt).
   static const minBackground = 15;

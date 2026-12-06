@@ -268,22 +268,6 @@ Future<void> startNotices() async {
     KinoLibrary.instance.addListener(replanResume);
     PdfLibrary.instance.addListener(replanResume);
     replanResume(const Duration(seconds: 12));
-    // Android erlaubt im Hintergrund frühestens alle 15 Minuten; kürzere Abstände (5 Min.) gelten
-    // deshalb nur, solange Feder läuft.
-    await stows.noticeIntervalMin.waitUntilRead();
-    Timer? fast;
-    void armFast() {
-      fast?.cancel();
-      fast = null;
-      final m = stows.noticeIntervalMin.value;
-      if (m >= SyncOptions.minBackground || !n.wantsAny) return;
-      fast = Timer.periodic(Duration(minutes: m), (_) => unawaited(n.runAll()));
-    }
-
-    for (final s in [stows.noticeIntervalMin, stows.noticeEvents, stows.noticeTasks, stows.noticeNews]) {
-      s.addListener(armFast);
-    }
-    armFast();
     if (n.wantsAny) await apply();
   } on Object catch (e, st) {
     Logger('Notices').warning('Meldungen konnten nicht gestartet werden: $e', e, st);
@@ -399,7 +383,7 @@ void setupNoticeTask() {
       await Workmanager().registerPeriodicTask(
         noticeTaskName,
         noticeTaskName,
-        frequency: Duration(minutes: on ? SyncOptions.background(stows.noticeIntervalMin.value.clamp(5, 1440).toInt()) : 720),
+        frequency: Duration(minutes: on ? SyncOptions.background(stows.noticeIntervalMin.value.clamp(15, 1440).toInt()) : 720),
         constraints: Constraints(networkType: SyncOptions.network(mobile: stows.syncMobileData.value, roaming: stows.syncRoaming.value)),
       );
     } else {

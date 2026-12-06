@@ -1,4 +1,5 @@
 import 'package:saber/components/tasks/color_dots.dart';
+import 'package:saber/data/navigate.dart';
 import 'package:saber/components/tasks/links_section.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/cal_alarm_defaults.dart';
@@ -594,7 +595,19 @@ class _EventEditorPageState extends State<EventEditorPage> {
             const SizedBox(height: 12),
             TextField(
               controller: _location,
-              decoration: const InputDecoration(labelText: 'Ort', border: OutlineInputBorder(), prefixIcon: Icon(Icons.place_outlined)),
+              decoration: InputDecoration(
+                labelText: 'Ort',
+                border: const OutlineInputBorder(),
+                prefixIcon: ListenableBuilder(
+                  listenable: _location,
+                  builder: (_, _) => IconButton(
+                    key: const Key('event-navigate'),
+                    tooltip: 'Navigation starten (Google Maps)',
+                    icon: const Icon(Icons.place_outlined),
+                    onPressed: _location.text.trim().isEmpty ? null : () => navigateTo(_location.text),
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             TextField(

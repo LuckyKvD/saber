@@ -1023,3 +1023,9 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Favoriten-Leiste: PDFs und angefangene Filme lassen sich per langem Drücken entfernen; ganz gelesene PDFs verlassen die Favoriten automatisch, fertig geschaute Filme verschwinden aus der Leiste.
 - Optional: Termine der Startseite in einen lokalen Android-Kalender „Feder“ spiegeln (Einweg, Lesen), damit Android Auto und andere Kalender-Leser sie zeigen.
 - Entfernt: Kalender-Labor, PDF-Labor, Blätter- und Lesestube-Protokoll-Export (das allgemeine Protokoll bleibt).
+
+## Nachbesserungen (Widget-Zeilen, Navigation, Leiste)
+
+- Android-Widgets: Das Zeilenlayout nutzte eine einfache `View`; Android-Widgets (RemoteViews) erlauben nur bestimmte Klassen, daher scheiterte das Laden. Jetzt `ImageView`.
+- Navigation: Im Termin-Editor (Ort-Symbol), im Antippen-Blatt des Kalenders und in der Termine-Kachel der Startseite startet das Ortssymbol Google Maps.
+- Favoriten-Leiste: bis zu 20 Plätze. Intervall-Auswahl beginnt bei 15 Minuten.

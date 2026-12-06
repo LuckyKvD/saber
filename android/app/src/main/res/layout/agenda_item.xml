@@ -7,7 +7,7 @@
     android:paddingTop="3dp"
     android:paddingBottom="3dp">
 
-    <View
+    <ImageView
         android:id="@+id/agenda_item_bar"
         android:layout_width="4dp"
         android:layout_height="match_parent"

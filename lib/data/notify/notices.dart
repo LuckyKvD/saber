@@ -13,7 +13,7 @@ import 'package:saber/data/notify/resume_reminders.dart';
 import 'package:saber/data/notify/reminder_planner.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:saber/data/navigate.dart';
 
 /// Merkt sich, was dieses Gerät schon gemeldet hat (nur lokal, auch im
 /// Hintergrund-Isolate nutzbar, daher eine Datei statt der Einstellungen).
@@ -287,18 +287,6 @@ class Notices {
     state['sched'] = sched;
     await store.write(state);
     return list.length;
-  }
-
-  /// Startet die Navigation zum Ort des Termins (Google Maps; sonst die Standard-Karten-App).
-  /// Fehler bleiben still: die Meldung soll nie an der Karten-App scheitern.
-  static Future<void> navigateTo(String place) async {
-    final q = Uri.encodeComponent(place);
-    try {
-      if (await launchUrl(Uri.parse('google.navigation:q=$q'), mode: LaunchMode.externalApplication)) return;
-      await launchUrl(Uri.parse('geo:0,0?q=$q'), mode: LaunchMode.externalApplication);
-    } on Object catch (e) {
-      _log.warning('Navigation nicht gestartet: $e');
-    }
   }
 
   /// Plant „Weiterschauen/Weiterlesen“ (täglich 20:00) neu. [items] nur für Tests.

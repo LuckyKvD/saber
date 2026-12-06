@@ -31,13 +31,13 @@ void main() {
     expect(out.single.extra['loc'], 'Hauptstr. 1, Mainz');
   });
 
-  test('Intervalle: 5 Min. wird im Hintergrund zu 15, Tagesintervall beschriftet', () {
+  test('Intervalle: alte 5 Min. werden im Hintergrund zu 15, Tagesintervall beschriftet', () {
     expect(SyncOptions.background(5), 15);
     expect(SyncOptions.background(30), 30);
     expect(SyncOptions.label(5), '5 Min.');
     expect(SyncOptions.label(180), '3 Std.');
     expect(SyncOptions.label(1440), 'Einmal am Tag');
-    expect(SyncOptions.intervals, [5, 15, 30, 60, 120, 180, 300, 600, 1440]);
+    expect(SyncOptions.intervals, [15, 30, 60, 120, 180, 300, 600, 1440]);
   });
 
   test('Netz-Bedingung aus den Schaltern', () {

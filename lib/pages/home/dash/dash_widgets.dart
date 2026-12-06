@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:saber/data/navigate.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
@@ -470,6 +472,7 @@ Widget _termine(BuildContext context, DashHost host, DashItem item, DashSize siz
           ),
           title: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: Text([if (e.location != null) e.location!, if (e.calendar != null) e.calendar!, if (e.recurring) 'Serie'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing: e.location == null || e.location!.trim().isEmpty ? null : IconButton(key: Key('dash-navigate-${e.start.millisecondsSinceEpoch}'), tooltip: 'Navigation (Google Maps)', visualDensity: VisualDensity.compact, icon: const Icon(Icons.place, size: 22), onPressed: () => navigateTo(e.location!)),
           onTap: () => host.editEvent(e),
         ),
       );

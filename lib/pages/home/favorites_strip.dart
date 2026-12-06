@@ -153,8 +153,8 @@ class _FavoritesStripState extends State<FavoritesStrip> {
       items = [for (final k in only) if (byKey[k] != null) byKey[k]!];
     }
     // Angefangene Filme/Serien (nur mit Kino-Ordner) laufen am Ende derselben wischbaren Leiste mit;
-    // insgesamt höchstens 15 Plätze, mindestens 3 davon für Filme.
-    final kino = !filtered && KinoLibrary.instance.loaded && KinoLibrary.instance.rootUri != null ? KinoLibrary.instance.started.where((s) => !StripHidden.isHidden('k:${s.entry.key}', s.ts)).take((15 - items.length).clamp(3, 15)).toList() : const <KinoStarted>[];
+    // insgesamt höchstens 20 Plätze, mindestens 3 davon für Filme.
+    final kino = !filtered && KinoLibrary.instance.loaded && KinoLibrary.instance.rootUri != null ? KinoLibrary.instance.started.where((s) => !StripHidden.isHidden('k:${s.entry.key}', s.ts)).take((20 - items.length).clamp(3, 20)).toList() : const <KinoStarted>[];
     if (items.isEmpty && kino.isEmpty) return widget.empty ?? const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
     final height = widget.height ?? stripHeight;
