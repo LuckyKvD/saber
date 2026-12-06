@@ -675,6 +675,20 @@ class Stows {
     false,
     volatile: !_isOnMainIsolate,
   );
+  /// Obere Leiste auf allen Seiten: 0 = aus, 1 = an (ein-/ausblendbar), 2 = dauerhaft an.
+  final navBarMode = PlainStow(
+    'navBarMode',
+    1,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Obere Leiste (bei „an“) gerade eingeklappt.
+  final navBarCollapsed = PlainStow(
+    'navBarCollapsed',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Vorlauf der Termin-Erinnerung in Minuten.
   final noticeEventLead = PlainStow(
     'noticeEventLead',

@@ -24,7 +24,7 @@ class const TopAdwaitaNavbar({
       child: ColoredBox(
         color: _navy,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(14, topInset + 10, 14, 10),
+          padding: EdgeInsets.fromLTRB(10, topInset + 3, 10, 3),
           child: Center(
             child: SizedBox(
               width: screenSize.width < 340 * routes.length
@@ -69,7 +69,7 @@ class const TopAdwaitaNavbar({
   }
 
   @override
-  Size get preferredSize => const Size(double.infinity, 46);
+  Size get preferredSize => const Size(double.infinity, 40);
 }
 
 class const _Tab({
@@ -90,9 +90,9 @@ class const _Tab({
             backgroundColor: selected ? _gold : Colors.transparent,
             foregroundColor: selected ? _navy : const Color(0xFFD9DFEA),
             iconColor: selected ? _navy : const Color(0xFFD9DFEA),
-            iconSize: 22,
-            minimumSize: const Size(0, 50),
-            padding: EdgeInsets.symmetric(vertical: 10, horizontal: showLabel ? 6 : 0),
+            iconSize: 20,
+            minimumSize: const Size(0, 38),
+            padding: EdgeInsets.symmetric(vertical: 5, horizontal: showLabel ? 6 : 0),
             overlayColor: selected ? Colors.transparent : null,
           ),
           child: _TabContent(route: route, showLabel: showLabel),
@@ -121,7 +121,7 @@ class const _TabContent({
             route.destination.label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: .w600, fontSize: 16),
+            style: const TextStyle(fontWeight: .w600, fontSize: 15),
           ),
         ),
       ],

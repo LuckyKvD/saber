@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/components/settings/about_feder.dart';
 import 'package:saber/components/settings/ai_settings_tile.dart';
+import 'package:saber/components/settings/nav_bar_tile.dart';
 import 'package:saber/components/settings/notice_tile.dart';
 import 'package:saber/components/settings/sync_detail_tile.dart';
 import 'package:saber/components/settings/local_encryption_tile.dart';
@@ -420,6 +421,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ],
                 ),
+                const NavBarSettingsTile(),
                 SettingsColor(
                   title: t.settings.prefLabels.customAccentColor,
                   icon: Icons.colorize,

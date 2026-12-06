@@ -489,7 +489,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     return date;
   }
 
-  void _go(String subpage) => context.go('${RoutePaths.prefixOfHome}/$subpage');
 
   Future<void> _choose() async {
     if (NextcloudDav.notReadyReason() != null) {
@@ -1016,7 +1015,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: Column(
               children: [
-                if (!_editing) _jumpRow(cs),
                 if (_editing)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
@@ -1050,50 +1048,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     child: Padding(padding: const EdgeInsets.all(10), child: Text(text, style: TextStyle(color: cs.onErrorContainer), maxLines: 3, overflow: TextOverflow.ellipsis)),
   );
 
-  Widget _jumpRow(ColorScheme cs) {
-    Widget b(IconData icon, String label, String sub) => Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: FilledButton.tonal(
-          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
-          onPressed: () => _go(sub),
-          child: Column(children: [Icon(icon), const SizedBox(height: 2), Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))]),
-        ),
-      ),
-    );
-    return Row(
-      children: [
-        b(Icons.auto_stories, 'Tagebuch', HomePage.diarySubpage),
-        b(Icons.description, 'Dokumente', HomePage.documentsSubpage),
-        b(Icons.table_chart, 'Tabellen', HomePage.sheetsSubpage),
-        b(Icons.edit_note, 'Notizen', HomePage.browseSubpage),
-        b(Icons.menu_book, 'Lesestube', HomePage.pdfSubpage),
-        // Feder-Kino nur auf Geräten, auf denen ein Filmordner gewählt wurde (pro Gerät).
-        if (KinoLibrary.instance.rootUri != null)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: FilledButton.tonal(
-                key: const Key('jump-kino'),
-                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
-                onPressed: () => _go(HomePage.kinoSubpage),
-                child: const Column(children: [Icon(Icons.movie), SizedBox(height: 2), Text('Kino', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12))]),
-              ),
-            ),
-          ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: FilledButton.tonal(
-              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
-              onPressed: () => _go(HomePage.calcSubpage),
-              child: const Column(children: [Icon(Icons.calculate), SizedBox(height: 2), Text('Rechner', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12))]),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 
   /// Langes Drücken auf einen Kontakt: bearbeiten oder löschen (kein ⋮ in der schmalen Karte).
   Future<void> _contactSheet(DavContact c) async {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/pages/camera/camera_backend.dart';
 
 /// Feder-Kamera für das Tagebuch: startet immer mit der Frontkamera (Selfie),
@@ -40,6 +41,7 @@ class _FederCameraPageState extends State<FederCameraPage> with WidgetsBindingOb
   @override
   void initState() {
     super.initState();
+    NavSuppress.enter();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_start());
   }
@@ -168,6 +170,7 @@ class _FederCameraPageState extends State<FederCameraPage> with WidgetsBindingOb
 
   @override
   void dispose() {
+    NavSuppress.exit();
     WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
     unawaited(_session?.dispose());

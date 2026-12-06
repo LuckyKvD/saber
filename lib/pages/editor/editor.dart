@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:go_router/go_router.dart';
+import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/pages/calendar/note_reminders_page.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/_stroke.dart';
@@ -539,6 +540,7 @@ class EditorState extends State<Editor> {
 
   @override
   void initState() {
+    NavGuard.add(_navGuard);
     DynamicMaterialApp.addFullscreenListener(_setState);
     Pen.onHoldShapeDetected = _setState;
     writingPadController.addListener(_onWritingPadChanged);
@@ -1774,6 +1776,13 @@ class EditorState extends State<Editor> {
     return f.whenComplete(() {
       if (identical(_inFlightSave, f)) _inFlightSave = null;
     });
+  }
+
+  /// Vor einem Wechsel über die obere Leiste: erst speichern (false = Speichern misslungen).
+  Future<bool> _navGuard() async {
+    if (coreInfo.readOnly) return true;
+    await saveToFile();
+    return savingState.value == .saved;
   }
 
   bool _leaving = false;
@@ -5127,6 +5136,7 @@ class EditorState extends State<Editor> {
     ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
     writingPadController.dispose();
 
+    NavGuard.remove(_navGuard);
     _delayedSaveTimer?.cancel();
     _watchServerTimer?.cancel();
     _lastSeenPointerCountTimer?.cancel();
