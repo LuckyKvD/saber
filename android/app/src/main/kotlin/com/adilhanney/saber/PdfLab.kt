@@ -132,28 +132,57 @@ object PdfLab {
             "stat" -> stat(ctx, uri)
             "list" -> listTree(ctx, uri, call.argument<String>("kind") ?: "pdf")
             // Neue PDF direkt im gewählten Bibliotheksordner anlegen (kein Dialog).
+            // Alle Unterordner (relativer Pfad, bis Tiefe 4) eines gewählten Ordners.
+            "listDirs" -> {
+                val out = ArrayList<String>()
+                fun walk(docId: String, rel: String, depth: Int) {
+                    if (depth > 4) return
+                    ctx.contentResolver.query(
+                        DocumentsContract.buildChildDocumentsUriUsingTree(uri, docId),
+                        arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
+                        null, null, null
+                    )?.use { c ->
+                        val kids = ArrayList<Triple<String, String, String>>()
+                        while (c.moveToNext()) kids.add(Triple(c.getString(0), c.getString(1), c.getString(2)))
+                        for ((id, name, mime) in kids.sortedBy { it.second.lowercase() }) {
+                            if (mime != DocumentsContract.Document.MIME_TYPE_DIR) continue
+                            val r = if (rel.isEmpty()) name else "$rel/$name"
+                            out.add(r)
+                            walk(id, r, depth + 1)
+                        }
+                    }
+                }
+                walk(DocumentsContract.getTreeDocumentId(uri), "", 0)
+                out
+            }
             "createIn" -> {
                 val bytes = call.argument<ByteArray>("bytes") ?: throw IllegalArgumentException("bytes fehlt")
                 val name = call.argument<String>("name") ?: throw IllegalArgumentException("name fehlt")
                 val sub = call.argument<String>("sub")
                 var parent = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
-                if (!sub.isNullOrEmpty()) {
+                var parentId = DocumentsContract.getTreeDocumentId(uri)
+                for (part in (sub ?: "").split('/').filter { it.isNotEmpty() }) {
                     // Unterordner suchen, sonst anlegen.
-                    var found: Uri? = null
+                    var foundId: String? = null
                     ctx.contentResolver.query(
-                        DocumentsContract.buildChildDocumentsUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)),
+                        DocumentsContract.buildChildDocumentsUriUsingTree(uri, parentId),
                         arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
                         null, null, null
                     )?.use { c ->
                         while (c.moveToNext()) {
-                            if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR && c.getString(1) == sub) {
-                                found = DocumentsContract.buildDocumentUriUsingTree(uri, c.getString(0))
+                            if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR && c.getString(1) == part) {
+                                foundId = c.getString(0)
                                 break
                             }
                         }
                     }
-                    parent = found ?: (DocumentsContract.createDocument(ctx.contentResolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, sub)
-                        ?: throw IllegalStateException("Ordner nicht anlegbar"))
+                    if (foundId == null) {
+                        val created = DocumentsContract.createDocument(ctx.contentResolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, part)
+                            ?: throw IllegalStateException("Ordner nicht anlegbar")
+                        foundId = DocumentsContract.getDocumentId(created)
+                    }
+                    parentId = foundId!!
+                    parent = DocumentsContract.buildDocumentUriUsingTree(uri, parentId)
                 }
                 val doc = DocumentsContract.createDocument(ctx.contentResolver, parent, "application/pdf", name)
                     ?: throw IllegalStateException("Datei nicht anlegbar")

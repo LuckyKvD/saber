@@ -154,10 +154,30 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
         if (picked == null) return;
         root = picked;
       }
+      final dirs = await PdfLabNative.listDirs(root.uri);
+      if (!mounted) return;
+      final folder = await showDialog<String>(
+        context: context,
+        builder: (c) => SimpleDialog(
+          title: Text('Ablegen in „${root.name}“'),
+          children: [
+            SimpleDialogOption(
+              key: const Key('lib-folder-default'),
+              onPressed: () => Navigator.pop(c, 'Anhänge'),
+              child: Text(dirs.contains('Anhänge') ? 'Anhänge (empfohlen)' : 'Anhänge (wird angelegt, empfohlen)'),
+            ),
+            SimpleDialogOption(onPressed: () => Navigator.pop(c, ''), child: const Text('Hauptordner')),
+            for (final d in dirs)
+              if (d != 'Anhänge')
+                SimpleDialogOption(onPressed: () => Navigator.pop(c, d), child: Text(d)),
+          ],
+        ),
+      );
+      if (folder == null) return;
       final base = _name.toLowerCase().endsWith('.pdf') ? _name : '$_name.pdf';
-      await PdfLabNative.createIn(root.uri, base, bytes, sub: 'Anhänge');
+      await PdfLabNative.createIn(root.uri, base, bytes, sub: folder);
       await lib.rescan();
-      messenger.showSnackBar(SnackBar(content: Text('In „${root.name}/Anhänge“ abgelegt.')));
+      messenger.showSnackBar(SnackBar(content: Text('In „${root.name}${folder.isEmpty ? '' : '/$folder'}“ abgelegt.')));
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Übernahme fehlgeschlagen: $e')));
     }

@@ -710,10 +710,17 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
-  /// Kalender: Aufgaben mit Datum im Kalender mit anzeigen.
-  final calendarShowTasks = PlainStow(
-    'calendarShowTasks',
-    false,
+  /// Kalender: 0 = nur Termine, 1 = Termine und Aufgaben mit Datum, 2 = nur Aufgaben.
+  final calendarMode = PlainStow(
+    'calendarMode',
+    0,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Kalender: Aufgabenlisten, die im Kalender erscheinen (leer = alle).
+  final calendarTaskLists = PlainStow(
+    'calendarTaskLists',
+    <String>[],
     volatile: !_isOnMainIsolate,
   );
 

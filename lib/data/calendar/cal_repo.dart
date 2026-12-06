@@ -125,6 +125,8 @@ class CalRepo extends ChangeNotifier {
   }
 
   /// Aufgaben mit Datum als zusätzliche Ebene (leer = ausgeblendet).
+  /// `false` = nur Aufgaben zeigen (Termine und Zusatzebenen ausgeblendet).
+  bool showEvents = true;
   List<CalEvent> _taskEvents = const [];
   List<CalEvent> get taskEvents => _taskEvents;
 
@@ -169,7 +171,7 @@ class CalRepo extends ChangeNotifier {
   List<CalOccurrence> occurrences(DateTime from, DateTime to, {bool onlyVisible = true}) {
     _index();
     final out = <CalOccurrence>[];
-    for (final g in _groups.values) {
+    for (final g in showEvents ? _groups.values : const <List<CalEvent>>[]) {
       if (onlyVisible && state.hidden.contains(g.first.calendarUrl)) continue;
       out.addAll(Recurrence.expand(g, from, to));
     }

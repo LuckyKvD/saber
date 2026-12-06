@@ -1,4 +1,7 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/feder_link.dart';
+import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/components/tasks/task_editor.dart';
@@ -77,13 +80,14 @@ class _CalendarPageState extends State<CalendarPage> {
 
   /// Offene Aufgaben mit Datum als Ebene laden (wenn eingeschaltet), sonst Ebene leeren.
   Future<void> _loadTasks() async {
-    if (!stows.calendarShowTasks.value) {
+    repo.showEvents = stows.calendarMode.value != 2;
+    if (stows.calendarMode.value == 0) {
       repo.setTaskEvents(const []);
       return;
     }
     try {
       _taskLists = await NextcloudDav.fetchCollections(NcKind.task);
-      final chosen = stows.dashTaskLists.value;
+      final chosen = stows.calendarTaskLists.value;
       final lists = [for (final l in _taskLists) if (chosen.isEmpty || chosen.contains(l.url.toString())) l];
       final all = <DavTask>[];
       for (final l in lists) {
@@ -321,6 +325,28 @@ class _CalendarPageState extends State<CalendarPage> {
                     child: Row(children: [const Icon(Icons.group_outlined, size: 18), const SizedBox(width: 6), Text('${e.attendees} Teilnehmer')]),
                   ),
                 if (e.description != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(e.description!)),
+                for (final u in e.links)
+                  Builder(
+                    builder: (_) {
+                      final fl = FederLink.tryParse(u);
+                      return ListTile(
+                        key: const Key('event-link'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(fl == null ? Icons.link : (fl.kind == FederLinkKind.file ? Icons.attach_file : Icons.open_in_new)),
+                        title: Text(fl?.label ?? u, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        onTap: fl == null
+                            ? null
+                            : () async {
+                                if (fl.kind == FederLinkKind.file) {
+                                  await openAttachment(context, fl.path);
+                                } else {
+                                  GoRouter.of(context).push(fl.route);
+                                }
+                              },
+                      );
+                    },
+                  ),
                 const SizedBox(height: 8),
                 Text('Kalender: ${cal?.name ?? ''}${readOnly ? ' (nur lesen)' : ''}', style: Theme.of(c).textTheme.bodySmall),
                 if (repo.hasOp(e.href)) const Text('Noch nicht zum Server übertragen.', style: TextStyle(fontStyle: FontStyle.italic)),
@@ -396,17 +422,6 @@ class _CalendarPageState extends State<CalendarPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Text('Kalender', style: Theme.of(c).textTheme.titleMedium),
-              ),
-              CheckboxListTile(
-                key: const Key('cal-show-tasks'),
-                value: stows.calendarShowTasks.value,
-                onChanged: (v) {
-                  stows.calendarShowTasks.value = v ?? false;
-                  _loadTasks();
-                },
-                secondary: const Icon(Icons.checklist),
-                title: const Text('Aufgaben mit Datum anzeigen'),
-                subtitle: const Text('Offene Aufgaben erscheinen im Kalender; ausgeschaltet sind sie nur unter „Aufgaben“.'),
               ),
               if (repo.calendars.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Noch keine Kalender geladen.')),
               for (final cal in repo.calendars)
@@ -664,13 +679,6 @@ class _CalendarPageState extends State<CalendarPage> {
           ),
           IconButton(visualDensity: compact, tooltip: 'Suchen', icon: const Icon(Icons.search), onPressed: _search),
           IconButton(
-            key: const Key('open-tasks'),
-            visualDensity: compact,
-            tooltip: 'Aufgaben',
-            icon: const Icon(Icons.checklist),
-            onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const TasksPage())),
-          ),
-          IconButton(
             visualDensity: compact,
             tooltip: 'Notiz-Erinnerungen',
             icon: const Icon(Icons.notifications_active_outlined),
@@ -681,6 +689,130 @@ class _CalendarPageState extends State<CalendarPage> {
         ],
       ),
     );
+  }
+
+  /// Zeile unter der Leiste: kombinierter Zugang zu Kalender und To-Do mit Anzeige des Modus.
+  Widget _comboBar() {
+    final mode = switch (stows.calendarMode.value) {
+      1 => 'Termine und To-Dos',
+      2 => 'nur To-Dos',
+      _ => 'nur Termine',
+    };
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const Key('open-combo'),
+          onPressed: _comboSheet,
+          icon: const Icon(Icons.event_available),
+          label: Text('Kalender/To-Do · $mode'),
+        ),
+      ),
+    );
+  }
+
+  /// Anzeige und Filter für Termine und To-Dos an einer Stelle.
+  Future<void> _comboSheet() async {
+    if (_taskLists.isEmpty) {
+      try {
+        _taskLists = await NextcloudDav.fetchCollections(NcKind.task);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: StatefulBuilder(
+          builder: (c, set) {
+            final chosen = stows.calendarTaskLists.value;
+            return ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+              children: [
+                Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text('Kalender/To-Do', style: Theme.of(c).textTheme.titleMedium)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: SegmentedButton<int>(
+                    key: const Key('combo-mode'),
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('Termine')),
+                      ButtonSegment(value: 1, label: Text('Beides')),
+                      ButtonSegment(value: 2, label: Text('To-Dos')),
+                    ],
+                    selected: {stows.calendarMode.value},
+                    onSelectionChanged: (v) {
+                      stows.calendarMode.value = v.first;
+                      set(() {});
+                      _loadTasks();
+                    },
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: Text(
+                    'Bei „Beides“ und „To-Dos“ erscheinen offene Aufgaben mit Datum im Kalender.',
+                    style: Theme.of(c).textTheme.bodySmall,
+                  ),
+                ),
+                if (stows.calendarMode.value != 2) ...[
+                  Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text('Kalender', style: Theme.of(c).textTheme.titleSmall)),
+                  for (final cal in repo.calendars)
+                    CheckboxListTile(
+                      dense: true,
+                      value: repo.isVisible(cal.url),
+                      onChanged: (v) {
+                        repo.setVisible(cal.url, v ?? true);
+                        set(() {});
+                      },
+                      secondary: Icon(Icons.circle, size: 16, color: CalFormat.color(c, cal.color)),
+                      title: Text(cal.name),
+                    ),
+                ],
+                if (stows.calendarMode.value != 0) ...[
+                  Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: Text('Aufgabenlisten', style: Theme.of(c).textTheme.titleSmall)),
+                  if (_taskLists.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Keine Aufgabenlisten gefunden (offline?).')),
+                  for (final l in _taskLists)
+                    CheckboxListTile(
+                      dense: true,
+                      value: chosen.isEmpty || chosen.contains(l.url.toString()),
+                      onChanged: (v) {
+                        final all = [for (final x in _taskLists) x.url.toString()];
+                        final cur = chosen.isEmpty ? all : [...chosen];
+                        if (v == true) {
+                          if (!cur.contains(l.url.toString())) cur.add(l.url.toString());
+                        } else {
+                          cur.remove(l.url.toString());
+                        }
+                        stows.calendarTaskLists.value = cur.length == all.length ? <String>[] : cur;
+                        set(() {});
+                        _loadTasks();
+                      },
+                      secondary: Icon(Icons.circle, size: 16, color: l.color == null ? Theme.of(c).colorScheme.outline : Color(l.color!)),
+                      title: Text(l.name),
+                    ),
+                ],
+                const Divider(),
+                ListTile(
+                  key: const Key('open-tasks'),
+                  leading: const Icon(Icons.checklist),
+                  title: const Text('Aufgabenverwaltung öffnen'),
+                  subtitle: const Text('Alle Aufgaben mit Filtern, Suche und Unteraufgaben'),
+                  onTap: () {
+                    Navigator.of(c).pop();
+                    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const TasksPage()));
+                  },
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
   }
 
   Widget _banner() {
@@ -954,6 +1086,7 @@ class _CalendarPageState extends State<CalendarPage> {
         child: Column(
           children: [
             _header(),
+            _comboBar(),
             _banner(),
             Expanded(
               child: !repo.loaded

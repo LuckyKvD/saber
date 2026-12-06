@@ -55,6 +55,12 @@ abstract class PdfLabNative {
     return PdfLabFile.fromMap(m!);
   }
 
+  /// Alle Unterordner (relative Pfade) unterhalb eines gewählten Ordners.
+  static Future<List<String>> listDirs(String treeUri) async {
+    final l = await _ch.invokeMethod<List<Object?>>('listDirs', {'uri': treeUri});
+    return [for (final e in l ?? const <Object?>[]) e! as String];
+  }
+
   /// Legt eine PDF direkt in einem gewählten Ordner (SAF-Baum) an.
   static Future<PdfLabFile> createIn(String treeUri, String name, Uint8List bytes, {String? sub}) async {
     final m = await _ch.invokeMethod<Map<Object?, Object?>>('createIn', {
