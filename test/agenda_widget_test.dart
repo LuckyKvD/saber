@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/agenda_widget.dart';
+import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
 void main() {
@@ -27,5 +28,15 @@ void main() {
     expect((ta[1] as Map)['t'], 'Ohne');
     expect((ta[1] as Map)['d'], false);
     expect(((d['events']! as List)[0] as Map)['c'], 0xFF112233);
+  });
+  test('News: Quelle, Alter und Adresse', () {
+    final n = AgendaWidget.buildNews(
+      [NewsItem(id: 1, feedId: 7, title: 'Schlagzeile', url: 'https://example.org/a', body: '', published: DateTime(2026, 5, 4, 7))],
+      {7: 'Quelle'},
+      now,
+    );
+    expect(n.single['t'], 'Schlagzeile');
+    expect(n.single['s'], 'Quelle · vor 2 Std.');
+    expect(n.single['u'], 'https://example.org/a');
   });
 }

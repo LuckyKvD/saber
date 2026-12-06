@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/tasks/task_view.dart';
 
@@ -71,6 +72,35 @@ abstract class AgendaWidget {
       await _channel.invokeMethod<void>('setAgenda', jsonEncode(build(events, tasks, DateTime.now())));
     } catch (e) {
       _log.warning('Widgets konnten nicht aktualisiert werden: $e');
+    }
+  }
+
+  static String _ago(DateTime? d, DateTime now) {
+    if (d == null) return '';
+    final diff = now.difference(d);
+    if (diff.inMinutes < 60) return 'vor ${diff.inMinutes.clamp(1, 59)} Min.';
+    if (diff.inHours < 24) return 'vor ${diff.inHours} Std.';
+    return '${d.day}.${d.month}.';
+  }
+
+  /// Schlagzeilen für das News-Widget: Titel, „Quelle · vor 2 Std.“, Adresse zum Öffnen im Browser.
+  static List<Map<String, Object>> buildNews(List<NewsItem> items, Map<int, String> feedNames, DateTime now, {int maxItems = 30}) => [
+    for (final i in items.take(maxItems))
+      {
+        't': i.title.isEmpty ? '(ohne Titel)' : i.title,
+        's': [?feedNames[i.feedId], _ago(i.published, now)].where((e) => e.isNotEmpty).join(' · '),
+        'u': i.url,
+        'c': 0,
+        'k': (i.published ?? DateTime(1970)).millisecondsSinceEpoch,
+      },
+  ];
+
+  static Future<void> pushNews(List<NewsItem> items, Map<int, String> feedNames) async {
+    if (!_supported) return;
+    try {
+      await _channel.invokeMethod<void>('setNews', jsonEncode(buildNews(items, feedNames, DateTime.now())));
+    } catch (e) {
+      _log.warning('News-Widget konnte nicht aktualisiert werden: $e');
     }
   }
 }

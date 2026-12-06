@@ -22,9 +22,16 @@ object AgendaData {
     const val KIND_TASKS = "tasks"
     const val KIND_EVENTS = "events"
     const val KIND_AGENDA = "agenda"
+    const val KIND_NEWS = "news"
+    const val KEY_NEWS = "news_json"
 
     fun save(context: Context, json: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json).apply()
+        refreshAll(context)
+    }
+
+    fun saveNews(context: Context, json: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_NEWS, json).apply()
         refreshAll(context)
     }
 
@@ -35,7 +42,7 @@ object AgendaData {
             JSONObject()
         }
 
-    data class Item(val title: String, val sub: String, val color: Int, val key: Long)
+    data class Item(val title: String, val sub: String, val color: Int, val key: Long, val url: String = "")
 
     private fun items(arr: JSONArray?, label: String?): List<Item> {
         if (arr == null) return emptyList()
@@ -48,7 +55,8 @@ object AgendaData {
                     o.optString("t"),
                     if (label != null) "$label · $sub" else sub,
                     o.optLong("c", 0L).toInt(),
-                    o.optLong("k", Long.MAX_VALUE)
+                    o.optLong("k", Long.MAX_VALUE),
+                    o.optString("u")
                 )
             )
         }
@@ -57,6 +65,14 @@ object AgendaData {
 
     fun itemsFor(context: Context, kind: String): List<Item> {
         val root = load(context)
+        if (kind == KIND_NEWS) {
+            val arr = try {
+                JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_NEWS, null) ?: "[]")
+            } catch (e: Throwable) {
+                JSONArray()
+            }
+            return items(arr, null)
+        }
         return when (kind) {
             KIND_TASKS -> items(root.optJSONArray("tasks"), null)
             KIND_EVENTS -> items(root.optJSONArray("events"), null)
@@ -71,7 +87,8 @@ object AgendaData {
     private val providers = listOf(
         KIND_TASKS to TasksWidget::class.java,
         KIND_EVENTS to EventsWidget::class.java,
-        KIND_AGENDA to AgendaWidget::class.java
+        KIND_AGENDA to AgendaWidget::class.java,
+        KIND_NEWS to NewsWidget::class.java
     )
 
     fun refreshAll(context: Context) {
@@ -88,6 +105,7 @@ object AgendaData {
     fun title(kind: String) = when (kind) {
         KIND_TASKS -> "Aufgaben"
         KIND_EVENTS -> "Termine"
+        KIND_NEWS -> "Nachrichten"
         else -> "Agenda"
     }
 
@@ -111,8 +129,11 @@ object AgendaData {
         views.setOnClickPendingIntent(R.id.agenda_title, pending)
         views.setOnClickPendingIntent(R.id.agenda_empty, pending)
         // Listeneinträge: Vorlage mit veränderlichem Intent, Tipp öffnet Feder.
+        val base = if (kind == KIND_NEWS) {
+            Intent(Intent.ACTION_VIEW).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
+        } else open
         val template = PendingIntent.getActivity(
-            context, widgetId + 1000, open,
+            context, widgetId + 1000, base,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
         )
         views.setPendingIntentTemplate(R.id.agenda_list, template)
@@ -130,6 +151,7 @@ abstract class AgendaWidgetBase(private val kind: String) : AppWidgetProvider() 
 class TasksWidget : AgendaWidgetBase(AgendaData.KIND_TASKS)
 class EventsWidget : AgendaWidgetBase(AgendaData.KIND_EVENTS)
 class AgendaWidget : AgendaWidgetBase(AgendaData.KIND_AGENDA)
+class NewsWidget : AgendaWidgetBase(AgendaData.KIND_NEWS)
 
 class AgendaListService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
@@ -153,7 +175,9 @@ class AgendaListService : RemoteViewsService() {
             val color = if (item.color == 0) 0xFF607D8B.toInt() else item.color
             v.setInt(R.id.agenda_item_bar, "setBackgroundColor", color)
             v.setViewVisibility(R.id.agenda_item_sub, if (item.sub.isEmpty()) View.GONE else View.VISIBLE)
-            v.setOnClickFillInIntent(R.id.agenda_item_title, Intent())
+            val fill = Intent()
+            if (kind == AgendaData.KIND_NEWS && item.url.startsWith("http")) fill.data = Uri.parse(item.url)
+            v.setOnClickFillInIntent(R.id.agenda_item_root, fill)
             return v
         }
 

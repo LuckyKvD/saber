@@ -533,6 +533,10 @@ class MainActivity: FlutterFragmentActivity() {
                     (call.arguments as? String)?.let { AgendaData.save(applicationContext, it) }
                     result.success(null)
                 }
+                "setNews" -> {
+                    (call.arguments as? String)?.let { AgendaData.saveNews(applicationContext, it) }
+                    result.success(null)
+                }
                 "clearPreview" -> {
                     QuickNoteWidget.setPreview(applicationContext, null)
                     result.success(null)

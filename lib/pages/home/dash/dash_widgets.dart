@@ -10,6 +10,7 @@ import 'package:saber/data/dash/dash_layout.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/favorites.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/agenda_widget.dart';
 import 'package:saber/data/news/news_cache.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/prefs.dart';
@@ -1129,6 +1130,7 @@ class _NewsBodyState extends State<_NewsBody> {
       _feedNames = {for (final f in cache.feeds) f.id: f.title};
       _loaded = true;
     });
+    unawaited(AgendaWidget.pushNews(list, _feedNames));
   }
 
   static String _ago(DateTime? d) {
