@@ -1,9 +1,10 @@
+import 'package:saber/data/attachments.dart';
 import 'package:saber/data/diary.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sheets.dart';
 
-enum FederLinkKind { note, diary, doc, sheet }
+enum FederLinkKind { note, diary, doc, sheet, file }
 
 /// Verweis auf einen Feder-Inhalt (Notiz, Tagebuch, Dokument, Tabelle), z. B. aus einer
 /// Aufgabe oder einem Termin. Gespeichert als URI `feder://open?path=…&p=…&y=…`.
@@ -36,6 +37,7 @@ class FederLink {
   }
 
   FederLinkKind get kind {
+    if (Attachments.isAttachmentPath(path)) return FederLinkKind.file;
     if (Diary.isDiaryPath(path)) return FederLinkKind.diary;
     if (Documents.isDocPath(path)) return FederLinkKind.doc;
     if (path.startsWith('${Sheets.root}/')) return FederLinkKind.sheet;
@@ -51,11 +53,13 @@ class FederLink {
   String get route => switch (kind) {
     FederLinkKind.doc => RoutePaths.docPath(path),
     FederLinkKind.sheet => RoutePaths.sheetPath(path),
+    FederLinkKind.file => '',
     _ => RoutePaths.editFilePathAt(path, page: page, y: y),
   };
 
   /// Anzeigename: letzter Pfadteil (+ „S. n" bei Seitenangabe).
   String get label {
+    if (kind == FederLinkKind.file) return Attachments.originalName(path);
     final name = path.split('/').where((e) => e.isNotEmpty).lastOrNull ?? path;
     return page == null ? name : '$name · S. ${page! + 1}';
   }

@@ -10,6 +10,41 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/task_repeat.dart';
 
+/// Farben in Nextcloud/ICS: `#RRGGBB`, `#RRGGBBAA` (Apple) und einige CSS-Namen (COLOR nach RFC 7986).
+abstract class DavColor {
+  static const _names = {
+    'red': 0xFFF44336,
+    'orange': 0xFFFF9800,
+    'yellow': 0xFFFFEB3B,
+    'green': 0xFF4CAF50,
+    'blue': 0xFF2196F3,
+    'purple': 0xFF9C27B0,
+    'pink': 0xFFE91E63,
+    'brown': 0xFF795548,
+    'gray': 0xFF9E9E9E,
+    'grey': 0xFF9E9E9E,
+    'black': 0xFF000000,
+    'teal': 0xFF009688,
+    'cyan': 0xFF00BCD4,
+  };
+
+  /// ARGB-Zahl oder `null`, wenn der Text keine erkennbare Farbe ist.
+  static int? parse(String? v) {
+    if (v == null) return null;
+    final t = v.trim().toLowerCase();
+    if (t.isEmpty) return null;
+    if (_names.containsKey(t)) return _names[t];
+    final m = RegExp(r'^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$').firstMatch(t);
+    if (m == null) return null;
+    var h = m.group(1)!;
+    if (h.length == 3) h = h.split('').map((c) => '$c$c').join();
+    return 0xFF000000 | int.parse(h.substring(0, 6), radix: 16);
+  }
+
+  /// `#RRGGBB`
+  static String hex(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+}
+
 /// Was aus einer Handschrift-Auswahl in Nextcloud entstehen kann.
 enum NcKind {
   task('Aufgabe', 'Aufgabenliste'),
@@ -35,7 +70,18 @@ class DavEvent {
     this.recurring = false,
     this.rid,
     this.alarms = const [],
+    this.color,
+    this.calendarColor,
   });
+
+  /// Eigene Farbe des Termins (COLOR), ARGB.
+  final int? color;
+
+  /// Farbe des Kalenders (nur Anzeige, wird nicht in den Termin geschrieben).
+  final int? calendarColor;
+
+  /// Anzuzeigende Farbe: eigene, sonst die des Kalenders.
+  int? get shownColor => color ?? calendarColor;
 
   final String title;
   final DateTime start, end;
@@ -55,7 +101,7 @@ class DavEvent {
   /// Ganztägig: Bezug ist 00:00 des Tages. Leer = keine eigene Erinnerung bekannt.
   final List<int> alarms;
 
-  DavEvent withSource({String? href, String? calendar, String? calendarUrl}) => DavEvent(
+  DavEvent withSource({String? href, String? calendar, String? calendarUrl, int? calendarColor}) => DavEvent(
     title: title,
     start: start,
     end: end,
@@ -67,6 +113,8 @@ class DavEvent {
     recurring: recurring,
     rid: rid,
     alarms: alarms,
+    color: color,
+    calendarColor: calendarColor,
   );
 
   Map<String, dynamic> toJson() => {
@@ -81,6 +129,8 @@ class DavEvent {
     if (recurring) 'r': 1,
     if (rid != null) 'i': rid!.millisecondsSinceEpoch,
     if (alarms.isNotEmpty) 'm': alarms,
+    if (color != null) 'k': color,
+    if (calendarColor != null) 'kc': calendarColor,
   };
 
   static DavEvent fromJson(Map<String, dynamic> j) => DavEvent(
@@ -95,6 +145,8 @@ class DavEvent {
     recurring: j['r'] == 1,
     rid: j['i'] == null ? null : DateTime.fromMillisecondsSinceEpoch(j['i'] as int),
     alarms: [for (final m in (j['m'] as List? ?? const [])) (m as num).toInt()],
+    color: (j['k'] as num?)?.toInt(),
+    calendarColor: (j['kc'] as num?)?.toInt(),
   );
 }
 
@@ -118,7 +170,18 @@ class DavTask {
     this.alarms = const [],
     this.parentUid,
     this.links = const [],
+    this.color,
+    this.listColor,
   });
+
+  /// Eigene Farbe der Aufgabe (COLOR), ARGB; `null` = Farbe der Liste.
+  final int? color;
+
+  /// Farbe der Liste (nur Anzeige).
+  final int? listColor;
+
+  /// Anzuzeigende Farbe: eigene, sonst die der Liste.
+  int? get shownColor => color ?? listColor;
 
   final String title;
   final DateTime? due;
@@ -164,7 +227,7 @@ class DavTask {
   /// Zeitpunkt, auf den sich Erinnerungen beziehen.
   DateTime? get anchor => due ?? start;
 
-  DavTask withSource({String? href, String? list, String? listUrl}) => DavTask(
+  DavTask withSource({String? href, String? list, String? listUrl, int? listColor}) => DavTask(
     title: title,
     due: due,
     dueHasTime: dueHasTime,
@@ -182,6 +245,8 @@ class DavTask {
     alarms: alarms,
     parentUid: parentUid,
     links: links,
+    color: color,
+    listColor: listColor,
   );
 
   Map<String, dynamic> toJson() => {
@@ -202,6 +267,8 @@ class DavTask {
     if (alarms.isNotEmpty) 'a': alarms,
     if (parentUid != null) 'o': parentUid,
     if (links.isNotEmpty) 'l': links,
+    if (color != null) 'k': color,
+    if (listColor != null) 'kl': listColor,
   };
 
   static DavTask fromJson(Map<String, dynamic> j) => DavTask(
@@ -222,6 +289,8 @@ class DavTask {
     alarms: [for (final x in (j['a'] as List? ?? const [])) (x as num).toInt()],
     parentUid: j['o'] as String?,
     links: [for (final x in (j['l'] as List? ?? const [])) x as String],
+    color: (j['k'] as num?)?.toInt(),
+    listColor: (j['kl'] as num?)?.toInt(),
   );
 }
 
@@ -237,7 +306,10 @@ class SeriesChoiceNeeded implements Exception {
 
 /// Eine Sammlung auf dem Server: Aufgabenliste, Kalender oder Adressbuch.
 class DavCollection {
-  const DavCollection({required this.name, required this.url});
+  const DavCollection({required this.name, required this.url, this.color});
+
+  /// Farbe der Liste/des Kalenders in Nextcloud (ARGB).
+  final int? color;
 
   final String name;
 
@@ -308,7 +380,7 @@ abstract class NextcloudDav {
             '<?xml version="1.0" encoding="utf-8"?>'
             '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
             '<d:prop><d:displayname/><d:resourcetype/>'
-            '<c:supported-calendar-component-set/></d:prop></d:propfind>';
+            '<c:supported-calendar-component-set/><a:calendar-color xmlns:a="http://apple.com/ns/ical/"/></d:prop></d:propfind>';
       final response = await http.Response.fromStream(
         await client.send(request),
       );
@@ -354,6 +426,7 @@ abstract class NextcloudDav {
               name?.trim().isNotEmpty == true ? name!.trim() : href,
             ),
             url: _base.replace(path: href.endsWith('/') ? href : '$href/'),
+            color: DavColor.parse(RegExp(r'<(?:\w+:)?calendar-color[^>]*>([\s\S]*?)</(?:\w+:)?calendar-color>').firstMatch(xml)?.group(1)),
           ),
         );
       }
@@ -417,7 +490,7 @@ abstract class NextcloudDav {
     return [
       for (final r in blobs)
         for (final e in parseEvents(r.ics))
-          e.withSource(href: _base.replace(path: r.href).toString(), calendar: calendar.name, calendarUrl: calendar.url.toString()),
+          e.withSource(href: _base.replace(path: r.href).toString(), calendar: calendar.name, calendarUrl: calendar.url.toString(), calendarColor: calendar.color),
     ];
   }
 
@@ -457,7 +530,7 @@ abstract class NextcloudDav {
     return [
       for (final r in blobs)
         for (final t in parseTasks(r.ics, list.name))
-          t.withSource(href: _base.replace(path: r.href).toString(), list: list.name, listUrl: list.url.toString()),
+          t.withSource(href: _base.replace(path: r.href).toString(), list: list.name, listUrl: list.url.toString(), listColor: list.color),
     ];
   }
 
@@ -571,7 +644,7 @@ abstract class NextcloudDav {
         if (m == null) continue;
         alarms.add(t.endsWith('e') ? m - end.difference(s.$1).inMinutes : m);
       }
-      out.add(DavEvent(title: title, start: s.$1, end: end, allDay: allDay, location: loc == null || loc.isEmpty ? null : loc, recurring: c.containsKey('RECURRENCE-ID') || c.containsKey('RRULE'), rid: _parseWhen(c['RECURRENCE-ID'])?.$1, alarms: alarms.toList()..sort((a, b) => b.compareTo(a))));
+      out.add(DavEvent(title: title, start: s.$1, end: end, allDay: allDay, location: loc == null || loc.isEmpty ? null : loc, recurring: c.containsKey('RECURRENCE-ID') || c.containsKey('RRULE'), rid: _parseWhen(c['RECURRENCE-ID'])?.$1, alarms: alarms.toList()..sort((a, b) => b.compareTo(a)), color: DavColor.parse(c['COLOR']?.value)));
     }
     return out;
   }
@@ -637,6 +710,7 @@ abstract class NextcloudDav {
           alarms: alarms.toList()..sort((a, b) => b.compareTo(a)),
           parentUid: parent,
           links: links,
+          color: DavColor.parse(c['COLOR']?.value),
         ),
       );
     }
@@ -1007,6 +1081,7 @@ abstract class NextcloudDav {
       'CATEGORIES': t.tags.isEmpty ? null : 'CATEGORIES:${t.tags.map(_icsText).join(',')}',
       'RRULE': (t.rrule == null || t.rrule!.isEmpty) ? null : 'RRULE:${t.rrule}',
       'RELATED-TO': t.parentUid == null ? null : 'RELATED-TO;RELTYPE=PARENT:${t.parentUid}',
+      'COLOR': t.color == null ? null : 'COLOR:${DavColor.hex(t.color!)}',
     };
     if (t.links.isEmpty) {
       props['ATTACH'] = null;

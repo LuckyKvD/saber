@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/attachments.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/feder_link.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -60,7 +61,7 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
     final sheets = _walkSheets(Sheets.root);
     final all = <FederLink>[
       for (final p in notes)
-        if (!Documents.isDocPath(p) && !p.startsWith('${Sheets.root}/')) FederLink(p),
+        if (!Documents.isDocPath(p) && !p.startsWith('${Sheets.root}/') && !Attachments.isAttachmentPath(p)) FederLink(p),
       for (final p in docs) FederLink(p),
       for (final p in sheets) FederLink(p),
     ]..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
@@ -72,6 +73,7 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
     FederLinkKind.diary => Icons.menu_book_outlined,
     FederLinkKind.doc => Icons.description_outlined,
     FederLinkKind.sheet => Icons.table_chart_outlined,
+    FederLinkKind.file => Icons.attach_file,
   };
 
   static String _kindName(FederLinkKind k) => switch (k) {
@@ -79,6 +81,7 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
     FederLinkKind.diary => 'Tagebuch',
     FederLinkKind.doc => 'Dokumente',
     FederLinkKind.sheet => 'Tabellen',
+    FederLinkKind.file => 'Anhänge',
   };
 
   @override
@@ -110,7 +113,7 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
                     padding: const EdgeInsets.only(right: 6),
                     child: ChoiceChip(label: const Text('Alle'), selected: _kind == null, onSelected: (_) => setState(() => _kind = null)),
                   ),
-                  for (final k in FederLinkKind.values)
+                  for (final k in FederLinkKind.values.where((k) => k != FederLinkKind.file))
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
                       child: ChoiceChip(label: Text(_kindName(k)), selected: _kind == k, onSelected: (_) => setState(() => _kind = k)),

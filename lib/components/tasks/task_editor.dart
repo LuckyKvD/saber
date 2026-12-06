@@ -1,6 +1,9 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/tasks/color_dots.dart';
 import 'package:saber/components/tasks/feder_link_picker.dart';
+import 'package:saber/data/attachments.dart';
 import 'package:saber/data/feder_link.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/tasks/task_repeat.dart';
@@ -54,6 +57,7 @@ class _TaskEditorState extends State<TaskEditor> {
   var _tags = <String>[];
   var _links = <String>[];
   DavCollection? _list;
+  int? _color;
   var _dueTouched = false, _prioTouched = false;
 
   List<DavTask> _subs = [];
@@ -81,6 +85,7 @@ class _TaskEditorState extends State<TaskEditor> {
       _alarms = [...t.alarms];
       _tags = [...t.tags];
       _links = [...t.links];
+      _color = t.color;
       _dueTouched = _prioTouched = true;
     }
     final wanted = t?.listUrl ?? widget.preferredListUrl;
@@ -270,6 +275,13 @@ class _TaskEditorState extends State<TaskEditor> {
     if (m != null) setState(() => _alarms = ([..._alarms, m]..sort((a, b) => b.compareTo(a))));
   }
 
+  /// Text im Unteraufgaben-Feld als vorgemerkte Unteraufgabe übernehmen.
+  void _commitSub() {
+    final v = _subInput.text.trim();
+    if (v.isNotEmpty) setState(() => _newSubs.add(v));
+    _subInput.clear();
+  }
+
   void _addTag(String raw) {
     for (final p in raw.split(RegExp(r'[,\s]+'))) {
       final t = p.replaceFirst('#', '').trim();
@@ -282,6 +294,38 @@ class _TaskEditorState extends State<TaskEditor> {
   Future<void> _addLink() async {
     final l = await pickFederLink(context);
     if (l != null && !_links.contains(l.uri)) setState(() => _links.add(l.uri));
+  }
+
+  /// Datei vom Gerät wählen, verschlüsselt in Feder ablegen (Sync zur Nextcloud) und verknüpfen.
+  Future<void> _attachFile() async {
+    try {
+      final f = await FilePicker.pickFile(type: FileType.any);
+      if (f == null) return;
+      setState(() => _busy = true);
+      final path = await Attachments.add(f.name, await f.readAsBytes());
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _links.add(FederLink(path).uri);
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = '$e';
+        });
+      }
+    }
+  }
+
+  Future<void> _openLink(FederLink fl) async {
+    if (fl.kind == FederLinkKind.file) {
+      final err = await Attachments.open(fl.path);
+      if (err != null && mounted) setState(() => _error = err);
+    } else {
+      GoRouter.of(context).push(fl.route);
+    }
   }
 
   Future<void> _run(Future<void> Function() job) async {
@@ -316,6 +360,7 @@ class _TaskEditorState extends State<TaskEditor> {
     alarms: ([..._alarms]..sort((a, b) => b.compareTo(a))),
     parentUid: _task?.parentUid ?? widget.parentUid,
     links: _links,
+    color: _color,
     uid: _task?.uid,
     href: _task?.href,
     list: _task?.list,
@@ -323,6 +368,8 @@ class _TaskEditorState extends State<TaskEditor> {
   );
 
   Future<void> _save() async {
+    _commitSub();
+    if (_tagInput.text.trim().isNotEmpty) _addTag(_tagInput.text);
     setState(_recognize);
     if (_title.text.trim().isEmpty) {
       setState(() => _error = 'Bitte einen Titel eingeben.');
@@ -443,6 +490,7 @@ class _TaskEditorState extends State<TaskEditor> {
                         }),
                       ),
                     ),
+                    _section('Farbe', ColorDots(selected: _color, inheritLabel: 'Farbe der Liste', onChanged: (c) => setState(() => _color = c))),
                     _section(
                       'Fortschritt: ${_percent.round()} %',
                       Slider(key: const Key('task-percent'), value: _percent, min: 0, max: 100, divisions: 20, label: '${_percent.round()} %', onChanged: (v) => setState(() => _percent = v)),
@@ -487,8 +535,7 @@ class _TaskEditorState extends State<TaskEditor> {
                         ],
                       ),
                     ),
-                    if (t == null || !t.isSub)
-                      _section(
+                    _section(
                         'Unteraufgaben',
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -527,11 +574,12 @@ class _TaskEditorState extends State<TaskEditor> {
                               key: const Key('task-sub-input'),
                               controller: _subInput,
                               textCapitalization: TextCapitalization.sentences,
-                              decoration: const InputDecoration(hintText: 'Unteraufgabe hinzufügen, Enter', isDense: true),
-                              onSubmitted: (v) {
-                                if (v.trim().isNotEmpty) setState(() => _newSubs.add(v.trim()));
-                                _subInput.clear();
-                              },
+                              decoration: InputDecoration(
+                                hintText: 'Unteraufgabe hinzufügen',
+                                isDense: true,
+                                suffixIcon: IconButton(key: const Key('task-sub-add'), icon: const Icon(Icons.add_circle_outline), onPressed: _commitSub),
+                              ),
+                              onSubmitted: (_) => _commitSub(),
                             ),
                           ],
                         ),
@@ -548,17 +596,22 @@ class _TaskEditorState extends State<TaskEditor> {
                                 return ListTile(
                                   dense: true,
                                   contentPadding: EdgeInsets.zero,
-                                  leading: Icon(fl == null ? Icons.link : Icons.open_in_new),
+                                  leading: Icon(fl == null ? Icons.link : (fl.kind == FederLinkKind.file ? Icons.attach_file : Icons.open_in_new)),
                                   title: Text(fl?.label ?? u, maxLines: 1, overflow: TextOverflow.ellipsis),
                                   subtitle: fl == null ? null : Text(fl.path, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                  onTap: fl == null ? null : () => GoRouter.of(c).push(fl.route),
+                                  onTap: fl == null ? null : () => _openLink(fl),
                                   trailing: IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _links.remove(u))),
                                 );
                               },
                             ),
                           Align(
                             alignment: Alignment.centerLeft,
-                            child: TextButton.icon(key: const Key('task-add-link'), icon: const Icon(Icons.add_link), label: const Text('Feder-Inhalt verknüpfen'), onPressed: _addLink),
+                            child: Wrap(
+                              children: [
+                                TextButton.icon(key: const Key('task-add-link'), icon: const Icon(Icons.add_link), label: const Text('Feder-Inhalt verknüpfen'), onPressed: _addLink),
+                                TextButton.icon(key: const Key('task-add-file'), icon: const Icon(Icons.attach_file), label: const Text('Datei anhängen'), onPressed: _busy ? null : _attachFile),
+                              ],
+                            ),
                           ),
                         ],
                       ),

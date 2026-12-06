@@ -458,7 +458,15 @@ Widget _termine(BuildContext context, DashHost host, DashItem item, DashSize siz
         ListTile(
           dense: true,
           visualDensity: VisualDensity.compact,
-          leading: SizedBox(width: size.w <= 3 ? 64 : 86, child: Text(_eventTime(e), style: Theme.of(context).textTheme.bodyMedium)),
+          leading: SizedBox(
+            width: size.w <= 3 ? 64 : 86,
+            child: Row(
+              children: [
+                if (e.shownColor != null) Container(width: 4, height: 28, margin: const EdgeInsets.only(right: 4), decoration: BoxDecoration(color: Color(e.shownColor!), borderRadius: BorderRadius.circular(2))),
+                Expanded(child: Text(_eventTime(e), style: Theme.of(context).textTheme.bodyMedium)),
+              ],
+            ),
+          ),
           title: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: Text([if (e.location != null) e.location!, if (e.calendar != null) e.calendar!, if (e.recurring) 'Serie'].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
           onTap: () => host.editEvent(e),
@@ -538,7 +546,7 @@ Widget _aufgaben(BuildContext context, DashHost host, DashItem item, DashSize si
       final t = a.due!.compareTo(b.due!);
       return t != 0 ? t : a.title.toLowerCase().compareTo(b.title.toLowerCase());
     });
-  final undated = all.where((t) => t.due == null).length;
+  final undated = all.where((t) => t.due == null && t.parentUid == null).length;
 
   if (size.compact) {
     return card(
@@ -549,7 +557,37 @@ Widget _aufgaben(BuildContext context, DashHost host, DashItem item, DashSize si
     );
   }
   final rows = <Widget>[];
-  for (final t in shown) {
+  // Unteraufgaben hängen eingerückt unter ihrer Hauptaufgabe (auch ohne eigenes Datum, wie bei Todoist)
+  final byUid = {for (final t in all) if (t.uid != null) t.uid!: t};
+  final shownUids = {for (final t in shown) if (t.uid != null) t.uid!};
+  List<DavTask> below(DavTask t, [int depth = 0]) => depth > 6 || t.uid == null
+      ? const []
+      : [
+          for (final c in all)
+            if (c.parentUid == t.uid) ...[c, ...below(c, depth + 1)],
+        ];
+  final top = [for (final t in shown) if (t.parentUid == null || !shownUids.contains(t.parentUid)) t];
+  Widget subRow(DavTask c, int depth) => ListTile(
+    dense: true,
+    visualDensity: VisualDensity.compact,
+    contentPadding: EdgeInsets.only(left: 4.0 + 24.0 * depth),
+    leading: Checkbox(value: false, side: c.shownColor == null ? null : BorderSide(color: Color(c.shownColor!), width: 2.5), onChanged: c.href == null ? null : (_) => host.completeTask(c)),
+    title: Text(c.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+    subtitle: c.due == null ? null : Text('${dashDay(c.due!) == today ? 'heute' : '${c.due!.day}.${c.due!.month}.'}${c.dueHasTime ? ' ${dashTwo(c.due!.hour)}:${dashTwo(c.due!.minute)}' : ''}', maxLines: 1),
+    onTap: () => host.editTask(c),
+  );
+  int depthOf(DavTask c) {
+    var d = 0;
+    var cur = c;
+    while (cur.parentUid != null && byUid[cur.parentUid] != null && d < 8) {
+      cur = byUid[cur.parentUid]!;
+      d++;
+    }
+    return d;
+  }
+
+  for (final t in top) {
+    final parent = t.parentUid == null ? null : byUid[t.parentUid];
     final late = t.dueHasTime ? t.due!.isBefore(DateTime.now()) : dashDay(t.due!).isBefore(today);
     final d = t.due!;
     final when = dashDay(d) == today ? 'heute' : '${d.day}.${d.month}.';
@@ -558,10 +596,10 @@ Widget _aufgaben(BuildContext context, DashHost host, DashItem item, DashSize si
         dense: true,
         visualDensity: VisualDensity.compact,
         contentPadding: const EdgeInsets.only(left: 4, right: 0),
-        leading: Checkbox(value: false, onChanged: t.href == null ? null : (_) => host.completeTask(t)),
+        leading: Checkbox(value: false, side: t.shownColor == null ? null : BorderSide(color: Color(t.shownColor!), width: 2.5), onChanged: t.href == null ? null : (_) => host.completeTask(t)),
         title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text(
-          '${late ? 'überfällig · ' : ''}$when${t.dueHasTime ? ' ${dashTwo(d.hour)}:${dashTwo(d.minute)}' : ''}${t.list == null ? '' : ' · ${t.list}'}',
+          '${late ? 'überfällig · ' : ''}$when${t.dueHasTime ? ' ${dashTwo(d.hour)}:${dashTwo(d.minute)}' : ''}${t.list == null ? '' : ' · ${t.list}'}${parent == null ? '' : ' · zu „${parent.title}“'}',
           style: late ? TextStyle(color: cs.error) : null,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -603,6 +641,10 @@ Widget _aufgaben(BuildContext context, DashHost host, DashItem item, DashSize si
         onTap: () => host.editTask(t),
       ),
     );
+    final base = depthOf(t);
+    for (final c in below(t)) {
+      rows.add(subRow(c, depthOf(c) - base));
+    }
   }
   if (showDone) {
     for (final t in host.doneTasks) {

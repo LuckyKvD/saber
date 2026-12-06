@@ -28,6 +28,21 @@ void main() {
     expect(titles(all), contains('Waise'));
   });
 
+  test('Unteraufgaben beliebig tief, Zähler der offenen darunter', () {
+    final deep = [
+      const DavTask(title: 'Haupt', uid: 'h'),
+      const DavTask(title: 'Ebene 1', uid: 'e1', parentUid: 'h'),
+      const DavTask(title: 'Ebene 2', uid: 'e2', parentUid: 'e1'),
+      const DavTask(title: 'Zyklus', uid: 'z', parentUid: 'z'),
+    ];
+    final n = TaskView.arrange(deep, now: now);
+    final h = n.firstWhere((x) => x.task.uid == 'h');
+    expect(h.openBelow, 2);
+    expect(h.children.single.children.single.task.title, 'Ebene 2');
+    expect(titles(n), contains('Zyklus'));
+    expect(titles(TaskView.arrange(deep, query: 'ebene 2', now: now)), ['Haupt']);
+  });
+
   test('Passt nur die Unteraufgabe, erscheint die Hauptaufgabe', () {
     expect(titles(TaskView.arrange(tasks, query: 'unter', now: now)), ['Heute B']);
   });

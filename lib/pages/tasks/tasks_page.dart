@@ -26,6 +26,7 @@ class _TasksPageState extends State<TasksPage> {
   var _sort = TaskSort.due;
   String? _listUrl, _tag;
   var _query = '';
+  final _collapsed = <String>{};
   var _searching = false;
   final _search = TextEditingController();
 
@@ -105,26 +106,59 @@ class _TasksPageState extends State<TasksPage> {
     }
   }
 
-  Widget _tile(DavTask t, DateTime now, {required bool sub}) {
+  /// Unteraufgabe direkt unter [t] anlegen (nur Titel; Details danach per Antippen).
+  Future<void> _addSub(DavTask t) async {
+    final list = _lists.where((l) => l.url.toString() == t.listUrl).firstOrNull;
+    if (list == null || t.uid == null) return;
+    final c = TextEditingController();
+    final title = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('Unteraufgabe zu „${t.title}“'),
+        content: TextField(key: const Key('sub-title'), controller: c, autofocus: true, textCapitalization: TextCapitalization.sentences, onSubmitted: (v) => Navigator.of(d).pop(v)),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(d).pop(), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.of(d).pop(c.text), child: const Text('Hinzufügen')),
+        ],
+      ),
+    );
+    c.dispose();
+    if (title == null || title.trim().isEmpty) return;
+    try {
+      await NextcloudDav.addTask(list, DavTask(title: title.trim(), parentUid: t.uid));
+      _collapsed.remove(t.href);
+      await _reload();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  List<Widget> _rows(TaskNode n, DateTime now, int depth) {
+    final collapsed = _collapsed.contains(n.task.href ?? n.task.title);
+    return [
+      _tile(n.task, now, depth: depth, node: n, collapsed: collapsed),
+      if (!collapsed) for (final c in n.children) ..._rows(c, now, depth + 1),
+    ];
+  }
+
+  Widget _tile(DavTask t, DateTime now, {required int depth, required TaskNode node, required bool collapsed}) {
+    final sub = depth > 0;
     final scheme = Theme.of(context).colorScheme;
     final overdue = TaskView.isOverdue(t, now);
     final meta = <String>[
       TaskView.dueText(t, now),
       if (t.list != null && _listUrl == null && _lists.length > 1) t.list!,
       for (final g in t.tags) '#$g',
+      if (node.openBelow > 0) '${node.openBelow} offen darunter',
     ];
     final hasFeder = t.links.any(FederLink.isFederUri);
     return ListTile(
       key: Key('task-${t.href ?? t.title}'),
       dense: sub,
-      contentPadding: EdgeInsets.only(left: sub ? 40 : 8, right: 8),
+      contentPadding: EdgeInsets.only(left: 8.0 + 28.0 * depth, right: 8),
       leading: IconButton(
         tooltip: 'Erledigt',
-        icon: Icon(Icons.radio_button_unchecked, color: switch (t.priority) {
-          1 || 2 || 3 || 4 => scheme.error,
-          5 => scheme.tertiary,
-          _ => null,
-        }),
+        icon: Icon(Icons.radio_button_unchecked, color: t.shownColor == null ? null : Color(t.shownColor!)),
         onPressed: () => _complete(t),
       ),
       title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -138,6 +172,23 @@ class _TasksPageState extends State<TasksPage> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (node.children.isNotEmpty)
+            IconButton(
+              tooltip: collapsed ? 'Aufklappen' : 'Zuklappen',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(collapsed ? Icons.expand_more : Icons.expand_less),
+              onPressed: () => setState(() {
+                final k = t.href ?? t.title;
+                if (!_collapsed.remove(k)) _collapsed.add(k);
+              }),
+            ),
+          IconButton(key: Key('add-sub-${t.href ?? t.title}'), tooltip: 'Unteraufgabe hinzufügen', visualDensity: VisualDensity.compact, icon: const Icon(Icons.subdirectory_arrow_right), onPressed: () => _addSub(t)),
+          if (t.priority > 0)
+            Icon(Icons.flag, size: 16, color: switch (t.priority) {
+              1 || 2 || 3 || 4 => scheme.error,
+              5 => scheme.tertiary,
+              _ => scheme.outline,
+            }),
           if (t.rrule != null) const Icon(Icons.repeat, size: 16),
           if (t.alarms.isNotEmpty) const Icon(Icons.notifications_none, size: 16),
           if (t.description != null) const Icon(Icons.notes, size: 16),
@@ -252,10 +303,7 @@ class _TasksPageState extends State<TasksPage> {
                     child: ListView(
                       padding: const EdgeInsets.only(bottom: 88),
                       children: [
-                        for (final n in nodes) ...[
-                          _tile(n.task, now, sub: false),
-                          for (final c in n.children) _tile(c, now, sub: true),
-                        ],
+                        for (final n in nodes) ..._rows(n, now, 0),
                       ],
                     ),
                   ),

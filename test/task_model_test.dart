@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/attachments.dart';
+import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/feder_link.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
@@ -28,6 +30,7 @@ void main() {
       alarms: const [60, 10],
       parentUid: 'eltern-1',
       links: const ['feder://open?path=%2FNotizen%2FA&p=2', 'https://cloud.example/f/1'],
+      color: 0xFF1E88E5,
     );
     final r = _roundTrip(t);
     expect(r.uid, 'u1');
@@ -44,6 +47,19 @@ void main() {
     expect(r.alarms, [60, 10]);
     expect(r.parentUid, 'eltern-1');
     expect(r.links, t.links);
+    expect(r.color, 0xFF1E88E5);
+  });
+
+  test('Farben: Hex, Apple-Hex mit Alpha, CSS-Name, Unsinn', () {
+    expect(DavColor.parse('#1E88E5'), 0xFF1E88E5);
+    expect(DavColor.parse('#1e88e5ff'), 0xFF1E88E5);
+    expect(DavColor.parse('#fff'), 0xFFFFFFFF);
+    expect(DavColor.parse('Red'), 0xFFF44336);
+    expect(DavColor.parse('kein'), isNull);
+    expect(DavColor.parse(null), isNull);
+    expect(DavColor.hex(0xFF1E88E5), '#1E88E5');
+    expect(DavTask.fromJson(const DavTask(title: 'a', listColor: 0xFF43A047).toJson()).shownColor, 0xFF43A047);
+    expect(const DavTask(title: 'a', color: 0xFFE53935, listColor: 0xFF43A047).shownColor, 0xFFE53935);
   });
 
   test('Aufgabe: leere Felder entfernen vorhandene; alte Erinnerung wird ersetzt', () {
@@ -89,5 +105,18 @@ void main() {
     expect(FederLink('/Tagebuch/2026/12/05').kind, FederLinkKind.diary);
     expect(FederLink.tryParse('https://x'), isNull);
     expect(FederLink.tryParse('feder://open'), isNull);
+  });
+
+  test('Anhang: Pfad, Originalname, Verknüpfungsart und Verschlüsselung', () {
+    final p = Attachments.pathFor(DateTime(2026, 12, 6, 14, 5, 22), 'Be/richt: 1?.pdf');
+    expect(p, '/Anhänge/2026-12-06 14.05.22 - Be_richt_ 1_.pdf.fatt');
+    expect(Attachments.originalName(p), 'Be_richt_ 1_.pdf');
+    expect(Attachments.isAttachmentPath(p), isTrue);
+    expect(Attachments.isAttachmentPath('/Notizen/x'), isFalse);
+    final l = FederLink.tryParse(FederLink(p).uri)!;
+    expect(l.kind, FederLinkKind.file);
+    expect(l.label, 'Be_richt_ 1_.pdf');
+    expect(LocalCrypto.isEncryptablePath(p), isTrue);
+    expect(LocalCrypto.isMediaPath(p), isTrue);
   });
 }

@@ -50,7 +50,7 @@ void main() {
 
     await tester.ensureVisible(find.byKey(const Key('task-sub-input')));
     await tester.enterText(find.byKey(const Key('task-sub-input')), 'Unterpunkt');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(find.byKey(const Key('task-sub-add')));
     await _pump(tester);
     expect(find.text('Unterpunkt'), findsOneWidget);
 

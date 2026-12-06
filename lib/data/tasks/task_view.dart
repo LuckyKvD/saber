@@ -4,16 +4,15 @@ enum TaskFilter { all, today, overdue, week, undated }
 
 enum TaskSort { due, priority, title, list }
 
-/// Hauptaufgabe mit ihren offenen Unteraufgaben.
+/// Aufgabe mit ihren offenen Unteraufgaben (beliebig tief, wie bei Todoist).
 class TaskNode {
   const TaskNode(this.task, this.children);
 
   final DavTask task;
-  final List<DavTask> children;
+  final List<TaskNode> children;
 
-  /// Fortschritt in Prozent: aus den Unteraufgaben (offene zählen mit ihrem Fortschritt,
-  /// erledigte sind nicht mehr in der Liste), sonst der eigene Wert.
-  int get percent => task.percent;
+  /// Alle offenen Unteraufgaben darunter (auch tiefere Ebenen).
+  int get openBelow => children.fold(0, (n, c) => n + 1 + c.openBelow);
 }
 
 /// Feder: Filtern, Suchen und Sortieren der Aufgabenliste (ohne Oberfläche, gut testbar).
@@ -98,7 +97,7 @@ abstract class TaskView {
     final tops = <DavTask>[];
     for (final t in all) {
       final p = t.parentUid;
-      if (p != null && uids.contains(p)) {
+      if (p != null && p != t.uid && uids.contains(p)) {
         (kids[p] ??= []).add(t);
       } else {
         tops.add(t);
@@ -107,11 +106,17 @@ abstract class TaskView {
     bool passesScope(DavTask t) => (listUrl == null || t.listUrl == listUrl) && matchesFilter(t, filter, now);
     bool passesText(DavTask t) => (tag == null || t.tags.contains(tag)) && matchesQuery(t, query);
     final cmp = comparator(sort);
+    TaskNode build(DavTask t, int depth) {
+      final ch = depth > 8 ? const <DavTask>[] : ([...(kids[t.uid] ?? const <DavTask>[])]..sort(cmp));
+      return TaskNode(t, [for (final c in ch) build(c, depth + 1)]);
+    }
+
+    bool textHit(TaskNode n) => passesText(n.task) || n.children.any(textHit);
     final out = <TaskNode>[];
     for (final t in tops) {
-      final ch = [...(kids[t.uid] ?? const <DavTask>[])]..sort(cmp);
-      // Liste und Zeitfilter gelten für die Hauptaufgabe; Suche und Tag auch für ihre Unteraufgaben
-      if (passesScope(t) && (passesText(t) || ch.any(passesText))) out.add(TaskNode(t, ch));
+      final n = build(t, 0);
+      // Liste und Zeitfilter gelten für die oberste Aufgabe; Suche und Tag auch für alles darunter
+      if (passesScope(t) && textHit(n)) out.add(n);
     }
     out.sort((a, b) => cmp(a.task, b.task));
     return out;
