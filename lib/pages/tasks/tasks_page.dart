@@ -4,6 +4,7 @@ import 'package:saber/components/tasks/voice_task_sheet.dart';
 import 'package:saber/data/speech.dart';
 import 'package:saber/data/feder_link.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/data/tasks/task_text_parser.dart';
 import 'package:saber/data/tasks/task_view.dart';
 
 /// Feder: Aufgabenverwaltung – alle offenen Aufgaben aus Nextcloud mit Ansichten
@@ -111,22 +112,71 @@ class _TasksPageState extends State<TasksPage> {
     final list = _lists.where((l) => l.url.toString() == t.listUrl).firstOrNull;
     if (list == null || t.uid == null) return;
     final c = TextEditingController();
-    final title = await showDialog<String>(
+    DateTime? due;
+    var withTime = false;
+    final ok = await showDialog<bool>(
       context: context,
-      builder: (d) => AlertDialog(
-        title: Text('Unteraufgabe zu „${t.title}“'),
-        content: TextField(key: const Key('sub-title'), controller: c, autofocus: true, textCapitalization: TextCapitalization.sentences, onSubmitted: (v) => Navigator.of(d).pop(v)),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(d).pop(), child: const Text('Abbrechen')),
-          FilledButton(onPressed: () => Navigator.of(d).pop(c.text), child: const Text('Hinzufügen')),
-        ],
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          title: Text('Unteraufgabe zu „${t.title}“'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                key: const Key('sub-title'),
+                controller: c,
+                autofocus: true,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(helperText: 'Datum, Uhrzeit, „dringend“, #Tags im Satz werden erkannt'),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.event),
+                    label: Text(due == null ? 'Fällig am …' : '${due!.day}.${due!.month}.${due!.year}${withTime ? ' ${due!.hour.toString().padLeft(2, '0')}:${due!.minute.toString().padLeft(2, '0')}' : ''}'),
+                    onPressed: () async {
+                      final cur = due ?? DateTime.now();
+                      final day = await showDatePicker(context: d, initialDate: cur, firstDate: DateTime(2000), lastDate: DateTime(2100));
+                      if (day == null || !d.mounted) return;
+                      final tm = await showTimePicker(context: d, initialTime: TimeOfDay(hour: withTime ? cur.hour : 9, minute: withTime ? cur.minute : 0));
+                      set(() {
+                        due = DateTime(day.year, day.month, day.day, tm?.hour ?? 0, tm?.minute ?? 0);
+                        withTime = tm != null;
+                      });
+                    },
+                  ),
+                  if (due != null) TextButton(onPressed: () => set(() => due = null), child: const Text('Datum entfernen')),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('Abbrechen')),
+            FilledButton(onPressed: () => Navigator.of(d).pop(true), child: const Text('Hinzufügen')),
+          ],
+        ),
       ),
     );
+    final text = c.text.trim();
     c.dispose();
-    if (title == null || title.trim().isEmpty) return;
+    if (ok != true || text.isEmpty) return;
+    final r = TaskTextParser.parse(text, DateTime.now());
     try {
-      await NextcloudDav.addTask(list, DavTask(title: title.trim(), parentUid: t.uid));
-      _collapsed.remove(t.href);
+      await NextcloudDav.addTask(
+        list,
+        DavTask(
+          title: r.title,
+          due: due ?? r.due,
+          dueHasTime: due != null ? withTime : r.hasTime,
+          priority: r.priority,
+          tags: r.tags,
+          parentUid: t.uid,
+        ),
+      );
+      _collapsed.remove(t.href ?? t.title);
       await _reload();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));

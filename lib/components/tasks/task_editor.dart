@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/color_dots.dart';
 import 'package:saber/components/tasks/feder_link_picker.dart';
 import 'package:saber/data/attachments.dart';
+import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/data/feder_link.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/tasks/task_repeat.dart';
@@ -61,7 +62,7 @@ class _TaskEditorState extends State<TaskEditor> {
   var _dueTouched = false, _prioTouched = false;
 
   List<DavTask> _subs = [];
-  final _newSubs = <String>[];
+  final _newSubs = <_NewSub>[];
 
   var _busy = false;
   String? _error, _note;
@@ -278,7 +279,13 @@ class _TaskEditorState extends State<TaskEditor> {
   /// Text im Unteraufgaben-Feld als vorgemerkte Unteraufgabe übernehmen.
   void _commitSub() {
     final v = _subInput.text.trim();
-    if (v.isNotEmpty) setState(() => _newSubs.add(v));
+    if (v.isEmpty) {
+      _subInput.clear();
+      return;
+    }
+    // Datum, Uhrzeit, Dringlichkeit und Tags im Satz werden wie beim Titel erkannt
+    final r = TaskTextParser.parse(v, DateTime.now());
+    setState(() => _newSubs.add(_NewSub(r.title, r.due, r.hasTime, r.priority, r.tags)));
     _subInput.clear();
   }
 
@@ -321,8 +328,7 @@ class _TaskEditorState extends State<TaskEditor> {
 
   Future<void> _openLink(FederLink fl) async {
     if (fl.kind == FederLinkKind.file) {
-      final err = await Attachments.open(fl.path);
-      if (err != null && mounted) setState(() => _error = err);
+      await openAttachment(context, fl.path);
     } else {
       GoRouter.of(context).push(fl.route);
     }
@@ -387,7 +393,7 @@ class _TaskEditorState extends State<TaskEditor> {
         if (list == null) throw StateError('Keine Aufgabenliste verfügbar.');
         final uid = await NextcloudDav.addTask(list, t);
         for (final s in _newSubs) {
-          await NextcloudDav.addTask(list, DavTask(title: s, parentUid: uid));
+          await NextcloudDav.addTask(list, s.toTask(uid));
         }
       } else {
         await NextcloudDav.saveTask(t);
@@ -395,7 +401,7 @@ class _TaskEditorState extends State<TaskEditor> {
         final list = _list;
         if (_newSubs.isNotEmpty && old.uid != null && list != null) {
           for (final s in _newSubs) {
-            await NextcloudDav.addTask(list, DavTask(title: s, parentUid: old.uid));
+            await NextcloudDav.addTask(list, s.toTask(old.uid!));
           }
         }
       }
@@ -567,7 +573,18 @@ class _TaskEditorState extends State<TaskEditor> {
                                 dense: true,
                                 contentPadding: EdgeInsets.zero,
                                 leading: const Icon(Icons.subdirectory_arrow_right),
-                                title: Text(s),
+                                title: Text(s.title),
+                                subtitle: s.due == null ? const Text('ohne Datum – Antippen zum Setzen') : Text('${_fmtDate(s.due!)}${s.hasTime ? ' ${_fmtTime(s.due!)}' : ''}'),
+                                onTap: () async {
+                                  final cur = s.due ?? DateTime.now();
+                                  final d = await showDatePicker(context: context, initialDate: cur, firstDate: DateTime(2000), lastDate: DateTime(2100));
+                                  if (d == null || !mounted) return;
+                                  final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: s.hasTime ? cur.hour : 9, minute: s.hasTime ? cur.minute : 0));
+                                  setState(() {
+                                    s.due = DateTime(d.year, d.month, d.day, t?.hour ?? 0, t?.minute ?? 0);
+                                    s.hasTime = t != null;
+                                  });
+                                },
                                 trailing: IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _newSubs.remove(s))),
                               ),
                             TextField(
@@ -658,4 +675,17 @@ class _TaskEditorState extends State<TaskEditor> {
       ),
     );
   }
+}
+
+/// Vorgemerkte Unteraufgabe im Editor (wird beim Speichern angelegt).
+class _NewSub {
+  _NewSub(this.title, this.due, this.hasTime, this.priority, this.tags);
+
+  final String title;
+  DateTime? due;
+  bool hasTime;
+  final int priority;
+  final List<String> tags;
+
+  DavTask toTask(String parentUid) => DavTask(title: title, due: due, dueHasTime: hasTime, priority: priority, tags: tags, parentUid: parentUid);
 }

@@ -604,7 +604,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final cals = await _collections(NcKind.event);
     if (cals == null || !mounted) return;
     final pref = stows.dashCalendars.value.firstOrNull;
-    if (await showEventEditor(context, event: e, calendars: cals, preferredCalendarUrl: pref)) {
+    final writable = [for (final k in cals) if (!k.subscribed) k];
+    if (await showEventEditor(context, event: e, calendars: writable.isEmpty ? cals : writable, preferredCalendarUrl: pref)) {
       await _refresh();
     }
   }

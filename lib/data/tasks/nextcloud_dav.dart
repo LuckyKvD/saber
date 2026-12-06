@@ -306,7 +306,10 @@ class SeriesChoiceNeeded implements Exception {
 
 /// Eine Sammlung auf dem Server: Aufgabenliste, Kalender oder Adressbuch.
 class DavCollection {
-  const DavCollection({required this.name, required this.url, this.color});
+  const DavCollection({required this.name, required this.url, this.color, this.subscribed = false});
+
+  /// Abonnierter Kalender (z. B. Vereins- oder Messetermine per Internetadresse): nur lesbar.
+  final bool subscribed;
 
   /// Farbe der Liste/des Kalenders in Nextcloud (ARGB).
   final int? color;
@@ -401,7 +404,7 @@ abstract class NextcloudDav {
           case NcKind.task:
             matches = xml.contains('name="VTODO"');
           case NcKind.event:
-            matches = xml.contains('name="VEVENT"');
+            matches = xml.contains('name="VEVENT"') || RegExp(r'<(?:\w+:)?subscribed\b[^>]*/>').hasMatch(xml);
           case NcKind.contact:
             matches = RegExp(r'<(?:\w+:)?addressbook\s*/>').hasMatch(xml);
         }
@@ -426,6 +429,7 @@ abstract class NextcloudDav {
               name?.trim().isNotEmpty == true ? name!.trim() : href,
             ),
             url: _base.replace(path: href.endsWith('/') ? href : '$href/'),
+            subscribed: RegExp(r'<(?:\w+:)?subscribed\b[^>]*/>').hasMatch(xml),
             color: DavColor.parse(RegExp(r'<(?:\w+:)?calendar-color[^>]*>([\s\S]*?)</(?:\w+:)?calendar-color>').firstMatch(xml)?.group(1)),
           ),
         );
