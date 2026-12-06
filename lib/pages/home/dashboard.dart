@@ -526,6 +526,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 for (final k in cals)
                   CheckboxListTile(
                     dense: true,
+                    secondary: Icon(Icons.circle, size: 14, color: k.color == null ? Theme.of(c).colorScheme.outline : Color(k.color!)),
                     title: Text(k.name),
                     value: selCal.contains(k.url.toString()),
                     onChanged: (v) => set(() => v == true ? selCal.add(k.url.toString()) : selCal.remove(k.url.toString())),
@@ -535,6 +536,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 for (final k in lists)
                   CheckboxListTile(
                     dense: true,
+                    secondary: Icon(Icons.circle, size: 14, color: k.color == null ? Theme.of(c).colorScheme.outline : Color(k.color!)),
                     title: Text(k.name),
                     value: selList.contains(k.url.toString()),
                     onChanged: (v) => set(() => v == true ? selList.add(k.url.toString()) : selList.remove(k.url.toString())),

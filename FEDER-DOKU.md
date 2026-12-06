@@ -984,3 +984,10 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - **Farben:** `DavTask.color` / `DavEvent.color` (ICS `COLOR`, `#RRGGBB`), Listen-/Kalenderfarbe aus `calendar-color` (nur Anzeige: `listColor`, `calendarColor`, `shownColor`). `ColorDots` im Aufgaben-Editor.
 - **Kalenderauswahl:** `fetchCollections(NcKind.event)` nimmt jede Sammlung vom Typ Kalender auf, deren Komponentenliste VEVENT enthält oder fehlt (Vermutung: manche Server liefern die Liste nicht); reine Aufgabenlisten bleiben draußen. Abonnierte Kalender erscheinen in der Quellenauswahl; als Ziel für neue Termine werden sie ausgelassen.
 - **PDF-Anhang → Lesestube:** Im Anhang-Betrachter legt „In Lesestube übernehmen“ eine Kopie im gewählten Bibliotheksordner ab (`PdfLabNative.createIn`, Speicherzugriffsframework).
+
+### Kalender-Umbau (Teil 1)
+
+- **Termin-Farbe und Verknüpfungen:** `EventEdit.color/editColor/links`, `CalEvent.links`; ICS `COLOR` und `ATTACH:feder://…` (andere Anhänge bleiben beim Ändern erhalten). Im Termin-Editor `ColorDots` und `LinksSection` (Feder-Inhalte verknüpfen, Datei anhängen).
+- **Startseite:** Plus-Menü „Kalender und To-Do“ (Text schreiben, dann Termin oder Aufgabe wählen); „Neuer Termin“ und Termin ändern öffnen den vollen Kalender-Editor (`EventEditorPage`), solange der Kalenderspeicher einen beschreibbaren Kalender kennt, sonst der einfache Editor. Auswahldialog zeigt die Farbe je Kalender/Liste.
+- **Aufgaben im Kalender:** Einstellung „Aufgaben mit Datum anzeigen“ (Filter-Dialog der Kalenderansicht). `TaskLayer` macht offene Aufgaben mit Datum zu Pseudo-Terminen (nur Anzeige); Antippen öffnet Aufgaben-Blatt (Ändern/Erledigt), Ziehen ändert die Fälligkeit.
+- **PDF-Anhang → Lesestube:** Kopie in den Unterordner „Anhänge“ des gewählten Bibliotheksordners (wird bei Bedarf angelegt).
