@@ -8,6 +8,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/pages/calendar/note_reminders_page.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
+import 'package:saber/pages/home/dash/dash_widgets.dart' show DashCard;
 
 void registerDashNoteReminders() {
   DashRegistry.register(
