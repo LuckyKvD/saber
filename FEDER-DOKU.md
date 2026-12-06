@@ -976,3 +976,10 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - **Erinnerungen:** `ReminderPlanner` plant je Aufgaben-Erinnerung eine Meldung (Schlüssel `t:<Adresse>|<Fällig ms>|a<Minuten>`).
 - **Feder-Verweise:** `FederLink` (`lib/data/feder_link.dart`), URI `feder://open?path=<Pfad>&p=<Seite ab 0>&y=<Höhe>`; Art (Notiz, Tagebuch, Dokument, Tabelle) ergibt sich aus dem Pfad. Auswahl: `pickFederLink`; Antippen öffnet den Inhalt in Feder. Dasselbe Format ist für Termine vorgesehen.
 - **Sprache zu Aufgabe:** `SpeechChannel.kt` (Android `SpeechRecognizer`, Offline bevorzugt) → `Speech.listen` → `captureTaskByVoice`: gesprochener Text landet im Aufgaben-Editor und wird dort wie getippter Text erkannt. Einstieg: Plus-Menü der Startseite und Mikrofon in der Aufgaben-Seite.
+
+### Aufgaben: Ergänzungen (Unteraufgaben, Anhänge, Farben)
+
+- **Unteraufgaben:** beliebig tief (`TaskNode`-Baum in `TaskView.arrange`), Aufgaben-Seite mit Zuklappen, Zähler und Schnell-Hinzufügen (Titel, optional Datum/Uhrzeit; Datum/Zeit im Satz werden erkannt). Startseiten-Karte hängt Unteraufgaben eingerückt unter die Hauptaufgabe, auch ohne eigenes Datum. Im Editor vorgemerkte Unteraufgaben bekommen erkanntes Datum; Antippen ändert es.
+- **Anhänge vom Gerät:** `Attachments` (`lib/data/attachments.dart`): Datei → `/Anhänge/<Zeit> - <Name>.fatt`, lokal verschlüsselt (`LocalCrypto`, Endung `.fatt` wie Medien: unverändert verschlüsselt zur Nextcloud). Verweis als `feder://open?path=…`. Öffnen (`openAttachment`, `lib/pages/attachment_viewer.dart`): Bilder und PDFs im eigenen Betrachter (pdfrx), `.docx`/`.xlsx` als importierte Kopie im Dokument-/Tabellen-Editor (unter `Anhänge`), sonst Android-App.
+- **Farben:** `DavTask.color` / `DavEvent.color` (ICS `COLOR`, `#RRGGBB`), Listen-/Kalenderfarbe aus `calendar-color` (nur Anzeige: `listColor`, `calendarColor`, `shownColor`). `ColorDots` im Aufgaben-Editor.
+- **Abonnierte Kalender** (`subscribed`) erscheinen in der Quellenauswahl; als Ziel für neue Termine werden sie ausgelassen.

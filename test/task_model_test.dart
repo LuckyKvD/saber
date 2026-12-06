@@ -3,6 +3,7 @@ import 'package:saber/data/attachments.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/feder_link.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/pages/attachment_viewer.dart';
 
 const _base = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:u1\r\nSUMMARY:Alt\r\n'
     'BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT5M\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n';
@@ -118,5 +119,14 @@ void main() {
     expect(l.label, 'Be_richt_ 1_.pdf');
     expect(LocalCrypto.isEncryptablePath(p), isTrue);
     expect(LocalCrypto.isMediaPath(p), isTrue);
+  });
+
+  test('Anhang: Art nach Dateiendung (Feder-Betrachter oder Android)', () {
+    expect(attachmentTypeOf('Foto.JPG'), AttachmentType.image);
+    expect(attachmentTypeOf('a.pdf'), AttachmentType.pdf);
+    expect(attachmentTypeOf('a.docx'), AttachmentType.word);
+    expect(attachmentTypeOf('a.xlsx'), AttachmentType.excel);
+    expect(attachmentTypeOf('a.doc'), AttachmentType.other);
+    expect(attachmentTypeOf('a.zip'), AttachmentType.other);
   });
 }
