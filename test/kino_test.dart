@@ -71,6 +71,11 @@ void main() {
     expect(KinoProgress.isDone(7000000, 7200000), isTrue);
     expect(KinoProgress.isDone(1000000, 7200000), isFalse);
     expect(KinoProgress.isDone(0, 0), isFalse);
+    // kurzes eigenes Video (2 Min.): mitten drin nicht fertig, am Ende schon
+    expect(KinoProgress.isDone(30000, 120000), isFalse);
+    expect(KinoProgress.isDone(118000, 120000), isTrue);
+    // 40-Min.-Folge: die letzten 3 Minuten zählen als Abspann
+    expect(KinoProgress.isDone(2300000, 2400000), isTrue);
   });
 
   test('TMDB: bester Treffer nach Titel und Jahr', () {

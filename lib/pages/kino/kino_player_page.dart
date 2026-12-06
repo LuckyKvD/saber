@@ -48,7 +48,6 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
   @override
   void initState() {
     super.initState();
-    NavSuppress.enter();
     svc.addListener(_changed);
     unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
     // erst nach dem Aufbau, sonst baut das Mini-Fenster mitten im Aufbau um
@@ -105,7 +104,8 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
 
   @override
   void dispose() {
-    NavSuppress.exit();
+    if (_navHidden) NavSuppress.exit();
+    _navHidden = false;
     svc.removeListener(_changed);
     _hide?.cancel();
     // Seite weg ohne Verkleinern (z. B. Zurück): Wiedergabe beenden
@@ -283,9 +283,27 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     );
   }
 
+  /// Die obere Leiste von Feder ist nur im Vollbild (Querformat) weg, im Hochformat bleibt sie.
+  bool _navHidden = false;
+
+  void _syncNav(bool fullscreen) {
+    if (fullscreen == _navHidden) return;
+    _navHidden = fullscreen;
+    if (fullscreen) {
+      NavSuppress.enter();
+    } else {
+      NavSuppress.exit();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    if (landscape != _navHidden) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncNav(landscape);
+      });
+    }
     return landscape ? _landscape() : _portrait();
   }
 }

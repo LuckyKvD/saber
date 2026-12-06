@@ -57,7 +57,9 @@ class KinoProgress {
   final int ts;
 
   /// Bis auf die letzten ~3 % oder 3 Minuten gesehen gilt als „gesehen“.
-  static bool isDone(int pos, int dur) => dur > 0 && (dur - pos < 180000 || pos > dur * 0.97);
+  /// „Fertig gesehen“: die letzten 3 % oder, bei langen Filmen (ab 30 Min.), die letzten 3 Minuten
+  /// (Abspann). Kurze Videos (eigene Aufnahmen) zählen sonst schon beim Start als gesehen.
+  static bool isDone(int pos, int dur) => dur > 0 && (pos > dur * 0.97 || (dur >= 1800000 && dur - pos < 180000));
 
   List<Object> toJson() => [posMs, durMs, watched ? 1 : 0, ts];
   static KinoProgress fromJson(List<dynamic> l) => KinoProgress(posMs: (l[0] as num).toInt(), durMs: (l[1] as num).toInt(), watched: l[2] == 1, ts: (l[3] as num).toInt());
