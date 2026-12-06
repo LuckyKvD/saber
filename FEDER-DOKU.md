@@ -952,3 +952,11 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 ## Dashboard: Notiz-Erinnerungen (Phase 4c)
 
 - Karte `DashTypes.notizErinnerungen` (`lib/pages/home/dash/dash_note_reminders.dart`), über die Galerie hinzufügbar (nicht in den Standard-Layouts). Zeigt alle Notiz-Erinnerungen: Fälliges (einmalig, bis 14 Tage zurück) zuerst, dann nach nächster Zeit. Tippen öffnet die Notiz an der Stelle; Symbol oben rechts öffnet die volle Liste.
+
+## Gemeinsame Erinnerungsliste und Weiter-Erinnerungen (Phase 4d / A)
+
+- **Reiter „Erinnerungen“** (`HomePage.remindersSubpage`, `NoteRemindersPage`) und Dashboard-Karte (`RemindersCard`, Typ `notiz_erinnerungen`, wird einmalig je Layout angehängt, `stows.dashNoteRemOffered`) zeigen dieselbe Liste: `buildReminderEntries` (`lib/data/notify/reminder_entries.dart`). Arten: Notiz, Aufnahme, Termin, Aufgabe; Filter-Chips in der Seite. Fälliges (einmalig, bis 14 Tage zurück) zuerst, dann nach Zeit.
+- **Aufnahmen:** `NoteReminder.kind = 'v'` (JSON `kd`), Pfad = Sprachnotiz-Datei. Menü „Erinnerung …“ in der Aufnahmenliste (`voice_sheet.dart`); Umbenennen/Verschieben/Archivieren nehmen die Erinnerung mit, Löschen entfernt sie. Tippen öffnet das Aufnahmen-Fenster der Notiz (bzw. Schnellaufnahmen).
+- **Termine/Aufgaben:** nur gelesen. `Notices.planCalendar` legt die geplanten Meldungen in `notice_state.json` unter `cal` ab (`calendarCache()`); die Liste braucht kein Netz. Aufgaben ohne Fälligkeit und Termine ohne Erinnerung erscheinen nicht. Tippen öffnet den Kalender-Reiter.
+- **Weiterschauen/Weiterlesen:** `ResumeReminders` (`resume_reminders.dart`): täglich 20:00 je angefangenem Film/Serie/PDF (höchstens 5 je Tag, 14 Tage voraus, Meldungsschlüssel `w:`), bis fertig oder abgeschaltet. Abschalten: Schaltfläche in der Meldung, Menü der Dashboard-Kachel, PDF-Menü; Datei `/_Meldungen/resume.<Gerät>.json` (je Schlüssel gewinnt der neuere Stand). Neuplanung nur in der laufenden App (Timer 30 s nach Änderung von Kino/PDF).
+- **Kino:** `KinoProgress.isDone`: letzte 3 %, bei Filmen ab 30 Min. zusätzlich die letzten 3 Minuten (vorher galten kurze Videos sofort als gesehen). Leiste im Player nur im Querformat (Vollbild) weg.
