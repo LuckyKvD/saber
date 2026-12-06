@@ -211,6 +211,13 @@ Future<void> startNotices() async {
       }
     };
     await n.init();
+    // App wurde durch Antippen einer Meldung gestartet: Ziel nach dem Aufbau der Oberfläche öffnen.
+    final launch = await n.platform.launchTap();
+    if (launch != null) {
+      unawaited(
+        Future<void>.delayed(const Duration(milliseconds: 1500), () => n.handleTap(launch.payload, launch.actionId)),
+      );
+    }
     Future<void> apply({bool askPermission = false}) async {
       if (askPermission && n.wantsAny) await n.platform.requestPermission();
       await n.runAll();

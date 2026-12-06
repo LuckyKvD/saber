@@ -64,6 +64,9 @@ abstract class NoticePlatform {
   Future<void> schedule(NoticeRequest r, DateTime when);
   Future<void> cancel(int id);
 
+  /// Meldung, deren Antippen die App gestartet hat (App war beendet); sonst `null`.
+  Future<({Map<String, Object?> payload, String? actionId})?> launchTap() async => null;
+
   /// Ids der aktuell angezeigten Meldungen.
   Future<Set<int>> shownIds();
 }
@@ -106,6 +109,14 @@ class LocalNoticePlatform implements NoticePlatform {
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
       _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+
+  @override
+  Future<({Map<String, Object?> payload, String? actionId})?> launchTap() async {
+    final d = await _plugin.getNotificationAppLaunchDetails();
+    final r = d?.notificationResponse;
+    if (d == null || !d.didNotificationLaunchApp || r == null) return null;
+    return (payload: decodeNoticePayload(r.payload), actionId: r.actionId);
+  }
 
   @override
   Future<bool> requestPermission() async => await _android?.requestNotificationsPermission() ?? false;

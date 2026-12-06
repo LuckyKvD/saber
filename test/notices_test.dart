@@ -21,6 +21,8 @@ class FakePlatform implements NoticePlatform {
   @override
   Future<void> init({NoticeTap? onTap}) async {}
   @override
+  Future<({Map<String, Object?> payload, String? actionId})?> launchTap() async => null;
+  @override
   Future<bool> requestPermission() async => permission;
   @override
   Future<bool> enabled() async => permission;
