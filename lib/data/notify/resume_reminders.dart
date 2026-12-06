@@ -9,10 +9,11 @@ import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/notify/reminder_planner.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
+import 'package:saber/data/voice_notes.dart';
 
 /// Ein angefangener Film, eine angefangene Serie oder ein angefangenes PDF.
 class ResumeItem {
-  const ResumeItem({required this.key, required this.title, required this.body, required this.extra, required this.recent});
+  const ResumeItem({required this.key, required this.title, required this.body, required this.extra, required this.recent, this.hour = ResumeReminders.hour});
 
   /// `k:<Eintrag>` (Kino) oder `p:<Buch>` (PDF); zugleich der Schlüssel für „abgeschaltet“.
   final String key;
@@ -21,6 +22,9 @@ class ResumeItem {
 
   /// Zeitpunkt der letzten Benutzung (für die Reihenfolge).
   final int recent;
+
+  /// Uhrzeit der täglichen Meldung (Filme/PDFs 20, Schnellaufnahmen 19).
+  final int hour;
 }
 
 /// „Weiterschauen“/„Weiterlesen“: täglich um 20:00 Uhr eine Meldung je angefangener Sache,
@@ -97,28 +101,30 @@ class ResumeReminders extends ChangeNotifier {
     await FileManager.writeFile(path, utf8.encode(json), awaitWrite: true);
   }
 
-  /// Meldungen: je Tag um [hour] Uhr die [maxPerDay] zuletzt benutzten Sachen, ohne abgeschaltete.
+  /// Meldungen: je Tag zur Uhrzeit der Sache die [maxPerDay] zuletzt benutzten, ohne abgeschaltete.
   List<PlannedNotice> plan({required DateTime now, required List<ResumeItem> items}) {
-    final active = [for (final i in items) if (!isOff(i.key)) i]..sort((a, b) => b.recent.compareTo(a.recent));
-    final top = active.length > maxPerDay ? active.sublist(0, maxPerDay) : active;
     final out = <PlannedNotice>[];
-    for (var d = 0; d < days; d++) {
-      final at = DateTime(now.year, now.month, now.day + d, hour);
-      if (!at.isAfter(now)) continue;
-      final day = '${at.year}${at.month.toString().padLeft(2, '0')}${at.day.toString().padLeft(2, '0')}';
-      for (final i in top) {
-        final key = 'w:${i.key}|$day';
-        out.add(
-          PlannedNotice(
-            key: key,
-            id: ReminderPlanner.idFor(key),
-            when: at,
-            title: i.title,
-            body: i.body,
-            isTask: false,
-            extra: {'k': 'w', 'ik': i.key, ...i.extra},
-          ),
-        );
+    for (final h in {for (final i in items) i.hour}) {
+      final active = [for (final i in items) if (i.hour == h && !isOff(i.key)) i]..sort((a, b) => b.recent.compareTo(a.recent));
+      final top = active.length > maxPerDay ? active.sublist(0, maxPerDay) : active;
+      for (var d = 0; d < days; d++) {
+        final at = DateTime(now.year, now.month, now.day + d, h);
+        if (!at.isAfter(now)) continue;
+        final day = '${at.year}${at.month.toString().padLeft(2, '0')}${at.day.toString().padLeft(2, '0')}';
+        for (final i in top) {
+          final key = 'w:${i.key}|$day';
+          out.add(
+            PlannedNotice(
+              key: key,
+              id: ReminderPlanner.idFor(key),
+              when: at,
+              title: i.title,
+              body: i.body,
+              isTask: false,
+              extra: {'k': 'w', 'ik': i.key, ...i.extra},
+            ),
+          );
+        }
       }
     }
     return out;
@@ -158,6 +164,27 @@ class ResumeReminders extends ChangeNotifier {
         ),
       );
     }
+    // Schnellaufnahmen (ohne Notiz, nicht archiviert): täglich 19:00.
+    if (VoiceNotes.supported) {
+      for (final v in VoiceNotes.list()) {
+        if (v.note.isNotEmpty || v.folder.isNotEmpty) continue;
+        out.add(
+          ResumeItem(
+            key: voiceKey(v),
+            title: 'Schnellaufnahme vom ${v.time.day.toString().padLeft(2, '0')}.${v.time.month.toString().padLeft(2, '0')}. um ${v.time.hour.toString().padLeft(2, '0')}:${v.time.minute.toString().padLeft(2, '0')}',
+            body: v.custom.isNotEmpty ? v.custom : 'Angehört, abgelegt oder noch zu erledigen?',
+            extra: {'kind': 'voice'},
+            recent: v.time.millisecondsSinceEpoch,
+            hour: voiceHour,
+          ),
+        );
+      }
+    }
     return out;
   }
+
+  static const voiceHour = 19;
+
+  /// Bleibt beim Umbenennen und Archivieren gleich (die Zeit steckt im Dateinamen).
+  static String voiceKey(VoiceNote v) => 'v:${v.time.millisecondsSinceEpoch}';
 }

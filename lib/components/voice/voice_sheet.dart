@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/notify/note_reminders.dart';
+import 'package:saber/data/notify/notices.dart';
+import 'package:saber/data/notify/resume_reminders.dart';
 import 'package:saber/data/voice_notes.dart';
 import 'package:saber/pages/calendar/note_reminders_page.dart';
 
@@ -92,6 +94,8 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
     _items = VoiceNotes.list(noteName: widget.noteName, folder: _folder);
     _folders = widget.noteName == null ? VoiceNotes.folders(folder: _folder) : const [];
     if (mounted) setState(() {});
+    // Neue/abgelegte Schnellaufnahme: tägliche Erinnerung (19:00) neu planen.
+    if (VoiceNotes.supported) unawaited(Notices.instance.planResume().catchError((Object _) => -1));
   }
 
   Future<void> _toggleRecord() async {
@@ -452,6 +456,8 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
                   unawaited(_move(v));
                 case 'archive':
                   unawaited(_archive(v));
+                case 'daily':
+                  unawaited(ResumeReminders.instance.setOff(ResumeReminders.voiceKey(v), !ResumeReminders.instance.isOff(ResumeReminders.voiceKey(v))));
                 case 'remind':
                   unawaited(showNoteReminderDialog(context, path: v.path, kind: 'v'));
                 case 'delete':
@@ -460,6 +466,11 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
             },
             itemBuilder: (_) => [
               const PopupMenuItem(value: 'remind', child: Text('Erinnerung …')),
+              if (v.note.isEmpty)
+                PopupMenuItem(
+                  value: 'daily',
+                  child: Text(ResumeReminders.instance.isOff(ResumeReminders.voiceKey(v)) ? 'Tägliche Erinnerung (19:00) einschalten' : 'Tägliche Erinnerung (19:00) abschalten'),
+                ),
               const PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
               const PopupMenuItem(value: 'move', child: Text('Verschieben …')),
               if (v.folder != VoiceNotes.archiveFolder) const PopupMenuItem(value: 'archive', child: Text('Archivieren')),

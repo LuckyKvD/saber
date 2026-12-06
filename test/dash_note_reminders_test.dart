@@ -33,4 +33,13 @@ void main() {
     expect(back!.isVoice, isTrue);
     expect(NoteReminder(id: 'n', path: '/x', when: 1).isVoice, isFalse);
   });
+
+  test('Termin-/Aufgabenschlüssel liefern den Tag für den Kalender', () {
+    final ms = DateTime(2026, 6, 11, 9, 30).millisecondsSinceEpoch;
+    expect(reminderFocusFromKey('e:/cal/x.ics|$ms|a15'), DateTime(2026, 6, 11, 9, 30));
+    expect(reminderFocusFromKey('e:Titel mit | Strich|$ms'), DateTime(2026, 6, 11, 9, 30));
+    expect(reminderFocusFromKey('t:/t/y.ics|$ms'), DateTime(2026, 6, 11, 9, 30));
+    expect(reminderFocusFromKey('t:/t/y.ics|0'), isNull);
+    expect(reminderFocusFromKey('r:abc|$ms'), isNull);
+  });
 }

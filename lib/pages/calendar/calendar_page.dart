@@ -16,6 +16,11 @@ const kCalendarServerHint =
     'Lokal auf diesem Gerät speichert Feder den Zwischenspeicher verschlüsselt, sobald die Feder-Verschlüsselung aktiv ist.';
 
 /// Rubrik „Kalender“: Monat und Agenda, Termine ansehen, anlegen, ändern, löschen.
+/// Tag, den der Kalender beim nächsten Öffnen zeigen soll (aus der Erinnerungsliste).
+abstract class CalendarFocus {
+  static DateTime? pending;
+}
+
 class CalendarPage extends StatefulWidget {
   const CalendarPage({super.key});
 
@@ -36,6 +41,12 @@ class _CalendarPageState extends State<CalendarPage> {
     final now = DateTime.now();
     _month = DateTime(now.year, now.month);
     _selected = CalFormat.day(now);
+    final focus = CalendarFocus.pending;
+    CalendarFocus.pending = null;
+    if (focus != null) {
+      _selected = CalFormat.day(focus);
+      _month = DateTime(focus.year, focus.month);
+    }
     _view = const {0, 1, 2, 3, 4}.contains(stows.calendarView.value) ? stows.calendarView.value : 0;
     repo.addListener(_onRepo);
     // Nach jedem Abgleich mit Änderungen die Erinnerungen neu planen.

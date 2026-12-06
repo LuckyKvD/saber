@@ -207,22 +207,32 @@ class EditorState extends State<Editor> {
     }
   }
 
-  /// Springt zu einer Stelle auf einer Seite (Erinnerung an einen markierten Bereich).
-  void _jumpToY(int page, double y) {
-    Future<void>.delayed(const Duration(milliseconds: 600), () {
+  /// Springt zu einer Stelle auf einer Seite (Erinnerung). Die Ansicht begrenzt die Verschiebung auf die
+  /// Höhe des bisher aufgebauten Inhalts und stellt gemerkte Zoomstände wieder her; bei langen Notizen
+  /// landete der Sprung deshalb zu weit oben (Seite 30 -> 13). Darum wird das Ziel wiederholt gesetzt,
+  /// bis die Ansicht wirklich dort steht (höchstens ca. 6 Sekunden).
+  void _jumpToY(int page, double? y) {
+    var tries = 0;
+    void attempt() {
       if (!mounted || horizontalPaging || page >= coreInfo.pages.length) return;
       _canvasGestureDetectorKey.currentState?.forceSingleColumn();
       final sw = MediaQuery.sizeOf(context).width;
       final size = coreInfo.pages[page].size;
       final fit = sw >= size.width ? 1.0 : sw / size.width;
-      final top = CanvasGestureDetector.getTopOfPage(
-        pageIndex: page,
-        pages: coreInfo.pages,
-        screenWidth: sw,
-      );
-      final dy = -(top + y * fit) + 80;
-      _transformationController.value = Matrix4.translationValues(0, dy > 0 ? 0 : dy, 0);
-    });
+      final top = CanvasGestureDetector.getTopOfPage(pageIndex: page, pages: coreInfo.pages, screenWidth: sw);
+      final want = y == null ? -top + 50 : -(top + y * fit) + 80;
+      final dy = want > 0 ? 0.0 : want;
+      final cur = _transformationController.value;
+      final reached = (cur.getTranslation().y - dy).abs() < 3 && (cur.approxScale - 1).abs() < 0.01;
+      if (reached) {
+        if (tries > 1) return; // zweimal bestätigt: fertig
+      } else {
+        _transformationController.value = Matrix4.translationValues(0, dy, 0);
+      }
+      if (++tries < 15) Future<void>.delayed(const Duration(milliseconds: 400), attempt);
+    }
+
+    Future<void>.delayed(const Duration(milliseconds: 600), attempt);
   }
 
   /// Erinnerung für die aktuelle Lasso-Auswahl anlegen.
@@ -684,8 +694,7 @@ class EditorState extends State<Editor> {
     final jump = widget.initialPage;
     if (jump != null && jump >= 0 && jump < coreInfo.pages.length) {
       coreInfo.initialPageIndex = jump;
-      final jy = widget.initialY;
-      if (jy != null) _jumpToY(jump, jy);
+      _jumpToY(jump, widget.initialY);
     }
 
     if (currentTool == Tool.textEditing) {

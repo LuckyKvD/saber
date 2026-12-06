@@ -13,6 +13,7 @@ class ReminderEntry {
     this.note,
     this.repeatText = '',
     this.detail = '',
+    this.focus,
   });
 
   final ReminderKind kind;
@@ -27,6 +28,9 @@ class ReminderEntry {
   final NoteReminder? note;
   final String repeatText;
   final String detail;
+
+  /// Termin/Aufgabe: Tag, den der Kalender beim Öffnen zeigen soll (Beginn bzw. Fälligkeit).
+  final DateTime? focus;
 
   bool get deletable => note != null;
 }
@@ -50,7 +54,7 @@ List<ReminderEntry> buildReminderEntries({
   }
   for (final c in calendar) {
     if (c.when.isBefore(now)) continue;
-    out.add(ReminderEntry(kind: c.isTask ? ReminderKind.task : ReminderKind.event, id: c.key, title: c.title, when: c.when, detail: c.body));
+    out.add(ReminderEntry(kind: c.isTask ? ReminderKind.task : ReminderKind.event, id: c.key, title: c.title, when: c.when, detail: c.body, focus: reminderFocusFromKey(c.key)));
   }
   out.sort((a, b) {
     if (a.overdue != b.overdue) return a.overdue ? -1 : 1;
@@ -64,4 +68,14 @@ String reminderWhere(NoteReminder r) {
   if (r.isVoice) return 'Aufnahme';
   if (r.page == null) return 'ganzes Notizbuch';
   return r.y == null ? 'Seite ${r.page! + 1}' : 'Bereich auf Seite ${r.page! + 1}';
+}
+
+/// Beginn eines Termins bzw. Fälligkeit einer Aufgabe aus dem Meldungsschlüssel
+/// (`e:<Adresse>|<Beginn ms>[|a<Minuten>]`, `t:<Adresse>|<Fällig ms>`); sonst `null`.
+DateTime? reminderFocusFromKey(String key) {
+  if (!key.startsWith('e:') && !key.startsWith('t:')) return null;
+  var parts = key.split('|');
+  if (parts.length > 2 && RegExp(r'^a-?\d+$').hasMatch(parts.last)) parts = parts.sublist(0, parts.length - 1);
+  final ms = int.tryParse(parts.last);
+  return ms == null || ms <= 0 ? null : DateTime.fromMillisecondsSinceEpoch(ms);
 }

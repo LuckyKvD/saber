@@ -8,6 +8,7 @@ import 'package:saber/data/notify/note_reminders.dart';
 import 'package:saber/data/notify/reminder_entries.dart';
 import 'package:saber/data/voice_notes.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/calendar/calendar_page.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -263,6 +264,7 @@ String reminderSubtitle(ReminderEntry e) =>
 void openReminderEntry(BuildContext context, ReminderEntry e) {
   final r = e.note;
   if (r == null) {
+    CalendarFocus.pending = e.focus;
     context.go(RoutePaths.home.replaceFirst(':subpage', 'calendar'));
   } else if (r.isVoice) {
     final v = VoiceNotes.parse(r.path.substring(r.path.lastIndexOf('/') + 1));

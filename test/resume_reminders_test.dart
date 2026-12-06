@@ -30,4 +30,19 @@ void main() {
     expect(plan.first.when, DateTime(2026, 12, 7, 20));
     expect(plan.length, ResumeReminders.days - 1);
   });
+
+  test('Schnellaufnahmen 19:00 und Filme 20:00 getrennt, je höchstens fünf', () {
+    final r = ResumeReminders(deviceId: 'test');
+    final items = [
+      for (var i = 0; i < 6; i++) ResumeItem(key: 'v:$i', title: 'V$i', body: '', extra: const {'kind': 'voice'}, recent: i, hour: 19),
+      item('k:a', 1),
+    ];
+    final plan = r.plan(now: DateTime(2026, 12, 6, 12), items: items);
+    final at19 = plan.where((p) => p.when == DateTime(2026, 12, 6, 19)).toList();
+    final at20 = plan.where((p) => p.when == DateTime(2026, 12, 6, 20)).toList();
+    expect(at19.length, 5);
+    expect(at20.map((p) => p.extra['ik']), ['k:a']);
+    r.put('v:5', true, 1);
+    expect(r.plan(now: DateTime(2026, 12, 6, 12), items: items).where((p) => p.when == DateTime(2026, 12, 6, 19)).map((p) => p.extra['ik']).toSet(), {'v:4', 'v:3', 'v:2', 'v:1', 'v:0'});
+  });
 }

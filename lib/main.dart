@@ -28,6 +28,7 @@ import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/notify/note_reminders.dart';
 import 'package:saber/data/notify/resume_reminders.dart';
+import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/pages/kino/kino_detail_page.dart';
@@ -208,6 +209,9 @@ Future<void> startNotices() async {
           if (key is String) {
             kinoNavigatorKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => KinoDetailPage(entryKey: key)));
           }
+        } else if (payload['kind'] == 'voice') {
+          final ctx = kinoNavigatorKey.currentContext;
+          if (ctx != null) unawaited(showVoiceSheet(ctx));
         } else if (payload['kind'] == 'pdf') {
           final key = payload['book'];
           if (key is String) App._router.push('${RoutePaths.pdfRead}?key=${Uri.encodeQueryComponent(key)}');
