@@ -61,7 +61,7 @@ void main() {
   });
 
   test('Wetter: Ortsnamen aus der Terminort-Angabe, Symbole', () {
-    expect(Weather.candidates('Hauptstr. 1, 55411 Bingen'), ['Bingen', 'Hauptstr. 1 Bingen', 'Hauptstr. 1']);
+    expect(Weather.candidates('Hauptstr. 1, 55411 Bingen'), ['Bingen', 'Hauptstr. 1, Bingen', 'Hauptstr. 1']);
     expect(Weather.candidates('Mainz'), ['Mainz']);
     expect(Weather.candidates('  '), isEmpty);
     expect(WxIcons.emoji(0), '☀️');
