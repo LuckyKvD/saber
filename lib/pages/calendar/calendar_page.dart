@@ -10,6 +10,7 @@ import 'package:saber/pages/calendar/note_reminders_page.dart';
 import 'package:saber/pages/calendar/search_page.dart';
 import 'package:saber/pages/calendar/time_grid.dart';
 import 'package:saber/pages/calendar/year_view.dart';
+import 'package:saber/pages/tasks/tasks_page.dart';
 
 const kCalendarServerHint =
     'Auf dem Nextcloud-Server liegen Kalenderdaten unverschlüsselt (so arbeitet der Kalender-Standard CalDAV). '
@@ -548,6 +549,13 @@ class _CalendarPageState extends State<CalendarPage> {
             ],
           ),
           IconButton(visualDensity: compact, tooltip: 'Suchen', icon: const Icon(Icons.search), onPressed: _search),
+          IconButton(
+            key: const Key('open-tasks'),
+            visualDensity: compact,
+            tooltip: 'Aufgaben',
+            icon: const Icon(Icons.checklist),
+            onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const TasksPage())),
+          ),
           IconButton(
             visualDensity: compact,
             tooltip: 'Notiz-Erinnerungen',

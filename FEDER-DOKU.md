@@ -964,3 +964,15 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - **Sprung zur Notizseite (Build 449):** `_jumpToY` setzt das Ziel wiederholt (bis ca. 6 s), bis die Ansicht dort steht; die Ansicht klemmt die Verschiebung sonst auf die Höhe des bisher aufgebauten Inhalts (Seite 30 -> 13). Auch Erinnerungen ohne Bereich laufen darüber.
 - **Termin/Aufgabe antippen:** `CalendarFocus.pending` (Tag aus dem Meldungsschlüssel, `reminderFocusFromKey`) öffnet den Kalender an diesem Tag.
 - **Schnellaufnahmen:** täglich 19:00 (`ResumeReminders.voiceHour`), nur ohne Notiz und nicht archiviert, höchstens 5 je Zeitpunkt. Schlüssel `v:<Aufnahmezeit ms>` bleibt beim Umbenennen/Archivieren gleich. Abschalten: Schaltfläche in der Meldung oder Aufnahmen-Menü.
+
+
+## Aufgabenverwaltung (Phase 5a)
+
+- **Modell:** `DavTask` (`nextcloud_dav.dart`) trägt zusätzlich UID, Beschreibung (DESCRIPTION), Beginn (DTSTART), Fortschritt (PERCENT-COMPLETE), Tags (CATEGORIES), Wiederholung (RRULE), Erinnerungen (VALARM, Minuten vor Fälligkeit/Beginn), Oberaufgabe (RELATED-TO;RELTYPE=PARENT) und Verweise (ATTACH). Lesen: `parseTasks`; Schreiben: `taskEditProps` + `editComponent` + `replaceTaskAlarms` (`saveTask`/`addTask`). Zeiten werden als schwebende Ortszeit geschrieben. Nicht angefasste Eigenschaften bleiben beim Speichern erhalten.
+- **Wiederkehrende Aufgaben:** Erledigen schiebt Fälligkeit/Beginn auf den nächsten Termin (`TaskRepeat.next`, Teilmenge: täglich, wöchentlich mit Wochentagen/Intervall, monatlich, jährlich, UNTIL), statt die Aufgabe abzuschließen. Unbekannte Regeln werden normal abgeschlossen.
+- **Texterkennung:** `TaskTextParser` übernimmt Datum, Uhrzeit, Dringlichkeit („dringend“, „wichtig“, „unwichtig“ …) und `#Tags` aus dem Titel in die Felder und entfernt sie aus dem Titel. Läuft im Editor beim Verlassen des Titelfelds und beim Speichern; manuell gesetzte Felder werden nicht überschrieben.
+- **Editor:** `showFullTaskEditor` (`lib/components/tasks/task_editor.dart`), `showTaskEditor` im Dashboard verweist darauf. Unteraufgaben werden beim Speichern der neuen Aufgabe mit angelegt.
+- **Aufgaben-Seite:** `TasksPage` (Symbol „Aufgaben“ in der Kalender-Kopfzeile): Filter Alle/Heute/Überfällig/7 Tage/Ohne Datum, Listen- und Tag-Filter, Suche, Sortierung (`TaskView`, `lib/data/tasks/task_view.dart`), Unteraufgaben eingerückt, Fortschrittsbalken.
+- **Erinnerungen:** `ReminderPlanner` plant je Aufgaben-Erinnerung eine Meldung (Schlüssel `t:<Adresse>|<Fällig ms>|a<Minuten>`).
+- **Feder-Verweise:** `FederLink` (`lib/data/feder_link.dart`), URI `feder://open?path=<Pfad>&p=<Seite ab 0>&y=<Höhe>`; Art (Notiz, Tagebuch, Dokument, Tabelle) ergibt sich aus dem Pfad. Auswahl: `pickFederLink`; Antippen öffnet den Inhalt in Feder. Dasselbe Format ist für Termine vorgesehen.
+- **Sprache zu Aufgabe:** `SpeechChannel.kt` (Android `SpeechRecognizer`, Offline bevorzugt) → `Speech.listen` → `captureTaskByVoice`: gesprochener Text landet im Aufgaben-Editor und wird dort wie getippter Text erkannt. Einstieg: Plus-Menü der Startseite und Mikrofon in der Aufgaben-Seite.

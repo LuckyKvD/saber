@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:saber/components/tasks/voice_task_sheet.dart';
+import 'package:saber/data/speech.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
@@ -616,6 +618,13 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     }
   }
 
+  Future<void> _voiceTask() async {
+    final lists = await _collections(NcKind.task);
+    if (lists == null || !mounted) return;
+    final pref = stows.dashTaskLists.value.firstOrNull;
+    if (await captureTaskByVoice(context, lists: lists, preferredListUrl: pref)) await _refresh();
+  }
+
   Future<void> _completeTask(DavTask t) async {
     try {
       await NextcloudDav.updateTask(t, complete: true);
@@ -671,6 +680,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           children: [
             ListTile(leading: const Icon(Icons.event), title: const Text('Neuer Termin'), onTap: () => Navigator.of(c).pop('event')),
             ListTile(leading: const Icon(Icons.checklist), title: const Text('Neue Aufgabe'), onTap: () => Navigator.of(c).pop('task')),
+            if (Speech.supported)
+              ListTile(key: const Key('add-task-voice'), leading: const Icon(Icons.mic), title: const Text('Aufgabe per Sprache'), onTap: () => Navigator.of(c).pop('voice')),
             ListTile(key: const Key('add-contact'), leading: const Icon(Icons.person_add_alt_1), title: const Text('Neuer Kontakt'), onTap: () => Navigator.of(c).pop('contact')),
           ],
         ),
@@ -678,6 +689,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     );
     if (what == 'event') await _editEvent();
     if (what == 'task') await _editTask();
+    if (what == 'voice') await _voiceTask();
     if (what == 'contact') await _newContact();
   }
 

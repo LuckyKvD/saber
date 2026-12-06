@@ -1,0 +1,61 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:saber/data/voice_notes.dart';
+
+/// Feder: Sprache zu Text (Android-Spracherkennung, siehe `SpeechChannel.kt`).
+abstract class Speech {
+  static const _ch = MethodChannel('de.luckykvd.feder/speech');
+
+  static bool get supported => !kIsWeb && Platform.isAndroid;
+
+  static void Function(String text)? _onPartial;
+  static var _wired = false;
+
+  static void _wire() {
+    if (_wired) return;
+    _wired = true;
+    _ch.setMethodCallHandler((call) async {
+      if (call.method == 'partial') _onPartial?.call(call.arguments as String);
+    });
+  }
+
+  static Future<bool> available() async {
+    if (!supported) return false;
+    try {
+      return (await _ch.invokeMethod<bool>('available')) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Hört zu, bis eine Sprechpause erkannt wird, und liefert den Text.
+  /// Wirft [StateError] mit lesbarer Meldung bei Fehlern (z. B. nichts verstanden).
+  static Future<String> listen({void Function(String partial)? onPartial, String lang = 'de-DE'}) async {
+    if (!supported) throw StateError('Spracherkennung gibt es nur auf Android.');
+    if (!await VoiceNotes.ensurePermission()) throw StateError('Ohne Mikrofon-Berechtigung geht es nicht.');
+    _wire();
+    _onPartial = onPartial;
+    try {
+      return (await _ch.invokeMethod<String>('listen', {'lang': lang})) ?? '';
+    } on PlatformException catch (e) {
+      throw StateError(e.message ?? 'Spracherkennung fehlgeschlagen.');
+    } finally {
+      _onPartial = null;
+    }
+  }
+
+  static Future<void> stop() async {
+    try {
+      await _ch.invokeMethod<void>('stop');
+    } catch (_) {}
+  }
+
+  static Future<void> cancel() async {
+    try {
+      await _ch.invokeMethod<void>('cancel');
+    } catch (_) {}
+  }
+}

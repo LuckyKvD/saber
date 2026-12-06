@@ -32,6 +32,7 @@ class MainActivity: FlutterFragmentActivity() {
     // Feder-Sprachnotizen: Aufnahme und Wiedergabe (siehe VoiceChannel).
     private val voice by lazy { VoiceChannel(this) }
     private val calls by lazy { CallStateChannel(this) }
+    private val speech by lazy { SpeechChannel(this) }
 
     // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
     private var calcPool: android.media.SoundPool? = null
@@ -309,6 +310,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerPipChannel(flutterEngine)
         voice.register(flutterEngine)
         calls.register(flutterEngine)
+        speech.register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/ink")
             .setMethodCallHandler { call, result ->
                 if (call.method == "recognize") {
