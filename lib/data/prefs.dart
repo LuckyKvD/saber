@@ -745,6 +745,41 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Aus der Favoriten-Leiste ausgeblendete angefangene Filme: Schlüssel -> Stand (ts) beim Ausblenden (JSON).
+  final stripHidden = PlainStow(
+    'stripHidden',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Termine der Startseite in einen lokalen Android-Kalender „Feder“ spiegeln (für Android Auto u. a.).
+  final mirrorCalendar = PlainStow(
+    'mirrorCalendar',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Hintergrund-Sync der Notizen: Abstand in Minuten (1440 = einmal am Tag).
+  final syncIntervalMin = PlainStow(
+    'syncIntervalMin',
+    1440,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Hintergrundläufe (Sync, Meldungen) dürfen mobile Daten nutzen.
+  final syncMobileData = PlainStow(
+    'syncMobileData',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Hintergrundläufe dürfen auch im Roaming laufen.
+  final syncRoaming = PlainStow(
+    'syncRoaming',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Kalender: 0 = nur Termine, 1 = Termine und Aufgaben mit Datum, 2 = nur Aufgaben.
   final calendarMode = PlainStow(
     'calendarMode',

@@ -1,14 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/settings/battery_check_page.dart';
 import 'package:saber/components/settings/settings_selection.dart';
+import 'package:saber/data/android_calendar_mirror.dart';
 import 'package:saber/data/battery_check.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/components/settings/settings_subtitle.dart';
 import 'package:saber/components/settings/settings_switch.dart';
 import 'package:saber/components/theming/adaptive_toggle_buttons.dart';
 import 'package:saber/data/notify/notice_platform.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/prefs.dart';
-import 'package:saber/pages/home/calendar_lab_page.dart';
 
 /// Einstellungen für Benachrichtigungen (Termine, Aufgaben, neue News).
 class NoticeSettingsTile extends StatelessWidget {
@@ -59,6 +60,7 @@ class NoticeSettingsTile extends StatelessWidget {
           icon: Icons.newspaper_outlined,
           pref: stows.noticeNews,
         ),
+        if (AndroidCalendarMirror.supported) const _MirrorTile(),
         if (BatteryCheck.supported)
           ListTile(
             key: const Key('open-battery-check'),
@@ -67,12 +69,6 @@ class NoticeSettingsTile extends StatelessWidget {
             subtitle: const Text('Was Feder im Hintergrund tut und wie Android Feder behandelt.'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BatteryCheckPage())),
           ),
-        ListTile(
-          leading: const Icon(Icons.science_outlined),
-          title: const Text('Kalender-Labor (Phase 0)'),
-          subtitle: const Text('Prüft UID-Erhalt, Einladungs-Mails und exakte Alarme.'),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CalendarLabPage())),
-        ),
         ListTile(
           leading: const Icon(Icons.notifications_active_outlined),
           title: const Text('Testmeldung senden'),
@@ -104,12 +100,75 @@ class NoticeSettingsTile extends StatelessWidget {
         const NoticeRequest(
           id: 2,
           title: 'Feder-Testmeldung',
-          body: 'So melden sich Termine, Aufgaben und neue News.',
+          body: 'So melden sich Termine, Aufgaben und neue News. „Navigation“ öffnet Google Maps mit Mainz Hauptbahnhof.',
           channel: NoticeChannel.calendar,
+          payload: {'k': 'e', 'key': 'test', 't': 'Feder-Testmeldung', 'b': '', 'loc': 'Mainz Hauptbahnhof'},
+          actions: [
+            NoticeAction('ok', 'OK'),
+            NoticeAction('snooze', '10 Min.'),
+            NoticeAction('nav', 'Navigation', opensApp: true),
+          ],
         ),
       );
     } on Object catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Meldung nicht möglich: $e')));
     }
   }
+}
+
+/// Schalter: Termine in den Android-Kalender spiegeln (Android Auto, Google Maps u. a. lesen ihn).
+class _MirrorTile extends StatefulWidget {
+  const _MirrorTile();
+
+  @override
+  State<_MirrorTile> createState() => _MirrorTileState();
+}
+
+class _MirrorTileState extends State<_MirrorTile> {
+  bool _busy = false;
+
+  Future<void> _set(bool on) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      if (!on) {
+        stows.mirrorCalendar.value = false;
+        await AndroidCalendarMirror.remove();
+        return;
+      }
+      if (!await AndroidCalendarMirror.requestPermission()) {
+        messenger.showSnackBar(const SnackBar(content: Text('Ohne Kalender-Erlaubnis kann Feder keine Termine in den Android-Kalender legen.')));
+        return;
+      }
+      stows.mirrorCalendar.value = true;
+      var n = 0;
+      try {
+        await NextcloudDav.waitReady();
+        final r = await Notices.instance.sources.calendar();
+        n = await AndroidCalendarMirror.push(r.events);
+      } on Object {
+        // Der nächste Abruf der Startseite füllt den Kalender.
+      }
+      messenger.showSnackBar(SnackBar(content: Text(n > 0 ? '$n Termine in den Android-Kalender „Feder“ gelegt.' : 'Eingeschaltet. Die Termine folgen beim nächsten Abruf der Startseite.')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: stows.mirrorCalendar,
+    builder: (context, _) => SwitchListTile(
+      key: const Key('mirror-android-calendar'),
+      secondary: const Icon(Icons.directions_car_outlined),
+      title: const Text('Termine in den Android-Kalender spiegeln'),
+      subtitle: const Text(
+        'Legt die Termine der Startseite (nächste Tage, nur Lesen) in einen eigenen Kalender „Feder“ auf dem Gerät. '
+        'So sieht sie auch der Kalender in Android Auto (mit Navigation zum Ort). Einweg: Änderungen dort kommen nicht zurück. '
+        'Zeigst du schon einen Nextcloud-Kalender per DAVx5 an, erscheinen Termine doppelt.',
+      ),
+      value: stows.mirrorCalendar.value,
+      onChanged: _busy ? null : _set,
+    ),
+  );
 }

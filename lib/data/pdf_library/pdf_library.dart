@@ -406,9 +406,13 @@ class PdfLibrary extends ChangeNotifier {
     lastOpened[b.key] = DateTime.now().millisecondsSinceEpoch;
     lastPage[b.key] = page;
     if (total != null && total > 0) pageCount[b.key] = total;
+    // Ganz gelesen (letzte Seite erreicht): automatisch aus den Favoriten nehmen.
+    final done = (readFraction(b) ?? 0) >= 1.0 && favorites.remove(b.key);
+    if (done) favTimes[b.key] = _now();
     // Nicht sofort: markOpened läuft oft beim Schließen des Lesers.
     Future.microtask(notifyListeners);
     await _save();
+    if (done) onFavoritesChanged?.call();
   }
 
   PdfBook? byKey(String key) {

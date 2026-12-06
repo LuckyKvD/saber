@@ -8,6 +8,9 @@ import 'package:saber/data/note_cover.dart';
 import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/notify/resume_reminders.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/data/strip_hidden.dart';
 import 'package:saber/pages/home/kino_started_strip.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
@@ -38,6 +41,7 @@ class _FavoritesStripState extends State<FavoritesStrip> {
     Favorites.instance.addListener(_refresh);
     KinoLibrary.instance.addListener(_refresh);
     PdfLibrary.instance.addListener(_refresh);
+    stows.stripHidden.addListener(_refresh);
     unawaited(KinoLibrary.instance.load());
     FavoritesSync.start();
     unawaited(_loadPdf());
@@ -52,6 +56,40 @@ class _FavoritesStripState extends State<FavoritesStrip> {
     _refresh();
   }
 
+  void _pdfMenu(BuildContext context, FavItem f) {
+    final b = _pdfBook(f);
+    if (b == null) return;
+    final off = ResumeReminders.instance.isOff('p:${b.key}');
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(b.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(ctx).textTheme.titleMedium)),
+            ListTile(
+              key: const Key('fav-pdf-remove'),
+              leading: const Icon(Icons.star_border),
+              title: const Text('Aus Favoriten entfernen'),
+              onTap: () {
+                Navigator.pop(ctx);
+                PdfLibrary.instance.toggleFavorite(b);
+              },
+            ),
+            ListTile(
+              leading: Icon(off ? Icons.notifications_none : Icons.notifications_off_outlined),
+              title: Text(off ? 'Tägliche Erinnerung (20:00) einschalten' : 'Tägliche Erinnerung abschalten'),
+              onTap: () {
+                Navigator.pop(ctx);
+                ResumeReminders.instance.setOff('p:${b.key}', !off);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _refresh() {
     if (mounted) setState(() {});
   }
@@ -61,6 +99,7 @@ class _FavoritesStripState extends State<FavoritesStrip> {
     Favorites.instance.removeListener(_refresh);
     KinoLibrary.instance.removeListener(_refresh);
     PdfLibrary.instance.removeListener(_refresh);
+    stows.stripHidden.removeListener(_refresh);
     super.dispose();
   }
 
@@ -115,7 +154,7 @@ class _FavoritesStripState extends State<FavoritesStrip> {
     }
     // Angefangene Filme/Serien (nur mit Kino-Ordner) laufen am Ende derselben wischbaren Leiste mit;
     // insgesamt höchstens 15 Plätze, mindestens 3 davon für Filme.
-    final kino = !filtered && KinoLibrary.instance.loaded && KinoLibrary.instance.rootUri != null ? KinoLibrary.instance.started.take((15 - items.length).clamp(3, 15)).toList() : const <KinoStarted>[];
+    final kino = !filtered && KinoLibrary.instance.loaded && KinoLibrary.instance.rootUri != null ? KinoLibrary.instance.started.where((s) => !StripHidden.isHidden('k:${s.entry.key}', s.ts)).take((15 - items.length).clamp(3, 15)).toList() : const <KinoStarted>[];
     if (items.isEmpty && kino.isEmpty) return widget.empty ?? const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
     final height = widget.height ?? stripHeight;
@@ -147,7 +186,7 @@ class _FavoritesStripState extends State<FavoritesStrip> {
             child: InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: () => context.push(f.route),
-              onLongPress: f.kind == FavKind.pdf ? null : () => Favorites.instance.toggle(f.key),
+              onLongPress: f.kind == FavKind.pdf ? () => _pdfMenu(context, f) : () => Favorites.instance.toggle(f.key),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

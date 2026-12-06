@@ -3,6 +3,7 @@ import 'package:saber/data/battery_check.dart';
 import 'package:saber/data/notify/notice_platform.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/sync_options.dart';
 
 /// Feder Akku-Check: Was Feder im Hintergrund tut, wie Android die App behandelt und wo der
 /// tatsächliche Verbrauch steht. Eine App kann ihren eigenen Akkuverbrauch nicht auslesen.
@@ -44,6 +45,24 @@ class _BatteryCheckPageState extends State<BatteryCheckPage> {
     }
   }
 
+  Widget _intervalTile(Key key, String title, int value, void Function(int) set) {
+    final options = {...SyncOptions.intervals, value}.toList()..sort();
+    return ListTile(
+      leading: const Icon(Icons.timer_outlined),
+      title: Text(title),
+      trailing: DropdownButton<int>(
+        key: key,
+        value: value,
+        items: [for (final m in options) DropdownMenuItem(value: m, child: Text(SyncOptions.label(m)))],
+        onChanged: (v) {
+          if (v == null) return;
+          set(v);
+          setState(() {});
+        },
+      ),
+    );
+  }
+
   Widget _row(IconData icon, String title, String sub, {Color? color}) => ListTile(
     leading: Icon(icon, color: color),
     title: Text(title),
@@ -70,28 +89,17 @@ class _BatteryCheckPageState extends State<BatteryCheckPage> {
           const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text('Was Feder im Hintergrund tut', style: TextStyle(fontWeight: FontWeight.bold))),
           _row(
             Icons.sync,
-            bgOn ? 'Prüfung für Meldungen: alle ${stows.noticeIntervalMin.value} Min.' : 'Prüfung für Meldungen: aus',
+            bgOn ? 'Prüfung für Meldungen: alle ${SyncOptions.label(stows.noticeIntervalMin.value).toLowerCase()}' : 'Prüfung für Meldungen: aus',
             bgOn
                 ? 'Jede Prüfung startet Feder kurz im Hintergrund und fragt Nextcloud ab (Termine, Aufgaben, News). Das ist der größte Akku-Posten.'
                 : 'Meldungen für Termine, Aufgaben und News sind aus; es läuft keine regelmäßige Prüfung.',
           ),
           if (bgOn)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SegmentedButton<int>(
-                key: const Key('battery-interval'),
-                segments: const [
-                  ButtonSegment(value: 30, label: Text('30 Min.')),
-                  ButtonSegment(value: 60, label: Text('1 Std.')),
-                  ButtonSegment(value: 180, label: Text('3 Std.')),
-                  ButtonSegment(value: 720, label: Text('12 Std.')),
-                ],
-                selected: {stows.noticeIntervalMin.value},
-                onSelectionChanged: (v) {
-                  stows.noticeIntervalMin.value = v.first;
-                  setState(() {});
-                },
-              ),
+            _intervalTile(
+              const Key('battery-interval'),
+              'Meldungen prüfen alle',
+              stows.noticeIntervalMin.value,
+              (v) => stows.noticeIntervalMin.value = v,
             ),
           if (bgOn)
             const Padding(
@@ -103,9 +111,16 @@ class _BatteryCheckPageState extends State<BatteryCheckPage> {
             ),
           _row(
             Icons.cloud_sync_outlined,
-            stows.syncInBackground.value ? 'Notiz-Sync im Hintergrund: an (alle 12 Std., nur WLAN, nur wenn untätig und Akku nicht schwach)' : 'Notiz-Sync im Hintergrund: aus',
-            'Gering: läuft selten und nur unter günstigen Bedingungen.',
+            stows.syncInBackground.value ? 'Notiz-Sync im Hintergrund: an (${SyncOptions.label(stows.syncIntervalMin.value).toLowerCase()})' : 'Notiz-Sync im Hintergrund: aus',
+            'Läuft nur, wenn der Akku nicht schwach ist; beim Tagesintervall zusätzlich nur bei untätigem Gerät.',
           ),
+          if (stows.syncInBackground.value)
+            _intervalTile(
+              const Key('sync-interval'),
+              'Notiz-Sync alle',
+              stows.syncIntervalMin.value,
+              (v) => stows.syncIntervalMin.value = v,
+            ),
           _row(
             Icons.alarm,
             'Erinnerungen',
@@ -115,6 +130,29 @@ class _BatteryCheckPageState extends State<BatteryCheckPage> {
             Icons.phone_android,
             'Wenn Feder geöffnet ist',
             'Die Sync-Anzeige in der Leiste prüft alle 2 Sekunden den Übertragungsstand, der Film-Player speichert alle 5 Sekunden die Position. Beides nur bei geöffneter App.',
+          ),
+          SwitchListTile(
+            key: const Key('sync-mobile'),
+            secondary: const Icon(Icons.signal_cellular_alt),
+            title: const Text('Mobile Daten für Hintergrundläufe'),
+            subtitle: const Text('Aus: Hintergrund-Sync und Meldungsprüfung laufen nur ohne Datenvolumen-Begrenzung (WLAN).'),
+            value: stows.syncMobileData.value,
+            onChanged: (v) => setState(() => stows.syncMobileData.value = v),
+          ),
+          SwitchListTile(
+            key: const Key('sync-roaming'),
+            secondary: const Icon(Icons.public),
+            title: const Text('Auch im Roaming'),
+            subtitle: const Text('Nur wirksam, wenn mobile Daten erlaubt sind.'),
+            value: stows.syncRoaming.value,
+            onChanged: stows.syncMobileData.value ? (v) => setState(() => stows.syncRoaming.value = v) : null,
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Fakt: Android erlaubt Hintergrundläufe frühestens alle 15 Minuten. „5 Min.“ gilt deshalb nur bei geöffneter Feder (Meldungen); im Hintergrund wird daraus 15 Min. Die Schalter wirken nur auf Hintergrundläufe, nicht auf das, was du in der geöffneten App auslöst.',
+              style: TextStyle(fontSize: 12),
+            ),
           ),
           const Divider(),
           const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text('Wie Android Feder behandelt', style: TextStyle(fontWeight: FontWeight.bold))),

@@ -1,5 +1,6 @@
 import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
+import 'package:saber/data/sync_options.dart';
 import 'package:saber/data/crypto/local_migration.dart';
 import 'package:saber/pages/kino/kino_page.dart';
 import 'dart:async';
@@ -267,6 +268,22 @@ Future<void> startNotices() async {
     KinoLibrary.instance.addListener(replanResume);
     PdfLibrary.instance.addListener(replanResume);
     replanResume(const Duration(seconds: 12));
+    // Android erlaubt im Hintergrund frühestens alle 15 Minuten; kürzere Abstände (5 Min.) gelten
+    // deshalb nur, solange Feder läuft.
+    await stows.noticeIntervalMin.waitUntilRead();
+    Timer? fast;
+    void armFast() {
+      fast?.cancel();
+      fast = null;
+      final m = stows.noticeIntervalMin.value;
+      if (m >= SyncOptions.minBackground || !n.wantsAny) return;
+      fast = Timer.periodic(Duration(minutes: m), (_) => unawaited(n.runAll()));
+    }
+
+    for (final s in [stows.noticeIntervalMin, stows.noticeEvents, stows.noticeTasks, stows.noticeNews]) {
+      s.addListener(armFast);
+    }
+    armFast();
     if (n.wantsAny) await apply();
   } on Object catch (e, st) {
     Logger('Notices').warning('Meldungen konnten nicht gestartet werden: $e', e, st);
@@ -329,33 +346,36 @@ void setupBackgroundSync() {
 
   Workmanager().initialize(doBackgroundSync);
   setupNoticeTask();
-  if (!stows.syncInBackground.value) return;
 
   const uniqueName = 'background-sync';
-  const initialDelay = Duration(hours: 12);
-  final constraints = Constraints(
-    networkType: NetworkType.unmetered,
-    requiresBatteryNotLow: true,
-    requiresCharging: false,
-    requiresDeviceIdle: true,
-    requiresStorageNotLow: true,
-  );
+  Future<void> apply() async {
+    await Future.wait([
+      stows.syncIntervalMin.waitUntilRead(),
+      stows.syncMobileData.waitUntilRead(),
+      stows.syncRoaming.waitUntilRead(),
+    ]);
+    await Workmanager().cancelByUniqueName(uniqueName);
+    if (!stows.syncInBackground.value) return;
+    final every = Duration(minutes: SyncOptions.background(stows.syncIntervalMin.value));
+    final constraints = Constraints(
+      networkType: SyncOptions.network(mobile: stows.syncMobileData.value, roaming: stows.syncRoaming.value),
+      requiresBatteryNotLow: true,
+      requiresCharging: false,
+      // „Untätig“ nur beim Tagesintervall verlangen; sonst liefe der Sync kaum.
+      requiresDeviceIdle: stows.syncIntervalMin.value >= 600,
+      requiresStorageNotLow: true,
+    );
+    if (Platform.isAndroid) {
+      await Workmanager().registerPeriodicTask(uniqueName, uniqueName, frequency: every, initialDelay: every, constraints: constraints);
+    } else if (Platform.isIOS) {
+      await Workmanager().registerOneOffTask(uniqueName, uniqueName, initialDelay: every, constraints: constraints);
+    }
+  }
 
-  if (Platform.isAndroid)
-    Workmanager().registerPeriodicTask(
-      uniqueName,
-      uniqueName,
-      frequency: initialDelay,
-      initialDelay: initialDelay,
-      constraints: constraints,
-    );
-  else if (Platform.isIOS)
-    Workmanager().registerOneOffTask(
-      uniqueName,
-      uniqueName,
-      initialDelay: initialDelay,
-      constraints: constraints,
-    );
+  unawaited(apply());
+  for (final s in [stows.syncInBackground, stows.syncIntervalMin, stows.syncMobileData, stows.syncRoaming]) {
+    s.addListener(() => unawaited(apply()));
+  }
 }
 
 /// Meldungen: alle 30 Minuten (Android erlaubt mindestens 15) Kalender und News
@@ -369,6 +389,8 @@ void setupNoticeTask() {
       stows.noticeNews.waitUntilRead(),
       stows.noticeIntervalMin.waitUntilRead(),
       stows.resumeScheduled.waitUntilRead(),
+      stows.syncMobileData.waitUntilRead(),
+      stows.syncRoaming.waitUntilRead(),
     ]);
     final on = stows.noticeEvents.value || stows.noticeTasks.value || stows.noticeNews.value;
     // Nur „Weiterschauen/-lesen“ geplant: seltener Lauf (alle 12 Std.), der nur den Vorrat verlängert.
@@ -377,8 +399,8 @@ void setupNoticeTask() {
       await Workmanager().registerPeriodicTask(
         noticeTaskName,
         noticeTaskName,
-        frequency: Duration(minutes: on ? stows.noticeIntervalMin.value.clamp(15, 720).toInt() : 720),
-        constraints: Constraints(networkType: NetworkType.connected),
+        frequency: Duration(minutes: on ? SyncOptions.background(stows.noticeIntervalMin.value.clamp(5, 1440).toInt()) : 720),
+        constraints: Constraints(networkType: SyncOptions.network(mobile: stows.syncMobileData.value, roaming: stows.syncRoaming.value)),
       );
     } else {
       await Workmanager().cancelByUniqueName(noticeTaskName);
@@ -391,6 +413,9 @@ void setupNoticeTask() {
     s.addListener(() => unawaited(apply(replace: true)));
   }
   stows.resumeScheduled.addListener(() => unawaited(apply()));
+  for (final s in [stows.syncMobileData, stows.syncRoaming]) {
+    s.addListener(() => unawaited(apply(replace: true)));
+  }
 }
 
 @pragma('vm:entry-point')

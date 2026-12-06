@@ -1015,3 +1015,11 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Die Startseite, die Aufgabenliste, der Kalender-Abgleich und die News warten jetzt, bis die gespeicherten Zugangsdaten gelesen sind, bevor sie „nicht angemeldet“ melden.
 - „Weiterschauen/-lesen“: Der zuletzt geplante Stand wird gespeichert; ein seltener Hintergrundlauf (alle 12 Stunden, wenn keine andere Meldungsart an ist) verlängert den Vorrat, auch wenn Feder länger nicht geöffnet wurde.
 - Terminmeldungen mit Ort haben die Schaltfläche „Navigation“ (öffnet die Karten-App mit dem Ort als Ziel).
+
+## Nachbesserungen (Intervalle, Netz, Favoriten, Android-Kalender)
+
+- Prüf- und Sync-Intervalle: 5 Min., 15 Min., 30 Min., 1, 2, 3, 5, 10 Std., einmal am Tag. Android erlaubt wiederkehrende Hintergrundarbeit frühestens alle 15 Minuten; „5 Min.“ gilt für die Meldungsprüfung nur bei geöffneter App.
+- Schalter „Mobile Daten“ und „Roaming“ für die Hintergrundläufe (Sync, Meldungsprüfung), in Akku-Check.
+- Favoriten-Leiste: PDFs und angefangene Filme lassen sich per langem Drücken entfernen; ganz gelesene PDFs verlassen die Favoriten automatisch, fertig geschaute Filme verschwinden aus der Leiste.
+- Optional: Termine der Startseite in einen lokalen Android-Kalender „Feder“ spiegeln (Einweg, Lesen), damit Android Auto und andere Kalender-Leser sie zeigen.
+- Entfernt: Kalender-Labor, PDF-Labor, Blätter- und Lesestube-Protokoll-Export (das allgemeine Protokoll bleibt).

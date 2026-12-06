@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:saber/components/settings/about_feder.dart';
 import 'package:saber/components/settings/ai_settings_tile.dart';
 import 'package:saber/components/settings/nav_bar_tile.dart';
@@ -44,8 +43,6 @@ import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sentry/sentry_init.dart';
 import 'package:saber/data/tools/shape_pen.dart';
-import 'package:saber/pages/logs.dart' show logsHistory;
-import 'package:saber/pages/pdf_lab/pdf_lab_page.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:stow/stow.dart';
@@ -745,17 +742,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     },
                   ),
                 SettingsButton(
-                  title: 'PDF-Labor (Test)',
-                  subtitle:
-                      'Nur für Tests der geplanten PDF-Bibliothek: legt '
-                      'Test-Annotationen an und speichert sie zurück. '
-                      'Arbeitet standardmäßig an einer Kopie.',
-                  icon: Icons.science_outlined,
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const PdfLabPage()),
-                  ),
-                ),
-                SettingsButton(
                   title: 'Sicherung erstellen und weitergeben',
                   subtitle:
                       'Packt alle Notizen und das Tagebuch in eine ZIP-Datei '
@@ -828,51 +814,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       'alles ersetzt wird.',
                   icon: Icons.settings_backup_restore,
                   onPressed: () => _restoreBackup(context),
-                ),
-                SettingsButton(
-                  title: 'Blätter-Protokoll als Datei teilen',
-                  subtitle:
-                      'Nur Blätter-Zeilen, ohne Notiznamen. In Downloads '
-                      'speichern oder an Claude senden.',
-                  icon: Icons.ios_share,
-                  onPressed: () async {
-                    final lines = [
-                      for (final r in logsHistory.history)
-                        if (r.loggerName == 'Blaettern')
-                          '${r.time.toIso8601String().substring(11, 23)} '
-                              '${r.message}',
-                    ];
-                    if (lines.isEmpty) return;
-                    final dir = await getTemporaryDirectory();
-                    final file = File('${dir.path}/blaettern-protokoll.txt');
-                    await file.writeAsString(lines.join('\n'));
-                    await SharePlus.instance.share(
-                      ShareParams(files: [XFile(file.path)]),
-                    );
-                  },
-                ),
-                SettingsButton(
-                  title: 'Lesestube-Protokoll als Datei teilen',
-                  subtitle:
-                      'Öffnen, Vorschaubilder und Fehler der Lesestube. '
-                      'Enthält Buchtitel. Die Zeilen stehen auch im '
-                      'allgemeinen Protokoll.',
-                  icon: Icons.menu_book,
-                  onPressed: () async {
-                    final lines = [
-                      for (final r in logsHistory.history)
-                        if (r.loggerName == 'Lesestube')
-                          '${r.time.toIso8601String().substring(11, 23)} '
-                              '${r.message}',
-                    ];
-                    if (lines.isEmpty) return;
-                    final dir = await getTemporaryDirectory();
-                    final file = File('${dir.path}/lesestube-protokoll.txt');
-                    await file.writeAsString(lines.join('\n'));
-                    await SharePlus.instance.share(
-                      ShareParams(files: [XFile(file.path)]),
-                    );
-                  },
                 ),
                 SettingsButton(
                   title: t.logs.viewLogs,
