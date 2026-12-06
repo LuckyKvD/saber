@@ -24,7 +24,7 @@ void main() {
   test('Unteraufgaben hängen an der Hauptaufgabe, Waisen stehen oben', () {
     final all = TaskView.arrange(tasks, now: now);
     expect(titles(all), isNot(contains('Unter B')));
-    expect(all.firstWhere((n) => n.task.uid == 'b').children.map((e) => e.title), ['Unter B']);
+    expect(all.firstWhere((n) => n.task.uid == 'b').children.map((e) => e.task.title), ['Unter B']);
     expect(titles(all), contains('Waise'));
   });
 
