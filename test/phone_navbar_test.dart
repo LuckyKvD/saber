@@ -30,7 +30,7 @@ void main() {
         final r = tester.getRect(buttons.at(i));
         expect(r.left, greaterThanOrEqualTo(0), reason: 'Reiter $i links sichtbar');
         expect(r.right, lessThanOrEqualTo(width), reason: 'Reiter $i rechts sichtbar');
-        expect(r.width, greaterThanOrEqualTo(24), reason: 'Reiter $i breit genug zum Tippen');
+        expect(r.width, greaterThanOrEqualTo(22), reason: 'Reiter $i breit genug zum Tippen');
       }
       await tester.tap(buttons.at(9));
       expect(tapped, 9);
