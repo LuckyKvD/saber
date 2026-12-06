@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 /// Woher die Fotos kommen.
 enum PhotoSource {
-  /// Systemgalerie (auf Samsung: Samsung Galerie / Fotoauswahl des Systems).
+  /// Systemgalerie (Galerie bzw. Fotoauswahl des Systems).
   gallery('system', 'Galerie (System)'),
   camera('camera', 'Kamera'),
   googlePhotos('google', 'Google Fotos'),

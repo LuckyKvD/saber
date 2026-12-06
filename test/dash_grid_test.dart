@@ -126,9 +126,9 @@ void main() {
       final host = FakeHost();
       await pump(tester, host: host);
       expect(find.textContaining('verpasst'), findsWidgets);
-      await tester.tap(find.text('Bernd Kissel').last);
+      await tester.tap(find.text('Max Beispiel').last);
       await tester.pump();
-      expect(host.calls_, contains('dial:Bernd Kissel'));
+      expect(host.calls_, contains('dial:Max Beispiel'));
     });
   });
 
@@ -311,7 +311,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('dash-contact-u2')));
       await tester.longPress(find.byKey(const ValueKey('dash-contact-u3')));
       await tester.pump();
-      expect(host.calls_, containsAll(['call:Bernd Kissel', 'sheet:Claudia Meier']));
+      expect(host.calls_, containsAll(['call:Max Beispiel', 'sheet:Claudia Meier']));
     });
   });
 

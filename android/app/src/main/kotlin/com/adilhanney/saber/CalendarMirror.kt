@@ -14,7 +14,7 @@ import org.json.JSONArray
 /**
  * Feder spiegelt die Termine der Startseite in einen eigenen lokalen Android-Kalender "Feder".
  * Programme, die den Android-Kalender lesen (zum Beispiel der Kalender in Android Auto,
- * Google Maps, Samsung Kalender), zeigen sie dann an. Einrichtung nur in eine Richtung:
+ * Google Maps, Kalender-Apps), zeigen sie dann an. Einrichtung nur in eine Richtung:
  * Änderungen im Android-Kalender kommen nicht zurück nach Feder.
  */
 class CalendarMirror(private val activity: Activity) {

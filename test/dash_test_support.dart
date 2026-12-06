@@ -36,7 +36,7 @@ class FakeHost implements DashHost {
   @override
   List<DavContact> favContacts = const [
     DavContact(uid: 'u1', name: 'Anna Schmidt', phones: [DavPhone('Mobil', '0171 1')]),
-    DavContact(uid: 'u2', name: 'Bernd Kissel', phones: [DavPhone('Mobil', '0171 2')]),
+    DavContact(uid: 'u2', name: 'Max Beispiel', phones: [DavPhone('Mobil', '0171 2')]),
     DavContact(uid: 'u3', name: 'Claudia Meier', phones: [DavPhone('Mobil', '0171 3')]),
     DavContact(uid: 'u4', name: 'Dieter Hansen', phones: [DavPhone('Mobil', '0171 4')]),
     DavContact(uid: 'u5', name: 'Eva Dittberner', phones: [DavPhone('Mobil', '0171 5')]),
@@ -44,7 +44,7 @@ class FakeHost implements DashHost {
   @override
   List<CallEntry> calls = [
     CallEntry(number: '0171 1', name: 'Anna Schmidt', type: 3, date: DateTime.now().subtract(const Duration(hours: 1)), duration: 0),
-    CallEntry(number: '0171 2', name: 'Bernd Kissel', type: 2, date: DateTime.now().subtract(const Duration(hours: 5)), duration: 125),
+    CallEntry(number: '0171 2', name: 'Max Beispiel', type: 2, date: DateTime.now().subtract(const Duration(hours: 5)), duration: 125),
     CallEntry(number: '069 55', type: 1, date: DateTime.now().subtract(const Duration(days: 2)), duration: 40),
   ];
   @override

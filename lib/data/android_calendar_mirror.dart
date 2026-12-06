@@ -9,7 +9,7 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
 /// Feder: Spiegelt die Termine der Startseite in einen eigenen lokalen Android-Kalender „Feder“,
-/// damit Programme, die den Android-Kalender lesen (Android Auto, Google Maps, Samsung Kalender),
+/// damit Programme, die den Android-Kalender lesen (Android Auto, Google Maps, Kalender-Apps),
 /// sie anzeigen. Nur in diese Richtung; es verlässt nichts das Gerät.
 abstract class AndroidCalendarMirror {
   static final _log = Logger('AndroidCalendarMirror');

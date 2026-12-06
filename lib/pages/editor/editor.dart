@@ -3350,7 +3350,7 @@ class EditorState extends State<Editor> {
     if (source == null) return const [];
     if (source == PhotoSource.files) return _pickPhotosWithFilePicker();
 
-    // Tagebuch: eigene Kamera, startet mit der Selfie-Kamera (die Samsung-Kamera ignoriert die Vorgabe).
+    // Tagebuch: eigene Kamera, startet mit der Selfie-Kamera (manche Hersteller-Kameras ignorieren die Vorgabe).
     if (source == PhotoSource.camera && Diary.isDiaryPath(coreInfo.filePath)) {
       final tmp = await FederCameraPage.open(context, video: false);
       if (tmp == null) return const [];

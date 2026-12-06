@@ -93,7 +93,7 @@ Ohne diese Schritte baut der Workflow bewusst nicht (kein Fallback-Key).
 ## 8. Bekannte Fehler und offene Punkte
 
 - App-Icon und Texte enthalten noch Saber-Reste (Phase 7).
-- Samsung-Mehrfenster und Manifest-Attribute nicht geprüft.
+- Herstellerspezifische Mehrfenster-Modi und Manifest-Attribute nicht geprüft.
 - AES-Modus der Saber-Nextcloud-Verschlüsselung nicht verifiziert.
 
 ## 9. Technische Notizen Phase 2 und 3
@@ -725,7 +725,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - **Unsicher/Grenzen:** MP4 (H.264/AAC) ist nach Plattform-Stand abspielbar; andere Codecs (H.265 ohne Gerätedecoder, AC3-Ton) ungeprüft. Keine Untertitel, keine Wiedergabe über Cast/HDMI-Auswahl, keine Audiospurwahl. Episodentitel kommen aus dem Dateinamen, nicht von TMDB. Ob TMDB das Zwischenspeichern der Plakate ausdrücklich erlaubt, ist nicht geprüft.
 
 ### Feder-Kino Stufe 2 (Build 360)
-- **Fakt:** Kino steht im Kopfmenü (Navigationsleiste) nur auf Geräten mit gewähltem Kino-Ordner; auf dem S26 ohne Ordner erscheint nichts. `HomePage.subpages` und `HomeRoutes.routes` sind dafür dynamisch und bleiben indexgleich.
+- **Fakt:** Kino steht im Kopfmenü (Navigationsleiste) nur auf Geräten mit gewähltem Kino-Ordner; auf einem Gerät ohne Ordner erscheint nichts. `HomePage.subpages` und `HomeRoutes.routes` sind dafür dynamisch und bleiben indexgleich.
 - **Fakt:** Dritter Reiter „Eigene Filme“: Videos, die nicht `Name (Jahr)` heißen (Zahlen, Urlaubsvideos), landen automatisch dort und werden **nicht** bei TMDB gesucht. Umsortieren per langem Druck auf das Plakat oder Detailseite ⋮ („Nach Filme/Serien/Eigene Filme verschieben“); die Zuordnung ist lokal gespeichert (`cat`), Filme wandern zwischen Filme und Eigene, Serien zwischen Serien und Eigene. Wird ein Eintrag aus „Eigene“ verschoben, sucht Feder dafür bei TMDB. „Titel ändern“ ist nur in Feder (Datei bleibt unverändert) und wird als Suchbegriff genutzt.
 - **Fakt:** Fehlt ein Plakat (Eigene Filme, kein TMDB-Treffer), nimmt Feder ein Einzelbild aus dem Video: nativ per `MediaMetadataRetriever` (Kanal `de.luckykvd.feder/frame`, Hintergrund-Thread, ca. 18 % der Laufzeit, 342 px, JPEG in `kino/frames`). **Unsicher:** Ob das Bild bei jedem Codec/Container gelingt, ist ungeprüft; scheitert es, bleibt der Textplatzhalter. Bei Serien dient die erste Folge.
 - **Fakt:** Startseite: Streifen „Angefangen“ unter den Favoriten (nur mit Kino-Ordner). Film: Position > 0. Serie: angefangene Folge, sonst die nächste ungesehene nach der zuletzt gesehenen. Tippen spielt weiter, langer Druck: Folge/Film als gesehen markieren, ganze Serie als gesehen, Fortschritt löschen, Details. Auf der Film-Detailseite gibt es dazu den Knopf „Als gesehen markieren“.
@@ -737,7 +737,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - **Fakt (Mini-Fenster in Feder):** Knopf „Verkleinern“ (Symbol Bild-in-Bild) in der Wiedergabeseite lässt den Film in einem schwebenden, verschiebbaren Fenster über der ganzen App weiterlaufen (`kino_mini_overlay.dart`, liegt im App-Builder über dem Navigator, unter der App-Sperre). Du kannst damit Notizen machen. Knöpfe im Fenster: Play/Pause, Größe (240/340/460 px Breite), Vergrößern (öffnet die Seite wieder), Schließen. Zurück-Taste in der Seite beendet die Wiedergabe wie bisher.
 - **Fakt (System-Bild-in-Bild):** Manifest `supportsPictureInPicture`, Kanal `de.luckykvd.feder/pip`. Solange ein Film läuft, tritt Feder beim Verlassen der App selbst ins Bild-in-Bild ein (Android 12+: `setAutoEnterEnabled`, Android 8 bis 11: `onUserLeaveHint`); im Bild-in-Bild zeigt Feder nur das Video. Zusätzlich Knopf „Bild-in-Bild“ in der Seite. Pausiert der Film, tritt Feder nicht automatisch ein. Wird die App ohne Bild-in-Bild verlassen, pausiert der Film nach ca. 1 s.
 - **Fakt (Grenze):** Das System-Bild-in-Bild ist das ganze Feder-Fenster; währenddessen ist Feder selbst nicht bedienbar. Notizen neben dem Film gehen nur über das Mini-Fenster, Browser/Mail daneben nur über das System-Bild-in-Bild.
-- **Unsicher:** Beides auf dem Gerät ungetestet. Offen: Verhalten von One UI beim automatischen Eintreten, ob die Wiedergabe im Bild-in-Bild bei jedem Gerät ohne Unterbrechung weiterläuft, ob die Fenstergröße des Mini-Fensters auf dem Tablet passt. Die Wiedergabe läuft nur, solange Feder im Vordergrund oder im Bild-in-Bild ist.
+- **Unsicher:** Beides auf dem Gerät ungetestet. Offen: Verhalten der Hersteller-Oberfläche beim automatischen Eintreten, ob die Wiedergabe im Bild-in-Bild bei jedem Gerät ohne Unterbrechung weiterläuft, ob die Fenstergröße des Mini-Fensters auf dem Tablet passt. Die Wiedergabe läuft nur, solange Feder im Vordergrund oder im Bild-in-Bild ist.
 
 ### Trakt ohne Client-Secret (Build 362)
 - **Fakt (Quelle: developer.trakt.tv/docs/authentication-oauth, /docs/pkce; trakt/trakt-api#974):** Trakt stellt seit 2026-10-01 neuen API-Apps kein Client-Secret mehr aus; es gilt als veraltet, PKCE (nur S256) ist empfohlen. Die Anmeldeadressen stehen auf `auth.trakt.tv`.
@@ -764,7 +764,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 
 ### Telefon: Annehmen/Auflegen, Kontakte bearbeiten/löschen, Bewertungen auf Covern (Build 366)
 - **Anrufleiste** (`call_bar.dart`, `phone_state.dart`, `CallStateChannel.kt`): bei klingelndem oder laufendem Anruf erscheint über der ganzen App eine Leiste mit Annehmen, Auflegen/Ablehnen und Gesprächsdauer; in der Wähltastatur wird aus „Anrufen“ während eines Anrufs „Auflegen“ (bzw. „Annehmen“/„Ablehnen“). Berechtigungen `READ_PHONE_STATE` und `ANSWER_PHONE_CALLS` werden beim ersten Öffnen der Wähltastatur abgefragt. Auflegen per `TelecomManager.endCall` (ab Android 9), Annehmen per `acceptRingingCall`.
-- **Grenze (Fakt):** Feder ist nicht die Standard-Telefon-App. Halten, Stumm, Lautsprecher und ein eigener Anrufbildschirm gibt es nicht; Samsungs Anrufbildschirm bleibt daneben. Name des Anrufers wird nicht angezeigt. Unsicher: Verhalten auf One UI ungetestet, `endCall` kann auf manchen Geräten false liefern.
+- **Grenze (Fakt):** Feder ist nicht die Standard-Telefon-App. Halten, Stumm, Lautsprecher und ein eigener Anrufbildschirm gibt es nicht; der Anrufbildschirm des Systems bleibt daneben. Name des Anrufers wird nicht angezeigt. Unsicher: Verhalten auf Hersteller-Oberflächen ungetestet, `endCall` kann auf manchen Geräten false liefern.
 - **Kontakte bearbeiten/löschen:** ⋮-Menü an Kontaktzeilen (Wähltastatur: Kontakte und Favoriten; Startseite: Kontakte-Karte und „Kontakte wählen“), „Neu“ auch in der Kontaktsuche der Wähltastatur. Bearbeiten lädt die vCard, ersetzt nur Name, Firma, Nummern, E-Mail, Notiz (mit `If-Match`), Foto, Adresse, Kategorien und Faxnummern bleiben. Löschen ist endgültig auf dem Server (Rückfrage). Weitere Nummern laufen im Dialog als „Telefon“; Bezeichnungen wie „Haupt“ gehen dabei verloren.
 - **Kino:** Cover zeigen unten links die TMDB-Bewertung, unten rechts die eigene.
 
@@ -784,7 +784,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 ### Kontaktfotos (Build 373)
 - Im Dialog „Neuer Kontakt“/„Kontakt bearbeiten“: runde Vorschau, „Foto“/„Foto ändern“ (Galerie, Kamera, Dateien … wie bei Dokumenten) und „Entfernen“. Das Bild wird mittig quadratisch zugeschnitten, auf 400 px verkleinert und als JPEG (Qualität 85, meist 20–60 KB) in die vCard geschrieben (`PHOTO;ENCODING=b;TYPE=JPEG`, bei vCard-4.0-Karten als data-URI, gefaltet auf 75 Zeichen).
 - Beim Bearbeiten bleibt ein vorhandenes Foto, wenn du es nicht anfasst; ein ersetztes oder entferntes Foto überschreibt das alte (`DavContacts.rewrite(photo:/removePhoto:)`).
-- Grenze: Feder liest Fotos bis 200 KB aus der vCard; größere Fotos anderer Programme zeigt Feder nicht an und behält sie beim Speichern, sofern du das Foto nicht änderst. Unsicher: gegen echte Nextcloud/Samsung-Kontakte ungetestet.
+- Grenze: Feder liest Fotos bis 200 KB aus der vCard; größere Fotos anderer Programme zeigt Feder nicht an und behält sie beim Speichern, sofern du das Foto nicht änderst. Unsicher: gegen echte Nextcloud-/Geräte-Kontakte ungetestet.
 
 ### Kontakt speichern: 412 „Der Eintrag wurde inzwischen woanders geändert“ (Build 375)
 - Beobachtet beim Speichern eines Kontakts mit Foto: Nextcloud lehnte das `PUT` mit `If-Match` ab (412). Ursache nicht bestätigt (Vermutung: ETag beim Lesen verändert, z. B. `-gzip` oder `W/` durch Proxy/Kompression).
@@ -878,7 +878,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - Größen-Griff am Widget: 68 px Trefferfläche statt 56 px.
 
 ### Nachtrag: eigene Kamera, verschlüsselte Videos, Medien-Übersicht
-- **Kamera im Tagebuch** (`lib/pages/camera/`): eigene Kamera-Seite über das Paket `camera` (CameraX). Startet immer mit der Frontkamera, Umschalter vorhanden. Grund: die Samsung-Kamera ignoriert die Selfie-Vorgabe per Intent. Foto: 1080p ohne Ton; Video: 720p, 3 Mbit/s, höchstens 120 s (ca. 3 MB pro Minute). Außerhalb des Tagebuchs bleibt die Systemkamera.
+- **Kamera im Tagebuch** (`lib/pages/camera/`): eigene Kamera-Seite über das Paket `camera` (CameraX). Startet immer mit der Frontkamera, Umschalter vorhanden. Grund: manche Hersteller-Kameras ignorieren die Selfie-Vorgabe per Intent. Foto: 1080p ohne Ton; Video: 720p, 3 Mbit/s, höchstens 120 s (ca. 3 MB pro Minute). Außerhalb des Tagebuchs bleibt die Systemkamera.
 - **Verschlüsselung**: `.mp4` und `.m4a` gehören jetzt zu den lokal verschlüsselten Dateitypen (`LocalCrypto`, Format FDL1). Die Umwandlung bestehender Dateien übernimmt `LocalMigration`.
 - **Nextcloud**: Videos und Sprachnotizen gehen in der lokalen Verschlüsselung (FDL1) unverändert zum Server und zurück (`SaberSyncInterface.readLocalFile/writeLocalFile`). Das vermeidet ein zweites Ver-/Entschlüsseln im Hauptthread. Zeitgrenze für Medien 15 min statt 2 min. Grenze: Der Pfad ist an diese Dateien nicht gebunden (wie bei der lokalen Verschlüsselung); wer den Server beherrscht, könnte zwei Mediendateien vertauschen, aber nicht lesen. Ganze Datei liegt beim Übertragen im Arbeitsspeicher (bei 3 MB/min unkritisch, ältere große Videos könnten Probleme machen).
 - **Wiedergabe**: Entschlüsselung in eine Zwischendatei im Cache, die beim Verlassen der Seite und beim Öffnen des Tagebuchs gelöscht wird.
