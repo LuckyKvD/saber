@@ -21,6 +21,7 @@ import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/components/shelf/shelf_files.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/home/dash/dash_kino.dart';
+import 'package:saber/pages/home/dash/dash_note_reminders.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
 import 'package:saber/pages/home/dash/dash_util.dart';
 import 'package:saber/pages/home/dashboard_edit.dart' show taskPriorityBucket;
@@ -37,6 +38,7 @@ void registerDashWidgets() {
   _registered = true;
   _registerPhase2();
   registerDashKino();
+  registerDashNoteReminders();
   DashRegistry.register(
     const DashWidgetType(
       id: DashTypes.zuletzt,

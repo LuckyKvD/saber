@@ -16,6 +16,8 @@ abstract final class DashTypes {
   static const tag = 'tagesuebersicht';
   // Phase 3
   static const kino = 'kino';
+  // Phase 4c
+  static const notizErinnerungen = 'notiz_erinnerungen';
 }
 
 /// Standard-Layouts, wenn für Gerät, Ausrichtung und Spaltenzahl noch nichts gespeichert ist.

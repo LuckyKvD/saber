@@ -6,10 +6,11 @@ import 'package:saber/data/routes.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
-String _fmt(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year} ${_two(d.hour)}:${_two(d.minute)}';
+/// Datum und Uhrzeit für Listen.
+String fmtReminderTime(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year} ${_two(d.hour)}:${_two(d.minute)}';
 
 /// Ziel einer Erinnerung in Worten.
-String _target(NoteReminder r) {
+String reminderTarget(NoteReminder r) {
   if (r.page == null) return 'ganzes Notizbuch';
   return r.y == null ? 'Seite ${r.page! + 1}' : 'Bereich auf Seite ${r.page! + 1}';
 }
@@ -132,8 +133,8 @@ class _NoteReminderDialogState extends State<_NoteReminderDialog> {
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(_fmt(DateTime.fromMillisecondsSinceEpoch(r.when))),
-                  subtitle: Text('${_target(r)} · ${r.repeatText}${r.label.isEmpty ? '' : ' · ${r.label}'}'),
+                  title: Text(fmtReminderTime(DateTime.fromMillisecondsSinceEpoch(r.when))),
+                  subtitle: Text('${reminderTarget(r)} · ${r.repeatText}${r.label.isEmpty ? '' : ' · ${r.label}'}'),
                   trailing: IconButton(
                     icon: const Icon(Icons.delete_outline),
                     tooltip: 'Löschen',
@@ -293,8 +294,8 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
                     leading: Icon(it.next == null ? Icons.notifications_off_outlined : Icons.notifications_active_outlined),
                     title: Text(it.r.title),
                     subtitle: Text(
-                      '${it.next == null ? 'abgelaufen (${_fmt(DateTime.fromMillisecondsSinceEpoch(it.r.when))})' : _fmt(it.next!)}'
-                      ' · ${_target(it.r)} · ${it.r.repeatText}',
+                      '${it.next == null ? 'abgelaufen (${fmtReminderTime(DateTime.fromMillisecondsSinceEpoch(it.r.when))})' : fmtReminderTime(it.next!)}'
+                      ' · ${reminderTarget(it.r)} · ${it.r.repeatText}',
                     ),
                     onTap: () => context.push(RoutePaths.editFilePathAt(it.r.path, page: it.r.page, y: it.r.y)),
                     trailing: IconButton(

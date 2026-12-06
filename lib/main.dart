@@ -1,3 +1,4 @@
+import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/crypto/local_migration.dart';
 import 'package:saber/pages/kino/kino_page.dart';
@@ -401,6 +402,7 @@ class const App({super.key}) extends StatefulWidget {
     'subpage': HomePage.dashboardSubpage,
   });
   static final _router = GoRouter(
+    observers: [NavTopObserver.instance],
     navigatorKey: kinoNavigatorKey,
     initialLocation: initialLocation,
     routes: <GoRoute>[

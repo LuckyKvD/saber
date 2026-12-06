@@ -13,6 +13,7 @@ import 'package:saber/pages/home/home.dart';
 Future<void> settle(WidgetTester t) async {
   await t.pump();
   await t.pump(const Duration(milliseconds: 400));
+  await t.pump(const Duration(milliseconds: 400));
 }
 
 void main() {
@@ -22,7 +23,7 @@ void main() {
     final routes = HomeRoutes.routes;
     String? sub(String path) {
       final i = navIndexFor(path, routes);
-      return i == null || i < 0 ? null : routes[i].path;
+      return i < 0 ? null : routes[i].path;
     }
 
     expect(sub(RoutePaths.edit), '/home/${HomePage.browseSubpage}');
@@ -31,13 +32,11 @@ void main() {
     expect(sub(RoutePaths.sheet), '/home/${HomePage.sheetsSubpage}');
     expect(sub(RoutePaths.pdfRead), '/home/${HomePage.pdfSubpage}');
     expect(sub(RoutePaths.calc), '/home/${HomePage.calcSubpage}');
-    // Startseiten haben ihre eigene Leiste, Login/Protokoll keine
-    expect(navIndexFor('/home/start', routes), isNull);
-    expect(navIndexFor(RoutePaths.login, routes), isNull);
-    expect(navIndexFor(RoutePaths.logs, routes), isNull);
+    expect(sub('/home/${HomePage.kinoSubpage}'), '/home/${HomePage.kinoSubpage}');
+    expect(sub(RoutePaths.login), isNull);
   });
 
-  testWidgets('Leiste auf Unterseiten, Aus/Ausblenden, Wechsel mit Absicherung', (tester) async {
+  testWidgets('Leiste auch bei push und eigenen Seiten, nicht bei Dialogen und Startseiten', (tester) async {
     tester.view.physicalSize = const Size(412 * 3, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -45,8 +44,10 @@ void main() {
     stows.navBarCollapsed.value = false;
     NavSuppress.count.value = 0;
 
+    final observer = NavTopObserver();
     final router = GoRouter(
-      initialLocation: RoutePaths.doc,
+      observers: [observer],
+      initialLocation: '/home/start',
       routes: [
         GoRoute(path: RoutePaths.doc, builder: (_, _) => const Scaffold(body: Text('DOKUMENT'))),
         GoRoute(path: RoutePaths.home, builder: (_, _) => const Scaffold(body: Text('START'))),
@@ -55,25 +56,44 @@ void main() {
     await tester.pumpWidget(
       MaterialApp.router(
         routerConfig: router,
-        builder: (_, child) => GlobalNav(router: router, child: child!),
+        builder: (_, child) => GlobalNav(router: router, observer: observer, child: child!),
       ),
     );
     await settle(tester);
-    expect(find.byType(TopAdwaitaNavbar), findsOneWidget);
-    expect(find.text('DOKUMENT'), findsOneWidget);
+    // Startseite: eigene Leiste, keine globale
+    expect(find.text('START'), findsOneWidget);
+    expect(find.byType(TopAdwaitaNavbar), findsNothing);
 
-    // Einklappen (bei „An“) und wieder ausklappen
+    // Dokument per push geöffnet (wie in der App): Leiste ist da
+    unawaited_(router.push(RoutePaths.doc));
+    await settle(tester);
+    expect(find.text('DOKUMENT'), findsOneWidget);
+    expect(find.byType(TopAdwaitaNavbar), findsOneWidget);
+
+    // Dialog über dem Dokument ändert nichts, Dialog über der Startseite zeigt keine Leiste
+    router.pop();
+    await settle(tester);
+    expect(find.byType(TopAdwaitaNavbar), findsNothing);
+    final nav = router.routerDelegate.navigatorKey.currentState!;
+    unawaited_(showDialog<void>(context: nav.context, builder: (_) => const AlertDialog(content: Text('DIALOG'))));
+    await settle(tester);
+    expect(find.text('DIALOG'), findsOneWidget);
+    expect(find.byType(TopAdwaitaNavbar), findsNothing);
+    nav.pop();
+    await settle(tester);
+
+    // Eigene Seite über der Startseite (wie Film-Details): Leiste ist da
+    unawaited_(nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('DETAILS')))));
+    await settle(tester);
+    expect(find.text('DETAILS'), findsOneWidget);
+    expect(find.byType(TopAdwaitaNavbar), findsOneWidget);
+
+    // Einklappen (bei „An"), dauerhaft ignoriert es
     stows.navBarCollapsed.value = true;
     await settle(tester);
     expect(find.byType(TopAdwaitaNavbar), findsNothing);
-    expect(find.text('DOKUMENT'), findsOneWidget);
-    stows.navBarCollapsed.value = false;
-    await settle(tester);
-    expect(find.byType(TopAdwaitaNavbar), findsOneWidget);
-
-    // Dauerhaft: Einklappen wirkt nicht
+    expect(find.text('DETAILS'), findsOneWidget);
     stows.navBarMode.value = NavBarMode.always;
-    stows.navBarCollapsed.value = true;
     await settle(tester);
     expect(find.byType(TopAdwaitaNavbar), findsOneWidget);
     stows.navBarCollapsed.value = false;
@@ -86,25 +106,30 @@ void main() {
     await settle(tester);
     expect(find.byType(TopAdwaitaNavbar), findsOneWidget);
 
-    // Wechsel gesperrt, wenn Speichern misslingt
+    // Wechsel gesperrt, wenn Speichern misslingt; sonst zur Startseite des Reiters
+    nav.pop();
+    await settle(tester);
+    unawaited_(router.push(RoutePaths.doc));
+    await settle(tester);
+    expect(find.text('DOKUMENT'), findsOneWidget);
     Future<bool> blocked() async => false;
     NavGuard.add(blocked);
-    await tester.tap(find.byType(FilledButton).first);
+    await tester.tap(find.byType(FilledButton).at(1));
     await settle(tester);
     expect(find.text('DOKUMENT'), findsOneWidget);
     NavGuard.remove(blocked);
-
-    // Wechsel erlaubt: Startseite hat ihre eigene Leiste, die globale verschwindet
-    await tester.tap(find.byType(FilledButton).first);
+    await tester.tap(find.byType(FilledButton).at(1));
     await settle(tester);
     expect(find.text('START'), findsOneWidget);
     expect(find.byType(TopAdwaitaNavbar), findsNothing);
 
     // Aus: auch auf Unterseiten keine Leiste
     stows.navBarMode.value = NavBarMode.off;
-    router.go(RoutePaths.doc);
+    unawaited_(router.push(RoutePaths.doc));
     await settle(tester);
     expect(find.text('DOKUMENT'), findsOneWidget);
     expect(find.byType(TopAdwaitaNavbar), findsNothing);
   });
 }
+
+void unawaited_(Future<void> f) {}

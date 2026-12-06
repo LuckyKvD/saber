@@ -42,8 +42,8 @@ abstract class NavBarMode {
   static const off = 0, on = 1, always = 2;
 }
 
-/// Welcher Reiter der Leiste zu einer Adresse gehört (`-1` = keiner), `null` = keine Leiste.
-int? navIndexFor(String path, List<HomeRoute> routes) {
+/// Welcher Reiter der Leiste zu einer Adresse oder einem Seitennamen gehört (`-1` = keiner).
+int navIndexFor(String path, List<HomeRoute> routes) {
   String? sub;
   if (path == RoutePaths.edit || path == RoutePaths.split || path == RoutePaths.search) {
     sub = HomePage.browseSubpage;
@@ -57,17 +57,92 @@ int? navIndexFor(String path, List<HomeRoute> routes) {
     sub = HomePage.kinoSubpage;
   } else if (path == RoutePaths.calc) {
     sub = HomePage.calcSubpage;
+  } else if (path.startsWith('${RoutePaths.prefixOfHome}/')) {
+    return routes.indexWhere((r) => r.path == path);
   } else {
-    return null; // Startseiten haben ihre eigene Leiste; Login/Protokoll keine
+    return -1;
   }
   return routes.indexWhere((r) => r.path.endsWith('/$sub'));
 }
 
+/// Merkt sich, welche Seite (kein Dialog, kein Menü) gerade oben liegt. Die Leiste richtet sich
+/// danach und nicht nach der Router-Adresse: Notizen, Dokumente, Tabellen werden per „push“
+/// geöffnet und Kino-Details als eigene Seite, dabei ändert sich die Adresse nicht.
+class NavTopObserver extends NavigatorObserver {
+  NavTopObserver();
+
+  static final instance = NavTopObserver();
+
+  final List<Route<dynamic>> _stack = [];
+
+  /// Zählt hoch, wenn sich die oberste Seite ändern kann.
+  final ValueNotifier<int> changed = ValueNotifier(0);
+
+  PageRoute<dynamic>? get topPage {
+    for (var i = _stack.length - 1; i >= 0; i--) {
+      final r = _stack[i];
+      if (r is PageRoute) return r;
+    }
+    return null;
+  }
+
+  void _bump() {
+    SchedulerBinding.instance.addPostFrameCallback((_) => changed.value++);
+    SchedulerBinding.instance.scheduleFrame();
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.add(route);
+    _bump();
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _bump();
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _stack.remove(route);
+    _bump();
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final i = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
+    if (i >= 0) {
+      if (newRoute != null) {
+        _stack[i] = newRoute;
+      } else {
+        _stack.removeAt(i);
+      }
+    } else if (newRoute != null) {
+      _stack.add(newRoute);
+    }
+    _bump();
+  }
+}
+
+/// Ob die Seite eine Startseite ist (die hat ihre eigene Leiste) oder Login/Protokoll.
+bool isOwnNavPage(PageRoute<dynamic> top) {
+  final name = top.settings.name;
+  final args = top.settings.arguments;
+  if (name == RoutePaths.home || name == RoutePaths.login || name == RoutePaths.logs) return true;
+  if (top.settings is Page && args is Map && args.containsKey('subpage')) return true;
+  return false;
+}
+
 /// Legt die obere Leiste über alle Seiten, die nicht ohnehin eine haben.
 class GlobalNav extends StatefulWidget {
-  const GlobalNav({super.key, required this.router, required this.child});
+  GlobalNav({super.key, required this.router, required this.child, NavTopObserver? observer})
+    : observer = observer ?? _defaultObserver;
+
+  static final _defaultObserver = NavTopObserver.instance;
 
   final GoRouter router;
+  final NavTopObserver observer;
   final Widget child;
 
   @override
@@ -79,6 +154,7 @@ class _GlobalNavState extends State<GlobalNav> {
   void initState() {
     super.initState();
     widget.router.routerDelegate.addListener(_rebuild);
+    widget.observer.changed.addListener(_rebuild);
     NavSuppress.count.addListener(_rebuild);
     stows.navBarMode.addListener(_rebuild);
     stows.navBarCollapsed.addListener(_rebuild);
@@ -89,6 +165,7 @@ class _GlobalNavState extends State<GlobalNav> {
   @override
   void dispose() {
     widget.router.routerDelegate.removeListener(_rebuild);
+    widget.observer.changed.removeListener(_rebuild);
     NavSuppress.count.removeListener(_rebuild);
     stows.navBarMode.removeListener(_rebuild);
     stows.navBarCollapsed.removeListener(_rebuild);
@@ -144,9 +221,16 @@ class _GlobalNavState extends State<GlobalNav> {
   Widget build(BuildContext context) {
     final mode = stows.navBarMode.value;
     final routes = HomeRoutes.routes;
-    final index = navIndexFor(_path, routes);
+    final top = widget.observer.topPage;
     final suppressed = NavSuppress.count.value > 0 || DynamicMaterialApp.isFullscreen;
-    final show = index != null && mode != NavBarMode.off && !suppressed;
+    final show = top != null && !isOwnNavPage(top) && mode != NavBarMode.off && !suppressed;
+    var index = -1;
+    if (show) {
+      final name = top!.settings.name;
+      index = name == null ? -1 : navIndexFor(name, routes);
+      // Eigene Seite über einer Startseite (z. B. Film-Details): Reiter der Startseite darunter.
+      if (index < 0) index = navIndexFor(_path, routes);
+    }
     final collapsed = show && mode == NavBarMode.on && stows.navBarCollapsed.value;
     final bar = show && !collapsed;
 
