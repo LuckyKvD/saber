@@ -25,6 +25,7 @@ import 'package:saber/data/nextcloud/nc_http_overrides.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/notify/notices.dart';
+import 'package:saber/data/notify/note_reminders.dart';
 import 'package:saber/pages/news/news_page.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/quick_note.dart';
@@ -196,6 +197,17 @@ Future<void> startNotices() async {
     n.onOpen = (payload) {
       if (payload['k'] == 'n') {
         kinoNavigatorKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => const NewsPage()));
+      } else if (payload['k'] == 'r') {
+        final path = payload['path'];
+        if (path is String && path.isNotEmpty) {
+          App._router.push(
+            RoutePaths.editFilePathAt(
+              path,
+              page: (payload['page'] as num?)?.toInt(),
+              y: (payload['y'] as num?)?.toDouble(),
+            ),
+          );
+        }
       }
     };
     await n.init();
@@ -208,6 +220,13 @@ Future<void> startNotices() async {
       s.addListener(() => unawaited(apply(askPermission: true)));
     }
     stows.noticeEventLead.addListener(() => unawaited(apply()));
+    // Notiz-Erinnerungen: Stand aller Geräte lesen, Änderungen anderer Geräte beobachten.
+    final notes = NoteReminders.instance;
+    notes.onChanged = () async {
+      await n.planNotes();
+    };
+    await notes.load();
+    notes.start();
     if (n.wantsAny) await apply();
   } on Object catch (e, st) {
     Logger('Notices').warning('Meldungen konnten nicht gestartet werden: $e', e, st);
@@ -392,6 +411,7 @@ class const App({super.key}) extends StatefulWidget {
           path: state.uri.queryParameters['path'],
           pdfPath: state.uri.queryParameters['pdfPath'],
           initialPage: int.tryParse(state.uri.queryParameters['page'] ?? ''),
+          initialY: double.tryParse(state.uri.queryParameters['y'] ?? ''),
         ),
       ),
       GoRoute(

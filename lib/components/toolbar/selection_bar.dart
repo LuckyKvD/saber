@@ -9,6 +9,9 @@ class SelectionBar extends StatelessWidget {
   final VoidCallback deleteSelection;
   final VoidCallback saveAsTemplate;
 
+  /// Feder: Erinnerung für die Auswahl anlegen.
+  final VoidCallback? remindSelection;
+
   /// Feder: Handschrift der Auswahl als Aufgabe, Termin oder Kontakt an
   /// Nextcloud senden.
   final void Function(NcKind kind) sendToNextcloud;
@@ -32,6 +35,7 @@ class SelectionBar extends StatelessWidget {
     required this.duplicateSelection,
     required this.deleteSelection,
     required this.saveAsTemplate,
+    this.remindSelection,
     required this.sendToNextcloud,
     required this.solveMath,
     required this.convertToText,
@@ -161,6 +165,17 @@ class SelectionBar extends StatelessWidget {
             ),
           ),
         ),
+        if (remindSelection != null)
+          IconButton(
+            onPressed: remindSelection,
+            style: TextButton.styleFrom(
+              foregroundColor: ColorScheme.of(context).secondary,
+              backgroundColor: Colors.transparent,
+              shape: const CircleBorder(),
+            ),
+            tooltip: 'Erinnerung an diese Stelle',
+            icon: const Icon(Icons.notifications_active_outlined),
+          ),
         IconButton(
           onPressed: saveAsTemplate,
           style: TextButton.styleFrom(

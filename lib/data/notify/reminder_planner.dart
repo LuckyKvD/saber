@@ -10,6 +10,7 @@ class PlannedNotice {
     required this.body,
     required this.isTask,
     this.href,
+    this.extra = const {},
   });
 
   /// Stabiler Schlüssel (für „erledigt“-Abgleich zwischen Geräten).
@@ -23,6 +24,9 @@ class PlannedNotice {
 
   /// Adresse der Aufgabe auf dem Server (für „Erledigt“ in der Meldung).
   final String? href;
+
+  /// Zusätzliche Angaben für die Meldung (z. B. Ziel einer Notiz-Erinnerung).
+  final Map<String, Object?> extra;
 }
 
 /// Reine Planung ohne Netz und Plattform: aus Terminen und Aufgaben werden die

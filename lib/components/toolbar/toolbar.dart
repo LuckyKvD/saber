@@ -62,6 +62,7 @@ class Toolbar extends StatefulWidget {
     required this.paste,
     required this.duplicateSelection,
     required this.saveAsTemplate,
+    this.remindSelection,
     required this.deleteSelection,
     required this.sendToNextcloud,
     required this.solveMath,
@@ -116,6 +117,9 @@ class Toolbar extends StatefulWidget {
 
   final VoidCallback duplicateSelection;
   final VoidCallback saveAsTemplate;
+
+  /// Feder: Erinnerung für die Lasso-Auswahl anlegen.
+  final VoidCallback? remindSelection;
   final VoidCallback deleteSelection;
 
   /// Auswahl als Aufgabe an Nextcloud senden.
@@ -849,6 +853,7 @@ class _ToolbarState extends State<Toolbar> {
               .select => SelectionBar(
                 duplicateSelection: widget.duplicateSelection,
                 saveAsTemplate: widget.saveAsTemplate,
+                remindSelection: widget.remindSelection,
                 deleteSelection: widget.deleteSelection,
                 sendToNextcloud: widget.sendToNextcloud,
                 solveMath: widget.solveMath,

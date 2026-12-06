@@ -8,6 +8,7 @@ import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/notify/notice_ack.dart';
 import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/notify/notice_platform.dart';
+import 'package:saber/data/notify/note_reminders.dart';
 import 'package:saber/data/notify/reminder_planner.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -138,7 +139,8 @@ class Notices {
 
   static set testInstance(Notices? n) => _instance = n;
 
-  bool get wantsAny => stows.noticeEvents.value || stows.noticeTasks.value || stows.noticeNews.value;
+  bool get wantsAny =>
+      stows.noticeEvents.value || stows.noticeTasks.value || stows.noticeNews.value || NoteReminders.instance.hasAny;
 
   Future<void> init() async {
     await platform.init(onTap: handleTap);
@@ -160,7 +162,7 @@ class Notices {
     final cover = (until ?? _clock().add(ReminderPlanner.horizon * 2)).millisecondsSinceEpoch;
     final old = <String, ({int id, int when})>{
       for (final e in ((state['sched'] as Map?) ?? const {}).entries)
-        if (e.value is List && (e.value as List).length == 2)
+        if (!e.key.toString().startsWith('r:') && e.value is List && (e.value as List).length == 2)
           e.key.toString(): (id: ((e.value as List)[0] as num).toInt(), when: ((e.value as List)[1] as num).toInt()),
     };
     final withEvents = stows.noticeEvents.value, withTasks = stows.noticeTasks.value;
@@ -211,13 +213,56 @@ class Notices {
     state['sched'] = {
       ...stay,
       for (final p in planned) p.key: [p.id, p.when.millisecondsSinceEpoch],
+      // Notiz-Erinnerungen plant [planNotes]; hier unangetastet lassen.
+      for (final e in ((state['sched'] as Map?) ?? const {}).entries)
+        if (e.key.toString().startsWith('r:')) e.key.toString(): e.value,
     };
     await store.write(state);
     return planned.length;
   }
 
+  /// Plant die Erinnerungen an Notizen (nur lokal, ohne Netz) neu.
+  Future<int> planNotes() async {
+    final List<PlannedNotice> planned;
+    try {
+      await ack.load(now: _clock());
+      await NoteReminders.instance.load(now: _clock());
+      planned = NoteReminders.instance.plan(now: _clock(), acked: ack.isAcked);
+    } on Object catch (e, st) {
+      _log.warning('Notiz-Erinnerungen: Planung fehlgeschlagen: $e', e, st);
+      return -1;
+    }
+    planned.sort((a, b) => a.when.compareTo(b.when));
+    final list = planned.length > 30 ? planned.sublist(0, 30) : planned;
+    final state = await store.read();
+    final sched = <String, Object?>{for (final e in ((state['sched'] as Map?) ?? const {}).entries) e.key.toString(): e.value};
+    final keep = {for (final p in list) p.key};
+    for (final k in sched.keys.where((k) => k.startsWith('r:') && !keep.contains(k)).toList()) {
+      final v = sched.remove(k);
+      if (v is List && v.isNotEmpty) await platform.cancel((v[0] as num).toInt());
+    }
+    for (final p in list) {
+      await platform.schedule(
+        NoticeRequest(
+          id: p.id,
+          title: p.title,
+          body: p.body,
+          channel: NoticeChannel.calendar,
+          payload: {...p.extra, 'key': p.key, 't': p.title, 'b': p.body},
+          actions: const [NoticeAction('ok', 'OK'), NoticeAction('snooze', '10 Min.')],
+        ),
+        p.when,
+      );
+      sched[p.key] = [p.id, p.when.millisecondsSinceEpoch];
+    }
+    state['sched'] = sched;
+    await store.write(state);
+    return list.length;
+  }
+
   /// Holt Termine und Aufgaben aus Nextcloud und plant neu.
   Future<int> refreshCalendar() async {
+    await planNotes();
     if (!stows.noticeEvents.value && !stows.noticeTasks.value) return planCalendar(events: const [], tasks: const []);
     if (!stows.loggedIn) return 0;
     try {
@@ -304,9 +349,10 @@ class Notices {
       switch (kind) {
         case 'e':
         case 't':
+        case 'r':
           final key = payload['key'] as String?;
           if (key == null) return;
-          if (kind == 'e' && actionId == 'snooze') {
+          if ((kind == 'e' || kind == 'r') && actionId == 'snooze') {
             // Schlummern: gleiche Meldung in 10 Minuten noch einmal, nicht bestätigen.
             await platform.schedule(
               NoticeRequest(
@@ -314,7 +360,7 @@ class Notices {
                 title: (payload['t'] as String?) ?? 'Termin',
                 body: (payload['b'] as String?) ?? '',
                 channel: NoticeChannel.calendar,
-                payload: {'k': 'e', 'key': key, 't': payload['t'], 'b': payload['b']},
+                payload: {...payload},
                 actions: const [NoticeAction('ok', 'OK'), NoticeAction('snooze', '10 Min.')],
               ),
               _clock().add(const Duration(minutes: 10)),
@@ -325,7 +371,7 @@ class Notices {
             final href = payload['href'] as String?;
             if (href != null) await sources.completeTask(href);
           }
-          if (actionId != null || kind == 'e') {
+          if (actionId != null || kind == 'e' || kind == 'r') {
             // Bestätigt (Schaltfläche) oder gesehen (Termin angetippt).
             await ack.load(now: _clock());
             ack.ack(key, now: _clock());

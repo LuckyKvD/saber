@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/components/theming/adaptive_text_field.dart';
 import 'package:saber/data/favorites.dart';
+import 'package:saber/data/notify/note_reminders.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -85,6 +86,7 @@ class _RenameNoteDialogState extends State<_RenameNoteDialog> {
       newName + Editor.extension,
     );
     Favorites.instance.moved(widget.existingPath, parentFolder + newName);
+    await NoteReminders.instance.moved(widget.existingPath, parentFolder + newName);
   }
 
   @override

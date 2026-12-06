@@ -6,6 +6,7 @@ import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/calendar/cal_format.dart';
 import 'package:saber/pages/calendar/event_editor.dart';
+import 'package:saber/pages/calendar/note_reminders_page.dart';
 import 'package:saber/pages/calendar/search_page.dart';
 import 'package:saber/pages/calendar/time_grid.dart';
 import 'package:saber/pages/calendar/year_view.dart';
@@ -536,6 +537,12 @@ class _CalendarPageState extends State<CalendarPage> {
             ],
           ),
           IconButton(visualDensity: compact, tooltip: 'Suchen', icon: const Icon(Icons.search), onPressed: _search),
+          IconButton(
+            visualDensity: compact,
+            tooltip: 'Notiz-Erinnerungen',
+            icon: const Icon(Icons.notifications_active_outlined),
+            onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const NoteRemindersPage())),
+          ),
           IconButton(visualDensity: compact, tooltip: 'Kalender und Ebenen', icon: const Icon(Icons.layers_outlined), onPressed: _filter),
           _syncButton(),
         ],

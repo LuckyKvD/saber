@@ -58,6 +58,14 @@ abstract class RoutePaths {
         '&page=$pageIndex';
   }
 
+  /// Feder: Notiz öffnen, Seite [page] (ab 0) und darauf zur Höhe [y] (Seitenmaße) scrollen.
+  static String editFilePathAt(String filePath, {int? page, double? y}) {
+    return '$edit'
+        '?path=${Uri.encodeQueryComponent(filePath)}'
+        '${page == null ? '' : '&page=$page'}'
+        '${y == null ? '' : '&y=${y.toStringAsFixed(1)}'}';
+  }
+
   static String editImportPdf(String filePath, String pdfPath) {
     return '$edit'
         '?path=${Uri.encodeQueryComponent(filePath)}'

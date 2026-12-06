@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:go_router/go_router.dart';
+import 'package:saber/pages/calendar/note_reminders_page.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas.dart';
@@ -100,6 +101,7 @@ class Editor extends StatefulWidget {
     this.customTitle,
     this.pdfPath,
     this.initialPage,
+    this.initialY,
     this.inSplit = false,
   })
     : initialPath = path != null
@@ -115,6 +117,9 @@ class Editor extends StatefulWidget {
 
   /// Feder: Seite (ab 0), bei der die Notiz geöffnet wird (z. B. aus der Suche).
   final int? initialPage;
+
+  /// Feder: Höhe auf der Seite (Seitenmaße), zu der gescrollt wird (aus Notiz-Erinnerungen).
+  final double? initialY;
 
   /// Feder: Der Editor sitzt in der Zwei-Notizen-Ansicht.
   final bool inSplit;
@@ -199,6 +204,37 @@ class EditorState extends State<Editor> {
         transformationController: _transformationController,
       );
     }
+  }
+
+  /// Springt zu einer Stelle auf einer Seite (Erinnerung an einen markierten Bereich).
+  void _jumpToY(int page, double y) {
+    Future<void>.delayed(const Duration(milliseconds: 600), () {
+      if (!mounted || horizontalPaging || page >= coreInfo.pages.length) return;
+      _canvasGestureDetectorKey.currentState?.forceSingleColumn();
+      final sw = MediaQuery.sizeOf(context).width;
+      final size = coreInfo.pages[page].size;
+      final fit = sw >= size.width ? 1.0 : sw / size.width;
+      final top = CanvasGestureDetector.getTopOfPage(
+        pageIndex: page,
+        pages: coreInfo.pages,
+        screenWidth: sw,
+      );
+      final dy = -(top + y * fit) + 80;
+      _transformationController.value = Matrix4.translationValues(0, dy > 0 ? 0 : dy, 0);
+    });
+  }
+
+  /// Erinnerung für die aktuelle Lasso-Auswahl anlegen.
+  void _remindSelection() {
+    final select = currentTool as Select;
+    if (!select.doneSelecting || coreInfo.filePath.isEmpty) return;
+    final b = select.selectResult.path.getBounds();
+    showNoteReminderDialog(
+      context,
+      path: coreInfo.filePath,
+      page: select.selectResult.pageIndex,
+      y: b.top,
+    );
   }
 
   void toggleHorizontalPaging() {
@@ -646,6 +682,8 @@ class EditorState extends State<Editor> {
     final jump = widget.initialPage;
     if (jump != null && jump >= 0 && jump < coreInfo.pages.length) {
       coreInfo.initialPageIndex = jump;
+      final jy = widget.initialY;
+      if (jy != null) _jumpToY(jump, jy);
     }
 
     if (currentTool == Tool.textEditing) {
@@ -3820,6 +3858,7 @@ class EditorState extends State<Editor> {
           extendTable: _extendTable,
           adjustSelection: _adjustSelection,
           saveAsTemplate: _saveSelectionAsTemplate,
+          remindSelection: _remindSelection,
           duplicateSelection: () {
             final select = currentTool as Select;
             if (!select.doneSelecting) return;
@@ -4164,6 +4203,17 @@ class EditorState extends State<Editor> {
                       tooltip: 'Zwei Notizen nebeneinander',
                       onPressed: coreInfo.filePath.isEmpty ? null : _openSplit,
                     ),
+                  IconButton(
+                    icon: const Icon(Icons.notifications_active_outlined),
+                    tooltip: 'Erinnerung an diese Notiz',
+                    onPressed: coreInfo.filePath.isEmpty
+                        ? null
+                        : () => showNoteReminderDialog(
+                            context,
+                            path: coreInfo.filePath,
+                            page: currentPageIndex,
+                          ),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.search),
                     tooltip: 'In dieser Notiz suchen',

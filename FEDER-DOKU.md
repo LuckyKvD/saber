@@ -929,3 +929,12 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - **Planung:** `ReminderPlanner` erzeugt je VALARM eine Meldung (Schlüssel `…|a<Minuten>`); Termine ohne eigene Erinnerung verhalten sich wie bisher (globaler Vorlauf). Neu planen: App-Start, Hintergrundlauf alle 30 Min., und nach jedem Kalender-Abgleich mit Änderungen (`CalRepo.afterSync`).
 - **Meldung:** Schaltflächen „OK“ und „10 Min.“ (Schlummern: gleiche Meldung in 10 Minuten, nicht bestätigt).
 - **Unsicher:** ob der Server bei `c:expand` die VALARM mitliefert (sabre/dav tut das nach Kenntnis, nicht am Gerät geprüft). Fehlt sie, greift der globale Vorlauf.
+
+## Kalender (Phase 4: Erinnerungen an Notizen, Branch `feature/kalender`)
+
+- **Zweck:** Ein Notizbuch, eine Seite oder ein mit dem Lasso markierter Bereich bekommt eine Erinnerung (einmalig oder als Wiedervorlage: alle N Tage/Wochen/Monate/Jahre). Antippen der Meldung öffnet die Notiz an der Stelle (Seite und Höhe des markierten Bereichs). Gilt auf allen Geräten; bleibt komplett in Feder (nichts davon auf dem Nextcloud-Kalender).
+- **Ablage/Abgleich:** `lib/data/notify/note_reminders.dart`. Jedes Gerät schreibt nur `/_Meldungen/rem.<Gerät>.json` (gesamter bekannter Stand), liest die der anderen; je Kennung gewinnt der Eintrag mit der neueren Änderungszeit (`t`). Löschen = Markierung `x`, 60 Tage aufbewahrt. Läuft durch den normalen verschlüsselten Feder-Sync.
+- **Planung:** `Notices.planNotes()` (lokal, ohne Netz) plant bis zu 30 Auslösungen der nächsten 14 Tage; Schlüssel `r:<Kennung>|<Zeit>`; „OK“ bestätigt die Auslösung auf allen Geräten (`NoticeAck`), „10 Min.“ schiebt sie. Neu geplant bei: App-Start, Hintergrundlauf (30 Min.), Anlegen/Löschen/Ändern, Eintreffen einer Datei eines anderen Geräts.
+- **Bedienung:** Glocke in der Editor-Leiste (Notizbuch/aktuelle Seite); Glocke in der Lasso-Auswahlleiste (markierter Bereich); Liste aller Erinnerungen im Kalender oben (Glocke) mit Öffnen/Löschen.
+- **Umbenennen/Verschieben** einer Notiz nimmt die Erinnerungen mit (`NoteReminders.moved`), wie bei den Favoriten. Löschen einer Notiz entfernt die Erinnerung nicht; sie führt dann ins Leere.
+- **Unsicher:** Das Scrollen zur Höhe (`initialY`) ist nur für „Seiten untereinander“; im seitlichen Blättern öffnet es die Seite. Genauigkeit am Gerät noch nicht geprüft. Geräte, die offline sind, erfahren Änderungen erst nach dem nächsten Abgleich.
