@@ -7,6 +7,8 @@ import 'package:saber/data/attachments.dart';
 import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
@@ -124,6 +126,43 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
     }
   }
 
+  /// Kopiert die PDF in einen Ordner der Lesestube (Kopie; der Anhang bleibt bestehen).
+  Future<void> _toLibrary(Uint8List bytes) async {
+    final lib = PdfLibrary.instance;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (lib.roots.isEmpty) {
+        final err = await lib.addRoot();
+        if (err != null) {
+          messenger.showSnackBar(SnackBar(content: Text(err)));
+          return;
+        }
+        if (lib.roots.isEmpty) return;
+      }
+      var root = lib.roots.first;
+      if (lib.roots.length > 1) {
+        if (!mounted) return;
+        final picked = await showDialog<PdfRoot>(
+          context: context,
+          builder: (c) => SimpleDialog(
+            title: const Text('In welchen Ordner?'),
+            children: [
+              for (final r in lib.roots) SimpleDialogOption(onPressed: () => Navigator.pop(c, r), child: Text(r.name)),
+            ],
+          ),
+        );
+        if (picked == null) return;
+        root = picked;
+      }
+      final base = _name.toLowerCase().endsWith('.pdf') ? _name : '$_name.pdf';
+      await PdfLabNative.createIn(root.uri, base, bytes);
+      await lib.rescan();
+      messenger.showSnackBar(SnackBar(content: Text('In „${root.name}“ abgelegt.')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Übernahme fehlgeschlagen: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bytes = _bytes;
@@ -132,6 +171,13 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
       appBar: AppBar(
         title: Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (type == AttachmentType.pdf && bytes != null)
+            IconButton(
+              key: const ValueKey('attachment-to-library'),
+              tooltip: 'In Lesestube übernehmen',
+              icon: const Icon(Icons.library_add_outlined),
+              onPressed: () => _toLibrary(bytes),
+            ),
           IconButton(
             tooltip: 'Mit anderer App öffnen',
             icon: const Icon(Icons.open_in_new),

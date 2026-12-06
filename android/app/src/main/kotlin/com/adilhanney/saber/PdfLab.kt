@@ -131,6 +131,18 @@ object PdfLab {
         return when (method) {
             "stat" -> stat(ctx, uri)
             "list" -> listTree(ctx, uri, call.argument<String>("kind") ?: "pdf")
+            // Neue PDF direkt im gewählten Bibliotheksordner anlegen (kein Dialog).
+            "createIn" -> {
+                val bytes = call.argument<ByteArray>("bytes") ?: throw IllegalArgumentException("bytes fehlt")
+                val name = call.argument<String>("name") ?: throw IllegalArgumentException("name fehlt")
+                val parent = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+                val doc = DocumentsContract.createDocument(ctx.contentResolver, parent, "application/pdf", name)
+                    ?: throw IllegalStateException("Datei nicht anlegbar")
+                val out = ctx.contentResolver.openOutputStream(doc, "wt")
+                    ?: throw IllegalStateException("Datei nicht schreibbar")
+                out.use { it.write(bytes); it.flush() }
+                stat(ctx, doc)
+            }
             "read" -> ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: throw IllegalStateException("Datei nicht lesbar")
             "write" -> {

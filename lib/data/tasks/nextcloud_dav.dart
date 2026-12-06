@@ -404,7 +404,11 @@ abstract class NextcloudDav {
           case NcKind.task:
             matches = xml.contains('name="VTODO"');
           case NcKind.event:
-            matches = xml.contains('name="VEVENT"') || RegExp(r'<(?:\w+:)?subscribed\b[^>]*/>').hasMatch(xml);
+            final isCal = RegExp(r'<(?:\w+:)?calendar\s*/>').hasMatch(xml);
+            final onlyOther = (xml.contains('name="VTODO"') || xml.contains('name="VJOURNAL"')) && !xml.contains('name="VEVENT"');
+            matches = xml.contains('name="VEVENT"') ||
+                RegExp(r'<(?:\w+:)?subscribed\b[^>]*/>').hasMatch(xml) ||
+                (isCal && !onlyOther);
           case NcKind.contact:
             matches = RegExp(r'<(?:\w+:)?addressbook\s*/>').hasMatch(xml);
         }
