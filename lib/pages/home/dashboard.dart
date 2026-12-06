@@ -746,7 +746,19 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final key = DashStore.keyFor(landscape: landscape, cols: cols);
     if (_layout == null || key != _layoutKey) {
       _layoutKey = key;
-      _layout = _store.loadOrDefault(key, cols, known: _isKnown);
+      var l = _store.loadOrDefault(key, cols, known: _isKnown);
+      // Einmalig je Layout: Karte „Notiz-Erinnerungen“ unten anhängen. Wer sie danach löscht, behält das.
+      final offered = stows.dashNoteRemOffered.value.split(',');
+      final type = DashRegistry.byId(DashTypes.notizErinnerungen);
+      if (type != null && !offered.contains(key)) {
+        if (!l.items.any((e) => e.type == DashTypes.notizErinnerungen)) {
+          final c = type.clampSize(type.defW, type.defH, l.cols);
+          l = DashOps.add(l, type.id, c.w, c.h).$1;
+          _store.save(key, l);
+        }
+        stows.dashNoteRemOffered.value = [...offered.where((e) => e.isNotEmpty), key].join(',');
+      }
+      _layout = l;
     }
     return _layout!;
   }

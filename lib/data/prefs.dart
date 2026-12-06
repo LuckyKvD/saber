@@ -689,6 +689,14 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Dashboard-Layouts (Schlüssel, mit Komma getrennt), denen die Karte „Notiz-Erinnerungen“
+  /// schon einmal von selbst angehängt wurde. Danach entscheidet allein der Nutzer.
+  final dashNoteRemOffered = PlainStow(
+    'dashNoteRemOffered',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Vorlauf der Termin-Erinnerung in Minuten.
   final noticeEventLead = PlainStow(
     'noticeEventLead',
