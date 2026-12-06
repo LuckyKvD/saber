@@ -231,7 +231,10 @@ class _BarHost extends StatefulWidget {
 
 class _BarHostState extends State<_BarHost> {
   late final OverlayEntry _entry = OverlayEntry(
-    builder: (_) => TopAdwaitaNavbar(selectedIndex: widget.index, onDestinationSelected: widget.onSelect),
+    builder: (_) => Material(
+      type: MaterialType.transparency,
+      child: TopAdwaitaNavbar(selectedIndex: widget.index, onDestinationSelected: widget.onSelect),
+    ),
   );
 
   @override
