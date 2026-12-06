@@ -8,6 +8,7 @@ import 'package:saber/data/calendar/ics.dart';
 import 'package:saber/data/nextcloud/nextcloud_client_extension.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
+import 'package:saber/data/tasks/task_repeat.dart';
 
 /// Was aus einer Handschrift-Auswahl in Nextcloud entstehen kann.
 enum NcKind {
@@ -99,7 +100,25 @@ class DavEvent {
 
 /// Eine offene Aufgabe aus Nextcloud.
 class DavTask {
-  const DavTask({required this.title, this.due, this.dueHasTime = false, this.list, this.href, this.listUrl, this.priority = 0});
+  const DavTask({
+    required this.title,
+    this.due,
+    this.dueHasTime = false,
+    this.list,
+    this.href,
+    this.listUrl,
+    this.priority = 0,
+    this.uid,
+    this.description,
+    this.start,
+    this.startHasTime = false,
+    this.percent = 0,
+    this.tags = const [],
+    this.rrule,
+    this.alarms = const [],
+    this.parentUid,
+    this.links = const [],
+  });
 
   final String title;
   final DateTime? due;
@@ -109,11 +128,61 @@ class DavTask {
   /// Priorität nach RFC 5545: 0 = keine, 1 = höchste … 9 = niedrigste (Nextcloud: 1–4 hoch, 5 mittel, 6–9 niedrig).
   final int priority;
 
+  /// UID der Aufgabe (für Unteraufgaben-Verweise).
+  final String? uid;
+
+  /// Beschreibung/Notizen (DESCRIPTION).
+  final String? description;
+
+  /// Beginn (DTSTART), optional mit Uhrzeit.
+  final DateTime? start;
+  final bool startHasTime;
+
+  /// Fortschritt 0–100 (PERCENT-COMPLETE).
+  final int percent;
+
+  /// Schlagwörter (CATEGORIES).
+  final List<String> tags;
+
+  /// Wiederholungsregel (RRULE ohne Präfix), z. B. `FREQ=WEEKLY;BYDAY=MO`.
+  final String? rrule;
+
+  /// Erinnerungen: Minuten vor der Fälligkeit (bzw. vor dem Beginn, wenn nichts fällig ist).
+  final List<int> alarms;
+
+  /// UID der übergeordneten Aufgabe (RELATED-TO), null = Hauptaufgabe.
+  final String? parentUid;
+
+  /// Verweise (ATTACH): Dateien in der Nextcloud oder `feder://`-Links auf Feder-Inhalte.
+  final List<String> links;
+
   /// Sortierwert: 1 (hoch) vor 5 vor 9; ohne Priorität zuletzt.
   int get priorityRank => priority <= 0 ? 10 : priority;
 
-  DavTask withSource({String? href, String? list, String? listUrl}) =>
-      DavTask(title: title, due: due, dueHasTime: dueHasTime, list: list, href: href, listUrl: listUrl, priority: priority);
+  bool get isSub => parentUid != null;
+
+  /// Zeitpunkt, auf den sich Erinnerungen beziehen.
+  DateTime? get anchor => due ?? start;
+
+  DavTask withSource({String? href, String? list, String? listUrl}) => DavTask(
+    title: title,
+    due: due,
+    dueHasTime: dueHasTime,
+    list: list,
+    href: href,
+    listUrl: listUrl,
+    priority: priority,
+    uid: uid,
+    description: description,
+    start: start,
+    startHasTime: startHasTime,
+    percent: percent,
+    tags: tags,
+    rrule: rrule,
+    alarms: alarms,
+    parentUid: parentUid,
+    links: links,
+  );
 
   Map<String, dynamic> toJson() => {
     't': title,
@@ -123,6 +192,16 @@ class DavTask {
     if (href != null) 'f': href,
     if (listUrl != null) 'u': listUrl,
     if (priority != 0) 'p': priority,
+    if (uid != null) 'i': uid,
+    if (description != null) 'e': description,
+    if (start != null) 's': start!.millisecondsSinceEpoch,
+    if (startHasTime) 'sh': 1,
+    if (percent != 0) 'c': percent,
+    if (tags.isNotEmpty) 'g': tags,
+    if (rrule != null) 'r': rrule,
+    if (alarms.isNotEmpty) 'a': alarms,
+    if (parentUid != null) 'o': parentUid,
+    if (links.isNotEmpty) 'l': links,
   };
 
   static DavTask fromJson(Map<String, dynamic> j) => DavTask(
@@ -133,6 +212,16 @@ class DavTask {
     href: j['f'] as String?,
     listUrl: j['u'] as String?,
     priority: (j['p'] as int?) ?? 0,
+    uid: j['i'] as String?,
+    description: j['e'] as String?,
+    start: j['s'] == null ? null : DateTime.fromMillisecondsSinceEpoch(j['s'] as int),
+    startHasTime: j['sh'] == 1,
+    percent: (j['c'] as int?) ?? 0,
+    tags: [for (final x in (j['g'] as List? ?? const [])) x as String],
+    rrule: j['r'] as String?,
+    alarms: [for (final x in (j['a'] as List? ?? const [])) (x as num).toInt()],
+    parentUid: j['o'] as String?,
+    links: [for (final x in (j['l'] as List? ?? const [])) x as String],
   );
 }
 
@@ -433,6 +522,12 @@ abstract class NextcloudDav {
       final semi = head.indexOf(';');
       final key = (semi < 0 ? head : head.substring(0, semi)).toUpperCase();
       cur.putIfAbsent(key, () => (value: l.substring(colon + 1), params: semi < 0 ? '' : head.substring(semi + 1)));
+      // Mehrfach vorkommende Eigenschaften: alle Werte getrennt durch \u0001 unter '@NAME'
+      if (key == 'ATTACH' || key == 'CATEGORIES' || key == 'RELATED-TO') {
+        final old = cur['@$key']?.value;
+        final v = l.substring(colon + 1);
+        cur['@$key'] = (value: old == null ? v : '$old\u0001$v', params: '');
+      }
     }
     return out;
   }
@@ -491,7 +586,59 @@ abstract class NextcloudDav {
       final due = _parseWhen(c['DUE']);
       final title = c['SUMMARY'] == null ? '(ohne Titel)' : _unIcs(c['SUMMARY']!.value);
       final prio = (int.tryParse(c['PRIORITY']?.value.trim() ?? '') ?? 0).clamp(0, 9);
-      out.add(DavTask(title: title, due: due?.$1, dueHasTime: due?.$2 ?? false, list: list, priority: prio));
+      final start = _parseWhen(c['DTSTART']);
+      final pct = (int.tryParse(c['PERCENT-COMPLETE']?.value.trim() ?? '') ?? 0).clamp(0, 99);
+      final desc = c['DESCRIPTION'] == null ? null : _unIcs(c['DESCRIPTION']!.value).trim();
+      final tags = <String>[];
+      for (final chunk in (c['@CATEGORIES']?.value ?? '').split('\u0001')) {
+        for (final t in chunk.split(RegExp(r'(?<!\\),'))) {
+          final x = _unIcs(t).trim();
+          if (x.isNotEmpty && !tags.contains(x)) tags.add(x);
+        }
+      }
+      String? parent;
+      for (final r in (c['@RELATED-TO']?.value ?? '').split('\u0001')) {
+        if (r.isEmpty) continue;
+        // Standard-Beziehung ist PARENT; Einträge mit RELTYPE=CHILD/SIBLING ignorieren (Parameter werden hier nicht getrennt gehalten)
+        parent ??= r.trim();
+      }
+      if (parent != null && c['RELATED-TO']?.params.toUpperCase().contains('RELTYPE=') == true && !c['RELATED-TO']!.params.toUpperCase().contains('RELTYPE=PARENT')) {
+        parent = null;
+      }
+      final links = [
+        for (final a in (c['@ATTACH']?.value ?? '').split('\u0001'))
+          if (a.trim().isNotEmpty) a.trim(),
+      ];
+      final alarms = <int>{};
+      for (final t in (c['@ALARMS']?.value ?? '').split(',')) {
+        if (t.isEmpty) continue;
+        final rel = t.endsWith('e');
+        var m = int.tryParse(rel ? t.substring(0, t.length - 1) : t);
+        if (m == null) continue;
+        // Auf die Fälligkeit beziehen (Beginn-bezogene Erinnerungen umrechnen)
+        if (!rel && due != null && start != null) m -= due.$1.difference(start.$1).inMinutes;
+        alarms.add(m);
+      }
+      final rr = c['RRULE']?.value.trim();
+      out.add(
+        DavTask(
+          title: title,
+          due: due?.$1,
+          dueHasTime: due?.$2 ?? false,
+          list: list,
+          priority: prio,
+          uid: c['UID']?.value.trim(),
+          description: desc == null || desc.isEmpty ? null : desc,
+          start: start?.$1,
+          startHasTime: start?.$2 ?? false,
+          percent: pct,
+          tags: tags,
+          rrule: rr == null || rr.isEmpty ? null : rr,
+          alarms: alarms.toList()..sort((a, b) => b.compareTo(a)),
+          parentUid: parent,
+          links: links,
+        ),
+      );
     }
     return out;
   }
@@ -825,12 +972,131 @@ abstract class NextcloudDav {
     if (title != null) props['SUMMARY'] = 'SUMMARY:${_icsText(title)}';
     if (changeDue) props['DUE'] = due == null ? null : _whenLines('DUE', due, dueHasTime);
     if (changePriority) props['PRIORITY'] = priority <= 0 ? null : 'PRIORITY:$priority';
+    // Wiederkehrende Aufgabe: nicht abschließen, sondern auf den nächsten Termin schieben
+    final cur0 = complete ? parseTasks(cur.body, null).firstOrNull : null;
+    final rr = cur0?.rrule;
+    final nextDue = rr != null && cur0!.due != null ? TaskRepeat.next(cur0.due!, rr) : null;
+    final nextStart = rr != null && cur0!.start != null ? TaskRepeat.next(cur0.start!, rr) : null;
+    if (complete && rr != null && (nextDue != null || nextStart != null)) {
+      if (nextDue != null) props['DUE'] = _whenLocal('DUE', nextDue, cur0!.dueHasTime);
+      if (nextStart != null) props['DTSTART'] = _whenLocal('DTSTART', nextStart, cur0!.startHasTime);
+      props['STATUS'] = 'STATUS:NEEDS-ACTION';
+      props['PERCENT-COMPLETE'] = null;
+      await _putOver(url, editComponent(cur.body, 'VTODO', props), cur.etag);
+      return;
+    }
     if (complete) {
       props['STATUS'] = 'STATUS:COMPLETED';
       props['COMPLETED'] = 'COMPLETED:$now';
       props['PERCENT-COMPLETE'] = 'PERCENT-COMPLETE:100';
     }
     await _putOver(url, editComponent(cur.body, 'VTODO', props), cur.etag);
+  }
+
+  /// Alle bearbeitbaren Eigenschaften einer Aufgabe als Zeilen für [editComponent].
+  /// `null` = Eigenschaft entfernen.
+  static Map<String, String?> taskEditProps(DavTask t) {
+    final props = <String, String?>{
+      'SUMMARY': 'SUMMARY:${_icsText(t.title)}',
+      'DESCRIPTION': (t.description == null || t.description!.trim().isEmpty) ? null : 'DESCRIPTION:${_icsText(t.description!.trim())}',
+      'DTSTART': t.start == null ? null : _whenLocal('DTSTART', t.start!, t.startHasTime),
+      'DUE': t.due == null ? null : _whenLocal('DUE', t.due!, t.dueHasTime),
+      'PRIORITY': t.priority <= 0 ? null : 'PRIORITY:${t.priority}',
+      'PERCENT-COMPLETE': t.percent <= 0 ? null : 'PERCENT-COMPLETE:${t.percent.clamp(0, 99)}',
+      'STATUS': t.percent > 0 ? 'STATUS:IN-PROCESS' : 'STATUS:NEEDS-ACTION',
+      'CATEGORIES': t.tags.isEmpty ? null : 'CATEGORIES:${t.tags.map(_icsText).join(',')}',
+      'RRULE': (t.rrule == null || t.rrule!.isEmpty) ? null : 'RRULE:${t.rrule}',
+      'RELATED-TO': t.parentUid == null ? null : 'RELATED-TO;RELTYPE=PARENT:${t.parentUid}',
+    };
+    if (t.links.isEmpty) {
+      props['ATTACH'] = null;
+    } else {
+      props['ATTACH'] = 'ATTACH:${t.links.first}';
+      for (var i = 1; i < t.links.length; i++) {
+        props['+ATTACH$i'] = 'ATTACH:${t.links[i]}';
+      }
+    }
+    return props;
+  }
+
+  /// Datum/Zeit als schwebende Ortszeit (ohne Zeitzone): so bleibt „9:00" auf allen Geräten 9:00.
+  static String _whenLocal(String name, DateTime d, bool hasTime) =>
+      hasTime ? '$name:${_fmtLocal(d)}' : '$name;VALUE=DATE:${_dateStr(d)}';
+
+  /// Erinnerungsblöcke (VALARM) für [minutes] vor Fälligkeit/Beginn.
+  static List<String> taskAlarmLines(List<int> minutes, {required bool relatedToDue}) => [
+    for (final m in minutes) ...[
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:Erinnerung',
+      'TRIGGER;RELATED=${relatedToDue ? 'END' : 'START'}:${m <= 0 ? 'PT0S' : '-PT${m}M'}',
+      'END:VALARM',
+    ],
+  ];
+
+  /// Ersetzt alle VALARM-Blöcke der ersten Aufgabe durch [alarmLines].
+  static String replaceTaskAlarms(String ics, List<String> alarmLines) {
+    final lines = <String>[];
+    for (final raw in ics.split(RegExp(r'\r?\n'))) {
+      if ((raw.startsWith(' ') || raw.startsWith('\t')) && lines.isNotEmpty) {
+        lines[lines.length - 1] += raw.substring(1);
+      } else if (raw.isNotEmpty) {
+        lines.add(raw);
+      }
+    }
+    final out = <String>[];
+    var inTodo = false, inAlarm = false, done = false;
+    for (final l in lines) {
+      if (!done && l == 'BEGIN:VTODO') inTodo = true;
+      if (inTodo && l == 'BEGIN:VALARM') {
+        inAlarm = true;
+        continue;
+      }
+      if (inAlarm) {
+        if (l == 'END:VALARM') inAlarm = false;
+        continue;
+      }
+      if (inTodo && l == 'END:VTODO') {
+        out.addAll(alarmLines);
+        inTodo = false;
+        done = true;
+      }
+      out.add(l);
+    }
+    return '${out.join('\r\n')}\r\n';
+  }
+
+  /// Schreibt alle Felder von [t] in die vorhandene Aufgabe (Adresse aus [t.href]).
+  static Future<void> saveTask(DavTask t) async {
+    final href = t.href;
+    if (href == null) throw StateError('Diese Aufgabe kann nicht geändert werden (keine Adresse).');
+    final url = Uri.parse(href);
+    final cur = await _get(url);
+    final now = _stamp(DateTime.now().toUtc());
+    final props = {'LAST-MODIFIED': 'LAST-MODIFIED:$now', 'DTSTAMP': 'DTSTAMP:$now', ...taskEditProps(t)};
+    var ics = editComponent(cur.body, 'VTODO', props);
+    ics = replaceTaskAlarms(ics, taskAlarmLines(t.alarms, relatedToDue: t.due != null));
+    await _putOver(url, ics, cur.etag);
+  }
+
+  /// Legt eine Aufgabe mit allen Feldern von [t] in [list] an; liefert die UID.
+  static Future<String> addTask(DavCollection list, DavTask t) async {
+    final uid = t.uid ?? _newUid();
+    final now = _stamp(DateTime.now().toUtc());
+    final p = taskEditProps(t);
+    final body = <String>[
+      'BEGIN:VTODO',
+      'UID:$uid',
+      'DTSTAMP:$now',
+      'CREATED:$now',
+      'LAST-MODIFIED:$now',
+      for (final e in p.entries)
+        if (e.value != null) e.value!,
+      ...taskAlarmLines(t.alarms, relatedToDue: t.due != null),
+      'END:VTODO',
+    ];
+    await _put(list.url.resolve('$uid.ics'), 'text/calendar; charset=utf-8', _calendar(body), 'die Aufgabe');
+    return uid;
   }
 
   static String _icsText(String s) => s

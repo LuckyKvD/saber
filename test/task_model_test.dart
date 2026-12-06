@@ -1,0 +1,93 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/feder_link.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
+
+const _base = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:u1\r\nSUMMARY:Alt\r\n'
+    'BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT5M\r\nEND:VALARM\r\nEND:VTODO\r\nEND:VCALENDAR\r\n';
+
+DavTask _roundTrip(DavTask t) {
+  final p = NextcloudDav.taskEditProps(t);
+  var ics = NextcloudDav.editComponent(_base, 'VTODO', p);
+  ics = NextcloudDav.replaceTaskAlarms(ics, NextcloudDav.taskAlarmLines(t.alarms, relatedToDue: t.due != null));
+  return NextcloudDav.parseTasks(ics, 'L').single;
+}
+
+void main() {
+  test('Aufgabe: alle Felder überstehen Schreiben und Lesen', () {
+    final t = DavTask(
+      title: 'Bericht; fertig, bitte',
+      description: 'Zeile 1\nZeile 2',
+      start: DateTime(2026, 12, 7, 8, 30),
+      startHasTime: true,
+      due: DateTime(2026, 12, 9, 17, 5),
+      dueHasTime: true,
+      priority: 1,
+      percent: 40,
+      tags: const ['Arbeit', 'Bank, intern'],
+      rrule: 'FREQ=WEEKLY;BYDAY=MO',
+      alarms: const [60, 10],
+      parentUid: 'eltern-1',
+      links: const ['feder://open?path=%2FNotizen%2FA&p=2', 'https://cloud.example/f/1'],
+    );
+    final r = _roundTrip(t);
+    expect(r.uid, 'u1');
+    expect(r.title, t.title);
+    expect(r.description, t.description);
+    expect(r.start, t.start);
+    expect(r.startHasTime, isTrue);
+    expect(r.due, t.due);
+    expect(r.dueHasTime, isTrue);
+    expect(r.priority, 1);
+    expect(r.percent, 40);
+    expect(r.tags, t.tags);
+    expect(r.rrule, t.rrule);
+    expect(r.alarms, [60, 10]);
+    expect(r.parentUid, 'eltern-1');
+    expect(r.links, t.links);
+  });
+
+  test('Aufgabe: leere Felder entfernen vorhandene; alte Erinnerung wird ersetzt', () {
+    final r = _roundTrip(const DavTask(title: 'Neu'));
+    expect(r.title, 'Neu');
+    expect(r.alarms, isEmpty);
+    expect(r.links, isEmpty);
+    expect(r.tags, isEmpty);
+    expect(r.due, isNull);
+    expect(r.isSub, isFalse);
+  });
+
+  test('JSON-Zwischenspeicher behält alle Felder', () {
+    final t = DavTask(
+      title: 'X',
+      due: DateTime(2026, 1, 2),
+      start: DateTime(2026, 1, 1, 9),
+      startHasTime: true,
+      percent: 20,
+      tags: const ['a'],
+      alarms: const [15],
+      parentUid: 'p',
+      links: const ['feder://open?path=%2Fx'],
+      uid: 'k',
+      description: 'd',
+      rrule: 'FREQ=DAILY',
+    );
+    final r = DavTask.fromJson(t.toJson());
+    expect(r.toJson(), t.toJson());
+  });
+
+  test('Feder-Link: Notiz mit Seite und Höhe, Dokument, Tabelle', () {
+    final n = FederLink('/Notizen/Plan', page: 2, y: 120.5);
+    final back = FederLink.tryParse(n.uri)!;
+    expect(back.path, '/Notizen/Plan');
+    expect(back.page, 2);
+    expect(back.y, 120.5);
+    expect(back.kind, FederLinkKind.note);
+    expect(back.route, contains('/edit'));
+    expect(back.label, 'Plan · S. 3');
+    expect(FederLink('/Dokumente/Brief').kind, FederLinkKind.doc);
+    expect(FederLink('/Tabellen/Etat').kind, FederLinkKind.sheet);
+    expect(FederLink('/Tagebuch/2026/12/05').kind, FederLinkKind.diary);
+    expect(FederLink.tryParse('https://x'), isNull);
+    expect(FederLink.tryParse('feder://open'), isNull);
+  });
+}

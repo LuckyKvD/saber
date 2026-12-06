@@ -46,6 +46,9 @@ abstract class ReminderPlanner {
   /// Schlüssel einer Erinnerung (VALARM) eines Termins.
   static String alarmKey(DavEvent e, int minutes) => '${eventKey(e)}|a$minutes';
 
+  /// Schlüssel einer eigenen Erinnerung einer Aufgabe.
+  static String taskAlarmKey(DavTask t, int minutes) => '${taskKey(t)}|a$minutes';
+
   static String taskKey(DavTask t) => 't:${t.href ?? t.title}|${t.due?.millisecondsSinceEpoch ?? 0}';
 
   /// Positive 31-Bit-Zahl aus dem Schlüssel (FNV-1a), stabil über Starts hinweg.
@@ -126,6 +129,26 @@ abstract class ReminderPlanner {
     if (withTasks) {
       for (final t in tasks) {
         final due = t.due;
+        // Eigene Erinnerungen der Aufgabe: Minuten vor Fälligkeit (sonst vor dem Beginn)
+        if (t.alarms.isNotEmpty && t.anchor != null) {
+          final hasTime = due != null ? t.dueHasTime : t.startHasTime;
+          final a = t.anchor!;
+          final base = hasTime ? a : DateTime(a.year, a.month, a.day);
+          for (final m in t.alarms) {
+            final key = taskAlarmKey(t, m);
+            final when = base.subtract(Duration(minutes: m));
+            final String body;
+            if (!hasTime) {
+              body = 'Aufgabe am ${_two(a.day)}.${_two(a.month)}.';
+            } else if (m > 0) {
+              body = 'Aufgabe ${_leadText(m)} um ${clock(a)}';
+            } else {
+              body = 'Aufgabe jetzt um ${clock(a)}';
+            }
+            add(PlannedNotice(key: key, id: idFor(key), when: when, title: t.title, body: body, isTask: true, href: t.href));
+          }
+          continue;
+        }
         if (due == null) continue;
         final key = taskKey(t);
         final when = t.dueHasTime ? due : DateTime(due.year, due.month, due.day, dayStartHour);

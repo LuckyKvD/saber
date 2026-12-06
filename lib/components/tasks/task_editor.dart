@@ -1,0 +1,608 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/tasks/feder_link_picker.dart';
+import 'package:saber/data/feder_link.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/data/tasks/task_repeat.dart';
+import 'package:saber/data/tasks/task_text_parser.dart';
+
+/// Aufgabe anlegen ([task] null) oder bearbeiten: Titel, Beschreibung, Beginn und Fälligkeit
+/// (minutengenau), Priorität, Fortschritt, Wiederholung, Erinnerungen, Tags, Unteraufgaben
+/// und Verweise auf Feder-Inhalte. Gibt `true` zurück, wenn etwas gespeichert/geändert wurde.
+Future<bool> showFullTaskEditor(
+  BuildContext context, {
+  DavTask? task,
+  required List<DavCollection> lists,
+  String? preferredListUrl,
+  String? parentUid,
+  String? initialText,
+}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => TaskEditor(task: task, lists: lists, preferredListUrl: preferredListUrl, parentUid: parentUid, initialText: initialText),
+  );
+  return r == true;
+}
+
+class TaskEditor extends StatefulWidget {
+  const TaskEditor({super.key, this.task, required this.lists, this.preferredListUrl, this.parentUid, this.initialText});
+
+  final DavTask? task;
+  final List<DavCollection> lists;
+  final String? preferredListUrl;
+  final String? parentUid;
+  final String? initialText;
+
+  @override
+  State<TaskEditor> createState() => _TaskEditorState();
+}
+
+class _TaskEditorState extends State<TaskEditor> {
+  late final TextEditingController _title;
+  late final TextEditingController _desc;
+  final _subInput = TextEditingController();
+  final _tagInput = TextEditingController();
+  final _titleFocus = FocusNode();
+
+  DateTime? _start, _due;
+  var _startTime = false, _dueTime = false;
+  var _prio = 0;
+  var _percent = 0.0;
+  String? _rrule;
+  var _alarms = <int>[];
+  var _tags = <String>[];
+  var _links = <String>[];
+  DavCollection? _list;
+  var _dueTouched = false, _prioTouched = false;
+
+  List<DavTask> _subs = [];
+  final _newSubs = <String>[];
+
+  var _busy = false;
+  String? _error, _note;
+
+  DavTask? get _task => widget.task;
+
+  @override
+  void initState() {
+    super.initState();
+    final t = _task;
+    _title = TextEditingController(text: t?.title ?? widget.initialText ?? '');
+    _desc = TextEditingController(text: t?.description ?? '');
+    if (t != null) {
+      _start = t.start;
+      _startTime = t.startHasTime;
+      _due = t.due;
+      _dueTime = t.dueHasTime;
+      _prio = _bucket(t.priority);
+      _percent = t.percent.toDouble();
+      _rrule = t.rrule;
+      _alarms = [...t.alarms];
+      _tags = [...t.tags];
+      _links = [...t.links];
+      _dueTouched = _prioTouched = true;
+    }
+    final wanted = t?.listUrl ?? widget.preferredListUrl;
+    _list = widget.lists.where((c) => c.url.toString() == wanted).firstOrNull ?? widget.lists.firstOrNull;
+    _titleFocus.addListener(() {
+      if (!_titleFocus.hasFocus) setState(_recognize);
+    });
+    if (t == null && widget.initialText != null) _recognize();
+    _loadSubs();
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _desc.dispose();
+    _subInput.dispose();
+    _tagInput.dispose();
+    _titleFocus.dispose();
+    super.dispose();
+  }
+
+  static int _bucket(int p) => p <= 0 ? 0 : (p <= 4 ? 1 : (p == 5 ? 5 : 9));
+
+  Future<void> _loadSubs() async {
+    final t = _task;
+    if (t == null || t.uid == null || _list == null) return;
+    try {
+      final all = await NextcloudDav.fetchOpenTasks(_list!);
+      if (!mounted) return;
+      setState(() => _subs = [for (final x in all) if (x.parentUid == t.uid) x]);
+    } catch (_) {}
+  }
+
+  /// Datum, Uhrzeit, Dringlichkeit und #Tags aus dem Titel in die Felder übernehmen.
+  void _recognize() {
+    final r = TaskTextParser.parse(_title.text, DateTime.now());
+    if (!r.foundAnything) return;
+    final useDue = r.due != null && !_dueTouched;
+    if (r.due != null && !useDue) return; // Datum steht schon fest: Titel nicht anfassen
+    final done = <String>[];
+    if (useDue) {
+      _due = r.due;
+      _dueTime = r.hasTime;
+      done.add('fällig ${_fmtDate(r.due!)}${r.hasTime ? ' ${_fmtTime(r.due!)}' : ''}');
+    }
+    if (r.priority != 0 && !_prioTouched) {
+      _prio = r.priority;
+      done.add(r.priority == 1 ? 'hohe Priorität' : (r.priority == 5 ? 'mittlere Priorität' : 'niedrige Priorität'));
+    }
+    for (final g in r.tags) {
+      if (!_tags.contains(g)) _tags.add(g);
+    }
+    if (r.tags.isNotEmpty) done.add(r.tags.map((e) => '#$e').join(' '));
+    _title.text = r.title;
+    _note = done.isEmpty ? null : 'Übernommen: ${done.join(' · ')}';
+  }
+
+  static String _two(int n) => n.toString().padLeft(2, '0');
+  static String _fmtDate(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year}';
+  static String _fmtTime(DateTime d) => '${_two(d.hour)}:${_two(d.minute)}';
+
+  Future<void> _pickDate({required bool due}) async {
+    final cur = (due ? _due : _start) ?? DateTime.now();
+    final d = await showDatePicker(context: context, initialDate: cur, firstDate: DateTime(2000), lastDate: DateTime(2100));
+    if (d == null) return;
+    setState(() {
+      final n = DateTime(d.year, d.month, d.day, cur.hour, cur.minute);
+      if (due) {
+        _due = n;
+        _dueTouched = true;
+      } else {
+        _start = n;
+      }
+    });
+  }
+
+  Future<void> _pickTime({required bool due}) async {
+    final cur = (due ? _due : _start) ?? DateTime.now();
+    final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: cur.hour, minute: cur.minute));
+    if (t == null) return;
+    setState(() {
+      final n = DateTime(cur.year, cur.month, cur.day, t.hour, t.minute);
+      if (due) {
+        _due = n;
+        _dueTouched = true;
+      } else {
+        _start = n;
+      }
+    });
+  }
+
+  void _setQuick(int days) {
+    final n = DateTime.now();
+    final base = DateTime(n.year, n.month, n.day + days, _due != null && _dueTime ? _due!.hour : 0, _due != null && _dueTime ? _due!.minute : 0);
+    setState(() {
+      _due = base;
+      _dueTouched = true;
+    });
+  }
+
+  Widget _whenRow({
+    required String label,
+    required DateTime? value,
+    required bool hasTime,
+    required bool due,
+  }) {
+    final on = value != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          key: Key(due ? 'task-due-switch' : 'task-start-switch'),
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: Text(label),
+          value: on,
+          onChanged: (v) => setState(() {
+            final n = DateTime.now();
+            final d = v ? DateTime(n.year, n.month, n.day) : null;
+            if (due) {
+              _due = d;
+              _dueTime = false;
+              _dueTouched = true;
+            } else {
+              _start = d;
+              _startTime = false;
+            }
+          }),
+        ),
+        if (on)
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton(onPressed: () => _pickDate(due: due), child: Text(_fmtDate(value))),
+              if (hasTime) OutlinedButton(onPressed: () => _pickTime(due: due), child: Text(_fmtTime(value))),
+              TextButton(
+                onPressed: () => setState(() {
+                  final h = !hasTime;
+                  if (due) {
+                    _dueTime = h;
+                    if (h) _due = DateTime(value.year, value.month, value.day, 9);
+                    if (!h) _due = DateTime(value.year, value.month, value.day);
+                    _dueTouched = true;
+                  } else {
+                    _startTime = h;
+                    if (h) _start = DateTime(value.year, value.month, value.day, 9);
+                    if (!h) _start = DateTime(value.year, value.month, value.day);
+                  }
+                }),
+                child: Text(hasTime ? 'ohne Uhrzeit' : 'Uhrzeit'),
+              ),
+            ],
+          ),
+        if (due)
+          Wrap(
+            spacing: 6,
+            children: [
+              ActionChip(label: const Text('Heute'), onPressed: () => _setQuick(0)),
+              ActionChip(label: const Text('Morgen'), onPressed: () => _setQuick(1)),
+              ActionChip(label: const Text('In einer Woche'), onPressed: () => _setQuick(7)),
+            ],
+          ),
+      ],
+    );
+  }
+
+  static String _alarmText(int m) {
+    if (m <= 0) return 'Zum Zeitpunkt';
+    if (m < 60) return '$m Min. vorher';
+    if (m < 1440) return '${m ~/ 60} Std. vorher';
+    return '${m ~/ 1440} Tag${m ~/ 1440 == 1 ? '' : 'e'} vorher';
+  }
+
+  Future<void> _addAlarm() async {
+    const options = [0, 5, 10, 15, 30, 60, 120, 1440, 2880];
+    final m = await showDialog<int>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('Erinnerung'),
+        children: [
+          for (final o in options)
+            if (!_alarms.contains(o)) SimpleDialogOption(onPressed: () => Navigator.of(c).pop(o), child: Text(_alarmText(o))),
+        ],
+      ),
+    );
+    if (m != null) setState(() => _alarms = ([..._alarms, m]..sort((a, b) => b.compareTo(a))));
+  }
+
+  void _addTag(String raw) {
+    for (final p in raw.split(RegExp(r'[,\s]+'))) {
+      final t = p.replaceFirst('#', '').trim();
+      if (t.isNotEmpty && !_tags.contains(t)) _tags.add(t);
+    }
+    _tagInput.clear();
+    setState(() {});
+  }
+
+  Future<void> _addLink() async {
+    final l = await pickFederLink(context);
+    if (l != null && !_links.contains(l.uri)) setState(() => _links.add(l.uri));
+  }
+
+  Future<void> _run(Future<void> Function() job) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await job();
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = '$e';
+        });
+      }
+    }
+  }
+
+  DavTask _build() => DavTask(
+    title: _title.text.trim(),
+    description: _desc.text.trim().isEmpty ? null : _desc.text.trim(),
+    start: _start,
+    startHasTime: _startTime,
+    due: _due,
+    dueHasTime: _dueTime,
+    priority: _prio,
+    percent: _percent.round().clamp(0, 100),
+    tags: _tags,
+    rrule: _rrule,
+    alarms: ([..._alarms]..sort((a, b) => b.compareTo(a))),
+    parentUid: _task?.parentUid ?? widget.parentUid,
+    links: _links,
+    uid: _task?.uid,
+    href: _task?.href,
+    list: _task?.list,
+    listUrl: _task?.listUrl,
+  );
+
+  Future<void> _save() async {
+    setState(_recognize);
+    if (_title.text.trim().isEmpty) {
+      setState(() => _error = 'Bitte einen Titel eingeben.');
+      return;
+    }
+    if (_alarms.isNotEmpty && _due == null && _start == null) {
+      setState(() => _error = 'Erinnerungen brauchen ein Datum (Beginn oder Fällig).');
+      return;
+    }
+    final t = _build();
+    await _run(() async {
+      final old = _task;
+      if (old == null) {
+        final list = _list;
+        if (list == null) throw StateError('Keine Aufgabenliste verfügbar.');
+        final uid = await NextcloudDav.addTask(list, t);
+        for (final s in _newSubs) {
+          await NextcloudDav.addTask(list, DavTask(title: s, parentUid: uid));
+        }
+      } else {
+        await NextcloudDav.saveTask(t);
+        if (t.percent >= 100) await NextcloudDav.updateTask(t, complete: true);
+        final list = _list;
+        if (_newSubs.isNotEmpty && old.uid != null && list != null) {
+          for (final s in _newSubs) {
+            await NextcloudDav.addTask(list, DavTask(title: s, parentUid: old.uid));
+          }
+        }
+      }
+    });
+  }
+
+  Widget _section(String title, Widget child) => Padding(
+    padding: const EdgeInsets.only(top: 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 4),
+        child,
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final t = _task;
+    final size = MediaQuery.sizeOf(context);
+    final repeatChoices = <String?, String>{null: 'Keine', for (final e in TaskRepeat.presets.entries) e.value: e.key};
+    if (_rrule != null && !repeatChoices.containsKey(_rrule)) repeatChoices[_rrule] = 'Benutzerdefiniert (bleibt erhalten)';
+
+    return Dialog(
+      insetPadding: const EdgeInsets.all(12),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 560, maxHeight: size.height * 0.94),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 0),
+              child: Row(
+                children: [
+                  Expanded(child: Text(t == null ? 'Neue Aufgabe' : (t.isSub ? 'Unteraufgabe bearbeiten' : 'Aufgabe bearbeiten'), style: Theme.of(context).textTheme.titleLarge)),
+                  IconButton(key: const Key('task-close'), icon: const Icon(Icons.close), onPressed: _busy ? null : () => Navigator.of(context).pop(false)),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      key: const Key('task-title'),
+                      controller: _title,
+                      focusNode: _titleFocus,
+                      autofocus: t == null && widget.initialText == null,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(labelText: 'Titel', helperText: 'Datum, Uhrzeit, „dringend“ und #Tags im Satz werden erkannt'),
+                      onChanged: (_) {
+                        if (_note != null) setState(() => _note = null);
+                      },
+                      onSubmitted: (_) => setState(_recognize),
+                    ),
+                    if (_note != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(_note!, key: const Key('task-recognized'), style: TextStyle(color: scheme.primary)),
+                      ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('task-desc'),
+                      controller: _desc,
+                      minLines: 2,
+                      maxLines: 6,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(labelText: 'Beschreibung / Notizen'),
+                    ),
+                    const SizedBox(height: 8),
+                    _whenRow(label: 'Beginn', value: _start, hasTime: _startTime, due: false),
+                    _whenRow(label: 'Fällig', value: _due, hasTime: _dueTime, due: true),
+                    _section(
+                      'Priorität',
+                      SegmentedButton<int>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: 1, label: Text('Hoch')),
+                          ButtonSegment(value: 5, label: Text('Mittel')),
+                          ButtonSegment(value: 9, label: Text('Niedrig')),
+                          ButtonSegment(value: 0, label: Text('Keine')),
+                        ],
+                        selected: {_prio},
+                        onSelectionChanged: (v) => setState(() {
+                          _prio = v.first;
+                          _prioTouched = true;
+                        }),
+                      ),
+                    ),
+                    _section(
+                      'Fortschritt: ${_percent.round()} %',
+                      Slider(key: const Key('task-percent'), value: _percent, min: 0, max: 100, divisions: 20, label: '${_percent.round()} %', onChanged: (v) => setState(() => _percent = v)),
+                    ),
+                    _section(
+                      'Wiederholung',
+                      DropdownButton<String?>(
+                        key: const Key('task-repeat'),
+                        isExpanded: true,
+                        value: _rrule,
+                        items: [for (final e in repeatChoices.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                        onChanged: (v) => setState(() => _rrule = v),
+                      ),
+                    ),
+                    _section(
+                      'Erinnerungen',
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          for (final m in _alarms) InputChip(label: Text(_alarmText(m)), onDeleted: () => setState(() => _alarms.remove(m))),
+                          ActionChip(key: const Key('task-add-alarm'), avatar: const Icon(Icons.add_alert_outlined, size: 18), label: const Text('Hinzufügen'), onPressed: _addAlarm),
+                        ],
+                      ),
+                    ),
+                    _section(
+                      'Tags',
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_tags.isNotEmpty)
+                            Wrap(
+                              spacing: 6,
+                              children: [for (final g in _tags) InputChip(label: Text('#$g'), onDeleted: () => setState(() => _tags.remove(g)))],
+                            ),
+                          TextField(
+                            key: const Key('task-tag-input'),
+                            controller: _tagInput,
+                            decoration: const InputDecoration(hintText: 'Tag eingeben, Enter', isDense: true),
+                            onSubmitted: _addTag,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (t == null || !t.isSub)
+                      _section(
+                        'Unteraufgaben',
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final s in _subs)
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: IconButton(
+                                  icon: const Icon(Icons.radio_button_unchecked),
+                                  tooltip: 'Erledigt',
+                                  onPressed: () async {
+                                    try {
+                                      await NextcloudDav.updateTask(s, complete: true);
+                                      if (mounted) setState(() => _subs.remove(s));
+                                    } catch (e) {
+                                      if (mounted) setState(() => _error = '$e');
+                                    }
+                                  },
+                                ),
+                                title: Text(s.title),
+                                onTap: () async {
+                                  final ok = await showFullTaskEditor(context, task: s, lists: widget.lists, preferredListUrl: s.listUrl);
+                                  if (ok) await _loadSubs();
+                                },
+                              ),
+                            for (final s in _newSubs)
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: const Icon(Icons.subdirectory_arrow_right),
+                                title: Text(s),
+                                trailing: IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _newSubs.remove(s))),
+                              ),
+                            TextField(
+                              key: const Key('task-sub-input'),
+                              controller: _subInput,
+                              textCapitalization: TextCapitalization.sentences,
+                              decoration: const InputDecoration(hintText: 'Unteraufgabe hinzufügen, Enter', isDense: true),
+                              onSubmitted: (v) {
+                                if (v.trim().isNotEmpty) setState(() => _newSubs.add(v.trim()));
+                                _subInput.clear();
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    _section(
+                      'Verknüpfungen',
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final u in _links)
+                            Builder(
+                              builder: (c) {
+                                final fl = FederLink.tryParse(u);
+                                return ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(fl == null ? Icons.link : Icons.open_in_new),
+                                  title: Text(fl?.label ?? u, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  subtitle: fl == null ? null : Text(fl.path, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  onTap: fl == null ? null : () => GoRouter.of(c).push(fl.route),
+                                  trailing: IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _links.remove(u))),
+                                );
+                              },
+                            ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(key: const Key('task-add-link'), icon: const Icon(Icons.add_link), label: const Text('Feder-Inhalt verknüpfen'), onPressed: _addLink),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (t == null)
+                      _section(
+                        'Aufgabenliste',
+                        DropdownButton<DavCollection>(
+                          isExpanded: true,
+                          value: _list,
+                          hint: const Text('Aufgabenliste'),
+                          items: [for (final k in widget.lists) DropdownMenuItem(value: k, child: Text(k.name))],
+                          onChanged: (v) => setState(() => _list = v),
+                        ),
+                      )
+                    else if (t.list != null)
+                      Padding(padding: const EdgeInsets.only(top: 12), child: Text('Liste: ${t.list}')),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(_error!, style: TextStyle(color: scheme.error)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 4,
+                children: [
+                  if (t != null) ...[
+                    TextButton(onPressed: _busy ? null : () => _run(() => NextcloudDav.delete(t.href!)), child: const Text('Löschen')),
+                    TextButton(onPressed: _busy ? null : () => _run(() => NextcloudDav.updateTask(t, complete: true)), child: const Text('Erledigt')),
+                  ],
+                  TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(false), child: const Text('Abbrechen')),
+                  FilledButton(key: const Key('task-save'), onPressed: _busy ? null : _save, child: Text(_busy ? '…' : 'Speichern')),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
