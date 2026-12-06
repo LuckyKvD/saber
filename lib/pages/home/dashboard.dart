@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/agenda_widget.dart';
 import 'package:saber/data/call_log.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/kino/kino_library.dart';
@@ -188,6 +189,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         _stand = now;
       });
       unawaited(_loadMonth());
+      unawaited(AgendaWidget.push(events, tasks));
       if (Platform.isAndroid && Notices.instance.wantsAny) {
         // Erinnerungen aus demselben Stand planen, ohne zweiten Abruf.
         unawaited(() async {

@@ -992,3 +992,9 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - **Aufgaben im Kalender:** Modus „Beides“ bzw. „To-Dos“ (Kalender/To-Do-Blatt). `TaskLayer` macht offene Aufgaben mit Datum zu Pseudo-Terminen (nur Anzeige); Antippen öffnet Aufgaben-Blatt (Ändern/Erledigt), Ziehen ändert die Fälligkeit.
 - **PDF-Anhang → Lesestube:** Kopie in einen frei wählbaren Ordner der Bibliothek; Vorschlag ist der Unterordner „Anhänge“ (wird bei Bedarf angelegt), dazu Hauptordner und alle Unterordner (`listDirs`, Tiefe 4).
 - **Kalender/To-Do-Zeile:** Unter der Leiste der Kalenderansicht öffnet „Kalender/To-Do · Modus“ ein Blatt: Modus (Termine / Beides / To-Dos, `calendarMode`), Kalender und Aufgabenlisten (`calendarTaskLists`, leer = alle) ein- und ausblenden, Zugang zur Aufgabenverwaltung. Das Antipp-Blatt eines Termins zeigt Farbe und Verknüpfungen (öffnen in Feder).
+
+### Android-Widgets: Aufgaben, Termine, Agenda
+
+- Drei Homescreen-Widgets (`TasksWidget`, `EventsWidget`, `AgendaWidget`, Datei `AgendaWidgets.kt`), je eine scrollbare Liste mit Farbbalken. Die Startseite übergibt nach jedem Abruf Titel, Zeittext und Farbe (`AgendaWidget.push` in `lib/data/agenda_widget.dart`, Kanal `de.luckykvd.feder/widget`, Methode `setAgenda`). Das Widget fragt selbst nichts ab und zeigt, was die Startseite zuletzt geladen hat.
+- Agenda: Termine und Aufgaben mit Datum gemischt nach Zeit; Aufgaben-Widget: Aufgaben nach Fälligkeit, undatierte am Ende; Unteraufgaben erscheinen nicht.
+- Daten liegen unverschlüsselt im privaten App-Speicher (Android-Widgets können nicht entschlüsseln). Ein Tipp öffnet Feder.

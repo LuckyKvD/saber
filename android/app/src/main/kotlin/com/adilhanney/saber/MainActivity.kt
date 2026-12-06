@@ -529,6 +529,10 @@ class MainActivity: FlutterFragmentActivity() {
                     if (color != null) QuickNoteWidget.setColor(applicationContext, color)
                     result.success(null)
                 }
+                "setAgenda" -> {
+                    (call.arguments as? String)?.let { AgendaData.save(applicationContext, it) }
+                    result.success(null)
+                }
                 "clearPreview" -> {
                     QuickNoteWidget.setPreview(applicationContext, null)
                     result.success(null)

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="quick_note_widget_description">Schnellnotiz: Vorschau und direkter Start der Notiz „Schnellnotiz“</string>
+    <string name="tasks_widget_description">Feder Aufgaben: offene Aufgaben, nach Fälligkeit sortiert</string>
+    <string name="events_widget_description">Feder Termine: die nächsten Termine der Startseite</string>
+    <string name="agenda_widget_description">Feder Agenda: Termine und Aufgaben mit Datum in einer Liste</string>
 </resources>

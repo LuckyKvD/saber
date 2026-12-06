@@ -1,0 +1,76 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:logging/logging.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/data/tasks/task_view.dart';
+
+/// Feder: Daten für die Android-Widgets „Aufgaben“, „Termine“ und „Agenda“. Die Startseite übergibt
+/// nach jedem Abruf die angezeigten Termine und Aufgaben; Android zeigt sie ohne eigene Netzabfrage.
+/// Gespeichert wird nur Titel, Zeittext und Farbe (privater App-Speicher, nicht verschlüsselt).
+abstract class AgendaWidget {
+  static final _log = Logger('AgendaWidget');
+  static const _channel = MethodChannel('de.luckykvd.feder/widget');
+
+  static bool get _supported => !kIsWeb && Platform.isAndroid;
+
+  static String _two(int n) => n.toString().padLeft(2, '0');
+
+  static String _dayText(DateTime d, DateTime now) {
+    final diff = DateTime(d.year, d.month, d.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+    if (diff == 0) return 'Heute';
+    if (diff == 1) return 'Morgen';
+    const wd = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+    return '${wd[d.weekday - 1]} ${_two(d.day)}.${_two(d.month)}.';
+  }
+
+  /// Zeitangabe eines Termins: „Heute 14:30–15:30“, „Mi 11.12. ganztägig“.
+  static String eventText(DavEvent e, DateTime now) {
+    final day = _dayText(e.start, now);
+    if (e.allDay) return '$day ganztägig';
+    return '$day ${_two(e.start.hour)}:${_two(e.start.minute)}–${_two(e.end.hour)}:${_two(e.end.minute)}';
+  }
+
+  /// JSON-Daten für Android. `k` = Sortierzeit in ms, `d` = Aufgabe hat ein Datum.
+  static Map<String, Object> build(List<DavEvent> events, List<DavTask> tasks, DateTime now, {int maxItems = 40}) {
+    final ev = [
+      for (final e in events.take(maxItems))
+        {
+          't': e.title.isEmpty ? '(ohne Titel)' : e.title,
+          's': eventText(e, now),
+          'c': e.shownColor ?? 0,
+          'k': e.start.millisecondsSinceEpoch,
+        },
+    ];
+    final top = [for (final t in tasks) if (!t.isSub) t];
+    top.sort((a, b) {
+      final x = a.due, y = b.due;
+      if (x == null && y == null) return a.title.compareTo(b.title);
+      if (x == null) return 1;
+      if (y == null) return -1;
+      return x.compareTo(y);
+    });
+    final ta = [
+      for (final t in top.take(maxItems))
+        {
+          't': t.title,
+          's': TaskView.dueText(t, now) + (t.list == null ? '' : ' · ${t.list}'),
+          'c': t.shownColor ?? 0,
+          'k': (t.due ?? DateTime(9999)).millisecondsSinceEpoch,
+          'd': t.due != null,
+        },
+    ];
+    return {'events': ev, 'tasks': ta, 'stand': now.millisecondsSinceEpoch};
+  }
+
+  static Future<void> push(List<DavEvent> events, List<DavTask> tasks) async {
+    if (!_supported) return;
+    try {
+      await _channel.invokeMethod<void>('setAgenda', jsonEncode(build(events, tasks, DateTime.now())));
+    } catch (e) {
+      _log.warning('Widgets konnten nicht aktualisiert werden: $e');
+    }
+  }
+}
