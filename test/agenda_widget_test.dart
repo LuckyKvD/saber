@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/agenda_widget.dart';
+import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/weather/weather_service.dart';
@@ -68,5 +69,18 @@ void main() {
     expect(WxIcons.emoji(61), '🌧️');
     expect(WxIcons.emoji(95), '⛈️');
     expect(WxIcons.label(3), 'Bewölkt');
+  });
+
+  test('Widget-Haken: Adresse im Widget-JSON, Auftragsname, Erledigen und Fehlschlag', () async {
+    final d = AgendaWidget.build(const [], [const DavTask(title: 'T', href: 'https://nc.example/dav/t1.ics')], now);
+    expect(((d['tasks']! as List).single as Map)['h'], 'https://nc.example/dav/t1.ics');
+    expect(widgetDonePrefix, 'feder-done|');
+    expect(widgetDoneHref('feder-done|https://nc.example/dav/t1.ics'), 'https://nc.example/dav/t1.ics');
+    expect(widgetDoneHref('feder-done|'), isNull);
+    expect(widgetDoneHref('feder-notices'), isNull);
+    String? done;
+    expect(await runWidgetDone('h1', complete: (h) async => done = h), isTrue);
+    expect(done, 'h1');
+    expect(await runWidgetDone('h2', complete: (h) async => throw StateError('offline')), isFalse);
   });
 }

@@ -406,6 +406,8 @@ void setupNoticeTask() {
 void doBackgroundSync() {
   Workmanager().executeTask((task, _) async {
     if (task == noticeTaskName) return runNoticeBackground();
+    final doneHref = widgetDoneHref(task);
+    if (doneHref != null) return runWidgetDone(doneHref);
     FlavorConfig.setupFromEnvironment();
     StrokeOptionsExtension.setDefaults();
     Editor.canRasterPdf = false;

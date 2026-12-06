@@ -92,6 +92,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     super.initState();
     registerDashWidgets();
     WidgetsBinding.instance.addObserver(this);
+    Weather.instance.addListener(_weatherChanged);
+    stows.weatherOn.addListener(_weatherChanged);
     _readCache();
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_widgetAction()));
     unawaited(KinoLibrary.instance.load().then((_) {
@@ -105,6 +107,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   @override
   void dispose() {
+    Weather.instance.removeListener(_weatherChanged);
+    stows.weatherOn.removeListener(_weatherChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -121,6 +125,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   }
 
   // ----------------------------------------------------------------- Daten
+
+  /// Ort oder Wetter geändert: Ortszeile unter der Kopfzeile ein- oder ausblenden.
+  void _weatherChanged() {
+    if (mounted) setState(() {});
+  }
 
   /// „+“ im Android-Widget: neuen Termin bzw. neue Aufgabe anlegen.
   Future<void> _widgetAction() async {
@@ -1015,6 +1024,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     return Scaffold(
       appBar: AppBar(
+        bottom: _editing || !WeatherPlaceLine.visible() ? null : const WeatherPlaceLine(),
         title: Text(_editing ? 'Startseite bearbeiten' : '${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
         actions: _editing
             ? [

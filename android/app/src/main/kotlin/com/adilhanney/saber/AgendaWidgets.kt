@@ -7,6 +7,20 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
+import android.app.Activity
+import android.widget.RemoteViewsService
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import dev.fluttercommunity.workmanager.BackgroundWorker
+import java.util.concurrent.TimeUnit
 import android.text.SpannableStringBuilder
 import android.text.style.RelativeSizeSpan
 import android.text.style.SuperscriptSpan
@@ -27,9 +41,69 @@ object AgendaData {
     const val KIND_NEWS = "news"
     const val KEY_NEWS = "news_json"
     const val ACTION_NEW = "de.luckykvd.feder.WIDGET_NEW"
+    const val KEY_DONE = "done_pending"
+    const val KEY_DONE_OK = "done_ok"
+    const val DONE_TASK_PREFIX = "feder-done|"
+    private const val PENDING_MS = 15L * 60 * 1000
 
     fun save(context: Context, json: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json).apply()
+        // Frische Daten aus Feder: bestätigt erledigte Aufgaben kommen jetzt aus Nextcloud selbst.
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json).remove(KEY_DONE_OK).apply()
+        refreshAll(context)
+    }
+
+    private fun readMap(context: Context, key: String): JSONObject =
+        try {
+            JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null) ?: "{}")
+        } catch (e: Throwable) {
+            JSONObject()
+        }
+
+    /// Aufgaben, die im Widget schon abgehakt sind (noch nicht oder gerade erst in Nextcloud erledigt).
+    private fun hiddenDone(context: Context): Set<String> {
+        val out = HashSet<String>()
+        val now = System.currentTimeMillis()
+        val pending = readMap(context, KEY_DONE)
+        for (k in pending.keys()) if (now - pending.optLong(k) < PENDING_MS) out.add(k)
+        val ok = readMap(context, KEY_DONE_OK)
+        for (k in ok.keys()) out.add(k)
+        return out
+    }
+
+    /// Haken im Widget: Aufgabe sofort ausblenden und das Erledigen in Nextcloud im Hintergrund beauftragen.
+    fun markDone(context: Context, href: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val pending = readMap(context, KEY_DONE)
+        pending.put(href, System.currentTimeMillis())
+        prefs.edit().putString(KEY_DONE, pending.toString()).apply()
+        try {
+            val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+            val dart = OneTimeWorkRequest.Builder(BackgroundWorker::class.java)
+                .setInputData(Data.Builder().putString(BackgroundWorker.DART_TASK_KEY, DONE_TASK_PREFIX + href).build())
+                .setConstraints(net)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build()
+            val clean = OneTimeWorkRequest.Builder(DoneCleanupWorker::class.java)
+                .setInputData(Data.Builder().putString("href", href).build())
+                .build()
+            WorkManager.getInstance(context)
+                .beginUniqueWork("feder-done-" + href.hashCode(), ExistingWorkPolicy.KEEP, dart)
+                .then(clean)
+                .enqueue()
+        } catch (e: Throwable) {
+            // Ohne Hintergrundauftrag bleibt der Haken sichtbar; die Aufgabe erscheint später wieder.
+        }
+        refreshAll(context)
+    }
+
+    /// Nextcloud hat die Aufgabe erledigt: dauerhaft ausblenden, bis Feder frische Daten schickt.
+    fun confirmDone(context: Context, href: String) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val pending = readMap(context, KEY_DONE)
+        pending.remove(href)
+        val ok = readMap(context, KEY_DONE_OK)
+        ok.put(href, System.currentTimeMillis())
+        prefs.edit().putString(KEY_DONE, pending.toString()).putString(KEY_DONE_OK, ok.toString()).apply()
         refreshAll(context)
     }
 
@@ -54,10 +128,12 @@ object AgendaData {
         val group: String = "",
         val tm: String = "",
         val ts: String = "",
-        val wx: String = ""
+        val wx: String = "",
+        val href: String = "",
+        val task: Boolean = false
     )
 
-    private fun items(arr: JSONArray?, label: String?): List<Item> {
+    private fun items(arr: JSONArray?, task: Boolean): List<Item> {
         if (arr == null) return emptyList()
         val out = ArrayList<Item>()
         for (i in 0 until arr.length()) {
@@ -74,7 +150,9 @@ object AgendaData {
                     o.optString("g"),
                     o.optString("tm"),
                     o.optString("ts"),
-                    o.optString("w")
+                    o.optString("w"),
+                    o.optString("h"),
+                    task
                 )
             )
         }
@@ -83,20 +161,21 @@ object AgendaData {
 
     fun itemsFor(context: Context, kind: String): List<Item> {
         val root = load(context)
+        val hidden = hiddenDone(context)
         if (kind == KIND_NEWS) {
             val arr = try {
                 JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_NEWS, null) ?: "[]")
             } catch (e: Throwable) {
                 JSONArray()
             }
-            return items(arr, null)
+            return items(arr, false)
         }
         return when (kind) {
-            KIND_TASKS -> items(root.optJSONArray("tasks"), null)
-            KIND_EVENTS -> items(root.optJSONArray("events"), null)
+            KIND_TASKS -> items(root.optJSONArray("tasks"), true).filter { it.href !in hidden }
+            KIND_EVENTS -> items(root.optJSONArray("events"), false)
             else -> {
-                val ev = items(root.optJSONArray("events"), "Termin")
-                val ta = items(root.optJSONArray("tasks"), "Aufgabe").filter { it.key < 253370000000000L }
+                val ev = items(root.optJSONArray("events"), false)
+                val ta = items(root.optJSONArray("tasks"), true).filter { it.key < 253370000000000L && it.href !in hidden }
                 (ev + ta).sortedBy { it.key }
             }
         }
@@ -116,14 +195,13 @@ object AgendaData {
             if (ids.isEmpty()) continue
             val kind = providers.first { it.second == cls }.first
             for (id in ids) manager.updateAppWidget(id, buildViews(context, kind, id))
+            manager.notifyAppWidgetViewDataChanged(ids, R.id.agenda_list)
         }
     }
 
     fun homeWx(context: Context): String = load(context).optString("wx")
 
-    private const val MAX_ROWS = 16
-
-    private fun tileText(tm: String, ts: String): CharSequence {
+    fun tileText(tm: String, ts: String): CharSequence {
         val sp = SpannableStringBuilder(tm)
         if (ts.isNotEmpty()) {
             val start = sp.length
@@ -134,7 +212,7 @@ object AgendaData {
         return sp
     }
 
-    private fun readable(color: Int): Int {
+    fun readable(color: Int): Int {
         val r = (color shr 16) and 0xFF
         val g = (color shr 8) and 0xFF
         val b = color and 0xFF
@@ -179,50 +257,20 @@ object AgendaData {
         views.setOnClickPendingIntent(R.id.agenda_refresh, openPending)
         views.setOnClickPendingIntent(R.id.agenda_header_text, openPending)
         views.setOnClickPendingIntent(R.id.agenda_empty, openPending)
-        views.removeAllViews(R.id.agenda_rows)
-        val items = try {
-            itemsFor(context, kind)
-        } catch (e: Throwable) {
-            emptyList()
+        // Scrollbare Liste: Zeilen liefert AgendaListService.
+        val svc = Intent(context, AgendaListService::class.java).apply {
+            putExtra("kind", kind)
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            data = Uri.parse(this.toUri(Intent.URI_INTENT_SCHEME))
         }
-        views.setViewVisibility(R.id.agenda_empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
-        var rows = 0
-        var lastGroup = ""
-        for ((i, item) in items.withIndex()) {
-            if (rows >= MAX_ROWS) break
-            if (item.group.isNotEmpty() && item.group != lastGroup) {
-                lastGroup = item.group
-                val head = RemoteViews(context.packageName, R.layout.agenda_day)
-                head.setTextViewText(R.id.agenda_day_label, item.group)
-                views.addView(R.id.agenda_rows, head)
-                rows++
-                if (rows >= MAX_ROWS) break
-            }
-            val row = RemoteViews(context.packageName, R.layout.agenda_item)
-            row.setTextViewText(R.id.agenda_item_title, item.title)
-            row.setTextViewText(R.id.agenda_item_sub, item.sub)
-            row.setViewVisibility(R.id.agenda_item_sub, if (item.sub.isEmpty()) View.GONE else View.VISIBLE)
-            val color = if (item.color == 0) 0xFF607D8B.toInt() else item.color
-            if (item.tm.isEmpty()) {
-                row.setViewVisibility(R.id.agenda_item_tile, View.GONE)
-            } else {
-                row.setTextViewText(R.id.agenda_item_tile, tileText(item.tm, item.ts))
-                row.setInt(R.id.agenda_item_tile, "setBackgroundColor", color)
-                row.setTextColor(R.id.agenda_item_tile, readable(color))
-            }
-            row.setTextViewText(R.id.agenda_item_wx, item.wx)
-            row.setViewVisibility(R.id.agenda_item_wx, if (item.wx.isEmpty()) View.GONE else View.VISIBLE)
-            val pending = if (kind == KIND_NEWS && item.url.startsWith("http")) {
-                PendingIntent.getActivity(
-                    context, widgetId * 100 + i,
-                    Intent(Intent.ACTION_VIEW, Uri.parse(item.url)).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK },
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            } else openPending
-            row.setOnClickPendingIntent(R.id.agenda_item_root, pending)
-            views.addView(R.id.agenda_rows, row)
-            rows++
-        }
+        views.setRemoteAdapter(R.id.agenda_list, svc)
+        views.setEmptyView(R.id.agenda_list, R.id.agenda_empty)
+        val rowIntent = Intent(context, WidgetRowActivity::class.java)
+        val template = PendingIntent.getActivity(
+            context, widgetId * 100 + 90, rowIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        )
+        views.setPendingIntentTemplate(R.id.agenda_list, template)
         return views
     }
 }
@@ -241,3 +289,116 @@ class TasksWidget : AgendaWidgetBase(AgendaData.KIND_TASKS)
 class EventsWidget : AgendaWidgetBase(AgendaData.KIND_EVENTS)
 class AgendaWidget : AgendaWidgetBase(AgendaData.KIND_AGENDA)
 class NewsWidget : AgendaWidgetBase(AgendaData.KIND_NEWS)
+
+
+/// Zeilen der scrollbaren Widget-Liste: Tagesüberschriften und Einträge.
+class AgendaListService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
+        AgendaListFactory(applicationContext, intent.getStringExtra("kind") ?: AgendaData.KIND_AGENDA)
+}
+
+class AgendaListFactory(private val context: Context, private val kind: String) : RemoteViewsService.RemoteViewsFactory {
+    private class Row(val head: String?, val item: AgendaData.Item?)
+
+    private var rows: List<Row> = emptyList()
+
+    override fun onCreate() {}
+
+    override fun onDataSetChanged() {
+        val items = try {
+            AgendaData.itemsFor(context, kind)
+        } catch (e: Throwable) {
+            emptyList()
+        }
+        val out = ArrayList<Row>()
+        var last = ""
+        for (item in items.take(120)) {
+            if (item.group.isNotEmpty() && item.group != last) {
+                last = item.group
+                out.add(Row(item.group, null))
+            }
+            out.add(Row(null, item))
+        }
+        rows = out
+    }
+
+    override fun onDestroy() {
+        rows = emptyList()
+    }
+
+    override fun getCount(): Int = rows.size
+
+    override fun getViewAt(position: Int): RemoteViews {
+        val r = rows.getOrNull(position) ?: return RemoteViews(context.packageName, R.layout.agenda_day)
+        if (r.head != null) {
+            val head = RemoteViews(context.packageName, R.layout.agenda_day)
+            head.setTextViewText(R.id.agenda_day_label, r.head)
+            return head
+        }
+        val item = r.item!!
+        val row = RemoteViews(context.packageName, R.layout.agenda_item)
+        row.setTextViewText(R.id.agenda_item_title, item.title)
+        row.setTextViewText(R.id.agenda_item_sub, item.sub)
+        row.setViewVisibility(R.id.agenda_item_sub, if (item.sub.isEmpty()) View.GONE else View.VISIBLE)
+        val color = if (item.color == 0) 0xFF607D8B.toInt() else item.color
+        if (item.tm.isEmpty()) {
+            row.setViewVisibility(R.id.agenda_item_tile, View.GONE)
+        } else {
+            row.setViewVisibility(R.id.agenda_item_tile, View.VISIBLE)
+            row.setTextViewText(R.id.agenda_item_tile, AgendaData.tileText(item.tm, item.ts))
+            row.setInt(R.id.agenda_item_tile, "setBackgroundColor", color)
+            row.setTextColor(R.id.agenda_item_tile, AgendaData.readable(color))
+        }
+        row.setTextViewText(R.id.agenda_item_wx, item.wx)
+        row.setViewVisibility(R.id.agenda_item_wx, if (item.wx.isEmpty()) View.GONE else View.VISIBLE)
+        val canCheck = item.task && item.href.isNotEmpty()
+        row.setViewVisibility(R.id.agenda_item_check, if (canCheck) View.VISIBLE else View.GONE)
+        if (canCheck) row.setOnClickFillInIntent(R.id.agenda_item_check, Intent().putExtra("done", item.href))
+        val open = Intent()
+        if (kind == AgendaData.KIND_NEWS && item.url.startsWith("http")) open.putExtra("url", item.url)
+        row.setOnClickFillInIntent(R.id.agenda_item_text, open)
+        row.setOnClickFillInIntent(R.id.agenda_item_tile, open)
+        return row
+    }
+
+    override fun getLoadingView(): RemoteViews? = null
+
+    override fun getViewTypeCount(): Int = 2
+
+    override fun getItemId(position: Int): Long = position.toLong()
+
+    override fun hasStableIds(): Boolean = false
+}
+
+/// Antippen einer Zeile oder des Hakens im Widget: ohne eigene Oberfläche, sofort wieder weg.
+class WidgetRowActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        try {
+            val done = intent.getStringExtra("done")
+            val url = intent.getStringExtra("url")
+            if (!done.isNullOrEmpty()) {
+                AgendaData.markDone(applicationContext, done)
+            } else if (!url.isNullOrEmpty() && url.startsWith("http")) {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } else {
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+            }
+        } catch (e: Throwable) {
+            // nichts tun
+        }
+        finish()
+    }
+}
+
+/// Läuft nach dem erfolgreichen Erledigen in Nextcloud: Aufgabe im Widget endgültig ausblenden.
+class DoneCleanupWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val href = inputData.getString("href") ?: return Result.success()
+        AgendaData.confirmDone(applicationContext, href)
+        return Result.success()
+    }
+}

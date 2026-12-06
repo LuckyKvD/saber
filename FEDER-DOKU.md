@@ -1001,7 +1001,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ### Nachbesserungen (Widgets, Auswahl, Start, Suche, Erinnerungen, Akku)
 
-- **Widgets:** Die Zeilen werden direkt in die Widget-Ansicht eingefügt (keine scrollbare Liste, kein Listendienst; höchstens 12 Zeilen, je nach Widget-Höhe sichtbar). Die Startseite schickt ihren Stand auch beim Start aus dem Zwischenspeicher.
+- **Widgets:** (Stand früher: feste Zeilen, siehe unten „Scrollbare Widgets“ für den aktuellen Aufbau.) Die Startseite schickt ihren Stand auch beim Start aus dem Zwischenspeicher.
 - **Kalender/To-Do-Blatt:** Aufgabenlisten: eigene Auswahl (`calendarTaskLists`, `-` = keine), sonst die der Startseite, sonst alle. Je Kalender lässt sich die Standard-Erinnerung für neue Termine einstellen (`CalAlarmDefaults`, `calendarAlarmByCal`); der Termin-Editor übernimmt sie beim Wechsel des Kalenders.
 - **Termin-Editor von der Startseite:** Der Kalenderspeicher wird vorher geladen und bei Bedarf abgeglichen; der Termin wird über Pfad, sonst Titel und Beginn gefunden. Der einfache Editor greift nur noch, wenn kein beschreibbarer Kalender bekannt ist.
 - **PDF → Lesestube:** ein Dialog mit allen Lesestuben-Ordnern und ihren Unterordnern (bis zwei Ebenen, höchstens 150).
@@ -1034,3 +1034,9 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 - Wetter: Open-Meteo (kostenlos, ohne Schlüssel, Daten CC BY 4.0). Kopfzeile der Startseite zeigt Ort, Symbol, Temperatur und Regenwahrscheinlichkeit; Standort per Handy-GPS, Ortsname über den Android-Geocoder. Bei Terminen mit Ort erscheint Symbol und Temperatur (bis 15 Tage voraus) in Kalender, Startseiten-Kachel und Android-Widgets. Gesendet werden gerundete Koordinaten bzw. nur der Ortsname aus dem Termin. Zwei Schalter in den Einstellungen („Wetter“).
 - Android-Widgets: Kopf mit Datum, Wetter, „+“ (neuer Termin bzw. neue Aufgabe) und Feder öffnen; Tagesüberschriften, farbige Zeitkachel, Ort und Wetter je Termin. Aktualisierung des Datums alle 30 Minuten.
+
+## Scrollbare Widgets, Haken, Ortszeile
+
+- Android-Widgets: Die Zeilen kommen jetzt aus einer scrollbaren Liste (`AgendaListService`, höchstens 120 Zeilen). Ein Tipp auf eine Zeile öffnet Feder (News: den Artikel im Browser).
+- Haken im Aufgaben- und Agenda-Widget: Die Aufgabe verschwindet sofort aus dem Widget. Ein Hintergrundauftrag (Workmanager, braucht Netz) erledigt sie in Nextcloud; Auftragsname `feder-done|<Adresse>`, Dart-Seite `runWidgetDone`. Wiederkehrende Aufgaben werden dabei wie sonst auf den nächsten Termin geschoben. Schlägt der Auftrag fehl, wird er wiederholt; nach 15 Minuten ohne Erfolg erscheint die Aufgabe im Widget wieder.
+- Startseite: Unter der Kopfzeile steht rechts der per GPS ermittelte Ort (Antippen öffnet die Wetter-Details). Mit ausgeschaltetem Wetter ist die Zeile weg.

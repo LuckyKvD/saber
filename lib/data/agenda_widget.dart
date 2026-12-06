@@ -58,7 +58,8 @@ abstract class AgendaWidget {
   static (String, String) tile(DateTime d, {required bool allDay}) => allDay ? ('24', 'H') : (_two(d.hour), _two(d.minute));
 
   /// JSON-Daten für Android. `k` = Sortierzeit in ms, `d` = Aufgabe hat ein Datum, `g` = Tagesüberschrift,
-  /// `tm`/`ts` = Zeitkachel, `r` = zweite Zeile, `w` = Wetter am Terminort (Symbol und Temperatur).
+  /// `tm`/`ts` = Zeitkachel, `r` = zweite Zeile, `w` = Wetter am Terminort (Symbol und Temperatur),
+  /// `h` = Adresse der Aufgabe (für den Haken im Widget).
   static Map<String, Object> build(List<DavEvent> events, List<DavTask> tasks, DateTime now, {int maxItems = 40, List<String?>? weather, String homeWx = ''}) {
     final ev = [
       for (final (i, e) in events.take(maxItems).indexed)
@@ -97,6 +98,7 @@ abstract class AgendaWidget {
           'tm': t.due == null ? '·' : tile(t.due!, allDay: !t.dueHasTime).$1,
           'ts': t.due == null ? '' : tile(t.due!, allDay: !t.dueHasTime).$2,
           'r': TaskView.dueText(t, now) + (t.list == null ? '' : ' · ${t.list}'),
+          'h': t.href ?? '',
         },
     ];
     return {'events': ev, 'tasks': ta, 'stand': now.millisecondsSinceEpoch, 'wx': homeWx};

@@ -2,6 +2,44 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/weather/weather_service.dart';
 
+void showWeatherSheet(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: ListenableBuilder(
+        listenable: Weather.instance,
+        builder: (_, _) {
+          final w = Weather.instance;
+          final p = w.home?.now;
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(w.place.isEmpty ? 'Aktueller Standort' : w.place, style: Theme.of(ctx).textTheme.titleLarge),
+                if (p != null) ...[
+                  const SizedBox(height: 8),
+                  Text('${p.emoji}  ${WxIcons.label(p.code)} · ${p.tempText} · Regen bis heute Abend bis zu ${p.rain} %'),
+                ],
+                const SizedBox(height: 8),
+                const Text(Weather.attribution, style: TextStyle(fontSize: 12)),
+                const SizedBox(height: 8),
+                FilledButton.tonalIcon(
+                  key: const Key('weather-refresh'),
+                  onPressed: w.loading ? null : () => w.refreshHome(force: true),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(w.loading ? 'Lädt …' : 'Aktualisieren'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    ),
+  );
+}
+
 /// Kopfzeile der Startseite: Ort, Wettersymbol, Temperatur und Regenwahrscheinlichkeit.
 class WeatherBar extends StatefulWidget {
   const WeatherBar({super.key});
@@ -17,44 +55,6 @@ class _WeatherBarState extends State<WeatherBar> {
     Weather.instance.refreshHome();
   }
 
-  void _sheet(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: ListenableBuilder(
-          listenable: Weather.instance,
-          builder: (_, _) {
-            final w = Weather.instance;
-            final p = w.home?.now;
-            return Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(w.place.isEmpty ? 'Aktueller Standort' : w.place, style: Theme.of(ctx).textTheme.titleLarge),
-                  if (p != null) ...[
-                    const SizedBox(height: 8),
-                    Text('${p.emoji}  ${WxIcons.label(p.code)} · ${p.tempText} · Regen bis heute Abend bis zu ${p.rain} %'),
-                  ],
-                  const SizedBox(height: 8),
-                  const Text(Weather.attribution, style: TextStyle(fontSize: 12)),
-                  const SizedBox(height: 8),
-                  FilledButton.tonalIcon(
-                    key: const Key('weather-refresh'),
-                    onPressed: w.loading ? null : () => w.refreshHome(force: true),
-                    icon: const Icon(Icons.refresh),
-                    label: Text(w.loading ? 'Lädt …' : 'Aktualisieren'),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -63,21 +63,16 @@ class _WeatherBarState extends State<WeatherBar> {
         final w = Weather.instance;
         final p = w.home?.now;
         if (!stows.weatherOn.value || p == null) return const SizedBox.shrink();
-        final wide = MediaQuery.sizeOf(context).width >= 700;
         final style = Theme.of(context).textTheme.bodyMedium;
         return InkWell(
           key: const Key('weather-bar'),
           borderRadius: BorderRadius.circular(8),
-          onTap: () => _sheet(context),
+          onTap: () => showWeatherSheet(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (wide && w.place.isNotEmpty) ...[
-                  ConstrainedBox(constraints: const BoxConstraints(maxWidth: 140), child: Text(w.place, style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  const SizedBox(width: 8),
-                ],
                 Text(p.emoji, style: const TextStyle(fontSize: 20)),
                 const SizedBox(width: 4),
                 Text(p.tempText, style: style),
@@ -85,6 +80,51 @@ class _WeatherBarState extends State<WeatherBar> {
                 Icon(Icons.water_drop_outlined, size: 16, color: Theme.of(context).colorScheme.primary),
                 Text('${p.rain}%', style: style),
               ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Ort des Handys (GPS) in kleiner Schrift unter den Symbolen der Kopfzeile; leer, solange kein Ort bekannt ist.
+class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
+  const WeatherPlaceLine({super.key});
+
+  static const _height = 20.0;
+
+  /// Nur mit Wetter und bekanntem Ort (oder vorhandenen Wetterdaten) sichtbar (sonst keine zusätzliche Höhe).
+  static bool visible() => stows.weatherOn.value && (Weather.instance.place.isNotEmpty || Weather.instance.home != null);
+
+  @override
+  Size get preferredSize => const Size.fromHeight(_height);
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([Weather.instance, stows.weatherOn]),
+      builder: (context, _) {
+        if (!visible()) return const SizedBox.shrink();
+        final style = Theme.of(context).textTheme.bodySmall;
+        return InkWell(
+          key: const Key('weather-place'),
+          onTap: () => showWeatherSheet(context),
+          child: SizedBox(
+            height: _height,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.place_outlined, size: 14, color: style?.color),
+                    const SizedBox(width: 2),
+                    Flexible(child: Text(Weather.instance.place.isEmpty ? 'Aktueller Standort' : Weather.instance.place, style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  ],
+                ),
+              ),
             ),
           ),
         );

@@ -82,6 +82,8 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     // Feder: Handschrift-Erkennung auf dem Gerät (Aufgaben aus Notizen)
     implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
+    // Feder: Widget-Haken beauftragt das Erledigen im Hintergrund (gleiche Bibliothek wie das Workmanager-Plugin)
+    implementation("androidx.work:work-runtime:2.10.0")
 }
 
 val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 3)
