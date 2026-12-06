@@ -28,7 +28,7 @@ class VoiceNote {
   /// Anzeigename: eigener Name (nach dem Umbenennen), sonst Notizname bzw. „Schnellaufnahme“.
   final String title;
 
-  /// Eigener Name, den Kay beim Umbenennen vergeben hat (leer = keiner).
+  /// Eigener Name, den der Nutzer beim Umbenennen vergeben hat (leer = keiner).
   final String custom;
 
   /// Unterordner innerhalb von `/Sprachnotizen` (leer = oberste Ebene), z. B. `Archiv`.

@@ -211,7 +211,7 @@ Future<void> renameKinoEntry(BuildContext context, KinoEntry e) async {
   if (v != null) await lib.setCustomTitle(e, v);
 }
 
-/// Trakt.tv verbinden: Kay legt auf trakt.tv eine eigene API-App an und trägt Client-ID und
+/// Trakt.tv verbinden: Der Nutzer legt auf trakt.tv eine eigene API-App an und trägt Client-ID und
 /// -Secret ein; die Freigabe erfolgt mit einem Code auf trakt.tv/activate.
 class TraktDialog extends StatefulWidget {
   const TraktDialog({super.key});

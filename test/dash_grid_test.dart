@@ -258,7 +258,7 @@ void main() {
       await pump(tester, layout: layout);
       expect(find.text('Besprechung Vorstand'), findsOneWidget, reason: 'nur im Heute-Widget');
       expect(find.text('Zahnarzt'), findsOneWidget, reason: 'nur im 7-Tage-Widget mit Kalender Privat');
-      expect(find.text('Geburtstag Ailis'), findsOneWidget);
+      expect(find.text('Geburtstag Anna'), findsOneWidget);
       expect(find.text('Termine heute'), findsOneWidget);
     });
 

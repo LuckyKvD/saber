@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/navbar/top_adwaita_navbar.dart';
 
-/// Auf einem schmalen Handy (S26 Ultra, ca. 412 dp) müssen alle Reiter in der oberen
+/// Auf einem schmalen Handy (ca. 412 dp) müssen alle Reiter in der oberen
 /// Leiste sichtbar und antippbar sein; nichts darf überlaufen.
 void main() {
   for (final width in [360.0, 412.0, 450.0]) {

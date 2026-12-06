@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
-/// Ergebnis von `oauth/device/code`: Der Code wird Kay angezeigt, `device_code` zum Abfragen.
+/// Ergebnis von `oauth/device/code`: Der Code wird dem Nutzer angezeigt, `device_code` zum Abfragen.
 class TraktDeviceCode {
   const TraktDeviceCode({required this.deviceCode, required this.userCode, required this.verificationUrl, required this.expiresIn, required this.interval});
 

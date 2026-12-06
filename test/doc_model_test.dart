@@ -333,7 +333,7 @@ void main() {
   });
 
   test('Kopfzeile: Bild mit Umfluss, Text läuft daneben, Kopf wird so hoch wie nötig', () {
-    const t = 'Musterstraße 1, 55576 Sprendlingen, Telefon 06701 0000, ';
+    const t = 'Musterstraße 1, 12345 Musterstadt, Telefon 01234 0000, ';
     final img = _wrapImg('wrap', x: 300, y: 0)
       ..wPt = 120
       ..hPt = 90;

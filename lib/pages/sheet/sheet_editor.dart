@@ -1755,7 +1755,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     }
     final wb = _wb;
     final cs = Theme.of(context).colorScheme;
-    // Tablets (kürzere Seite ≥ 480 dp, auch Tab Active 5): Formatleiste oben statt unten; Rückgängig, Wiederholen
+    // Tablets (kürzere Seite ≥ 480 dp, z. B. 8"-Tablets): Formatleiste oben statt unten; Rückgängig, Wiederholen
     // und KI bleiben in der Titelleiste.
     final barOnTop = MediaQuery.sizeOf(context).shortestSide >= 480;
     return Scaffold(

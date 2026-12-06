@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Feder-Telefon: wählt direkt (Berechtigung CALL_PHONE). Verweigert Kay die
+/// Feder-Telefon: wählt direkt (Berechtigung CALL_PHONE). Verweigert der Nutzer die
 /// Berechtigung oder schlägt der Anruf fehl, öffnet sich ersatzweise der normale Wähler.
 class Phone {
   Phone._();

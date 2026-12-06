@@ -14,7 +14,7 @@ Jede Aussage ist als **Fakt** (im Code/Build geprüft), **Vermutung** oder **Uns
 | 2026-11-23 | Eigener Nextcloud-Ordner für Feder. Der Saber-Ordner wird nie beschrieben. |
 | 2026-11-23 | Schutzziele der lokalen Verschlüsselung: Verlust/Diebstahl des Geräts, Zugriff anderer Apps, USB-Zugriff. |
 | 2026-11-23 | Neues Aussehen (Symbol, Farben, Startseite, Notizbuch-Regal) kommt gesammelt in Phase 5. Stil: gezeichnete Schreibfeder, Nachtblau und Gold, eigenes Original-Symbol. |
-| 2026-11-23 | Startseite zeigt die Zeile "Idee & Veränderung: LuckyKvD · Ausführung: Claude" und darunter den Saber-Urhebervermerk (GPL-3.0, darf nicht entfallen). Bauteil: `lib/components/home/credits_line.dart`. |
+| 2026-11-23 | Startseite zeigt die Zeile "Idee & Veränderung: Nutzer · Ausführung: Claude" und darunter den Saber-Urhebervermerk (GPL-3.0, darf nicht entfallen). Bauteil: `lib/components/home/credits_line.dart`. |
 | 2026-11-23 | Handballe: Es bleibt bei "Stift erkannt → Fingerzeichnen aus" (wie Saber). Der Zwei-Pointer-Zweig in `isDrawGesture` wird trotzdem geprüft. |
 
 ## 2. Stand der Basis (Phase 0)
@@ -25,7 +25,7 @@ Jede Aussage ist als **Fakt** (im Code/Build geprüft), **Vermutung** oder **Uns
 - **Fakt:** `allowBackup="false"` ist im Manifest gesetzt. Notizen liegen standardmäßig im app-privaten Ordner (`getApplicationDocumentsDirectory`). Ein benutzerdefinierter Datenordner (`customDataDir`) ist möglich und würde die Notizen aus dem geschützten Bereich nehmen. Für Feder wird diese Option geprüft und voraussichtlich gesperrt.
 - **Fakt:** Es gibt keine App-Sperre und keine lokale Verschlüsselung.
 - **Fakt (Nextcloud-Verschlüsselung in Saber):** fester Salt im Quelltext, Schlüssel = einmaliges SHA-256 aus Passwort + Salt, ein IV pro Konto für alle Dateien. **Unsicher:** der AES-Modus (Standard des `encrypt`-Pakets) ist noch nicht verifiziert. Das wird vor Phase 4 geklärt.
-- **Fakt:** Zielgerät Galaxy Tab Active5: Exynos 1380, Mali-G68 MP5, 8" 1920×1200 TFT bis 120 Hz, 6 oder 8 GB RAM (256-GB-Variante: 8 GB).
+- **Fakt:** Zielgerät 8"-Tablet: Exynos 1380, Mali-G68 MP5, 8" 1920×1200 TFT bis 120 Hz, 6 oder 8 GB RAM (256-GB-Variante: 8 GB).
 
 ## 3. Sicherheitskonzept (Entwurf, Phase 2 und 4)
 
@@ -40,7 +40,7 @@ Ohne diese Schritte baut der Workflow bewusst nicht (kein Fallback-Key).
 
 **Warum zuerst offline erzeugen?** Das Repo ist öffentlich. Artefakte öffentlicher Repos kann jeder angemeldete GitHub-Nutzer herunterladen. Der Schlüssel darf deshalb weder im Repo noch als Artefakt liegen.
 
-### 4.1 Schlüssel erzeugen (Windows-PC, z. B. Asus Flow Z13)
+### 4.1 Schlüssel erzeugen (Windows-PC, z. B. Windows-PC)
 
 1. Windows-Taste drücken, "PowerShell" tippen, **Windows PowerShell** öffnen.
 2. Java suchen: `winget search openjdk` und die Zeile **Microsoft.OpenJDK** mit der höchsten Zahl merken (Unsicher: genaue Paketnummer ändert sich).
@@ -53,7 +53,7 @@ Ohne diese Schritte baut der Workflow bewusst nicht (kein Fallback-Key).
 
 ### 4.2 Secrets in GitHub eintragen
 
-1. Fork `LuckyKvD/saber` auf github.com öffnen, **Settings → Secrets and variables → Actions → New repository secret**.
+1. Fork `Nutzer/saber` auf github.com öffnen, **Settings → Secrets and variables → Actions → New repository secret**.
 2. Drei Secrets anlegen:
    - `FEDER_KEYSTORE_PASSWORD` = dein Passwort
    - `FEDER_KEY_ALIAS` = `feder`
@@ -75,8 +75,8 @@ Ohne diese Schritte baut der Workflow bewusst nicht (kein Fallback-Key).
 | Phase | Inhalt | Status |
 |---|---|---|
 | 0 | Analyse und Machbarkeit | erledigt |
-| 1 | Fundament: Name, Signing, Workflow, Doku | abgeschlossen (Build grün, Test auf Tab Active 5 bestanden) |
-| 2 | App-Sperre (Biometrie/Geräte-PIN, FLAG_SECURE) | abgeschlossen, auf Tab Active 5 getestet, in `feder` |
+| 1 | Fundament: Name, Signing, Workflow, Doku | abgeschlossen (Build grün, Test auf Tablet bestanden) |
+| 2 | App-Sperre (Biometrie/Geräte-PIN, FLAG_SECURE) | abgeschlossen, auf Tablet getestet, in `feder` |
 | 3 | Eingabe: Stift-Priorität, Druckkurve, Strichradierer | 3a Druckkurve gebaut (Branch `feature/pressure-curve`, Build grün, Test offen). Offen: Teilstrich-Radierer, Prüfung Handfläche+Stift |
 | 4 | Neue Verschlüsselung, lokale Verschlüsselung, Format 20, Import als Kopie | offen |
 | 5 | Notizbuch, Deckblatt, Vorlagen, Seitenübersicht | offen |
@@ -109,7 +109,7 @@ Ohne diese Schritte baut der Workflow bewusst nicht (kein Fallback-Key).
 - Neuer Stift „Kalligrafie-Feder“ (Federspitze flach, fester Winkel, einstellbar in den Einstellungen: 15–75°). Linienbreite hängt von der Strichrichtung ab, nicht vom Druck.
 - Gespeichert als Füller (`ty = fountainPen`) plus Zusatzschlüssel `na` (Winkel). Original-Saber ignoriert `na` und zeigt eine einfache Linie. **Nur Testdaten – sauberes Format folgt in Phase 4 (Format 20).**
 - Neu: Einstellung „Druckempfindlichkeit des Füllers“ (`thinning`: Keine / Normal 50 / Stark 75 / Maximal 95).
-- Bekannte Risiken (Vermutung): PDF-Export mehrerer Teilpfade, Leistung bei sehr langen Strichen auf dem Tab Active 5.
+- Bekannte Risiken (Vermutung): PDF-Export mehrerer Teilpfade, Leistung bei sehr langen Strichen auf dem Tablet.
 
 - **Testergebnis (Test):** Winkel, Strichbild, Druckempfindlichkeit und Latenz gut (auch lange Striche); Linkshänder- und Rechtshänder-Test ok; PDF-Export der Kalligrafie-Striche gefüllt und vollständig. Prototyp damit bestanden.
 - **Wunsch für Phase 5 (GUI):** Stift-Einstellungen (Federwinkel, Druckempfindlichkeit u. a.) direkt im Dokument erreichbar machen (Stift-Leiste), nicht nur in den Einstellungen. Dazu gehört: Einstellungen pro Stift speichern, Kalligrafie-Feder nach Neustart wiederherstellen.
@@ -146,7 +146,7 @@ Ohne diese Schritte baut der Workflow bewusst nicht (kein Fallback-Key).
 - Einrichtung: Passwort (min. 12 Zeichen) → Wiederherstellungsschlüssel anzeigen → erst nach Bestätigung wird der Tresor hochgeladen.
 - Bekannte Grenzen (Vermutung/Unsicher): gleichzeitige Ersteinrichtung auf zwei Geräten (wird per Prüfung vor dem Upload abgefangen, aber nicht atomar); Passwortwechsel noch ohne Oberfläche; Dateien werden im Hauptprozess ver-/entschlüsselt (große PDFs könnten kurz ruckeln); Pfadlänge: sehr lange Pfade können das 255-Zeichen-Limit der Dateinamen sprengen.
 
-- **Test Schritt 2 (Test):** Anmeldung, Tresor, Wiederherstellungsschlüssel, Sync nach `Feder/` ok. Reines Dart-Argon2id brauchte >20 Minuten auf dem Tab Active 5; ersetzt durch Argon2id in Java (BouncyCastle 1.78.1, MethodChannel `de.luckykvd.feder/crypto`) – danach „rasend schnell“, bestehender Tresor blieb entsperrbar (Dart und Java liefern dasselbe Ergebnis). Speicherplatz-Anzeige lädt jetzt beim Öffnen. Krypto-Schritte 1+2 in `feder` übernommen.
+- **Test Schritt 2 (Test):** Anmeldung, Tresor, Wiederherstellungsschlüssel, Sync nach `Feder/` ok. Reines Dart-Argon2id brauchte >20 Minuten auf dem Tablet; ersetzt durch Argon2id in Java (BouncyCastle 1.78.1, MethodChannel `de.luckykvd.feder/crypto`) – danach „rasend schnell“, bestehender Tresor blieb entsperrbar (Dart und Java liefern dasselbe Ergebnis). Speicherplatz-Anzeige lädt jetzt beim Öffnen. Krypto-Schritte 1+2 in `feder` übernommen.
 
 ## 15. Import aus Saber (Branch `feature/saber-import`, in `feder` übernommen)
 
@@ -492,7 +492,7 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 - Noch nicht: gesperrte Zellen, benannte Bereiche, fixierte Zeilen/Spalten, Sortieren/Filtern, Tabellen in Dokumenten einbetten, Rechtschreibprüfung in Zellen, Datenbalken/Symbolsätze, Diagramme im xlsx-Export und -Import, Matrixformeln, Pivot, Makros.
 - Formate für ganze Spalten/Zeilen gelten für die aktuell angezeigten Zeilen/Spalten, nicht für später hinzukommende.
 - Diagramme sind an Pixelpositionen des Blatts gebunden und wandern beim Einfügen von Zeilen nicht mit (ihre Datenbereiche schon).
-- Die Rechenzeit wurde noch nicht auf dem Tab Active 5 gemessen (nur kleine Tabellen getestet).
+- Die Rechenzeit wurde noch nicht auf dem Tablet gemessen (nur kleine Tabellen getestet).
 
 ### 45.x Nachbesserungen nach Test (30.11.2026)
 
@@ -511,7 +511,7 @@ Eigener Menüpunkt „Tabellen“ (Menüleiste unten schmaler, damit fünf Punkt
 - Ausgeblendete Zeilen: Sie haben keine Höhe und lassen sich nicht antippen. Das Zeilenkopf-Menü hat deshalb „Angrenzende ausgeblendete Zeilen einblenden“ (wirkt auf die ausgeblendeten Nachbarn der angetippten Zeile) und „Alle Zeilen im Blatt einblenden“.
 - Ausfüllen-Menü eindeutig: „Nach unten/rechts kopieren (gleicher Inhalt)“ und „Reihe nach unten/rechts fortsetzen (Zählen)“. Vorher wurden beide leicht verwechselt.
 - Schutz → „Alle Blätter schützen“ (nur bei mehr als einem Blatt): ein Kennwort für alle Blätter, bereits geschützte Blätter behalten ihr eigenes Kennwort. „Schutz aller Blätter aufheben“ fragt einmal und hebt nur Blätter auf, deren Kennwort passt. Fakt: Das ist kein Schutz der Mappe als Datei (Struktur, Verschlüsselung), sondern derselbe Blattschutz für jedes Blatt.
-- Rechtschreibung in Zellen: Falsch geschriebene Wörter in Textzellen (keine Zahlen, Formeln, Daten) werden rot gewellt unterstrichen, ca. 0,7 s nach der letzten Änderung geprüft, höchstens 1500 Zellen je Blatt. Menü „Rechtschreibung“ → „Rote Wellenlinien ausschalten/einschalten“ oder „Prüfen und korrigieren …“ (der bisherige Dialog). Vermutung: Auf dem Active 5 ist die Prüfung bei großen Blättern merklich langsamer; nicht gemessen.
+- Rechtschreibung in Zellen: Falsch geschriebene Wörter in Textzellen (keine Zahlen, Formeln, Daten) werden rot gewellt unterstrichen, ca. 0,7 s nach der letzten Änderung geprüft, höchstens 1500 Zellen je Blatt. Menü „Rechtschreibung“ → „Rote Wellenlinien ausschalten/einschalten“ oder „Prüfen und korrigieren …“ (der bisherige Dialog). Vermutung: Auf dem Tablet ist die Prüfung bei großen Blättern merklich langsamer; nicht gemessen.
 - Tabellen im Dokument: „Aus Feder-Tabelle …“ merkt sich Datei, Blatt, Bereich und Kopfzeile. Beim Öffnen des Dokuments werden verknüpfte Tabellen neu eingelesen (Hinweis „n verknüpfte Tabelle(n) aktualisiert“), im Tabellenmenü gibt es „Aus Tabellenblatt aktualisieren“ und „Verknüpfung lösen (Tabelle bleibt)“. Spaltenbreiten bleiben erhalten, wenn die Spaltenzahl gleich ist. Manuelle Änderungen in einer verknüpften Dokumenttabelle (Text, Zeilen, Spalten) werden bei der nächsten Aktualisierung überschrieben; dafür vorher die Verknüpfung lösen. Ist die Quelle gelöscht oder der Bereich ungültig, bleibt die Tabelle unverändert und es erscheint ein Hinweis. Aktualisierung läuft nur beim Öffnen und auf Knopfdruck, nicht live während das Dokument offen ist.
 
 ### 45.z Zeitstempel und Markierungsfehler (30.11.2026)
@@ -556,13 +556,13 @@ Hinweis: Der Prompt nennt "Abschnitt 46"; der ist belegt (Sicherheit). Die PDF-B
 3. SAF-Überschreiben: Modus `"wt"` kürzt die Datei zuerst. Stürzt der Schreibvorgang ab, ist das Original beschädigt. Der Prompt verbietet Zusatzdateien im Bibliotheksordner (A13), also entfällt "Temp-Datei daneben". Absicherung nur über: Sicherungskopie app-privat vor dem Schreiben, Prüfung nach dem Schreiben, Wiederherstellung bei Fehler. **Restrisiko bleibt** (Akkuausfall/Kartenentnahme genau beim Schreiben).
 4. Fingerabdruck aus den ersten 64 KB (SHA-256): Kollisionen bei PDFs mit identischem Anfang (Serienbriefe/Vorlagen) möglich; Länge zusätzlich in den Schlüssel aufnehmen (Vorschlag).
 5. XFA-Formulare: das Standard-PDFium-Binary hat vermutlich kein XFA (Unsicher) → Hinweis "nicht bearbeitbar", Original bleibt unverändert.
-6. Signierte PDFs: jede Änderung bricht die Signatur; nur über Warnung + Speichern als Kopie (LuckyKvD entscheidet), nie stillschweigend.
+6. Signierte PDFs: jede Änderung bricht die Signatur; nur über Warnung + Speichern als Kopie (Nutzer entscheidet), nie stillschweigend.
 
 **OCR (offen, Entscheidung erst nach Vergleich):** ML Kit Text Recognition (gebündelt, lokal, passt zum bestehenden ML-Kit-Einsatz) gegen Tesseract (Apache-2.0, Deutsch-Daten müssen mitgeliefert werden, APK deutlich größer). Fakt: Ein Vergleich auf echten Scans wurde noch nicht gemacht. Vorläufige Annahme: ML Kit gebündelt.
 
 **Noch nicht gemacht (Fakt):** kein Gerätetest, keine Testdateien, kein Code. Dieser Sandkasten hat kein Flutter und keinen Zugriff auf SD-Karte/FolderSync.
 
-**Nächster Schritt:** Ein verstecktes "PDF-Labor" in der App (nur Test): wählt per SAF eine PDF, legt Ink/FreeText/Stamp an, speichert inkrementell zurück, liest neu ein und zeigt Ergebnis plus Dateigröße/Dauer. Damit macht LuckyKvD die Gerätetests (SD-Karte, FolderSync, Sicht in Samsung Notes/Acrobat/Xodo).
+**Nächster Schritt:** Ein verstecktes "PDF-Labor" in der App (nur Test): wählt per SAF eine PDF, legt Ink/FreeText/Stamp an, speichert inkrementell zurück, liest neu ein und zeigt Ergebnis plus Dateigröße/Dauer. Damit macht Nutzer die Gerätetests (SD-Karte, FolderSync, Sicht in Samsung Notes/Acrobat/Xodo).
 
 ### 47.a PDF-Labor (Stand 01.12.2026, Build grün)
 
@@ -578,25 +578,25 @@ Hinweis: Der Prompt nennt "Abschnitt 46"; der ist belegt (Sicherheit). Die PDF-B
 
 Neu: ARCCOSHYP, ARCSINHYP, ARCTANHYP, KOTANGENS, COSEC, SEKANS, ZSATZINVEST, ZZR2, ISPMT, ZAHLENWERT, KUMZINSZ, KUMKAPITAL (zusammen 223). **Unsicher:** Die deutschen Namen stammen aus meiner Kenntnis der Excel-Namen, nicht aus einer geprüften Liste; Abweichungen in Excel/Planmaker fallen beim Import auf. KUMZINSZ/KUMKAPITAL unterstützen bewusst nur Typ 0 (Zahlung am Periodenende), Typ 1 liefert #ZAHL!, damit keine falschen Zahlen entstehen. Testwerte stammen aus dem Excel-Hilfebeispiel (125.000 €, 30 Jahre, 9 %, Monate 13–24).
 
-**Erster Gerätetest (01.12.2026, Fakt nach LuckyKvDs Bericht):** Beim Test verließ die App den Vordergrund (LuckyKvD landete im Dateimanager), das Protokoll war weg, die Arbeitskopie enthielt keine Annotation. Vermutung: Absturz oder Speichermangel vor dem Schreiben (Schritt 8); die Datei war nur die Kopie aus Schritt 2. **Unsicher:** Ursache. Gegenmaßnahme: Das Protokoll wird jetzt zeilenweise sofort in `feder_pdf_lab/lab-log.txt` (app-privat) geschrieben und beim nächsten Öffnen des Labors wieder angezeigt, samt Hinweis "kein LAUF ENDE = App wurde beendet". Jede Annotationsart hat einen eigenen Schalter, "Nur im Speicher prüfen" schreibt nichts. Der App-Speicher (RSS) wird bei Lesen, Annotieren und Kodieren mitprotokolliert.
+**Erster Gerätetest (01.12.2026, Fakt nach Nutzers Bericht):** Beim Test verließ die App den Vordergrund (Nutzer landete im Dateimanager), das Protokoll war weg, die Arbeitskopie enthielt keine Annotation. Vermutung: Absturz oder Speichermangel vor dem Schreiben (Schritt 8); die Datei war nur die Kopie aus Schritt 2. **Unsicher:** Ursache. Gegenmaßnahme: Das Protokoll wird jetzt zeilenweise sofort in `feder_pdf_lab/lab-log.txt` (app-privat) geschrieben und beim nächsten Öffnen des Labors wieder angezeigt, samt Hinweis "kein LAUF ENDE = App wurde beendet". Jede Annotationsart hat einen eigenen Schalter, "Nur im Speicher prüfen" schreibt nichts. Der App-Speicher (RSS) wird bei Lesen, Annotieren und Kodieren mitprotokolliert.
 
 ### 47.b Phase-0-Ergebnis aus den Gerätetests (01.12.2026)
 
-Grundlage: Protokolle und Ergebnis-PDFs von LuckyKvD (Galaxy Tab Active 5; Aufsatz, 4,2 MB, 5 Seiten; Magazin, 39 MB, 136 Seiten). Die Dateien habe ich zusätzlich am Desktop mit PDFium (pypdfium2), qpdf, pikepdf und poppler nachgeprüft.
+Grundlage: Protokolle und Ergebnis-PDFs vom Nutzer (8"-Tablet; Aufsatz, 4,2 MB, 5 Seiten; Magazin, 39 MB, 136 Seiten). Die Dateien habe ich zusätzlich am Desktop mit PDFium (pypdfium2), qpdf, pikepdf und poppler nachgeprüft.
 
 **Fakt (Protokoll + Dateianalyse):**
 1. Annotationen anlegen, inkrementell kodieren, per SAF mit `wt` auf die SD-Karte schreiben, zurücklesen (SHA gleich) und neu einlesen funktionieren (Lauf 1 und 3, 4 Annotationen, Schreiben 120–150 ms bei 8 MB).
 2. Die Original-Bytes bleiben am Dateianfang unverändert, die Xref-Kette (`/Prev`) ist korrekt.
 3. **Der Zuwachs ist viel zu groß:** +99 % (4,2 MB → 8,5 MB) beim Aufsatz, +82 % (39 MB → 71 MB) beim Magazin. Ursache (am Desktop reproduziert): Schon das **Laden einer Seite** (`FPDF_LoadPage`) markiert in PDFium deren Inhalts- und Bildobjekte als geändert; der inkrementelle Speicherlauf schreibt sie komplett neu. pdfrx lädt alle Seiten, daher wächst die Datei um fast ihre ganze Größe. Mit nur Seite 1 geladen sind es immer noch +19 % (ein Hintergrundbild). "Seiteninhalt neu erzeugen" ändert daran nichts.
-4. **Drei von vier Annotationen haben keinen Appearance-Stream** (Ink, Textmarker, FreeText). Nur der Stempel hat einen (aus `AppendObject`). poppler zeichnet alle vier selbst; Viewer, die einen Appearance-Stream verlangen, zeigen Ink/Marker/Text nicht. Das passt zu LuckyKvDs Beobachtung "keine Annotation drin" (welcher Viewer, ist noch offen).
+4. **Drei von vier Annotationen haben keinen Appearance-Stream** (Ink, Textmarker, FreeText). Nur der Stempel hat einen (aus `AppendObject`). poppler zeichnet alle vier selbst; Viewer, die einen Appearance-Stream verlangen, zeigen Ink/Marker/Text nicht. Das passt zu Nutzers Beobachtung "keine Annotation drin" (welcher Viewer, ist noch offen).
 5. **Absturz der tiefen Prüfung:** `FPDFAnnot_GetAP` mit leerem Puffer stürzt nativ ab (letzte Protokollzeile "AP-Länge lesen" bei der Annotation mit Stream). Der Aufruf wird nicht mehr verwendet werden.
 6. Das Original-Aufsatz hat beschädigte Stream-Längen (qpdf: "expected endstream"); PDFium repariert das beim Laden still. Reale Magazine/Scans sind also nicht immer sauber.
 
-**Folgerung (Vermutung, Entscheidung bei LuckyKvD):** PDFium als Schreiber (Variante A) ist für "Originale auf der SD-Karte direkt ändern" ungeeignet: Der Zuwachs frisst Speicher und Schreibzeit, und die Darstellung in fremden Viewern hängt an fehlenden Appearance-Streams. Vorschlag **Variante C:** PDFium nur zum Anzeigen/Lesen; Schreiben mit einem **eigenen, rein anhängenden Schreiber** in Dart (Xref lesen, Annotationsobjekte mit eigenem Appearance-Stream anhängen, neuer Xref-Abschnitt/-Stream mit `/Prev`). Vorteile: Zuwachs im KB-Bereich, volle Kontrolle über Appearance-Streams (Transparenz, Schrift), Original-Bytes garantiert unberührt. Aufwand: PDF-Objektparser (inkl. Xref-Streams und Objekt-Streams) und Tests an vielen realen PDFs; verschlüsselte PDFs werden abgelehnt (Original bleibt unverändert).
+**Folgerung (Vermutung, Entscheidung bei Nutzer):** PDFium als Schreiber (Variante A) ist für "Originale auf der SD-Karte direkt ändern" ungeeignet: Der Zuwachs frisst Speicher und Schreibzeit, und die Darstellung in fremden Viewern hängt an fehlenden Appearance-Streams. Vorschlag **Variante C:** PDFium nur zum Anzeigen/Lesen; Schreiben mit einem **eigenen, rein anhängenden Schreiber** in Dart (Xref lesen, Annotationsobjekte mit eigenem Appearance-Stream anhängen, neuer Xref-Abschnitt/-Stream mit `/Prev`). Vorteile: Zuwachs im KB-Bereich, volle Kontrolle über Appearance-Streams (Transparenz, Schrift), Original-Bytes garantiert unberührt. Aufwand: PDF-Objektparser (inkl. Xref-Streams und Objekt-Streams) und Tests an vielen realen PDFs; verschlüsselte PDFs werden abgelehnt (Original bleibt unverändert).
 
 ### 47.c Variante C: anhängender PDF-Schreiber (Stand 01.12.2026, Build grün)
 
-Entscheidung LuckyKvD: Variante C (eigener Schreiber nur zum Anhängen; PDFium bleibt Betrachter).
+Entscheidung Nutzer: Variante C (eigener Schreiber nur zum Anhängen; PDFium bleibt Betrachter).
 
 - **Fakt:** `lib/data/pdf_lab/pdf_append.dart` liest die Xref-Kette (klassische Tabelle, Xref-Streams mit PNG-Prädiktoren, Hybrid `/XRefStm`, `/Prev`, Objektströme), findet Seite 1 über den Seitenbaum und hängt Ink- und Highlight-Annotationen mit eigenem Appearance-Stream an. Die Original-Bytes bleiben unverändert; verschlüsselte oder nicht lesbare Dateien lehnt er mit `PdfAppendError` ab.
 - **Fakt:** Testdateien in `test/fixtures/pdf_append/` (klassisch, Objektstrom, linearisiert, indirekte und direkte Annots, Kette, Kette mit Xref-Stream). `test/pdf_append_test.dart` prüft byte-genaue Übereinstimmung mit dem Python-Prototyp, Anhang unter 4000 Byte, Doppelanhängen und defekte Eingaben. CI-Lauf 46591289563: Analyse und Tests grün.
@@ -606,17 +606,17 @@ Entscheidung LuckyKvD: Variante C (eigener Schreiber nur zum Anhängen; PDFium b
 
 #### 47.c.1 Große Dateien und Anhang-Prüfung (01.12.2026, Build grün)
 
-- **Fakt (Gerätetest LuckyKvD):** Variante C auf der SD-Karte: Aufsatz (4,2 MB, `wt` und `wa`) und Magazin (39 MB, `wt`) erfolgreich; Anhang 2199 bzw. 3949 Byte; Welle und Marker in Foxit sichtbar. `wa` hängt auf der SD-Karte wirklich an (Größe vorher + Anhang). Marker auf rotem Grund unsichtbar ist gewollt (Multiply).
+- **Fakt (Gerätetest Nutzer):** Variante C auf der SD-Karte: Aufsatz (4,2 MB, `wt` und `wa`) und Magazin (39 MB, `wt`) erfolgreich; Anhang 2199 bzw. 3949 Byte; Welle und Marker in Foxit sichtbar. `wa` hängt auf der SD-Karte wirklich an (Größe vorher + Anhang). Marker auf rotem Grund unsichtbar ist gewollt (Multiply).
 - **Fakt:** Buch mit 185 MB scheiterte schon beim Anlegen der Arbeitskopie (Ganzdatei über den Kanal; Vermutung: Speichermangel, Heap-Maximum ca. 560 MB).
 - **Neu:** `PdfAppender.buildSparse` liest nur benötigte Bereiche (`PdfFdReader`, `pread64` auf Dateideskriptor aus Kotlin `openFd`), Seitengröße aus MediaBox, Prüfung mit `countPage1Annots` (eigener Parser), bei Fehler Kürzen per Kotlin `truncate`. Grenze 450 MB (ein Puffer in Dateigröße). Ab 20 MB nutzt Labor-Test 3b diesen Weg (immer Modus `wa`).
 - **Neu:** Dateien mit "FEDER-TEST" im Namen gelten als Arbeitskopie (für große Dateien, die du selbst kopierst).
 - **Unsicher:** `pread64` über den SAF-Deskriptor der SD-Karte; Verhalten bei 185 MB und linearisierten Büchern.
 
-- **Entscheidung LuckyKvD (01.12.2026):** Verschlüsselte PDFs (z. B. ein 186-MB-Handbuch, Besitzer-Passwort vermutet) werden nur angezeigt und gelesen, aber nicht annotiert ("Ablehnen lassen"). Alle unverschlüsselten Dateien sind annotierbar. Der Schreiber meldet sie mit `PdfAppendError('verschlüsselt')`; die spätere Bibliothek zeigt dafür "Nur lesen (geschützt)" statt der Zeichenwerkzeuge. Verschlüsselung selbst unterstützen: bewusst zurückgestellt. Ein App-internes Annotationsformat für geschützte Dateien wäre eine spätere Option.
+- **Entscheidung Nutzer (01.12.2026):** Verschlüsselte PDFs (z. B. ein 186-MB-Handbuch, Besitzer-Passwort vermutet) werden nur angezeigt und gelesen, aber nicht annotiert ("Ablehnen lassen"). Alle unverschlüsselten Dateien sind annotierbar. Der Schreiber meldet sie mit `PdfAppendError('verschlüsselt')`; die spätere Bibliothek zeigt dafür "Nur lesen (geschützt)" statt der Zeichenwerkzeuge. Verschlüsselung selbst unterstützen: bewusst zurückgestellt. Ein App-internes Annotationsformat für geschützte Dateien wäre eine spätere Option.
 
 ## 47.d PDF-Bibliothek Phase 1, Zwischenstand 1 (01.12.2026, Build grün)
 
-- **Fakt (Gerätetest LuckyKvD, 01.12.2026):** Phase-0-Ergebnis vollständig: Aufsatz, Magazin und ein 252-MB-Heft nehmen Annotationen als Anhang (2–4 KB) an, per `wa` auf der SD-Karte, Rücklesen und Anzeige in Foxit bestätigt. Verschlüsselte PDFs: nur lesen (§47.c.1). LuckyKvD hat die Freigabe für die nächste Phase gegeben.
+- **Fakt (Gerätetest Nutzer, 01.12.2026):** Phase-0-Ergebnis vollständig: Aufsatz, Magazin und ein 252-MB-Heft nehmen Annotationen als Anhang (2–4 KB) an, per `wa` auf der SD-Karte, Rücklesen und Anzeige in Foxit bestätigt. Verschlüsselte PDFs: nur lesen (§47.c.1). Nutzer hat die Freigabe für die nächste Phase gegeben.
 - **Neu, Menü:** Fünfter Punkt "PDF" in der Navigation (`HomePage.pdfSubpage`, `RoutePaths.pdfRead`).
 - **Neu, Ordnerzugriff:** Kotlin `pickTree` (`ACTION_OPEN_DOCUMENT_TREE`, dauerhafte Freigabe) und `list` (rekursiv, nur PDF, Punktdateien ausgenommen, Tiefe 8). Kein `MANAGE_EXTERNAL_STORAGE`.
 - **Neu, Bibliothek:** `lib/data/pdf_library/pdf_library.dart`: mehrere Wurzeln mit Kurzname (Annahme N2), Regale = Favoriten, Wurzel selbst, direkte Unterordner; tiefere Ordner als Ordnerkarten. Zustand lokal in `pdf_library/state.json` im App-Ordner (nicht im Sync, A2). Letzte bekannte Liste bleibt erhalten, wenn eine Wurzel nicht lesbar ist.
@@ -650,11 +650,11 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 
 ### Lesestube (PDF)
 - **Fakt:** **Umblättern wie bei den Notizen:** Nachbarseiten werden nach 250 ms Ruhe vorgerendert (höchstens 8 Bilder im Speicher), der Effekt steht ohne Wartezeit bereit, unter dem Blatt liegt das fertige Zielbild (kein leeres Aufblitzen), schnelles Tippen wird bis zu dreimal vorgemerkt.
-- **Fakt:** **Korrektur Build 335 (Regression aus Build 333, von Kay bestätigt behoben):** Das Umblättern wartete auf Seitenbilder und konnte hängen bleiben (Geräusch, aber kein Seitenwechsel). Jetzt wird die sichtbare Seite sofort erfasst, Bildbeschaffung hat Zeitgrenzen, ein 4-s-Notaus setzt die Zielseite immer, und der Grund eines Effektausfalls steht im Protokoll. **Unsicher:** Die eigentliche Ursache wurde nie isoliert.
+- **Fakt:** **Korrektur Build 335 (Regression aus Build 333, vom Nutzer bestätigt behoben):** Das Umblättern wartete auf Seitenbilder und konnte hängen bleiben (Geräusch, aber kein Seitenwechsel). Jetzt wird die sichtbare Seite sofort erfasst, Bildbeschaffung hat Zeitgrenzen, ein 4-s-Notaus setzt die Zielseite immer, und der Grund eines Effektausfalls steht im Protokoll. **Unsicher:** Die eigentliche Ursache wurde nie isoliert.
 - **Fakt:** **Doppelseitenansicht** (nur Querformat, ohne Anmerkungen): Seite 1 allein rechts, danach Paare; Umblättern mit dem Buch-Umschlag der Notizen (`BookFlipPainter`: Vorderseite, Rückseite, Seite darunter), Tippen am Rand und Wischen blättern ein Blatt. Beim Einschalten der Anmerkungen wechselt der Leser auf die Einzelseite.
 - **Fakt:** **Zwei Dateien nebeneinander** (`pdf_split_page.dart`, Route `/pdfsplit`): Knopf im Leser, Auswahl der zweiten Datei mit Suchfeld, verschiebbarer Trenner (Doppeltippen = Mitte), jede Hälfte ein vollständiger Leser; dieselbe Datei nicht doppelt.
-- **Zurückgestellt (Entscheidung LuckyKvD):** Eintrag "PDF" in den Einstellungen samt SD-Karte-fehlt-Hinweis.
-- **Unsicher:** Die neuen Umblätter-Effekte auf dem Tab Active 5 (Speicher und Flüssigkeit bei sehr großen Seiten).
+- **Zurückgestellt (Entscheidung Nutzer):** Eintrag "PDF" in den Einstellungen samt SD-Karte-fehlt-Hinweis.
+- **Unsicher:** Die neuen Umblätter-Effekte auf dem Tablet (Speicher und Flüssigkeit bei sehr großen Seiten).
 
 ### Tischrechner (`lib/data/calc/`, `lib/pages/calc/`)
 - **Fakt:** Eigener Reiter "Rechner" in der oberen Leiste. Grundrechenarten mit Punkt vor Strich, Klammern (offene werden bei "=" geschlossen), % wie an der Kasse (200 + 10 % = 220, 200 × 10 % = 20), ±, Rückschritt, C (lang: nur Eingabe), Speicher MC/MR/M−/M+. Nachkommastellen einstellbar (Gleitkomma, 0–4), Papierstreifen mit Summenzeilen.
@@ -694,7 +694,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - **Unsicher:** Die Zuordnung zur Notiz läuft über den Notiznamen im Dateinamen. Wird eine Notiz umbenannt, bleiben ihre Aufnahmen in „Sprachnotizen“, gehören aber nicht mehr zu ihr; gleichnamige Notizen in verschiedenen Ordnern teilen sich die Liste. Nicht umgesetzt: Marker auf dem Blatt, Mitlaufen des Textes, Umwandlung in Text.
 
 ### Startseite: Handy-Reihenfolge und Wähltastatur (Build 352)
-- **Fakt:** Im schmalen Layout (< 520 dp, z. B. S26 Ultra) stehen Termine und Aufgaben oben, die Monatsübersicht ganz unten. Breite Geräte (Active 5, Tablets) unverändert.
+- **Fakt:** Im schmalen Layout (< 520 dp, z. B. schmales Handy) stehen Termine und Aufgaben oben, die Monatsübersicht ganz unten. Breite Geräte (Tablet, Tablets) unverändert.
 - **Fakt:** Neben dem Plus unten rechts auf der Startseite gibt es einen Wähltasten-Knopf (`lib/pages/home/dial_pad.dart`): Zifferntastatur mit Kontaktvorschlägen nach eingetippten Ziffern, Suche in allen Nextcloud-Kontakten nach Name oder Nummer. „Anrufen“ übergibt die Nummer per `tel:` an das Telefon von Android (die Nummer ist vorausgefüllt, der Anruf wird dort mit einem Tipp gestartet). **Unsicher/Grenze:** Feder ist damit keine Telefon-App im Android-Sinn (keine Standard-Telefon-App, keine eingehenden Anrufe); direktes Anrufen ohne zweiten Tipp bräuchte die Berechtigung CALL_PHONE.
 
 ### Buchrücken in Favoriten, Besprechungs-Motiv, Direktanruf, Sprachnotizen verwalten (Build 354)
@@ -713,13 +713,13 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - **Fakt:** Der Mikrofon-Knopf ist wieder normal groß (wie Wähltaste und Plus).
 - **Fakt:** Favoriten-Leiste 184 statt 138 dp hoch (4 statt 3 Einheiten); die Buchrücken darin sind mit 52 statt 74 dp schmaler, der Name hat in der Höhe mehr Platz (Schrift 13). Das Regal behält 74 dp.
 - **Fakt:** Wähltastatur hat neben „Kontakte“ den Knopf „Favoriten“ (Stern): zeigt die Kontakt-Favoriten der Startseite (in Nextcloud markierte plus gewählte); Tippen wählt, bei mehreren Nummern fragt Feder nach.
-- **Unsicher:** Aussehen auf Active 5 und S26 Ultra ungeprüft; ob 13 pt Schrift auf dem 52-dp-Rücken lesbar genug ist, zeigt erst das Gerät.
+- **Unsicher:** Aussehen auf Tablet und schmales Handy ungeprüft; ob 13 pt Schrift auf dem 52-dp-Rücken lesbar genug ist, zeigt erst das Gerät.
 
 ### Feder-Kino (Build 359, Stufe 1)
-- **Zweck:** Filme und Serien aus einem lokalen Ordner (bei Kay: `Medien/Kino` auf der SD-Karte mit `Filme` und `Serien`) als Bibliothek mit Plakat, Beschreibung und eigenem Player. **Pro Gerät**: Ordnerwahl und Fortschritt liegen nur lokal (`<App-Support>/kino/library.json`), nichts wird kopiert oder synchronisiert. Auf Geräten ohne gewählten Ordner (S26 Ultra) erscheint der Kino-Knopf nicht.
+- **Zweck:** Filme und Serien aus einem lokalen Ordner (beim Nutzer: `Medien/Kino` auf der SD-Karte mit `Filme` und `Serien`) als Bibliothek mit Plakat, Beschreibung und eigenem Player. **Pro Gerät**: Ordnerwahl und Fortschritt liegen nur lokal (`<App-Support>/kino/library.json`), nichts wird kopiert oder synchronisiert. Auf Geräten ohne gewählten Ordner (schmales Handy) erscheint der Kino-Knopf nicht.
 - **Einstieg:** Einstellungen → „Feder-Kino (nur dieses Gerät)“ → Ordner wählen (Android-Ordnerfreigabe wie die Lesestube, `PdfLabNative.listTree(kind: 'video')`). Danach Kino-Knopf in der Sprungleiste der Startseite.
 - **Namenserkennung (`kino_parse.dart`):** Film `Name (Jahr).mp4`; Serienfolge `Serie (Jahr) – S01E02 – Titel.mp4`, Trenner ` – `, ` - ` oder `.`; fehlt der Serienname, gilt der Ordner über `Season NN`. Doppelte Filme: die größere Datei zählt.
-- **Metadaten (`tmdb.dart`):** TMDB v3, Deutsch (de-DE), Suche nach Titel + Jahr (±1), Details und Plakat (w342) werden einmal geladen und lokal gespeichert (`kino/posters`). API-Schlüssel (v3-Key oder v4-Token) trägt Kay im Kino-Menü ein; er bleibt lokal. Quellenangabe „TMDB“ im Menü „Über“. Manuelle Korrektur: Detailseite → ⋮ → „Anderer TMDB-Treffer“.
+- **Metadaten (`tmdb.dart`):** TMDB v3, Deutsch (de-DE), Suche nach Titel + Jahr (±1), Details und Plakat (w342) werden einmal geladen und lokal gespeichert (`kino/posters`). API-Schlüssel (v3-Key oder v4-Token) trägt der Nutzer im Kino-Menü ein; er bleibt lokal. Quellenangabe „TMDB“ im Menü „Über“. Manuelle Korrektur: Detailseite → ⋮ → „Anderer TMDB-Treffer“.
 - **Ansicht:** Plakatwand in Reitern Filme/Serien; Sortierung Titel (ohne Artikel), Jahr, zuletzt hinzugefügt, Bewertung, ungesehen zuerst; Filter ungesehen/Favoriten; Suche; „Weiterschauen“. Detail: Film mit Abspielen/Weiter, Serie mit Staffel-Chips und Folgenliste, gesehen/ungesehen, Favorit.
 - **Player (`kino_player_page.dart`):** `video_player` (ExoPlayer) über die Datei-URI der Ordnerfreigabe. Querformat: Vollbild, Steuerung per Tippen. Hochformat: Bild oben, darunter Steuerung, Titel, Beschreibung und bei Serien die Folgenliste. Fortschritt alle 5 s, Fortsetzen ab letzter Stelle, automatisch nächste Folge, Geschwindigkeit 0,75 bis 2x, Bildschirm bleibt an (Kanal `de.luckykvd.feder/screen`).
 - **Unsicher/Grenzen:** MP4 (H.264/AAC) ist nach Plattform-Stand abspielbar; andere Codecs (H.265 ohne Gerätedecoder, AC3-Ton) ungeprüft. Keine Untertitel, keine Wiedergabe über Cast/HDMI-Auswahl, keine Audiospurwahl. Episodentitel kommen aus dem Dateinamen, nicht von TMDB. Ob TMDB das Zwischenspeichern der Plakate ausdrücklich erlaubt, ist nicht geprüft.
@@ -729,7 +729,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - **Fakt:** Dritter Reiter „Eigene Filme“: Videos, die nicht `Name (Jahr)` heißen (Zahlen, Urlaubsvideos), landen automatisch dort und werden **nicht** bei TMDB gesucht. Umsortieren per langem Druck auf das Plakat oder Detailseite ⋮ („Nach Filme/Serien/Eigene Filme verschieben“); die Zuordnung ist lokal gespeichert (`cat`), Filme wandern zwischen Filme und Eigene, Serien zwischen Serien und Eigene. Wird ein Eintrag aus „Eigene“ verschoben, sucht Feder dafür bei TMDB. „Titel ändern“ ist nur in Feder (Datei bleibt unverändert) und wird als Suchbegriff genutzt.
 - **Fakt:** Fehlt ein Plakat (Eigene Filme, kein TMDB-Treffer), nimmt Feder ein Einzelbild aus dem Video: nativ per `MediaMetadataRetriever` (Kanal `de.luckykvd.feder/frame`, Hintergrund-Thread, ca. 18 % der Laufzeit, 342 px, JPEG in `kino/frames`). **Unsicher:** Ob das Bild bei jedem Codec/Container gelingt, ist ungeprüft; scheitert es, bleibt der Textplatzhalter. Bei Serien dient die erste Folge.
 - **Fakt:** Startseite: Streifen „Angefangen“ unter den Favoriten (nur mit Kino-Ordner). Film: Position > 0. Serie: angefangene Folge, sonst die nächste ungesehene nach der zuletzt gesehenen. Tippen spielt weiter, langer Druck: Folge/Film als gesehen markieren, ganze Serie als gesehen, Fortschritt löschen, Details. Auf der Film-Detailseite gibt es dazu den Knopf „Als gesehen markieren“.
-- **Fakt:** Trakt.tv (Kino-Menü ⋮ → „Trakt.tv verbinden“): Kay legt auf trakt.tv selbst eine API-App an und trägt Client-ID und Secret ein (nur lokal). Anmeldung per Geräte-Code (`oauth/device/code`, Abfrage `oauth/device/token`, Statuscodes 400/404/409/410/418/429 behandelt). Gemeldet wird per `sync/history` (Film über TMDB-ID, Folge über Serien-TMDB-ID + Staffel + Folge), wenn eine Wiedergabe als fertig gilt oder **eine einzelne** Datei als gesehen markiert wird. Nicht gemeldet: ganze Serien/Staffeln in einem Zug, „ungesehen“, Eigene Filme, Einträge ohne TMDB-Treffer, erneutes Ansehen eines schon gesehenen Titels. Meldungen liegen bei fehlender Verbindung in einer lokalen Warteschlange und gehen beim nächsten Kino-Start oder „Jetzt senden“ raus.
+- **Fakt:** Trakt.tv (Kino-Menü ⋮ → „Trakt.tv verbinden“): Der Nutzer legt auf trakt.tv selbst eine API-App an und trägt Client-ID und Secret ein (nur lokal). Anmeldung per Geräte-Code (`oauth/device/code`, Abfrage `oauth/device/token`, Statuscodes 400/404/409/410/418/429 behandelt). Gemeldet wird per `sync/history` (Film über TMDB-ID, Folge über Serien-TMDB-ID + Staffel + Folge), wenn eine Wiedergabe als fertig gilt oder **eine einzelne** Datei als gesehen markiert wird. Nicht gemeldet: ganze Serien/Staffeln in einem Zug, „ungesehen“, Eigene Filme, Einträge ohne TMDB-Treffer, erneutes Ansehen eines schon gesehenen Titels. Meldungen liegen bei fehlender Verbindung in einer lokalen Warteschlange und gehen beim nächsten Kino-Start oder „Jetzt senden“ raus.
 - **Unsicher:** Die Request-Köpfe (`trakt-api-key`, `trakt-api-version: 2`, `Authorization: Bearer`), der Aufbau des `sync/history`-Bodys und der Token-Refresh (`redirect_uri urn:ietf:wg:oauth:2.0:oob`) stammen aus meinem Wissen, nicht aus einer abgerufenen Doku; nur der Geräte-Code-Ablauf und die Statuscodes sind aus Suchtreffern. Auf dem Gerät nicht getestet. Das 429-Verhalten („langsamer abfragen“) erhöht den Abstand nicht, es fragt im Intervall weiter.
 
 ### Feder-Kino: Mini-Fenster und Bild-in-Bild (Build 361)
@@ -737,7 +737,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 - **Fakt (Mini-Fenster in Feder):** Knopf „Verkleinern“ (Symbol Bild-in-Bild) in der Wiedergabeseite lässt den Film in einem schwebenden, verschiebbaren Fenster über der ganzen App weiterlaufen (`kino_mini_overlay.dart`, liegt im App-Builder über dem Navigator, unter der App-Sperre). Du kannst damit Notizen machen. Knöpfe im Fenster: Play/Pause, Größe (240/340/460 px Breite), Vergrößern (öffnet die Seite wieder), Schließen. Zurück-Taste in der Seite beendet die Wiedergabe wie bisher.
 - **Fakt (System-Bild-in-Bild):** Manifest `supportsPictureInPicture`, Kanal `de.luckykvd.feder/pip`. Solange ein Film läuft, tritt Feder beim Verlassen der App selbst ins Bild-in-Bild ein (Android 12+: `setAutoEnterEnabled`, Android 8 bis 11: `onUserLeaveHint`); im Bild-in-Bild zeigt Feder nur das Video. Zusätzlich Knopf „Bild-in-Bild“ in der Seite. Pausiert der Film, tritt Feder nicht automatisch ein. Wird die App ohne Bild-in-Bild verlassen, pausiert der Film nach ca. 1 s.
 - **Fakt (Grenze):** Das System-Bild-in-Bild ist das ganze Feder-Fenster; währenddessen ist Feder selbst nicht bedienbar. Notizen neben dem Film gehen nur über das Mini-Fenster, Browser/Mail daneben nur über das System-Bild-in-Bild.
-- **Unsicher:** Beides auf dem Gerät ungetestet. Offen: Verhalten von One UI beim automatischen Eintreten, ob die Wiedergabe im Bild-in-Bild bei jedem Gerät ohne Unterbrechung weiterläuft, ob die Fenstergröße des Mini-Fensters auf dem Active 5 passt. Die Wiedergabe läuft nur, solange Feder im Vordergrund oder im Bild-in-Bild ist.
+- **Unsicher:** Beides auf dem Gerät ungetestet. Offen: Verhalten von One UI beim automatischen Eintreten, ob die Wiedergabe im Bild-in-Bild bei jedem Gerät ohne Unterbrechung weiterläuft, ob die Fenstergröße des Mini-Fensters auf dem Tablet passt. Die Wiedergabe läuft nur, solange Feder im Vordergrund oder im Bild-in-Bild ist.
 
 ### Trakt ohne Client-Secret (Build 362)
 - **Fakt (Quelle: developer.trakt.tv/docs/authentication-oauth, /docs/pkce; trakt/trakt-api#974):** Trakt stellt seit 2026-10-01 neuen API-Apps kein Client-Secret mehr aus; es gilt als veraltet, PKCE (nur S256) ist empfohlen. Die Anmeldeadressen stehen auf `auth.trakt.tv`.

@@ -278,7 +278,7 @@ class KinoLibrary extends ChangeNotifier {
   }
 
   /// Automatisch: Filme ohne „Name (Jahr)“ kommen zu „Eigene Filme“, Serien zu „Serien“.
-  /// Eine von Kay gesetzte Zuordnung hat Vorrang.
+  /// Eine vom Nutzer gesetzte Zuordnung hat Vorrang.
   String category(KinoEntry e) {
     final o = categoryOverride[e.key];
     if (o != null) return o;
@@ -771,7 +771,7 @@ class KinoLibrary extends ChangeNotifier {
 
   void traktCancel() => _traktCancel = true;
 
-  /// Geräte-Anmeldung. [onCode] zeigt Kay Code und Adresse an; danach wird abgefragt, bis Kay
+  /// Geräte-Anmeldung. [onCode] zeigt dem Nutzer Code und Adresse an; danach wird abgefragt, bis er
   /// freigegeben hat, der Code abläuft oder [traktCancel] aufgerufen wird. Rückgabe: Fehlertext oder `null`.
   Future<String?> traktConnect(void Function(TraktDeviceCode code) onCode) async {
     if (traktId.isEmpty) return 'Client-ID fehlt.';

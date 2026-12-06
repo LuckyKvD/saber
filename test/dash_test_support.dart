@@ -21,7 +21,7 @@ class FakeHost implements DashHost {
   late List<DavEvent> events = [
     DavEvent(title: 'Besprechung Vorstand', start: _today.add(const Duration(minutes: 5)), end: _today.add(const Duration(hours: 23, minutes: 55)), allDay: false, calendar: 'Arbeit', location: 'Raum 2'),
     DavEvent(title: 'Zahnarzt', start: _today.add(const Duration(days: 1, hours: 14)), end: _today.add(const Duration(days: 1, hours: 15)), allDay: false, calendar: 'Privat'),
-    DavEvent(title: 'Geburtstag Ailis', start: _today.add(const Duration(days: 5)), end: _today.add(const Duration(days: 6)), allDay: true, calendar: 'Privat'),
+    DavEvent(title: 'Geburtstag Anna', start: _today.add(const Duration(days: 5)), end: _today.add(const Duration(days: 6)), allDay: true, calendar: 'Privat'),
   ];
   @override
   late List<DavEvent> monthEvents = events;
