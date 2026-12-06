@@ -158,9 +158,10 @@ class _GlobalNavState extends State<GlobalNav> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (bar)
-              TopAdwaitaNavbar(
-                selectedIndex: index,
-                onDestinationSelected: (i) => unawaited(_go(routes[i].path)),
+              _BarHost(
+                height: MediaQuery.paddingOf(context).top + 46,
+                index: index,
+                onSelect: (i) => unawaited(_go(routes[i].path)),
               )
             else
               const SizedBox.shrink(),
@@ -211,6 +212,53 @@ class _GlobalNavState extends State<GlobalNav> {
         else
           const SizedBox.shrink(),
       ],
+    );
+  }
+}
+
+/// Die Leiste sitzt über dem Navigator der App und hat deshalb kein eigenes Overlay
+/// (Hinweisfenster der Symbole würden sonst fehlschlagen). Hier bekommt sie eines.
+class _BarHost extends StatefulWidget {
+  const _BarHost({required this.height, required this.index, required this.onSelect});
+
+  final double height;
+  final int index;
+  final ValueChanged<int> onSelect;
+
+  @override
+  State<_BarHost> createState() => _BarHostState();
+}
+
+class _BarHostState extends State<_BarHost> {
+  late final OverlayEntry _entry = OverlayEntry(
+    builder: (_) => TopAdwaitaNavbar(selectedIndex: widget.index, onDestinationSelected: widget.onSelect),
+  );
+
+  @override
+  void didUpdateWidget(_BarHost old) {
+    super.didUpdateWidget(old);
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _entry.mounted) _entry.markNeedsBuild();
+    });
+  }
+
+  @override
+  void dispose() {
+    try {
+      _entry
+        ..remove()
+        ..dispose();
+    } on Object {
+      // Schon mit dem Overlay entfernt.
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: widget.height,
+      child: Overlay(initialEntries: [_entry]),
     );
   }
 }
