@@ -19,7 +19,7 @@ void main() {
       (key: 'old', when: DateTime(2026, 6, 1, 9), title: 'vorbei', body: '', isTask: false),
     ];
     final out = buildReminderEntries(now: now, notes: notes, calendar: cal);
-    expect(out.map((e) => e.id).toList(), ['b', 'e1', 'v', 'a', 'd', 't1']);
+    expect(out.map((e) => e.id).toList(), ['b', 'e1', 'v', 'a', 't1', 'd']);
     expect(out.first.overdue, isTrue);
     expect(out.map((e) => e.kind).toSet(), {ReminderKind.note, ReminderKind.voice, ReminderKind.event, ReminderKind.task});
     expect(out.firstWhere((e) => e.id == 'v').deletable, isTrue);
