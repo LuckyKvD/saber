@@ -146,6 +146,16 @@ abstract class HomeRoutes {
       ),
     ),
     HomeRoute._(
+      _homeFunction({'subpage': HomePage.remindersSubpage}),
+      destination: const NavigationDestination(
+        label: 'Erinnerungen',
+        icon: AdaptiveIcon(
+          icon: Icons.notifications_active,
+          cupertinoIcon: CupertinoIcons.bell_fill,
+        ),
+      ),
+    ),
+    HomeRoute._(
       _homeFunction({'subpage': HomePage.pdfSubpage}),
       destination: const NavigationDestination(
         label: 'Lesestube',

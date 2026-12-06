@@ -8,6 +8,7 @@ import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/pages/kino/kino_page.dart';
 import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/calendar/calendar_page.dart';
+import 'package:saber/pages/calendar/note_reminders_page.dart';
 import 'package:saber/pages/home/browse.dart';
 import 'package:saber/pages/home/dashboard.dart';
 import 'package:saber/pages/home/diary.dart';
@@ -32,6 +33,7 @@ class HomePage extends StatefulWidget {
   static const documentsSubpage = 'documents';
   static const sheetsSubpage = 'sheets';
   static const calendarSubpage = 'calendar';
+  static const remindersSubpage = 'reminders';
   static const pdfSubpage = 'pdf';
   static const kinoSubpage = 'kino';
   static const calcSubpage = 'calc';
@@ -46,6 +48,7 @@ class HomePage extends StatefulWidget {
     documentsSubpage,
     sheetsSubpage,
     calendarSubpage,
+    remindersSubpage,
     pdfSubpage,
     if (KinoLibrary.instance.rootUri != null) kinoSubpage,
     calcSubpage,
@@ -88,6 +91,7 @@ class _HomePageState extends State<HomePage> {
           HomePage.documentsSubpage => const DocumentsPage(),
           HomePage.sheetsSubpage => const SheetsPage(),
           HomePage.calendarSubpage => const CalendarPage(),
+          HomePage.remindersSubpage => const NoteRemindersPage(),
           HomePage.pdfSubpage => const PdfLibraryPage(),
           HomePage.kinoSubpage => const KinoPage(),
           HomePage.calcSubpage => const CalcPage(),
