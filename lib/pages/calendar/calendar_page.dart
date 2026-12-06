@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/feder_link.dart';
+import 'package:saber/components/weather/weather_widgets.dart';
 import 'package:saber/data/navigate.dart';
 import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/data/calendar/cal_alarm_defaults.dart';
@@ -329,7 +330,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 const SizedBox(height: 8),
                 Text('${CalFormat.dayLong(o.start)}\n${CalFormat.span(o)}'),
                 if (e.isSeries) const Padding(padding: EdgeInsets.only(top: 4), child: Text('Serientermin')),
-                if (e.location != null) Padding(padding: const EdgeInsets.only(top: 8), child: InkWell(key: const Key('event-sheet-navigate'), onTap: () => navigateTo(e.location!), child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [const Icon(Icons.place, size: 18), const SizedBox(width: 6), Expanded(child: Text(e.location!)), const Icon(Icons.navigation_outlined, size: 18), const SizedBox(width: 4), const Text('Navigation')])))),
+                if (e.location != null) Padding(padding: const EdgeInsets.only(top: 8), child: InkWell(key: const Key('event-sheet-navigate'), onTap: () => navigateTo(e.location!), child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [const Icon(Icons.place, size: 18), const SizedBox(width: 6), Expanded(child: Text(e.location!)), EventWeather(location: e.location, when: o.start, allDay: e.allDay), const SizedBox(width: 8), const Icon(Icons.navigation_outlined, size: 18), const SizedBox(width: 4), const Text('Navigation')])))),
                 if (e.hasAttendees)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -1030,6 +1031,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 ],
               ),
             ),
+            EventWeather(location: o.event.location, when: o.start, allDay: o.event.allDay),
             if (repo.hasOp(o.event.href)) const Icon(Icons.cloud_upload_outlined, size: 16),
             if (o.event.isSeries) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.repeat, size: 16)),
           ],

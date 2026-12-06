@@ -759,6 +759,34 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Wetter in der Kopfzeile der Startseite (Standort per GPS, Daten von Open-Meteo).
+  final weatherOn = PlainStow(
+    'weatherOn',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Wetter bei Terminen mit Ort (sendet nur den Ortsnamen an Open-Meteo).
+  final weatherEvents = PlainStow(
+    'weatherEvents',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Letzter Standort (gerundet) und Ortsname für den schnellen Start (JSON).
+  final weatherHome = PlainStow(
+    'weatherHome',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Ortsname aus Terminen -> Koordinaten (JSON), damit nicht jedes Mal gesucht wird.
+  final weatherGeo = PlainStow(
+    'weatherGeo',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Hintergrund-Sync der Notizen: Abstand in Minuten (1440 = einmal am Tag).
   final syncIntervalMin = PlainStow(
     'syncIntervalMin',

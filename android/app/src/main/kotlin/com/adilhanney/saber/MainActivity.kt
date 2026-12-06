@@ -271,6 +271,7 @@ class MainActivity: FlutterFragmentActivity() {
 
     // Feder-Schnellnotiz-Widget: Start über das Widget merken bzw. an Dart melden.
     private var quickNotePending = false
+    private var widgetAction: String? = null
     private var widgetChannel: MethodChannel? = null
 
     // Feder-Fotoauswahl: Galerie, Google Fotos, Ente; Bilder werden nativ verkleinert.
@@ -453,6 +454,25 @@ class MainActivity: FlutterFragmentActivity() {
     private fun registerLocationChannel(flutterEngine: FlutterEngine) {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/location")
             .setMethodCallHandler { call, result ->
+                if (call.method == "place") {
+                    val lat = call.argument<Double>("lat")
+                    val lon = call.argument<Double>("lon")
+                    if (lat == null || lon == null) {
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val name = try {
+                            @Suppress("DEPRECATION")
+                            val a = android.location.Geocoder(this, java.util.Locale.GERMANY).getFromLocation(lat, lon, 1)?.firstOrNull()
+                            a?.locality ?: a?.subAdminArea ?: a?.adminArea
+                        } catch (e: Throwable) {
+                            null
+                        }
+                        runOnUiThread { result.success(name) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
                 if (call.method != "get") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -519,6 +539,11 @@ class MainActivity: FlutterFragmentActivity() {
         widgetChannel = channel
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "consumeWidgetAction" -> {
+                    val a = widgetAction
+                    widgetAction = null
+                    result.success(a)
+                }
                 "consumeLaunchAction" -> {
                     val pending = quickNotePending
                     quickNotePending = false
@@ -551,6 +576,10 @@ class MainActivity: FlutterFragmentActivity() {
     }
 
     private fun handleWidgetIntent(intent: Intent?) {
+        if (intent?.action == AgendaData.ACTION_NEW) {
+            widgetAction = intent.getStringExtra("what")
+            intent.action = null
+        }
         if (intent?.action == QuickNoteWidget.ACTION_QUICK_NOTE) {
             quickNotePending = true
             intent.action = null

@@ -9,7 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/weather/weather_widgets.dart';
 import 'package:saber/data/agenda_widget.dart';
+import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/data/android_calendar_mirror.dart';
 import 'package:saber/data/call_log.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
@@ -91,6 +93,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     registerDashWidgets();
     WidgetsBinding.instance.addObserver(this);
     _readCache();
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_widgetAction()));
     unawaited(KinoLibrary.instance.load().then((_) {
       if (mounted) setState(() {});
     }));
@@ -112,10 +115,20 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       unawaited(_loadFavs());
       unawaited(_loadCalls());
       unawaited(_refresh());
+      unawaited(Weather.instance.refreshHome());
+      unawaited(_widgetAction());
     }
   }
 
   // ----------------------------------------------------------------- Daten
+
+  /// „+“ im Android-Widget: neuen Termin bzw. neue Aufgabe anlegen.
+  Future<void> _widgetAction() async {
+    final what = await AgendaWidget.consumeAction();
+    if (!mounted) return;
+    if (what == 'event') await _editEvent();
+    if (what == 'task') await _editTask();
+  }
 
   void _readCache() {
     try {
@@ -1016,6 +1029,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 TextButton(key: const Key('dash-done'), onPressed: () => _setEditing(false), child: const Text('Fertig')),
               ]
             : [
+                const WeatherBar(),
                 IconButton(key: const Key('dash-edit-btn'), tooltip: 'Startseite bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => _setEditing(true)),
                 IconButton(key: const Key('new-contact-btn'), tooltip: 'Neuer Kontakt', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _newContact()),
                 if (_loading)

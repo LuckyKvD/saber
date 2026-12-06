@@ -1,0 +1,274 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:logging/logging.dart';
+import 'package:saber/data/diary.dart';
+import 'package:saber/data/prefs.dart';
+
+/// Wetter für einen Zeitpunkt: WMO-Code, Temperatur in °C, Regenwahrscheinlichkeit in %.
+class WxPoint {
+  const WxPoint({required this.code, required this.temp, required this.rain});
+  final int code;
+  final double temp;
+  final int rain;
+
+  String get tempText => '${temp.round()}°';
+  String get emoji => WxIcons.emoji(code);
+}
+
+/// Vorhersage für einen Ort (Open-Meteo, stündlich bis 16 Tage).
+class WxForecast {
+  WxForecast._(this.fetched, this.curCode, this.curTemp, this.times, this.temps, this.codes, this.rain, this.dayRain);
+
+  final DateTime fetched;
+  final int curCode;
+  final double curTemp;
+  final List<DateTime> times;
+  final List<double> temps;
+  final List<int> codes;
+  final List<int> rain;
+
+  /// Höchste Regenwahrscheinlichkeit des heutigen Tages.
+  final int dayRain;
+
+  WxPoint get now => WxPoint(code: curCode, temp: curTemp, rain: dayRain);
+
+  /// Der Wert der Stunde von [t]; null, wenn außerhalb der Vorhersage.
+  WxPoint? at(DateTime t) {
+    if (times.isEmpty) return null;
+    final h = DateTime(t.year, t.month, t.day, t.hour);
+    final i = times.indexWhere((x) => x == h);
+    if (i < 0) return null;
+    return WxPoint(code: codes[i], temp: temps[i], rain: rain[i]);
+  }
+
+  static WxForecast? parse(String body, DateTime fetched) {
+    try {
+      final j = jsonDecode(body) as Map<String, dynamic>;
+      final cur = j['current'] as Map<String, dynamic>;
+      final h = j['hourly'] as Map<String, dynamic>;
+      final d = j['daily'] as Map<String, dynamic>?;
+      final times = [for (final s in (h['time'] as List)) DateTime.parse(s as String)];
+      List<num> nums(String k) => [for (final v in (h[k] as List)) (v as num?) ?? 0];
+      final temps = [for (final v in nums('temperature_2m')) v.toDouble()];
+      final codes = [for (final v in nums('weather_code')) v.toInt()];
+      final rain = [for (final v in nums('precipitation_probability')) v.toInt()];
+      final dayRain = d == null ? 0 : (((d['precipitation_probability_max'] as List?)?.firstOrNull as num?) ?? 0).toInt();
+      return WxForecast._(
+        fetched,
+        ((cur['weather_code'] as num?) ?? 0).toInt(),
+        ((cur['temperature_2m'] as num?) ?? 0).toDouble(),
+        times,
+        temps,
+        codes,
+        rain,
+        dayRain,
+      );
+    } on Object {
+      return null;
+    }
+  }
+}
+
+/// Symbole und Texte zu den WMO-Wettercodes.
+abstract class WxIcons {
+  static String emoji(int c) {
+    if (c == 0) return '☀️';
+    if (c <= 2) return '🌤️';
+    if (c == 3) return '☁️';
+    if (c == 45 || c == 48) return '🌫️';
+    if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return '🌧️';
+    if ((c >= 71 && c <= 77) || c == 85 || c == 86) return '❄️';
+    if (c >= 95) return '⛈️';
+    return '☁️';
+  }
+
+  static String label(int c) {
+    if (c == 0) return 'Klar';
+    if (c <= 2) return 'Heiter';
+    if (c == 3) return 'Bewölkt';
+    if (c == 45 || c == 48) return 'Nebel';
+    if (c >= 51 && c <= 57) return 'Nieselregen';
+    if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return 'Regen';
+    if ((c >= 71 && c <= 77) || c == 85 || c == 86) return 'Schnee';
+    if (c >= 95) return 'Gewitter';
+    return 'Bewölkt';
+  }
+}
+
+/// Feder: Wetter für die Kopfzeile der Startseite (Standort per Handy-GPS) und für Termine mit Ort.
+/// Daten von Open-Meteo.com (CC BY 4.0). Gesendet werden gerundete Koordinaten bzw. nur der Ortsname
+/// aus dem Termin, nie Titel oder Notizen. Zwischenspeicher nur auf dem Gerät.
+class Weather extends ChangeNotifier {
+  Weather._();
+  static final instance = Weather._();
+  static final _log = Logger('Weather');
+  static const _channel = MethodChannel('de.luckykvd.feder/location');
+  static const attribution = 'Wetterdaten: Open-Meteo.com (CC BY 4.0)';
+
+  static bool get supported => !kIsWeb && Platform.isAndroid;
+
+  WxForecast? home;
+  String place = '';
+  bool loading = false;
+  final _cache = <String, WxForecast>{};
+  final _inflight = <String, Future<WxForecast?>>{};
+  Map<String, Object?>? _geo;
+
+  static const _homeTtl = Duration(minutes: 20);
+  static const _eventTtl = Duration(hours: 3);
+
+  /// Ort und Vorhersage fürs Zuhause (aktueller Standort).
+  Future<void> refreshHome({bool force = false}) async {
+    if (!supported || !stows.weatherOn.value || loading) return;
+    final h = home;
+    if (!force && h != null && DateTime.now().difference(h.fetched) < _homeTtl) return;
+    loading = true;
+    notifyListeners();
+    try {
+      final loc = await Diary.captureLocation();
+      double? lat = loc?.lat, lon = loc?.lon;
+      if (lat == null || lon == null) {
+        final saved = _savedHome();
+        lat = saved?.$1;
+        lon = saved?.$2;
+        if (place.isEmpty) place = saved?.$3 ?? '';
+      } else {
+        place = await _placeName(lat, lon) ?? place;
+        stows.weatherHome.value = jsonEncode({'lat': lat, 'lon': lon, 'p': place});
+      }
+      if (lat == null || lon == null) return;
+      home = await _forecast(lat, lon, _homeTtl);
+    } on Object catch (e) {
+      _log.warning('Wetter nicht aktualisiert: $e');
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  (double, double, String)? _savedHome() {
+    try {
+      final raw = stows.weatherHome.value;
+      if (raw.isEmpty) return null;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      return ((j['lat'] as num).toDouble(), (j['lon'] as num).toDouble(), (j['p'] as String?) ?? '');
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<String?> _placeName(double lat, double lon) async {
+    try {
+      final n = await _channel.invokeMethod<String>('place', {'lat': lat, 'lon': lon}).timeout(const Duration(seconds: 8));
+      return n == null || n.isEmpty ? null : n;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Vorhersage für Koordinaten; Koordinaten werden auf zwei Stellen (~1 km) gerundet.
+  Future<WxForecast?> _forecast(double lat, double lon, Duration ttl) {
+    final la = lat.toStringAsFixed(2), lo = lon.toStringAsFixed(2);
+    final key = '$la,$lo';
+    final c = _cache[key];
+    if (c != null && DateTime.now().difference(c.fetched) < ttl) return Future.value(c);
+    return _inflight[key] ??= _fetch(la, lo, key).whenComplete(() => _inflight.remove(key));
+  }
+
+  Future<WxForecast?> _fetch(String la, String lo, String key) async {
+    try {
+      final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
+        'latitude': la,
+        'longitude': lo,
+        'current': 'temperature_2m,weather_code',
+        'hourly': 'temperature_2m,weather_code,precipitation_probability',
+        'daily': 'precipitation_probability_max',
+        'forecast_days': '16',
+        'timezone': 'auto',
+      });
+      final r = await http.get(uri).timeout(const Duration(seconds: 15));
+      if (r.statusCode != 200) return null;
+      final f = WxForecast.parse(r.body, DateTime.now());
+      if (f != null) _cache[key] = f;
+      return f;
+    } on Object catch (e) {
+      _log.warning('Wetterabruf fehlgeschlagen: $e');
+      return null;
+    }
+  }
+
+  // ------------------------------------------------------------ Termine
+
+  Map<String, Object?> get _geoMap {
+    var g = _geo;
+    if (g != null) return g;
+    g = {};
+    try {
+      final raw = stows.weatherGeo.value;
+      if (raw.isNotEmpty) g = (jsonDecode(raw) as Map).cast<String, Object?>();
+    } on Object {
+      g = {};
+    }
+    return _geo = g;
+  }
+
+  /// Mögliche Ortsnamen aus einer Terminort-Angabe, bestes zuerst: letzter Teil nach dem Komma
+  /// ohne Postleitzahl („Hauptstr. 1, 55411 Bingen“ → „Bingen“), dann der ganze Text.
+  @visibleForTesting
+  static List<String> candidates(String location) {
+    String clean(String s) => s.replaceAll(RegExp(r'\d{4,5}'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final parts = [for (final p in location.split(',')) clean(p)]..removeWhere((p) => p.isEmpty);
+    final out = <String>[];
+    if (parts.isNotEmpty) out.add(parts.last);
+    final all = clean(location);
+    if (all.isNotEmpty && !out.contains(all)) out.add(all);
+    if (parts.length > 1 && !out.contains(parts.first)) out.add(parts.first);
+    return out.take(3).toList();
+  }
+
+  Future<(double, double)?> _geocode(String location) async {
+    final key = location.trim().toLowerCase();
+    final g = _geoMap;
+    final hit = g[key];
+    if (hit is List && hit.length == 2) return ((hit[0] as num).toDouble(), (hit[1] as num).toDouble());
+    if (hit == 0) return null;
+    for (final q in candidates(location)) {
+      try {
+        final uri = Uri.https('geocoding-api.open-meteo.com', '/v1/search', {'name': q, 'count': '1', 'language': 'de', 'format': 'json'});
+        final r = await http.get(uri).timeout(const Duration(seconds: 10));
+        if (r.statusCode != 200) return null;
+        final res = ((jsonDecode(r.body) as Map)['results'] as List?)?.firstOrNull as Map?;
+        if (res != null) {
+          final lat = (res['latitude'] as num).toDouble(), lon = (res['longitude'] as num).toDouble();
+          g[key] = [lat, lon];
+          stows.weatherGeo.value = jsonEncode(g);
+          return (lat, lon);
+        }
+      } on Object catch (e) {
+        _log.warning('Ortssuche fehlgeschlagen: $e');
+        return null;
+      }
+    }
+    g[key] = 0;
+    stows.weatherGeo.value = jsonEncode(g);
+    return null;
+  }
+
+  /// Wetter am Ort eines Termins zur Terminzeit; null ohne Ort, außerhalb der 16 Tage oder bei Fehlern.
+  Future<WxPoint?> forEvent(String? location, DateTime when, {bool allDay = false}) async {
+    if (!supported || !stows.weatherOn.value || !stows.weatherEvents.value) return null;
+    final loc = location?.trim() ?? '';
+    if (loc.isEmpty) return null;
+    final now = DateTime.now();
+    if (when.isBefore(DateTime(now.year, now.month, now.day)) || when.isAfter(now.add(const Duration(days: 15)))) return null;
+    final xy = await _geocode(loc);
+    if (xy == null) return null;
+    final f = await _forecast(xy.$1, xy.$2, _eventTtl);
+    return f?.at(allDay ? DateTime(when.year, when.month, when.day, 12) : when);
+  }
+}

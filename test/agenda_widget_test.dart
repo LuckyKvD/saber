@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/agenda_widget.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/data/weather/weather_service.dart';
 
 void main() {
   final now = DateTime(2026, 5, 4, 9);
@@ -38,5 +39,34 @@ void main() {
     expect(n.single['t'], 'Schlagzeile');
     expect(n.single['s'], 'Quelle · vor 2 Std.');
     expect(n.single['u'], 'https://example.org/a');
+  });
+
+  test('Widget-Design: Tagesüberschrift, Zeitkachel, zweite Zeile, Wetter', () {
+    expect(AgendaWidget.group(DateTime(2026, 5, 4, 14), now), 'Heute · KW 19');
+    expect(AgendaWidget.group(DateTime(2026, 5, 5), now), 'Morgen · KW 19');
+    expect(AgendaWidget.group(DateTime(2026, 5, 8), now), 'Freitag 8. Mai · KW 19');
+    expect(AgendaWidget.kw(DateTime(2026, 12, 7)), 50);
+    final e = DavEvent(title: 'Praxis', start: DateTime(2026, 5, 4, 16), end: DateTime(2026, 5, 4, 17), allDay: false, location: 'Mainz');
+    final day = DavEvent(title: 'Urlaub', start: DateTime(2026, 5, 5), end: DateTime(2026, 5, 6), allDay: true);
+    final d = AgendaWidget.build([e, day], const [], now, weather: ['☀️ 12°', null], homeWx: '🌧️ 7°');
+    final ev = d['events']! as List;
+    expect((ev[0] as Map)['tm'], '16');
+    expect((ev[0] as Map)['ts'], '00');
+    expect((ev[0] as Map)['r'], '16:00 – 17:00 · Mainz');
+    expect((ev[0] as Map)['w'], '☀️ 12°');
+    expect((ev[1] as Map)['tm'], '24');
+    expect((ev[1] as Map)['r'], 'Ganztägig');
+    expect((ev[1] as Map)['w'], '');
+    expect(d['wx'], '🌧️ 7°');
+  });
+
+  test('Wetter: Ortsnamen aus der Terminort-Angabe, Symbole', () {
+    expect(Weather.candidates('Hauptstr. 1, 55411 Bingen'), ['Bingen', 'Hauptstr. 1 Bingen', 'Hauptstr. 1']);
+    expect(Weather.candidates('Mainz'), ['Mainz']);
+    expect(Weather.candidates('  '), isEmpty);
+    expect(WxIcons.emoji(0), '☀️');
+    expect(WxIcons.emoji(61), '🌧️');
+    expect(WxIcons.emoji(95), '⛈️');
+    expect(WxIcons.label(3), 'Bewölkt');
   });
 }

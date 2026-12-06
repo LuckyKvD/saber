@@ -11,6 +11,7 @@ import 'package:saber/components/settings/about_feder.dart';
 import 'package:saber/components/settings/ai_settings_tile.dart';
 import 'package:saber/components/settings/nav_bar_tile.dart';
 import 'package:saber/components/settings/notice_tile.dart';
+import 'package:saber/components/settings/weather_tile.dart';
 import 'package:saber/components/settings/sync_detail_tile.dart';
 import 'package:saber/components/settings/local_encryption_tile.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
@@ -229,6 +230,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const ServerCleanupTile(),
                 const AiSettingsTile(),
                 const NoticeSettingsTile(),
+                const WeatherSettingsTile(),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.general),
                 SettingsButton(
                   title: 'Feder-Kino (nur dieses Gerät)',

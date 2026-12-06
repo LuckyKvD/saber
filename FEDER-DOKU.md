@@ -1029,3 +1029,8 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Android-Widgets: Das Zeilenlayout nutzte eine einfache `View`; Android-Widgets (RemoteViews) erlauben nur bestimmte Klassen, daher scheiterte das Laden. Jetzt `ImageView`.
 - Navigation: Im Termin-Editor (Ort-Symbol), im Antippen-Blatt des Kalenders und in der Termine-Kachel der Startseite startet das Ortssymbol Google Maps.
 - Favoriten-Leiste: bis zu 20 Plätze. Intervall-Auswahl beginnt bei 15 Minuten.
+
+## Wetter und neues Widget-Design
+
+- Wetter: Open-Meteo (kostenlos, ohne Schlüssel, Daten CC BY 4.0). Kopfzeile der Startseite zeigt Ort, Symbol, Temperatur und Regenwahrscheinlichkeit; Standort per Handy-GPS, Ortsname über den Android-Geocoder. Bei Terminen mit Ort erscheint Symbol und Temperatur (bis 15 Tage voraus) in Kalender, Startseiten-Kachel und Android-Widgets. Gesendet werden gerundete Koordinaten bzw. nur der Ortsname aus dem Termin. Zwei Schalter in den Einstellungen („Wetter“).
+- Android-Widgets: Kopf mit Datum, Wetter, „+“ (neuer Termin bzw. neue Aufgabe) und Feder öffnen; Tagesüberschriften, farbige Zeitkachel, Ort und Wetter je Termin. Aktualisierung des Datums alle 30 Minuten.

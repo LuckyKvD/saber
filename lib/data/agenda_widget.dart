@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/tasks/task_view.dart';
 
@@ -34,15 +36,45 @@ abstract class AgendaWidget {
     return '$day ${_two(e.start.hour)}:${_two(e.start.minute)}–${_two(e.end.hour)}:${_two(e.end.minute)}';
   }
 
-  /// JSON-Daten für Android. `k` = Sortierzeit in ms, `d` = Aufgabe hat ein Datum.
-  static Map<String, Object> build(List<DavEvent> events, List<DavTask> tasks, DateTime now, {int maxItems = 40}) {
+  static const _wdLong = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+  static const _monShort = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sep.', 'Okt.', 'Nov.', 'Dez.'];
+
+  /// ISO-Kalenderwoche.
+  static int kw(DateTime d) {
+    final th = DateTime(d.year, d.month, d.day).add(Duration(days: 4 - d.weekday));
+    return th.difference(DateTime(th.year, 1, 1)).inDays ~/ 7 + 1;
+  }
+
+  /// Tagesüberschrift im Widget: „Heute KW 49“, „Morgen KW 50“, „Dienstag 8. Dez. KW 50“.
+  static String group(DateTime d, DateTime now) {
+    final diff = DateTime(d.year, d.month, d.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+    if (diff < 0) return 'Überfällig';
+    if (diff == 0) return 'Heute · KW ${kw(d)}';
+    if (diff == 1) return 'Morgen · KW ${kw(d)}';
+    return '${_wdLong[d.weekday - 1]} ${d.day}. ${_monShort[d.month - 1]} · KW ${kw(d)}';
+  }
+
+  /// Zeitkachel: Stunde und Minute, ganztägig „24“ + „H“.
+  static (String, String) tile(DateTime d, {required bool allDay}) => allDay ? ('24', 'H') : (_two(d.hour), _two(d.minute));
+
+  /// JSON-Daten für Android. `k` = Sortierzeit in ms, `d` = Aufgabe hat ein Datum, `g` = Tagesüberschrift,
+  /// `tm`/`ts` = Zeitkachel, `r` = zweite Zeile, `w` = Wetter am Terminort (Symbol und Temperatur).
+  static Map<String, Object> build(List<DavEvent> events, List<DavTask> tasks, DateTime now, {int maxItems = 40, List<String?>? weather, String homeWx = ''}) {
     final ev = [
-      for (final e in events.take(maxItems))
+      for (final (i, e) in events.take(maxItems).indexed)
         {
           't': e.title.isEmpty ? '(ohne Titel)' : e.title,
           's': eventText(e, now),
           'c': e.shownColor ?? 0,
           'k': e.start.millisecondsSinceEpoch,
+          'g': group(e.start.isBefore(now) && !e.allDay ? now : e.start, now),
+          'tm': tile(e.start, allDay: e.allDay).$1,
+          'ts': tile(e.start, allDay: e.allDay).$2,
+          'r': [
+            e.allDay ? 'Ganztägig' : '${_two(e.start.hour)}:${_two(e.start.minute)} – ${_two(e.end.hour)}:${_two(e.end.minute)}',
+            if (e.location != null && e.location!.trim().isNotEmpty) e.location!.trim(),
+          ].join(' · '),
+          'w': (weather != null && i < weather.length ? weather[i] : null) ?? '',
         },
     ];
     final top = [for (final t in tasks) if (!t.isSub) t];
@@ -61,15 +93,31 @@ abstract class AgendaWidget {
           'c': t.shownColor ?? 0,
           'k': (t.due ?? DateTime(9999)).millisecondsSinceEpoch,
           'd': t.due != null,
+          'g': t.due == null ? 'Ohne Datum' : group(t.due!, now),
+          'tm': t.due == null ? '·' : tile(t.due!, allDay: !t.dueHasTime).$1,
+          'ts': t.due == null ? '' : tile(t.due!, allDay: !t.dueHasTime).$2,
+          'r': TaskView.dueText(t, now) + (t.list == null ? '' : ' · ${t.list}'),
         },
     ];
-    return {'events': ev, 'tasks': ta, 'stand': now.millisecondsSinceEpoch};
+    return {'events': ev, 'tasks': ta, 'stand': now.millisecondsSinceEpoch, 'wx': homeWx};
   }
 
   static Future<void> push(List<DavEvent> events, List<DavTask> tasks) async {
     if (!_supported) return;
     try {
-      await _channel.invokeMethod<void>('setAgenda', jsonEncode(build(events, tasks, DateTime.now())));
+      final shown = events.take(40).toList();
+      List<String?> wx = const [];
+      try {
+        final ps = await Future.wait([for (final e in shown) Weather.instance.forEvent(e.location, e.start, allDay: e.allDay)]).timeout(const Duration(seconds: 10));
+        wx = [for (final p in ps) p == null ? null : '${p.emoji} ${p.tempText}'];
+      } on Object {
+        // ohne Wetter weiter
+      }
+      final h = Weather.instance.home?.now;
+      await _channel.invokeMethod<void>(
+        'setAgenda',
+        jsonEncode(build(events, tasks, DateTime.now(), weather: wx, homeWx: h == null || !stows.weatherOn.value ? '' : '${h.emoji} ${h.tempText}')),
+      );
     } catch (e) {
       _log.warning('Widgets konnten nicht aktualisiert werden: $e');
     }
@@ -94,6 +142,16 @@ abstract class AgendaWidget {
         'k': (i.published ?? DateTime(1970)).millisecondsSinceEpoch,
       },
   ];
+
+  /// Aktion aus dem „+“ des Widgets: 'event', 'task' oder null.
+  static Future<String?> consumeAction() async {
+    if (!_supported) return null;
+    try {
+      return await _channel.invokeMethod<String>('consumeWidgetAction');
+    } catch (e) {
+      return null;
+    }
+  }
 
   static Future<void> pushNews(List<NewsItem> items, Map<int, String> feedNames) async {
     if (!_supported) return;
