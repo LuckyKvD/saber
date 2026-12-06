@@ -724,6 +724,20 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Die Meldungs-Erlaubnis wurde wegen „Weiterschauen/-lesen“ schon einmal erfragt.
+  final resumePermAsked = PlainStow(
+    'resumePermAsked',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Hintergrundprüfung für Meldungen (Kalender/News) alle n Minuten.
+  final noticeIntervalMin = PlainStow(
+    'noticeIntervalMin',
+    30,
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Kalender: 0 = nur Termine, 1 = Termine und Aufgaben mit Datum, 2 = nur Aufgaben.
   final calendarMode = PlainStow(
     'calendarMode',

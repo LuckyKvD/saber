@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/notify/note_reminders.dart';
+import 'package:saber/data/notify/resume_reminders.dart';
 import 'package:saber/data/notify/reminder_entries.dart';
 import 'package:saber/data/voice_notes.dart';
 import 'package:saber/data/routes.dart';
@@ -245,6 +246,7 @@ IconData reminderIcon(ReminderEntry e) => switch (e.kind) {
   ReminderKind.voice => Icons.mic_none,
   ReminderKind.event => Icons.event_outlined,
   ReminderKind.task => Icons.check_circle_outline,
+  ReminderKind.resume => Icons.play_circle_outline,
 };
 
 String reminderKindName(ReminderKind k) => switch (k) {
@@ -252,6 +254,7 @@ String reminderKindName(ReminderKind k) => switch (k) {
   ReminderKind.voice => 'Aufnahme',
   ReminderKind.event => 'Termin',
   ReminderKind.task => 'Aufgabe',
+  ReminderKind.resume => 'Weiterschauen/-lesen',
 };
 
 /// Zeile für Liste und Dashboard-Karte.
@@ -263,7 +266,9 @@ String reminderSubtitle(ReminderEntry e) =>
 /// Öffnet das Ziel: Notiz an der Stelle, Aufnahmen-Fenster, sonst den Kalender.
 void openReminderEntry(BuildContext context, ReminderEntry e) {
   final r = e.note;
-  if (r == null) {
+  if (e.resumeKey != null) {
+    Notices.instance.onOpen?.call({'k': 'w', ...?e.resumeExtra});
+  } else if (r == null) {
     CalendarFocus.pending = e.focus;
     context.go(RoutePaths.home.replaceFirst(':subpage', 'calendar'));
   } else if (r.isVoice) {
@@ -286,6 +291,19 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
   final reminders = NoteReminders.instance;
   List<({String key, DateTime when, String title, String body, bool isTask})> _cal = const [];
   ReminderKind? _filter;
+  List<({String key, DateTime when, String title, String body, Map<String, Object?> extra})> _resume = const [];
+
+  void _loadResume() {
+    final now = DateTime.now();
+    final out = <({String key, DateTime when, String title, String body, Map<String, Object?> extra})>[];
+    for (final i in ResumeReminders.collect()) {
+      if (ResumeReminders.instance.isOff(i.key)) continue;
+      var at = DateTime(now.year, now.month, now.day, i.hour);
+      if (!at.isAfter(now)) at = DateTime(now.year, now.month, now.day + 1, i.hour);
+      out.add((key: i.key, when: at, title: i.title, body: i.body, extra: i.extra));
+    }
+    _resume = out;
+  }
 
   @override
   void initState() {
@@ -294,6 +312,10 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
     reminders.load().then((_) {
       if (mounted) setState(() {});
     });
+    ResumeReminders.instance.load().then((_) {
+      if (mounted) setState(_loadResume);
+    });
+    ResumeReminders.instance.addListener(_changed);
     Notices.instance.calendarCache().then((c) {
       if (mounted) setState(() => _cal = c);
     }).ignore();
@@ -306,12 +328,14 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
   @override
   void dispose() {
     reminders.removeListener(_changed);
+    ResumeReminders.instance.removeListener(_changed);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final all = buildReminderEntries(now: DateTime.now(), notes: reminders.active, calendar: _cal);
+    _loadResume();
+    final all = buildReminderEntries(now: DateTime.now(), notes: reminders.active, calendar: _cal, resume: _resume);
     final items = [for (final e in all) if (_filter == null || e.kind == _filter) e];
     return Scaffold(
       appBar: AppBar(title: const Text('Erinnerungen')),
@@ -357,8 +381,8 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
                           trailing: it.deletable
                               ? IconButton(
                                   icon: const Icon(Icons.delete_outline),
-                                  tooltip: 'Löschen',
-                                  onPressed: () => reminders.remove(it.id),
+                                  tooltip: it.resumeKey != null ? 'Erinnerung abschalten' : 'Löschen',
+                                  onPressed: () => it.resumeKey != null ? unawaited(ResumeReminders.instance.setOff(it.resumeKey!, true)) : reminders.remove(it.id),
                                 )
                               : null,
                         ),

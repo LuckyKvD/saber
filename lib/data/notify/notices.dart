@@ -294,6 +294,15 @@ class Notices {
       return -1;
     }
     planned.sort((a, b) => a.when.compareTo(b.when));
+    // Ohne Meldungs-Erlaubnis kommt nichts an: einmal danach fragen, sobald es etwas zu melden gibt.
+    if (planned.isNotEmpty && !stows.resumePermAsked.value) {
+      stows.resumePermAsked.value = true;
+      try {
+        if (!await platform.enabled()) await platform.requestPermission();
+      } on Object catch (e) {
+        _log.warning('Meldungs-Erlaubnis nicht abgefragt: $e');
+      }
+    }
     final state = await store.read();
     final sched = <String, Object?>{for (final e in ((state['sched'] as Map?) ?? const {}).entries) e.key.toString(): e.value};
     final keep = {for (final p in planned) p.key};

@@ -998,3 +998,14 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Drei Homescreen-Widgets (`TasksWidget`, `EventsWidget`, `AgendaWidget`, Datei `AgendaWidgets.kt`), je eine scrollbare Liste mit Farbbalken. Die Startseite übergibt nach jedem Abruf Titel, Zeittext und Farbe (`AgendaWidget.push` in `lib/data/agenda_widget.dart`, Kanal `de.luckykvd.feder/widget`, Methode `setAgenda`). Das Widget fragt selbst nichts ab und zeigt, was die Startseite zuletzt geladen hat.
 - Agenda: Termine und Aufgaben mit Datum gemischt nach Zeit; Aufgaben-Widget: Aufgaben nach Fälligkeit, undatierte am Ende; Unteraufgaben erscheinen nicht.
 - Daten liegen unverschlüsselt im privaten App-Speicher (Android-Widgets können nicht entschlüsseln). Ein Tipp öffnet Feder.
+
+### Nachbesserungen (Widgets, Auswahl, Start, Suche, Erinnerungen, Akku)
+
+- **Widgets:** Die Zeilen werden direkt in die Widget-Ansicht eingefügt (keine scrollbare Liste, kein Listendienst; höchstens 12 Zeilen, je nach Widget-Höhe sichtbar). Die Startseite schickt ihren Stand auch beim Start aus dem Zwischenspeicher.
+- **Kalender/To-Do-Blatt:** Aufgabenlisten: eigene Auswahl (`calendarTaskLists`, `-` = keine), sonst die der Startseite, sonst alle. Je Kalender lässt sich die Standard-Erinnerung für neue Termine einstellen (`CalAlarmDefaults`, `calendarAlarmByCal`); der Termin-Editor übernimmt sie beim Wechsel des Kalenders.
+- **Termin-Editor von der Startseite:** Der Kalenderspeicher wird vorher geladen und bei Bedarf abgeglichen; der Termin wird über Pfad, sonst Titel und Beginn gefunden. Der einfache Editor greift nur noch, wenn kein beschreibbarer Kalender bekannt ist.
+- **PDF → Lesestube:** ein Dialog mit allen Lesestuben-Ordnern und ihren Unterordnern (bis zwei Ebenen, höchstens 150).
+- **Start:** Die volle Einblendung (Credits) kommt einmal am Tag (`splashDay`); sonst nur Logo und Name, bis entsperrt ist, danach sofort weg. Ohne Sperre und am selben Tag entfällt sie ganz.
+- **Kalender-Suche:** Stichwort mit Zeitraum (von–bis), auch nur Zeitraum; mit Aufgaben-Ebene.
+- **Erinnerungen (Glocke):** Neue Art „Weiterschauen/-lesen“ (angefangene Filme und PDFs, täglich 20:00) mit Abschalten. Die Meldungs-Erlaubnis wird einmalig erfragt, sobald es etwas zu melden gibt.
+- **Akku-Check** (Einstellungen → Benachrichtigungen): zeigt Hintergrundaktivität von Feder und Android-Status (Optimierung, Einschränkung, Standby-Gruppe, Meldungs-/Wecker-Erlaubnis), Prüfintervall der Meldungen wählbar (30 Min. bis 12 Std.), Knöpfe zu den Android-Seiten. Den eigenen Verbrauch kann eine App nicht auslesen.

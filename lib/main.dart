@@ -362,18 +362,20 @@ void setupBackgroundSync() {
 /// prüfen, solange mindestens eine Meldungsart eingeschaltet ist.
 void setupNoticeTask() {
   if (!Platform.isAndroid) return;
-  Future<void> apply() async {
+  Future<void> apply({bool replace = false}) async {
     await Future.wait([
       stows.noticeEvents.waitUntilRead(),
       stows.noticeTasks.waitUntilRead(),
       stows.noticeNews.waitUntilRead(),
+      stows.noticeIntervalMin.waitUntilRead(),
     ]);
     final on = stows.noticeEvents.value || stows.noticeTasks.value || stows.noticeNews.value;
     if (on) {
+      if (replace) await Workmanager().cancelByUniqueName(noticeTaskName);
       await Workmanager().registerPeriodicTask(
         noticeTaskName,
         noticeTaskName,
-        frequency: const Duration(minutes: 30),
+        frequency: Duration(minutes: stows.noticeIntervalMin.value.clamp(15, 720).toInt()),
         constraints: Constraints(networkType: NetworkType.connected),
       );
     } else {
@@ -382,6 +384,7 @@ void setupNoticeTask() {
   }
 
   unawaited(apply());
+  stows.noticeIntervalMin.addListener(() => unawaited(apply(replace: true)));
   for (final s in [stows.noticeEvents, stows.noticeTasks, stows.noticeNews]) {
     s.addListener(() => unawaited(apply()));
   }

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/settings/battery_check_page.dart';
 import 'package:saber/components/settings/settings_selection.dart';
+import 'package:saber/data/battery_check.dart';
 import 'package:saber/components/settings/settings_subtitle.dart';
 import 'package:saber/components/settings/settings_switch.dart';
 import 'package:saber/components/theming/adaptive_toggle_buttons.dart';
@@ -57,6 +59,14 @@ class NoticeSettingsTile extends StatelessWidget {
           icon: Icons.newspaper_outlined,
           pref: stows.noticeNews,
         ),
+        if (BatteryCheck.supported)
+          ListTile(
+            key: const Key('open-battery-check'),
+            leading: const Icon(Icons.battery_alert_outlined),
+            title: const Text('Akku-Check'),
+            subtitle: const Text('Was Feder im Hintergrund tut und wie Android Feder behandelt.'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BatteryCheckPage())),
+          ),
         ListTile(
           leading: const Icon(Icons.science_outlined),
           title: const Text('Kalender-Labor (Phase 0)'),
