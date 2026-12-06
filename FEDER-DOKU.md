@@ -941,9 +941,14 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Navigation (Phase 4b, Branch `feature/kalender`)
 
-- **Obere Leiste auf allen Seiten:** `lib/components/navbar/global_nav.dart` legt `TopAdwaitaNavbar` über den Navigator der App (Builder in `DynamicMaterialApp`). Auf Startseiten (`/home/…`) gilt weiter deren eigene Leiste; auf Notiz, Split, Suche, Dokument, Tabelle, Lesestube, PDF-Split, Kino, Rechner kommt die globale. Nicht auf Login/Protokoll, in Kamera und Film-Vollbild (`NavSuppress`) und im Editor-Vollbild.
+- **Obere Leiste auf allen Seiten:** `lib/components/navbar/global_nav.dart` legt `TopAdwaitaNavbar` über den Navigator der App (Builder in `DynamicMaterialApp`). Auf Startseiten (`/home/…`) gilt weiter deren eigene Leiste; auf jeder anderen Seite (Notiz, Split, Suche, Dokument, Tabelle, Lesestube, PDF, Kino-Details, Rechner …) kommt die globale. **Maßgeblich ist die oberste Seite des Navigators** (`NavTopObserver`, in `GoRouter.observers`), nicht die Router-Adresse: `context.push`/`Navigator.push` ändern die Adresse nicht (Fehler in Build 437). Dialoge und Menüs zählen nicht. Der markierte Reiter folgt dem Seitennamen (`navIndexFor`, -1 = keiner, z. B. Kino ohne Bibliothek). Nicht auf Login/Protokoll, in Kamera und Film-Vollbild (`NavSuppress`) und im Editor-Vollbild.
 - **Schmaler:** Höhe 46 px + Statusleiste (vorher ca. 70).
 - **Einstellung** „Obere Leiste auf allen Seiten“ (`stows.navBarMode`): 0 Aus, 1 An (Pfeil unter der Leiste und Strg+Umschalt+M klappen ein/aus, `navBarCollapsed`), 2 Dauerhaft (nicht ausblendbar). Eingeklappt bleibt ein schmaler Griff oben. Standard: An. Die Einstellung betrifft nur die Seiten außer den Startseiten.
 - **Speichern:** Wechsel über die Leiste ruft zuerst `NavGuard.confirmLeave()`. Der Notiz-Editor speichert dabei (`_navGuard`); misslingt es, bleibt man dort. Dokument- und Tabellen-Editor speichern beim Schließen selbst.
 - **Technik (Fakt):** Die Leiste sitzt über dem Navigator, hat daher ein eigenes Overlay und Material (`_BarHost`); sonst schlagen Hinweisfenster und Tippen fehl.
 - **Dashboard:** Die Reihe „Tagebuch … Rechner“ unter dem Datum ist entfernt.
+
+
+## Dashboard: Notiz-Erinnerungen (Phase 4c)
+
+- Karte `DashTypes.notizErinnerungen` (`lib/pages/home/dash/dash_note_reminders.dart`), über die Galerie hinzufügbar (nicht in den Standard-Layouts). Zeigt alle Notiz-Erinnerungen: Fälliges (einmalig, bis 14 Tage zurück) zuerst, dann nach nächster Zeit. Tippen öffnet die Notiz an der Stelle; Symbol oben rechts öffnet die volle Liste.
