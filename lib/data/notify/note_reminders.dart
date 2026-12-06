@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/notify/reminder_planner.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
+import 'package:saber/data/voice_notes.dart';
 
 /// Feder: Erinnerung an eine Notiz (ganzes Notizbuch oder ein markierter Bereich),
 /// einmalig oder als Wiedervorlage in festem Abstand.
@@ -20,6 +21,7 @@ class NoteReminder {
     this.label = '',
     this.repeatUnit = '',
     this.repeatN = 1,
+    this.kind = '',
     int? modified,
     this.deleted = false,
   }) : modified = modified ?? DateTime.now().millisecondsSinceEpoch;
@@ -42,6 +44,10 @@ class NoteReminder {
   String repeatUnit;
   int repeatN;
 
+  /// `''` = Notiz, `v` = Sprachaufnahme ([path] ist dann die Datei `/Sprachnotizen/…m4a`).
+  String kind;
+  bool get isVoice => kind == 'v';
+
   /// Zeitpunkt der letzten Änderung; je Kennung gewinnt der neuere Stand.
   int modified;
   bool deleted;
@@ -50,6 +56,10 @@ class NoteReminder {
 
   String get title {
     if (label.trim().isNotEmpty) return label.trim();
+    if (isVoice) {
+      final v = VoiceNotes.parse(path.substring(path.lastIndexOf('/') + 1));
+      if (v != null) return v.custom.isNotEmpty ? v.custom : '${v.title} ${v.time.day.toString().padLeft(2, '0')}.${v.time.month.toString().padLeft(2, '0')}. ${v.time.hour.toString().padLeft(2, '0')}:${v.time.minute.toString().padLeft(2, '0')}';
+    }
     final name = path.contains('/') ? path.substring(path.lastIndexOf('/') + 1) : path;
     return name.isEmpty ? 'Notiz' : name;
   }
@@ -62,6 +72,7 @@ class NoteReminder {
     if (label.isNotEmpty) 'l': label,
     if (repeats) 'ru': repeatUnit,
     if (repeats) 'rn': repeatN,
+    if (kind.isNotEmpty) 'kd': kind,
     't': modified,
     if (deleted) 'x': 1,
   };
@@ -79,6 +90,7 @@ class NoteReminder {
       label: (j['l'] as String?) ?? '',
       repeatUnit: (j['ru'] as String?) ?? '',
       repeatN: (j['rn'] as num?)?.toInt() ?? 1,
+      kind: (j['kd'] as String?) ?? '',
       modified: t.toInt(),
       deleted: j['x'] == 1,
     );
@@ -255,6 +267,7 @@ class NoteReminders extends ChangeNotifier {
     String label = '',
     String repeatUnit = '',
     int repeatN = 1,
+    String kind = '',
   }) async {
     final r = NoteReminder(
       id: newId(),
@@ -265,6 +278,7 @@ class NoteReminders extends ChangeNotifier {
       label: label,
       repeatUnit: repeatUnit,
       repeatN: repeatN,
+      kind: kind,
     );
     _all[r.id] = r;
     await _changed();
@@ -323,9 +337,9 @@ class NoteReminders extends ChangeNotifier {
             id: ReminderPlanner.idFor(key),
             when: d,
             title: r.title,
-            body: r.label.trim().isEmpty ? 'Notiz · $where' : '$name · $where',
+            body: r.isVoice ? 'Aufnahme' : (r.label.trim().isEmpty ? 'Notiz · $where' : '$name · $where'),
             isTask: false,
-            extra: {'k': 'r', 'path': r.path, if (r.page != null) 'page': r.page, if (r.y != null) 'y': r.y},
+            extra: {'k': 'r', if (r.isVoice) 'kind': 'v', 'path': r.path, if (r.page != null) 'page': r.page, if (r.y != null) 'y': r.y},
           ),
         );
       }

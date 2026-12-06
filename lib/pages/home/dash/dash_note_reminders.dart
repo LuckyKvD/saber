@@ -1,10 +1,9 @@
-import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/dash/dash_layout.dart';
 import 'package:saber/data/notify/note_reminders.dart';
-import 'package:saber/data/routes.dart';
+import 'package:saber/data/notify/notices.dart';
+import 'package:saber/data/notify/reminder_entries.dart';
 import 'package:saber/pages/calendar/note_reminders_page.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
@@ -14,8 +13,8 @@ void registerDashNoteReminders() {
   DashRegistry.register(
     const DashWidgetType(
       id: DashTypes.notizErinnerungen,
-      name: 'Notiz-Erinnerungen',
-      description: 'Alle Erinnerungen an Notizen mit der nächsten Zeit. Tippen öffnet die Notiz an der Stelle.',
+      name: 'Erinnerungen',
+      description: 'Alle Erinnerungen: Notizen, Aufnahmen, Termine, Aufgaben. Tippen öffnet das Ziel.',
       icon: Icons.notifications_active_outlined,
       minW: 3,
       minH: 2,
@@ -28,22 +27,21 @@ void registerDashNoteReminders() {
   );
 }
 
-Widget _build(BuildContext context, DashHost host, DashItem item, DashSize size) => NoteRemindersCard(editing: host.editing);
+Widget _build(BuildContext context, DashHost host, DashItem item, DashSize size) => RemindersCard(editing: host.editing);
 
-/// Karte mit allen Notiz-Erinnerungen: Fälliges zuerst, danach nach nächster Zeit.
-class NoteRemindersCard extends StatefulWidget {
-  const NoteRemindersCard({super.key, this.editing = false, NoteReminders? reminders}) : _reminders = reminders;
+/// Karte mit allen Erinnerungen (Notizen, Aufnahmen, Termine, Aufgaben): Fälliges zuerst, dann nach Zeit.
+class RemindersCard extends StatefulWidget {
+  const RemindersCard({super.key, this.editing = false});
 
   final bool editing;
-  final NoteReminders? _reminders;
 
   @override
-  State<NoteRemindersCard> createState() => NoteRemindersCardState();
+  State<RemindersCard> createState() => _RemindersCardState();
 }
 
-@visibleForTesting
-class NoteRemindersCardState extends State<NoteRemindersCard> {
-  late final NoteReminders reminders = widget._reminders ?? NoteReminders.instance;
+class _RemindersCardState extends State<RemindersCard> {
+  final reminders = NoteReminders.instance;
+  List<({String key, DateTime when, String title, String body, bool isTask})> _cal = const [];
 
   @override
   void initState() {
@@ -52,6 +50,9 @@ class NoteRemindersCardState extends State<NoteRemindersCard> {
     reminders.load().then((_) {
       if (mounted) setState(() {});
     });
+    Notices.instance.calendarCache().then((c) {
+      if (mounted) setState(() => _cal = c);
+    }).ignore();
   }
 
   void _changed() {
@@ -64,32 +65,13 @@ class NoteRemindersCardState extends State<NoteRemindersCard> {
     super.dispose();
   }
 
-  /// Fälliges (einmalig, Zeit schon vorbei, höchstens 14 Tage) kommt vor Kommendem.
-  static List<({NoteReminder r, DateTime when, bool overdue})> order(Iterable<NoteReminder> all, DateTime now) {
-    final out = <({NoteReminder r, DateTime when, bool overdue})>[];
-    for (final r in all) {
-      final first = DateTime.fromMillisecondsSinceEpoch(r.when);
-      final next = r.next(now);
-      if (next != null) {
-        out.add((r: r, when: next, overdue: false));
-      } else if (!r.repeats && now.difference(first) < const Duration(days: 14)) {
-        out.add((r: r, when: first, overdue: true));
-      }
-    }
-    out.sort((a, b) {
-      if (a.overdue != b.overdue) return a.overdue ? -1 : 1;
-      return a.when.compareTo(b.when);
-    });
-    return out;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final items = order(reminders.active, DateTime.now());
+    final items = buildReminderEntries(now: DateTime.now(), notes: reminders.active, calendar: _cal);
     final cs = Theme.of(context).colorScheme;
     return DashCard(
       icon: Icons.notifications_active_outlined,
-      title: 'Notiz-Erinnerungen',
+      title: 'Erinnerungen',
       trailing: IconButton(
         tooltip: 'Alle Erinnerungen',
         visualDensity: VisualDensity.compact,
@@ -99,33 +81,26 @@ class NoteRemindersCardState extends State<NoteRemindersCard> {
             : () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const NoteRemindersPage())),
       ),
       child: items.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text('Keine. In einer Notiz die Glocke antippen oder einen Bereich mit dem Lasso markieren.'),
-              )
-            : ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  for (final it in items)
-                    ListTile(
-                      dense: true,
-                      leading: Icon(
-                        it.overdue ? Icons.notification_important : Icons.notifications_none,
-                        color: it.overdue ? cs.error : null,
-                      ),
-                      title: Text(it.r.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(
-                        '${it.overdue ? 'fällig war ' : ''}${fmtReminderTime(it.when)} · ${reminderTarget(it.r)}'
-                        '${it.r.repeats ? ' · ${it.r.repeatText}' : ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onTap: widget.editing
-                          ? null
-                          : () => context.push(RoutePaths.editFilePathAt(it.r.path, page: it.r.page, y: it.r.y)),
+          ? const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('Keine. In einer Notiz die Glocke antippen, an einer Aufnahme „Erinnerung …“ wählen.'),
+            )
+          : ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                for (final it in items)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(
+                      it.overdue ? Icons.notification_important : reminderIcon(it),
+                      color: it.overdue ? cs.error : null,
                     ),
-                ],
-              ),
+                    title: Text(it.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(reminderSubtitle(it), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onTap: widget.editing ? null : () => openReminderEntry(context, it),
+                  ),
+              ],
+            ),
     );
   }
 }

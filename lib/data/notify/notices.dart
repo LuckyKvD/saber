@@ -218,8 +218,30 @@ class Notices {
       for (final e in ((state['sched'] as Map?) ?? const {}).entries)
         if (e.key.toString().startsWith('r:') || e.key.toString().startsWith('w:')) e.key.toString(): e.value,
     };
+    // Für die Erinnerungsliste (offline lesbar): Termine und Aufgaben mit ihrer Meldezeit.
+    final sorted = [...planned]..sort((a, b) => a.when.compareTo(b.when));
+    state['cal'] = [
+      for (final p in sorted.take(150)) [p.key, p.when.millisecondsSinceEpoch, p.title, p.body, p.isTask ? 1 : 0],
+    ];
     await store.write(state);
     return planned.length;
+  }
+
+  /// Zuletzt geplante Meldungen zu Terminen und Aufgaben (für die Erinnerungsliste).
+  Future<List<({String key, DateTime when, String title, String body, bool isTask})>> calendarCache() async {
+    final state = await store.read();
+    final out = <({String key, DateTime when, String title, String body, bool isTask})>[];
+    for (final e in (state['cal'] as List? ?? const [])) {
+      if (e is! List || e.length < 5) continue;
+      out.add((
+        key: e[0].toString(),
+        when: DateTime.fromMillisecondsSinceEpoch((e[1] as num).toInt()),
+        title: e[2].toString(),
+        body: e[3].toString(),
+        isTask: e[4] == 1,
+      ));
+    }
+    return out;
   }
 
   /// Plant die Erinnerungen an Notizen (nur lokal, ohne Netz) neu.

@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/notify/notices.dart';
+import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/notify/note_reminders.dart';
+import 'package:saber/data/notify/reminder_entries.dart';
+import 'package:saber/data/voice_notes.dart';
 import 'package:saber/data/routes.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -10,10 +15,7 @@ String _two(int n) => n.toString().padLeft(2, '0');
 String fmtReminderTime(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year} ${_two(d.hour)}:${_two(d.minute)}';
 
 /// Ziel einer Erinnerung in Worten.
-String reminderTarget(NoteReminder r) {
-  if (r.page == null) return 'ganzes Notizbuch';
-  return r.y == null ? 'Seite ${r.page! + 1}' : 'Bereich auf Seite ${r.page! + 1}';
-}
+String reminderTarget(NoteReminder r) => reminderWhere(r);
 
 /// Erinnerung für eine Notiz anlegen. [page]/[y] = markierter Bereich (sonst ganzes Notizbuch).
 /// Zeigt oben die vorhandenen Erinnerungen dieser Notiz mit Löschen.
@@ -22,16 +24,18 @@ Future<void> showNoteReminderDialog(
   required String path,
   int? page,
   double? y,
+  String kind = '',
 }) {
   return showDialog<void>(
     context: context,
-    builder: (_) => _NoteReminderDialog(path: path, page: page, y: y),
+    builder: (_) => _NoteReminderDialog(path: path, page: page, y: y, kind: kind),
   );
 }
 
 class _NoteReminderDialog extends StatefulWidget {
-  const _NoteReminderDialog({required this.path, this.page, this.y});
+  const _NoteReminderDialog({required this.path, this.page, this.y, this.kind = ''});
 
+  final String kind;
   final String path;
   final int? page;
   final double? y;
@@ -111,6 +115,7 @@ class _NoteReminderDialogState extends State<_NoteReminderDialog> {
       label: _label.text.trim(),
       repeatUnit: _unit,
       repeatN: n < 1 ? 1 : n,
+      kind: widget.kind,
     );
     await Notices.instance.platform.requestPermission();
     if (mounted) nav.pop();
@@ -121,7 +126,7 @@ class _NoteReminderDialogState extends State<_NoteReminderDialog> {
     final existing = NoteReminders.instance.forPath(widget.path);
     final hasTarget = widget.page != null;
     return AlertDialog(
-      title: const Text('Erinnerung an diese Notiz'),
+      title: Text(widget.kind == 'v' ? 'Erinnerung an diese Aufnahme' : 'Erinnerung an diese Notiz'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -233,6 +238,41 @@ class _NoteReminderDialogState extends State<_NoteReminderDialog> {
 }
 
 /// Alle Notiz-Erinnerungen (auf allen Geräten gleich), zum Öffnen und Löschen.
+
+IconData reminderIcon(ReminderEntry e) => switch (e.kind) {
+  ReminderKind.note => Icons.sticky_note_2_outlined,
+  ReminderKind.voice => Icons.mic_none,
+  ReminderKind.event => Icons.event_outlined,
+  ReminderKind.task => Icons.check_circle_outline,
+};
+
+String reminderKindName(ReminderKind k) => switch (k) {
+  ReminderKind.note => 'Notiz',
+  ReminderKind.voice => 'Aufnahme',
+  ReminderKind.event => 'Termin',
+  ReminderKind.task => 'Aufgabe',
+};
+
+/// Zeile für Liste und Dashboard-Karte.
+String reminderSubtitle(ReminderEntry e) =>
+    '${e.overdue ? 'fällig war ' : ''}${fmtReminderTime(e.when)} · ${reminderKindName(e.kind)}'
+    '${e.detail.isEmpty || e.kind == ReminderKind.voice ? '' : ' · ${e.detail}'}'
+    '${e.repeatText.isEmpty ? '' : ' · ${e.repeatText}'}';
+
+/// Öffnet das Ziel: Notiz an der Stelle, Aufnahmen-Fenster, sonst den Kalender.
+void openReminderEntry(BuildContext context, ReminderEntry e) {
+  final r = e.note;
+  if (r == null) {
+    context.go(RoutePaths.home.replaceFirst(':subpage', 'calendar'));
+  } else if (r.isVoice) {
+    final v = VoiceNotes.parse(r.path.substring(r.path.lastIndexOf('/') + 1));
+    unawaited(showVoiceSheet(context, noteName: v == null || v.note.isEmpty ? null : v.note));
+  } else {
+    context.push(RoutePaths.editFilePathAt(r.path, page: r.page, y: r.y));
+  }
+}
+
+/// Alle Erinnerungen in einer Liste: Notizen, Sprachaufnahmen, Termine, Aufgaben.
 class NoteRemindersPage extends StatefulWidget {
   const NoteRemindersPage({super.key});
 
@@ -242,6 +282,8 @@ class NoteRemindersPage extends StatefulWidget {
 
 class _NoteRemindersPageState extends State<NoteRemindersPage> {
   final reminders = NoteReminders.instance;
+  List<({String key, DateTime when, String title, String body, bool isTask})> _cal = const [];
+  ReminderKind? _filter;
 
   @override
   void initState() {
@@ -250,6 +292,9 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
     reminders.load().then((_) {
       if (mounted) setState(() {});
     });
+    Notices.instance.calendarCache().then((c) {
+      if (mounted) setState(() => _cal = c);
+    }).ignore();
   }
 
   void _changed() {
@@ -264,48 +309,62 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final items = [
-      for (final r in reminders.active)
-        (r: r, next: r.next(now)),
-    ]..sort((a, b) {
-        final x = a.next, y = b.next;
-        if (x == null && y == null) return 0;
-        if (x == null) return 1;
-        if (y == null) return -1;
-        return x.compareTo(y);
-      });
+    final all = buildReminderEntries(now: DateTime.now(), notes: reminders.active, calendar: _cal);
+    final items = [for (final e in all) if (_filter == null || e.kind == _filter) e];
     return Scaffold(
-      appBar: AppBar(title: const Text('Notiz-Erinnerungen')),
-      body: items.isEmpty
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Noch keine. In einer Notiz oben die Glocke antippen, oder einen Bereich mit dem Lasso markieren und dort die Glocke wählen.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            )
-          : ListView(
+      appBar: AppBar(title: const Text('Erinnerungen')),
+      body: Column(
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              spacing: 8,
               children: [
-                for (final it in items)
-                  ListTile(
-                    leading: Icon(it.next == null ? Icons.notifications_off_outlined : Icons.notifications_active_outlined),
-                    title: Text(it.r.title),
-                    subtitle: Text(
-                      '${it.next == null ? 'abgelaufen (${fmtReminderTime(DateTime.fromMillisecondsSinceEpoch(it.r.when))})' : fmtReminderTime(it.next!)}'
-                      ' · ${reminderTarget(it.r)} · ${it.r.repeatText}',
-                    ),
-                    onTap: () => context.push(RoutePaths.editFilePathAt(it.r.path, page: it.r.page, y: it.r.y)),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.delete_outline),
-                      tooltip: 'Löschen',
-                      onPressed: () => reminders.remove(it.r.id),
-                    ),
+                ChoiceChip(key: const Key('rem-filter-all'), label: const Text('Alle'), selected: _filter == null, onSelected: (_) => setState(() => _filter = null)),
+                for (final k in ReminderKind.values)
+                  ChoiceChip(
+                    key: Key('rem-filter-${k.name}'),
+                    avatar: Icon(reminderIcon(ReminderEntry(kind: k, id: '', title: '', when: DateTime(2000))), size: 18),
+                    label: Text(reminderKindName(k)),
+                    selected: _filter == k,
+                    onSelected: (_) => setState(() => _filter = _filter == k ? null : k),
                   ),
               ],
             ),
+          ),
+          Expanded(
+            child: items.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Keine Erinnerungen. In einer Notiz oder an einer Aufnahme die Erinnerung setzen; Termine und Aufgaben erscheinen mit ihrer Meldezeit.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                : ListView(
+                    children: [
+                      for (final it in items)
+                        ListTile(
+                          leading: Icon(it.overdue ? Icons.notification_important : reminderIcon(it), color: it.overdue ? Theme.of(context).colorScheme.error : null),
+                          title: Text(it.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(reminderSubtitle(it), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          onTap: () => openReminderEntry(context, it),
+                          trailing: it.deletable
+                              ? IconButton(
+                                  icon: const Icon(Icons.delete_outline),
+                                  tooltip: 'Löschen',
+                                  onPressed: () => reminders.remove(it.id),
+                                )
+                              : null,
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/notify/note_reminders.dart';
 import 'package:saber/data/voice_notes.dart';
+import 'package:saber/pages/calendar/note_reminders_page.dart';
 
 /// Öffnet die Sprachnotizen: Aufnehmen und Abspielen.
 /// Mit [noteName] gehören neue Aufnahmen zu dieser Notiz und nur ihre werden gelistet;
@@ -187,6 +189,9 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
     if (ok != true) return;
     if (_playing?.path == v.path) await _stopPlayback();
     await VoiceNotes.delete(v);
+    for (final r in NoteReminders.instance.forPath(v.path)) {
+      await NoteReminders.instance.remove(r.id);
+    }
     _reload();
   }
 
@@ -219,13 +224,15 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
     final t = await _askText('Aufnahme umbenennen', initial: v.custom, ok: 'Umbenennen');
     if (t == null) return;
     if (_playing?.path == v.path) await _stopPlayback();
-    await VoiceNotes.rename(v, t);
+    final n = await VoiceNotes.rename(v, t);
+    if (n != null && n.path != v.path) await NoteReminders.instance.moved(v.path, n.path);
     _reload();
   }
 
   Future<void> _archive(VoiceNote v) async {
     if (_playing?.path == v.path) await _stopPlayback();
-    await VoiceNotes.archive(v);
+    final n = await VoiceNotes.archive(v);
+    if (n != null && n.path != v.path) await NoteReminders.instance.moved(v.path, n.path);
     _say('Archiviert (Ordner „${VoiceNotes.archiveFolder}“).');
     _reload();
   }
@@ -265,7 +272,8 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
       target = _folder.isEmpty ? clean : '$_folder/$clean';
     }
     if (_playing?.path == v.path) await _stopPlayback();
-    await VoiceNotes.moveToFolder(v, target);
+    final n = await VoiceNotes.moveToFolder(v, target);
+    if (n != null && n.path != v.path) await NoteReminders.instance.moved(v.path, n.path);
     _say('Verschoben nach ${target.isEmpty ? 'Oberste Ebene' : target}.');
     _reload();
   }
@@ -444,11 +452,14 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
                   unawaited(_move(v));
                 case 'archive':
                   unawaited(_archive(v));
+                case 'remind':
+                  unawaited(showNoteReminderDialog(context, path: v.path, kind: 'v'));
                 case 'delete':
                   unawaited(_delete(v));
               }
             },
             itemBuilder: (_) => [
+              const PopupMenuItem(value: 'remind', child: Text('Erinnerung …')),
               const PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
               const PopupMenuItem(value: 'move', child: Text('Verschieben …')),
               if (v.folder != VoiceNotes.archiveFolder) const PopupMenuItem(value: 'archive', child: Text('Archivieren')),
