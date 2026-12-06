@@ -84,11 +84,11 @@ class _CalendarPageState extends State<CalendarPage> {
     try {
       _taskLists = await NextcloudDav.fetchCollections(NcKind.task);
       final chosen = stows.dashTaskLists.value;
-      final lists = [for (final l in _taskLists) if (chosen.isEmpty || chosen.contains(l.url)) l];
+      final lists = [for (final l in _taskLists) if (chosen.isEmpty || chosen.contains(l.url.toString())) l];
       final all = <DavTask>[];
       for (final l in lists) {
         for (final t in await NextcloudDav.fetchOpenTasks(l)) {
-          all.add(t.withSource(href: t.href, list: l.name, listUrl: l.url, listColor: l.color));
+          all.add(t.withSource(href: t.href, list: l.name, listUrl: l.url.toString(), listColor: l.color));
         }
       }
       _tasksByHref
