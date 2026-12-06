@@ -724,6 +724,13 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Es sind „Weiterschauen/-lesen“-Meldungen geplant (hält den Hintergrundlauf zum Verlängern am Leben).
+  final resumeScheduled = PlainStow(
+    'resumeScheduled',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Die Meldungs-Erlaubnis wurde wegen „Weiterschauen/-lesen“ schon einmal erfragt.
   final resumePermAsked = PlainStow(
     'resumePermAsked',

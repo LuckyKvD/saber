@@ -1009,3 +1009,9 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - **Kalender-Suche:** Stichwort mit Zeitraum (von–bis), auch nur Zeitraum; mit Aufgaben-Ebene.
 - **Erinnerungen (Glocke):** Neue Art „Weiterschauen/-lesen“ (angefangene Filme und PDFs, täglich 20:00) mit Abschalten. Die Meldungs-Erlaubnis wird einmalig erfragt, sobald es etwas zu melden gibt.
 - **Akku-Check** (Einstellungen → Benachrichtigungen): zeigt Hintergrundaktivität von Feder und Android-Status (Optimierung, Einschränkung, Standby-Gruppe, Meldungs-/Wecker-Erlaubnis), Prüfintervall der Meldungen wählbar (30 Min. bis 12 Std.), Knöpfe zu den Android-Seiten. Den eigenen Verbrauch kann eine App nicht auslesen.
+
+## Nachbesserungen (Anmeldung, Erinnerungen, Navigation)
+
+- Die Startseite, die Aufgabenliste, der Kalender-Abgleich und die News warten jetzt, bis die gespeicherten Zugangsdaten gelesen sind, bevor sie „nicht angemeldet“ melden.
+- „Weiterschauen/-lesen“: Der zuletzt geplante Stand wird gespeichert; ein seltener Hintergrundlauf (alle 12 Stunden, wenn keine andere Meldungsart an ist) verlängert den Vorrat, auch wenn Feder länger nicht geöffnet wurde.
+- Terminmeldungen mit Ort haben die Schaltfläche „Navigation“ (öffnet die Karten-App mit dem Ort als Ziel).

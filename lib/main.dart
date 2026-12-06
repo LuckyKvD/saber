@@ -368,14 +368,16 @@ void setupNoticeTask() {
       stows.noticeTasks.waitUntilRead(),
       stows.noticeNews.waitUntilRead(),
       stows.noticeIntervalMin.waitUntilRead(),
+      stows.resumeScheduled.waitUntilRead(),
     ]);
     final on = stows.noticeEvents.value || stows.noticeTasks.value || stows.noticeNews.value;
-    if (on) {
+    // Nur „Weiterschauen/-lesen“ geplant: seltener Lauf (alle 12 Std.), der nur den Vorrat verlängert.
+    if (on || stows.resumeScheduled.value) {
       if (replace) await Workmanager().cancelByUniqueName(noticeTaskName);
       await Workmanager().registerPeriodicTask(
         noticeTaskName,
         noticeTaskName,
-        frequency: Duration(minutes: stows.noticeIntervalMin.value.clamp(15, 720).toInt()),
+        frequency: Duration(minutes: on ? stows.noticeIntervalMin.value.clamp(15, 720).toInt() : 720),
         constraints: Constraints(networkType: NetworkType.connected),
       );
     } else {
@@ -386,8 +388,9 @@ void setupNoticeTask() {
   unawaited(apply());
   stows.noticeIntervalMin.addListener(() => unawaited(apply(replace: true)));
   for (final s in [stows.noticeEvents, stows.noticeTasks, stows.noticeNews]) {
-    s.addListener(() => unawaited(apply()));
+    s.addListener(() => unawaited(apply(replace: true)));
   }
+  stows.resumeScheduled.addListener(() => unawaited(apply()));
 }
 
 @pragma('vm:entry-point')

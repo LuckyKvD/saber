@@ -58,6 +58,7 @@ class _TasksPageState extends State<TasksPage> {
   }
 
   Future<void> _reload() async {
+    await NextcloudDav.waitReady();
     final reason = NextcloudDav.notReadyReason();
     if (reason != null) {
       setState(() {

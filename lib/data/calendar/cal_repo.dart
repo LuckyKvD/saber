@@ -450,6 +450,7 @@ class CalRepo extends ChangeNotifier {
 
   Future<SyncReport> sync({bool force = false}) async {
     if (syncing) return const SyncReport();
+    if (_notReady == NextcloudDav.notReadyReason) await NextcloudDav.waitReady();
     final reason = _notReady();
     if (reason != null) {
       lastError = reason;

@@ -17,8 +17,11 @@ enum NoticeChannel {
 
 /// Schaltfläche in einer Meldung.
 class NoticeAction {
-  const NoticeAction(this.id, this.label);
+  const NoticeAction(this.id, this.label, {this.opensApp = false});
   final String id, label;
+
+  /// Öffnet Feder beim Antippen (nötig, wenn die Aktion ein anderes Programm startet).
+  final bool opensApp;
 }
 
 /// Inhalt einer Meldung. [payload] ist JSON und kommt beim Antippen zurück.
@@ -141,7 +144,7 @@ class LocalNoticePlatform implements NoticePlatform {
           ? BigTextStyleInformation(r.body)
           : InboxStyleInformation(r.lines, contentTitle: r.title, summaryText: r.body),
       actions: [
-        for (final a in r.actions) AndroidNotificationAction(a.id, a.label, cancelNotification: true),
+        for (final a in r.actions) AndroidNotificationAction(a.id, a.label, cancelNotification: true, showsUserInterface: a.opensApp),
       ],
     ),
   );

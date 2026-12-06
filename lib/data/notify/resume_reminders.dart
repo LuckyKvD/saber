@@ -25,6 +25,23 @@ class ResumeItem {
 
   /// Uhrzeit der täglichen Meldung (Filme/PDFs 20, Schnellaufnahmen 19).
   final int hour;
+
+  Map<String, Object?> toJson() => {'k': key, 't': title, 'b': body, 'x': extra, 'r': recent, 'h': hour};
+
+  static ResumeItem? tryFromJson(Object? j) {
+    if (j is! Map) return null;
+    final k = j['k'], t = j['t'], b = j['b'], r = j['r'], h = j['h'];
+    if (k is! String || t is! String || b is! String || r is! num || h is! num) return null;
+    final x = j['x'];
+    return ResumeItem(
+      key: k,
+      title: t,
+      body: b,
+      extra: x is Map ? x.cast<String, Object?>() : const {},
+      recent: r.toInt(),
+      hour: h.toInt(),
+    );
+  }
 }
 
 /// „Weiterschauen“/„Weiterlesen“: täglich um 20:00 Uhr eine Meldung je angefangener Sache,

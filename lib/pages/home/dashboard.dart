@@ -132,6 +132,12 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   Future<void> _refresh() async {
     if (_loading) return;
+    await Future.wait([
+      NextcloudDav.waitReady(),
+      stows.dashCalendars.waitUntilRead(),
+      stows.dashTaskLists.waitUntilRead(),
+    ]);
+    if (!mounted || _loading) return;
     final reason = NextcloudDav.notReadyReason();
     final cals = stows.dashCalendars.value;
     final lists = stows.dashTaskLists.value;

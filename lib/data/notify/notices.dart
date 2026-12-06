@@ -13,6 +13,7 @@ import 'package:saber/data/notify/resume_reminders.dart';
 import 'package:saber/data/notify/reminder_planner.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Merkt sich, was dieses Gerät schon gemeldet hat (nur lokal, auch im
 /// Hintergrund-Isolate nutzbar, daher eine Datei statt der Einstellungen).
@@ -203,10 +204,15 @@ class Notices {
             if (p.href != null) 'href': p.href,
             if (!p.isTask) 't': p.title,
             if (!p.isTask) 'b': p.body,
+            if (!p.isTask && p.extra['loc'] != null) 'loc': p.extra['loc'],
           },
           actions: p.isTask
               ? const [NoticeAction('done', 'Erledigt')]
-              : const [NoticeAction('ok', 'OK'), NoticeAction('snooze', '10 Min.')],
+              : [
+                  const NoticeAction('ok', 'OK'),
+                  const NoticeAction('snooze', '10 Min.'),
+                  if (p.extra['loc'] != null) const NoticeAction('nav', 'Navigation', opensApp: true),
+                ],
         ),
         p.when,
       );
@@ -283,19 +289,45 @@ class Notices {
     return list.length;
   }
 
-  /// Plant „Weiterschauen/Weiterlesen“ (täglich 20:00) neu. [items] nur für Tests.
-  Future<int> planResume({List<ResumeItem>? items}) async {
-    final List<PlannedNotice> planned;
+  /// Startet die Navigation zum Ort des Termins (Google Maps; sonst die Standard-Karten-App).
+  /// Fehler bleiben still: die Meldung soll nie an der Karten-App scheitern.
+  static Future<void> navigateTo(String place) async {
+    final q = Uri.encodeComponent(place);
     try {
-      await ResumeReminders.instance.load();
-      planned = ResumeReminders.instance.plan(now: _clock(), items: items ?? ResumeReminders.collect());
+      if (await launchUrl(Uri.parse('google.navigation:q=$q'), mode: LaunchMode.externalApplication)) return;
+      await launchUrl(Uri.parse('geo:0,0?q=$q'), mode: LaunchMode.externalApplication);
+    } on Object catch (e) {
+      _log.warning('Navigation nicht gestartet: $e');
+    }
+  }
+
+  /// Plant „Weiterschauen/Weiterlesen“ (täglich 20:00) neu. [items] nur für Tests.
+  ///
+  /// Mit [fromSaved] (Hintergrundlauf) wird aus dem zuletzt gespeicherten Stand neu geplant,
+  /// damit die Meldungen auch weiterlaufen, wenn Feder länger nicht geöffnet wurde.
+  Future<int> planResume({List<ResumeItem>? items, bool fromSaved = false}) async {
+    final List<PlannedNotice> planned;
+    List<ResumeItem> source = const [];
+    try {
+      if (fromSaved) {
+        final saved = (await store.read())['resumeItems'];
+        source = [
+          if (saved is List)
+            for (final j in saved) ?ResumeItem.tryFromJson(j),
+        ];
+        if (source.isEmpty) return 0;
+      } else {
+        await ResumeReminders.instance.load();
+        source = items ?? ResumeReminders.collect();
+      }
+      planned = ResumeReminders.instance.plan(now: _clock(), items: source);
     } on Object catch (e, st) {
       _log.warning('Weiter-Erinnerungen: Planung fehlgeschlagen: $e', e, st);
       return -1;
     }
     planned.sort((a, b) => a.when.compareTo(b.when));
     // Ohne Meldungs-Erlaubnis kommt nichts an: einmal danach fragen, sobald es etwas zu melden gibt.
-    if (planned.isNotEmpty && !stows.resumePermAsked.value) {
+    if (!fromSaved && planned.isNotEmpty && !stows.resumePermAsked.value) {
       stows.resumePermAsked.value = true;
       try {
         if (!await platform.enabled()) await platform.requestPermission();
@@ -325,6 +357,13 @@ class Notices {
       sched[p.key] = [p.id, p.when.millisecondsSinceEpoch];
     }
     state['sched'] = sched;
+    if (!fromSaved) {
+      state['resumeItems'] = [
+        for (final i in source)
+          if (!ResumeReminders.instance.isOff(i.key)) i.toJson(),
+      ];
+      stows.resumeScheduled.value = planned.isNotEmpty;
+    }
     await store.write(state);
     return planned.length;
   }
@@ -430,11 +469,19 @@ class Notices {
                 body: (payload['b'] as String?) ?? '',
                 channel: NoticeChannel.calendar,
                 payload: {...payload},
-                actions: const [NoticeAction('ok', 'OK'), NoticeAction('snooze', '10 Min.')],
+                actions: [
+                  const NoticeAction('ok', 'OK'),
+                  const NoticeAction('snooze', '10 Min.'),
+                  if (payload['loc'] != null) const NoticeAction('nav', 'Navigation', opensApp: true),
+                ],
               ),
               _clock().add(const Duration(minutes: 10)),
             );
             return;
+          }
+          if (kind == 'e' && actionId == 'nav') {
+            final loc = payload['loc'] as String?;
+            if (loc != null && loc.isNotEmpty) await navigateTo(loc);
           }
           if (kind == 't' && actionId == 'done') {
             final href = payload['href'] as String?;
@@ -474,6 +521,11 @@ class Notices {
 
   /// Alle Prüfungen auf einmal (Hintergrundlauf, App-Start).
   Future<void> runAll() async {
+    try {
+      await planResume(fromSaved: true);
+    } on Object catch (e) {
+      _log.warning('Weiter-Erinnerungen: Verlängern fehlgeschlagen: $e');
+    }
     await refreshCalendar();
     await checkNews();
   }

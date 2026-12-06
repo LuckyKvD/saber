@@ -910,6 +910,7 @@ DateTime? _lastNewsFetch;
 
 Future<List<NewsItem>?> _defaultNewsFetch(bool unreadOnly) async {
   try {
+    await NextcloudDav.waitReady();
     if (NewsApi.notReadyReason() != null) return null;
     final last = _lastNewsFetch;
     if (last != null && DateTime.now().difference(last) < const Duration(minutes: 5)) return null;

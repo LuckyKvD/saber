@@ -1,3 +1,4 @@
+import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:flutter/foundation.dart';
 import 'package:saber/data/news/news_cache.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
@@ -20,6 +21,7 @@ class NewsBadge {
         if (cache.hasStructure) unread.value = sum(cache.feeds);
       }
       if (!network) return;
+      if (api == null) await NextcloudDav.waitReady();
       if (api == null && NewsApi.notReadyReason() != null) return;
       final info = await (api ?? NewsApi()).feedsInfo();
       unread.value = sum(info.feeds);

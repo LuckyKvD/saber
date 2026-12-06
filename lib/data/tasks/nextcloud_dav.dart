@@ -293,6 +293,16 @@ class DavCollection {
 abstract class NextcloudDav {
   static final _log = Logger('NextcloudDav');
 
+  /// Wartet, bis die gespeicherten Zugangsdaten gelesen sind. Sie liegen im
+  /// verschlüsselten Speicher und sind beim ersten Bild der Startseite noch
+  /// nicht immer da; ohne Warten kam kurz „nicht angemeldet“.
+  static Future<void> waitReady() => Future.wait([
+        stows.url.waitUntilRead(),
+        stows.username.waitUntilRead(),
+        stows.ncPassword.waitUntilRead(),
+        stows.key.waitUntilRead(),
+      ]);
+
   static String? notReadyReason() =>
       stows.loggedIn ? null : 'Du bist nicht bei Nextcloud angemeldet.';
 

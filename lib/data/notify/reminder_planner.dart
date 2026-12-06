@@ -86,6 +86,7 @@ abstract class ReminderPlanner {
   }) {
     final out = <PlannedNotice>[];
     final limit = now.add(horizon);
+    Map<String, Object?> locOf(DavEvent e) => {if (e.location != null && e.location!.trim().isNotEmpty) 'loc': e.location!.trim()};
     void add(PlannedNotice n) {
       if (!n.when.isAfter(now) || n.when.isAfter(limit) || acked(n.key)) return;
       out.add(n);
@@ -108,7 +109,7 @@ abstract class ReminderPlanner {
             } else {
               body = m == 0 ? 'Jetzt um ${clock(e.start)}$where' : 'Begann um ${clock(e.start)}$where';
             }
-            add(PlannedNotice(key: key, id: idFor(key), when: when, title: e.title, body: body, isTask: false));
+            add(PlannedNotice(key: key, id: idFor(key), when: when, title: e.title, body: body, isTask: false, extra: locOf(e)));
           }
           continue;
         }
@@ -123,7 +124,7 @@ abstract class ReminderPlanner {
           final where = e.location == null || e.location!.isEmpty ? '' : ' · ${e.location}';
           body = '${_leadText(leadMinutes)} um ${clock(e.start)}$where';
         }
-        add(PlannedNotice(key: key, id: idFor(key), when: when, title: e.title, body: body, isTask: false));
+        add(PlannedNotice(key: key, id: idFor(key), when: when, title: e.title, body: body, isTask: false, extra: locOf(e)));
       }
     }
     if (withTasks) {
