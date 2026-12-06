@@ -138,9 +138,9 @@ abstract class HomeRoutes {
     HomeRoute._(
       _homeFunction({'subpage': HomePage.calendarSubpage}),
       destination: const NavigationDestination(
-        label: 'Kalender',
+        label: 'Kalender/To-Do',
         icon: AdaptiveIcon(
-          icon: Icons.calendar_month,
+          icon: Icons.event_available,
           cupertinoIcon: CupertinoIcons.calendar,
         ),
       ),
