@@ -214,6 +214,9 @@ class _GlobalNavState extends State<GlobalNav> {
       );
       return;
     }
+    // Seiten, die per Navigator.push über der Startseite liegen (Kino-Details, Kino-Player,
+    // Mediathek …), bleiben bei router.go() sonst liegen: erst alle solchen Seiten schließen.
+    widget.router.routerDelegate.navigatorKey.currentState?.popUntil((r) => r.isFirst || r.settings is Page);
     widget.router.go(route);
   }
 

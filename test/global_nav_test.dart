@@ -123,6 +123,16 @@ void main() {
     expect(find.text('START'), findsOneWidget);
     expect(find.byType(TopAdwaitaNavbar), findsNothing);
 
+    // Eigene Seite (Kino-Details) über der Startseite: ein Reiter der Leiste führt wirklich dorthin
+    final nav2 = router.routerDelegate.navigatorKey.currentState!;
+    unawaited_(nav2.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('DETAILS')))));
+    await settle(tester);
+    expect(find.text('DETAILS'), findsOneWidget);
+    await tester.tap(find.byType(FilledButton).at(1));
+    await settle(tester);
+    expect(find.text('DETAILS'), findsNothing);
+    expect(find.text('START'), findsOneWidget);
+
     // Aus: auch auf Unterseiten keine Leiste
     stows.navBarMode.value = NavBarMode.off;
     unawaited_(router.push(RoutePaths.doc));
