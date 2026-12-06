@@ -4,9 +4,11 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/security/app_lock.dart';
 import 'package:saber/data/credits.dart';
+import 'package:saber/data/prefs.dart';
 
 /// Kurze Einblendung beim Start: Feder, Fork von Saber, Urheber und Mitwirkende.
-/// Verschwindet nach ein paar Sekunden oder per Tipp. Nur einmal pro Start.
+/// Die volle Einblendung kommt nur einmal am Tag; sonst erscheint nur Logo und Name, solange die
+/// Entsperrung läuft, und verschwindet sofort danach. Per Tipp lässt sie sich jederzeit schließen.
 class FederSplash extends StatefulWidget {
   const new({super.key, required this.child});
 
@@ -20,6 +22,7 @@ class FederSplash extends StatefulWidget {
 
 class _FederSplashState extends State<FederSplash> {
   var visible = false;
+  var compact = false;
   Timer? timer;
 
   @override
@@ -27,12 +30,17 @@ class _FederSplashState extends State<FederSplash> {
     super.initState();
     if (FederSplash._shown) return;
     FederSplash._shown = true;
-    visible = true;
+    final n = DateTime.now();
+    final today = '${n.year}-${n.month}-${n.day}';
+    compact = stows.splashDay.value == today;
+    stows.splashDay.value = today;
     if (AppLock.isLocked.value) {
-      // Bleibt stehen, bis entsperrt ist, danach noch ein paar Sekunden.
+      // Bleibt stehen, bis entsperrt ist, danach sofort weg.
+      visible = true;
       AppLock.isLocked.addListener(_onLockChanged);
-    } else {
-      timer = Timer(const Duration(milliseconds: 6000), _hide);
+    } else if (!compact) {
+      visible = true;
+      timer = Timer(const Duration(milliseconds: 3000), _hide);
     }
   }
 
@@ -40,7 +48,7 @@ class _FederSplashState extends State<FederSplash> {
     if (AppLock.isLocked.value) return;
     AppLock.isLocked.removeListener(_onLockChanged);
     timer?.cancel();
-    timer = Timer(const Duration(milliseconds: 5000), _hide);
+    timer = Timer(compact ? Duration.zero : const Duration(milliseconds: 600), _hide);
   }
 
   void _hide() {
@@ -65,10 +73,10 @@ class _FederSplashState extends State<FederSplash> {
             ignoring: !visible,
             child: AnimatedOpacity(
               opacity: visible ? 1 : 0,
-              duration: const Duration(milliseconds: 600),
+              duration: const Duration(milliseconds: 250),
               child: GestureDetector(
                 onTap: _hide,
-                child: const _SplashContent(),
+                child: _SplashContent(compact: compact),
               ),
             ),
           ),
@@ -79,7 +87,9 @@ class _FederSplashState extends State<FederSplash> {
 }
 
 class _SplashContent extends StatelessWidget {
-  const _SplashContent();
+  const _SplashContent({this.compact = false});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +124,7 @@ class _SplashContent extends StatelessWidget {
                     decoration: TextDecoration.none,
                   ),
                 ),
+                if (compact) const SizedBox.shrink() else ...[
                 const SizedBox(height: 4),
                 const Text(
                   'Ein Fork von Saber',
@@ -165,6 +176,7 @@ class _SplashContent extends StatelessWidget {
                   ),
                   textAlign: TextAlign.center,
                 ),
+                ],
               ],
             ),
           ),

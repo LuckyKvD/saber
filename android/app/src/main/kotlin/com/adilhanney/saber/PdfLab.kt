@@ -132,11 +132,11 @@ object PdfLab {
             "stat" -> stat(ctx, uri)
             "list" -> listTree(ctx, uri, call.argument<String>("kind") ?: "pdf")
             // Neue PDF direkt im gewählten Bibliotheksordner anlegen (kein Dialog).
-            // Alle Unterordner (relativer Pfad, bis Tiefe 4) eines gewählten Ordners.
+            // Unterordner (relativer Pfad, bis Tiefe 3, höchstens 150) eines gewählten Ordners.
             "listDirs" -> {
                 val out = ArrayList<String>()
                 fun walk(docId: String, rel: String, depth: Int) {
-                    if (depth > 4) return
+                    if (depth > 2 || out.size >= 150) return
                     ctx.contentResolver.query(
                         DocumentsContract.buildChildDocumentsUriUsingTree(uri, docId),
                         arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),

@@ -124,6 +124,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       _events = [for (final e in (j['e'] as List)) DavEvent.fromJson((e as Map).cast<String, dynamic>())];
       _tasks = [for (final e in (j['t'] as List)) DavTask.fromJson((e as Map).cast<String, dynamic>())];
       _stand = DateTime.fromMillisecondsSinceEpoch(j['s'] as int);
+      unawaited(AgendaWidget.push(_events, _tasks));
     } catch (e) {
       _log.warning('Zwischenspeicher der Startseite unlesbar: $e');
     }
@@ -612,21 +613,40 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   /// beschreibbaren Kalender kennt (dann greift der einfache Editor).
   Future<bool> _fullEvent({DavEvent? e, String? title}) async {
     final repo = CalRepo.instance;
+    // Der Kalenderspeicher wird sonst erst beim Öffnen der Kalenderansicht geladen.
+    await repo.load();
+    if (repo.calendars.where((c) => !c.readOnly).isEmpty) await repo.sync();
     if (repo.calendars.where((c) => !c.readOnly).isEmpty) return false;
     CalEvent? ev;
     CalOccurrence? occ;
     if (e != null) {
-      final h = e.href;
-      ev = h == null ? null : repo.eventByHref(h);
+      ev = _findInRepo(repo, e);
+      if (ev == null) {
+        await repo.sync(); // Termin ist evtl. neu auf dem Server
+        ev = _findInRepo(repo, e);
+      }
       if (ev == null) return false;
       occ = CalOccurrence(ev, e.start, e.end);
     }
+    if (!mounted) return true;
     final pref = stows.dashCalendars.value.firstOrNull;
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => EventEditorPage(event: ev, occurrence: occ, initialTitle: title, calendarUrl: pref)),
     );
     if (mounted) await _refresh();
     return true;
+  }
+
+  /// Termin der Startseite im Kalenderspeicher: über den Server-Pfad, sonst über Titel und Beginn.
+  CalEvent? _findInRepo(CalRepo repo, DavEvent e) {
+    final h = e.href;
+    final byHref = h == null ? null : repo.eventByHref(h);
+    if (byHref != null) return byHref;
+    final from = DateTime(e.start.year, e.start.month, e.start.day);
+    for (final o in repo.occurrences(from, from.add(const Duration(days: 1)), onlyVisible: false)) {
+      if (o.event.title == e.title && o.start == e.start) return repo.master(o.event.calendarUrl, o.event.uid) ?? o.event;
+    }
+    return null;
   }
 
   Future<void> _editEvent([DavEvent? e, String? title]) async {

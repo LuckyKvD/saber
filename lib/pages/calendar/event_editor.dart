@@ -1,6 +1,7 @@
 import 'package:saber/components/tasks/color_dots.dart';
 import 'package:saber/components/tasks/links_section.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/calendar/cal_alarm_defaults.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/calendar/repeat_spec.dart';
@@ -87,7 +88,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
       _start = (d.hour != 0 || d.minute != 0) ? DateTime(d.year, d.month, d.day, d.hour, d.minute) : DateTime(d.year, d.month, d.day, h);
       _end = _start.add(const Duration(hours: 1));
       _cal = writable.isEmpty ? null : (writable.where((c) => c.url == widget.calendarUrl).firstOrNull ?? writable.first);
-      final def = stows.calendarDefaultAlarm.value;
+      final def = CalAlarmDefaults.of(_cal?.url ?? '');
       _alarms = def >= 0 ? [def] : [];
     }
   }
@@ -553,7 +554,13 @@ class _EventEditorPageState extends State<EventEditorPage> {
                             ),
                           ),
                       ],
-                      onChanged: (v) => setState(() => _cal = repo.calendar(v ?? '')),
+                      onChanged: (v) => setState(() {
+                        _cal = repo.calendar(v ?? '');
+                        if (!_alarmsTouched) {
+                          final def = CalAlarmDefaults.of(_cal?.url ?? '');
+                          _alarms = def >= 0 ? [def] : [];
+                        }
+                      }),
                     )
             else
               Text('Kalender: ${_cal?.name ?? ''}', style: Theme.of(context).textTheme.bodyMedium),

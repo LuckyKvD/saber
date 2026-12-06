@@ -127,6 +127,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
   }
 
   /// Kopiert die PDF in einen Ordner der Lesestube (Kopie; der Anhang bleibt bestehen).
+  /// Ein Dialog zeigt alle Ordner der Lesestube mit ihren Unterordnern zur Auswahl.
   Future<void> _toLibrary(Uint8List bytes) async {
     final lib = PdfLibrary.instance;
     final messenger = ScaffoldMessenger.of(context);
@@ -139,45 +140,16 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
         }
         if (lib.roots.isEmpty) return;
       }
-      var root = lib.roots.first;
-      if (lib.roots.length > 1) {
-        if (!mounted) return;
-        final picked = await showDialog<PdfRoot>(
-          context: context,
-          builder: (c) => SimpleDialog(
-            title: const Text('In welchen Ordner?'),
-            children: [
-              for (final r in lib.roots) SimpleDialogOption(onPressed: () => Navigator.pop(c, r), child: Text(r.name)),
-            ],
-          ),
-        );
-        if (picked == null) return;
-        root = picked;
-      }
-      final dirs = await PdfLabNative.listDirs(root.uri);
       if (!mounted) return;
-      final folder = await showDialog<String>(
+      final target = await showDialog<({PdfRoot root, String sub})>(
         context: context,
-        builder: (c) => SimpleDialog(
-          title: Text('Ablegen in „${root.name}“'),
-          children: [
-            SimpleDialogOption(
-              key: const Key('lib-folder-default'),
-              onPressed: () => Navigator.pop(c, 'Anhänge'),
-              child: Text(dirs.contains('Anhänge') ? 'Anhänge (empfohlen)' : 'Anhänge (wird angelegt, empfohlen)'),
-            ),
-            SimpleDialogOption(onPressed: () => Navigator.pop(c, ''), child: const Text('Hauptordner')),
-            for (final d in dirs)
-              if (d != 'Anhänge')
-                SimpleDialogOption(onPressed: () => Navigator.pop(c, d), child: Text(d)),
-          ],
-        ),
+        builder: (_) => _LibraryFolderDialog(roots: [...lib.roots]),
       );
-      if (folder == null) return;
+      if (target == null) return;
       final base = _name.toLowerCase().endsWith('.pdf') ? _name : '$_name.pdf';
-      await PdfLabNative.createIn(root.uri, base, bytes, sub: folder);
+      await PdfLabNative.createIn(target.root.uri, base, bytes, sub: target.sub);
       await lib.rescan();
-      messenger.showSnackBar(SnackBar(content: Text('In „${root.name}${folder.isEmpty ? '' : '/$folder'}“ abgelegt.')));
+      messenger.showSnackBar(SnackBar(content: Text('In „${target.root.name}${target.sub.isEmpty ? '' : '/${target.sub}'}“ abgelegt.')));
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Übernahme fehlgeschlagen: $e')));
     }
@@ -215,6 +187,87 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
           : type == AttachmentType.image
           ? InteractiveViewer(maxScale: 8, child: Center(child: Image.memory(bytes, errorBuilder: (c, e, s) => const Text('Das Bild lässt sich nicht anzeigen.'))))
           : PdfViewer.data(bytes, sourceName: _name),
+    );
+  }
+}
+
+/// Auswahl des Zielordners: alle Lesestuben-Ordner mit Unterordnern (bis zwei Ebenen) untereinander.
+class _LibraryFolderDialog extends StatefulWidget {
+  const _LibraryFolderDialog({required this.roots});
+
+  final List<PdfRoot> roots;
+
+  @override
+  State<_LibraryFolderDialog> createState() => _LibraryFolderDialogState();
+}
+
+class _LibraryFolderDialogState extends State<_LibraryFolderDialog> {
+  final _dirs = <String, List<String>>{};
+  final _errors = <String, String>{};
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    await Future.wait([
+      for (final r in widget.roots)
+        PdfLabNative.listDirs(r.uri).then((l) => _dirs[r.uri] = l).catchError((Object e) {
+          _errors[r.uri] = '$e';
+          return <String>[];
+        }),
+    ]);
+    if (mounted) setState(() => _loading = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('In welchen Ordner?'),
+      content: SizedBox(
+        width: 420,
+        child: _loading
+            ? const SizedBox(height: 80, child: Center(child: CircularProgressIndicator()))
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final r in widget.roots) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, bottom: 2),
+                      child: Text(r.name, style: Theme.of(context).textTheme.titleSmall),
+                    ),
+                    if (_errors[r.uri] != null) Text('Ordner nicht lesbar: ${_errors[r.uri]}', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    ListTile(
+                      key: const ValueKey('lib-folder-default'),
+                      dense: true,
+                      leading: const Icon(Icons.create_new_folder_outlined),
+                      title: Text((_dirs[r.uri] ?? const []).contains('Anhänge') ? 'Anhänge (empfohlen)' : 'Anhänge (neu anlegen, empfohlen)'),
+                      onTap: () => Navigator.pop(context, (root: r, sub: 'Anhänge')),
+                    ),
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.folder_outlined),
+                      title: const Text('Hauptordner'),
+                      onTap: () => Navigator.pop(context, (root: r, sub: '')),
+                    ),
+                    for (final d in _dirs[r.uri] ?? const <String>[])
+                      if (d != 'Anhänge')
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.only(left: 16.0 + 16 * '/'.allMatches(d).length, right: 16),
+                          leading: const Icon(Icons.folder_open_outlined),
+                          title: Text(d.split('/').last),
+                          subtitle: d.contains('/') ? Text(d, maxLines: 1, overflow: TextOverflow.ellipsis) : null,
+                          onTap: () => Navigator.pop(context, (root: r, sub: d)),
+                        ),
+                  ],
+                ],
+              ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen'))],
     );
   }
 }

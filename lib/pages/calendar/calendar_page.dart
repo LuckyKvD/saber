@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/feder_link.dart';
 import 'package:saber/pages/attachment_viewer.dart';
+import 'package:saber/data/calendar/cal_alarm_defaults.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/components/tasks/task_editor.dart';
@@ -87,8 +88,8 @@ class _CalendarPageState extends State<CalendarPage> {
     }
     try {
       _taskLists = await NextcloudDav.fetchCollections(NcKind.task);
-      final chosen = stows.calendarTaskLists.value;
-      final lists = [for (final l in _taskLists) if (chosen.isEmpty || chosen.contains(l.url.toString())) l];
+      final chosen = _chosenTaskLists();
+      final lists = [for (final l in _taskLists) if (chosen.contains(l.url.toString())) l];
       final all = <DavTask>[];
       for (final l in lists) {
         for (final t in await NextcloudDav.fetchOpenTasks(l)) {
@@ -102,6 +103,15 @@ class _CalendarPageState extends State<CalendarPage> {
     } catch (_) {
       // Offline oder nicht angemeldet: Ebene bleibt, wie sie war.
     }
+  }
+
+  /// Aufgabenlisten im Kalender: eigene Auswahl, sonst die der Startseite, sonst alle.
+  Set<String> _chosenTaskLists() {
+    final own = stows.calendarTaskLists.value;
+    if (own.isNotEmpty) return own.where((u) => u != '-').toSet();
+    final dash = stows.dashTaskLists.value;
+    if (dash.isNotEmpty) return dash.toSet();
+    return {for (final l in _taskLists) l.url.toString()};
   }
 
   Future<void> _showTask(CalOccurrence o) async {
@@ -727,7 +737,7 @@ class _CalendarPageState extends State<CalendarPage> {
       builder: (c) => SafeArea(
         child: StatefulBuilder(
           builder: (c, set) {
-            final chosen = stows.calendarTaskLists.value;
+            final chosen = _chosenTaskLists();
             return ListView(
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
@@ -770,6 +780,35 @@ class _CalendarPageState extends State<CalendarPage> {
                       },
                       secondary: Icon(Icons.circle, size: 16, color: CalFormat.color(c, cal.color)),
                       title: Text(cal.name),
+                      subtitle: cal.readOnly
+                          ? const Text('nur lesen')
+                          : InkWell(
+                              key: Key('cal-alarm-${cal.url}'),
+                              onTap: () async {
+                                final v = await showDialog<int>(
+                                  context: c,
+                                  builder: (d) => SimpleDialog(
+                                    title: Text('Erinnerung für neue Termine in „${cal.name}“'),
+                                    children: [
+                                      SimpleDialogOption(onPressed: () => Navigator.pop(d, -2), child: const Text('Allgemeiner Standard')),
+                                      for (final e in CalAlarmDefaults.options.entries)
+                                        SimpleDialogOption(onPressed: () => Navigator.pop(d, e.key), child: Text(e.value)),
+                                    ],
+                                  ),
+                                );
+                                if (v == null) return;
+                                CalAlarmDefaults.set(cal.url, v == -2 ? null : v);
+                                set(() {});
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 2),
+                                child: Text(
+                                  'Erinnerung neuer Termine: ${CalAlarmDefaults.options[CalAlarmDefaults.of(cal.url)] ?? '${CalAlarmDefaults.of(cal.url)} Min. vorher'}'
+                                  '${CalAlarmDefaults.own(cal.url) == null ? ' (allgemein)' : ''} ›',
+                                  style: TextStyle(color: Theme.of(c).colorScheme.primary, fontSize: 12),
+                                ),
+                              ),
+                            ),
                     ),
                 ],
                 if (stows.calendarMode.value != 0) ...[
@@ -777,22 +816,22 @@ class _CalendarPageState extends State<CalendarPage> {
                   if (_taskLists.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Keine Aufgabenlisten gefunden (offline?).')),
                   for (final l in _taskLists)
                     CheckboxListTile(
+                      key: Key('combo-list-${l.url}'),
                       dense: true,
-                      value: chosen.isEmpty || chosen.contains(l.url.toString()),
+                      value: chosen.contains(l.url.toString()),
                       onChanged: (v) {
-                        final all = [for (final x in _taskLists) x.url.toString()];
-                        final cur = chosen.isEmpty ? all : [...chosen];
+                        final next = {...chosen};
                         if (v == true) {
-                          if (!cur.contains(l.url.toString())) cur.add(l.url.toString());
+                          next.add(l.url.toString());
                         } else {
-                          cur.remove(l.url.toString());
+                          next.remove(l.url.toString());
                         }
-                        stows.calendarTaskLists.value = cur.length == all.length ? <String>[] : cur;
+                        stows.calendarTaskLists.value = next.isEmpty ? <String>['-'] : next.toList();
                         set(() {});
                         _loadTasks();
                       },
                       secondary: Icon(Icons.circle, size: 16, color: l.color == null ? Theme.of(c).colorScheme.outline : Color(l.color!)),
-                      title: Text(l.name),
+                      title: Text(l.name.startsWith('/') ? '(ohne Namen)' : l.name),
                     ),
                 ],
                 const Divider(),

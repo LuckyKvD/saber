@@ -9,7 +9,6 @@ import android.content.Intent
 import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
-import android.widget.RemoteViewsService
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -98,7 +97,6 @@ object AgendaData {
             if (ids.isEmpty()) continue
             val kind = providers.first { it.second == cls }.first
             for (id in ids) manager.updateAppWidget(id, buildViews(context, kind, id))
-            manager.notifyAppWidgetViewDataChanged(ids, R.id.agenda_list)
         }
     }
 
@@ -109,34 +107,44 @@ object AgendaData {
         else -> "Agenda"
     }
 
+    private const val MAX_ROWS = 12
+
     fun buildViews(context: Context, kind: String, widgetId: Int): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.agenda_widget)
         views.setTextViewText(R.id.agenda_title, title(kind))
-        val svc = Intent(context, AgendaListService::class.java).apply {
-            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-            putExtra("kind", kind)
-            data = Uri.parse("feder-widget://$kind/$widgetId")
-        }
-        views.setRemoteAdapter(R.id.agenda_list, svc)
-        views.setEmptyView(R.id.agenda_list, R.id.agenda_empty)
         val open = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
-        val pending = PendingIntent.getActivity(
+        val openPending = PendingIntent.getActivity(
             context, widgetId, open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        views.setOnClickPendingIntent(R.id.agenda_title, pending)
-        views.setOnClickPendingIntent(R.id.agenda_empty, pending)
-        // Listeneinträge: Vorlage mit veränderlichem Intent, Tipp öffnet Feder.
-        val base = if (kind == KIND_NEWS) {
-            Intent(Intent.ACTION_VIEW).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
-        } else open
-        val template = PendingIntent.getActivity(
-            context, widgetId + 1000, base,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-        )
-        views.setPendingIntentTemplate(R.id.agenda_list, template)
+        views.setOnClickPendingIntent(R.id.agenda_title, openPending)
+        views.setOnClickPendingIntent(R.id.agenda_empty, openPending)
+        views.removeAllViews(R.id.agenda_rows)
+        val items = try {
+            itemsFor(context, kind).take(MAX_ROWS)
+        } catch (e: Throwable) {
+            emptyList()
+        }
+        views.setViewVisibility(R.id.agenda_empty, if (items.isEmpty()) View.VISIBLE else View.GONE)
+        for ((i, item) in items.withIndex()) {
+            val row = RemoteViews(context.packageName, R.layout.agenda_item)
+            row.setTextViewText(R.id.agenda_item_title, item.title)
+            row.setTextViewText(R.id.agenda_item_sub, item.sub)
+            val color = if (item.color == 0) 0xFF607D8B.toInt() else item.color
+            row.setInt(R.id.agenda_item_bar, "setBackgroundColor", color)
+            row.setViewVisibility(R.id.agenda_item_sub, if (item.sub.isEmpty()) View.GONE else View.VISIBLE)
+            val pending = if (kind == KIND_NEWS && item.url.startsWith("http")) {
+                PendingIntent.getActivity(
+                    context, widgetId * 100 + i,
+                    Intent(Intent.ACTION_VIEW, Uri.parse(item.url)).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else openPending
+            row.setOnClickPendingIntent(R.id.agenda_item_root, pending)
+            views.addView(R.id.agenda_rows, row)
+        }
         return views
     }
 }
@@ -144,7 +152,10 @@ object AgendaData {
 abstract class AgendaWidgetBase(private val kind: String) : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         for (id in appWidgetIds) manager.updateAppWidget(id, AgendaData.buildViews(context, kind, id))
-        manager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.agenda_list)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle) {
+        manager.updateAppWidget(appWidgetId, AgendaData.buildViews(context, kind, appWidgetId))
     }
 }
 
@@ -152,38 +163,3 @@ class TasksWidget : AgendaWidgetBase(AgendaData.KIND_TASKS)
 class EventsWidget : AgendaWidgetBase(AgendaData.KIND_EVENTS)
 class AgendaWidget : AgendaWidgetBase(AgendaData.KIND_AGENDA)
 class NewsWidget : AgendaWidgetBase(AgendaData.KIND_NEWS)
-
-class AgendaListService : RemoteViewsService() {
-    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
-        Factory(applicationContext, intent.getStringExtra("kind") ?: AgendaData.KIND_AGENDA)
-
-    private class Factory(private val context: Context, private val kind: String) : RemoteViewsFactory {
-        private var data: List<AgendaData.Item> = emptyList()
-
-        override fun onCreate() {}
-        override fun onDataSetChanged() {
-            data = AgendaData.itemsFor(context, kind)
-        }
-
-        override fun onDestroy() {}
-        override fun getCount() = data.size
-        override fun getViewAt(position: Int): RemoteViews {
-            val v = RemoteViews(context.packageName, R.layout.agenda_item)
-            val item = data.getOrNull(position) ?: return v
-            v.setTextViewText(R.id.agenda_item_title, item.title)
-            v.setTextViewText(R.id.agenda_item_sub, item.sub)
-            val color = if (item.color == 0) 0xFF607D8B.toInt() else item.color
-            v.setInt(R.id.agenda_item_bar, "setBackgroundColor", color)
-            v.setViewVisibility(R.id.agenda_item_sub, if (item.sub.isEmpty()) View.GONE else View.VISIBLE)
-            val fill = Intent()
-            if (kind == AgendaData.KIND_NEWS && item.url.startsWith("http")) fill.data = Uri.parse(item.url)
-            v.setOnClickFillInIntent(R.id.agenda_item_root, fill)
-            return v
-        }
-
-        override fun getLoadingView(): RemoteViews? = null
-        override fun getViewTypeCount() = 1
-        override fun getItemId(position: Int) = position.toLong()
-        override fun hasStableIds() = false
-    }
-}

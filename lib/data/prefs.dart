@@ -710,6 +710,20 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Tag (Jahr-Monat-Tag), an dem die volle Start-Einblendung zuletzt kam.
+  final splashDay = PlainStow(
+    'splashDay',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Kalender: Standard-Erinnerung je Kalender (JSON: Adresse -> Minuten).
+  final calendarAlarmByCal = PlainStow(
+    'calendarAlarmByCal',
+    '{}',
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Kalender: 0 = nur Termine, 1 = Termine und Aufgaben mit Datum, 2 = nur Aufgaben.
   final calendarMode = PlainStow(
     'calendarMode',

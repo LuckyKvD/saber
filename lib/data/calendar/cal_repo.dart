@@ -283,8 +283,9 @@ class CalRepo extends ChangeNotifier {
   // ----------------------------------------------------------- Suche
 
   /// Termine, deren Titel, Ort oder Notizen den Suchtext enthalten (alle Kalender, auch ausgeblendete nicht).
-  List<CalOccurrence> search(String query, {int limit = 200}) {
+  List<CalOccurrence> search(String query, {int limit = 200, DateTime? from, DateTime? to}) {
     final q = query.trim().toLowerCase();
+    if (from != null && to != null) return _searchRange(q, from, to, limit);
     if (q.isEmpty) return const [];
     _index();
     final now = _clock();
@@ -310,6 +311,21 @@ class CalRepo extends ChangeNotifier {
       if (fa != fb) return fa ? -1 : 1;
       return fa ? a.start.compareTo(b.start) : b.start.compareTo(a.start);
     });
+    return out.length > limit ? out.sublist(0, limit) : out;
+  }
+
+  /// Suche im Zeitraum [from, to] (beide Tage eingeschlossen): alle Vorkommen, deren Titel, Ort oder
+  /// Notizen den Suchtext enthalten (leer = alle), zeitlich sortiert. Mit Aufgaben-Ebene, wenn eingeblendet.
+  List<CalOccurrence> _searchRange(String q, DateTime from, DateTime to, int limit) {
+    final start = DateTime(from.year, from.month, from.day);
+    final end = DateTime(to.year, to.month, to.day + 1);
+    bool hit(CalEvent e) =>
+        q.isEmpty ||
+        e.title.toLowerCase().contains(q) ||
+        (e.location?.toLowerCase().contains(q) ?? false) ||
+        (e.description?.toLowerCase().contains(q) ?? false);
+    final out = [for (final o in occurrences(start, end)) if (hit(o.event)) o]
+      ..sort((a, b) => a.start.compareTo(b.start));
     return out.length > limit ? out.sublist(0, limit) : out;
   }
 
