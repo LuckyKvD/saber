@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
+import 'package:saber/components/tasks/task_editor.dart';
 import 'package:saber/data/calendar/overlays.dart';
+import 'package:saber/data/calendar/task_layer.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/calendar/cal_format.dart';
@@ -66,6 +69,98 @@ class _CalendarPageState extends State<CalendarPage> {
     }
     await repo.refreshOverlays();
     await repo.sync();
+    await _loadTasks();
+  }
+
+  List<DavCollection> _taskLists = [];
+  final Map<String, DavTask> _tasksByHref = {};
+
+  /// Offene Aufgaben mit Datum als Ebene laden (wenn eingeschaltet), sonst Ebene leeren.
+  Future<void> _loadTasks() async {
+    if (!stows.calendarShowTasks.value) {
+      repo.setTaskEvents(const []);
+      return;
+    }
+    try {
+      _taskLists = await NextcloudDav.fetchCollections(NcKind.task);
+      final chosen = stows.dashTaskLists.value;
+      final lists = [for (final l in _taskLists) if (chosen.isEmpty || chosen.contains(l.url)) l];
+      final all = <DavTask>[];
+      for (final l in lists) {
+        for (final t in await NextcloudDav.fetchOpenTasks(l)) {
+          all.add(t.withSource(href: t.href, list: l.name, listUrl: l.url, listColor: l.color));
+        }
+      }
+      _tasksByHref
+        ..clear()
+        ..addEntries([for (final t in all) if (t.href != null) MapEntry(t.href!, t)]);
+      if (mounted) repo.setTaskEvents(TaskLayer.eventsFor(all));
+    } catch (_) {
+      // Offline oder nicht angemeldet: Ebene bleibt, wie sie war.
+    }
+  }
+
+  Future<void> _showTask(CalOccurrence o) async {
+    final t = _tasksByHref[o.event.href];
+    if (t == null) return;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.checklist, size: 20, color: CalFormat.color(c, repo.colorOf(o.event))),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(t.title, style: Theme.of(c).textTheme.titleLarge)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text('Aufgabe · ${CalFormat.dayLong(o.start)}${o.allDay ? '' : '\n${CalFormat.span(o)}'}'),
+              if (t.list != null) Text('Liste: ${t.list}', style: Theme.of(c).textTheme.bodySmall),
+              if (t.description != null && t.description!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(t.description!)),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(child: OutlinedButton.icon(key: const Key('cal-task-edit'), onPressed: () => Navigator.of(c).pop('edit'), icon: const Icon(Icons.edit), label: const Text('Ändern'))),
+                  const SizedBox(width: 12),
+                  Expanded(child: OutlinedButton.icon(key: const Key('cal-task-done'), onPressed: () => Navigator.of(c).pop('done'), icon: const Icon(Icons.check), label: const Text('Erledigt'))),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    try {
+      if (action == 'done') {
+        await NextcloudDav.updateTask(t, complete: true);
+      } else if (await showFullTaskEditor(context, task: t, lists: _taskLists)) {
+        // gespeichert
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+    await _loadTasks();
+  }
+
+  /// Aufgabe per Ziehen verschieben: nur die Fälligkeit ändert sich.
+  Future<void> _moveTask(CalOccurrence o, DateTime ns) async {
+    final t = _tasksByHref[o.event.href];
+    if (t == null) return;
+    try {
+      final hasTime = !o.allDay;
+      await NextcloudDav.updateTask(t, changeDue: true, due: hasTime ? ns : DateTime(ns.year, ns.month, ns.day), dueHasTime: hasTime);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+    await _loadTasks();
   }
 
   Future<void> _showHint() async {
@@ -172,6 +267,10 @@ class _CalendarPageState extends State<CalendarPage> {
   /// Verschieben oder Dauer ändern aus der Raster-Ansicht.
   Future<void> _change(CalOccurrence o, DateTime ns, DateTime ne) async {
     final e = o.event;
+    if (TaskLayer.isTask(e)) {
+      await _moveTask(o, ns);
+      return;
+    }
     if (_isGeneratedInstance(o)) {
       final only = await _askScope('verschieben');
       if (only == null) return;
@@ -187,6 +286,10 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Future<void> _show(CalOccurrence o) async {
     final e = o.event;
+    if (TaskLayer.isTask(e)) {
+      await _showTask(o);
+      return;
+    }
     final cal = repo.calendar(e.calendarUrl);
     final readOnly = cal?.readOnly ?? false;
     final action = await showModalBottomSheet<String>(
@@ -293,6 +396,17 @@ class _CalendarPageState extends State<CalendarPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Text('Kalender', style: Theme.of(c).textTheme.titleMedium),
+              ),
+              CheckboxListTile(
+                key: const Key('cal-show-tasks'),
+                value: stows.calendarShowTasks.value,
+                onChanged: (v) {
+                  stows.calendarShowTasks.value = v ?? false;
+                  _loadTasks();
+                },
+                secondary: const Icon(Icons.checklist),
+                title: const Text('Aufgaben mit Datum anzeigen'),
+                subtitle: const Text('Offene Aufgaben erscheinen im Kalender; ausgeschaltet sind sie nur unter „Aufgaben“.'),
               ),
               if (repo.calendars.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Noch keine Kalender geladen.')),
               for (final cal in repo.calendars)

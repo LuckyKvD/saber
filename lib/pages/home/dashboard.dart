@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:saber/components/tasks/task_editor.dart';
 import 'package:saber/components/tasks/voice_task_sheet.dart';
 import 'package:saber/data/speech.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +19,9 @@ import 'package:saber/components/tasks/contact_actions.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/pages/home/duplicate_contacts_page.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
+import 'package:saber/data/calendar/cal_model.dart';
+import 'package:saber/data/calendar/cal_repo.dart';
+import 'package:saber/pages/calendar/event_editor.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
@@ -600,7 +604,29 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     }
   }
 
-  Future<void> _editEvent([DavEvent? e]) async {
+  /// Voller Termin-Editor (wie im Kalender). `false`, wenn der lokale Kalenderspeicher noch keinen
+  /// beschreibbaren Kalender kennt (dann greift der einfache Editor).
+  Future<bool> _fullEvent({DavEvent? e, String? title}) async {
+    final repo = CalRepo.instance;
+    if (repo.calendars.where((c) => !c.readOnly).isEmpty) return false;
+    CalEvent? ev;
+    CalOccurrence? occ;
+    if (e != null) {
+      final h = e.href;
+      ev = h == null ? null : repo.eventByHref(h);
+      if (ev == null) return false;
+      occ = CalOccurrence(ev, e.start, e.end);
+    }
+    final pref = stows.dashCalendars.value.firstOrNull;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => EventEditorPage(event: ev, occurrence: occ, initialTitle: title, calendarUrl: pref)),
+    );
+    if (mounted) await _refresh();
+    return true;
+  }
+
+  Future<void> _editEvent([DavEvent? e, String? title]) async {
+    if (await _fullEvent(e: e, title: title)) return;
     final cals = await _collections(NcKind.event);
     if (cals == null || !mounted) return;
     final pref = stows.dashCalendars.value.firstOrNull;
@@ -610,11 +636,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     }
   }
 
-  Future<void> _editTask([DavTask? t]) async {
+  Future<void> _editTask([DavTask? t, String? title]) async {
     final lists = await _collections(NcKind.task);
     if (lists == null || !mounted) return;
     final pref = stows.dashTaskLists.value.firstOrNull;
-    if (await showTaskEditor(context, task: t, lists: lists, preferredListUrl: pref)) {
+    if (await showFullTaskEditor(context, task: t, lists: lists, preferredListUrl: pref, initialText: title)) {
       await _refresh();
     }
   }
@@ -672,6 +698,53 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (d != null) await _rescheduleTask(t, d);
   }
 
+  /// Kombi-Eingabe: Text schreiben, dann als Termin oder Aufgabe im vollen Editor weiterbearbeiten.
+  Future<void> _combo() async {
+    final ctrl = TextEditingController();
+    var asTask = false;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Kalender und To-Do'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('combo-text'),
+                controller: ctrl,
+                autofocus: true,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(labelText: 'Was steht an?', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, icon: Icon(Icons.event), label: Text('Termin')),
+                  ButtonSegment(value: true, icon: Icon(Icons.checklist), label: Text('Aufgabe')),
+                ],
+                selected: {asTask},
+                onSelectionChanged: (v) => set(() => asTask = v.first),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
+            FilledButton(key: const Key('combo-next'), onPressed: () => Navigator.of(c).pop(true), child: const Text('Weiter')),
+          ],
+        ),
+      ),
+    );
+    final text = ctrl.text.trim();
+    ctrl.dispose();
+    if (go != true || !mounted) return;
+    if (asTask) {
+      await _editTask(null, text.isEmpty ? null : text);
+    } else {
+      await _editEvent(null, text.isEmpty ? null : text);
+    }
+  }
+
   Future<void> _add() async {
     final what = await showModalBottomSheet<String>(
       context: context,
@@ -679,6 +752,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(key: const Key('add-combo'), leading: const Icon(Icons.edit_calendar), title: const Text('Kalender und To-Do'), subtitle: const Text('Erst schreiben, dann Termin oder Aufgabe wählen'), onTap: () => Navigator.of(c).pop('combo')),
             ListTile(leading: const Icon(Icons.event), title: const Text('Neuer Termin'), onTap: () => Navigator.of(c).pop('event')),
             ListTile(leading: const Icon(Icons.checklist), title: const Text('Neue Aufgabe'), onTap: () => Navigator.of(c).pop('task')),
             if (Speech.supported)
@@ -688,6 +762,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         ),
       ),
     );
+    if (what == 'combo') await _combo();
     if (what == 'event') await _editEvent();
     if (what == 'task') await _editTask();
     if (what == 'voice') await _voiceTask();

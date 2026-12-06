@@ -1,3 +1,5 @@
+import 'package:saber/components/tasks/color_dots.dart';
+import 'package:saber/components/tasks/links_section.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
@@ -7,7 +9,13 @@ import 'package:saber/pages/calendar/cal_format.dart';
 
 /// Termin anlegen oder ändern.
 class EventEditorPage extends StatefulWidget {
-  const EventEditorPage({super.key, this.event, this.day, this.occurrence, this.instanceOnly = false});
+  const EventEditorPage({super.key, this.event, this.day, this.occurrence, this.instanceOnly = false, this.initialTitle, this.calendarUrl});
+
+  /// Vorgabe für den Titel eines neuen Termins.
+  final String? initialTitle;
+
+  /// Vorgabe-Kalender für einen neuen Termin.
+  final String? calendarUrl;
 
   /// `null` = neuer Termin.
   final CalEvent? event;
@@ -39,6 +47,10 @@ class _EventEditorPageState extends State<EventEditorPage> {
   bool _repTouched = false;
   List<int> _alarms = [];
   bool _alarmsTouched = false;
+  int? _color;
+  bool _colorTouched = false;
+  List<String> _links = [];
+  bool _linksTouched = false;
 
   bool get _showRepeat => !widget.instanceOnly && (widget.event == null || widget.event!.rid == null);
 
@@ -62,17 +74,19 @@ class _EventEditorPageState extends State<EventEditorPage> {
       _cal = repo.calendar(e.calendarUrl);
       _status = e.status;
       _alarms = [...e.alarms];
+      _color = e.color;
+      _links = [...e.links];
     } else {
       final d = widget.day ?? DateTime.now();
       final now = DateTime.now();
       final h = CalFormat.sameDay(d, now) ? (now.hour + 1).clamp(0, 22).toInt() : 9;
-      _title = TextEditingController();
+      _title = TextEditingController(text: widget.initialTitle ?? '');
       _location = TextEditingController();
       _desc = TextEditingController();
       _allDay = false;
       _start = (d.hour != 0 || d.minute != 0) ? DateTime(d.year, d.month, d.day, d.hour, d.minute) : DateTime(d.year, d.month, d.day, h);
       _end = _start.add(const Duration(hours: 1));
-      _cal = writable.isEmpty ? null : writable.first;
+      _cal = writable.isEmpty ? null : (writable.where((c) => c.url == widget.calendarUrl).firstOrNull ?? writable.first);
       final def = stows.calendarDefaultAlarm.value;
       _alarms = def >= 0 ? [def] : [];
     }
@@ -443,6 +457,9 @@ class _EventEditorPageState extends State<EventEditorPage> {
       rrule: _showRepeat ? _saveRrule() : null,
       editRrule: _showRepeat && (widget.event == null || _repTouched),
       alarms: (widget.event == null || _alarmsTouched) ? _alarms : null,
+      color: _color,
+      editColor: _colorTouched,
+      links: (widget.event == null || _linksTouched) ? _links : null,
     );
     final nav = Navigator.of(context);
     if (widget.event == null) {
@@ -557,6 +574,17 @@ class _EventEditorPageState extends State<EventEditorPage> {
             ],
             _alarmSection(),
             const SizedBox(height: 12),
+            Text('Farbe', style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 6),
+            ColorDots(
+              selected: _color,
+              inheritLabel: 'Farbe des Kalenders',
+              onChanged: (c) => setState(() {
+                _color = c;
+                _colorTouched = true;
+              }),
+            ),
+            const SizedBox(height: 12),
             TextField(
               controller: _location,
               decoration: const InputDecoration(labelText: 'Ort', border: OutlineInputBorder(), prefixIcon: Icon(Icons.place_outlined)),
@@ -568,6 +596,9 @@ class _EventEditorPageState extends State<EventEditorPage> {
               maxLines: 8,
               decoration: const InputDecoration(labelText: 'Notizen', border: OutlineInputBorder(), alignLabelWithHint: true),
             ),
+            const SizedBox(height: 12),
+            Text('Verknüpfungen', style: Theme.of(context).textTheme.labelLarge),
+            LinksSection(links: _links, onChanged: () => _linksTouched = true),
           ],
         ),
       ),

@@ -155,9 +155,9 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
         root = picked;
       }
       final base = _name.toLowerCase().endsWith('.pdf') ? _name : '$_name.pdf';
-      await PdfLabNative.createIn(root.uri, base, bytes);
+      await PdfLabNative.createIn(root.uri, base, bytes, sub: 'Anhänge');
       await lib.rescan();
-      messenger.showSnackBar(SnackBar(content: Text('In „${root.name}“ abgelegt.')));
+      messenger.showSnackBar(SnackBar(content: Text('In „${root.name}/Anhänge“ abgelegt.')));
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Übernahme fehlgeschlagen: $e')));
     }

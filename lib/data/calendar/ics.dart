@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:saber/data/calendar/cal_model.dart';
+import 'package:saber/data/tasks/dav_color.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -270,8 +271,21 @@ abstract class Ics {
         for (final p in ev.all('CATEGORIES')) ...p.value.split(',').map(unescapeText).where((s) => s.isNotEmpty),
       ],
       alarms: _alarms(ev, end.difference(st.time)),
+      color: _color(ev.prop('COLOR')?.value),
+      links: [
+        for (final p in ev.all('ATTACH'))
+          if (p.value.trim().startsWith('feder://')) p.value.trim(),
+      ],
     );
   }
+
+  static int? _color(String? v) => DavColor.parse(v);
+
+  static bool _isFederAttach(String line) => line.substring(line.indexOf(':') + 1).trim().startsWith('feder://');
+
+  /// Beim Ändern ersetzte Zeilen (eigene Farbe, Feder-Verweise).
+  static bool _replaced(String name, String line, EventEdit e) =>
+      (e.editColor && name == 'COLOR') || (e.links != null && name == 'ATTACH' && _isFederAttach(line));
 
   /// Relative Erinnerungen eines Termins als Minuten vor dem Beginn. Absolute Zeitpunkte
   /// (`VALUE=DATE-TIME`) und unlesbare Auslöser werden übergangen, aber nicht verändert.
@@ -365,6 +379,8 @@ abstract class Ics {
       if (e.location != null && e.location!.isNotEmpty) 'LOCATION:${escapeText(e.location!)}',
       if (e.description != null && e.description!.isNotEmpty) 'DESCRIPTION:${escapeText(e.description!)}',
       if (e.status != null && e.status!.isNotEmpty) 'STATUS:${e.status}',
+      if (e.editColor && e.color != null) 'COLOR:${DavColor.hex(e.color!)}',
+      if (e.links != null) for (final u in e.links!) 'ATTACH:$u',
     ];
   }
 
@@ -434,7 +450,7 @@ abstract class Ics {
               seq = int.tryParse(b.substring(b.indexOf(':') + 1).trim()) ?? 0;
             } else if (n == 'RRULE' && e.editRrule && rid == null) {
               continue; // wird unten neu geschrieben
-            } else if (!_managed.contains(n)) {
+            } else if (!_managed.contains(n) && !_replaced(n, b, e)) {
               keep.add(b);
             }
           }
@@ -552,6 +568,8 @@ abstract class Ics {
       } else if (depth > 0) {
         if (!dropAlarm) keep.add(l);
       } else if (_managed.contains(n) || const {'RRULE', 'RDATE', 'EXDATE', 'SEQUENCE', 'RECURRENCE-ID'}.contains(n)) {
+        continue;
+      } else if (_replaced(n, l, e)) {
         continue;
       } else {
         keep.add(l);

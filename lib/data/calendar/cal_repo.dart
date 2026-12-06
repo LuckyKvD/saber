@@ -5,6 +5,7 @@ import 'package:saber/data/calendar/cal_transport.dart';
 import 'package:saber/data/calendar/ics.dart';
 import 'package:saber/data/calendar/overlays.dart';
 import 'package:saber/data/calendar/recurrence.dart';
+import 'package:saber/data/calendar/task_layer.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
 class SyncReport {
@@ -111,6 +112,27 @@ class CalRepo extends ChangeNotifier {
   }
 
   int get pendingCount => state.ops.length;
+  /// Termin zu einem Server-Pfad (aus der Startseite): Hauptttermin des Objekts mit passendem Pfad.
+  CalEvent? eventByHref(String href) {
+    for (final o in state.objects.values) {
+      if (o.href == href || o.href.endsWith(href) || href.endsWith(o.href)) {
+        final all = Ics.parseEvents(o);
+        if (all.isEmpty) continue;
+        return all.firstWhere((e) => e.rid == null, orElse: () => all.first);
+      }
+    }
+    return null;
+  }
+
+  /// Aufgaben mit Datum als zusätzliche Ebene (leer = ausgeblendet).
+  List<CalEvent> _taskEvents = const [];
+  List<CalEvent> get taskEvents => _taskEvents;
+
+  void setTaskEvents(List<CalEvent> events) {
+    _taskEvents = events;
+    notifyListeners();
+  }
+
   bool hasOp(String href) => state.ops.any((o) => o.href == href);
 
   final Map<String, ({CalObject obj, List<CalEvent> events})> _parsed = {};
@@ -151,6 +173,9 @@ class CalRepo extends ChangeNotifier {
       if (onlyVisible && state.hidden.contains(g.first.calendarUrl)) continue;
       out.addAll(Recurrence.expand(g, from, to));
     }
+    for (final t in _taskEvents) {
+      if (t.start.isBefore(to) && t.end.isAfter(from)) out.add(CalOccurrence(t, t.start, t.end));
+    }
     out.sort((a, b) {
       if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
       final c = a.start.compareTo(b.start);
@@ -161,6 +186,8 @@ class CalRepo extends ChangeNotifier {
 
   /// Farbe des Kalenders eines Termins (ARGB), sonst `null`.
   int? colorOf(CalEvent e) => e.color ?? calendar(e.calendarUrl)?.color;
+
+  bool isTaskEvent(CalEvent e) => TaskLayer.isTask(e);
 
   CalEvent? master(String calendarUrl, String uid) {
     _index();

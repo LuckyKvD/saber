@@ -102,6 +102,7 @@ class CalEvent {
     this.transparent = false,
     this.categories = const [],
     this.alarms = const [],
+    this.links = const [],
   });
 
   final String uid, href, calendarUrl, title;
@@ -136,6 +137,9 @@ class CalEvent {
   /// Erinnerungen (VALARM) als Minuten vor dem Beginn (negativ = danach). Bei ganztägigen
   /// Terminen gilt der Tagesbeginn (00:00) als Beginn.
   final List<int> alarms;
+
+  /// `feder://`-Verweise (ATTACH).
+  final List<String> links;
 
   bool get isSeries => rrule != null || rdates.isNotEmpty || rid != null;
   bool get isCancelled => status == 'CANCELLED';
@@ -186,6 +190,9 @@ class EventEdit {
     this.rrule,
     this.editRrule = false,
     this.alarms,
+    this.color,
+    this.editColor = false,
+    this.links,
   });
 
   final String title;
@@ -201,6 +208,14 @@ class EventEdit {
   /// Erinnerungen in Minuten vor dem Beginn. `null` = bestehende Erinnerungen unverändert lassen,
   /// sonst ersetzt die Liste alle bisherigen (leer = keine).
   final List<int>? alarms;
+
+  /// Eigene Farbe des Termins (ARGB). Nur wirksam, wenn [editColor] gesetzt ist (`null` entfernt sie).
+  final int? color;
+  final bool editColor;
+
+  /// Verweise (`feder://`-Links) als ATTACH. `null` = unverändert, sonst ersetzt die Liste die
+  /// bisherigen Feder-Verweise (andere Anhänge bleiben erhalten).
+  final List<String>? links;
 }
 
 /// Eine noch nicht zum Server übertragene Änderung.

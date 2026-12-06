@@ -56,11 +56,12 @@ abstract class PdfLabNative {
   }
 
   /// Legt eine PDF direkt in einem gewählten Ordner (SAF-Baum) an.
-  static Future<PdfLabFile> createIn(String treeUri, String name, Uint8List bytes) async {
+  static Future<PdfLabFile> createIn(String treeUri, String name, Uint8List bytes, {String? sub}) async {
     final m = await _ch.invokeMethod<Map<Object?, Object?>>('createIn', {
       'uri': treeUri,
       'name': name,
       'bytes': bytes,
+      'sub': sub,
     });
     return PdfLabFile.fromMap(m!);
   }

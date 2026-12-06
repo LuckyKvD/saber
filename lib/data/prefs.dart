@@ -710,6 +710,13 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Kalender: Aufgaben mit Datum im Kalender mit anzeigen.
+  final calendarShowTasks = PlainStow(
+    'calendarShowTasks',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Kalender: Standard-Erinnerung für neue Termine in Minuten vor Beginn (-1 = keine).
   final calendarDefaultAlarm = PlainStow(
     'calendarDefaultAlarm',

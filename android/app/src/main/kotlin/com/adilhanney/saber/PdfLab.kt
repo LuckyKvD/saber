@@ -135,7 +135,26 @@ object PdfLab {
             "createIn" -> {
                 val bytes = call.argument<ByteArray>("bytes") ?: throw IllegalArgumentException("bytes fehlt")
                 val name = call.argument<String>("name") ?: throw IllegalArgumentException("name fehlt")
-                val parent = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+                val sub = call.argument<String>("sub")
+                var parent = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+                if (!sub.isNullOrEmpty()) {
+                    // Unterordner suchen, sonst anlegen.
+                    var found: Uri? = null
+                    ctx.contentResolver.query(
+                        DocumentsContract.buildChildDocumentsUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)),
+                        arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
+                        null, null, null
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR && c.getString(1) == sub) {
+                                found = DocumentsContract.buildDocumentUriUsingTree(uri, c.getString(0))
+                                break
+                            }
+                        }
+                    }
+                    parent = found ?: (DocumentsContract.createDocument(ctx.contentResolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, sub)
+                        ?: throw IllegalStateException("Ordner nicht anlegbar"))
+                }
                 val doc = DocumentsContract.createDocument(ctx.contentResolver, parent, "application/pdf", name)
                     ?: throw IllegalStateException("Datei nicht anlegbar")
                 val out = ctx.contentResolver.openOutputStream(doc, "wt")
