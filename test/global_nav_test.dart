@@ -32,7 +32,7 @@ void main() {
     expect(sub(RoutePaths.sheet), '/home/${HomePage.sheetsSubpage}');
     expect(sub(RoutePaths.pdfRead), '/home/${HomePage.pdfSubpage}');
     expect(sub(RoutePaths.calc), '/home/${HomePage.calcSubpage}');
-    expect(sub('/home/${HomePage.kinoSubpage}'), '/home/${HomePage.kinoSubpage}');
+    expect(sub('/home/${HomePage.documentsSubpage}'), '/home/${HomePage.documentsSubpage}');
     expect(sub(RoutePaths.login), isNull);
   });
 

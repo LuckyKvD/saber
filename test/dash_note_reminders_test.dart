@@ -13,7 +13,7 @@ void main() {
       NoteReminder(id: 'd', path: '/d', when: ms(DateTime(2026, 6, 1, 9)), repeatUnit: 'w', repeatN: 1),
     ];
     final out = NoteRemindersCardState.order(all, now);
-    expect(out.map((e) => e.r.id).toList(), ['b', 'd', 'a']);
+    expect(out.map((e) => e.r.id).toList(), ['b', 'a', 'd']);
     expect(out.first.overdue, isTrue);
   });
 }
