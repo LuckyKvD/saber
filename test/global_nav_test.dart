@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/components/navbar/top_adwaita_navbar.dart';
+import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/home/home.dart';
@@ -15,6 +16,8 @@ Future<void> settle(WidgetTester t) async {
 }
 
 void main() {
+  setUpAll(FlavorConfig.setupFromEnvironment);
+
   test('Adresse -> Reiter', () {
     final routes = HomeRoutes.routes;
     String? sub(String path) {
