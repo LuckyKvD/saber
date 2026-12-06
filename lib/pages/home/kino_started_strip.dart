@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/notify/resume_reminders.dart';
 import 'package:saber/pages/kino/kino_detail_page.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
 
@@ -66,6 +67,15 @@ class KinoStartedTile extends StatelessWidget {
                   KinoLibrary.instance.resetPosition(e);
                 },
               ),
+            ListTile(
+              key: const Key('kino-started-remind'),
+              leading: Icon(ResumeReminders.instance.isOff('k:${e.key}') ? Icons.notifications_none : Icons.notifications_off_outlined),
+              title: Text(ResumeReminders.instance.isOff('k:${e.key}') ? 'Tägliche Erinnerung (20:00) einschalten' : 'Tägliche Erinnerung abschalten'),
+              onTap: () {
+                Navigator.pop(ctx);
+                ResumeReminders.instance.setOff('k:${e.key}', !ResumeReminders.instance.isOff('k:${e.key}'));
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.info_outline),
               title: const Text('Details'),

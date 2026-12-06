@@ -9,6 +9,7 @@ import 'package:saber/data/notify/notice_ack.dart';
 import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/notify/notice_platform.dart';
 import 'package:saber/data/notify/note_reminders.dart';
+import 'package:saber/data/notify/resume_reminders.dart';
 import 'package:saber/data/notify/reminder_planner.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -215,7 +216,7 @@ class Notices {
       for (final p in planned) p.key: [p.id, p.when.millisecondsSinceEpoch],
       // Notiz-Erinnerungen plant [planNotes]; hier unangetastet lassen.
       for (final e in ((state['sched'] as Map?) ?? const {}).entries)
-        if (e.key.toString().startsWith('r:')) e.key.toString(): e.value,
+        if (e.key.toString().startsWith('r:') || e.key.toString().startsWith('w:')) e.key.toString(): e.value,
     };
     await store.write(state);
     return planned.length;
@@ -258,6 +259,43 @@ class Notices {
     state['sched'] = sched;
     await store.write(state);
     return list.length;
+  }
+
+  /// Plant „Weiterschauen/Weiterlesen“ (täglich 20:00) neu. [items] nur für Tests.
+  Future<int> planResume({List<ResumeItem>? items}) async {
+    final List<PlannedNotice> planned;
+    try {
+      await ResumeReminders.instance.load();
+      planned = ResumeReminders.instance.plan(now: _clock(), items: items ?? ResumeReminders.collect());
+    } on Object catch (e, st) {
+      _log.warning('Weiter-Erinnerungen: Planung fehlgeschlagen: $e', e, st);
+      return -1;
+    }
+    planned.sort((a, b) => a.when.compareTo(b.when));
+    final state = await store.read();
+    final sched = <String, Object?>{for (final e in ((state['sched'] as Map?) ?? const {}).entries) e.key.toString(): e.value};
+    final keep = {for (final p in planned) p.key};
+    for (final k in sched.keys.where((k) => k.startsWith('w:') && !keep.contains(k)).toList()) {
+      final v = sched.remove(k);
+      if (v is List && v.isNotEmpty) await platform.cancel((v[0] as num).toInt());
+    }
+    for (final p in planned) {
+      await platform.schedule(
+        NoticeRequest(
+          id: p.id,
+          title: p.title,
+          body: p.body,
+          channel: NoticeChannel.calendar,
+          payload: {...p.extra, 'key': p.key, 't': p.title, 'b': p.body},
+          actions: const [NoticeAction('off', 'Abschalten')],
+        ),
+        p.when,
+      );
+      sched[p.key] = [p.id, p.when.millisecondsSinceEpoch];
+    }
+    state['sched'] = sched;
+    await store.write(state);
+    return planned.length;
   }
 
   /// Holt Termine und Aufgaben aus Nextcloud und plant neu.
@@ -378,6 +416,13 @@ class Notices {
             await ack.save(now: _clock());
           }
           if (actionId == null) onOpen?.call(payload);
+        case 'w':
+          if (actionId == 'off') {
+            final ik = payload['ik'] as String?;
+            if (ik != null) await ResumeReminders.instance.setOff(ik, true);
+          } else if (actionId == null) {
+            onOpen?.call(payload);
+          }
         case 'n':
           final ids = [for (final i in (payload['ids'] as List? ?? const [])) (i as num).toInt()];
           if (actionId == 'read') {

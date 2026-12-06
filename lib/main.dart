@@ -27,6 +27,10 @@ import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/notify/note_reminders.dart';
+import 'package:saber/data/notify/resume_reminders.dart';
+import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/pdf_library/pdf_library.dart';
+import 'package:saber/pages/kino/kino_detail_page.dart';
 import 'package:saber/pages/news/news_page.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/quick_note.dart';
@@ -198,6 +202,16 @@ Future<void> startNotices() async {
     n.onOpen = (payload) {
       if (payload['k'] == 'n') {
         kinoNavigatorKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => const NewsPage()));
+      } else if (payload['k'] == 'w') {
+        if (payload['kind'] == 'kino') {
+          final key = payload['entry'];
+          if (key is String) {
+            kinoNavigatorKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => KinoDetailPage(entryKey: key)));
+          }
+        } else if (payload['kind'] == 'pdf') {
+          final key = payload['book'];
+          if (key is String) App._router.push('${RoutePaths.pdfRead}?key=${Uri.encodeQueryComponent(key)}');
+        }
       } else if (payload['k'] == 'r') {
         final path = payload['path'];
         if (path is String && path.isNotEmpty) {
@@ -235,6 +249,20 @@ Future<void> startNotices() async {
     };
     await notes.load();
     notes.start();
+    // „Weiterschauen/Weiterlesen“ (täglich 20:00): neu planen, wenn sich Filmfortschritt oder
+    // Lesestand ändern (gebündelt) und kurz nach dem Start, wenn die Bibliotheken geladen sind.
+    ResumeReminders.instance.onChanged = () async {
+      await n.planResume();
+    };
+    Timer? resumeTimer;
+    void replanResume([Duration after = const Duration(seconds: 30)]) {
+      resumeTimer?.cancel();
+      resumeTimer = Timer(after, () => unawaited(n.planResume()));
+    }
+
+    KinoLibrary.instance.addListener(replanResume);
+    PdfLibrary.instance.addListener(replanResume);
+    replanResume(const Duration(seconds: 12));
     if (n.wantsAny) await apply();
   } on Object catch (e, st) {
     Logger('Notices').warning('Meldungen konnten nicht gestartet werden: $e', e, st);

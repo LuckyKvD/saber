@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
+import 'package:saber/data/notify/resume_reminders.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
 import 'package:saber/data/news/news_badge.dart';
@@ -91,6 +92,13 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
               title: Text(fav ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'),
               onTap: () => Navigator.of(c).pop('fav'),
             ),
+            if (lib.readFraction(b) != null)
+              ListTile(
+                key: const Key('pdf-remind'),
+                leading: Icon(ResumeReminders.instance.isOff('p:${b.key}') ? Icons.notifications_none : Icons.notifications_off_outlined),
+                title: Text(ResumeReminders.instance.isOff('p:${b.key}') ? 'Tägliche Erinnerung (20:00) einschalten' : 'Tägliche Erinnerung abschalten'),
+                onTap: () => Navigator.of(c).pop('remind'),
+              ),
             ListTile(
               leading: const Icon(Icons.info_outline),
               title: const Text('Info'),
@@ -101,6 +109,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
       ),
     );
     if (choice == 'fav') await lib.toggleFavorite(b);
+    if (choice == 'remind') await ResumeReminders.instance.setOff('p:${b.key}', !ResumeReminders.instance.isOff('p:${b.key}'));
     if (choice == 'info' && mounted) {
       final mb = b.size / (1024 * 1024);
       final d = b.modified > 0 ? DateTime.fromMillisecondsSinceEpoch(b.modified) : null;
