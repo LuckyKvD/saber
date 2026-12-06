@@ -55,7 +55,9 @@ void main() {
     await _pump(tester);
     await tester.tap(find.byKey(const Key('task-sub-add')), warnIfMissed: false);
     await _pump(tester);
-    expect(find.text('Unterpunkt'), findsOneWidget);
+    // Eingabefeld ist leer, die Unteraufgabe steht als vorgemerkte Zeile darunter
+    expect(tester.widget<TextField>(find.byKey(const Key('task-sub-input'))).controller!.text, '');
+    expect(find.widgetWithText(ListTile, 'Unterpunkt'), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(const Key('task-save')));
     await tester.tap(find.byKey(const Key('task-save')));
