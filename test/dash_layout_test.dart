@@ -6,6 +6,8 @@ import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/dash/dash_layout.dart';
 import 'package:saber/data/dash/dash_ops.dart';
 import 'package:saber/data/dash/dash_store.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/home/dash/dash_registry.dart';
 
 DashItem it(String id, int x, int y, int w, int h, [String type = 'termine']) => DashItem(id: id, type: type, x: x, y: y, w: w, h: h);
 
@@ -235,4 +237,57 @@ void main() {
       expect(store.load('q8', known: (t) => t == 'termine')!.items.map((i) => i.id), ['a']);
     });
   });
+
+  group('Feineres Raster (Handy hochkant)', () {
+    test('Zellen je Spalte: nur unter 600 dp doppelt', () {
+      expect(DashGrid.scaleFor(412), 2);
+      expect(DashGrid.scaleFor(599.9), 2);
+      expect(DashGrid.scaleFor(600), 1);
+      expect(DashGrid.scaleFor(1480), 1);
+      expect(DashGrid.fineColsFor(412), 8);
+      expect(DashGrid.fineColsFor(925), 8);
+      expect(DashGrid.fineColsFor(1480), 12);
+      expect(DashStore.keyFor(landscape: false, cols: 8, fine: true), 'hf8');
+      expect(DashStore.keyFor(landscape: false, cols: 8), 'h8');
+    });
+
+    test('Größenbegrenzung in halben Zellen', () {
+      final t = DashWidgetType(
+        id: 'probe', name: 'Probe', description: '', icon: Icons.add,
+        minW: 2, minH: 2, defW: 2, defH: 2, maxW: 4, maxH: 6,
+        builder: (_, _, _, _) => const SizedBox(),
+      );
+      expect(t.clampSize(1, 3, 8, scale: 2).w, 3, reason: 'kleinste Breite: anderthalb Zellen');
+      expect(t.clampSize(5, 3, 8, scale: 2).w, 5);
+      expect(t.clampSize(20, 3, 8, scale: 2).w, 8);
+      expect(t.clampSize(1, 3, 4).w, 2);
+      expect(t.clampSize(2, 99, 4).h, 6);
+    });
+
+    test('Standard-Layout in halben Zellen: doppelte Breite und Lage, passt in 8 Spalten', () {
+      final l = DashDefaults.scaled(4, 2);
+      expect(l.cols, 8);
+      expect(noOverlap(l.items), isTrue);
+      expect(inside(l.items, 8), isTrue);
+      expect(l.items.every((i) => i.w == 8), isTrue);
+    });
+
+    test('Bisheriges Layout wird übernommen und verdoppelt', () {
+      final store = MemoryDashStore();
+      store.save('h4', DashLayout(cols: 4, items: [it('termine-1', 0, 0, 3, 5), it('aufgaben-1', 3, 0, 1, 5, 'aufgaben')]));
+      final l = store.loadOrDefault('hf8', 8, legacyKey: 'h4', scale: 2);
+      expect(l.cols, 8);
+      expect(l.items.map((i) => (i.id, i.x, i.w)), [('termine-1', 0, 6), ('aufgaben-1', 6, 2)]);
+      // Ein eigenes Layout im neuen Schlüssel hat Vorrang.
+      store.save('hf8', DashLayout(cols: 8, items: [it('monat-1', 0, 0, 5, 3, 'monat')]));
+      expect(store.loadOrDefault('hf8', 8, legacyKey: 'h4', scale: 2).items.single.id, 'monat-1');
+      // Ohne altes Layout: Standard in halben Zellen.
+      expect(MemoryDashStore().loadOrDefault('hf8', 8, legacyKey: 'h4', scale: 2).items.length, DashDefaults.forCols(4).items.length);
+      // Altes Tablet-Layout unter 'h8' wird nicht für das Handy gehalten.
+      final tablet = MemoryDashStore();
+      tablet.save('h8', DashLayout(cols: 8, items: [it('x-1', 0, 0, 4, 2)]));
+      expect(tablet.loadOrDefault('hf8', 8, legacyKey: 'h4', scale: 2).items.length, DashDefaults.forCols(4).items.length);
+    });
+  });
 }
+

@@ -21,6 +21,7 @@ class DashGridView extends StatefulWidget {
     required this.onSettings,
     required this.onEnterEdit,
     this.bottomPadding = 96,
+    this.scale = 1,
   });
 
   final DashLayout layout;
@@ -35,6 +36,9 @@ class DashGridView extends StatefulWidget {
 
   /// Platz unten, damit die runden Buttons kein Widget verdecken.
   final double bottomPadding;
+
+  /// Zellen je „alter“ Spalte (2 = halbe Zellen auf dem Handy); die Widgets sehen ihre Größe in ganzen Zellen.
+  final int scale;
 
   @override
   State<DashGridView> createState() => _DashGridViewState();
@@ -133,7 +137,7 @@ class _DashGridViewState extends State<DashGridView> {
       final r = _rect(it);
       var nw = ((br.dx - r.left + DashGrid.gap) / _stepX).round();
       var nh = ((br.dy - r.top + DashGrid.gap) / _stepY).round();
-      final c = type?.clampSize(nw, nh, _cols) ?? (w: math.max(1, nw), h: math.max(1, nh));
+      final c = type?.clampSize(nw, nh, _cols, scale: widget.scale) ?? (w: math.max(1, nw), h: math.max(1, nh));
       nw = math.min(c.w, _cols - it.x);
       nh = c.h;
       next = DashGrid.place(_base, it.id, it.x, it.y, nw, nh, _cols);
@@ -263,7 +267,7 @@ class _DashGridViewState extends State<DashGridView> {
         r = Rect.fromLTWH(r.left, r.top, w, h);
       }
     }
-    final size = DashSize(it.w, it.h);
+    final size = DashSize((it.w + widget.scale - 1) ~/ widget.scale, it.h);
     Widget body = type == null ? const SizedBox.shrink() : _content(context, it, size);
 
     if (!widget.editing) {

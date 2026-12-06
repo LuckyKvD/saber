@@ -40,61 +40,14 @@ void showWeatherSheet(BuildContext context) {
   );
 }
 
-/// Kopfzeile der Startseite: Ort, Wettersymbol, Temperatur und Regenwahrscheinlichkeit.
-class WeatherBar extends StatefulWidget {
-  const WeatherBar({super.key});
-
-  @override
-  State<WeatherBar> createState() => _WeatherBarState();
-}
-
-class _WeatherBarState extends State<WeatherBar> {
-  @override
-  void initState() {
-    super.initState();
-    Weather.instance.refreshHome();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([Weather.instance, stows.weatherOn]),
-      builder: (context, _) {
-        final w = Weather.instance;
-        final p = w.home?.now;
-        if (!stows.weatherOn.value || p == null) return const SizedBox.shrink();
-        final style = Theme.of(context).textTheme.bodyMedium;
-        return InkWell(
-          key: const Key('weather-bar'),
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => showWeatherSheet(context),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(p.emoji, style: const TextStyle(fontSize: 20)),
-                const SizedBox(width: 4),
-                Text(p.tempText, style: style),
-                const SizedBox(width: 8),
-                Icon(Icons.water_drop_outlined, size: 16, color: Theme.of(context).colorScheme.primary),
-                Text('${p.rain}%', style: style),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Ort des Handys (GPS) in kleiner Schrift unter den Symbolen der Kopfzeile; leer, solange kein Ort bekannt ist.
+/// Wetterzeile unter der Kopfzeile der Startseite (kleine Schrift, rechts): Ort (Handy-GPS),
+/// Wettersymbol, Temperatur und Regenwahrscheinlichkeit. Antippen öffnet die Details.
 class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
   const WeatherPlaceLine({super.key});
 
-  static const _height = 20.0;
+  static const _height = 22.0;
 
-  /// Nur mit Wetter und bekanntem Ort (oder vorhandenen Wetterdaten) sichtbar (sonst keine zusätzliche Höhe).
+  /// Nur mit Wetter und bekanntem Ort (oder vorhandenen Wetterdaten) sichtbar; sonst keine Höhe.
   static bool visible() => stows.weatherOn.value && (Weather.instance.place.isNotEmpty || Weather.instance.home != null);
 
   @override
@@ -106,6 +59,8 @@ class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
       listenable: Listenable.merge([Weather.instance, stows.weatherOn]),
       builder: (context, _) {
         if (!visible()) return const SizedBox.shrink();
+        final w = Weather.instance;
+        final p = w.home?.now;
         final style = Theme.of(context).textTheme.bodySmall;
         return InkWell(
           key: const Key('weather-place'),
@@ -121,7 +76,16 @@ class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
                   children: [
                     Icon(Icons.place_outlined, size: 14, color: style?.color),
                     const SizedBox(width: 2),
-                    Flexible(child: Text(Weather.instance.place.isEmpty ? 'Aktueller Standort' : Weather.instance.place, style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    Flexible(child: Text(w.place.isEmpty ? 'Aktueller Standort' : w.place, key: const Key('weather-place-text'), style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    if (p != null) ...[
+                      const SizedBox(width: 10),
+                      Text(p.emoji, style: const TextStyle(fontSize: 14)),
+                      const SizedBox(width: 3),
+                      Text(p.tempText, key: const Key('weather-bar'), style: style),
+                      const SizedBox(width: 8),
+                      Icon(Icons.water_drop_outlined, size: 13, color: Theme.of(context).colorScheme.primary),
+                      Text('${p.rain}%', style: style),
+                    ],
                   ],
                 ),
               ),

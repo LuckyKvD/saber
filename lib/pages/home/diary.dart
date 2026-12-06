@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/diary.dart';
 import 'package:saber/data/diary_media.dart';
+import 'package:saber/data/diary_weather.dart';
 import 'package:saber/data/diary_export.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/pages/camera/feder_camera_page.dart';
@@ -165,7 +166,8 @@ class _DiaryPageState extends State<DiaryPage> {
         FileManager.doesFileExist('$path${Editor.extension}')) {
       final loc = await location;
       if (loc != null) {
-        await Diary.saveLocation(path, loc);
+        // Ortsname und Wetter des Tages gleich fest zum Eintrag speichern.
+        await Diary.saveLocation(path, await DiaryPlaces.enrich(loc, day));
         if (mounted) _reload();
       }
     }
@@ -201,6 +203,19 @@ class _DiaryPageState extends State<DiaryPage> {
                 onTap: () => Navigator.of(sheetContext).pop('videos'),
               ),
             ListTile(
+              key: const Key('diary-place-item'),
+              leading: const Icon(Icons.edit_location_alt),
+              title: Text(locations[path] == null ? 'Ort nachtragen …' : 'Ort ändern …'),
+              onTap: () => Navigator.of(sheetContext).pop('place'),
+            ),
+            if (locations[path] != null && locations[path]!.weather == null)
+              ListTile(
+                key: const Key('diary-weather-item'),
+                leading: const Icon(Icons.wb_sunny_outlined),
+                title: const Text('Wetter des Tages zum Eintrag speichern'),
+                onTap: () => Navigator.of(sheetContext).pop('wx'),
+              ),
+            ListTile(
               leading: const Icon(Icons.event),
               title: const Text('Auf anderes Datum verschieben'),
               onTap: () => Navigator.of(sheetContext).pop('date'),
@@ -224,6 +239,21 @@ class _DiaryPageState extends State<DiaryPage> {
         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DiaryVideosPage(path: path)));
         if (mounted) _reload();
         return;
+      case 'place':
+        if (parsed == null) return;
+        await _setPlace(path, parsed.day);
+        if (mounted) _reload();
+        return;
+      case 'wx':
+        final cur = locations[path];
+        if (cur == null || parsed == null) return;
+        final withWx = await DiaryPlaces.enrich(cur, parsed.day, force: true);
+        if (withWx.weather == null) {
+          _snack('Wetter nicht abrufbar (Internet?).');
+          return;
+        }
+        await Diary.updateLocation(path, withWx);
+        if (mounted) _snack('Wetter gespeichert.');
       case 'label':
         final text = await _askText(
           'Beschriftung',
@@ -276,6 +306,51 @@ class _DiaryPageState extends State<DiaryPage> {
         await Diary.deleteEntry(path);
     }
     if (mounted) _reload();
+  }
+
+  /// Ort eines Eintrags nachtragen oder ändern: per Ortsname (Ortssuche) oder mit dem aktuellen
+  /// Standort. Ortsname und Wetter des Tages werden mitgespeichert.
+  Future<void> _setPlace(String path, DateTime day) async {
+    final controller = TextEditingController(text: locations[path]?.place ?? '');
+    final r = await showDialog<(String, String)>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Ort für ${day.day}.${day.month}.${day.year}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const Key('diary-place-field'),
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Ortsname', hintText: 'z. B. Bingen'),
+            ),
+            if (!Diary.isToday(day))
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text('„Standort jetzt“ nimmt den Ort, an dem du gerade bist, nicht den des Tages.'),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Abbrechen')),
+          TextButton(key: const Key('diary-place-gps'), onPressed: () => Navigator.of(dialogContext).pop(('gps', '')), child: const Text('Standort jetzt')),
+          FilledButton(key: const Key('diary-place-search'), onPressed: () => Navigator.of(dialogContext).pop(('name', controller.text)), child: const Text('Ort suchen')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (r == null || !mounted) return;
+    _snack('Ort wird gesucht …');
+    final DiaryLocation? found = r.$1 == 'gps' ? await Diary.captureLocation() : await DiaryPlaces.byName(r.$2);
+    if (found == null) {
+      if (mounted) _snack(r.$1 == 'gps' ? 'Standort nicht ermittelbar (Ortungsfreigabe, Empfang?).' : 'Ort nicht gefunden (Internet nötig, Schreibweise prüfen).');
+      return;
+    }
+    final full = await DiaryPlaces.enrich(found, day, force: true);
+    await Diary.updateLocation(path, full);
+    if (mounted) _snack(full.weather == null ? 'Ort gespeichert, Wetter war nicht abrufbar.' : 'Ort und Wetter gespeichert.');
   }
 
   Future<String?> _askText(String title, String initial) {
@@ -552,7 +627,8 @@ class _DiaryPageState extends State<DiaryPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (loc != null) Text('Ort: ${loc.label}'),
+        if (loc != null) Text('Ort: ${loc.shownLabel}'),
+        if (loc?.weather != null) Text(DiaryPlaces.weatherText(loc!.weather!), key: Key('diary-weather-$path')),
         if (items.isNotEmpty)
           Wrap(
             spacing: 6,

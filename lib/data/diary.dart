@@ -16,29 +16,67 @@ import 'package:saber/data/diary_media.dart';
 import 'package:saber/data/voice_notes.dart';
 import 'package:saber/pages/editor/editor.dart';
 
-/// Ort, an dem ein Tagebuchtag begonnen wurde.
+/// Wetter eines Tagebuchtags, fest beim Eintrag gespeichert: Wettercode (WMO), Tiefst- und
+/// Höchsttemperatur in °C, höchste Regenwahrscheinlichkeit in % (bei zurückliegenden Tagen unbekannt).
+class DiaryWeather {
+  const DiaryWeather({required this.code, required this.tmin, required this.tmax, this.rain});
+
+  final int code;
+  final double tmin, tmax;
+  final int? rain;
+
+  Map<String, dynamic> toJson() => {'c': code, 'min': tmin, 'max': tmax, if (rain != null) 'r': rain};
+
+  static DiaryWeather? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final c = raw['c'], lo = raw['min'], hi = raw['max'];
+    if (c is! num || lo is! num || hi is! num) return null;
+    final r = raw['r'];
+    return DiaryWeather(code: c.toInt(), tmin: lo.toDouble(), tmax: hi.toDouble(), rain: r is num ? r.toInt() : null);
+  }
+}
+
+/// Ort, an dem ein Tagebuchtag begonnen wurde, mit Ortsname (GPS-Name oder von Hand eingegeben)
+/// und dem Wetter des Tages.
 class DiaryLocation {
-  const DiaryLocation({required this.lat, required this.lon, this.accuracy});
+  const DiaryLocation({required this.lat, required this.lon, this.accuracy, this.place, this.weather});
 
   final double lat;
   final double lon;
   final double? accuracy;
+  final String? place;
+  final DiaryWeather? weather;
 
-  Map<String, dynamic> toJson() => {'lat': lat, 'lon': lon, 'acc': accuracy};
+  DiaryLocation copyWith({String? place, DiaryWeather? weather}) =>
+      DiaryLocation(lat: lat, lon: lon, accuracy: accuracy, place: place ?? this.place, weather: weather ?? this.weather);
+
+  Map<String, dynamic> toJson() => {
+    'lat': lat,
+    'lon': lon,
+    'acc': accuracy,
+    if (place != null && place!.isNotEmpty) 'place': place,
+    if (weather != null) 'wx': weather!.toJson(),
+  };
 
   static DiaryLocation? fromJson(Map<String, dynamic> json) {
     final lat = (json['lat'] as num?)?.toDouble();
     final lon = (json['lon'] as num?)?.toDouble();
     if (lat == null || lon == null) return null;
+    final place = json['place'];
     return DiaryLocation(
       lat: lat,
       lon: lon,
       accuracy: (json['acc'] as num?)?.toDouble(),
+      place: place is String && place.isNotEmpty ? place : null,
+      weather: DiaryWeather.fromJson(json['wx']),
     );
   }
 
   String get label =>
       '${lat.toStringAsFixed(4)}, ${lon.toStringAsFixed(4)}';
+
+  /// Ortsname, sonst die Koordinaten.
+  String get shownLabel => place ?? label;
 
   Uri get mapUri => Uri.parse('geo:$lat,$lon?q=$lat,$lon');
 }
@@ -320,6 +358,15 @@ abstract class Diary {
 
   static Future<void> saveLocation(String basePath, DiaryLocation loc) async {
     if (FileManager.doesFileExist(_locPath(basePath))) return;
+    await FileManager.writeFile(
+      _locPath(basePath),
+      utf8.encode(jsonEncode(loc.toJson())),
+      awaitWrite: true,
+    );
+  }
+
+  /// Überschreibt den Ort eines Eintrags (Ort nachtragen, Wetter ergänzen).
+  static Future<void> updateLocation(String basePath, DiaryLocation loc) async {
     await FileManager.writeFile(
       _locPath(basePath),
       utf8.encode(jsonEncode(loc.toJson())),

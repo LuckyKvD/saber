@@ -22,6 +22,12 @@ abstract final class DashTypes {
 
 /// Standard-Layouts, wenn für Gerät, Ausrichtung und Spaltenzahl noch nichts gespeichert ist.
 abstract final class DashDefaults {
+  /// Standard-Layout in feinerer Einteilung: das Layout für [coarseCols] Spalten, Lage und Breite mal [scale].
+  static DashLayout scaled(int coarseCols, int scale) {
+    final l = forCols(coarseCols);
+    return DashLayout(cols: coarseCols * scale, items: [for (final i in l.items) i.copyWith(x: i.x * scale, w: i.w * scale)]);
+  }
+
   static DashLayout forCols(int cols) {
     DashItem i(String t, int x, int y, int w, int h) => DashItem(id: '$t-1', type: t, x: x, y: y, w: w, h: h);
     final List<DashItem> items;

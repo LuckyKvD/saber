@@ -81,6 +81,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   // Widget-Layout
   late final DashStore _store = widget.store ?? PrefsDashStore();
   DashLayout? _layout;
+
+  /// Zellen je alter Spalte (2 auf dem Handy hochkant, sonst 1); gesetzt beim Bauen des Rasters.
+  int _scale = 1;
   String _layoutKey = '';
   var _editing = false;
 
@@ -93,6 +96,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     registerDashWidgets();
     WidgetsBinding.instance.addObserver(this);
     Weather.instance.addListener(_weatherChanged);
+    unawaited(Weather.instance.refreshHome());
     stows.weatherOn.addListener(_weatherChanged);
     _readCache();
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_widgetAction()));
@@ -835,17 +839,20 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   bool _isKnown(String type) => DashRegistry.isKnown(type);
 
   /// Holt das Layout für Ausrichtung und Spaltenzahl (gespeichert oder Standard).
-  DashLayout _layoutFor(int cols, bool landscape) {
-    final key = DashStore.keyFor(landscape: landscape, cols: cols);
+  DashLayout _layoutFor(int cols, bool landscape, int scale) {
+    final key = DashStore.keyFor(landscape: landscape, cols: cols, fine: scale > 1);
+    final legacyKey = DashStore.keyFor(landscape: landscape, cols: cols ~/ scale);
     if (_layout == null || key != _layoutKey) {
       _layoutKey = key;
-      var l = _store.loadOrDefault(key, cols, known: _isKnown);
+      var l = _store.loadOrDefault(key, cols, known: _isKnown, legacyKey: legacyKey, scale: scale);
       // Einmalig je Layout: Karte „Notiz-Erinnerungen“ unten anhängen. Wer sie danach löscht, behält das.
       final offered = stows.dashNoteRemOffered.value.split(',');
       final type = DashRegistry.byId(DashTypes.notizErinnerungen);
+      // Aus dem bisherigen (gröberen) Layout übernommen: dort wurde die Karte schon angeboten.
+      final alreadyOffered = scale > 1 && offered.contains(legacyKey);
       if (type != null && !offered.contains(key)) {
-        if (!l.items.any((e) => e.type == DashTypes.notizErinnerungen)) {
-          final c = type.clampSize(type.defW, type.defH, l.cols);
+        if (!alreadyOffered && !l.items.any((e) => e.type == DashTypes.notizErinnerungen)) {
+          final c = type.clampSize(type.defW * scale, type.defH, l.cols, scale: scale);
           l = DashOps.add(l, type.id, c.w, c.h).$1;
           _store.save(key, l);
         }
@@ -865,7 +872,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final type = await showDashGallery(context);
     final l = _layout;
     if (type == null || l == null || !mounted) return;
-    final c = type.clampSize(type.defW, type.defH, l.cols);
+    final scale = _scale;
+    final c = type.clampSize(type.defW * scale, type.defH, l.cols, scale: scale);
     _commitLayout(DashOps.add(l, type.id, c.w, c.h).$1);
   }
 
@@ -904,7 +912,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   void _resetLayout() {
     final before = _layout;
     if (before == null) return;
-    _commitLayout(DashDefaults.forCols(before.cols));
+    _commitLayout(_scale > 1 ? DashDefaults.scaled(before.cols ~/ _scale, _scale) : DashDefaults.forCols(before.cols));
     final m = ScaffoldMessenger.of(context)..clearSnackBars();
     m.showSnackBar(
       SnackBar(
@@ -1025,6 +1033,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     return Scaffold(
       appBar: AppBar(
         bottom: _editing || !WeatherPlaceLine.visible() ? null : const WeatherPlaceLine(),
+        // Auf dem Handy etwas kleiner, damit das Datum neben den Symbolen Platz hat.
+        titleTextStyle: MediaQuery.sizeOf(context).width < 600 ? Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 17) : null,
         title: Text(_editing ? 'Startseite bearbeiten' : '${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
         actions: _editing
             ? [
@@ -1039,7 +1049,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 TextButton(key: const Key('dash-done'), onPressed: () => _setEditing(false), child: const Text('Fertig')),
               ]
             : [
-                const WeatherBar(),
                 IconButton(key: const Key('dash-edit-btn'), tooltip: 'Startseite bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => _setEditing(true)),
                 IconButton(key: const Key('new-contact-btn'), tooltip: 'Neuer Kontakt', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _newContact()),
                 if (_loading)
@@ -1094,8 +1103,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       body: LayoutBuilder(
         builder: (context, box) {
           final cs = Theme.of(context).colorScheme;
-          final cols = DashGrid.colsFor(box.maxWidth);
-          final layout = _layoutFor(cols, landscape);
+          final scale = DashGrid.scaleFor(box.maxWidth);
+          _scale = scale;
+          final cols = DashGrid.colsFor(box.maxWidth) * scale;
+          final layout = _layoutFor(cols, landscape, scale);
           final stand = _stand == null
               ? null
               : Text(
@@ -1117,6 +1128,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             },
             // Unten liegen die runden Buttons: darüber endet der Inhalt.
             bottomPadding: 96,
+            scale: scale,
           );
           return Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),

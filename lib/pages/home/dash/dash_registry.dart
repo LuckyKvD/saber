@@ -30,8 +30,10 @@ class DashWidgetType {
   /// Einstellungsdialog; gibt die neuen Einstellungen zurück (null = abgebrochen). Ohne: kein Zahnrad.
   final Future<Map<String, dynamic>?> Function(BuildContext context, DashHost host, DashItem item)? settings;
 
-  /// Größe auf den erlaubten Bereich begrenzen (und auf die Spaltenzahl).
-  ({int w, int h}) clampSize(int w, int h, int cols) => (w: w.clamp(minW, maxW).clamp(1, cols), h: h.clamp(minH, maxH));
+  /// Größe auf den erlaubten Bereich begrenzen (und auf die Spaltenzahl). Bei [scale] 2 ist [w] in
+  /// halben Zellen angegeben; die kleinste Breite ist dann eine halbe Zelle kleiner als [minW].
+  ({int w, int h}) clampSize(int w, int h, int cols, {int scale = 1}) =>
+      (w: w.clamp(minW * scale - (scale - 1), maxW * scale).clamp(1, cols), h: h.clamp(minH, maxH));
 }
 
 class DashRegistry {

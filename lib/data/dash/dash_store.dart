@@ -11,7 +11,9 @@ abstract class DashStore {
   void write(String json);
 
   /// Schlüssel eines Layouts: Ausrichtung (q = quer, h = hoch) und Spaltenzahl.
-  static String keyFor({required bool landscape, required int cols}) => '${landscape ? 'q' : 'h'}$cols';
+  /// [fine] = feinere Einteilung (halbe Zellen, schmale Bildschirme): eigener Schlüssel, damit alte
+  /// Layouts mit gleicher Spaltenzahl nicht verwechselt werden.
+  static String keyFor({required bool landscape, required int cols, bool fine = false}) => '${landscape ? 'q' : 'h'}${fine ? 'f' : ''}$cols';
 
   Map<String, String> _all() {
     try {
@@ -42,9 +44,23 @@ abstract class DashStore {
   }
 
   /// Gespeichertes oder Standard-Layout für [cols] Spalten.
-  DashLayout loadOrDefault(String key, int cols, {bool Function(String type)? known}) {
+  ///
+  /// Mit [scale] > 1 (feinere Einteilung): fehlt das Layout, wird das bisherige unter [legacyKey]
+  /// (Spalten = [cols] / [scale]) übernommen und in Lage und Breite mit [scale] multipliziert;
+  /// gibt es auch das nicht, gilt das auf [scale] gebrachte Standard-Layout.
+  DashLayout loadOrDefault(String key, int cols, {bool Function(String type)? known, String? legacyKey, int scale = 1}) {
     final l = load(key, known: known);
     if (l != null && l.cols == cols) return l;
+    if (scale > 1) {
+      final old = legacyKey == null ? null : load(legacyKey, known: known);
+      if (old != null && old.cols * scale == cols) {
+        return DashGrid.normalize(
+          DashLayout(cols: cols, items: [for (final i in old.items) i.copyWith(x: i.x * scale, w: i.w * scale)]),
+          cols,
+        );
+      }
+      return DashDefaults.scaled(cols ~/ scale, scale);
+    }
     return DashDefaults.forCols(cols);
   }
 }

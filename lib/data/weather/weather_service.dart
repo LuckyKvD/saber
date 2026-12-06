@@ -202,6 +202,75 @@ class Weather extends ChangeNotifier {
     }
   }
 
+  // ------------------------------------------------------------ Tagebuch
+
+  /// Koordinaten zu einem Ortsnamen (Open-Meteo-Ortssuche); null, wenn nichts gefunden oder kein Netz.
+  Future<(double, double)?> geocode(String name) => _geocode(name);
+
+  /// Ortsname zu Koordinaten (Android-Geocoder auf dem Gerät).
+  Future<String?> placeNameOf(double lat, double lon) => _placeName(lat, lon);
+
+  /// Tageswetter für das Tagebuch: bis 90 Tage zurück und 15 Tage voraus aus der Vorhersage,
+  /// weiter zurück aus dem Archiv (dort ohne Regenwahrscheinlichkeit). Sonst null.
+  Future<DiaryWeather?> dayWeather(double lat, double lon, DateTime day) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final d = DateTime(day.year, day.month, day.day);
+    final diff = d.difference(today).inDays;
+    if (diff > 15) return null;
+    final archive = diff < -90;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final ds = '${d.year}-${two(d.month)}-${two(d.day)}';
+    try {
+      final uri = archive
+          ? Uri.https('archive-api.open-meteo.com', '/v1/archive', {
+              'latitude': lat.toStringAsFixed(2),
+              'longitude': lon.toStringAsFixed(2),
+              'start_date': ds,
+              'end_date': ds,
+              'hourly': 'temperature_2m,weather_code',
+              'timezone': 'auto',
+            })
+          : Uri.https('api.open-meteo.com', '/v1/forecast', {
+              'latitude': lat.toStringAsFixed(2),
+              'longitude': lon.toStringAsFixed(2),
+              'start_date': ds,
+              'end_date': ds,
+              'hourly': 'temperature_2m,weather_code,precipitation_probability',
+              'timezone': 'auto',
+            });
+      final r = await http.get(uri).timeout(const Duration(seconds: 15));
+      if (r.statusCode != 200) return null;
+      return parseDay(r.body);
+    } on Object catch (e) {
+      _log.warning('Tageswetter fehlgeschlagen: $e');
+      return null;
+    }
+  }
+
+  /// Tageswerte aus einer stündlichen Antwort (24 Werte): Code um 12 Uhr, Tiefst- und Höchstwert,
+  /// höchste Regenwahrscheinlichkeit (falls geliefert).
+  @visibleForTesting
+  static DiaryWeather? parseDay(String body) {
+    try {
+      final h = (jsonDecode(body) as Map)['hourly'] as Map;
+      final temps = [for (final v in (h['temperature_2m'] as List)) if (v is num) v.toDouble()];
+      final codesRaw = h['weather_code'] as List;
+      if (temps.isEmpty || codesRaw.isEmpty) return null;
+      final noon = codesRaw.length > 12 ? 12 : codesRaw.length - 1;
+      final code = (codesRaw[noon] as num?)?.toInt() ?? (codesRaw.firstWhere((e) => e is num) as num).toInt();
+      final rainRaw = h['precipitation_probability'];
+      int? rain;
+      if (rainRaw is List) {
+        final r = [for (final v in rainRaw) if (v is num) v.toInt()];
+        if (r.isNotEmpty) rain = r.reduce((a, b) => a > b ? a : b);
+      }
+      return DiaryWeather(code: code, tmin: temps.reduce((a, b) => a < b ? a : b), tmax: temps.reduce((a, b) => a > b ? a : b), rain: rain);
+    } on Object {
+      return null;
+    }
+  }
+
   // ------------------------------------------------------------ Termine
 
   Map<String, Object?> get _geoMap {

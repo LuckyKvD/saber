@@ -115,6 +115,13 @@ abstract final class DashGrid {
   /// ≥ 1200 dp → 12 Spalten, 600–1199 dp → 8, darunter 4.
   static int colsFor(double width) => width >= 1200 ? 12 : (width >= 600 ? 8 : 4);
 
+  /// Zellen je „alter“ Spalte: auf schmalen Bildschirmen (Handy hochkant) ist jede Zelle halb so
+  /// breit, damit sich Widgets in feineren Schritten verbreitern lassen. Sonst 1.
+  static int scaleFor(double width) => width < 600 ? 2 : 1;
+
+  /// Spaltenzahl einschließlich der feineren Einteilung ([scaleFor]).
+  static int fineColsFor(double width) => colsFor(width) * scaleFor(width);
+
   /// Feste Zeilenhöhe in dp.
   static const rowHeight = 80.0;
 
