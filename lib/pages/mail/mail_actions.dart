@@ -32,39 +32,97 @@ IconData mailFolderIcon(String flags) => switch (flags) {
   _ => Icons.folder_outlined,
 };
 
-/// Ordnerauswahl als Blatt von unten. [exclude]: aktueller Ordner.
-Future<MailFolder?> pickMailFolder(BuildContext context, List<MailFolder> folders, {String? exclude, String title = 'Ordner wählen', String? selected}) {
+/// Ordnerauswahl als Blatt von unten, mit Suche. [top]: häufig genutzte Ziele
+/// (werden oben angeboten). [exclude]: aktueller Ordner.
+Future<MailFolder?> pickMailFolder(
+  BuildContext context,
+  List<MailFolder> folders, {
+  String? exclude,
+  String title = 'Ordner wählen',
+  String? selected,
+  List<String> top = const [],
+}) {
   return showModalBottomSheet<MailFolder>(
     context: context,
     isScrollControlled: true,
-    builder: (ctx) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(padding: const EdgeInsets.all(12), child: Text(title, style: Theme.of(ctx).textTheme.titleMedium)),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final f in folders)
-                    if (f.path != exclude)
-                      ListTile(
-                        leading: Icon(mailFolderIcon(f.flags)),
-                        title: Text(f.path),
-                        trailing: f.unseen > 0 ? Text('${f.unseen}') : null,
-                        selected: f.path == selected,
-                        onTap: () => Navigator.pop(ctx, f),
-                      ),
-                ],
+    builder: (ctx) => _FolderPicker(folders: folders, exclude: exclude, title: title, selected: selected, top: top),
+  );
+}
+
+/// Filtert Ordner nach Teilwort im Pfad (Groß-/Kleinschreibung egal, auch Umlaute).
+List<MailFolder> filterMailFolders(List<MailFolder> folders, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return folders;
+  return folders.where((f) => f.path.toLowerCase().contains(q)).toList();
+}
+
+class _FolderPicker extends StatefulWidget {
+  const _FolderPicker({required this.folders, this.exclude, required this.title, this.selected, this.top = const []});
+  final List<MailFolder> folders;
+  final String? exclude;
+  final String title;
+  final String? selected;
+  final List<String> top;
+
+  @override
+  State<_FolderPicker> createState() => _FolderPickerState();
+}
+
+class _FolderPickerState extends State<_FolderPicker> {
+  var _q = '';
+
+  Widget _tile(MailFolder f) => ListTile(
+    dense: true,
+    leading: Icon(mailFolderIcon(f.flags)),
+    title: Text(f.path),
+    trailing: f.unseen > 0 ? Text('${f.unseen}') : null,
+    selected: f.path == widget.selected,
+    onTap: () => Navigator.pop(context, f),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final all = widget.folders.where((f) => f.path != widget.exclude).toList();
+    final byPath = {for (final f in all) f.path: f};
+    final top = _q.isEmpty ? [for (final p in widget.top) ?byPath[p]] : const <MailFolder>[];
+    final list = filterMailFolders(all, _q);
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 4), child: Text(widget.title, style: Theme.of(context).textTheme.titleMedium)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: TextField(
+                  key: const Key('mail-folder-search'),
+                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Ordner suchen', isDense: true),
+                  onChanged: (v) => setState(() => _q = v),
+                ),
               ),
-            ),
-          ],
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    if (top.isNotEmpty) ...[
+                      const Padding(padding: EdgeInsets.fromLTRB(16, 10, 16, 2), child: Text('Häufig genutzt')),
+                      for (final f in top) _tile(f),
+                      const Divider(),
+                    ],
+                    for (final f in list) _tile(f),
+                    if (list.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Kein Ordner gefunden.', textAlign: TextAlign.center)),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Vorbereitete Aktion: Zielordner steht fest, ausgeführt wird erst nach der Rückgängig-Frist.
@@ -86,6 +144,8 @@ class PlannedMailAction {
     final h = header;
     switch (action) {
       case MailAction.move:
+        await sync.move(h.path, [h.uid], target!.path);
+        sync.db.noteMoveTarget(h.acc, target!.path);
       case MailAction.archive:
       case MailAction.trash:
         await sync.move(h.path, [h.uid], target!.path);
@@ -98,14 +158,14 @@ class PlannedMailAction {
 }
 
 /// Bestimmt Zielordner und Rückfragen. `null` = abgebrochen oder nicht möglich (Hinweis wird gezeigt).
-Future<PlannedMailAction?> planMailAction(BuildContext context, MailAction action, MailHeader h, MailAccount acc, List<MailFolder> folders) async {
+Future<PlannedMailAction?> planMailAction(BuildContext context, MailAction action, MailHeader h, MailAccount acc, List<MailFolder> folders, {List<String> top = const []}) async {
   void hint(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
   final current = folders.where((f) => f.path == h.path).firstOrNull;
   switch (action) {
     case MailAction.none:
       return null;
     case MailAction.move:
-      final t = await pickMailFolder(context, folders, exclude: h.path, title: 'Verschieben nach');
+      final t = await pickMailFolder(context, folders, exclude: h.path, title: 'Verschieben nach', top: top);
       return t == null ? null : PlannedMailAction(action, h, target: t);
     case MailAction.archive:
       final t = folders.where((f) => f.path == acc.archivePath).firstOrNull ?? folders.where((f) => f.flags == 'archive').firstOrNull;
@@ -167,5 +227,48 @@ Future<void> showSwipeSettings(BuildContext context) => showDialog<void>(
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fertig'))],
       );
     },
+  ),
+);
+
+/// Abruf im Hintergrund und Meldungen.
+Future<void> showMailFetchSettings(BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (ctx) => StatefulBuilder(
+    builder: (ctx, setState) => AlertDialog(
+      title: const Text('Abruf und Meldungen'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DropdownButtonFormField<int>(
+            initialValue: const [0, 15, 30, 60, 180].contains(stows.mailFetchMin.value) ? stows.mailFetchMin.value : 15,
+            decoration: const InputDecoration(labelText: 'Posteingänge im Hintergrund abrufen'),
+            items: const [
+              DropdownMenuItem(value: 0, child: Text('Aus')),
+              DropdownMenuItem(value: 15, child: Text('alle 15 Minuten')),
+              DropdownMenuItem(value: 30, child: Text('alle 30 Minuten')),
+              DropdownMenuItem(value: 60, child: Text('jede Stunde')),
+              DropdownMenuItem(value: 180, child: Text('alle 3 Stunden')),
+            ],
+            onChanged: (v) => setState(() => stows.mailFetchMin.value = v ?? 15),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Bei neuen Mails melden'),
+            value: stows.mailNotify.value,
+            onChanged: (v) => setState(() => stows.mailNotify.value = v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Absender und Betreff in der Meldung zeigen'),
+            subtitle: const Text('Auf dem gesperrten Bildschirm wird der Inhalt immer verborgen.'),
+            value: stows.mailNotifyContent.value,
+            onChanged: stows.mailNotify.value ? (v) => setState(() => stows.mailNotifyContent.value = v) : null,
+          ),
+          const SizedBox(height: 8),
+          const Text('Android kann den Abruf verzögern, wenn der Akku gespart wird. Feder fragt immer den ganzen Posteingang ab, nie Inhalte von Mails.'),
+        ],
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fertig'))],
+    ),
   ),
 );

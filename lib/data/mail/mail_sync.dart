@@ -168,6 +168,80 @@ class MailSync {
     }
   }
 
+  Future<Mailbox> _findBox(ImapClient c, String path) async {
+    final boxes = await c.listMailboxes(recursive: true);
+    final b = boxes.where((m) => m.path == path).firstOrNull;
+    if (b == null) throw StateError('Ordner „$path“ gibt es auf dem Server nicht mehr.');
+    return b;
+  }
+
+  /// Ordner anlegen, optional unter [parentPath]. Gibt den neuen Pfad zurück.
+  Future<String> createFolder(String name, {String? parentPath}) async {
+    final clean = name.trim();
+    if (clean.isEmpty) throw ArgumentError('Name fehlt.');
+    final c = await _connect();
+    try {
+      await c.listMailboxes();
+      final sep = c.serverInfo.pathSeparator ?? '/';
+      if (clean.contains(sep)) throw ArgumentError('Der Name darf kein „$sep“ enthalten.');
+      final path = parentPath == null || parentPath.isEmpty ? clean : '$parentPath$sep$clean';
+      final box = await c.createMailbox(path);
+      try {
+        await c.subscribeMailbox(box);
+      } catch (_) {}
+      return path;
+    } finally {
+      await _close(c);
+    }
+  }
+
+  /// Ordner umbenennen (gleiche Ebene). Gibt den neuen Pfad zurück.
+  Future<String> renameFolder(String path, String newName) async {
+    final clean = newName.trim();
+    if (clean.isEmpty) throw ArgumentError('Name fehlt.');
+    final c = await _connect();
+    try {
+      final box = await _findBox(c, path);
+      final sep = c.serverInfo.pathSeparator ?? box.pathSeparator;
+      if (clean.contains(sep)) throw ArgumentError('Der Name darf kein „$sep“ enthalten.');
+      final i = path.lastIndexOf(sep);
+      final target = i < 0 ? clean : '${path.substring(0, i + 1)}$clean';
+      await c.renameMailbox(box, target);
+      return target;
+    } finally {
+      await _close(c);
+    }
+  }
+
+  /// Ordner samt Inhalt auf dem Server löschen.
+  Future<void> deleteFolder(String path) async {
+    final c = await _connect();
+    try {
+      final box = await _findBox(c, path);
+      await c.deleteMailbox(box);
+    } finally {
+      await _close(c);
+    }
+  }
+
+  /// Hintergrund: Posteingang abgleichen und neue, ungelesene Mails seit der
+  /// letzten Meldung liefern (beim ersten Lauf nur merken, nichts melden).
+  Future<List<MailHeader>> checkNewInInbox() async {
+    var inbox = db.folders(account.id).where((f) => f.flags == 'inbox').firstOrNull;
+    if (inbox == null) {
+      await syncFolders();
+      inbox = db.folders(account.id).where((f) => f.flags == 'inbox').firstOrNull;
+      if (inbox == null) return const [];
+    }
+    await syncHeaders(inbox.path);
+    final key = '${account.id}:notified';
+    final before = int.tryParse(db.getValue(key) ?? '');
+    final max = db.maxUid(account.id, inbox.path);
+    db.setValue(key, '$max');
+    if (before == null || max <= before) return const [];
+    return db.unseenInboxAfter(account.id, inbox.path, before);
+  }
+
   /// Mails in einen anderen Ordner verschieben (MOVE auf dem Server).
   Future<void> move(String fromPath, List<int> uids, String toPath) async {
     if (uids.isEmpty || fromPath == toPath) return;

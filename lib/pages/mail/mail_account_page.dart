@@ -18,7 +18,31 @@ class MailAccountPage extends StatefulWidget {
   State<MailAccountPage> createState() => _MailAccountPageState();
 }
 
+/// Bekannte Anbieter: Server und Hinweise (ohne Gewähr, beim Speichern wird die Anmeldung geprüft).
+class MailProvider {
+  const MailProvider(this.label, this.imap, this.smtp, this.hint);
+  final String label, imap, smtp, hint;
+
+  static const all = [
+    MailProvider('GMX', 'imap.gmx.net', 'mail.gmx.net', 'Bei GMX muss der Zugriff per IMAP in den Einstellungen des Postfachs (POP3/IMAP Abruf) eingeschaltet sein.'),
+    MailProvider('Gmail', 'imap.gmail.com', 'smtp.gmail.com', 'Gmail verlangt ein App-Passwort (Google-Konto → Sicherheit → Bestätigung in zwei Schritten → App-Passwörter). Das normale Passwort funktioniert nicht.'),
+  ];
+}
+
 class _MailAccountPageState extends State<MailAccountPage> {
+  String? _hint;
+
+  void _applyProvider(MailProvider p) => setState(() {
+    _imapHost.text = p.imap;
+    _imapPort.text = '993';
+    _imapSec = MailSecurity.sslTls;
+    _smtpHost.text = p.smtp;
+    _smtpPort.text = '465';
+    _smtpSec = MailSecurity.sslTls;
+    if (_name.text.isEmpty) _name.text = p.label;
+    _hint = p.hint;
+  });
+
   late final _name = TextEditingController(text: widget.account?.name ?? '');
   late final _email = TextEditingController(text: widget.account?.email ?? '');
   late final _imapHost = TextEditingController(text: widget.account?.imapHost ?? '');
@@ -134,6 +158,17 @@ class _MailAccountPageState extends State<MailAccountPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (!editing) ...[
+            Wrap(
+              spacing: 8,
+              children: [
+                const Padding(padding: EdgeInsets.only(top: 8), child: Text('Vorlage:')),
+                for (final p in MailProvider.all) ActionChip(label: Text(p.label), onPressed: () => _applyProvider(p)),
+              ],
+            ),
+            if (_hint != null) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(_hint!, style: Theme.of(context).textTheme.bodySmall)),
+            const SizedBox(height: 8),
+          ],
           _field(_name, 'Anzeigename (optional)'),
           _field(_email, 'E-Mail-Adresse', type: TextInputType.emailAddress),
           const SizedBox(height: 8),

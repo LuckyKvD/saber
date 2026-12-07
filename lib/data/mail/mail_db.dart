@@ -136,7 +136,68 @@ class MailDb {
         PRAGMA user_version = 2;
       ''');
     }
+    if (v < 3) {
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS move_targets(
+          acc TEXT NOT NULL, path TEXT NOT NULL, uses INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(acc, path));
+        CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
+        PRAGMA user_version = 3;
+      ''');
+    }
   }
+
+  // ---------- Häufige Verschiebe-Ziele ----------
+
+  void noteMoveTarget(String acc, String path) => db.execute(
+    'INSERT INTO move_targets(acc, path, uses, last) VALUES(?, ?, 1, ?) '
+    'ON CONFLICT(acc, path) DO UPDATE SET uses = uses + 1, last = excluded.last',
+    [acc, path, DateTime.now().millisecondsSinceEpoch],
+  );
+
+  /// Die [n] meistgenutzten Ziele (bei Gleichstand das zuletzt genutzte zuerst).
+  List<String> topMoveTargets(String acc, {int n = 5}) => [
+    for (final r in db.select('SELECT path FROM move_targets WHERE acc = ? ORDER BY uses DESC, last DESC LIMIT ?', [acc, n])) r['path'] as String,
+  ];
+
+  // ---------- Kleiner Merkspeicher (z. B. zuletzt gemeldete UID) ----------
+
+  String? getValue(String k) => db.select('SELECT v FROM kv WHERE k = ?', [k]).firstOrNull?['v'] as String?;
+
+  void setValue(String k, String v) => db.execute('INSERT OR REPLACE INTO kv(k, v) VALUES(?, ?)', [k, v]);
+
+  /// Posteingänge aller Konten zusammen (Sammeleingang), neueste zuerst.
+  List<MailHeader> unifiedInbox(List<String> accs, {int limit = 200}) {
+    if (accs.isEmpty) return const [];
+    final marks = List.filled(accs.length, '?').join(',');
+    final rows = db.select(
+      'SELECT m.* FROM msgs m JOIN folders f ON f.acc = m.acc AND f.path = m.path '
+      "WHERE f.flags = 'inbox' AND m.acc IN ($marks) ORDER BY m.date DESC, m.uid DESC LIMIT ?",
+      [...accs, limit],
+    );
+    return [for (final r in rows) _row(r)];
+  }
+
+  int unifiedCount(List<String> accs) {
+    if (accs.isEmpty) return 0;
+    final marks = List.filled(accs.length, '?').join(',');
+    return db.select(
+      "SELECT count(*) AS n FROM msgs m JOIN folders f ON f.acc = m.acc AND f.path = m.path WHERE f.flags = 'inbox' AND m.acc IN ($marks)",
+      accs,
+    ).first['n'] as int;
+  }
+
+  /// Ungelesene Kopfzeilen im Posteingang eines Kontos mit UID größer [afterUid].
+  List<MailHeader> unseenInboxAfter(String acc, String inboxPath, int afterUid) => [
+    for (final r in db.select(
+      'SELECT * FROM msgs WHERE acc = ? AND path = ? AND seen = 0 AND uid > ? ORDER BY uid DESC',
+      [acc, inboxPath, afterUid],
+    ))
+      _row(r),
+  ];
+
+  int maxUid(String acc, String path) =>
+      (db.select('SELECT max(uid) AS m FROM msgs WHERE acc = ? AND path = ?', [acc, path]).first['m'] as int?) ?? 0;
 
   /// Zeitraum dieses Ordners in Monaten (null = Grundzeitraum des Kontos; 0 = alles).
   int? folderMonths(String acc, String path) =>
@@ -312,5 +373,7 @@ class MailDb {
   void removeAccount(String acc) {
     db.execute('DELETE FROM msgs WHERE acc = ?', [acc]);
     db.execute('DELETE FROM folders WHERE acc = ?', [acc]);
+    db.execute('DELETE FROM move_targets WHERE acc = ?', [acc]);
+    db.execute("DELETE FROM kv WHERE k LIKE ?", ['$acc:%']);
   }
 }

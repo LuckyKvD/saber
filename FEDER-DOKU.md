@@ -1072,3 +1072,11 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Wischgesten, je Richtung wählbar (⋮ → Wischgesten): Verschieben, Archiv, Papierkorb, endgültig löschen, nichts. Ausgeführt wird erst nach Ablauf von „Rückgängig“ (5 s). Im Papierkorb bedeutet „Papierkorb“ endgültig löschen, mit Rückfrage. „Papierkorb leeren“ nur mit Rückfrage.
 - Suche: sofort in den geladenen Kopfzeilen (Absender, Empfänger, Betreff); zusätzlich auf dem Server im aktuellen Ordner (auch ältere Mails, optional im Mailtext, neueste 200 Treffer, nicht gespeichert).
 - **Unsicher:** Groß-/Kleinschreibung bei Umlauten in der lokalen Suche (SQLite LIKE unterscheidet nur ASCII nicht).
+
+## Post, Phase 2b (Branch `feature/post-2`)
+- Kontovorlagen GMX und Gmail (Server werden eingetragen, Hinweise zu IMAP-Freischaltung bzw. App-Passwort). Die SMTP-Daten werden erst mit dem Senden (Phase 4) wirklich genutzt.
+- Sammeleingang: Bei mehreren Konten „Alle Posteingänge“ in der Kontoauswahl.
+- Abruf im Hintergrund (WorkManager-Auftrag `feder-mail`, ⋮ → Abruf und Meldungen: aus, 15/30/60/180 Minuten). Es werden nur Posteingänge abgeglichen. Neue ungelesene Mails seit dem letzten Lauf ergeben eine Sammelmeldung (Kanal „E-Mail“); Absender/Betreff abschaltbar, auf dem Sperrbildschirm immer verborgen (`NotificationVisibility.private`). Der erste Lauf merkt sich nur den Stand. Antippen öffnet Organizer → E-Mail.
+- Ordner verwalten (⋮): anlegen (oben oder als Unterordner), umbenennen, löschen mit Rückfrage. Sonderordner sind geschützt.
+- Ordnerauswahl mit Suche; beim Verschieben stehen die fünf meistgenutzten Ziele oben (Zähler je Konto in der Mail-Datenbank).
+- **Unsicher:** WorkManager-Abstände sind Mindestwerte; Android verschiebt Läufe bei Akkusparmodus.

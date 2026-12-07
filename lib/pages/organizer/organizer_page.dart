@@ -14,6 +14,14 @@ class OrganizerPage extends StatefulWidget {
   /// Letzte Auswahl dieser Sitzung.
   static OrganizerTab last = OrganizerTab.calendar;
 
+  /// Von außen (z. B. Meldung) auf einen Bereich springen, auch wenn die Seite schon offen ist.
+  static final requested = ValueNotifier<OrganizerTab?>(null);
+
+  static void open(OrganizerTab t) {
+    last = t;
+    requested.value = t;
+  }
+
   /// Für Tests: Seiten ersetzen.
   final Map<OrganizerTab, WidgetBuilder>? builders;
 
@@ -24,6 +32,23 @@ class OrganizerPage extends StatefulWidget {
 class _OrganizerPageState extends State<OrganizerPage> {
   late OrganizerTab _tab = OrganizerPage.last;
   final _visited = <OrganizerTab>{};
+
+  void _onRequest() {
+    final t = OrganizerPage.requested.value;
+    if (t != null && mounted) setState(() => _tab = t);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    OrganizerPage.requested.addListener(_onRequest);
+  }
+
+  @override
+  void dispose() {
+    OrganizerPage.requested.removeListener(_onRequest);
+    super.dispose();
+  }
 
   static const _labels = {
     OrganizerTab.calendar: ('Kalender', Icons.calendar_month_outlined),

@@ -9,7 +9,8 @@ import 'package:timezone/timezone.dart' as tz;
 /// Kanäle der Benachrichtigungen.
 enum NoticeChannel {
   calendar('feder_termine', 'Termine und Aufgaben', 'Erinnerungen an Termine und fällige Aufgaben'),
-  news('feder_news', 'News', 'Neue Artikel aus der Lesestube');
+  news('feder_news', 'News', 'Neue Artikel aus der Lesestube'),
+  mail('feder_mail', 'E-Mail', 'Neue E-Mails in den Posteingängen');
 
   const NoticeChannel(this.id, this.label, this.description);
   final String id, label, description;
@@ -137,7 +138,13 @@ class LocalNoticePlatform implements NoticePlatform {
       channelDescription: r.channel.description,
       importance: r.channel == NoticeChannel.calendar ? Importance.high : Importance.defaultImportance,
       priority: r.channel == NoticeChannel.calendar ? Priority.high : Priority.defaultPriority,
-      category: r.channel == NoticeChannel.calendar ? AndroidNotificationCategory.reminder : AndroidNotificationCategory.social,
+      category: switch (r.channel) {
+        NoticeChannel.calendar => AndroidNotificationCategory.reminder,
+        NoticeChannel.mail => AndroidNotificationCategory.email,
+        NoticeChannel.news => AndroidNotificationCategory.social,
+      },
+      // Mails: auf dem gesperrten Bildschirm nur „neue E-Mail“, ohne Absender/Betreff.
+      visibility: r.channel == NoticeChannel.mail ? NotificationVisibility.private : null,
       groupKey: r.group,
       onlyAlertOnce: r.quiet,
       styleInformation: r.lines.isEmpty

@@ -5,6 +5,7 @@ import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/pages/mail/mail_account_page.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
+import 'package:saber/pages/mail/mail_folders_page.dart';
 import 'package:saber/pages/mail/mail_search_page.dart';
 import 'package:saber/pages/mail/mail_read_page.dart';
 import 'package:saber/pages/mail/server_check_page.dart';
@@ -34,7 +35,14 @@ class _MailHomeState extends State<MailHome> {
   String _progress = '';
 
   /// UIDs, deren Aktion noch in der Rückgängig-Frist ist (aus der Liste ausgeblendet).
-  final _pending = <int>{};
+  final _pending = <String>{};
+
+  static String _key(MailHeader h) => '${h.acc}/${h.path}/${h.uid}';
+
+  /// Sammeleingang: Posteingänge aller Konten zusammen.
+  var _unified = false;
+
+  MailAccount? _accOf(MailHeader h) => (_accounts ?? const <MailAccount>[]).where((a) => a.id == h.acc).firstOrNull;
 
   @override
   void initState() {
@@ -68,10 +76,16 @@ class _MailHomeState extends State<MailHome> {
     if (db == null || acc == null) return;
     final folders = db.folders(acc.id);
     final current = folders.where((f) => f.path == _folder?.path).firstOrNull ?? folders.where((f) => f.flags == 'inbox').firstOrNull ?? folders.firstOrNull;
+    final ids = [for (final a in _accounts ?? const <MailAccount>[]) a.id];
     setState(() {
       _folders = folders;
       _folder = current;
-      _headers = current == null ? const [] : db.headers(acc.id, current.path, limit: _limit).where((h) => !_pending.contains(h.uid)).toList();
+      if (_unified) {
+        _headers = db.unifiedInbox(ids, limit: _limit).where((h) => !_pending.contains(_key(h))).toList();
+        _total = db.unifiedCount(ids);
+        return;
+      }
+      _headers = current == null ? const [] : db.headers(acc.id, current.path, limit: _limit).where((h) => !_pending.contains(_key(h))).toList();
       _total = current == null ? 0 : db.count(acc.id, current.path);
     });
   }
@@ -87,6 +101,23 @@ class _MailHomeState extends State<MailHome> {
         if (mounted) setState(() => _progress = t);
       };
     try {
+      if (_unified) {
+        for (final a in _accounts ?? const <MailAccount>[]) {
+          final s = MailSync(a, db)..onProgress = (t) {
+              if (mounted) setState(() => _progress = t.isEmpty ? '' : '${a.label}: $t');
+            };
+          try {
+            if (folders || db.folders(a.id).isEmpty) await s.syncFolders();
+            final inbox = db.folders(a.id).where((f) => f.flags == 'inbox').firstOrNull;
+            if (inbox != null) await s.syncHeaders(inbox.path);
+          } catch (e) {
+            if (mounted) setState(() => _error = '${a.label}: $e');
+          }
+        }
+        _showLocal();
+        MailSync.updateBadge(db, _accounts ?? const []);
+        return;
+      }
       if (folders || _folders.isEmpty) {
         await sync.syncFolders();
         _showLocal();
@@ -110,9 +141,10 @@ class _MailHomeState extends State<MailHome> {
   }
 
   Future<void> _pickFolder() async {
-    final picked = await pickMailFolder(context, _folders, selected: _folder?.path);
+    final picked = await pickMailFolder(context, _folders, selected: _unified ? null : _folder?.path);
     if (picked == null) return;
     setState(() {
+      _unified = false;
       _folder = picked;
       _limit = 200;
     });
@@ -139,13 +171,14 @@ class _MailHomeState extends State<MailHome> {
   }
 
   Future<bool> _swipe(MailHeader h, MailAction action) async {
-    final acc = _acc, db = _db;
+    final acc = _accOf(h), db = _db;
     if (acc == null || db == null) return false;
-    final plan = await planMailAction(context, action, h, acc, _folders);
+    final folders = acc.id == _acc?.id ? _folders : db.folders(acc.id);
+    final plan = await planMailAction(context, action, h, acc, folders, top: db.topMoveTargets(acc.id));
     if (plan == null || !mounted) return false;
     setState(() {
-      _pending.add(h.uid);
-      _headers = _headers.where((x) => x.uid != h.uid).toList();
+      _pending.add(_key(h));
+      _headers = _headers.where((x) => _key(x) != _key(h)).toList();
     });
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
@@ -157,7 +190,7 @@ class _MailHomeState extends State<MailHome> {
         ))
         .closed;
     if (reason == SnackBarClosedReason.action) {
-      _pending.remove(h.uid);
+      _pending.remove(_key(h));
       if (mounted) _showLocal();
       return true;
     }
@@ -166,7 +199,7 @@ class _MailHomeState extends State<MailHome> {
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Aktion fehlgeschlagen: $e')));
     } finally {
-      _pending.remove(h.uid);
+      _pending.remove(_key(h));
       if (mounted) _showLocal();
     }
     return true;
@@ -274,25 +307,35 @@ class _MailHomeState extends State<MailHome> {
             children: [
               if (accounts.length > 1)
                 DropdownButton<String>(
-                  value: acc?.id,
+                  key: const Key('mail-account-pick'),
+                  value: _unified ? '*' : acc?.id,
                   underline: const SizedBox.shrink(),
-                  items: [for (final a in accounts) DropdownMenuItem(value: a.id, child: Text(a.label))],
+                  items: [
+                    const DropdownMenuItem(value: '*', child: Text('Alle Posteingänge')),
+                    for (final a in accounts) DropdownMenuItem(value: a.id, child: Text(a.label)),
+                  ],
                   onChanged: (id) {
-                    _acc = accounts.firstWhere((a) => a.id == id);
-                    _folder = null;
-                    _folders = const [];
+                    _limit = 200;
+                    if (id == '*') {
+                      _unified = true;
+                    } else {
+                      _unified = false;
+                      _acc = accounts.firstWhere((a) => a.id == id);
+                      _folder = null;
+                      _folders = const [];
+                    }
                     _showLocal();
-                    _refresh(folders: true);
+                    _refresh(folders: !_unified);
                   },
                 ),
               Expanded(
                 child: TextButton.icon(
                   key: const Key('mail-folder'),
                   onPressed: _folders.isEmpty ? null : _pickFolder,
-                  icon: Icon(mailFolderIcon(_folder?.flags ?? '')),
+                  icon: Icon(mailFolderIcon(_unified ? 'inbox' : (_folder?.flags ?? ''))),
                   label: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text(_folder?.path ?? 'Ordner', overflow: TextOverflow.ellipsis),
+                    child: Text(_unified ? 'Posteingänge' : (_folder?.path ?? 'Ordner'), overflow: TextOverflow.ellipsis),
                   ),
                 ),
               ),
@@ -317,6 +360,13 @@ class _MailHomeState extends State<MailHome> {
                       _editAccount(acc);
                     case 'swipe':
                       showSwipeSettings(context);
+                    case 'fetch':
+                      showMailFetchSettings(context);
+                    case 'folders':
+                      final a = _acc, d = _db;
+                      if (a != null && d != null) {
+                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailFoldersPage(account: a, db: d))).then((_) => _showLocal());
+                      }
                     case 'empty':
                       _emptyTrash();
                     case 'check':
@@ -324,8 +374,10 @@ class _MailHomeState extends State<MailHome> {
                   }
                 },
                 itemBuilder: (_) => [
-                  if (_folder?.flags == 'trash') const PopupMenuItem(value: 'empty', child: Text('Papierkorb leeren')),
+                  if (!_unified && _folder?.flags == 'trash') const PopupMenuItem(value: 'empty', child: Text('Papierkorb leeren')),
+                  if (!_unified) const PopupMenuItem(value: 'folders', child: Text('Ordner verwalten')),
                   const PopupMenuItem(value: 'swipe', child: Text('Wischgesten')),
+                  const PopupMenuItem(value: 'fetch', child: Text('Abruf und Meldungen')),
                   const PopupMenuItem(value: 'edit', child: Text('Konto bearbeiten')),
                   const PopupMenuItem(value: 'new', child: Text('Konto hinzufügen')),
                   const PopupMenuItem(value: 'check', child: Text('Server prüfen')),
@@ -351,7 +403,7 @@ class _MailHomeState extends State<MailHome> {
                       padding: const EdgeInsets.all(32),
                       child: Text(_busy ? 'Wird geladen …' : 'Keine Mails in diesem Zeitraum.', textAlign: TextAlign.center),
                     ),
-                    if (!_busy && _folder != null) _footer(),
+                    if (!_busy && _folder != null && !_unified) _footer(),
                   ])
                 : NotificationListener<ScrollNotification>(
                     onNotification: (n) {
@@ -375,7 +427,7 @@ class _MailHomeState extends State<MailHome> {
   }
 
   Widget _footer() {
-    if (_headers.length < _total) return const SizedBox(height: 48);
+    if (_headers.length < _total || _unified) return const SizedBox(height: 48);
     final all = _rangeText().startsWith('Alle');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
@@ -410,7 +462,7 @@ class _MailHomeState extends State<MailHome> {
     final right = MailAction.right, left = MailAction.left;
     if (right == MailAction.none && left == MailAction.none) return _tile(h);
     return Dismissible(
-      key: ValueKey('${h.path}/${h.uid}'),
+      key: ValueKey(_key(h)),
       direction: right == MailAction.none
           ? DismissDirection.endToStart
           : left == MailAction.none
@@ -442,9 +494,14 @@ class _MailHomeState extends State<MailHome> {
           Text(_date(h.date), style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
-      subtitle: Text(h.subject.isEmpty ? '(kein Betreff)' : h.subject, maxLines: 1, overflow: TextOverflow.ellipsis, style: bold),
+      subtitle: Text(
+        '${_unified ? '${_accOf(h)?.label ?? ''} · ' : ''}${h.subject.isEmpty ? '(kein Betreff)' : h.subject}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: bold,
+      ),
       onTap: () async {
-        final acc = _acc, db = _db;
+        final acc = _accOf(h), db = _db;
         if (acc == null || db == null) return;
         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailReadPage(sync: MailSync(acc, db), header: h)));
         _showLocal();

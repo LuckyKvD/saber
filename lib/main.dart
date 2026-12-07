@@ -1,3 +1,5 @@
+import 'package:saber/data/mail/mail_background.dart';
+import 'package:saber/pages/organizer/organizer_page.dart';
 import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/sync_options.dart';
@@ -202,7 +204,10 @@ Future<void> startNotices() async {
     ]);
     final n = Notices.instance;
     n.onOpen = (payload) {
-      if (payload['k'] == 'n') {
+      if (payload['k'] == 'm') {
+        OrganizerPage.open(OrganizerTab.mail);
+        App._router.go(pathToFunction(RoutePaths.home)({'subpage': HomePage.calendarSubpage}));
+      } else if (payload['k'] == 'n') {
         kinoNavigatorKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => const NewsPage()));
       } else if (payload['k'] == 'w') {
         if (payload['kind'] == 'kino') {
@@ -330,6 +335,7 @@ void setupBackgroundSync() {
 
   Workmanager().initialize(doBackgroundSync);
   setupNoticeTask();
+  setupMailTask();
 
   const uniqueName = 'background-sync';
   Future<void> apply() async {
@@ -402,10 +408,42 @@ void setupNoticeTask() {
   }
 }
 
+/// Feder-Post: Abruf der Posteingänge im Hintergrund (Android: mindestens 15 Minuten).
+void setupMailTask() {
+  if (!Platform.isAndroid) return;
+  Future<void> apply() async {
+    await Future.wait([
+      stows.mailFetchMin.waitUntilRead(),
+      stows.mailAccounts.waitUntilRead(),
+      stows.syncMobileData.waitUntilRead(),
+      stows.syncRoaming.waitUntilRead(),
+    ]);
+    final minutes = stows.mailFetchMin.value;
+    final hasAccounts = stows.mailAccounts.value.length > 2;
+    if (minutes <= 0 || !hasAccounts) {
+      await Workmanager().cancelByUniqueName(mailTaskName);
+      return;
+    }
+    await Workmanager().cancelByUniqueName(mailTaskName);
+    await Workmanager().registerPeriodicTask(
+      mailTaskName,
+      mailTaskName,
+      frequency: Duration(minutes: minutes < 15 ? 15 : minutes),
+      constraints: Constraints(networkType: SyncOptions.network(mobile: stows.syncMobileData.value, roaming: stows.syncRoaming.value)),
+    );
+  }
+
+  unawaited(apply());
+  for (final s in [stows.mailFetchMin, stows.mailAccounts, stows.syncMobileData, stows.syncRoaming]) {
+    s.addListener(() => unawaited(apply()));
+  }
+}
+
 @pragma('vm:entry-point')
 void doBackgroundSync() {
   Workmanager().executeTask((task, _) async {
     if (task == noticeTaskName) return runNoticeBackground();
+    if (task == mailTaskName) return runMailBackground();
     final doneHref = widgetDoneHref(task);
     if (doneHref != null) return runWidgetDone(doneHref);
     FlavorConfig.setupFromEnvironment();

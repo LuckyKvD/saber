@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/mail/mail_background.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/mail/server_check.dart';
+import 'package:saber/pages/mail/mail_actions.dart';
 
 void main() {
   late Directory tmp;
@@ -106,5 +108,52 @@ void main() {
   test('Konto: alte Angabe in Tagen wird zu Monaten', () {
     final b = MailAccounts.decode(r'[{"id":"x","imapHost":"i","user":"u","days":180}]');
     expect(b.single.months, 6);
+  });
+
+  test('Phase 2b: Sammeleingang, häufige Ziele, Merkspeicher, neue Mails', () {
+    final db = MailDb.open('${tmp.path}/u.db', key);
+    db.replaceFolders('a1', const [MailFolder(acc: 'a1', path: 'INBOX', name: 'INBOX', flags: 'inbox'), MailFolder(acc: 'a1', path: 'Rechnungen', name: 'Rechnungen', flags: '')]);
+    db.replaceFolders('a2', const [MailFolder(acc: 'a2', path: 'INBOX', name: 'INBOX', flags: 'inbox')]);
+    db.upsertHeaders([h(1, day: 2), h(5, day: 4)]);
+    db.upsertHeaders([
+      MailHeader(acc: 'a2', path: 'INBOX', uid: 7, date: DateTime(2026, 12, 3), fromName: 'B', fromAddr: 'b@example.org', to: '', subject: 'x', seen: false, flagged: false, answered: false, size: 1),
+      MailHeader(acc: 'a1', path: 'Rechnungen', uid: 9, date: DateTime(2026, 12, 9), fromName: 'C', fromAddr: 'c@example.org', to: '', subject: 'y', seen: false, flagged: false, answered: false, size: 1),
+    ]);
+    final u = db.unifiedInbox(['a1', 'a2']);
+    expect(u.map((x) => '${x.acc}:${x.uid}'), ['a1:5', 'a2:7', 'a1:1'], reason: 'nur Posteingänge, neueste zuerst');
+    expect(db.unifiedCount(['a1', 'a2']), 3);
+
+    db.noteMoveTarget('a1', 'Rechnungen');
+    db.noteMoveTarget('a1', 'Rechnungen');
+    db.noteMoveTarget('a1', 'Privat');
+    expect(db.topMoveTargets('a1'), ['Rechnungen', 'Privat']);
+
+    db.setValue('a1:notified', '3');
+    expect(db.getValue('a1:notified'), '3');
+    expect(db.unseenInboxAfter('a1', 'INBOX', 3).map((x) => x.uid), [5]);
+    expect(db.maxUid('a1', 'INBOX'), 5);
+    db.removeAccount('a1');
+    expect(db.getValue('a1:notified'), isNull);
+    expect(db.topMoveTargets('a1'), isEmpty);
+    db.close();
+  });
+
+  test('Ordnersuche und Meldungstext', () {
+    const fs = [
+      MailFolder(acc: 'a', path: 'INBOX', name: 'INBOX', flags: 'inbox'),
+      MailFolder(acc: 'a', path: 'Haus.Küche', name: 'x', flags: ''),
+      MailFolder(acc: 'a', path: 'Privat.Reisen', name: 'y', flags: ''),
+    ];
+    expect(filterMailFolders(fs, 'KÜCH').map((f) => f.path), ['Haus.Küche']);
+    expect(filterMailFolders(fs, '  ').length, 3);
+    final one = mailNoticeText([h(1)], withContent: true);
+    expect(one.title, 'Erika');
+    expect(one.body, 'Betreff 1');
+    final many = mailNoticeText([h(1), h(2)], withContent: true);
+    expect(many.title, '2 neue E-Mails');
+    expect(many.lines.length, 2);
+    final hidden = mailNoticeText([h(1), h(2)], withContent: false);
+    expect(hidden.lines, isEmpty);
+    expect(hidden.title, '2 neue E-Mails');
   });
 }
