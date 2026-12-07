@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -139,7 +140,7 @@ class Weather extends ChangeNotifier {
     try {
       await _refreshHome().timeout(const Duration(seconds: 75));
     } on TimeoutException {
-      lastError = 'Zeitüberschreitung im Schritt „$stage“.';
+      lastError = 'Zeitüberschreitung im Schritt „$stage“${timings.isEmpty ? '' : ' (davor: $timings)'}.';
       _log.warning(lastError);
     } on Object catch (e) {
       lastError = 'Wetter nicht aktualisiert: $e';
@@ -151,33 +152,66 @@ class Weather extends ChangeNotifier {
     }
   }
 
-  Future<void> _refreshHome() async {
-    final loc = await Diary.captureLocation().timeout(const Duration(seconds: 30), onTimeout: () => null);
-    double? lat = loc?.lat, lon = loc?.lon;
-    if (lat == null || lon == null) {
-      final saved = _savedHome();
-      lat = saved?.$1;
-      lon = saved?.$2;
-      if (place.isEmpty) place = saved?.$3 ?? '';
-    } else {
-      stage = 'Ortsname';
-      notifyListeners();
-      place = await _placeName(lat, lon) ?? place;
-      stows.weatherHome.value = jsonEncode({'lat': lat, 'lon': lon, 'p': place});
-    }
-    if (lat == null || lon == null) {
-      lastError = 'Kein Standort verfügbar.';
-      return;
-    }
-    stage = 'Wetterabruf';
+  /// Dauer der einzelnen Schritte des letzten Abrufs (zur Fehlersuche).
+  String timings = '';
+  final _sw = Stopwatch();
+  final _marks = <String>[];
+
+  void _step(String name) {
+    if (_sw.isRunning && stage.isNotEmpty) _marks.add('$stage ${(_sw.elapsedMilliseconds / 1000).toStringAsFixed(1)} s');
+    _sw
+      ..reset()
+      ..start();
+    stage = name;
+    timings = _marks.join(' · ');
     notifyListeners();
-    final f = await _forecast(lat, lon, _homeTtl);
-    if (f != null) {
-      home = f;
-      lastError = null;
-    } else {
-      lastError ??= 'Wetter nicht abrufbar.';
+  }
+
+  static double _km(double la1, double lo1, double la2, double lo2) {
+    final dy = (la1 - la2) * 111.0;
+    final dx = (lo1 - lo2) * 111.0 * math.cos(la1 * math.pi / 180);
+    return math.sqrt(dx * dx + dy * dy);
+  }
+
+  Future<void> _refreshHome() async {
+    _marks.clear();
+    timings = '';
+    // Zuerst mit dem gespeicherten Ort: das Wetter erscheint, ohne auf die Ortung zu warten.
+    final saved = _savedHome();
+    double? lat = saved?.$1, lon = saved?.$2;
+    if (place.isEmpty) place = saved?.$3 ?? '';
+    if (lat != null && lon != null) {
+      _step('Wetterabruf (gespeicherter Ort)');
+      final f = await _forecast(lat, lon, _homeTtl);
+      if (f != null) {
+        home = f;
+        lastError = null;
+        notifyListeners();
+      }
     }
+    _step('Standort');
+    final loc = await Diary.captureLocation().timeout(const Duration(seconds: 30), onTimeout: () => null);
+    final nlat = loc?.lat, nlon = loc?.lon;
+    if (nlat != null && nlon != null) {
+      final moved = lat == null || lon == null || _km(lat, lon, nlat, nlon) > 3;
+      if (moved || place.isEmpty) {
+        _step('Ortsname');
+        place = await _placeName(nlat, nlon) ?? place;
+      }
+      stows.weatherHome.value = jsonEncode({'lat': nlat, 'lon': nlon, 'p': place});
+      if (moved) {
+        _step('Wetterabruf (neuer Ort)');
+        final f = await _forecast(nlat, nlon, _homeTtl);
+        if (f != null) {
+          home = f;
+          lastError = null;
+        }
+      }
+    } else if (lat == null || lon == null) {
+      lastError = 'Kein Standort verfügbar.';
+    }
+    _step('');
+    if (home == null) lastError ??= 'Wetter nicht abrufbar.';
   }
 
   (double, double, String)? _savedHome() {
