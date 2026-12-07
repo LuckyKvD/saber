@@ -28,6 +28,7 @@ import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/pages/calendar/event_editor.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/data/tasks/contact_favorites.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/dash/dash_layout.dart';
@@ -275,6 +276,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       all.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       final picked = stows.dashFavContacts.value.toSet();
       final favs = [for (final c in all) if (c.markedFavorite || picked.contains(c.uid)) c];
+      // Frühere Geräte-Favoriten wandern in Nextcloud (gilt dann auf allen Geräten); gezeigt werden sie sofort.
+      if (picked.isNotEmpty) unawaited(ContactFavorites.migrate(all));
       if (mounted) {
         setState(() {
           _allContacts = all;
@@ -309,7 +312,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   }
 
   Future<void> _openContacts() async {
-    await _loadFavs(force: true);
+    // Sofort öffnen mit dem, was schon geladen ist; die Seite lädt selbst nach (Fortschrittsbalken).
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(

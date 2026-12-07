@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/home/sentry_consent_dialog.dart';
+import 'package:saber/data/news/news_badge.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/update_manager.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
@@ -64,6 +67,8 @@ class _HomePageState extends State<HomePage> {
     // Kino-Eintrag der Leiste hängt am gewählten Filmordner dieses Geräts.
     KinoLibrary.instance.addListener(_setState);
     KinoLibrary.instance.load().then((_) => _setState());
+    // Zahl der ungelesenen News für das Symbol in der Leiste (erst Zwischenspeicher, dann Server).
+    unawaited(NewsBadge.refresh());
     _showDialogs();
   }
 

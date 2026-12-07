@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tasks/contact_favorites.dart';
 import 'package:saber/data/tasks/contact_groups.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -9,7 +10,7 @@ import 'package:saber/data/tasks/nextcloud_dav.dart';
 /// Kontaktverwaltung: Liste aus dem Nextcloud-Adressbuch mit Suche, Sortierung, Gruppenfilter und
 /// Mehrfachauswahl (Löschen, Gruppen, Verschieben, Zusammenführen). Einzelne Kontakte antippen = ändern.
 class ContactsPage extends StatefulWidget {
-  const ContactsPage({super.key, required this.initial, required this.reload, required this.onNew, this.onDuplicates, this.onSync, this.books, this.onFavoritesChanged});
+  const ContactsPage({super.key, required this.initial, required this.reload, required this.onNew, this.onDuplicates, this.onSync, this.books, this.onFavoritesChanged, this.setFavorites});
 
   final List<DavContact> initial;
 
@@ -27,6 +28,9 @@ class ContactsPage extends StatefulWidget {
 
   /// Wird aufgerufen, wenn sich die Favoriten geändert haben (Startseite aktualisiert ihre Leiste).
   final VoidCallback? onFavoritesChanged;
+
+  /// Schreibt die Favoriten-Markierung nach Nextcloud (für Tests ersetzbar); liefert die Namen, bei denen es scheiterte.
+  final Future<List<String>> Function(List<DavContact> list, bool fav)? setFavorites;
 
   /// Adressbücher für „Verschieben“; `null` = bei Bedarf aus Nextcloud laden.
   final Future<List<DavCollection>> Function()? books;
@@ -76,6 +80,7 @@ class _ContactsPageState extends State<ContactsPage> {
       final all = await widget.reload();
       if (mounted) {
         _all = all;
+        _favOverride.clear();
         _selected.removeWhere((u) => !all.any((c) => c.uid == u));
         final g = _group;
         if (g != null && g != ContactGroups.none && !ContactGroups.all(all).any((x) => x.toLowerCase() == g.toLowerCase())) _group = null;
@@ -86,44 +91,39 @@ class _ContactsPageState extends State<ContactsPage> {
     if (mounted) setState(() => _busy = false);
   }
 
-  static bool _isFav(DavContact c) => c.markedFavorite || stows.dashFavContacts.value.contains(c.uid);
+  /// Sofortanzeige, bis Nextcloud bestätigt hat.
+  final _favOverride = <String, bool>{};
+
+  bool _isFav(DavContact c) => _favOverride[c.uid] ?? c.markedFavorite;
 
   List<DavContact> get _shown {
     final l = ContactGroups.filter(_all, query: _search.text, group: _group);
     return ContactGroups.sorted(_favOnly ? [for (final c in l) if (_isFav(c)) c] : l, _sort);
   }
 
-  /// Setzt oder nimmt den Favoriten-Stern. Wer in Nextcloud selbst als Favorit markiert ist
-  /// (Kategorie „starred“ o. Ä.), verliert beim Entfernen auch diese Markierung dort.
+  /// Setzt oder nimmt den Favoriten-Stern. Der Stern wird in Nextcloud am Kontakt gespeichert
+  /// und gilt damit auf allen Geräten.
   Future<void> _setFavorite(List<DavContact> list, bool fav) async {
-    final cur = stows.dashFavContacts.value;
-    final uids = {for (final c in list) c.uid};
-    stows.dashFavContacts.value = fav ? [...cur, for (final u in uids) if (!cur.contains(u)) u] : [for (final u in cur) if (!uids.contains(u)) u];
-    setState(() {});
-    if (!fav) {
-      final marked = [for (final c in list) if (c.markedFavorite) c];
-      if (marked.isNotEmpty) {
-        setState(() => _busy = true);
-        var failed = 0;
-        for (final c in marked) {
-          try {
-            await NextcloudDav.transformContactCard(c, (t) => ContactGroups.rewriteCategories(t, remove: DavContact.favMarkers));
-          } on Object {
-            failed++;
-          }
-        }
-        if (failed > 0) _snack('Bei $failed Kontakt(en) ließ sich die Markierung in Nextcloud nicht entfernen.');
-        if (mounted) await _refresh();
-      }
+    for (final c in list) {
+      _favOverride[c.uid] = fav;
     }
+    setState(() => _busy = true);
+    List<String> failed;
+    try {
+      failed = await (widget.setFavorites ?? ContactFavorites.set)(list, fav);
+    } on Object catch (e) {
+      failed = [for (final c in list) c.name];
+      _snack('Favoriten nicht gespeichert: $e');
+    }
+    if (failed.isNotEmpty) {
+      for (final c in list) {
+        if (failed.contains(c.name)) _favOverride.remove(c.uid);
+      }
+      _snack('Nicht gespeichert: ${failed.take(3).join(', ')}${failed.length > 3 ? ' …' : ''}');
+    }
+    if (mounted) setState(() => _busy = false);
     widget.onFavoritesChanged?.call();
   }
-
-  List<DavContact> get _chosen => [for (final c in _all) if (_selected.contains(c.uid)) c];
-
-  void _toggle(DavContact c) => setState(() {
-    if (!_selected.remove(c.uid)) _selected.add(c.uid);
-  });
 
   Future<void> _favoriteSelected() async {
     final list = _chosen;

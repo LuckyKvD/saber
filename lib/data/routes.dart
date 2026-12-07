@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_to_regexp/path_to_regexp.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/news/news_badge.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/home/home.dart';
 
@@ -159,9 +160,11 @@ abstract class HomeRoutes {
       _homeFunction({'subpage': HomePage.pdfSubpage}),
       destination: const NavigationDestination(
         label: 'Lesestube',
-        icon: AdaptiveIcon(
-          icon: Icons.menu_book,
-          cupertinoIcon: CupertinoIcons.book,
+        icon: _UnreadBadge(
+          child: AdaptiveIcon(
+            icon: Icons.menu_book,
+            cupertinoIcon: CupertinoIcons.book,
+          ),
         ),
       ),
     ),
@@ -197,6 +200,26 @@ abstract class HomeRoutes {
       ),
     ),
   ];
+}
+
+/// Rote Zahl der ungelesenen Nachrichten am Symbol der Lesestube (Nextcloud News).
+class _UnreadBadge extends StatelessWidget {
+  const _UnreadBadge({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int?>(
+    valueListenable: NewsBadge.unread,
+    builder: (context, n, _) => Badge(
+      key: const Key('nav-news-badge'),
+      isLabelVisible: n != null && n > 0,
+      label: Text(n != null && n > 99 ? '99+' : '$n'),
+      backgroundColor: Colors.red,
+      textColor: Colors.white,
+      child: child,
+    ),
+  );
 }
 
 class const HomeRoute._(

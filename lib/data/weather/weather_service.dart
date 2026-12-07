@@ -163,6 +163,7 @@ class Weather extends ChangeNotifier {
       ..reset()
       ..start();
     stage = name;
+    _log.info('Wetter-Schritt „$name“ (bisher: ${_marks.join(' · ')})');
     timings = _marks.join(' · ');
     notifyListeners();
   }
@@ -256,7 +257,10 @@ class Weather extends ChangeNotifier {
     // Zwei Versuche: ein kurzer Netzaussetzer soll die Anzeige nicht leer lassen.
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
+        final t0 = DateTime.now();
+        _log.info('Open-Meteo: Abruf startet (Versuch ${attempt + 1})');
         final r = await http.get(uri).timeout(const Duration(seconds: 15));
+        _log.info('Open-Meteo: Antwort ${r.statusCode} nach ${DateTime.now().difference(t0).inMilliseconds} ms');
         if (r.statusCode != 200) {
           final body = r.body.length > 120 ? r.body.substring(0, 120) : r.body;
           lastError = 'Open-Meteo: Status ${r.statusCode} $body';

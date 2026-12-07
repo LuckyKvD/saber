@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
-import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/contact_groups.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/pages/home/contacts_page.dart';
@@ -109,11 +108,20 @@ void main() {
   });
 
   testWidgets('Favoriten: Stern, Filter, Auswahl, Rückmeldung', (tester) async {
-    stows.dashFavContacts.value = <String>[];
+    final calls = <String>[];
     var changed = 0;
     await tester.pumpWidget(
       MaterialApp(
-        home: ContactsPage(initial: _list, reload: () async => _list, onNew: () async {}, onFavoritesChanged: () => changed++),
+        home: ContactsPage(
+          initial: _list,
+          reload: () async => _list,
+          onNew: () async {},
+          onFavoritesChanged: () => changed++,
+          setFavorites: (l, fav) async {
+            calls.add('${fav ? '+' : '-'}${l.map((c) => c.uid).join(',')}');
+            return const [];
+          },
+        ),
       ),
     );
     await tester.pump();
@@ -121,9 +129,9 @@ void main() {
     expect(find.text('Favoriten (1)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('fav-2')));
     await tester.pump();
-    expect(stows.dashFavContacts.value, ['2']);
+    expect(calls, ['+2']);
     expect(changed, 1);
-    expect(find.text('Favoriten (2)'), findsOneWidget);
+    expect(find.text('Favoriten (2)'), findsOneWidget, reason: 'Anzeige sofort, ohne auf den Server zu warten');
 
     await tester.tap(find.byKey(const Key('fav-chip')));
     await tester.pump();
@@ -136,10 +144,10 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('contacts-fav')));
     await tester.pump();
-    expect(stows.dashFavContacts.value, isEmpty);
+    expect(calls.last, '-2');
     expect(find.byKey(const Key('contact-2')), findsNothing);
 
-    // Auswahl mehrerer Nicht-Favoriten -> alle zu Favoriten.
+    // Mehrere Nicht-Favoriten -> alle zu Favoriten.
     await tester.tap(find.byKey(const Key('fav-chip')));
     await tester.pump();
     await tester.longPress(find.byKey(const Key('contact-3')));
@@ -148,6 +156,6 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('contacts-fav')));
     await tester.pump();
-    expect(stows.dashFavContacts.value.toSet(), {'3', '4'});
+    expect(calls.last, '+3,4');
   });
 }
