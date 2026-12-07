@@ -1,5 +1,4 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_to_regexp/path_to_regexp.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
@@ -143,7 +142,7 @@ abstract class HomeRoutes {
       destination: const NavigationDestination(
         label: 'Organizer',
         icon: _UnreadBadge(
-          listenable: MailBadge.unread,
+          mail: true,
           child: AdaptiveIcon(
             icon: Icons.event_note,
             cupertinoIcon: CupertinoIcons.calendar,
@@ -209,18 +208,18 @@ abstract class HomeRoutes {
 
 /// Rote Zahl der ungelesenen Nachrichten am Symbol der Lesestube (Nextcloud News).
 class _UnreadBadge extends StatelessWidget {
-  const _UnreadBadge({required this.child, this.listenable});
+  const _UnreadBadge({required this.child, this.mail = false});
 
   final Widget child;
 
-  /// Zähler, der angezeigt wird (Standard: ungelesene News).
-  final ValueListenable<int?>? listenable;
+  /// Zähler der ungelesenen E-Mails statt der News.
+  final bool mail;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<int?>(
-    valueListenable: listenable ?? NewsBadge.unread,
+    valueListenable: mail ? MailBadge.unread : NewsBadge.unread,
     builder: (context, n, _) => Badge(
-      key: Key(listenable == null ? 'nav-news-badge' : 'nav-mail-badge'),
+      key: Key(mail ? 'nav-mail-badge' : 'nav-news-badge'),
       isLabelVisible: n != null && n > 0,
       label: Text(n != null && n > 99 ? '99+' : '$n'),
       backgroundColor: Colors.red,
