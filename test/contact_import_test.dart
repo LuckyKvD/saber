@@ -88,7 +88,8 @@ void main() {
     final plan = ContactImport.plan([_nc('Berta Muster', phones: ['0611 222222'])], an, sources: {_g});
     final fake = _Fake();
     final r = await ContactImport.run(plan.items, fake);
-    expect((r.created, r.enriched, r.failed), (1, 1, isEmpty));
+    expect((r.created, r.enriched), (1, 1));
+    expect(r.failed, isEmpty);
     final card = fake.cards.single;
     expect(card, contains('FN:Dora Neu'));
     expect(card, contains('N:Neu;Dora;;;'));
