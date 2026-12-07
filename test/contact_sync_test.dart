@@ -104,7 +104,7 @@ void main() {
     expect(find.text('Max Muster'), findsOneWidget);
 
     await tester.pumpWidget(
-      MaterialApp(home: ContactSyncPage(nextcloud: const [], askPermission: () async => false, loadAndroid: () async => const [])),
+      MaterialApp(home: ContactSyncPage(key: const Key('second'), nextcloud: const [], askPermission: () async => false, loadAndroid: () async => const [])),
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('sync-error')), findsOneWidget);
