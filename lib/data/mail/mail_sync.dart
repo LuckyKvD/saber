@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:enough_mail/enough_mail.dart';
+import 'package:enough_mail/enough_mail.dart' hide MailAccount;
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/data/mail/mail_db.dart';
