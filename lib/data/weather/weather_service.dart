@@ -245,7 +245,10 @@ class Weather extends ChangeNotifier {
     final key = '$la,$lo';
     final c = _cache[key];
     if (c != null && DateTime.now().difference(c.fetched) < ttl) return Future.value(c);
-    return _inflight[key] ??= _fetch(la, lo, key).whenComplete(() => _inflight.remove(key));
+    return _inflight[key] ??= _fetch(la, lo, key).whenComplete(() {
+      // Block statt Pfeil: remove() liefert dieselbe Future zurück, und whenComplete würde auf sich selbst warten.
+      _inflight.remove(key);
+    });
   }
 
   Future<WxForecast?> _fetch(String la, String lo, String key) async {

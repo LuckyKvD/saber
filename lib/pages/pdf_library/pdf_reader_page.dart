@@ -981,7 +981,9 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       _imgSig = sig;
     }
     if (_imgs.containsKey('$idx')) return Future.value();
-    return _inflight['$sig|$idx'] ??= _renderImg(o, idx, spread, sig).whenComplete(() => _inflight.remove('$sig|$idx'));
+    return _inflight['$sig|$idx'] ??= _renderImg(o, idx, spread, sig).whenComplete(() {
+      _inflight.remove('$sig|$idx');
+    });
   }
 
   Future<void> _renderImg(PdfOpened o, int idx, bool spread, String sig) async {
