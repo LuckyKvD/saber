@@ -10,7 +10,7 @@ import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/pages/kino/kino_page.dart';
 import 'package:saber/pages/calc/calc_page.dart';
-import 'package:saber/pages/calendar/calendar_page.dart';
+import 'package:saber/pages/organizer/organizer_page.dart';
 import 'package:saber/pages/calendar/note_reminders_page.dart';
 import 'package:saber/pages/home/browse.dart';
 import 'package:saber/pages/home/dashboard.dart';
@@ -95,7 +95,7 @@ class _HomePageState extends State<HomePage> {
           HomePage.diarySubpage => const DiaryPage(),
           HomePage.documentsSubpage => const DocumentsPage(),
           HomePage.sheetsSubpage => const SheetsPage(),
-          HomePage.calendarSubpage => const CalendarPage(),
+          HomePage.calendarSubpage => const OrganizerPage(),
           HomePage.remindersSubpage => const NoteRemindersPage(),
           HomePage.pdfSubpage => const PdfLibraryPage(),
           HomePage.kinoSubpage => const KinoPage(),

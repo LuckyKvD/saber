@@ -696,30 +696,10 @@ class _CalendarPageState extends State<CalendarPage> {
             icon: const Icon(Icons.notifications_active_outlined),
             onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const NoteRemindersPage())),
           ),
+          IconButton(key: const Key('open-combo'), visualDensity: compact, tooltip: 'Termine und To-Dos anzeigen', icon: const Icon(Icons.tune), onPressed: _comboSheet),
           IconButton(visualDensity: compact, tooltip: 'Kalender und Ebenen', icon: const Icon(Icons.layers_outlined), onPressed: _filter),
           _syncButton(),
         ],
-      ),
-    );
-  }
-
-  /// Zeile unter der Leiste: kombinierter Zugang zu Kalender und To-Do mit Anzeige des Modus.
-  Widget _comboBar() {
-    final mode = switch (stows.calendarMode.value) {
-      1 => 'Termine und To-Dos',
-      2 => 'nur To-Dos',
-      _ => 'nur Termine',
-    };
-    return Padding(
-      padding: const EdgeInsets.only(left: 8),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          key: const Key('open-combo'),
-          onPressed: _comboSheet,
-          icon: const Icon(Icons.event_available),
-          label: Text('Kalender/To-Do · $mode'),
-        ),
       ),
     );
   }
@@ -1128,7 +1108,6 @@ class _CalendarPageState extends State<CalendarPage> {
         child: Column(
           children: [
             _header(),
-            _comboBar(),
             _banner(),
             Expanded(
               child: !repo.loaded
