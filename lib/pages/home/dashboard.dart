@@ -28,6 +28,7 @@ import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/pages/calendar/event_editor.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/tasks/contact_favorites.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -109,7 +110,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     unawaited(_loadCalls());
     // Termine und Aufgaben zuerst; die große Kontaktliste erst danach, damit sie
     // die Verbindung zu Nextcloud nicht beim Start blockiert.
-    unawaited(_refresh().whenComplete(_loadFavs));
+    unawaited(_widgetDone().whenComplete(_refresh).whenComplete(_loadFavs));
   }
 
   @override
@@ -125,7 +126,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (state == AppLifecycleState.resumed) {
       unawaited(_loadFavs());
       unawaited(_loadCalls());
-      unawaited(_refresh());
+      unawaited(_widgetDone().whenComplete(_refresh));
       unawaited(Weather.instance.refreshHome());
       unawaited(_widgetAction());
     }
@@ -136,6 +137,23 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   /// Ort oder Wetter geändert: Ortszeile unter der Kopfzeile ein- oder ausblenden.
   void _weatherChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// Haken im Widget, die Nextcloud noch nicht erreicht haben (Hintergrundauftrag lief nicht): jetzt erledigen.
+  Future<void> _widgetDone() async {
+    try {
+      final todo = await AgendaWidget.pendingDone();
+      if (todo.isEmpty) return;
+      await NextcloudDav.waitReady();
+      if (NextcloudDav.notReadyReason() != null) return;
+      for (final href in todo) {
+        if (await runWidgetDone(href, complete: (h) => NextcloudDav.updateTask(DavTask(title: '', href: h), complete: true))) {
+          await AgendaWidget.confirmDone(href);
+        }
+      }
+    } catch (e) {
+      _log.warning('Widget-Haken nachholen fehlgeschlagen: $e');
+    }
   }
 
   /// „+“ im Android-Widget: neuen Termin bzw. neue Aufgabe anlegen.

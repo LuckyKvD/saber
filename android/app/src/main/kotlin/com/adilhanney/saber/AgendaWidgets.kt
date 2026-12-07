@@ -96,6 +96,16 @@ object AgendaData {
         refreshAll(context)
     }
 
+    /// Im Widget abgehakt, aber vom Hintergrundauftrag noch nicht bestätigt (älter als [minAgeMs]).
+    /// Feder erledigt diese beim Öffnen selbst, falls der Hintergrundauftrag nicht lief.
+    fun pendingDone(context: Context, minAgeMs: Long): List<String> {
+        val now = System.currentTimeMillis()
+        val pending = readMap(context, KEY_DONE)
+        val out = ArrayList<String>()
+        for (k in pending.keys()) if (now - pending.optLong(k) >= minAgeMs) out.add(k)
+        return out
+    }
+
     /// Nextcloud hat die Aufgabe erledigt: dauerhaft ausblenden, bis Feder frische Daten schickt.
     fun confirmDone(context: Context, href: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

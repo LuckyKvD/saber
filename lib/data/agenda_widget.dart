@@ -155,6 +155,28 @@ abstract class AgendaWidget {
     }
   }
 
+  /// Im Widget abgehakte Aufgaben, die der Hintergrundauftrag nach gut einer Minute noch nicht erledigt hat.
+  static Future<List<String>> pendingDone() async {
+    if (!_supported) return const [];
+    try {
+      final raw = await _channel.invokeMethod<String>('pendingDone');
+      return [for (final h in jsonDecode(raw ?? '[]') as List) h as String];
+    } catch (e) {
+      _log.warning('Offene Widget-Haken nicht lesbar: $e');
+      return const [];
+    }
+  }
+
+  /// Meldet dem Widget, dass Nextcloud die Aufgabe erledigt hat.
+  static Future<void> confirmDone(String href) async {
+    if (!_supported) return;
+    try {
+      await _channel.invokeMethod<void>('confirmDone', href);
+    } catch (e) {
+      _log.warning('Widget-Haken nicht bestätigt: $e');
+    }
+  }
+
   static Future<void> pushNews(List<NewsItem> items, Map<int, String> feedNames) async {
     if (!_supported) return;
     try {

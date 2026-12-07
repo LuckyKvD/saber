@@ -325,11 +325,14 @@ class CoverMotifPainter extends CustomPainter {
 
 /// Fenster (Namensschild) mit dem Namen des Notizbuchs.
 class CoverNamePlate extends StatelessWidget {
-  const CoverNamePlate({super.key, required this.title, required this.fontSize, this.maxLines = 2});
+  const CoverNamePlate({super.key, required this.title, required this.fontSize, this.maxLines = 2, this.tight = false});
 
   final String title;
   final double fontSize;
   final int maxLines;
+
+  /// Schmale Fassung (Buchrücken in der Favoriten-Leiste): weniger Rand, mehr Platz für den Namen.
+  final bool tight;
 
   @override
   Widget build(BuildContext context) {
@@ -342,7 +345,7 @@ class CoverNamePlate extends StatelessWidget {
       ),
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          padding: EdgeInsets.symmetric(horizontal: tight ? 3 : 6, vertical: tight ? 2 : 3),
           child: Text(
             title,
             textAlign: TextAlign.center,

@@ -564,6 +564,13 @@ class MainActivity: FlutterFragmentActivity() {
                     (call.arguments as? String)?.let { AgendaData.save(applicationContext, it) }
                     result.success(null)
                 }
+                "pendingDone" -> {
+                    result.success(org.json.JSONArray(AgendaData.pendingDone(applicationContext, 90_000L)).toString())
+                }
+                "confirmDone" -> {
+                    (call.arguments as? String)?.let { AgendaData.confirmDone(applicationContext, it) }
+                    result.success(null)
+                }
                 "setNews" -> {
                     (call.arguments as? String)?.let { AgendaData.saveNews(applicationContext, it) }
                     result.success(null)
