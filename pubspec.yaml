@@ -198,6 +198,10 @@ dev_dependencies:
   sentry_dart_plugin: ^3.1.1
 
 dependency_overrides:
+  # enough_mail 3.0.0 (Feder-Post, Sicherheitsfixes) braucht pointycastle 4, nextcloud 9 über crypton noch 3.
+  # pointycastle 4.0.0 nennt keine Breaking Changes. Feder nutzt von crypton nichts direkt (Unsicher: bei Fehlern rund um nextcloud-RSA zuerst hier suchen).
+  pointycastle: ^4.0.0
+
   # flutter_local_notifications braucht timezone 0.11, nextcloud 9 verlangt ^0.10.1.
   # Feder nutzt von nextcloud nur WebDAV/Provisioning; Fremdnutzung der Zeitzonen-API ist nicht bekannt (Unsicher: bei Fehlern zuerst hier suchen).
   timezone: ^0.11.0
