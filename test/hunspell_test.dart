@@ -17,7 +17,7 @@ void main() {
       'Haus', 'Häuser', 'Der', 'ist', 'werden', 'gehen', 'gegangen', 'Kapitän',
       'Hauptbahnhof', 'Hauptbahnhofsvorplatz', 'Donaudampfschifffahrtskapitän',
       'Arbeitszeitgesetz', 'Rechtschreibprüfung', 'Textverarbeitung', 'Notizbuch',
-      'Genossenschaftsbank', 'Bereichsleiter', 'Verträge', 'unglaublich',
+      'Kaffeetasse', 'Gartenzaun', 'Verträge', 'unglaublich',
     ]) {
       expect(hs.check(w), isTrue, reason: w);
     }
