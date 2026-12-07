@@ -1,0 +1,116 @@
+package com.adilhanney.saber
+
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Feder liest die Kontakte des Android-Telefonbuchs (alle Konten: Google, Samsung, Nextcloud über
+ * DAVx5, nur Gerät), damit sie mit dem Nextcloud-Adressbuch verglichen werden können.
+ * Diese Stufe ist nur lesend; es wird nichts geändert und nichts gesendet.
+ */
+class ContactsBridge(private val activity: Activity) {
+    private fun granted() =
+        activity.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    /** Alle nicht gelöschten Einzelkontakte (RawContacts) mit Konto, Name, Nummern, E-Mails, Gruppen. */
+    private fun read(): String {
+        val cr = activity.contentResolver
+        val byId = LinkedHashMap<Long, JSONObject>()
+        cr.query(
+            ContactsContract.RawContacts.CONTENT_URI,
+            arrayOf(
+                ContactsContract.RawContacts._ID,
+                ContactsContract.RawContacts.ACCOUNT_NAME,
+                ContactsContract.RawContacts.ACCOUNT_TYPE,
+            ),
+            "${ContactsContract.RawContacts.DELETED}=0", null, null
+        )?.use {
+            while (it.moveToNext()) {
+                byId[it.getLong(0)] = JSONObject().apply {
+                    put("id", it.getLong(0))
+                    put("acc", it.getString(1) ?: "")
+                    put("type", it.getString(2) ?: "")
+                    put("name", "")
+                    put("first", "")
+                    put("last", "")
+                    put("org", "")
+                    put("phones", JSONArray())
+                    put("emails", JSONArray())
+                    put("groups", JSONArray())
+                    put("photo", false)
+                }
+            }
+        }
+        val groupTitle = HashMap<Long, String>()
+        cr.query(
+            ContactsContract.Groups.CONTENT_URI,
+            arrayOf(ContactsContract.Groups._ID, ContactsContract.Groups.TITLE),
+            "${ContactsContract.Groups.DELETED}=0", null, null
+        )?.use {
+            while (it.moveToNext()) groupTitle[it.getLong(0)] = it.getString(1) ?: ""
+        }
+        val cm = ContactsContract.CommonDataKinds
+        cr.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(
+                ContactsContract.Data.RAW_CONTACT_ID,
+                ContactsContract.Data.MIMETYPE,
+                ContactsContract.Data.DATA1,
+                ContactsContract.Data.DATA2,
+                ContactsContract.Data.DATA3,
+                ContactsContract.Data.DATA14,
+            ),
+            null, null, null
+        )?.use {
+            while (it.moveToNext()) {
+                val o = byId[it.getLong(0)] ?: continue
+                val d1 = it.getString(2) ?: ""
+                when (it.getString(1)) {
+                    cm.StructuredName.CONTENT_ITEM_TYPE -> {
+                        o.put("name", d1)
+                        o.put("first", it.getString(3) ?: "")
+                        o.put("last", it.getString(4) ?: "")
+                    }
+                    cm.Organization.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) o.put("org", d1)
+                    cm.Phone.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) {
+                        o.getJSONArray("phones").put(JSONArray().put(it.getInt(3)).put(d1))
+                    }
+                    cm.Email.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) o.getJSONArray("emails").put(d1)
+                    cm.GroupMembership.CONTENT_ITEM_TYPE -> {
+                        val t = groupTitle[d1.toLongOrNull() ?: -1L]
+                        if (!t.isNullOrEmpty()) o.getJSONArray("groups").put(t)
+                    }
+                    cm.Photo.CONTENT_ITEM_TYPE -> if (!it.isNull(5)) o.put("photo", true)
+                }
+            }
+        }
+        return JSONArray(byId.values.toList()).toString()
+    }
+
+    fun register(engine: FlutterEngine) {
+        MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/contacts")
+            .setMethodCallHandler { call, result ->
+                if (!granted()) {
+                    result.error("denied", "Kontakte-Erlaubnis fehlt", null)
+                    return@setMethodCallHandler
+                }
+                when (call.method) {
+                    "read" -> Thread {
+                        try {
+                            val json = read()
+                            activity.runOnUiThread { result.success(json) }
+                        } catch (e: Throwable) {
+                            activity.runOnUiThread { result.error("failed", e.message, null) }
+                        }
+                    }.start()
+                    else -> result.notImplemented()
+                }
+            }
+    }
+}

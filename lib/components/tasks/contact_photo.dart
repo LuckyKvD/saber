@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/tasks/contact_photo_crop.dart';
 import 'package:saber/data/photo_sources.dart';
 
 /// Macht aus einem beliebigen Bild ein quadratisches Kontaktfoto (Mitte ausgeschnitten,
@@ -35,7 +36,11 @@ Uint8List? _prepare(List<Object> args) {
 
 /// Fragt nach der Bildquelle (Galerie, Kamera, Dateien …) und liefert das fertige Kontaktfoto.
 /// `null` bei Abbruch oder wenn das Bild nicht lesbar ist (dann mit Hinweis).
-Future<Uint8List?> pickContactPhoto(BuildContext context) async {
+Future<Uint8List?> pickContactPhoto(BuildContext context) async => (await pickContactPhotoWithSource(context))?.photo;
+
+/// Wie [pickContactPhoto], liefert aber zusätzlich das Original, damit das Foto später
+/// ohne Qualitätsverlust neu eingepasst werden kann. Nach der Auswahl öffnet sich der Einpass-Dialog.
+Future<({Uint8List photo, Uint8List original})?> pickContactPhotoWithSource(BuildContext context) async {
   final source = await showModalBottomSheet<PhotoSource>(
     context: context,
     builder: (ctx) => SafeArea(
@@ -77,7 +82,12 @@ Future<Uint8List?> pickContactPhoto(BuildContext context) async {
     messenger?.showSnackBar(SnackBar(content: Text('${source.label} ist nicht installiert oder bietet keine Bildauswahl. Nimm „Galerie (System)“ oder „Dateien durchsuchen“.')));
     return null;
   }
-  final out = await prepareContactPhoto(raw);
-  if (out == null) messenger?.showSnackBar(const SnackBar(content: Text('Das Bild konnte nicht gelesen werden.')));
-  return out;
+  if (!context.mounted) return null;
+  final out = await showContactPhotoCrop(context, raw);
+  if (out == null) {
+    // Abbruch im Dialog oder nicht lesbar: nur im zweiten Fall melden.
+    if (await prepareContactPhoto(raw) == null) messenger?.showSnackBar(const SnackBar(content: Text('Das Bild konnte nicht gelesen werden.')));
+    return null;
+  }
+  return (photo: out, original: raw);
 }

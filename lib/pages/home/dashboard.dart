@@ -40,6 +40,7 @@ import 'package:saber/pages/home/dash/dash_registry.dart';
 import 'package:saber/pages/home/dash/dash_util.dart';
 import 'package:saber/pages/home/dash/dash_widgets.dart';
 import 'package:saber/pages/home/dashboard_edit.dart';
+import 'package:saber/pages/home/contact_sync_page.dart';
 import 'package:saber/pages/home/contacts_page.dart';
 import 'package:saber/pages/home/dial_pad.dart';
 import 'package:saber/pages/home/dashboard_month.dart';
@@ -314,6 +315,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             await _newContact();
           },
           onDuplicates: _openDuplicates,
+          onSync: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactSyncPage(nextcloud: _allContacts))),
         ),
       ),
     );

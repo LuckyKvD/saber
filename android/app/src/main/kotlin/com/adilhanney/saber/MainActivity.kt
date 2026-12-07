@@ -35,6 +35,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val speech by lazy { SpeechChannel(this) }
     private val battery by lazy { BatteryChannel(this) }
     private val calMirror by lazy { CalendarMirror(this) }
+    private val contactsBridge by lazy { ContactsBridge(this) }
 
     // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
     private var calcPool: android.media.SoundPool? = null
@@ -316,6 +317,7 @@ class MainActivity: FlutterFragmentActivity() {
         speech.register(flutterEngine)
         battery.register(flutterEngine)
         calMirror.register(flutterEngine)
+        contactsBridge.register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/ink")
             .setMethodCallHandler { call, result ->
                 if (call.method == "recognize") {

@@ -9,7 +9,7 @@ import 'package:saber/data/tasks/nextcloud_dav.dart';
 /// Kontaktverwaltung: Liste aus dem Nextcloud-Adressbuch mit Suche, Sortierung, Gruppenfilter und
 /// Mehrfachauswahl (Löschen, Gruppen, Verschieben, Zusammenführen). Einzelne Kontakte antippen = ändern.
 class ContactsPage extends StatefulWidget {
-  const ContactsPage({super.key, required this.initial, required this.reload, required this.onNew, this.onDuplicates, this.books});
+  const ContactsPage({super.key, required this.initial, required this.reload, required this.onNew, this.onDuplicates, this.onSync, this.books});
 
   final List<DavContact> initial;
 
@@ -21,6 +21,9 @@ class ContactsPage extends StatefulWidget {
 
   /// Öffnet die Suche nach Doppelten (optional).
   final Future<void> Function()? onDuplicates;
+
+  /// Öffnet den Abgleich mit dem Android-Telefonbuch (optional).
+  final Future<void> Function()? onSync;
 
   /// Adressbücher für „Verschieben“; `null` = bei Bedarf aus Nextcloud laden.
   final Future<List<DavCollection>> Function()? books;
@@ -338,6 +341,8 @@ class _ContactsPageState extends State<ContactsPage> {
                       await widget.onDuplicates!();
                       if (mounted) await _refresh();
                     }),
+                  if (widget.onSync != null)
+                    IconButton(key: const Key('contacts-sync'), tooltip: 'Mit Telefonbuch abgleichen', icon: const Icon(Icons.sync_alt), onPressed: () => widget.onSync!()),
                   IconButton(key: const Key('contacts-refresh'), tooltip: 'Aktualisieren', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _refresh),
                 ],
           bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator(minHeight: 3)) : null,

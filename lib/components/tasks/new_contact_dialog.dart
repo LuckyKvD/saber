@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_photo.dart';
+import 'package:saber/components/tasks/contact_photo_crop.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -64,6 +65,9 @@ class _NewContactDialogState extends State<NewContactDialog> {
   Uint8List? _photo;
   var _photoChanged = false;
   var _photoRemoved = false;
+
+  /// Das zuletzt gewählte Originalbild (zum erneuten Einpassen ohne Qualitätsverlust).
+  Uint8List? _photoOriginal;
 
   @override
   void initState() {
@@ -216,10 +220,24 @@ class _NewContactDialogState extends State<NewContactDialog> {
   }
 
   Future<void> _pickPhoto() async {
-    final p = await pickContactPhoto(context);
+    final p = await pickContactPhotoWithSource(context);
     if (p == null || !mounted) return;
     setState(() {
-      _photo = p;
+      _photo = p.photo;
+      _photoOriginal = p.original;
+      _photoChanged = true;
+      _photoRemoved = false;
+    });
+  }
+
+  /// Vorhandenes Foto neu einpassen (größer, kleiner, verschieben).
+  Future<void> _fitPhoto() async {
+    final src = _photoOriginal ?? _photo;
+    if (src == null) return;
+    final out = await showContactPhotoCrop(context, src);
+    if (out == null || !mounted) return;
+    setState(() {
+      _photo = out;
       _photoChanged = true;
       _photoRemoved = false;
     });
@@ -271,10 +289,13 @@ class _NewContactDialogState extends State<NewContactDialog> {
                           onPressed: _saving ? null : _pickPhoto,
                         ),
                         if (_photo != null)
+                          TextButton(key: const Key('new-contact-photo-fit'), onPressed: _saving ? null : _fitPhoto, child: const Text('Einpassen')),
+                        if (_photo != null)
                           TextButton(
                             key: const Key('new-contact-photo-remove'),
                             onPressed: _saving ? null : () => setState(() {
                               _photo = null;
+                              _photoOriginal = null;
                               _photoChanged = false;
                               _photoRemoved = true;
                             }),
