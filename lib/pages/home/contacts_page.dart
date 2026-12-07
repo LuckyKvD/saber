@@ -9,7 +9,7 @@ import 'package:saber/data/tasks/nextcloud_dav.dart';
 /// Kontaktverwaltung: Liste aus dem Nextcloud-Adressbuch mit Suche, Sortierung, Gruppenfilter und
 /// Mehrfachauswahl (Löschen, Gruppen, Verschieben, Zusammenführen). Einzelne Kontakte antippen = ändern.
 class ContactsPage extends StatefulWidget {
-  const ContactsPage({super.key, required this.initial, required this.reload, required this.onNew, this.onDuplicates, this.onSync, this.books});
+  const ContactsPage({super.key, required this.initial, required this.reload, required this.onNew, this.onDuplicates, this.onSync, this.books, this.onFavoritesChanged});
 
   final List<DavContact> initial;
 
@@ -25,6 +25,9 @@ class ContactsPage extends StatefulWidget {
   /// Öffnet den Abgleich mit dem Android-Telefonbuch (optional).
   final Future<void> Function()? onSync;
 
+  /// Wird aufgerufen, wenn sich die Favoriten geändert haben (Startseite aktualisiert ihre Leiste).
+  final VoidCallback? onFavoritesChanged;
+
   /// Adressbücher für „Verschieben“; `null` = bei Bedarf aus Nextcloud laden.
   final Future<List<DavCollection>> Function()? books;
 
@@ -38,6 +41,7 @@ class _ContactsPageState extends State<ContactsPage> {
   final _search = TextEditingController();
   var _sort = ContactSort.name;
   String? _group;
+  var _favOnly = false;
   var _busy = false;
 
   bool get _selecting => _selected.isNotEmpty;
@@ -82,13 +86,52 @@ class _ContactsPageState extends State<ContactsPage> {
     if (mounted) setState(() => _busy = false);
   }
 
-  List<DavContact> get _shown => ContactGroups.sorted(ContactGroups.filter(_all, query: _search.text, group: _group), _sort);
+  static bool _isFav(DavContact c) => c.markedFavorite || stows.dashFavContacts.value.contains(c.uid);
+
+  List<DavContact> get _shown {
+    final l = ContactGroups.filter(_all, query: _search.text, group: _group);
+    return ContactGroups.sorted(_favOnly ? [for (final c in l) if (_isFav(c)) c] : l, _sort);
+  }
+
+  /// Setzt oder nimmt den Favoriten-Stern. Wer in Nextcloud selbst als Favorit markiert ist
+  /// (Kategorie „starred“ o. Ä.), verliert beim Entfernen auch diese Markierung dort.
+  Future<void> _setFavorite(List<DavContact> list, bool fav) async {
+    final cur = stows.dashFavContacts.value;
+    final uids = {for (final c in list) c.uid};
+    stows.dashFavContacts.value = fav ? [...cur, for (final u in uids) if (!cur.contains(u)) u] : [for (final u in cur) if (!uids.contains(u)) u];
+    setState(() {});
+    if (!fav) {
+      final marked = [for (final c in list) if (c.markedFavorite) c];
+      if (marked.isNotEmpty) {
+        setState(() => _busy = true);
+        var failed = 0;
+        for (final c in marked) {
+          try {
+            await NextcloudDav.transformContactCard(c, (t) => ContactGroups.rewriteCategories(t, remove: DavContact.favMarkers));
+          } on Object {
+            failed++;
+          }
+        }
+        if (failed > 0) _snack('Bei $failed Kontakt(en) ließ sich die Markierung in Nextcloud nicht entfernen.');
+        if (mounted) await _refresh();
+      }
+    }
+    widget.onFavoritesChanged?.call();
+  }
 
   List<DavContact> get _chosen => [for (final c in _all) if (_selected.contains(c.uid)) c];
 
   void _toggle(DavContact c) => setState(() {
     if (!_selected.remove(c.uid)) _selected.add(c.uid);
   });
+
+  Future<void> _favoriteSelected() async {
+    final list = _chosen;
+    if (list.isEmpty) return;
+    final allFav = list.every(_isFav);
+    await _setFavorite(list, !allFav);
+    if (mounted) setState(_selected.clear);
+  }
 
   Future<void> _edit(DavContact c) async {
     if (await editContact(context, c) != null) await _refresh();
@@ -321,6 +364,7 @@ class _ContactsPageState extends State<ContactsPage> {
           actions: _selecting
               ? [
                   IconButton(key: const Key('contacts-select-all'), tooltip: 'Alle angezeigten wählen', icon: const Icon(Icons.select_all), onPressed: () => setState(() => _selected.addAll(shown.map((c) => c.uid)))),
+                  IconButton(key: const Key('contacts-fav'), tooltip: _chosen.every(_isFav) ? 'Aus Favoriten nehmen' : 'Zu Favoriten', icon: Icon(_chosen.every(_isFav) ? Icons.star : Icons.star_outline), onPressed: _busy ? null : _favoriteSelected),
                   IconButton(key: const Key('contacts-groups'), tooltip: 'Gruppen', icon: const Icon(Icons.label_outline), onPressed: _busy ? null : _groupsForSelected),
                   IconButton(key: const Key('contacts-move'), tooltip: 'In anderes Adressbuch verschieben', icon: const Icon(Icons.drive_file_move_outline), onPressed: _busy ? null : _moveSelected),
                   if (_selected.length >= 2) IconButton(key: const Key('contacts-merge'), tooltip: 'Zusammenführen', icon: const Icon(Icons.merge_type), onPressed: _busy ? null : _mergeSelected),
@@ -382,6 +426,17 @@ class _ContactsPageState extends State<ContactsPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 children: [
                   _chip('Alle (${_all.length})', null, key: 'group-chip-all'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+                    child: FilterChip(
+                      key: const Key('fav-chip'),
+                      avatar: Icon(_favOnly ? Icons.star : Icons.star_outline, size: 18),
+                      label: Text('Favoriten (${_all.where(_isFav).length})'),
+                      selected: _favOnly,
+                      showCheckmark: false,
+                      onSelected: (v) => setState(() => _favOnly = v),
+                    ),
+                  ),
                   if (noGroup > 0 && counts.isNotEmpty) _chip('Ohne Gruppe ($noGroup)', ContactGroups.none, key: 'group-chip-none'),
                   for (final e in counts.entries) _chip('${e.key} (${e.value})', e.key, key: 'group-chip-${e.key}'),
                 ],
@@ -389,7 +444,7 @@ class _ContactsPageState extends State<ContactsPage> {
             ),
             Expanded(
               child: shown.isEmpty
-                  ? Center(child: Text(_all.isEmpty ? 'Keine Kontakte geladen.' : 'Keine Treffer.'))
+                  ? Center(child: Text(_all.isEmpty ? 'Keine Kontakte geladen.' : (_favOnly && _search.text.isEmpty && _group == null ? 'Noch keine Favoriten. Stern neben einem Kontakt antippen.' : 'Keine Treffer.')))
                   : ListView.builder(
                       key: const Key('contacts-list'),
                       itemCount: shown.length,
@@ -422,11 +477,22 @@ class _ContactsPageState extends State<ContactsPage> {
       subtitle: sub.isEmpty ? null : Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: _selecting
           ? null
-          : ContactMenuButton(
-              onSelected: (a) => switch (a) {
-                ContactAction.edit => _edit(c),
-                ContactAction.delete => _deleteOne(c),
-              },
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  key: Key('fav-${c.uid}'),
+                  tooltip: _isFav(c) ? 'Aus Favoriten nehmen' : 'Zu Favoriten',
+                  icon: Icon(_isFav(c) ? Icons.star : Icons.star_outline, color: _isFav(c) ? Colors.amber.shade700 : null),
+                  onPressed: _busy ? null : () => _setFavorite([c], !_isFav(c)),
+                ),
+                ContactMenuButton(
+                  onSelected: (a) => switch (a) {
+                    ContactAction.edit => _edit(c),
+                    ContactAction.delete => _deleteOne(c),
+                  },
+                ),
+              ],
             ),
       onTap: _selecting ? () => _toggle(c) : () => _edit(c),
       onLongPress: () => _toggle(c),

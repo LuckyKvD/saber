@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/contact_groups.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/pages/home/contacts_page.dart';
@@ -99,5 +100,48 @@ void main() {
     await tester.tap(find.byKey(const Key('contacts-clear-sel')));
     await tester.pump();
     expect(find.text('Kontakte (4)'), findsOneWidget);
+  });
+
+  testWidgets('Favoriten: Stern, Filter, Auswahl, Rückmeldung', (tester) async {
+    stows.dashFavContacts.value = <String>[];
+    var changed = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ContactsPage(initial: _list, reload: () async => _list, onNew: () async {}, onFavoritesChanged: () => changed++),
+      ),
+    );
+    await tester.pump();
+    // Kontakt 1 ist in Nextcloud schon markiert (starred), sonst keiner.
+    expect(find.text('Favoriten (1)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('fav-2')));
+    await tester.pump();
+    expect(stows.dashFavContacts.value, ['2']);
+    expect(changed, 1);
+    expect(find.text('Favoriten (2)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('fav-chip')));
+    await tester.pump();
+    expect(find.byKey(const Key('contact-1')), findsOneWidget);
+    expect(find.byKey(const Key('contact-2')), findsOneWidget);
+    expect(find.byKey(const Key('contact-4')), findsNothing);
+
+    // Auswahl: Kontakt 2 gewählt, alle gewählten sind Favoriten -> entfernen.
+    await tester.longPress(find.byKey(const Key('contact-2')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('contacts-fav')));
+    await tester.pump();
+    expect(stows.dashFavContacts.value, isEmpty);
+    expect(find.byKey(const Key('contact-2')), findsNothing);
+
+    // Auswahl mehrerer Nicht-Favoriten -> alle zu Favoriten.
+    await tester.tap(find.byKey(const Key('fav-chip')));
+    await tester.pump();
+    await tester.longPress(find.byKey(const Key('contact-3')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('contact-4')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('contacts-fav')));
+    await tester.pump();
+    expect(stows.dashFavContacts.value.toSet(), {'3', '4'});
   });
 }

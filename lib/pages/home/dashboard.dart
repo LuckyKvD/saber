@@ -300,6 +300,14 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     return (all: _allContacts, favs: _favs);
   }
 
+  /// Startseiten-Leiste nach Änderung der Favoriten neu zusammenstellen (ohne Netz).
+  void _applyFavs() {
+    final picked = stows.dashFavContacts.value.toSet();
+    final favs = [for (final c in _allContacts) if (c.markedFavorite || picked.contains(c.uid)) c];
+    stows.dashFavCache.value = jsonEncode([for (final c in favs) c.toJson()]);
+    if (mounted) setState(() => _favs = favs);
+  }
+
   Future<void> _openContacts() async {
     await _loadFavs(force: true);
     if (!mounted) return;
@@ -315,6 +323,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             await _newContact();
           },
           onDuplicates: _openDuplicates,
+          onFavoritesChanged: _applyFavs,
           onSync: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactSyncPage(nextcloud: _allContacts))),
         ),
       ),
