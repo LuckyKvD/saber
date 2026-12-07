@@ -4,6 +4,12 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Email
+import android.provider.ContactsContract.CommonDataKinds.GroupMembership
+import android.provider.ContactsContract.CommonDataKinds.Organization
+import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.CommonDataKinds.Photo
+import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
@@ -55,7 +61,6 @@ class ContactsBridge(private val activity: Activity) {
         )?.use {
             while (it.moveToNext()) groupTitle[it.getLong(0)] = it.getString(1) ?: ""
         }
-        val cm = ContactsContract.CommonDataKinds
         cr.query(
             ContactsContract.Data.CONTENT_URI,
             arrayOf(
@@ -72,21 +77,21 @@ class ContactsBridge(private val activity: Activity) {
                 val o = byId[it.getLong(0)] ?: continue
                 val d1 = it.getString(2) ?: ""
                 when (it.getString(1)) {
-                    cm.StructuredName.CONTENT_ITEM_TYPE -> {
+                    StructuredName.CONTENT_ITEM_TYPE -> {
                         o.put("name", d1)
                         o.put("first", it.getString(3) ?: "")
                         o.put("last", it.getString(4) ?: "")
                     }
-                    cm.Organization.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) o.put("org", d1)
-                    cm.Phone.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) {
+                    Organization.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) o.put("org", d1)
+                    Phone.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) {
                         o.getJSONArray("phones").put(JSONArray().put(it.getInt(3)).put(d1))
                     }
-                    cm.Email.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) o.getJSONArray("emails").put(d1)
-                    cm.GroupMembership.CONTENT_ITEM_TYPE -> {
+                    Email.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) o.getJSONArray("emails").put(d1)
+                    GroupMembership.CONTENT_ITEM_TYPE -> {
                         val t = groupTitle[d1.toLongOrNull() ?: -1L]
                         if (!t.isNullOrEmpty()) o.getJSONArray("groups").put(t)
                     }
-                    cm.Photo.CONTENT_ITEM_TYPE -> if (!it.isNull(5)) o.put("photo", true)
+                    Photo.CONTENT_ITEM_TYPE -> if (!it.isNull(5)) o.put("photo", true)
                 }
             }
         }
