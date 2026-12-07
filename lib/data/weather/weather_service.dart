@@ -115,6 +115,9 @@ class Weather extends ChangeNotifier {
   WxForecast? home;
   String place = '';
   bool loading = false;
+
+  /// Grund, warum der letzte Abruf kein Wetter geliefert hat (für die Anzeige); null = alles gut.
+  String? lastError;
   final _cache = <String, WxForecast>{};
   final _inflight = <String, Future<WxForecast?>>{};
   Map<String, Object?>? _geo;
@@ -130,7 +133,7 @@ class Weather extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
-      final loc = await Diary.captureLocation();
+      final loc = await Diary.captureLocation().timeout(const Duration(seconds: 30), onTimeout: () => null);
       double? lat = loc?.lat, lon = loc?.lon;
       if (lat == null || lon == null) {
         final saved = _savedHome();
@@ -141,9 +144,19 @@ class Weather extends ChangeNotifier {
         place = await _placeName(lat, lon) ?? place;
         stows.weatherHome.value = jsonEncode({'lat': lat, 'lon': lon, 'p': place});
       }
-      if (lat == null || lon == null) return;
-      home = await _forecast(lat, lon, _homeTtl);
+      if (lat == null || lon == null) {
+        lastError = 'Kein Standort verfügbar.';
+        return;
+      }
+      final f = await _forecast(lat, lon, _homeTtl);
+      if (f != null) {
+        home = f;
+        lastError = null;
+      } else {
+        lastError ??= 'Wetter nicht abrufbar.';
+      }
     } on Object catch (e) {
+      lastError = 'Wetter nicht aktualisiert: $e';
       _log.warning('Wetter nicht aktualisiert: $e');
     } finally {
       loading = false;
@@ -181,25 +194,38 @@ class Weather extends ChangeNotifier {
   }
 
   Future<WxForecast?> _fetch(String la, String lo, String key) async {
-    try {
-      final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
-        'latitude': la,
-        'longitude': lo,
-        'current': 'temperature_2m,weather_code',
-        'hourly': 'temperature_2m,weather_code,precipitation_probability',
-        'daily': 'precipitation_probability_max',
-        'forecast_days': '16',
-        'timezone': 'auto',
-      });
-      final r = await http.get(uri).timeout(const Duration(seconds: 15));
-      if (r.statusCode != 200) return null;
-      final f = WxForecast.parse(r.body, DateTime.now());
-      if (f != null) _cache[key] = f;
-      return f;
-    } on Object catch (e) {
-      _log.warning('Wetterabruf fehlgeschlagen: $e');
-      return null;
+    final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
+      'latitude': la,
+      'longitude': lo,
+      'current': 'temperature_2m,weather_code',
+      'hourly': 'temperature_2m,weather_code,precipitation_probability',
+      'daily': 'precipitation_probability_max',
+      'forecast_days': '16',
+      'timezone': 'auto',
+    });
+    // Zwei Versuche: ein kurzer Netzaussetzer soll die Anzeige nicht leer lassen.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final r = await http.get(uri).timeout(const Duration(seconds: 15));
+        if (r.statusCode != 200) {
+          final body = r.body.length > 120 ? r.body.substring(0, 120) : r.body;
+          lastError = 'Open-Meteo: Status ${r.statusCode} $body';
+        } else {
+          final f = WxForecast.parse(r.body, DateTime.now());
+          if (f != null) {
+            _cache[key] = f;
+            lastError = null;
+            return f;
+          }
+          lastError = 'Open-Meteo: Antwort nicht lesbar.';
+        }
+      } on Object catch (e) {
+        lastError = 'Abruf fehlgeschlagen: $e';
+      }
+      _log.warning('Wetterabruf (Versuch ${attempt + 1}): $lastError');
+      if (attempt == 0) await Future<void>.delayed(const Duration(seconds: 2));
     }
+    return null;
   }
 
   // ------------------------------------------------------------ Tagebuch

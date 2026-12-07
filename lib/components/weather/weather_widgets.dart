@@ -21,6 +21,9 @@ void showWeatherSheet(BuildContext context) {
                 if (p != null) ...[
                   const SizedBox(height: 8),
                   Text('${p.emoji}  ${WxIcons.label(p.code)} · ${p.tempText} · Regen bis heute Abend bis zu ${p.rain} %'),
+                ] else if (!w.loading && w.lastError != null) ...[
+                  const SizedBox(height: 8),
+                  Text('Kein Wetter: ${w.lastError}', key: const Key('weather-error'), style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
                 ],
                 const SizedBox(height: 8),
                 const Text(Weather.attribution, style: TextStyle(fontSize: 12)),
@@ -77,6 +80,12 @@ class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
                     Icon(Icons.place_outlined, size: 14, color: style?.color),
                     const SizedBox(width: 2),
                     Flexible(child: Text(w.place.isEmpty ? 'Aktueller Standort' : w.place, key: const Key('weather-place-text'), style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    if (p == null && !w.loading && w.lastError != null) ...[
+                      const SizedBox(width: 10),
+                      Icon(Icons.cloud_off_outlined, size: 13, color: style?.color),
+                      const SizedBox(width: 3),
+                      Text('kein Wetter', key: const Key('weather-off'), style: style),
+                    ],
                     if (p != null) ...[
                       const SizedBox(width: 10),
                       Text(p.emoji, style: const TextStyle(fontSize: 14)),
