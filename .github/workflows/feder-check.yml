@@ -1,0 +1,44 @@
+name: Feder Prüfung (ohne APK)
+
+# Nur Abhängigkeiten auflösen, Code prüfen und ausgewählte Tests laufen lassen.
+# Braucht keine Signier-Secrets und läuft deshalb auf jedem Branch.
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Testdateien (Leerzeichen-getrennt)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: false
+          persist-credentials: false
+
+      - uses: "./.github/shared_workflows/install_apt_dependencies"
+
+      - name: Setup Flutter
+        uses: adil192/setup-flutter-submodule@2ece31d15023c66b1e2ee16bcf57db2ebeaa08b6 # v3
+        with:
+          flutter-path: submodules/flutter
+          no-save-caches: true
+
+      - run: flutter config --no-cli-animations
+      - run: ./patches/pre/remove_proprietary_dependencies.sh
+      - run: patch pubspec.lock < patches/pre/pubspec-fdroid.lock.patch
+      - run: flutter pub get
+      - name: Analyze
+        run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
+      - name: Tests
+        if: ${{ inputs.tests != '' }}
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: flutter test $TESTS
