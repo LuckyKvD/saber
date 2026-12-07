@@ -129,8 +129,11 @@ class Weather extends ChangeNotifier {
   static const _homeTtl = Duration(minutes: 20);
   static const _eventTtl = Duration(hours: 3);
 
+  static String _hms(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:${t.second.toString().padLeft(2, '0')}';
+
   /// Ort und Vorhersage fürs Zuhause (aktueller Standort).
   Future<void> refreshHome({bool force = false}) async {
+    _log.info('Wetter: Abruf angefordert um ${_hms(DateTime.now())} (an: ${stows.weatherOn.value}, läuft: $loading, Stand: ${home == null ? 'keiner' : 'vorhanden'})');
     if (!supported || !stows.weatherOn.value || loading) return;
     final h = home;
     if (!force && h != null && DateTime.now().difference(h.fetched) < _homeTtl) return;
@@ -163,7 +166,7 @@ class Weather extends ChangeNotifier {
       ..reset()
       ..start();
     stage = name;
-    _log.info('Wetter-Schritt „$name“ (bisher: ${_marks.join(' · ')})');
+    _log.info('Wetter-Schritt „$name“ um ${_hms(DateTime.now())} (bisher: ${_marks.join(' · ')})');
     timings = _marks.join(' · ');
     notifyListeners();
   }
@@ -177,6 +180,7 @@ class Weather extends ChangeNotifier {
   Future<void> _refreshHome() async {
     _marks.clear();
     timings = '';
+    _sw.stop();
     // Zuerst mit dem gespeicherten Ort: das Wetter erscheint, ohne auf die Ortung zu warten.
     final saved = _savedHome();
     double? lat = saved?.$1, lon = saved?.$2;
@@ -258,9 +262,9 @@ class Weather extends ChangeNotifier {
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         final t0 = DateTime.now();
-        _log.info('Open-Meteo: Abruf startet (Versuch ${attempt + 1})');
+        _log.info('Open-Meteo: Abruf startet um ${_hms(t0)} (Versuch ${attempt + 1})');
         final r = await http.get(uri).timeout(const Duration(seconds: 15));
-        _log.info('Open-Meteo: Antwort ${r.statusCode} nach ${DateTime.now().difference(t0).inMilliseconds} ms');
+        _log.info('Open-Meteo: Antwort ${r.statusCode} nach ${DateTime.now().difference(t0).inMilliseconds} ms (${_hms(DateTime.now())})');
         if (r.statusCode != 200) {
           final body = r.body.length > 120 ? r.body.substring(0, 120) : r.body;
           lastError = 'Open-Meteo: Status ${r.statusCode} $body';

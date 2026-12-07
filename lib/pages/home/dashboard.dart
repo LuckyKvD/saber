@@ -101,6 +101,12 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     WidgetsBinding.instance.addObserver(this);
     Weather.instance.addListener(_weatherChanged);
     unawaited(Weather.instance.refreshHome());
+    // Falls der erste Abruf nichts liefert (Einstellungen noch nicht gelesen o. ä.): bald noch einmal versuchen.
+    for (final s in const [4, 20, 60]) {
+      Future<void>.delayed(Duration(seconds: s), () {
+        if (mounted && Weather.instance.home == null) unawaited(Weather.instance.refreshHome());
+      });
+    }
     stows.weatherOn.addListener(_weatherChanged);
     _readCache();
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_widgetAction()));
