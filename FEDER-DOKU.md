@@ -1046,3 +1046,12 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Startseite: Ort (GPS), Wettersymbol, Temperatur und Regenwahrscheinlichkeit stehen gemeinsam in einer kleinen Zeile unter der Kopfzeile (rechtsbündig, Antippen öffnet die Wetter-Details). Auf dem Handy ist das Datum etwas kleiner.
 - Raster der Startseite: Auf schmalen Bildschirmen (unter 600 dp, Handy hochkant) gibt es doppelt so viele Spalten (8 statt 4, `DashGrid.scaleFor`), Widgets lassen sich in halben Zellen verbreitern. Die Widgets selbst sehen ihre Größe in ganzen Zellen. Das bisherige Layout wird beim ersten Start übernommen (Schlüssel `h4` → `hf8`, Lage und Breite mal 2); breitere Bildschirme sind unverändert.
 - Tagebuch: Der Eintrag-Ort (`….ort`) enthält jetzt optional `place` (Ortsname) und `wx` (Tageswetter: Code, Tiefst-/Höchstwert, Regenwahrscheinlichkeit). Beim Anlegen des heutigen Eintrags werden Ortsname und Wetter gleich mitgespeichert. Im Eintragsmenü: „Ort nachtragen/ändern …“ (Ortsname per Open-Meteo-Ortssuche oder „Standort jetzt“) und „Wetter des Tages zum Eintrag speichern“ für ältere Einträge mit Ort. Wetter: bis 90 Tage zurück aus der Vorhersage-API, weiter zurück aus dem Archiv (ohne Regenwahrscheinlichkeit). Gesendet werden gerundete Koordinaten bzw. der eingegebene Ortsname.
+
+## Kontakte: Import, Favoriten, Organizer (Builds 483–492)
+- **Import** (Kontakte → Abgleich → Import): Android-Kontakte (Google, Samsung u. a.) werden mit Vorschau und Fotos in ein Nextcloud-Adressbuch übernommen. Dubletten werden erkannt, DAVx5-Quellen sind vorab abgewählt.
+- **Favoriten:** Stern pro Kontakt, Filter-Chip „Favoriten“, Mehrfachauswahl. Gespeichert wird als Kategorie „Favoriten“ in der Nextcloud-Karte, damit alle Geräte dieselben Favoriten sehen. Lokale Favoriten werden beim Start einmalig übernommen.
+- **Organizer:** Ein gemeinsamer Reiter mit zweiter Zeile Kalender · To-Do · Kontakte · E-Mail (E-Mail noch Platzhalter). Die Umschaltung Termine/Beides/To-Dos liegt hinter dem Regler-Symbol im Kalender.
+- **Zähler:** Roter Punkt an der Lesestube (ungelesene News); für E-Mail vorbereitet.
+- **Schmale Notizrücken** in Favoriten/Zuletzt (Breite 40, Schrift 11).
+- **Widget:** Aufgaben, die im Android-Widget abgehakt werden, übernimmt Feder beim Start/Fortsetzen nach, falls der Hintergrunddienst es nicht geschafft hat.
+- **Wetter:** Protokoll mit Uhrzeiten je Schritt; Wiederholversuche beim Start (Ursache der Startverzögerung noch in Untersuchung).
