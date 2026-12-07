@@ -43,11 +43,11 @@ class DavContact {
   );
 
   /// Kategorien, die Nextcloud-Kontakte und gängige Apps für Favoriten nutzen.
-  static const _favMarkers = {'starred', 'favorit', 'favoriten', 'favorite', 'favorites', 'favourite', 'favourites'};
+  static const favMarkers = {'starred', 'favorit', 'favoriten', 'favorite', 'favorites', 'favourite', 'favourites'};
 
   /// Fakt: ob und wie Nextcloud Contacts den Stern speichert, ist nicht verbindlich
   /// dokumentiert. Erkannt wird deshalb eine Kategorie wie „starred“ oder „Favorit“.
-  bool get markedFavorite => categories.any((c) => _favMarkers.contains(c.trim().toLowerCase()));
+  bool get markedFavorite => categories.any((c) => favMarkers.contains(c.trim().toLowerCase()));
 
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
@@ -104,6 +104,9 @@ class DavContactDetail {
 
 abstract class DavContacts {
   static String escape(String s) => s.replaceAll(r'\', r'\\').replaceAll(';', r'\;').replaceAll(',', r'\,').replaceAll('\n', r'\n');
+
+  /// Name der Eigenschaft einer vCard-Zeile (Großbuchstaben, ohne Gruppe und Parameter).
+  static String propName(String line) => _prop(line);
 
   static String _prop(String line) {
     final colon = line.indexOf(':');

@@ -1507,6 +1507,20 @@ abstract class NextcloudDav {
     await delete(_contactUrl(c).toString());
   }
 
+  /// Verschiebt einen Kontakt in ein anderes Adressbuch: erst im Ziel anlegen, dann im Quell-Adressbuch
+  /// löschen. Scheitert das Anlegen, bleibt der Kontakt unverändert.
+  static Future<void> moveContact(DavContact c, DavCollection target) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final from = _contactUrl(c);
+    final name = from.pathSegments.lastWhere((s) => s.isNotEmpty, orElse: () => '${c.uid}.vcf');
+    final to = target.url.resolve(name);
+    if (to == from) return;
+    final card = (await _get(from)).body;
+    await _put(to, 'text/vcard; charset=utf-8', card, 'den Kontakt');
+    await delete(from.toString());
+  }
+
   /// Legt einen Kontakt (vCard 3.0) an und gibt dessen UID zurück.
   /// [phones] (mit Bezeichnung) hat Vorrang vor der einzelnen [phone].
   static Future<String> createContact({

@@ -40,6 +40,7 @@ import 'package:saber/pages/home/dash/dash_registry.dart';
 import 'package:saber/pages/home/dash/dash_util.dart';
 import 'package:saber/pages/home/dash/dash_widgets.dart';
 import 'package:saber/pages/home/dashboard_edit.dart';
+import 'package:saber/pages/home/contacts_page.dart';
 import 'package:saber/pages/home/dial_pad.dart';
 import 'package:saber/pages/home/dashboard_month.dart';
 import 'package:saber/pages/home/home.dart';
@@ -296,6 +297,26 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     _snack('${r.contact.name} gespeichert.');
     await _loadFavs(force: true);
     return (all: _allContacts, favs: _favs);
+  }
+
+  Future<void> _openContacts() async {
+    await _loadFavs(force: true);
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ContactsPage(
+          initial: _allContacts,
+          reload: () async {
+            await _loadFavs(force: true);
+            return _allContacts;
+          },
+          onNew: () async {
+            await _newContact();
+          },
+          onDuplicates: _openDuplicates,
+        ),
+      ),
+    );
   }
 
   Future<void> _openDuplicates() async {
@@ -1050,7 +1071,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               ]
             : [
                 IconButton(key: const Key('dash-edit-btn'), tooltip: 'Startseite bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => _setEditing(true)),
-                IconButton(key: const Key('new-contact-btn'), tooltip: 'Neuer Kontakt', icon: const Icon(Icons.person_add_alt_1), onPressed: () => _newContact()),
+                IconButton(key: const Key('new-contact-btn'), tooltip: 'Kontakte', icon: const Icon(Icons.contacts_outlined), onPressed: _openContacts),
                 if (_loading)
                   const Padding(
                     padding: EdgeInsets.all(14),
