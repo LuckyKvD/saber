@@ -67,7 +67,8 @@ dependencies:
 
   crypto: ^3.0.2
   cryptography: 2.9.0
-  encrypt: ^5.0.1
+  pointycastle: ^4.0.0  # Saber-Altentschlüsselung (Import); vorher encrypt-Paket
+  enough_mail: 3.0.0  # Feder-Post: IMAP/SMTP (MPL-2.0, unverändert genutzt)
 
   http: ^1.1.0
   video_player: ^2.9.0

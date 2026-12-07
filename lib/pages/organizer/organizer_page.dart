@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/pages/calendar/calendar_page.dart';
+import 'package:saber/pages/mail/mail_home.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
 import 'package:saber/pages/tasks/tasks_page.dart';
 
@@ -38,7 +39,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
       OrganizerTab.calendar => const CalendarPage(),
       OrganizerTab.todo => const TasksPage(),
       OrganizerTab.contacts => const ContactsHost(),
-      OrganizerTab.mail => const _MailSoon(),
+      OrganizerTab.mail => const MailHome(),
     };
   }
 
@@ -89,16 +90,4 @@ class _OrganizerPageState extends State<OrganizerPage> {
       ),
     );
   }
-}
-
-class _MailSoon extends StatelessWidget {
-  const _MailSoon();
-
-  @override
-  Widget build(BuildContext context) => const Center(
-    child: Padding(
-      padding: EdgeInsets.all(24),
-      child: Text('E-Mail folgt. Hier erscheinen später deine privaten IMAP-Postfächer.', key: Key('org-mail-soon'), textAlign: TextAlign.center),
-    ),
-  );
 }

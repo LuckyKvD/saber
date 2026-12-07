@@ -3,23 +3,60 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:encrypt/encrypt.dart';
+import 'package:pointycastle/export.dart';
 
 /// NUR LESEN: Entschlüsselung des alten Saber-Verfahrens, ausschließlich für
 /// den Import eigener Notizen als Kopie. Feder verschlüsselt nie mehr so.
 ///
 /// Das alte Verfahren (aus dem Saber-Quelltext): Schlüssel = SHA-256(Passwort +
-/// festes Salz), AES (Standardmodus des `encrypt`-Pakets: SIC, ohne
-/// Authentifizierung), ein IV pro Konto aus `config.sbc`.
+/// festes Salz), AES im SIC-/CTR-Modus mit PKCS7-Auffüllung (Standard des
+/// früher genutzten `encrypt`-Pakets), ohne Authentifizierung, ein IV pro Konto
+/// aus `config.sbc`. Umgesetzt direkt mit pointycastle, damit Feder kein
+/// `encrypt`-Paket mehr braucht (dessen pointycastle-3-Bindung verträgt sich
+/// nicht mit dem Mail-Paket).
 class SaberLegacyCrypto {
   SaberLegacyCrypto._(this._keyBytes, this._iv);
 
   static const reproducibleSalt = r'8MnPs64@R&mF8XjWeLrD';
 
   final Uint8List _keyBytes;
-  final IV _iv;
+  final Uint8List _iv;
 
-  Encrypter get _encrypter => Encrypter(AES(Key(_keyBytes)));
+  /// AES-CTR (entspricht SIC) ver- oder entschlüsseln, ohne Auffüllung.
+  static Uint8List ctr(Uint8List key, Uint8List iv, Uint8List data) {
+    final cipher = CTRStreamCipher(AESEngine())
+      ..init(false, ParametersWithIV(KeyParameter(key), iv));
+    return cipher.process(data);
+  }
+
+  /// PKCS7-Auffüllung entfernen; wirft bei ungültiger Auffüllung.
+  static Uint8List unpad(Uint8List data) {
+    if (data.isEmpty || data.length % 16 != 0) {
+      throw const FormatException('Länge');
+    }
+    final n = data.last;
+    if (n < 1 || n > 16) throw const FormatException('Auffüllung');
+    for (var i = data.length - n; i < data.length; i++) {
+      if (data[i] != n) throw const FormatException('Auffüllung');
+    }
+    return Uint8List.sublistView(data, 0, data.length - n);
+  }
+
+  /// Gegenstück zum Entschlüsseln (nur für Tests und Prüfwerte).
+  static Uint8List encryptPadded(Uint8List key, Uint8List iv, List<int> plain) {
+    final n = 16 - plain.length % 16;
+    final padded = Uint8List(plain.length + n)
+      ..setAll(0, plain)
+      ..fillRange(plain.length, plain.length + n, n);
+    return ctr(key, iv, padded);
+  }
+
+  static Uint8List _decrypt(Uint8List key, Uint8List iv, Uint8List data) =>
+      unpad(ctr(key, iv, data));
+
+  static Uint8List keyFor(String password) => Uint8List.fromList(
+    sha256.convert(utf8.encode(password + reproducibleSalt)).bytes,
+  );
 
   /// Erstellt den Entschlüsseler aus dem Inhalt der Saber-`config.sbc`.
   /// Wirft [SaberLegacyWrongPassword], wenn das Passwort nicht passt.
@@ -32,14 +69,18 @@ class SaberLegacyCrypto {
     if (ivB64 == null || encKey == null) {
       throw const SaberLegacyWrongPassword('config.sbc unvollständig.');
     }
-    final hashed = sha256.convert(utf8.encode(password + reproducibleSalt));
-    final keyBytes = Uint8List.fromList(hashed.bytes);
-    final iv = IV.fromBase64(ivB64);
+    final keyBytes = keyFor(password);
+    final Uint8List iv;
+    try {
+      iv = base64.decode(ivB64);
+    } catch (_) {
+      throw const SaberLegacyWrongPassword('config.sbc unvollständig.');
+    }
 
     // Prüfung: Der gespeicherte Dateischlüssel muss sich zu 32 gültigen Bytes
     // entschlüsseln lassen (es gibt keine echte Authentifizierung).
     try {
-      final key = Encrypter(AES(Key(keyBytes))).decrypt64(encKey, iv: iv);
+      final key = utf8.decode(_decrypt(keyBytes, iv, base64.decode(encKey)));
       if (base64.decode(key).length != 32) {
         throw const FormatException('Länge');
       }
@@ -49,10 +90,19 @@ class SaberLegacyCrypto {
     return SaberLegacyCrypto._(keyBytes, iv);
   }
 
+  static Uint8List _hexDecode(String hex) {
+    if (hex.length.isOdd) throw const FormatException('Hex');
+    final out = Uint8List(hex.length ~/ 2);
+    for (var i = 0; i < out.length; i++) {
+      out[i] = int.parse(hex.substring(i * 2, i * 2 + 2), radix: 16);
+    }
+    return out;
+  }
+
   /// Hex-Dateiname (ohne `.sbe`) -> ursprünglicher Pfad, z. B. `/Ordner/a.sbn2`.
   String? decryptPath(String hexName) {
     try {
-      var decrypted = _encrypter.decrypt16(hexName, iv: _iv);
+      var decrypted = utf8.decode(_decrypt(_keyBytes, _iv, _hexDecode(hexName)));
       // Saber-Altlast: Dateien, die mit `null/` statt `/` beginnen.
       if (decrypted.startsWith('null/')) {
         decrypted = decrypted.substring('null/'.length - 1);
@@ -70,17 +120,13 @@ class SaberLegacyCrypto {
     required bool isOldJson,
   }) {
     final keyBytes = _keyBytes;
-    final ivBytes = _iv.bytes;
+    final iv = _iv;
     return Isolate.run(() {
-      final encrypter = Encrypter(AES(Key(keyBytes)));
-      final iv = IV(ivBytes);
       if (isOldJson) {
-        final text = utf8.decode(encrypted);
-        return Uint8List.fromList(utf8.encode(encrypter.decrypt64(text, iv: iv)));
+        final text = utf8.decode(encrypted).trim();
+        return _decrypt(keyBytes, iv, base64.decode(text));
       }
-      return Uint8List.fromList(
-        encrypter.decryptBytes(Encrypted(encrypted), iv: iv),
-      );
+      return _decrypt(keyBytes, iv, encrypted);
     });
   }
 
@@ -88,13 +134,8 @@ class SaberLegacyCrypto {
   /// Server-Dateien). Liefert die rohen Bytes.
   Future<Uint8List> decryptRaw(Uint8List encrypted) {
     final keyBytes = _keyBytes;
-    final ivBytes = _iv.bytes;
-    return Isolate.run(() {
-      final encrypter = Encrypter(AES(Key(keyBytes), padding: null));
-      return Uint8List.fromList(
-        encrypter.decryptBytes(Encrypted(encrypted), iv: IV(ivBytes)),
-      );
-    });
+    final iv = _iv;
+    return Isolate.run(() => ctr(keyBytes, iv, encrypted));
   }
 }
 

@@ -1055,3 +1055,9 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - **Schmale Notizrücken** in Favoriten/Zuletzt (Breite 40, Schrift 11).
 - **Widget:** Aufgaben, die im Android-Widget abgehakt werden, übernimmt Feder beim Start/Fortsetzen nach, falls der Hintergrunddienst es nicht geschafft hat.
 - **Wetter:** Protokoll mit Uhrzeiten je Schritt; Wiederholversuche beim Start (Ursache der Startverzögerung noch in Untersuchung).
+
+## Post, Phase 1a: Server-Check (Branch `feature/post-1`)
+- Organizer → Chip „E-Mail“ → „Server prüfen“. Liest TLS-Zertifikat, IMAP-CAPABILITY vor und nach der Anmeldung, NAMESPACE, Ordnerzahl und Sonderordner (SPECIAL-USE), QUOTA, SMTP-EHLO auf 465 und 587 inkl. Anmeldung, ManageSieve-Port 4190. Es wird keine Mail geöffnet.
+- Zugangsdaten werden nicht gespeichert und nicht protokolliert. „Als Text kopieren“ ersetzt Server- und Benutzernamen durch `<verborgen>`.
+- Neue Abhängigkeit `enough_mail` 3.0.0 (MPL-2.0, unverändert genutzt; MPL-2.0 ist ohne den Zusatz „Incompatible With Secondary Licenses“ mit GPL-3.0 kombinierbar, die Quelltexte tragen ihn nicht). Die Lizenz erscheint automatisch auf der Lizenzseite der App.
+- `encrypt` entfernt: Es band pointycastle 3, `enough_mail` braucht pointycastle 4. Die Saber-Altentschlüsselung (nur Import) läuft jetzt direkt über pointycastle (AES-SIC/CTR + PKCS7, wie zuvor). Ein Test mit unabhängig berechneten Prüfwerten sichert ab, dass alte Saber-Dateien weiter lesbar sind.
