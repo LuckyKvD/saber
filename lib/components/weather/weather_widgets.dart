@@ -21,7 +21,10 @@ void showWeatherSheet(BuildContext context) {
                 if (p != null) ...[
                   const SizedBox(height: 8),
                   Text('${p.emoji}  ${WxIcons.label(p.code)} · ${p.tempText} · Regen bis heute Abend bis zu ${p.rain} %'),
-                ] else if (!w.loading && w.lastError != null) ...[
+                ] else if (w.loading) ...[
+                  const SizedBox(height: 8),
+                  Text('Lädt … Schritt: ${w.stage.isEmpty ? 'Start' : w.stage}', key: const Key('weather-stage')),
+                ] else if (w.lastError != null) ...[
                   const SizedBox(height: 8),
                   Text('Kein Wetter: ${w.lastError}', key: const Key('weather-error'), style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
                 ],

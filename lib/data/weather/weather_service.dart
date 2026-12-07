@@ -118,6 +118,9 @@ class Weather extends ChangeNotifier {
 
   /// Grund, warum der letzte Abruf kein Wetter geliefert hat (für die Anzeige); null = alles gut.
   String? lastError;
+
+  /// Aktueller Schritt des Abrufs (für die Anzeige, solange er läuft).
+  String stage = '';
   final _cache = <String, WxForecast>{};
   final _inflight = <String, Future<WxForecast?>>{};
   Map<String, Object?>? _geo;
@@ -131,36 +134,49 @@ class Weather extends ChangeNotifier {
     final h = home;
     if (!force && h != null && DateTime.now().difference(h.fetched) < _homeTtl) return;
     loading = true;
+    stage = 'Standort';
     notifyListeners();
     try {
-      final loc = await Diary.captureLocation().timeout(const Duration(seconds: 30), onTimeout: () => null);
-      double? lat = loc?.lat, lon = loc?.lon;
-      if (lat == null || lon == null) {
-        final saved = _savedHome();
-        lat = saved?.$1;
-        lon = saved?.$2;
-        if (place.isEmpty) place = saved?.$3 ?? '';
-      } else {
-        place = await _placeName(lat, lon) ?? place;
-        stows.weatherHome.value = jsonEncode({'lat': lat, 'lon': lon, 'p': place});
-      }
-      if (lat == null || lon == null) {
-        lastError = 'Kein Standort verfügbar.';
-        return;
-      }
-      final f = await _forecast(lat, lon, _homeTtl);
-      if (f != null) {
-        home = f;
-        lastError = null;
-      } else {
-        lastError ??= 'Wetter nicht abrufbar.';
-      }
+      await _refreshHome().timeout(const Duration(seconds: 75));
+    } on TimeoutException {
+      lastError = 'Zeitüberschreitung im Schritt „$stage“.';
+      _log.warning(lastError);
     } on Object catch (e) {
       lastError = 'Wetter nicht aktualisiert: $e';
       _log.warning('Wetter nicht aktualisiert: $e');
     } finally {
       loading = false;
+      stage = '';
       notifyListeners();
+    }
+  }
+
+  Future<void> _refreshHome() async {
+    final loc = await Diary.captureLocation().timeout(const Duration(seconds: 30), onTimeout: () => null);
+    double? lat = loc?.lat, lon = loc?.lon;
+    if (lat == null || lon == null) {
+      final saved = _savedHome();
+      lat = saved?.$1;
+      lon = saved?.$2;
+      if (place.isEmpty) place = saved?.$3 ?? '';
+    } else {
+      stage = 'Ortsname';
+      notifyListeners();
+      place = await _placeName(lat, lon) ?? place;
+      stows.weatherHome.value = jsonEncode({'lat': lat, 'lon': lon, 'p': place});
+    }
+    if (lat == null || lon == null) {
+      lastError = 'Kein Standort verfügbar.';
+      return;
+    }
+    stage = 'Wetterabruf';
+    notifyListeners();
+    final f = await _forecast(lat, lon, _homeTtl);
+    if (f != null) {
+      home = f;
+      lastError = null;
+    } else {
+      lastError ??= 'Wetter nicht abrufbar.';
     }
   }
 
