@@ -125,6 +125,12 @@ class _ContactsPageState extends State<ContactsPage> {
     widget.onFavoritesChanged?.call();
   }
 
+  List<DavContact> get _chosen => [for (final c in _all) if (_selected.contains(c.uid)) c];
+
+  void _toggle(DavContact c) => setState(() {
+    if (!_selected.remove(c.uid)) _selected.add(c.uid);
+  });
+
   Future<void> _favoriteSelected() async {
     final list = _chosen;
     if (list.isEmpty) return;
