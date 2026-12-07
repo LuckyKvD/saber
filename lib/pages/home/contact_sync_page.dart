@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/android_contacts.dart';
 import 'package:saber/data/tasks/contact_sync_diff.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
+import 'package:saber/pages/home/contact_import_page.dart';
 
 /// Vergleich der Kontaktquellen: Nextcloud-Adressbuch und alle Konten im Android-Telefonbuch
 /// (Google, Samsung, DAVx5, nur Gerät). Diese Seite ändert nichts, sie zeigt nur, wo Kontakte
@@ -98,7 +99,15 @@ class _ContactSyncPageState extends State<ContactSyncPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kontakte abgleichen'),
-        actions: [IconButton(key: const Key('sync-reload'), tooltip: 'Neu lesen', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _load)],
+        actions: [
+          IconButton(
+            key: const Key('sync-import'),
+            tooltip: 'Nach Nextcloud übertragen',
+            icon: const Icon(Icons.cloud_upload_outlined),
+            onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => ContactImportPage(nextcloud: widget.nextcloud, loadAndroid: widget.loadAndroid, askPermission: widget.askPermission))),
+          ),
+          IconButton(key: const Key('sync-reload'), tooltip: 'Neu lesen', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _load),
+        ],
         bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator(minHeight: 3)) : null,
       ),
       body: _error != null

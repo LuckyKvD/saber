@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +19,12 @@ class AndroidContact {
     this.groups = const [],
     this.org = '',
     this.hasPhoto = false,
+    this.first = '',
+    this.last = '',
+    this.note = '',
+    this.birthday = '',
+    this.addresses = const [],
+    this.urls = const [],
   });
 
   final int id;
@@ -29,6 +36,16 @@ class AndroidContact {
   final List<String> groups;
   final String org;
   final bool hasPhoto;
+  final String first;
+  final String last;
+  final String note;
+
+  /// Geburtstag wie Android ihn liefert: `2001-05-17` oder ohne Jahr `--05-17`.
+  final String birthday;
+
+  /// Adressen: Art (1 privat, 2 Arbeit, 3 sonstige), Straße, Ort, Region, PLZ, Land.
+  final List<AndroidAddress> addresses;
+  final List<String> urls;
 
   /// Schlüssel des Kontos (Typ und Name).
   String get sourceKey => '$type|$account';
@@ -45,6 +62,8 @@ class AndroidContact {
     3 => 'Arbeit',
     1 => 'Privat',
     12 => 'Haupt',
+    4 || 5 || 13 => 'Fax',
+    17 => 'Arbeit',
     _ => 'Telefon',
   };
 
@@ -59,6 +78,15 @@ class AndroidContact {
       name: '${o['name'] ?? ''}',
       org: '${o['org'] ?? ''}',
       hasPhoto: o['photo'] == true,
+      first: '${o['first'] ?? ''}',
+      last: '${o['last'] ?? ''}',
+      note: '${o['note'] ?? ''}',
+      birthday: '${o['bday'] ?? ''}',
+      urls: [for (final u in (o['urls'] as List? ?? const [])) '$u'],
+      addresses: [
+        for (final a in (o['adr'] as List? ?? const []))
+          if (a is List && a.length >= 6) AndroidAddress(type: (a[0] as num?)?.toInt() ?? 3, street: '${a[1]}', city: '${a[2]}', region: '${a[3]}', zip: '${a[4]}', country: '${a[5]}'),
+      ],
       phones: [
         for (final p in (o['phones'] as List? ?? const []))
           if (p is List && p.length == 2) DavPhone(_phoneLabel((p[0] as num?)?.toInt() ?? 0), '${p[1]}'),
@@ -67,6 +95,13 @@ class AndroidContact {
       groups: [for (final g in (o['groups'] as List? ?? const [])) '$g'],
     );
   }
+}
+
+/// Eine Adresse eines Android-Kontakts.
+class AndroidAddress {
+  const AndroidAddress({required this.type, this.street = '', this.city = '', this.region = '', this.zip = '', this.country = ''});
+  final int type;
+  final String street, city, region, zip, country;
 }
 
 /// Lesender Zugriff auf das Android-Telefonbuch (alle Konten).
@@ -81,6 +116,9 @@ abstract class AndroidContacts {
     final json = await _channel.invokeMethod<String>('read');
     return parse(json ?? '[]');
   }
+
+  /// Das Foto eines Einzelkontakts (groß, wenn vorhanden); null ohne Foto.
+  static Future<Uint8List?> photo(int rawId) => _channel.invokeMethod<Uint8List>('photo', {'id': rawId});
 
   @visibleForTesting
   static List<AndroidContact> parse(String json) => [

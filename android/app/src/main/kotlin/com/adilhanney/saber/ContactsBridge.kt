@@ -2,9 +2,14 @@ package com.adilhanney.saber
 
 import android.Manifest
 import android.app.Activity
+import android.content.ContentUris
 import android.content.pm.PackageManager
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
+import android.provider.ContactsContract.CommonDataKinds.Event
+import android.provider.ContactsContract.CommonDataKinds.Note
+import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
+import android.provider.ContactsContract.CommonDataKinds.Website
 import android.provider.ContactsContract.CommonDataKinds.GroupMembership
 import android.provider.ContactsContract.CommonDataKinds.Organization
 import android.provider.ContactsContract.CommonDataKinds.Phone
@@ -50,6 +55,10 @@ class ContactsBridge(private val activity: Activity) {
                     put("emails", JSONArray())
                     put("groups", JSONArray())
                     put("photo", false)
+                    put("note", "")
+                    put("bday", "")
+                    put("adr", JSONArray())
+                    put("urls", JSONArray())
                 }
             }
         }
@@ -70,6 +79,11 @@ class ContactsBridge(private val activity: Activity) {
                 ContactsContract.Data.DATA2,
                 ContactsContract.Data.DATA3,
                 ContactsContract.Data.DATA14,
+                ContactsContract.Data.DATA4,
+                ContactsContract.Data.DATA7,
+                ContactsContract.Data.DATA8,
+                ContactsContract.Data.DATA9,
+                ContactsContract.Data.DATA10,
             ),
             null, null, null
         )?.use {
@@ -92,10 +106,52 @@ class ContactsBridge(private val activity: Activity) {
                         if (!t.isNullOrEmpty()) o.getJSONArray("groups").put(t)
                     }
                     Photo.CONTENT_ITEM_TYPE -> if (!it.isNull(5)) o.put("photo", true)
+                    Note.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty() && o.getString("note").isEmpty()) o.put("note", d1)
+                    Event.CONTENT_ITEM_TYPE -> if (it.getInt(3) == Event.TYPE_BIRTHDAY && d1.isNotEmpty() && o.getString("bday").isEmpty()) o.put("bday", d1)
+                    Website.CONTENT_ITEM_TYPE -> if (d1.isNotEmpty()) o.getJSONArray("urls").put(d1)
+                    StructuredPostal.CONTENT_ITEM_TYPE -> {
+                        val street = it.getString(6) ?: ""
+                        val city = it.getString(7) ?: ""
+                        val region = it.getString(8) ?: ""
+                        val zip = it.getString(9) ?: ""
+                        val country = it.getString(10) ?: ""
+                        if (street.isNotEmpty() || city.isNotEmpty() || zip.isNotEmpty() || country.isNotEmpty()) {
+                            o.getJSONArray("adr").put(JSONArray().put(it.getInt(3)).put(street).put(city).put(region).put(zip).put(country))
+                        } else if (d1.isNotEmpty()) {
+                            o.getJSONArray("adr").put(JSONArray().put(it.getInt(3)).put(d1).put("").put("").put("").put(""))
+                        }
+                    }
                 }
             }
         }
         return JSONArray(byId.values.toList()).toString()
+    }
+
+    /** Das Foto eines Einzelkontakts: groß, wenn vorhanden, sonst die kleine Fassung; null ohne Foto. */
+    private fun photo(rawId: Long): ByteArray? {
+        val cr = activity.contentResolver
+        var fileId = -1L
+        var blob: ByteArray? = null
+        cr.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data.DATA14, ContactsContract.Data.DATA15),
+            "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=?",
+            arrayOf(rawId.toString(), Photo.CONTENT_ITEM_TYPE), null
+        )?.use {
+            if (it.moveToFirst()) {
+                if (!it.isNull(0)) fileId = it.getLong(0)
+                blob = it.getBlob(1)
+            }
+        }
+        if (fileId >= 0) {
+            try {
+                val uri = ContentUris.withAppendedId(ContactsContract.DisplayPhoto.CONTENT_URI, fileId)
+                cr.openAssetFileDescriptor(uri, "r")?.use { afd -> afd.createInputStream().use { s -> return s.readBytes() } }
+            } catch (e: Exception) {
+                // dann die kleine Fassung
+            }
+        }
+        return blob
     }
 
     fun register(engine: FlutterEngine) {
@@ -114,6 +170,17 @@ class ContactsBridge(private val activity: Activity) {
                             activity.runOnUiThread { result.error("failed", e.message, null) }
                         }
                     }.start()
+                    "photo" -> {
+                        val id = (call.argument<Number>("id") ?: 0).toLong()
+                        Thread {
+                            try {
+                                val bytes = photo(id)
+                                activity.runOnUiThread { result.success(bytes) }
+                            } catch (e: Throwable) {
+                                activity.runOnUiThread { result.error("failed", e.message, null) }
+                            }
+                        }.start()
+                    }
                     else -> result.notImplemented()
                 }
             }

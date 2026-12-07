@@ -233,6 +233,111 @@ abstract class DavContacts {
     ].join('\r\n') + '\r\n';
   }
 
+  /// Baut eine vollständige vCard 3.0 für einen neuen Kontakt. Leere Felder entfallen.
+  /// [birthday]: `2001-05-17` oder ohne Jahr `--05-17`. [addresses]: je `[Art, Straße, Ort, Region, PLZ, Land]`.
+  static String buildCard({
+    required String uid,
+    String first = '',
+    String last = '',
+    String org = '',
+    String displayName = '',
+    List<DavPhone> phones = const [],
+    List<String> emails = const [],
+    List<String> groups = const [],
+    String note = '',
+    String birthday = '',
+    List<List<String>> addresses = const [],
+    List<String> urls = const [],
+    Uint8List? photo,
+    DateTime? now,
+  }) {
+    final f = first.trim(), l = last.trim(), o = org.trim();
+    final nums = [for (final p in phones) if (p.number.trim().isNotEmpty) p];
+    final fn = [f, l].where((s) => s.isNotEmpty).join(' ').isNotEmpty
+        ? [f, l].where((s) => s.isNotEmpty).join(' ')
+        : (displayName.trim().isNotEmpty ? displayName.trim() : (o.isNotEmpty ? o : (nums.isNotEmpty ? nums.first.number.trim() : '')));
+    final t = (now ?? DateTime.now()).toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final rev = '${t.year}${two(t.month)}${two(t.day)}T${two(t.hour)}${two(t.minute)}${two(t.second)}Z';
+    String? bday;
+    final b = birthday.trim();
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(b)) {
+      bday = 'BDAY:$b';
+    } else if (RegExp(r'^--\d{2}-?\d{2}$').hasMatch(b)) {
+      // Ohne Jahr: gängige Schreibweise für „Jahr unbekannt“ (Apple); ob jede Anwendung sie versteht, ist unsicher.
+      final md = b.replaceAll('-', '');
+      bday = 'BDAY;X-APPLE-OMIT-YEAR=1604:1604-${md.substring(0, 2)}-${md.substring(2)}';
+    }
+    String adrType(String t) => switch (t) { '1' => 'HOME', '2' => 'WORK', _ => 'OTHER' };
+    return [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      'PRODID:-//Feder//Nextcloud//DE',
+      'UID:$uid',
+      'FN:${escape(fn)}',
+      'N:${escape(l)};${escape(f)};;;',
+      if (o.isNotEmpty) 'ORG:${escape(o)}',
+      for (final p in nums) 'TEL;TYPE=${p.label == 'Fax' ? 'FAX' : _telType(p.label)}:${escape(p.number.trim())}',
+      for (final e in emails) if (e.trim().isNotEmpty) 'EMAIL;TYPE=INTERNET:${escape(e.trim())}',
+      for (final a in addresses)
+        if (a.length >= 6 && a.skip(1).any((x) => x.trim().isNotEmpty)) 'ADR;TYPE=${adrType(a[0])}:;;${escape(a[1])};${escape(a[2])};${escape(a[3])};${escape(a[4])};${escape(a[5])}',
+      for (final u in urls) if (u.trim().isNotEmpty) 'URL:${escape(u.trim())}',
+      ?bday,
+      if (groups.isNotEmpty) 'CATEGORIES:${groups.map(escape).join(',')}',
+      if (note.trim().isNotEmpty) 'NOTE:${escape(note.trim())}',
+      if (photo != null) photoLine(photo),
+      'REV:$rev',
+      'END:VCARD',
+    ].join('\r\n') + '\r\n';
+  }
+
+  /// Fügt einer vorhandenen vCard fehlende Nummern, E-Mails und (falls keins da ist) ein Foto hinzu.
+  /// Alles andere bleibt unverändert. Ist nichts zu ergänzen, kommt [text] unverändert zurück.
+  static String augment(
+    String text, {
+    List<DavPhone> phones = const [],
+    List<String> emails = const [],
+    Uint8List? photo,
+    String note = '',
+    String birthday = '',
+    List<List<String>> addresses = const [],
+    List<String> urls = const [],
+    DateTime? now,
+  }) {
+    final lines = text.replaceAll(RegExp(r'\r?\n[ \t]'), '').split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
+    final end = lines.indexWhere((l) => l.trim().toUpperCase() == 'END:VCARD');
+    if (end < 0) throw const FormatException('Keine gültige vCard.');
+    final hasPhoto = lines.any((l) => _prop(l) == 'PHOTO');
+    final has = {for (final l in lines) _prop(l)};
+    // Nur ergänzen, was in der vCard noch ganz fehlt; vorhandene Notizen, Adressen usw. bleiben unangetastet.
+    final extra = [
+      if (note.trim().isNotEmpty && !has.contains('NOTE')) 'NOTE:${escape(note.trim())}',
+      if (birthday.trim().isNotEmpty && !has.contains('BDAY'))
+        ...(() {
+          final c = buildCard(uid: 'x', birthday: birthday).split('\r\n').where((l) => l.startsWith('BDAY'));
+          return c;
+        })(),
+      if (!has.contains('ADR'))
+        for (final a in addresses)
+          if (a.length >= 6 && a.skip(1).any((x) => x.trim().isNotEmpty)) 'ADR;TYPE=${a[0] == '1' ? 'HOME' : a[0] == '2' ? 'WORK' : 'OTHER'}:;;${escape(a[1])};${escape(a[2])};${escape(a[3])};${escape(a[4])};${escape(a[5])}',
+      if (!has.contains('URL')) for (final u in urls) if (u.trim().isNotEmpty) 'URL:${escape(u.trim())}',
+    ];
+    if (phones.isEmpty && emails.isEmpty && extra.isEmpty && (photo == null || hasPhoto)) return text;
+    final keep = [for (var i = 0; i < end; i++) if (_prop(lines[i]) != 'REV') lines[i]];
+    final t = (now ?? DateTime.now()).toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final rev = '${t.year}${two(t.month)}${two(t.day)}T${two(t.hour)}${two(t.minute)}${two(t.second)}Z';
+    return [
+      ...keep,
+      for (final p in phones) 'TEL;TYPE=${p.label == 'Fax' ? 'FAX' : _telType(p.label)}:${escape(p.number.trim())}',
+      for (final e in emails) 'EMAIL;TYPE=INTERNET:${escape(e.trim())}',
+      ...extra,
+      if (photo != null && !hasPhoto) photoLine(photo, v4: lines.any((l) => l.trim().toUpperCase() == 'VERSION:4.0')),
+      'REV:$rev',
+      'END:VCARD',
+    ].join('\r\n') + '\r\n';
+  }
+
   /// Größte Bilddatei, die wir für die Startseite behalten (Bytes).
   static const maxPhotoBytes = 800 * 1024;
 

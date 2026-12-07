@@ -1521,6 +1521,18 @@ abstract class NextcloudDav {
     await delete(from.toString());
   }
 
+  /// Legt einen Kontakt aus einer fertigen vCard an (siehe `DavContacts.buildCard`) und gibt die Adresse zurück.
+  static Future<Uri> createFromCard(DavCollection book, String uid, String card) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final url = book.url.resolve('$uid.vcf');
+    await _put(url, 'text/vcard; charset=utf-8', card, 'den Kontakt');
+    return url;
+  }
+
+  /// Neue UID für einen Kontakt.
+  static String newContactUid() => _newUid();
+
   /// Legt einen Kontakt (vCard 3.0) an und gibt dessen UID zurück.
   /// [phones] (mit Bezeichnung) hat Vorrang vor der einzelnen [phone].
   static Future<String> createContact({

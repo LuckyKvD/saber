@@ -54,13 +54,16 @@ abstract class ContactSyncDiff {
   /// Gruppen, die Android-Konten von selbst anlegen und die keine echten Gruppen sind.
   static const _systemGroups = {'my contacts', 'meine kontakte', 'starred in android', 'favorites', 'favoriten', 'starred'};
 
+  /// Gruppen ohne die von Android selbst angelegten.
+  static List<String> userGroups(Iterable<String> groups) => [for (final g in groups) if (g.trim().isNotEmpty && !_systemGroups.contains(g.trim().toLowerCase())) g.trim()];
+
   static SyncItem fromAndroid(AndroidContact c) => SyncItem(
     source: c.sourceKey,
     name: c.shownName,
     phones: [for (final p in c.phones) p.number],
     emails: c.emails,
     hasPhoto: c.hasPhoto,
-    groups: [for (final g in c.groups) if (!_systemGroups.contains(g.trim().toLowerCase())) g],
+    groups: userGroups(c.groups),
   );
 
   static String? _key(SyncItem i) {
