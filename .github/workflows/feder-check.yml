@@ -3,12 +3,11 @@ name: Feder Prüfung (ohne APK)
 # Nur Abhängigkeiten auflösen, Code prüfen und ausgewählte Tests laufen lassen.
 # Braucht keine Signier-Secrets und läuft deshalb auf jedem Branch.
 on:
-  workflow_dispatch:
-    inputs:
-      tests:
-        description: "Testdateien (Leerzeichen-getrennt)"
-        required: false
-        default: ""
+  push:
+    branches:
+      - "feature/post-*"
+    paths-ignore:
+      - "**.md"
 
 permissions:
   contents: read
@@ -37,8 +36,5 @@ jobs:
       - run: flutter pub get
       - name: Analyze
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
-      - name: Tests
-        if: ${{ inputs.tests != '' }}
-        env:
-          TESTS: ${{ inputs.tests }}
-        run: flutter test $TESTS
+      - name: Tests (Post und betroffene Teile)
+        run: flutter test test/saber_legacy_crypto_test.dart test/mail_server_check_test.dart test/organizer_test.dart test/local_crypto_test.dart test/feder_crypto_test.dart
