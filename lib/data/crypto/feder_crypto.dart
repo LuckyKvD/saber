@@ -354,6 +354,12 @@ class FederCrypto {
     return key.extractBytes();
   }
 
+  /// Schlüssel der Mail-Datenbank (Feder-Post), getrennt von allen anderen.
+  static Future<List<int>> postDbKeyBytes(SecretKey master) async {
+    final key = await _subKey(master, 'feder-post-db-v1');
+    return key.extractBytes();
+  }
+
   static Future<SecretKey> _subKey(SecretKey master, String info) {
     return Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
       secretKey: master,

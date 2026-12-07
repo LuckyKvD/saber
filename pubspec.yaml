@@ -69,6 +69,7 @@ dependencies:
   cryptography: 2.9.0
   pointycastle: ^4.0.0  # Saber-Altentschlüsselung (Import); vorher encrypt-Paket
   enough_mail: 3.0.0  # Feder-Post: IMAP/SMTP (MPL-2.0, unverändert genutzt)
+  sqlite3: ^3.9.3  # Feder-Post: verschlüsselte Mail-Datenbank (MIT; SQLite3MultipleCiphers MIT, siehe hooks unten)
 
   http: ^1.1.0
   video_player: ^2.9.0
@@ -383,3 +384,9 @@ sentry:
   upload_source_maps: true
   project: saber
   org: saber-yf
+
+# Feder-Post: SQLite mit Verschlüsselung (SQLite3MultipleCiphers) statt reinem SQLite.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc

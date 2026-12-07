@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/mail/mail_home.dart';
 import 'package:saber/pages/organizer/organizer_page.dart';
 
 void main() {
@@ -49,11 +50,14 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: OrganizerPage(builders: {OrganizerTab.calendar: (_) => const SizedBox(), OrganizerTab.todo: (_) => const SizedBox(), OrganizerTab.contacts: (_) => const SizedBox()}),
+          body: OrganizerPage(builders: {OrganizerTab.calendar: (_) => const SizedBox(), OrganizerTab.todo: (_) => const SizedBox(), OrganizerTab.contacts: (_) => const SizedBox(), OrganizerTab.mail: (_) => MailHome(loadAccounts: () async => [])}),
         ),
       ),
     );
+    await t.pump();
     expect(find.byKey(const Key('org-mail-soon')), findsOneWidget);
+    expect(find.byKey(const Key('mail-add-account')), findsOneWidget);
+    expect(find.byKey(const Key('mail-server-check')), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
     OrganizerPage.last = OrganizerTab.calendar;
   });

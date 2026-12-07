@@ -80,6 +80,9 @@ class Stows {
       key.value.isNotEmpty;
 
   final key = SecureStow('key', '', volatile: !_isOnMainIsolate);
+
+  /// Feder-Post: Mailkonten als JSON (inkl. Passwörter), nur im sicheren Speicher.
+  final mailAccounts = SecureStow('mailAccounts', '[]', volatile: !_isOnMainIsolate);
   final iv = SecureStow('iv', '', volatile: !_isOnMainIsolate);
 
   final pfp = PlainStow<Uint8List?>(

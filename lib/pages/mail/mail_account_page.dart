@@ -1,0 +1,209 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/mail/server_check.dart';
+
+/// Konto anlegen oder bearbeiten. Speichern prüft zuerst die IMAP-Anmeldung.
+/// Gibt `true` zurück, wenn sich etwas geändert hat.
+class MailAccountPage extends StatefulWidget {
+  const MailAccountPage({super.key, this.account, this.folders = const []});
+
+  final MailAccount? account;
+
+  /// Bekannte Ordner für die Wahl des Archivordners.
+  final List<MailFolder> folders;
+
+  @override
+  State<MailAccountPage> createState() => _MailAccountPageState();
+}
+
+class _MailAccountPageState extends State<MailAccountPage> {
+  late final _name = TextEditingController(text: widget.account?.name ?? '');
+  late final _email = TextEditingController(text: widget.account?.email ?? '');
+  late final _imapHost = TextEditingController(text: widget.account?.imapHost ?? '');
+  late final _imapPort = TextEditingController(text: '${widget.account?.imapPort ?? 993}');
+  late final _smtpHost = TextEditingController(text: widget.account?.smtpHost ?? '');
+  late final _smtpPort = TextEditingController(text: '${widget.account?.smtpPort ?? 465}');
+  late final _user = TextEditingController(text: widget.account?.user ?? '');
+  late final _password = TextEditingController(text: widget.account?.password ?? '');
+  late var _imapSec = widget.account?.imapSecurity ?? MailSecurity.sslTls;
+  late var _smtpSec = widget.account?.smtpSecurity ?? MailSecurity.sslTls;
+  late String? _archive = widget.account?.archivePath;
+  late var _days = widget.account?.days ?? 180;
+  var _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _email, _imapHost, _imapPort, _smtpHost, _smtpPort, _user, _password]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final imapPort = int.tryParse(_imapPort.text.trim());
+    final smtpPort = int.tryParse(_smtpPort.text.trim());
+    if (_email.text.trim().isEmpty || _imapHost.text.trim().isEmpty || _password.text.isEmpty || imapPort == null || smtpPort == null) {
+      setState(() => _error = 'Bitte E-Mail-Adresse, IMAP-Server, Ports und Passwort ausfüllen.');
+      return;
+    }
+    final a = MailAccount(
+      id: widget.account?.id ?? MailAccount.newId(),
+      name: _name.text.trim(),
+      email: _email.text.trim(),
+      imapHost: _imapHost.text.trim(),
+      imapPort: imapPort,
+      imapSecurity: _imapSec,
+      smtpHost: _smtpHost.text.trim().isEmpty ? _imapHost.text.trim() : _smtpHost.text.trim(),
+      smtpPort: smtpPort,
+      smtpSecurity: _smtpSec,
+      user: _user.text.trim().isEmpty ? _email.text.trim() : _user.text.trim(),
+      password: _password.text,
+      archivePath: _archive,
+      days: _days,
+    );
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await MailSync.testLogin(a);
+      await MailAccounts.upsert(a);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Anmeldung fehlgeschlagen, nichts gespeichert: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _delete() async {
+    final a = widget.account;
+    if (a == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Konto entfernen?'),
+        content: const Text('Das Konto und alle in Feder gespeicherten Kopfzeilen werden auf diesem Gerät entfernt. Auf dem Server bleibt alles erhalten.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Entfernen')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await MailAccounts.remove(a.id);
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  Widget _field(TextEditingController c, String label, {String? hint, TextInputType? type, bool obscure = false, ValueChanged<String>? onChanged}) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: TextField(
+      controller: c,
+      decoration: InputDecoration(labelText: label, hintText: hint),
+      keyboardType: type,
+      obscureText: obscure,
+      autocorrect: false,
+      enableSuggestions: !obscure,
+      onChanged: onChanged,
+    ),
+  );
+
+  Widget _sec(MailSecurity v, ValueChanged<MailSecurity> on) => DropdownButtonFormField<MailSecurity>(
+    initialValue: v,
+    decoration: const InputDecoration(labelText: 'Verbindung'),
+    items: const [
+      DropdownMenuItem(value: MailSecurity.sslTls, child: Text('SSL/TLS')),
+      DropdownMenuItem(value: MailSecurity.startTls, child: Text('STARTTLS')),
+    ],
+    onChanged: (x) => on(x ?? MailSecurity.sslTls),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.account != null;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(editing ? 'Konto bearbeiten' : 'Konto hinzufügen'),
+        actions: [
+          if (editing) IconButton(tooltip: 'Konto entfernen', icon: const Icon(Icons.delete_outline), onPressed: _busy ? null : _delete),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _field(_name, 'Anzeigename (optional)'),
+          _field(_email, 'E-Mail-Adresse', type: TextInputType.emailAddress),
+          const SizedBox(height: 8),
+          Text('Posteingang (IMAP)', style: Theme.of(context).textTheme.titleSmall),
+          _field(_imapHost, 'Server', hint: 'imap.example.org', type: TextInputType.url, onChanged: (v) {
+            final h = v.trim();
+            if (h.startsWith('imap.')) _smtpHost.text = 'smtp.${h.substring(5)}';
+          }),
+          Row(children: [
+            SizedBox(width: 100, child: _field(_imapPort, 'Port', type: TextInputType.number)),
+            const SizedBox(width: 12),
+            Expanded(child: _sec(_imapSec, (x) => setState(() {
+              _imapSec = x;
+              _imapPort.text = x == MailSecurity.sslTls ? '993' : '143';
+            }))),
+          ]),
+          const SizedBox(height: 8),
+          Text('Postausgang (SMTP)', style: Theme.of(context).textTheme.titleSmall),
+          _field(_smtpHost, 'Server', hint: 'smtp.example.org', type: TextInputType.url),
+          Row(children: [
+            SizedBox(width: 100, child: _field(_smtpPort, 'Port', type: TextInputType.number)),
+            const SizedBox(width: 12),
+            Expanded(child: _sec(_smtpSec, (x) => setState(() {
+              _smtpSec = x;
+              _smtpPort.text = x == MailSecurity.sslTls ? '465' : '587';
+            }))),
+          ]),
+          const SizedBox(height: 8),
+          Text('Anmeldung', style: Theme.of(context).textTheme.titleSmall),
+          _field(_user, 'Benutzer (leer = E-Mail-Adresse)', type: TextInputType.emailAddress),
+          _field(_password, 'Passwort', obscure: true),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            initialValue: _days,
+            decoration: const InputDecoration(labelText: 'Mails laden für die letzten'),
+            items: const [
+              DropdownMenuItem(value: 30, child: Text('30 Tage')),
+              DropdownMenuItem(value: 90, child: Text('90 Tage')),
+              DropdownMenuItem(value: 180, child: Text('180 Tage')),
+              DropdownMenuItem(value: 365, child: Text('1 Jahr')),
+            ],
+            onChanged: (v) => setState(() => _days = v ?? 180),
+          ),
+          if (widget.folders.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String?>(
+              initialValue: widget.folders.any((f) => f.path == _archive) ? _archive : null,
+              decoration: const InputDecoration(labelText: 'Archivordner (der Server markiert keinen)'),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('keiner')),
+                for (final f in widget.folders) DropdownMenuItem<String?>(value: f.path, child: Text(f.path, overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) => setState(() => _archive = v),
+            ),
+          ],
+          const SizedBox(height: 12),
+          const Text('Zugangsdaten liegen nur im sicheren Speicher dieses Geräts, nicht in Nextcloud und nicht in Sicherungen.'),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ],
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            key: const Key('mail-account-save'),
+            onPressed: _busy ? null : _save,
+            icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.check),
+            label: Text(_busy ? 'Anmeldung wird geprüft …' : 'Prüfen und speichern'),
+          ),
+        ],
+      ),
+    );
+  }
+}

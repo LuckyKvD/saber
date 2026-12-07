@@ -1,0 +1,269 @@
+import 'dart:async';
+
+import 'package:enough_mail/enough_mail.dart';
+import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/mail/mail_badge.dart';
+import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/mail/server_check.dart';
+
+/// Gelesene Mail (nur im Speicher; Zwischenspeicher auf der SD-Karte folgt mit den Anhängen).
+class MailContent {
+  const MailContent({required this.header, required this.from, required this.to, required this.cc, required this.text, required this.isHtmlFallback, required this.attachmentNames});
+  final MailHeader header;
+  final String from;
+  final String to;
+  final String cc;
+  final String text;
+
+  /// Es gab nur HTML; der Text wurde daraus gewonnen.
+  final bool isHtmlFallback;
+  final List<String> attachmentNames;
+}
+
+/// Abgleich mit dem IMAP-Server (Phase 1: im Vordergrund, auf Knopfdruck/beim Öffnen).
+/// Jede Aktion baut eine eigene Verbindung auf und schließt sie wieder.
+class MailSync {
+  MailSync(this.account, this.db);
+
+  final MailAccount account;
+  final MailDb db;
+
+  /// Fortschritt für die Oberfläche („120 von 940 Kopfzeilen“).
+  void Function(String text)? onProgress;
+
+  static const _timeout = Duration(seconds: 30);
+
+  Future<ImapClient> _connect() async {
+    final c = ImapClient(defaultResponseTimeout: _timeout, defaultWriteTimeout: _timeout);
+    final secure = account.imapSecurity == MailSecurity.sslTls;
+    await c.connectToServer(account.imapHost, account.imapPort, isSecure: secure, timeout: _timeout);
+    if (!secure) await c.startTls();
+    await c.login(account.user, account.password);
+    return c;
+  }
+
+  static Future<void> _close(ImapClient c) async {
+    try {
+      await c.logout();
+    } catch (_) {}
+    try {
+      await c.disconnect();
+    } catch (_) {}
+  }
+
+  /// Nur Anmeldung testen (beim Einrichten). Wirft mit verständlicher Meldung.
+  static Future<void> testLogin(MailAccount a) async {
+    final s = MailSync(a, _NoDb.instance);
+    final c = await s._connect();
+    await _close(c);
+  }
+
+  static String specialUse(Mailbox m) {
+    final f = m.flags;
+    if (f.contains(MailboxFlag.inbox) || m.path.toUpperCase() == 'INBOX') return 'inbox';
+    if (f.contains(MailboxFlag.sent)) return 'sent';
+    if (f.contains(MailboxFlag.drafts)) return 'drafts';
+    if (f.contains(MailboxFlag.trash)) return 'trash';
+    if (f.contains(MailboxFlag.junk)) return 'junk';
+    if (f.contains(MailboxFlag.archive)) return 'archive';
+    return '';
+  }
+
+  /// Ordnerliste holen und speichern. Der gewählte Archivordner wird als „archive“ markiert.
+  Future<List<MailFolder>> syncFolders() async {
+    final c = await _connect();
+    try {
+      onProgress?.call('Ordner lesen …');
+      final boxes = await c.listMailboxes(recursive: true);
+      final folders = [
+        for (final m in boxes)
+          if (!m.flags.contains(MailboxFlag.noSelect))
+            MailFolder(
+              acc: account.id,
+              path: m.path,
+              name: m.name,
+              flags: m.path == account.archivePath ? 'archive' : specialUse(m),
+            ),
+      ];
+      db.replaceFolders(account.id, folders);
+      return db.folders(account.id);
+    } finally {
+      await _close(c);
+    }
+  }
+
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  /// IMAP-Datum für SEARCH SINCE (RFC 3501): 7-Dec-2026.
+  static String imapDate(DateTime d) => '${d.day}-${_months[d.month - 1]}-${d.year}';
+
+  static String _addr(List<MailAddress>? list) =>
+      (list ?? const []).map((a) => (a.personalName?.isNotEmpty ?? false) ? '${a.personalName} <${a.email}>' : a.email).join(', ');
+
+  MailHeader _header(String path, MimeMessage m) {
+    final env = m.envelope;
+    final from = (env?.from?.isNotEmpty ?? false) ? env!.from!.first : null;
+    final flags = m.flags ?? const <String>[];
+    bool has(String f) => flags.any((x) => x.toLowerCase() == f);
+    return MailHeader(
+      acc: account.id,
+      path: path,
+      uid: m.uid ?? 0,
+      messageId: env?.messageId,
+      date: env?.date ?? m.decodeDate() ?? DateTime.fromMillisecondsSinceEpoch(0),
+      fromName: from?.personalName ?? '',
+      fromAddr: from?.email ?? '',
+      to: _addr(env?.to),
+      subject: env?.subject ?? m.decodeSubject() ?? '',
+      seen: has(r'\seen'),
+      flagged: has(r'\flagged'),
+      answered: has(r'\answered'),
+      size: m.size ?? 0,
+    );
+  }
+
+  /// Kopfzeilen eines Ordners für die letzten [MailAccount.days] Tage abgleichen:
+  /// neue holen, Markierungen aktualisieren, gelöschte entfernen.
+  Future<void> syncHeaders(String path) async {
+    final c = await _connect();
+    try {
+      onProgress?.call('Ordner öffnen …');
+      final box = await c.selectMailboxByPath(path);
+      final validity = box.uidValidity;
+      if (validity != null && db.uidValidity(account.id, path) != validity) {
+        db.resetFolder(account.id, path, validity);
+      }
+
+      final since = DateTime.now().subtract(Duration(days: account.days));
+      final List<int> serverUids;
+      if (box.messagesExists == 0) {
+        serverUids = const [];
+      } else {
+        onProgress?.call('Suche Mails seit ${since.day}.${since.month}.${since.year} …');
+        final res = await c.uidSearchMessages(searchCriteria: 'SINCE ${imapDate(since)}');
+        serverUids = res.matchingSequence?.toList() ?? const [];
+      }
+      final serverSet = serverUids.toSet();
+      final known = db.uids(account.id, path);
+
+      // Weg auf dem Server (oder älter als der Zeitraum): lokal entfernen.
+      db.removeUids(account.id, path, known.difference(serverSet));
+
+      // Neue Kopfzeilen in Blöcken, neueste zuerst.
+      final fresh = serverUids.where((u) => !known.contains(u)).toList()..sort((a, b) => b.compareTo(a));
+      const block = 150;
+      for (var i = 0; i < fresh.length; i += block) {
+        final part = fresh.sublist(i, i + block > fresh.length ? fresh.length : i + block);
+        onProgress?.call('Kopfzeilen ${i + part.length} von ${fresh.length}');
+        final r = await c.uidFetchMessages(MessageSequence.fromIds(part, isUid: true), '(UID FLAGS ENVELOPE RFC822.SIZE)');
+        db.upsertHeaders([for (final m in r.messages) if (m.uid != null) _header(path, m)]);
+      }
+
+      // Markierungen der bereits bekannten Mails auffrischen.
+      final old = serverUids.where(known.contains).toList();
+      const flagBlock = 500;
+      for (var i = 0; i < old.length; i += flagBlock) {
+        final part = old.sublist(i, i + flagBlock > old.length ? old.length : i + flagBlock);
+        onProgress?.call('Markierungen ${i + part.length} von ${old.length}');
+        final r = await c.uidFetchMessages(MessageSequence.fromIds(part, isUid: true), '(UID FLAGS)');
+        db.setFlags(account.id, path, {
+          for (final m in r.messages)
+            if (m.uid != null)
+              m.uid!: (
+                seen: m.isSeen,
+                flagged: m.hasFlag(MessageFlags.flagged),
+                answered: m.hasFlag(MessageFlags.answered),
+              ),
+        });
+      }
+
+      // Ungelesene laut Server (gesamter Ordner, nicht nur 180 Tage).
+      try {
+        final st = await c.statusMailbox(box, [StatusFlags.unseen]);
+        db.setUnseen(account.id, path, st.messagesUnseen);
+      } catch (_) {}
+      db.markSynced(account.id, path);
+      onProgress?.call('');
+    } finally {
+      await _close(c);
+    }
+  }
+
+  /// Ganze Mail holen (ohne sie dabei als gelesen zu markieren) und danach als gelesen setzen.
+  Future<MailContent> read(MailHeader h) async {
+    final c = await _connect();
+    try {
+      await c.selectMailboxByPath(h.path);
+      final r = await c.uidFetchMessage(h.uid, 'BODY.PEEK[]');
+      if (r.messages.isEmpty) throw StateError('Die Mail ist auf dem Server nicht mehr vorhanden.');
+      final m = r.messages.first;
+      final plain = m.decodeTextPlainPart();
+      final html = plain == null || plain.trim().isEmpty ? m.decodeTextHtmlPart() : null;
+      final text = html != null ? htmlToText(html) : (plain ?? '');
+      final attachments = <String>[];
+      try {
+        for (final info in m.findContentInfo(disposition: ContentDisposition.attachment)) {
+          attachments.add(info.fileName ?? 'Anhang');
+        }
+      } catch (_) {}
+      if (!h.seen) {
+        try {
+          await c.uidMarkSeen(MessageSequence.fromId(h.uid, isUid: true));
+          db.setFlags(account.id, h.path, {h.uid: (seen: true, flagged: h.flagged, answered: h.answered)});
+        } catch (_) {}
+      }
+      return MailContent(
+        header: h,
+        from: _addr(m.from ?? m.envelope?.from),
+        to: _addr(m.to ?? m.envelope?.to),
+        cc: _addr(m.cc ?? m.envelope?.cc),
+        text: text.trim().isEmpty ? '(Kein Text)' : text,
+        isHtmlFallback: html != null,
+        attachmentNames: attachments,
+      );
+    } finally {
+      await _close(c);
+    }
+  }
+
+  /// Zahl am Reiter: Ungelesene in den Posteingängen aller Konten.
+  static void updateBadge(MailDb db, List<MailAccount> accounts) {
+    if (accounts.isEmpty) {
+      MailBadge.unread.value = null;
+      return;
+    }
+    var n = 0;
+    for (final a in accounts) {
+      for (final f in db.folders(a.id)) {
+        if (f.flags == 'inbox') n += f.unseen;
+      }
+    }
+    MailBadge.unread.value = n;
+  }
+}
+
+/// Einfache, sichere HTML→Text-Umwandlung für Phase 1 (keine Darstellung, kein Laden externer Inhalte).
+String htmlToText(String html) {
+  var s = html;
+  s = s.replaceAll(RegExp(r'<(script|style|head)[^>]*>[\s\S]*?</\1>', caseSensitive: false), '');
+  s = s.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
+  s = s.replaceAll(RegExp(r'</(p|div|tr|h[1-6]|li|table|blockquote)>', caseSensitive: false), '\n');
+  s = s.replaceAll(RegExp(r'<li[^>]*>', caseSensitive: false), '• ');
+  s = s.replaceAll(RegExp(r'<[^>]+>'), '');
+  const entities = {'&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'", '&auml;': 'ä', '&ouml;': 'ö', '&uuml;': 'ü', '&Auml;': 'Ä', '&Ouml;': 'Ö', '&Uuml;': 'Ü', '&szlig;': 'ß', '&euro;': '€'};
+  entities.forEach((k, v) => s = s.replaceAll(k, v));
+  s = s.replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+    final c = int.tryParse(m[1]!);
+    return c == null || c > 0x10FFFF ? '' : String.fromCharCode(c);
+  });
+  s = s.replaceAll(RegExp(r'[ \t]+\n'), '\n').replaceAll(RegExp(r'\n{3,}'), '\n\n');
+  return s.trim();
+}
+
+/// Platzhalter, damit [MailSync.testLogin] ohne Datenbank auskommt.
+class _NoDb implements MailDb {
+  _NoDb._();
+  static final instance = _NoDb._();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError('keine Datenbank');
+}

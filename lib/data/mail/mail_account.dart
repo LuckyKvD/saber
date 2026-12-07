@@ -1,0 +1,141 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:saber/data/mail/server_check.dart';
+import 'package:saber/data/prefs.dart';
+
+/// Ein privates IMAP-/SMTP-Konto. Liegt komplett (inkl. Passwort) im sicheren
+/// Speicher des Geräts, nie in Dateien, nie im Sync.
+class MailAccount {
+  MailAccount({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.imapHost,
+    this.imapPort = 993,
+    this.imapSecurity = MailSecurity.sslTls,
+    required this.smtpHost,
+    this.smtpPort = 465,
+    this.smtpSecurity = MailSecurity.sslTls,
+    required this.user,
+    required this.password,
+    this.archivePath,
+    this.days = 180,
+  });
+
+  /// Zufällige interne Kennung (nicht die Adresse), u. a. für Rückverweise.
+  final String id;
+  final String name;
+  final String email;
+  final String imapHost;
+  final int imapPort;
+  final MailSecurity imapSecurity;
+  final String smtpHost;
+  final int smtpPort;
+  final MailSecurity smtpSecurity;
+  final String user;
+  final String password;
+
+  /// Selbst gewählter Archivordner (der Server markiert keinen).
+  final String? archivePath;
+
+  /// Zeitraum für Kopfzeilen in Tagen.
+  final int days;
+
+  static String newId() {
+    final r = Random.secure();
+    return List.generate(12, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  MailAccount copyWith({String? archivePath, bool clearArchive = false, int? days}) => MailAccount(
+    id: id,
+    name: name,
+    email: email,
+    imapHost: imapHost,
+    imapPort: imapPort,
+    imapSecurity: imapSecurity,
+    smtpHost: smtpHost,
+    smtpPort: smtpPort,
+    smtpSecurity: smtpSecurity,
+    user: user,
+    password: password,
+    archivePath: clearArchive ? null : (archivePath ?? this.archivePath),
+    days: days ?? this.days,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'email': email,
+    'imapHost': imapHost,
+    'imapPort': imapPort,
+    'imapSecurity': imapSecurity.name,
+    'smtpHost': smtpHost,
+    'smtpPort': smtpPort,
+    'smtpSecurity': smtpSecurity.name,
+    'user': user,
+    'password': password,
+    if (archivePath != null) 'archivePath': archivePath,
+    'days': days,
+  };
+
+  static MailSecurity _sec(Object? v) =>
+      MailSecurity.values.firstWhere((s) => s.name == v, orElse: () => MailSecurity.sslTls);
+
+  factory MailAccount.fromJson(Map<String, dynamic> j) => MailAccount(
+    id: j['id'] as String,
+    name: (j['name'] as String?) ?? '',
+    email: (j['email'] as String?) ?? '',
+    imapHost: j['imapHost'] as String,
+    imapPort: (j['imapPort'] as num?)?.toInt() ?? 993,
+    imapSecurity: _sec(j['imapSecurity']),
+    smtpHost: (j['smtpHost'] as String?) ?? '',
+    smtpPort: (j['smtpPort'] as num?)?.toInt() ?? 465,
+    smtpSecurity: _sec(j['smtpSecurity']),
+    user: j['user'] as String,
+    password: (j['password'] as String?) ?? '',
+    archivePath: j['archivePath'] as String?,
+    days: (j['days'] as num?)?.toInt() ?? 180,
+  );
+
+  String get label => name.isNotEmpty ? name : email;
+}
+
+/// Liest und schreibt die Kontenliste im sicheren Speicher.
+class MailAccounts {
+  MailAccounts._();
+
+  static Future<List<MailAccount>> load() async {
+    if (!stows.mailAccounts.loaded) await stows.mailAccounts.waitUntilRead();
+    return decode(stows.mailAccounts.value);
+  }
+
+  static List<MailAccount> decode(String raw) {
+    try {
+      final list = jsonDecode(raw.isEmpty ? '[]' : raw) as List;
+      return [for (final e in list) MailAccount.fromJson((e as Map).cast<String, dynamic>())];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> save(List<MailAccount> accounts) async {
+    stows.mailAccounts.value = jsonEncode([for (final a in accounts) a.toJson()]);
+  }
+
+  static Future<void> upsert(MailAccount a) async {
+    final all = await load();
+    final i = all.indexWhere((x) => x.id == a.id);
+    if (i >= 0) {
+      all[i] = a;
+    } else {
+      all.add(a);
+    }
+    await save(all);
+  }
+
+  static Future<void> remove(String id) async {
+    final all = await load()..removeWhere((x) => x.id == id);
+    await save(all);
+  }
+}
