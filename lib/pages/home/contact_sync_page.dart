@@ -1,4 +1,9 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/tasks/contact_backup.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:saber/data/android_contacts.dart';
 import 'package:saber/data/tasks/contact_sync_diff.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
@@ -38,6 +43,23 @@ class _ContactSyncPageState extends State<ContactSyncPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  /// Schreibt alle Android-Kontakte (mit Fotos) in eine .vcf-Datei und öffnet das Teilen-Menü.
+  Future<void> _backup() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      final text = await ContactBackup.build(_android, photoOf: (c) => AndroidContacts.photo(c.id));
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/${ContactBackup.fileName(DateTime.now())}');
+      await file.writeAsString(text);
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+    } on Object catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Sicherung fehlgeschlagen: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _load() async {
@@ -105,6 +127,12 @@ class _ContactSyncPageState extends State<ContactSyncPage> {
             tooltip: 'Nach Nextcloud übertragen',
             icon: const Icon(Icons.cloud_upload_outlined),
             onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => ContactImportPage(nextcloud: widget.nextcloud, loadAndroid: widget.loadAndroid, askPermission: widget.askPermission))),
+          ),
+          IconButton(
+            key: const Key('sync-backup'),
+            tooltip: 'Telefonbuch als vCard-Datei sichern',
+            icon: const Icon(Icons.save_alt),
+            onPressed: _busy || _android.isEmpty ? null : _backup,
           ),
           IconButton(key: const Key('sync-reload'), tooltip: 'Neu lesen', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _load),
         ],
