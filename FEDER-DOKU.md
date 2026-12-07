@@ -1061,3 +1061,14 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Zugangsdaten werden nicht gespeichert und nicht protokolliert. „Als Text kopieren“ ersetzt Server- und Benutzernamen durch `<verborgen>`.
 - Neue Abhängigkeit `enough_mail` 3.0.0 (MPL-2.0, unverändert genutzt; MPL-2.0 ist ohne den Zusatz „Incompatible With Secondary Licenses“ mit GPL-3.0 kombinierbar, die Quelltexte tragen ihn nicht). Die Lizenz erscheint automatisch auf der Lizenzseite der App.
 - `encrypt` entfernt: Es band pointycastle 3, `enough_mail` braucht pointycastle 4. Die Saber-Altentschlüsselung (nur Import) läuft jetzt direkt über pointycastle (AES-SIC/CTR + PKCS7, wie zuvor). Ein Test mit unabhängig berechneten Prüfwerten sichert ab, dass alte Saber-Dateien weiter lesbar sind.
+
+## Post, Phase 1 (Branch `feature/post-1`, in `feature/kalender` übernommen)
+- Konto anlegen (Anmeldung wird vor dem Speichern geprüft), Zugangsdaten nur im sicheren Speicher des Geräts.
+- Verschlüsselte Mail-Datenbank: `sqlite3` mit SQLite3MultipleCiphers (Build-Hook, `hooks: user_defines`), Schlüssel per HKDF aus dem Hauptschlüssel (`feder-post-db-v1`). Fehlt die Verschlüsselungsbibliothek, wird die Datenbank nicht geöffnet.
+- Ordner mit Sonderordnern, Kopfzeilen eines Zeitraums, Abgleich von Markierungen und gelöschten Mails, Lesen als Text, rote Zahl am Organizer.
+
+## Post, Phase 2a (Branch `feature/post-2`)
+- Zeitraum in Monaten (Konto), je Ordner erweiterbar: Am Listenende „Ältere Mails laden“ (+1/+3/+6/+12 Monate oder alle).
+- Wischgesten, je Richtung wählbar (⋮ → Wischgesten): Verschieben, Archiv, Papierkorb, endgültig löschen, nichts. Ausgeführt wird erst nach Ablauf von „Rückgängig“ (5 s). Im Papierkorb bedeutet „Papierkorb“ endgültig löschen, mit Rückfrage. „Papierkorb leeren“ nur mit Rückfrage.
+- Suche: sofort in den geladenen Kopfzeilen (Absender, Empfänger, Betreff); zusätzlich auf dem Server im aktuellen Ordner (auch ältere Mails, optional im Mailtext, neueste 200 Treffer, nicht gespeichert).
+- **Unsicher:** Groß-/Kleinschreibung bei Umlauten in der lokalen Suche (SQLite LIKE unterscheidet nur ASCII nicht).

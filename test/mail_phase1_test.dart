@@ -77,10 +77,34 @@ void main() {
     final a = MailAccount(id: 'x', name: 'Privat', email: 'a@example.org', imapHost: 'imap.example.org', smtpHost: 'smtp.example.org', user: 'a@example.org', password: 'pw', smtpSecurity: MailSecurity.startTls, smtpPort: 587, archivePath: 'Archiv');
     final b = MailAccounts.decode(r'[{"id":"x","imapHost":"imap.example.org","user":"u"}]');
     expect(b.single.imapPort, 993);
-    expect(b.single.days, 180);
+    expect(b.single.months, 6);
     final back = MailAccount.fromJson(a.toJson());
     expect(back.smtpSecurity, MailSecurity.startTls);
     expect(back.archivePath, 'Archiv');
     expect(MailAccounts.decode('kaputt'), isEmpty);
+  });
+
+  test('Phase 2: Monate rückwärts, Suchkriterien, lokale Suche und Ordner-Zeitraum', () {
+    expect(MailSync.monthsAgo(DateTime(2026, 3, 31), 1), DateTime(2026, 2, 28));
+    expect(MailSync.monthsAgo(DateTime(2026, 1, 15), 6), DateTime(2025, 7, 15));
+    expect(MailSync.serverCriteria('Rechnung'), 'OR OR FROM "Rechnung" TO "Rechnung" SUBJECT "Rechnung"');
+    expect(MailSync.serverCriteria('Müller', fullText: true), 'CHARSET UTF-8 TEXT "Müller"');
+    expect(MailSync.imapQuote('a"b\\c'), '"a\\"b\\\\c"');
+
+    final db = MailDb.open('${tmp.path}/s.db', key);
+    db.replaceFolders('a1', const [MailFolder(acc: 'a1', path: 'INBOX', name: 'INBOX', flags: 'inbox')]);
+    db.upsertHeaders([h(1), h(2)]);
+    expect(db.search('a1', 'betreff 2').map((x) => x.uid), [2]);
+    expect(db.search('a1', 'erika').length, 2);
+    expect(db.search('a1', '100%'), isEmpty, reason: 'Platzhalter werden maskiert');
+    expect(db.folderMonths('a1', 'INBOX'), isNull);
+    db.setFolderMonths('a1', 'INBOX', 9);
+    expect(db.folderMonths('a1', 'INBOX'), 9);
+    db.close();
+  });
+
+  test('Konto: alte Angabe in Tagen wird zu Monaten', () {
+    final b = MailAccounts.decode(r'[{"id":"x","imapHost":"i","user":"u","days":180}]');
+    expect(b.single.months, 6);
   });
 }

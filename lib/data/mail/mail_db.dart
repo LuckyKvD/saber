@@ -130,7 +130,20 @@ class MailDb {
         PRAGMA user_version = 1;
       ''');
     }
+    if (v < 2) {
+      db.execute('''
+        ALTER TABLE folders ADD COLUMN months INTEGER;
+        PRAGMA user_version = 2;
+      ''');
+    }
   }
+
+  /// Zeitraum dieses Ordners in Monaten (null = Grundzeitraum des Kontos; 0 = alles).
+  int? folderMonths(String acc, String path) =>
+      db.select('SELECT months FROM folders WHERE acc = ? AND path = ?', [acc, path]).firstOrNull?['months'] as int?;
+
+  void setFolderMonths(String acc, String path, int months) =>
+      db.execute('UPDATE folders SET months = ? WHERE acc = ? AND path = ?', [months, acc, path]);
 
   // ---------- Ordner ----------
 
@@ -260,11 +273,12 @@ class MailDb {
       'SELECT * FROM msgs WHERE acc = ? AND path = ? ORDER BY date DESC, uid DESC LIMIT ? OFFSET ?',
       [acc, path, limit, offset],
     );
-    return [
-      for (final r in rows)
-        MailHeader(
-          acc: acc,
-          path: path,
+    return [for (final r in rows) _row(r)];
+  }
+
+  static MailHeader _row(Row r) => MailHeader(
+          acc: r['acc'] as String,
+          path: r['path'] as String,
           uid: r['uid'] as int,
           messageId: r['msgid'] as String?,
           date: DateTime.fromMillisecondsSinceEpoch(r['date'] as int),
@@ -276,8 +290,19 @@ class MailDb {
           flagged: r['flagged'] == 1,
           answered: r['answered'] == 1,
           size: r['size'] as int,
-        ),
-    ];
+        );
+
+  /// Lokale Suche in Absender, Empfänger und Betreff (geladene Kopfzeilen).
+  /// Ohne [path] über alle Ordner des Kontos.
+  List<MailHeader> search(String acc, String query, {String? path, int limit = 300}) {
+    final q = '%${query.trim().replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%';
+    final rows = db.select(
+      "SELECT * FROM msgs WHERE acc = ? ${path == null ? '' : 'AND path = ?'} AND "
+      "(subject LIKE ? ESCAPE '\\' OR from_name LIKE ? ESCAPE '\\' OR from_addr LIKE ? ESCAPE '\\' OR to_addr LIKE ? ESCAPE '\\') "
+      'ORDER BY date DESC LIMIT ?',
+      [acc, if (path != null) path, q, q, q, q, limit],
+    );
+    return [for (final r in rows) _row(r)];
   }
 
   int count(String acc, String path) =>

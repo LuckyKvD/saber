@@ -4,6 +4,8 @@ import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/pages/mail/mail_account_page.dart';
+import 'package:saber/pages/mail/mail_actions.dart';
+import 'package:saber/pages/mail/mail_search_page.dart';
 import 'package:saber/pages/mail/mail_read_page.dart';
 import 'package:saber/pages/mail/server_check_page.dart';
 
@@ -30,6 +32,9 @@ class _MailHomeState extends State<MailHome> {
   var _limit = 200;
   var _busy = false;
   String _progress = '';
+
+  /// UIDs, deren Aktion noch in der Rückgängig-Frist ist (aus der Liste ausgeblendet).
+  final _pending = <int>{};
 
   @override
   void initState() {
@@ -66,7 +71,7 @@ class _MailHomeState extends State<MailHome> {
     setState(() {
       _folders = folders;
       _folder = current;
-      _headers = current == null ? const [] : db.headers(acc.id, current.path, limit: _limit);
+      _headers = current == null ? const [] : db.headers(acc.id, current.path, limit: _limit).where((h) => !_pending.contains(h.uid)).toList();
       _total = current == null ? 0 : db.count(acc.id, current.path);
     });
   }
@@ -105,28 +110,7 @@ class _MailHomeState extends State<MailHome> {
   }
 
   Future<void> _pickFolder() async {
-    final picked = await showModalBottomSheet<MailFolder>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              for (final f in _folders)
-                ListTile(
-                  leading: Icon(_folderIcon(f.flags)),
-                  title: Text(f.path),
-                  trailing: f.unseen > 0 ? Text('${f.unseen}') : null,
-                  selected: f.path == _folder?.path,
-                  onTap: () => Navigator.pop(ctx, f),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
+    final picked = await pickMailFolder(context, _folders, selected: _folder?.path);
     if (picked == null) return;
     setState(() {
       _folder = picked;
@@ -135,16 +119,6 @@ class _MailHomeState extends State<MailHome> {
     _showLocal();
     await _refresh();
   }
-
-  static IconData _folderIcon(String flags) => switch (flags) {
-    'inbox' => Icons.inbox,
-    'sent' => Icons.send_outlined,
-    'drafts' => Icons.drafts_outlined,
-    'trash' => Icons.delete_outline,
-    'junk' => Icons.report_gmailerrorred,
-    'archive' => Icons.archive_outlined,
-    _ => Icons.folder_outlined,
-  };
 
   Future<void> _editAccount([MailAccount? a]) async {
     final changed = await Navigator.of(context).push<bool>(
@@ -162,6 +136,119 @@ class _MailHomeState extends State<MailHome> {
       }
       await _load();
     }
+  }
+
+  Future<bool> _swipe(MailHeader h, MailAction action) async {
+    final acc = _acc, db = _db;
+    if (acc == null || db == null) return false;
+    final plan = await planMailAction(context, action, h, acc, _folders);
+    if (plan == null || !mounted) return false;
+    setState(() {
+      _pending.add(h.uid);
+      _headers = _headers.where((x) => x.uid != h.uid).toList();
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    final reason = await messenger
+        .showSnackBar(SnackBar(
+          content: Text(plan.doneText),
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(label: 'Rückgängig', onPressed: () {}),
+        ))
+        .closed;
+    if (reason == SnackBarClosedReason.action) {
+      _pending.remove(h.uid);
+      if (mounted) _showLocal();
+      return true;
+    }
+    try {
+      await plan.run(MailSync(acc, db));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Aktion fehlgeschlagen: $e')));
+    } finally {
+      _pending.remove(h.uid);
+      if (mounted) _showLocal();
+    }
+    return true;
+  }
+
+  Future<void> _loadOlder() async {
+    final acc = _acc, db = _db, f = _folder;
+    if (acc == null || db == null || f == null || _busy) return;
+    final add = await showModalBottomSheet<int>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(padding: EdgeInsets.all(12), child: Text('Ältere Mails laden')),
+            for (final m in const [1, 3, 6, 12]) ListTile(title: Text('+ $m ${m == 1 ? 'Monat' : 'Monate'}'), onTap: () => Navigator.pop(ctx, m)),
+            ListTile(title: const Text('Alle'), subtitle: const Text('Bei großen Ordnern dauert das länger.'), onTap: () => Navigator.pop(ctx, 0)),
+          ],
+        ),
+      ),
+    );
+    if (add == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await (MailSync(acc, db)..onProgress = (t) {
+            if (mounted) setState(() => _progress = t);
+          })
+          .loadOlder(f.path, add);
+      _showLocal();
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Nachladen fehlgeschlagen: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _progress = '';
+        });
+      }
+    }
+  }
+
+  String _rangeText() {
+    final acc = _acc, db = _db, f = _folder;
+    if (acc == null || db == null || f == null) return '';
+    final m = db.folderMonths(acc.id, f.path) ?? acc.months;
+    return m <= 0 ? 'Alle Mails dieses Ordners sind geladen.' : 'Geladen: die letzten $m ${m == 1 ? 'Monat' : 'Monate'}.';
+  }
+
+  Future<void> _emptyTrash() async {
+    final acc = _acc, db = _db, f = _folder;
+    if (acc == null || db == null || f == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Papierkorb leeren?'),
+        content: const Text('Alle Mails im Papierkorb werden auf dem Server endgültig gelöscht. Das lässt sich nicht rückgängig machen.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Leeren')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final n = await MailSync(acc, db).emptyFolder(f.path);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$n Mails endgültig gelöscht.')));
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Leeren fehlgeschlagen: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      _showLocal();
+    }
+  }
+
+  void _openSearch() {
+    final acc = _acc, db = _db;
+    if (acc == null || db == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailSearchPage(account: acc, db: db, folders: _folders, folder: _folder))).then((_) => _showLocal());
   }
 
   String _date(DateTime d) {
@@ -202,12 +289,18 @@ class _MailHomeState extends State<MailHome> {
                 child: TextButton.icon(
                   key: const Key('mail-folder'),
                   onPressed: _folders.isEmpty ? null : _pickFolder,
-                  icon: Icon(_folderIcon(_folder?.flags ?? '')),
+                  icon: Icon(mailFolderIcon(_folder?.flags ?? '')),
                   label: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(_folder?.path ?? 'Ordner', overflow: TextOverflow.ellipsis),
                   ),
                 ),
+              ),
+              IconButton(
+                key: const Key('mail-search'),
+                tooltip: 'Suchen',
+                onPressed: _folders.isEmpty ? null : _openSearch,
+                icon: const Icon(Icons.search),
               ),
               IconButton(
                 key: const Key('mail-refresh'),
@@ -222,14 +315,20 @@ class _MailHomeState extends State<MailHome> {
                       _editAccount();
                     case 'edit':
                       _editAccount(acc);
+                    case 'swipe':
+                      showSwipeSettings(context);
+                    case 'empty':
+                      _emptyTrash();
                     case 'check':
                       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ServerCheckPage()));
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Konto bearbeiten')),
-                  PopupMenuItem(value: 'new', child: Text('Konto hinzufügen')),
-                  PopupMenuItem(value: 'check', child: Text('Server prüfen')),
+                itemBuilder: (_) => [
+                  if (_folder?.flags == 'trash') const PopupMenuItem(value: 'empty', child: Text('Papierkorb leeren')),
+                  const PopupMenuItem(value: 'swipe', child: Text('Wischgesten')),
+                  const PopupMenuItem(value: 'edit', child: Text('Konto bearbeiten')),
+                  const PopupMenuItem(value: 'new', child: Text('Konto hinzufügen')),
+                  const PopupMenuItem(value: 'check', child: Text('Server prüfen')),
                 ],
               ),
             ],
@@ -252,6 +351,7 @@ class _MailHomeState extends State<MailHome> {
                       padding: const EdgeInsets.all(32),
                       child: Text(_busy ? 'Wird geladen …' : 'Keine Mails in diesem Zeitraum.', textAlign: TextAlign.center),
                     ),
+                    if (!_busy && _folder != null) _footer(),
                   ])
                 : NotificationListener<ScrollNotification>(
                     onNotification: (n) {
@@ -263,14 +363,67 @@ class _MailHomeState extends State<MailHome> {
                     },
                     child: ListView.separated(
                       key: const Key('mail-list'),
-                      itemCount: _headers.length,
+                      itemCount: _headers.length + 1,
                       separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (_, i) => _tile(_headers[i]),
+                      itemBuilder: (_, i) => i < _headers.length ? _swipeable(_headers[i]) : _footer(),
                     ),
                   ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _footer() {
+    if (_headers.length < _total) return const SizedBox(height: 48);
+    final all = _rangeText().startsWith('Alle');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+      child: Column(
+        children: [
+          Text(_rangeText(), style: Theme.of(context).textTheme.bodySmall),
+          if (!all) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const Key('mail-load-older'),
+              onPressed: _busy ? null : _loadOlder,
+              icon: const Icon(Icons.history),
+              label: const Text('Ältere Mails laden'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _swipeBg(MailAction a, Alignment align) => Container(
+    color: a == MailAction.delete || a == MailAction.trash ? Colors.red.shade400 : Theme.of(context).colorScheme.primary,
+    alignment: align,
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [Icon(a.icon, color: Colors.white), const SizedBox(width: 8), Text(a.label, style: const TextStyle(color: Colors.white))],
+    ),
+  );
+
+  Widget _swipeable(MailHeader h) {
+    final right = MailAction.right, left = MailAction.left;
+    if (right == MailAction.none && left == MailAction.none) return _tile(h);
+    return Dismissible(
+      key: ValueKey('${h.path}/${h.uid}'),
+      direction: right == MailAction.none
+          ? DismissDirection.endToStart
+          : left == MailAction.none
+          ? DismissDirection.startToEnd
+          : DismissDirection.horizontal,
+      background: _swipeBg(right, Alignment.centerLeft),
+      secondaryBackground: _swipeBg(left, Alignment.centerRight),
+      // Die Zeile bleibt stehen, bis Ziel/Rückfrage geklärt sind; das Ausblenden übernimmt _swipe.
+      confirmDismiss: (dir) async {
+        _swipe(h, dir == DismissDirection.startToEnd ? right : left);
+        return false;
+      },
+      child: _tile(h),
     );
   }
 

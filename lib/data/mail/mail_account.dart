@@ -20,7 +20,7 @@ class MailAccount {
     required this.user,
     required this.password,
     this.archivePath,
-    this.days = 180,
+    this.months = 6,
   });
 
   /// Zufällige interne Kennung (nicht die Adresse), u. a. für Rückverweise.
@@ -39,15 +39,15 @@ class MailAccount {
   /// Selbst gewählter Archivordner (der Server markiert keinen).
   final String? archivePath;
 
-  /// Zeitraum für Kopfzeilen in Tagen.
-  final int days;
+  /// Grundzeitraum für Kopfzeilen in Monaten (je Ordner erweiterbar).
+  final int months;
 
   static String newId() {
     final r = Random.secure();
     return List.generate(12, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
   }
 
-  MailAccount copyWith({String? archivePath, bool clearArchive = false, int? days}) => MailAccount(
+  MailAccount copyWith({String? archivePath, bool clearArchive = false, int? months}) => MailAccount(
     id: id,
     name: name,
     email: email,
@@ -60,7 +60,7 @@ class MailAccount {
     user: user,
     password: password,
     archivePath: clearArchive ? null : (archivePath ?? this.archivePath),
-    days: days ?? this.days,
+    months: months ?? this.months,
   );
 
   Map<String, dynamic> toJson() => {
@@ -76,7 +76,7 @@ class MailAccount {
     'user': user,
     'password': password,
     if (archivePath != null) 'archivePath': archivePath,
-    'days': days,
+    'months': months,
   };
 
   static MailSecurity _sec(Object? v) =>
@@ -95,7 +95,7 @@ class MailAccount {
     user: j['user'] as String,
     password: (j['password'] as String?) ?? '',
     archivePath: j['archivePath'] as String?,
-    days: (j['days'] as num?)?.toInt() ?? 180,
+    months: (j['months'] as num?)?.toInt() ?? (((j['days'] as num?)?.toInt() ?? 180) / 30).round().clamp(1, 1200),
   );
 
   String get label => name.isNotEmpty ? name : email;

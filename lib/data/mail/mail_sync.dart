@@ -122,7 +122,107 @@ class MailSync {
     );
   }
 
-  /// Kopfzeilen eines Ordners für die letzten [MailAccount.days] Tage abgleichen:
+  /// Datum [months] Monate vor [now] (Monatsende wird gekürzt).
+  static DateTime monthsAgo(DateTime now, int months) {
+    final total = now.year * 12 + now.month - 1 - months;
+    final y = total ~/ 12, m = total % 12 + 1;
+    final last = DateTime(y, m + 1, 0).day;
+    return DateTime(y, m, now.day > last ? last : now.day);
+  }
+
+  /// Zeitraum eines Ordners erweitern ([addMonths] = 0: alles) und abgleichen.
+  Future<void> loadOlder(String path, int addMonths) async {
+    final current = db.folderMonths(account.id, path) ?? account.months;
+    final next = addMonths <= 0 || current <= 0 ? 0 : current + addMonths;
+    db.setFolderMonths(account.id, path, next);
+    await syncHeaders(path);
+  }
+
+  /// Text für IMAP-SEARCH als Zeichenkette in Anführungszeichen.
+  static String imapQuote(String s) =>
+      '"${s.replaceAll(RegExp(r'[\r\n]'), ' ').replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"';
+
+  /// Suchkriterium für den Server: Absender, Empfänger, Betreff, optional Text.
+  static String serverCriteria(String query, {bool fullText = false}) {
+    final q = imapQuote(query.trim());
+    final base = fullText ? 'TEXT $q' : 'OR OR FROM $q TO $q SUBJECT $q';
+    final ascii = query.codeUnits.every((c) => c < 128);
+    return ascii ? base : 'CHARSET UTF-8 $base';
+  }
+
+  /// Suche auf dem Server im ganzen Ordner (auch ältere Mails). Liefert die
+  /// neuesten [limit] Treffer; sie werden nicht in der Datenbank abgelegt.
+  Future<List<MailHeader>> serverSearch(String path, String query, {bool fullText = false, int limit = 200}) async {
+    final c = await _connect();
+    try {
+      await c.selectMailboxByPath(path);
+      final res = await c.uidSearchMessages(searchCriteria: serverCriteria(query, fullText: fullText));
+      final uids = (res.matchingSequence?.toList() ?? const <int>[])..sort((a, b) => b.compareTo(a));
+      final take = uids.take(limit).toList();
+      if (take.isEmpty) return const [];
+      final r = await c.uidFetchMessages(MessageSequence.fromIds(take, isUid: true), '(UID FLAGS ENVELOPE RFC822.SIZE)');
+      final list = [for (final m in r.messages) if (m.uid != null) _header(path, m)]..sort((a, b) => b.date.compareTo(a.date));
+      return list;
+    } finally {
+      await _close(c);
+    }
+  }
+
+  /// Mails in einen anderen Ordner verschieben (MOVE auf dem Server).
+  Future<void> move(String fromPath, List<int> uids, String toPath) async {
+    if (uids.isEmpty || fromPath == toPath) return;
+    final c = await _connect();
+    try {
+      await c.selectMailboxByPath(fromPath);
+      final seq = MessageSequence.fromIds(uids, isUid: true);
+      if (c.serverInfo.supports('MOVE')) {
+        await c.uidMove(seq, targetMailboxPath: toPath);
+      } else {
+        await c.uidCopy(seq, targetMailboxPath: toPath);
+        await c.uidMarkDeleted(seq);
+        await c.uidExpunge(seq);
+      }
+      db.removeUids(account.id, fromPath, uids);
+    } finally {
+      await _close(c);
+    }
+  }
+
+  /// Endgültig löschen (ohne Papierkorb).
+  Future<void> deleteForever(String path, List<int> uids) async {
+    if (uids.isEmpty) return;
+    final c = await _connect();
+    try {
+      await c.selectMailboxByPath(path);
+      final seq = MessageSequence.fromIds(uids, isUid: true);
+      await c.uidMarkDeleted(seq);
+      await c.uidExpunge(seq);
+      db.removeUids(account.id, path, uids);
+    } finally {
+      await _close(c);
+    }
+  }
+
+  /// Papierkorb leeren. Gibt die Zahl der gelöschten Mails zurück.
+  Future<int> emptyFolder(String path) async {
+    final c = await _connect();
+    try {
+      final box = await c.selectMailboxByPath(path);
+      if (box.messagesExists == 0) return 0;
+      final res = await c.uidSearchMessages(searchCriteria: 'ALL');
+      final uids = res.matchingSequence?.toList() ?? const <int>[];
+      if (uids.isEmpty) return 0;
+      final seq = MessageSequence.fromIds(uids, isUid: true);
+      await c.uidMarkDeleted(seq);
+      await c.uidExpunge(seq);
+      db.removeUids(account.id, path, db.uids(account.id, path));
+      return uids.length;
+    } finally {
+      await _close(c);
+    }
+  }
+
+  /// Kopfzeilen eines Ordners für den gewählten Zeitraum abgleichen:
   /// neue holen, Markierungen aktualisieren, gelöschte entfernen.
   Future<void> syncHeaders(String path) async {
     final c = await _connect();
@@ -134,13 +234,14 @@ class MailSync {
         db.resetFolder(account.id, path, validity);
       }
 
-      final since = DateTime.now().subtract(Duration(days: account.days));
+      final months = db.folderMonths(account.id, path) ?? account.months;
+      final since = months <= 0 ? null : monthsAgo(DateTime.now(), months);
       final List<int> serverUids;
       if (box.messagesExists == 0) {
         serverUids = const [];
       } else {
-        onProgress?.call('Suche Mails seit ${since.day}.${since.month}.${since.year} …');
-        final res = await c.uidSearchMessages(searchCriteria: 'SINCE ${imapDate(since)}');
+        onProgress?.call(since == null ? 'Suche alle Mails …' : 'Suche Mails seit ${since.day}.${since.month}.${since.year} …');
+        final res = await c.uidSearchMessages(searchCriteria: since == null ? 'ALL' : 'SINCE ${imapDate(since)}');
         serverUids = res.matchingSequence?.toList() ?? const [];
       }
       final serverSet = serverUids.toSet();

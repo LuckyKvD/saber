@@ -30,7 +30,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
   late var _imapSec = widget.account?.imapSecurity ?? MailSecurity.sslTls;
   late var _smtpSec = widget.account?.smtpSecurity ?? MailSecurity.sslTls;
   late String? _archive = widget.account?.archivePath;
-  late var _days = widget.account?.days ?? 180;
+  late var _months = widget.account?.months ?? 6;
   var _busy = false;
   String? _error;
 
@@ -62,7 +62,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
       user: _user.text.trim().isEmpty ? _email.text.trim() : _user.text.trim(),
       password: _password.text,
       archivePath: _archive,
-      days: _days,
+      months: _months,
     );
     setState(() {
       _busy = true;
@@ -167,15 +167,16 @@ class _MailAccountPageState extends State<MailAccountPage> {
           _field(_password, 'Passwort', obscure: true),
           const SizedBox(height: 8),
           DropdownButtonFormField<int>(
-            initialValue: _days,
-            decoration: const InputDecoration(labelText: 'Mails laden für die letzten'),
+            initialValue: const [1, 3, 6, 12, 24].contains(_months) ? _months : 6,
+            decoration: const InputDecoration(labelText: 'Mails laden für die letzten (je Ordner erweiterbar)'),
             items: const [
-              DropdownMenuItem(value: 30, child: Text('30 Tage')),
-              DropdownMenuItem(value: 90, child: Text('90 Tage')),
-              DropdownMenuItem(value: 180, child: Text('180 Tage')),
-              DropdownMenuItem(value: 365, child: Text('1 Jahr')),
+              DropdownMenuItem(value: 1, child: Text('1 Monat')),
+              DropdownMenuItem(value: 3, child: Text('3 Monate')),
+              DropdownMenuItem(value: 6, child: Text('6 Monate')),
+              DropdownMenuItem(value: 12, child: Text('12 Monate')),
+              DropdownMenuItem(value: 24, child: Text('24 Monate')),
             ],
-            onChanged: (v) => setState(() => _days = v ?? 180),
+            onChanged: (v) => setState(() => _months = v ?? 6),
           ),
           if (widget.folders.isNotEmpty) ...[
             const SizedBox(height: 8),

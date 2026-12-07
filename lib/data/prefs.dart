@@ -83,6 +83,10 @@ class Stows {
 
   /// Feder-Post: Mailkonten als JSON (inkl. Passwörter), nur im sicheren Speicher.
   final mailAccounts = SecureStow('mailAccounts', '[]', volatile: !_isOnMainIsolate);
+
+  /// Feder-Post: Aktion beim Wischen nach rechts/links (move, archive, trash, delete, none).
+  final mailSwipeRight = PlainStow('mailSwipeRight', 'move', volatile: !_isOnMainIsolate);
+  final mailSwipeLeft = PlainStow('mailSwipeLeft', 'trash', volatile: !_isOnMainIsolate);
   final iv = SecureStow('iv', '', volatile: !_isOnMainIsolate);
 
   final pfp = PlainStow<Uint8List?>(
