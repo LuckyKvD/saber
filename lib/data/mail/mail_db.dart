@@ -89,10 +89,12 @@ class MailDb {
   factory MailDb.open(String path, List<int> key) {
     final db = sqlite3.open(path);
     try {
+      // Schlüssel zuerst setzen: Jeder vorherige Zugriff würde die Datei
+      // unverschlüsselt lesen wollen.
+      db.execute("PRAGMA hexkey = '${_hex(key)}'");
       // Nur SQLite3MultipleCiphers kennt diese Funktion. Fehlt sie, wäre die
       // Datenbank unverschlüsselt: dann lieber gar nicht öffnen.
       db.select('SELECT sqlite3mc_version()');
-      db.execute("PRAGMA hexkey = '${_hex(key)}'");
       // Erster echter Zugriff prüft den Schlüssel.
       db.select('SELECT count(*) FROM sqlite_master');
       db.execute('PRAGMA journal_mode = WAL');
