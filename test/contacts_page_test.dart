@@ -67,6 +67,9 @@ void main() {
   });
 
   testWidgets('Seite: Liste, Gruppenfilter, Suche, Auswahlmodus', (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         home: ContactsPage(initial: _list, reload: () async => _list, onNew: () async {}),
