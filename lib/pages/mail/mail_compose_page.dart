@@ -9,6 +9,7 @@ import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/pages/mail/mail_attach.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
@@ -30,19 +31,30 @@ Future<void> openMailCompose(BuildContext context, {required List<MailAccount> a
   final r = await nav.push<ComposeResult>(MaterialPageRoute(builder: (_) => MailComposePage(accounts: accounts, db: db, draft: draft)));
   if (r == null) return;
   messenger.hideCurrentSnackBar();
-  final reason = await messenger
-      .showSnackBar(SnackBar(content: const Text('Wird gesendet …'), duration: const Duration(seconds: 10), action: SnackBarAction(label: 'Rückgängig', onPressed: () {})))
-      .closed;
-  if (reason == SnackBarClosedReason.action) {
-    if (context.mounted) await openMailCompose(context, accounts: accounts, db: db, draft: r.draft);
-    return;
+  final sender = MailSender(r.account, db);
+  final undoSec = stows.mailUndoSec.value;
+  if (undoSec > 0) {
+    sender.warmUp(); // Verbindung steht, wenn die Zeit abgelaufen ist.
+    final reason = await messenger
+        .showSnackBar(SnackBar(content: const Text('Wird gesendet …'), duration: Duration(seconds: undoSec), action: SnackBarAction(label: 'Rückgängig', onPressed: () {})))
+        .closed;
+    if (reason == SnackBarClosedReason.action) {
+      unawaited(sender.cancelWarm());
+      if (context.mounted) await openMailCompose(context, accounts: accounts, db: db, draft: r.draft);
+      return;
+    }
+  } else {
+    messenger.showSnackBar(const SnackBar(content: Text('Wird gesendet …'), duration: Duration(seconds: 30)));
   }
   try {
-    await MailSender(r.account, db).send(r.message, recipients: r.recipients, replyPath: r.draft.replyPath, replyUid: r.draft.replyUid, kind: r.draft.kind);
+    await sender.send(r.message, recipients: r.recipients, replyPath: r.draft.replyPath, replyUid: r.draft.replyUid, kind: r.draft.kind);
     db.deleteDraft(r.draft.id);
-    messenger.showSnackBar(const SnackBar(content: Text('Gesendet.')));
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(const SnackBar(content: Text('Gesendet.'), duration: Duration(seconds: 3)));
   } catch (e) {
+    await sender.cancelWarm();
     db.saveDraft(r.draft);
+    messenger.hideCurrentSnackBar();
     messenger.showSnackBar(SnackBar(content: Text('Senden fehlgeschlagen, als Entwurf gesichert: $e'), duration: const Duration(seconds: 8)));
   }
 }

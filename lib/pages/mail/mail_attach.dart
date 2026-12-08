@@ -19,6 +19,7 @@ import 'package:saber/data/sheet/sheet_pdf.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/pages/editor/editor.dart';
+import 'package:saber/pages/mail/mail_image.dart';
 
 /// Ergebnis: neue Anhänge und/oder Text, der in die Mail eingefügt wird.
 typedef AttachResult = ({List<ComposeAttachment> attachments, ({String text, String? link})? insertText});
@@ -32,6 +33,7 @@ Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb 
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(leading: const Icon(Icons.folder_open), title: const Text('Datei vom Gerät'), onTap: () => Navigator.pop(ctx, 'file')),
+          ListTile(leading: const Icon(Icons.photo_library_outlined), title: const Text('Bild (Galerie, Google Fotos, Ente …) bearbeiten'), onTap: () => Navigator.pop(ctx, 'image')),
           ListTile(leading: const Icon(Icons.draw_outlined), title: const Text('Feder-Notiz (als PDF)'), onTap: () => Navigator.pop(ctx, 'note')),
           ListTile(leading: const Icon(Icons.description_outlined), title: const Text('Feder-Dokument (Word oder PDF)'), onTap: () => Navigator.pop(ctx, 'doc')),
           ListTile(leading: const Icon(Icons.table_chart_outlined), title: const Text('Feder-Tabelle (Excel oder PDF)'), onTap: () => Navigator.pop(ctx, 'sheet')),
@@ -52,6 +54,10 @@ Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb 
           list.add(ComposeAttachment(f.name, bytes));
         }
         return (attachments: list, insertText: null);
+      case 'image':
+        final r = await pickAndEditMailImage(context, defaultWidth: 1200);
+        if (r == null) return null;
+        return (attachments: [ComposeAttachment('Bild-${DateTime.now().millisecondsSinceEpoch ~/ 1000}.${r.ext}', r.bytes, mime: r.mime)], insertText: null);
       case 'note':
         final path = await _pickFederFile(context, 'Notiz wählen', Editor.extension);
         if (path == null || !context.mounted) return null;

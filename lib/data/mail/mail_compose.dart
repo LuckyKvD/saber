@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -320,7 +321,9 @@ class MailSender {
 
   static const _timeout = Duration(seconds: 60);
 
-  Future<void> send(MimeMessage message, {required List<MailAddress> recipients, String? replyPath, int? replyUid, ComposeKind kind = ComposeKind.neu}) async {
+  Future<SmtpClient>? _warm;
+
+  Future<SmtpClient> _openSmtp() async {
     final smtp = SmtpClient('localhost');
     final secure = account.smtpSecurity == MailSecurity.sslTls;
     try {
@@ -329,16 +332,71 @@ class MailSender {
       if (!secure) await smtp.startTls();
       final mech = smtp.serverInfo.supportsAuth(AuthMechanism.plain) ? AuthMechanism.plain : AuthMechanism.login;
       await smtp.authenticate(account.user, account.password, mech);
-      await smtp.sendMessage(message, from: MailAddress(null, account.email), recipients: recipients);
-      try {
-        await smtp.quit();
-      } catch (_) {}
-    } finally {
+      return smtp;
+    } catch (_) {
       try {
         await smtp.disconnect();
       } catch (_) {}
+      rethrow;
     }
+  }
 
+  /// Verbindet und meldet sich schon an, während die „Rückgängig“-Zeit läuft.
+  void warmUp() {
+    _warm ??= _openSmtp();
+    _warm!.then((_) {}, onError: (_) {});
+  }
+
+  /// Verwirft die vorgewärmte Verbindung (z. B. nach „Rückgängig“).
+  Future<void> cancelWarm() async {
+    final w = _warm;
+    _warm = null;
+    if (w == null) return;
+    try {
+      final c = await w;
+      await c.disconnect();
+    } catch (_) {}
+  }
+
+  /// Sendet per SMTP und kehrt dann sofort zurück. Kopie in „Gesendet“ und
+  /// Markierung des Originals laufen danach im Hintergrund (Fehler dort verhindern nichts).
+  Future<void> send(MimeMessage message, {required List<MailAddress> recipients, String? replyPath, int? replyUid, ComposeKind kind = ComposeKind.neu}) async {
+    SmtpClient smtp;
+    final w = _warm;
+    _warm = null;
+    try {
+      smtp = w != null ? await w : await _openSmtp();
+    } catch (_) {
+      smtp = await _openSmtp(); // Vorwärmen fehlgeschlagen oder Verbindung alt: frisch verbinden.
+    }
+    try {
+      try {
+        await smtp.sendMessage(message, from: MailAddress(null, account.email), recipients: recipients);
+      } on SmtpException {
+        rethrow;
+      } catch (_) {
+        // Vorgewärmte Verbindung evtl. vom Server beendet: einmal frisch versuchen.
+        try {
+          await smtp.disconnect();
+        } catch (_) {}
+        smtp = await _openSmtp();
+        await smtp.sendMessage(message, from: MailAddress(null, account.email), recipients: recipients);
+      }
+    } finally {
+      final s = smtp;
+      unawaited(() async {
+        try {
+          await s.quit();
+        } catch (_) {}
+        try {
+          await s.disconnect();
+        } catch (_) {}
+      }());
+    }
+    unawaited(_afterSend(message, replyPath, replyUid, kind).catchError((Object _) {}));
+  }
+
+  Future<void> _afterSend(MimeMessage message, String? replyPath, int? replyUid, ComposeKind kind) async {
     // Kopie in „Gesendet“ (Gmail legt sie selbst ab) und Original markieren. Fehler hier
     // verhindern den Versand nicht mehr; sie werden nur protokolliert.
     final sent = db.folders(account.id).where((f) => f.flags == 'sent').firstOrNull;

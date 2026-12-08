@@ -90,6 +90,8 @@ class Stows {
 
   /// Feder-Post: Abruf im Hintergrund in Minuten (0 = aus), Meldungen, Inhalt in Meldungen.
   final mailFetchMin = PlainStow('mailFetchMin', 15, volatile: !_isOnMainIsolate);
+  /// Feder-Post: Sekunden für „Rückgängig“ vor dem Senden (0 = sofort).
+  final mailUndoSec = PlainStow('mailUndoSec', 5, volatile: !_isOnMainIsolate);
   final mailNotify = PlainStow('mailNotify', true, volatile: !_isOnMainIsolate);
   final mailNotifyContent = PlainStow('mailNotifyContent', true, volatile: !_isOnMainIsolate);
 

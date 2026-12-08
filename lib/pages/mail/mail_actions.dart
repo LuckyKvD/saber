@@ -371,6 +371,18 @@ Future<void> showMailFetchSettings(BuildContext context) async {
                 ],
                 onChanged: (v) => setState(() => stows.mailFetchMin.value = v ?? 15),
               ),
+              DropdownButtonFormField<int>(
+                key: const Key('mail-undo'),
+                initialValue: const [0, 3, 5, 10].contains(stows.mailUndoSec.value) ? stows.mailUndoSec.value : 5,
+                decoration: const InputDecoration(labelText: 'Senden: Zeit für „Rückgängig“'),
+                items: const [
+                  DropdownMenuItem(value: 0, child: Text('Sofort senden')),
+                  DropdownMenuItem(value: 3, child: Text('3 Sekunden')),
+                  DropdownMenuItem(value: 5, child: Text('5 Sekunden')),
+                  DropdownMenuItem(value: 10, child: Text('10 Sekunden')),
+                ],
+                onChanged: (v) => setState(() => stows.mailUndoSec.value = v ?? 5),
+              ),
               SwitchListTile(
                 key: const Key('mail-push'),
                 contentPadding: EdgeInsets.zero,

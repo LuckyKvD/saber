@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:enough_mail/enough_mail.dart' hide MailAccount;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:saber/pages/mail/mail_image.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
@@ -95,5 +97,29 @@ void main() {
     expect(db.drafts(), isEmpty);
     db.close();
     tmp.deleteSync(recursive: true);
+  });
+
+  test('Freistellen entfernt Randhintergrund, behält Innenfläche, auch weiße Fläche im Motiv', () {
+    final im = img.Image(width: 40, height: 40, numChannels: 3)..clear(img.ColorRgb8(255, 255, 255));
+    img.fillRect(im, x1: 10, y1: 10, x2: 29, y2: 29, color: img.ColorRgb8(200, 0, 0));
+    img.fillRect(im, x1: 18, y1: 18, x2: 21, y2: 21, color: img.ColorRgb8(255, 255, 255)); // eingeschlossenes Weiß
+    final out = removeBackground(im, 20);
+    expect(out.getPixel(0, 0).a, 0);
+    expect(out.getPixel(20, 14).a, 255);
+    expect(out.getPixel(19, 19).a, 255); // Innenweiß bleibt
+  });
+
+  test('Zuschneiden, Drehen, Größe; PNG bei Transparenz, Größenlimit wird eingehalten', () {
+    final im = img.Image(width: 200, height: 100, numChannels: 3)..clear(img.ColorRgb8(10, 120, 200));
+    final out = applyOps(im, const MailImageOps(left: 0.25, right: 0.25, rotate: 90, width: 30));
+    expect(out.width, 30);
+    expect(out.height, 60); // 100 breit x 100 hoch → gedreht, auf Breite 30
+    final big = img.Image(width: 600, height: 600, numChannels: 4);
+    for (final p in big) {
+      p.setRgba((p.x * 7) % 256, (p.y * 13) % 256, (p.x + p.y) % 256, p.x < 3 ? 0 : 255);
+    }
+    final e = encodeEdited(big, maxBytes: 40 * 1024);
+    expect(e.mime, 'image/png');
+    expect(e.bytes.length <= 40 * 1024 || e.width <= 40, isTrue);
   });
 }

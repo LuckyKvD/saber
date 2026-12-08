@@ -1,7 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +7,7 @@ import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_html.dart';
+import 'package:saber/pages/mail/mail_image.dart';
 
 /// HTML-Signatur eines Kontos: gestalten (Editor + Bild/Logo) oder HTML-Quelltext
 /// einfügen (z. B. aus einem anderen Mailprogramm). Liegt verschlüsselt in der Mail-Datenbank.
@@ -28,6 +27,8 @@ class _MailSignaturePageState extends State<MailSignaturePage> with SingleTicker
   late final QuillController _quill = _src['delta'] is String
       ? QuillController(document: Document.fromJson(jsonDecode(_src['delta'] as String) as List), selection: const TextSelection.collapsed(offset: 0))
       : QuillController.basic();
+  final _focus = FocusNode();
+  final _editorScroll = ScrollController();
   late final _raw = TextEditingController(text: _src['raw'] as String? ?? widget.db.signature(widget.account.id));
   late String? _logo = _src['logo'] as String?;
   late String _logoPos = _src['logoPos'] as String? ?? 'below';
@@ -51,6 +52,8 @@ class _MailSignaturePageState extends State<MailSignaturePage> with SingleTicker
 
   @override
   void dispose() {
+    _focus.dispose();
+    _editorScroll.dispose();
     _quill.dispose();
     _raw.dispose();
     _tabs.dispose();
@@ -71,17 +74,12 @@ class _MailSignaturePageState extends State<MailSignaturePage> with SingleTicker
   }
 
   Future<void> _pickLogo() async {
-    final files = await FilePicker.pickFiles(type: FileType.image);
-    if (files.isEmpty) return;
-    final f = files.first;
-    final bytes = await f.readAsBytes();
-    if (bytes.length > 300 * 1024) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bild zu groß (höchstens 300 KB). Bitte verkleinern.')));
-      return;
-    }
-    final ext = f.name.toLowerCase().split('.').last;
-    final mime = switch (ext) { 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp', _ => 'image/jpeg' };
-    setState(() => _logo = 'data:$mime;base64,${base64.encode(bytes)}');
+    final r = await pickAndEditMailImage(context, maxBytes: 300 * 1024, defaultWidth: 400);
+    if (r == null || !mounted) return;
+    setState(() {
+      _logo = 'data:${r.mime};base64,${base64.encode(r.bytes)}';
+      _logoWidth = (r.width < 400 ? r.width : 400) / 2;
+    });
   }
 
   void _save() {
@@ -135,7 +133,7 @@ class _MailSignaturePageState extends State<MailSignaturePage> with SingleTicker
               constraints: const BoxConstraints(minHeight: 140),
               decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor), borderRadius: BorderRadius.circular(6)),
               padding: const EdgeInsets.all(8),
-              child: QuillEditor.basic(controller: _quill, config: const QuillEditorConfig(placeholder: 'Name, Anschrift, Telefon …', minHeight: 120, padding: EdgeInsets.zero)),
+              child: QuillEditor(controller: _quill, focusNode: _focus, scrollController: _editorScroll, config: const QuillEditorConfig(placeholder: 'Name, Anschrift, Telefon …', minHeight: 120, padding: EdgeInsets.zero, scrollable: false, autoFocus: false, expands: false)),
             ),
             const SizedBox(height: 8),
             Row(
