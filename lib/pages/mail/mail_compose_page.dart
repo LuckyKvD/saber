@@ -15,6 +15,7 @@ import 'package:saber/pages/ai/ai_create_dialog.dart';
 import 'package:saber/pages/ai/ai_dialog.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/pages/mail/mail_attach.dart';
+import 'package:saber/pages/mail/mail_spell.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
 
 /// Ergebnis des Schreibens: fertige Mail plus Entwurf (für „Rückgängig“).
@@ -156,6 +157,7 @@ class _MailComposePageState extends State<MailComposePage> {
   late final QuillController _quill = d.deltaJson == null
       ? QuillController.basic()
       : QuillController(document: Document.fromJson(jsonDecode(d.deltaJson!) as List), selection: const TextSelection.collapsed(offset: 0));
+  late final MailSpell _spell = MailSpell(_quill);
   final _focus = FocusNode();
   late var _showCc = d.cc.isNotEmpty || d.bcc.isNotEmpty;
   var _dirty = false;
@@ -181,6 +183,7 @@ class _MailComposePageState extends State<MailComposePage> {
     for (final c in [_to, _cc, _bcc, _subject]) {
       c.dispose();
     }
+    _spell.dispose();
     _quill.dispose();
     _focus.dispose();
     super.dispose();
@@ -392,12 +395,15 @@ class _MailComposePageState extends State<MailComposePage> {
                   _sendLater();
                 } else if (v == 'cc') {
                   setState(() => _showCc = !_showCc);
+                } else if (v == 'spell') {
+                  setState(() => _spell.enabled = !_spell.enabled);
                 }
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'later', child: Text('Später senden …')),
                 const PopupMenuItem(value: 'save', child: Text('Als Entwurf speichern')),
                 PopupMenuItem(value: 'cc', child: Text(_showCc ? 'Kopie/Blindkopie ausblenden' : 'Kopie/Blindkopie zeigen')),
+                PopupMenuItem(value: 'spell', child: Text(_spell.enabled ? 'Rechtschreibprüfung ausschalten' : 'Rechtschreibprüfung einschalten')),
               ],
             ),
           ],
@@ -445,9 +451,10 @@ class _MailComposePageState extends State<MailComposePage> {
                     child: QuillEditor.basic(
                       controller: _quill,
                       focusNode: _focus,
-                      config: const QuillEditorConfig(placeholder: 'Text …', minHeight: 200, padding: EdgeInsets.zero),
+                      config: QuillEditorConfig(placeholder: 'Text …', minHeight: 200, padding: EdgeInsets.zero, textSpanBuilder: _spell.spanBuilder),
                     ),
                   ),
+                  MailSpellBar(spell: _spell),
                   if (sig.isNotEmpty)
                     SwitchListTile(
                       dense: true,
