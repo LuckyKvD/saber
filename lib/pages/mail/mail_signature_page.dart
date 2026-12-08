@@ -113,9 +113,20 @@ class _MailSignaturePageState extends State<MailSignaturePage> with SingleTicker
           if (_tabs.index == 0) ...[
             QuillSimpleToolbar(
               controller: _quill,
-              config: const QuillSimpleToolbarConfig(
+              config: QuillSimpleToolbarConfig(
+                buttonOptions: QuillSimpleToolbarButtonOptions(
+                  fontFamily: const QuillToolbarFontFamilyButtonOptions(
+                    items: {'Arial': 'LiberationSans', 'Times New Roman': 'LiberationSerif', 'Calibri': 'Carlito', 'Handschrift': 'Neucha'},
+                    initialValue: 'Arial',
+                  ),
+                  fontSize: QuillToolbarFontSizeButtonOptions(
+                    items: {for (final s in [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 36, 48]) '$s': '$s'},
+                    initialValue: '14',
+                  ),
+                ),
                 multiRowsDisplay: false,
-                showFontFamily: false,
+                showFontFamily: true,
+                showFontSize: true,
                 showHeaderStyle: false,
                 showListCheck: false,
                 showCodeBlock: false,

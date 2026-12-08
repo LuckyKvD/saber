@@ -122,4 +122,26 @@ void main() {
     expect(e.mime, 'image/png');
     expect(e.bytes.length <= 40 * 1024 || e.width <= 40, isTrue);
   });
+
+  test('Quill-Farben (#AARRGGBB) werden zu CSS-Farben, Schriften zu Mail-Schriftfamilien', () {
+    expect(cssColor('#FF0000FF'), '#0000ff'); // Quill: Blau
+    expect(cssColor('#FF00AA00'), '#00aa00');
+    expect(cssColor('#f44336'), '#f44336');
+    expect(cssColor('#abc'), '#aabbcc');
+    expect(cssColor('red; background:url(x)'), isNull);
+    final html = deltaToHtml([
+      {'insert': 'Hallo', 'attributes': {'color': '#FF1B5E20', 'size': '22', 'font': 'Neucha'}},
+      {'insert': '\n'},
+    ]);
+    expect(html, contains('color:#1b5e20'));
+    expect(html, contains('font-size:22px'));
+    expect(html, contains('cursive'));
+  });
+
+  test('Entwurf behält Anhänge', () {
+    final d = ComposeDraft(accountId: 'a1', attachments: [ComposeAttachment('x.txt', utf8.encode('abc'), mime: 'text/plain')]);
+    final back = ComposeDraft.fromJson(jsonDecode(jsonEncode(d.toJson())) as Map<String, dynamic>);
+    expect(back.attachments.single.name, 'x.txt');
+    expect(utf8.decode(back.attachments.single.bytes), 'abc');
+  });
 }

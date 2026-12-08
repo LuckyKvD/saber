@@ -22,7 +22,7 @@ class ComposeAttachment {
 enum ComposeKind { neu, antwort, alleAntworten, weiterleiten }
 
 /// Alles, was eine Mail beim Schreiben ausmacht. Lässt sich als Entwurf speichern
-/// (ohne Anhänge, die bleiben nur im Speicher).
+/// (Anhänge bis 15 MB gesamt werden mitgespeichert).
 class ComposeDraft {
   ComposeDraft({
     String? id,
@@ -73,6 +73,8 @@ class ComposeDraft {
     'ruid': replyUid,
     'kind': kind.name,
     'sig': withSignature,
+    if (attachments.isNotEmpty && attachments.fold<int>(0, (n, a) => n + a.bytes.length) <= 15 * 1024 * 1024)
+      'att': [for (final a in attachments) {'n': a.name, 'm': a.mime, 'b': base64.encode(a.bytes)}],
     'saved': DateTime.now().millisecondsSinceEpoch,
   };
 
@@ -91,6 +93,14 @@ class ComposeDraft {
     replyUid: (j['ruid'] as num?)?.toInt(),
     kind: ComposeKind.values.firstWhere((k) => k.name == j['kind'], orElse: () => ComposeKind.neu),
     withSignature: j['sig'] as bool? ?? true,
+    attachments: [
+      for (final a in (j['att'] as List?) ?? const [])
+        ComposeAttachment(
+          (a as Map)['n'] as String,
+          Uint8List.fromList(base64.decode(a['b'] as String)),
+          mime: a['m'] as String?,
+        ),
+    ],
   );
 }
 
@@ -118,6 +128,33 @@ extension MailDbCompose on MailDb {
 
 String htmlEscape(String s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
+/// Quill speichert Farben als `#AARRGGBB` (Alpha vorn), CSS erwartet `#RRGGBBAA`:
+/// ungewandelt würde jede Farbe falsch (rötlich) ankommen. Liefert `#rrggbb` oder null.
+String? cssColor(Object? v) {
+  if (v is! String) return null;
+  final t = v.trim();
+  final m = RegExp(r'^#?([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})$').firstMatch(t);
+  if (m != null) {
+    var h = m[1]!;
+    if (h.length == 8) h = h.substring(2);
+    if (h.length == 3) h = h.split('').map((c) => '$c$c').join();
+    return '#${h.toLowerCase()}';
+  }
+  if (RegExp(r'^(rgb|hsl)a?\([0-9 ,.%/]+\)$').hasMatch(t) || RegExp(r'^[a-zA-Z]{3,20}$').hasMatch(t)) return t;
+  return null;
+}
+
+/// Schriftart aus dem Editor (gebündelte Schrift) auf eine mailtaugliche Schriftfamilie abbilden.
+/// Handschrift: Empfänger ohne passende Schrift sehen die Ersatzschrift.
+String cssFontStack(String font) => switch (font) {
+  'LiberationSans' || 'Arial' => "Arial,Helvetica,sans-serif",
+  'LiberationSerif' || 'Times New Roman' => "'Times New Roman',Times,serif",
+  'LiberationMono' || 'Courier New' => "'Courier New',Courier,monospace",
+  'Carlito' || 'Calibri' => "Calibri,Carlito,Arial,sans-serif",
+  'Neucha' => "'Segoe Script','Bradley Hand','Brush Script MT',cursive",
+  _ => "Arial,Helvetica,sans-serif",
+};
+
 /// Quill-Delta (Liste von Operationen) in mailtaugliches HTML mit Inline-Stilen.
 String deltaToHtml(List<dynamic> ops) {
   final out = StringBuffer();
@@ -128,8 +165,10 @@ String deltaToHtml(List<dynamic> ops) {
     var t = htmlEscape(text);
     if (a == null) return t;
     final styles = <String>[];
-    if (a['color'] is String) styles.add('color:${a['color']}');
-    if (a['background'] is String) styles.add('background-color:${a['background']}');
+    final col = cssColor(a['color']);
+    if (col != null) styles.add('color:$col');
+    final bgc = cssColor(a['background']);
+    if (bgc != null) styles.add('background-color:$bgc');
     final size = a['size'];
     if (size != null) {
       final px = switch (size) {
@@ -140,7 +179,7 @@ String deltaToHtml(List<dynamic> ops) {
       };
       if (px != null) styles.add('font-size:$px');
     }
-    if (a['font'] is String) styles.add('font-family:${a['font']}');
+    if (a['font'] is String) styles.add('font-family:${cssFontStack(a['font'] as String)}');
     if (styles.isNotEmpty) t = '<span style="${styles.join(';')}">$t</span>';
     if (a['bold'] == true) t = '<b>$t</b>';
     if (a['italic'] == true) t = '<i>$t</i>';
@@ -321,17 +360,22 @@ class MailSender {
 
   static const _timeout = Duration(seconds: 60);
 
+  static const _connectLimit = Duration(seconds: 30);
+  static const _sendLimit = Duration(seconds: 120);
+
   Future<SmtpClient>? _warm;
 
   Future<SmtpClient> _openSmtp() async {
     final smtp = SmtpClient('localhost');
     final secure = account.smtpSecurity == MailSecurity.sslTls;
     try {
-      await smtp.connectToServer(account.smtpHost, account.smtpPort, isSecure: secure, timeout: _timeout);
-      await smtp.ehlo();
-      if (!secure) await smtp.startTls();
-      final mech = smtp.serverInfo.supportsAuth(AuthMechanism.plain) ? AuthMechanism.plain : AuthMechanism.login;
-      await smtp.authenticate(account.user, account.password, mech);
+      await () async {
+        await smtp.connectToServer(account.smtpHost, account.smtpPort, isSecure: secure, timeout: _timeout);
+        await smtp.ehlo();
+        if (!secure) await smtp.startTls();
+        final mech = smtp.serverInfo.supportsAuth(AuthMechanism.plain) ? AuthMechanism.plain : AuthMechanism.login;
+        await smtp.authenticate(account.user, account.password, mech);
+      }().timeout(_connectLimit, onTimeout: () => throw TimeoutException('Der Postausgangsserver antwortet nicht (Verbindung/Anmeldung).'));
       return smtp;
     } catch (_) {
       try {
@@ -365,14 +409,16 @@ class MailSender {
     final w = _warm;
     _warm = null;
     try {
-      smtp = w != null ? await w : await _openSmtp();
+      smtp = w != null ? await w.timeout(_connectLimit) : await _openSmtp();
     } catch (_) {
       smtp = await _openSmtp(); // Vorwärmen fehlgeschlagen oder Verbindung alt: frisch verbinden.
     }
     try {
       try {
-        await smtp.sendMessage(message, from: MailAddress(null, account.email), recipients: recipients);
+        await smtp.sendMessage(message, from: MailAddress(null, account.email), recipients: recipients).timeout(_sendLimit, onTimeout: () => throw TimeoutException('Der Server hat die Mail nicht innerhalb von 2 Minuten angenommen.'));
       } on SmtpException {
+        rethrow;
+      } on TimeoutException {
         rethrow;
       } catch (_) {
         // Vorgewärmte Verbindung evtl. vom Server beendet: einmal frisch versuchen.
@@ -380,7 +426,7 @@ class MailSender {
           await smtp.disconnect();
         } catch (_) {}
         smtp = await _openSmtp();
-        await smtp.sendMessage(message, from: MailAddress(null, account.email), recipients: recipients);
+        await smtp.sendMessage(message, from: MailAddress(null, account.email), recipients: recipients).timeout(_sendLimit, onTimeout: () => throw TimeoutException('Der Server hat die Mail nicht innerhalb von 2 Minuten angenommen.'));
       }
     } finally {
       final s = smtp;
