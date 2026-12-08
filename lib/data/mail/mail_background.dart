@@ -1,6 +1,7 @@
 import 'package:logging/logging.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/data/mail/mail_sync.dart';
@@ -43,10 +44,16 @@ Future<bool> runMailBackground() async {
       stows.mailPrefetch.waitUntilRead(),
       stows.mailCacheMb.waitUntilRead(),
     ]);
-    if (stows.mailFetchMin.value <= 0 || !FederSession.isUnlocked) return true;
+    if (!FederSession.isUnlocked) return true;
     final accounts = await MailAccounts.load();
     if (accounts.isEmpty) return true;
     final db = await MailDb.instance();
+    try {
+      await db.sendDue(accounts); // zeitversetzt geplante Mails
+    } on Object catch (e) {
+      _log.warning('Geplanter Versand fehlgeschlagen: $e');
+    }
+    if (stows.mailFetchMin.value <= 0) return true;
     final fresh = <MailHeader>[];
     final errors = <String>[];
     for (final a in accounts) {

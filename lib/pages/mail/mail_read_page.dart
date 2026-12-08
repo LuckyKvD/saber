@@ -14,6 +14,7 @@ import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
 import 'package:saber/pages/mail/mail_to_feder.dart';
+import 'package:saber/data/mail/mail_pins.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -177,6 +178,7 @@ class _MailReadPageState extends State<MailReadPage> {
             ListTile(title: Text(a.name), subtitle: Text('${a.mime} ${_size(a.size)}')),
             ListTile(leading: const Icon(Icons.visibility_outlined), title: const Text('In Feder öffnen'), subtitle: const Text('PDF und Bilder im Betrachter, Word/Excel als Feder-Kopie'), onTap: () => Navigator.pop(ctx, 'feder')),
             ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Mit anderer App öffnen'), onTap: () => Navigator.pop(ctx, 'open')),
+            ListTile(leading: const Icon(Icons.note_add_outlined), title: const Text('Text in Dokument oder Tabelle übernehmen'), subtitle: const Text('docx, xlsx, pdf, txt, csv, html'), onTap: () => Navigator.pop(ctx, 'extract')),
             ListTile(leading: const Icon(Icons.save_alt), title: const Text('Speichern unter …'), onTap: () => Navigator.pop(ctx, 'save')),
             ListTile(leading: const Icon(Icons.share), title: const Text('Teilen'), onTap: () => Navigator.pop(ctx, 'share')),
           ],
@@ -190,6 +192,9 @@ class _MailReadPageState extends State<MailReadPage> {
           final bytes = _content?.attachmentBytes(a);
           if (bytes == null) return;
           await openAttachmentBytes(context, a.name, bytes, openExternal: () => _openExternal(a));
+        case 'extract':
+          final cc = _content;
+          if (cc != null) await convertAttachmentToFeder(context, cc, a);
         case 'open':
           await _openExternal(a);
         case 'save':
@@ -245,10 +250,14 @@ class _MailReadPageState extends State<MailReadPage> {
           PopupMenuButton<String>(
             onSelected: (v) {
               switch (v) {
+                case 'pin':
+                  setState(() => widget.sync.db.setPinned([widget.header], !widget.sync.db.isPinned(widget.header)));
                 case 'toTask':
                   if (c != null) convertMailToFeder(context, c, FederTarget.task);
                 case 'toEvent':
                   if (c != null) convertMailToFeder(context, c, FederTarget.event);
+                case 'toSheet':
+                  if (c != null) convertMailToSheet(context, c);
                 case 'toDoc':
                   if (c != null) convertMailToFeder(context, c, FederTarget.doc);
                 case 'replyAll':
@@ -266,10 +275,12 @@ class _MailReadPageState extends State<MailReadPage> {
               }
             },
             itemBuilder: (_) => [
+              PopupMenuItem(value: 'pin', child: Text(widget.sync.db.isPinned(widget.header) ? 'Anheftung lösen' : 'Oben anheften')),
               if (c != null) const PopupMenuItem(value: 'replyAll', child: Text('Allen antworten')),
               if (c != null) const PopupMenuItem(value: 'toTask', child: Text('In Feder: Aufgabe anlegen')),
               if (c != null) const PopupMenuItem(value: 'toEvent', child: Text('In Feder: Termin anlegen')),
               if (c != null) const PopupMenuItem(value: 'toDoc', child: Text('In Feder: Dokument anlegen')),
+              if (c != null) const PopupMenuItem(value: 'toSheet', child: Text('In Feder: Tabelle aus Mail anlegen')),
               if (c != null) const PopupMenuItem(value: 'forward', child: Text('Weiterleiten')),
               const PopupMenuItem(value: 'archive', child: Text('Archivieren')),
               const PopupMenuItem(value: 'unread', child: Text('Als ungelesen markieren')),

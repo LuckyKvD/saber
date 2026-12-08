@@ -3475,7 +3475,7 @@ class EditorState extends State<Editor> {
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
-      SnackBar(
+      SnackBar(persist: false, 
         duration: const Duration(days: 1),
         content: const Text('Tippe auf die Stelle, an der das Foto stehen soll.'),
         action: SnackBarAction(label: 'Abbrechen', onPressed: _cancelImageTarget),

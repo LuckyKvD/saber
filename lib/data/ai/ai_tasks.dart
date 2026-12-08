@@ -65,6 +65,27 @@ const docTasks = <AiTask>[
       '$_base Formuliere den Text freundlicher und persönlicher.'),
 ];
 
+const _mailBase =
+    'Du bist ein Lektor für deutsche E-Mails. Antworte ausschließlich mit dem bearbeiteten '
+    'Mailtext, ohne Einleitung, Erklärung oder Anführungszeichen drumherum. Behalte Absätze '
+    '(Zeilenumbrüche) bei. Erfinde keine Inhalte, Zahlen, Namen oder Termine. Lass Anrede und '
+    'Grußformel nur weg oder ändere sie nur, wenn der Auftrag es verlangt.';
+
+/// KI-Aufträge für das Schreiben von E-Mails.
+const mailTasks = <AiTask>[
+  AiTask('proof', 'Rechtschreibung und Grammatik prüfen',
+      '$_mailBase Korrigiere nur Rechtschreibung, Grammatik und Zeichensetzung. Stil und Wortwahl bleiben.'),
+  AiTask('proof-emoji', 'Rechtschreibung und Grammatik prüfen, mit Emojis anreichern',
+      '$_mailBase Korrigiere Rechtschreibung, Grammatik und Zeichensetzung und reichere den Text '
+      'sparsam mit passenden Emojis an (höchstens eines pro Absatz, nie in Anrede oder Grußformel). Wortwahl bleibt.'),
+  AiTask('professional', 'Professionell umformulieren',
+      '$_mailBase Formuliere den Text professionell, sachlich und höflich um (Sie-Form, wenn der Text es nicht anders vorgibt), ohne den Inhalt zu ändern.'),
+  AiTask('casual', 'Locker umformulieren',
+      '$_mailBase Formuliere den Text locker, freundlich und natürlich um (wie unter Bekannten, aber nicht albern), ohne den Inhalt zu ändern.'),
+  AiTask('free', 'Freie Anweisung (Wunsch unten eintragen)',
+      '$_mailBase Setze den „Zusätzlichen Wunsch“ des Nutzers am Text um. Fehlt der Wunsch, gib den Text unverändert zurück.'),
+];
+
 const _formulaFormat =
     'Antworte in genau diesem Format: Erste Zeile nur die Formel, beginnend mit = in deutscher '
     'Schreibweise (Funktionsnamen wie SUMME, WENN, SVERWEIS; Argumente durch ";" getrennt; Dezimalkomma; '

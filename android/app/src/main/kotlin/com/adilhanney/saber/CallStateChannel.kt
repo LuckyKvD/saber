@@ -84,7 +84,20 @@ class CallStateChannel(private val activity: Activity) {
                         result.success(false)
                     }
                 }
-                "state" -> result.success(last)
+                "state" -> {
+                    // Echten Zustand vom Telefon lesen; die zuletzt gemeldete Zahl kann veraltet sein
+                    // (z. B. wenn Android das Ende des Gesprächs nicht mehr zugestellt hat).
+                    val live = try {
+                        if (granted()) {
+                            @Suppress("DEPRECATION")
+                            tm().callState
+                        } else last
+                    } catch (_: Throwable) {
+                        last
+                    }
+                    last = live
+                    result.success(live)
+                }
                 "answer" -> result.success(
                     try {
                         if (granted()) {

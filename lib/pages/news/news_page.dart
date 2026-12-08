@@ -921,7 +921,7 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        SnackBar(persist: false, 
           content: Text('${whole ? 'Artikel' : 'Text'} übernommen: ${path.substring(path.lastIndexOf('/') + 1)}'),
           action: SnackBarAction(label: 'Öffnen', onPressed: () => context.push(RoutePaths.docPath(path))),
         ),

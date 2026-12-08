@@ -239,7 +239,7 @@ class _CalcPageState extends State<CalcPage> {
   // ------------------------------------------------------------------ Menü
 
   void _snack(String t, {SnackBarAction? action}) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t), action: action));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(persist: false, content: Text(t), action: action));
   }
 
   Future<String?> _askName(String title, String initial) {

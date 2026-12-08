@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:enough_mail/enough_mail.dart' hide MailAccount;
+import 'package:flutter_quill/flutter_quill.dart' show Document;
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_html.dart';
@@ -485,5 +486,99 @@ class MailSender {
         } catch (_) {}
       }
     }
+  }
+}
+
+
+/// Baut aus einem Entwurf die fertige Mail (Text, HTML, Signatur, Zitat, Anhänge) und die Empfänger.
+/// Wird beim Senden und für zeitversetztes Senden benutzt.
+({MimeMessage message, List<MailAddress> recipients}) buildMessageFromDraft(ComposeDraft d, MailAccount acc, MailDb db) {
+  final to = parseAddresses(d.to), cc = parseAddresses(d.cc), bcc = parseAddresses(d.bcc);
+  final ops = d.deltaJson == null ? <dynamic>[
+    {'insert': '\n'},
+  ] : jsonDecode(d.deltaJson!) as List<dynamic>;
+  final doc = Document.fromJson(ops);
+  final sig = d.withSignature ? db.signature(acc.id) : '';
+  var html = deltaToHtml(doc.toDelta().toJson());
+  var text = doc.toPlainText().trimRight();
+  if (sig.isNotEmpty) {
+    html += '<br><div class="feder-signatur">$sig</div>';
+    text += '\n\n-- \n${htmlToText(sig)}';
+  }
+  if (d.quoteHtml.isNotEmpty) {
+    html += '<br>${d.quoteHtml}';
+    final q = htmlToText(d.quoteHtml);
+    text += '\n\n${d.kind == ComposeKind.weiterleiten ? q : q.split('\n').map((l) => '> $l').join('\n')}';
+  }
+  final msg = buildMailMessage(
+    account: acc,
+    to: to,
+    cc: cc,
+    subject: d.subject.trim(),
+    bodyHtml: html,
+    bodyText: text,
+    inReplyTo: d.inReplyTo,
+    references: d.references,
+    attachments: d.attachments,
+  );
+  return (message: msg, recipients: [...to, ...cc, ...bcc]);
+}
+
+/// Zeitversetztes Senden: Mails liegen mit Zeitpunkt in der verschlüsselten Mail-Datenbank (`sched:<id>`)
+/// und werden vom Abgleich im Vordergrund (alle 3 Minuten) und im Hintergrund (WorkManager, frühestens
+/// alle 15 Minuten) versendet. Fakt: Android erlaubt dem Hintergrundlauf keine minutengenaue Zeit,
+/// die Mail geht also zwischen dem Zeitpunkt und einigen Minuten (im Hintergrund bis ca. 15–30) später raus.
+extension MailOutbox on MailDb {
+  /// Höchstgröße der Anhänge einer geplanten Mail (sie liegen in der Datenbank).
+  static const maxScheduledBytes = 15 * 1024 * 1024;
+
+  void schedule(ComposeDraft d, DateTime at) =>
+      setValue('sched:${d.id}', jsonEncode({'at': at.millisecondsSinceEpoch, 'draft': d.toJson()}));
+
+  void unschedule(String id) => db.execute('DELETE FROM kv WHERE k = ?', ['sched:$id']);
+
+  void markScheduleError(String id, String error) {
+    final s = getValue('sched:$id');
+    if (s == null) return;
+    final j = jsonDecode(s) as Map<String, dynamic>;
+    j['err'] = error;
+    j['tries'] = ((j['tries'] as num?)?.toInt() ?? 0) + 1;
+    setValue('sched:$id', jsonEncode(j));
+  }
+
+  List<({String id, DateTime at, ComposeDraft draft, String? error})> scheduled() {
+    final out = <({String id, DateTime at, ComposeDraft draft, String? error})>[];
+    for (final r in db.select("SELECT v FROM kv WHERE k LIKE 'sched:%'")) {
+      try {
+        final j = jsonDecode(r['v'] as String) as Map<String, dynamic>;
+        final d = ComposeDraft.fromJson(j['draft'] as Map<String, dynamic>);
+        out.add((id: d.id, at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()), draft: d, error: j['err'] as String?));
+      } catch (_) {}
+    }
+    out.sort((a, b) => a.at.compareTo(b.at));
+    return out;
+  }
+
+  /// Versendet alle fälligen Mails. Gibt die Zahl der gesendeten zurück.
+  Future<int> sendDue(List<MailAccount> accounts, {DateTime? now}) async {
+    var sent = 0;
+    final t = now ?? DateTime.now();
+    for (final e in scheduled()) {
+      if (e.at.isAfter(t)) continue;
+      final acc = accounts.where((a) => a.id == e.draft.accountId).firstOrNull;
+      if (acc == null) {
+        markScheduleError(e.id, 'Konto nicht mehr vorhanden');
+        continue;
+      }
+      try {
+        final built = buildMessageFromDraft(e.draft, acc, this);
+        await MailSender(acc, this).send(built.message, recipients: built.recipients, replyPath: e.draft.replyPath, replyUid: e.draft.replyUid, kind: e.draft.kind);
+        unschedule(e.id);
+        sent++;
+      } catch (err) {
+        markScheduleError(e.id, '$err');
+      }
+    }
+    return sent;
   }
 }

@@ -5,6 +5,7 @@ import 'package:logging/logging.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_background.dart';
+import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/notify/notice_platform.dart';
@@ -73,10 +74,16 @@ class MailService with WidgetsBindingObserver {
     if (_running) return;
     _running = true;
     try {
-      if (!FederSession.isUnlocked || stows.mailFetchMin.value <= 0) return;
+      if (!FederSession.isUnlocked) return;
       final accounts = await MailAccounts.load();
       if (accounts.isEmpty) return;
       final db = await MailDb.instance();
+      try {
+        await db.sendDue(accounts); // zeitversetzt geplante Mails
+      } on Object catch (e) {
+        _log.info('Geplanter Versand fehlgeschlagen: $e');
+      }
+      if (stows.mailFetchMin.value <= 0) return;
       final fresh = <MailHeader>[];
       for (final a in accounts) {
         try {

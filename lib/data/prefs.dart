@@ -92,6 +92,9 @@ class Stows {
   final mailFetchMin = PlainStow('mailFetchMin', 15, volatile: !_isOnMainIsolate);
   /// Feder-Post: Sekunden für „Rückgängig“ vor dem Senden (0 = sofort).
   final mailUndoSec = PlainStow('mailUndoSec', 5, volatile: !_isOnMainIsolate);
+  /// Feder-Post: Ordner-Seitenreiter, Stufe (0 Symbole, 1 schmal mit kleiner Schrift, 2 breit) und Anheften (-1 automatisch je nach Breite, 0 aus = Überlagerung, 1 fest geteilter Bildschirm).
+  final mailPanelStage = PlainStow('mailPanelStage', 2, volatile: !_isOnMainIsolate);
+  final mailPanelPin = PlainStow('mailPanelPin', -1, volatile: !_isOnMainIsolate);
   final mailNotify = PlainStow('mailNotify', true, volatile: !_isOnMainIsolate);
   final mailNotifyContent = PlainStow('mailNotifyContent', true, volatile: !_isOnMainIsolate);
 

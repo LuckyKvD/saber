@@ -9,14 +9,20 @@ import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/ai/ai_tasks.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/ai/ai_create_dialog.dart';
+import 'package:saber/pages/ai/ai_dialog.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/pages/mail/mail_attach.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
 
 /// Ergebnis des Schreibens: fertige Mail plus Entwurf (für „Rückgängig“).
 class ComposeResult {
-  ComposeResult(this.draft, this.message, this.recipients, this.account);
+  ComposeResult(this.draft, this.message, this.recipients, this.account, {this.sendAt});
+
+  /// Gesetzt = zeitversetzt senden.
+  final DateTime? sendAt;
   final ComposeDraft draft;
   final MimeMessage message;
   final List<MailAddress> recipients;
@@ -31,6 +37,14 @@ Future<void> openMailCompose(BuildContext context, {required List<MailAccount> a
   final r = await nav.push<ComposeResult>(MaterialPageRoute(builder: (_) => MailComposePage(accounts: accounts, db: db, draft: draft)));
   if (r == null) return;
   messenger.hideCurrentSnackBar();
+  final at = r.sendAt;
+  if (at != null) {
+    db.schedule(r.draft, at);
+    db.deleteDraft(r.draft.id);
+    String two(int n) => n.toString().padLeft(2, '0');
+    messenger.showSnackBar(SnackBar(content: Text('Wird gesendet am ${two(at.day)}.${two(at.month)}.${at.year} um ${two(at.hour)}:${two(at.minute)} (⋮ → Geplante Mails).'), persist: false, duration: const Duration(seconds: 10)));
+    return;
+  }
   // Sicherungskopie: Die Mail liegt bis zum erfolgreichen Versand bei den Entwürfen.
   db.saveDraft(r.draft);
   final sender = MailSender(r.account, db);
@@ -252,42 +266,74 @@ class _MailComposePageState extends State<MailComposePage> {
     return r == 'save' || r == 'drop';
   }
 
-  void _send() {
-    final to = parseAddresses(_to.text), cc = parseAddresses(_cc.text), bcc = parseAddresses(_bcc.text);
-    final all = [...to, ...cc, ...bcc];
+  bool _validate() {
+    final all = [...parseAddresses(_to.text), ...parseAddresses(_cc.text), ...parseAddresses(_bcc.text)];
     final bad = all.where((a) => !isValidEmail(a.email)).map((a) => a.email).toList();
     if (all.isEmpty || bad.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(all.isEmpty ? 'Bitte mindestens einen Empfänger angeben.' : 'Ungültige Adresse: ${bad.join(', ')}')));
+      return false;
+    }
+    return true;
+  }
+
+  void _send({DateTime? at}) {
+    if (!_validate()) return;
+    _syncDraft();
+    d.accountId = _account.id;
+    final acc = _account;
+    final built = buildMessageFromDraft(d, acc, widget.db);
+    _dirty = false;
+    Navigator.pop(context, ComposeResult(d, built.message, built.recipients, acc, sendAt: at));
+  }
+
+  /// Zeitpunkt wählen und die Mail zeitversetzt senden.
+  Future<void> _sendLater() async {
+    if (!_validate()) return;
+    if (d.attachments.fold<int>(0, (n, a) => n + a.bytes.length) > MailOutbox.maxScheduledBytes) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Für zeitversetztes Senden dürfen die Anhänge zusammen höchstens 15 MB groß sein.')));
       return;
     }
-    _syncDraft();
-    final acc = _account;
-    final sig = d.withSignature ? widget.db.signature(acc.id) : '';
-    final ops = _quill.document.toDelta().toJson();
-    var html = deltaToHtml(ops);
-    var text = _quill.document.toPlainText().trimRight();
-    if (sig.isNotEmpty) {
-      html += '<br><div class="feder-signatur">$sig</div>';
-      text += '\n\n-- \n${htmlToText(sig)}';
-    }
-    if (d.quoteHtml.isNotEmpty) {
-      html += '<br>${d.quoteHtml}';
-      final q = htmlToText(d.quoteHtml);
-      text += '\n\n${d.kind == ComposeKind.weiterleiten ? q : q.split('\n').map((l) => '> $l').join('\n')}';
-    }
-    final msg = buildMailMessage(
-      account: acc,
-      to: to,
-      cc: cc,
-      subject: _subject.text.trim(),
-      bodyHtml: html,
-      bodyText: text,
-      inReplyTo: d.inReplyTo,
-      references: d.references,
-      attachments: d.attachments,
+    final now = DateTime.now();
+    final day = await showDatePicker(context: context, initialDate: now, firstDate: DateTime(now.year, now.month, now.day), lastDate: now.add(const Duration(days: 365)), helpText: 'Senden am');
+    if (day == null || !mounted) return;
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: (now.hour + 1) % 24, minute: 0),
+      initialEntryMode: TimePickerEntryMode.input,
+      helpText: 'Senden um',
+      builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true), child: child!),
     );
-    _dirty = false;
-    Navigator.pop(context, ComposeResult(d, msg, all, acc));
+    if (t == null || !mounted) return;
+    final at = DateTime(day.year, day.month, day.day, t.hour, t.minute);
+    if (!at.isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Der Zeitpunkt liegt in der Vergangenheit.')));
+      return;
+    }
+    _send(at: at);
+  }
+
+  /// KI: markierten Text (sonst den ganzen Text) prüfen oder umformulieren; bei leerem Text neuen Text schreiben lassen.
+  Future<void> _ai() async {
+    final len = _quill.document.length - 1;
+    if (_quill.document.toPlainText().trim().isEmpty) {
+      final text = await showAiWriteDialog(context);
+      if (text == null || text.trim().isEmpty || !mounted) return;
+      _quill.replaceText(0, 0, text, TextSelection.collapsed(offset: text.length));
+      return;
+    }
+    final sel = _quill.selection;
+    final hasSel = sel.isValid && !sel.isCollapsed;
+    final start = hasSel ? sel.start : 0;
+    final end = hasSel ? sel.end : len;
+    final text = _quill.document.toPlainText().substring(start, end.clamp(start, len));
+    if (text.contains('\uFFFC')) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Die Auswahl enthält Bilder. Markiere nur Text.')));
+      return;
+    }
+    final result = await showAiDialog(context, text: text, tasks: mailTasks, canApply: true);
+    if (result == null || !mounted) return;
+    final out = result.trimRight();
+    _quill.replaceText(start, end.clamp(start, len) - start, out, TextSelection.collapsed(offset: start + out.length));
   }
 
   Future<void> _attach() async {
@@ -332,8 +378,9 @@ class _MailComposePageState extends State<MailComposePage> {
             _ => 'Antworten',
           }),
           actions: [
+            IconButton(key: const Key('compose-ai'), tooltip: 'KI: prüfen, umformulieren, schreiben', icon: const Icon(Icons.auto_awesome), onPressed: _ai),
             IconButton(key: const Key('compose-attach'), tooltip: 'Anhängen oder einfügen', icon: const Icon(Icons.attach_file), onPressed: _attach),
-            IconButton(key: const Key('compose-send'), tooltip: 'Senden', icon: const Icon(Icons.send), onPressed: _send),
+            IconButton(key: const Key('compose-send'), tooltip: 'Senden', icon: const Icon(Icons.send), onPressed: () => _send()),
             PopupMenuButton<String>(
               onSelected: (v) {
                 if (v == 'save') {
@@ -341,11 +388,14 @@ class _MailComposePageState extends State<MailComposePage> {
                   widget.db.saveDraft(d);
                   _dirty = false;
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Entwurf gespeichert (ohne Anhänge).')));
+                } else if (v == 'later') {
+                  _sendLater();
                 } else if (v == 'cc') {
                   setState(() => _showCc = !_showCc);
                 }
               },
               itemBuilder: (_) => [
+                const PopupMenuItem(value: 'later', child: Text('Später senden …')),
                 const PopupMenuItem(value: 'save', child: Text('Als Entwurf speichern')),
                 PopupMenuItem(value: 'cc', child: Text(_showCc ? 'Kopie/Blindkopie ausblenden' : 'Kopie/Blindkopie zeigen')),
               ],

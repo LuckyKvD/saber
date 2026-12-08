@@ -7,6 +7,8 @@ import 'package:image/image.dart' as img;
 import 'package:saber/pages/mail/mail_image.dart';
 import 'package:saber/pages/mail/mail_folder_panel.dart';
 import 'package:saber/pages/mail/mail_to_feder.dart';
+import 'package:saber/data/mail/mail_extract.dart';
+import 'package:saber/data/mail/mail_pins.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
@@ -176,5 +178,69 @@ void main() {
     expect(delta.first['insert'], 'Planung');
     expect(delta.last['insert'], endsWith('\n'));
     expect(FederDoc.fromJsonString((FederDoc(delta: delta)).toJsonString()).delta.length, delta.length);
+  });
+
+  test('HTML-Tabellen, Texttabellen und CSV werden erkannt', () {
+    const html = '<p>Hallo</p><table><tr><th>Artikel</th><th>Preis</th></tr><tr><td>Stift</td><td>1,50</td></tr><tr><td colspan="2">Summe</td></tr></table>'
+        '<table><tr><td><table><tr><td>Layout</td></tr></table></td></tr></table>';
+    final t = tablesFromHtml(html);
+    expect(t.length, 1); // die Layout-Tabelle mit verschachtelter Tabelle zählt nicht
+    expect(t.first[1], ['Stift', '1,50']);
+    expect(t.first[2], ['Summe', '']);
+    expect(tableFromText('Name;Betrag\nA;1\nB;2'), [['Name', 'Betrag'], ['A', '1'], ['B', '2']]);
+    expect(tableFromText('Das ist ein normaler Satz.\nUnd noch einer.'), isNull);
+    expect(parseCsv('a,b,"c,d"\n1,2,"x ""y"""\n'), [['a', 'b', 'c,d'], ['1', '2', 'x "y"']]);
+    expect(safeCell('=HYPERLINK("x")'), ' =HYPERLINK("x")');
+    expect(safeCell('  Text '), 'Text');
+  });
+
+  test('Angeheftete Mails stehen oben, auch außerhalb der geladenen Liste', () {
+    final tmp = Directory.systemTemp.createTempSync('pins');
+    final db = MailDb.open('${tmp.path}/c.db', List<int>.generate(32, (i) => 7 * i));
+    MailHeader h(int uid, int day) => MailHeader(acc: 'a1', path: 'INBOX', uid: uid, date: DateTime(2026, 1, day), fromName: 'X', fromAddr: 'x@example.org', to: '', subject: 'M$uid', seen: true, flagged: false, answered: false, size: 1);
+    final all = [h(1, 1), h(2, 2), h(3, 3)];
+    db.upsertHeaders(all);
+    db.setPinned([all[0]], true); // älteste Mail
+    final shown = db.withPinsFirst([all[2], all[1]], [('a1', 'INBOX')]); // geladene Liste enthält die älteste nicht
+    expect(shown.map((x) => x.uid), [1, 3, 2]);
+    expect(db.isPinned(all[0]), isTrue);
+    db.setPinned([all[0]], false);
+    expect(db.withPinsFirst([all[2]], [('a1', 'INBOX')]).map((x) => x.uid), [3]);
+    db.close();
+    tmp.deleteSync(recursive: true);
+  });
+
+  test('Geplante Mails: speichern, nicht vor der Zeit senden, Fehler vermerken, Entwurf behält Anhang', () async {
+    final tmp = Directory.systemTemp.createTempSync('sched');
+    final db = MailDb.open('${tmp.path}/c.db', List<int>.generate(32, (i) => 9 * i));
+    final d = ComposeDraft(accountId: 'a1', to: 'erika@example.org', subject: 'Später', attachments: [ComposeAttachment('x.txt', utf8.encode('abc'))]);
+    final at = DateTime(2030, 1, 1, 9);
+    db.schedule(d, at);
+    final l = db.scheduled();
+    expect(l.single.at, at);
+    expect(l.single.draft.attachments.single.name, 'x.txt');
+    expect(await db.sendDue([_acc], now: DateTime(2029, 12, 31)), 0); // noch nicht fällig
+    expect(db.scheduled().single.error, isNull);
+    expect(await db.sendDue([], now: DateTime(2030, 1, 2)), 0); // fällig, aber Konto fehlt
+    expect(db.scheduled().single.error, contains('Konto'));
+    db.unschedule(d.id);
+    expect(db.scheduled(), isEmpty);
+    db.close();
+    tmp.deleteSync(recursive: true);
+  });
+
+  test('Mail aus Entwurf bauen: Signatur, Empfänger inkl. Bcc, Betreff', () {
+    final tmp = Directory.systemTemp.createTempSync('bld');
+    final db = MailDb.open('${tmp.path}/c.db', List<int>.generate(32, (i) => 11 * i));
+    db.setSignature('a1', '<b>Max</b>');
+    final d = ComposeDraft(accountId: 'a1', to: 'erika@example.org', bcc: 'bob@example.org', subject: 'Hallo', deltaJson: '[{"insert":"Guten Tag\\n"}]');
+    final b = buildMessageFromDraft(d, _acc, db);
+    expect(b.recipients.map((a) => a.email), ['erika@example.org', 'bob@example.org']);
+    final back = MimeMessage.parseFromText(b.message.renderMessage());
+    expect(back.decodeTextPlainPart(), contains('Guten Tag'));
+    expect(back.decodeTextPlainPart(), contains('Max'));
+    expect(back.decodeTextHtmlPart(), contains('feder-signatur'));
+    db.close();
+    tmp.deleteSync(recursive: true);
   });
 }

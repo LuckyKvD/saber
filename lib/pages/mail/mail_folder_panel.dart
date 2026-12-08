@@ -43,6 +43,10 @@ class MailFolderPanel extends StatefulWidget {
     required this.onUnified,
     required this.onFolder,
     required this.onDrop,
+    this.stage = 2,
+    this.pinned = true,
+    this.onStage,
+    this.onPin,
   });
 
   final List<MailAccount> accounts;
@@ -53,6 +57,14 @@ class MailFolderPanel extends StatefulWidget {
   final VoidCallback onUnified;
   final void Function(MailAccount acc, MailFolder folder) onFolder;
   final void Function(MailAccount acc, MailFolder folder, List<MailHeader> mails) onDrop;
+
+  /// 0 = nur Symbole, 1 = schmal mit kleiner Schrift, 2 = breit.
+  final int stage;
+
+  /// Bildschirm fest geteilt (angeheftet) oder als Überlagerung.
+  final bool pinned;
+  final ValueChanged<int>? onStage;
+  final VoidCallback? onPin;
 
   @override
   State<MailFolderPanel> createState() => _MailFolderPanelState();
@@ -90,8 +102,10 @@ class _MailFolderPanelState extends State<MailFolderPanel> {
         child: ListTile(
           key: Key('panel-folder-${a.id}-${f.path}'),
           dense: true,
+          visualDensity: widget.stage == 1 ? VisualDensity.compact : VisualDensity.standard,
+          titleTextStyle: widget.stage == 1 ? const TextStyle(fontSize: 12) : null,
           selected: selected,
-          contentPadding: EdgeInsets.only(left: 12.0 + depth * 14, right: 4),
+          contentPadding: EdgeInsets.only(left: (widget.stage == 1 ? 6.0 : 12.0) + depth * (widget.stage == 1 ? 9 : 14), right: 2),
           leading: lead ?? Icon(mailFolderIcon(f.flags), size: 20),
           title: Text(showAcc ? '$label · ${a.label}' : label, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: Row(
@@ -153,6 +167,63 @@ class _MailFolderPanelState extends State<MailFolderPanel> {
     return out;
   }
 
+  Widget _iconTile({required Widget icon, required String tip, required int count, required bool selected, VoidCallback? onTap, MailAccount? acc, MailFolder? folder}) {
+    Widget core(bool hover) => Tooltip(
+      message: tip,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          alignment: Alignment.center,
+          color: hover ? Theme.of(context).colorScheme.tertiaryContainer : (selected ? Theme.of(context).colorScheme.secondaryContainer : null),
+          child: Badge(label: Text('$count'), isLabelVisible: count > 0, child: icon),
+        ),
+      ),
+    );
+    if (acc == null || folder == null) return core(false);
+    return _target(acc, folder, core);
+  }
+
+  Widget _iconMode(Widget header, List<(MailAccount, MailFolder)> favs, int inboxUnseen) {
+    final multi = widget.accounts.length > 1;
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      child: SafeArea(
+        child: ListView(
+          key: const Key('mail-folder-panel'),
+          children: [
+            header,
+            if (multi) _iconTile(icon: const Icon(Icons.all_inbox), tip: 'Alle Posteingänge', count: inboxUnseen, selected: widget.unified, onTap: widget.onUnified),
+            for (final (a, f) in favs)
+              _iconTile(
+                icon: Icon(mailFolderIcon(f.flags), color: Colors.amber.shade700),
+                tip: '${f.name.isEmpty ? f.path : f.name}${multi ? ' · ${a.label}' : ''} (Favorit)',
+                count: f.unseen,
+                selected: !widget.unified && widget.currentAcc == a.id && widget.currentPath == f.path,
+                onTap: () => widget.onFolder(a, f),
+                acc: a,
+                folder: f,
+              ),
+            for (final a in widget.accounts) ...[
+              const Divider(height: 8),
+              Tooltip(message: a.label, child: SizedBox(height: 28, child: Center(child: Text(a.label.isEmpty ? '?' : a.label[0].toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold))))),
+              for (final f in widget.db.folders(a.id).where((f) => f.flags.isNotEmpty))
+                _iconTile(
+                  icon: Icon(mailFolderIcon(f.flags)),
+                  tip: '${f.name.isEmpty ? f.path : f.name} · ${a.label}',
+                  count: f.unseen,
+                  selected: !widget.unified && widget.currentAcc == a.id && widget.currentPath == f.path,
+                  onTap: () => widget.onFolder(a, f),
+                  acc: a,
+                  folder: f,
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final multi = widget.accounts.length > 1;
@@ -168,6 +239,28 @@ class _MailFolderPanelState extends State<MailFolderPanel> {
       final f = a == null ? null : widget.db.folders(a.id).where((f) => f.path == k.substring(i + 1)).firstOrNull;
       if (a != null && f != null) favs.add((a, f));
     }
+    final header = Row(
+      mainAxisAlignment: widget.stage == 0 ? MainAxisAlignment.center : MainAxisAlignment.end,
+      children: [
+        if (widget.onStage != null)
+          IconButton(
+            key: const Key('panel-stage'),
+            tooltip: switch (widget.stage) { 0 => 'Breite: nur Symbole (tippen für schmal)', 1 => 'Breite: schmal (tippen für breit)', _ => 'Breite: breit (tippen für Symbole)' },
+            visualDensity: VisualDensity.compact,
+            icon: Icon(switch (widget.stage) { 0 => Icons.last_page, 1 => Icons.view_sidebar_outlined, _ => Icons.first_page }, size: 20),
+            onPressed: () => widget.onStage!((widget.stage + 1) % 3),
+          ),
+        if (widget.onPin != null && widget.stage != 0)
+          IconButton(
+            key: const Key('panel-pin'),
+            tooltip: widget.pinned ? 'Angeheftet: Bildschirm geteilt (tippen zum Lösen)' : 'Anheften: Bildschirm teilen',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(widget.pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 20),
+            onPressed: widget.onPin,
+          ),
+      ],
+    );
+    if (widget.stage == 0) return _iconMode(header, favs, inboxUnseen);
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainerLow,
       child: SafeArea(
@@ -175,6 +268,7 @@ class _MailFolderPanelState extends State<MailFolderPanel> {
           key: const Key('mail-folder-panel'),
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
+            header,
             if (multi)
               ListTile(
                 key: const Key('panel-unified'),

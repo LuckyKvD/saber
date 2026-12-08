@@ -413,7 +413,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         final m = ScaffoldMessenger.of(context);
         m.hideCurrentSnackBar();
         m.showSnackBar(
-          SnackBar(
+          SnackBar(persist: false, 
             content: Text(bad),
             duration: const Duration(seconds: 8),
             action: SnackBarAction(

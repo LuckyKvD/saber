@@ -375,6 +375,12 @@ class MailDb {
     return [for (final r in rows) _row(r)];
   }
 
+  /// Eine Kopfzeile oder null.
+  MailHeader? headerAt(String acc, String path, int uid) {
+    final rows = db.select('SELECT * FROM msgs WHERE acc = ? AND path = ? AND uid = ?', [acc, path, uid]);
+    return rows.isEmpty ? null : _row(rows.first);
+  }
+
   static MailHeader _row(Row r) => MailHeader(
           acc: r['acc'] as String,
           path: r['path'] as String,

@@ -1121,3 +1121,12 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Favoriten: Stern bei einem Ordner; gespeichert in der Mail-Datenbank (`kv`-Schlüssel `fav`, Liste „konto|pfad“), konto-übergreifend.
 - Verschieben per Ziehen: Mails auswählen (lang drücken), eine ausgewählte Mail lang drücken und auf einen Ordner ziehen. Nur innerhalb eines Kontos (IMAP kann nicht zwischen Konten verschieben). Auf schmalen Bildschirmen öffnet das Ziehen den Seitenreiter.
 - Mail → Feder: Menü der geöffneten Mail „In Feder: Aufgabe / Termin / Dokument anlegen“. Aufgabe und Termin öffnen den normalen Editor mit Betreff, Mailtext als Beschreibung und optional den Anhängen (verschlüsselt in Feder abgelegt und verknüpft). Dokument: neues Feder-Dokument mit Betreff, Kopf und Text.
+
+## Post, Phase 6 (Branch `feature/post-4`): Anhänge/Tabellen nach Feder, Anheften, Stufen, Planung, KI
+- Anhang → Dokument/Tabelle: docx (als Dokument mit Formatierung), xlsx (als Tabelle), pdf (Text, nur Text-PDFs), txt, csv, html. Mail → Tabelle: HTML-Tabellen (ohne Layout-Tabellen) oder Spalten im Text; Zellen mit `=`/`@` am Anfang bekommen ein Leerzeichen (kein Formellauf aus Mailinhalt).
+- Mails anheften: stehen im Ordner (bzw. im Sammeleingang für Posteingänge) ganz oben (`kv`-Schlüssel `pins`, „konto|pfad|uid“).
+- Seitenreiter: drei Stufen (Symbole / schmal mit kleiner Schrift / breit) und Anheften (fester geteilter Bildschirm) – Einstellungen `mailPanelStage`, `mailPanelPin`.
+- Zeitversetztes Senden: ⋮ → „Später senden …“; geplante Mails in `kv` (`sched:<id>`), Versand durch den Abgleich im Vordergrund (alle 3 Min) und im Hintergrund (WorkManager, ca. 15 Min). Verwaltung: ⋮ → „Geplante Mails“.
+- KI beim Schreiben: Knopf in der Mail (Rechtschreibung/Grammatik, mit Emojis, professionell, locker, frei). Der Text verlässt das Gerät erst bei „Senden“ im KI-Dialog.
+- Anzeigen mit Aktion (Rückgängig …) verschwinden nach der eingestellten Zeit (`persist: false`).
+- Telefonleiste fragt den echten Anrufstatus beim Telefon nach (beim Zurückkehren in die App und alle 3 Sekunden, solange sie sichtbar ist).

@@ -942,7 +942,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     _commitLayout(DashOps.remove(l, it.id));
     final m = ScaffoldMessenger.of(context)..clearSnackBars();
     m.showSnackBar(
-      SnackBar(
+      SnackBar(persist: false, 
         duration: const Duration(seconds: 5),
         content: Text('${DashRegistry.byId(it.type)?.name ?? 'Widget'} entfernt'),
         action: SnackBarAction(
@@ -974,7 +974,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     _commitLayout(_scale > 1 ? DashDefaults.scaled(before.cols ~/ _scale, _scale) : DashDefaults.forCols(before.cols));
     final m = ScaffoldMessenger.of(context)..clearSnackBars();
     m.showSnackBar(
-      SnackBar(
+      SnackBar(persist: false, 
         duration: const Duration(seconds: 5),
         content: const Text('Auf Standard zurückgesetzt'),
         action: SnackBarAction(label: 'Rückgängig', onPressed: () => _commitLayout(before)),

@@ -11,6 +11,7 @@ import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
 import 'package:saber/pages/mail/mail_signature_page.dart';
 import 'package:saber/pages/mail/mail_folder_panel.dart';
+import 'package:saber/data/mail/mail_pins.dart';
 import 'package:saber/pages/mail/mail_folders_page.dart';
 import 'package:saber/pages/mail/mail_search_page.dart';
 import 'package:saber/pages/mail/mail_read_page.dart';
@@ -54,7 +55,10 @@ class _MailHomeState extends State<MailHome> {
   var _panelOpen = false;
   var _panelByDrag = false;
   static const _wideWidth = 840.0;
-  bool get _wideNow => MediaQuery.sizeOf(context).width >= _wideWidth;
+  bool get _wideNow {
+    final pin = stows.mailPanelPin.value;
+    return pin == 1 || (pin == -1 && MediaQuery.sizeOf(context).width >= _wideWidth);
+  }
 
   /// Mehrfachauswahl (lang drücken startet sie).
   final _selected = <String, MailHeader>{};
@@ -114,6 +118,24 @@ class _MailHomeState extends State<MailHome> {
     await _refresh(folders: _folders.isEmpty);
   }
 
+  /// Angeheftete Mails erscheinen trotz Filter nur, wenn sie ihn erfüllen.
+  bool _pinOk(MailHeader h) => switch (_filter) {
+    MailFilter.all => true,
+    MailFilter.unread => !h.seen,
+    MailFilter.read => h.seen,
+    MailFilter.flagged => h.flagged,
+  };
+
+  Future<void> _bulkPin() async {
+    final db = _db;
+    if (db == null) return;
+    final list = _selected.values.toList();
+    final allPinned = list.every(db.isPinned);
+    db.setPinned(list, !allPinned);
+    setState(_selected.clear);
+    _showLocal();
+  }
+
   void _showLocal() {
     final db = _db, acc = _acc;
     if (db == null || acc == null) return;
@@ -124,11 +146,15 @@ class _MailHomeState extends State<MailHome> {
       _folders = folders;
       _folder = current;
       if (_unified) {
-        _headers = db.unifiedInbox(ids, limit: _limit, filter: _filter).where((h) => !_pending.contains(_key(h))).toList();
+        final scopes = [
+          for (final id in ids)
+            for (final f in db.folders(id).where((f) => f.flags == 'inbox')) (id, f.path),
+        ];
+        _headers = db.withPinsFirst(db.unifiedInbox(ids, limit: _limit, filter: _filter), scopes, keep: _pinOk).where((h) => !_pending.contains(_key(h))).toList();
         _total = db.unifiedCount(ids, filter: _filter);
         return;
       }
-      _headers = current == null ? const [] : db.headers(acc.id, current.path, limit: _limit, filter: _filter).where((h) => !_pending.contains(_key(h))).toList();
+      _headers = current == null ? const [] : db.withPinsFirst(db.headers(acc.id, current.path, limit: _limit, filter: _filter), [(acc.id, current.path)], keep: _pinOk).where((h) => !_pending.contains(_key(h))).toList();
       _total = current == null ? 0 : db.count(acc.id, current.path, filter: _filter);
     });
   }
@@ -263,7 +289,7 @@ class _MailHomeState extends State<MailHome> {
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     final reason = await messenger
-        .showSnackBar(SnackBar(
+        .showSnackBar(SnackBar(persist: false, 
           content: Text(plan.doneText),
           duration: const Duration(seconds: 5),
           action: SnackBarAction(label: 'Rückgängig', onPressed: () {}),
@@ -413,7 +439,10 @@ class _MailHomeState extends State<MailHome> {
     if (accounts.isEmpty) return _empty();
     return LayoutBuilder(
       builder: (context, c) {
-        final wide = c.maxWidth >= _wideWidth;
+        final pinPref = stows.mailPanelPin.value;
+        final wide = pinPref == 1 || (pinPref == -1 && c.maxWidth >= _wideWidth);
+        final stage = stows.mailPanelStage.value.clamp(0, 2);
+        final panelWidth = switch (stage) { 0 => 64.0, 1 => 190.0, _ => 280.0 };
         final main = Stack(
           children: [
             Positioned.fill(child: _body(accounts, wide: wide)),
@@ -441,11 +470,15 @@ class _MailHomeState extends State<MailHome> {
           onUnified: _openUnified,
           onFolder: _openFolder,
           onDrop: (a, f, mails) => _bulk(MailAction.move, items: mails, target: f),
+          stage: stage,
+          pinned: wide,
+          onStage: (v) => setState(() => stows.mailPanelStage.value = v),
+          onPin: () => setState(() => stows.mailPanelPin.value = wide ? 0 : 1),
         );
         if (wide) {
           return Row(
             children: [
-              SizedBox(width: 280, child: panel()),
+              SizedBox(width: panelWidth, child: panel()),
               const VerticalDivider(width: 1),
               Expanded(child: main),
             ],
@@ -458,7 +491,7 @@ class _MailHomeState extends State<MailHome> {
               Positioned.fill(
                 child: GestureDetector(onTap: () => setState(() => _panelOpen = false), child: const ColoredBox(color: Colors.black38)),
               ),
-              Positioned(left: 0, top: 0, bottom: 0, width: 300, child: Material(elevation: 8, child: panel())),
+              Positioned(left: 0, top: 0, bottom: 0, width: panelWidth < 200 && stage != 0 ? 240 : panelWidth, child: Material(elevation: 8, child: panel())),
             ],
           ],
         );
@@ -534,6 +567,58 @@ class _MailHomeState extends State<MailHome> {
     if (picked != null) await _compose(picked);
   }
 
+  Future<void> _openScheduled() async {
+    final db = _db;
+    if (db == null) return;
+    String two(int n) => n.toString().padLeft(2, '0');
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final list = db.scheduled();
+          return SafeArea(
+            child: list.isEmpty
+                ? const Padding(padding: EdgeInsets.all(24), child: Text('Keine geplanten Mails.'))
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final e in list)
+                        ListTile(
+                          leading: const Icon(Icons.schedule_send_outlined),
+                          title: Text(e.draft.subject.isEmpty ? '(kein Betreff)' : e.draft.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text('${two(e.at.day)}.${two(e.at.month)}.${e.at.year} ${two(e.at.hour)}:${two(e.at.minute)} · an ${e.draft.to}${e.error == null ? '' : '\nFehler: ${e.error}'}', maxLines: 3, overflow: TextOverflow.ellipsis),
+                          trailing: PopupMenuButton<String>(
+                            onSelected: (v) async {
+                              if (v == 'cancel') {
+                                db.unschedule(e.id);
+                              } else if (v == 'draft') {
+                                db.unschedule(e.id);
+                                db.saveDraft(e.draft);
+                              } else if (v == 'now') {
+                                db.schedule(e.draft, DateTime.now());
+                                final accs = _accounts ?? const <MailAccount>[];
+                                try {
+                                  await db.sendDue(accs);
+                                } catch (_) {}
+                              }
+                              setSheet(() {});
+                            },
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(value: 'now', child: Text('Jetzt senden')),
+                              PopupMenuItem(value: 'draft', child: Text('Zurück in die Entwürfe')),
+                              PopupMenuItem(value: 'cancel', child: Text('Verwerfen')),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _editSignature() async {
     final db = _db, acc = _acc;
     if (db == null || acc == null) return;
@@ -606,6 +691,8 @@ class _MailHomeState extends State<MailHome> {
                       _editAccount(acc);
                     case 'drafts':
                       _openDrafts();
+                    case 'scheduled':
+                      _openScheduled();
                     case 'signature':
                       _editSignature();
                     case 'swipe':
@@ -631,6 +718,7 @@ class _MailHomeState extends State<MailHome> {
                   if (!_unified && _folder?.flags == 'trash') const PopupMenuItem(value: 'empty', child: Text('Papierkorb leeren')),
                   if (!_unified) const PopupMenuItem(value: 'folders', child: Text('Ordner verwalten')),
                   const PopupMenuItem(value: 'drafts', child: Text('Entwürfe')),
+                  const PopupMenuItem(value: 'scheduled', child: Text('Geplante Mails')),
                   if (!_unified) const PopupMenuItem(value: 'signature', child: Text('Signatur')),
                   const PopupMenuItem(value: 'swipe', child: Text('Wischgesten')),
                   const PopupMenuItem(value: 'fetch', child: Text('Abruf und Meldungen')),
@@ -730,6 +818,7 @@ class _MailHomeState extends State<MailHome> {
           ),
           IconButton(tooltip: allSeen ? 'Als ungelesen' : 'Als gelesen', icon: Icon(allSeen ? Icons.mark_email_unread_outlined : Icons.drafts_outlined), onPressed: () => _bulkFlags(seen: !allSeen)),
           IconButton(tooltip: allFlagged ? 'Markierung entfernen' : 'Markieren', icon: Icon(allFlagged ? Icons.outlined_flag : Icons.flag), onPressed: () => _bulkFlags(flagged: !allFlagged)),
+          IconButton(key: const Key('mail-select-pin'), tooltip: 'Oben anheften / lösen', icon: const Icon(Icons.push_pin_outlined), onPressed: _bulkPin),
           IconButton(key: const Key('mail-select-move'), tooltip: 'Verschieben', icon: const Icon(Icons.drive_file_move_outline), onPressed: () => _bulk(MailAction.move)),
           IconButton(key: const Key('mail-select-trash'), tooltip: 'Löschen (Papierkorb)', icon: const Icon(Icons.delete_outline), onPressed: () => _bulk(MailAction.trash)),
           PopupMenuButton<MailAction>(
@@ -849,7 +938,7 @@ class _MailHomeState extends State<MailHome> {
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     final reason = await messenger
-        .showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 5), action: SnackBarAction(label: 'Rückgängig', onPressed: () {})))
+        .showSnackBar(SnackBar(persist: false, content: Text(text), duration: const Duration(seconds: 5), action: SnackBarAction(label: 'Rückgängig', onPressed: () {})))
         .closed;
     if (reason != SnackBarClosedReason.action) {
       try {
@@ -945,6 +1034,7 @@ class _MailHomeState extends State<MailHome> {
       title: Row(
         children: [
           Expanded(child: Text(h.fromLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: bold)),
+          if (_db?.isPinned(h) == true) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.push_pin, size: 16, color: Colors.deepOrange)),
           if (h.hasAttachment == true) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.attach_file, size: 16)),
           Text(_date(h.date), style: Theme.of(context).textTheme.bodySmall),
         ],

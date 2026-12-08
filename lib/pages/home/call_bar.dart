@@ -13,19 +13,28 @@ class CallBarOverlay extends StatefulWidget {
   State<CallBarOverlay> createState() => _CallBarOverlayState();
 }
 
-class _CallBarOverlayState extends State<CallBarOverlay> {
+class _CallBarOverlayState extends State<CallBarOverlay> with WidgetsBindingObserver {
   final svc = PhoneState.instance;
   Timer? _tick;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     svc.addListener(_changed);
     svc.start(); // hört nur zu, wenn die Berechtigungen schon erteilt sind
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) svc.refresh();
+  }
+
+  var _ticks = 0;
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tick?.cancel();
     svc.removeListener(_changed);
     super.dispose();
@@ -33,7 +42,14 @@ class _CallBarOverlayState extends State<CallBarOverlay> {
 
   void _changed() {
     _tick?.cancel();
-    _tick = svc.state == CallState.active ? Timer.periodic(const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null) : null;
+    // Solange die Leiste steht, wird der Zustand alle 3 Sekunden beim Telefon nachgefragt.
+    _tick = svc.state != CallState.idle
+        ? Timer.periodic(const Duration(seconds: 1), (_) {
+            if (!mounted) return;
+            if (++_ticks % 3 == 0) svc.refresh();
+            setState(() {});
+          })
+        : null;
     if (mounted) setState(() {});
   }
 

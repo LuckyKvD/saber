@@ -51,6 +51,17 @@ class PhoneState extends ChangeNotifier {
     return granted;
   }
 
+  /// Fragt den aktuellen Zustand direkt beim Telefon ab (statt sich auf Meldungen zu verlassen):
+  /// beendet eine Leiste, die nach dem Gespräch stehen geblieben ist.
+  Future<void> refresh() async {
+    if (kIsWeb || !Platform.isAndroid || !granted) return;
+    try {
+      apply(fromNative(await _ch.invokeMethod<int>('state')));
+    } on Object {
+      // Zustand bleibt, wie er war.
+    }
+  }
+
   Future<bool> answer() async {
     try {
       return await _ch.invokeMethod<bool>('answer') ?? false;
