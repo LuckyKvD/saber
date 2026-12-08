@@ -23,6 +23,7 @@ import 'package:saber/data/sheets.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/components/shelf/shelf_files.dart';
+import 'package:saber/pages/home/dash/dash_extra.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/home/dash/dash_kino.dart';
 import 'package:saber/pages/home/dash/dash_note_reminders.dart';
@@ -43,6 +44,7 @@ void registerDashWidgets() {
   _registerPhase2();
   registerDashKino();
   registerDashNoteReminders();
+  registerDashExtra();
   DashRegistry.register(
     const DashWidgetType(
       id: DashTypes.zuletzt,

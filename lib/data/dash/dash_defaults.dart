@@ -18,6 +18,11 @@ abstract final class DashTypes {
   static const kino = 'kino';
   // Phase 4c
   static const notizErinnerungen = 'notiz_erinnerungen';
+  // Phase 7
+  static const agenda = 'agenda';
+  static const mail = 'mail';
+  static const wetter = 'wetter';
+  static const wechsel = 'wechsel';
 }
 
 /// Standard-Layouts, wenn für Gerät, Ausrichtung und Spaltenzahl noch nichts gespeichert ist.

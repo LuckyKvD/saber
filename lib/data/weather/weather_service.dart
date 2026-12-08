@@ -21,6 +21,19 @@ class WxPoint {
   String get emoji => WxIcons.emoji(code);
 }
 
+/// Tageswerte: Symbol (WMO-Code), niedrigste und höchste Temperatur, höchste Regenwahrscheinlichkeit.
+class WxDay {
+  const WxDay({required this.day, required this.code, required this.min, required this.max, required this.rain});
+  final DateTime day;
+  final int code;
+  final double min, max;
+  final int rain;
+
+  String get emoji => WxIcons.emoji(code);
+  String get minText => '${min.round()}°';
+  String get maxText => '${max.round()}°';
+}
+
 /// Vorhersage für einen Ort (Open-Meteo, stündlich bis 16 Tage).
 class WxForecast {
   WxForecast._(this.fetched, this.curCode, this.curTemp, this.times, this.temps, this.codes, this.rain, this.dayRain);
@@ -37,6 +50,26 @@ class WxForecast {
   final int dayRain;
 
   WxPoint get now => WxPoint(code: curCode, temp: curTemp, rain: dayRain);
+
+  /// Tageswerte für den Kalendertag von [d] aus den Stundenwerten; null, wenn der Tag fehlt.
+  /// Das Symbol ist das der Mittagsstunde (12 Uhr), sonst das der mittleren verfügbaren Stunde.
+  WxDay? day(DateTime d) {
+    final idx = <int>[
+      for (var i = 0; i < times.length; i++)
+        if (times[i].year == d.year && times[i].month == d.month && times[i].day == d.day) i,
+    ];
+    if (idx.isEmpty) return null;
+    var lo = temps[idx.first], hi = temps[idx.first], maxRain = _rainAt(idx.first);
+    for (final i in idx) {
+      if (temps[i] < lo) lo = temps[i];
+      if (temps[i] > hi) hi = temps[i];
+      if (_rainAt(i) > maxRain) maxRain = _rainAt(i);
+    }
+    final noon = idx.firstWhere((i) => times[i].hour == 12, orElse: () => idx[idx.length ~/ 2]);
+    return WxDay(day: DateTime(d.year, d.month, d.day), code: codes[noon], min: lo, max: hi, rain: maxRain);
+  }
+
+  int _rainAt(int i) => i < rain.length ? rain[i] : 0;
 
   /// Der Wert der Stunde von [t]; null, wenn außerhalb der Vorhersage.
   WxPoint? at(DateTime t) {

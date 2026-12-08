@@ -1109,7 +1109,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               ]
             : [
                 IconButton(key: const Key('dash-edit-btn'), tooltip: 'Startseite bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => _setEditing(true)),
-                IconButton(key: const Key('new-contact-btn'), tooltip: 'Kontakte', icon: const Icon(Icons.contacts_outlined), onPressed: _openContacts),
                 if (_loading)
                   const Padding(
                     padding: EdgeInsets.all(14),
@@ -1130,9 +1129,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                   onSelected: (v) {
                     if (v == 'choose') _choose();
                     if (v == 'dups') _openDuplicates();
+                    if (v == 'contacts') _openContacts();
                   },
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 'choose', child: Text('Kalender und Aufgabenlisten wählen …')),
+                    PopupMenuItem(key: Key('new-contact-btn'), value: 'contacts', child: Text('Kontakte, Abgleich und Favoriten …')),
                     PopupMenuItem(key: Key('dup-contacts-btn'), value: 'dups', child: Text('Doppelte Kontakte suchen …')),
                   ],
                 ),
