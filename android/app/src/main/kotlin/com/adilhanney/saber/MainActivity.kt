@@ -571,6 +571,10 @@ class MainActivity: FlutterFragmentActivity() {
                     (call.arguments as? String)?.let { AgendaData.confirmDone(applicationContext, it) }
                     result.success(null)
                 }
+                "refreshMail" -> {
+                    AgendaData.refreshAll(applicationContext)
+                    result.success(null)
+                }
                 "setNews" -> {
                     (call.arguments as? String)?.let { AgendaData.saveNews(applicationContext, it) }
                     result.success(null)
@@ -587,6 +591,10 @@ class MainActivity: FlutterFragmentActivity() {
     private fun handleWidgetIntent(intent: Intent?) {
         if (intent?.action == AgendaData.ACTION_NEW) {
             widgetAction = intent.getStringExtra("what")
+            intent.action = null
+        }
+        if (intent?.action == AgendaData.ACTION_OPEN_MAIL) {
+            widgetAction = "mail"
             intent.action = null
         }
         if (intent?.action == QuickNoteWidget.ACTION_QUICK_NOTE) {

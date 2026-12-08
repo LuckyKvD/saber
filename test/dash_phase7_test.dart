@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/mail/mail_widget_feed.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/pages/home/dash/dash_extra.dart';
@@ -137,5 +138,33 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(height: 300, child: DashMailCard(key: const Key('x'), anzahl: 8, unreadOnly: false, size: const DashSize(4, 5))))));
     await tester.pumpAndSettle();
     expect(find.text('Postfach einrichten'), findsOneWidget);
+  });
+
+  test('Android-Mail-Widget: JSON mit Kachel, Gruppe, Farbe und Ungelesen-Zahl', () {
+    final j = MailWidgetFeed.build(
+      [
+        _mail('Anna', 'Hallo', date: DateTime(2026, 12, 8, 9, 5)),
+        _mail('Bernd', '', seen: true, date: DateTime(2026, 12, 7, 18, 0)),
+        _mail('Clara', 'Alt', seen: true, date: DateTime(2026, 12, 1, 8, 0)),
+      ],
+      7,
+      now,
+    );
+    expect(j['unread'], 7);
+    final items = (j['items']! as List).cast<Map<String, Object>>();
+    expect(items[0]['t'], '● Anna');
+    expect(items[0]['g'], 'Heute');
+    expect(items[0]['tm'], '09');
+    expect(items[0]['ts'], '05');
+    expect(items[0]['c'], 0xFF1E88E5);
+    expect(items[1]['t'], 'Bernd');
+    expect(items[1]['s'], '(kein Betreff)');
+    expect(items[1]['g'], 'Gestern');
+    expect(items[1]['tm'], '07');
+    expect(items[1]['ts'], 'Dez');
+    expect(items[2]['g'], 'Montag 1. Dez.');
+    expect(jsonEncode(j), contains('"unread":7'));
+    final many = MailWidgetFeed.build([for (var i = 0; i < 50; i++) _mail('x$i', 's$i')], 0, now);
+    expect((many['items']! as List).length, MailWidgetFeed.maxItems);
   });
 }

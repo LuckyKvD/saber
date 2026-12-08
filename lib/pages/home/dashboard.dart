@@ -7,6 +7,7 @@ import 'package:saber/components/tasks/voice_task_sheet.dart';
 import 'package:saber/data/speech.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_to_regexp/path_to_regexp.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/weather/weather_widgets.dart';
@@ -47,6 +48,7 @@ import 'package:saber/pages/home/contacts_page.dart';
 import 'package:saber/pages/home/dial_pad.dart';
 import 'package:saber/pages/home/dashboard_month.dart';
 import 'package:saber/pages/home/home.dart';
+import 'package:saber/pages/organizer/organizer_page.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Feder-Startseite: Termine und Aufgaben der nächsten Tage aus Nextcloud,
@@ -168,6 +170,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (!mounted) return;
     if (what == 'event') await _editEvent();
     if (what == 'task') await _editTask();
+    if (what == 'mail') {
+      // Antippen des Mail-Widgets auf dem Startbildschirm: Organizer, Reiter E-Mail.
+      OrganizerPage.open(OrganizerTab.mail);
+      GoRouter.of(context).go(pathToFunction(RoutePaths.home)({'subpage': HomePage.calendarSubpage}));
+    }
   }
 
   void _readCache() {

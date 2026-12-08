@@ -28,6 +28,7 @@ import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /// Feder-Widgets "Aufgaben", "Termine" und "Agenda". Die Daten kommen von der Startseite
 /// (Flutter) und liegen als JSON im privaten App-Speicher; das Widget fragt selbst nichts ab.
@@ -39,6 +40,10 @@ object AgendaData {
     const val KIND_EVENTS = "events"
     const val KIND_AGENDA = "agenda"
     const val KIND_NEWS = "news"
+    const val KIND_MAIL = "mail"
+    const val MAIL_FLAG = "mail_widget_on"
+    const val MAIL_FILE = "mail_widget.json"
+    const val ACTION_OPEN_MAIL = "de.luckykvd.feder.WIDGET_MAIL"
     const val KEY_NEWS = "news_json"
     const val ACTION_NEW = "de.luckykvd.feder.WIDGET_NEW"
     const val KEY_DONE = "done_pending"
@@ -122,6 +127,32 @@ object AgendaData {
         refreshAll(context)
     }
 
+    /// Mail-Widget: Daten liegen als Datei im privaten App-Speicher (Feder schreibt sie nur, solange
+    /// ein Mail-Widget auf dem Startbildschirm liegt). Aufbau: {"unread": n, "items": [...]}.
+    fun mailRoot(context: Context): JSONObject =
+        try {
+            JSONObject(File(context.filesDir, MAIL_FILE).readText())
+        } catch (e: Throwable) {
+            JSONObject()
+        }
+
+    fun mailEnabled(context: Context) {
+        try {
+            File(context.filesDir, MAIL_FLAG).writeText("1")
+        } catch (e: Throwable) {
+            // ohne Marke schreibt Feder keine Mail-Daten, das Widget bleibt leer
+        }
+    }
+
+    fun mailDisabled(context: Context) {
+        try {
+            File(context.filesDir, MAIL_FLAG).delete()
+            File(context.filesDir, MAIL_FILE).delete()
+        } catch (e: Throwable) {
+            // nichts tun
+        }
+    }
+
     private fun load(context: Context): JSONObject =
         try {
             JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: "{}")
@@ -170,6 +201,7 @@ object AgendaData {
     }
 
     fun itemsFor(context: Context, kind: String): List<Item> {
+        if (kind == KIND_MAIL) return items(mailRoot(context).optJSONArray("items"), false)
         val root = load(context)
         val hidden = hiddenDone(context)
         if (kind == KIND_NEWS) {
@@ -195,7 +227,8 @@ object AgendaData {
         KIND_TASKS to TasksWidget::class.java,
         KIND_EVENTS to EventsWidget::class.java,
         KIND_AGENDA to AgendaWidget::class.java,
-        KIND_NEWS to NewsWidget::class.java
+        KIND_NEWS to NewsWidget::class.java,
+        KIND_MAIL to MailWidget::class.java
     )
 
     fun refreshAll(context: Context) {
@@ -233,10 +266,15 @@ object AgendaData {
     fun buildViews(context: Context, kind: String, widgetId: Int): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.agenda_widget)
         val now = java.util.Calendar.getInstance()
-        if (kind == KIND_NEWS) {
+        if (kind == KIND_NEWS || kind == KIND_MAIL) {
             views.setViewVisibility(R.id.agenda_daynum, View.GONE)
             views.setViewVisibility(R.id.agenda_weekday, View.GONE)
-            views.setTextViewText(R.id.agenda_month, "Nachrichten")
+            val unread = if (kind == KIND_MAIL) mailRoot(context).optInt("unread", 0) else 0
+            views.setTextViewText(
+                R.id.agenda_month,
+                if (kind == KIND_MAIL) (if (unread > 0) "E-Mail · $unread ungelesen" else "E-Mail") else "Nachrichten"
+            )
+            if (kind == KIND_MAIL) views.setTextViewText(R.id.agenda_empty, "Keine Mails.\nFeder öffnen, um zu laden.")
             views.setViewVisibility(R.id.agenda_add, View.GONE)
             views.setViewVisibility(R.id.agenda_weather, View.GONE)
         } else {
@@ -248,6 +286,7 @@ object AgendaData {
             views.setViewVisibility(R.id.agenda_weather, if (homeWx(context).isEmpty()) View.GONE else View.VISIBLE)
         }
         val open = Intent(context, MainActivity::class.java).apply {
+            if (kind == KIND_MAIL) action = ACTION_OPEN_MAIL
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val openPending = PendingIntent.getActivity(
@@ -288,6 +327,8 @@ object AgendaData {
 abstract class AgendaWidgetBase(private val kind: String) : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         for (id in appWidgetIds) manager.updateAppWidget(id, AgendaData.buildViews(context, kind, id))
+        // Liste neu einlesen (Mail-Daten kommen als Datei, auch wenn Feder im Hintergrund abgerufen hat).
+        manager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.agenda_list)
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, appWidgetId: Int, newOptions: android.os.Bundle) {
@@ -299,6 +340,18 @@ class TasksWidget : AgendaWidgetBase(AgendaData.KIND_TASKS)
 class EventsWidget : AgendaWidgetBase(AgendaData.KIND_EVENTS)
 class AgendaWidget : AgendaWidgetBase(AgendaData.KIND_AGENDA)
 class NewsWidget : AgendaWidgetBase(AgendaData.KIND_NEWS)
+
+/// Feder-Widget "E-Mail": neueste Mails aus dem Sammeleingang. Die Marke- und Datendatei gibt es nur,
+/// solange mindestens ein Mail-Widget auf dem Startbildschirm liegt.
+class MailWidget : AgendaWidgetBase(AgendaData.KIND_MAIL) {
+    override fun onEnabled(context: Context) {
+        AgendaData.mailEnabled(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        AgendaData.mailDisabled(context)
+    }
+}
 
 
 /// Zeilen der scrollbaren Widget-Liste: Tagesüberschriften und Einträge.
@@ -366,6 +419,7 @@ class AgendaListFactory(private val context: Context, private val kind: String) 
         if (canCheck) row.setOnClickFillInIntent(R.id.agenda_item_check, Intent().putExtra("done", item.href))
         val open = Intent()
         if (kind == AgendaData.KIND_NEWS && item.url.startsWith("http")) open.putExtra("url", item.url)
+        if (kind == AgendaData.KIND_MAIL) open.putExtra("mail", "1")
         row.setOnClickFillInIntent(R.id.agenda_item_text, open)
         row.setOnClickFillInIntent(R.id.agenda_item_tile, open)
         return row
@@ -387,7 +441,14 @@ class WidgetRowActivity : Activity() {
         try {
             val done = intent.getStringExtra("done")
             val url = intent.getStringExtra("url")
-            if (!done.isNullOrEmpty()) {
+            val mail = intent.getStringExtra("mail")
+            if (!mail.isNullOrEmpty()) {
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .setAction(AgendaData.ACTION_OPEN_MAIL)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+            } else if (!done.isNullOrEmpty()) {
                 AgendaData.markDone(applicationContext, done)
             } else if (!url.isNullOrEmpty() && url.startsWith("http")) {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

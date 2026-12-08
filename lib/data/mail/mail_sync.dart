@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:enough_mail/enough_mail.dart' hide MailAccount;
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_badge.dart';
+import 'package:saber/data/mail/mail_widget_feed.dart';
 import 'package:saber/data/mail/mail_cache.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/server_check.dart';
@@ -589,6 +590,7 @@ class MailSync {
       MailBadge.unread.value = null;
       return;
     }
+    unawaited(MailWidgetFeed.push(db, accounts));
     var n = 0;
     for (final a in accounts) {
       for (final f in db.folders(a.id)) {

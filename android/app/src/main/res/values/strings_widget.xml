@@ -5,4 +5,5 @@
     <string name="events_widget_description">Feder Termine: die nächsten Termine der Startseite</string>
     <string name="agenda_widget_description">Feder Agenda: Termine und Aufgaben mit Datum in einer Liste</string>
     <string name="news_widget_description">Feder Nachrichten: aktuelle Schlagzeilen deiner Lesestube-Quellen</string>
+    <string name="mail_widget_description">Feder E-Mail: neueste Mails aus dem Sammeleingang</string>
 </resources>
