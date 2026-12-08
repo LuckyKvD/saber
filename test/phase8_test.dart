@@ -15,6 +15,7 @@ void main() {
   phase8c();
   phase8d();
   phase8e();
+  phase8f();
   group('DeepL', () {
     test('Server nach Schlüssel', () {
       expect(Translator.deeplUri('abc:fx').host, 'api-free.deepl.com');
@@ -206,5 +207,27 @@ void phase8e() {
   test('Zielsprachen', () {
     expect(Translator.languages.keys, contains('EN-GB'));
     expect(Translator.target, 'DE');
+  });
+}
+
+void phase8f() {
+  test('Reihenfolge: Server-Antwort mit Unterebenen', () {
+    final out = <int, List<OrderItem>>{};
+    BookmarksApi.parseOrder([
+      {'type': 'folder', 'id': 4, 'children': [{'type': 'bookmark', 'id': 9}]},
+      {'type': 'bookmark', 'id': 10},
+      {'type': 'folder', 'id': 1},
+    ], -1, out);
+    expect(out[-1]!.map((e) => e.id), [4, 10, 1]);
+    expect(out[4]!.single, const OrderItem('bookmark', 9));
+  });
+
+  test('Cache sortiert nach Reihenfolge, Unbekannte hinten', () {
+    final c = BookmarksCache.instance;
+    c.setData(const [], [BookmarkFolder(1, 'A', -1), BookmarkFolder(2, 'B', -1), BookmarkFolder(3, 'Lesen', -1)]);
+    c.order = {-1: const [OrderItem('folder', 3), OrderItem('folder', 1)]};
+    expect(c.subfolders(-1).map((f) => f.title), ['Lesen', 'A', 'B']);
+    c.order = const {};
+    expect(c.subfolders(-1).map((f) => f.title), ['A', 'B', 'Lesen']);
   });
 }

@@ -231,6 +231,24 @@ class _BookmarksPageState extends State<BookmarksPage> {
     if (await _confirm('Lesezeichen löschen?', b.title)) await _run(() => _api.delete(b.id));
   }
 
+  /// Verschiebt einen Eintrag innerhalb des aktuellen Ordners: 'top', 'up', 'down', 'bottom'.
+  Future<void> _reorder(OrderItem item, String mode) async {
+    final folders = [for (final f in _cache.subfolders(_cur)) OrderItem('folder', f.id)];
+    final marks = [for (final b in _cache.inFolder(_cur)) OrderItem('bookmark', b.id)];
+    final list = item.isFolder ? folders : marks;
+    final i = list.indexOf(item);
+    if (i < 0) return;
+    list.removeAt(i);
+    final to = switch (mode) {
+      'top' => 0,
+      'bottom' => list.length,
+      'up' => (i - 1).clamp(0, list.length),
+      _ => (i + 1).clamp(0, list.length),
+    };
+    list.insert(to, item);
+    await _run(() => _api.setChildOrder(_cur, [...folders, ...marks]));
+  }
+
   // ------------------------------------------------------------ Auswahl
 
   void _toggle(String k) => setState(() => _sel.contains(k) ? _sel.remove(k) : _sel.add(k));
@@ -415,6 +433,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
           : PopupMenuButton<String>(
               onSelected: (v) {
                 switch (v) {
+                  case 'top' || 'up' || 'down' || 'bottom':
+                    _reorder(OrderItem('folder', f.id), v);
                   case 'rename':
                     _renameFolder(f);
                   case 'move':
@@ -424,6 +444,10 @@ class _BookmarksPageState extends State<BookmarksPage> {
                 }
               },
               itemBuilder: (_) => const [
+                PopupMenuItem(value: 'top', child: Text('Ganz nach oben')),
+                PopupMenuItem(value: 'up', child: Text('Nach oben')),
+                PopupMenuItem(value: 'down', child: Text('Nach unten')),
+                PopupMenuItem(value: 'bottom', child: Text('Ganz nach unten')),
                 PopupMenuItem(value: 'rename', child: Text('Umbenennen …')),
                 PopupMenuItem(value: 'move', child: Text('Verschieben …')),
                 PopupMenuItem(value: 'delete', child: Text('Löschen …')),
@@ -456,6 +480,8 @@ class _BookmarksPageState extends State<BookmarksPage> {
           : PopupMenuButton<String>(
               onSelected: (v) async {
                 switch (v) {
+                  case 'top' || 'up' || 'down' || 'bottom':
+                    await _reorder(OrderItem('bookmark', b.id), v);
                   case 'edit':
                     await _edit(b);
                   case 'move':
@@ -467,11 +493,17 @@ class _BookmarksPageState extends State<BookmarksPage> {
                     await _deleteBookmark(b);
                 }
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('Bearbeiten …')),
-                PopupMenuItem(value: 'move', child: Text('Verschieben …')),
-                PopupMenuItem(value: 'copy', child: Text('Adresse kopieren')),
-                PopupMenuItem(value: 'delete', child: Text('Löschen …')),
+              itemBuilder: (_) => [
+                if (!_searching) ...const [
+                  PopupMenuItem(value: 'top', child: Text('Ganz nach oben')),
+                  PopupMenuItem(value: 'up', child: Text('Nach oben')),
+                  PopupMenuItem(value: 'down', child: Text('Nach unten')),
+                  PopupMenuItem(value: 'bottom', child: Text('Ganz nach unten')),
+                ],
+                const PopupMenuItem(value: 'edit', child: Text('Bearbeiten …')),
+                const PopupMenuItem(value: 'move', child: Text('Verschieben …')),
+                const PopupMenuItem(value: 'copy', child: Text('Adresse kopieren')),
+                const PopupMenuItem(value: 'delete', child: Text('Löschen …')),
               ],
             ),
     );

@@ -12,6 +12,9 @@ class BookmarksCache extends ChangeNotifier {
   List<Bookmark> bookmarks = const [];
   List<BookmarkFolder> tree = const [];
   List<String> tags = const [];
+
+  /// Reihenfolge je Ordner (Hauptordner = -1); leer, wenn der Server sie nicht lieferte.
+  Map<int, List<OrderItem>> order = const {};
   DateTime? loadedAt;
   bool loading = false;
   String? error;
@@ -32,6 +35,13 @@ class BookmarksCache extends ChangeNotifier {
       final b = await a.all();
       final f = await a.folders();
       final t = await a.tags();
+      Map<int, List<OrderItem>> o = const {};
+      try {
+        o = await a.childOrder();
+      } on Object {
+        // ohne Reihenfolge: Standardreihenfolge des Servers
+      }
+      order = o;
       bookmarks = b;
       tree = f;
       tags = t;
@@ -71,10 +81,33 @@ class BookmarksCache extends ChangeNotifier {
   }
 
   /// Unterordner von [id] (-1 = Hauptordner).
-  List<BookmarkFolder> subfolders(int id) => id == -1 ? tree : (folderMap[id]?.children ?? const []);
+  List<BookmarkFolder> subfolders(int id) {
+    final l = id == -1 ? tree : (folderMap[id]?.children ?? const <BookmarkFolder>[]);
+    return sortByOrder(l, id, 'folder', (f) => f.id);
+  }
+
+  /// Sortiert [l] nach der Server-Reihenfolge von [parent]; Unbekannte folgen in alter Reihenfolge.
+  List<T> sortByOrder<T>(List<T> l, int parent, String type, int Function(T) idOf) {
+    final o = order[parent];
+    if (o == null || o.isEmpty) return l;
+    final pos = <int, int>{for (var i = 0; i < o.length; i++) if (o[i].type == type) o[i].id: i};
+    final idx = <T, int>{for (var i = 0; i < l.length; i++) l[i]: i};
+    final out = List<T>.of(l);
+    out.sort((a, b) {
+      final pa = pos[idOf(a)] ?? (1 << 30) + idx[a]!;
+      final pb = pos[idOf(b)] ?? (1 << 30) + idx[b]!;
+      return pa.compareTo(pb);
+    });
+    return out;
+  }
 
   /// Lesezeichen, die direkt in [id] liegen (-1 = Hauptordner).
-  List<Bookmark> inFolder(int id) => bookmarks.where((b) => id == -1 ? (b.folders.isEmpty || b.folders.contains(-1)) : b.folders.contains(id)).toList();
+  List<Bookmark> inFolder(int id) => sortByOrder(
+    bookmarks.where((b) => id == -1 ? (b.folders.isEmpty || b.folders.contains(-1)) : b.folders.contains(id)).toList(),
+    id,
+    'bookmark',
+    (b) => b.id,
+  );
 
   /// Weg vom Hauptordner bis [id] (ohne Hauptordner).
   List<BookmarkFolder> pathTo(int id) {

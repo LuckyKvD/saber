@@ -37,6 +37,18 @@ class Bookmark {
       );
 }
 
+/// Eintrag der Reihenfolge eines Ordners: Ordner oder Lesezeichen.
+class OrderItem {
+  const OrderItem(this.type, this.id);
+  final String type; // 'folder' | 'bookmark'
+  final int id;
+  bool get isFolder => type == 'folder';
+  @override
+  bool operator ==(Object o) => o is OrderItem && o.type == type && o.id == id;
+  @override
+  int get hashCode => Object.hash(type, id);
+}
+
 class BookmarkFolder {
   BookmarkFolder(this.id, this.title, this.parent, [List<BookmarkFolder>? children]) : children = children ?? [];
   final int id;
@@ -208,6 +220,34 @@ class BookmarksApi {
   Future<void> moveFolder(int id, int parent) => _send('PUT', uri('/folder/$id'), json: {'parent_folder': parent});
 
   Future<void> deleteFolder(int id) => _send('DELETE', uri('/folder/$id'));
+
+  /// Reihenfolge des Inhalts aller Ordner (Hauptordner = -1), bis [layers] Ebenen tief.
+  Future<Map<int, List<OrderItem>>> childOrder({int folder = -1, int layers = 10}) async {
+    final d = await _send('GET', uri('/folder/$folder/childorder', {'layers': layers}));
+    final out = <int, List<OrderItem>>{};
+    parseOrder(d, folder, out);
+    return out;
+  }
+
+  static void parseOrder(dynamic data, int folder, Map<int, List<OrderItem>> out) {
+    final list = <OrderItem>[];
+    for (final e in (data as List? ?? const [])) {
+      final m = e as Map<String, dynamic>;
+      final id = (m['id'] as num).toInt();
+      list.add(OrderItem((m['type'] ?? 'bookmark').toString(), id));
+      if (m['type'] == 'folder' && m['children'] is List) parseOrder(m['children'], id, out);
+    }
+    out[folder] = list;
+  }
+
+  /// Legt die Reihenfolge des Inhalts von [folder] fest.
+  Future<void> setChildOrder(int folder, List<OrderItem> items) => _send(
+    'PATCH',
+    uri('/folder/$folder/childorder'),
+    json: {
+      'data': [for (final i in items) {'type': i.type, 'id': i.id}],
+    },
+  );
 
   Future<List<String>> tags() async {
     final d = await _send('GET', uri('/tag'));
