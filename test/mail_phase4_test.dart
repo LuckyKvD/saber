@@ -5,10 +5,13 @@ import 'package:enough_mail/enough_mail.dart' hide MailAccount;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:saber/pages/mail/mail_image.dart';
+import 'package:saber/pages/mail/mail_folder_panel.dart';
+import 'package:saber/pages/mail/mail_to_feder.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/documents.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
 
 final _acc = MailAccount(id: 'a1', name: 'Max Muster', email: 'max@example.org', imapHost: 'imap.example.org', smtpHost: 'smtp.example.org', user: 'max@example.org', password: 'x');
@@ -143,5 +146,35 @@ void main() {
     final back = ComposeDraft.fromJson(jsonDecode(jsonEncode(d.toJson())) as Map<String, dynamic>);
     expect(back.attachments.single.name, 'x.txt');
     expect(utf8.decode(back.attachments.single.bytes), 'abc');
+  });
+
+  test('Favoriten-Ordner: umschalten, speichern, konto-übergreifend', () {
+    final tmp = Directory.systemTemp.createTempSync('fav');
+    final db = MailDb.open('${tmp.path}/c.db', List<int>.generate(32, (i) => 5 * i));
+    expect(db.favoriteKeys(), isEmpty);
+    db.toggleFavorite('a1', 'INBOX.Einkauf');
+    db.toggleFavorite('a2', 'INBOX');
+    expect(db.isFavorite('a1', 'INBOX.Einkauf'), isTrue);
+    expect(db.favoriteKeys(), ['a1|INBOX.Einkauf', 'a2|INBOX']);
+    db.toggleFavorite('a1', 'INBOX.Einkauf');
+    expect(db.isFavorite('a1', 'INBOX.Einkauf'), isFalse);
+    expect(db.favoriteKeys(), ['a2|INBOX']);
+    db.close();
+    tmp.deleteSync(recursive: true);
+  });
+
+  test('Mail als Text und als Dokument-Delta', () {
+    const raw = 'From: Erika <erika@example.org>\r\nTo: max@example.org\r\nSubject: Planung\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHallo zusammen\r\n';
+    final m = MimeMessage.parseFromText(raw);
+    final h = MailHeader(acc: 'a1', path: 'INBOX', uid: 1, date: DateTime(2026, 12, 8, 9, 5), fromName: 'Erika', fromAddr: 'erika@example.org', to: '', subject: 'Planung', seen: true, flagged: false, answered: false, size: 1);
+    final c = MailSync.contentOf(h, m);
+    final t = mailAsText(c);
+    expect(t, contains('Betreff: Planung'));
+    expect(t, contains('08.12.2026 09:05'));
+    expect(t, endsWith('Hallo zusammen'));
+    final delta = mailToDocDelta(c);
+    expect(delta.first['insert'], 'Planung');
+    expect(delta.last['insert'], endsWith('\n'));
+    expect(FederDoc.fromJsonString((FederDoc(delta: delta)).toJsonString()).delta.length, delta.length);
   });
 }

@@ -20,23 +20,29 @@ Future<bool> showFullTaskEditor(
   String? preferredListUrl,
   String? parentUid,
   String? initialText,
+  String? initialDesc,
+  List<String>? initialLinks,
 }) async {
   final r = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (_) => TaskEditor(task: task, lists: lists, preferredListUrl: preferredListUrl, parentUid: parentUid, initialText: initialText),
+    builder: (_) => TaskEditor(task: task, lists: lists, preferredListUrl: preferredListUrl, parentUid: parentUid, initialText: initialText, initialDesc: initialDesc, initialLinks: initialLinks),
   );
   return r == true;
 }
 
 class TaskEditor extends StatefulWidget {
-  const TaskEditor({super.key, this.task, required this.lists, this.preferredListUrl, this.parentUid, this.initialText});
+  const TaskEditor({super.key, this.task, required this.lists, this.preferredListUrl, this.parentUid, this.initialText, this.initialDesc, this.initialLinks});
 
   final DavTask? task;
   final List<DavCollection> lists;
   final String? preferredListUrl;
   final String? parentUid;
   final String? initialText;
+
+  /// Vorgabe für Beschreibung und Feder-Verknüpfungen einer neuen Aufgabe (z. B. aus einer Mail).
+  final String? initialDesc;
+  final List<String>? initialLinks;
 
   @override
   State<TaskEditor> createState() => _TaskEditorState();
@@ -74,7 +80,8 @@ class _TaskEditorState extends State<TaskEditor> {
     super.initState();
     final t = _task;
     _title = TextEditingController(text: t?.title ?? widget.initialText ?? '');
-    _desc = TextEditingController(text: t?.description ?? '');
+    _desc = TextEditingController(text: t?.description ?? widget.initialDesc ?? '');
+    if (t == null) _links = [...?widget.initialLinks];
     if (t != null) {
       _start = t.start;
       _startTime = t.startHasTime;

@@ -1115,3 +1115,9 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Anhänge: Datei vom Gerät, Feder-Notiz (PDF), Feder-Dokument (Word/PDF), Feder-Tabelle (Excel/PDF), PDF aus der Lesestube; News-Artikel als Link oder ganzer Text in den Mailtext.
 - Senden mit 10 Sekunden „Rückgängig“ (öffnet die Mail wieder). Danach Kopie in „Gesendet“ (außer Gmail), Original als beantwortet/weitergeleitet markiert. Fehler beim Senden: Mail bleibt als Entwurf.
 - Entwürfe lokal in der verschlüsselten Mail-Datenbank (ohne Anhänge), ⋮ → Entwürfe.
+
+## Post, Phase 5 (Branch `feature/post-4`): Ordner-Seitenreiter, Favoriten, Übernahme nach Feder
+- Ordner-Seitenreiter: „Alle Posteingänge“, Favoriten und je Konto der Ordnerbaum (auf-/zuklappbar) mit Zähler ungelesener Mails. Ab 840 px Breite dauerhaft links, sonst über den Knopf in der Kopfzeile als Überlagerung.
+- Favoriten: Stern bei einem Ordner; gespeichert in der Mail-Datenbank (`kv`-Schlüssel `fav`, Liste „konto|pfad“), konto-übergreifend.
+- Verschieben per Ziehen: Mails auswählen (lang drücken), eine ausgewählte Mail lang drücken und auf einen Ordner ziehen. Nur innerhalb eines Kontos (IMAP kann nicht zwischen Konten verschieben). Auf schmalen Bildschirmen öffnet das Ziehen den Seitenreiter.
+- Mail → Feder: Menü der geöffneten Mail „In Feder: Aufgabe / Termin / Dokument anlegen“. Aufgabe und Termin öffnen den normalen Editor mit Betreff, Mailtext als Beschreibung und optional den Anhängen (verschlüsselt in Feder abgelegt und verknüpft). Dokument: neues Feder-Dokument mit Betreff, Kopf und Text.

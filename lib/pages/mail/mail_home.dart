@@ -10,6 +10,7 @@ import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
 import 'package:saber/pages/mail/mail_signature_page.dart';
+import 'package:saber/pages/mail/mail_folder_panel.dart';
 import 'package:saber/pages/mail/mail_folders_page.dart';
 import 'package:saber/pages/mail/mail_search_page.dart';
 import 'package:saber/pages/mail/mail_read_page.dart';
@@ -48,6 +49,12 @@ class _MailHomeState extends State<MailHome> {
   /// Sammeleingang: Posteingänge aller Konten zusammen.
   var _unified = false;
   var _startChosen = false;
+
+  /// Ordner-Seitenreiter als Überlagerung (schmale Bildschirme) und ob ein Ziehen ihn geöffnet hat.
+  var _panelOpen = false;
+  var _panelByDrag = false;
+  static const _wideWidth = 840.0;
+  bool get _wideNow => MediaQuery.sizeOf(context).width >= _wideWidth;
 
   /// Mehrfachauswahl (lang drücken startet sie).
   final _selected = <String, MailHeader>{};
@@ -404,22 +411,85 @@ class _MailHomeState extends State<MailHome> {
     final accounts = _accounts;
     if (accounts == null) return const Center(child: CircularProgressIndicator());
     if (accounts.isEmpty) return _empty();
-    return Stack(
-      children: [
-        Positioned.fill(child: _body(accounts)),
-        if (!_selecting && _db != null)
-          Positioned(
-            right: 16,
-            bottom: 16,
-            child: FloatingActionButton.extended(
-              key: const Key('mail-compose'),
-              onPressed: () => _compose(),
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Schreiben'),
-            ),
-          ),
-      ],
+    return LayoutBuilder(
+      builder: (context, c) {
+        final wide = c.maxWidth >= _wideWidth;
+        final main = Stack(
+          children: [
+            Positioned.fill(child: _body(accounts, wide: wide)),
+            if (!_selecting && _db != null)
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: FloatingActionButton.extended(
+                  key: const Key('mail-compose'),
+                  onPressed: () => _compose(),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Schreiben'),
+                ),
+              ),
+          ],
+        );
+        final db = _db;
+        if (db == null) return main;
+        Widget panel() => MailFolderPanel(
+          accounts: accounts,
+          db: db,
+          currentAcc: _acc?.id,
+          currentPath: _folder?.path,
+          unified: _unified,
+          onUnified: _openUnified,
+          onFolder: _openFolder,
+          onDrop: (a, f, mails) => _bulk(MailAction.move, items: mails, target: f),
+        );
+        if (wide) {
+          return Row(
+            children: [
+              SizedBox(width: 280, child: panel()),
+              const VerticalDivider(width: 1),
+              Expanded(child: main),
+            ],
+          );
+        }
+        return Stack(
+          children: [
+            Positioned.fill(child: main),
+            if (_panelOpen) ...[
+              Positioned.fill(
+                child: GestureDetector(onTap: () => setState(() => _panelOpen = false), child: const ColoredBox(color: Colors.black38)),
+              ),
+              Positioned(left: 0, top: 0, bottom: 0, width: 300, child: Material(elevation: 8, child: panel())),
+            ],
+          ],
+        );
+      },
     );
+  }
+
+  void _openUnified() {
+    setState(() {
+      _unified = true;
+      _limit = 200;
+      _panelOpen = false;
+      _selected.clear();
+    });
+    _showLocal();
+    _refresh();
+  }
+
+  void _openFolder(MailAccount a, MailFolder f) {
+    final db = _db;
+    if (db == null) return;
+    setState(() {
+      _acc = a;
+      _unified = false;
+      _folder = f;
+      _limit = 200;
+      _panelOpen = false;
+      _selected.clear();
+    });
+    _showLocal();
+    _refresh(folders: db.folders(a.id).isEmpty);
   }
 
   Future<void> _compose([ComposeDraft? draft]) async {
@@ -470,7 +540,7 @@ class _MailHomeState extends State<MailHome> {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailSignaturePage(account: acc, db: db)));
   }
 
-  Widget _body(List<MailAccount> accounts) {
+  Widget _body(List<MailAccount> accounts, {bool wide = false}) {
 
     final acc = _acc;
     return Column(
@@ -479,6 +549,8 @@ class _MailHomeState extends State<MailHome> {
           padding: const EdgeInsets.fromLTRB(8, 0, 4, 0),
           child: Row(
             children: [
+              if (!wide)
+                IconButton(key: const Key('mail-panel'), tooltip: 'Ordner und Favoriten', icon: const Icon(Icons.account_tree_outlined), onPressed: () => setState(() => _panelOpen = true)),
               if (accounts.length > 1)
                 DropdownButton<String>(
                   key: const Key('mail-account-pick'),
@@ -704,10 +776,10 @@ class _MailHomeState extends State<MailHome> {
     }
   }
 
-  Future<void> _bulk(MailAction action) async {
+  Future<void> _bulk(MailAction action, {List<MailHeader>? items, MailFolder? target}) async {
     final db = _db;
     if (db == null) return;
-    final list = _selected.values.toList();
+    final list = items ?? _selected.values.toList();
     final accounts = _accounts ?? const <MailAccount>[];
     final accIds = list.map((h) => h.acc).toSet();
     void hint(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
@@ -724,7 +796,7 @@ class _MailHomeState extends State<MailHome> {
           return;
         }
         final acc = accIds.first;
-        final t = await pickMailFolder(context, db.folders(acc), exclude: list.length == list.where((h) => h.path == list.first.path).length ? list.first.path : null, title: 'Verschieben nach', top: db.topMoveTargets(acc));
+        final t = target ?? await pickMailFolder(context, db.folders(acc), exclude: list.length == list.where((h) => h.path == list.first.path).length ? list.first.path : null, title: 'Verschieben nach', top: db.topMoveTargets(acc));
         if (t == null) return;
         targets[acc] = t;
       case MailAction.archive:
@@ -858,10 +930,11 @@ class _MailHomeState extends State<MailHome> {
   Widget _tile(MailHeader h) {
     final bold = h.seen ? null : const TextStyle(fontWeight: FontWeight.bold);
     final picked = _selected.containsKey(_key(h));
-    return ListTile(
+    final tile = ListTile(
       dense: true,
       selected: picked,
-      onLongPress: () => _toggleSelect(h),
+      // Ausgewählte Mails lassen sich per langem Drücken und Ziehen verschieben (siehe unten).
+      onLongPress: picked ? null : () => _toggleSelect(h),
       leading: _selecting
           ? Icon(picked ? Icons.check_box : Icons.check_box_outline_blank)
           : h.flagged
@@ -894,6 +967,28 @@ class _MailHomeState extends State<MailHome> {
         if (plan != null) await _runPlanned(plan);
         MailSync.updateBadge(db, _accounts ?? const []);
       },
+    );
+    if (!picked || !_selecting) return tile;
+    return LongPressDraggable<List<MailHeader>>(
+      data: _selected.values.toList(),
+      feedback: Material(
+        elevation: 6,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), child: Text(_selected.length == 1 ? '1 Mail' : '${_selected.length} Mails')),
+      ),
+      onDragStarted: () {
+        if (!_wideNow && !_panelOpen) setState(() {
+          _panelOpen = true;
+          _panelByDrag = true;
+        });
+      },
+      onDragEnd: (_) {
+        if (_panelByDrag && mounted) setState(() {
+          _panelOpen = false;
+          _panelByDrag = false;
+        });
+      },
+      child: tile,
     );
   }
 

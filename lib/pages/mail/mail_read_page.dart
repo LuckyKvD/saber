@@ -13,6 +13,7 @@ import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
+import 'package:saber/pages/mail/mail_to_feder.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -244,6 +245,12 @@ class _MailReadPageState extends State<MailReadPage> {
           PopupMenuButton<String>(
             onSelected: (v) {
               switch (v) {
+                case 'toTask':
+                  if (c != null) convertMailToFeder(context, c, FederTarget.task);
+                case 'toEvent':
+                  if (c != null) convertMailToFeder(context, c, FederTarget.event);
+                case 'toDoc':
+                  if (c != null) convertMailToFeder(context, c, FederTarget.doc);
                 case 'replyAll':
                   _reply(ComposeKind.alleAntworten);
                 case 'forward':
@@ -260,6 +267,9 @@ class _MailReadPageState extends State<MailReadPage> {
             },
             itemBuilder: (_) => [
               if (c != null) const PopupMenuItem(value: 'replyAll', child: Text('Allen antworten')),
+              if (c != null) const PopupMenuItem(value: 'toTask', child: Text('In Feder: Aufgabe anlegen')),
+              if (c != null) const PopupMenuItem(value: 'toEvent', child: Text('In Feder: Termin anlegen')),
+              if (c != null) const PopupMenuItem(value: 'toDoc', child: Text('In Feder: Dokument anlegen')),
               if (c != null) const PopupMenuItem(value: 'forward', child: Text('Weiterleiten')),
               const PopupMenuItem(value: 'archive', child: Text('Archivieren')),
               const PopupMenuItem(value: 'unread', child: Text('Als ungelesen markieren')),
