@@ -401,6 +401,19 @@ Future<void> showMailCacheSettings(BuildContext context) async {
                 setState(() {});
               },
             ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<int>(
+              initialValue: const [0, 50, 100, 200, 500].contains(stows.mailPrefetch.value) ? stows.mailPrefetch.value : 100,
+              decoration: const InputDecoration(labelText: 'Neueste Mails automatisch offline vorhalten'),
+              items: const [
+                DropdownMenuItem(value: 0, child: Text('Aus (nur geöffnete)')),
+                DropdownMenuItem(value: 50, child: Text('50 je Ordner')),
+                DropdownMenuItem(value: 100, child: Text('100 je Ordner')),
+                DropdownMenuItem(value: 200, child: Text('200 je Ordner')),
+                DropdownMenuItem(value: 500, child: Text('500 je Ordner')),
+              ],
+              onChanged: (v) => setState(() => stows.mailPrefetch.value = v ?? 100),
+            ),
           ],
         ),
         actions: [

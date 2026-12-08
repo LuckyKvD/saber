@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:enough_mail/enough_mail.dart' hide MailAccount;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/mail/folder_tree.dart';
+import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_cache.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_html.dart';
@@ -120,5 +121,30 @@ void main() {
   test('Schlüssel im Zwischenspeicher hängt an UIDVALIDITY', () {
     expect(MailCache.keyFor('a', 'INBOX', 1, 5), isNot(MailCache.keyFor('a', 'INBOX', 2, 5)));
     expect(MailCache.keyFor('a', 'INBOX', 1, 5), MailCache.keyFor('a', 'INBOX', 1, 5));
+  });
+
+  test('Anhang-Kennzeichen, Markieren, Sammeleingang-Schalter', () {
+    final tmp = Directory.systemTemp.createTempSync('post3b');
+    final db = MailDb.open('${tmp.path}/a.db', List<int>.generate(32, (i) => i + 1));
+    db.replaceFolders('a1', const [MailFolder(acc: 'a1', path: 'INBOX', name: 'INBOX', flags: 'inbox')]);
+    db.upsertHeaders([_h(1), _h(2)]);
+    expect(db.uidsWithoutAttachInfo('a1', 'INBOX'), [2, 1]);
+    db.setAttach('a1', 'INBOX', {1: true, 2: false});
+    expect(db.uidsWithoutAttachInfo('a1', 'INBOX'), isEmpty);
+    expect(db.headers('a1', 'INBOX').firstWhere((x) => x.uid == 1).hasAttachment, isTrue);
+    db.setFlagged('a1', 'INBOX', 2, seen: true, flagged: true);
+    final h2 = db.headers('a1', 'INBOX').firstWhere((x) => x.uid == 2);
+    expect(h2.seen && h2.flagged, isTrue);
+    db.close();
+    tmp.deleteSync(recursive: true);
+
+    final a = MailAccounts.decode(r'[{"id":"x","imapHost":"i","user":"u"},{"id":"y","imapHost":"i","user":"u","inUnified":false}]');
+    expect(a.map((x) => x.inUnified), [true, false]);
+    expect(MailAccount.fromJson(a[1].toJson()).inUnified, isFalse);
+  });
+
+  test('Anhang über BODYSTRUCTURE erkennbar (vollständige Mail)', () {
+    final m = MimeMessage.parseFromText('Subject: x\r\nContent-Type: multipart/mixed; boundary="Q"\r\n\r\n--Q\r\nContent-Type: text/plain\r\n\r\nhallo\r\n--Q\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename="a.pdf"\r\n\r\nx\r\n--Q--\r\n');
+    expect(m.hasAttachments(), isTrue);
   });
 }

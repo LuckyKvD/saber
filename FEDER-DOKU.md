@@ -1087,3 +1087,10 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Anhänge: Öffnen, Speichern unter, Teilen. Zum Öffnen/Teilen liegt die Datei kurz unverschlüsselt im App-Cache und wird beim Schließen der Mail gelöscht.
 - Zwischenspeicher: ganze Mails verschlüsselt (`LocalCrypto`) auf der SD-Karte (sonst intern), Obergrenze wählbar (Standard 1 GB), älteste zuerst gelöscht; Mails über 25 MB werden nicht zwischengespeichert. Schlüssel enthält UIDVALIDITY. Offline lesbar.
 - Ordnerbaum zum Auf- und Zuklappen (Trennzeichen je Ordner in der Datenbank), Filter Alle/Ungelesen/Gelesen/Markiert, Suche im Sammeleingang über alle Konten, Postfächer sortieren.
+
+## Post, Phase 3b (Branch `feature/post-3`)
+- Anhänge „In Feder öffnen“: PDF und Bilder im vorhandenen Anhang-Betrachter (`AttachmentViewerPage.bytes`, PDF auch in die Lesestube übernehmbar), Word/Excel als Feder-Kopie; andere Formate an eine App.
+- Geöffnete Mail: Markieren, Als ungelesen, Verschieben, Papierkorb, Archiv, endgültig löschen. Löschen/Verschieben/Archiv laufen über die Liste mit „Rückgängig“.
+- Büroklammer in der Liste: BODYSTRUCTURE beim Abgleich, für ältere Kopfzeilen einmalig nachgeholt (Spalte `attach`, Datenbank-Version 5).
+- Je Konto abschaltbar, ob es im Sammeleingang erscheint.
+- Offline: Die neuesten Mails je abgeglichenem Ordner (Standard 100, ⋮ → Zwischenspeicher) werden komplett und verschlüsselt vorgehalten, auch beim Hintergrundabruf für die Posteingänge. Nichts wird dabei als gelesen markiert (`BODY.PEEK[]`).

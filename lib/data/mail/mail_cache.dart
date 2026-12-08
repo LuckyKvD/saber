@@ -51,6 +51,8 @@ class MailCache {
 
   File _file(String key) => File('${dir.path}/$key.fml');
 
+  Future<bool> has(String key) => _file(key).exists();
+
   Future<Uint8List?> read(String key) async {
     final f = _file(key);
     if (!await f.exists()) return null;

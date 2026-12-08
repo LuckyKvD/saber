@@ -3,6 +3,7 @@ import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/mail/mail_account_page.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:saber/pages/mail/mail_folders_page.dart';
@@ -79,7 +80,7 @@ class _MailHomeState extends State<MailHome> {
     if (db == null || acc == null) return;
     final folders = db.folders(acc.id);
     final current = folders.where((f) => f.path == _folder?.path).firstOrNull ?? folders.where((f) => f.flags == 'inbox').firstOrNull ?? folders.firstOrNull;
-    final ids = [for (final a in _accounts ?? const <MailAccount>[]) a.id];
+    final ids = [for (final a in _accounts ?? const <MailAccount>[]) if (a.inUnified) a.id];
     setState(() {
       _folders = folders;
       _folder = current;
@@ -105,14 +106,17 @@ class _MailHomeState extends State<MailHome> {
       };
     try {
       if (_unified) {
-        for (final a in _accounts ?? const <MailAccount>[]) {
+        for (final a in (_accounts ?? const <MailAccount>[]).where((a) => a.inUnified)) {
           final s = MailSync(a, db)..onProgress = (t) {
               if (mounted) setState(() => _progress = t.isEmpty ? '' : '${a.label}: $t');
             };
           try {
             if (folders || db.folders(a.id).isEmpty) await s.syncFolders();
             final inbox = db.folders(a.id).where((f) => f.flags == 'inbox').firstOrNull;
-            if (inbox != null) await s.syncHeaders(inbox.path);
+            if (inbox != null) {
+              await s.syncHeaders(inbox.path);
+              await s.prefetch(inbox.path, stows.mailPrefetch.value);
+            }
           } catch (e) {
             if (mounted) setState(() => _error = '${a.label}: $e');
           }
@@ -129,6 +133,7 @@ class _MailHomeState extends State<MailHome> {
       if (f != null) {
         await sync.syncHeaders(f.path);
         _showLocal();
+        await sync.prefetch(f.path, stows.mailPrefetch.value);
       }
       MailSync.updateBadge(db, _accounts ?? const []);
     } catch (e) {
@@ -179,6 +184,15 @@ class _MailHomeState extends State<MailHome> {
     final folders = acc.id == _acc?.id ? _folders : db.folders(acc.id);
     final plan = await planMailAction(context, action, h, acc, folders, top: db.topMoveTargets(acc.id));
     if (plan == null || !mounted) return false;
+    await _runPlanned(plan);
+    return true;
+  }
+
+  /// Führt eine Aktion nach Ablauf von „Rückgängig“ aus (Wischen und geöffnete Mail).
+  Future<void> _runPlanned(PlannedMailAction plan) async {
+    final h = plan.header;
+    final acc = _accOf(h), db = _db;
+    if (acc == null || db == null || !mounted) return;
     setState(() {
       _pending.add(_key(h));
       _headers = _headers.where((x) => _key(x) != _key(h)).toList();
@@ -195,7 +209,7 @@ class _MailHomeState extends State<MailHome> {
     if (reason == SnackBarClosedReason.action) {
       _pending.remove(_key(h));
       if (mounted) _showLocal();
-      return true;
+      return;
     }
     try {
       await plan.run(MailSync(acc, db));
@@ -205,7 +219,6 @@ class _MailHomeState extends State<MailHome> {
       _pending.remove(_key(h));
       if (mounted) _showLocal();
     }
-    return true;
   }
 
   Future<void> _loadOlder() async {
@@ -559,6 +572,7 @@ class _MailHomeState extends State<MailHome> {
       title: Row(
         children: [
           Expanded(child: Text(h.fromLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: bold)),
+          if (h.hasAttachment == true) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.attach_file, size: 16)),
           Text(_date(h.date), style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
@@ -571,8 +585,9 @@ class _MailHomeState extends State<MailHome> {
       onTap: () async {
         final acc = _accOf(h), db = _db;
         if (acc == null || db == null) return;
-        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailReadPage(sync: MailSync(acc, db), header: h)));
+        final plan = await Navigator.of(context).push<PlannedMailAction>(MaterialPageRoute(builder: (_) => MailReadPage(sync: MailSync(acc, db), header: h)));
         _showLocal();
+        if (plan != null) await _runPlanned(plan);
         MailSync.updateBadge(db, _accounts ?? const []);
       },
     );

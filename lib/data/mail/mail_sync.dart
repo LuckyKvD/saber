@@ -157,6 +157,7 @@ class MailSync {
       flagged: has(r'\flagged'),
       answered: has(r'\answered'),
       size: m.size ?? 0,
+      hasAttachment: m.body == null ? null : _hasAttachment(m),
     );
   }
 
@@ -272,6 +273,9 @@ class MailSync {
       if (inbox == null) return const [];
     }
     await syncHeaders(inbox.path);
+    try {
+      await prefetch(inbox.path, stows.mailPrefetch.value);
+    } catch (_) {}
     final key = '${account.id}:notified';
     final before = int.tryParse(db.getValue(key) ?? '');
     final max = db.maxUid(account.id, inbox.path);
@@ -334,6 +338,63 @@ class MailSync {
     }
   }
 
+  static bool _hasAttachment(MimeMessage m) {
+    try {
+      return m.hasAttachments();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Markierung oder Gelesen-Status einer Mail auf dem Server setzen.
+  Future<void> setFlags(MailHeader h, {bool? seen, bool? flagged}) async {
+    final c = await _connect();
+    try {
+      await c.selectMailboxByPath(h.path);
+      final seq = MessageSequence.fromId(h.uid, isUid: true);
+      if (seen == true) await c.uidMarkSeen(seq);
+      if (seen == false) await c.uidMarkUnseen(seq);
+      if (flagged == true) await c.uidMarkFlagged(seq);
+      if (flagged == false) await c.uidMarkUnflagged(seq);
+      db.setFlagged(account.id, h.path, h.uid, seen: seen, flagged: flagged);
+    } finally {
+      await _close(c);
+    }
+  }
+
+  /// Die neuesten [count] Mails eines Ordners komplett in den verschlüsselten
+  /// Zwischenspeicher laden (lesbar ohne Netz). Markiert nichts als gelesen.
+  Future<int> prefetch(String path, int count) async {
+    if (count <= 0) return 0;
+    final maxCache = stows.mailCacheMb.value * 1024 * 1024;
+    if (maxCache <= 0) return 0;
+    final cache = await MailCache.instance();
+    final validity = db.uidValidity(account.id, path);
+    final want = <MailHeader>[];
+    for (final h in db.headers(account.id, path, limit: count)) {
+      if (h.size > MailCache.maxItemBytes) continue;
+      if (await cache.has(MailCache.keyFor(account.id, path, validity, h.uid))) continue;
+      want.add(h);
+    }
+    if (want.isEmpty) return 0;
+    final c = await _connect();
+    var n = 0;
+    try {
+      await c.selectMailboxByPath(path);
+      for (final h in want) {
+        onProgress?.call('Offline-Kopie ${n + 1} von ${want.length}');
+        final r = await c.uidFetchMessage(h.uid, 'BODY.PEEK[]');
+        if (r.messages.isEmpty) continue;
+        await cache.write(MailCache.keyFor(account.id, path, validity, h.uid), utf8.encode(r.messages.first.renderMessage()), maxBytes: maxCache);
+        n++;
+      }
+    } finally {
+      await _close(c);
+      onProgress?.call('');
+    }
+    return n;
+  }
+
   /// Kopfzeilen eines Ordners für den gewählten Zeitraum abgleichen:
   /// neue holen, Markierungen aktualisieren, gelöschte entfernen.
   Future<void> syncHeaders(String path) async {
@@ -368,8 +429,18 @@ class MailSync {
       for (var i = 0; i < fresh.length; i += block) {
         final part = fresh.sublist(i, i + block > fresh.length ? fresh.length : i + block);
         onProgress?.call('Kopfzeilen ${i + part.length} von ${fresh.length}');
-        final r = await c.uidFetchMessages(MessageSequence.fromIds(part, isUid: true), '(UID FLAGS ENVELOPE RFC822.SIZE)');
+        final r = await c.uidFetchMessages(MessageSequence.fromIds(part, isUid: true), '(UID FLAGS ENVELOPE RFC822.SIZE BODYSTRUCTURE)');
         db.upsertHeaders([for (final m in r.messages) if (m.uid != null) _header(path, m)]);
+      }
+
+      // Einmalig nachholen: Anhang-Kennzeichen für Mails aus älteren Abgleichen.
+      final unknown = db.uidsWithoutAttachInfo(account.id, path).where(serverSet.contains).toList();
+      const attBlock = 200;
+      for (var i = 0; i < unknown.length; i += attBlock) {
+        final part = unknown.sublist(i, i + attBlock > unknown.length ? unknown.length : i + attBlock);
+        onProgress?.call('Anhänge prüfen ${i + part.length} von ${unknown.length}');
+        final r = await c.uidFetchMessages(MessageSequence.fromIds(part, isUid: true), '(UID BODYSTRUCTURE)');
+        db.setAttach(account.id, path, {for (final m in r.messages) if (m.uid != null && m.body != null) m.uid!: _hasAttachment(m)});
       }
 
       // Markierungen der bereits bekannten Mails auffrischen.

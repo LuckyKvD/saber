@@ -57,6 +57,7 @@ class MailHeader {
     required this.answered,
     required this.size,
     this.messageId,
+    this.hasAttachment,
   });
 
   final String acc;
@@ -72,6 +73,9 @@ class MailHeader {
   final bool answered;
   final int size;
   final String? messageId;
+
+  /// Anhang vorhanden (null = noch unbekannt).
+  final bool? hasAttachment;
 
   String get fromLabel => fromName.isNotEmpty ? fromName : fromAddr;
 }
@@ -163,6 +167,12 @@ class MailDb {
       db.execute('''
         ALTER TABLE folders ADD COLUMN sep TEXT NOT NULL DEFAULT '';
         PRAGMA user_version = 4;
+      ''');
+    }
+    if (v < 5) {
+      db.execute('''
+        ALTER TABLE msgs ADD COLUMN attach INTEGER;
+        PRAGMA user_version = 5;
       ''');
     }
   }
@@ -300,13 +310,14 @@ class MailDb {
     db.execute('BEGIN');
     try {
       final st = db.prepare(
-        'INSERT OR REPLACE INTO msgs(acc, path, uid, msgid, date, from_name, from_addr, to_addr, subject, seen, flagged, answered, size) '
-        'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT OR REPLACE INTO msgs(acc, path, uid, msgid, date, from_name, from_addr, to_addr, subject, seen, flagged, answered, size, attach) '
+        'VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       );
       for (final h in list) {
         st.execute([
           h.acc, h.path, h.uid, h.messageId, h.date.millisecondsSinceEpoch, h.fromName, h.fromAddr, h.to, h.subject,
           h.seen ? 1 : 0, h.flagged ? 1 : 0, h.answered ? 1 : 0, h.size,
+          h.hasAttachment == null ? null : (h.hasAttachment! ? 1 : 0),
         ]);
       }
       st.close();
@@ -378,7 +389,32 @@ class MailDb {
           flagged: r['flagged'] == 1,
           answered: r['answered'] == 1,
           size: r['size'] as int,
+          hasAttachment: r['attach'] == null ? null : r['attach'] == 1,
         );
+
+  /// UIDs, für die noch nicht bekannt ist, ob sie Anhänge haben.
+  List<int> uidsWithoutAttachInfo(String acc, String path, {int limit = 2000}) => [
+    for (final r in db.select('SELECT uid FROM msgs WHERE acc = ? AND path = ? AND attach IS NULL ORDER BY uid DESC LIMIT ?', [acc, path, limit])) r['uid'] as int,
+  ];
+
+  void setAttach(String acc, String path, Map<int, bool> m) {
+    if (m.isEmpty) return;
+    db.execute('BEGIN');
+    try {
+      final st = db.prepare('UPDATE msgs SET attach = ? WHERE acc = ? AND path = ? AND uid = ?');
+      m.forEach((uid, a) => st.execute([a ? 1 : 0, acc, path, uid]));
+      st.close();
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  void setFlagged(String acc, String path, int uid, {bool? seen, bool? flagged}) {
+    if (seen != null) db.execute('UPDATE msgs SET seen = ? WHERE acc = ? AND path = ? AND uid = ?', [seen ? 1 : 0, acc, path, uid]);
+    if (flagged != null) db.execute('UPDATE msgs SET flagged = ? WHERE acc = ? AND path = ? AND uid = ?', [flagged ? 1 : 0, acc, path, uid]);
+  }
 
   /// Lokale Suche in Absender, Empfänger und Betreff (geladene Kopfzeilen).
   /// Ohne [path] über alle Ordner des Kontos.

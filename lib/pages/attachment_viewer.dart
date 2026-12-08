@@ -45,7 +45,23 @@ Future<void> openAttachment(BuildContext context, String path) async {
   }
 }
 
-Future<void> _importAndOpen(BuildContext context, String path, String name, {required bool word}) async {
+/// Wie [openAttachment], aber für Daten im Speicher (z. B. Mail-Anhänge).
+/// [openExternal] übergibt an eine andere App.
+Future<void> openAttachmentBytes(BuildContext context, String name, Uint8List bytes, {required Future<void> Function() openExternal}) async {
+  final nav = Navigator.of(context);
+  switch (attachmentTypeOf(name)) {
+    case AttachmentType.image || AttachmentType.pdf:
+      await nav.push<void>(MaterialPageRoute(builder: (_) => AttachmentViewerPage.bytes(name: name, bytes: bytes, openExternal: openExternal)));
+    case AttachmentType.word:
+      await _importAndOpen(context, '', name, word: true, data: bytes);
+    case AttachmentType.excel:
+      await _importAndOpen(context, '', name, word: false, data: bytes);
+    case AttachmentType.other:
+      await openExternal();
+  }
+}
+
+Future<void> _importAndOpen(BuildContext context, String path, String name, {required bool word, Uint8List? data}) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final router = GoRouter.of(context);
   final ok = await showDialog<bool>(
@@ -65,7 +81,7 @@ Future<void> _importAndOpen(BuildContext context, String path, String name, {req
   );
   if (ok != true) return;
   try {
-    final bytes = await FileManager.readFile(path);
+    final bytes = data ?? await FileManager.readFile(path);
     if (bytes == null) {
       messenger?.showSnackBar(const SnackBar(content: Text('Der Anhang liegt nicht auf diesem Gerät (noch nicht synchronisiert?).')));
       return;
@@ -93,9 +109,17 @@ Future<void> _importAndOpen(BuildContext context, String path, String name, {req
 
 /// Einfacher Betrachter für Bilder und PDFs aus den Anhängen.
 class AttachmentViewerPage extends StatefulWidget {
-  const AttachmentViewerPage({super.key, required this.path});
+  const AttachmentViewerPage({super.key, required this.path}) : name = null, initialBytes = null, openExternal = null;
+
+  /// Anzeige von Daten im Speicher (z. B. Mail-Anhang).
+  const AttachmentViewerPage.bytes({super.key, required String this.name, required Uint8List bytes, required Future<void> Function() this.openExternal})
+    : path = '',
+      initialBytes = bytes;
 
   final String path;
+  final String? name;
+  final Uint8List? initialBytes;
+  final Future<void> Function()? openExternal;
 
   @override
   State<AttachmentViewerPage> createState() => _AttachmentViewerPageState();
@@ -105,7 +129,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
   Uint8List? _bytes;
   String? _error;
 
-  String get _name => Attachments.originalName(widget.path);
+  String get _name => widget.name ?? Attachments.originalName(widget.path);
 
   @override
   void initState() {
@@ -114,6 +138,10 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
   }
 
   Future<void> _load() async {
+    if (widget.initialBytes != null) {
+      setState(() => _bytes = widget.initialBytes);
+      return;
+    }
     try {
       final b = await FileManager.readFile(widget.path);
       if (!mounted) return;
@@ -174,6 +202,11 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
             tooltip: 'Mit anderer App öffnen',
             icon: const Icon(Icons.open_in_new),
             onPressed: () async {
+              final ext = widget.openExternal;
+              if (ext != null) {
+                await ext();
+                return;
+              }
               final err = await Attachments.open(widget.path);
               if (err != null && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
             },

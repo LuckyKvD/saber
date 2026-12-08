@@ -41,6 +41,8 @@ Future<bool> runMailBackground() async {
       stows.mailFetchMin.waitUntilRead(),
       stows.mailNotify.waitUntilRead(),
       stows.mailNotifyContent.waitUntilRead(),
+      stows.mailPrefetch.waitUntilRead(),
+      stows.mailCacheMb.waitUntilRead(),
     ]);
     if (stows.mailFetchMin.value <= 0 || !FederSession.isUnlocked) return true;
     final accounts = await MailAccounts.load();

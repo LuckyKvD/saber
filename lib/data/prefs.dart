@@ -95,6 +95,9 @@ class Stows {
 
   /// Feder-Post: Größe des verschlüsselten Mail-Zwischenspeichers in MB.
   final mailCacheMb = PlainStow('mailCacheMb', 1024, volatile: !_isOnMainIsolate);
+
+  /// Feder-Post: so viele neueste Mails je Ordner komplett offline vorhalten.
+  final mailPrefetch = PlainStow('mailPrefetch', 100, volatile: !_isOnMainIsolate);
   final iv = SecureStow('iv', '', volatile: !_isOnMainIsolate);
 
   final pfp = PlainStow<Uint8List?>(

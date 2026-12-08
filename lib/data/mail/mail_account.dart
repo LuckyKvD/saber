@@ -21,6 +21,7 @@ class MailAccount {
     required this.password,
     this.archivePath,
     this.months = 6,
+    this.inUnified = true,
   });
 
   /// Zufällige interne Kennung (nicht die Adresse), u. a. für Rückverweise.
@@ -42,12 +43,15 @@ class MailAccount {
   /// Grundzeitraum für Kopfzeilen in Monaten (je Ordner erweiterbar).
   final int months;
 
+  /// Erscheint im Sammeleingang „Alle Posteingänge“.
+  final bool inUnified;
+
   static String newId() {
     final r = Random.secure();
     return List.generate(12, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
   }
 
-  MailAccount copyWith({String? archivePath, bool clearArchive = false, int? months}) => MailAccount(
+  MailAccount copyWith({String? archivePath, bool clearArchive = false, int? months, bool? inUnified}) => MailAccount(
     id: id,
     name: name,
     email: email,
@@ -61,6 +65,7 @@ class MailAccount {
     password: password,
     archivePath: clearArchive ? null : (archivePath ?? this.archivePath),
     months: months ?? this.months,
+    inUnified: inUnified ?? this.inUnified,
   );
 
   Map<String, dynamic> toJson() => {
@@ -77,6 +82,7 @@ class MailAccount {
     'password': password,
     if (archivePath != null) 'archivePath': archivePath,
     'months': months,
+    'inUnified': inUnified,
   };
 
   static MailSecurity _sec(Object? v) =>
@@ -95,6 +101,7 @@ class MailAccount {
     user: j['user'] as String,
     password: (j['password'] as String?) ?? '',
     archivePath: j['archivePath'] as String?,
+    inUnified: (j['inUnified'] as bool?) ?? true,
     months: (j['months'] as num?)?.toInt() ?? (((j['days'] as num?)?.toInt() ?? 180) / 30).round().clamp(1, 1200),
   );
 

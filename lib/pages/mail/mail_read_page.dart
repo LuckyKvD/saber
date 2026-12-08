@@ -8,11 +8,15 @@ import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_html.dart';
 import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/pages/attachment_viewer.dart';
+import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Mail lesen: HTML bereinigt und ohne JavaScript, externe Bilder erst nach Freigabe,
 /// Links mit Zielanzeige, Anhänge öffnen, teilen oder speichern.
+/// Gibt beim Schließen ggf. eine [PlannedMailAction] (Löschen, Verschieben, Archiv) zurück,
+/// die die Liste mit „Rückgängig“ ausführt.
 class MailReadPage extends StatefulWidget {
   const MailReadPage({super.key, required this.sync, required this.header});
 
@@ -29,6 +33,31 @@ class _MailReadPageState extends State<MailReadPage> {
   var _showHtml = true;
   var _allowRemote = false;
   final _tempFiles = <File>[];
+  late bool _flagged = widget.header.flagged;
+
+  Future<void> _plan(MailAction a) async {
+    final sync = widget.sync;
+    final plan = await planMailAction(context, a, widget.header, sync.account, sync.db.folders(sync.account.id), top: sync.db.topMoveTargets(sync.account.id));
+    if (plan != null && mounted) Navigator.pop(context, plan);
+  }
+
+  Future<void> _toggleFlag() async {
+    try {
+      await widget.sync.setFlags(widget.header, flagged: !_flagged);
+      if (mounted) setState(() => _flagged = !_flagged);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Markieren fehlgeschlagen: $e')));
+    }
+  }
+
+  Future<void> _markUnread() async {
+    try {
+      await widget.sync.setFlags(widget.header, seen: false);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Fehlgeschlagen: $e')));
+    }
+  }
 
   @override
   void initState() {
@@ -116,6 +145,15 @@ class _MailReadPageState extends State<MailReadPage> {
     return f;
   }
 
+  Future<void> _openExternal(MailAttachment a) async {
+    final f = await _tempFile(a);
+    if (f == null) return;
+    final r = await OpenFile.open(f.path, type: a.mime);
+    if (r.type != ResultType.done && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Keine App zum Öffnen gefunden (${r.message}).')));
+    }
+  }
+
   Future<void> _attachment(MailAttachment a) async {
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -124,7 +162,8 @@ class _MailReadPageState extends State<MailReadPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(title: Text(a.name), subtitle: Text('${a.mime} ${_size(a.size)}')),
-            ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Öffnen'), onTap: () => Navigator.pop(ctx, 'open')),
+            ListTile(leading: const Icon(Icons.visibility_outlined), title: const Text('In Feder öffnen'), subtitle: const Text('PDF und Bilder im Betrachter, Word/Excel als Feder-Kopie'), onTap: () => Navigator.pop(ctx, 'feder')),
+            ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Mit anderer App öffnen'), onTap: () => Navigator.pop(ctx, 'open')),
             ListTile(leading: const Icon(Icons.save_alt), title: const Text('Speichern unter …'), onTap: () => Navigator.pop(ctx, 'save')),
             ListTile(leading: const Icon(Icons.share), title: const Text('Teilen'), onTap: () => Navigator.pop(ctx, 'share')),
           ],
@@ -134,13 +173,12 @@ class _MailReadPageState extends State<MailReadPage> {
     if (choice == null) return;
     try {
       switch (choice) {
+        case 'feder':
+          final bytes = _content?.attachmentBytes(a);
+          if (bytes == null) return;
+          await openAttachmentBytes(context, a.name, bytes, openExternal: () => _openExternal(a));
         case 'open':
-          final f = await _tempFile(a);
-          if (f == null) return;
-          final r = await OpenFile.open(f.path, type: a.mime);
-          if (r.type != ResultType.done && mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Keine App zum Öffnen gefunden (${r.message}).')));
-          }
+          await _openExternal(a);
         case 'save':
           final bytes = _content?.attachmentBytes(a);
           if (bytes == null) return;
@@ -167,13 +205,44 @@ class _MailReadPageState extends State<MailReadPage> {
       appBar: AppBar(
         title: Text(h.subject.isEmpty ? '(kein Betreff)' : h.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          if (hasHtml)
-            IconButton(
-              key: const Key('mail-toggle-html'),
-              tooltip: _showHtml ? 'Als Text zeigen' : 'Formatiert zeigen',
-              icon: Icon(_showHtml ? Icons.notes : Icons.web),
-              onPressed: () => setState(() => _showHtml = !_showHtml),
-            ),
+          IconButton(
+            key: const Key('mail-read-flag'),
+            tooltip: _flagged ? 'Markierung entfernen' : 'Markieren',
+            icon: Icon(_flagged ? Icons.flag : Icons.outlined_flag, color: _flagged ? Colors.orange : null),
+            onPressed: _toggleFlag,
+          ),
+          IconButton(
+            key: const Key('mail-read-move'),
+            tooltip: 'Verschieben',
+            icon: const Icon(Icons.drive_file_move_outline),
+            onPressed: () => _plan(MailAction.move),
+          ),
+          IconButton(
+            key: const Key('mail-read-trash'),
+            tooltip: 'Löschen (Papierkorb)',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () => _plan(MailAction.trash),
+          ),
+          PopupMenuButton<String>(
+            onSelected: (v) {
+              switch (v) {
+                case 'archive':
+                  _plan(MailAction.archive);
+                case 'delete':
+                  _plan(MailAction.delete);
+                case 'unread':
+                  _markUnread();
+                case 'html':
+                  setState(() => _showHtml = !_showHtml);
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'archive', child: Text('Archivieren')),
+              const PopupMenuItem(value: 'unread', child: Text('Als ungelesen markieren')),
+              const PopupMenuItem(value: 'delete', child: Text('Endgültig löschen')),
+              if (hasHtml) PopupMenuItem(value: 'html', child: Text(_showHtml ? 'Als Text zeigen' : 'Formatiert zeigen')),
+            ],
+          ),
         ],
       ),
       body: _error != null

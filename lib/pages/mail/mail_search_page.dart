@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:saber/pages/mail/mail_read_page.dart';
 
 /// Suche: sofort in den geladenen Kopfzeilen (Absender, Empfänger, Betreff),
@@ -48,7 +49,7 @@ class _MailSearchPageState extends State<MailSearchPage> {
       if (q.length < 2) {
         _local = const [];
       } else if (widget.allAccounts.isNotEmpty) {
-        _local = [for (final a in widget.allAccounts) ...widget.db.search(a.id, q)]..sort((a, b) => b.date.compareTo(a.date));
+        _local = [for (final a in widget.allAccounts.where((a) => a.inUnified)) ...widget.db.search(a.id, q)]..sort((a, b) => b.date.compareTo(a.date));
       } else {
         _local = widget.db.search(widget.account.id, q, path: _onlyFolder ? widget.folder?.path : null);
       }
@@ -69,7 +70,7 @@ class _MailSearchPageState extends State<MailSearchPage> {
       final List<MailHeader> res;
       if (widget.allAccounts.isNotEmpty) {
         res = [];
-        for (final a in widget.allAccounts) {
+        for (final a in widget.allAccounts.where((a) => a.inUnified)) {
           final inbox = widget.db.folders(a.id).where((x) => x.flags == 'inbox').firstOrNull;
           if (inbox == null) continue;
           res.addAll(await MailSync(a, widget.db).serverSearch(inbox.path, q, fullText: _fullText));
@@ -104,7 +105,23 @@ class _MailSearchPageState extends State<MailSearchPage> {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     ),
-    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailReadPage(sync: MailSync(_accOf(h), widget.db), header: h))),
+    onTap: () async {
+      final sync = MailSync(_accOf(h), widget.db);
+      final plan = await Navigator.of(context).push<PlannedMailAction>(MaterialPageRoute(builder: (_) => MailReadPage(sync: sync, header: h)));
+      if (plan == null) return;
+      try {
+        await plan.run(sync);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plan.doneText)));
+          setState(() {
+            _local = _local.where((x) => !(x.acc == h.acc && x.path == h.path && x.uid == h.uid)).toList();
+            _server = _server?.where((x) => !(x.acc == h.acc && x.path == h.path && x.uid == h.uid)).toList();
+          });
+        }
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Aktion fehlgeschlagen: $e')));
+      }
+    },
   );
 
   @override

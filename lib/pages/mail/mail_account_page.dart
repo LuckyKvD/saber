@@ -55,6 +55,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
   late var _smtpSec = widget.account?.smtpSecurity ?? MailSecurity.sslTls;
   late String? _archive = widget.account?.archivePath;
   late var _months = widget.account?.months ?? 6;
+  late var _inUnified = widget.account?.inUnified ?? true;
   var _busy = false;
   String? _error;
 
@@ -87,6 +88,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
       password: _password.text,
       archivePath: _archive,
       months: _months,
+      inUnified: _inUnified,
     );
     setState(() {
       _busy = true;
@@ -212,6 +214,13 @@ class _MailAccountPageState extends State<MailAccountPage> {
               DropdownMenuItem(value: 24, child: Text('24 Monate')),
             ],
             onChanged: (v) => setState(() => _months = v ?? 6),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Im Sammeleingang „Alle Posteingänge“ zeigen'),
+            subtitle: const Text('Aus: Dieses Postfach erscheint nur einzeln.'),
+            value: _inUnified,
+            onChanged: (v) => setState(() => _inUnified = v),
           ),
           if (widget.folders.isNotEmpty) ...[
             const SizedBox(height: 8),
