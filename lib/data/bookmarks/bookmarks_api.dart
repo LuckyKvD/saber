@@ -153,6 +153,14 @@ class BookmarksApi {
     return [for (final b in (d as List)) Bookmark.fromJson(b as Map<String, dynamic>)];
   }
 
+  /// Alle Lesezeichen auf einmal (page = -1 schaltet das Blättern ab).
+  /// Der Ordnerfilter des Servers liefert nur direkte Kinder und hat in der
+  /// Praxis leere Ordner gezeigt – darum wird lokal gefiltert.
+  Future<List<Bookmark>> all() async {
+    final d = await _send('GET', uri('/bookmark', {'page': -1, 'sortby': 'title'}));
+    return [for (final b in (d as List)) Bookmark.fromJson(b as Map<String, dynamic>)];
+  }
+
   Future<Bookmark> create({
     required String url,
     String title = '',
@@ -176,7 +184,8 @@ class BookmarksApi {
       'title': b.title,
       'description': b.description,
       'tags': b.tags,
-      'folders': b.folders,
+      // Leer = Hauptordner (-1), sonst würde der Server das Lesezeichen verwaisen.
+      'folders': b.folders.isEmpty ? const [-1] : b.folders,
     });
     return Bookmark.fromJson(d as Map<String, dynamic>);
   }
@@ -194,6 +203,9 @@ class BookmarksApi {
   }
 
   Future<void> renameFolder(int id, String title) => _send('PUT', uri('/folder/$id'), json: {'title': title});
+
+  /// Ordner unter einen anderen Ordner schieben (-1 = Hauptordner).
+  Future<void> moveFolder(int id, int parent) => _send('PUT', uri('/folder/$id'), json: {'parent_folder': parent});
 
   Future<void> deleteFolder(int id) => _send('DELETE', uri('/folder/$id'));
 

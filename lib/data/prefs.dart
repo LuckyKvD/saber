@@ -290,6 +290,12 @@ class Stows {
   /// Standard aus: der Text geht dabei an DeepL bzw. den KI-Anbieter.
   final translateAuto = PlainStow('translateAuto', false, volatile: !_isOnMainIsolate);
 
+  /// Suchmaschine der Adressleiste im Feder-Browser (Kennung, siehe `BrowserInput.engines`).
+  final searchEngine = PlainStow('searchEngine', 'duckduckgo', volatile: !_isOnMainIsolate);
+
+  /// Lesezeichenzeile im Feder-Browser zeigen.
+  final browserBookmarkBar = PlainStow('browserBookmarkBar', true, volatile: !_isOnMainIsolate);
+
   /// Links (News, Mails, Lesezeichen) im Feder-Browser öffnen statt extern.
   final linksInFeder = PlainStow('linksInFeder', true, volatile: !_isOnMainIsolate);
 

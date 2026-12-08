@@ -232,6 +232,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const AiSettingsTile(),
                 const TranslateSettingsTile(),
                 const LinkBrowserTile(),
+                const SearchEngineTile(),
                 const NoticeSettingsTile(),
                 const WeatherSettingsTile(),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.general),

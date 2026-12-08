@@ -8,6 +8,8 @@ import 'package:saber/components/navbar/top_adwaita_navbar.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/browser/bookmarks_page.dart';
+import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/pages/home/home.dart';
 
 /// Feder: Seiten mit ungespeicherten Änderungen melden sich hier an. Vor einem
@@ -257,6 +259,12 @@ class _GlobalNavState extends State<GlobalNav> {
                 height: MediaQuery.paddingOf(context).top + 46,
                 index: index,
                 onSelect: (i) => unawaited(_go(routes[i].path)),
+                onOpenUrl: (u) {
+                  final nav = widget.router.routerDelegate.navigatorKey.currentState;
+                  if (nav != null) unawaited(openLinkIn(nav, u));
+                },
+                onManageBookmarks: () => widget.router.routerDelegate.navigatorKey.currentState
+                    ?.push(MaterialPageRoute<void>(builder: (_) => const BookmarksPage())),
               )
             else
               const SizedBox.shrink(),
@@ -314,11 +322,19 @@ class _GlobalNavState extends State<GlobalNav> {
 /// Die Leiste sitzt über dem Navigator der App und hat deshalb kein eigenes Overlay
 /// (Hinweisfenster der Symbole würden sonst fehlschlagen). Hier bekommt sie eines.
 class _BarHost extends StatefulWidget {
-  const _BarHost({required this.height, required this.index, required this.onSelect});
+  const _BarHost({
+    required this.height,
+    required this.index,
+    required this.onSelect,
+    required this.onOpenUrl,
+    required this.onManageBookmarks,
+  });
 
   final double height;
   final int index;
   final ValueChanged<int> onSelect;
+  final ValueChanged<Uri> onOpenUrl;
+  final VoidCallback onManageBookmarks;
 
   @override
   State<_BarHost> createState() => _BarHostState();
@@ -328,7 +344,12 @@ class _BarHostState extends State<_BarHost> {
   late final OverlayEntry _entry = OverlayEntry(
     builder: (_) => Material(
       type: MaterialType.transparency,
-      child: TopAdwaitaNavbar(selectedIndex: widget.index, onDestinationSelected: widget.onSelect),
+      child: TopAdwaitaNavbar(
+        selectedIndex: widget.index,
+        onDestinationSelected: widget.onSelect,
+        onOpenUrl: widget.onOpenUrl,
+        onManageBookmarks: widget.onManageBookmarks,
+      ),
     ),
   );
 

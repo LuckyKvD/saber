@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:saber/data/bookmarks/bookmarks_api.dart';
+import 'package:saber/data/bookmarks/bookmarks_cache.dart';
 import 'package:saber/data/browser/link_router.dart';
 import 'package:saber/data/translate/translator.dart';
 import 'package:saber/pages/browser/bookmark_dialog.dart';
 
 void main() {
+  phase8b();
   group('DeepL', () {
     test('Server nach Schlüssel', () {
       expect(Translator.deeplUri('abc:fx').host, 'api-free.deepl.com');
@@ -117,5 +119,42 @@ void main() {
       expect(BrowserInput.unwrapJs(inner), ['a', 'b']);
       expect(BrowserInput.unwrapJs('plain'), 'plain');
     });
+  });
+}
+
+// ---- Lesezeichen-Cache, Suchmaschinen
+void phase8b() {
+  group('Lesezeichen-Cache', () {
+    final tree = [
+      BookmarkFolder(1, 'A', -1, [BookmarkFolder(2, 'B', 1, [BookmarkFolder(3, 'C', 2)])]),
+      BookmarkFolder(4, 'D', -1),
+    ];
+    final marks = [
+      const Bookmark(id: 10, url: 'u1', title: 't1', folders: [-1]),
+      const Bookmark(id: 11, url: 'u2', title: 't2', folders: [2]),
+      const Bookmark(id: 12, url: 'u3', title: 't3', folders: [2, 4]),
+      const Bookmark(id: 13, url: 'u4', title: 't4'),
+    ];
+    final c = BookmarksCache.instance..setData(marks, tree);
+
+    test('Inhalt eines Ordners wird lokal gefiltert', () {
+      expect(c.inFolder(2).map((b) => b.id), [11, 12]);
+      expect(c.inFolder(4).map((b) => b.id), [12]);
+      expect(c.inFolder(-1).map((b) => b.id), [10, 13]);
+      expect(c.inFolder(3), isEmpty);
+    });
+
+    test('Unterordner, Pfad, Nachfahren', () {
+      expect(c.subfolders(-1).map((f) => f.id), [1, 4]);
+      expect(c.subfolders(1).map((f) => f.id), [2]);
+      expect(c.pathTo(3).map((f) => f.title), ['A', 'B', 'C']);
+      expect(c.descendants(1), {1, 2, 3});
+    });
+  });
+
+  test('Suchmaschinen', () {
+    expect(BrowserInput.resolve('hallo welt', engine: 'google').toString(), 'https://www.google.com/search?q=hallo+welt');
+    expect(BrowserInput.resolve('hallo welt', engine: 'unbekannt').host, 'duckduckgo.com');
+    expect(BrowserInput.resolve('a.de', engine: 'google').toString(), 'https://a.de');
   });
 }

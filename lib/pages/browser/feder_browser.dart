@@ -2,17 +2,24 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/bookmarks/bookmarks_cache.dart';
 import 'package:saber/data/browser/link_router.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/translate/translator.dart';
+import 'package:saber/components/settings/translate_settings_tile.dart' show chooseSearchEngine;
 import 'package:saber/pages/browser/bookmark_dialog.dart';
+import 'package:saber/pages/browser/bookmark_menu.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 /// Öffnet [uri] je nach Einstellung im Feder-Browser oder extern.
-Future<void> openLink(BuildContext context, Uri uri, {bool forceExternal = false}) async {
+Future<void> openLink(BuildContext context, Uri uri, {bool forceExternal = false}) =>
+    openLinkIn(Navigator.of(context), uri, forceExternal: forceExternal);
+
+/// Wie [openLink], aber mit einem Navigator (für die obere Leiste, die über dem Navigator sitzt).
+Future<void> openLinkIn(NavigatorState nav, Uri uri, {bool forceExternal = false}) async {
   if (!forceExternal && BrowserInput.openInFeder(uri, pref: stows.linksInFeder.value)) {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FederBrowserPage(start: uri)));
+    await nav.push(MaterialPageRoute<void>(builder: (_) => FederBrowserPage(start: uri)));
     return;
   }
   await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -101,7 +108,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
 
   void _go(String input) {
     _focus.unfocus();
-    final u = BrowserInput.resolve(input);
+    final u = BrowserInput.resolve(input, engine: stows.searchEngine.value);
     _c.loadRequest(u);
   }
 
@@ -158,7 +165,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       _msg('Diese Seite lässt sich nicht als Lesezeichen speichern.');
       return;
     }
-    await saveBookmarkDialog(context, url: _url, title: _title);
+    if (await saveBookmarkDialog(context, url: _url, title: _title)) unawaited(BookmarksCache.instance.refresh());
   }
 
   @override
@@ -199,6 +206,10 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                     unawaited(_translatePage());
                   case 'bookmark':
                     unawaited(_bookmark());
+                  case 'engine':
+                    await chooseSearchEngine(context);
+                  case 'bar':
+                    stows.browserBookmarkBar.value = !stows.browserBookmarkBar.value;
                   case 'forward':
                     if (await _c.canGoForward()) await _c.goForward();
                   case 'external':
@@ -210,6 +221,8 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                 PopupMenuItem(value: 'translate', child: Text('Seite übersetzen (${Translator.providerLabel})')),
                 const PopupMenuItem(value: 'bookmark', child: Text('Als Lesezeichen speichern')),
                 const PopupMenuItem(value: 'forward', child: Text('Vorwärts')),
+                PopupMenuItem(value: 'bar', child: Text(stows.browserBookmarkBar.value ? 'Lesezeichenzeile ausblenden' : 'Lesezeichenzeile einblenden')),
+                const PopupMenuItem(value: 'engine', child: Text('Suchmaschine wählen …')),
                 const PopupMenuItem(value: 'external', child: Text('Im externen Browser öffnen')),
               ],
             ),
@@ -221,7 +234,20 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                 : const SizedBox(height: 3),
           ),
         ),
-        body: WebViewWidget(controller: _c),
+        body: Column(
+          children: [
+            ListenableBuilder(
+              listenable: stows.browserBookmarkBar,
+              builder: (context, _) => stows.browserBookmarkBar.value
+                  ? BookmarkBar(onOpen: (b) {
+                      final u = Uri.tryParse(b.url);
+                      if (u != null && BrowserInput.isWeb(u)) _c.loadRequest(u);
+                    })
+                  : const SizedBox.shrink(),
+            ),
+            Expanded(child: WebViewWidget(controller: _c)),
+          ],
+        ),
       ),
     );
   }

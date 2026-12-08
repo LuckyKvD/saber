@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/browser/link_router.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/translate/translator.dart';
 
@@ -148,4 +149,38 @@ class _TranslateDialogState extends State<_TranslateDialog> {
       ],
     );
   }
+}
+
+/// Wahl der Suchmaschine für die Adressleiste des Feder-Browsers.
+Future<void> chooseSearchEngine(BuildContext context) async {
+  final r = await showDialog<String>(
+    context: context,
+    builder: (ctx) => SimpleDialog(
+      title: const Text('Suchmaschine'),
+      children: [
+        for (final e in BrowserInput.engines.entries)
+          ListTile(
+            title: Text(e.value.$1),
+            trailing: stows.searchEngine.value == e.key ? const Icon(Icons.check) : null,
+            onTap: () => Navigator.pop(ctx, e.key),
+          ),
+      ],
+    ),
+  );
+  if (r != null) stows.searchEngine.value = r;
+}
+
+class SearchEngineTile extends StatelessWidget {
+  const SearchEngineTile({super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: stows.searchEngine,
+    builder: (context, _) => ListTile(
+      leading: const Icon(Icons.search),
+      title: const Text('Suchmaschine im Browser'),
+      subtitle: Text((BrowserInput.engines[stows.searchEngine.value] ?? BrowserInput.engines['duckduckgo']!).$1),
+      onTap: () => chooseSearchEngine(context),
+    ),
+  );
 }

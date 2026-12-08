@@ -25,15 +25,15 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       final buttons = find.byType(FilledButton);
-      expect(buttons, findsNWidgets(10));
-      for (var i = 0; i < 10; i++) {
+      expect(buttons, findsNWidgets(9));
+      for (var i = 0; i < 9; i++) {
         final r = tester.getRect(buttons.at(i));
         expect(r.left, greaterThanOrEqualTo(0), reason: 'Reiter $i links sichtbar');
         expect(r.right, lessThanOrEqualTo(width), reason: 'Reiter $i rechts sichtbar');
         expect(r.width, greaterThanOrEqualTo(22), reason: 'Reiter $i breit genug zum Tippen');
       }
-      await tester.tap(buttons.at(9));
-      expect(tapped, 9);
+      await tester.tap(buttons.at(8));
+      expect(tapped, 9); // Einstellungen (Rechner und Dokumente stehen unter „Office“)
     });
   }
 }
