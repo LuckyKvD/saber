@@ -45,11 +45,11 @@ Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb 
   try {
     switch (choice) {
       case 'file':
-        final files = await FilePicker.pickFiles(allowMultiple: true, withData: true);
+        final files = await FilePicker.pickFiles();
         final list = <ComposeAttachment>[];
         for (final f in files) {
-          final bytes = f.bytes ?? (f.path == null ? null : await File(f.path!).readAsBytes());
-          if (bytes != null) list.add(ComposeAttachment(f.name, bytes));
+          final bytes = await f.readAsBytes();
+          list.add(ComposeAttachment(f.name, bytes));
         }
         return (attachments: list, insertText: null);
       case 'note':

@@ -21,6 +21,7 @@ class MailCache {
   static const maxItemBytes = 25 * 1024 * 1024;
 
   static MailCache? _instance;
+  static int _seq = 0;
 
   static Future<MailCache> instance() async {
     final i = _instance;
@@ -74,9 +75,20 @@ class MailCache {
   Future<void> write(String key, List<int> plain, {required int maxBytes}) async {
     if (plain.length > maxItemBytes || maxBytes <= 0) return;
     final enc = await LocalCrypto.encrypt(plain);
-    final tmp = File('${_file(key).path}.tmp');
-    await tmp.writeAsBytes(enc, flush: true);
-    await tmp.rename(_file(key).path);
+    // Eindeutiger Temp-Name: Vorladen und Öffnen können denselben Schlüssel
+    // gleichzeitig schreiben (sonst verschwindet die .tmp-Datei unter dem anderen).
+    final target = _file(key);
+    final tmp = File('${target.path}.${DateTime.now().microsecondsSinceEpoch}.${_seq++}.tmp');
+    try {
+      if (!await dir.exists()) await dir.create(recursive: true);
+      await tmp.writeAsBytes(enc, flush: true);
+      await tmp.rename(target.path);
+    } on FileSystemException {
+      try {
+        if (await tmp.exists()) await tmp.delete();
+      } catch (_) {}
+      return; // Cache ist nur Beschleuniger; Fehler dürfen den Abgleich nicht abbrechen.
+    }
     await prune(maxBytes);
   }
 

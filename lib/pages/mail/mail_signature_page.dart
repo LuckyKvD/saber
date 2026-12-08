@@ -71,11 +71,10 @@ class _MailSignaturePageState extends State<MailSignaturePage> with SingleTicker
   }
 
   Future<void> _pickLogo() async {
-    final files = await FilePicker.pickFiles(type: FileType.image, withData: true);
+    final files = await FilePicker.pickFiles(type: FileType.image);
     if (files.isEmpty) return;
     final f = files.first;
-    final bytes = f.bytes ?? (f.path == null ? null : await File(f.path!).readAsBytes());
-    if (bytes == null) return;
+    final bytes = await f.readAsBytes();
     if (bytes.length > 300 * 1024) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bild zu groß (höchstens 300 KB). Bitte verkleinern.')));
       return;
