@@ -279,7 +279,8 @@ class MailSync {
     final key = '${account.id}:notified';
     final before = int.tryParse(db.getValue(key) ?? '');
     final max = db.maxUid(account.id, inbox.path);
-    db.setValue(key, '$max');
+    if (max > (before ?? -1)) db.setValue(key, '$max');
+    // Erster Abgleich eines Kontos: Stand merken, nicht den ganzen Bestand melden.
     if (before == null || max <= before) return const [];
     return db.unseenInboxAfter(account.id, inbox.path, before);
   }

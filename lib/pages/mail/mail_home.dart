@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/mail/mail_account_page.dart';
@@ -51,7 +52,18 @@ class _MailHomeState extends State<MailHome> {
   @override
   void initState() {
     super.initState();
+    MailService.instance.changed.addListener(_onServiceChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    MailService.instance.changed.removeListener(_onServiceChanged);
+    super.dispose();
+  }
+
+  void _onServiceChanged() {
+    if (mounted && !_busy) _showLocal();
   }
 
   Future<void> _load() async {

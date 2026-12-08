@@ -2,10 +2,9 @@ import 'package:logging/logging.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/notify/notice_background.dart';
-import 'package:saber/data/notify/notice_platform.dart';
-import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/prefs.dart';
 
 final _log = Logger('MailBackground');
@@ -49,21 +48,19 @@ Future<bool> runMailBackground() async {
     if (accounts.isEmpty) return true;
     final db = await MailDb.instance();
     final fresh = <MailHeader>[];
+    final errors = <String>[];
     for (final a in accounts) {
       try {
         fresh.addAll(await MailSync(a, db).checkNewInInbox());
       } on Object catch (e) {
+        errors.add('$e');
         _log.warning('Abruf eines Kontos fehlgeschlagen: $e');
       }
     }
+    // Für die Anzeige in „Abruf und Meldungen“ (Einstellungen sind hier nur lesbar).
+    db.setValue('bg:last', '${DateTime.now().millisecondsSinceEpoch}|${fresh.length}|${errors.isEmpty ? '' : errors.first}');
     if (fresh.isEmpty || !stows.mailNotify.value) return true;
-    fresh.sort((a, b) => b.date.compareTo(a.date));
-    final t = mailNoticeText(fresh, withContent: stows.mailNotifyContent.value);
-    final platform = Notices.instance.platform;
-    await platform.init();
-    await platform.show(
-      NoticeRequest(id: mailNoticeId, title: t.title, body: t.body, lines: t.lines, channel: NoticeChannel.mail, payload: const {'k': 'm'}),
-    );
+    await showMailNotice(fresh);
     return true;
   } on Object catch (e, st) {
     _log.warning('Mail-Abruf im Hintergrund fehlgeschlagen: $e', e, st);

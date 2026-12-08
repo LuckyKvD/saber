@@ -1094,3 +1094,8 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Büroklammer in der Liste: BODYSTRUCTURE beim Abgleich, für ältere Kopfzeilen einmalig nachgeholt (Spalte `attach`, Datenbank-Version 5).
 - Je Konto abschaltbar, ob es im Sammeleingang erscheint.
 - Offline: Die neuesten Mails je abgeglichenem Ordner (Standard 100, ⋮ → Zwischenspeicher) werden komplett und verschlüsselt vorgehalten, auch beim Hintergrundabruf für die Posteingänge. Nichts wird dabei als gelesen markiert (`BODY.PEEK[]`).
+
+## Post, Phase 3c (Branch `feature/post-3`)
+- `MailService` (Hauptprogramm): gleicht die Posteingänge selbstständig ab – 4 s nach dem Start, bei jeder Rückkehr in die App und alle 3 Minuten, unabhängig von der geöffneten Seite. Aktualisiert Zähler und Liste (`changed`) und meldet neue Mails, wenn Feder nicht im Vordergrund ist.
+- Hintergrundauftrag `feder-mail`: beim App-Start mit `ExistingPeriodicWorkPolicy.keep` (Wartezeit beginnt nicht bei jedem Öffnen neu), bei geänderten Einstellungen `replace`. Der Merkstand für Meldungen wird schon beim ersten Abgleich im Vordergrund gesetzt, damit der erste Hintergrundlauf bereits melden kann.
+- „Abruf und Meldungen“ zeigt den letzten Hintergrundlauf (Zeit, Anzahl neu, Fehler; in der Mail-Datenbank, weil der Hintergrund keine Einstellungen schreiben darf), prüft die Meldungserlaubnis und hat eine Testmeldung.

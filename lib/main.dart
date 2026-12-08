@@ -1,4 +1,5 @@
 import 'package:saber/data/mail/mail_background.dart';
+import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/pages/organizer/organizer_page.dart';
 import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
@@ -411,7 +412,7 @@ void setupNoticeTask() {
 /// Feder-Post: Abruf der Posteingänge im Hintergrund (Android: mindestens 15 Minuten).
 void setupMailTask() {
   if (!Platform.isAndroid) return;
-  Future<void> apply() async {
+  Future<void> apply({bool replace = false}) async {
     await Future.wait([
       stows.mailFetchMin.waitUntilRead(),
       stows.mailAccounts.waitUntilRead(),
@@ -424,18 +425,21 @@ void setupMailTask() {
       await Workmanager().cancelByUniqueName(mailTaskName);
       return;
     }
-    await Workmanager().cancelByUniqueName(mailTaskName);
+    // Beim App-Start den laufenden Plan behalten (sonst beginnt die Wartezeit bei
+    // jedem Öffnen von vorn); nur bei geänderten Einstellungen ersetzen.
+    if (replace) await Workmanager().cancelByUniqueName(mailTaskName);
     await Workmanager().registerPeriodicTask(
       mailTaskName,
       mailTaskName,
       frequency: Duration(minutes: minutes < 15 ? 15 : minutes),
+      existingWorkPolicy: replace ? ExistingPeriodicWorkPolicy.replace : ExistingPeriodicWorkPolicy.keep,
       constraints: Constraints(networkType: SyncOptions.network(mobile: stows.syncMobileData.value, roaming: stows.syncRoaming.value)),
     );
   }
 
   unawaited(apply());
   for (final s in [stows.mailFetchMin, stows.mailAccounts, stows.syncMobileData, stows.syncRoaming]) {
-    s.addListener(() => unawaited(apply()));
+    s.addListener(() => unawaited(apply(replace: true)));
   }
 }
 
@@ -620,6 +624,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     setupSharingIntent();
     WidgetsBinding.instance.addObserver(this);
     SearchIndex.scheduleBackgroundRefresh();
+    // Feder-Post: Posteingänge selbstständig abgleichen (Start, Rückkehr, alle 3 Minuten).
+    Future<void>.delayed(const Duration(seconds: 4), MailService.instance.start);
     // Feder: Schnellnotiz-Widget startet die feste Notiz.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future<void>.delayed(const Duration(milliseconds: 400), () {

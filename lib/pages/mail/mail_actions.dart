@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_cache.dart';
+import 'package:saber/data/mail/mail_service.dart';
+import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/mail/folder_tree.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
@@ -322,48 +324,93 @@ Future<void> showSwipeSettings(BuildContext context) => showDialog<void>(
   ),
 );
 
-/// Abruf im Hintergrund und Meldungen.
-Future<void> showMailFetchSettings(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (ctx) => StatefulBuilder(
-    builder: (ctx, setState) => AlertDialog(
-      title: const Text('Abruf und Meldungen'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DropdownButtonFormField<int>(
-            initialValue: const [0, 15, 30, 60, 180].contains(stows.mailFetchMin.value) ? stows.mailFetchMin.value : 15,
-            decoration: const InputDecoration(labelText: 'Posteingänge im Hintergrund abrufen'),
-            items: const [
-              DropdownMenuItem(value: 0, child: Text('Aus')),
-              DropdownMenuItem(value: 15, child: Text('alle 15 Minuten')),
-              DropdownMenuItem(value: 30, child: Text('alle 30 Minuten')),
-              DropdownMenuItem(value: 60, child: Text('jede Stunde')),
-              DropdownMenuItem(value: 180, child: Text('alle 3 Stunden')),
+/// Abruf im Hintergrund und Meldungen, mit Stand des letzten Hintergrundlaufs und Testmeldung.
+Future<void> showMailFetchSettings(BuildContext context) async {
+  final platform = Notices.instance.platform;
+  await platform.init();
+  var allowed = await platform.enabled();
+  String last = 'noch keiner';
+  try {
+    final raw = (await MailDb.instance()).getValue('bg:last');
+    if (raw != null) {
+      final p = raw.split('|');
+      final t = DateTime.fromMillisecondsSinceEpoch(int.parse(p[0]));
+      String two(int n) => n.toString().padLeft(2, '0');
+      last = '${two(t.day)}.${two(t.month)}. ${two(t.hour)}:${two(t.minute)} Uhr, ${p[1]} neu${p.length > 2 && p[2].isNotEmpty ? ', Fehler: ${p[2]}' : ''}';
+    }
+  } catch (_) {}
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => AlertDialog(
+        title: const Text('Abruf und Meldungen'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DropdownButtonFormField<int>(
+                initialValue: const [0, 15, 30, 60, 180].contains(stows.mailFetchMin.value) ? stows.mailFetchMin.value : 15,
+                decoration: const InputDecoration(labelText: 'Posteingänge im Hintergrund abrufen'),
+                items: const [
+                  DropdownMenuItem(value: 0, child: Text('Aus')),
+                  DropdownMenuItem(value: 15, child: Text('alle 15 Minuten')),
+                  DropdownMenuItem(value: 30, child: Text('alle 30 Minuten')),
+                  DropdownMenuItem(value: 60, child: Text('jede Stunde')),
+                  DropdownMenuItem(value: 180, child: Text('alle 3 Stunden')),
+                ],
+                onChanged: (v) => setState(() => stows.mailFetchMin.value = v ?? 15),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Bei neuen Mails melden'),
+                value: stows.mailNotify.value,
+                onChanged: (v) => setState(() => stows.mailNotify.value = v),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Absender und Betreff in der Meldung zeigen'),
+                subtitle: const Text('Auf dem gesperrten Bildschirm wird der Inhalt immer verborgen.'),
+                value: stows.mailNotifyContent.value,
+                onChanged: stows.mailNotify.value ? (v) => setState(() => stows.mailNotifyContent.value = v) : null,
+              ),
+              if (!allowed)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.notifications_off_outlined),
+                  title: const Text('Feder darf keine Meldungen zeigen.'),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      await platform.requestPermission();
+                      allowed = await platform.enabled();
+                      setState(() {});
+                    },
+                    child: const Text('Erlauben'),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Text('Letzter Hintergrundabruf: $last', style: Theme.of(ctx).textTheme.bodySmall),
+              const SizedBox(height: 8),
+              const Text('Ist Feder geöffnet, gleicht es die Posteingänge selbst alle 3 Minuten ab. '
+                  'Im Hintergrund bestimmt Android den Zeitpunkt; mit Akku-Einschränkung (Samsung: „Ruhende Apps“) kann der Abruf ausbleiben.'),
             ],
-            onChanged: (v) => setState(() => stows.mailFetchMin.value = v ?? 15),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Bei neuen Mails melden'),
-            value: stows.mailNotify.value,
-            onChanged: (v) => setState(() => stows.mailNotify.value = v),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('mail-test-notice'),
+            onPressed: () => showMailNotice([
+              MailHeader(acc: '', path: '', uid: 0, date: DateTime.now(), fromName: 'Feder', fromAddr: '', to: '', subject: 'Testmeldung: Meldungen funktionieren', seen: false, flagged: false, answered: false, size: 0),
+            ]),
+            child: const Text('Testmeldung'),
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Absender und Betreff in der Meldung zeigen'),
-            subtitle: const Text('Auf dem gesperrten Bildschirm wird der Inhalt immer verborgen.'),
-            value: stows.mailNotifyContent.value,
-            onChanged: stows.mailNotify.value ? (v) => setState(() => stows.mailNotifyContent.value = v) : null,
-          ),
-          const SizedBox(height: 8),
-          const Text('Android kann den Abruf verzögern, wenn der Akku gespart wird. Feder fragt immer den ganzen Posteingang ab, nie Inhalte von Mails.'),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fertig')),
         ],
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fertig'))],
     ),
-  ),
-);
+  );
+}
 
 /// Zwischenspeicher: Größe, Ort, Obergrenze, leeren.
 Future<void> showMailCacheSettings(BuildContext context) async {
