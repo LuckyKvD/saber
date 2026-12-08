@@ -113,7 +113,7 @@ void main() {
     final im = img.Image(width: 200, height: 100, numChannels: 3)..clear(img.ColorRgb8(10, 120, 200));
     final out = applyOps(im, const MailImageOps(left: 0.25, right: 0.25, rotate: 90, width: 30));
     expect(out.width, 30);
-    expect(out.height, 60); // 100 breit x 100 hoch → gedreht, auf Breite 30
+    expect(out.height, 30); // 100x100 nach Zuschnitt, quadratisch, auf Breite 30
     final big = img.Image(width: 600, height: 600, numChannels: 4);
     for (final p in big) {
       p.setRgba((p.x * 7) % 256, (p.y * 13) % 256, (p.x + p.y) % 256, p.x < 3 ? 0 : 255);
