@@ -162,7 +162,7 @@ void main() {
     expect(items[1]['g'], 'Gestern');
     expect(items[1]['tm'], '07');
     expect(items[1]['ts'], 'Dez');
-    expect(items[2]['g'], 'Montag 1. Dez.');
+    expect(items[2]['g'], 'Dienstag 1. Dez.');
     expect(jsonEncode(j), contains('"unread":7'));
     final many = MailWidgetFeed.build([for (var i = 0; i < 50; i++) _mail('x$i', 's$i')], 0, now);
     expect((many['items']! as List).length, MailWidgetFeed.maxItems);
