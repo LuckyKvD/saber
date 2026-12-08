@@ -47,9 +47,10 @@ class Translator {
     bool html = false,
     http.Client? client,
     String? deeplKeyOverride,
+    bool forceAi = false,
   }) async {
     if (texts.isEmpty) return const [];
-    final key = (deeplKeyOverride ?? stows.deeplKey.value).trim();
+    final key = forceAi ? '' : (deeplKeyOverride ?? stows.deeplKey.value).trim();
     if (key.isNotEmpty) return _deepl(texts, key, target, html, client);
     if (!AiClient.configured) {
       throw const TranslateException(

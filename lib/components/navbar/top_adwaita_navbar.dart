@@ -2,10 +2,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/navbar/nav_sync_cloud.dart';
-import 'package:saber/data/bookmarks/bookmarks_api.dart';
-import 'package:saber/data/bookmarks/bookmarks_cache.dart';
 import 'package:saber/data/routes.dart';
-import 'package:saber/pages/browser/bookmark_menu.dart';
 
 const _navy = Color(0xFF0B1A33);
 const _gold = Color(0xFFE3B84B);
@@ -14,10 +11,8 @@ class const TopAdwaitaNavbar({
   super.key,
   final int selectedIndex = 0,
   final ValueChanged<int>? onDestinationSelected,
-  /// Lesezeichen aus dem Menü öffnen (sonst Navigator über dem Kontext).
-  final ValueChanged<Uri>? onOpenUrl,
-  /// Lesezeichen-Verwaltung öffnen.
-  final VoidCallback? onManageBookmarks,
+  /// Feder-Browser öffnen.
+  final VoidCallback? onOpenBrowser,
 }) extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
@@ -35,7 +30,7 @@ class const TopAdwaitaNavbar({
         if (i == officeIdx.first) items.add(_Item.office(officeIdx));
         continue;
       }
-      if (i == settingsIdx) items.add(const _Item.bookmarks());
+      if (i == settingsIdx) items.add(const _Item.browser());
       items.add(_Item.route(i));
     }
     final selectedItem = items.indexWhere((e) => e.kind == _Kind.office ? e.group.contains(selectedIndex) : e.index == selectedIndex);
@@ -118,40 +113,15 @@ class const TopAdwaitaNavbar({
             onTap: () => ctl.isOpen ? ctl.close() : ctl.open(),
           ),
         ));
-      case _Kind.bookmarks:
-        return _tabRole(false, ListenableBuilder(
-          listenable: BookmarksCache.instance,
-          builder: (context, _) => MenuAnchor(
-            onOpen: () => BookmarksCache.instance.ensure(),
-            menuChildren: [
-              MenuItemButton(
-                leadingIcon: const Icon(Icons.bookmarks_outlined, size: 18),
-                onPressed: () => onManageBookmarks?.call(),
-                child: const Text('Alle Lesezeichen verwalten …'),
-              ),
-              if (!_configured)
-                const MenuItemButton(child: Text('Nextcloud nicht eingerichtet'))
-              else if (BookmarksCache.instance.loading && BookmarksCache.instance.bookmarks.isEmpty)
-                const MenuItemButton(child: Text('Lade …'))
-              else if (BookmarksCache.instance.error != null && BookmarksCache.instance.bookmarks.isEmpty)
-                MenuItemButton(child: Text(BookmarksCache.instance.error!))
-              else
-                ...bookmarkMenuChildren(-1, (b) {
-                  final u = Uri.tryParse(b.url);
-                  if (u != null) onOpenUrl?.call(u);
-                }),
-            ],
-            builder: (context, ctl, _) => _Tab(
-              route: null,
-              label: 'Lesezeichen',
-              icon: const Icon(Icons.bookmarks_outlined),
-              selected: false,
-              showLabel: showLabel,
-              bare: true,
-              onTap: () => ctl.isOpen ? ctl.close() : ctl.open(),
-            ),
-          ),
-        ));
+      case _Kind.browser:
+        return _Tab(
+          route: null,
+          label: 'Browser',
+          icon: const Icon(Icons.public),
+          selected: false,
+          showLabel: showLabel,
+          onTap: () => onOpenBrowser?.call(),
+        );
     }
   }
 
@@ -159,20 +129,12 @@ class const TopAdwaitaNavbar({
   Size get preferredSize => const Size(double.infinity, 40);
 }
 
-bool get _configured {
-  try {
-    return BookmarksApi.configured;
-  } on Object {
-    return false;
-  }
-}
-
-enum _Kind { route, office, bookmarks }
+enum _Kind { route, office, browser }
 
 class _Item {
   const _Item.route(this.index) : kind = _Kind.route, group = const [];
   const _Item.office(this.group) : kind = _Kind.office, index = -1;
-  const _Item.bookmarks() : kind = _Kind.bookmarks, index = -1, group = const [];
+  const _Item.browser() : kind = _Kind.browser, index = -1, group = const [];
   final _Kind kind;
   final int index;
   final List<int> group;
