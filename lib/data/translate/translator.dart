@@ -19,6 +19,24 @@ class TranslateException implements Exception {
 class Translator {
   Translator._();
 
+  /// Zielsprachen (DeepL-Code → Name).
+  static const languages = <String, String>{
+    'DE': 'Deutsch',
+    'EN-GB': 'Englisch (britisch)',
+    'EN-US': 'Englisch (amerikanisch)',
+    'FR': 'Französisch',
+    'ES': 'Spanisch',
+    'IT': 'Italienisch',
+    'NL': 'Niederländisch',
+    'PL': 'Polnisch',
+    'PT-PT': 'Portugiesisch',
+    'TR': 'Türkisch',
+    'JA': 'Japanisch',
+    'ZH': 'Chinesisch',
+  };
+
+  static String get target => languages.containsKey(stows.translateTarget.value) ? stows.translateTarget.value : 'DE';
+
   static bool get deeplConfigured => stows.deeplKey.value.trim().isNotEmpty;
 
   static bool get available => deeplConfigured || AiClient.configured;
@@ -43,26 +61,27 @@ class Translator {
   /// Übersetzt [texts] (Reihenfolge bleibt). Max. 50 Texte je DeepL-Anfrage.
   static Future<List<String>> translateAll(
     List<String> texts, {
-    String target = 'DE',
+    String? target,
     bool html = false,
     http.Client? client,
     String? deeplKeyOverride,
     bool forceAi = false,
   }) async {
     if (texts.isEmpty) return const [];
+    final tgt = target ?? Translator.target;
     final key = forceAi ? '' : (deeplKeyOverride ?? stows.deeplKey.value).trim();
-    if (key.isNotEmpty) return _deepl(texts, key, target, html, client);
+    if (key.isNotEmpty) return _deepl(texts, key, tgt, html, client);
     if (!AiClient.configured) {
       throw const TranslateException(
         'Kein Übersetzer eingerichtet. In den Einstellungen einen DeepL-Schlüssel oder eine KI hinterlegen.',
       );
     }
-    return _viaAi(texts, target, html);
+    return _viaAi(texts, tgt, html);
   }
 
   static Future<String> translate(
     String text, {
-    String target = 'DE',
+    String? target,
     bool html = false,
     http.Client? client,
     String? deeplKeyOverride,
@@ -140,6 +159,7 @@ class Translator {
 
   static Future<List<String>> _viaAi(List<String> texts, String target, bool html) async {
     final out = List<String>.of(texts); // nicht übersetzte Stellen bleiben im Original
+    final ranges = <(int, int)>[];
     var from = 0;
     while (from < texts.length) {
       var to = from;
@@ -148,11 +168,19 @@ class Translator {
         chars += texts[to].length;
         to++;
       }
-      final res = await _aiChunk(texts.sublist(from, to), target, html);
-      for (var i = 0; i < res.length; i++) {
-        if (res[i] != null) out[from + i] = res[i]!;
-      }
+      ranges.add((from, to));
       from = to;
+    }
+    // Drei Pakete gleichzeitig: sonst dauert eine lange Seite Minuten.
+    for (var i = 0; i < ranges.length; i += 3) {
+      final group = ranges.sublist(i, (i + 3).clamp(0, ranges.length));
+      final results = await Future.wait([for (final r in group) _aiChunk(texts.sublist(r.$1, r.$2), target, html)]);
+      for (var g = 0; g < group.length; g++) {
+        for (var k = 0; k < results[g].length; k++) {
+          final v = results[g][k];
+          if (v != null) out[group[g].$1 + k] = v;
+        }
+      }
     }
     return out;
   }
@@ -165,7 +193,7 @@ class Translator {
     }
     try {
       final r = await AiClient.complete(
-        system: 'Du übersetzt Texte nach ${target.toUpperCase() == 'DE' ? 'Deutsch' : target}. '
+        system: 'Du übersetzt Texte nach ${languages[target.toUpperCase()] ?? target}. '
             'Jeder Text beginnt mit einer Marke wie [[0]]. Gib jeden Text übersetzt zurück, '
             'mit derselben Marke davor, in derselben Reihenfolge. Marken nie ändern oder weglassen. '
             '${html ? 'HTML-Tags und Attribute unverändert lassen, nur Text übersetzen. ' : ''}'

@@ -78,4 +78,56 @@ class BrowserInput {
     }
     return (urls: <String>[], current: 0);
   }
+
+  /// JS: einzigartige Textstücke der Seite sammeln (JSON-Liste). [nearOnly]: nur
+  /// Texte im sichtbaren Bereich und etwa drei Bildschirme darunter.
+  static String extractJs({int max = 700, bool nearOnly = false}) =>
+      r'''
+(function(max, near){
+  var seen=Object.create(null), out=[];
+  if(!document.body) return '[]';
+  var w=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), n, h=window.innerHeight;
+  while((n=w.nextNode()) && out.length<max){
+    var p=n.parentNode; if(!p) continue;
+    var tag=p.nodeName;
+    if(tag==='SCRIPT'||tag==='STYLE'||tag==='NOSCRIPT'||tag==='TEXTAREA'||tag==='CODE') continue;
+    var v=n.nodeValue.trim();
+    if(v.length<2 || /^[\d\s.,:;|\/–—•-]+$/.test(v)) continue;
+    if(near){ var r=p.getBoundingClientRect(); if(r.bottom<-200 || r.top>h*3) continue; }
+    if(seen[v]) continue; seen[v]=1; out.push(v);
+  }
+  return JSON.stringify(out);
+})(''' +
+      '$max, $nearOnly)';
+
+  /// JS: Übersetzungen (Original → Übersetzung) in alle Textknoten setzen und
+  /// per MutationObserver nachziehen, falls die Seite neu zeichnet. Liefert die Zahl der Ersetzungen.
+  static String applyJs(Map<String, String> map) =>
+      r'''
+(function(map){
+  var trans=Object.create(null); for (var k in map) trans[map[k]]=1;
+  function fix(root){
+    var w=document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, list=[], c=0;
+    while(n=w.nextNode()) list.push(n);
+    for(var i=0;i<list.length;i++){
+      var node=list[i], raw=node.nodeValue, v=raw.trim();
+      if(v && Object.prototype.hasOwnProperty.call(map,v) && !trans[v]){
+        var at=raw.indexOf(v);
+        node.nodeValue=raw.substring(0,at)+map[v]+raw.substring(at+v.length); c++;
+      }
+    }
+    return c;
+  }
+  var count=fix(document.body);
+  if(window.__fObs) window.__fObs.disconnect();
+  var timer=null;
+  window.__fObs=new MutationObserver(function(){
+    if(timer) return;
+    timer=setTimeout(function(){ timer=null; fix(document.body); },400);
+  });
+  window.__fObs.observe(document.body,{childList:true,subtree:true,characterData:true});
+  return count;
+})(''' +
+      jsonEncode(map) +
+      ')';
 }

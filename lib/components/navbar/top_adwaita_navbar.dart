@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/navbar/nav_sync_cloud.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/browser/feder_browser.dart';
 
 const _navy = Color(0xFF0B1A33);
 const _gold = Color(0xFFE3B84B);
@@ -124,7 +127,8 @@ class const TopAdwaitaNavbar({
           icon: const Icon(Icons.public),
           selected: selected,
           showLabel: showLabel,
-          onTap: () => onOpenBrowser?.call(),
+          // Ohne Vorgabe (Ubuntu-/Adwaita-Ansicht, responsive_navbar) über den Navigator des Kontexts.
+          onTap: () => onOpenBrowser != null ? onOpenBrowser!() : unawaited(Navigator.maybeOf(context)?.push(federBrowserRoute()) ?? Future<void>.value()),
         );
     }
   }

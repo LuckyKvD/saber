@@ -146,7 +146,7 @@ class _MailReadPageState extends State<MailReadPage> {
     try {
       final c = await widget.sync.read(widget.header);
       if (mounted) setState(() => _content = c);
-      if (mounted && stows.translateAuto.value && Translator.available && c.text.trim().isNotEmpty && !Translator.looksGerman(c.text)) {
+      if (mounted && stows.translateAuto.value && Translator.target == 'DE' && Translator.available && c.text.trim().isNotEmpty && !Translator.looksGerman(c.text)) {
         unawaited(_translate(auto: true));
       }
     } catch (e) {
@@ -386,7 +386,16 @@ class _MailReadPageState extends State<MailReadPage> {
                       title: const Text('Externe Bilder wurden nicht geladen (Schutz vor Zählpixeln).'),
                       trailing: TextButton(
                         key: const Key('mail-load-images'),
-                        onPressed: () => setState(() => _allowRemote = true),
+                        onPressed: () {
+                          setState(() {
+                            _allowRemote = true;
+                            // Übersetzung wurde ohne Bilder erzeugt: verwerfen, neu übersetzen.
+                            if (_trHtml != null) {
+                              _trHtml = null;
+                              _showTranslated = false;
+                            }
+                          });
+                        },
                         child: const Text('Laden'),
                       ),
                     ),

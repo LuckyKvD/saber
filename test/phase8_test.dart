@@ -14,6 +14,7 @@ void main() {
   phase8b();
   phase8c();
   phase8d();
+  phase8e();
   group('DeepL', () {
     test('Server nach Schlüssel', () {
       expect(Translator.deeplUri('abc:fx').host, 'api-free.deepl.com');
@@ -191,5 +192,19 @@ void phase8d() {
 
   test('DeepL-Body mit HTML', () {
     expect(Translator.deeplBody(['<p>x</p>'], 'de', html: true), {'text': ['<p>x</p>'], 'target_lang': 'DE', 'tag_handling': 'html'});
+  });
+}
+
+void phase8e() {
+  test('Browser-JS: Zahlen eingesetzt, Übersetzungen JSON-kodiert', () {
+    expect(BrowserInput.extractJs(max: 150, nearOnly: true), contains('})(150, true)'));
+    final js = BrowserInput.applyJs({'He said "hi"': 'Er sagte "hallo"\n'});
+    expect(js, contains(r'"He said \"hi\""'));
+    expect(js, contains('MutationObserver'));
+  });
+
+  test('Zielsprachen', () {
+    expect(Translator.languages.keys, contains('EN-GB'));
+    expect(Translator.target, 'DE');
   });
 }

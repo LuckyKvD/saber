@@ -124,6 +124,16 @@ class _TranslateDialogState extends State<_TranslateDialog> {
                 icon: const Icon(Icons.paste, size: 18),
                 label: const Text('Aus Zwischenablage einfügen'),
               ),
+              DropdownButtonFormField<String>(
+                initialValue: Translator.target,
+                decoration: const InputDecoration(labelText: 'Übersetzen nach'),
+                items: [
+                  for (final e in Translator.languages.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (v) {
+                  if (v != null) stows.translateTarget.value = v;
+                },
+              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Fremdsprachige Mails automatisch übersetzen'),

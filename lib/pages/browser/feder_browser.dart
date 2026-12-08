@@ -272,23 +272,6 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
   }
 
-  static const _extractJs = r'''
-(function(){
-  var out=[], nodes=[];
-  var w=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
-    acceptNode:function(n){
-      var p=n.parentNode; if(!p) return NodeFilter.FILTER_REJECT;
-      var t=p.nodeName;
-      if(t==='SCRIPT'||t==='STYLE'||t==='NOSCRIPT'||t==='TEXTAREA'||t==='CODE') return NodeFilter.FILTER_REJECT;
-      if(n.nodeValue.trim().length<2) return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
-    }});
-  var n; while((n=w.nextNode()) && nodes.length<600){ nodes.push(n); out.push(n.nodeValue); }
-  window.__fT=nodes;
-  return JSON.stringify(out);
-})()
-''';
-
   /// [ai] = true: ausdrücklich die KI statt DeepL.
   Future<void> _translatePage({bool ai = false}) async {
     if (_translating) return;
@@ -298,16 +281,25 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     }
     setState(() => _translating = true);
     try {
-      final raw = BrowserInput.unwrapJs(await _c.runJavaScriptReturningResult(_extractJs));
+      // KI: nur der Bereich um den Bildschirm (sonst Minuten), DeepL: die ganze Seite.
+      final raw = BrowserInput.unwrapJs(
+        await _c.runJavaScriptReturningResult(BrowserInput.extractJs(max: ai ? 150 : 700, nearOnly: ai)),
+      );
       if (raw is! List || raw.isEmpty) {
         _msg('Kein Text zum Übersetzen gefunden.');
         return;
       }
       final texts = [for (final e in raw) e.toString()];
       final tr = await Translator.translateAll(texts, forceAi: ai);
-      final js = 'var t=${jsonEncode(tr)};for(var i=0;i<t.length&&i<window.__fT.length;i++){window.__fT[i].nodeValue=t[i];}';
-      await _c.runJavaScript(js);
-      _msg('Seite übersetzt (${tr.length} Textstellen, ${ai ? 'KI' : Translator.providerLabel}).');
+      final map = <String, String>{for (var i = 0; i < texts.length && i < tr.length; i++) texts[i]: tr[i].trim()};
+      final n = BrowserInput.unwrapJs(await _c.runJavaScriptReturningResult(BrowserInput.applyJs(map)));
+      final done = n is num ? n.toInt() : int.tryParse('$n') ?? 0;
+      final who = ai ? 'KI' : Translator.providerLabel;
+      _msg(
+        done > 0
+            ? 'Seite übersetzt nach ${Translator.languages[Translator.target]} ($done Stellen, $who).'
+            : 'Der Übersetzer hat geantwortet, aber die Seite hat nichts übernommen (${tr.length} Stellen, $who).',
+      );
     } on TranslateException catch (e) {
       _msg(e.message);
     } catch (e) {
