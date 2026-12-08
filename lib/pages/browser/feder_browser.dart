@@ -35,43 +35,65 @@ class FederBrowserPage extends StatefulWidget {
   State<FederBrowserPage> createState() => _FederBrowserPageState();
 }
 
+/// Ein Tab: eigener WebView samt Zustand.
+class _BTab {
+  _BTab(this.c);
+  final WebViewController c;
+  int progress = 100;
+  String title = '';
+  String url = '';
+  bool canBack = false;
+}
+
 class _FederBrowserPageState extends State<FederBrowserPage> {
-  late final WebViewController _c;
+  final _tabs = <_BTab>[];
+  int _cur = 0;
   final _addr = TextEditingController();
   final _focus = FocusNode();
-  int _progress = 0;
-  String _title = '';
-  String _url = '';
-  bool _canBack = false;
   bool _translating = false;
+
+  _BTab get _t => _tabs[_cur];
+  WebViewController get _c => _t.c;
+  int get _progress => _t.progress;
+  String get _title => _t.title;
+  String get _url => _t.url;
+  bool get _canBack => _t.canBack;
 
   @override
   void initState() {
     super.initState();
-    _c = WebViewController()
+    _tabs.add(_newTab(widget.start));
+    final s = widget.start;
+    if (s != null) _addr.text = s.toString();
+  }
+
+  /// Legt einen Tab an; ohne [start] erscheint ein Hinweis.
+  _BTab _newTab(Uri? start) {
+    late final _BTab t;
+    final c = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (p) {
-            if (mounted) setState(() => _progress = p);
+            if (mounted) setState(() => t.progress = p);
           },
           onPageStarted: (u) {
             if (mounted) {
               setState(() {
-                _url = u;
-                if (!_focus.hasFocus) _addr.text = u;
+                t.url = u;
+                if (_tabs.isNotEmpty && identical(_t, t) && !_focus.hasFocus) _addr.text = u;
               });
             }
           },
           onPageFinished: (u) async {
-            final t = await _c.getTitle();
-            final back = await _c.canGoBack();
+            final title = await t.c.getTitle();
+            final back = await t.c.canGoBack();
             if (mounted) {
               setState(() {
-                _url = u;
-                _title = t ?? '';
-                _canBack = back;
-                if (!_focus.hasFocus) _addr.text = u;
+                t.url = u;
+                t.title = title ?? '';
+                t.canBack = back;
+                if (_tabs.isNotEmpty && identical(_t, t) && !_focus.hasFocus) _addr.text = u;
               });
             }
           },
@@ -86,17 +108,85 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
           },
         ),
       );
-    final s = widget.start;
-    if (s != null) {
-      _addr.text = s.toString();
-      _c.loadRequest(s);
+    t = _BTab(c);
+    if (start != null) {
+      t.url = start.toString();
+      c.loadRequest(start);
     } else {
-      _c.loadHtmlString(
+      c.loadHtmlString(
         '<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
         '<body style="font-family:sans-serif;padding:32px;color:#666;text-align:center">'
         'Adresse oder Suchbegriff oben eingeben.</body></html>',
       );
     }
+    return t;
+  }
+
+  void _addTab([Uri? start]) {
+    setState(() {
+      _tabs.add(_newTab(start));
+      _cur = _tabs.length - 1;
+      _addr.text = start?.toString() ?? '';
+    });
+    if (start == null) _focus.requestFocus();
+  }
+
+  void _closeTab(int i) {
+    if (_tabs.length == 1) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    setState(() {
+      _tabs.removeAt(i);
+      if (_cur >= _tabs.length) _cur = _tabs.length - 1;
+      if (i < _cur) _cur--;
+      _addr.text = _t.url;
+    });
+  }
+
+  void _selectTab(int i) {
+    setState(() {
+      _cur = i;
+      _addr.text = _t.url;
+    });
+  }
+
+  Widget _tabStrip() {
+    return SizedBox(
+      height: 38,
+      child: Row(
+        children: [
+          Expanded(
+            child: ListView(
+              key: const Key('browser-tabs'),
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              children: [
+                for (var i = 0; i < _tabs.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+                    child: InputChip(
+                      key: Key('browser-tab-$i'),
+                      selected: i == _cur,
+                      label: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 120),
+                        child: Text(
+                          _tabs[i].title.isNotEmpty ? _tabs[i].title : (Uri.tryParse(_tabs[i].url)?.host ?? 'Neuer Tab'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      onPressed: () => _selectTab(i),
+                      onDeleted: () => _closeTab(i),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(key: const Key('browser-new-tab'), tooltip: 'Neuer Tab', icon: const Icon(Icons.add), onPressed: _addTab),
+        ],
+      ),
+    );
   }
 
   @override
@@ -204,6 +294,8 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                 switch (v) {
                   case 'translate':
                     unawaited(_translatePage());
+                  case 'newtab':
+                    _addTab();
                   case 'bookmark':
                     unawaited(_bookmark());
                   case 'engine':
@@ -218,6 +310,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                 }
               },
               itemBuilder: (_) => [
+                const PopupMenuItem(value: 'newtab', child: Text('Neuer Tab')),
                 PopupMenuItem(value: 'translate', child: Text('Seite übersetzen (${Translator.providerLabel})')),
                 const PopupMenuItem(value: 'bookmark', child: Text('Als Lesezeichen speichern')),
                 const PopupMenuItem(value: 'forward', child: Text('Vorwärts')),
@@ -245,7 +338,13 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                     })
                   : const SizedBox.shrink(),
             ),
-            Expanded(child: WebViewWidget(controller: _c)),
+            _tabStrip(),
+            Expanded(
+              child: IndexedStack(
+                index: _cur,
+                children: [for (final t in _tabs) WebViewWidget(key: ObjectKey(t), controller: t.c)],
+              ),
+            ),
           ],
         ),
       ),
