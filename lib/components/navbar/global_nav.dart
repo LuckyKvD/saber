@@ -78,10 +78,13 @@ class NavTopObserver extends NavigatorObserver {
   /// Zählt hoch, wenn sich die oberste Seite ändern kann.
   final ValueNotifier<int> changed = ValueNotifier(0);
 
-  PageRoute<dynamic>? get topPage {
+  /// Oberste Seite. Auch die Route von `OpenContainer` (Notizbuch aus Notizen/Regal) zählt:
+  /// sie ist eine `ModalRoute`, keine `PageRoute`, trägt aber den Namen `/edit?…`.
+  ModalRoute<dynamic>? get topPage {
     for (var i = _stack.length - 1; i >= 0; i--) {
       final r = _stack[i];
       if (r is PageRoute) return r;
+      if (r is ModalRoute && isOpenContainerPage(r)) return r;
     }
     return null;
   }
@@ -126,7 +129,12 @@ class NavTopObserver extends NavigatorObserver {
 }
 
 /// Ob die Seite eine Startseite ist (die hat ihre eigene Leiste) oder Login/Protokoll.
-bool isOwnNavPage(PageRoute<dynamic> top) {
+bool isOpenContainerPage(Route<dynamic> r) {
+  final name = r.settings.name;
+  return name != null && name.startsWith(RoutePaths.edit);
+}
+
+bool isOwnNavPage(ModalRoute<dynamic> top) {
   final name = top.settings.name;
   final args = top.settings.arguments;
   if (name == RoutePaths.home || name == RoutePaths.login || name == RoutePaths.logs) return true;
