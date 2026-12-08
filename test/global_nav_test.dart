@@ -7,6 +7,7 @@ import 'package:saber/components/navbar/top_adwaita_navbar.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/pages/home/home.dart';
 
 /// Ohne pumpAndSettle: die Sync-Wolke in der Leiste kann dauerhaft animieren.
@@ -18,6 +19,7 @@ Future<void> settle(WidgetTester t) async {
 
 void main() {
   setUpAll(FlavorConfig.setupFromEnvironment);
+  navBrowserTest();
 
   test('Adresse -> Reiter', () {
     final routes = HomeRoutes.routes;
@@ -143,3 +145,44 @@ void main() {
 }
 
 void unawaited_(Future<void> f) {}
+
+void navBrowserTest() {
+  testWidgets('Reiter „Browser“ öffnet den Browser und wird markiert', (tester) async {
+    tester.view.physicalSize = const Size(412 * 3, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    stows.navBarMode.value = NavBarMode.on;
+    stows.navBarCollapsed.value = false;
+    NavSuppress.count.value = 0;
+    federBrowserBuilder = (_) => const Scaffold(body: Text('BROWSER'));
+
+    final observer = NavTopObserver();
+    final router = GoRouter(
+      observers: [observer],
+      initialLocation: '/home/start',
+      routes: [
+        GoRoute(path: RoutePaths.doc, builder: (_, _) => const Scaffold(body: Text('DOKUMENT'))),
+        GoRoute(path: RoutePaths.home, builder: (_, _) => const Scaffold(body: Text('START'))),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp.router(
+        routerConfig: router,
+        builder: (_, child) => GlobalNav(router: router, observer: observer, child: child!),
+      ),
+    );
+    await settle(tester);
+    // Leiste kommt über eine eigene Seite über der Startseite
+    final nav = router.routerDelegate.navigatorKey.currentState!;
+    unawaited_(nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('DETAILS')))));
+    await settle(tester);
+    expect(find.byType(TopAdwaitaNavbar), findsOneWidget);
+
+    final buttons = find.byType(FilledButton);
+    final browser = buttons.at(buttons.evaluate().length - 2); // vor „Einstellungen“
+    await tester.tap(browser);
+    await settle(tester);
+    expect(find.text('BROWSER'), findsOneWidget);
+    expect(observer.topPage?.settings.name, federBrowserRouteName);
+  });
+}

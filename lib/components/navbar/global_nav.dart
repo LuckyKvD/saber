@@ -214,6 +214,15 @@ class _GlobalNavState extends State<GlobalNav> {
     }
   }
 
+  void _openBrowser() {
+    final nav = widget.router.routerDelegate.navigatorKey.currentState;
+    if (nav == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Browser lässt sich gerade nicht öffnen.')));
+      return;
+    }
+    unawaited(nav.push(federBrowserRoute()));
+  }
+
   Future<void> _go(String route) async {
     final ok = await NavGuard.confirmLeave();
     if (!mounted) return;
@@ -260,8 +269,7 @@ class _GlobalNavState extends State<GlobalNav> {
                 index: index,
                 browserActive: browserOpen,
                 onSelect: (i) => unawaited(_go(routes[i].path)),
-                onOpenBrowser: () => widget.router.routerDelegate.navigatorKey.currentState
-                    ?.push(federBrowserRoute()),
+                onOpenBrowser: _openBrowser,
               )
             else
               const SizedBox.shrink(),

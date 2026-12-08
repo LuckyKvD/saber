@@ -33,8 +33,11 @@ const federBrowserRouteName = '/feder-browser';
 
 Route<void> federBrowserRoute([Uri? start]) => MaterialPageRoute<void>(
   settings: const RouteSettings(name: federBrowserRouteName),
-  builder: (_) => FederBrowserPage(start: start),
+  builder: (_) => federBrowserBuilder(start),
 );
+
+/// Seitenbauer (in Tests austauschbar, weil WebView dort fehlt).
+Widget Function(Uri? start) federBrowserBuilder = (start) => FederBrowserPage(start: start);
 
 /// Einfacher Browser in Feder: Adressleiste (URL oder Suche), Vor/Zurück,
 /// Seitenübersetzung, Lesezeichen in Nextcloud.
@@ -304,6 +307,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       final tr = await Translator.translateAll(texts, forceAi: ai);
       final js = 'var t=${jsonEncode(tr)};for(var i=0;i<t.length&&i<window.__fT.length;i++){window.__fT[i].nodeValue=t[i];}';
       await _c.runJavaScript(js);
+      _msg('Seite übersetzt (${tr.length} Textstellen, ${ai ? 'KI' : Translator.providerLabel}).');
     } on TranslateException catch (e) {
       _msg(e.message);
     } catch (e) {

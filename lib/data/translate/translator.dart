@@ -134,25 +134,61 @@ class Translator {
     }
   }
 
-  static const _sep = '\n§§§\n';
+  /// Höchstens so viele Texte bzw. Zeichen je KI-Anfrage (sonst bricht die Antwort ab).
+  static const _aiMaxItems = 25;
+  static const _aiMaxChars = 6000;
 
   static Future<List<String>> _viaAi(List<String> texts, String target, bool html) async {
+    final out = List<String>.of(texts); // nicht übersetzte Stellen bleiben im Original
+    var from = 0;
+    while (from < texts.length) {
+      var to = from;
+      var chars = 0;
+      while (to < texts.length && to - from < _aiMaxItems && (to == from || chars + texts[to].length <= _aiMaxChars)) {
+        chars += texts[to].length;
+        to++;
+      }
+      final res = await _aiChunk(texts.sublist(from, to), target, html);
+      for (var i = 0; i < res.length; i++) {
+        if (res[i] != null) out[from + i] = res[i]!;
+      }
+      from = to;
+    }
+    return out;
+  }
+
+  /// Nummerierte Marken `[[3]]` überstehen die Antwort der KI besser als Trennzeilen.
+  static Future<List<String?>> _aiChunk(List<String> texts, String target, bool html) async {
+    final buf = StringBuffer();
+    for (var i = 0; i < texts.length; i++) {
+      buf.write('[[$i]]\n${texts[i]}\n');
+    }
     try {
       final r = await AiClient.complete(
         system: 'Du übersetzt Texte nach ${target.toUpperCase() == 'DE' ? 'Deutsch' : target}. '
-            'Die Texte sind durch eine Zeile mit §§§ getrennt. Gib exakt dieselbe Anzahl Texte '
-            'in derselben Reihenfolge mit derselben Trennzeile zurück. '
-            '${html ? 'HTML-Tags unverändert lassen. ' : ''}Keine Erklärungen, nur die Übersetzung.',
-        user: texts.join(_sep),
+            'Jeder Text beginnt mit einer Marke wie [[0]]. Gib jeden Text übersetzt zurück, '
+            'mit derselben Marke davor, in derselben Reihenfolge. Marken nie ändern oder weglassen. '
+            '${html ? 'HTML-Tags und Attribute unverändert lassen, nur Text übersetzen. ' : ''}'
+            'Keine Erklärungen, nichts hinzufügen.',
+        user: buf.toString(),
       );
-      final parts = r.split(RegExp(r'\n?§§§\n?'));
-      if (parts.length != texts.length) {
-        throw const TranslateException('Die KI hat die Texte nicht sauber getrennt. Bitte nochmal versuchen.');
-      }
-      return parts.map((e) => e.trim()).toList();
+      return parseAiChunk(r, texts.length);
     } on AiException catch (e) {
       throw TranslateException(e.message);
     }
+  }
+
+  /// Zerlegt die Antwort anhand der Marken; fehlende Stellen bleiben null.
+  static List<String?> parseAiChunk(String r, int n) {
+    final out = List<String?>.filled(n, null);
+    final marks = RegExp(r'\[\[(\d+)\]\]').allMatches(r).toList();
+    for (var k = 0; k < marks.length; k++) {
+      final idx = int.parse(marks[k].group(1)!);
+      final end = k + 1 < marks.length ? marks[k + 1].start : r.length;
+      if (idx < n) out[idx] = r.substring(marks[k].end, end).trim();
+    }
+    if (marks.isEmpty) throw const TranslateException('Die KI hat die Übersetzung nicht im erwarteten Format geliefert. Bitte nochmal versuchen.');
+    return out;
   }
 
   /// Grobe Erkennung „schon Deutsch?“ für die Automatik (ohne Netzzugriff).

@@ -6,12 +6,14 @@ import 'package:http/testing.dart';
 import 'package:saber/data/bookmarks/bookmarks_api.dart';
 import 'package:saber/data/bookmarks/bookmarks_cache.dart';
 import 'package:saber/data/browser/link_router.dart';
+import 'package:saber/data/translate/html_translate.dart';
 import 'package:saber/data/translate/translator.dart';
 import 'package:saber/pages/browser/bookmark_dialog.dart';
 
 void main() {
   phase8b();
   phase8c();
+  phase8d();
   group('DeepL', () {
     test('Server nach Schlüssel', () {
       expect(Translator.deeplUri('abc:fx').host, 'api-free.deepl.com');
@@ -169,5 +171,25 @@ void phase8c() {
     expect(d.urls[d.current], 'https://b.de');
     expect(BrowserInput.decodeTabs('kaputt').urls, isEmpty);
     expect(BrowserInput.decodeTabs('').current, 0);
+  });
+}
+
+void phase8d() {
+  test('HTML-Übersetzung: Bilddaten werden geschützt und wiederhergestellt', () {
+    const html = '<p style="color:red">Hello</p><img src="data:image/png;base64,AAAA=="><img src=\'data:image/gif;base64,BBBB\'>';
+    final m = MaskedHtml.mask(html);
+    expect(m.html.contains('base64'), isFalse);
+    expect(m.parts.length, 2);
+    final back = m.restore(m.html.replaceFirst('Hello', 'Hallo'));
+    expect(back, html.replaceFirst('Hello', 'Hallo'));
+  });
+
+  test('KI-Antwort mit Marken wird zerlegt', () {
+    expect(Translator.parseAiChunk('[[0]]\nEins\n[[1]]\nZwei\nzeilig', 3), ['Eins', 'Zwei\nzeilig', null]);
+    expect(() => Translator.parseAiChunk('ohne Marken', 1), throwsA(isA<TranslateException>()));
+  });
+
+  test('DeepL-Body mit HTML', () {
+    expect(Translator.deeplBody(['<p>x</p>'], 'de', html: true), {'text': ['<p>x</p>'], 'target_lang': 'DE', 'tag_handling': 'html'});
   });
 }

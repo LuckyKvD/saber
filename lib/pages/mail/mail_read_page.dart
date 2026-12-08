@@ -12,6 +12,7 @@ import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_html.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/translate/html_translate.dart';
 import 'package:saber/data/translate/translator.dart';
 import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
@@ -43,14 +44,19 @@ class _MailReadPageState extends State<MailReadPage> {
   var _allowRemote = false;
   final _tempFiles = <File>[];
   late bool _flagged = widget.header.flagged;
-  String? _translated;
+  String? _trText;
+  String? _trHtml;
   bool _showTranslated = false;
   bool _translating = false;
+
+  /// Mit HTML-Ansicht wird das HTML übersetzt (Formatierung bleibt), sonst der Text.
+  bool get _htmlMode => _showHtml && _content?.html != null;
+  bool get _haveTranslation => _htmlMode ? _trHtml != null : _trText != null;
 
   Future<void> _translate({bool auto = false}) async {
     final c = _content;
     if (c == null || _translating) return;
-    if (_translated != null) {
+    if (_haveTranslation) {
       setState(() => _showTranslated = !_showTranslated);
       return;
     }
@@ -64,13 +70,21 @@ class _MailReadPageState extends State<MailReadPage> {
     }
     setState(() => _translating = true);
     try {
-      final r = await Translator.translate(c.text);
-      if (mounted) {
-        setState(() {
-          _translated = r;
-          _showTranslated = true;
-        });
+      if (_htmlMode) {
+        final clean = sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages);
+        final m = MaskedHtml.mask(clean.html);
+        // DeepL nimmt höchstens ca. 128 KB je Anfrage: sehr große Mails als Text übersetzen.
+        if (m.html.length > 100000) {
+          final r = await Translator.translate(c.text);
+          _trText = r;
+          _showHtml = false;
+        } else {
+          _trHtml = m.restore(await Translator.translate(m.html, html: true));
+        }
+      } else {
+        _trText = await Translator.translate(c.text);
       }
+      if (mounted) setState(() => _showTranslated = true);
     } on TranslateException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
@@ -328,7 +342,7 @@ class _MailReadPageState extends State<MailReadPage> {
               const PopupMenuItem(value: 'archive', child: Text('Archivieren')),
               const PopupMenuItem(value: 'unread', child: Text('Als ungelesen markieren')),
               const PopupMenuItem(value: 'delete', child: Text('Endgültig löschen')),
-              PopupMenuItem(value: 'translate', child: Text(_translated == null ? 'Übersetzen (${Translator.providerLabel})' : (_showTranslated ? 'Original zeigen' : 'Übersetzung zeigen'))),
+              PopupMenuItem(value: 'translate', child: Text(!_haveTranslation ? 'Übersetzen (${Translator.providerLabel})' : (_showTranslated ? 'Original zeigen' : 'Übersetzung zeigen'))),
               if (hasHtml) PopupMenuItem(value: 'html', child: Text(_showHtml ? 'Als Text zeigen' : 'Formatiert zeigen')),
             ],
           ),
@@ -380,10 +394,18 @@ class _MailReadPageState extends State<MailReadPage> {
                 ],
                 const Divider(height: 24),
                 if (_translating) const LinearProgressIndicator(),
-                if (_showTranslated && _translated != null) ...[
+                if (_showTranslated && _haveTranslation) ...[
                   Text('Übersetzt mit ${Translator.providerLabel}', style: small),
                   const SizedBox(height: 6),
-                  SelectableText(_translated!),
+                  if (_htmlMode)
+                    HtmlWidget(
+                      _trHtml!,
+                      onTapUrl: _onLink,
+                      textStyle: Theme.of(context).textTheme.bodyMedium,
+                      onErrorBuilder: (_, _, _) => SelectableText(c.text),
+                    )
+                  else
+                    SelectableText(_trText!),
                 ] else if (_showHtml && clean != null)
                   HtmlWidget(
                     clean.html,
