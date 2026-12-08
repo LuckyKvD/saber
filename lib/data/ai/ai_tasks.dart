@@ -75,9 +75,10 @@ const _mailBase =
 const mailTasks = <AiTask>[
   AiTask('proof', 'Rechtschreibung und Grammatik prüfen',
       '$_mailBase Korrigiere nur Rechtschreibung, Grammatik und Zeichensetzung. Stil und Wortwahl bleiben.'),
-  AiTask('proof-emoji', 'Rechtschreibung und Grammatik prüfen, mit Emojis anreichern',
+  AiTask('proof-emoji', 'Rechtschreibung und Grammatik prüfen, mit vielen Emojis anreichern',
       '$_mailBase Korrigiere Rechtschreibung, Grammatik und Zeichensetzung und reichere den Text '
-      'sparsam mit passenden Emojis an (höchstens eines pro Absatz, nie in Anrede oder Grußformel). Wortwahl bleibt.'),
+      'reichlich mit passenden Emojis an: mehrere pro Absatz, gern am Satzende und an Schlüsselwörtern, '
+      'abwechslungsreich und zum Inhalt passend. Anrede und Grußformel bleiben ohne Emoji. Wortwahl und Inhalt bleiben.'),
   AiTask('professional', 'Professionell umformulieren',
       '$_mailBase Formuliere den Text professionell, sachlich und höflich um (Sie-Form, wenn der Text es nicht anders vorgibt), ohne den Inhalt zu ändern.'),
   AiTask('casual', 'Locker umformulieren',
