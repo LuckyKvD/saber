@@ -1147,3 +1147,11 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
   Vorschlagsleiste unter dem Textfeld, im Menü abschaltbar. Prüft nur Deutsch.
 - **Mail-KI**: „Rechtschreibung und Grammatik prüfen, mit vielen Emojis anreichern“ (mehrere Emojis je Absatz, Anrede und Gruß ohne).
 - Tests: `test/dash_phase7_test.dart`, `test/mail_spell_test.dart`, `test/nav_opencontainer_test.dart`.
+
+## Phase 8: Übersetzer, Feder-Browser, Lesezeichen
+
+- **Übersetzer** (`lib/data/translate/translator.dart`): DeepL-API mit Schlüssel aus dem Keystore (`deeplKey`). Schlüssel auf `:fx` → `api-free.deepl.com`, sonst `api.deepl.com`. Ohne Schlüssel übersetzt die konfigurierte KI. Einstellungen: Kachel „Übersetzer (DeepL)“ mit Test und Automatik-Schalter (`translateAuto`, Standard aus).
+- **Mail**: Menüpunkt „Übersetzen“ auf der Leseseite (Umschalten Original/Übersetzung). Automatik nur für Mails, die nicht deutsch aussehen (einfache Wortlisten-Erkennung).
+- **Feder-Browser** (`lib/pages/browser/feder_browser.dart`, `webview_flutter`): Adressleiste (Adresse oder Suche über DuckDuckGo), Seitenübersetzung (Textknoten per JS, DeepL/KI), Lesezeichen speichern, extern öffnen. Schalter „Links im Feder-Browser öffnen“ (`linksInFeder`) gilt für News, Mails und Lesezeichen (`openLink`).
+- **Nextcloud-Lesezeichen** (`lib/data/bookmarks/bookmarks_api.dart`, `lib/pages/browser/bookmarks_page.dart`): REST v2 der Bookmarks-App mit dem App-Passwort: lesen, suchen, Ordner und Tags filtern, anlegen, ändern, löschen, Ordner und Tags verwalten. Einstieg: Dashboard ⋮ → „Lesezeichen (Nextcloud)“ bzw. „Browser“.
+- Datenschutz: Text geht nur auf Befehl (oder bei eingeschalteter Automatik) an DeepL bzw. KI-Anbieter.
