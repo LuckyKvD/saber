@@ -212,7 +212,7 @@ void main() {
 
   test('Geplante Mails: speichern, nicht vor der Zeit senden, Fehler vermerken, Entwurf behält Anhang', () async {
     final tmp = Directory.systemTemp.createTempSync('sched');
-    final db = MailDb.open('${tmp.path}/c.db', List<int>.generate(32, (i) => 9 * i));
+    final db = MailDb.open('${tmp.path}/c.db', List<int>.generate(32, (i) => (9 * i) % 256));
     final d = ComposeDraft(accountId: 'a1', to: 'erika@example.org', subject: 'Später', attachments: [ComposeAttachment('x.txt', utf8.encode('abc'))]);
     final at = DateTime(2030, 1, 1, 9);
     db.schedule(d, at);
@@ -231,7 +231,7 @@ void main() {
 
   test('Mail aus Entwurf bauen: Signatur, Empfänger inkl. Bcc, Betreff', () {
     final tmp = Directory.systemTemp.createTempSync('bld');
-    final db = MailDb.open('${tmp.path}/c.db', List<int>.generate(32, (i) => 11 * i));
+    final db = MailDb.open('${tmp.path}/c.db', List<int>.generate(32, (i) => (11 * i) % 256));
     db.setSignature('a1', '<b>Max</b>');
     final d = ComposeDraft(accountId: 'a1', to: 'erika@example.org', bcc: 'bob@example.org', subject: 'Hallo', deltaJson: '[{"insert":"Guten Tag\\n"}]');
     final b = buildMessageFromDraft(d, _acc, db);
