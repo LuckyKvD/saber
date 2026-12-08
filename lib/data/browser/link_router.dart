@@ -51,4 +51,31 @@ class BrowserInput {
     }
     return v;
   }
+
+  /// Tabs für die Merkliste: nur Web-Adressen, höchstens [max].
+  static String encodeTabs(List<String> urls, int current, {int max = 10}) {
+    final keep = <String>[];
+    var cur = 0;
+    for (var i = 0; i < urls.length && keep.length < max; i++) {
+      final u = Uri.tryParse(urls[i]);
+      if (u == null || !isWeb(u)) continue;
+      if (i == current) cur = keep.length;
+      keep.add(urls[i]);
+    }
+    return jsonEncode({'u': keep, 'c': cur});
+  }
+
+  static ({List<String> urls, int current}) decodeTabs(String s) {
+    try {
+      final j = jsonDecode(s);
+      if (j is Map && j['u'] is List) {
+        final u = [for (final e in j['u'] as List) e.toString()].where((e) => isWeb(Uri.tryParse(e) ?? Uri())).toList();
+        final c = (j['c'] is int) ? j['c'] as int : 0;
+        return (urls: u, current: u.isEmpty ? 0 : c.clamp(0, u.length - 1));
+      }
+    } on FormatException {
+      // leer oder kaputt
+    }
+    return (urls: <String>[], current: 0);
+  }
 }

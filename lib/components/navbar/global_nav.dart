@@ -243,6 +243,7 @@ class _GlobalNavState extends State<GlobalNav> {
       // Eigene Seite über einer Startseite (z. B. Film-Details): Reiter der Startseite darunter.
       if (index < 0) index = navIndexFor(_path, routes);
     }
+    final browserOpen = show && top?.settings.name == federBrowserRouteName;
     final collapsed = show && mode == NavBarMode.on && stows.navBarCollapsed.value;
     final bar = show && !collapsed;
 
@@ -257,9 +258,10 @@ class _GlobalNavState extends State<GlobalNav> {
               _BarHost(
                 height: MediaQuery.paddingOf(context).top + 46,
                 index: index,
+                browserActive: browserOpen,
                 onSelect: (i) => unawaited(_go(routes[i].path)),
                 onOpenBrowser: () => widget.router.routerDelegate.navigatorKey.currentState
-                    ?.push(MaterialPageRoute<void>(builder: (_) => const FederBrowserPage())),
+                    ?.push(federBrowserRoute()),
               )
             else
               const SizedBox.shrink(),
@@ -322,12 +324,14 @@ class _BarHost extends StatefulWidget {
     required this.index,
     required this.onSelect,
     required this.onOpenBrowser,
+    this.browserActive = false,
   });
 
   final double height;
   final int index;
   final ValueChanged<int> onSelect;
   final VoidCallback onOpenBrowser;
+  final bool browserActive;
 
   @override
   State<_BarHost> createState() => _BarHostState();
@@ -341,6 +345,7 @@ class _BarHostState extends State<_BarHost> {
         selectedIndex: widget.index,
         onDestinationSelected: widget.onSelect,
         onOpenBrowser: widget.onOpenBrowser,
+        browserActive: widget.browserActive,
       ),
     ),
   );

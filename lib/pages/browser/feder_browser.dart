@@ -22,11 +22,19 @@ Future<void> openLink(BuildContext context, Uri uri, {bool forceExternal = false
 /// Wie [openLink], aber mit einem Navigator (für die obere Leiste, die über dem Navigator sitzt).
 Future<void> openLinkIn(NavigatorState nav, Uri uri, {bool forceExternal = false}) async {
   if (!forceExternal && BrowserInput.openInFeder(uri, pref: stows.linksInFeder.value)) {
-    await nav.push(MaterialPageRoute<void>(builder: (_) => FederBrowserPage(start: uri)));
+    await nav.push(federBrowserRoute(uri));
     return;
   }
   await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
+
+/// Name der Browser-Route: die obere Leiste markiert damit den Reiter „Browser“.
+const federBrowserRouteName = '/feder-browser';
+
+Route<void> federBrowserRoute([Uri? start]) => MaterialPageRoute<void>(
+  settings: const RouteSettings(name: federBrowserRouteName),
+  builder: (_) => FederBrowserPage(start: start),
+);
 
 /// Einfacher Browser in Feder: Adressleiste (URL oder Suche), Vor/Zurück,
 /// Seitenübersetzung, Lesezeichen in Nextcloud.
@@ -40,8 +48,11 @@ class FederBrowserPage extends StatefulWidget {
 
 /// Ein Tab: eigener WebView samt Zustand.
 class _BTab {
-  _BTab(this.c);
+  _BTab(this.c, {this.loaded = true});
   final WebViewController c;
+
+  /// false = aus der Merkliste wiederhergestellt, wird erst beim Antippen geladen (spart Speicher).
+  bool loaded;
   int progress = 100;
   String title = '';
   String url = '';
@@ -62,16 +73,52 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   String get _url => _t.url;
   bool get _canBack => _t.canBack;
 
+  static const maxTabs = 10;
+
   @override
   void initState() {
     super.initState();
-    _tabs.add(_newTab(widget.start));
+    final saved = stows.browserRememberTabs.value ? BrowserInput.decodeTabs(stows.browserTabs.value) : (urls: <String>[], current: 0);
+    for (final u in saved.urls.take(maxTabs)) {
+      _tabs.add(_newTab(Uri.tryParse(u), lazy: true));
+    }
+    _cur = _tabs.isEmpty ? 0 : saved.current.clamp(0, _tabs.length - 1);
     final s = widget.start;
-    if (s != null) _addr.text = s.toString();
+    if (s != null) {
+      if (_tabs.length >= maxTabs) _closeTabQuiet(0);
+      _tabs.add(_newTab(s));
+      _cur = _tabs.length - 1;
+    } else if (_tabs.isEmpty) {
+      _tabs.add(_newTab(null));
+    } else {
+      _load(_t);
+    }
+    _addr.text = _t.url;
+  }
+
+  void _closeTabQuiet(int i) {
+    _tabs.removeAt(i);
+    if (_cur > 0 && i <= _cur) _cur--;
+  }
+
+  /// Merkt sich die Tabs (nur Web-Adressen, höchstens [maxTabs]); im Keystore, nicht synchronisiert.
+  void _save() {
+    if (!stows.browserRememberTabs.value) {
+      stows.browserTabs.value = '';
+      return;
+    }
+    stows.browserTabs.value = BrowserInput.encodeTabs([for (final t in _tabs) t.url], _cur, max: maxTabs);
+  }
+
+  void _load(_BTab t) {
+    if (t.loaded) return;
+    t.loaded = true;
+    final u = Uri.tryParse(t.url);
+    if (u != null && BrowserInput.isWeb(u)) t.c.loadRequest(u);
   }
 
   /// Legt einen Tab an; ohne [start] erscheint ein Hinweis.
-  _BTab _newTab(Uri? start) {
+  _BTab _newTab(Uri? start, {bool lazy = false}) {
     late final _BTab t;
     final c = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -96,6 +143,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                 t.url = u;
                 t.title = title ?? '';
                 t.canBack = back;
+                _save();
                 if (_tabs.isNotEmpty && identical(_t, t) && !_focus.hasFocus) _addr.text = u;
               });
             }
@@ -111,10 +159,11 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
           },
         ),
       );
-    t = _BTab(c);
+    t = _BTab(c, loaded: !lazy);
     if (start != null) {
       t.url = start.toString();
-      c.loadRequest(start);
+      if (!lazy) c.loadRequest(start);
+      if (lazy) t.title = start.host;
     } else {
       c.loadHtmlString(
         '<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
@@ -126,16 +175,23 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   }
 
   void _addTab([Uri? start]) {
+    if (_tabs.length >= maxTabs) {
+      _msg('Höchstens $maxTabs Tabs. Bitte erst einen schließen.');
+      return;
+    }
     setState(() {
       _tabs.add(_newTab(start));
       _cur = _tabs.length - 1;
       _addr.text = start?.toString() ?? '';
     });
+    _save();
     if (start == null) _focus.requestFocus();
   }
 
   void _closeTab(int i) {
     if (_tabs.length == 1) {
+      _tabs[0].url = '';
+      _save();
       Navigator.of(context).maybePop();
       return;
     }
@@ -143,15 +199,19 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       _tabs.removeAt(i);
       if (_cur >= _tabs.length) _cur = _tabs.length - 1;
       if (i < _cur) _cur--;
+      _load(_t);
       _addr.text = _t.url;
     });
+    _save();
   }
 
   void _selectTab(int i) {
     setState(() {
       _cur = i;
+      _load(_t);
       _addr.text = _t.url;
     });
+    _save();
   }
 
   Widget _tabStrip() {
@@ -390,6 +450,9 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                     unawaited(_bookmark());
                   case 'engine':
                     await chooseSearchEngine(context);
+                  case 'remember':
+                    stows.browserRememberTabs.value = !stows.browserRememberTabs.value;
+                    _save();
                   case 'bar':
                     stows.browserBookmarkBar.value = !stows.browserBookmarkBar.value;
                   case 'forward':
@@ -405,6 +468,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                 const PopupMenuItem(value: 'bookmark', child: Text('Als Lesezeichen speichern')),
                 const PopupMenuItem(value: 'forward', child: Text('Vorwärts')),
                 PopupMenuItem(value: 'bar', child: Text(stows.browserBookmarkBar.value ? 'Lesezeichenzeile ausblenden' : 'Lesezeichenzeile einblenden')),
+                PopupMenuItem(value: 'remember', child: Text(stows.browserRememberTabs.value ? 'Tabs nicht merken' : 'Tabs merken')),
                 const PopupMenuItem(value: 'engine', child: Text('Suchmaschine wählen …')),
                 const PopupMenuItem(value: 'external', child: Text('Im externen Browser öffnen')),
               ],
@@ -432,7 +496,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
             Expanded(
               child: IndexedStack(
                 index: _cur,
-                children: [for (final t in _tabs) WebViewWidget(key: ObjectKey(t), controller: t.c)],
+                children: [for (final t in _tabs) t.loaded ? WebViewWidget(key: ObjectKey(t), controller: t.c) : const SizedBox.shrink()],
               ),
             ),
           ],

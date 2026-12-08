@@ -11,6 +11,7 @@ import 'package:saber/pages/browser/bookmark_dialog.dart';
 
 void main() {
   phase8b();
+  phase8c();
   group('DeepL', () {
     test('Server nach Schlüssel', () {
       expect(Translator.deeplUri('abc:fx').host, 'api-free.deepl.com');
@@ -156,5 +157,17 @@ void phase8b() {
     expect(BrowserInput.resolve('hallo welt', engine: 'google').toString(), 'https://www.google.com/search?q=hallo+welt');
     expect(BrowserInput.resolve('hallo welt', engine: 'unbekannt').host, 'duckduckgo.com');
     expect(BrowserInput.resolve('a.de', engine: 'google').toString(), 'https://a.de');
+  });
+}
+
+void phase8c() {
+  test('Tabs merken: höchstens 10, nur Web, aktueller Tab bleibt', () {
+    final urls = ['https://a.de', 'about:blank', 'https://b.de', for (var i = 0; i < 12; i++) 'https://x$i.de'];
+    final s = BrowserInput.encodeTabs(urls, 2);
+    final d = BrowserInput.decodeTabs(s);
+    expect(d.urls.length, 10);
+    expect(d.urls[d.current], 'https://b.de');
+    expect(BrowserInput.decodeTabs('kaputt').urls, isEmpty);
+    expect(BrowserInput.decodeTabs('').current, 0);
   });
 }

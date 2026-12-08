@@ -351,7 +351,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   Future<void> _openBrowser() async {
     if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FederBrowserPage()));
+    await Navigator.of(context).push(federBrowserRoute());
   }
 
   Future<void> _openContacts() async {

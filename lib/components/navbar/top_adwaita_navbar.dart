@@ -13,6 +13,8 @@ class const TopAdwaitaNavbar({
   final ValueChanged<int>? onDestinationSelected,
   /// Feder-Browser öffnen.
   final VoidCallback? onOpenBrowser,
+  /// Der Feder-Browser ist gerade offen: Reiter „Browser“ markieren.
+  final bool browserActive = false,
 }) extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
@@ -33,7 +35,9 @@ class const TopAdwaitaNavbar({
       if (i == settingsIdx) items.add(const _Item.browser());
       items.add(_Item.route(i));
     }
-    final selectedItem = items.indexWhere((e) => e.kind == _Kind.office ? e.group.contains(selectedIndex) : e.index == selectedIndex);
+    final selectedItem = browserActive
+        ? items.indexWhere((e) => e.kind == _Kind.browser)
+        : items.indexWhere((e) => e.kind == _Kind.office ? e.group.contains(selectedIndex) : e.index == selectedIndex);
     final labelsForAll = screenSize.width / items.length >= 150;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -118,7 +122,7 @@ class const TopAdwaitaNavbar({
           route: null,
           label: 'Browser',
           icon: const Icon(Icons.public),
-          selected: false,
+          selected: selected,
           showLabel: showLabel,
           onTap: () => onOpenBrowser?.call(),
         );

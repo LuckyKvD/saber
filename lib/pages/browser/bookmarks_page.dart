@@ -329,7 +329,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
                     key: const Key('bm-browser'),
                     tooltip: 'Browser öffnen',
                     icon: const Icon(Icons.public),
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FederBrowserPage())),
+                    onPressed: () => Navigator.of(context).push(federBrowserRoute()),
                   ),
                   IconButton(key: const Key('bm-new-folder'), tooltip: 'Neuer Ordner', icon: const Icon(Icons.create_new_folder_outlined), onPressed: _newFolder),
                   IconButton(tooltip: 'Neu laden', icon: const Icon(Icons.refresh), onPressed: () => _cache.refresh(api: widget.api)),
