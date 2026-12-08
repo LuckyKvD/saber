@@ -6,11 +6,13 @@ import 'package:http/testing.dart';
 import 'package:saber/data/bookmarks/bookmarks_api.dart';
 import 'package:saber/data/bookmarks/bookmarks_cache.dart';
 import 'package:saber/data/browser/link_router.dart';
+import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/translate/html_translate.dart';
 import 'package:saber/data/translate/translator.dart';
 import 'package:saber/pages/browser/bookmark_dialog.dart';
 
 void main() {
+  setUpAll(FlavorConfig.setupFromEnvironment);
   phase8b();
   phase8c();
   phase8d();
