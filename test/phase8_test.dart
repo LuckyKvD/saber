@@ -176,7 +176,7 @@ void phase8c() {
 
 void phase8d() {
   test('HTML-Übersetzung: Bilddaten werden geschützt und wiederhergestellt', () {
-    const html = '<p style="color:red">Hello</p><img src="data:image/png;base64,AAAA=="><img src=\'data:image/gif;base64,BBBB\'>';
+    const html = '<p style="color:red">Hello</p><img src="data:image/png;base64,AAAA=="><img src=\'data:image/svg+xml;base64,BBBB\'>';
     final m = MaskedHtml.mask(html);
     expect(m.html.contains('base64'), isFalse);
     expect(m.parts.length, 2);
