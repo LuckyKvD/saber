@@ -364,6 +364,16 @@ class MailSender {
   static const _sendLimit = Duration(seconds: 120);
 
   Future<SmtpClient>? _warm;
+  SmtpClient? _active;
+
+  /// Bricht eine laufende Übertragung ab (Verbindung kappen).
+  Future<void> abort() async {
+    final a = _active;
+    _active = null;
+    try {
+      await a?.disconnect();
+    } catch (_) {}
+  }
 
   Future<SmtpClient> _openSmtp() async {
     final smtp = SmtpClient('localhost');
@@ -404,8 +414,9 @@ class MailSender {
 
   /// Sendet per SMTP und kehrt dann sofort zurück. Kopie in „Gesendet“ und
   /// Markierung des Originals laufen danach im Hintergrund (Fehler dort verhindern nichts).
-  Future<void> send(MimeMessage message, {required List<MailAddress> recipients, String? replyPath, int? replyUid, ComposeKind kind = ComposeKind.neu}) async {
+  Future<void> send(MimeMessage message, {required List<MailAddress> recipients, String? replyPath, int? replyUid, ComposeKind kind = ComposeKind.neu, void Function(String)? onStage}) async {
     SmtpClient smtp;
+    onStage?.call('Verbinde mit ${account.smtpHost} …');
     final w = _warm;
     _warm = null;
     try {
@@ -413,6 +424,8 @@ class MailSender {
     } catch (_) {
       smtp = await _openSmtp(); // Vorwärmen fehlgeschlagen oder Verbindung alt: frisch verbinden.
     }
+    _active = smtp;
+    onStage?.call('Übertrage Mail …');
     try {
       try {
         await smtp.sendMessage(message, from: MailAddress(null, account.email), recipients: recipients).timeout(_sendLimit, onTimeout: () => throw TimeoutException('Der Server hat die Mail nicht innerhalb von 2 Minuten angenommen.'));

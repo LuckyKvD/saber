@@ -31,31 +31,94 @@ Future<void> openMailCompose(BuildContext context, {required List<MailAccount> a
   final r = await nav.push<ComposeResult>(MaterialPageRoute(builder: (_) => MailComposePage(accounts: accounts, db: db, draft: draft)));
   if (r == null) return;
   messenger.hideCurrentSnackBar();
+  // Sicherungskopie: Die Mail liegt bis zum erfolgreichen Versand bei den Entwürfen.
+  db.saveDraft(r.draft);
   final sender = MailSender(r.account, db);
   final undoSec = stows.mailUndoSec.value;
   if (undoSec > 0) {
     sender.warmUp(); // Verbindung steht, wenn die Zeit abgelaufen ist.
-    final reason = await messenger
-        .showSnackBar(SnackBar(content: const Text('Wird gesendet …'), duration: Duration(seconds: undoSec), action: SnackBarAction(label: 'Rückgängig', onPressed: () {})))
-        .closed;
-    if (reason == SnackBarClosedReason.action) {
+    // Zeit und „Rückgängig“ laufen über einen eigenen Timer: Eine Snackbar mit Aktion bleibt in
+    // neueren Flutter-Versionen stehen, bis man sie wegwischt (persist), darauf darf nichts warten.
+    final undo = Completer<bool>();
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Wird gesendet …'),
+        persist: false,
+        duration: Duration(seconds: undoSec),
+        action: SnackBarAction(label: 'Rückgängig', onPressed: () => undo.isCompleted ? null : undo.complete(true)),
+      ),
+    );
+    final undone = await Future.any<bool>([undo.future, Future<bool>.delayed(Duration(seconds: undoSec), () => false)]);
+    if (undone) {
       unawaited(sender.cancelWarm());
+      messenger.hideCurrentSnackBar();
       if (context.mounted) await openMailCompose(context, accounts: accounts, db: db, draft: r.draft);
       return;
     }
-  } else {
-    messenger.showSnackBar(const SnackBar(content: Text('Wird gesendet …'), duration: Duration(seconds: 30)));
+    messenger.hideCurrentSnackBar();
   }
+  final status = ValueNotifier<String>('Wird gesendet …');
+  final cancelled = Completer<void>();
+  final sheet = nav.context.mounted
+      ? showModalBottomSheet<void>(
+          context: nav.context,
+          isDismissible: false,
+          enableDrag: false,
+          builder: (ctx) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const LinearProgressIndicator(),
+                  const SizedBox(height: 12),
+                  ValueListenableBuilder<String>(valueListenable: status, builder: (context, v, child) => Text(v)),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () {
+                        if (!cancelled.isCompleted) cancelled.complete();
+                      },
+                      child: const Text('Abbrechen (bleibt als Entwurf)'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        )
+      : null;
+  Object? error;
+  var done = false;
   try {
-    await sender.send(r.message, recipients: r.recipients, replyPath: r.draft.replyPath, replyUid: r.draft.replyUid, kind: r.draft.kind);
-    db.deleteDraft(r.draft.id);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(const SnackBar(content: Text('Gesendet.'), duration: Duration(seconds: 3)));
+    await Future.any<void>([
+      sender
+          .send(r.message, recipients: r.recipients, replyPath: r.draft.replyPath, replyUid: r.draft.replyUid, kind: r.draft.kind, onStage: (t) => status.value = t)
+          .then((_) => done = true),
+      cancelled.future,
+    ]);
+    if (cancelled.isCompleted && !done) await sender.abort();
   } catch (e) {
-    await sender.cancelWarm();
+    error = e;
+  }
+  if (nav.context.mounted && sheet != null) nav.pop();
+  status.dispose();
+  messenger.hideCurrentSnackBar();
+  if (done) {
+    db.deleteDraft(r.draft.id);
+    messenger.showSnackBar(const SnackBar(content: Text('Gesendet.'), persist: false, duration: Duration(seconds: 3)));
+  } else {
+    unawaited(sender.cancelWarm());
     db.saveDraft(r.draft);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(content: Text('Senden fehlgeschlagen, als Entwurf gesichert: $e'), duration: const Duration(seconds: 8)));
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(error == null ? 'Senden abgebrochen. Die Mail liegt in den Entwürfen.' : 'Senden fehlgeschlagen, als Entwurf gesichert: $error'),
+        persist: false,
+        duration: const Duration(seconds: 10),
+      ),
+    );
   }
 }
 

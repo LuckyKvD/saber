@@ -47,6 +47,7 @@ class _MailHomeState extends State<MailHome> {
 
   /// Sammeleingang: Posteingänge aller Konten zusammen.
   var _unified = false;
+  var _startChosen = false;
 
   /// Mehrfachauswahl (lang drücken startet sie).
   final _selected = <String, MailHeader>{};
@@ -96,6 +97,11 @@ class _MailHomeState extends State<MailHome> {
       return;
     }
     _acc = accounts.firstWhere((a) => a.id == _acc?.id, orElse: () => accounts.first);
+    if (!_startChosen) {
+      _startChosen = true;
+      // Beim Start immer den Sammeleingang zeigen, sobald mehrere Konten dabei sind.
+      if (accounts.where((a) => a.inUnified).length > 1) _unified = true;
+    }
     _showLocal();
     MailSync.updateBadge(_db!, accounts);
     await _refresh(folders: _folders.isEmpty);
@@ -175,6 +181,30 @@ class _MailHomeState extends State<MailHome> {
   }
 
   Future<void> _pickFolder() async {
+    if (_unified && (_accounts?.length ?? 0) > 1) {
+      // Im Sammeleingang erst das Konto wählen, dann dessen Ordner.
+      final accs = _accounts!;
+      final choice = await showModalBottomSheet<MailAccount?>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(leading: const Icon(Icons.all_inbox), title: const Text('Alle Posteingänge (Sammeleingang)'), onTap: () => Navigator.pop(ctx)),
+              const Divider(height: 1),
+              for (final a in accs) ListTile(leading: const Icon(Icons.folder_outlined), title: Text('Ordner von ${a.label}'), onTap: () => Navigator.pop(ctx, a)),
+            ],
+          ),
+        ),
+      );
+      if (choice == null || !mounted) return;
+      setState(() {
+        _acc = choice;
+        _unified = false;
+        _folder = null;
+      });
+      _showLocal();
+    }
     final picked = await pickMailFolder(context, _folders, selected: _unified ? null : _folder?.path);
     if (picked == null) return;
     setState(() {
