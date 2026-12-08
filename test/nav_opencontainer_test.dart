@@ -23,6 +23,7 @@ class _R extends ModalRoute<void> {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('OpenContainer-Notizroute zaehlt als oberste Seite und hat keine eigene Leiste', () {
     final o = NavTopObserver();
     final home = PageRouteBuilder<void>(

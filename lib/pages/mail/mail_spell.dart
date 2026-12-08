@@ -98,22 +98,25 @@ class MailSpell extends ChangeNotifier {
 
   /// Für `QuillEditorConfig.textSpanBuilder`.
   TextSpan spanBuilder(
-    BuildContext context,
-    Node node,
-    int nodeOffset,
-    String text,
-    TextStyle style,
+    BuildContext? context,
+    Node? node,
+    int? nodeOffset,
+    String? text,
+    TextStyle? style,
     GestureRecognizer? recognizer,
   ) {
-    if (!_enabled || _issues.isEmpty || text.isEmpty) {
-      return TextSpan(text: text, style: style, recognizer: recognizer);
+    // Parameter bewusst „nullable“: so passt die Funktion zu jeder Fassung von TextSpanBuilder.
+    final txt = text ?? '';
+    final st = style ?? const TextStyle();
+    if (!_enabled || _issues.isEmpty || txt.isEmpty || node == null) {
+      return TextSpan(text: txt, style: style, recognizer: recognizer);
     }
-    final base = node.documentOffset + nodeOffset;
-    final end = base + text.length;
+    final base = node.documentOffset + (nodeOffset ?? 0);
+    final end = base + txt.length;
     final s = controller.selection;
     final caret = s.isValid && s.isCollapsed && s.start >= 0 ? s.start : -1;
-    final wavy = style.copyWith(
-      decoration: TextDecoration.combine([style.decoration ?? TextDecoration.none, TextDecoration.underline]),
+    final wavy = st.copyWith(
+      decoration: TextDecoration.combine([st.decoration ?? TextDecoration.none, TextDecoration.underline]),
       decorationStyle: TextDecorationStyle.wavy,
       decorationColor: Colors.red,
     );
@@ -124,16 +127,16 @@ class MailSpell extends ChangeNotifier {
       if (b <= base || a >= end) continue;
       // Das Wort, das gerade getippt wird, bleibt frei.
       if (caret >= a && caret <= b) continue;
-      final from = (a - base).clamp(0, text.length);
-      final to = (b - base).clamp(0, text.length);
+      final from = (a - base).clamp(0, txt.length);
+      final to = (b - base).clamp(0, txt.length);
       if (from < pos) continue;
-      if (from > pos) parts.add(TextSpan(text: text.substring(pos, from), style: style, recognizer: recognizer));
-      parts.add(TextSpan(text: text.substring(from, to), style: wavy, recognizer: recognizer));
+      if (from > pos) parts.add(TextSpan(text: txt.substring(pos, from), style: st, recognizer: recognizer));
+      parts.add(TextSpan(text: txt.substring(from, to), style: wavy, recognizer: recognizer));
       pos = to;
     }
-    if (parts.isEmpty) return TextSpan(text: text, style: style, recognizer: recognizer);
-    if (pos < text.length) parts.add(TextSpan(text: text.substring(pos), style: style, recognizer: recognizer));
-    return TextSpan(children: parts, style: style);
+    if (parts.isEmpty) return TextSpan(text: txt, style: st, recognizer: recognizer);
+    if (pos < txt.length) parts.add(TextSpan(text: txt.substring(pos), style: st, recognizer: recognizer));
+    return TextSpan(children: parts, style: st);
   }
 
   Future<void> replace(SpellIssue i, String w) async {
