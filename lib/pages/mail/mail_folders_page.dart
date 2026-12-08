@@ -81,7 +81,7 @@ class _MailFoldersPageState extends State<MailFoldersPage> {
   }
 
   Future<void> _rename(MailFolder f) async {
-    final current = f.path.split(RegExp(r'[./]')).last;
+    final current = f.sep.isEmpty ? f.path : f.path.split(f.sep).last;
     final name = await _askName('Ordner umbenennen', initial: current);
     if (name == null || name.isEmpty || name == current) return;
     await _do(() => _sync.renameFolder(f.path, name), 'Ordner umbenannt.');
@@ -102,6 +102,17 @@ class _MailFoldersPageState extends State<MailFoldersPage> {
     if (ok != true) return;
     await _do(() => _sync.deleteFolder(f.path), 'Ordner gelöscht.');
   }
+
+  Widget _menu(MailFolder f) => f.flags.isNotEmpty
+      ? const SizedBox.shrink()
+      : PopupMenuButton<String>(
+          enabled: !_busy,
+          onSelected: (v) => v == 'rename' ? _rename(f) : _delete(f),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
+            PopupMenuItem(value: 'delete', child: Text('Löschen')),
+          ],
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -127,22 +138,19 @@ class _MailFoldersPageState extends State<MailFoldersPage> {
           Expanded(
             child: ListView(
               children: [
-                for (final f in list)
-                  ListTile(
-                    dense: true,
-                    leading: Icon(mailFolderIcon(f.flags)),
-                    title: Text(f.path),
-                    trailing: f.flags.isNotEmpty
-                        ? null
-                        : PopupMenuButton<String>(
-                            enabled: !_busy,
-                            onSelected: (v) => v == 'rename' ? _rename(f) : _delete(f),
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
-                              PopupMenuItem(value: 'delete', child: Text('Löschen')),
-                            ],
-                          ),
-                  ),
+                if (_q.trim().isEmpty)
+                  MailFolderTree(
+                    folders: _folders,
+                    itemBuilder: (n, exp, toggle) => mailFolderTreeTile(context, n, exp, toggle, trailing: n.folder == null ? const SizedBox.shrink() : _menu(n.folder!)),
+                  )
+                else
+                  for (final f in list)
+                    ListTile(
+                      dense: true,
+                      leading: Icon(mailFolderIcon(f.flags)),
+                      title: Text(f.path),
+                      trailing: _menu(f),
+                    ),
                 const SizedBox(height: 80),
               ],
             ),

@@ -9,7 +9,10 @@ import 'package:saber/pages/mail/mail_read_page.dart';
 /// Suche: sofort in den geladenen Kopfzeilen (Absender, Empfänger, Betreff),
 /// auf Wunsch zusätzlich auf dem Server (auch ältere Mails, optional im Text).
 class MailSearchPage extends StatefulWidget {
-  const MailSearchPage({super.key, required this.account, required this.db, required this.folders, this.folder});
+  const MailSearchPage({super.key, required this.account, required this.db, required this.folders, this.folder, this.allAccounts = const []});
+
+  /// Sammeleingang: Suche über alle diese Konten (lokal überall, auf dem Server in den Posteingängen).
+  final List<MailAccount> allAccounts;
 
   final MailAccount account;
   final MailDb db;
@@ -42,20 +45,39 @@ class _MailSearchPageState extends State<MailSearchPage> {
     setState(() {
       _server = null;
       _error = null;
-      _local = q.length < 2 ? const [] : widget.db.search(widget.account.id, q, path: _onlyFolder ? widget.folder?.path : null);
+      if (q.length < 2) {
+        _local = const [];
+      } else if (widget.allAccounts.isNotEmpty) {
+        _local = [for (final a in widget.allAccounts) ...widget.db.search(a.id, q)]..sort((a, b) => b.date.compareTo(a.date));
+      } else {
+        _local = widget.db.search(widget.account.id, q, path: _onlyFolder ? widget.folder?.path : null);
+      }
     });
   }
+
+  MailAccount _accOf(MailHeader h) => widget.allAccounts.where((a) => a.id == h.acc).firstOrNull ?? widget.account;
 
   Future<void> _runServer() async {
     final q = _query.text.trim();
     final f = widget.folder;
-    if (q.length < 2 || f == null) return;
+    if (q.length < 2 || (f == null && widget.allAccounts.isEmpty)) return;
     setState(() {
       _searching = true;
       _error = null;
     });
     try {
-      final res = await MailSync(widget.account, widget.db).serverSearch(f.path, q, fullText: _fullText);
+      final List<MailHeader> res;
+      if (widget.allAccounts.isNotEmpty) {
+        res = [];
+        for (final a in widget.allAccounts) {
+          final inbox = widget.db.folders(a.id).where((x) => x.flags == 'inbox').firstOrNull;
+          if (inbox == null) continue;
+          res.addAll(await MailSync(a, widget.db).serverSearch(inbox.path, q, fullText: _fullText));
+        }
+        res.sort((a, b) => b.date.compareTo(a.date));
+      } else {
+        res = await MailSync(widget.account, widget.db).serverSearch(f!.path, q, fullText: _fullText);
+      }
       if (mounted) setState(() => _server = res);
     } catch (e) {
       if (mounted) setState(() => _error = 'Serversuche fehlgeschlagen: $e');
@@ -82,7 +104,7 @@ class _MailSearchPageState extends State<MailSearchPage> {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     ),
-    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailReadPage(sync: MailSync(widget.account, widget.db), header: h))),
+    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailReadPage(sync: MailSync(_accOf(h), widget.db), header: h))),
   );
 
   @override
@@ -121,9 +143,9 @@ class _MailSearchPageState extends State<MailSearchPage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: Text('Geladene Mails: ${_local.length}${_local.length >= 300 ? '+' : ''}', style: Theme.of(context).textTheme.titleSmall),
             ),
-            for (final h in _local) _tile(h, showFolder: !_onlyFolder),
+            for (final h in _local) _tile(h, showFolder: !_onlyFolder || widget.allAccounts.isNotEmpty),
             const Divider(),
-            if (f != null) ...[
+            if (f != null || widget.allAccounts.isNotEmpty) ...[
               CheckboxListTile(
                 dense: true,
                 title: const Text('Auch im Mailtext suchen (langsamer)'),
@@ -136,7 +158,7 @@ class _MailSearchPageState extends State<MailSearchPage> {
                   key: const Key('mail-search-server'),
                   onPressed: _searching ? null : _runServer,
                   icon: _searching ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.cloud_outlined),
-                  label: Text('Auf dem Server in „${f.path}“ suchen (auch ältere)'),
+                  label: Text(f == null ? 'Auf dem Server in allen Posteingängen suchen' : 'Auf dem Server in „${f.path}“ suchen (auch ältere)'),
                 ),
               ),
             ],

@@ -1,23 +1,60 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:enough_mail/enough_mail.dart' hide MailAccount;
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_badge.dart';
+import 'package:saber/data/mail/mail_cache.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/server_check.dart';
+import 'package:saber/data/prefs.dart';
 
-/// Gelesene Mail (nur im Speicher; Zwischenspeicher auf der SD-Karte folgt mit den Anhängen).
+/// Anhang einer gelesenen Mail.
+class MailAttachment {
+  const MailAttachment({required this.name, required this.mime, required this.fetchId, this.size});
+  final String name;
+  final String mime;
+  final String fetchId;
+  final int? size;
+}
+
+/// Gelesene Mail. [message] bleibt im Speicher, damit Anhänge ohne neuen Abruf geöffnet werden können.
 class MailContent {
-  const MailContent({required this.header, required this.from, required this.to, required this.cc, required this.text, required this.isHtmlFallback, required this.attachmentNames});
+  const MailContent({
+    required this.header,
+    required this.from,
+    required this.to,
+    required this.cc,
+    required this.text,
+    required this.html,
+    required this.cidImages,
+    required this.attachments,
+    required this.message,
+    required this.fromCache,
+  });
   final MailHeader header;
   final String from;
   final String to;
   final String cc;
+
+  /// Nur-Text-Teil (oder aus HTML gewonnen).
   final String text;
 
+  /// Roh-HTML (vor der Bereinigung), falls vorhanden.
+  final String? html;
+
+  /// Eingebettete Bilder: Content-ID → data:-URI.
+  final Map<String, String> cidImages;
+  final List<MailAttachment> attachments;
+  final MimeMessage message;
+  final bool fromCache;
+
   /// Es gab nur HTML; der Text wurde daraus gewonnen.
-  final bool isHtmlFallback;
-  final List<String> attachmentNames;
+  bool get isHtmlFallback => html != null && text.isEmpty;
+
+  /// Rohdaten eines Anhangs.
+  Uint8List? attachmentBytes(MailAttachment a) => message.getPart(a.fetchId)?.decodeContentBinary();
 }
 
 /// Abgleich mit dem IMAP-Server (Phase 1: im Vordergrund, auf Knopfdruck/beim Öffnen).
@@ -83,6 +120,7 @@ class MailSync {
               path: m.path,
               name: m.name,
               flags: m.path == account.archivePath ? 'archive' : specialUse(m),
+              sep: m.pathSeparator,
             ),
       ];
       db.replaceFolders(account.id, folders);
@@ -364,41 +402,91 @@ class MailSync {
     }
   }
 
-  /// Ganze Mail holen (ohne sie dabei als gelesen zu markieren) und danach als gelesen setzen.
+  /// Ganze Mail lesen: zuerst aus dem verschlüsselten Zwischenspeicher, sonst vom
+  /// Server (ohne dabei als gelesen zu markieren) und danach als gelesen setzen.
   Future<MailContent> read(MailHeader h) async {
-    final c = await _connect();
-    try {
-      await c.selectMailboxByPath(h.path);
-      final r = await c.uidFetchMessage(h.uid, 'BODY.PEEK[]');
-      if (r.messages.isEmpty) throw StateError('Die Mail ist auf dem Server nicht mehr vorhanden.');
-      final m = r.messages.first;
-      final plain = m.decodeTextPlainPart();
-      final html = plain == null || plain.trim().isEmpty ? m.decodeTextHtmlPart() : null;
-      final text = html != null ? htmlToText(html) : (plain ?? '');
-      final attachments = <String>[];
+    final cache = await MailCache.instance();
+    final key = MailCache.keyFor(account.id, h.path, db.uidValidity(account.id, h.path), h.uid);
+    MimeMessage? m;
+    var fromCache = false;
+    final cached = await cache.read(key);
+    if (cached != null) {
       try {
-        for (final info in m.findContentInfo(disposition: ContentDisposition.attachment)) {
-          attachments.add(info.fileName ?? 'Anhang');
-        }
+        m = MimeMessage.parseFromText(utf8.decode(cached, allowMalformed: true));
+        fromCache = true;
       } catch (_) {}
-      if (!h.seen) {
-        try {
-          await c.uidMarkSeen(MessageSequence.fromId(h.uid, isUid: true));
-          db.setFlags(account.id, h.path, {h.uid: (seen: true, flagged: h.flagged, answered: h.answered)});
-        } catch (_) {}
-      }
-      return MailContent(
-        header: h,
-        from: _addr(m.from ?? m.envelope?.from),
-        to: _addr(m.to ?? m.envelope?.to),
-        cc: _addr(m.cc ?? m.envelope?.cc),
-        text: text.trim().isEmpty ? '(Kein Text)' : text,
-        isHtmlFallback: html != null,
-        attachmentNames: attachments,
-      );
-    } finally {
-      await _close(c);
     }
+    if (m == null || !h.seen) {
+      final c = await _connect();
+      try {
+        await c.selectMailboxByPath(h.path);
+        if (m == null) {
+          final r = await c.uidFetchMessage(h.uid, 'BODY.PEEK[]');
+          if (r.messages.isEmpty) throw StateError('Die Mail ist auf dem Server nicht mehr vorhanden.');
+          m = r.messages.first;
+          try {
+            await cache.write(key, utf8.encode(m.renderMessage()), maxBytes: stows.mailCacheMb.value * 1024 * 1024);
+          } catch (_) {}
+        }
+        if (!h.seen) {
+          try {
+            await c.uidMarkSeen(MessageSequence.fromId(h.uid, isUid: true));
+            db.setFlags(account.id, h.path, {h.uid: (seen: true, flagged: h.flagged, answered: h.answered)});
+          } catch (_) {}
+        }
+      } on Object {
+        // Offline, aber im Zwischenspeicher: trotzdem anzeigen.
+        if (m == null) rethrow;
+      } finally {
+        await _close(c);
+      }
+    }
+    return contentOf(h, m!, fromCache: fromCache);
+  }
+
+  /// Zerlegt eine Mail in Text, HTML, eingebettete Bilder und Anhänge.
+  static MailContent contentOf(MailHeader h, MimeMessage m, {bool fromCache = false}) {
+    final plain = m.decodeTextPlainPart()?.trim() ?? '';
+    final html = m.decodeTextHtmlPart();
+    final text = plain.isNotEmpty ? plain : (html != null ? htmlToText(html) : '');
+
+    final cids = <String, String>{};
+    var budget = 15 * 1024 * 1024;
+    for (final p in m.allPartsFlat) {
+      final cid = p.getHeaderValue('content-id');
+      if (cid == null) continue;
+      final type = p.mediaType;
+      if (type.top != MediaToptype.image) continue;
+      final bytes = p.decodeContentBinary();
+      if (bytes == null || bytes.length > budget) continue;
+      budget -= bytes.length;
+      cids[cid.trim().replaceAll(RegExp('[<>]'), '')] = 'data:${type.text};base64,${base64.encode(bytes)}';
+    }
+
+    final attachments = <MailAttachment>[];
+    try {
+      for (final info in m.findContentInfo()) {
+        attachments.add(MailAttachment(
+          name: info.fileName ?? 'Anhang',
+          mime: info.mediaType?.text ?? 'application/octet-stream',
+          fetchId: info.fetchId,
+          size: info.size,
+        ));
+      }
+    } catch (_) {}
+
+    return MailContent(
+      header: h,
+      from: _addr(m.from ?? m.envelope?.from),
+      to: _addr(m.to ?? m.envelope?.to),
+      cc: _addr(m.cc ?? m.envelope?.cc),
+      text: text,
+      html: html,
+      cidImages: cids,
+      attachments: attachments,
+      message: m,
+      fromCache: fromCache,
+    );
   }
 
   /// Zahl am Reiter: Ungelesene in den Posteingängen aller Konten.

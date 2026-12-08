@@ -7,8 +7,11 @@ import 'package:sqlite3/sqlite3.dart';
 
 /// Ein Ordner eines Kontos.
 class MailFolder {
-  const MailFolder({required this.acc, required this.path, required this.name, required this.flags, this.unseen = 0});
+  const MailFolder({required this.acc, required this.path, required this.name, required this.flags, this.unseen = 0, this.sep = ''});
   final String acc;
+
+  /// Ordner-Trennzeichen des Servers (z. B. „.“ oder „/“), leer = unbekannt.
+  final String sep;
   final String path;
   final String name;
 
@@ -25,6 +28,17 @@ class MailFolder {
     'trash' => 5,
     _ => 10,
   };
+}
+
+/// Filter der Mailliste.
+enum MailFilter {
+  all('Alle'),
+  unread('Ungelesen'),
+  read('Gelesen'),
+  flagged('Markiert');
+
+  const MailFilter(this.label);
+  final String label;
 }
 
 /// Kopfzeile einer Mail in der Liste.
@@ -145,6 +159,12 @@ class MailDb {
         PRAGMA user_version = 3;
       ''');
     }
+    if (v < 4) {
+      db.execute('''
+        ALTER TABLE folders ADD COLUMN sep TEXT NOT NULL DEFAULT '';
+        PRAGMA user_version = 4;
+      ''');
+    }
   }
 
   // ---------- Häufige Verschiebe-Ziele ----------
@@ -167,22 +187,22 @@ class MailDb {
   void setValue(String k, String v) => db.execute('INSERT OR REPLACE INTO kv(k, v) VALUES(?, ?)', [k, v]);
 
   /// Posteingänge aller Konten zusammen (Sammeleingang), neueste zuerst.
-  List<MailHeader> unifiedInbox(List<String> accs, {int limit = 200}) {
+  List<MailHeader> unifiedInbox(List<String> accs, {int limit = 200, MailFilter filter = MailFilter.all}) {
     if (accs.isEmpty) return const [];
     final marks = List.filled(accs.length, '?').join(',');
     final rows = db.select(
       'SELECT m.* FROM msgs m JOIN folders f ON f.acc = m.acc AND f.path = m.path '
-      "WHERE f.flags = 'inbox' AND m.acc IN ($marks) ORDER BY m.date DESC, m.uid DESC LIMIT ?",
+      "WHERE f.flags = 'inbox' AND m.acc IN ($marks)${_filterSql(filter, 'm.')} ORDER BY m.date DESC, m.uid DESC LIMIT ?",
       [...accs, limit],
     );
     return [for (final r in rows) _row(r)];
   }
 
-  int unifiedCount(List<String> accs) {
+  int unifiedCount(List<String> accs, {MailFilter filter = MailFilter.all}) {
     if (accs.isEmpty) return 0;
     final marks = List.filled(accs.length, '?').join(',');
     return db.select(
-      "SELECT count(*) AS n FROM msgs m JOIN folders f ON f.acc = m.acc AND f.path = m.path WHERE f.flags = 'inbox' AND m.acc IN ($marks)",
+      "SELECT count(*) AS n FROM msgs m JOIN folders f ON f.acc = m.acc AND f.path = m.path WHERE f.flags = 'inbox' AND m.acc IN ($marks)${_filterSql(filter, 'm.')}",
       accs,
     ).first['n'] as int;
   }
@@ -220,11 +240,11 @@ class MailDb {
         }
       }
       final st = db.prepare(
-        'INSERT INTO folders(acc, path, name, flags) VALUES(?, ?, ?, ?) '
-        'ON CONFLICT(acc, path) DO UPDATE SET name = excluded.name, flags = excluded.flags',
+        'INSERT INTO folders(acc, path, name, flags, sep) VALUES(?, ?, ?, ?, ?) '
+        'ON CONFLICT(acc, path) DO UPDATE SET name = excluded.name, flags = excluded.flags, sep = excluded.sep',
       );
       for (final f in folders) {
-        st.execute([acc, f.path, f.name, f.flags]);
+        st.execute([acc, f.path, f.name, f.flags, f.sep]);
       }
       st.close();
       db.execute('COMMIT');
@@ -235,10 +255,10 @@ class MailDb {
   }
 
   List<MailFolder> folders(String acc) {
-    final rows = db.select('SELECT path, name, flags, unseen FROM folders WHERE acc = ?', [acc]);
+    final rows = db.select('SELECT path, name, flags, unseen, sep FROM folders WHERE acc = ?', [acc]);
     final list = [
       for (final r in rows)
-        MailFolder(acc: acc, path: r['path'] as String, name: r['name'] as String, flags: r['flags'] as String, unseen: r['unseen'] as int),
+        MailFolder(acc: acc, path: r['path'] as String, name: r['name'] as String, flags: r['flags'] as String, unseen: r['unseen'] as int, sep: r['sep'] as String),
     ];
     list.sort((a, b) {
       final c = a.sortRank.compareTo(b.sortRank);
@@ -328,10 +348,17 @@ class MailDb {
     }
   }
 
+  static String _filterSql(MailFilter f, [String t = '']) => switch (f) {
+    MailFilter.all => '',
+    MailFilter.unread => ' AND ${t}seen = 0',
+    MailFilter.read => ' AND ${t}seen = 1',
+    MailFilter.flagged => ' AND ${t}flagged = 1',
+  };
+
   /// Kopfzeilen eines Ordners, neueste zuerst.
-  List<MailHeader> headers(String acc, String path, {int limit = 200, int offset = 0}) {
+  List<MailHeader> headers(String acc, String path, {int limit = 200, int offset = 0, MailFilter filter = MailFilter.all}) {
     final rows = db.select(
-      'SELECT * FROM msgs WHERE acc = ? AND path = ? ORDER BY date DESC, uid DESC LIMIT ? OFFSET ?',
+      'SELECT * FROM msgs WHERE acc = ? AND path = ?${_filterSql(filter)} ORDER BY date DESC, uid DESC LIMIT ? OFFSET ?',
       [acc, path, limit, offset],
     );
     return [for (final r in rows) _row(r)];
@@ -366,8 +393,8 @@ class MailDb {
     return [for (final r in rows) _row(r)];
   }
 
-  int count(String acc, String path) =>
-      db.select('SELECT count(*) AS n FROM msgs WHERE acc = ? AND path = ?', [acc, path]).first['n'] as int;
+  int count(String acc, String path, {MailFilter filter = MailFilter.all}) =>
+      db.select('SELECT count(*) AS n FROM msgs WHERE acc = ? AND path = ?${_filterSql(filter)}', [acc, path]).first['n'] as int;
 
   /// Alles eines Kontos entfernen (Konto gelöscht).
   void removeAccount(String acc) {

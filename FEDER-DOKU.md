@@ -1080,3 +1080,10 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Ordner verwalten (⋮): anlegen (oben oder als Unterordner), umbenennen, löschen mit Rückfrage. Sonderordner sind geschützt.
 - Ordnerauswahl mit Suche; beim Verschieben stehen die fünf meistgenutzten Ziele oben (Zähler je Konto in der Mail-Datenbank).
 - **Unsicher:** WorkManager-Abstände sind Mindestwerte; Android verschiebt Läufe bei Akkusparmodus.
+
+## Post, Phase 3 (Branch `feature/post-3`)
+- HTML-Mails: Bereinigung mit Positivliste (`mail_html.dart`, Paket `html`), Anzeige mit `flutter_widget_from_html_core` (ohne JavaScript, ohne WebView). Externe Bilder und CSS-`url()` nur nach „Laden“, Zählpixel (≤ 2 px) werden entfernt. `cid:`-Bilder werden aus der Mail eingebettet. Umschalter Text/formatiert.
+- Links: Rückfrage mit Zieladresse und Hinweis bei http, Öffnen im externen Browser.
+- Anhänge: Öffnen, Speichern unter, Teilen. Zum Öffnen/Teilen liegt die Datei kurz unverschlüsselt im App-Cache und wird beim Schließen der Mail gelöscht.
+- Zwischenspeicher: ganze Mails verschlüsselt (`LocalCrypto`) auf der SD-Karte (sonst intern), Obergrenze wählbar (Standard 1 GB), älteste zuerst gelöscht; Mails über 25 MB werden nicht zwischengespeichert. Schlüssel enthält UIDVALIDITY. Offline lesbar.
+- Ordnerbaum zum Auf- und Zuklappen (Trennzeichen je Ordner in der Datenbank), Filter Alle/Ungelesen/Gelesen/Markiert, Suche im Sammeleingang über alle Konten, Postfächer sortieren.

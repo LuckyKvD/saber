@@ -92,6 +92,9 @@ class Stows {
   final mailFetchMin = PlainStow('mailFetchMin', 15, volatile: !_isOnMainIsolate);
   final mailNotify = PlainStow('mailNotify', true, volatile: !_isOnMainIsolate);
   final mailNotifyContent = PlainStow('mailNotifyContent', true, volatile: !_isOnMainIsolate);
+
+  /// Feder-Post: Größe des verschlüsselten Mail-Zwischenspeichers in MB.
+  final mailCacheMb = PlainStow('mailCacheMb', 1024, volatile: !_isOnMainIsolate);
   final iv = SecureStow('iv', '', volatile: !_isOnMainIsolate);
 
   final pfp = PlainStow<Uint8List?>(

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/mail/mail_cache.dart';
+import 'package:saber/data/mail/folder_tree.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/prefs.dart';
@@ -68,6 +70,83 @@ class _FolderPicker extends StatefulWidget {
   State<_FolderPicker> createState() => _FolderPickerState();
 }
 
+/// Ein- und Ausklappen merkt sich Feder für die laufende Sitzung.
+final mailExpandedFolders = <String>{};
+
+/// Baumansicht der Ordner zum Auf- und Zuklappen.
+class MailFolderTree extends StatefulWidget {
+  const MailFolderTree({super.key, required this.folders, required this.itemBuilder});
+  final List<MailFolder> folders;
+
+  /// Baut die Zeile; [toggle] klappt auf/zu (null bei Ordnern ohne Unterordner).
+  final Widget Function(FolderNode node, bool expanded, VoidCallback? toggle) itemBuilder;
+
+  @override
+  State<MailFolderTree> createState() => _MailFolderTreeState();
+}
+
+class _MailFolderTreeState extends State<MailFolderTree> {
+  @override
+  Widget build(BuildContext context) {
+    final tree = buildFolderTree(widget.folders);
+    final visible = visibleFolderNodes(tree, mailExpandedFolders);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final n in visible)
+          widget.itemBuilder(
+            n,
+            mailExpandedFolders.contains(n.path),
+            n.hasChildren
+                ? () => setState(() {
+                      if (!mailExpandedFolders.remove(n.path)) mailExpandedFolders.add(n.path);
+                    })
+                : null,
+          ),
+      ],
+    );
+  }
+}
+
+/// Zeile im Ordnerbaum mit Einrückung und Pfeil zum Aufklappen.
+Widget mailFolderTreeTile(
+  BuildContext context,
+  FolderNode n,
+  bool expanded,
+  VoidCallback? toggle, {
+  String? selected,
+  ValueChanged<MailFolder>? onSelect,
+  Widget? trailing,
+}) {
+  final f = n.folder;
+  return ListTile(
+    dense: true,
+    contentPadding: EdgeInsets.only(left: 8.0 + n.depth * 20, right: 8),
+    leading: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 32,
+          child: toggle == null
+              ? null
+              : IconButton(
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  tooltip: expanded ? 'Zuklappen' : 'Aufklappen',
+                  icon: Icon(expanded ? Icons.expand_more : Icons.chevron_right),
+                  onPressed: toggle,
+                ),
+        ),
+        Icon(f == null ? Icons.folder_open_outlined : mailFolderIcon(f.flags)),
+      ],
+    ),
+    title: Text(n.label, style: f == null ? TextStyle(color: Theme.of(context).disabledColor) : null),
+    trailing: trailing ?? ((f?.unseen ?? 0) > 0 ? Text('${f!.unseen}') : null),
+    selected: f != null && f.path == selected,
+    onTap: f == null ? toggle : (onSelect == null ? null : () => onSelect(f)),
+  );
+}
+
 class _FolderPickerState extends State<_FolderPicker> {
   var _q = '';
 
@@ -112,7 +191,20 @@ class _FolderPickerState extends State<_FolderPicker> {
                       for (final f in top) _tile(f),
                       const Divider(),
                     ],
-                    for (final f in list) _tile(f),
+                    if (_q.trim().isEmpty)
+                      MailFolderTree(
+                        folders: all,
+                        itemBuilder: (n, exp, toggle) => mailFolderTreeTile(
+                          context,
+                          n,
+                          exp,
+                          toggle,
+                          selected: widget.selected,
+                          onSelect: (f) => Navigator.pop(context, f),
+                        ),
+                      )
+                    else
+                      for (final f in list) _tile(f),
                     if (list.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Kein Ordner gefunden.', textAlign: TextAlign.center)),
                   ],
                 ),
@@ -272,3 +364,57 @@ Future<void> showMailFetchSettings(BuildContext context) => showDialog<void>(
     ),
   ),
 );
+
+/// Zwischenspeicher: Größe, Ort, Obergrenze, leeren.
+Future<void> showMailCacheSettings(BuildContext context) async {
+  final cache = await MailCache.instance();
+  var size = await cache.size();
+  if (!context.mounted) return;
+  String mb(int b) => '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => AlertDialog(
+        title: const Text('Zwischenspeicher'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Gelesene Mails werden verschlüsselt zwischengespeichert und lassen sich so auch ohne Internet erneut öffnen. '
+                'Ort: ${cache.onSdCard ? 'SD-Karte' : 'interner Speicher'}. Belegt: ${mb(size)}.'),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<int>(
+              initialValue: const [0, 256, 512, 1024, 2048, 4096].contains(stows.mailCacheMb.value) ? stows.mailCacheMb.value : 1024,
+              decoration: const InputDecoration(labelText: 'Höchstens'),
+              items: const [
+                DropdownMenuItem(value: 0, child: Text('Aus')),
+                DropdownMenuItem(value: 256, child: Text('256 MB')),
+                DropdownMenuItem(value: 512, child: Text('512 MB')),
+                DropdownMenuItem(value: 1024, child: Text('1 GB')),
+                DropdownMenuItem(value: 2048, child: Text('2 GB')),
+                DropdownMenuItem(value: 4096, child: Text('4 GB')),
+              ],
+              onChanged: (v) async {
+                stows.mailCacheMb.value = v ?? 1024;
+                await cache.prune(stows.mailCacheMb.value * 1024 * 1024);
+                size = await cache.size();
+                setState(() {});
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await cache.clear();
+              size = await cache.size();
+              setState(() {});
+            },
+            child: const Text('Leeren'),
+          ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fertig')),
+        ],
+      ),
+    ),
+  );
+}

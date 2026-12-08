@@ -42,6 +42,9 @@ class _MailHomeState extends State<MailHome> {
   /// Sammeleingang: Posteingänge aller Konten zusammen.
   var _unified = false;
 
+  /// Filter der Liste (alle, ungelesen, gelesen, markiert).
+  var _filter = MailFilter.all;
+
   MailAccount? _accOf(MailHeader h) => (_accounts ?? const <MailAccount>[]).where((a) => a.id == h.acc).firstOrNull;
 
   @override
@@ -81,12 +84,12 @@ class _MailHomeState extends State<MailHome> {
       _folders = folders;
       _folder = current;
       if (_unified) {
-        _headers = db.unifiedInbox(ids, limit: _limit).where((h) => !_pending.contains(_key(h))).toList();
-        _total = db.unifiedCount(ids);
+        _headers = db.unifiedInbox(ids, limit: _limit, filter: _filter).where((h) => !_pending.contains(_key(h))).toList();
+        _total = db.unifiedCount(ids, filter: _filter);
         return;
       }
-      _headers = current == null ? const [] : db.headers(acc.id, current.path, limit: _limit).where((h) => !_pending.contains(_key(h))).toList();
-      _total = current == null ? 0 : db.count(acc.id, current.path);
+      _headers = current == null ? const [] : db.headers(acc.id, current.path, limit: _limit, filter: _filter).where((h) => !_pending.contains(_key(h))).toList();
+      _total = current == null ? 0 : db.count(acc.id, current.path, filter: _filter);
     });
   }
 
@@ -278,10 +281,45 @@ class _MailHomeState extends State<MailHome> {
     }
   }
 
+  Future<void> _sortAccounts() async {
+    final list = [...?_accounts];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Postfächer sortieren'),
+          content: SizedBox(
+            width: 360,
+            height: 60.0 * list.length + 20,
+            child: ReorderableListView(
+              buildDefaultDragHandles: true,
+              onReorder: (a, b) => setState(() {
+                if (b > a) b--;
+                list.insert(b, list.removeAt(a));
+              }),
+              children: [for (final a in list) ListTile(key: ValueKey(a.id), leading: const Icon(Icons.drag_handle), title: Text(a.label))],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Speichern')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await MailAccounts.save(list);
+    await _load();
+  }
+
   void _openSearch() {
     final acc = _acc, db = _db;
     if (acc == null || db == null) return;
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailSearchPage(account: acc, db: db, folders: _folders, folder: _folder))).then((_) => _showLocal());
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(
+          builder: (_) => MailSearchPage(account: acc, db: db, folders: _folders, folder: _unified ? null : _folder, allAccounts: _unified ? (_accounts ?? const []) : const []),
+        ))
+        .then((_) => _showLocal());
   }
 
   String _date(DateTime d) {
@@ -362,6 +400,10 @@ class _MailHomeState extends State<MailHome> {
                       showSwipeSettings(context);
                     case 'fetch':
                       showMailFetchSettings(context);
+                    case 'sort':
+                      _sortAccounts();
+                    case 'storage':
+                      showMailCacheSettings(context);
                     case 'folders':
                       final a = _acc, d = _db;
                       if (a != null && d != null) {
@@ -378,11 +420,37 @@ class _MailHomeState extends State<MailHome> {
                   if (!_unified) const PopupMenuItem(value: 'folders', child: Text('Ordner verwalten')),
                   const PopupMenuItem(value: 'swipe', child: Text('Wischgesten')),
                   const PopupMenuItem(value: 'fetch', child: Text('Abruf und Meldungen')),
+                  const PopupMenuItem(value: 'storage', child: Text('Zwischenspeicher')),
+                  if (accounts.length > 1) const PopupMenuItem(value: 'sort', child: Text('Postfächer sortieren')),
                   const PopupMenuItem(value: 'edit', child: Text('Konto bearbeiten')),
                   const PopupMenuItem(value: 'new', child: Text('Konto hinzufügen')),
                   const PopupMenuItem(value: 'check', child: Text('Server prüfen')),
                 ],
               ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 40,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            children: [
+              for (final f in MailFilter.values)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    key: Key('mail-filter-${f.name}'),
+                    label: Text(f.label),
+                    selected: _filter == f,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) {
+                      _filter = f;
+                      _limit = 200;
+                      _showLocal();
+                    },
+                  ),
+                ),
             ],
           ),
         ),
@@ -401,7 +469,7 @@ class _MailHomeState extends State<MailHome> {
                 ? ListView(children: [
                     Padding(
                       padding: const EdgeInsets.all(32),
-                      child: Text(_busy ? 'Wird geladen …' : 'Keine Mails in diesem Zeitraum.', textAlign: TextAlign.center),
+                      child: Text(_busy ? 'Wird geladen …' : (_filter == MailFilter.all ? 'Keine Mails in diesem Zeitraum.' : 'Keine Mails für den Filter „${_filter.label}“.'), textAlign: TextAlign.center),
                     ),
                     if (!_busy && _folder != null && !_unified) _footer(),
                   ])

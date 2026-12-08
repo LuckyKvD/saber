@@ -69,6 +69,8 @@ dependencies:
   cryptography: 2.9.0
   pointycastle: ^4.0.0  # Saber-Altentschlüsselung (Import); vorher encrypt-Paket
   enough_mail: 3.0.0  # Feder-Post: IMAP/SMTP (MPL-2.0, unverändert genutzt)
+  html: ^0.15.6  # Feder-Post: HTML-Mails bereinigen (BSD-3-Clause)
+  flutter_widget_from_html_core: ^0.17.4  # Feder-Post: HTML-Mails anzeigen, ohne JavaScript (MIT)
   sqlite3: ^3.9.3  # Feder-Post: verschlüsselte Mail-Datenbank (MIT; SQLite3MultipleCiphers MIT, siehe hooks unten)
 
   http: ^1.1.0
