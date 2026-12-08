@@ -1130,3 +1130,20 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - KI beim Schreiben: Knopf in der Mail (Rechtschreibung/Grammatik, mit Emojis, professionell, locker, frei). Der Text verlässt das Gerät erst bei „Senden“ im KI-Dialog.
 - Anzeigen mit Aktion (Rückgängig …) verschwinden nach der eingestellten Zeit (`persist: false`).
 - Telefonleiste fragt den echten Anrufstatus beim Telefon nach (beim Zurückkehren in die App und alle 3 Sekunden, solange sie sichtbar ist).
+
+## Post, Phase 7 (Branch `feature/post-4`): neue Startseiten-Widgets, Android-Widget E-Mail, Mail-Rechtschreibung
+
+- **Startseite (`lib/pages/home/dash/dash_extra.dart`)**: neue Widget-Typen `agenda` (Termine und Aufgaben gemischt, nach Tagen gruppiert,
+  Überfälliges zuerst), `mail` (neueste Mails aus dem Sammeleingang, Anzahl und „nur ungelesen“ einstellbar, liest nur die lokale
+  Mail-Datenbank), `wetter` (aktuell plus 3 Tage mit Symbol, Höchst-/Tiefstwert, Regen; Tageswerte aus den Stundendaten über `WxForecast.day`)
+  und `wechsel` (zeigt reihum gewählte Widgets, Wechselzeit 5–60 s, Berührung hält 30 s an, im Bearbeitungsmodus Pause).
+- **Kontakte-Symbol** aus der Dashboard-Leiste entfernt; die Kontaktseite (Abgleich, Favoriten) bleibt im Menü „⋮“.
+- **Android-Widget „Feder E-Mail“** (`MailWidget` in `AgendaWidgets.kt`): nutzt Layout und Liste der Agenda-Widgets. Daten liegen als Datei
+  `mail_widget.json` im privaten App-Speicher und werden nur geschrieben, solange ein Mail-Widget existiert (Marke `mail_widget_on`, angelegt
+  in `onEnabled`, mit den Daten gelöscht in `onDisabled`). Inhalt: Absender, Betreff, Zeit – unverschlüsselt wie bei den anderen Widgets.
+  Aktualisierung sofort, wenn Feder im Vordergrund ist (Kanal `refreshMail`); nach Hintergrundabrufen beim nächsten Android-Update (ca. 30 Min.).
+  Antippen öffnet Organizer → E-Mail.
+- **Mail-Rechtschreibung** (`lib/pages/mail/mail_spell.dart`): Hunspell wie in Dokumenten, Wellenlinien über `QuillEditorConfig.textSpanBuilder`,
+  Vorschlagsleiste unter dem Textfeld, im Menü abschaltbar. Prüft nur Deutsch.
+- **Mail-KI**: „Rechtschreibung und Grammatik prüfen, mit vielen Emojis anreichern“ (mehrere Emojis je Absatz, Anrede und Gruß ohne).
+- Tests: `test/dash_phase7_test.dart`, `test/mail_spell_test.dart`, `test/nav_opencontainer_test.dart`.
