@@ -84,6 +84,14 @@ class const TopAdwaitaNavbar({
     );
   }
 
+  /// Das Menü-Widget sitzt zwischen Leiste und Reiter: die Rolle „Reiter“ muss außen stehen.
+  Widget _tabRole(bool selected, Widget child) => Semantics(
+    role: SemanticsRole.tab,
+    selected: selected,
+    explicitChildNodes: true,
+    child: child,
+  );
+
   Widget _buildItem(BuildContext context, _Item it, List<HomeRoute> routes, bool selected, bool showLabel) {
     switch (it.kind) {
       case _Kind.route:
@@ -94,7 +102,7 @@ class const TopAdwaitaNavbar({
           onTap: () => onDestinationSelected?.call(it.index),
         );
       case _Kind.office:
-        return MenuAnchor(
+        return _tabRole(selected, MenuAnchor(
           menuChildren: [
             for (final i in it.group)
               MenuItemButton(
@@ -109,11 +117,12 @@ class const TopAdwaitaNavbar({
             icon: const Icon(Icons.business_center_outlined),
             selected: selected,
             showLabel: showLabel,
+            bare: true,
             onTap: () => ctl.isOpen ? ctl.close() : ctl.open(),
           ),
-        );
+        ));
       case _Kind.bookmarks:
-        return ListenableBuilder(
+        return _tabRole(false, ListenableBuilder(
           listenable: BookmarksCache.instance,
           builder: (context, _) => MenuAnchor(
             onOpen: () => BookmarksCache.instance.ensure(),
@@ -141,10 +150,11 @@ class const TopAdwaitaNavbar({
               icon: const Icon(Icons.bookmarks_outlined),
               selected: false,
               showLabel: showLabel,
+              bare: true,
               onTap: () => ctl.isOpen ? ctl.close() : ctl.open(),
             ),
           ),
-        );
+        ));
     }
   }
 
@@ -175,17 +185,25 @@ class const _Tab({
   final HomeRoute? route,
   final String? label,
   final Widget? icon,
+  final bool bare = false,
   required final bool selected,
   required final bool showLabel,
   required final VoidCallback? onTap,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    if (bare) return _button();
     return MergeSemantics(
       child: Semantics(
         role: SemanticsRole.tab,
         selected: selected,
-        child: FilledButton(
+        child: _button(),
+      ),
+    );
+  }
+
+  Widget _button() {
+    return FilledButton(
           onPressed: onTap,
           style: FilledButton.styleFrom(
             backgroundColor: selected ? _gold : Colors.transparent,
@@ -197,8 +215,6 @@ class const _Tab({
             overlayColor: selected ? Colors.transparent : null,
           ),
           child: _TabContent(label: label ?? route!.destination.label, icon: icon ?? route!.destination.icon, showLabel: showLabel),
-        ),
-      ),
     );
   }
 }
