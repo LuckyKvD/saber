@@ -216,6 +216,7 @@ void main() {
       onOpen?.call(u);
       return true;
     };
+    newsOpenLink = (_, u) => newsOpenUrl(u);
     await tester.pumpWidget(MaterialApp(home: NewsPage(api: _api(s), store: MemoryNewsStore(), docs: docs)));
     await tester.pumpAndSettle();
     return s;

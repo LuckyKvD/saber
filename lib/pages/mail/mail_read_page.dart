@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -10,7 +11,10 @@ import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_html.dart';
 import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/data/translate/translator.dart';
 import 'package:saber/pages/attachment_viewer.dart';
+import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
 import 'package:saber/pages/mail/mail_to_feder.dart';
@@ -39,6 +43,40 @@ class _MailReadPageState extends State<MailReadPage> {
   var _allowRemote = false;
   final _tempFiles = <File>[];
   late bool _flagged = widget.header.flagged;
+  String? _translated;
+  bool _showTranslated = false;
+  bool _translating = false;
+
+  Future<void> _translate({bool auto = false}) async {
+    final c = _content;
+    if (c == null || _translating) return;
+    if (_translated != null) {
+      setState(() => _showTranslated = !_showTranslated);
+      return;
+    }
+    if (!Translator.available) {
+      if (!auto && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Kein Übersetzer eingerichtet (Einstellungen → Übersetzer).'),
+        ));
+      }
+      return;
+    }
+    setState(() => _translating = true);
+    try {
+      final r = await Translator.translate(c.text);
+      if (mounted) {
+        setState(() {
+          _translated = r;
+          _showTranslated = true;
+        });
+      }
+    } on TranslateException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _translating = false);
+    }
+  }
 
   Future<void> _plan(MailAction a) async {
     final sync = widget.sync;
@@ -94,6 +132,9 @@ class _MailReadPageState extends State<MailReadPage> {
     try {
       final c = await widget.sync.read(widget.header);
       if (mounted) setState(() => _content = c);
+      if (mounted && stows.translateAuto.value && Translator.available && c.text.trim().isNotEmpty && !Translator.looksGerman(c.text)) {
+        unawaited(_translate(auto: true));
+      }
     } catch (e) {
       if (mounted) setState(() => _error = 'Mail konnte nicht geladen werden: $e');
     }
@@ -138,11 +179,11 @@ class _MailReadPageState extends State<MailReadPage> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Im Browser öffnen')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(stows.linksInFeder.value ? 'Öffnen' : 'Im Browser öffnen')),
         ],
       ),
     );
-    if (ok == true) await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (ok == true && mounted) await openLink(context, uri);
     return true;
   }
 
@@ -272,6 +313,8 @@ class _MailReadPageState extends State<MailReadPage> {
                   _markUnread();
                 case 'html':
                   setState(() => _showHtml = !_showHtml);
+                case 'translate':
+                  _translate();
               }
             },
             itemBuilder: (_) => [
@@ -285,6 +328,7 @@ class _MailReadPageState extends State<MailReadPage> {
               const PopupMenuItem(value: 'archive', child: Text('Archivieren')),
               const PopupMenuItem(value: 'unread', child: Text('Als ungelesen markieren')),
               const PopupMenuItem(value: 'delete', child: Text('Endgültig löschen')),
+              PopupMenuItem(value: 'translate', child: Text(_translated == null ? 'Übersetzen (${Translator.providerLabel})' : (_showTranslated ? 'Original zeigen' : 'Übersetzung zeigen'))),
               if (hasHtml) PopupMenuItem(value: 'html', child: Text(_showHtml ? 'Als Text zeigen' : 'Formatiert zeigen')),
             ],
           ),
@@ -335,7 +379,12 @@ class _MailReadPageState extends State<MailReadPage> {
                   ),
                 ],
                 const Divider(height: 24),
-                if (_showHtml && clean != null)
+                if (_translating) const LinearProgressIndicator(),
+                if (_showTranslated && _translated != null) ...[
+                  Text('Übersetzt mit ${Translator.providerLabel}', style: small),
+                  const SizedBox(height: 6),
+                  SelectableText(_translated!),
+                ] else if (_showHtml && clean != null)
                   HtmlWidget(
                     clean.html,
                     key: ValueKey('html-$_allowRemote'),

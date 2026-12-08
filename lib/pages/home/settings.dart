@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/settings/about_feder.dart';
 import 'package:saber/components/settings/ai_settings_tile.dart';
+import 'package:saber/components/settings/translate_settings_tile.dart';
 import 'package:saber/components/settings/nav_bar_tile.dart';
 import 'package:saber/components/settings/notice_tile.dart';
 import 'package:saber/components/settings/weather_tile.dart';
@@ -229,6 +230,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 const LocalEncryptionTile(),
                 const ServerCleanupTile(),
                 const AiSettingsTile(),
+                const TranslateSettingsTile(),
+                const LinkBrowserTile(),
                 const NoticeSettingsTile(),
                 const WeatherSettingsTile(),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.general),

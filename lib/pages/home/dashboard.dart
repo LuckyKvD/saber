@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:saber/pages/browser/bookmarks_page.dart';
+import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/components/tasks/task_editor.dart';
 import 'package:saber/components/tasks/voice_task_sheet.dart';
 import 'package:saber/data/speech.dart';
@@ -340,6 +342,16 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final favs = [for (final c in _allContacts) if (c.markedFavorite || picked.contains(c.uid)) c];
     stows.dashFavCache.value = jsonEncode([for (final c in favs) c.toJson()]);
     if (mounted) setState(() => _favs = favs);
+  }
+
+  Future<void> _openBookmarks() async {
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BookmarksPage()));
+  }
+
+  Future<void> _openBrowser() async {
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FederBrowserPage()));
   }
 
   Future<void> _openContacts() async {
@@ -1137,10 +1149,14 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                     if (v == 'choose') _choose();
                     if (v == 'dups') _openDuplicates();
                     if (v == 'contacts') _openContacts();
+                    if (v == 'bookmarks') _openBookmarks();
+                    if (v == 'browser') _openBrowser();
                   },
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 'choose', child: Text('Kalender und Aufgabenlisten wählen …')),
                     PopupMenuItem(key: Key('new-contact-btn'), value: 'contacts', child: Text('Kontakte, Abgleich und Favoriten …')),
+                    PopupMenuItem(key: Key('bookmarks-btn'), value: 'bookmarks', child: Text('Lesezeichen (Nextcloud) …')),
+                    PopupMenuItem(key: Key('browser-btn'), value: 'browser', child: Text('Browser …')),
                     PopupMenuItem(key: Key('dup-contacts-btn'), value: 'dups', child: Text('Doppelte Kontakte suchen …')),
                   ],
                 ),

@@ -282,6 +282,17 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// DeepL-API-Schlüssel (Keystore, nicht synchronisiert). Schlüssel, die auf
+  /// `:fx` enden, gehören zum kostenlosen API-Tarif (eigener Server).
+  final deeplKey = SecureStow('deeplKey', '', volatile: !_isOnMainIsolate);
+
+  /// E-Mails in fremder Sprache beim Öffnen automatisch übersetzen.
+  /// Standard aus: der Text geht dabei an DeepL bzw. den KI-Anbieter.
+  final translateAuto = PlainStow('translateAuto', false, volatile: !_isOnMainIsolate);
+
+  /// Links (News, Mails, Lesezeichen) im Feder-Browser öffnen statt extern.
+  final linksInFeder = PlainStow('linksInFeder', true, volatile: !_isOnMainIsolate);
+
   /// App-Sperre per Biometrie oder Geräte-PIN (Feder).
   final appLockEnabled = PlainStow(
     'appLockEnabled',

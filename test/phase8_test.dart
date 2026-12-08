@@ -1,0 +1,121 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:saber/data/bookmarks/bookmarks_api.dart';
+import 'package:saber/data/browser/link_router.dart';
+import 'package:saber/data/translate/translator.dart';
+import 'package:saber/pages/browser/bookmark_dialog.dart';
+
+void main() {
+  group('DeepL', () {
+    test('Server nach Schlüssel', () {
+      expect(Translator.deeplUri('abc:fx').host, 'api-free.deepl.com');
+      expect(Translator.deeplUri('abc').host, 'api.deepl.com');
+    });
+
+    test('Request-Body', () {
+      expect(Translator.deeplBody(['a'], 'de'), {'text': ['a'], 'target_lang': 'DE'});
+      expect(Translator.deeplBody(['a'], 'de', html: true)['tag_handling'], 'html');
+    });
+
+    test('Antwort und Fehler', () {
+      final ok = jsonEncode({
+        'translations': [
+          {'text': 'Hallo'},
+        ],
+      });
+      expect(Translator.parseDeepl(200, ok, 1), ['Hallo']);
+      expect(() => Translator.parseDeepl(403, '', 1), throwsA(isA<TranslateException>()));
+      expect(() => Translator.parseDeepl(456, '', 1), throwsA(isA<TranslateException>()));
+      expect(() => Translator.parseDeepl(200, 'kaputt', 1), throwsA(isA<TranslateException>()));
+      expect(() => Translator.parseDeepl(200, ok, 2), throwsA(isA<TranslateException>()));
+    });
+
+    test('translateAll schickt Auth-Header und teilt in 50er-Pakete', () async {
+      final calls = <http.Request>[];
+      final c = MockClient((r) async {
+        calls.add(r);
+        final n = (jsonDecode(r.body)['text'] as List).length;
+        return http.Response(jsonEncode({'translations': [for (var i = 0; i < n; i++) {'text': 'x$i'}]}), 200);
+      });
+      final r = await Translator.translateAll([for (var i = 0; i < 120; i++) 't$i'], client: c, deeplKeyOverride: 'key:fx');
+      expect(r.length, 120);
+      expect(calls.length, 3);
+      expect(calls.first.headers['Authorization'], 'DeepL-Auth-Key key:fx');
+      expect(calls.first.url.host, 'api-free.deepl.com');
+    });
+
+    test('Deutsch-Erkennung', () {
+      expect(Translator.looksGerman('Hallo Herr Müller, vielen Dank für die Nachricht und die Unterlagen, die wir erhalten haben.'), isTrue);
+      expect(Translator.looksGerman('Dear Sir, please find the attached document for you and thank you for the time with this and that.'), isFalse);
+    });
+  });
+
+  group('Lesezeichen-API', () {
+    test('URL und Arrays', () {
+      final api = BookmarksApi(base: Uri.parse('https://cloud.example/nc'), auth: 'Basic x');
+      final u = api.uri('/bookmark', {'page': 0, 'tags': ['a', 'b c'], 'search': ['x']});
+      expect(u.path, '/nc/index.php/apps/bookmarks/public/rest/v2/bookmark');
+      expect(u.query, 'page=0&tags%5B%5D=a&tags%5B%5D=b+c&search%5B%5D=x');
+    });
+
+    test('list/create mit Mock', () async {
+      final seen = <http.Request>[];
+      final c = MockClient((r) async {
+        seen.add(r);
+        if (r.method == 'GET') {
+          return http.Response(jsonEncode({'status': 'success', 'data': [
+            {'id': 1, 'url': 'https://a.de', 'title': '', 'tags': ['t'], 'folders': [3]},
+          ]}), 200);
+        }
+        return http.Response(jsonEncode({'status': 'success', 'item': {}, 'data': {'id': 9, 'url': 'https://b.de', 'title': 'B'}}), 200);
+      });
+      final api = BookmarksApi(client: c, base: Uri.parse('https://c.example'), auth: 'Basic x');
+      final l = await api.list(search: 'foo bar');
+      expect(l.single.title, 'https://a.de');
+      expect(l.single.folders, [3]);
+      expect(seen.first.headers['Authorization'], 'Basic x');
+      final b = await api.create(url: 'https://b.de', title: 'B', tags: ['x']);
+      expect(b.id, 9);
+      expect(jsonDecode(seen.last.body)['tags'], ['x']);
+    });
+
+    test('Fehlerfälle', () {
+      expect(() => BookmarksApi.parse(401, ''), throwsA(isA<BookmarkException>()));
+      expect(() => BookmarksApi.parse(404, ''), throwsA(isA<BookmarkException>()));
+      expect(() => BookmarksApi.parse(200, '{"status":"error","data":"nope"}'), throwsA(isA<BookmarkException>()));
+      expect(() => BookmarksApi.parse(200, 'x'), throwsA(isA<BookmarkException>()));
+    });
+
+    test('Ordnerbaum und Tags', () {
+      final tree = [BookmarkFolder(1, 'A', -1, [BookmarkFolder(2, 'B', 1)])];
+      expect(flattenFolders(tree).map((f) => f.title), ['A', '  B']);
+      expect(parseTags(' a, b ,A,, c'), ['a', 'b', 'c']);
+    });
+  });
+
+  group('Browser-Eingabe', () {
+    test('Adresse oder Suche', () {
+      expect(BrowserInput.resolve('example.com/x').toString(), 'https://example.com/x');
+      expect(BrowserInput.resolve('http://a.de').toString(), 'http://a.de');
+      expect(BrowserInput.resolve('wetter berlin').toString(), 'https://duckduckgo.com/?q=wetter+berlin');
+      expect(BrowserInput.resolve('hallo').toString(), startsWith('https://duckduckgo.com/'));
+      expect(BrowserInput.resolve('').toString(), 'about:blank');
+    });
+
+    test('Link-Routing', () {
+      expect(BrowserInput.openInFeder(Uri.parse('https://a.de'), pref: true), isTrue);
+      expect(BrowserInput.openInFeder(Uri.parse('https://a.de'), pref: false), isFalse);
+      expect(BrowserInput.openInFeder(Uri.parse('mailto:a@b.de'), pref: true), isFalse);
+    });
+
+    test('JS-Ergebnis auspacken', () {
+      final inner = jsonEncode(['a', 'b']);
+      expect(BrowserInput.unwrapJs(jsonEncode(inner)), ['a', 'b']);
+      expect(BrowserInput.unwrapJs(inner), ['a', 'b']);
+      expect(BrowserInput.unwrapJs('plain'), 'plain');
+    });
+  });
+}

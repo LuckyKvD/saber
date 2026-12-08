@@ -9,10 +9,18 @@ import 'package:saber/pages/news/news_thumb.dart';
 import 'package:saber/data/news/news_to_doc.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Öffnet eine Adresse im Standardbrowser (in Tests austauschbar).
 Future<bool> Function(Uri url) newsOpenUrl = (u) => launchUrl(u, mode: LaunchMode.externalApplication);
+
+/// Öffnet einen Link je nach Einstellung im Feder-Browser oder extern
+/// (in Tests austauschbar).
+Future<bool> Function(BuildContext context, Uri url) newsOpenLink = (context, u) async {
+  await openLink(context, u);
+  return true;
+};
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -283,7 +291,7 @@ class _NewsPageState extends State<NewsPage> {
                   _deleteFeed(f);
                 case 'site':
                   final u = Uri.tryParse(f.link.isEmpty ? f.url : f.link);
-                  if (u != null && (u.scheme == 'https' || u.scheme == 'http')) newsOpenUrl(u);
+                  if (u != null && (u.scheme == 'https' || u.scheme == 'http')) newsOpenLink(context, u);
               }
             },
             itemBuilder: (_) => [
@@ -862,7 +870,7 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
       _msg('Dieser Artikel hat keine Webadresse.');
       return;
     }
-    if (!await newsOpenUrl(u)) _msg('Der Browser konnte nicht geöffnet werden.');
+    if (!await newsOpenLink(context, u)) _msg('Der Browser konnte nicht geöffnet werden.');
   }
 
   String get _source {
