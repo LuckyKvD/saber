@@ -14,7 +14,7 @@ import 'package:saber/data/prefs.dart';
 /// Feder-Post im laufenden Programm: gleicht die Posteingänge beim Start, beim
 /// Zurückkehren in die App und regelmäßig (alle [interval]) ab, unabhängig davon,
 /// welche Seite offen ist. Aktualisiert den roten Zähler und meldet neue Mails,
-/// wenn Feder nicht im Vordergrund ist.
+/// außer die Mail-Liste ist gerade auf dem Bildschirm.
 class MailService with WidgetsBindingObserver {
   MailService._();
   static final instance = MailService._();
@@ -24,6 +24,9 @@ class MailService with WidgetsBindingObserver {
 
   /// Zählt hoch, wenn neue Daten in der Mail-Datenbank liegen (die Liste lädt dann neu).
   final changed = ValueNotifier<int>(0);
+
+  /// Von der Mail-Liste gesetzt: Ist sie gerade sichtbar, gibt es keine Meldung (man sieht die Mail ja).
+  bool Function()? mailVisible;
 
   Timer? _timer;
   var _running = false;
@@ -74,7 +77,7 @@ class MailService with WidgetsBindingObserver {
       }
       MailSync.updateBadge(db, accounts);
       changed.value++;
-      if (fresh.isNotEmpty && !_foreground && stows.mailNotify.value) {
+      if (fresh.isNotEmpty && stows.mailNotify.value && !(_foreground && (mailVisible?.call() ?? false))) {
         await showMailNotice(fresh);
       }
     } on Object catch (e) {

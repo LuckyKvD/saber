@@ -11,6 +11,7 @@ import 'package:saber/pages/mail/mail_folders_page.dart';
 import 'package:saber/pages/mail/mail_search_page.dart';
 import 'package:saber/pages/mail/mail_read_page.dart';
 import 'package:saber/pages/mail/server_check_page.dart';
+import 'package:saber/pages/organizer/organizer_page.dart';
 
 /// Chip „E-Mail“ im Organizer: Konten, Ordner, Kopfzeilen, Lesen.
 class MailHome extends StatefulWidget {
@@ -53,12 +54,14 @@ class _MailHomeState extends State<MailHome> {
   void initState() {
     super.initState();
     MailService.instance.changed.addListener(_onServiceChanged);
+    MailService.instance.mailVisible = () => mounted && OrganizerPage.last == OrganizerTab.mail && (ModalRoute.of(context)?.isCurrent ?? true);
     _load();
   }
 
   @override
   void dispose() {
     MailService.instance.changed.removeListener(_onServiceChanged);
+    MailService.instance.mailVisible = null;
     super.dispose();
   }
 

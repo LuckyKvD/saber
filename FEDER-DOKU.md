@@ -1099,3 +1099,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - `MailService` (Hauptprogramm): gleicht die Posteingänge selbstständig ab – 4 s nach dem Start, bei jeder Rückkehr in die App und alle 3 Minuten, unabhängig von der geöffneten Seite. Aktualisiert Zähler und Liste (`changed`) und meldet neue Mails, wenn Feder nicht im Vordergrund ist.
 - Hintergrundauftrag `feder-mail`: beim App-Start mit `ExistingPeriodicWorkPolicy.keep` (Wartezeit beginnt nicht bei jedem Öffnen neu), bei geänderten Einstellungen `replace`. Der Merkstand für Meldungen wird schon beim ersten Abgleich im Vordergrund gesetzt, damit der erste Hintergrundlauf bereits melden kann.
 - „Abruf und Meldungen“ zeigt den letzten Hintergrundlauf (Zeit, Anzahl neu, Fehler; in der Mail-Datenbank, weil der Hintergrund keine Einstellungen schreiben darf), prüft die Meldungserlaubnis und hat eine Testmeldung.
+
+## Post, Phase 3d: Fehlerbehebung Hintergrund
+- Ursache für „Letzter Hintergrundabruf: noch keiner“: Im WorkManager-Isolate wurde `Stows.markAsOnMainIsolate()` nie aufgerufen. Alle Einstellungen waren damit „volatile“ (weder gelesen noch geschrieben, laut stow-Dokumentation), also keine Konten und kein Schlüssel – der Lauf endete sofort. Jetzt wird die Markierung am Anfang von `executeTask` gesetzt (der WorkManager-Isolate hat Plugin-Zugriff). Betrifft auch den Meldungs-Lauf für Termine/Aufgaben/News.
+- Meldungen über neue Mails kommen auch bei geöffnetem Feder, außer die Mail-Liste ist gerade sichtbar.

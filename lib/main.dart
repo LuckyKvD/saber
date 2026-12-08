@@ -446,6 +446,10 @@ void setupMailTask() {
 @pragma('vm:entry-point')
 void doBackgroundSync() {
   Workmanager().executeTask((task, _) async {
+    // Der Hintergrund-Isolate von WorkManager hat Zugriff auf die Plugins. Ohne diese
+    // Markierung wären alle Einstellungen „volatile“ (nichts gelesen, alles Standard):
+    // keine Konten, kein Server, kein Schlüssel.
+    Stows.markAsOnMainIsolate();
     if (task == noticeTaskName) return runNoticeBackground();
     if (task == mailTaskName) return runMailBackground();
     final doneHref = widgetDoneHref(task);
