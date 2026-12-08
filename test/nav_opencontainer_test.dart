@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/mail/mail_folder_panel.dart';
 
 class _R extends ModalRoute<void> {
   _R(String name) : super(settings: RouteSettings(name: name));
@@ -36,5 +37,11 @@ void main() {
     expect(isOwnNavPage(o.topPage!), isFalse);
     o.didPop(note, home);
     expect(o.topPage, same(home));
+  });
+
+  test('Ordnerpanel: Schrift hat immer Kontrast zum Hintergrund', () {
+    expect(mailPanelFg(const Color(0xFFFFFFFF)).computeLuminance() < 0.2, isTrue);
+    expect(mailPanelFg(const Color(0xFFF3EDF7)).computeLuminance() < 0.2, isTrue);
+    expect(mailPanelFg(const Color(0xFF232323)).computeLuminance() > 0.8, isTrue);
   });
 }

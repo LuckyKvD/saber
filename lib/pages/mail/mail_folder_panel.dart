@@ -32,6 +32,21 @@ extension MailFavorites on MailDb {
 
 /// Ordner-Seitenreiter: „Alle Posteingänge“, Favoriten und je Konto der Ordnerbaum mit Zählern.
 /// Mails (auch eine ganze Auswahl) lassen sich per Ziehen auf einen Ordner desselben Kontos verschieben.
+/// Textfarbe mit sicherem Kontrast zum Panel-Hintergrund (hell/dunkel nach Helligkeit).
+Color mailPanelFg(Color bg) => ThemeData.estimateBrightnessForColor(bg) == Brightness.dark ? Colors.white : const Color(0xDE000000);
+
+/// Legt Text-, Symbol- und ListTile-Farben für das Ordnerpanel fest.
+Widget mailPanelTheme(BuildContext context, Color bg, Widget child) {
+  final fg = mailPanelFg(bg);
+  return ListTileTheme(
+    data: ListTileTheme.of(context).copyWith(textColor: fg, iconColor: fg, selectedColor: Theme.of(context).colorScheme.primary),
+    child: IconTheme(
+      data: IconThemeData(color: fg),
+      child: DefaultTextStyle.merge(style: TextStyle(color: fg), child: child),
+    ),
+  );
+}
+
 class MailFolderPanel extends StatefulWidget {
   const MailFolderPanel({
     super.key,
@@ -103,7 +118,7 @@ class _MailFolderPanelState extends State<MailFolderPanel> {
           key: Key('panel-folder-${a.id}-${f.path}'),
           dense: true,
           visualDensity: widget.stage == 1 ? VisualDensity.compact : VisualDensity.standard,
-          titleTextStyle: widget.stage == 1 ? const TextStyle(fontSize: 12) : null,
+          titleTextStyle: widget.stage == 1 ? TextStyle(fontSize: 12, color: selected ? Theme.of(context).colorScheme.primary : mailPanelFg(Theme.of(context).colorScheme.surfaceContainerLow)) : null,
           selected: selected,
           contentPadding: EdgeInsets.only(left: (widget.stage == 1 ? 6.0 : 12.0) + depth * (widget.stage == 1 ? 9 : 14), right: 2),
           leading: lead ?? Icon(mailFolderIcon(f.flags), size: 20),
@@ -186,9 +201,10 @@ class _MailFolderPanelState extends State<MailFolderPanel> {
 
   Widget _iconMode(Widget header, List<(MailAccount, MailFolder)> favs, int inboxUnseen) {
     final multi = widget.accounts.length > 1;
+    final bg = Theme.of(context).colorScheme.surfaceContainerLow;
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
-      child: SafeArea(
+      color: bg,
+      child: mailPanelTheme(context, bg, SafeArea(
         child: ListView(
           key: const Key('mail-folder-panel'),
           children: [
@@ -220,7 +236,7 @@ class _MailFolderPanelState extends State<MailFolderPanel> {
             ],
           ],
         ),
-      ),
+      )),
     );
   }
 
@@ -261,9 +277,10 @@ class _MailFolderPanelState extends State<MailFolderPanel> {
       ],
     );
     if (widget.stage == 0) return _iconMode(header, favs, inboxUnseen);
+    final bg = Theme.of(context).colorScheme.surfaceContainerLow;
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
-      child: SafeArea(
+      color: bg,
+      child: mailPanelTheme(context, bg, SafeArea(
         child: ListView(
           key: const Key('mail-folder-panel'),
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -304,7 +321,7 @@ class _MailFolderPanelState extends State<MailFolderPanel> {
             ],
           ],
         ),
-      ),
+      )),
     );
   }
 }
