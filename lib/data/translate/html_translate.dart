@@ -5,7 +5,7 @@ class MaskedHtml {
   final String html;
   final List<String> parts;
 
-  static final _data = RegExp(r'data:[^"\'\s)]+', caseSensitive: false);
+  static final _data = RegExp('data:[^"\'\s)]+', caseSensitive: false);
 
   static MaskedHtml mask(String input) {
     final parts = <String>[];
