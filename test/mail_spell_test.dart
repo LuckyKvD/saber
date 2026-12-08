@@ -10,7 +10,10 @@ void main() {
 
   Future<MailSpell> run(QuillController c) async {
     final s = MailSpell(c);
-    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    // Wörterbuch lädt asynchron: bis zu 15 s auf den ersten Fund warten.
+    for (var i = 0; i < 150 && s.issues.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
     return s;
   }
 
