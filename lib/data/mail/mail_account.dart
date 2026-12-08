@@ -128,7 +128,12 @@ class MailAccounts {
 
   static Future<void> save(List<MailAccount> accounts) async {
     stows.mailAccounts.value = jsonEncode([for (final a in accounts) a.toJson()]);
+    // Sofort-Abruf: Konten neu laden (eigener Dienst).
+    onChanged?.call();
   }
+
+  /// Wird nach dem Speichern aufgerufen (vom Sofort-Abruf gesetzt).
+  static void Function()? onChanged;
 
   static Future<void> upsert(MailAccount a) async {
     final all = await load();

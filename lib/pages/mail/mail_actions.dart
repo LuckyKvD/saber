@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_cache.dart';
+import 'package:saber/data/mail/mail_push.dart';
 import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/mail/folder_tree.dart';
@@ -329,7 +330,9 @@ Future<void> showMailFetchSettings(BuildContext context) async {
   final platform = Notices.instance.platform;
   await platform.init();
   var allowed = await platform.enabled();
+  var pushRunning = await MailPush.isRunning;
   String last = 'noch keiner';
+  String pushLast = '';
   try {
     final raw = (await MailDb.instance()).getValue('bg:last');
     if (raw != null) {
@@ -337,6 +340,12 @@ Future<void> showMailFetchSettings(BuildContext context) async {
       final t = DateTime.fromMillisecondsSinceEpoch(int.parse(p[0]));
       String two(int n) => n.toString().padLeft(2, '0');
       last = '${two(t.day)}.${two(t.month)}. ${two(t.hour)}:${two(t.minute)} Uhr, ${p[1]} neu${p.length > 2 && p[2].isNotEmpty ? ', Fehler: ${p[2]}' : ''}';
+    }
+    final rawPush = (await MailDb.instance()).getValue('push:last');
+    if (rawPush != null) {
+      final t = DateTime.fromMillisecondsSinceEpoch(int.parse(rawPush.split('|').first));
+      String two(int n) => n.toString().padLeft(2, '0');
+      pushLast = 'zuletzt ${two(t.day)}.${two(t.month)}. ${two(t.hour)}:${two(t.minute)} Uhr';
     }
   } catch (_) {}
   if (!context.mounted) return;
@@ -361,6 +370,26 @@ Future<void> showMailFetchSettings(BuildContext context) async {
                   DropdownMenuItem(value: 180, child: Text('alle 3 Stunden')),
                 ],
                 onChanged: (v) => setState(() => stows.mailFetchMin.value = v ?? 15),
+              ),
+              SwitchListTile(
+                key: const Key('mail-push'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Sofort-Abruf (dauerhaft verbunden)'),
+                subtitle: Text(
+                  'Neue Mails in Sekunden (IMAP IDLE). Zeigt dauerhaft „E-Mail wird überwacht“ in der Statusleiste. '
+                  '${stows.mailPush.value ? (pushRunning ? 'Läuft' : 'Startet …') : 'Aus'}${pushLast.isEmpty ? '' : ', $pushLast'}.',
+                ),
+                value: stows.mailPush.value,
+                onChanged: (v) async {
+                  stows.mailPush.value = v;
+                  if (v) {
+                    await MailPush.start();
+                  } else {
+                    await MailPush.stop();
+                  }
+                  pushRunning = await MailPush.isRunning;
+                  setState(() {});
+                },
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

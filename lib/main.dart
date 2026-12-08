@@ -1,4 +1,5 @@
 import 'package:saber/data/mail/mail_background.dart';
+import 'package:saber/data/mail/mail_push.dart';
 import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/pages/organizer/organizer_page.dart';
 import 'package:saber/components/navbar/global_nav.dart';
@@ -629,7 +630,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     SearchIndex.scheduleBackgroundRefresh();
     // Feder-Post: Posteingänge selbstständig abgleichen (Start, Rückkehr, alle 3 Minuten).
-    Future<void>.delayed(const Duration(seconds: 4), MailService.instance.start);
+    Future<void>.delayed(const Duration(seconds: 4), () {
+      MailService.instance.start();
+      unawaited(MailPush.setup());
+    });
     // Feder: Schnellnotiz-Widget startet die feste Notiz.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future<void>.delayed(const Duration(milliseconds: 400), () {

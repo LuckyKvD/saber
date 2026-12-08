@@ -45,6 +45,14 @@ class _MailHomeState extends State<MailHome> {
   /// Sammeleingang: Posteingänge aller Konten zusammen.
   var _unified = false;
 
+  /// Mehrfachauswahl (lang drücken startet sie).
+  final _selected = <String, MailHeader>{};
+  bool get _selecting => _selected.isNotEmpty;
+
+  void _toggleSelect(MailHeader h) => setState(() {
+    if (_selected.remove(_key(h)) == null) _selected[_key(h)] = h;
+  });
+
   /// Filter der Liste (alle, ungelesen, gelesen, markiert).
   var _filter = MailFilter.all;
 
@@ -367,7 +375,7 @@ class _MailHomeState extends State<MailHome> {
     final acc = _acc;
     return Column(
       children: [
-        Padding(
+        if (_selecting) _selectionBar() else Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 4, 0),
           child: Row(
             children: [
@@ -522,6 +530,172 @@ class _MailHomeState extends State<MailHome> {
     );
   }
 
+  Widget _selectionBar() {
+    final n = _selected.length;
+    final allFlagged = _selected.values.every((h) => h.flagged);
+    final allSeen = _selected.values.every((h) => h.seen);
+    return Container(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          IconButton(key: const Key('mail-select-cancel'), tooltip: 'Auswahl beenden', icon: const Icon(Icons.close), onPressed: () => setState(_selected.clear)),
+          Expanded(child: Text('$n ausgewählt', key: const Key('mail-select-count'))),
+          IconButton(
+            tooltip: 'Alle auswählen',
+            icon: const Icon(Icons.select_all),
+            onPressed: () => setState(() {
+              for (final h in _headers) {
+                _selected[_key(h)] = h;
+              }
+            }),
+          ),
+          IconButton(tooltip: allSeen ? 'Als ungelesen' : 'Als gelesen', icon: Icon(allSeen ? Icons.mark_email_unread_outlined : Icons.drafts_outlined), onPressed: () => _bulkFlags(seen: !allSeen)),
+          IconButton(tooltip: allFlagged ? 'Markierung entfernen' : 'Markieren', icon: Icon(allFlagged ? Icons.outlined_flag : Icons.flag), onPressed: () => _bulkFlags(flagged: !allFlagged)),
+          IconButton(key: const Key('mail-select-move'), tooltip: 'Verschieben', icon: const Icon(Icons.drive_file_move_outline), onPressed: () => _bulk(MailAction.move)),
+          IconButton(key: const Key('mail-select-trash'), tooltip: 'Löschen (Papierkorb)', icon: const Icon(Icons.delete_outline), onPressed: () => _bulk(MailAction.trash)),
+          PopupMenuButton<MailAction>(
+            onSelected: _bulk,
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: MailAction.archive, child: Text('Archivieren')),
+              PopupMenuItem(value: MailAction.delete, child: Text('Endgültig löschen')),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Gruppiert nach Konto und Ordner.
+  Map<(String, String), List<MailHeader>> _groups(Iterable<MailHeader> list) {
+    final m = <(String, String), List<MailHeader>>{};
+    for (final h in list) {
+      (m[(h.acc, h.path)] ??= []).add(h);
+    }
+    return m;
+  }
+
+  Future<void> _bulkFlags({bool? seen, bool? flagged}) async {
+    final db = _db;
+    if (db == null) return;
+    final list = _selected.values.toList();
+    setState(() {
+      _busy = true;
+      _selected.clear();
+    });
+    try {
+      for (final e in _groups(list).entries) {
+        final acc = (_accounts ?? const <MailAccount>[]).where((a) => a.id == e.key.$1).firstOrNull;
+        if (acc == null) continue;
+        await MailSync(acc, db).setFlagsBulk(e.key.$2, [for (final h in e.value) h.uid], seen: seen, flagged: flagged);
+      }
+      MailSync.updateBadge(db, _accounts ?? const []);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Fehlgeschlagen: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      _showLocal();
+    }
+  }
+
+  Future<void> _bulk(MailAction action) async {
+    final db = _db;
+    if (db == null) return;
+    final list = _selected.values.toList();
+    final accounts = _accounts ?? const <MailAccount>[];
+    final accIds = list.map((h) => h.acc).toSet();
+    void hint(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+
+    // Ziel je Konto bestimmen.
+    final targets = <String, MailFolder?>{};
+    var forever = action == MailAction.delete;
+    switch (action) {
+      case MailAction.none:
+        return;
+      case MailAction.move:
+        if (accIds.length > 1) {
+          hint('Verschieben geht nur innerhalb eines Postfachs.');
+          return;
+        }
+        final acc = accIds.first;
+        final t = await pickMailFolder(context, db.folders(acc), exclude: list.length == list.where((h) => h.path == list.first.path).length ? list.first.path : null, title: 'Verschieben nach', top: db.topMoveTargets(acc));
+        if (t == null) return;
+        targets[acc] = t;
+      case MailAction.archive:
+        for (final id in accIds) {
+          final a = accounts.where((x) => x.id == id).firstOrNull;
+          final fs = db.folders(id);
+          final t = fs.where((f) => f.path == a?.archivePath).firstOrNull ?? fs.where((f) => f.flags == 'archive').firstOrNull;
+          if (t == null) {
+            hint('Kein Archivordner gewählt (⋮ → Konto bearbeiten).');
+            return;
+          }
+          targets[id] = t;
+        }
+      case MailAction.trash:
+        for (final id in accIds) {
+          targets[id] = db.folders(id).where((f) => f.flags == 'trash').firstOrNull;
+        }
+        // Im Papierkorb (oder ohne Papierkorb): endgültig löschen.
+        forever = list.any((h) => targets[h.acc] == null || targets[h.acc]!.path == h.path);
+      case MailAction.delete:
+        break;
+    }
+    if (forever) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('${list.length} Mails endgültig löschen?'),
+          content: const Text('Sie werden auf dem Server gelöscht und landen nicht im Papierkorb.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Löschen')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    if (!mounted) return;
+    final keys = list.map(_key).toSet();
+    setState(() {
+      _selected.clear();
+      _pending.addAll(keys);
+      _headers = _headers.where((x) => !keys.contains(_key(x))).toList();
+    });
+    final text = switch (action) {
+      _ when forever => '${list.length} Mails endgültig gelöscht',
+      MailAction.move => '${list.length} Mails verschoben nach „${targets.values.first?.path}“',
+      MailAction.archive => '${list.length} Mails archiviert',
+      _ => '${list.length} Mails in den Papierkorb gelegt',
+    };
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    final reason = await messenger
+        .showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 5), action: SnackBarAction(label: 'Rückgängig', onPressed: () {})))
+        .closed;
+    if (reason != SnackBarClosedReason.action) {
+      try {
+        for (final e in _groups(list).entries) {
+          final acc = accounts.where((a) => a.id == e.key.$1).firstOrNull;
+          if (acc == null) continue;
+          final sync = MailSync(acc, db);
+          final uids = [for (final h in e.value) h.uid];
+          if (forever) {
+            await sync.deleteForever(e.key.$2, uids);
+          } else {
+            await sync.move(e.key.$2, uids, targets[e.key.$1]!.path);
+            if (action == MailAction.move) db.noteMoveTarget(acc.id, targets[e.key.$1]!.path);
+          }
+        }
+      } catch (e) {
+        messenger.showSnackBar(SnackBar(content: Text('Aktion fehlgeschlagen: $e')));
+      }
+    }
+    _pending.removeAll(keys);
+    MailSync.updateBadge(db, accounts);
+    if (mounted) _showLocal();
+  }
+
   Widget _footer() {
     if (_headers.length < _total || _unified) return const SizedBox(height: 48);
     final all = _rangeText().startsWith('Alle');
@@ -556,7 +730,7 @@ class _MailHomeState extends State<MailHome> {
 
   Widget _swipeable(MailHeader h) {
     final right = MailAction.right, left = MailAction.left;
-    if (right == MailAction.none && left == MailAction.none) return _tile(h);
+    if (_selecting || (right == MailAction.none && left == MailAction.none)) return _tile(h);
     return Dismissible(
       key: ValueKey(_key(h)),
       direction: right == MailAction.none
@@ -577,9 +751,14 @@ class _MailHomeState extends State<MailHome> {
 
   Widget _tile(MailHeader h) {
     final bold = h.seen ? null : const TextStyle(fontWeight: FontWeight.bold);
+    final picked = _selected.containsKey(_key(h));
     return ListTile(
       dense: true,
-      leading: h.flagged
+      selected: picked,
+      onLongPress: () => _toggleSelect(h),
+      leading: _selecting
+          ? Icon(picked ? Icons.check_box : Icons.check_box_outline_blank)
+          : h.flagged
           ? const Icon(Icons.flag, color: Colors.orange)
           : h.answered
           ? const Icon(Icons.reply, size: 20)
@@ -598,6 +777,10 @@ class _MailHomeState extends State<MailHome> {
         style: bold,
       ),
       onTap: () async {
+        if (_selecting) {
+          _toggleSelect(h);
+          return;
+        }
         final acc = _accOf(h), db = _db;
         if (acc == null || db == null) return;
         final plan = await Navigator.of(context).push<PlannedMailAction>(MaterialPageRoute(builder: (_) => MailReadPage(sync: MailSync(acc, db), header: h)));

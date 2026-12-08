@@ -58,6 +58,16 @@ class MailService with WidgetsBindingObserver {
     }
   }
 
+  /// Der Sofort-Abruf hat die Datenbank geändert: Zähler und Liste neu.
+  Future<void> refreshFromDb() async {
+    try {
+      final accounts = await MailAccounts.load();
+      if (accounts.isEmpty || !FederSession.isUnlocked) return;
+      MailSync.updateBadge(await MailDb.instance(), accounts);
+      changed.value++;
+    } on Object catch (_) {}
+  }
+
   /// Ein Abgleich aller Posteingänge. Läuft nie doppelt.
   Future<void> poll() async {
     if (_running) return;
@@ -77,7 +87,8 @@ class MailService with WidgetsBindingObserver {
       }
       MailSync.updateBadge(db, accounts);
       changed.value++;
-      if (fresh.isNotEmpty && stows.mailNotify.value && !(_foreground && (mailVisible?.call() ?? false))) {
+      // Läuft der Sofort-Abruf, meldet er selbst (sonst kämen Meldungen doppelt).
+      if (fresh.isNotEmpty && stows.mailNotify.value && !stows.mailPush.value && !(_foreground && (mailVisible?.call() ?? false))) {
         await showMailNotice(fresh);
       }
     } on Object catch (e) {

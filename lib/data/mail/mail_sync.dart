@@ -70,6 +70,9 @@ class MailSync {
 
   static const _timeout = Duration(seconds: 30);
 
+  /// Angemeldete Verbindung (für den Sofort-Abruf mit IDLE).
+  Future<ImapClient> connectImap() => _connect();
+
   Future<ImapClient> _connect() async {
     final c = ImapClient(defaultResponseTimeout: _timeout, defaultWriteTimeout: _timeout);
     final secure = account.imapSecurity == MailSecurity.sslTls;
@@ -358,6 +361,25 @@ class MailSync {
       if (flagged == true) await c.uidMarkFlagged(seq);
       if (flagged == false) await c.uidMarkUnflagged(seq);
       db.setFlagged(account.id, h.path, h.uid, seen: seen, flagged: flagged);
+    } finally {
+      await _close(c);
+    }
+  }
+
+  /// Markierungen für mehrere Mails eines Ordners setzen.
+  Future<void> setFlagsBulk(String path, List<int> uids, {bool? seen, bool? flagged}) async {
+    if (uids.isEmpty) return;
+    final c = await _connect();
+    try {
+      await c.selectMailboxByPath(path);
+      final seq = MessageSequence.fromIds(uids, isUid: true);
+      if (seen == true) await c.uidMarkSeen(seq);
+      if (seen == false) await c.uidMarkUnseen(seq);
+      if (flagged == true) await c.uidMarkFlagged(seq);
+      if (flagged == false) await c.uidMarkUnflagged(seq);
+      for (final u in uids) {
+        db.setFlagged(account.id, path, u, seen: seen, flagged: flagged);
+      }
     } finally {
       await _close(c);
     }
