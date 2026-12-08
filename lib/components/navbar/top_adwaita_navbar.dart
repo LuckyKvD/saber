@@ -85,11 +85,8 @@ class const TopAdwaitaNavbar({
   }
 
   /// Das Menü-Widget sitzt zwischen Leiste und Reiter: die Rolle „Reiter“ muss außen stehen.
-  Widget _tabRole(bool selected, Widget child) => Semantics(
-    role: SemanticsRole.tab,
-    selected: selected,
-    explicitChildNodes: true,
-    child: child,
+  Widget _tabRole(bool selected, Widget child) => MergeSemantics(
+    child: Semantics(role: SemanticsRole.tab, selected: selected, child: child),
   );
 
   Widget _buildItem(BuildContext context, _Item it, List<HomeRoute> routes, bool selected, bool showLabel) {
