@@ -1,0 +1,186 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/doc_export.dart';
+import 'package:saber/data/documents.dart';
+import 'package:saber/data/editor/editor_core_info.dart';
+import 'package:saber/data/editor/editor_exporter.dart';
+import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/mail/mail_compose.dart';
+import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/news/news_cache.dart';
+import 'package:saber/data/news/nextcloud_news.dart';
+import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/data/pdf_library/pdf_library.dart';
+import 'package:saber/data/sheet/sheet_pdf.dart';
+import 'package:saber/data/sheet/xlsx_io.dart';
+import 'package:saber/data/sheets.dart';
+import 'package:saber/pages/editor/editor.dart';
+
+/// Ergebnis: neue Anhänge und/oder Text, der in die Mail eingefügt wird.
+typedef AttachResult = ({List<ComposeAttachment> attachments, ({String text, String? link})? insertText});
+
+/// Auswahl: Datei vom Gerät, Feder-Notiz/Dokument/Tabelle, PDF aus der Lesestube, News-Artikel.
+Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb db}) async {
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(leading: const Icon(Icons.folder_open), title: const Text('Datei vom Gerät'), onTap: () => Navigator.pop(ctx, 'file')),
+          ListTile(leading: const Icon(Icons.draw_outlined), title: const Text('Feder-Notiz (als PDF)'), onTap: () => Navigator.pop(ctx, 'note')),
+          ListTile(leading: const Icon(Icons.description_outlined), title: const Text('Feder-Dokument (Word oder PDF)'), onTap: () => Navigator.pop(ctx, 'doc')),
+          ListTile(leading: const Icon(Icons.table_chart_outlined), title: const Text('Feder-Tabelle (Excel oder PDF)'), onTap: () => Navigator.pop(ctx, 'sheet')),
+          ListTile(leading: const Icon(Icons.menu_book_outlined), title: const Text('PDF aus der Lesestube'), onTap: () => Navigator.pop(ctx, 'pdf')),
+          ListTile(leading: const Icon(Icons.newspaper_outlined), title: const Text('News-Artikel einfügen (Link oder Text)'), onTap: () => Navigator.pop(ctx, 'news')),
+        ],
+      ),
+    ),
+  );
+  if (choice == null || !context.mounted) return null;
+  try {
+    switch (choice) {
+      case 'file':
+        final files = await FilePicker.pickFiles(allowMultiple: true, withData: true);
+        final list = <ComposeAttachment>[];
+        for (final f in files) {
+          final bytes = f.bytes ?? (f.path == null ? null : await File(f.path!).readAsBytes());
+          if (bytes != null) list.add(ComposeAttachment(f.name, bytes));
+        }
+        return (attachments: list, insertText: null);
+      case 'note':
+        final path = await _pickFederFile(context, 'Notiz wählen', Editor.extension);
+        if (path == null || !context.mounted) return null;
+        final info = await EditorCoreInfo.loadFromFilePath(path);
+        if (!context.mounted) return null;
+        final pdf = await EditorExporter.generatePdf(info, context);
+        return (attachments: [ComposeAttachment('${_base(path)}.pdf', Uint8List.fromList(await pdf.save()), mime: 'application/pdf')], insertText: null);
+      case 'doc':
+        final path = await _pickFederFile(context, 'Dokument wählen', Documents.extension);
+        if (path == null || !context.mounted) return null;
+        final asPdf = await _askFormat(context, 'Word (.docx)', 'PDF');
+        if (asPdf == null) return null;
+        final doc = await Documents.load(path);
+        if (asPdf) {
+          return (attachments: [ComposeAttachment('${_base(path)}.pdf', await PdfExport.build(doc), mime: 'application/pdf')], insertText: null);
+        }
+        final f = await DocxExport.build(_base(path), doc);
+        return (attachments: [ComposeAttachment('${_base(path)}.docx', await f.readAsBytes())], insertText: null);
+      case 'sheet':
+        final path = await _pickFederFile(context, 'Tabelle wählen', Sheets.extension);
+        if (path == null || !context.mounted) return null;
+        final asPdf = await _askFormat(context, 'Excel (.xlsx)', 'PDF');
+        if (asPdf == null) return null;
+        final wb = await Sheets.load(path);
+        if (asPdf) {
+          return (attachments: [ComposeAttachment('${_base(path)}.pdf', await SheetPdf.build(wb, SheetPrintOptions(), si: 0), mime: 'application/pdf')], insertText: null);
+        }
+        return (attachments: [ComposeAttachment('${_base(path)}.xlsx', XlsxExport.build(wb))], insertText: null);
+      case 'pdf':
+        final lib = PdfLibrary.instance;
+        await lib.load();
+        if (!context.mounted) return null;
+        final b = await _pickFromList<PdfBook>(context, 'PDF wählen', lib.sorted(lib.books), (b) => b.title, (b) => b.folder);
+        if (b == null) return null;
+        return (attachments: [ComposeAttachment(b.fileName, await PdfLabNative.read(b.uri), mime: 'application/pdf')], insertText: null);
+      case 'news':
+        final cache = NewsCache(FileNewsStore());
+        await cache.load();
+        final seen = <int>{};
+        final items = [
+          for (final l in cache.lists.values)
+            for (final i in l.items)
+              if (seen.add(i.id)) i,
+        ]..sort((a, b) => (b.published ?? DateTime(0)).compareTo(a.published ?? DateTime(0)));
+        if (!context.mounted) return null;
+        final item = await _pickFromList<NewsItem>(context, 'Artikel wählen', items, (i) => i.title, (i) => i.author);
+        if (item == null || !context.mounted) return null;
+        final full = await _askFormat(context, 'Nur Link', 'Ganzer Text');
+        if (full == null) return null;
+        if (!full) return (attachments: const <ComposeAttachment>[], insertText: (text: item.title.isEmpty ? item.url : item.title, link: item.url));
+        return (attachments: const <ComposeAttachment>[], insertText: (text: '${item.title}\n${item.url}\n\n${htmlToText(item.body)}\n', link: null));
+    }
+  } catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Übernahme fehlgeschlagen: $e')));
+  }
+  return null;
+}
+
+String _base(String path) => path.substring(path.lastIndexOf('/') + 1);
+
+/// true = zweite Möglichkeit, false = erste, null = abgebrochen.
+Future<bool?> _askFormat(BuildContext context, String first, String second) => showModalBottomSheet<bool>(
+  context: context,
+  builder: (ctx) => SafeArea(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(title: Text(first), onTap: () => Navigator.pop(ctx, false)),
+        ListTile(title: Text(second), onTap: () => Navigator.pop(ctx, true)),
+      ],
+    ),
+  ),
+);
+
+/// Feder-Dateien einer Endung, als Pfad ohne Endung.
+Future<String?> _pickFederFile(BuildContext context, String title, String ext) async {
+  final all = await FileManager.getAllFiles(includeExtensions: true);
+  final paths = [for (final p in all) if (p.endsWith(ext)) p.substring(0, p.length - ext.length)]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  if (!context.mounted) return null;
+  return _pickFromList<String>(context, title, paths, _base, (p) => p.contains('/') ? p.substring(0, p.lastIndexOf('/')) : '');
+}
+
+/// Auswahlliste mit Suche.
+Future<T?> _pickFromList<T>(BuildContext context, String title, List<T> items, String Function(T) label, String Function(T) sub) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) {
+      var q = '';
+      return StatefulBuilder(
+        builder: (ctx, setState) {
+          final list = q.isEmpty ? items : items.where((i) => '${label(i)} ${sub(i)}'.toLowerCase().contains(q)).toList();
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(padding: const EdgeInsets.all(12), child: Text(title, style: Theme.of(ctx).textTheme.titleMedium)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: TextField(
+                        decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Suchen', isDense: true),
+                        onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
+                      ),
+                    ),
+                    Flexible(
+                      child: list.isEmpty
+                          ? const Padding(padding: EdgeInsets.all(24), child: Text('Nichts gefunden.'))
+                          : ListView.builder(
+                              shrinkWrap: true,
+                              itemCount: list.length,
+                              itemBuilder: (_, i) => ListTile(
+                                dense: true,
+                                title: Text(label(list[i]), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                subtitle: sub(list[i]).isEmpty ? null : Text(sub(list[i]), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                onTap: () => Navigator.pop(ctx, list[i]),
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}

@@ -411,6 +411,9 @@ class MailDb {
     }
   }
 
+  void setAnswered(String acc, String path, int uid) =>
+      db.execute('UPDATE msgs SET answered = 1 WHERE acc = ? AND path = ? AND uid = ?', [acc, path, uid]);
+
   void setFlagged(String acc, String path, int uid, {bool? seen, bool? flagged}) {
     if (seen != null) db.execute('UPDATE msgs SET seen = ? WHERE acc = ? AND path = ? AND uid = ?', [seen ? 1 : 0, acc, path, uid]);
     if (flagged != null) db.execute('UPDATE msgs SET flagged = ? WHERE acc = ? AND path = ? AND uid = ?', [flagged ? 1 : 0, acc, path, uid]);

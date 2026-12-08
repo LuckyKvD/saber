@@ -1107,3 +1107,11 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 ## Post, Phase 3e: Sofort-Abruf und Mehrfachauswahl
 - Sofort-Abruf (⋮ → Abruf und Meldungen, Schalter): Vordergrunddienst über `flutter_foreground_task` 11 (MIT), Typ `remoteMessaging` (kein 6-Stunden-Limit wie `dataSync`, Start nach Neustart erlaubt). Je Konto eine dauerhafte IMAP-Verbindung auf den Posteingang mit IDLE (alle 25 Minuten erneuert; ohne IDLE alle 2 Minuten abfragen). Bei Ereignis: Abgleich, Offline-Kopien, Meldung, Nachricht an die App (Zähler/Liste). Wächter alle 60 s, Neuverbindung mit wachsender Wartezeit (15 s bis 5 min). Start nach Geräte-Neustart und App-Update. Dauerhafte Statusmeldung „E-Mail wird überwacht“ (eigener Kanal, ausblendbar). Läuft der Dienst, meldet der App-interne 3-Minuten-Abgleich nicht zusätzlich.
 - Mehrfachauswahl: lang drücken; danach Antippen wählt aus. Leiste: Alle, gelesen/ungelesen, markieren, verschieben (nur innerhalb eines Postfachs), Papierkorb, Archiv, endgültig löschen (mit Rückfrage). Ausführung nach „Rückgängig“ (5 s), gebündelt je Konto und Ordner.
+
+## Post, Phase 4 (Branch `feature/post-4`): Schreiben
+- Schreiben (Knopf „Schreiben“), Antworten, Allen antworten, Weiterleiten (mit Originalanhängen). Editor: `flutter_quill` (Fett, Kursiv, Unterstrichen, Farbe, Größe, Listen, Zitat, Ausrichtung, Link); Umwandlung in mailtaugliches HTML (`deltaToHtml`) plus Textfassung (`multipart/alternative`).
+- Empfänger mit Vorschlägen aus Nextcloud-Kontakten und bekannten Absendern; Kopie/Blindkopie (Bcc nur im Versandumschlag, nicht im Kopf).
+- HTML-Signatur je Konto: gestalten (Editor + Bild/Logo oben/unten/rechts, Breite) oder HTML-Quelltext einfügen (bereinigt). Verschlüsselt in der Mail-Datenbank. Eingebettete Bilder werden beim Senden zu `cid:`-Teilen.
+- Anhänge: Datei vom Gerät, Feder-Notiz (PDF), Feder-Dokument (Word/PDF), Feder-Tabelle (Excel/PDF), PDF aus der Lesestube; News-Artikel als Link oder ganzer Text in den Mailtext.
+- Senden mit 10 Sekunden „Rückgängig“ (öffnet die Mail wieder). Danach Kopie in „Gesendet“ (außer Gmail), Original als beantwortet/weitergeleitet markiert. Fehler beim Senden: Mail bleibt als Entwurf.
+- Entwürfe lokal in der verschlüsselten Mail-Datenbank (ohne Anhänge), ⋮ → Entwürfe.

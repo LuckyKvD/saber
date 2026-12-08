@@ -3,6 +3,7 @@ import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/mail/server_check.dart';
+import 'package:saber/pages/mail/mail_signature_page.dart';
 
 /// Konto anlegen oder bearbeiten. Speichern prüft zuerst die IMAP-Anmeldung.
 /// Gibt `true` zurück, wenn sich etwas geändert hat.
@@ -215,6 +216,18 @@ class _MailAccountPageState extends State<MailAccountPage> {
             ],
             onChanged: (v) => setState(() => _months = v ?? 6),
           ),
+          if (widget.account != null)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.badge_outlined),
+              title: const Text('Signatur (HTML)'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final db = await MailDb.instance();
+                if (!context.mounted) return;
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailSignaturePage(account: widget.account!, db: db)));
+              },
+            ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Im Sammeleingang „Alle Posteingänge“ zeigen'),

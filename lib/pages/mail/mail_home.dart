@@ -6,7 +6,10 @@ import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/mail/mail_account_page.dart';
+import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
+import 'package:saber/pages/mail/mail_compose_page.dart';
+import 'package:saber/pages/mail/mail_signature_page.dart';
 import 'package:saber/pages/mail/mail_folders_page.dart';
 import 'package:saber/pages/mail/mail_search_page.dart';
 import 'package:saber/pages/mail/mail_read_page.dart';
@@ -371,6 +374,73 @@ class _MailHomeState extends State<MailHome> {
     final accounts = _accounts;
     if (accounts == null) return const Center(child: CircularProgressIndicator());
     if (accounts.isEmpty) return _empty();
+    return Stack(
+      children: [
+        Positioned.fill(child: _body(accounts)),
+        if (!_selecting && _db != null)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: FloatingActionButton.extended(
+              key: const Key('mail-compose'),
+              onPressed: () => _compose(),
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Schreiben'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _compose([ComposeDraft? draft]) async {
+    final db = _db, acc = _acc;
+    final accounts = _accounts;
+    if (db == null || acc == null || accounts == null) return;
+    await openMailCompose(context, accounts: accounts, db: db, draft: draft ?? ComposeDraft(accountId: _unified ? accounts.first.id : acc.id));
+    _showLocal();
+  }
+
+  Future<void> _openDrafts() async {
+    final db = _db;
+    if (db == null) return;
+    final list = db.drafts();
+    final picked = await showModalBottomSheet<ComposeDraft>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: list.isEmpty
+            ? const Padding(padding: EdgeInsets.all(24), child: Text('Keine Entwürfe gespeichert.'))
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final d in list)
+                    ListTile(
+                      leading: const Icon(Icons.drafts_outlined),
+                      title: Text(d.subject.isEmpty ? '(kein Betreff)' : d.subject),
+                      subtitle: Text(d.to.isEmpty ? '(kein Empfänger)' : d.to, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: IconButton(
+                        tooltip: 'Entwurf löschen',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () {
+                          db.deleteDraft(d.id);
+                          Navigator.pop(ctx);
+                        },
+                      ),
+                      onTap: () => Navigator.pop(ctx, d),
+                    ),
+                ],
+              ),
+      ),
+    );
+    if (picked != null) await _compose(picked);
+  }
+
+  Future<void> _editSignature() async {
+    final db = _db, acc = _acc;
+    if (db == null || acc == null) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailSignaturePage(account: acc, db: db)));
+  }
+
+  Widget _body(List<MailAccount> accounts) {
 
     final acc = _acc;
     return Column(
@@ -432,6 +502,10 @@ class _MailHomeState extends State<MailHome> {
                       _editAccount();
                     case 'edit':
                       _editAccount(acc);
+                    case 'drafts':
+                      _openDrafts();
+                    case 'signature':
+                      _editSignature();
                     case 'swipe':
                       showSwipeSettings(context);
                     case 'fetch':
@@ -454,6 +528,8 @@ class _MailHomeState extends State<MailHome> {
                 itemBuilder: (_) => [
                   if (!_unified && _folder?.flags == 'trash') const PopupMenuItem(value: 'empty', child: Text('Papierkorb leeren')),
                   if (!_unified) const PopupMenuItem(value: 'folders', child: Text('Ordner verwalten')),
+                  const PopupMenuItem(value: 'drafts', child: Text('Entwürfe')),
+                  if (!_unified) const PopupMenuItem(value: 'signature', child: Text('Signatur')),
                   const PopupMenuItem(value: 'swipe', child: Text('Wischgesten')),
                   const PopupMenuItem(value: 'fetch', child: Text('Abruf und Meldungen')),
                   const PopupMenuItem(value: 'storage', child: Text('Zwischenspeicher')),

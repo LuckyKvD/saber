@@ -5,11 +5,14 @@ import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_html.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
+import 'package:saber/pages/mail/mail_compose_page.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -39,6 +42,15 @@ class _MailReadPageState extends State<MailReadPage> {
     final sync = widget.sync;
     final plan = await planMailAction(context, a, widget.header, sync.account, sync.db.folders(sync.account.id), top: sync.db.topMoveTargets(sync.account.id));
     if (plan != null && mounted) Navigator.pop(context, plan);
+  }
+
+  Future<void> _reply(ComposeKind kind) async {
+    final c = _content;
+    if (c == null) return;
+    final accounts = await MailAccounts.load();
+    if (!mounted) return;
+    final draft = draftFromMail(c, widget.sync.account, kind);
+    await openMailCompose(context, accounts: accounts, db: widget.sync.db, draft: draft);
   }
 
   Future<void> _toggleFlag() async {
@@ -206,6 +218,12 @@ class _MailReadPageState extends State<MailReadPage> {
         title: Text(h.subject.isEmpty ? '(kein Betreff)' : h.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
+            key: const Key('mail-reply'),
+            tooltip: 'Antworten',
+            icon: const Icon(Icons.reply),
+            onPressed: c == null ? null : () => _reply(ComposeKind.antwort),
+          ),
+          IconButton(
             key: const Key('mail-read-flag'),
             tooltip: _flagged ? 'Markierung entfernen' : 'Markieren',
             icon: Icon(_flagged ? Icons.flag : Icons.outlined_flag, color: _flagged ? Colors.orange : null),
@@ -226,6 +244,10 @@ class _MailReadPageState extends State<MailReadPage> {
           PopupMenuButton<String>(
             onSelected: (v) {
               switch (v) {
+                case 'replyAll':
+                  _reply(ComposeKind.alleAntworten);
+                case 'forward':
+                  _reply(ComposeKind.weiterleiten);
                 case 'archive':
                   _plan(MailAction.archive);
                 case 'delete':
@@ -237,6 +259,8 @@ class _MailReadPageState extends State<MailReadPage> {
               }
             },
             itemBuilder: (_) => [
+              if (c != null) const PopupMenuItem(value: 'replyAll', child: Text('Allen antworten')),
+              if (c != null) const PopupMenuItem(value: 'forward', child: Text('Weiterleiten')),
               const PopupMenuItem(value: 'archive', child: Text('Archivieren')),
               const PopupMenuItem(value: 'unread', child: Text('Als ungelesen markieren')),
               const PopupMenuItem(value: 'delete', child: Text('Endgültig löschen')),
