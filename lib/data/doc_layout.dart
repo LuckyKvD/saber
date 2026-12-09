@@ -167,8 +167,31 @@ class LaidPara {
     return out;
   }
 
+  static TextPainter? _breakLabel;
+
   void paintText(Canvas canvas) {
     table?.paint(canvas);
+    if (src != null && src!.isPageBreak) {
+      final w = tp.width;
+      final label = _breakLabel ??= TextPainter(
+        text: const TextSpan(text: 'Seitenumbruch', style: TextStyle(fontSize: 9, color: Color(0xFF8A9099))),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final y = 7.0;
+      final paint = Paint()
+        ..color = const Color(0xFFB0B6BE)
+        ..strokeWidth = 0.8;
+      final gap = label.width + 12;
+      final left = (w - gap) / 2;
+      for (var x = 0.0; x < left; x += 6) {
+        canvas.drawLine(Offset(x, y), Offset(math.min(x + 3, left), y), paint);
+      }
+      for (var x = left + gap; x < w; x += 6) {
+        canvas.drawLine(Offset(x, y), Offset(math.min(x + 3, w), y), paint);
+      }
+      label.paint(canvas, Offset((w - label.width) / 2, y - label.height / 2));
+      return;
+    }
     final f = flow;
     if (f == null) {
       tp.paint(canvas, Offset.zero);
@@ -313,9 +336,12 @@ class PlacedText {
 
 /// Unterstreichung / Durchstreichung (Absatzkoordinaten).
 class PlacedDeco {
-  PlacedDeco(this.x1, this.x2, this.y, this.width, this.color);
+  PlacedDeco(this.x1, this.x2, this.y, this.width, this.color, {this.fill = false});
+
+  /// [fill]: gefülltes Rechteck (Textmarker); [y] ist dann die Oberkante, [width] die Höhe.
   final double x1, x2, y, width;
   final int? color;
+  final bool fill;
 }
 
 /// Text eines Absatzes zeilenweise in Absatzkoordinaten, genau so, wie ihn der
@@ -333,7 +359,7 @@ class PlacedDeco {
       sb.write('\uFFFC');
       runAt.add(ri);
     } else {
-      sb.write(r.text);
+      sb.write(r.pageBreak ? '\uFFFC' : DocLayout.shown(r));
       for (var k = 0; k < r.text.length; k++) {
         runAt.add(ri);
       }
@@ -386,7 +412,7 @@ class PlacedDeco {
       final r = src.runs[ri];
       final boxes = tp.getBoxesForSelection(TextSelection(baseOffset: i - base, extentOffset: e - base));
       if (boxes.isNotEmpty) {
-        final size = r.size ?? DocDefaults.headerSizes[src.header] ?? DocDefaults.fontSize;
+        final size = (r.size ?? DocDefaults.headerSizes[src.header] ?? DocDefaults.fontSize) * DocLayout.scriptScale(r);
         words.add(
           PlacedText(plain.substring(i, e), dx + boxes.first.left, top + baseline, r, size, r.bold || src.header != null),
         );
@@ -402,6 +428,12 @@ class PlacedDeco {
         e++;
       }
       final r = src.runs[ri];
+      if (r.bg != null && r.image == null && !r.pageBreak) {
+        final fb = tp.getBoxesForSelection(TextSelection(baseOffset: k - base, extentOffset: e - base));
+        for (final b in fb) {
+          decos.add(PlacedDeco(dx + b.left, dx + b.right, top + b.top, b.bottom - b.top, r.bg, fill: true));
+        }
+      }
       if ((r.underline || r.strike) && r.image == null) {
         var te = e;
         while (te > k && plain[te - 1] == ' ') {
@@ -411,7 +443,7 @@ class PlacedDeco {
           final boxes = tp.getBoxesForSelection(TextSelection(baseOffset: k - base, extentOffset: te - base));
           if (boxes.isNotEmpty) {
             final x1 = dx + boxes.first.left, x2 = dx + boxes.last.right;
-            final size = r.size ?? DocDefaults.headerSizes[src.header] ?? DocDefaults.fontSize;
+            final size = (r.size ?? DocDefaults.headerSizes[src.header] ?? DocDefaults.fontSize) * DocLayout.scriptScale(r);
             if (r.underline) decos.add(PlacedDeco(x1, x2, top + baseline + size * 0.12, size * 0.06, r.color));
             if (r.strike) decos.add(PlacedDeco(x1, x2, top + baseline - size * 0.3, size * 0.06, r.color));
           }
@@ -479,11 +511,45 @@ class DocLayout {
   /// Länge des Dokuments in Zeichen inkl. Absatzenden.
   int get docLength => starts.last + paras.last.length + 1;
 
+  static const _sup = {
+    '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+    '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', 'n': 'ⁿ', 'i': 'ⁱ', ' ': ' ',
+  };
+  static const _subs = {
+    '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
+    '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎', 'a': 'ₐ', 'e': 'ₑ', 'o': 'ₒ', 'x': 'ₓ', ' ': ' ',
+  };
+
+  /// Hoch-/tiefgestellter Text: Zeichen mit eigenem Unicode-Zeichen (Ziffern, + − = ( ) …)
+  /// werden ersetzt (gleiche Länge, Cursor bleibt stimmig); alles andere wird nur verkleinert.
+  static String? _scriptMapped(DocRun r) {
+    final m = r.script == 'sub' ? _subs : (r.script == 'super' ? _sup : null);
+    if (m == null || r.text.isEmpty) return null;
+    final b = StringBuffer();
+    for (final ch in r.text.split('')) {
+      final x = m[ch];
+      if (x == null) return null;
+      b.write(x);
+    }
+    return b.toString();
+  }
+
+  /// Angezeigter Text eines Laufs (gleiche Länge wie [DocRun.text]).
+  static String shown(DocRun r) {
+    if (r.pageBreak) return '\u200B';
+    if (r.script == null) return r.text;
+    return _scriptMapped(r) ?? r.text;
+  }
+
+  /// Schriftgrößenfaktor für hoch-/tiefgestellten Text ohne eigenes Unicode-Zeichen.
+  static double scriptScale(DocRun r) => r.script != null && _scriptMapped(r) == null ? 0.62 : 1.0;
+
   static TextStyle _style(DocRun r, DocPara p) {
     final hs = p.header != null ? DocDefaults.headerSizes[p.header] : null;
     return TextStyle(
+      backgroundColor: r.bg == null ? null : Color(r.bg!),
       fontFamily: r.font ?? DocDefaults.defaultFont,
-      fontSize: r.size ?? hs ?? DocDefaults.fontSize,
+      fontSize: (r.size ?? hs ?? DocDefaults.fontSize) * scriptScale(r),
       fontWeight: (r.bold || hs != null) ? FontWeight.bold : FontWeight.normal,
       fontStyle: r.italic ? FontStyle.italic : FontStyle.normal,
       height: p.lineHeight ?? lineHeight,
@@ -531,7 +597,7 @@ class DocLayout {
     for (final r in p.runs) {
       key.write(
         '${r.text}\u0001${r.bold ? 1 : 0}${r.italic ? 1 : 0}${r.underline ? 1 : 0}${r.strike ? 1 : 0}'
-        '${r.size}\u0001${r.font}\u0001${r.color}',
+        '${r.size}\u0001${r.font}\u0001${r.color}\u0001${r.script}\u0001${r.bg}\u0001${r.pageBreak ? 1 : 0}',
       );
       final id = r.image;
       if (id != null) {
@@ -908,6 +974,10 @@ class DocLayout {
     }
 
     for (var i = 0; i < laid.length; i++) {
+      if (i > 0 && dparas[i - 1].hasBreak) {
+        pages.add(PageLayout());
+        y = 0;
+      }
       final lp = laid[i];
       var needFlow = lp.table == null && hasWrap(lp);
       if (!needFlow && lp.table == null) {
@@ -1166,7 +1236,7 @@ class DocLayout {
         pos += 1;
       } else {
         final a = math.max(from, pos), b = math.min(to, pos + r.text.length);
-        if (b > a) spans.add(TextSpan(text: r.text.substring(a - pos, b - pos), style: _style(r, p)));
+        if (b > a) spans.add(TextSpan(text: shown(r).substring(a - pos, b - pos), style: _style(r, p)));
         pos += r.text.length;
       }
     }
@@ -1224,8 +1294,12 @@ class DocLayout {
         dims.add(PlaceholderDimensions(size: Size(w, h), alignment: PlaceholderAlignment.bottom));
         refs.add((id, length, free));
         length += 1;
+      } else if (r.pageBreak) {
+        spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
+        dims.add(PlaceholderDimensions(size: Size(p.isPageBreak ? avail : 0, 14), alignment: PlaceholderAlignment.bottom));
+        length += 1;
       } else {
-        spans.add(TextSpan(text: r.text, style: _style(r, p)));
+        spans.add(TextSpan(text: shown(r), style: _style(r, p)));
         length += r.text.length;
       }
     }

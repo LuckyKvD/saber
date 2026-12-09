@@ -146,6 +146,9 @@ class DocStroke {
 /// Art der Bild-Einbettung im Quill-Delta.
 const docImageEmbed = 'fimg';
 
+/// Harter Seitenumbruch: eigener Absatz mit genau dieser Einbettung; danach beginnt eine neue Seite.
+const docBreakEmbed = 'fbreak';
+
 /// Art der Tabellenzeilen-Einbettung im Quill-Delta. Eine Tabelle besteht aus
 /// aufeinanderfolgenden Absätzen mit je einer solchen Zeile (gleiche `t`-ID);
 /// jede Zeile ist damit eine Einheit für den Seitenumbruch.

@@ -1,21 +1,23 @@
+import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Formatierungsleiste für Dokumente (Haupttext sowie Kopf-/Fußzeilen).
-Widget buildDocToolbar(QuillController c, {bool multiRows = false}) {
+/// [onPageBreak]: nur im Haupttext (nicht in Kopf-/Fußzeilen und Tabellenzellen).
+Widget buildDocToolbar(QuillController c, {bool multiRows = false, VoidCallback? onPageBreak}) {
   return QuillSimpleToolbar(
     controller: c,
     config: QuillSimpleToolbarConfig(
       multiRowsDisplay: multiRows,
       showDividers: false,
-      showSubscript: false,
-      showSuperscript: false,
+      showSubscript: true,
+      showSuperscript: true,
       showInlineCode: false,
       showCodeBlock: false,
       showQuote: false,
       showLink: false,
       showColorButton: true,
-      showBackgroundColorButton: false,
+      showBackgroundColorButton: true,
       showSmallButton: false,
       showClipboardCut: false,
       showClipboardCopy: false,
@@ -23,6 +25,14 @@ Widget buildDocToolbar(QuillController c, {bool multiRows = false}) {
       showAlignmentButtons: true,
       showJustifyAlignment: true,
       showLineHeightButton: true,
+      customButtons: [
+        if (onPageBreak != null)
+          QuillToolbarCustomButtonOptions(
+            icon: const Icon(Icons.insert_page_break_outlined),
+            tooltip: 'Seitenumbruch einfügen',
+            onPressed: onPageBreak,
+          ),
+      ],
       showIndent: true,
       showSearchButton: false,
       buttonOptions: QuillSimpleToolbarButtonOptions(

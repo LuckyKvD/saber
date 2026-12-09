@@ -426,6 +426,17 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     );
   }
 
+  /// Fügt an der Schreibmarke einen harten Seitenumbruch als eigenen Absatz ein.
+  void _insertPageBreak(QuillController c) {
+    final at = c.selection.start.clamp(0, c.document.length - 1);
+    final len = (c.selection.end - c.selection.start).clamp(0, c.document.length - 1 - at);
+    c.replaceText(at, len, '\n', null);
+    c.replaceText(at + 1, 0, Embeddable(docBreakEmbed, '1'), null);
+    c.replaceText(at + 2, 0, '\n', TextSelection.collapsed(offset: at + 3));
+    _rev++;
+    _markDirty();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = _controller;
@@ -508,7 +519,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                           valueListenable: _cellCtl,
                           builder: (_, cc, _) => KeyedSubtree(
                             key: ValueKey(cc ?? c),
-                            child: buildDocToolbar(cc ?? c),
+                            child: buildDocToolbar(cc ?? c, onPageBreak: cc == null ? () => _insertPageBreak(c) : null),
                           ),
                         ),
                 ),

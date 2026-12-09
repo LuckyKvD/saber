@@ -61,8 +61,12 @@ class _Rp {
   double? sz; // Punkt
   String? font; // Word-Schriftname
   String? color; // RRGGBB oder 'auto'
+  String? vert; // 'sub' | 'super' | 'base'
+  String? hl; // Hintergrund RRGGBB oder 'none'
 
   void over(_Rp o) {
+    vert = o.vert ?? vert;
+    hl = o.hl ?? hl;
     b = o.b ?? b;
     i = o.i ?? i;
     u = o.u ?? u;
@@ -92,6 +96,25 @@ class _Pp {
   }
 }
 
+const _highlightColors = {
+  'yellow': 'FFFF00',
+  'green': '00FF00',
+  'cyan': '00FFFF',
+  'magenta': 'FF00FF',
+  'blue': '0000FF',
+  'red': 'FF0000',
+  'darkBlue': '000080',
+  'darkCyan': '008080',
+  'darkGreen': '008000',
+  'darkMagenta': '800080',
+  'darkRed': '800000',
+  'darkYellow': '808000',
+  'darkGray': '808080',
+  'lightGray': 'C0C0C0',
+  'black': '000000',
+  'white': 'FFFFFF',
+};
+
 _Rp _rpr(XmlElement? e) {
   final r = _Rp();
   if (e == null) return r;
@@ -106,6 +129,21 @@ _Rp _rpr(XmlElement? e) {
   r.font = _a(f, 'ascii') ?? _a(f, 'hAnsi');
   final col = _a(_c(e, 'color'), 'val');
   if (col != null) r.color = col;
+  switch (_a(_c(e, 'vertAlign'), 'val')) {
+    case 'superscript':
+      r.vert = 'super';
+    case 'subscript':
+      r.vert = 'sub';
+    case 'baseline':
+      r.vert = 'base';
+  }
+  final hlv = _a(_c(e, 'highlight'), 'val');
+  if (hlv != null) {
+    r.hl = hlv == 'none' ? 'none' : _highlightColors[hlv];
+  } else {
+    final fill = _a(_c(e, 'shd'), 'fill');
+    if (fill != null && fill != 'auto' && RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(fill)) r.hl = fill.toUpperCase();
+  }
   return r;
 }
 
@@ -223,7 +261,7 @@ class _Importer {
   final notes = <String>[];
   final images = <String, DocImage>{};
   var _n = 0;
-  var skippedImages = 0, skippedShapes = 0, pageBreaks = 0;
+  var skippedImages = 0, skippedShapes = 0;
 
   final styles = <String, _Style>{};
   final _resolved = <String, (_Pp, _Rp)>{};
@@ -237,6 +275,8 @@ class _Importer {
   var _hf = false;
   final _fields = <_Fld>[];
   Map<String, dynamic> _block = const {};
+  bool _inCell = false;
+  bool _brHere = false;
 
   XmlElement? _xml(String path) {
     final b = files[path];
@@ -343,9 +383,6 @@ class _Importer {
     }
     if (skippedShapes > 0) {
       notes.add('$skippedShapes Textfeld(er)/Form(en)/Zeichnung(en) wurden nicht übernommen.');
-    }
-    if (pageBreaks > 0) {
-      notes.add('Harte Seitenumbrüche werden in Feder nicht übernommen.');
     }
     return DocxImportResult(
       FederDoc(
@@ -477,7 +514,10 @@ class _Importer {
         gi += span;
         widths.add(w);
         final co = _Out();
+        final wasCell = _inCell;
+        _inCell = true;
         _blocks(tc.childElements, co);
+        _inCell = wasCell;
         final plain = co.ops.every((o) => o['insert'] is String && (o['insert'] as String).trim().isEmpty) &&
             co.ops.every((o) => o['attributes'] == null || o['insert'] == '\n');
         if (plain || co.ops.isEmpty) {
@@ -527,6 +567,9 @@ class _Importer {
     }
     final f = _fontFor(r.font);
     if (f != null && f != 'LiberationSans') a['font'] = f;
+    if (r.vert == 'super' || r.vert == 'sub') a['script'] = r.vert!;
+    final hl = r.hl;
+    if (hl != null && hl != 'none' && RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(hl)) a['background'] = '#${hl.toLowerCase()}';
     final c = r.color;
     if (c != null && c != 'auto' && RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(c) && c.toUpperCase() != '000000') {
       a['color'] = '#${c.toLowerCase()}';
@@ -567,9 +610,15 @@ class _Importer {
       baseRp.sz = null;
       baseRp.b = null;
     }
-    if (pPr != null && _c(pPr, 'pageBreakBefore') != null) pageBreaks++;
+    _brHere = false;
+    if (pPr != null && _c(pPr, 'pageBreakBefore') != null && !_inCell) {
+      if (!out.endsInNewline) out.endPara(const {});
+      out.embed(docBreakEmbed, '1');
+      out.endPara(const {});
+    }
     _inline(p.childElements, baseRp, out);
-    out.endPara(block);
+    // Absatz, der nur den Umbruch enthielt: keinen leeren Absatz auf der neuen Seite erzeugen
+    if (!(_brHere && out.endsInNewline)) out.endPara(block);
     _fields.clear();
   }
 
@@ -638,7 +687,12 @@ class _Importer {
         case 'br':
           final type = _a(k, 'type');
           if (type == 'page') {
-            pageBreaks++;
+            if (!_inCell && !_suppressed) {
+              if (!out.endsInNewline) out.endPara(_block);
+              out.embed(docBreakEmbed, '1');
+              out.endPara(const {});
+              _brHere = true;
+            }
           } else if (type != 'column' && !_suppressed) {
             out.endPara(_block); // weicher Umbruch: neuer Absatz
           }

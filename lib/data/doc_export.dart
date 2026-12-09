@@ -25,6 +25,9 @@ class DocRun {
     this.color,
     this.image,
     this.row,
+    this.script,
+    this.bg,
+    this.pageBreak = false,
   });
 
   final String text;
@@ -41,6 +44,15 @@ class DocRun {
   /// Kodierte Tabellenzeile ([DocTableRow]), wenn dieses Zeichen eine ist.
   final String? row;
 
+  /// 'sub' oder 'super' (tief-/hochgestellt).
+  final String? script;
+
+  /// Hintergrundfarbe (Textmarker) als ARGB-Zahl.
+  final int? bg;
+
+  /// Harter Seitenumbruch (Einbettung).
+  final bool pageBreak;
+
   DocRun withText(String t) => DocRun(
     t,
     bold: bold,
@@ -52,6 +64,9 @@ class DocRun {
     color: color,
     image: image,
     row: row,
+    script: script,
+    bg: bg,
+    pageBreak: pageBreak,
   );
 
   DocRun withBold() => DocRun(
@@ -65,6 +80,9 @@ class DocRun {
     color: color,
     image: image,
     row: row,
+    script: script,
+    bg: bg,
+    pageBreak: pageBreak,
   );
 }
 
@@ -89,6 +107,12 @@ class DocPara {
 
   /// Kodierte Tabellenzeile, wenn der Absatz nur aus einer solchen besteht.
   String? get row => runs.length == 1 ? runs.first.row : null;
+
+  /// Enthält der Absatz einen harten Seitenumbruch? Danach beginnt eine neue Seite.
+  bool get hasBreak => runs.any((r) => r.pageBreak);
+
+  /// Nur der Seitenumbruch (ohne weiteren Inhalt).
+  bool get isPageBreak => runs.length == 1 && runs.first.pageBreak;
 }
 
 /// Gemeinsame Zahlen für Bildschirm und Export.
@@ -122,6 +146,7 @@ List<DocPara> parseDelta(List<dynamic> ops) {
       if (id is String) cur.runs.add(DocRun('\uFFFC', image: id));
       final row = insert[docRowEmbed];
       if (row is String) cur.runs.add(DocRun('\uFFFC', row: row));
+      if (insert[docBreakEmbed] != null) cur.runs.add(DocRun('\uFFFC', pageBreak: true));
       continue;
     }
     if (insert is! String) continue;
@@ -140,6 +165,8 @@ List<DocPara> parseDelta(List<dynamic> ops) {
             size: double.tryParse('${attrs['size'] ?? ''}'),
             font: attrs['font'] as String?,
             color: parseDocColor(attrs['color']),
+            script: attrs['script'] == 'sub' || attrs['script'] == 'super' ? attrs['script'] as String : null,
+            bg: parseDocColor(attrs['background']),
           ),
         );
       }
@@ -238,6 +265,13 @@ abstract class DocxExport {
     rpr
       ..write('<w:sz w:val="${(size * 2).round()}"/>')
       ..write('<w:szCs w:val="${(size * 2).round()}"/>');
+    if (run.bg != null) {
+      final hex = (run.bg! & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase();
+      rpr.write('<w:shd w:val="clear" w:color="auto" w:fill="$hex"/>');
+    }
+    if (run.script != null) {
+      rpr.write('<w:vertAlign w:val="${run.script == 'sub' ? 'subscript' : 'superscript'}"/>');
+    }
     return rpr.toString();
   }
 
@@ -402,6 +436,10 @@ abstract class DocxExport {
         );
       }
       for (final run in para.runs) {
+        if (run.pageBreak) {
+          if (!hf && !tight) body.write('<w:r><w:br w:type="page"/></w:r>');
+          continue;
+        }
         final id = run.image;
         if (id != null) {
           final meta = ctx.images[id];
@@ -808,6 +846,13 @@ abstract class PdfExport {
                           ..drawRect(r.left, size.y - r.bottom, r.width, r.height)
                           ..strokePath();
                       }
+                      for (final e in decos) {
+                        if (!e.d.fill) continue;
+                        canvas
+                          ..setFillColor(PdfColor.fromInt(e.d.color ?? 0xFFFFFF00))
+                          ..drawRect(e.x + e.d.x1, size.y - (e.y + e.d.y + e.d.width), e.d.x2 - e.d.x1, e.d.width)
+                          ..fillPath();
+                      }
                       for (final e in texts) {
                         final r = e.t.run;
                         canvas.setFillColor(r.color == null ? PdfColors.black : PdfColor.fromInt(r.color!));
@@ -830,6 +875,7 @@ abstract class PdfExport {
                         );
                       }
                       for (final e in decos) {
+                        if (e.d.fill) continue;
                         canvas
                           ..setStrokeColor(e.d.color == null ? PdfColors.black : PdfColor.fromInt(e.d.color!))
                           ..setLineWidth(e.d.width)
