@@ -124,7 +124,8 @@ void main() {
 
     expect(backedUp, isTrue);
     // Clara wurde neu angelegt, Bernd ergänzt.
-    expect(store.values.any((c) => c.contains('Clara')), isTrue);
+    final shown = tester.widgetList<Text>(find.byType(Text)).map((t) => t.data ?? '').where((t) => t.isNotEmpty).join(' | ');
+    expect(store.values.any((c) => c.contains('Clara')), isTrue, reason: shown);
     expect(store['Bernd Test'], contains('9999999'));
 
     expect(tester.widget<FilledButton>(find.byKey(const Key('cleanup-do'))).onPressed, isNull);
