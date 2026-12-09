@@ -7,7 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:saber/data/android_contacts.dart';
 import 'package:saber/data/tasks/contact_sync_diff.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
-import 'package:saber/pages/home/contact_cleanup_page.dart';
+import 'package:saber/pages/home/contact_dissolve_page.dart';
 import 'package:saber/pages/home/contact_import_page.dart';
 
 /// Vergleich der Kontaktquellen: Nextcloud-Adressbuch und alle Konten im Android-Telefonbuch
@@ -133,7 +133,7 @@ class _ContactSyncPageState extends State<ContactSyncPage> {
             key: const Key('sync-cleanup'),
             tooltip: 'Google/Samsung-Kontakte auflösen',
             icon: const Icon(Icons.delete_sweep_outlined),
-            onPressed: _busy || _android.isEmpty ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactCleanupPage(nextcloud: widget.nextcloud, android: _android))).then((_) => _load()),
+            onPressed: _busy || _android.isEmpty ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactDissolvePage(nextcloud: widget.nextcloud, android: _android))).then((_) => _load()),
           ),
           IconButton(
             key: const Key('sync-backup'),

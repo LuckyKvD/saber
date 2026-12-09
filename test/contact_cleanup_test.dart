@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/android_contacts.dart';
 import 'package:saber/data/tasks/contact_cleanup.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
-import 'package:saber/pages/home/contact_cleanup_page.dart';
+import 'package:saber/pages/home/contact_dissolve_page.dart';
 
 DavContact _nc(String name, {List<String> phones = const [], List<String> mails = const [], Uint8List? photo}) =>
     DavContact(uid: name, name: name, phones: [for (final p in phones) DavPhone('Mobil', p)], emails: mails, photo: photo);
@@ -56,7 +56,7 @@ void main() {
   testWidgets('Seite: ohne Sicherung kein Löschen, mit Sicherung erst nach LÖSCHEN', (tester) async {
     final deleted = <(List<int>, String, String)>[];
     await tester.pumpWidget(MaterialApp(
-      home: ContactCleanupPage(
+      home: ContactDissolvePage(
         nextcloud: nc,
         android: android,
         backup: (_) async => true,
