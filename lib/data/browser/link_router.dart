@@ -93,7 +93,7 @@ class BrowserInput {
     if(tag==='SCRIPT'||tag==='STYLE'||tag==='NOSCRIPT'||tag==='TEXTAREA'||tag==='CODE') continue;
     var v=n.nodeValue.trim();
     if(v.length<2 || /^[\d\s.,:;|\/–—•-]+$/.test(v)) continue;
-    if(near){ var r=p.getBoundingClientRect(); if(r.bottom<-200 || r.top>h*3) continue; }
+    if(near){ var r=p.getBoundingClientRect(); if((r.width===0 && r.height===0) || r.bottom<-200 || r.top>h*3) continue; }
     if(seen[v]) continue; seen[v]=1; out.push(v);
   }
   return JSON.stringify(out);

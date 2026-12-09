@@ -324,7 +324,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     try {
       // KI: nur der Bereich um den Bildschirm (sonst Minuten), DeepL: die ganze Seite.
       final raw = BrowserInput.unwrapJs(
-        await _c.runJavaScriptReturningResult(BrowserInput.extractJs(max: ai ? 150 : 700, nearOnly: ai)),
+        await _c.runJavaScriptReturningResult(BrowserInput.extractJs(max: ai ? 220 : 700, nearOnly: ai)),
       );
       if (raw is! List || raw.isEmpty) {
         _msg('Kein Text zum Übersetzen gefunden.');
@@ -344,7 +344,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
           map[group[k]] = tr[k].trim();
         }
         final n = BrowserInput.unwrapJs(await _c.runJavaScriptReturningResult(BrowserInput.applyJs(map)));
-        done = n is num ? n.toInt() : int.tryParse('$n') ?? 0;
+        done += n is num ? n.toInt() : int.tryParse('$n') ?? 0;
       }
       _msg(
         done > 0

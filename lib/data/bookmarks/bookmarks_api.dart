@@ -235,7 +235,15 @@ class BookmarksApi {
   Future<void> renameFolder(int id, String title) => _send('PUT', uri('/folder/$id'), json: {'title': title});
 
   /// Ordner unter einen anderen Ordner schieben (-1 = Hauptordner).
-  Future<void> moveFolder(int id, int parent) => _send('PUT', uri('/folder/$id'), json: {'parent_folder': parent});
+  Future<void> moveFolder(int id, int parent) async {
+    await _send('PUT', uri('/folder/$id'), json: {'parent_folder': parent});
+    // Nextcloud antwortet auch dann „success“, wenn nichts passiert ist: nachprüfen.
+    final d = await _send('GET', uri('/folder/$id'));
+    final now = d is Map ? (d['parent_folder'] ?? (d['folder'] is Map ? d['folder']['parent_folder'] : null)) : null;
+    if (now is num && now.toInt() != parent) {
+      throw BookmarkException('Nextcloud hat den Ordner nicht verschoben (Ziel $parent, jetzt in ${now.toInt()}).');
+    }
+  }
 
   Future<void> deleteFolder(int id) => _send('DELETE', uri('/folder/$id'));
 
