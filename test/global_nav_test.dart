@@ -82,7 +82,6 @@ void main() {
     await settle(tester);
     expect(find.byType(TopAdwaitaNavbar), findsNothing);
 
-    // Dialog über dem Dokument ändert nichts, Dialog über der Startseite zeigt keine Leiste
     router.pop();
     await settle(tester);
     expect(find.byType(TopAdwaitaNavbar), findsNothing);
