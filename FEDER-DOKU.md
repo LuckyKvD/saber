@@ -1209,21 +1209,21 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 - **Privater Modus** (Menü, Taste `browser-private`; Symbol in der Adressleiste): keine Lesezeichen- oder Verlaufseinträge, Cookies von Drittanbietern aus, beim Einschalten, Ausschalten und Schließen werden Cookies, Cache und lokaler Speicher gelöscht (`_wipe`). Einschalten fragt vorher, weil laufende Anmeldungen verloren gehen.
 - **Grenzen (Fakt):** Die IP-Adresse bleibt für die Gegenseite sichtbar. Tracker-Blocker sind mit `webview_flutter` nicht vorgesehen. „Nichts erfährt jemand“ ist damit nicht erreichbar, nur „nichts bleibt lokal gespeichert“.
-- **„Ich bin ein Mensch“-Prüfungen:** Maßnahmen: Benutzerkennung ohne WebView-Merkmale (`federCleanUa` entfernt `; wv)` und `Version/x.y`), Cookies von Drittanbietern im normalen Modus erlaubt (`_applyCookiePolicy`). **Unsicher:** Ob damit jede Prüfseite funktioniert; das hängt vom Anbieter ab und ist nicht für alle geprüft.
+- **„Ich bin ein Mensch“-Prüfungen:** Maßnahmen: Benutzerkennung ohne WebView-Merkmale (`federCleanUa` entfernt `; wv)` und `Version/x.y`), Cookies von Drittanbietern im normalen Modus erlaubt (`_applyCookiePolicy`). **Fakt (getestet):** Eine zuvor blockierte Prüfseite (Shadow.tech) funktioniert jetzt. **Unsicher:** Ob damit jede Prüfseite funktioniert; das hängt vom Anbieter ab.
 - Test: `test/browser_ua_test.dart`.
 
 ## Kalender: Teilnehmer, Einladungen, Zu-/Absagen, Frei/belegt
 
 - **Teilnehmer** (`lib/data/calendar/attendee.dart`, `lib/pages/calendar/attendees_section.dart`): Im Termin hinzufügen (Kontaktsuche oder Adresse), Rolle umschalten, entfernen. ICS: `ORGANIZER` und `ATTENDEE` werden gelesen und geschrieben (`ics.dart`). Die Adresse des Organisators stammt aus `calendar-user-address-set` (`NextcloudDav.userAddress()`, zwischengespeichert).
-- **Einladungen versendet der Server** (iTIP/iMIP), die App setzt dafür kein `SCHEDULE-AGENT`. **Unsicher:** Einladungen an Adressen außerhalb des Servers hängen von dessen Mailversand ab.
+- **Einladungen versendet der Server** (iTIP/iMIP), die App setzt dafür kein `SCHEDULE-AGENT`. **Fakt (getestet):** Einladungen an Adressen außerhalb des Servers kommen an.
 - **Status im Termin** (`attendee_status.dart`): Zusammenfassung „N zugesagt, …“. Eingeladene beantworten mit Zusagen/Vielleicht/Absagen (`Ics.setPartstat`, `CalRepo.respond`); die Folgenummer (SEQUENCE) bleibt dabei unverändert. Eingehende Einladungen per Mail sind nicht eingebunden.
-- **Frei/belegt** (`NextcloudDav.freeBusy`, `parseFreeBusy`): Abfrage über den Kalender-Ausgang (VFREEBUSY). **Unsicher:** Nur mit Tests geprüft, noch nicht gegen einen echten Server.
+- **Frei/belegt** (`NextcloudDav.freeBusy`, `parseFreeBusy`): Abfrage über den Kalender-Ausgang (VFREEBUSY). **Fakt (getestet):** Die Anzeige von frei/belegt funktioniert gegen den echten Server.
 - Tests: `test/attendees_test.dart`, `test/attendee_status_test.dart`.
 
 ## Wetter in der Tagesansicht
 
 - Das Wetter steht im Terminblock neben der Uhrzeit (`time_grid.dart`, ab Spaltenbreite 90, mit `Flexible`). Die Agenda-Kachel enthielt es bereits.
-- **Unsicher:** Warum es in der Agenda gefehlt hat, ist nicht geklärt. Voraussetzungen sind ein Termin innerhalb von 15 Tagen und ein auffindbarer Ort.
+- **Fakt (getestet):** Das Wetter erscheint jetzt auch in der Agenda. **Unsicher:** Warum es vorher fehlte, ist nicht geklärt (vermutlich ein Anzeigefehler, der mit dem Umbau der Tagesansicht verschwunden ist). Voraussetzungen sind ein Termin innerhalb von 15 Tagen und ein auffindbarer Ort.
 
 ## Sicherheitsprüfung (Stand 1.0.1)
 
