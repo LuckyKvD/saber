@@ -190,7 +190,15 @@ class _BookmarksPageState extends State<BookmarksPage> {
       if (b == null) {
         await _api.create(url: url.text.trim(), title: title.text.trim(), description: desc.text.trim(), tags: tl, folders: folder == -1 ? const [] : fl);
       } else {
-        await _api.update(Bookmark(id: b.id, url: url.text.trim(), title: title.text.trim(), description: desc.text.trim(), tags: tl, folders: fl));
+        final oldFolder = b.folders.isEmpty ? -1 : b.folders.first;
+        await _api.patch(
+          b.id,
+          url: url.text.trim() != b.url ? url.text.trim() : null,
+          title: title.text.trim() != b.title ? title.text.trim() : null,
+          description: desc.text.trim() != b.description ? desc.text.trim() : null,
+          tags: tl.join('\u0000') != b.tags.join('\u0000') ? tl : null,
+          folders: folder != oldFolder ? fl : null,
+        );
       }
     });
   }
@@ -224,7 +232,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
 
   Future<void> _moveBookmark(Bookmark b) async {
     final t = await _pickFolder('„${b.title}“ verschieben nach');
-    if (t != null) await _run(() => _api.update(Bookmark(id: b.id, url: b.url, title: b.title, description: b.description, tags: b.tags, folders: [t])));
+    if (t != null) await _run(() => _api.patch(b.id, folders: [t]));
   }
 
   Future<void> _deleteBookmark(Bookmark b) async {
@@ -264,7 +272,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
     await _run(() async {
       for (final id in marks) {
         final b = byId[id];
-        if (b != null) await _api.update(Bookmark(id: b.id, url: b.url, title: b.title, description: b.description, tags: b.tags, folders: [t]));
+        if (b != null) await _api.patch(b.id, folders: [t]);
       }
       for (final f in folderIds) {
         if (f != t) await _api.moveFolder(f, t);

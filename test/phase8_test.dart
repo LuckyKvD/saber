@@ -91,6 +91,31 @@ void main() {
       expect(jsonDecode(seen.last.body)['tags'], ['x']);
     });
 
+    test('patch sendet nur geänderte Felder', () async {
+      http.Request? seen;
+      final c = MockClient((r) async {
+        seen = r;
+        return http.Response(jsonEncode({'status': 'success', 'item': {'id': 5, 'url': 'https://a.de', 'title': 'T'}}), 200);
+      });
+      final api = BookmarksApi(client: c, base: Uri.parse('https://c.example'), auth: 'Basic x');
+      await api.patch(5, folders: [7]);
+      expect(seen!.method, 'PUT');
+      expect(jsonDecode(seen!.body), {'folders': [7]});
+      await api.patch(5, title: 'Neu', folders: []);
+      expect(jsonDecode(seen!.body), {'title': 'Neu', 'folders': [-1]});
+    });
+
+    test('Fehlertext enthält Serverantwort', () {
+      expect(
+        () => BookmarksApi.parse(400, '{"status":"error","data":["Invalid URL"]}'),
+        throwsA(predicate((e) => e is BookmarkException && e.message.contains('Invalid URL'))),
+      );
+      expect(
+        () => BookmarksApi.parse(400, '<html><body>Bad</body></html>'),
+        throwsA(predicate((e) => e is BookmarkException && e.message.contains('Bad'))),
+      );
+    });
+
     test('Fehlerfälle', () {
       expect(() => BookmarksApi.parse(401, ''), throwsA(isA<BookmarkException>()));
       expect(() => BookmarksApi.parse(404, ''), throwsA(isA<BookmarkException>()));

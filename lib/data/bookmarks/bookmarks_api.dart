@@ -138,8 +138,13 @@ class BookmarksApi {
       var m = 'Lesezeichen-Fehler $status.';
       try {
         final j = jsonDecode(body);
-        if (j is Map && j['data'] is String) m = '$m ${j['data']}';
-      } catch (_) {}
+        final d = j is Map ? (j['data'] ?? j['message'] ?? j['error']) : null;
+        if (d != null) m = '$m ${d is String ? d : jsonEncode(d)}';
+      } catch (_) {
+        // kein JSON: Anfang der Antwort zeigen (ohne HTML-Tags)
+        final t = body.replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (t.isNotEmpty) m = '$m ${t.length > 160 ? t.substring(0, 160) : t}';
+      }
       throw BookmarkException(m);
     }
     try {
@@ -186,6 +191,19 @@ class BookmarksApi {
       'description': description,
       'tags': tags,
       if (folders.isNotEmpty) 'folders': folders,
+    });
+    return Bookmark.fromJson(d as Map<String, dynamic>);
+  }
+
+  /// Ändert nur die übergebenen Felder (laut Doku bleibt alles Fehlende unverändert;
+  /// die Adresse wird so nicht unnötig neu geprüft).
+  Future<Bookmark> patch(int id, {String? url, String? title, String? description, List<String>? tags, List<int>? folders}) async {
+    final d = await _send('PUT', uri('/bookmark/$id'), json: {
+      'url': ?url,
+      'title': ?title,
+      'description': ?description,
+      'tags': ?tags,
+      if (folders != null) 'folders': folders.isEmpty ? const [-1] : folders,
     });
     return Bookmark.fromJson(d as Map<String, dynamic>);
   }

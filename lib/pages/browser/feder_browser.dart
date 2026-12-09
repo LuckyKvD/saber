@@ -68,6 +68,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   final _addr = TextEditingController();
   final _focus = FocusNode();
   bool _translating = false;
+  String? _status; // Hinweiszeile über der Seite (ein Snackbar kann unter der WebView verschwinden)
 
   _BTab get _t => _tabs[_cur];
   WebViewController get _c => _t.c;
@@ -269,8 +270,26 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   }
 
   void _msg(String m) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    if (!mounted) return;
+    setState(() => _status = m);
   }
+
+  Widget _statusBar() => Material(
+    color: Theme.of(context).colorScheme.secondaryContainer,
+    child: Padding(
+      padding: const EdgeInsets.only(left: 12),
+      child: Row(
+        children: [
+          Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(_status!, key: const Key('browser-status')))),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.close, size: 18),
+            onPressed: () => setState(() => _status = null),
+          ),
+        ],
+      ),
+    ),
+  );
 
   /// [ai] = true: ausdrücklich die KI statt DeepL.
   Future<void> _translatePage({bool ai = false}) async {
@@ -280,6 +299,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       return;
     }
     setState(() => _translating = true);
+    _msg('Lese Seitentext …');
     try {
       // KI: nur der Bereich um den Bildschirm (sonst Minuten), DeepL: die ganze Seite.
       final raw = BrowserInput.unwrapJs(
@@ -290,15 +310,25 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
         return;
       }
       final texts = [for (final e in raw) e.toString()];
-      final tr = await Translator.translateAll(texts, forceAi: ai);
-      final map = <String, String>{for (var i = 0; i < texts.length && i < tr.length; i++) texts[i]: tr[i].trim()};
-      final n = BrowserInput.unwrapJs(await _c.runJavaScriptReturningResult(BrowserInput.applyJs(map)));
-      final done = n is num ? n.toInt() : int.tryParse('$n') ?? 0;
       final who = ai ? 'KI' : Translator.providerLabel;
+      // Gruppenweise übersetzen und sofort einsetzen: man sieht Fortschritt, auch bei langsamer KI.
+      final step = ai ? 40 : texts.length;
+      final map = <String, String>{};
+      var done = 0;
+      for (var i = 0; i < texts.length; i += step) {
+        final group = texts.sublist(i, (i + step).clamp(0, texts.length));
+        _msg('Übersetze mit $who … ${i + group.length}/${texts.length} Stellen');
+        final tr = await Translator.translateAll(group, forceAi: ai);
+        for (var k = 0; k < group.length && k < tr.length; k++) {
+          map[group[k]] = tr[k].trim();
+        }
+        final n = BrowserInput.unwrapJs(await _c.runJavaScriptReturningResult(BrowserInput.applyJs(map)));
+        done = n is num ? n.toInt() : int.tryParse('$n') ?? 0;
+      }
       _msg(
         done > 0
             ? 'Seite übersetzt nach ${Translator.languages[Translator.target]} ($done Stellen, $who).'
-            : 'Der Übersetzer hat geantwortet, aber die Seite hat nichts übernommen (${tr.length} Stellen, $who).',
+            : 'Der Übersetzer hat geantwortet, aber die Seite hat nichts übernommen (${texts.length} Stellen, $who).',
       );
     } on TranslateException catch (e) {
       _msg(e.message);
@@ -318,6 +348,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       return;
     }
     setState(() => _translating = true);
+    _msg('Fasse zusammen (KI) …');
     try {
       final raw = BrowserInput.unwrapJs(await _c.runJavaScriptReturningResult(_textJs));
       var text = (raw ?? '').toString().replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
@@ -334,6 +365,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
         maxTokens: 1200,
       );
       if (!mounted) return;
+      setState(() => _status = null);
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -489,6 +521,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                   : const SizedBox.shrink(),
             ),
             _tabStrip(),
+            if (_status != null) _statusBar(),
             Expanded(
               child: IndexedStack(
                 index: _cur,
