@@ -153,6 +153,34 @@ class _SettingsPageState extends State<SettingsPage> {
     Icons.west,
   ];
 
+  static const _lockIntervals = <int, String>{
+    0: 'Sofort (bei jedem Verlassen der App)',
+    5: 'Alle 5 Minuten',
+    15: 'Alle 15 Minuten',
+    60: 'Alle 60 Minuten',
+    -1: 'Nur einmal am Tag',
+  };
+
+  String _lockIntervalLabel(int v) => _lockIntervals[v] ?? _lockIntervals[0]!;
+
+  Future<void> _chooseLockInterval() async {
+    final r = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Wie oft soll die Sperre fragen?'),
+        children: [
+          for (final e in _lockIntervals.entries)
+            ListTile(
+              title: Text(e.value),
+              trailing: stows.appLockInterval.value == e.key ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(ctx, e.key),
+            ),
+        ],
+      ),
+    );
+    if (r != null) stows.appLockInterval.value = r;
+  }
+
   /// Aktiviert die App-Sperre nur, wenn die Authentifizierung funktioniert.
   /// Sonst würde man sich beim nächsten Start aussperren.
   Future<void> _verifyAppLock(bool enabled) async {
@@ -268,11 +296,21 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: 'App-Sperre',
                   subtitle:
                       'Fingerabdruck, Gesicht oder Geräte-PIN beim Start und '
-                      'nach 30 Sekunden im Hintergrund. Verbirgt die App in '
+                      'nach dem Verlassen der App (Häufigkeit darunter). Verbirgt die App in '
                       'der App-Übersicht und sperrt Bildschirmfotos.',
                   icon: Icons.lock,
                   pref: stows.appLockEnabled,
                   afterChange: (enabled) => unawaited(_verifyAppLock(enabled)),
+                ),
+                ListenableBuilder(
+                  listenable: Listenable.merge([stows.appLockEnabled, stows.appLockInterval]),
+                  builder: (context, _) => ListTile(
+                    enabled: stows.appLockEnabled.value,
+                    leading: const Icon(Icons.timer_outlined),
+                    title: const Text('App-Sperre: wie oft fragen'),
+                    subtitle: Text(_lockIntervalLabel(stows.appLockInterval.value)),
+                    onTap: stows.appLockEnabled.value ? _chooseLockInterval : null,
+                  ),
                 ),
                 SettingsSwitch(
                   title: 'Widget: Vorschau der Schnellnotiz',

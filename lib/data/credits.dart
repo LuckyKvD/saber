@@ -16,6 +16,10 @@ const federCredits = <Credit>[
   Credit('Dekko, Fira Mono, Neucha', 'SIL OFL', 'Schriften für Notizen'),
   Credit('de_DE_frami (Rechtschreibwörterbuch)', 'GPL 2 oder 3', 'Basis igerman98'),
   Credit('pdfrx, pdfrx_engine, pdfium_dart', 'MIT', 'PDF-Anzeige und Anbindung an PDFium'),
+  Credit('flutter_quill (Fork von adil192)', 'MIT', 'Texteditor der Dokumente'),
+  Credit('pdf, printing', 'Apache-2.0', 'PDF-Export und Drucken'),
+  Credit('enough_mail', 'MPL-2.0', 'E-Mail (IMAP/SMTP), unverändert genutzt'),
+  Credit('webview_flutter', 'BSD-3-Clause', 'Eingebauter Browser'),
   Credit('PDFium (Binärpaket von bblanchon/pdfium-binaries)', 'siehe Lizenzseite', 'Lizenz und Drittcode noch nicht einzeln geprüft'),
   Credit('Flutter und weitere Pakete', 'siehe Lizenzseite', 'vollständige Liste in den Einstellungen'),
 ];

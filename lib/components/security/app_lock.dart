@@ -9,8 +9,8 @@ import 'package:saber/data/prefs.dart';
 /// Sperrt Feder per Biometrie oder Geräte-PIN.
 ///
 /// - Kaltstart: gesperrt, wenn die Sperre aktiviert ist.
-/// - Hintergrund: gesperrt, wenn die App länger als [gracePeriod] im
-///   Hintergrund war.
+/// - Hintergrund: gesperrt, wenn laut Einstellung wieder gefragt werden muss
+///   (sofort, nach 5/15/60 Minuten seit der letzten Entsperrung oder einmal am Tag).
 /// - Solange gesperrt, wird der Inhalt nicht gezeichnet ([Offstage]).
 /// - Android: `FLAG_SECURE` verbirgt den Inhalt in der App-Übersicht und
 ///   sperrt Bildschirmfotos (solange die Sperre aktiv ist).
@@ -23,7 +23,22 @@ class AppLock extends StatefulWidget {
 
   final Widget child;
 
-  static const gracePeriod = Duration(seconds: 30);
+  /// Muss jetzt wieder entsperrt werden? [interval]: 0 = immer, Minuten, -1 = einmal pro Kalendertag.
+  static bool due({required int interval, required int lastUnlockMs, required DateTime now}) {
+    if (interval == 0 || lastUnlockMs <= 0) return true;
+    final last = DateTime.fromMillisecondsSinceEpoch(lastUnlockMs);
+    if (interval < 0) {
+      return !(last.year == now.year && last.month == now.month && last.day == now.day);
+    }
+    final d = now.difference(last);
+    return d.isNegative || d >= Duration(minutes: interval);
+  }
+
+  static bool get _due => due(
+    interval: stows.appLockInterval.value,
+    lastUnlockMs: stows.appLockLastUnlock.value,
+    now: DateTime.now(),
+  );
 
   /// Feder: für die Startgrafik, die erst nach dem Entsperren erscheint.
   static final isLocked = ValueNotifier<bool>(false);
@@ -83,7 +98,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     stows.appLockEnabled.addListener(_onPrefChanged);
     unawaited(AppLock._setSecure(stows.appLockEnabled.value));
-    if (stows.appLockEnabled.value) {
+    if (stows.appLockEnabled.value && AppLock._due) {
       _locked = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _prompt());
     }
@@ -117,8 +132,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
       case AppLifecycleState.resumed:
         final since = _backgroundedAt;
         _backgroundedAt = null;
-        if (since != null &&
-            DateTime.now().difference(since) > AppLock.gracePeriod) {
+        if (since != null && AppLock._due) {
           unawaited(_lockAndPrompt());
         }
       case AppLifecycleState.inactive:
@@ -144,6 +158,7 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     _authenticating = true;
     try {
       final ok = await AppLock.authenticate('Feder entsperren');
+      if (ok) stows.appLockLastUnlock.value = DateTime.now().millisecondsSinceEpoch;
       if (ok && mounted) setState(() => _locked = false);
     } finally {
       _authenticating = false;
@@ -184,6 +199,11 @@ class _LockScreen extends StatelessWidget {
               onPressed: onUnlock,
               icon: const Icon(Icons.fingerprint),
               label: const Text('Entsperren'),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              const String.fromEnvironment('FEDER_BUILD', defaultValue: 'lokaler Build'),
+              style: theme.textTheme.bodyMedium,
             ),
             const SizedBox(height: 16),
             Padding(

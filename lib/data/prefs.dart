@@ -314,6 +314,13 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Wie oft die App-Sperre fragt: 0 = sofort (bei jedem Verlassen), Minuten (5, 15, 60)
+  /// oder -1 = nur einmal am Tag.
+  final appLockInterval = PlainStow('appLockInterval', 0, volatile: !_isOnMainIsolate);
+
+  /// Zeitpunkt der letzten erfolgreichen Entsperrung (Millisekunden seit 1970).
+  final appLockLastUnlock = PlainStow('appLockLastUnlock', 0, volatile: !_isOnMainIsolate);
+
   /// Druckkurve des Stifts in Prozent (100 = normal), siehe
   /// `applyPressureCurve`.
   final pressureCurve = PlainStow(

@@ -118,21 +118,35 @@ abstract class DocToc {
   }
 
   /// Eine Verzeichniszeile: Titel, Punkte, Seitenzahl, bündig am rechten Rand.
+  /// Ist der Titel länger als eine Zeile, wird er auf mehrere Zeilen umbrochen
+  /// (wie im Layout); Punkte und Seitenzahl stehen dann am Ende der letzten Zeile.
   static String entryText(String title, int page, int level, double contentWidth) {
     final avail = contentWidth - (level - 1) * DocDefaults.indentCm * DocLayout.ptPerCm - 2;
     final num = '$page';
     final numW = _width(num);
     final dotW = _width('.');
     final spaceW = _width(' ');
-    var t = title.replaceAll(RegExp(r'\s+'), ' ');
-    // Mindestens 3 Punkte + zwei Leerzeichen sollen passen; sonst Titel kürzen.
-    final minGap = 3 * dotW + 2 * spaceW;
-    while (t.length > 1 && _width(t) + minGap + numW > avail) {
-      t = '${t.substring(0, t.length - 2).trimRight()}…';
-      if (t.length < 3) break;
+    final t = title.replaceAll(RegExp(r'\s+'), ' ').trim();
+    // Letzte Zeile des Titels bestimmen (Umbruch an Leerzeichen, wie das Layout)
+    var line = '';
+    var lineW = 0.0;
+    for (final w in t.split(' ')) {
+      final cand = line.isEmpty ? w : '$line $w';
+      final cw = _width(cand);
+      if (line.isEmpty || cw <= avail) {
+        line = cand;
+        lineW = cw;
+      } else {
+        line = w;
+        lineW = _width(w);
+      }
     }
-    final room = avail - _width(t) - numW - 2 * spaceW;
-    final dots = math.max(3, (room / dotW).floor());
+    final room = avail - lineW - numW - 2 * spaceW;
+    var dots = (room / dotW).floor();
+    if (dots < 3) {
+      // Passt nicht mehr in die letzte Zeile: Punkte und Zahl bekommen eine eigene Zeile.
+      dots = math.max(3, ((avail - numW - 2 * spaceW) / dotW).floor());
+    }
     return '$t ${'.' * dots} $num';
   }
 

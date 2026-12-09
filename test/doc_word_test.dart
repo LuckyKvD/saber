@@ -191,10 +191,20 @@ void main() {
       expect(DocToc.parseEntry(t), ('Einleitung', 12));
     });
 
-    test('Zu langer Titel wird gekürzt', () {
-      final t = DocToc.entryText('Sehr ' * 60, 3, 2, 300);
-      expect(t, contains('…'));
-      expect(DocToc.parseEntry(t)!.$2, 3);
+    test('Zu langer Titel wird umbrochen statt abgeschnitten', () {
+      final long = List.generate(40, (i) => 'Wort$i').join(' ');
+      final t = DocToc.entryText(long, 37, 2, 300);
+      expect(t, isNot(contains('…')));
+      final e = DocToc.parseEntry(t)!;
+      expect(e.$1, long);
+      expect(e.$2, 37);
+      // im Layout mehrzeilig, Seitenzahl bleibt am Ende
+      final l = DocLayout.build(FederDoc(delta: [
+        {'insert': t},
+        {'insert': '\n', 'attributes': {'indent': 1}},
+      ]));
+      expect(l.paras.first.lineHeights.length, greaterThanOrEqualTo(2));
+      expect(t, endsWith(' 37'));
     });
 
     test('rebuild fügt ein Verzeichnis mit echten Seitenzahlen ein', () {
