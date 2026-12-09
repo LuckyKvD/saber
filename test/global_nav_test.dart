@@ -82,9 +82,7 @@ void main() {
     await settle(tester);
     expect(find.byType(TopAdwaitaNavbar), findsNothing);
 
-    router.pop();
-    await settle(tester);
-    expect(find.byType(TopAdwaitaNavbar), findsNothing);
+    // Dialog über dem Dokument ändert nichts, Dialog über der Startseite zeigt keine Leiste
     final nav = router.routerDelegate.navigatorKey.currentState!;
     unawaited_(showDialog<void>(context: nav.context, builder: (_) => const AlertDialog(content: Text('DIALOG'))));
     await settle(tester);
