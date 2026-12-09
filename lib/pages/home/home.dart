@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/home/sentry_consent_dialog.dart';
+import 'package:saber/components/navbar/office_tabs.dart';
 import 'package:saber/data/news/news_badge.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/update_manager.dart';
@@ -93,13 +94,13 @@ class _HomePageState extends State<HomePage> {
           HomePage.browseSubpage ||
           HomePage.recentSubpage => BrowsePage(path: widget.path),
           HomePage.diarySubpage => const DiaryPage(),
-          HomePage.documentsSubpage => const DocumentsPage(),
-          HomePage.sheetsSubpage => const SheetsPage(),
+          HomePage.documentsSubpage => const OfficeTabs(current: 'Dokumente', child: DocumentsPage()),
+          HomePage.sheetsSubpage => const OfficeTabs(current: 'Tabellen', child: SheetsPage()),
           HomePage.calendarSubpage => const OrganizerPage(),
           HomePage.remindersSubpage => const NoteRemindersPage(),
           HomePage.pdfSubpage => const PdfLibraryPage(),
           HomePage.kinoSubpage => const KinoPage(),
-          HomePage.calcSubpage => const CalcPage(),
+          HomePage.calcSubpage => const OfficeTabs(current: 'Rechner', child: CalcPage()),
           HomePage.settingsSubpage => const SettingsPage(),
           _ => BrowsePage(path: widget.path),
         },

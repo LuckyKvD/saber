@@ -72,15 +72,15 @@ void main() {
     expect(find.text('DOKUMENT'), findsOneWidget);
     expect(find.byType(TopAdwaitaNavbar), findsOneWidget);
 
-    // Office-Menü wird nicht in der schmalen Leiste abgeschnitten, sondern darunter gezeichnet
+    // „Office“ ist kein Pull-down mehr: Tippen öffnet den zuletzt benutzten Bereich, die Auswahl
+    // steht als einzelne Schaltflächen unter der Leiste (siehe office_tabs_test).
     await tester.tap(find.text('Office'));
     await settle(tester);
-    final item = find.byKey(const Key('office-menu-Tabellen'));
-    expect(item, findsOneWidget);
-    expect(tester.getTopLeft(item).dy, greaterThan(40), reason: 'unter der Leiste');
-    await tester.tap(find.byKey(const Key('office-menu-barrier')), warnIfMissed: false);
-    await settle(tester);
     expect(find.byKey(const Key('office-menu')), findsNothing);
+    expect(router.routerDelegate.currentConfiguration.uri.path, '/home/${HomePage.documentsSubpage}');
+    router.go('/home/start');
+    await settle(tester);
+    expect(find.byType(TopAdwaitaNavbar), findsNothing);
 
     // Dialog über dem Dokument ändert nichts, Dialog über der Startseite zeigt keine Leiste
     router.pop();

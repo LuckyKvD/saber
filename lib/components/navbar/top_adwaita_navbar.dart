@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/navbar/nav_sync_cloud.dart';
+import 'package:saber/components/navbar/office_tabs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
 
@@ -18,9 +19,6 @@ class const TopAdwaitaNavbar({
   final VoidCallback? onOpenBrowser,
   /// Der Feder-Browser ist gerade offen: Reiter „Browser“ markieren.
   final bool browserActive = false,
-  /// Office-Reiter angetippt: Die Leiste liegt in einem schmalen eigenen Overlay, dort würde das
-  /// Menü abgeschnitten. Mit diesem Rückruf zeichnet der Aufrufer das Menü selbst unter die Leiste.
-  final void Function(Rect anchor, List<int> group)? onOfficeMenu,
 }) extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
@@ -29,7 +27,6 @@ class const TopAdwaitaNavbar({
     final topInset = MediaQuery.paddingOf(context).top;
     // Genug Platz für alle Namen? Sonst nur beim gewählten Reiter.
     // Dokumente, Tabellen und Rechner stehen gemeinsam unter „Office“, dazu kommt „Lesezeichen“.
-    const officeLabels = {'Dokumente', 'Tabellen', 'Rechner'};
     final officeIdx = [for (var i = 0; i < routes.length; i++) if (officeLabels.contains(routes[i].destination.label)) i];
     final settingsIdx = routes.length - 1;
     final items = <_Item>[];
@@ -104,31 +101,17 @@ class const TopAdwaitaNavbar({
           onTap: () => onDestinationSelected?.call(it.index),
         );
       case _Kind.office:
-        return _tabRole(selected, MenuAnchor(
-          menuChildren: [
-            for (final i in it.group)
-              MenuItemButton(
-                leadingIcon: routes[i].destination.icon,
-                onPressed: () => onDestinationSelected?.call(i),
-                child: Text(routes[i].destination.label),
-              ),
-          ],
-          builder: (context, ctl, _) => _Tab(
-            route: null,
-            label: 'Office',
-            icon: const Icon(Icons.business_center_outlined),
-            selected: selected,
-            showLabel: showLabel,
-            bare: true,
-            onTap: () {
-              if (onOfficeMenu != null) {
-                final box = context.findRenderObject();
-                if (box is RenderBox && box.hasSize) onOfficeMenu!(box.localToGlobal(Offset.zero) & box.size, it.group);
-                return;
-              }
-              ctl.isOpen ? ctl.close() : ctl.open();
-            },
-          ),
+        return _tabRole(selected, _Tab(
+          route: null,
+          label: 'Office',
+          icon: const Icon(Icons.business_center_outlined),
+          selected: selected,
+          showLabel: showLabel,
+          bare: true,
+          onTap: () {
+            final want = it.group.firstWhere((i) => routes[i].destination.label == lastOfficeLabel, orElse: () => it.group.first);
+            onDestinationSelected?.call(want);
+          },
         ));
       case _Kind.browser:
         return _Tab(
