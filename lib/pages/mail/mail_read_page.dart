@@ -17,6 +17,7 @@ import 'package:saber/data/translate/translator.dart';
 import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
+import 'package:saber/pages/mail/mail_snooze.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
 import 'package:saber/pages/mail/mail_to_feder.dart';
 import 'package:saber/data/mail/mail_pins.dart';
@@ -323,6 +324,10 @@ class _MailReadPageState extends State<MailReadPage> {
                   _plan(MailAction.archive);
                 case 'delete':
                   _plan(MailAction.delete);
+                case 'snooze':
+                  snoozeMails(context, widget.sync.db, [widget.header]).then((ok) {
+                    if (ok && mounted) Navigator.pop(context);
+                  });
                 case 'unread':
                   _markUnread();
                 case 'html':
@@ -339,6 +344,7 @@ class _MailReadPageState extends State<MailReadPage> {
               if (c != null) const PopupMenuItem(value: 'toDoc', child: Text('In Feder: Dokument anlegen')),
               if (c != null) const PopupMenuItem(value: 'toSheet', child: Text('In Feder: Tabelle aus Mail anlegen')),
               if (c != null) const PopupMenuItem(value: 'forward', child: Text('Weiterleiten')),
+              const PopupMenuItem(value: 'snooze', child: Text('Erinnern …')),
               const PopupMenuItem(value: 'archive', child: Text('Archivieren')),
               const PopupMenuItem(value: 'unread', child: Text('Als ungelesen markieren')),
               const PopupMenuItem(value: 'delete', child: Text('Endgültig löschen')),

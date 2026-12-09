@@ -175,7 +175,51 @@ class MailDb {
         PRAGMA user_version = 5;
       ''');
     }
+    if (v < 6) {
+      db.execute('''
+        CREATE TABLE IF NOT EXISTS snooze(
+          acc TEXT NOT NULL, path TEXT NOT NULL, uid INTEGER NOT NULL, until INTEGER NOT NULL,
+          PRIMARY KEY(acc, path, uid));
+        PRAGMA user_version = 6;
+      ''');
+    }
   }
+
+  // ---------- Erinnerung: Mail verschwindet bis zum gewählten Zeitpunkt ----------
+
+  static const _notSnoozed = 'NOT EXISTS (SELECT 1 FROM snooze z WHERE z.acc = {t}acc AND z.path = {t}path AND z.uid = {t}uid)';
+
+  void snooze(MailHeader h, DateTime until) => db.execute(
+    'INSERT OR REPLACE INTO snooze(acc, path, uid, until) VALUES(?, ?, ?, ?)',
+    [h.acc, h.path, h.uid, until.millisecondsSinceEpoch],
+  );
+
+  void unsnooze(String acc, String path, int uid) => db.execute('DELETE FROM snooze WHERE acc = ? AND path = ? AND uid = ?', [acc, path, uid]);
+
+  DateTime? snoozeUntil(String acc, String path, int uid) {
+    final r = db.select('SELECT until FROM snooze WHERE acc = ? AND path = ? AND uid = ?', [acc, path, uid]);
+    return r.isEmpty ? null : DateTime.fromMillisecondsSinceEpoch(r.first['until'] as int);
+  }
+
+  /// Zurückgestellte Mails, deren Zeitpunkt erreicht ist.
+  List<MailHeader> dueSnoozed(DateTime now) => [
+    for (final r in db.select(
+      'SELECT m.* FROM snooze z JOIN msgs m ON m.acc = z.acc AND m.path = z.path AND m.uid = z.uid WHERE z.until <= ? ORDER BY z.until',
+      [now.millisecondsSinceEpoch],
+    ))
+      _row(r),
+  ];
+
+  /// Alle noch zurückgestellten Mails (für die Übersicht).
+  List<(MailHeader, DateTime)> snoozedList() => [
+    for (final r in db.select(
+      'SELECT m.*, z.until AS z_until FROM snooze z JOIN msgs m ON m.acc = z.acc AND m.path = z.path AND m.uid = z.uid ORDER BY z.until',
+    ))
+      (_row(r), DateTime.fromMillisecondsSinceEpoch(r['z_until'] as int)),
+  ];
+
+  /// Zeile ohne Verweis in `msgs` (Mail gelöscht/verschoben) aufräumen.
+  void _cleanSnooze() => db.execute('DELETE FROM snooze WHERE NOT EXISTS (SELECT 1 FROM msgs m WHERE m.acc = snooze.acc AND m.path = snooze.path AND m.uid = snooze.uid)');
 
   // ---------- Häufige Verschiebe-Ziele ----------
 
@@ -202,7 +246,7 @@ class MailDb {
     final marks = List.filled(accs.length, '?').join(',');
     final rows = db.select(
       'SELECT m.* FROM msgs m JOIN folders f ON f.acc = m.acc AND f.path = m.path '
-      "WHERE f.flags = 'inbox' AND m.acc IN ($marks)${_filterSql(filter, 'm.')} ORDER BY m.date DESC, m.uid DESC LIMIT ?",
+      "WHERE f.flags = 'inbox' AND m.acc IN ($marks) AND ${_notSnoozed.replaceAll('{t}', 'm.')}${_filterSql(filter, 'm.')} ORDER BY m.date DESC, m.uid DESC LIMIT ?",
       [...accs, limit],
     );
     return [for (final r in rows) _row(r)];
@@ -212,7 +256,7 @@ class MailDb {
     if (accs.isEmpty) return 0;
     final marks = List.filled(accs.length, '?').join(',');
     return db.select(
-      "SELECT count(*) AS n FROM msgs m JOIN folders f ON f.acc = m.acc AND f.path = m.path WHERE f.flags = 'inbox' AND m.acc IN ($marks)${_filterSql(filter, 'm.')}",
+      "SELECT count(*) AS n FROM msgs m JOIN folders f ON f.acc = m.acc AND f.path = m.path WHERE f.flags = 'inbox' AND m.acc IN ($marks) AND ${_notSnoozed.replaceAll('{t}', 'm.')}${_filterSql(filter, 'm.')}",
       accs,
     ).first['n'] as int;
   }
@@ -357,6 +401,7 @@ class MailDb {
       db.execute('ROLLBACK');
       rethrow;
     }
+    _cleanSnooze();
   }
 
   static String _filterSql(MailFilter f, [String t = '']) => switch (f) {
@@ -369,7 +414,7 @@ class MailDb {
   /// Kopfzeilen eines Ordners, neueste zuerst.
   List<MailHeader> headers(String acc, String path, {int limit = 200, int offset = 0, MailFilter filter = MailFilter.all}) {
     final rows = db.select(
-      'SELECT * FROM msgs WHERE acc = ? AND path = ?${_filterSql(filter)} ORDER BY date DESC, uid DESC LIMIT ? OFFSET ?',
+      'SELECT m.* FROM msgs m WHERE m.acc = ? AND m.path = ? AND ${_notSnoozed.replaceAll('{t}', 'm.')}${_filterSql(filter, 'm.')} ORDER BY m.date DESC, m.uid DESC LIMIT ? OFFSET ?',
       [acc, path, limit, offset],
     );
     return [for (final r in rows) _row(r)];
@@ -446,6 +491,7 @@ class MailDb {
     db.execute('DELETE FROM msgs WHERE acc = ?', [acc]);
     db.execute('DELETE FROM folders WHERE acc = ?', [acc]);
     db.execute('DELETE FROM move_targets WHERE acc = ?', [acc]);
+    db.execute('DELETE FROM snooze WHERE acc = ?', [acc]);
     db.execute("DELETE FROM kv WHERE k LIKE ?", ['$acc:%']);
   }
 }

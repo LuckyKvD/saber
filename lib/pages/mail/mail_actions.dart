@@ -46,12 +46,48 @@ Future<MailFolder?> pickMailFolder(
   String title = 'Ordner wählen',
   String? selected,
   List<String> top = const [],
+  bool allowOtherAccount = false,
 }) {
   return showModalBottomSheet<MailFolder>(
     context: context,
     isScrollControlled: true,
-    builder: (ctx) => _FolderPicker(folders: folders, exclude: exclude, title: title, selected: selected, top: top),
+    builder: (ctx) => _FolderPicker(folders: folders, exclude: exclude, title: title, selected: selected, top: top, allowOtherAccount: allowOtherAccount),
   );
+}
+
+/// Marke für „anderes Postfach wählen“ in der Ordnerauswahl.
+const _otherAccountMark = MailFolder(acc: '', path: '\u0000andere', name: '', flags: '');
+
+/// Zielordner in irgendeinem Postfach wählen: erst die Ordner des eigenen Kontos,
+/// über „In anderes Postfach …“ auch die jedes anderen Kontos.
+Future<MailFolder?> pickMailFolderAnywhere(
+  BuildContext context,
+  MailDb db,
+  String accId, {
+  String? exclude,
+  String title = 'Verschieben nach',
+  List<String> top = const [],
+}) async {
+  final t = await pickMailFolder(context, db.folders(accId), exclude: exclude, title: title, top: top, allowOtherAccount: true);
+  if (t == null || t.path != _otherAccountMark.path) return t;
+  if (!context.mounted) return null;
+  final accounts = [for (final a in await MailAccounts.load()) if (a.id != accId && db.folders(a.id).isNotEmpty) a];
+  if (!context.mounted) return null;
+  if (accounts.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kein anderes Postfach mit geladenen Ordnern (dort erst einmal öffnen).')));
+    return null;
+  }
+  final a = accounts.length == 1
+      ? accounts.first
+      : await showDialog<MailAccount>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: const Text('Postfach wählen'),
+            children: [for (final x in accounts) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, x), child: Text(x.label))],
+          ),
+        );
+  if (a == null || !context.mounted) return null;
+  return pickMailFolder(context, db.folders(a.id), title: 'Verschieben nach (${a.label})');
 }
 
 /// Filtert Ordner nach Teilwort im Pfad (Groß-/Kleinschreibung egal, auch Umlaute).
@@ -62,7 +98,8 @@ List<MailFolder> filterMailFolders(List<MailFolder> folders, String query) {
 }
 
 class _FolderPicker extends StatefulWidget {
-  const _FolderPicker({required this.folders, this.exclude, required this.title, this.selected, this.top = const []});
+  const _FolderPicker({required this.folders, this.exclude, required this.title, this.selected, this.top = const [], this.allowOtherAccount = false});
+  final bool allowOtherAccount;
   final List<MailFolder> folders;
   final String? exclude;
   final String title;
@@ -189,6 +226,13 @@ class _FolderPickerState extends State<_FolderPicker> {
                 child: ListView(
                   shrinkWrap: true,
                   children: [
+                    if (widget.allowOtherAccount && _q.isEmpty)
+                      ListTile(
+                        key: const Key('mail-folder-other-account'),
+                        leading: const Icon(Icons.swap_horiz),
+                        title: const Text('In anderes Postfach …'),
+                        onTap: () => Navigator.pop(context, _otherAccountMark),
+                      ),
                     if (top.isNotEmpty) ...[
                       const Padding(padding: EdgeInsets.fromLTRB(16, 10, 16, 2), child: Text('Häufig genutzt')),
                       for (final f in top) _tile(f),
@@ -228,7 +272,7 @@ class PlannedMailAction {
   final MailFolder? target;
 
   String get doneText => switch (action) {
-    MailAction.move => 'Verschoben nach „${target?.path}“',
+    MailAction.move => target != null && target!.acc != header.acc ? 'In anderes Postfach verschoben: „${target?.path}“' : 'Verschoben nach „${target?.path}“',
     MailAction.archive => 'Archiviert',
     MailAction.trash => 'In den Papierkorb gelegt',
     MailAction.delete => 'Endgültig gelöscht',
@@ -239,8 +283,15 @@ class PlannedMailAction {
     final h = header;
     switch (action) {
       case MailAction.move:
-        await sync.move(h.path, [h.uid], target!.path);
-        sync.db.noteMoveTarget(h.acc, target!.path);
+        if (target!.acc != h.acc) {
+          final other = (await MailAccounts.load()).where((a) => a.id == target!.acc).firstOrNull;
+          if (other == null) throw StateError('Das Zielpostfach gibt es nicht mehr.');
+          final n = await sync.moveAcross([h], MailSync(other, sync.db), target!.path);
+          if (n == 0) throw StateError('Die Mail ist auf dem Server nicht mehr vorhanden.');
+        } else {
+          await sync.move(h.path, [h.uid], target!.path);
+          sync.db.noteMoveTarget(h.acc, target!.path);
+        }
       case MailAction.archive:
       case MailAction.trash:
         await sync.move(h.path, [h.uid], target!.path);
@@ -260,7 +311,9 @@ Future<PlannedMailAction?> planMailAction(BuildContext context, MailAction actio
     case MailAction.none:
       return null;
     case MailAction.move:
-      final t = await pickMailFolder(context, folders, exclude: h.path, title: 'Verschieben nach', top: top);
+      final db = await MailDb.instance();
+      if (!context.mounted) return null;
+      final t = await pickMailFolderAnywhere(context, db, h.acc, exclude: h.path, title: 'Verschieben nach', top: top);
       return t == null ? null : PlannedMailAction(action, h, target: t);
     case MailAction.archive:
       final t = folders.where((f) => f.path == acc.archivePath).firstOrNull ?? folders.where((f) => f.flags == 'archive').firstOrNull;

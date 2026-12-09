@@ -8,6 +8,7 @@ import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/data/mail/mail_widget_feed.dart';
 import 'package:saber/data/mail/mail_cache.dart';
 import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/mail/mail_rules.dart';
 import 'package:saber/data/mail/server_check.dart';
 import 'package:saber/data/prefs.dart';
 
@@ -277,6 +278,10 @@ class MailSync {
       if (inbox == null) return const [];
     }
     await syncHeaders(inbox.path);
+    List<MailHeader> due = const [];
+    try {
+      due = await releaseDueSnoozes();
+    } catch (_) {}
     try {
       await prefetch(inbox.path, stows.mailPrefetch.value);
     } catch (_) {}
@@ -285,8 +290,8 @@ class MailSync {
     final max = db.maxUid(account.id, inbox.path);
     if (max > (before ?? -1)) db.setValue(key, '$max');
     // Erster Abgleich eines Kontos: Stand merken, nicht den ganzen Bestand melden.
-    if (before == null || max <= before) return const [];
-    return db.unseenInboxAfter(account.id, inbox.path, before);
+    if (before == null || max <= before) return due;
+    return [...db.unseenInboxAfter(account.id, inbox.path, before), ...due];
   }
 
   /// Mails in einen anderen Ordner verschieben (MOVE auf dem Server).
@@ -307,6 +312,61 @@ class MailSync {
     } finally {
       await _close(c);
     }
+  }
+
+  /// Mails in einen Ordner eines anderen Kontos verschieben: erst vom Server laden und drüben
+  /// ablegen, erst danach hier löschen. Schlägt das Ablegen fehl, bleibt die Mail unverändert.
+  /// Gibt die Zahl der verschobenen Mails zurück.
+  Future<int> moveAcross(List<MailHeader> list, MailSync other, String toPath) async {
+    if (list.isEmpty) return 0;
+    final src = await _connect();
+    ImapClient? dst;
+    var done = 0;
+    String? selected;
+    try {
+      dst = await other._connect();
+      for (final h in list) {
+        if (selected != h.path) {
+          await src.selectMailboxByPath(h.path);
+          selected = h.path;
+        }
+        final r = await src.uidFetchMessage(h.uid, 'BODY.PEEK[]');
+        if (r.messages.isEmpty) continue;
+        await dst.appendMessage(
+          r.messages.first,
+          flags: [if (h.seen) r'\Seen', if (h.flagged) r'\Flagged', if (h.answered) r'\Answered'],
+          targetMailboxPath: toPath,
+        );
+        final seq = MessageSequence.fromId(h.uid, isUid: true);
+        await src.uidMarkDeleted(seq);
+        await src.uidExpunge(seq);
+        db.removeUids(account.id, h.path, [h.uid]);
+        done++;
+      }
+    } finally {
+      await _close(src);
+      if (dst != null) await _close(dst);
+    }
+    try {
+      await other.syncHeaders(toPath);
+    } catch (_) {}
+    return done;
+  }
+
+  /// Zurückgestellte Mails dieses Kontos, deren Zeitpunkt erreicht ist, wieder als
+  /// ungelesen zeigen. Gibt sie (als ungelesen) zurück, z. B. für eine Meldung.
+  Future<List<MailHeader>> releaseDueSnoozes() async {
+    final due = db.dueSnoozed(DateTime.now()).where((h) => h.acc == account.id).toList();
+    for (final h in due) {
+      db.unsnooze(h.acc, h.path, h.uid);
+      try {
+        await setFlags(h, seen: false);
+      } catch (_) {
+        // Offline: lokal ungelesen; der nächste Abgleich holt den Serverstand.
+        db.setFlagged(h.acc, h.path, h.uid, seen: false);
+      }
+    }
+    return [for (final h in due) db.headerAt(h.acc, h.path, h.uid) ?? h];
   }
 
   /// Endgültig löschen (ohne Papierkorb).
@@ -422,6 +482,7 @@ class MailSync {
   /// Kopfzeilen eines Ordners für den gewählten Zeitraum abgleichen:
   /// neue holen, Markierungen aktualisieren, gelöschte entfernen.
   Future<void> syncHeaders(String path) async {
+    final toSort = <MailHeader>[];
     final c = await _connect();
     try {
       onProgress?.call('Ordner öffnen …');
@@ -448,13 +509,18 @@ class MailSync {
       db.removeUids(account.id, path, known.difference(serverSet));
 
       // Neue Kopfzeilen in Blöcken, neueste zuerst.
+      final isInbox = db.folders(account.id).any((f) => f.path == path && f.flags == 'inbox');
+      final firstSync = known.isEmpty;
       final fresh = serverUids.where((u) => !known.contains(u)).toList()..sort((a, b) => b.compareTo(a));
       const block = 150;
       for (var i = 0; i < fresh.length; i += block) {
         final part = fresh.sublist(i, i + block > fresh.length ? fresh.length : i + block);
         onProgress?.call('Kopfzeilen ${i + part.length} von ${fresh.length}');
         final r = await c.uidFetchMessages(MessageSequence.fromIds(part, isUid: true), '(UID FLAGS ENVELOPE RFC822.SIZE BODYSTRUCTURE)');
-        db.upsertHeaders([for (final m in r.messages) if (m.uid != null) _header(path, m)]);
+        final headers = [for (final m in r.messages) if (m.uid != null) _header(path, m)];
+        db.upsertHeaders(headers);
+        // Sortierregeln gelten nur für neu eintreffende Mails, nicht für den ersten Gesamtabgleich.
+        if (isInbox && !firstSync) toSort.addAll(headers);
       }
 
       // Einmalig nachholen: Anhang-Kennzeichen für Mails aus älteren Abgleichen.
@@ -495,6 +561,7 @@ class MailSync {
     } finally {
       await _close(c);
     }
+    if (toSort.isNotEmpty) await MailRules.applyTo(this, toSort);
   }
 
   /// Ganze Mail lesen: zuerst aus dem verschlüsselten Zwischenspeicher, sonst vom

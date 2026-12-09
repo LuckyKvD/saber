@@ -15,6 +15,8 @@ import 'package:saber/data/mail/mail_pins.dart';
 import 'package:saber/pages/mail/mail_folders_page.dart';
 import 'package:saber/pages/mail/mail_search_page.dart';
 import 'package:saber/pages/mail/mail_read_page.dart';
+import 'package:saber/pages/mail/mail_rules_page.dart';
+import 'package:saber/pages/mail/mail_snooze.dart';
 import 'package:saber/pages/mail/server_check_page.dart';
 import 'package:saber/pages/organizer/organizer_page.dart';
 
@@ -136,9 +138,42 @@ class _MailHomeState extends State<MailHome> {
     _showLocal();
   }
 
+  var _releasing = false;
+
+  /// Fällige Erinnerungen wieder als ungelesen zeigen.
+  Future<void> _releaseSnoozes() async {
+    final db = _db;
+    if (db == null || _releasing || db.dueSnoozed(DateTime.now()).isEmpty) return;
+    _releasing = true;
+    try {
+      for (final a in _accounts ?? const <MailAccount>[]) {
+        await MailSync(a, db).releaseDueSnoozes();
+      }
+      // Reste (Konto nicht mehr vorhanden) verwerfen, damit es nicht endlos weiterläuft.
+      for (final h in db.dueSnoozed(DateTime.now())) {
+        db.unsnooze(h.acc, h.path, h.uid);
+      }
+    } catch (_) {
+    } finally {
+      _releasing = false;
+    }
+    if (mounted) _showLocal();
+  }
+
+  Future<void> _bulkSnooze() async {
+    final db = _db;
+    if (db == null || _selected.isEmpty) return;
+    final list = _selected.values.toList();
+    if (await snoozeMails(context, db, list) && mounted) {
+      setState(_selected.clear);
+      _showLocal();
+    }
+  }
+
   void _showLocal() {
     final db = _db, acc = _acc;
     if (db == null || acc == null) return;
+    _releaseSnoozes();
     final folders = db.folders(acc.id);
     final current = folders.where((f) => f.path == _folder?.path).firstOrNull ?? folders.where((f) => f.flags == 'inbox').firstOrNull ?? folders.firstOrNull;
     final ids = [for (final a in _accounts ?? const <MailAccount>[]) if (a.inUnified) a.id];
@@ -695,6 +730,16 @@ class _MailHomeState extends State<MailHome> {
                       _openScheduled();
                     case 'signature':
                       _editSignature();
+                    case 'snoozed':
+                      final d = _db;
+                      if (d != null) showSnoozedList(context, d).then((c) {
+                        if (c) _showLocal();
+                      });
+                    case 'rules':
+                      final d = _db;
+                      if (d != null) {
+                        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailRulesPage(db: d, accounts: accounts))).then((_) => _refresh());
+                      }
                     case 'swipe':
                       showSwipeSettings(context);
                     case 'fetch':
@@ -720,6 +765,8 @@ class _MailHomeState extends State<MailHome> {
                   const PopupMenuItem(value: 'drafts', child: Text('Entwürfe')),
                   const PopupMenuItem(value: 'scheduled', child: Text('Geplante Mails')),
                   if (!_unified) const PopupMenuItem(value: 'signature', child: Text('Signatur')),
+                  const PopupMenuItem(value: 'snoozed', child: Text('Zurückgestellte Mails')),
+                  const PopupMenuItem(value: 'rules', child: Text('Sortierregeln')),
                   const PopupMenuItem(value: 'swipe', child: Text('Wischgesten')),
                   const PopupMenuItem(value: 'fetch', child: Text('Abruf und Meldungen')),
                   const PopupMenuItem(value: 'storage', child: Text('Zwischenspeicher')),
@@ -819,6 +866,7 @@ class _MailHomeState extends State<MailHome> {
           IconButton(tooltip: allSeen ? 'Als ungelesen' : 'Als gelesen', icon: Icon(allSeen ? Icons.mark_email_unread_outlined : Icons.drafts_outlined), onPressed: () => _bulkFlags(seen: !allSeen)),
           IconButton(tooltip: allFlagged ? 'Markierung entfernen' : 'Markieren', icon: Icon(allFlagged ? Icons.outlined_flag : Icons.flag), onPressed: () => _bulkFlags(flagged: !allFlagged)),
           IconButton(key: const Key('mail-select-pin'), tooltip: 'Oben anheften / lösen', icon: const Icon(Icons.push_pin_outlined), onPressed: _bulkPin),
+          IconButton(key: const Key('mail-select-snooze'), tooltip: 'Erinnern', icon: const Icon(Icons.snooze), onPressed: _bulkSnooze),
           IconButton(key: const Key('mail-select-move'), tooltip: 'Verschieben', icon: const Icon(Icons.drive_file_move_outline), onPressed: () => _bulk(MailAction.move)),
           IconButton(key: const Key('mail-select-trash'), tooltip: 'Löschen (Papierkorb)', icon: const Icon(Icons.delete_outline), onPressed: () => _bulk(MailAction.trash)),
           PopupMenuButton<MailAction>(
@@ -885,7 +933,7 @@ class _MailHomeState extends State<MailHome> {
           return;
         }
         final acc = accIds.first;
-        final t = target ?? await pickMailFolder(context, db.folders(acc), exclude: list.length == list.where((h) => h.path == list.first.path).length ? list.first.path : null, title: 'Verschieben nach', top: db.topMoveTargets(acc));
+        final t = target ?? await pickMailFolderAnywhere(context, db, acc, exclude: list.length == list.where((h) => h.path == list.first.path).length ? list.first.path : null, title: 'Verschieben nach', top: db.topMoveTargets(acc));
         if (t == null) return;
         targets[acc] = t;
       case MailAction.archive:
@@ -949,6 +997,10 @@ class _MailHomeState extends State<MailHome> {
           final uids = [for (final h in e.value) h.uid];
           if (forever) {
             await sync.deleteForever(e.key.$2, uids);
+          } else if (targets[e.key.$1]!.acc != acc.id) {
+            final other = accounts.where((a) => a.id == targets[e.key.$1]!.acc).firstOrNull;
+            if (other == null) throw StateError('Das Zielpostfach gibt es nicht mehr.');
+            await sync.moveAcross(e.value, MailSync(other, db), targets[e.key.$1]!.path);
           } else {
             await sync.move(e.key.$2, uids, targets[e.key.$1]!.path);
             if (action == MailAction.move) db.noteMoveTarget(acc.id, targets[e.key.$1]!.path);
