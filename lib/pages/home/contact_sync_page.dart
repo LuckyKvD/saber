@@ -56,6 +56,7 @@ class _ContactSyncPageState extends State<ContactSyncPage> {
     try {
       final text = await ContactBackup.build(_android, photoOf: (c) => AndroidContacts.photo(c.id));
       final dir = await getTemporaryDirectory();
+      await ContactBackup.cleanOld(dir);
       final file = File('${dir.path}/${ContactBackup.fileName(DateTime.now())}');
       await file.writeAsString(text);
       await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));

@@ -74,6 +74,16 @@ void main() {
     expect(e.people.single.partstat, 'ACCEPTED');
   });
 
+  test('Steuerzeichen in Name oder Adresse können keine eigene Zeile erzeugen', () {
+    const evil = Attendee(email: 'x@y.de\r\nATTENDEE:mailto:boese@example.org', name: 'A\r\nORGANIZER:mailto:boese@example.org');
+    final line = evil.toLine();
+    expect(line.contains('\n') || line.contains('\r'), isFalse);
+    final ics = Ics.build('u', _edit(people: [evil], organizer: 'k@example.org'));
+    final e = _read(ics);
+    expect(e.attendees, 1);
+    expect(e.organizer, 'k@example.org');
+  });
+
   test('Adressen prüfen', () {
     expect(Attendee.valid('a@b.de'), isTrue);
     expect(Attendee.valid('a@b'), isFalse);

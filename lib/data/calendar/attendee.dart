@@ -24,8 +24,11 @@ class Attendee {
 
   /// Zeile für die Termin-Datei. Der Server verschickt die Einladung, deshalb kein SCHEDULE-AGENT.
   String toLine() {
-    final cn = name.replaceAll(RegExp(r'["\r\n]'), '').trim();
-    return 'ATTENDEE${cn.isEmpty ? '' : ';CN="$cn"'};ROLE=${optional ? 'OPT' : 'REQ'}-PARTICIPANT;PARTSTAT=$partstat;RSVP=TRUE:mailto:${email.trim()}';
+    // Keine Steuerzeichen in Name und Adresse: sonst ließen sich eigene Zeilen in die Datei schmuggeln.
+    final cn = name.replaceAll(RegExp(r'[\x00-\x1f"]'), '').trim();
+    final mail = email.replaceAll(RegExp(r'[\x00-\x20;,<>"]'), '');
+    final ps = partstat.replaceAll(RegExp(r'[^A-Za-z-]'), '');
+    return 'ATTENDEE${cn.isEmpty ? '' : ';CN="$cn"'};ROLE=${optional ? 'OPT' : 'REQ'}-PARTICIPANT;PARTSTAT=${ps.isEmpty ? 'NEEDS-ACTION' : ps};RSVP=TRUE:mailto:$mail';
   }
 
   /// Anzeige des Status auf Deutsch.

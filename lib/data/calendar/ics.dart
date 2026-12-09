@@ -406,7 +406,7 @@ abstract class Ics {
       if (e.editColor && e.color != null) 'COLOR:${DavColor.hex(e.color!)}',
       if (e.links != null) for (final u in e.links!) 'ATTACH:$u',
       if (e.people != null && e.people!.isNotEmpty) ...[
-        if (e.organizer != null) 'ORGANIZER:mailto:${e.organizer}',
+        if (e.organizer != null) 'ORGANIZER:mailto:${e.organizer!.replaceAll(RegExp(r'[\x00-\x20;,<>"]'), '')}',
         for (final a in e.people!) a.toLine(),
       ],
     ];

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:saber/data/android_contacts.dart';
@@ -53,5 +54,26 @@ abstract class ContactBackup {
   static String fileName(DateTime now) {
     String two(int n) => n.toString().padLeft(2, '0');
     return 'Kontakte-Sicherung-${now.year}-${two(now.month)}-${two(now.day)}.vcf';
+  }
+
+  /// Räumt alte Sicherungsdateien im Zwischenspeicher auf: Sie enthalten das ganze Telefonbuch im
+  /// Klartext und sollen nicht liegen bleiben. Die von heute bleiben, bis der Empfänger sie gelesen hat.
+  static Future<int> cleanOld(Directory dir, {Duration age = const Duration(days: 1), DateTime? now}) async {
+    var n = 0;
+    final limit = (now ?? DateTime.now()).subtract(age);
+    try {
+      await for (final f in dir.list()) {
+        if (f is! File) continue;
+        final name = f.uri.pathSegments.last;
+        if (!name.startsWith('Kontakte-Sicherung-') || !name.endsWith('.vcf')) continue;
+        if ((await f.lastModified()).isBefore(limit)) {
+          await f.delete();
+          n++;
+        }
+      }
+    } on Object {
+      // Aufräumen darf nie eine Sicherung verhindern.
+    }
+    return n;
   }
 }

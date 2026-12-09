@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -26,5 +27,19 @@ void main() {
 
   test('Dateiname trägt das Datum', () {
     expect(ContactBackup.fileName(DateTime(2026, 12, 7)), 'Kontakte-Sicherung-2026-12-07.vcf');
+  });
+
+  test('Alte Sicherungsdateien werden gelöscht, neue und fremde Dateien bleiben', () async {
+    final dir = await Directory.systemTemp.createTemp('feder-backup-test');
+    addTearDown(() => dir.delete(recursive: true));
+    final old = File('${dir.path}/Kontakte-Sicherung-2026-12-01.vcf')..writeAsStringSync('x');
+    final fresh = File('${dir.path}/Kontakte-Sicherung-2026-12-09.vcf')..writeAsStringSync('x');
+    final other = File('${dir.path}/anderes.vcf')..writeAsStringSync('x');
+    old.setLastModifiedSync(DateTime.now().subtract(const Duration(days: 3)));
+    other.setLastModifiedSync(DateTime.now().subtract(const Duration(days: 3)));
+    expect(await ContactBackup.cleanOld(dir), 1);
+    expect(old.existsSync(), isFalse);
+    expect(fresh.existsSync(), isTrue);
+    expect(other.existsSync(), isTrue);
   });
 }

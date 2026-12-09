@@ -161,7 +161,7 @@ class _AddDialogState extends State<_AddDialog> {
     final out = <Attendee>[];
     for (final c in ContactsHost.cache) {
       for (final m in c.emails) {
-        if (widget.taken.contains(Attendee.key(m))) continue;
+        if (!Attendee.valid(m) || widget.taken.contains(Attendee.key(m))) continue;
         if (q.isEmpty || c.name.toLowerCase().contains(q) || m.toLowerCase().contains(q)) {
           out.add(Attendee(email: m.trim(), name: c.name));
         }

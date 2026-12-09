@@ -62,6 +62,7 @@ class _ContactDissolvePageState extends State<ContactDissolvePage> {
   Future<bool> _defaultBackup(List<AndroidContact> all) async {
     final text = await ContactBackup.build(all, photoOf: (c) => AndroidContacts.photo(c.id));
     final dir = await getTemporaryDirectory();
+    await ContactBackup.cleanOld(dir);
     final file = File('${dir.path}/${ContactBackup.fileName(DateTime.now())}');
     await file.writeAsString(text);
     final r = await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
