@@ -95,7 +95,7 @@ void main() {
       http.Request? seen;
       final c = MockClient((r) async {
         seen = r;
-        return http.Response(jsonEncode({'status': 'success', 'item': {'id': 5, 'url': 'https://a.de', 'title': 'T'}}), 200);
+        return http.Response(jsonEncode({'status': 'success', 'data': {'id': 5, 'url': 'https://a.de', 'title': 'T'}}), 200);
       });
       final api = BookmarksApi(client: c, base: Uri.parse('https://c.example'), auth: 'Basic x');
       await api.patch(5, folders: [7]);
