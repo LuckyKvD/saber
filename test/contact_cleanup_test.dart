@@ -120,7 +120,10 @@ void main() {
     await tester.pump();
     expect(tester.widget<FilledButton>(find.byKey(const Key('cleanup-run'))).onPressed, isNotNull);
     await tester.tap(find.byKey(const Key('cleanup-run')));
-    await tester.pumpAndSettle();
+    // Der Fortschrittskreis dreht sich bis zum Schluss; deshalb nicht auf Ruhe warten.
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(backedUp, isTrue);
     // Clara wurde neu angelegt, Bernd ergänzt.
