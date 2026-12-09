@@ -1171,3 +1171,18 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
   Word-Export: rechter Tabstopp mit Punktführung. Word-Import: Absatzformate `toc N`/`Verzeichnis N` werden zum Verzeichnis.
   Das Verzeichnis ist statisch (wie in Word nach „Aktualisieren“): nach Änderungen neu aktualisieren.
 - **Offen:** Fußnoten (Seitenfuß-Layout), Stichwortverzeichnis.
+
+## Dokumente: Fußnoten und Stichwortverzeichnis (Phase 9, Teil 2)
+
+- **Fußnoten:** Einbettung `ffn` (Wert = Text) im Fließtext; die Nummer ergibt sich aus der Reihenfolge im Dokument und wird beim Aufbau gesetzt (`DocLayout.build`, `LaidPara.fnNos`). Der Platzhalter hat feste Breite (`fnMarkW`), damit zwischengespeicherte Absätze gültig bleiben. Die Paginierung reserviert je Seite den Fußnotenblock (`PageLayout.notes/noteH`, Trennlinie `fnSep`); Zeile und Fußnote bleiben auf einer Seite. Malen: `DocLayout._paintNotes`, PDF: `PdfExport` (Notizen als gesetzte Absätze). Word: `word/footnotes.xml` samt `footnoteReference`, Import liest den Text zurück.
+- **Stichwortverzeichnis:** unsichtbare Marke `fidx` (Wert = Stichwort) an der Fundstelle, Verzeichnis mit Marke `fidxl` und Zeilen `Stichwort ..... 3, 7` (`DocIndex` in `doc_toc.dart`, Seitenzahlen aus dem echten Layout, bis zu 4 Durchläufe). Sortierung ohne Groß-/Kleinschreibung und Umlaute. Word: Marke wird zum Indexfeld `XE`, beim Import zurück zur Marke.
+- **Bedienung:** Leiste: „Fußnote einfügen“, „Stichwort markieren“; Auswahlleiste: „Stichwort“ (markierter Text als Vorschlag); ⋮-Menü: Stichwortverzeichnis erstellen/aktualisieren, Fußnoten verwalten, Stichwörter verwalten (ändern, löschen).
+- **Grenzen:** Fußnoten in Absätzen, die um frei platzierte Bilder fließen, und in Tabellenzellen werden nicht am Seitenende gesetzt; im Umfluss-Absatz fehlt die hochgestellte Nummer im Text. Eine Fußnote, die länger als eine Seite ist, wird nicht auf die nächste Seite fortgesetzt.
+
+## Browser und Bedienung (Stand Build 529 ff.)
+
+- Browser: Zurück/Vor in der Leiste, Downloadseite mit Verlauf (`DownloadLog`, `BrowserDownloadsPage`), Ladebalken ohne Neuzeichnen der Seite, PDF-Adresse wird direkt gedruckt, Teilen, Drucken, Desktop-Ansicht mit Zoom nach unten.
+- Datum und Uhrzeit: überall Drehräder (`lib/components/wheel_picker.dart`); über das Tastatur-Symbol bleibt die Direkteingabe erreichbar.
+- Navigationsleiste: Office-Menü wird unter der Leiste gezeichnet (`GlobalNav._officeMenu`), nicht im schmalen Overlay.
+- Inhaltsverzeichnis: Umbruch langer Titel und rechtsbündige Seitenzahlen aus dem echten Textumbruch (`DocToc.entryTextS`).
+- App-Sperre: Intervall (sofort, 5, 15, 60 Minuten, einmal am Tag), Build-Nummer auf dem Sperrbildschirm. RSS: Tippen auf einen Ordner zeigt alle Nachrichten, der Pfeil klappt die Feeds auf.
