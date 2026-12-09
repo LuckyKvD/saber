@@ -10,6 +10,7 @@ class MailAccount {
   MailAccount({
     required this.id,
     required this.name,
+    this.senderName = '',
     required this.email,
     required this.imapHost,
     this.imapPort = 993,
@@ -27,6 +28,10 @@ class MailAccount {
   /// Zufällige interne Kennung (nicht die Adresse), u. a. für Rückverweise.
   final String id;
   final String name;
+
+  /// Name, der beim Senden im Absender steht („Kay von Dreger <adresse>“). Getrennt von der
+  /// Bezeichnung [name], die nur in der Kontenliste erscheint.
+  final String senderName;
   final String email;
   final String imapHost;
   final int imapPort;
@@ -54,6 +59,7 @@ class MailAccount {
   MailAccount copyWith({String? archivePath, bool clearArchive = false, int? months, bool? inUnified}) => MailAccount(
     id: id,
     name: name,
+    senderName: senderName,
     email: email,
     imapHost: imapHost,
     imapPort: imapPort,
@@ -71,6 +77,7 @@ class MailAccount {
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
+    if (senderName.isNotEmpty) 'senderName': senderName,
     'email': email,
     'imapHost': imapHost,
     'imapPort': imapPort,
@@ -91,6 +98,7 @@ class MailAccount {
   factory MailAccount.fromJson(Map<String, dynamic> j) => MailAccount(
     id: j['id'] as String,
     name: (j['name'] as String?) ?? '',
+    senderName: (j['senderName'] as String?) ?? '',
     email: (j['email'] as String?) ?? '',
     imapHost: j['imapHost'] as String,
     imapPort: (j['imapPort'] as num?)?.toInt() ?? 993,

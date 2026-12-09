@@ -284,9 +284,39 @@ class _MailHomeState extends State<MailHome> {
     await _refresh();
   }
 
+  /// „Konto bearbeiten“: bei mehreren Konten erst das Konto wählen (auch im Sammeleingang).
+  Future<void> _editChosen(MailAccount? current) async {
+    final all = _accounts ?? const <MailAccount>[];
+    var target = current;
+    if (all.length > 1) {
+      target = await showDialog<MailAccount>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('Welches Konto bearbeiten?'),
+          children: [
+            for (final a in all)
+              SimpleDialogOption(
+                key: Key('mail-edit-pick-${a.id}'),
+                onPressed: () => Navigator.pop(ctx, a),
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(a.id == current?.id ? Icons.mail : Icons.mail_outline),
+                  title: Text(a.label),
+                  subtitle: a.name.isEmpty ? null : Text(a.email),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+    if (target == null || !mounted) return;
+    await _editAccount(target);
+  }
+
   Future<void> _editAccount([MailAccount? a]) async {
     final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => MailAccountPage(account: a, folders: a == null ? const [] : _folders)),
+      MaterialPageRoute(builder: (_) => MailAccountPage(account: a, folders: a == null ? const [] : (_db?.folders(a.id) ?? const []))),
     );
     if (changed == true) {
       if (a != null && _db != null) {
@@ -723,7 +753,7 @@ class _MailHomeState extends State<MailHome> {
                     case 'new':
                       _editAccount();
                     case 'edit':
-                      _editAccount(acc);
+                      _editChosen(acc);
                     case 'drafts':
                       _openDrafts();
                     case 'scheduled':

@@ -45,6 +45,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
   });
 
   late final _name = TextEditingController(text: widget.account?.name ?? '');
+  late final _sender = TextEditingController(text: widget.account?.senderName ?? '');
   late final _email = TextEditingController(text: widget.account?.email ?? '');
   late final _imapHost = TextEditingController(text: widget.account?.imapHost ?? '');
   late final _imapPort = TextEditingController(text: '${widget.account?.imapPort ?? 993}');
@@ -62,7 +63,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
 
   @override
   void dispose() {
-    for (final c in [_name, _email, _imapHost, _imapPort, _smtpHost, _smtpPort, _user, _password]) {
+    for (final c in [_name, _sender, _email, _imapHost, _imapPort, _smtpHost, _smtpPort, _user, _password]) {
       c.dispose();
     }
     super.dispose();
@@ -78,6 +79,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
     final a = MailAccount(
       id: widget.account?.id ?? MailAccount.newId(),
       name: _name.text.trim(),
+      senderName: _sender.text.replaceAll(RegExp(r'[\r\n]'), ' ').trim(),
       email: _email.text.trim(),
       imapHost: _imapHost.text.trim(),
       imapPort: imapPort,
@@ -172,7 +174,8 @@ class _MailAccountPageState extends State<MailAccountPage> {
             if (_hint != null) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(_hint!, style: Theme.of(context).textTheme.bodySmall)),
             const SizedBox(height: 8),
           ],
-          _field(_name, 'Anzeigename (optional)'),
+          _field(_name, 'Bezeichnung (optional, nur für die Kontenliste)'),
+          _field(_sender, 'Absendername (steht beim Senden im Absender)', hint: 'Vor- und Nachname'),
           _field(_email, 'E-Mail-Adresse', type: TextInputType.emailAddress),
           const SizedBox(height: 8),
           Text('Posteingang (IMAP)', style: Theme.of(context).textTheme.titleSmall),

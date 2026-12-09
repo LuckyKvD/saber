@@ -332,7 +332,7 @@ MimeMessage buildMailMessage({
     '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:sans-serif">$bodyHtml</body></html>',
   );
   final b = MessageBuilder()
-    ..from = [MailAddress(account.name.isEmpty ? null : account.name, account.email)]
+    ..from = [MailAddress(account.senderName.trim().isEmpty ? null : account.senderName.trim(), account.email)]
     ..to = to
     ..cc = cc.isEmpty ? null : cc
     ..subject = subject;
