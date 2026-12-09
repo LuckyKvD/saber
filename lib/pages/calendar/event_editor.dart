@@ -1,3 +1,4 @@
+import '../../components/wheel_picker.dart';
 import 'package:saber/components/tasks/color_dots.dart';
 import 'package:saber/data/navigate.dart';
 import 'package:saber/components/tasks/links_section.dart';
@@ -109,7 +110,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
 
   Future<void> _pickDate({required bool start}) async {
     final cur = start ? _start : _end;
-    final picked = await showDatePicker(
+    final picked = await wheelDate(
       context: context,
       initialDate: cur,
       firstDate: DateTime(2000),
@@ -131,7 +132,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
 
   Future<void> _pickTime({required bool start}) async {
     final cur = start ? _start : _end;
-    final picked = await showTimePicker(
+    final picked = await wheelTime(
       context: context,
       initialTime: TimeOfDay(hour: cur.hour, minute: cur.minute),
       // Eingabe per Tastatur: jede Minute genau, nicht nur 5er-Schritte des Zifferblatts.
@@ -163,7 +164,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
 
   Future<void> _pickUntil() async {
     final init = _rep.until ?? DateTime(_start.year, _start.month + 3, _start.day);
-    final d = await showDatePicker(context: context, initialDate: init, firstDate: DateTime(2000), lastDate: DateTime(2100));
+    final d = await wheelDate(context: context, initialDate: init, firstDate: DateTime(2000), lastDate: DateTime(2100));
     if (d != null) setState(() => _rep.until = d);
   }
 

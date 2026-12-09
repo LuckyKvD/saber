@@ -1,3 +1,4 @@
+import '../../components/wheel_picker.dart';
 import 'dart:async';
 
 import 'package:go_router/go_router.dart';
@@ -69,7 +70,7 @@ class _NoteReminderDialogState extends State<_NoteReminderDialog> {
   }
 
   Future<void> _pickDate() async {
-    final d = await showDatePicker(
+    final d = await wheelDate(
       context: context,
       initialDate: _when,
       firstDate: DateTime.now().subtract(const Duration(days: 1)),
@@ -80,7 +81,7 @@ class _NoteReminderDialogState extends State<_NoteReminderDialog> {
   }
 
   Future<void> _pickTime() async {
-    final t = await showTimePicker(
+    final t = await wheelTime(
       context: context,
       initialTime: TimeOfDay(hour: _when.hour, minute: _when.minute),
       initialEntryMode: TimePickerEntryMode.input,

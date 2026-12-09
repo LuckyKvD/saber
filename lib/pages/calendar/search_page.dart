@@ -1,3 +1,4 @@
+import '../../components/wheel_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
@@ -23,7 +24,7 @@ class _CalendarSearchPageState extends State<CalendarSearchPage> {
 
   Future<void> _pick(bool start) async {
     final cur = (start ? _from : _to) ?? DateTime.now();
-    final d = await showDatePicker(context: context, initialDate: cur, firstDate: DateTime(2000), lastDate: DateTime(2100));
+    final d = await wheelDate(context: context, initialDate: cur, firstDate: DateTime(2000), lastDate: DateTime(2100));
     if (d == null) return;
     _from ??= d;
     _to ??= d;

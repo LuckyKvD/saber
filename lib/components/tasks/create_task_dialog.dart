@@ -1,3 +1,4 @@
+import '../wheel_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/contact_parser.dart';
@@ -178,7 +179,7 @@ class _SendDialogState extends State<_SendDialog> {
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
+    final picked = await wheelDate(
       context: context,
       initialDate: _when ?? now.add(const Duration(days: 1)),
       firstDate: DateTime(now.year - 1),
@@ -188,7 +189,7 @@ class _SendDialogState extends State<_SendDialog> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(
+    final picked = await wheelTime(
       context: context,
       initialTime: TimeOfDay(hour: _when?.hour ?? 9, minute: _when?.minute ?? 0),
     );
@@ -212,7 +213,7 @@ class _SendDialogState extends State<_SendDialog> {
 
   Future<void> _pickEnd() async {
     final e = _effectiveEnd;
-    final picked = await showTimePicker(
+    final picked = await wheelTime(
       context: context,
       initialTime: TimeOfDay(hour: e.hour, minute: e.minute),
     );

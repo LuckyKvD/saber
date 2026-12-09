@@ -1,3 +1,4 @@
+import '../../components/wheel_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/task_editor.dart';
 import 'package:saber/components/tasks/voice_task_sheet.dart';
@@ -140,9 +141,9 @@ class _TasksPageState extends State<TasksPage> {
                     label: Text(due == null ? 'Fällig am …' : '${due!.day}.${due!.month}.${due!.year}${withTime ? ' ${due!.hour.toString().padLeft(2, '0')}:${due!.minute.toString().padLeft(2, '0')}' : ''}'),
                     onPressed: () async {
                       final cur = due ?? DateTime.now();
-                      final day = await showDatePicker(context: d, initialDate: cur, firstDate: DateTime(2000), lastDate: DateTime(2100));
+                      final day = await wheelDate(context: d, initialDate: cur, firstDate: DateTime(2000), lastDate: DateTime(2100));
                       if (day == null || !d.mounted) return;
-                      final tm = await showTimePicker(context: d, initialTime: TimeOfDay(hour: withTime ? cur.hour : 9, minute: withTime ? cur.minute : 0));
+                      final tm = await wheelTime(context: d, initialTime: TimeOfDay(hour: withTime ? cur.hour : 9, minute: withTime ? cur.minute : 0));
                       set(() {
                         due = DateTime(day.year, day.month, day.day, tm?.hour ?? 0, tm?.minute ?? 0);
                         withTime = tm != null;

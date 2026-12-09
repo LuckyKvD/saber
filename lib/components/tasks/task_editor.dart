@@ -1,3 +1,4 @@
+import '../wheel_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -157,7 +158,7 @@ class _TaskEditorState extends State<TaskEditor> {
 
   Future<void> _pickDate({required bool due}) async {
     final cur = (due ? _due : _start) ?? DateTime.now();
-    final d = await showDatePicker(context: context, initialDate: cur, firstDate: DateTime(2000), lastDate: DateTime(2100));
+    final d = await wheelDate(context: context, initialDate: cur, firstDate: DateTime(2000), lastDate: DateTime(2100));
     if (d == null) return;
     setState(() {
       final n = DateTime(d.year, d.month, d.day, cur.hour, cur.minute);
@@ -172,7 +173,7 @@ class _TaskEditorState extends State<TaskEditor> {
 
   Future<void> _pickTime({required bool due}) async {
     final cur = (due ? _due : _start) ?? DateTime.now();
-    final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: cur.hour, minute: cur.minute));
+    final t = await wheelTime(context: context, initialTime: TimeOfDay(hour: cur.hour, minute: cur.minute));
     if (t == null) return;
     setState(() {
       final n = DateTime(cur.year, cur.month, cur.day, t.hour, t.minute);
@@ -584,9 +585,9 @@ class _TaskEditorState extends State<TaskEditor> {
                                 subtitle: s.due == null ? const Text('ohne Datum – Antippen zum Setzen') : Text('${_fmtDate(s.due!)}${s.hasTime ? ' ${_fmtTime(s.due!)}' : ''}'),
                                 onTap: () async {
                                   final cur = s.due ?? DateTime.now();
-                                  final d = await showDatePicker(context: context, initialDate: cur, firstDate: DateTime(2000), lastDate: DateTime(2100));
+                                  final d = await wheelDate(context: context, initialDate: cur, firstDate: DateTime(2000), lastDate: DateTime(2100));
                                   if (d == null || !mounted) return;
-                                  final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: s.hasTime ? cur.hour : 9, minute: s.hasTime ? cur.minute : 0));
+                                  final t = await wheelTime(context: context, initialTime: TimeOfDay(hour: s.hasTime ? cur.hour : 9, minute: s.hasTime ? cur.minute : 0));
                                   setState(() {
                                     s.due = DateTime(d.year, d.month, d.day, t?.hour ?? 0, t?.minute ?? 0);
                                     s.hasTime = t != null;

@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/data/browser/browser_download.dart';
+import 'package:saber/data/browser/download_log.dart';
+import 'package:saber/pages/browser/downloads_page.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/bookmarks/bookmarks_cache.dart';
@@ -62,10 +64,11 @@ class _BTab {
 
   /// false = aus der Merkliste wiederhergestellt, wird erst beim Antippen geladen (spart Speicher).
   bool loaded;
-  int progress = 100;
+  final progress = ValueNotifier<int>(100);
   String title = '';
   String url = '';
   bool canBack = false;
+  bool canFwd = false;
 }
 
 class _FederBrowserPageState extends State<FederBrowserPage> {
@@ -104,10 +107,10 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
 
   _BTab get _t => _tabs[_cur];
   WebViewController get _c => _t.c;
-  int get _progress => _t.progress;
   String get _title => _t.title;
   String get _url => _t.url;
   bool get _canBack => _t.canBack;
+  bool get _canFwd => _t.canFwd;
 
   static const maxTabs = 10;
 
@@ -160,9 +163,8 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
-          onProgress: (p) {
-            if (mounted) setState(() => t.progress = p);
-          },
+          // Nur den Ladebalken neu zeichnen, nicht die ganze Seite (spürbar flotter beim Laden).
+          onProgress: (p) => t.progress.value = p,
           onPageStarted: (u) {
             if (mounted) {
               setState(() {
@@ -178,13 +180,25 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
             }
             final title = await t.c.getTitle();
             final back = await t.c.canGoBack();
+            final fwd = await t.c.canGoForward();
             if (mounted) {
               setState(() {
                 t.url = u;
                 t.title = title ?? '';
                 t.canBack = back;
+                t.canFwd = fwd;
                 _save();
                 if (_tabs.isNotEmpty && identical(_t, t) && !_focus.hasFocus) _addr.text = u;
+              });
+            }
+          },
+          onUrlChange: (ch) async {
+            final back = await t.c.canGoBack();
+            final fwd = await t.c.canGoForward();
+            if (mounted && (back != t.canBack || fwd != t.canFwd)) {
+              setState(() {
+                t.canBack = back;
+                t.canFwd = fwd;
               });
             }
           },
@@ -333,9 +347,12 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   );
 
   /// Datei aus einem Link laden und nach Einstellung speichern (Ziel fragen oder Standardordner).
+  /// Fortschritt und Ergebnis stehen in der Downloadliste ([BrowserDownloadsPage]).
   Future<void> _download(Uri u) async {
     final name = BrowserDownload.fileName(u);
-    _msg('Lade $name …');
+    final log = DownloadLog.instance;
+    final item = log.start(name, u.toString());
+    _msg('Download gestartet: $name (Liste: Pfeil-Symbol oben)');
     try {
       var cookie = '';
       try {
@@ -348,11 +365,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
           if (cookie.isNotEmpty) 'Cookie': cookie,
           if (_url.isNotEmpty) 'Referer': _url,
         },
-        onProgress: (got, total) {
-          if (mounted && (got ~/ 262144) != ((got - 65536) ~/ 262144)) {
-            _msg('Lade $name … ${(got / 1048576).toStringAsFixed(1)} MB${total == null ? '' : ' von ${(total / 1048576).toStringAsFixed(1)} MB'}');
-          }
-        },
+        onProgress: (got, total) => log.progress(item, got, total),
       );
       Object? saved;
       final dir = stows.browserDownloadDir.value;
@@ -367,12 +380,24 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       }
       saved ??= await FilePicker.saveFile(fileName: r.name, bytes: await r.file.readAsBytes());
       unawaited(r.file.delete().catchError((_) => r.file));
-      _msg(saved == null ? 'Download abgebrochen.' : 'Gespeichert: ${saved.toString().split('/').last}');
+      if (saved == null) {
+        log.fail(item, 'Abgebrochen (kein Ziel gewählt).');
+        _msg('Download abgebrochen.');
+      } else {
+        log.finish(item, saved.toString());
+        _msg('Gespeichert: ${saved.toString().split('/').last}');
+      }
     } on BrowserDownloadException catch (e) {
+      log.fail(item, e.message);
       _msg(e.message);
     } catch (e) {
+      log.fail(item, 'Fehlgeschlagen: $e');
       _msg('Download fehlgeschlagen: $e');
     }
+  }
+
+  Future<void> _openDownloads() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BrowserDownloadsPage()));
   }
 
   Future<void> _share() async {
@@ -386,6 +411,17 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   Future<void> _print() async {
     _msg('Bereite Druck vor …');
     try {
+      final cur = Uri.tryParse(_url);
+      if (cur != null && BrowserInput.isWeb(cur) && cur.path.toLowerCase().endsWith('.pdf')) {
+        // Eine PDF-Datei direkt drucken statt die Seite zu rendern (viel schneller).
+        final r = await BrowserDownload.fetch(cur, headers: {if (_url.isNotEmpty) 'Referer': _url});
+        final bytes = await r.file.readAsBytes();
+        unawaited(r.file.delete().catchError((_) => r.file));
+        if (!mounted) return;
+        setState(() => _status = null);
+        await Printing.layoutPdf(name: r.name, onLayout: (_) async => bytes);
+        return;
+      }
       final html = BrowserInput.unwrapJs(await _c.runJavaScriptReturningResult('document.documentElement.outerHTML')).toString();
       if (!mounted) return;
       setState(() => _status = null);
@@ -527,6 +563,23 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       },
       child: Scaffold(
         appBar: AppBar(
+          leadingWidth: 96,
+          leading: Row(
+            children: [
+              IconButton(
+                key: const Key('browser-back'),
+                tooltip: 'Zurück',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: _canBack ? () => _c.goBack() : null,
+              ),
+              IconButton(
+                key: const Key('browser-forward'),
+                tooltip: 'Vorwärts',
+                icon: const Icon(Icons.arrow_forward),
+                onPressed: _canFwd ? () => _c.goForward() : null,
+              ),
+            ],
+          ),
           titleSpacing: 0,
           title: TextField(
             key: const Key('browser-address'),
@@ -544,6 +597,19 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
             onSubmitted: _go,
           ),
           actions: [
+            ListenableBuilder(
+              listenable: DownloadLog.instance,
+              builder: (context, _) {
+                final log = DownloadLog.instance..ensureLoaded();
+                if (log.items.isEmpty) return const SizedBox.shrink();
+                return IconButton(
+                  key: const Key('browser-downloads'),
+                  tooltip: 'Downloads',
+                  icon: Badge(isLabelVisible: log.running > 0, label: Text('${log.running}'), child: const Icon(Icons.download_outlined)),
+                  onPressed: _openDownloads,
+                );
+              },
+            ),
             IconButton(
               tooltip: 'Neu laden',
               icon: const Icon(Icons.refresh),
@@ -592,8 +658,8 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                     _save();
                   case 'bar':
                     stows.browserBookmarkBar.value = !stows.browserBookmarkBar.value;
-                  case 'forward':
-                    if (await _c.canGoForward()) await _c.goForward();
+                  case 'downloads':
+                    await _openDownloads();
                   case 'share':
                     await _share();
                   case 'print':
@@ -608,7 +674,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                 PopupMenuItem(value: 'desktop', child: Text(stows.browserDesktop.value ? 'Mobile Ansicht' : 'Desktop-Ansicht')),
                 const PopupMenuItem(value: 'bookmarks', child: Text('Lesezeichen verwalten …')),
                 const PopupMenuItem(value: 'bookmark', child: Text('Als Lesezeichen speichern')),
-                const PopupMenuItem(value: 'forward', child: Text('Vorwärts')),
+                const PopupMenuItem(value: 'downloads', child: Text('Downloads')),
                 PopupMenuItem(value: 'bar', child: Text(stows.browserBookmarkBar.value ? 'Lesezeichenzeile ausblenden' : 'Lesezeichenzeile einblenden')),
                 PopupMenuItem(value: 'remember', child: Text(stows.browserRememberTabs.value ? 'Tabs nicht merken' : 'Tabs merken')),
                 const PopupMenuItem(value: 'engine', child: Text('Suchmaschine wählen …')),
@@ -620,9 +686,12 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
           ],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(3),
-            child: (_progress < 100 || _translating)
-                ? LinearProgressIndicator(value: _translating ? null : _progress / 100, minHeight: 3)
-                : const SizedBox(height: 3),
+            child: ValueListenableBuilder<int>(
+              valueListenable: _t.progress,
+              builder: (_, p, _) => (p < 100 || _translating)
+                  ? LinearProgressIndicator(value: _translating ? null : p / 100, minHeight: 3)
+                  : const SizedBox(height: 3),
+            ),
           ),
         ),
         body: Column(

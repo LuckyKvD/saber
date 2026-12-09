@@ -317,6 +317,9 @@ class Stows {
   /// Browser-Downloads: bei jedem Download nach dem Ziel fragen (sonst Standardordner).
   final browserDownloadAsk = PlainStow('browserDownloadAsk', true, volatile: !_isOnMainIsolate);
 
+  /// Verlauf der Browser-Downloads (JSON-Liste, höchstens 50 Einträge).
+  final browserDownloadLog = PlainStow('browserDownloadLog', '[]', volatile: !_isOnMainIsolate);
+
   /// Standardordner für Browser-Downloads ('' = keiner gewählt).
   final browserDownloadDir = PlainStow('browserDownloadDir', '', volatile: !_isOnMainIsolate);
 

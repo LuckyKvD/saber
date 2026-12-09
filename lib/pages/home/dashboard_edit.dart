@@ -1,3 +1,4 @@
+import '../../components/wheel_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/task_editor.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -48,7 +49,7 @@ Future<bool> showEventEditor(
       builder: (c, set) {
         Future<void> pickDate(bool isStart) async {
           final cur = isStart ? start : end;
-          final d = await showDatePicker(
+          final d = await wheelDate(
             context: c,
             initialDate: cur,
             firstDate: DateTime(2000),
@@ -69,7 +70,7 @@ Future<bool> showEventEditor(
 
         Future<void> pickTime(bool isStart) async {
           final cur = isStart ? start : end;
-          final t = await showTimePicker(context: c, initialTime: TimeOfDay(hour: cur.hour, minute: cur.minute));
+          final t = await wheelTime(context: c, initialTime: TimeOfDay(hour: cur.hour, minute: cur.minute));
           if (t == null) return;
           set(() {
             final n = DateTime(cur.year, cur.month, cur.day, t.hour, t.minute);

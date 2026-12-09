@@ -1,3 +1,4 @@
+import '../../components/wheel_picker.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -102,7 +103,7 @@ class _DiaryPageState extends State<DiaryPage> {
   }
 
   Future<void> _jump() async {
-    final picked = await showDatePicker(
+    final picked = await wheelDate(
       context: context,
       initialDate: month,
       firstDate: DateTime(2000),
@@ -267,7 +268,7 @@ class _DiaryPageState extends State<DiaryPage> {
         }
         await Diary.moveEntry(path, parsed.day, rest);
       case 'date':
-        final picked = await showDatePicker(
+        final picked = await wheelDate(
           context: context,
           initialDate: parsed?.day ?? DateTime.now(),
           firstDate: DateTime(2000),

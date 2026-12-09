@@ -1,3 +1,4 @@
+import '../../components/wheel_picker.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -297,9 +298,9 @@ class _MailComposePageState extends State<MailComposePage> {
       return;
     }
     final now = DateTime.now();
-    final day = await showDatePicker(context: context, initialDate: now, firstDate: DateTime(now.year, now.month, now.day), lastDate: now.add(const Duration(days: 365)), helpText: 'Senden am');
+    final day = await wheelDate(context: context, initialDate: now, firstDate: DateTime(now.year, now.month, now.day), lastDate: now.add(const Duration(days: 365)), helpText: 'Senden am');
     if (day == null || !mounted) return;
-    final t = await showTimePicker(
+    final t = await wheelTime(
       context: context,
       initialTime: TimeOfDay(hour: (now.hour + 1) % 24, minute: 0),
       initialEntryMode: TimePickerEntryMode.input,

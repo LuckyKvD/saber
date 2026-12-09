@@ -1,3 +1,4 @@
+import '../../components/wheel_picker.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -825,7 +826,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   }
 
   Future<void> _pickRescheduleDate(DavTask t) async {
-    final d = await showDatePicker(
+    final d = await wheelDate(
       context: context,
       initialDate: t.due ?? DateTime.now(),
       firstDate: DateTime(2000),
