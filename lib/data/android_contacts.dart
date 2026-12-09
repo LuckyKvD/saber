@@ -117,6 +117,16 @@ abstract class AndroidContacts {
     return parse(json ?? '[]');
   }
 
+  /// Kontotypen, aus denen Feder löschen darf: Google und Samsung. Nextcloud (DAVx5) und
+  /// „nur Gerät“ nie; die Sperre gilt zusätzlich auch in der Android-Brücke.
+  static bool deletable(String type) => const {'com.google', 'com.osp.app.signin', 'com.samsung.android.mobileservice'}.contains(type.toLowerCase());
+
+  /// Löscht Einzelkontakte eines Kontos. Gibt die Zahl der gelöschten zurück.
+  static Future<int> delete(List<int> ids, {required String type, required String account}) async {
+    if (!deletable(type)) throw StateError('Aus diesem Konto löscht Feder nicht.');
+    return await _channel.invokeMethod<int>('delete', {'ids': ids, 'type': type, 'account': account}) ?? 0;
+  }
+
   /// Das Foto eines Einzelkontakts (groß, wenn vorhanden); null ohne Foto.
   static Future<Uint8List?> photo(int rawId) => _channel.invokeMethod<Uint8List>('photo', {'id': rawId});
 

@@ -66,6 +66,9 @@ abstract class ContactSyncDiff {
     groups: userGroups(c.groups),
   );
 
+  /// Schlüssel, über den Kontakte verschiedener Quellen derselben Person zugeordnet werden.
+  static String? keyOf(SyncItem i) => _key(i);
+
   static String? _key(SyncItem i) {
     final n = ContactDuplicates.nameKey(i.name);
     if (n != null) return 'n:$n';

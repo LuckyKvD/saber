@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:saber/data/android_contacts.dart';
 import 'package:saber/data/tasks/contact_sync_diff.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
+import 'package:saber/pages/home/contact_cleanup_page.dart';
 import 'package:saber/pages/home/contact_import_page.dart';
 
 /// Vergleich der Kontaktquellen: Nextcloud-Adressbuch und alle Konten im Android-Telefonbuch
@@ -129,6 +130,12 @@ class _ContactSyncPageState extends State<ContactSyncPage> {
             onPressed: _busy ? null : () => Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => ContactImportPage(nextcloud: widget.nextcloud, loadAndroid: widget.loadAndroid, askPermission: widget.askPermission))),
           ),
           IconButton(
+            key: const Key('sync-cleanup'),
+            tooltip: 'Google/Samsung-Kontakte auflösen',
+            icon: const Icon(Icons.delete_sweep_outlined),
+            onPressed: _busy || _android.isEmpty ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactCleanupPage(nextcloud: widget.nextcloud, android: _android))).then((_) => _load()),
+          ),
+          IconButton(
             key: const Key('sync-backup'),
             tooltip: 'Telefonbuch als vCard-Datei sichern',
             icon: const Icon(Icons.save_alt),
@@ -146,7 +153,7 @@ class _ContactSyncPageState extends State<ContactSyncPage> {
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text('Nur Anzeige: Dieser Schritt ändert nichts in Nextcloud oder im Telefonbuch.', style: Theme.of(context).textTheme.bodySmall),
+                    child: Text('Diese Seite ändert nichts. Löschen gibt es nur über „Google/Samsung auflösen“, mit Sicherung.', style: Theme.of(context).textTheme.bodySmall),
                   ),
                 ),
                 SizedBox(

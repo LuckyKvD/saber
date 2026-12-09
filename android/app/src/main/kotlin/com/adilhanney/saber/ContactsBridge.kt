@@ -23,11 +23,38 @@ import org.json.JSONObject
 /**
  * Feder liest die Kontakte des Android-Telefonbuchs (alle Konten: Google, Samsung, Nextcloud über
  * DAVx5, nur Gerät), damit sie mit dem Nextcloud-Adressbuch verglichen werden können.
- * Diese Stufe ist nur lesend; es wird nichts geändert und nichts gesendet.
+ * Löschen geht nur gezielt je Google-/Samsung-Konto (siehe delete).
  */
 class ContactsBridge(private val activity: Activity) {
     private fun granted() =
         activity.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    private fun canWrite() =
+        activity.checkSelfPermission(Manifest.permission.WRITE_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    /** Nur diese Kontotypen darf Feder löschen: Google und Samsung. Nextcloud (DAVx5) und „nur Gerät“ nie. */
+    private val deletableTypes = setOf("com.google", "com.osp.app.signin", "com.samsung.android.mobileservice")
+
+    /**
+     * Löscht Einzelkontakte, aber nur, wenn jeder einzelne zum angegebenen Konto (Typ und Name) gehört
+     * und der Typ löschbar ist. Alles andere wird übersprungen. Gibt die Zahl der gelöschten zurück.
+     */
+    private fun delete(ids: List<Long>, type: String, account: String): Int {
+        if (type.lowercase() !in deletableTypes) throw IllegalArgumentException("Kontotyp nicht löschbar")
+        val cr = activity.contentResolver
+        var n = 0
+        for (id in ids) {
+            val uri = ContentUris.withAppendedId(ContactsContract.RawContacts.CONTENT_URI, id)
+            var ok = false
+            cr.query(
+                uri,
+                arrayOf(ContactsContract.RawContacts.ACCOUNT_TYPE, ContactsContract.RawContacts.ACCOUNT_NAME),
+                null, null, null
+            )?.use { if (it.moveToFirst()) ok = (it.getString(0) ?: "") == type && (it.getString(1) ?: "") == account }
+            if (ok) n += cr.delete(uri, null, null)
+        }
+        return n
+    }
 
     /** Alle nicht gelöschten Einzelkontakte (RawContacts) mit Konto, Name, Nummern, E-Mails, Gruppen. */
     private fun read(): String {
@@ -176,6 +203,23 @@ class ContactsBridge(private val activity: Activity) {
                             try {
                                 val bytes = photo(id)
                                 activity.runOnUiThread { result.success(bytes) }
+                            } catch (e: Throwable) {
+                                activity.runOnUiThread { result.error("failed", e.message, null) }
+                            }
+                        }.start()
+                    }
+                    "delete" -> {
+                        if (!canWrite()) {
+                            result.error("nowrite", "Schreib-Erlaubnis für Kontakte fehlt", null)
+                            return@setMethodCallHandler
+                        }
+                        val ids = (call.argument<List<Number>>("ids") ?: emptyList()).map { it.toLong() }
+                        val type = call.argument<String>("type") ?: ""
+                        val account = call.argument<String>("account") ?: ""
+                        Thread {
+                            try {
+                                val n = delete(ids, type, account)
+                                activity.runOnUiThread { result.success(n) }
                             } catch (e: Throwable) {
                                 activity.runOnUiThread { result.error("failed", e.message, null) }
                             }

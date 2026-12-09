@@ -1,149 +1,183 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/components/tasks/contact_avatar.dart';
-import 'package:saber/data/tasks/contact_duplicates.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/android_contacts.dart';
+import 'package:saber/data/tasks/contact_backup.dart';
+import 'package:saber/data/tasks/contact_cleanup.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
-import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:share_plus/share_plus.dart';
 
-/// Bereinigt Kontakte, in denen dieselbe Nummer oder E-Mail mehrfach steht. Nur diese Zeilen werden
-/// entfernt, alles andere der vCard bleibt unverändert.
+/// Google- und Samsung-Kontakte endgültig auflösen, nachdem sie in Nextcloud liegen.
+///
+/// Schutz: nur Konten vom Typ Google/Samsung, jedes Konto einzeln, erst nach einer
+/// vCard-Sicherung, mit Tipp-Bestätigung. Nextcloud (DAVx5) und „nur Gerät“ tauchen hier nicht auf.
 class ContactCleanupPage extends StatefulWidget {
-  const ContactCleanupPage({super.key, required this.initial, required this.reload});
+  const ContactCleanupPage({super.key, required this.nextcloud, required this.android, this.deleteContacts, this.backup});
 
-  final List<DavContact> initial;
-  final Future<List<DavContact>> Function() reload;
+  final List<DavContact> nextcloud;
+  final List<AndroidContact> android;
+
+  /// Für Tests ersetzbar. Standard: Android-Brücke.
+  final Future<int> Function(List<int> ids, String type, String account)? deleteContacts;
+
+  /// Für Tests ersetzbar. Standard: vCard-Datei erzeugen und teilen. `true` = gesichert.
+  final Future<bool> Function(List<AndroidContact> all)? backup;
 
   @override
   State<ContactCleanupPage> createState() => _ContactCleanupPageState();
 }
 
 class _ContactCleanupPageState extends State<ContactCleanupPage> {
-  late List<DavContact> _hits = _scan(widget.initial);
-  late final Set<String> _selected = {for (final c in _hits) c.uid};
+  late List<AndroidContact> _android = widget.android;
+  late List<CleanupGroup> _groups = ContactCleanup.plan(_android, widget.nextcloud);
+  var _backedUp = false;
   var _busy = false;
 
-  static List<DavContact> _scan(List<DavContact> all) {
-    final l = all.where((c) {
-      final r = ContactDuplicates.repeatsIn(c);
-      return r.phones > 0 || r.emails > 0;
-    }).toList();
-    l.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    return l;
+  Future<bool> _defaultBackup(List<AndroidContact> all) async {
+    final text = await ContactBackup.build(all, photoOf: (c) => AndroidContacts.photo(c.id));
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/${ContactBackup.fileName(DateTime.now())}');
+    await file.writeAsString(text);
+    final r = await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+    return r.status != ShareResultStatus.dismissed;
   }
 
-  void _snack(String t) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t)));
-
-  Future<void> _rescan() async {
+  Future<void> _backup() async {
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
-      final all = await widget.reload();
-      if (mounted) {
-        _hits = _scan(all);
-        _selected.removeWhere((u) => !_hits.any((c) => c.uid == u));
-      }
+      final ok = await (widget.backup ?? _defaultBackup)(_android);
+      if (mounted) setState(() => _backedUp = ok);
+      if (!ok) messenger.showSnackBar(const SnackBar(content: Text('Sicherung nicht abgeschlossen. Ohne Sicherung gibt es kein Löschen.')));
     } on Object catch (e) {
-      _snack('Kontakte nicht ladbar: $e');
+      messenger.showSnackBar(SnackBar(content: Text('Sicherung fehlgeschlagen: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-    if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _apply() async {
-    final todo = [for (final c in _hits) if (_selected.contains(c.uid)) c];
-    if (todo.isEmpty) return;
+  Future<void> _delete(CleanupGroup g, List<AndroidContact> list, {required bool includeUnsafe}) async {
+    if (list.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await _confirm(g, list.length, includeUnsafe);
+    if (ok != true || !mounted) return;
     setState(() => _busy = true);
-    var phones = 0, emails = 0, changed = 0;
-    String? error;
-    for (final c in todo) {
-      try {
-        var p = 0, m = 0;
-        final wrote = await NextcloudDav.transformContactCard(c, (t) {
-          final r = ContactDuplicates.dedupCard(t);
-          p = r.phones;
-          m = r.emails;
-          return r.text;
-        });
-        if (wrote) {
-          changed++;
-          phones += p;
-          emails += m;
-        }
-      } on Object catch (e) {
-        error = '„${c.name}“: $e';
-        break;
-      }
+    try {
+      final ids = [for (final c in list) c.id];
+      final n = await (widget.deleteContacts ?? (i, t, a) => AndroidContacts.delete(i, type: t, account: a))(ids, g.type, g.account);
+      final gone = ids.toSet();
+      _android = [for (final c in _android) if (!gone.contains(c.id)) c];
+      _groups = ContactCleanup.plan(_android, widget.nextcloud);
+      messenger.showSnackBar(SnackBar(content: Text('$n Kontakte aus „${g.label}“ gelöscht.')));
+    } on Object catch (e) {
+      final nowrite = '$e'.contains('nowrite');
+      messenger.showSnackBar(SnackBar(content: Text(nowrite ? 'Dafür braucht Feder die Erlaubnis „Kontakte ändern“ (Android-Einstellungen → Apps → Feder → Berechtigungen).' : 'Löschen fehlgeschlagen: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-    if (mounted) {
-      _snack(error ?? '$changed Kontakt${changed == 1 ? '' : 'e'} bereinigt: $phones doppelte Nummer${phones == 1 ? '' : 'n'}, $emails doppelte E-Mail${emails == 1 ? '' : 's'} entfernt.');
-    }
-    await _rescan();
+  }
+
+  Future<bool?> _confirm(CleanupGroup g, int n, bool includeUnsafe) {
+    final text = TextEditingController();
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text('$n Kontakte löschen?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Konto: ${g.label}', style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Text(
+                includeUnsafe
+                    ? 'Achtung: Darin sind Kontakte, die in Nextcloud fehlen oder dort unvollständig sind. Deren Daten gibt es danach nur noch in deiner vCard-Sicherung.'
+                    : 'Diese Kontakte sind mit allen Nummern, E-Mail-Adressen und Foto in Nextcloud vorhanden.',
+              ),
+              const SizedBox(height: 8),
+              const Text('Bei einem Google-Konto verschwinden sie auch online und auf anderen Geräten. Das lässt sich in Feder nicht rückgängig machen.'),
+              const SizedBox(height: 12),
+              TextField(key: const Key('cleanup-confirm'), controller: text, decoration: const InputDecoration(labelText: 'Zur Bestätigung LÖSCHEN tippen'), onChanged: (_) => setD(() {})),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+            FilledButton(
+              key: const Key('cleanup-do'),
+              style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
+              onPressed: text.text.trim().toUpperCase() == 'LÖSCHEN' || text.text.trim().toUpperCase() == 'LOESCHEN' ? () => Navigator.pop(ctx, true) : null,
+              child: const Text('Löschen'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Kontakte bereinigen'),
-        actions: [
-          IconButton(
-            key: const Key('cleanup-all'),
-            tooltip: 'Alle an/aus',
-            icon: const Icon(Icons.select_all),
-            onPressed: () => setState(() {
-              if (_selected.length == _hits.length) {
-                _selected.clear();
-              } else {
-                _selected.addAll(_hits.map((c) => c.uid));
-              }
-            }),
-          ),
-          IconButton(key: const Key('cleanup-refresh'), tooltip: 'Neu suchen', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _rescan),
-        ],
-        bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator()) : null,
+        title: const Text('Google/Samsung auflösen'),
+        bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator(minHeight: 3)) : null,
       ),
-      bottomNavigationBar: _selected.isEmpty
-          ? null
-          : SafeArea(
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          Card(
+            child: ListTile(
+              leading: Icon(_backedUp ? Icons.check_circle : Icons.save_alt, color: _backedUp ? Colors.green : null),
+              title: Text(_backedUp ? 'Sicherung erstellt' : 'Schritt 1: Telefonbuch sichern'),
+              subtitle: const Text('Eine vCard-Datei mit allen Kontakten und Fotos, z. B. in Nextcloud oder auf den PC teilen. Erst danach lässt sich löschen.'),
+              trailing: FilledButton.tonal(key: const Key('cleanup-backup'), onPressed: _busy ? null : _backup, child: Text(_backedUp ? 'Nochmal' : 'Sichern')),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_groups.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Keine Google- oder Samsung-Kontakte mehr im Telefonbuch.', key: Key('cleanup-empty'), textAlign: TextAlign.center)),
+          for (final g in _groups)
+            Card(
+              key: Key('cleanup-${g.type}|${g.account}'),
               child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: FilledButton.icon(
-                  key: const Key('cleanup-apply'),
-                  icon: const Icon(Icons.cleaning_services),
-                  label: Text('${_selected.length} Kontakt${_selected.length == 1 ? '' : 'e'} bereinigen'),
-                  onPressed: _busy ? null : _apply,
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(g.label, style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text('${g.total} Kontakte · ${g.covered.length} vollständig in Nextcloud · ${g.partial.length} unvollständig · ${g.missing.length} fehlen in Nextcloud'),
+                    if (g.partial.isNotEmpty || g.missing.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        [for (final c in [...g.partial, ...g.missing].take(8)) c.shownName].join(', ') + (g.partial.length + g.missing.length > 8 ? ' …' : ''),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        FilledButton(
+                          key: Key('cleanup-safe-${g.type}|${g.account}'),
+                          onPressed: _busy || !_backedUp || g.covered.isEmpty ? null : () => _delete(g, g.covered, includeUnsafe: false),
+                          child: Text('${g.covered.length} vollständige löschen'),
+                        ),
+                        if (g.partial.isNotEmpty || g.missing.isNotEmpty)
+                          OutlinedButton(
+                            key: Key('cleanup-all-${g.type}|${g.account}'),
+                            style: OutlinedButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                            onPressed: _busy || !_backedUp ? null : () => _delete(g, g.all, includeUnsafe: true),
+                            child: Text('Alle ${g.total} löschen'),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
-      body: _hits.isEmpty
-          ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Keine Kontakte mit doppelten Nummern oder E-Mails gefunden.', textAlign: TextAlign.center)))
-          : ListView(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    '${_hits.length} Kontakt${_hits.length == 1 ? '' : 'e'} mit mehrfach vorhandenen Nummern oder E-Mails. '
-                    'Nummern gelten als gleich, wenn nur Leerzeichen, Striche oder +49/0 abweichen. Von gleichen Nummern bleibt die mit der genaueren Art (Mobil, Arbeit, Privat).',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-                for (var i = 0; i < _hits.length; i++)
-                  CheckboxListTile(
-                    key: Key('cleanup-item-$i'),
-                    dense: true,
-                    value: _selected.contains(_hits[i].uid),
-                    onChanged: (v) => setState(() => v == true ? _selected.add(_hits[i].uid) : _selected.remove(_hits[i].uid)),
-                    secondary: ContactAvatar(_hits[i]),
-                    title: Text(_hits[i].name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(_describe(_hits[i])),
-                  ),
-              ],
-            ),
+        ],
+      ),
     );
-  }
-
-  static String _describe(DavContact c) {
-    final r = ContactDuplicates.repeatsIn(c);
-    return [
-      if (r.phones > 0) '${r.phones} doppelte Nummer${r.phones == 1 ? '' : 'n'}: ${c.phones.map((p) => p.number).join(', ')}',
-      if (r.emails > 0) '${r.emails} doppelte E-Mail${r.emails == 1 ? '' : 's'}: ${c.emails.join(', ')}',
-    ].join('\n');
   }
 }
