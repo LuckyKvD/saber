@@ -36,7 +36,11 @@ class PagedEditor extends StatefulWidget {
     this.spell = false,
     this.onSpell,
     this.ink,
+    this.onToc,
   });
+
+  /// Langer Druck → Auswahlleiste: „Inhaltsverzeichnis“ (erstellen oder aktualisieren). Nur im Haupttext.
+  final VoidCallback? onToc;
 
   /// Zeichenebene (Unterschrift, Markierung) über den Seiten; null = keine.
   final DocInk? ink;
@@ -1860,7 +1864,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final b = _viewPos(s.end);
     if (a == null || b == null) return const SizedBox.shrink();
     final lh = _lineH(s.start);
-    final w = _issueAtSelection() != null ? 440.0 : 330.0;
+    final w = (_issueAtSelection() != null ? 440.0 : 330.0) + (widget.onToc != null ? 150.0 : 0.0);
     const h = 44.0;
     var top = a.dy - lh - h - 10;
     var x = (a.dx + b.dx) / 2 - w / 2;
@@ -1896,6 +1900,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                   _deleteSelection();
                 }),
               btn('Einfügen', _paste),
+              if (widget.onToc != null) btn('Inhaltsverzeichnis', widget.onToc!),
               btn('Alles', () {
                 final l = _layout;
                 if (l != null) _setSel(0, l.docLength - 1);

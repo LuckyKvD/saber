@@ -527,7 +527,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               PopupMenuItem(value: 'pdf', child: Text('Drucken / als PDF speichern')),
               PopupMenuDivider(),
               PopupMenuItem(value: 'template', child: Text('Als Vorlage speichern …')),
-              PopupMenuItem(value: 'toc', child: Text('Inhaltsverzeichnis einfügen / aktualisieren')),
+              PopupMenuItem(value: 'toc', child: Text('Inhaltsverzeichnis erstellen / aktualisieren')),
               PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
             ],
           ),
@@ -565,6 +565,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       cellController: _cellCtl,
       ink: _ink,
       spell: true,
+      onToc: _updateToc,
     );
   }
 }
