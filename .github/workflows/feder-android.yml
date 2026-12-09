@@ -113,7 +113,7 @@ jobs:
       - name: Build apk
         run: |
           BUILD_NR=$((200000 + GITHUB_RUN_NUMBER))
-          flutter build apk --build-number=$BUILD_NR --dart-define=FEDER_BUILD="Build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})"
+          flutter build apk --build-number=$BUILD_NR --build-name=1.0.0-beta --dart-define=FEDER_BUILD="Feder 1.0.0 - Beta · Build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})"
 
       - name: Manifest-Prüfung (nur Information)
         run: |
