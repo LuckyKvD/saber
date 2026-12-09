@@ -49,6 +49,9 @@ Widget Function(Uri? start) federBrowserBuilder = (start) => FederBrowserPage(st
 
 /// Einfacher Browser in Feder: Adressleiste (URL oder Suche), Vor/Zurück,
 /// Seitenübersetzung, Lesezeichen in Nextcloud.
+/// Android-Kennung des WebViews ohne „; wv“ und „Version/4.0“.
+String federCleanUa(String raw) => raw.replaceAll('; wv)', ')').replaceAll(RegExp(r'Version/\d+(\.\d+)? '), '').trim();
+
 class FederBrowserPage extends StatefulWidget {
   const FederBrowserPage({super.key, this.start});
   final Uri? start;
@@ -87,8 +90,21 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       "var s=Math.min(1,(screen.width||window.innerWidth||1280)/1280);"
       "m.content='width=1280,initial-scale='+s+',minimum-scale=0.05,maximum-scale=5,user-scalable=yes';})()";
 
+  /// Android-Kennung des WebViews ohne „; wv“ und „Version/4.0“: Die Prüfseiten gegen Roboter
+  /// (Cloudflare, hCaptcha …) erkennen daran eingebettete Browser und lassen sie oft nicht durch.
+  static String? _cleanMobileUa;
+
   Future<void> _applyDesktop(WebViewController c, bool on) async {
-    await c.setUserAgent(on ? _desktopUa : null);
+    String? ua = on ? _desktopUa : null;
+    if (!on) {
+      try {
+        _cleanMobileUa ??= federCleanUa(await c.getUserAgent() ?? '');
+        if (_cleanMobileUa!.isNotEmpty) ua = _cleanMobileUa;
+      } on Object {
+        // Standard-Kennung des WebViews behalten.
+      }
+    }
+    await c.setUserAgent(ua);
     await c.enableZoom(true);
     final p = c.platform;
     if (p is AndroidWebViewController) await p.setUseWideViewPort(on);
@@ -103,6 +119,65 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     await _c.reload();
     if (mounted) setState(() {});
   }
+  /// Privat-Modus dieser Sitzung: nichts wird gemerkt, Cookies von Drittanbietern bleiben aus,
+  /// alles wird beim Einschalten und beim Beenden gelöscht. Der WebView von Android hat nur einen
+  /// gemeinsamen Cookie-Speicher; deshalb gilt der Modus für alle Tabs dieser Seite.
+  bool _private = false;
+
+  /// Drittanbieter-Cookies: im Normalbetrieb an (viele Roboter-Prüfungen brauchen sie), im Privat-Modus aus.
+  Future<void> _applyCookiePolicy(WebViewController c) async {
+    final p = c.platform;
+    final cm = WebViewCookieManager().platform;
+    if (p is AndroidWebViewController && cm is AndroidWebViewCookieManager) {
+      try {
+        await cm.setAcceptThirdPartyCookies(p, !_private);
+      } on Object {
+        // Ältere WebView-Version: Standard bleibt.
+      }
+    }
+  }
+
+  Future<void> _wipe() async {
+    try {
+      await WebViewCookieManager().clearCookies();
+      for (final t in _tabs) {
+        await t.c.clearCache();
+        await t.c.clearLocalStorage();
+      }
+    } on Object {
+      // Beim Aufräumen nie abbrechen.
+    }
+  }
+
+  Future<void> _togglePrivate() async {
+    if (!_private) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Privat-Modus einschalten?'),
+          content: const Text(
+            'Cookies, Zwischenspeicher und Seitendaten werden jetzt gelöscht, du wirst auf Webseiten abgemeldet. '
+            'Im Privat-Modus werden keine Tabs gemerkt und keine Drittanbieter-Cookies angenommen. '
+            'Beim Beenden wird alles erneut gelöscht.\n\n'
+            'Wichtig: Deine IP-Adresse sieht die Webseite weiterhin. Dagegen hilft nur ein VPN.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+            FilledButton(key: const Key('browser-private-on'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Einschalten')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    setState(() => _private = !_private);
+    await _wipe();
+    for (final t in _tabs) {
+      await _applyCookiePolicy(t.c);
+    }
+    if (!_private) _save();
+    if (mounted) _msg(_private ? 'Privat-Modus ist an.' : 'Privat-Modus beendet, alles gelöscht.');
+  }
+
   String? _status; // Hinweiszeile über der Seite (ein Snackbar kann unter der WebView verschwinden)
 
   _BTab get _t => _tabs[_cur];
@@ -142,6 +217,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
 
   /// Merkt sich die Tabs (nur Web-Adressen, höchstens [maxTabs]); im Keystore, nicht synchronisiert.
   void _save() {
+    if (_private) return; // Privat: nichts merken, die gemerkten Tabs bleiben unberührt.
     if (!stows.browserRememberTabs.value) {
       stows.browserTabs.value = '';
       return;
@@ -218,6 +294,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
         ),
       );
     unawaited(_applyDesktop(c, stows.browserDesktop.value));
+    unawaited(_applyCookiePolicy(c));
     t = _BTab(c, loaded: !lazy);
     if (start != null) {
       t.url = start.toString();
@@ -313,6 +390,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
 
   @override
   void dispose() {
+    if (_private) unawaited(_wipe());
     _addr.dispose();
     _focus.dispose();
     super.dispose();
@@ -591,7 +669,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
             decoration: InputDecoration(
               hintText: 'Adresse oder Suchbegriff',
               border: InputBorder.none,
-              prefixIcon: _url.startsWith('https://') ? const Icon(Icons.lock_outline, size: 18) : null,
+              prefixIcon: _private ? const Icon(Icons.visibility_off, size: 18, key: Key('browser-private-icon')) : (_url.startsWith('https://') ? const Icon(Icons.lock_outline, size: 18) : null),
             ),
             onTap: () => _addr.selection = TextSelection(baseOffset: 0, extentOffset: _addr.text.length),
             onSubmitted: _go,
@@ -653,6 +731,8 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                     unawaited(_bookmark());
                   case 'engine':
                     await chooseSearchEngine(context);
+                  case 'private':
+                    await _togglePrivate();
                   case 'remember':
                     stows.browserRememberTabs.value = !stows.browserRememberTabs.value;
                     _save();
@@ -671,6 +751,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'newtab', child: Text('Neuer Tab')),
+                PopupMenuItem(key: const Key('browser-private'), value: 'private', child: Text(_private ? 'Privat-Modus beenden' : 'Privat-Modus (nichts speichern)')),
                 PopupMenuItem(value: 'desktop', child: Text(stows.browserDesktop.value ? 'Mobile Ansicht' : 'Desktop-Ansicht')),
                 const PopupMenuItem(value: 'bookmarks', child: Text('Lesezeichen verwalten …')),
                 const PopupMenuItem(value: 'bookmark', child: Text('Als Lesezeichen speichern')),
