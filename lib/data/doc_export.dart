@@ -29,6 +29,9 @@ class DocRun {
     this.bg,
     this.pageBreak = false,
     this.toc,
+    this.fn,
+    this.idx,
+    this.idxl,
   });
 
   final String text;
@@ -57,6 +60,15 @@ class DocRun {
   /// Marke des Inhaltsverzeichnisses: Zahl der Eintragszeilen darunter.
   final int? toc;
 
+  /// Fußnotentext, wenn dieses Zeichen eine Fußnotenmarke ist.
+  final String? fn;
+
+  /// Stichwort, wenn dieses Zeichen eine (unsichtbare) Stichwortmarke ist.
+  final String? idx;
+
+  /// Marke des Stichwortverzeichnisses: Zahl der Eintragszeilen darunter.
+  final int? idxl;
+
   DocRun withText(String t) => DocRun(
     t,
     bold: bold,
@@ -72,6 +84,9 @@ class DocRun {
     bg: bg,
     pageBreak: pageBreak,
     toc: toc,
+    fn: fn,
+    idx: idx,
+    idxl: idxl,
   );
 
   DocRun withBold() => DocRun(
@@ -89,6 +104,9 @@ class DocRun {
     bg: bg,
     pageBreak: pageBreak,
     toc: toc,
+    fn: fn,
+    idx: idx,
+    idxl: idxl,
   );
 }
 
@@ -155,6 +173,12 @@ List<DocPara> parseDelta(List<dynamic> ops) {
       if (insert[docBreakEmbed] != null) cur.runs.add(DocRun('\uFFFC', pageBreak: true));
       final toc = insert[docTocEmbed];
       if (toc != null) cur.runs.add(DocRun('\uFFFC', toc: int.tryParse('$toc') ?? 0));
+      final fn = insert[docFootnoteEmbed];
+      if (fn != null) cur.runs.add(DocRun('\uFFFC', fn: '$fn'));
+      final idx = insert[docIndexEmbed];
+      if (idx != null) cur.runs.add(DocRun('\uFFFC', idx: '$idx'));
+      final idxl = insert[docIndexListEmbed];
+      if (idxl != null) cur.runs.add(DocRun('\uFFFC', idxl: int.tryParse('$idxl') ?? 0));
       continue;
     }
     if (insert is! String) continue;
@@ -214,6 +238,9 @@ class _DocxCtx {
 
   /// Bild-ID → Dateiname in `word/media/`.
   final media = <String, String>{};
+
+  /// Fußnotentexte in der Reihenfolge ihrer Marken (Word-Nummer = Index + 1).
+  final footnotes = <String>[];
   var _drawingId = 0;
 
   int nextDrawing() => ++_drawingId;
@@ -397,7 +424,7 @@ abstract class DocxExport {
       closeTable();
       var tocEntry = false;
       if (!hf && !tight) {
-        final t0 = para.runs.firstOrNull?.toc;
+        final t0 = para.runs.firstOrNull?.toc ?? para.runs.firstOrNull?.idxl;
         if (t0 != null) {
           tocLeft = t0;
         } else if (tocLeft > 0) {
@@ -457,9 +484,27 @@ abstract class DocxExport {
         );
       }
       for (final run in para.runs) {
-        if (run.toc != null) continue;
+        if (run.toc != null || run.idxl != null) continue;
+        if (run.fn != null) {
+          if (!hf && !tight) {
+            ctx.footnotes.add(run.fn!);
+            body.write('<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${ctx.footnotes.length}"/></w:r>');
+          }
+          continue;
+        }
+        if (run.idx != null) {
+          // Word-Indexeintrag (Feld XE), damit Word ein eigenes Stichwortverzeichnis bauen kann
+          if (!hf && !tight) {
+            body.write(
+              '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+              '<w:r><w:instrText xml:space="preserve"> XE "${_esc(run.idx!).replaceAll('"', "'")}" </w:instrText></w:r>'
+              '<w:r><w:fldChar w:fldCharType="end"/></w:r>',
+            );
+          }
+          continue;
+        }
         if (tocEntry) {
-          final m = RegExp(r'^(.*?)\s*\.{3,}\s*(\d+)$').firstMatch(run.text);
+          final m = RegExp(r'^(.*?)\s*\.{3,}\s*(\d[\d, ]*)$').firstMatch(run.text);
           if (m != null) {
             body.write(_runXml(para, run, textOverride: '${m.group(1)}\t${m.group(2)}'));
             continue;
@@ -642,13 +687,35 @@ abstract class DocxExport {
     );
     out['word/document.xml'] = utf8.encode(docXml);
 
+    if (ctx.footnotes.isNotEmpty) {
+      final fn = StringBuffer(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes $_ns>'
+        '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>'
+        '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>',
+      );
+      for (var i = 0; i < ctx.footnotes.length; i++) {
+        fn.write(
+          '<w:footnote w:id="${i + 1}"><w:p><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r>'
+          '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve"> ${_esc(ctx.footnotes[i])}</w:t></w:r></w:p></w:footnote>',
+        );
+      }
+      fn.write('</w:footnotes>');
+      out['word/footnotes.xml'] = utf8.encode(fn.toString());
+      docRels.items['rIdFootnotes'] = 'footnotes.xml';
+      overrides.write(
+        '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>',
+      );
+    }
+
     final relXml = StringBuffer(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
     );
     for (final e in docRels.items.entries) {
       final isHf = e.value.startsWith('header') || e.value.startsWith('footer');
-      final type = isHf
+      final type = e.value == 'footnotes.xml'
+          ? 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes'
+          : isHf
           ? 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/${e.value.startsWith('header') ? 'header' : 'footer'}'
           : _imgRel;
       relXml.write('<Relationship Id="${e.key}" Type="$type" Target="${e.value}"/>');
@@ -817,6 +884,17 @@ abstract class PdfExport {
             _ => '',
           };
           marks.add((text: mk, x: left + lp.markerX, y: part.y + lineBaseline(lp, 0)));
+        }
+      }
+      // Fußnoten am Seitenende: Trennlinie und gesetzte Absätze
+      final pnotes = layout.pages[pg].notes;
+      if (pnotes.isNotEmpty) {
+        final ny = layout.notesTop(pg) + fnSep;
+        decos.add((d: PlacedDeco(left, left + layout.contentW * 0.3, layout.notesTop(pg) + fnSep / 2, 0.5, 0xFF000000), x: 0, y: 0));
+        var yy = ny;
+        for (final n in pnotes) {
+          addPara(n.lp, 0, n.lp.lineHeights.length, left, yy);
+          yy += n.height;
         }
       }
       for (final footer in [false, true]) {

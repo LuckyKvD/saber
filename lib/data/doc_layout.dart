@@ -46,8 +46,30 @@ class PlacedImage {
   }
 }
 
+/// Fußnotenmarke im Absatz: Stelle, Platzhalternummer im Textpainter, Text.
+typedef FnRef = ({int offset, int place, String text});
+
+/// Breite des Platzhalters für die Nummer und Schriftgröße der Nummer im Text.
+const fnMarkW = 8.0;
+const fnMarkSize = 6.5;
+
+/// Abstand über dem Fußnotenblock (Trennlinie) in pt.
+const fnSep = 10.0;
+
+/// Eine Fußnote am Seitenende: gesetzter Text samt Höhe.
+class FnNote {
+  FnNote(this.no, this.lp);
+  final int no;
+  final LaidPara lp;
+  double get height => lp.height;
+}
+
 class PageLayout {
   final parts = <PagePart>[];
+
+  /// Fußnoten dieser Seite und die dafür unten reservierte Höhe (inkl. Trennlinienabstand).
+  final notes = <FnNote>[];
+  double noteH = 0;
 
   /// Frei platzierte Bilder dieser Seite.
   final free = <PlacedImage>[];
@@ -90,6 +112,31 @@ class LaidPara {
 
   /// Der gesetzte Absatz (für den PDF-Export).
   final DocPara? src;
+
+  /// Fußnotenmarken dieses Absatzes (Stelle im Absatz, Platzhalter-Nr., Text).
+  List<FnRef> fnRefs = const [];
+
+  /// Nummern der Fußnotenmarken (parallel zu [fnRefs]); setzt [DocLayout.build] je Aufbau.
+  List<int> fnNos = const [];
+
+  /// Zeichnet die Nummern der Fußnotenmarken (hochgestellt) an ihre Platzhalter.
+  void paintFnMarks(Canvas canvas) {
+    if (fnRefs.isEmpty || flow != null) return;
+    final boxes = tp.inlinePlaceholderBoxes ?? const <TextBox>[];
+    for (var k = 0; k < fnRefs.length && k < fnNos.length; k++) {
+      final pl = fnRefs[k].place;
+      if (pl >= boxes.length) continue;
+      final b = boxes[pl];
+      final t = TextPainter(
+        text: TextSpan(
+          text: '${fnNos[k]}',
+          style: const TextStyle(fontFamily: DocDefaults.defaultFont, fontSize: fnMarkSize, color: Color(0xFF000000)),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      t.paint(canvas, Offset(b.left, b.bottom - t.height - 6));
+    }
+  }
 
   /// Gesetzt, wenn der Absatz eine Tabellenzeile ist.
   TableLayout? table;
@@ -195,6 +242,7 @@ class LaidPara {
     final f = flow;
     if (f == null) {
       tp.paint(canvas, Offset.zero);
+      paintFnMarks(canvas);
       return;
     }
     for (final l in f) {
@@ -359,7 +407,7 @@ class PlacedDeco {
       sb.write('\uFFFC');
       runAt.add(ri);
     } else {
-      sb.write(r.pageBreak || r.toc != null ? '\uFFFC' : DocLayout.shown(r));
+      sb.write(r.pageBreak || r.toc != null || r.fn != null || r.idx != null || r.idxl != null ? '\uFFFC' : DocLayout.shown(r));
       for (var k = 0; k < r.text.length; k++) {
         runAt.add(ri);
       }
@@ -418,6 +466,15 @@ class PlacedDeco {
         );
       }
       i = e;
+    }
+    // Nummern der Fußnotenmarken in dieser Zeile
+    if (flow == null) {
+      final boxes = lp.tp.inlinePlaceholderBoxes ?? const <TextBox>[];
+      for (var k = 0; k < lp.fnRefs.length && k < lp.fnNos.length; k++) {
+        final r0 = lp.fnRefs[k];
+        if (r0.offset < a0 || r0.offset >= b0 || r0.place >= boxes.length) continue;
+        words.add(PlacedText('${lp.fnNos[k]}', dx + boxes[r0.place].left, top + baseline - 4, DocRun(''), fnMarkSize, false));
+      }
     }
     // Linien über die ganze Strecke eines Laufs in dieser Zeile
     var k = a0;
@@ -536,7 +593,7 @@ class DocLayout {
 
   /// Angezeigter Text eines Laufs (gleiche Länge wie [DocRun.text]).
   static String shown(DocRun r) {
-    if (r.pageBreak || r.toc != null) return '\u200B';
+    if (r.pageBreak || r.toc != null || r.fn != null || r.idx != null || r.idxl != null) return '\u200B';
     if (r.script == null) return r.text;
     return _scriptMapped(r) ?? r.text;
   }
@@ -597,7 +654,7 @@ class DocLayout {
     for (final r in p.runs) {
       key.write(
         '${r.text}\u0001${r.bold ? 1 : 0}${r.italic ? 1 : 0}${r.underline ? 1 : 0}${r.strike ? 1 : 0}'
-        '${r.size}\u0001${r.font}\u0001${r.color}\u0001${r.script}\u0001${r.bg}\u0001${r.pageBreak ? 1 : 0}${r.toc}',
+        '${r.size}\u0001${r.font}\u0001${r.color}\u0001${r.script}\u0001${r.bg}\u0001${r.pageBreak ? 1 : 0}${r.toc}\u0001${r.fn}\u0001${r.idx}\u0001${r.idxl}',
       );
       final id = r.image;
       if (id != null) {
@@ -755,6 +812,17 @@ class DocLayout {
 
     double topOf(int page) => page == 0 ? tops[0] : tops[1];
     double botOf(int page) => page == 0 ? bottoms[0] : bottoms[1];
+
+    // Fußnoten in Dokumentreihenfolge nummerieren (die Absätze selbst sind zwischengespeichert).
+    var fnCount = 0;
+    for (final lp in laid) {
+      lp.fnNos = lp.fnRefs.isEmpty ? const [] : [for (var k = 0; k < lp.fnRefs.length; k++) ++fnCount];
+    }
+    // Gesetzte Fußnoten (nur für Absätze mit Marken), erst bei Bedarf
+    final noteLaid = <int, List<LaidPara>>{};
+    List<LaidPara> notesOf(int i) => noteLaid[i] ??= [
+      for (var k = 0; k < laid[i].fnRefs.length; k++) notePara(laid[i].fnNos[k], laid[i].fnRefs[k].text, contentW),
+    ];
 
     final pages = <PageLayout>[PageLayout()];
     final byPara = <int, List<PagePart>>{};
@@ -998,11 +1066,28 @@ class DocLayout {
       }
       var start = 0;
       var partTop = y;
+      // Fußnoten je Zeile dieses Absatzes (Index in lp.fnRefs)
+      Map<int, List<int>>? noteLines;
+      if (lp.fnRefs.isNotEmpty && lp.table == null) {
+        noteLines = {};
+        for (var k = 0; k < lp.fnRefs.length; k++) {
+          (noteLines[lp.lineOfOffset(lp.fnRefs[k].offset)] ??= []).add(k);
+        }
+      }
       for (var j = 0; j < lp.lineHeights.length; j++) {
         final h = lp.lineHeights[j];
-        final pg = pages.length - 1;
+        var pg = pages.length - 1;
         final contentH = botOf(pg) - topOf(pg);
-        if (y + h > contentH + 0.01 && y > 0) {
+        final nk = noteLines?[j];
+        var exH = 0.0;
+        if (nk != null) {
+          for (final k in nk) {
+            exH += notesOf(i)[k].height;
+          }
+        }
+        final used = pages[pg].noteH;
+        final need = exH + (used == 0 && exH > 0 ? fnSep : 0);
+        if (y + h + used + need > contentH + 0.01 && y > 0) {
           if (j > start) {
             add(
               PagePart(
@@ -1020,6 +1105,16 @@ class DocLayout {
           y = 0;
           partTop = 0;
           start = j;
+          pg = pages.length - 1;
+        }
+        if (nk != null) {
+          final pl = pages[pg];
+          if (pl.noteH == 0) pl.noteH = fnSep;
+          for (final k in nk) {
+            final nl = notesOf(i)[k];
+            pl.notes.add(FnNote(lp.fnNos[k], nl));
+            pl.noteH += nl.height;
+          }
         }
         y += h;
       }
@@ -1273,6 +1368,7 @@ class DocLayout {
     final spans = <InlineSpan>[];
     final dims = <PlaceholderDimensions>[];
     final refs = <(String, int, bool)>[];
+    final fnRefs = <FnRef>[];
     var length = 0;
     TableLayout? table;
     for (final r in p.runs) {
@@ -1294,9 +1390,15 @@ class DocLayout {
         dims.add(PlaceholderDimensions(size: Size(w, h), alignment: PlaceholderAlignment.bottom));
         refs.add((id, length, free));
         length += 1;
-      } else if (r.toc != null) {
+      } else if (r.toc != null || r.idx != null || r.idxl != null) {
         spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
         dims.add(const PlaceholderDimensions(size: Size(0, 1), alignment: PlaceholderAlignment.bottom));
+        length += 1;
+      } else if (r.fn != null) {
+        // Platz für die hochgestellte Nummer (bis zu zwei Stellen); die Zahl wird beim Malen gesetzt.
+        fnRefs.add((offset: length, place: dims.length, text: r.fn!));
+        spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
+        dims.add(const PlaceholderDimensions(size: Size(fnMarkW, 1), alignment: PlaceholderAlignment.bottom));
         length += 1;
       } else if (r.pageBreak) {
         spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
@@ -1345,7 +1447,24 @@ class DocLayout {
     final listPad = p.list != null ? _listPad : 0.0;
     final lp = LaidPara(tp, x, marker, x - listPad + 2, tops, hs, length, imgs, src: p);
     lp.table = table;
+    lp.fnRefs = fnRefs;
     return lp;
+  }
+
+  static final _noteCache = <String, LaidPara>{};
+
+  /// Eine Fußnote (Nummer hochgestellt, kleine Schrift) in Breite [w] setzen.
+  static LaidPara notePara(int no, String text, double w) {
+    final k = '$no|${w.toStringAsFixed(1)}|$text';
+    final hit = _noteCache[k];
+    if (hit != null) return hit;
+    final p = DocPara()
+      ..runs.addAll([
+        DocRun('$no', size: 9, script: 'super'),
+        DocRun(' ${text.replaceAll('\n', ' ')}', size: 9),
+      ]);
+    if (_noteCache.length > 300) _noteCache.clear();
+    return _noteCache[k] = _layoutPara(p, 0, null, w, const {});
   }
 
   static final _objCache = <String, ObjTable>{};
@@ -1866,6 +1985,7 @@ class DocLayout {
         mp.paint(canvas, Offset(left + lp.markerX, part.y));
       }
     }
+    _paintNotes(canvas, index);
     if (spell != null && spell.isNotEmpty && pages[index].parts.isNotEmpty) _paintSpell(canvas, index, spell);
     final hdr = _hfFor(false, index);
     if (hdr.paras.isNotEmpty) _paintHf(canvas, hdr, headerDist);
@@ -1883,6 +2003,31 @@ class DocLayout {
       if (c != null && c.page == index) {
         canvas.drawRect(c.rect, Paint()..color = const Color(0xFF000000));
       }
+    }
+  }
+
+  /// Obere Kante des Fußnotenblocks von Seite [index] (Seitenkoordinaten).
+  double notesTop(int index) => bottomOf(index) - pages[index].noteH;
+
+  /// Trennlinie und Fußnoten am unteren Textrand.
+  void _paintNotes(Canvas canvas, int index) {
+    final pn = pages[index];
+    if (pn.notes.isEmpty) return;
+    final top = notesTop(index);
+    canvas.drawLine(
+      Offset(left, top + fnSep / 2),
+      Offset(left + contentW * 0.3, top + fnSep / 2),
+      Paint()
+        ..color = const Color(0xFF000000)
+        ..strokeWidth = 0.5,
+    );
+    var y = top + fnSep;
+    for (final n in pn.notes) {
+      canvas.save();
+      canvas.translate(left, y);
+      n.lp.paintText(canvas);
+      canvas.restore();
+      y += n.height;
     }
   }
 

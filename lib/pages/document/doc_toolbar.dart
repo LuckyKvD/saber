@@ -4,7 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 /// Formatierungsleiste für Dokumente (Haupttext sowie Kopf-/Fußzeilen).
 /// [onPageBreak]: nur im Haupttext (nicht in Kopf-/Fußzeilen und Tabellenzellen).
-Widget buildDocToolbar(QuillController c, {bool multiRows = false, VoidCallback? onPageBreak}) {
+Widget buildDocToolbar(
+  QuillController c, {
+  bool multiRows = false,
+  VoidCallback? onPageBreak,
+  VoidCallback? onFootnote,
+  VoidCallback? onIndexMark,
+}) {
   return QuillSimpleToolbar(
     controller: c,
     config: QuillSimpleToolbarConfig(
@@ -31,6 +37,18 @@ Widget buildDocToolbar(QuillController c, {bool multiRows = false, VoidCallback?
             icon: const Icon(Icons.insert_page_break_outlined),
             tooltip: 'Seitenumbruch einfügen',
             onPressed: onPageBreak,
+          ),
+        if (onFootnote != null)
+          QuillToolbarCustomButtonOptions(
+            icon: const Icon(Icons.vertical_align_bottom),
+            tooltip: 'Fußnote einfügen',
+            onPressed: onFootnote,
+          ),
+        if (onIndexMark != null)
+          QuillToolbarCustomButtonOptions(
+            icon: const Icon(Icons.bookmark_add_outlined),
+            tooltip: 'Stichwort markieren (für das Stichwortverzeichnis)',
+            onPressed: onIndexMark,
           ),
       ],
       showIndent: true,

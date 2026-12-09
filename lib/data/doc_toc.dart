@@ -120,9 +120,12 @@ abstract class DocToc {
   /// Eine Verzeichniszeile: Titel, Punkte, Seitenzahl, bündig am rechten Rand.
   /// Ist der Titel länger als eine Zeile, wird er auf mehrere Zeilen umbrochen
   /// (wie im Layout); Punkte und Seitenzahl stehen dann am Ende der letzten Zeile.
-  static String entryText(String title, int page, int level, double contentWidth) {
+  static String entryText(String title, int page, int level, double contentWidth) =>
+      entryTextS(title, '$page', level, contentWidth);
+
+  /// Wie [entryText], aber mit beliebigem Text rechts (z. B. „3, 7, 12“ im Stichwortverzeichnis).
+  static String entryTextS(String title, String num, int level, double contentWidth) {
     final avail = contentWidth - (level - 1) * DocDefaults.indentCm * DocLayout.ptPerCm - 2;
-    final num = '$page';
     final numW = _width(num);
     final dotW = _width('.');
     final spaceW = _width(' ');
@@ -232,5 +235,119 @@ abstract class DocToc {
       if (b[e.key] != e.value) return false;
     }
     return true;
+  }
+}
+
+
+/// Stichwortverzeichnis: alphabetische Liste der markierten Stichwörter mit Seitenzahlen.
+///
+/// Stichwörter sind unsichtbare Marken ([docIndexEmbed], Wert = Stichwort) im Text. Das Verzeichnis
+/// besteht aus einer Überschriftszeile mit [docIndexListEmbed] (Wert = Zahl der Eintragszeilen)
+/// und den Zeilen `Stichwort ..... 3, 7`. Aktualisieren baut sie aus den Marken und den echten
+/// Seitenzahlen neu.
+abstract class DocIndex {
+  static const title = 'Stichwortverzeichnis';
+
+  static int? _count(List<Map<String, dynamic>> line) {
+    if (line.isEmpty) return null;
+    final i = line.first['insert'];
+    if (i is Map && i[docIndexListEmbed] != null) return int.tryParse('${i[docIndexListEmbed]}') ?? 0;
+    return null;
+  }
+
+  static bool exists(List<dynamic> delta) => DocToc.lines(delta).any((l) => _count(l) != null);
+
+  /// Zeilennummer und Stichwort jeder Marke (außerhalb des Verzeichnisses).
+  static List<(int, String)> marks(List<List<Map<String, dynamic>>> ls) {
+    final out = <(int, String)>[];
+    var skip = 0;
+    for (var i = 0; i < ls.length; i++) {
+      final n = _count(ls[i]);
+      if (n != null) {
+        skip = n;
+        continue;
+      }
+      if (skip > 0) {
+        skip--;
+        continue;
+      }
+      for (final o in ls[i]) {
+        final ins = o['insert'];
+        if (ins is Map && ins[docIndexEmbed] != null) {
+          final k = '${ins[docIndexEmbed]}'.replaceAll(RegExp(r'\s+'), ' ').trim();
+          if (k.isNotEmpty) out.add((i, k));
+        }
+      }
+    }
+    return out;
+  }
+
+  /// Sortierschlüssel: ohne Groß-/Kleinschreibung, Umlaute wie ihr Grundbuchstabe.
+  static String sortKey(String k) => k
+      .toLowerCase()
+      .replaceAll('ä', 'a')
+      .replaceAll('ö', 'o')
+      .replaceAll('ü', 'u')
+      .replaceAll('ß', 'ss');
+
+  /// Seiten als Text: „3, 7, 12“.
+  static String pagesText(Iterable<int> pages) => (pages.toSet().toList()..sort()).join(', ');
+
+  /// Stichwörter (ersten Schreibweise) mit sortierter Seitenliste, alphabetisch.
+  static List<(String, List<int>)> entries(List<(int, String)> marks, Map<int, int> pageOfLine) {
+    final byKey = <String, (String, Set<int>)>{};
+    for (final m in marks) {
+      final k = sortKey(m.$2);
+      final e = byKey.putIfAbsent(k, () => (m.$2, <int>{}));
+      e.$2.add(pageOfLine[m.$1] ?? 1);
+    }
+    final keys = byKey.keys.toList()..sort();
+    return [for (final k in keys) (byKey[k]!.$1, byKey[k]!.$2.toList()..sort())];
+  }
+
+  static List<List<Map<String, dynamic>>> _block(List<(String, List<int>)> es, double contentW, String heading) {
+    final out = <List<Map<String, dynamic>>>[
+      [
+        {'insert': {docIndexListEmbed: '${es.length}'}},
+        {'insert': heading, 'attributes': {'bold': true, 'size': '16'}},
+        {'insert': '\n'},
+      ],
+    ];
+    for (final e in es) {
+      out.add([
+        {'insert': DocToc.entryTextS(e.$1, pagesText(e.$2), 1, contentW)},
+        {'insert': '\n'},
+      ]);
+    }
+    return out;
+  }
+
+  /// Baut das Verzeichnis neu (oder fügt es in Zeile [insertAtLine] ein) und gibt das neue Delta zurück.
+  static List<dynamic> rebuild(FederDoc doc, {int insertAtLine = 0}) {
+    final ls = DocToc.lines(doc.delta);
+    var at = ls.indexWhere((l) => _count(l) != null);
+    var heading = title;
+    var removeCount = 0;
+    if (at >= 0) {
+      final t = DocToc._text(ls[at]).trim();
+      if (t.isNotEmpty) heading = t;
+      removeCount = math.min(1 + (_count(ls[at]) ?? 0), ls.length - at);
+    } else {
+      at = insertAtLine.clamp(0, ls.length);
+    }
+    final rest = [...ls]..removeRange(at, at + removeCount);
+    final contentW = DocLayout.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
+    final ms = marks(rest);
+    var pages = <int, int>{for (final m in ms) m.$1: 1};
+    var result = rest;
+    for (var round = 0; round < 4; round++) {
+      final block = _block(entries(ms, pages), contentW, heading);
+      result = [...rest]..insertAll(at, block);
+      final pl = DocToc.pagesOfLines(doc.withDelta(DocToc.flatten(result)));
+      final next = <int, int>{for (final m in ms) m.$1: pl[m.$1 >= at ? m.$1 + block.length : m.$1] ?? 1};
+      if (DocToc._same(next, pages)) break;
+      pages = next;
+    }
+    return DocToc.flatten(result);
   }
 }

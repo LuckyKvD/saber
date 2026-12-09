@@ -153,6 +153,15 @@ const docBreakEmbed = 'fbreak';
 /// Zahl der Eintragszeilen darunter (siehe doc_toc.dart).
 const docTocEmbed = 'ftoc';
 
+/// Fußnote: Einbettung im Text, Wert = Fußnotentext. Die Nummer ergibt sich aus der Reihenfolge.
+const docFootnoteEmbed = 'ffn';
+
+/// Stichwort für das Stichwortverzeichnis: Einbettung (unsichtbar) an der Fundstelle, Wert = Stichwort.
+const docIndexEmbed = 'fidx';
+
+/// Marke des Stichwortverzeichnisses (Wert = Zahl der Eintragszeilen darunter), wie [docTocEmbed].
+const docIndexListEmbed = 'fidxl';
+
 /// Art der Tabellenzeilen-Einbettung im Quill-Delta. Eine Tabelle besteht aus
 /// aufeinanderfolgenden Absätzen mit je einer solchen Zeile (gleiche `t`-ID);
 /// jede Zeile ist damit eine Einheit für den Seitenumbruch.

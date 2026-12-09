@@ -327,6 +327,32 @@ class _Importer {
     }
   }
 
+  Map<String, String>? _fnTexts;
+
+  /// Text der Word-Fußnote [id] (reiner Text, ohne Nummernmarke).
+  String? _footnoteText(String? id) {
+    if (id == null) return null;
+    var m = _fnTexts;
+    if (m == null) {
+      m = _fnTexts = {};
+      final root = _xml('word/footnotes.xml');
+      if (root != null) {
+        for (final f in _cs(root, 'footnote')) {
+          final fid = _a(f, 'id');
+          if (fid == null) continue;
+          final sb = StringBuffer();
+          for (final t in f.descendantElements) {
+            if (t.name.local == 't') sb.write(t.innerText);
+            if (t.name.local == 'p' && sb.isNotEmpty) sb.write(' ');
+          }
+          m[fid] = sb.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+        }
+      }
+    }
+    final t = m[id];
+    return t == null || t.isEmpty ? null : t;
+  }
+
   Map<String, String> _rels(String partPath) {
     final dir = partPath.contains('/') ? partPath.substring(0, partPath.lastIndexOf('/')) : '';
     final name = partPath.substring(partPath.lastIndexOf('/') + 1);
@@ -755,6 +781,11 @@ class _Importer {
           }
         case 'cr':
           if (!_suppressed) out.endPara(_block);
+        case 'footnoteReference':
+          if (!_hf && !_inCell && !_suppressed) {
+            final t = _footnoteText(_a(k, 'id'));
+            if (t != null) out.embed(docFootnoteEmbed, t);
+          }
         case 'instrText':
           if (_fields.isNotEmpty && _fields.last.phase == 0) _fields.last.instr += k.innerText;
         case 'fldChar':
@@ -767,7 +798,10 @@ class _Importer {
             f.token = _hf ? _tokenFor(f.instr) : null;
             if (f.token != null) out.text(f.token!, attrs);
           } else if (t == 'end' && _fields.isNotEmpty) {
-            _fields.removeLast();
+            final f = _fields.removeLast();
+            // Word-Indexeintrag (XE-Feld) wird zur Stichwortmarke
+            final xe = RegExp(r'^\s*XE\s+"([^"]+)"', caseSensitive: false).firstMatch(f.instr);
+            if (xe != null && !_hf && !_inCell) out.embed(docIndexEmbed, xe.group(1)!);
           }
         case 'drawing':
           if (!_suppressed) _drawing(k, out);

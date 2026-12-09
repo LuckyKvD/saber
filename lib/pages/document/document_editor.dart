@@ -360,6 +360,12 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           );
         case 'toc':
           _updateToc();
+        case 'index':
+          _updateIndex();
+        case 'notes':
+          await _manageEmbeds(docFootnoteEmbed);
+        case 'marks':
+          await _manageEmbeds(docIndexEmbed);
         case 'words':
           final n = countWords(_doc.delta);
           _snack('$n Wörter');
@@ -451,6 +457,146 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     );
   }
 
+  /// Fügt das Stichwortverzeichnis an der Schreibmarke ein oder aktualisiert das vorhandene.
+  void _updateIndex() {
+    final c = _controller;
+    if (c == null) return;
+    _syncDoc();
+    final old = c.document.toDelta().toJson();
+    final had = DocIndex.exists(old);
+    final next = DocIndex.rebuild(_doc.withDelta(old), insertAtLine: DocToc.lineAt(old, c.selection.start));
+    final diff = Delta.fromJson(old).diff(Delta.fromJson(next));
+    c.compose(diff, c.selection, ChangeSource.local);
+    _rev++;
+    _markDirty();
+    final n = DocIndex.marks(DocToc.lines(next)).length;
+    _snack(
+      n == 0
+          ? 'Keine Stichwörter markiert. Text markieren und in der Leiste „Stichwort“ wählen, dann Verzeichnis aktualisieren.'
+          : (had ? 'Stichwortverzeichnis aktualisiert.' : 'Stichwortverzeichnis eingefügt. Nach Änderungen im ⋮-Menü aktualisieren.'),
+    );
+  }
+
+  Future<String?> _askText(String title, String label, {String initial = '', int lines = 1}) {
+    final ctl = TextEditingController(text: initial);
+    return showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          key: const Key('embed-text'),
+          controller: ctl,
+          autofocus: true,
+          minLines: lines,
+          maxLines: lines == 1 ? 1 : 6,
+          decoration: InputDecoration(labelText: label),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+          TextButton(key: const Key('embed-ok'), onPressed: () => Navigator.of(c).pop(ctl.text.trim()), child: const Text('OK')),
+        ],
+      ),
+    );
+  }
+
+  /// Fügt hinter der Auswahl eine Einbettung mit Text ein (Fußnote oder Stichwort).
+  Future<void> _insertTextEmbed(QuillController c, String key) async {
+    final s = c.selection;
+    final foot = key == docFootnoteEmbed;
+    var initial = '';
+    if (!foot && !s.isCollapsed) {
+      final all = c.document.toPlainText();
+      if (s.end <= all.length) initial = all.substring(s.start, s.end).replaceAll('\uFFFC', '').replaceAll('\n', ' ').trim();
+    }
+    final t = await _askText(
+      foot ? 'Fußnote einfügen' : 'Stichwort markieren',
+      foot ? 'Text der Fußnote' : 'Stichwort',
+      initial: initial,
+      lines: foot ? 3 : 1,
+    );
+    if (t == null || t.isEmpty) return;
+    final at = s.end.clamp(0, c.document.length - 1);
+    c.replaceText(at, 0, Embeddable(key, t), TextSelection.collapsed(offset: at + 1));
+    _rev++;
+    _markDirty();
+  }
+
+  /// Alle Einbettungen der Art [key] im Haupttext: Stelle, Text und der Text davor.
+  List<({int offset, String value, String before})> _embedsOf(String key) {
+    final c = _controller;
+    if (c == null) return const [];
+    final out = <({int offset, String value, String before})>[];
+    var pos = 0;
+    var text = '';
+    for (final op in c.document.toDelta().toJson()) {
+      final ins = op['insert'];
+      if (ins is String) {
+        pos += ins.length;
+        text = (text + ins.replaceAll('\n', ' ')).split('').reversed.take(40).toList().reversed.join();
+      } else if (ins is Map) {
+        if (ins[key] != null) out.add((offset: pos, value: '${ins[key]}', before: text.trim()));
+        pos += 1;
+      }
+    }
+    return out;
+  }
+
+  /// Liste der Fußnoten bzw. Stichwörter zum Ändern und Löschen.
+  Future<void> _manageEmbeds(String key) async {
+    final c = _controller;
+    if (c == null) return;
+    final foot = key == docFootnoteEmbed;
+    await showDialog<void>(
+      context: context,
+      builder: (dc) => StatefulBuilder(
+        builder: (dc, set) {
+          final items = _embedsOf(key);
+          return AlertDialog(
+            title: Text(foot ? 'Fußnoten' : 'Stichwörter'),
+            content: SizedBox(
+              width: 420,
+              child: items.isEmpty
+                  ? Text(foot ? 'Noch keine Fußnoten. In der Leiste „Fußnote“ einfügen.' : 'Noch keine Stichwörter markiert.')
+                  : ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (var i = 0; i < items.length; i++)
+                          ListTile(
+                            key: Key('embed-item-$i'),
+                            dense: true,
+                            leading: foot ? Text('${i + 1}') : const Icon(Icons.label_outline, size: 18),
+                            title: Text(items[i].value, maxLines: 2, overflow: TextOverflow.ellipsis),
+                            subtitle: Text('… ${items[i].before}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            onTap: () async {
+                              final t = await _askText(foot ? 'Fußnote ändern' : 'Stichwort ändern', foot ? 'Text der Fußnote' : 'Stichwort', initial: items[i].value, lines: foot ? 3 : 1);
+                              if (t == null || t.isEmpty) return;
+                              c.replaceText(items[i].offset, 1, Embeddable(key, t), null);
+                              _rev++;
+                              _markDirty();
+                              set(() {});
+                            },
+                            trailing: IconButton(
+                              key: Key('embed-del-$i'),
+                              tooltip: 'Löschen',
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () {
+                                c.replaceText(items[i].offset, 1, '', null);
+                                _rev++;
+                                _markDirty();
+                                set(() {});
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+            actions: [TextButton(onPressed: () => Navigator.of(dc).pop(), child: const Text('Schließen'))],
+          );
+        },
+      ),
+    );
+  }
+
   /// Fügt an der Schreibmarke einen harten Seitenumbruch als eigenen Absatz ein.
   void _insertPageBreak(QuillController c) {
     final at = c.selection.start.clamp(0, c.document.length - 1);
@@ -528,6 +674,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               PopupMenuDivider(),
               PopupMenuItem(value: 'template', child: Text('Als Vorlage speichern …')),
               PopupMenuItem(value: 'toc', child: Text('Inhaltsverzeichnis erstellen / aktualisieren')),
+              PopupMenuItem(value: 'index', child: Text('Stichwortverzeichnis erstellen / aktualisieren')),
+              PopupMenuItem(value: 'notes', child: Text('Fußnoten verwalten …')),
+              PopupMenuItem(value: 'marks', child: Text('Stichwörter verwalten …')),
               PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
             ],
           ),
@@ -545,7 +694,12 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                           valueListenable: _cellCtl,
                           builder: (_, cc, _) => KeyedSubtree(
                             key: ValueKey(cc ?? c),
-                            child: buildDocToolbar(cc ?? c, onPageBreak: cc == null ? () => _insertPageBreak(c) : null),
+                            child: buildDocToolbar(
+                              cc ?? c,
+                              onPageBreak: cc == null ? () => _insertPageBreak(c) : null,
+                              onFootnote: cc == null ? () => _insertTextEmbed(c, docFootnoteEmbed) : null,
+                              onIndexMark: cc == null ? () => _insertTextEmbed(c, docIndexEmbed) : null,
+                            ),
                           ),
                         ),
                 ),
@@ -566,6 +720,10 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       ink: _ink,
       spell: true,
       onToc: _updateToc,
+      onIndexMark: () {
+        final c = _controller;
+        if (c != null) unawaited(_insertTextEmbed(c, docIndexEmbed));
+      },
     );
   }
 }

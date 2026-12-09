@@ -298,4 +298,21 @@ void main() {
       expect(ls[3].first['insert'], 'Danach');
     });
   });
+
+  group('Fußnoten und Stichwörter im Word-Rundlauf', () {
+    test('Fußnotentext und Indexeintrag kommen zurück', () async {
+      final doc = FederDoc(delta: [
+        {'insert': 'Text'},
+        {'insert': {docFootnoteEmbed: 'Meine Fußnote'}},
+        {'insert': ' weiter'},
+        {'insert': {docIndexEmbed: 'Stichwort1'}},
+        {'insert': '\n'},
+      ]);
+      final parts = DocxExport.parts(doc);
+      final back = DocxImport.parse(await _zip({for (final e in parts.entries) e.key: e.value as List<int>}));
+      final inserts = [for (final o in back.doc.delta) if (o is Map && o['insert'] is Map) o['insert'] as Map];
+      expect(inserts.any((m) => m[docFootnoteEmbed] == 'Meine Fußnote'), isTrue);
+      expect(inserts.any((m) => m[docIndexEmbed] == 'Stichwort1'), isTrue);
+    });
+  });
 }
