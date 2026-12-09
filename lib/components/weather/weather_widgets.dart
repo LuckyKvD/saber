@@ -49,7 +49,10 @@ void showWeatherSheet(BuildContext context) {
 /// Wetterzeile unter der Kopfzeile der Startseite (kleine Schrift, rechts): Ort (Handy-GPS),
 /// Wettersymbol, Temperatur und Regenwahrscheinlichkeit. Antippen öffnet die Details.
 class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
-  const WeatherPlaceLine({super.key});
+  const WeatherPlaceLine({super.key, this.compact = false});
+
+  /// In der Kopfzeile neben dem Datum: ohne eigene Höhe und kleiner.
+  final bool compact;
 
   static const _height = 22.0;
 
@@ -72,11 +75,11 @@ class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
           key: const Key('weather-place'),
           onTap: () => showWeatherSheet(context),
           child: SizedBox(
-            height: _height,
+            height: compact ? null : _height,
             child: Align(
               alignment: Alignment.centerRight,
               child: Padding(
-                padding: const EdgeInsets.only(right: 16),
+                padding: EdgeInsets.only(right: compact ? 0 : 16),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

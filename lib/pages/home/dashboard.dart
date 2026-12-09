@@ -1110,10 +1110,23 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     return Scaffold(
       appBar: AppBar(
-        bottom: _editing || !WeatherPlaceLine.visible() ? null : const WeatherPlaceLine(),
-        // Auf dem Handy etwas kleiner, damit das Datum neben den Symbolen Platz hat.
-        titleTextStyle: MediaQuery.sizeOf(context).width < 600 ? Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 17) : null,
-        title: Text(_editing ? 'Startseite bearbeiten' : '${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
+        // Schmale Kopfzeile: Datum klein, Ort und Wetter in derselben Zeile.
+        toolbarHeight: 44,
+        titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
+        title: _editing
+            ? const Text('Startseite bearbeiten')
+            : Row(
+                children: [
+                  Text('${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
+                  if (WeatherPlaceLine.visible())
+                    const Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(left: 8),
+                        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: WeatherPlaceLine(compact: true)),
+                      ),
+                    ),
+                ],
+              ),
         actions: _editing
             ? [
                 IconButton(key: const Key('dash-add'), tooltip: 'Widget hinzufügen', icon: const Icon(Icons.add), onPressed: _addWidget),
