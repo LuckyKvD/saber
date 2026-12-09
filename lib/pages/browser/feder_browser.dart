@@ -1,8 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:printing/printing.dart';
+import 'package:saber/data/browser/browser_download.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/bookmarks/bookmarks_cache.dart';
 import 'package:saber/data/browser/link_router.dart';
@@ -14,6 +19,7 @@ import 'package:saber/pages/browser/bookmark_menu.dart';
 import 'package:saber/pages/browser/bookmarks_page.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 /// Öffnet [uri] je nach Einstellung im Feder-Browser oder extern.
 Future<void> openLink(BuildContext context, Uri uri, {bool forceExternal = false}) =>
@@ -71,15 +77,25 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
 
   static const _desktopUa =
       'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  // Breites Layout (1280 px), kleinste Zoomstufe frei: so lässt sich die Seite verkleinern und
+  // ganz überblicken. Die Startgröße passt die Seitenbreite auf den Bildschirm an.
   static const _desktopViewportJs = "(function(){var m=document.querySelector('meta[name=viewport]');"
       "if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m);}"
-      "m.content='width=1280';})()";
+      "var s=Math.min(1,(screen.width||window.innerWidth||1280)/1280);"
+      "m.content='width=1280,initial-scale='+s+',minimum-scale=0.05,maximum-scale=5,user-scalable=yes';})()";
+
+  Future<void> _applyDesktop(WebViewController c, bool on) async {
+    await c.setUserAgent(on ? _desktopUa : null);
+    await c.enableZoom(true);
+    final p = c.platform;
+    if (p is AndroidWebViewController) await p.setUseWideViewPort(on);
+  }
 
   Future<void> _toggleDesktop() async {
     final on = !stows.browserDesktop.value;
     stows.browserDesktop.value = on;
     for (final t in _tabs) {
-      await t.c.setUserAgent(on ? _desktopUa : null);
+      await _applyDesktop(t.c, on);
     }
     await _c.reload();
     if (mounted) setState(() {});
@@ -142,7 +158,6 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     late final _BTab t;
     final c = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(stows.browserDesktop.value ? _desktopUa : null)
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (p) {
@@ -180,10 +195,15 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
               if (u.scheme == 'mailto' || u.scheme == 'tel') unawaited(launchUrl(u));
               return NavigationDecision.prevent;
             }
+            if (u != null && BrowserDownload.looksLikeDownload(u)) {
+              unawaited(_download(u));
+              return NavigationDecision.prevent;
+            }
             return NavigationDecision.navigate;
           },
         ),
       );
+    unawaited(_applyDesktop(c, stows.browserDesktop.value));
     t = _BTab(c, loaded: !lazy);
     if (start != null) {
       t.url = start.toString();
@@ -311,6 +331,72 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       ),
     ),
   );
+
+  /// Datei aus einem Link laden und nach Einstellung speichern (Ziel fragen oder Standardordner).
+  Future<void> _download(Uri u) async {
+    final name = BrowserDownload.fileName(u);
+    _msg('Lade $name …');
+    try {
+      var cookie = '';
+      try {
+        cookie = BrowserInput.unwrapJs(await _c.runJavaScriptReturningResult('document.cookie')).toString();
+      } catch (_) {}
+      final r = await BrowserDownload.fetch(
+        u,
+        headers: {
+          'User-Agent': stows.browserDesktop.value ? _desktopUa : 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+          if (cookie.isNotEmpty) 'Cookie': cookie,
+          if (_url.isNotEmpty) 'Referer': _url,
+        },
+        onProgress: (got, total) {
+          if (mounted && (got ~/ 262144) != ((got - 65536) ~/ 262144)) {
+            _msg('Lade $name … ${(got / 1048576).toStringAsFixed(1)} MB${total == null ? '' : ' von ${(total / 1048576).toStringAsFixed(1)} MB'}');
+          }
+        },
+      );
+      String? saved;
+      final dir = stows.browserDownloadDir.value;
+      if (!stows.browserDownloadAsk.value && dir.isNotEmpty) {
+        try {
+          final target = BrowserDownload.uniqueIn(Directory(dir), r.name);
+          await r.file.copy(target.path);
+          saved = target.path;
+        } catch (_) {
+          _msg('Standardordner nicht beschreibbar, bitte Ziel wählen.');
+        }
+      }
+      saved ??= await FilePicker.saveFile(fileName: r.name, bytes: await r.file.readAsBytes());
+      unawaited(r.file.delete().catchError((_) => r.file));
+      _msg(saved == null ? 'Download abgebrochen.' : 'Gespeichert: ${saved.split('/').last}');
+    } on BrowserDownloadException catch (e) {
+      _msg(e.message);
+    } catch (e) {
+      _msg('Download fehlgeschlagen: $e');
+    }
+  }
+
+  Future<void> _share() async {
+    final u = _url;
+    if (u.isEmpty) return;
+    final title = _t.title.trim();
+    await SharePlus.instance.share(ShareParams(text: title.isEmpty ? u : '$title\n$u'));
+  }
+
+  /// Drucken oder als PDF sichern: der aktuelle Seiteninhalt wird als HTML an den Druckdienst übergeben.
+  Future<void> _print() async {
+    _msg('Bereite Druck vor …');
+    try {
+      final html = BrowserInput.unwrapJs(await _c.runJavaScriptReturningResult('document.documentElement.outerHTML')).toString();
+      if (!mounted) return;
+      setState(() => _status = null);
+      await Printing.layoutPdf(
+        name: _t.title.trim().isEmpty ? 'Webseite' : _t.title.trim(),
+        onLayout: (format) => Printing.convertHtml(format: format, html: html, baseUrl: _url),
+      );
+    } catch (e) {
+      _msg('Drucken fehlgeschlagen: $e');
+    }
+  }
 
   /// [ai] = true: ausdrücklich die KI statt DeepL.
   Future<void> _translatePage({bool ai = false}) async {
@@ -508,6 +594,10 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                     stows.browserBookmarkBar.value = !stows.browserBookmarkBar.value;
                   case 'forward':
                     if (await _c.canGoForward()) await _c.goForward();
+                  case 'share':
+                    await _share();
+                  case 'print':
+                    await _print();
                   case 'external':
                     final u = Uri.tryParse(_url);
                     if (u != null && BrowserInput.isWeb(u)) await launchUrl(u, mode: LaunchMode.externalApplication);
@@ -522,6 +612,8 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                 PopupMenuItem(value: 'bar', child: Text(stows.browserBookmarkBar.value ? 'Lesezeichenzeile ausblenden' : 'Lesezeichenzeile einblenden')),
                 PopupMenuItem(value: 'remember', child: Text(stows.browserRememberTabs.value ? 'Tabs nicht merken' : 'Tabs merken')),
                 const PopupMenuItem(value: 'engine', child: Text('Suchmaschine wählen …')),
+                const PopupMenuItem(value: 'share', child: Text('Link teilen')),
+                const PopupMenuItem(value: 'print', child: Text('Drucken / als PDF speichern')),
                 const PopupMenuItem(value: 'external', child: Text('Im externen Browser öffnen')),
               ],
             ),

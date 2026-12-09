@@ -58,6 +58,7 @@ dependencies:
   url_launcher: ^6.1.8
 
   webview_flutter: ^4.10.0
+  webview_flutter_android: ^4.0.0  # Desktop-Ansicht: Weitwinkel-Viewport
 
   nextcloud: ^9.0.0
 

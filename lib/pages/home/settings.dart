@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:android_file_picker/android_file_picker.dart';
 import 'package:collapsible/collapsible.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
@@ -153,6 +154,46 @@ class _SettingsPageState extends State<SettingsPage> {
     Icons.west,
   ];
 
+  Future<void> _chooseDownloadTarget() async {
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Browser-Downloads speichern'),
+        children: [
+          ListTile(
+            leading: const Icon(Icons.help_outline),
+            title: const Text('Bei jedem Download fragen'),
+            trailing: stows.browserDownloadAsk.value ? const Icon(Icons.check) : null,
+            onTap: () => Navigator.pop(ctx, 'ask'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: const Text('Standardordner wählen …'),
+            subtitle: stows.browserDownloadDir.value.isEmpty ? null : Text(stows.browserDownloadDir.value),
+            trailing: !stows.browserDownloadAsk.value && stows.browserDownloadDir.value.isNotEmpty ? const Icon(Icons.check) : null,
+            onTap: () => Navigator.pop(ctx, 'dir'),
+          ),
+        ],
+      ),
+    );
+    if (r == 'ask') {
+      stows.browserDownloadAsk.value = true;
+    } else if (r == 'dir') {
+      final d = await FilePicker.getDirectoryPath(
+        dialogTitle: 'Standardordner für Downloads',
+        androidOptions: defaultTargetPlatform == .android
+            ? const FilePickerAndroidOptions(
+                safOptions: .new(grant: .lifetime, accessMode: .readWrite, persistGrant: true),
+              )
+            : const .new(),
+      );
+      if (d != null) {
+        stows.browserDownloadDir.value = d;
+        stows.browserDownloadAsk.value = false;
+      }
+    }
+  }
+
   static const _lockIntervals = <int, String>{
     0: 'Sofort (bei jedem Verlassen der App)',
     5: 'Alle 5 Minuten',
@@ -261,6 +302,19 @@ class _SettingsPageState extends State<SettingsPage> {
                 const TranslateSettingsTile(),
                 const LinkBrowserTile(),
                 const SearchEngineTile(),
+                ListenableBuilder(
+                  listenable: Listenable.merge([stows.browserDownloadAsk, stows.browserDownloadDir]),
+                  builder: (context, _) => ListTile(
+                    leading: const Icon(Icons.download_outlined),
+                    title: const Text('Browser: Downloads'),
+                    subtitle: Text(
+                      stows.browserDownloadAsk.value || stows.browserDownloadDir.value.isEmpty
+                          ? 'Bei jedem Download nach dem Ziel fragen'
+                          : 'Immer in: ${stows.browserDownloadDir.value}',
+                    ),
+                    onTap: _chooseDownloadTarget,
+                  ),
+                ),
                 const NoticeSettingsTile(),
                 const WeatherSettingsTile(),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.general),

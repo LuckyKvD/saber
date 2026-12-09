@@ -314,6 +314,12 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Browser-Downloads: bei jedem Download nach dem Ziel fragen (sonst Standardordner).
+  final browserDownloadAsk = PlainStow('browserDownloadAsk', true, volatile: !_isOnMainIsolate);
+
+  /// Standardordner für Browser-Downloads ('' = keiner gewählt).
+  final browserDownloadDir = PlainStow('browserDownloadDir', '', volatile: !_isOnMainIsolate);
+
   /// Wie oft die App-Sperre fragt: 0 = sofort (bei jedem Verlassen), Minuten (5, 15, 60)
   /// oder -1 = nur einmal am Tag.
   final appLockInterval = PlainStow('appLockInterval', 0, volatile: !_isOnMainIsolate);
