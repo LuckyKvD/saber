@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_rules.dart';
+import 'package:saber/data/notify/reminder_entries.dart';
 import 'package:saber/pages/mail/mail_snooze.dart';
 
 MailHeader _h(int uid, {String acc = 'a1', String path = 'INBOX', String from = 'Max <max@example.org>', String subject = 'Hallo', String to = 'ich@example.org'}) => MailHeader(
@@ -65,6 +66,20 @@ void main() {
       final mi = snoozePresets(DateTime(2026, 12, 9, 20));
       expect(mi.last.$2, DateTime(2026, 12, 14, 8));
     });
+  });
+
+  test('Zurückgestellte Mails erscheinen in der Erinnerungsliste und sind löschbar', () {
+    final now = DateTime(2026, 12, 9, 12);
+    final e = buildReminderEntries(
+      now: now,
+      notes: const [],
+      calendar: const [],
+      mail: [(key: 'a1|INBOX|7', when: DateTime(2026, 12, 12, 8), title: 'Rechnung', body: 'Shop')],
+    );
+    expect(e.single.kind, ReminderKind.mail);
+    expect(e.single.mailKey, 'a1|INBOX|7');
+    expect(e.single.deletable, isTrue);
+    expect(e.single.title, 'Rechnung');
   });
 
   group('Sortierregeln', () {

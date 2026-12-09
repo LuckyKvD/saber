@@ -1,6 +1,6 @@
 import 'package:saber/data/notify/note_reminders.dart';
 
-enum ReminderKind { note, voice, event, task, resume }
+enum ReminderKind { note, voice, event, task, resume, mail }
 
 /// Eine Zeile der gemeinsamen Erinnerungsliste (Notiz, Sprachaufnahme, Termin, Aufgabe).
 class ReminderEntry {
@@ -16,6 +16,7 @@ class ReminderEntry {
     this.focus,
     this.resumeKey,
     this.resumeExtra,
+    this.mailKey,
   });
 
   final ReminderKind kind;
@@ -38,7 +39,10 @@ class ReminderEntry {
   final String? resumeKey;
   final Map<String, Object?>? resumeExtra;
 
-  bool get deletable => note != null || resumeKey != null;
+  /// Zurückgestellte Mail: `Konto|Ordner|UID` (zum Zurückholen).
+  final String? mailKey;
+
+  bool get deletable => note != null || resumeKey != null || mailKey != null;
 }
 
 /// Mischt alle Erinnerungen: Fälliges (einmalig, bis 14 Tage zurück) zuerst, dann nach Zeit.
@@ -47,6 +51,7 @@ List<ReminderEntry> buildReminderEntries({
   required Iterable<NoteReminder> notes,
   required Iterable<({String key, DateTime when, String title, String body, bool isTask})> calendar,
   Iterable<({String key, DateTime when, String title, String body, Map<String, Object?> extra})> resume = const [],
+  Iterable<({String key, DateTime when, String title, String body})> mail = const [],
 }) {
   final out = <ReminderEntry>[];
   for (final r in notes) {
@@ -65,6 +70,9 @@ List<ReminderEntry> buildReminderEntries({
   }
   for (final r in resume) {
     out.add(ReminderEntry(kind: ReminderKind.resume, id: r.key, title: r.title, when: r.when, detail: r.body, repeatText: 'täglich', resumeKey: r.key, resumeExtra: r.extra));
+  }
+  for (final m in mail) {
+    out.add(ReminderEntry(kind: ReminderKind.mail, id: m.key, title: m.title, when: m.when, detail: m.body, mailKey: m.key));
   }
   out.sort((a, b) {
     if (a.overdue != b.overdue) return a.overdue ? -1 : 1;

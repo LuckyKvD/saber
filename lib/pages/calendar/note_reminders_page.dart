@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/notify/note_reminders.dart';
@@ -248,6 +249,7 @@ IconData reminderIcon(ReminderEntry e) => switch (e.kind) {
   ReminderKind.event => Icons.event_outlined,
   ReminderKind.task => Icons.check_circle_outline,
   ReminderKind.resume => Icons.play_circle_outline,
+  ReminderKind.mail => Icons.mail_outline,
 };
 
 String reminderKindName(ReminderKind k) => switch (k) {
@@ -256,6 +258,7 @@ String reminderKindName(ReminderKind k) => switch (k) {
   ReminderKind.event => 'Termin',
   ReminderKind.task => 'Aufgabe',
   ReminderKind.resume => 'Weiterschauen/-lesen',
+  ReminderKind.mail => 'Mail',
 };
 
 /// Zeile für Liste und Dashboard-Karte.
@@ -293,6 +296,8 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
   List<({String key, DateTime when, String title, String body, bool isTask})> _cal = const [];
   ReminderKind? _filter;
   List<({String key, DateTime when, String title, String body, Map<String, Object?> extra})> _resume = const [];
+  List<({String key, DateTime when, String title, String body})> _mail = const [];
+  MailDb? _mailDb;
 
   void _loadResume() {
     final now = DateTime.now();
@@ -306,9 +311,30 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
     _resume = out;
   }
 
+  /// Zurückgestellte Mails (Feder-Post). Ohne Mail-Datenbank bleibt die Liste leer.
+  Future<void> _loadMail() async {
+    try {
+      final db = _mailDb ??= await MailDb.instance();
+      final list = [
+        for (final (h, until) in db.snoozedList())
+          (key: '${h.acc}|${h.path}|${h.uid}', when: until, title: h.subject.isEmpty ? '(kein Betreff)' : h.subject, body: h.fromName.isEmpty ? h.fromAddr : h.fromName),
+      ];
+      if (mounted) setState(() => _mail = list);
+    } catch (_) {}
+  }
+
+  void _unsnoozeKey(String key) {
+    final p = key.split('|');
+    final uid = int.tryParse(p.last);
+    if (_mailDb == null || p.length < 3 || uid == null) return;
+    _mailDb!.unsnooze(p.first, p.sublist(1, p.length - 1).join('|'), uid);
+    _loadMail();
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadMail();
     reminders.addListener(_changed);
     reminders.load().then((_) {
       if (mounted) setState(() {});
@@ -336,7 +362,7 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
   @override
   Widget build(BuildContext context) {
     _loadResume();
-    final all = buildReminderEntries(now: DateTime.now(), notes: reminders.active, calendar: _cal, resume: _resume);
+    final all = buildReminderEntries(now: DateTime.now(), notes: reminders.active, calendar: _cal, resume: _resume, mail: _mail);
     final items = [for (final e in all) if (_filter == null || e.kind == _filter) e];
     return Scaffold(
       appBar: AppBar(title: const Text('Erinnerungen')),
@@ -382,8 +408,8 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
                           trailing: it.deletable
                               ? IconButton(
                                   icon: const Icon(Icons.delete_outline),
-                                  tooltip: it.resumeKey != null ? 'Erinnerung abschalten' : 'Löschen',
-                                  onPressed: () => it.resumeKey != null ? unawaited(ResumeReminders.instance.setOff(it.resumeKey!, true)) : reminders.remove(it.id),
+                                  tooltip: it.mailKey != null ? 'Mail jetzt zurückholen' : it.resumeKey != null ? 'Erinnerung abschalten' : 'Löschen',
+                                  onPressed: () => it.mailKey != null ? _unsnoozeKey(it.mailKey!) : it.resumeKey != null ? unawaited(ResumeReminders.instance.setOff(it.resumeKey!, true)) : reminders.remove(it.id),
                                 )
                               : null,
                         ),
