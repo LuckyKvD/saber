@@ -93,7 +93,12 @@ class _ContactDissolvePageState extends State<ContactDissolvePage> {
       if (plan.items.isNotEmpty) {
         final books = await (widget.loadBooks ?? () => NextcloudDav.fetchCollections(NcKind.contact))();
         if (books.isEmpty) throw StateError('In Nextcloud wurde kein Adressbuch gefunden.');
-        final last = stows.contactLastBook.value;
+        String last;
+        try {
+          last = stows.contactLastBook.value;
+        } on Object {
+          last = '';
+        }
         final book = books.firstWhere((b) => b.url.toString() == last, orElse: () => books.first);
         final r = await ContactImport.run(plan.items, (widget.backendFor ?? RealImportBackend.new)(book), onProgress: (d, t) {
           if (mounted) setState(() => _status = '2/4 Übertragung nach Nextcloud … $d von $t');
