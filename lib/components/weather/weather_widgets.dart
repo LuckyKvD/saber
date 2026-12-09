@@ -114,11 +114,14 @@ class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
 
 /// Kleines Wettersymbol mit Temperatur für einen Termin mit Ort; leer ohne Ort oder Daten.
 class EventWeather extends StatefulWidget {
-  const EventWeather({super.key, required this.location, required this.when, this.allDay = false});
+  const EventWeather({super.key, required this.location, required this.when, this.allDay = false, this.color});
 
   final String? location;
   final DateTime when;
   final bool allDay;
+
+  /// Schriftfarbe, z. B. auf farbigem Grund; sonst die Standardfarbe.
+  final Color? color;
 
   @override
   State<EventWeather> createState() => _EventWeatherState();
@@ -155,7 +158,7 @@ class _EventWeatherState extends State<EventWeather> {
         if (p == null) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('${p.emoji} ${p.tempText}', key: const Key('event-weather'), style: Theme.of(context).textTheme.bodySmall),
+          child: Text('${p.emoji} ${p.tempText}', key: const Key('event-weather'), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: widget.color)),
         );
       },
     );

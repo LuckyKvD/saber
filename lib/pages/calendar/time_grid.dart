@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/weather/weather_widgets.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/pages/calendar/cal_format.dart';
@@ -387,7 +388,13 @@ class _TimeGridState extends State<TimeGrid> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(o.event.title.isEmpty ? '(ohne Titel)' : o.event.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        if (height > 36) Text('${CalFormat.time(o.start)}–${CalFormat.time(o.end)}', maxLines: 1, overflow: TextOverflow.clip),
+                        if (height > 36)
+                          Row(
+                            children: [
+                              Flexible(child: Text('${CalFormat.time(o.start)}–${CalFormat.time(o.end)}', maxLines: 1, overflow: TextOverflow.clip)),
+                              if (colW > 90) Flexible(child: EventWeather(location: o.event.location, when: o.start, color: CalFormat.onColor(c))),
+                            ],
+                          ),
                       ],
                     ),
                   ),
