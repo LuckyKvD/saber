@@ -499,6 +499,30 @@ abstract class Ics {
     return _join(out);
   }
 
+  /// Setzt deine Antwort (PARTSTAT) bei allen Teilen des Termins, in denen [email] eingeladen ist.
+  /// Die Fassung (SEQUENCE) bleibt gleich: eine Antwort ändert den Termin nicht, der Server meldet
+  /// sie dem Einladenden.
+  static String setPartstat(String ics, String email, String partstat) {
+    final want = email.trim().toLowerCase();
+    final lines = unfold(ics);
+    final out = <String>[];
+    for (final l in lines) {
+      if (_name(l) == 'ATTENDEE') {
+        final at = l.toLowerCase().lastIndexOf(':mailto:');
+        if (at > 0 && l.substring(at + 8).trim().toLowerCase() == want) {
+          var head = l.substring(0, at);
+          head = RegExp(r';PARTSTAT=[^;:]*', caseSensitive: false).hasMatch(head)
+              ? head.replaceFirst(RegExp(r';PARTSTAT=[^;:]*', caseSensitive: false), ';PARTSTAT=$partstat')
+              : '$head;PARTSTAT=$partstat';
+          out.add('$head${l.substring(at)}');
+          continue;
+        }
+      }
+      out.add(l);
+    }
+    return _join(out);
+  }
+
   // ---------------------------------------------------- Einzelne Wiederholungen
 
   static List<(int, int)> _eventBlocks(List<String> lines) {

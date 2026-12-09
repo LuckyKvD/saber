@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:saber/data/calendar/ics.dart';
@@ -1264,6 +1265,83 @@ abstract class NextcloudDav {
       // Offline oder nicht angemeldet.
     }
     return null;
+  }
+
+  /// Frei/Belegt-Abfrage (iTIP VFREEBUSY über den Postausgang des Kalenders). Je Adresse:
+  /// `true` = belegt im Zeitraum, `false` = frei, `null` = unbekannt (kein Nutzer dieses Servers
+  /// oder Abfrage abgelehnt). Wirft nur, wenn der Server gar nicht antwortet.
+  static Future<Map<String, bool?>> freeBusy(List<String> emails, DateTime start, DateTime end) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final me = await userAddress();
+    if (me == null) throw StateError('Deine Adresse konnte nicht gelesen werden.');
+    final uid = await _userId();
+    final now = _stamp(DateTime.now().toUtc());
+    final body = _calendar([
+      'METHOD:REQUEST',
+      'BEGIN:VFREEBUSY',
+      'UID:fb-${DateTime.now().microsecondsSinceEpoch}',
+      'DTSTAMP:$now',
+      'DTSTART:${_stamp(start.toUtc())}',
+      'DTEND:${_stamp(end.toUtc())}',
+      'ORGANIZER:mailto:$me',
+      for (final a in emails) 'ATTENDEE:mailto:$a',
+      'END:VFREEBUSY',
+    ]);
+    final client = NextcloudClientExtension.newHttpClient();
+    try {
+      final request = http.Request('POST', _davUri('/remote.php/dav/calendars/$uid/outbox/'))
+        ..headers.addAll({'Authorization': _authHeader, 'Content-Type': 'text/calendar; charset=utf-8'})
+        ..body = body;
+      final r = await http.Response.fromStream(await client.send(request));
+      if (r.statusCode >= 300) throw StateError('Der Server hat die Abfrage abgelehnt (${r.statusCode}).');
+      return parseFreeBusy(utf8.decode(r.bodyBytes, allowMalformed: true), emails, start, end);
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Wertet die Antwort auf eine Frei/Belegt-Abfrage aus.
+  @visibleForTesting
+  static Map<String, bool?> parseFreeBusy(String xml, List<String> emails, DateTime start, DateTime end) {
+    final out = {for (final e in emails) e.toLowerCase(): null as bool?};
+    for (final m in RegExp(r'<(?:\w+:)?response>(.*?)</(?:\w+:)?response>', dotAll: true).allMatches(xml)) {
+      final block = m.group(1)!;
+      final rec = RegExp(r'mailto:([^<\s]+)', caseSensitive: false).firstMatch(block)?.group(1)?.trim().toLowerCase();
+      if (rec == null || !out.containsKey(rec)) continue;
+      final status = RegExp(r'<(?:\w+:)?request-status>\s*([^<]*)<', caseSensitive: false).firstMatch(block)?.group(1)?.trim() ?? '';
+      if (!status.startsWith('2')) continue;
+      final data = _unescape(RegExp(r'<(?:\w+:)?calendar-data[^>]*>(.*?)</(?:\w+:)?calendar-data>', dotAll: true).firstMatch(block)?.group(1) ?? '');
+      var busy = false;
+      for (final l in data.replaceAll('\r', '').replaceAll(RegExp(r'\n[ \t]'), '').split('\n')) {
+        if (!l.toUpperCase().startsWith('FREEBUSY')) continue;
+        final type = RegExp(r'FBTYPE=([A-Z-]+)', caseSensitive: false).firstMatch(l)?.group(1)?.toUpperCase() ?? 'BUSY';
+        if (type == 'FREE') continue;
+        final v = l.substring(l.indexOf(':') + 1);
+        for (final range in v.split(',')) {
+          final parts = range.trim().split('/');
+          if (parts.length != 2) continue;
+          final a = _fbTime(parts[0]);
+          if (a == null) continue;
+          final b = _fbTime(parts[1]) ?? _fbPlus(a, parts[1]);
+          if (b != null && a.isBefore(end.toUtc()) && b.isAfter(start.toUtc())) busy = true;
+        }
+      }
+      out[rec] = busy;
+    }
+    return out;
+  }
+
+  static DateTime? _fbTime(String v) {
+    final m = RegExp(r'^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z?$').firstMatch(v.trim());
+    if (m == null) return null;
+    return DateTime.utc(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!), int.parse(m[4]!), int.parse(m[5]!), int.parse(m[6]!));
+  }
+
+  static DateTime? _fbPlus(DateTime a, String dur) {
+    final m = RegExp(r'^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$').firstMatch(dur.trim());
+    if (m == null) return null;
+    return a.add(Duration(days: int.parse(m[1] ?? '0'), hours: int.parse(m[2] ?? '0'), minutes: int.parse(m[3] ?? '0'), seconds: int.parse(m[4] ?? '0')));
   }
 
   // ------------------------------------------------- Labor (Phase 0, nur Prüfungen)

@@ -653,7 +653,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
               decoration: const InputDecoration(labelText: 'Notizen', border: OutlineInputBorder(), alignLabelWithHint: true),
             ),
             const SizedBox(height: 12),
-            if (_canInvite) ...[AttendeesSection(people: _people, myAddress: _myAddr, onChanged: () => _peopleTouched = true), const SizedBox(height: 12)],
+            if (_canInvite) ...[AttendeesSection(people: _people, myAddress: _myAddr, onChanged: () => _peopleTouched = true, checkBusy: (m) => NextcloudDav.freeBusy(m, _start, _allDay ? DateTime(_end.year, _end.month, _end.day + 1) : _end)), const SizedBox(height: 12)],
             Text('Verknüpfungen', style: Theme.of(context).textTheme.labelLarge),
             LinksSection(links: _links, onChanged: () => _linksTouched = true),
           ],

@@ -244,6 +244,13 @@ class CalRepo extends ChangeNotifier {
     await _putIcs(ev, obj, Ics.applyEdit(obj.ics, e, tzid: ev.tzid, rid: ev.rid, now: _clock()));
   }
 
+  /// Zusage, Vorläufig oder Absage zu einer Einladung (`ACCEPTED`, `TENTATIVE`, `DECLINED`).
+  Future<void> respond(CalEvent ev, String myEmail, String partstat) async {
+    final obj = state.objects[ev.href];
+    if (obj == null) return;
+    await _putIcs(ev, obj, Ics.setPartstat(obj.ics, myEmail, partstat));
+  }
+
   Future<void> _putIcs(CalEvent ev, CalObject obj, String ics) async {
     state.objects[ev.href] = obj.copyWith(ics: ics);
     final existing = state.ops.where((o) => o.href == ev.href).toList();

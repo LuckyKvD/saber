@@ -5,7 +5,7 @@ import 'package:saber/pages/organizer/contacts_host.dart';
 /// Teilnehmer eines Termins: hinzufügen (aus den Kontakten oder per E-Mail-Adresse), Rolle
 /// umschalten, entfernen. Die Einladungen verschickt der Nextcloud-Server.
 class AttendeesSection extends StatefulWidget {
-  const AttendeesSection({super.key, required this.people, required this.onChanged, this.myAddress});
+  const AttendeesSection({super.key, required this.people, required this.onChanged, this.myAddress, this.checkBusy});
 
   /// Wird direkt verändert.
   final List<Attendee> people;
@@ -14,18 +14,52 @@ class AttendeesSection extends StatefulWidget {
   /// Eigene Adresse (wird nicht als Teilnehmer angeboten).
   final String? myAddress;
 
+  /// Fragt Frei/Belegt der Teilnehmer für die eingestellte Zeit ab (Adresse in Kleinschreibung → belegt/frei/unbekannt).
+  final Future<Map<String, bool?>> Function(List<String> emails)? checkBusy;
+
   @override
   State<AttendeesSection> createState() => _AttendeesSectionState();
 }
 
 class _AttendeesSectionState extends State<AttendeesSection> {
+  Map<String, bool?> _busy = {};
+  bool _checking = false;
+  String? _checkError;
+
+  Future<void> _check() async {
+    setState(() {
+      _checking = true;
+      _checkError = null;
+    });
+    try {
+      final r = await widget.checkBusy!([for (final p in widget.people) p.email]);
+      if (mounted) setState(() => _busy = r);
+    } on Object catch (e) {
+      if (mounted) setState(() => _checkError = '$e'.replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  String _busyText(Attendee a) {
+    if (!_busy.containsKey(a.email.toLowerCase())) return '';
+    return switch (_busy[a.email.toLowerCase()]) {
+      true => ' · zu dieser Zeit belegt',
+      false => ' · zu dieser Zeit frei',
+      null => ' · Zeit unbekannt',
+    };
+  }
+
   Future<void> _add() async {
     final a = await showDialog<Attendee>(
       context: context,
       builder: (_) => _AddDialog(taken: {for (final p in widget.people) Attendee.key(p.email), if (widget.myAddress != null) Attendee.key(widget.myAddress!)}),
     );
     if (a == null || !mounted) return;
-    setState(() => widget.people.add(a));
+    setState(() {
+      widget.people.add(a);
+      _busy = {};
+    });
     widget.onChanged();
   }
 
@@ -55,7 +89,7 @@ class _AttendeesSectionState extends State<AttendeesSection> {
             contentPadding: EdgeInsets.zero,
             leading: Icon(_icon(widget.people[i])),
             title: Text(widget.people[i].label, overflow: TextOverflow.ellipsis),
-            subtitle: Text('${widget.people[i].email} · ${widget.people[i].optional ? 'optional' : 'erforderlich'} · ${widget.people[i].statusText}'),
+            subtitle: Text('${widget.people[i].email} · ${widget.people[i].optional ? 'optional' : 'erforderlich'} · ${widget.people[i].statusText}${_busyText(widget.people[i])}'),
             onTap: () {
               setState(() => widget.people[i] = widget.people[i].copyWith(optional: !widget.people[i].optional));
               widget.onChanged();
@@ -70,11 +104,22 @@ class _AttendeesSectionState extends State<AttendeesSection> {
               },
             ),
           ),
+        if (widget.people.isNotEmpty && widget.checkBusy != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('attendee-check'),
+              onPressed: _checking ? null : _check,
+              icon: _checking ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.event_available_outlined),
+              label: const Text('Zeit der Teilnehmer prüfen'),
+            ),
+          ),
+        if (_checkError != null) Text(_checkError!, key: const Key('attendee-check-error'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (widget.people.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-              'Antippen schaltet erforderlich/optional um. Die Einladung verschickt dein Nextcloud-Server, sobald du speicherst.',
+              'Antippen schaltet erforderlich/optional um. Die Einladung verschickt dein Nextcloud-Server, sobald du speicherst. Frei/Belegt kennt er nur von Nutzern auf diesem Server.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),

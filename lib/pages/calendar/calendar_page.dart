@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/calendar/attendee_status.dart';
 import 'package:saber/data/feder_link.dart';
 import 'package:saber/components/weather/weather_widgets.dart';
 import 'package:saber/data/navigate.dart';
@@ -334,7 +335,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 if (e.hasAttendees)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: Row(children: [const Icon(Icons.group_outlined, size: 18), const SizedBox(width: 6), Text('${e.attendees} Teilnehmer')]),
+                    child: AttendeeStatus(event: e, canRespond: !readOnly, onRespond: (p) => Navigator.of(c).pop('respond:$p')),
                   ),
                 if (e.description != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(e.description!)),
                 for (final u in e.links)
@@ -378,6 +379,19 @@ class _CalendarPageState extends State<CalendarPage> {
       ),
     );
     if (!mounted) return;
+    if (action != null && action.startsWith('respond:')) {
+      final me = await NextcloudDav.userAddress();
+      if (me != null) {
+        await repo.respond(e, me, action.substring(8));
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(switch (action.substring(8)) {
+            'ACCEPTED' => 'Zugesagt. Der Einladende erfährt es beim nächsten Abgleich.',
+            'TENTATIVE' => 'Vorläufig zugesagt.',
+            _ => 'Abgesagt.',
+          })));
+        }
+      }
+    }
     if (action == 'edit') await _editOcc(o);
     if (action == 'delete') await _deleteOcc(o);
   }
