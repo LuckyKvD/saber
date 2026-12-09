@@ -49,6 +49,7 @@ class _NewsPageState extends State<NewsPage> {
   bool _loading = true;
   String? _error;
   bool _offline = false;
+  final _folderCtl = <int, ExpansionTileController>{};
 
   @override
   void initState() {
@@ -388,12 +389,30 @@ class _NewsPageState extends State<NewsPage> {
                 final inside = feeds.where((f) => f.folderId == fo.id).toList()
                   ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
                 final unread = unreadOf(inside);
+                final ctl = _folderCtl.putIfAbsent(fo.id, ExpansionTileController.new);
                 return ExpansionTile(
                   key: Key('news-folder-${fo.id}'),
+                  controller: ctl,
+                  // Pfeil klappt auf/zu; Tippen auf den Ordner selbst zeigt alle Nachrichten.
+                  trailing: IconButton(
+                    key: Key('news-folder-expand-${fo.id}'),
+                    tooltip: 'Feeds ein-/ausblenden',
+                    icon: const Icon(Icons.expand_more),
+                    onPressed: () => ctl.isExpanded ? ctl.collapse() : ctl.expand(),
+                  ),
                   leading: const Icon(Icons.folder_outlined),
                   title: Row(
                     children: [
-                      Expanded(child: Text(fo.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      Expanded(
+                        child: InkWell(
+                          key: Key('news-folder-title-${fo.id}'),
+                          onTap: () => _open(fo.name, NewsScope.folder, fo.id),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(fo.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                        ),
+                      ),
                       if (unread > 0) Text('$unread', style: const TextStyle(fontWeight: FontWeight.bold)),
                       PopupMenuButton<String>(
                         key: Key('news-folder-menu-${fo.id}'),
@@ -419,13 +438,6 @@ class _NewsPageState extends State<NewsPage> {
                     '${inside.length} Feed${inside.length == 1 ? '' : 's'} · ${unread > 0 ? '$unread ungelesen' : 'alles gelesen'}',
                   ),
                   children: [
-                    ListTile(
-                      key: Key('news-folder-open-${fo.id}'),
-                      dense: true,
-                      leading: const Icon(Icons.article_outlined),
-                      title: const Text('Ganzer Ordner'),
-                      onTap: () => _open(fo.name, NewsScope.folder, fo.id),
-                    ),
                     for (final f in inside) _feedTile(f),
                   ],
                 );

@@ -233,16 +233,24 @@ void main() {
     expect(find.byKey(const Key('news-feed-13')), findsOneWidget);
     // Feeds im Ordner erst nach dem Aufklappen.
     expect(find.byKey(const Key('news-feed-11')), findsNothing);
-    await tester.tap(find.byKey(const Key('news-folder-1')));
+    await tester.tap(find.byKey(const Key('news-folder-expand-1')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('news-feed-11')), findsOneWidget);
     expect(find.byKey(const Key('news-feed-12')), findsOneWidget);
   });
 
+  testWidgets('Ordner antippen zeigt direkt alle Nachrichten des Ordners', (tester) async {
+    await pumpNews(tester);
+    await tester.tap(find.byKey(const Key('news-folder-title-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('news-item-100')), findsOneWidget);
+    expect(find.byKey(const Key('news-feed-11')), findsNothing, reason: 'Liste statt Feed-Auswahl');
+  });
+
   testWidgets('Feed öffnen, Artikel lesen, im Browser öffnen', (tester) async {
     Uri? opened;
     final s = await pumpNews(tester, onOpen: (u) => opened = u);
-    await tester.tap(find.byKey(const Key('news-folder-1')));
+    await tester.tap(find.byKey(const Key('news-folder-expand-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('news-feed-11')));
     await tester.pumpAndSettle();

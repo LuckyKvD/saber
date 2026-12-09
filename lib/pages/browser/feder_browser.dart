@@ -354,7 +354,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
           }
         },
       );
-      String? saved;
+      Object? saved;
       final dir = stows.browserDownloadDir.value;
       if (!stows.browserDownloadAsk.value && dir.isNotEmpty) {
         try {
@@ -367,7 +367,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       }
       saved ??= await FilePicker.saveFile(fileName: r.name, bytes: await r.file.readAsBytes());
       unawaited(r.file.delete().catchError((_) => r.file));
-      _msg(saved == null ? 'Download abgebrochen.' : 'Gespeichert: ${saved.split('/').last}');
+      _msg(saved == null ? 'Download abgebrochen.' : 'Gespeichert: ${saved.toString().split('/').last}');
     } on BrowserDownloadException catch (e) {
       _msg(e.message);
     } catch (e) {
