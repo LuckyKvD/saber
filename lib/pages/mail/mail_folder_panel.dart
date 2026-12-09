@@ -86,7 +86,7 @@ class MailFolderPanel extends StatefulWidget {
 }
 
 class _MailFolderPanelState extends State<MailFolderPanel> {
-  late final Set<String> _openAcc = {if (widget.currentAcc != null) widget.currentAcc!};
+  final Set<String> _openAcc = {};
   final _openFolders = <String>{};
   var _favOpen = true;
 
