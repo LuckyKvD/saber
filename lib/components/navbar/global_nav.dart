@@ -159,6 +159,59 @@ class GlobalNav extends StatefulWidget {
 }
 
 class _GlobalNavState extends State<GlobalNav> {
+  /// Geöffnetes Office-Menü (Ankerfläche des Reiters und Zielseiten), sonst null.
+  ({Rect anchor, List<int> group})? _office;
+
+  void _openOffice(Rect anchor, List<int> group) {
+    setState(() => _office = _office == null ? (anchor: anchor, group: group) : null);
+  }
+
+  Widget _officeMenu(List<HomeRoute> routes) {
+    final o = _office!;
+    final w = 200.0;
+    final screen = MediaQuery.sizeOf(context).width;
+    final left = o.anchor.left.clamp(4.0, (screen - w - 4).clamp(4.0, double.infinity));
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            key: const Key('office-menu-barrier'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _office = null),
+          ),
+        ),
+        Positioned(
+          left: left,
+          top: o.anchor.bottom + 2,
+          width: w,
+          child: Material(
+            key: const Key('office-menu'),
+            elevation: 6,
+            borderRadius: BorderRadius.circular(8),
+            color: Theme.of(context).colorScheme.surfaceContainer,
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final i in o.group)
+                  ListTile(
+                    key: Key('office-menu-${routes[i].destination.label}'),
+                    dense: true,
+                    leading: routes[i].destination.icon,
+                    title: Text(routes[i].destination.label),
+                    onTap: () {
+                      setState(() => _office = null);
+                      unawaited(_go(routes[i].path));
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -270,6 +323,7 @@ class _GlobalNavState extends State<GlobalNav> {
                 browserActive: browserOpen,
                 onSelect: (i) => unawaited(_go(routes[i].path)),
                 onOpenBrowser: _openBrowser,
+                onOfficeMenu: _openOffice,
               )
             else
               const SizedBox.shrink(),
@@ -294,6 +348,7 @@ class _GlobalNavState extends State<GlobalNav> {
             ),
           ],
         ),
+        if (bar && _office != null) _officeMenu(routes) else const SizedBox.shrink(),
         if (collapsed)
           // Schmaler Griff am oberen Rand: Tippen blendet die Leiste ein.
           Positioned(
@@ -332,6 +387,7 @@ class _BarHost extends StatefulWidget {
     required this.index,
     required this.onSelect,
     required this.onOpenBrowser,
+    required this.onOfficeMenu,
     this.browserActive = false,
   });
 
@@ -339,6 +395,7 @@ class _BarHost extends StatefulWidget {
   final int index;
   final ValueChanged<int> onSelect;
   final VoidCallback onOpenBrowser;
+  final void Function(Rect anchor, List<int> group) onOfficeMenu;
   final bool browserActive;
 
   @override
@@ -353,6 +410,7 @@ class _BarHostState extends State<_BarHost> {
         selectedIndex: widget.index,
         onDestinationSelected: widget.onSelect,
         onOpenBrowser: widget.onOpenBrowser,
+        onOfficeMenu: widget.onOfficeMenu,
         browserActive: widget.browserActive,
       ),
     ),

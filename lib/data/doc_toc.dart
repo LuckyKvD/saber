@@ -127,20 +127,10 @@ abstract class DocToc {
     final dotW = _width('.');
     final spaceW = _width(' ');
     final t = title.replaceAll(RegExp(r'\s+'), ' ').trim();
-    // Letzte Zeile des Titels bestimmen (Umbruch an Leerzeichen, wie das Layout)
-    var line = '';
-    var lineW = 0.0;
-    for (final w in t.split(' ')) {
-      final cand = line.isEmpty ? w : '$line $w';
-      final cw = _width(cand);
-      if (line.isEmpty || cw <= avail) {
-        line = cand;
-        lineW = cw;
-      } else {
-        line = w;
-        lineW = _width(w);
-      }
-    }
+    // Letzte Zeile des Titels aus dem echten Textumbruch (auch an Bindestrichen, wie im Layout).
+    final tp = TextPainter(text: TextSpan(text: t, style: _style), textDirection: TextDirection.ltr)..layout(maxWidth: avail);
+    final metrics = tp.computeLineMetrics();
+    final lineW = metrics.isEmpty ? _width(t) : metrics.last.width;
     final room = avail - lineW - numW - 2 * spaceW;
     var dots = (room / dotW).floor();
     if (dots < 3) {

@@ -18,6 +18,9 @@ class const TopAdwaitaNavbar({
   final VoidCallback? onOpenBrowser,
   /// Der Feder-Browser ist gerade offen: Reiter „Browser“ markieren.
   final bool browserActive = false,
+  /// Office-Reiter angetippt: Die Leiste liegt in einem schmalen eigenen Overlay, dort würde das
+  /// Menü abgeschnitten. Mit diesem Rückruf zeichnet der Aufrufer das Menü selbst unter die Leiste.
+  final void Function(Rect anchor, List<int> group)? onOfficeMenu,
 }) extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
@@ -117,7 +120,14 @@ class const TopAdwaitaNavbar({
             selected: selected,
             showLabel: showLabel,
             bare: true,
-            onTap: () => ctl.isOpen ? ctl.close() : ctl.open(),
+            onTap: () {
+              if (onOfficeMenu != null) {
+                final box = context.findRenderObject();
+                if (box is RenderBox && box.hasSize) onOfficeMenu!(box.localToGlobal(Offset.zero) & box.size, it.group);
+                return;
+              }
+              ctl.isOpen ? ctl.close() : ctl.open();
+            },
           ),
         ));
       case _Kind.browser:

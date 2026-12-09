@@ -207,6 +207,15 @@ void main() {
       expect(t, endsWith(' 37'));
     });
 
+    test('Umbruch an Bindestrichen: Zeile bleibt parsebar, Punkte füllen die letzte Zeile', () {
+      final long = '${List.generate(14, (i) => 'Sicherheits-Konzept$i').join(' ')} Schluss-Teil';
+      final t = DocToc.entryText(long, 9, 1, 300);
+      final e = DocToc.parseEntry(t)!;
+      expect(e.$1, long);
+      expect(e.$2, 9);
+      expect(RegExp(r'\.{3,}').hasMatch(t), isTrue);
+    });
+
     test('rebuild fügt ein Verzeichnis mit echten Seitenzahlen ein', () {
       final doc = FederDoc(delta: sample());
       final next = DocToc.rebuild(doc);

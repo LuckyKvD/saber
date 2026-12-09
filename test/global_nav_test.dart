@@ -72,6 +72,16 @@ void main() {
     expect(find.text('DOKUMENT'), findsOneWidget);
     expect(find.byType(TopAdwaitaNavbar), findsOneWidget);
 
+    // Office-Menü wird nicht in der schmalen Leiste abgeschnitten, sondern darunter gezeichnet
+    await tester.tap(find.text('Office'));
+    await settle(tester);
+    final item = find.byKey(const Key('office-menu-Tabellen'));
+    expect(item, findsOneWidget);
+    expect(tester.getTopLeft(item).dy, greaterThan(40), reason: 'unter der Leiste');
+    await tester.tap(find.byKey(const Key('office-menu-barrier')), warnIfMissed: false);
+    await settle(tester);
+    expect(find.byKey(const Key('office-menu')), findsNothing);
+
     // Dialog über dem Dokument ändert nichts, Dialog über der Startseite zeigt keine Leiste
     router.pop();
     await settle(tester);
