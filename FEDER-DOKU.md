@@ -1183,6 +1183,54 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 - Browser: Zurück/Vor in der Leiste, Downloadseite mit Verlauf (`DownloadLog`, `BrowserDownloadsPage`), Ladebalken ohne Neuzeichnen der Seite, PDF-Adresse wird direkt gedruckt, Teilen, Drucken, Desktop-Ansicht mit Zoom nach unten.
 - Datum und Uhrzeit: überall Drehräder (`lib/components/wheel_picker.dart`); über das Tastatur-Symbol bleibt die Direkteingabe erreichbar.
-- Navigationsleiste: Office-Menü wird unter der Leiste gezeichnet (`GlobalNav._officeMenu`), nicht im schmalen Overlay.
+- Navigationsleiste: Office-Menü wird unter der Leiste gezeichnet (`GlobalNav._officeMenu`), nicht im schmalen Overlay. (Überholt: siehe „Office-Reiter“ unten, das Menü gibt es nicht mehr.)
 - Inhaltsverzeichnis: Umbruch langer Titel und rechtsbündige Seitenzahlen aus dem echten Textumbruch (`DocToc.entryTextS`).
 - App-Sperre: Intervall (sofort, 5, 15, 60 Minuten, einmal am Tag), Build-Nummer auf dem Sperrbildschirm. RSS: Tippen auf einen Ordner zeigt alle Nachrichten, der Pfeil klappt die Feeds auf.
+
+## Kontakte: Felder und Auflösen externer Konten (Branch `feature/post-4`)
+
+- **Felder:** Geburtstag, mehrere Adressen, Web-Adresse und freie Felder werden als vCard 3.0 gelesen und geschrieben; unbekannte Zeilen bleiben beim Speichern erhalten.
+- **Auflösen-Assistent** (`lib/pages/home/contact_dissolve_page.dart`): Ziel ist, Kontakte nur noch in Nextcloud zu führen. Ablauf: Konten ankreuzen (nur eigene Konten, die die App löschen darf) → Sicherung als Datei → Übertragen nach Nextcloud → Prüfen, dass jeder Kontakt dort vorhanden ist → Bestätigung durch Eintippen von „LÖSCHEN“ → Löschen. Gelöscht werden nur Kontakte, die nachweislich in Nextcloud liegen.
+- **Technik:** Kotlin-Brücke `ContactsBridge`; Löschen nur für die Kontotypen `com.google`, `com.osp.app.signin`, `com.samsung.android.mobileservice`. Neue Berechtigung `WRITE_CONTACTS`. Sicherungsdateien älter als 1 Tag räumt `ContactBackup.cleanOld` vor dem nächsten Schreiben auf.
+- **Test:** `test/contact_cleanup_test.dart` (Attrappe für das Backend, Warteschleife mit `pump`, weil `pumpAndSettle` bei laufendem Fortschrittsbalken nicht endet).
+
+## Post: Erweiterungen bis 1.0.1
+
+- **Zurückstellen, Regeln, Verschieben zwischen Konten, Glockenliste** sind eingebaut (Details im Quelltext unter `lib/data/mail/` und `lib/pages/mail/`).
+- **Absendername (1.0.1):** `MailAccount.senderName` ist neu. Das Feld „Bezeichnung“ ist nur noch der Name in der Kontenliste; im Absender steht allein der Absendername (leer = nur Adresse). Grund: Mehrere Konten tragen meist denselben Namen, die Bezeichnung muss sich aber unterscheiden.
+- **Konto bearbeiten:** Gibt es mehr als ein Konto, kommt zuerst eine Auswahl (`mail-edit-pick-<id>`). Vorher wurde im Sammeleingang immer das erste Konto geöffnet.
+
+## Office-Reiter
+
+- Der Office-Reiter öffnet kein Menü mehr, sondern springt zum zuletzt benutzten Bereich. Unter der Leiste stehen drei Chips: Dokumente, Tabellen, Rechner (`lib/components/navbar/office_tabs.dart`, Tasten `office-tab-<Name>`), umgesetzt wie beim Organizer. `GlobalNav._officeMenu` entfällt.
+- Tests: `test/office_tabs_test.dart`, angepasst `test/global_nav_test.dart`.
+
+## Browser: privater Modus und Prüfseiten
+
+- **Privater Modus** (Menü, Taste `browser-private`; Symbol in der Adressleiste): keine Lesezeichen- oder Verlaufseinträge, Cookies von Drittanbietern aus, beim Einschalten, Ausschalten und Schließen werden Cookies, Cache und lokaler Speicher gelöscht (`_wipe`). Einschalten fragt vorher, weil laufende Anmeldungen verloren gehen.
+- **Grenzen (Fakt):** Die IP-Adresse bleibt für die Gegenseite sichtbar. Tracker-Blocker sind mit `webview_flutter` nicht vorgesehen. „Nichts erfährt jemand“ ist damit nicht erreichbar, nur „nichts bleibt lokal gespeichert“.
+- **„Ich bin ein Mensch“-Prüfungen:** Maßnahmen: Benutzerkennung ohne WebView-Merkmale (`federCleanUa` entfernt `; wv)` und `Version/x.y`), Cookies von Drittanbietern im normalen Modus erlaubt (`_applyCookiePolicy`). **Unsicher:** Ob damit jede Prüfseite funktioniert; das hängt vom Anbieter ab und ist nicht für alle geprüft.
+- Test: `test/browser_ua_test.dart`.
+
+## Kalender: Teilnehmer, Einladungen, Zu-/Absagen, Frei/belegt
+
+- **Teilnehmer** (`lib/data/calendar/attendee.dart`, `lib/pages/calendar/attendees_section.dart`): Im Termin hinzufügen (Kontaktsuche oder Adresse), Rolle umschalten, entfernen. ICS: `ORGANIZER` und `ATTENDEE` werden gelesen und geschrieben (`ics.dart`). Die Adresse des Organisators stammt aus `calendar-user-address-set` (`NextcloudDav.userAddress()`, zwischengespeichert).
+- **Einladungen versendet der Server** (iTIP/iMIP), die App setzt dafür kein `SCHEDULE-AGENT`. **Unsicher:** Einladungen an Adressen außerhalb des Servers hängen von dessen Mailversand ab.
+- **Status im Termin** (`attendee_status.dart`): Zusammenfassung „N zugesagt, …“. Eingeladene beantworten mit Zusagen/Vielleicht/Absagen (`Ics.setPartstat`, `CalRepo.respond`); die Folgenummer (SEQUENCE) bleibt dabei unverändert. Eingehende Einladungen per Mail sind nicht eingebunden.
+- **Frei/belegt** (`NextcloudDav.freeBusy`, `parseFreeBusy`): Abfrage über den Kalender-Ausgang (VFREEBUSY). **Unsicher:** Nur mit Tests geprüft, noch nicht gegen einen echten Server.
+- Tests: `test/attendees_test.dart`, `test/attendee_status_test.dart`.
+
+## Wetter in der Tagesansicht
+
+- Das Wetter steht im Terminblock neben der Uhrzeit (`time_grid.dart`, ab Spaltenbreite 90, mit `Flexible`). Die Agenda-Kachel enthielt es bereits.
+- **Unsicher:** Warum es in der Agenda gefehlt hat, ist nicht geklärt. Voraussetzungen sind ein Termin innerhalb von 15 Tagen und ein auffindbarer Ort.
+
+## Sicherheitsprüfung (Stand 1.0.1)
+
+- Funde und Korrekturen: Sicherungsdateien von Kontakten werden nach einem Tag gelöscht; Steuerzeichen in Teilnehmerzeilen und im Organisator werden entfernt (verhindert eingeschleuste ICS-Zeilen); Kontakt-Adressen werden vor dem Hinzufügen als Teilnehmer geprüft.
+- Löschen von Kontakten geschieht nur in der App, mit Sicherung und Texteingabe.
+
+## Versionierung
+
+- Angezeigt wird „Feder 1.0.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.0.1-beta`, Build-Nummer = 200000 + Lauf-Nummer.
+- Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
