@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import '../../components/wheel_picker.dart';
 import 'package:saber/components/tasks/color_dots.dart';
 import 'package:saber/data/navigate.dart';
 import 'package:saber/components/tasks/links_section.dart';
+import 'package:saber/data/calendar/attendee.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/pages/calendar/attendees_section.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/cal_alarm_defaults.dart';
 import 'package:saber/data/calendar/cal_model.dart';
@@ -58,6 +63,20 @@ class _EventEditorPageState extends State<EventEditorPage> {
   bool _colorTouched = false;
   List<String> _links = [];
   bool _linksTouched = false;
+  List<Attendee> _people = [];
+  bool _peopleTouched = false;
+
+  /// Deine Adresse laut Nextcloud (für Einladungen); null, bis sie gelesen ist oder bei Fehlern.
+  String? _myAddr;
+
+  /// Teilnehmer lassen sich ändern, wenn du selbst einlädst oder der Termin noch keine hat.
+  /// Bei einer einzelnen Wiederholung nicht: sie erbt die Teilnehmer der Serie.
+  bool get _canInvite {
+    final e = widget.event;
+    if (widget.instanceOnly) return false;
+    if (e == null || e.organizer == null) return !(e?.hasAttendees ?? false);
+    return _myAddr != null && Attendee.key(e.organizer!) == Attendee.key(_myAddr!);
+  }
 
   bool get _showRepeat => !widget.instanceOnly && (widget.event == null || widget.event!.rid == null);
 
@@ -66,6 +85,9 @@ class _EventEditorPageState extends State<EventEditorPage> {
     super.initState();
     final e = widget.event;
     final writable = repo.calendars.where((c) => !c.readOnly).toList();
+    unawaited(NextcloudDav.userAddress().then((a) {
+      if (mounted) setState(() => _myAddr = a);
+    }));
     _rep = RepeatSpec.parse(e?.rrule);
     if (e != null) {
       _title = TextEditingController(text: e.title);
@@ -83,6 +105,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
       _alarms = [...e.alarms];
       _color = e.color;
       _links = [...e.links];
+      _people = [...e.people];
     } else {
       final d = widget.day ?? DateTime.now();
       final now = DateTime.now();
@@ -454,6 +477,11 @@ class _EventEditorPageState extends State<EventEditorPage> {
       return;
     }
     final end = _allDay ? DateTime(_end.year, _end.month, _end.day + 1) : _end;
+    final invite = _canInvite && _peopleTouched;
+    if (invite && _people.isNotEmpty && (widget.event?.organizer ?? _myAddr) == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Deine Adresse für Einladungen konnte nicht von Nextcloud gelesen werden. Bitte abgleichen und noch einmal versuchen.')));
+      return;
+    }
     final edit = EventEdit(
       title: title,
       start: _allDay ? CalFormat.day(_start) : _start,
@@ -468,6 +496,8 @@ class _EventEditorPageState extends State<EventEditorPage> {
       color: _color,
       editColor: _colorTouched,
       links: (widget.event == null || _linksTouched) ? _links : null,
+      people: invite ? _people : null,
+      organizer: invite && _people.isNotEmpty ? (widget.event?.organizer ?? _myAddr) : null,
     );
     final nav = Navigator.of(context);
     if (widget.event == null) {
@@ -525,7 +555,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
                 ),
                 child: Text(widget.instanceOnly ? 'Nur diese eine Wiederholung wird geändert.' : 'Serientermin: Die Änderung gilt für die ganze Serie.'),
               ),
-            if (e != null && e.hasAttendees)
+            if (e != null && e.hasAttendees && !_canInvite)
               Container(
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(12),
@@ -533,7 +563,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
                   color: Theme.of(context).colorScheme.secondaryContainer,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Text('Dieser Termin hat Teilnehmer. Teilnehmer und Einladungen bleiben unverändert erhalten.'),
+                child: Text(widget.instanceOnly ? 'Dieser Termin hat Teilnehmer. Sie gelten für die ganze Serie und bleiben unverändert.' : 'Dieser Termin hat Teilnehmer, die ein anderer eingeladen hat. Teilnehmer und Einladungen bleiben unverändert erhalten.'),
               ),
             TextField(
               controller: _title,
@@ -623,6 +653,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
               decoration: const InputDecoration(labelText: 'Notizen', border: OutlineInputBorder(), alignLabelWithHint: true),
             ),
             const SizedBox(height: 12),
+            if (_canInvite) ...[AttendeesSection(people: _people, myAddress: _myAddr, onChanged: () => _peopleTouched = true), const SizedBox(height: 12)],
             Text('Verknüpfungen', style: Theme.of(context).textTheme.labelLarge),
             LinksSection(links: _links, onChanged: () => _linksTouched = true),
           ],

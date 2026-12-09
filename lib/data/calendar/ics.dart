@@ -1,3 +1,4 @@
+import 'package:saber/data/calendar/attendee.dart';
 import 'dart:math';
 
 import 'package:saber/data/calendar/cal_model.dart';
@@ -264,6 +265,8 @@ abstract class Ics {
       tzid: st.tzid,
       utc: st.utc,
       attendees: ev.all('ATTENDEE').length,
+      people: _people(ev),
+      organizer: _mail(ev.prop('ORGANIZER')?.value),
       hasOrganizer: ev.prop('ORGANIZER') != null,
       sequence: int.tryParse(ev.prop('SEQUENCE')?.value ?? '') ?? 0,
       transparent: ev.prop('TRANSP')?.value.trim().toUpperCase() == 'TRANSPARENT',
@@ -279,13 +282,34 @@ abstract class Ics {
     );
   }
 
+  static String? _mail(String? v) {
+    if (v == null) return null;
+    final t = v.trim();
+    final a = t.toLowerCase().startsWith('mailto:') ? t.substring(7).trim() : t;
+    return a.isEmpty ? null : a;
+  }
+
+  static List<Attendee> _people(IcsComp ev) => [
+    for (final p in ev.all('ATTENDEE'))
+      if (_mail(p.value) case final a?)
+        Attendee(
+          email: a,
+          name: (p.params['CN'] ?? '').replaceAll('"', '').trim(),
+          optional: (p.params['ROLE'] ?? '').toUpperCase().contains('OPT'),
+          partstat: (p.params['PARTSTAT'] ?? 'NEEDS-ACTION').toUpperCase(),
+        ),
+  ];
+
   static int? _color(String? v) => DavColor.parse(v);
 
   static bool _isFederAttach(String line) => line.substring(line.indexOf(':') + 1).trim().startsWith('feder://');
 
   /// Beim Ändern ersetzte Zeilen (eigene Farbe, Feder-Verweise).
   static bool _replaced(String name, String line, EventEdit e) =>
-      (e.editColor && name == 'COLOR') || (e.links != null && name == 'ATTACH' && _isFederAttach(line));
+      (e.editColor && name == 'COLOR') ||
+      (e.links != null && name == 'ATTACH' && _isFederAttach(line)) ||
+      (e.people != null && name == 'ATTENDEE') ||
+      (e.people != null && name == 'ORGANIZER' && (e.organizer != null || e.people!.isEmpty));
 
   /// Relative Erinnerungen eines Termins als Minuten vor dem Beginn. Absolute Zeitpunkte
   /// (`VALUE=DATE-TIME`) und unlesbare Auslöser werden übergangen, aber nicht verändert.
@@ -381,6 +405,10 @@ abstract class Ics {
       if (e.status != null && e.status!.isNotEmpty) 'STATUS:${e.status}',
       if (e.editColor && e.color != null) 'COLOR:${DavColor.hex(e.color!)}',
       if (e.links != null) for (final u in e.links!) 'ATTACH:$u',
+      if (e.people != null && e.people!.isNotEmpty) ...[
+        if (e.organizer != null) 'ORGANIZER:mailto:${e.organizer}',
+        for (final a in e.people!) a.toLine(),
+      ],
     ];
   }
 

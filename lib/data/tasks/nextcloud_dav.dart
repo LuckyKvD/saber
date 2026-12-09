@@ -1248,6 +1248,24 @@ abstract class NextcloudDav {
 
   static String unescapeXml(String s) => _unescape(s);
 
+  static String? _myAddress;
+
+  /// Deine Adresse für Einladungen (aus `calendar-user-address-set`); nur mit dieser als ORGANIZER
+  /// verschickt der Server Einladungen. Bleibt für die Sitzung gemerkt, null bei Fehlern.
+  static Future<String?> userAddress() async {
+    if (_myAddress != null) return _myAddress;
+    try {
+      for (final a in await labUserAddresses()) {
+        final t = a.trim();
+        final m = t.toLowerCase().startsWith('mailto:') ? t.substring(7).trim() : t;
+        if (m.contains('@')) return _myAddress = m;
+      }
+    } on Object {
+      // Offline oder nicht angemeldet.
+    }
+    return null;
+  }
+
   // ------------------------------------------------- Labor (Phase 0, nur Prüfungen)
 
   /// Adressen des Nutzers laut Server (`calendar-user-address-set`). Nur wenn der

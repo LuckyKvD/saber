@@ -1,3 +1,4 @@
+import 'package:saber/data/calendar/attendee.dart';
 import 'dart:convert';
 
 /// Ein Kalender auf dem Nextcloud-Server.
@@ -97,6 +98,8 @@ class CalEvent {
     this.utc = false,
     this.color,
     this.attendees = 0,
+    this.people = const [],
+    this.organizer,
     this.hasOrganizer = false,
     this.sequence = 0,
     this.transparent = false,
@@ -127,6 +130,12 @@ class CalEvent {
   final bool utc;
   final int? color;
   final int attendees;
+
+  /// Teilnehmer mit Rolle und Status.
+  final List<Attendee> people;
+
+  /// Adresse des Einladenden (ORGANIZER ohne „mailto:“), falls vorhanden.
+  final String? organizer;
   final bool hasOrganizer;
   final int sequence;
 
@@ -193,12 +202,20 @@ class EventEdit {
     this.color,
     this.editColor = false,
     this.links,
+    this.people,
+    this.organizer,
   });
 
   final String title;
   final DateTime start, end;
   final bool allDay;
   final String? location, description, status;
+
+  /// Teilnehmer. `null` = unverändert lassen, sonst ersetzt die Liste alle bisherigen (leer = keine).
+  final List<Attendee>? people;
+
+  /// Eigene Adresse als ORGANIZER; nötig, damit der Server Einladungen verschickt.
+  final String? organizer;
 
   /// Wiederholungsregel (RRULE ohne „RRULE:“). Beim Ändern nur wirksam, wenn [editRrule] gesetzt ist
   /// (dann ersetzt sie die bisherige Regel; `null` entfernt die Wiederholung).
