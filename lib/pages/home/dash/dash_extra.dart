@@ -587,6 +587,14 @@ class _DashRotatorState extends State<DashRotator> {
     setState(() => _index = (_index + 1) % n);
   }
 
+  /// Von Hand weiterschalten (Wischen): [step] = +1 nächstes, -1 vorheriges Widget.
+  void _swipe(int step) {
+    final n = _types.length;
+    if (n < 2 || widget.host.editing) return;
+    _pause();
+    setState(() => _index = (_index + step + n) % n);
+  }
+
   /// Berührung hält den Wechsel an (Zeit zum Lesen und Antippen).
   void _pause() => _pausedUntil = DateTime.now().add(const Duration(seconds: 30));
 
@@ -608,7 +616,19 @@ class _DashRotatorState extends State<DashRotator> {
       key: const Key('dash-rotator'),
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _pause(),
-      child: Stack(
+      child: GestureDetector(
+        key: const Key('dash-rotator-swipe'),
+        behavior: HitTestBehavior.translucent,
+        // Wischen nach links = nächstes Widget, nach rechts = vorheriges.
+        onHorizontalDragEnd: (d) {
+          final v = d.primaryVelocity ?? 0;
+          if (v < -250) {
+            _swipe(1);
+          } else if (v > 250) {
+            _swipe(-1);
+          }
+        },
+        child: Stack(
         children: [
           Positioned.fill(
             child: AnimatedSwitcher(
@@ -635,6 +655,7 @@ class _DashRotatorState extends State<DashRotator> {
               ),
             ),
         ],
+      ),
       ),
     );
   }

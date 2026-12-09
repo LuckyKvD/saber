@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_import.dart';
@@ -189,6 +190,27 @@ void main() {
       expect(t, startsWith('Einleitung ...'));
       expect(t, endsWith(' 12'));
       expect(DocToc.parseEntry(t), ('Einleitung', 12));
+    });
+
+    test('Seitenzahlen enden unabhängig von der Titellänge am gleichen rechten Rand', () {
+      const w = 450.0;
+      double lastW(String t) {
+        final p = TextPainter(
+          text: TextSpan(text: t, style: const TextStyle(fontFamily: DocDefaults.defaultFont, fontSize: DocDefaults.fontSize)),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: w - 2);
+        return p.computeLineMetrics().last.width;
+      }
+
+      final widths = [
+        for (final (title, page) in [('Einleitung', 1), ('Grundlagen und mehr', 2), ('Kapitel mit längerem Titel', 10), ('Datenschutzbeauftragter', 11), ('Zu', 7)])
+          lastW(DocToc.entryText(title, page, 1, w)),
+      ];
+      final max = widths.reduce((a, b) => a > b ? a : b);
+      for (final x in widths) {
+        expect(max - x, lessThan(1.6), reason: 'Abweichung $widths');
+        expect(x, lessThanOrEqualTo(w - 2 + 0.01));
+      }
     });
 
     test('Zu langer Titel wird umbrochen statt abgeschnitten', () {

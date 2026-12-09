@@ -504,7 +504,7 @@ abstract class DocxExport {
           continue;
         }
         if (tocEntry) {
-          final m = RegExp(r'^(.*?)\s*\.{3,}\s*(\d[\d, ]*)$').firstMatch(run.text);
+          final m = RegExp(r'^(.*?)\s*\.{3,}[\s\u200A]*(\d[\d, ]*)$').firstMatch(run.text);
           if (m != null) {
             body.write(_runXml(para, run, textOverride: '${m.group(1)}\t${m.group(2)}'));
             continue;

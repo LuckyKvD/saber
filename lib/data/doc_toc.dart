@@ -140,10 +140,41 @@ abstract class DocToc {
       // Passt nicht mehr in die letzte Zeile: Punkte und Zahl bekommen eine eigene Zeile.
       dots = math.max(3, ((avail - numW - 2 * spaceW) / dotW).floor());
     }
-    return '$t ${'.' * dots} $num';
+    final titleLines = metrics.isEmpty ? 1 : metrics.length;
+    // Gemessen am echten Umbruch: Zeilenzahl und Breite der letzten Zeile des fertigen Eintrags.
+    ({int lines, double last}) measure(String text) {
+      final p = TextPainter(text: TextSpan(text: text, style: _style), textDirection: TextDirection.ltr)..layout(maxWidth: avail);
+      final m = p.computeLineMetrics();
+      return (lines: m.length, last: m.isEmpty ? 0.0 : m.last.width);
+    }
+
+    String build(int d, int hairs) => '$t ${'.' * d}${'\u200A' * hairs} $num';
+    var text = build(dots, 0);
+    var mm = measure(text);
+    // Zu breit (Umbruch oder über den Rand): Punkte zurücknehmen, solange sich das Layout ändert.
+    while ((mm.lines > titleLines + (room / dotW < 3 ? 1 : 0) || mm.last > avail) && dots > 3) {
+      dots--;
+      text = build(dots, 0);
+      mm = measure(text);
+    }
+    // Rest unter einer Punktbreite mit Haarleerzeichen auffüllen: Seitenzahlen enden bündig.
+    final hairW = _width('\u200A');
+    if (hairW > 0.3 && hairW < 3) {
+      var hairs = ((avail - mm.last) / hairW).floor().clamp(0, 14);
+      while (hairs > 0) {
+        final cand = build(dots, hairs);
+        final c = measure(cand);
+        if (c.lines <= mm.lines && c.last <= avail) {
+          text = cand;
+          break;
+        }
+        hairs--;
+      }
+    }
+    return text;
   }
 
-  static final _entryRe = RegExp(r'^(.*?)\s*\.{3,}\s*(\d+)$');
+  static final _entryRe = RegExp(r'^(.*?)\s*\.{3,}[\s\u200A]*(\d+)$');
 
   /// Zerlegt eine Verzeichniszeile (für den Word-Export). `null`, wenn sie nicht passt.
   static (String, int)? parseEntry(String text) {
