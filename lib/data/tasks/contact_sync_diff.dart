@@ -13,13 +13,23 @@ class SyncSource {
 
 /// Ein Kontakt in einer Quelle, vereinheitlicht für den Vergleich.
 class SyncItem {
-  const SyncItem({required this.source, required this.name, required this.phones, required this.emails, required this.hasPhoto, required this.groups});
+  const SyncItem({required this.source, required this.name, required this.phones, required this.emails, required this.hasPhoto, required this.groups, this.birthday = '', this.hasAddress = false});
   final String source;
   final String name;
   final List<String> phones;
   final List<String> emails;
   final bool hasPhoto;
   final List<String> groups;
+
+  /// Geburtstag `JJJJ-MM-TT` oder `--MM-TT`; leer = keiner.
+  final String birthday;
+  final bool hasAddress;
+
+  /// Monat und Tag (`MM-TT`), unabhängig vom Jahr; leer ohne Geburtstag.
+  String get birthdayMd => birthday.length >= 5 ? birthday.substring(birthday.length - 5) : '';
+
+  /// Jahr, wenn bekannt.
+  String get birthdayYear => birthday.startsWith('--') || birthday.length < 10 ? '' : birthday.substring(0, 4);
 
   Set<String> get phoneKeys => {for (final p in phones) ContactDuplicates.phoneKey(p) ?? p.replaceAll(RegExp(r'\s'), '')};
   Set<String> get mailKeys => {for (final m in emails) ContactDuplicates.emailKey(m) ?? m.trim().toLowerCase()};
@@ -49,6 +59,8 @@ abstract class ContactSyncDiff {
     emails: c.emails,
     hasPhoto: c.photo != null,
     groups: [for (final g in c.categories) if (!DavContact.favMarkers.contains(g.trim().toLowerCase())) g],
+    birthday: c.birthday,
+    hasAddress: c.addresses.isNotEmpty,
   );
 
   /// Gruppen, die Android-Konten von selbst anlegen und die keine echten Gruppen sind.
@@ -64,6 +76,8 @@ abstract class ContactSyncDiff {
     emails: c.emails,
     hasPhoto: c.hasPhoto,
     groups: userGroups(c.groups),
+    birthday: c.birthday.trim(),
+    hasAddress: c.addresses.isNotEmpty,
   );
 
   /// Schlüssel, über den Kontakte verschiedener Quellen derselben Person zugeordnet werden.
@@ -110,6 +124,19 @@ abstract class ContactSyncDiff {
         if (photos.values.toSet().length > 1) diffs.add('Foto nur in ${[for (final e in photos.entries) if (e.value) label(e.key)].join(', ')}');
         final names = {for (final e in perSource.entries) e.value.first.name.trim()};
         if (names.length > 1) diffs.add('Schreibweise des Namens weicht ab');
+        // Geburtstag: verglichen werden Monat und Tag; das Jahr nur, wenn beide Seiten eines kennen.
+        final bd = {for (final e in perSource.entries) e.key: e.value.map((i) => i).firstWhere((i) => i.birthday.isNotEmpty, orElse: () => e.value.first)};
+        final withBd = {for (final e in bd.entries) if (e.value.birthday.isNotEmpty) e.key: e.value};
+        if (withBd.isNotEmpty) {
+          if (withBd.length < perSource.length) {
+            diffs.add('Geburtstag nur in ${[for (final k in withBd.keys) label(k)].join(', ')}');
+          } else if (withBd.values.map((i) => i.birthdayMd).toSet().length > 1) {
+            diffs.add('Geburtstag weicht ab');
+          } else {
+            final years = {for (final i in withBd.values) if (i.birthdayYear.isNotEmpty) i.birthdayYear};
+            if (years.length > 1) diffs.add('Geburtsjahr weicht ab');
+          }
+        }
         final groupSets = perSource.values.map((l) => {for (final i in l) for (final g in i.groups) g.trim().toLowerCase()});
         if (!_same(groupSets)) diffs.add('Gruppen weichen ab');
       }

@@ -8,6 +8,16 @@ class DavPhone {
   final String number;
 }
 
+/// Ein frei benennbares Zusatzfeld (z. B. „Hochzeitstag“ als Datum oder „Kundennummer“ als Text).
+class DavField {
+  const DavField(this.label, this.value, {this.date = false});
+  final String label;
+
+  /// Text, oder bei [date] ein Datum `JJJJ-MM-TT` bzw. ohne Jahr `--MM-TT`.
+  final String value;
+  final bool date;
+}
+
 /// Ein Kontakt aus dem Nextcloud-Adressbuch (nur, was die Startseite braucht).
 class DavContact {
   const DavContact({
@@ -18,6 +28,9 @@ class DavContact {
     this.photo,
     this.href,
     this.emails = const [],
+    this.birthday = '',
+    this.addresses = const [],
+    this.urls = const [],
   });
 
   final String uid;
@@ -32,6 +45,13 @@ class DavContact {
   /// E-Mail-Adressen (für die Suche nach Doppelten).
   final List<String> emails;
 
+  /// Geburtstag `JJJJ-MM-TT` oder ohne Jahr `--MM-TT`; leer, wenn keiner eingetragen ist.
+  final String birthday;
+
+  /// Adressen je `[Art (1 privat, 2 Arbeit, 3 sonstige), Straße, Ort, Region, PLZ, Land]`.
+  final List<List<String>> addresses;
+  final List<String> urls;
+
   DavContact copyWith({String? name, List<DavPhone>? phones, String? href, Uint8List? photo, bool clearPhoto = false, List<String>? emails}) => DavContact(
     uid: uid,
     name: name ?? this.name,
@@ -40,6 +60,9 @@ class DavContact {
     photo: clearPhoto ? null : (photo ?? this.photo),
     href: href ?? this.href,
     emails: emails ?? this.emails,
+    birthday: birthday,
+    addresses: addresses,
+    urls: urls,
   );
 
   /// Kategorien, die Nextcloud-Kontakte und gängige Apps für Favoriten nutzen.
@@ -64,6 +87,9 @@ class DavContact {
     if (photo != null) 'f': base64Encode(photo!),
     if (href != null) 'h': href,
     if (emails.isNotEmpty) 'e': emails,
+    if (birthday.isNotEmpty) 'b': birthday,
+    if (addresses.isNotEmpty) 'a': addresses,
+    if (urls.isNotEmpty) 'w': urls,
   };
 
   static DavContact? fromJson(Object? o) {
@@ -91,15 +117,39 @@ class DavContact {
       photo: photo,
       href: o['h'] is String ? o['h'] as String : null,
       emails: [for (final e in (o['e'] as List?) ?? const []) e as String],
+      birthday: o['b'] is String ? o['b'] as String : '',
+      addresses: [
+        for (final a in (o['a'] as List?) ?? const [])
+          if (a is List) [for (final x in a) '$x'],
+      ],
+      urls: [for (final u in (o['w'] as List?) ?? const []) '$u'],
     );
   }
 }
 
 /// Felder einer vCard, die der Bearbeiten-Dialog zeigt.
 class DavContactDetail {
-  const DavContactDetail({this.first = '', this.last = '', this.org = '', this.email = '', this.note = '', this.phones = const []});
+  const DavContactDetail({
+    this.first = '',
+    this.last = '',
+    this.org = '',
+    this.email = '',
+    this.note = '',
+    this.phones = const [],
+    this.birthday = '',
+    this.home = const [],
+    this.work = const [],
+    this.url = '',
+    this.fields = const [],
+  });
   final String first, last, org, email, note;
   final List<DavPhone> phones;
+  final String birthday;
+
+  /// Privat- und Arbeitsadresse je `[Straße, Ort, Region, PLZ, Land]` (leer = keine).
+  final List<String> home, work;
+  final String url;
+  final List<DavField> fields;
 }
 
 abstract class DavContacts {
@@ -117,10 +167,129 @@ abstract class DavContacts {
     return (semi < 0 ? head : head.substring(0, semi)).toUpperCase();
   }
 
+
+  // ---------------------------------------------------------------- Geburtstag, Adressen, Zusatzfelder
+
+  /// Gruppenname einer Zeile wie `item1.X-ABDATE:…` (hier `item1`), sonst null.
+  static String? _groupOf(String line) {
+    final colon = line.indexOf(':');
+    final head = colon < 0 ? line : line.substring(0, colon);
+    final dot = head.indexOf('.');
+    if (dot > 0 && !head.substring(0, dot).contains(';')) return head.substring(0, dot);
+    return null;
+  }
+
+  /// Parameter einer Zeile (alles zwischen dem ersten `;` des Kopfes und dem `:`).
+  static String _params(String line) {
+    final colon = line.indexOf(':');
+    final head = colon < 0 ? line : line.substring(0, colon);
+    final semi = head.indexOf(';');
+    return semi < 0 ? '' : head.substring(semi + 1);
+  }
+
+  /// Geburtstag aus einer vCard in die Form `JJJJ-MM-TT` oder ohne Jahr `--MM-TT`; leer, wenn unlesbar.
+  static String normBirthday(String raw, {String params = ''}) {
+    var v = raw.trim();
+    final t = v.indexOf('T');
+    if (t > 0) v = v.substring(0, t);
+    final full = RegExp(r'^(\d{4})-?(\d{2})-?(\d{2})$').firstMatch(v);
+    if (full != null) {
+      final y = full.group(1)!;
+      if (params.toUpperCase().contains('OMIT-YEAR') || y == '1604' || y == '0000') return '--${full.group(2)}-${full.group(3)}';
+      return '$y-${full.group(2)}-${full.group(3)}';
+    }
+    final noYear = RegExp(r'^--(\d{2})-?(\d{2})$').firstMatch(v);
+    return noYear == null ? '' : '--${noYear.group(1)}-${noYear.group(2)}';
+  }
+
+  /// BDAY-Zeile für `JJJJ-MM-TT` oder `--MM-TT`; null bei leerer oder ungültiger Eingabe.
+  static String? bdayLine(String birthday) {
+    final b = normBirthday(birthday);
+    if (b.isEmpty) return null;
+    if (b.startsWith('--')) return 'BDAY;X-APPLE-OMIT-YEAR=1604:1604-${b.substring(2)}';
+    return 'BDAY:$b';
+  }
+
+  /// `[Art, Straße, Ort, Region, PLZ, Land]` aus Parametern und Wert einer ADR-Zeile.
+  static List<String> _adrRow(String params, String value) {
+    final p = value.split(RegExp(r'(?<!\\);'));
+    String g(int i) => i < p.length ? _unescape(p[i]).trim() : '';
+    final up = params.toUpperCase();
+    final type = up.contains('HOME') ? '1' : (up.contains('WORK') ? '2' : '3');
+    return [type, g(2), g(3), g(4), g(5), g(6)];
+  }
+
+  static String _adrType(String t) => switch (t) { '1' => 'HOME', '2' => 'WORK', _ => 'OTHER' };
+
+  /// ADR-Zeilen aus `[Art, Straße, Ort, Region, PLZ, Land]`; leere Adressen entfallen.
+  static List<String> adrLines(List<List<String>> rows) => [
+    for (final a in rows)
+      if (a.length >= 6 && a.skip(1).any((x) => x.trim().isNotEmpty)) 'ADR;TYPE=${_adrType(a[0])}:;;${escape(a[1])};${escape(a[2])};${escape(a[3])};${escape(a[4])};${escape(a[5])}',
+  ];
+
+  /// Zeilen für Zusatzfelder. Datumsfelder im verbreiteten Apple-Format (`itemN.X-ABDATE` mit `X-ABLabel`),
+  /// das Google, Samsung und DAVx5 als Datum mit eigener Bezeichnung lesen (Vermutung, nicht jede App prüft das);
+  /// Textfelder als eigene Eigenschaft `X-FEDER-FELD`. [start]: erste freie Gruppennummer.
+  static List<String> fieldLines(List<DavField> fields, {int start = 1}) {
+    final out = <String>[];
+    var n = start;
+    for (final f in fields) {
+      final label = f.label.trim(), value = f.value.trim();
+      if (label.isEmpty || value.isEmpty) continue;
+      if (f.date) {
+        final b = normBirthday(value);
+        if (b.isEmpty) continue;
+        final noYear = b.startsWith('--');
+        out.add('item$n.X-ABDATE;VALUE=DATE${noYear ? ';X-APPLE-OMIT-YEAR=1604' : ''}:${noYear ? '1604-${b.substring(2)}' : b}');
+        out.add('item$n.X-ABLabel:${escape(label)}');
+        n++;
+      } else {
+        out.add('X-FEDER-FELD:${escape(label)};${escape(value)}');
+      }
+    }
+    return out;
+  }
+
+  static String _fieldLabel(String raw) {
+    final m = RegExp(r'^_\$!<(.*)>!\$_$').firstMatch(raw.trim());
+    if (m == null) return raw.trim();
+    return switch (m.group(1)!.toLowerCase()) {
+      'anniversary' => 'Jahrestag',
+      'other' => 'Sonstiges',
+      final x => x,
+    };
+  }
+
+  /// Zusatzfelder einer vCard (entfaltete Zeilen).
+  static List<DavField> fieldsOf(List<String> lines) {
+    final labels = <String, String>{};
+    for (final l in lines) {
+      if (_prop(l) == 'X-ABLABEL') {
+        final g = _groupOf(l);
+        if (g != null) labels[g] = _fieldLabel(_unescape(l.substring(l.indexOf(':') + 1)));
+      }
+    }
+    final out = <DavField>[];
+    for (final l in lines) {
+      final p = _prop(l);
+      final v = l.contains(':') ? l.substring(l.indexOf(':') + 1) : '';
+      if (p == 'X-ABDATE') {
+        final b = normBirthday(v, params: _params(l));
+        if (b.isNotEmpty) out.add(DavField(labels[_groupOf(l)] ?? 'Datum', b, date: true));
+      } else if (p == 'X-FEDER-FELD') {
+        final parts = v.split(RegExp(r'(?<!\\);'));
+        if (parts.length >= 2 && _unescape(parts[1]).trim().isNotEmpty) out.add(DavField(_unescape(parts[0]).trim(), _unescape(parts.sublist(1).join(';')).trim()));
+      }
+    }
+    return out;
+  }
+
   /// Liest Vor-/Nachname, Firma, E-Mail, Notiz und Nummern der ersten vCard in [text].
   static DavContactDetail detail(String text) {
     final lines = text.replaceAll(RegExp(r'\r?\n[ \t]'), '').split(RegExp(r'\r?\n'));
-    var first = '', last = '', org = '', email = '', note = '';
+    var first = '', last = '', org = '', email = '', note = '', bday = '', url = '';
+    var home = const <String>[], work = const <String>[];
+    final cardLines = <String>[];
     var inCard = false;
     for (final l in lines) {
       final u = l.trim().toUpperCase();
@@ -130,10 +299,19 @@ abstract class DavContacts {
       }
       if (u == 'END:VCARD') break;
       if (!inCard) continue;
+      cardLines.add(l);
       final colon = l.indexOf(':');
       if (colon <= 0) continue;
       final v = l.substring(colon + 1);
       switch (_prop(l)) {
+        case 'BDAY':
+          if (bday.isEmpty) bday = normBirthday(v, params: _params(l));
+        case 'URL':
+          if (url.isEmpty) url = _unescape(v).trim();
+        case 'ADR':
+          final r = _adrRow(_params(l), v);
+          if (r[0] == '1' && home.isEmpty) home = r.sublist(1);
+          if (r[0] == '2' && work.isEmpty) work = r.sublist(1);
         case 'N':
           final p = v.split(RegExp(r'(?<!\\);'));
           last = _unescape(p.first);
@@ -147,7 +325,7 @@ abstract class DavContacts {
       }
     }
     final phones = parse(text).firstOrNull?.phones ?? const <DavPhone>[];
-    return DavContactDetail(first: first, last: last, org: org, email: email, note: note, phones: phones);
+    return DavContactDetail(first: first, last: last, org: org, email: email, note: note, phones: phones, birthday: bday, home: home, work: work, url: url, fields: fieldsOf(cardLines));
   }
 
   /// PHOTO-Zeile für ein JPEG (vCard 3.0: ENCODING=b; vCard 4.0: data-URI), nach Spezifikation auf 75 Zeichen gefaltet.
@@ -183,6 +361,10 @@ abstract class DavContacts {
     DateTime? now,
     Uint8List? photo,
     bool removePhoto = false,
+    String? birthday,
+    List<List<String>>? addresses,
+    String? url,
+    List<DavField>? fields,
   }) {
     final lines = text.replaceAll(RegExp(r'\r?\n[ \t]'), '').split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
     final end = lines.indexWhere((l) => l.trim().toUpperCase() == 'END:VCARD');
@@ -190,6 +372,13 @@ abstract class DavContacts {
     final keep = <String>[];
     var inCard = false;
     var emailDropped = false;
+    var urlDropped = false;
+    // Gruppen von Datumsfeldern, die ersetzt werden (samt ihrer Bezeichnung).
+    final dropGroups = <String>{
+      if (fields != null)
+        for (final l in lines)
+          if (_prop(l) == 'X-ABDATE') ?_groupOf(l),
+    };
     final seenMails = <String>{if (email.trim().isNotEmpty) email.trim().toLowerCase()};
     for (var i = 0; i < end; i++) {
       final l = lines[i];
@@ -209,6 +398,16 @@ abstract class DavContacts {
         }
         if (p == 'PHOTO' && (photo != null || removePhoto)) continue;
         if (p == 'TEL' && !l.toLowerCase().contains('fax')) continue;
+        if (birthday != null && p == 'BDAY') continue;
+        if (addresses != null && p == 'ADR') {
+          final t = _adrRow(_params(l), l.substring(l.indexOf(':') + 1))[0];
+          if (t == '1' || t == '2') continue;
+        }
+        if (url != null && p == 'URL' && !urlDropped) {
+          urlDropped = true;
+          continue;
+        }
+        if (fields != null && (p == 'X-FEDER-FELD' || p == 'X-ABDATE' || dropGroups.contains(_groupOf(l)))) continue;
       }
       keep.add(l);
     }
@@ -227,6 +426,10 @@ abstract class DavContacts {
       for (final p in nums) 'TEL;TYPE=${_telType(p.label)}:${escape(p.number.trim())}',
       if (email.trim().isNotEmpty) 'EMAIL;TYPE=INTERNET:${escape(email.trim())}',
       if (note.trim().isNotEmpty) 'NOTE:${escape(note.trim())}',
+      if (birthday != null) ?bdayLine(birthday),
+      if (addresses != null) ...adrLines(addresses),
+      if (url != null && url.trim().isNotEmpty) 'URL:${escape(url.trim())}',
+      if (fields != null) ...fieldLines(fields, start: _nextItem(keep)),
       if (photo != null && !removePhoto) photoLine(photo, v4: lines.any((l) => l.trim().toUpperCase() == 'VERSION:4.0')),
       'REV:$rev',
       'END:VCARD',
@@ -248,6 +451,7 @@ abstract class DavContacts {
     String birthday = '',
     List<List<String>> addresses = const [],
     List<String> urls = const [],
+    List<DavField> fields = const [],
     Uint8List? photo,
     DateTime? now,
   }) {
@@ -283,6 +487,7 @@ abstract class DavContacts {
         if (a.length >= 6 && a.skip(1).any((x) => x.trim().isNotEmpty)) 'ADR;TYPE=${adrType(a[0])}:;;${escape(a[1])};${escape(a[2])};${escape(a[3])};${escape(a[4])};${escape(a[5])}',
       for (final u in urls) if (u.trim().isNotEmpty) 'URL:${escape(u.trim())}',
       ?bday,
+      ...fieldLines(fields),
       if (groups.isNotEmpty) 'CATEGORIES:${groups.map(escape).join(',')}',
       if (note.trim().isNotEmpty) 'NOTE:${escape(note.trim())}',
       if (photo != null) photoLine(photo),
@@ -338,6 +543,17 @@ abstract class DavContacts {
     ].join('\r\n') + '\r\n';
   }
 
+  /// Erste freie Gruppennummer (`itemN`) in [lines].
+  static int _nextItem(List<String> lines) {
+    var max = 0;
+    for (final l in lines) {
+      final m = RegExp(r'^item(\d+)\.', caseSensitive: false).firstMatch(l);
+      final n = m == null ? 0 : int.parse(m.group(1)!);
+      if (n > max) max = n;
+    }
+    return max + 1;
+  }
+
   /// Größte Bilddatei, die wir für die Startseite behalten (Bytes).
   static const maxPhotoBytes = 800 * 1024;
 
@@ -365,6 +581,9 @@ abstract class DavContacts {
     var phones = <DavPhone>[];
     var cats = <String>[];
     var mails = <String>[];
+    var bday = '';
+    var adrs = <List<String>>[];
+    var urls = <String>[];
     Uint8List? photo;
     var inCard = false;
     for (final raw in unfolded.split(RegExp(r'\r?\n'))) {
@@ -377,6 +596,9 @@ abstract class DavContacts {
         phones = <DavPhone>[];
         cats = <String>[];
         mails = <String>[];
+        bday = '';
+        adrs = <List<String>>[];
+        urls = <String>[];
         photo = null;
         continue;
       }
@@ -384,7 +606,7 @@ abstract class DavContacts {
         if (inCard) {
           final name = (fn ?? nameFromN ?? '').trim();
           if (name.isNotEmpty || phones.isNotEmpty) {
-            out.add(DavContact(uid: uid ?? name, name: name.isEmpty ? phones.first.number : name, phones: phones, categories: cats, photo: photo, emails: mails));
+            out.add(DavContact(uid: uid ?? name, name: name.isEmpty ? phones.first.number : name, phones: phones, categories: cats, photo: photo, emails: mails, birthday: bday, addresses: adrs, urls: urls));
           }
         }
         inCard = false;
@@ -418,6 +640,14 @@ abstract class DavContacts {
         case 'EMAIL':
           final m = _unescape(value).trim();
           if (m.isNotEmpty) mails.add(m.toLowerCase().startsWith('mailto:') ? m.substring(7) : m);
+        case 'BDAY':
+          if (bday.isEmpty) bday = normBirthday(value, params: params);
+        case 'ADR':
+          final r = _adrRow(params, value);
+          if (r.skip(1).any((x) => x.isNotEmpty)) adrs.add(r);
+        case 'URL':
+          final u = _unescape(value).trim();
+          if (u.isNotEmpty) urls.add(u);
         case 'CATEGORIES':
           cats.addAll(value.split(RegExp(r'(?<!\\),')).map(_unescape).map((s) => s.trim()).where((s) => s.isNotEmpty));
         case 'PHOTO':

@@ -105,7 +105,7 @@ class _ContactImportPageState extends State<ContactImportPage> {
       _running = true;
       _done = 0;
     });
-    final backend = (widget.backendFor ?? _RealBackend.new)(_book!);
+    final backend = (widget.backendFor ?? RealImportBackend.new)(_book!);
     final r = await ContactImport.run(chosen, backend, onProgress: (d, t) {
       if (mounted) setState(() => _done = d);
     });
@@ -226,8 +226,8 @@ class _ContactImportPageState extends State<ContactImportPage> {
   }
 }
 
-class _RealBackend implements ImportBackend {
-  _RealBackend(this.book);
+class RealImportBackend implements ImportBackend {
+  RealImportBackend(this.book);
   final DavCollection book;
 
   @override

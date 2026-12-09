@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_photo.dart';
 import 'package:saber/components/tasks/contact_photo_crop.dart';
+import 'package:saber/components/wheel_picker.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -32,6 +33,40 @@ Future<NewContactResult?> showEditContactDialog(BuildContext context, DavContact
     builder: (_) => NewContactDialog(edit: contact),
   );
 }
+
+/// Ein Zusatzfeld im Dialog: Bezeichnung und Wert, als Text oder als Datum.
+class _FieldRow {
+  _FieldRow({String label = '', String value = '', this.date = false, this.when, this.noYear = false})
+      : label = TextEditingController(text: label),
+        value = TextEditingController(text: value);
+  final TextEditingController label, value;
+  bool date;
+  DateTime? when;
+  bool noYear;
+
+  void dispose() {
+    label.dispose();
+    value.dispose();
+  }
+}
+
+/// `JJJJ-MM-TT` oder `--MM-TT` als Datum (ohne Jahr: 2000 als Platzhalter) und ob das Jahr fehlt.
+(DateTime?, bool) parseContactDate(String b) {
+  final full = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(b);
+  if (full != null) return (DateTime(int.parse(full.group(1)!), int.parse(full.group(2)!), int.parse(full.group(3)!)), false);
+  final md = RegExp(r'^--(\d{2})-(\d{2})$').firstMatch(b);
+  if (md != null) return (DateTime(2000, int.parse(md.group(1)!), int.parse(md.group(2)!)), true);
+  return (null, false);
+}
+
+/// Datum für die vCard: `JJJJ-MM-TT` oder ohne Jahr `--MM-TT`; leer ohne Datum.
+String contactDateString(DateTime? d, {required bool noYear}) {
+  if (d == null) return '';
+  String two(int n) => n.toString().padLeft(2, '0');
+  return noYear ? '--${two(d.month)}-${two(d.day)}' : '${d.year.toString().padLeft(4, '0')}-${two(d.month)}-${two(d.day)}';
+}
+
+String _showDate(DateTime d, bool noYear) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${noYear ? '' : d.year}';
 
 class NewContactDialog extends StatefulWidget {
   const NewContactDialog({super.key, this.phone = '', this.edit});
@@ -65,6 +100,15 @@ class _NewContactDialogState extends State<NewContactDialog> {
   Uint8List? _photo;
   var _photoChanged = false;
   var _photoRemoved = false;
+  DateTime? _bday;
+  var _bdayNoYear = false;
+
+  /// Privat- und Arbeitsadresse: Straße, PLZ, Ort, Land. Die Region bleibt unverändert erhalten.
+  final _adrHome = List.generate(4, (_) => TextEditingController());
+  final _adrWork = List.generate(4, (_) => TextEditingController());
+  var _homeRegion = '', _workRegion = '';
+  final _url = TextEditingController();
+  final _rows = <_FieldRow>[];
 
   /// Das zuletzt gewählte Originalbild (zum erneuten Einpassen ohne Qualitätsverlust).
   Uint8List? _photoOriginal;
@@ -111,6 +155,24 @@ class _NewContactDialogState extends State<NewContactDialog> {
         _mail.text = d.email;
         _note.text = d.note;
         _other.text = other.join('\n');
+        final (bd, ny) = parseContactDate(d.birthday);
+        _bday = bd;
+        _bdayNoYear = ny;
+        void adr(List<TextEditingController> c, List<String> a, void Function(String) region) {
+          if (a.length < 5) return;
+          c[0].text = a[0];
+          c[1].text = a[3];
+          c[2].text = a[1];
+          c[3].text = a[4];
+          region(a[2]);
+        }
+        adr(_adrHome, d.home, (r) => _homeRegion = r);
+        adr(_adrWork, d.work, (r) => _workRegion = r);
+        _url.text = d.url;
+        for (final f in d.fields) {
+          final (when, noYear) = f.date ? parseContactDate(f.value) : (null, false);
+          _rows.add(_FieldRow(label: f.label, value: f.date ? '' : f.value, date: f.date, when: when, noYear: noYear));
+        }
         if (!_photoChanged && !_photoRemoved) _photo ??= DavContacts.parse(text).firstOrNull?.photo;
         _loadingCard = false;
       });
@@ -126,8 +188,11 @@ class _NewContactDialogState extends State<NewContactDialog> {
 
   @override
   void dispose() {
-    for (final c in [_first, _last, _org, _mobile, _work, _home, _other, _mail, _note]) {
+    for (final c in [_first, _last, _org, _mobile, _work, _home, _other, _mail, _note, _url, ..._adrHome, ..._adrWork]) {
       c.dispose();
+    }
+    for (final r in _rows) {
+      r.dispose();
     }
     super.dispose();
   }
@@ -152,6 +217,20 @@ class _NewContactDialogState extends State<NewContactDialog> {
     }
   }
 
+  String get _birthdayText => contactDateString(_bday, noYear: _bdayNoYear);
+
+  List<List<String>> get _addressRows => [
+    if (_adrHome.any((c) => c.text.trim().isNotEmpty)) ['1', _adrHome[0].text.trim(), _adrHome[2].text.trim(), _homeRegion, _adrHome[1].text.trim(), _adrHome[3].text.trim()],
+    if (_adrWork.any((c) => c.text.trim().isNotEmpty)) ['2', _adrWork[0].text.trim(), _adrWork[2].text.trim(), _workRegion, _adrWork[1].text.trim(), _adrWork[3].text.trim()],
+  ];
+
+  List<DavField> get _fieldList => [
+    for (final r in _rows)
+      if (r.label.text.trim().isNotEmpty)
+        if (r.date ? r.when != null : r.value.text.trim().isNotEmpty)
+          DavField(r.label.text.trim(), r.date ? contactDateString(r.when, noYear: r.noYear) : r.value.text.trim(), date: r.date),
+  ];
+
   Future<void> _save() async {
     final first = _first.text.trim(), last = _last.text.trim(), org = _org.text.trim();
     final phones = [
@@ -171,7 +250,7 @@ class _NewContactDialogState extends State<NewContactDialog> {
         _error = null;
       });
       try {
-        await NextcloudDav.updateContact(edit, firstName: first, lastName: last, organization: org, phones: phones, email: _mail.text, note: _note.text, photo: _photoChanged ? _photo : null, removePhoto: _photoRemoved);
+        await NextcloudDav.updateContact(edit, firstName: first, lastName: last, organization: org, phones: phones, email: _mail.text, note: _note.text, photo: _photoChanged ? _photo : null, removePhoto: _photoRemoved, birthday: _birthdayText, addresses: _addressRows, webUrl: _url.text, fields: _fieldList);
         final name = [first, last].where((s) => s.isNotEmpty).join(' ');
         final c = edit.copyWith(name: name.isNotEmpty ? name : (org.isNotEmpty ? org : (phones.isNotEmpty ? phones.first.number : edit.name)), phones: phones, photo: _photoChanged ? _photo : null, clearPhoto: _photoRemoved);
         if (mounted) Navigator.of(context).pop(NewContactResult(c, favorite: _favorite));
@@ -204,6 +283,10 @@ class _NewContactDialogState extends State<NewContactDialog> {
         organization: org,
         note: _note.text,
         photo: _photo,
+        birthday: _birthdayText,
+        addresses: _addressRows,
+        webUrl: _url.text,
+        fields: _fieldList,
       );
       stows.contactLastBook.value = book.url.toString();
       final name = [first, last].where((s) => s.isNotEmpty).join(' ');
@@ -242,6 +325,109 @@ class _NewContactDialogState extends State<NewContactDialog> {
       _photoRemoved = false;
     });
   }
+
+  Future<void> _pickBirthday() async {
+    final d = await wheelDate(context: context, initialDate: _bday ?? DateTime(1980, 1, 1), firstDate: DateTime(1900), lastDate: DateTime.now());
+    if (d != null && mounted) setState(() => _bday = d);
+  }
+
+  Future<void> _pickRowDate(_FieldRow r) async {
+    final d = await wheelDate(context: context, initialDate: r.when ?? DateTime.now(), firstDate: DateTime(1900), lastDate: DateTime(2100));
+    if (d != null && mounted) setState(() => r.when = d);
+  }
+
+  Widget _adrBlock(String key, String title, List<TextEditingController> c) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(padding: const EdgeInsets.only(top: 12), child: Text(title, style: Theme.of(context).textTheme.labelLarge)),
+      _field('$key-street', c[0], 'Straße und Nr.', cap: TextCapitalization.words),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            SizedBox(width: 100, child: TextField(key: Key('$key-zip'), controller: c[1], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'PLZ', isDense: true, border: OutlineInputBorder()))),
+            const SizedBox(width: 8),
+            Expanded(child: TextField(key: Key('$key-city'), controller: c[2], textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Ort', isDense: true, border: OutlineInputBorder()))),
+          ],
+        ),
+      ),
+      _field('$key-country', c[3], 'Land', cap: TextCapitalization.words),
+    ],
+  );
+
+  Widget _birthdayRow() => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            key: const Key('new-contact-birthday'),
+            icon: const Icon(Icons.cake_outlined, size: 18),
+            label: Text(_bday == null ? 'Geburtstag' : 'Geburtstag: ${_showDate(_bday!, _bdayNoYear)}'),
+            onPressed: _saving ? null : _pickBirthday,
+          ),
+        ),
+        if (_bday != null) ...[
+          Tooltip(
+            message: 'Jahr unbekannt',
+            child: Checkbox(key: const Key('new-contact-birthday-noyear'), value: _bdayNoYear, onChanged: (v) => setState(() => _bdayNoYear = v ?? false)),
+          ),
+          const Text('ohne Jahr'),
+          IconButton(key: const Key('new-contact-birthday-clear'), tooltip: 'Geburtstag entfernen', icon: const Icon(Icons.close), onPressed: () => setState(() {
+            _bday = null;
+            _bdayNoYear = false;
+          })),
+        ],
+      ],
+    ),
+  );
+
+  Widget _fieldRows() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(padding: const EdgeInsets.only(top: 12), child: Text('Weitere Felder (z. B. Hochzeitstag, Kundennummer)', style: Theme.of(context).textTheme.labelLarge)),
+      for (var i = 0; i < _rows.length; i++)
+        Padding(
+          key: ObjectKey(_rows[i]),
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 110, child: TextField(key: Key('new-contact-extra-label-$i'), controller: _rows[i].label, decoration: const InputDecoration(labelText: 'Bezeichnung', isDense: true, border: OutlineInputBorder()))),
+              const SizedBox(width: 6),
+              Expanded(
+                child: _rows[i].date
+                    ? OutlinedButton(key: Key('new-contact-extra-date-$i'), onPressed: () => _pickRowDate(_rows[i]), child: Text(_rows[i].when == null ? 'Datum wählen' : _showDate(_rows[i].when!, _rows[i].noYear)))
+                    : TextField(key: Key('new-contact-extra-value-$i'), controller: _rows[i].value, decoration: const InputDecoration(labelText: 'Wert', isDense: true, border: OutlineInputBorder())),
+              ),
+              PopupMenuButton<String>(
+                key: Key('new-contact-extra-menu-$i'),
+                onSelected: (v) => setState(() {
+                  final r = _rows[i];
+                  switch (v) {
+                    case 'date':
+                      r.date = !r.date;
+                    case 'noyear':
+                      r.noYear = !r.noYear;
+                    case 'del':
+                      _rows.removeAt(i).dispose();
+                  }
+                }),
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'date', child: Text(_rows[i].date ? 'Als Text' : 'Als Datum')),
+                  if (_rows[i].date) PopupMenuItem(value: 'noyear', child: Text(_rows[i].noYear ? 'Mit Jahr' : 'Ohne Jahr')),
+                  const PopupMenuItem(value: 'del', child: Text('Feld entfernen')),
+                ],
+              ),
+            ],
+          ),
+        ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(key: const Key('new-contact-extra-add'), icon: const Icon(Icons.add), label: const Text('Feld hinzufügen'), onPressed: () => setState(() => _rows.add(_FieldRow()))),
+      ),
+    ],
+  );
 
   Widget _field(String key, TextEditingController c, String label, {TextInputType? type, TextCapitalization cap = TextCapitalization.none, int lines = 1}) => Padding(
     padding: const EdgeInsets.only(top: 8),
@@ -314,6 +500,11 @@ class _NewContactDialogState extends State<NewContactDialog> {
               _field('new-contact-home', _home, 'Privat', type: TextInputType.phone),
               if (widget.edit != null) _field('new-contact-other', _other, 'Weitere Nummern (je Zeile eine)', type: TextInputType.multiline, lines: 2),
               _field('new-contact-mail', _mail, 'E-Mail', type: TextInputType.emailAddress),
+              _birthdayRow(),
+              _adrBlock('new-contact-adr-home', 'Adresse privat', _adrHome),
+              _adrBlock('new-contact-adr-work', 'Adresse Arbeit', _adrWork),
+              _field('new-contact-url', _url, 'Webseite', type: TextInputType.url),
+              _fieldRows(),
               _field('new-contact-note', _note, 'Notiz', lines: 2),
               const SizedBox(height: 8),
               if (widget.edit != null)

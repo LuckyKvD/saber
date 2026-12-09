@@ -491,6 +491,7 @@ abstract class NextcloudDav {
       '<d:prop><c:address-data>'
       '<c:prop name="UID"/><c:prop name="FN"/><c:prop name="N"/><c:prop name="TEL"/>'
       '<c:prop name="CATEGORIES"/><c:prop name="PHOTO"/><c:prop name="EMAIL"/>'
+      '<c:prop name="BDAY"/><c:prop name="ADR"/><c:prop name="URL"/>'
       '</c:address-data></d:prop></c:addressbook-query>',
       tag: 'address-data',
     );
@@ -1460,6 +1461,10 @@ abstract class NextcloudDav {
     String note = '',
     Uint8List? photo,
     bool removePhoto = false,
+    String? birthday,
+    List<List<String>>? addresses,
+    String? webUrl,
+    List<DavField>? fields,
   }) async {
     final reason = notReadyReason();
     if (reason != null) throw StateError(reason);
@@ -1469,7 +1474,7 @@ abstract class NextcloudDav {
     // (Proxy, Kompression) und es wird ohne If-Match geschrieben.
     for (var attempt = 0; attempt < 3; attempt++) {
       final cur = await _get(url);
-      final text = DavContacts.rewrite(cur.body, first: firstName, last: lastName, org: organization, phones: phones, email: email, note: note, photo: photo, removePhoto: removePhoto);
+      final text = DavContacts.rewrite(cur.body, first: firstName, last: lastName, org: organization, phones: phones, email: email, note: note, photo: photo, removePhoto: removePhoto, birthday: birthday, addresses: addresses, url: webUrl, fields: fields);
       try {
         await _putOver(url, text, attempt < 2 ? cur.etag : null, contentType: 'text/vcard; charset=utf-8');
         return;
@@ -1545,6 +1550,10 @@ abstract class NextcloudDav {
     String organization = '',
     String note = '',
     Uint8List? photo,
+    String birthday = '',
+    List<List<String>> addresses = const [],
+    String webUrl = '',
+    List<DavField> fields = const [],
   }) async {
     final uid = _newUid();
     final fullName = [firstName, lastName]
@@ -1571,6 +1580,10 @@ abstract class NextcloudDav {
       if (email.trim().isNotEmpty)
         'EMAIL;TYPE=INTERNET:${_vcardText(email.trim())}',
       if (note.trim().isNotEmpty) 'NOTE:${_vcardText(note.trim())}',
+      ?DavContacts.bdayLine(birthday),
+      ...DavContacts.adrLines(addresses),
+      if (webUrl.trim().isNotEmpty) 'URL:${_vcardText(webUrl.trim())}',
+      ...DavContacts.fieldLines(fields),
       if (photo != null) DavContacts.photoLine(photo),
       'REV:${_stamp(DateTime.now().toUtc())}',
       'END:VCARD',

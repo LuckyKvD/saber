@@ -55,6 +55,9 @@ class ImportItem {
       if (emails.isNotEmpty) '+${emails.length} E-Mail',
       if (hasPhoto) '+Foto',
       if (groups.isNotEmpty) '+Gruppen: ${groups.join(', ')}',
+      if (birthday.isNotEmpty) '+Geburtstag',
+      if (addresses.isNotEmpty) '+Adresse',
+      if (urls.isNotEmpty) '+Webseite',
     ];
     return 'ergänzen: ${parts.join(' · ')}';
   }
@@ -153,7 +156,12 @@ abstract class ContactImport {
         final addMails = [for (final en in mails.entries) if (!haveMails.contains(en.key)) en.value];
         final addGroups = [for (final en in groups.entries) if (!haveGroups.contains(en.key)) en.value];
         final addPhoto = existing.photo == null && hasPhoto;
-        if (addPhones.isEmpty && addMails.isEmpty && addGroups.isEmpty && !addPhoto) continue;
+        // Geburtstag, Adresse und Webseite werden nur ergänzt, wenn sie in Nextcloud ganz fehlen.
+        final bday = _firstNonEmpty(list.map((a) => a.birthday));
+        final addBday = existing.birthday.isEmpty && bday.isNotEmpty;
+        final addAdr = existing.addresses.isEmpty && adr.isNotEmpty;
+        final addUrl = existing.urls.isEmpty && urls.isNotEmpty;
+        if (addPhones.isEmpty && addMails.isEmpty && addGroups.isEmpty && !addPhoto && !addBday && !addAdr && !addUrl) continue;
         out.add(ImportItem(
           kind: ImportKind.enrich,
           name: existing.name,
@@ -164,9 +172,9 @@ abstract class ContactImport {
           groups: addGroups,
           hasPhoto: addPhoto,
           note: _firstNonEmpty(list.map((a) => a.note)),
-          birthday: _firstNonEmpty(list.map((a) => a.birthday)),
-          addresses: adr.values.toList(),
-          urls: urls.toList(),
+          birthday: addBday ? bday : '',
+          addresses: addAdr ? adr.values.toList() : const [],
+          urls: addUrl ? urls.toList() : const [],
         ));
       }
     }

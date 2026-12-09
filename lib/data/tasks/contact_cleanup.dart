@@ -34,6 +34,8 @@ abstract class ContactCleanup {
     final phones = <String, Set<String>>{};
     final mails = <String, Set<String>>{};
     final photo = <String, bool>{};
+    final bdays = <String, String>{};
+    final adrs = <String, bool>{};
     for (final c in nextcloud) {
       final i = ContactSyncDiff.fromDav(c);
       final k = ContactSyncDiff.keyOf(i);
@@ -41,6 +43,8 @@ abstract class ContactCleanup {
       (phones[k] ??= {}).addAll(i.phoneKeys);
       (mails[k] ??= {}).addAll(i.mailKeys);
       photo[k] = (photo[k] ?? false) || i.hasPhoto;
+      if (i.birthday.isNotEmpty) bdays[k] = i.birthday;
+      adrs[k] = (adrs[k] ?? false) || i.hasAddress;
     }
     final groups = <String, List<AndroidContact>>{};
     for (final c in android) {
@@ -51,7 +55,7 @@ abstract class ContactCleanup {
     for (final e in groups.entries) {
       final covered = <AndroidContact>[], partial = <AndroidContact>[], missing = <AndroidContact>[];
       for (final c in e.value) {
-        switch (stateOf(c, phones: phones, mails: mails, photo: photo)) {
+        switch (stateOf(c, phones: phones, mails: mails, photo: photo, birthdays: bdays, addresses: adrs)) {
           case CleanupState.covered:
             covered.add(c);
           case CleanupState.partial:
@@ -67,11 +71,15 @@ abstract class ContactCleanup {
     return out;
   }
 
-  static CleanupState stateOf(AndroidContact c, {required Map<String, Set<String>> phones, required Map<String, Set<String>> mails, required Map<String, bool> photo}) {
+  static CleanupState stateOf(AndroidContact c, {required Map<String, Set<String>> phones, required Map<String, Set<String>> mails, required Map<String, bool> photo, Map<String, String> birthdays = const {}, Map<String, bool> addresses = const {}}) {
     final i = ContactSyncDiff.fromAndroid(c);
     final k = ContactSyncDiff.keyOf(i);
     if (k == null || !phones.containsKey(k)) return CleanupState.missing;
-    final ok = phones[k]!.containsAll(i.phoneKeys) && mails[k]!.containsAll(i.mailKeys) && (!i.hasPhoto || (photo[k] ?? false));
+    final ok = phones[k]!.containsAll(i.phoneKeys) &&
+        mails[k]!.containsAll(i.mailKeys) &&
+        (!i.hasPhoto || (photo[k] ?? false)) &&
+        (i.birthday.isEmpty || birthdays.containsKey(k)) &&
+        (!i.hasAddress || (addresses[k] ?? false));
     return ok ? CleanupState.covered : CleanupState.partial;
   }
 }

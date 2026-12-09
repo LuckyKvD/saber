@@ -14,9 +14,12 @@ import 'package:saber/pages/home/contact_import_page.dart';
 /// (Google, Samsung, DAVx5, nur Gerät). Diese Seite ändert nichts, sie zeigt nur, wo Kontakte
 /// fehlen oder sich unterscheiden.
 class ContactSyncPage extends StatefulWidget {
-  const ContactSyncPage({super.key, required this.nextcloud, this.loadAndroid, this.askPermission});
+  const ContactSyncPage({super.key, required this.nextcloud, this.loadAndroid, this.askPermission, this.reload});
 
   final List<DavContact> nextcloud;
+
+  /// Lädt die Nextcloud-Kontakte neu (für „Google/Samsung auflösen“).
+  final Future<List<DavContact>> Function()? reload;
 
   /// Liest die Android-Kontakte (für Tests ersetzbar).
   final Future<List<AndroidContact>> Function()? loadAndroid;
@@ -133,7 +136,7 @@ class _ContactSyncPageState extends State<ContactSyncPage> {
             key: const Key('sync-cleanup'),
             tooltip: 'Google/Samsung-Kontakte auflösen',
             icon: const Icon(Icons.delete_sweep_outlined),
-            onPressed: _busy || _android.isEmpty ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactDissolvePage(nextcloud: widget.nextcloud, android: _android))).then((_) => _load()),
+            onPressed: _busy || _android.isEmpty ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactDissolvePage(nextcloud: widget.nextcloud, android: _android, reload: widget.reload))).then((_) => _load()),
           ),
           IconButton(
             key: const Key('sync-backup'),

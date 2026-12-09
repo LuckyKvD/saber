@@ -44,7 +44,7 @@ class _ContactsHostState extends State<ContactsHost> {
         await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DuplicateContactsPage(initial: ContactsHost.cache, reload: ContactsHost.load)));
       },
       onSync: () async {
-        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactSyncPage(nextcloud: ContactsHost.cache)));
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactSyncPage(nextcloud: ContactsHost.cache, reload: ContactsHost.load)));
       },
     );
   }
