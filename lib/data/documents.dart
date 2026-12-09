@@ -149,6 +149,10 @@ const docImageEmbed = 'fimg';
 /// Harter Seitenumbruch: eigener Absatz mit genau dieser Einbettung; danach beginnt eine neue Seite.
 const docBreakEmbed = 'fbreak';
 
+/// Inhaltsverzeichnis: Marke in der Überschriftszeile des Verzeichnisses; der Wert ist die
+/// Zahl der Eintragszeilen darunter (siehe doc_toc.dart).
+const docTocEmbed = 'ftoc';
+
 /// Art der Tabellenzeilen-Einbettung im Quill-Delta. Eine Tabelle besteht aus
 /// aufeinanderfolgenden Absätzen mit je einer solchen Zeile (gleiche `t`-ID);
 /// jede Zeile ist damit eine Einheit für den Seitenumbruch.

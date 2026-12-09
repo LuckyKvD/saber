@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/doc_layout.dart';
+import 'package:saber/data/doc_toc.dart';
 import 'package:saber/data/documents.dart';
 
 Future<Uint8List> _zip(Map<String, List<int>> parts) async {
@@ -168,6 +169,114 @@ void main() {
       final l = DocLayout.build(doc);
       final t = paraText(l.paras.first, 0, l.paras.first.lineHeights.length);
       expect(t.decos.where((d) => d.fill).isNotEmpty, isTrue);
+    });
+  });
+  group('Inhaltsverzeichnis', () {
+    List<dynamic> sample() => [
+      {'insert': 'Kapitel Eins'},
+      {'insert': '\n', 'attributes': {'header': 1}},
+      for (var i = 0; i < 70; i++) {'insert': 'Fülltext Zeile $i\n'},
+      {'insert': 'Abschnitt 1.1'},
+      {'insert': '\n', 'attributes': {'header': 2}},
+      for (var i = 0; i < 70; i++) {'insert': 'Mehr Text $i\n'},
+      {'insert': 'Kapitel Zwei'},
+      {'insert': '\n', 'attributes': {'header': 1}},
+      {'insert': 'Ende\n'},
+    ];
+
+    test('Verzeichniszeile endet mit der Seitenzahl, Punkte dazwischen', () {
+      final t = DocToc.entryText('Einleitung', 12, 1, 450);
+      expect(t, startsWith('Einleitung ...'));
+      expect(t, endsWith(' 12'));
+      expect(DocToc.parseEntry(t), ('Einleitung', 12));
+    });
+
+    test('Zu langer Titel wird gekürzt', () {
+      final t = DocToc.entryText('Sehr ' * 60, 3, 2, 300);
+      expect(t, contains('…'));
+      expect(DocToc.parseEntry(t)!.$2, 3);
+    });
+
+    test('rebuild fügt ein Verzeichnis mit echten Seitenzahlen ein', () {
+      final doc = FederDoc(delta: sample());
+      final next = DocToc.rebuild(doc);
+      final ls = DocToc.lines(next);
+      expect(DocToc.exists(next), isTrue);
+      // Überschriftszeile + 3 Einträge
+      final count = int.parse('${(ls.first.first['insert'] as Map)[docTocEmbed]}');
+      expect(count, 3);
+      final e = [for (var i = 1; i <= 3; i++) DocToc.parseEntry(ls[i].first['insert'] as String)!];
+      expect(e[0].$1, 'Kapitel Eins');
+      expect(e[2].$1, 'Kapitel Zwei');
+      expect(e[0].$2, greaterThanOrEqualTo(1));
+      expect(e[1].$2, greaterThanOrEqualTo(e[0].$2));
+      expect(e[2].$2, greaterThan(e[0].$2));
+      // Seitenzahl stimmt mit dem Layout überein
+      final pages = DocToc.pagesOfLines(doc.withDelta(next));
+      final heads = DocToc.headings(DocToc.lines(next));
+      expect(pages[heads.last.$1], e[2].$2);
+    });
+
+    test('Aktualisieren ersetzt das alte Verzeichnis (idempotent)', () {
+      final doc = FederDoc(delta: sample());
+      final once = DocToc.rebuild(doc);
+      final twice = DocToc.rebuild(doc.withDelta(once));
+      expect(DocToc.lines(twice).length, DocToc.lines(once).length);
+      expect(twice, once);
+    });
+
+    test('Neue Überschrift erscheint nach dem Aktualisieren', () {
+      final doc = FederDoc(delta: sample());
+      final once = DocToc.rebuild(doc);
+      final more = [
+        ...once,
+        {'insert': 'Kapitel Drei'},
+        {'insert': '\n', 'attributes': {'header': 1}},
+      ];
+      final upd = DocToc.rebuild(doc.withDelta(more));
+      expect(DocToc.headings(DocToc.lines(upd)).length, 4);
+      expect(int.parse('${(DocToc.lines(upd).first.first['insert'] as Map)[docTocEmbed]}'), 4);
+    });
+
+    test('Word-Export: rechter Tabstopp mit Punkten, Titel und Seitenzahl getrennt', () {
+      final next = DocToc.rebuild(FederDoc(delta: sample()));
+      final xml = utf8.decode(DocxExport.parts(FederDoc(delta: next))['word/document.xml']! as List<int>);
+      expect(xml, contains('w:leader="dot"'));
+      expect(xml, contains('<w:tab/>'));
+      expect(xml, isNot(contains('...')));
+      expect(xml, isNot(contains('\uFFFC')));
+    });
+
+    test('Word-Import: Verzeichnis-Stile werden zum Feder-Verzeichnis', () async {
+      final r = DocxImport.parse(
+        await _zip({
+          '[Content_Types].xml': utf8.encode('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'),
+          'word/styles.xml': utf8.encode(
+            '<w:styles $_ns>'
+            '<w:style w:type="paragraph" w:styleId="Verzeichnis1"><w:name w:val="toc 1"/></w:style>'
+            '<w:style w:type="paragraph" w:styleId="Verzeichnis2"><w:name w:val="toc 2"/></w:style>'
+            '<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/></w:style>'
+            '</w:styles>',
+          ),
+          'word/document.xml': utf8.encode(
+            '<w:document $_ns><w:body>'
+            '<w:p><w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr><w:r><w:t>Inhalt</w:t></w:r></w:p>'
+            '<w:p><w:pPr><w:pStyle w:val="Verzeichnis1"/><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9000"/></w:tabs></w:pPr>'
+            '<w:r><w:t>Einleitung</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>3</w:t></w:r></w:p>'
+            '<w:p><w:pPr><w:pStyle w:val="Verzeichnis2"/></w:pPr><w:r><w:t>Unterpunkt</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>4</w:t></w:r></w:p>'
+            '<w:p><w:r><w:t>Danach</w:t></w:r></w:p>'
+            '</w:body></w:document>',
+          ),
+        }),
+      );
+      final ls = DocToc.lines(r.doc.delta);
+      expect(DocToc.exists(r.doc.delta), isTrue);
+      expect(DocToc.lines(r.doc.delta).first.first['insert'], {docTocEmbed: '2'});
+      expect(ls[0][1]['insert'], 'Inhalt');
+      expect(DocToc.parseEntry(ls[1].first['insert'] as String), ('Einleitung', 3));
+      expect(DocToc.parseEntry(ls[2].first['insert'] as String), ('Unterpunkt', 4));
+      expect(ls[2].last['attributes'], {'indent': 1});
+      expect(ls[3].first['insert'], 'Danach');
     });
   });
 }

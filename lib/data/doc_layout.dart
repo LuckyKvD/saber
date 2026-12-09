@@ -359,7 +359,7 @@ class PlacedDeco {
       sb.write('\uFFFC');
       runAt.add(ri);
     } else {
-      sb.write(r.pageBreak ? '\uFFFC' : DocLayout.shown(r));
+      sb.write(r.pageBreak || r.toc != null ? '\uFFFC' : DocLayout.shown(r));
       for (var k = 0; k < r.text.length; k++) {
         runAt.add(ri);
       }
@@ -536,7 +536,7 @@ class DocLayout {
 
   /// Angezeigter Text eines Laufs (gleiche Länge wie [DocRun.text]).
   static String shown(DocRun r) {
-    if (r.pageBreak) return '\u200B';
+    if (r.pageBreak || r.toc != null) return '\u200B';
     if (r.script == null) return r.text;
     return _scriptMapped(r) ?? r.text;
   }
@@ -597,7 +597,7 @@ class DocLayout {
     for (final r in p.runs) {
       key.write(
         '${r.text}\u0001${r.bold ? 1 : 0}${r.italic ? 1 : 0}${r.underline ? 1 : 0}${r.strike ? 1 : 0}'
-        '${r.size}\u0001${r.font}\u0001${r.color}\u0001${r.script}\u0001${r.bg}\u0001${r.pageBreak ? 1 : 0}',
+        '${r.size}\u0001${r.font}\u0001${r.color}\u0001${r.script}\u0001${r.bg}\u0001${r.pageBreak ? 1 : 0}${r.toc}',
       );
       final id = r.image;
       if (id != null) {
@@ -1293,6 +1293,10 @@ class DocLayout {
         spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
         dims.add(PlaceholderDimensions(size: Size(w, h), alignment: PlaceholderAlignment.bottom));
         refs.add((id, length, free));
+        length += 1;
+      } else if (r.toc != null) {
+        spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
+        dims.add(const PlaceholderDimensions(size: Size(0, 1), alignment: PlaceholderAlignment.bottom));
         length += 1;
       } else if (r.pageBreak) {
         spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));

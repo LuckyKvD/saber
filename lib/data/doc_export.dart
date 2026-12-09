@@ -28,6 +28,7 @@ class DocRun {
     this.script,
     this.bg,
     this.pageBreak = false,
+    this.toc,
   });
 
   final String text;
@@ -53,6 +54,9 @@ class DocRun {
   /// Harter Seitenumbruch (Einbettung).
   final bool pageBreak;
 
+  /// Marke des Inhaltsverzeichnisses: Zahl der Eintragszeilen darunter.
+  final int? toc;
+
   DocRun withText(String t) => DocRun(
     t,
     bold: bold,
@@ -67,6 +71,7 @@ class DocRun {
     script: script,
     bg: bg,
     pageBreak: pageBreak,
+    toc: toc,
   );
 
   DocRun withBold() => DocRun(
@@ -83,6 +88,7 @@ class DocRun {
     script: script,
     bg: bg,
     pageBreak: pageBreak,
+    toc: toc,
   );
 }
 
@@ -147,6 +153,8 @@ List<DocPara> parseDelta(List<dynamic> ops) {
       final row = insert[docRowEmbed];
       if (row is String) cur.runs.add(DocRun('\uFFFC', row: row));
       if (insert[docBreakEmbed] != null) cur.runs.add(DocRun('\uFFFC', pageBreak: true));
+      final toc = insert[docTocEmbed];
+      if (toc != null) cur.runs.add(DocRun('\uFFFC', toc: int.tryParse('$toc') ?? 0));
       continue;
     }
     if (insert is! String) continue;
@@ -362,6 +370,7 @@ abstract class DocxExport {
   }) {
     final body = StringBuffer();
     var counter = 0;
+    var tocLeft = 0;
     String? tableId;
     StringBuffer? tbl;
     void closeTable() {
@@ -386,6 +395,16 @@ abstract class DocxExport {
         continue;
       }
       closeTable();
+      var tocEntry = false;
+      if (!hf && !tight) {
+        final t0 = para.runs.firstOrNull?.toc;
+        if (t0 != null) {
+          tocLeft = t0;
+        } else if (tocLeft > 0) {
+          tocLeft--;
+          tocEntry = true;
+        }
+      }
       String? prefix;
       if (!hf && para.list == 'ordered') {
         counter++;
@@ -403,7 +422,9 @@ abstract class DocxExport {
         'justify' => 'both',
         _ => null,
       };
+      final tabPos = maxImageW < 5000 ? (maxImageW * 20).round() : 9000;
       final ppr = StringBuffer('<w:pPr>')
+        ..write(tocEntry ? '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="$tabPos"/></w:tabs>' : '')
         ..write(
           (hf || tight)
               ? '<w:spacing w:before="0" w:after="0" w:line="${((para.lineHeight ?? 1.15) * 240).round()}" w:lineRule="auto"/>'
@@ -436,6 +457,14 @@ abstract class DocxExport {
         );
       }
       for (final run in para.runs) {
+        if (run.toc != null) continue;
+        if (tocEntry) {
+          final m = RegExp(r'^(.*?)\s*\.{3,}\s*(\d+)$').firstMatch(run.text);
+          if (m != null) {
+            body.write(_runXml(para, run, textOverride: '${m.group(1)}\t${m.group(2)}'));
+            continue;
+          }
+        }
         if (run.pageBreak) {
           if (!hf && !tight) body.write('<w:r><w:br w:type="page"/></w:r>');
           continue;

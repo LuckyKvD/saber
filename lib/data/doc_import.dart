@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:image/image.dart' as img;
 import 'package:saber/data/doc_layout.dart';
+import 'package:saber/data/doc_toc.dart';
 import 'package:saber/data/documents.dart';
 import 'package:xml/xml.dart';
 
@@ -278,6 +279,44 @@ class _Importer {
   bool _inCell = false;
   bool _brHere = false;
 
+  // Word-Inhaltsverzeichnis: Einträge sammeln und als Feder-Verzeichnis ausgeben
+  final _tocPending = <(int, String, int)>[];
+  String? _tocHeading;
+
+  static final _tocEntryStyle = RegExp(r'^(?:toc|verzeichnis|inhaltsverzeichnis)\s*(\d)\b', caseSensitive: false);
+  static final _tocHeadingStyle = RegExp(r'^(?:toc\s*heading|inhaltsverzeichnis(?:\s*[üu]e?berschrift)?|verzeichnis[üu]e?berschrift)$', caseSensitive: false);
+
+  String _plainOf(XmlElement p) {
+    final b = StringBuffer();
+    for (final e in p.descendantElements) {
+      final n = e.name.local;
+      if (n == 't') {
+        b.write(e.innerText);
+      } else if (n == 'tab' && e.parentElement?.name.local != 'tabs') {
+        b.write('\t');
+      }
+    }
+    return b.toString();
+  }
+
+  void _flushToc(_Out out) {
+    if (_tocPending.isEmpty) {
+      _tocHeading = null;
+      return;
+    }
+    final contentW = DocLayout.pageW - (margins.left + margins.right) * DocLayout.ptPerCm;
+    if (!out.endsInNewline) out.endPara(const {});
+    out.embed(docTocEmbed, '${_tocPending.length}');
+    out.text(_tocHeading ?? DocToc.title, {'bold': true, 'size': '16'});
+    out.endPara(const {});
+    for (final e in _tocPending) {
+      out.text(e.$3 > 0 ? DocToc.entryText(e.$2, e.$3, e.$1, contentW) : e.$2, const {});
+      out.endPara(e.$1 > 1 ? {'indent': e.$1 - 1} : const {});
+    }
+    _tocPending.clear();
+    _tocHeading = null;
+  }
+
   XmlElement? _xml(String path) {
     final b = files[path];
     if (b == null) return null;
@@ -350,6 +389,7 @@ class _Importer {
     final out = _Out();
     _hf = false;
     _blocks(body.childElements, out);
+    _flushToc(out);
     if (!out.endsInNewline || out.ops.isEmpty) out.endPara(const {});
 
     List<dynamic> hf(String kind, String type) {
@@ -581,6 +621,23 @@ class _Importer {
     final pPr = _c(p, 'pPr');
     final styleId = _a(_c(pPr, 'pStyle'), 'val') ?? _defParaStyle;
     final st = _style(styleId);
+    if (!_hf && !_inCell) {
+      final stName = (styleId != null ? styles[styleId]?.name : null) ?? styleId ?? '';
+      final em = _tocEntryStyle.firstMatch(stName) ?? (styleId == null ? null : _tocEntryStyle.firstMatch(styleId));
+      if (em != null) {
+        final raw = _plainOf(p).replaceAll('\u00A0', ' ');
+        final cut = raw.lastIndexOf('\t');
+        final title = (cut >= 0 ? raw.substring(0, cut) : raw).replaceAll('\t', ' ').trim();
+        final page = cut >= 0 ? int.tryParse(raw.substring(cut + 1).trim()) ?? 0 : 0;
+        if (title.isNotEmpty) _tocPending.add((int.parse(em.group(1)!).clamp(1, 3), title, page));
+        return;
+      }
+      if (_tocHeadingStyle.hasMatch(stName.trim()) || (styleId != null && _tocHeadingStyle.hasMatch(styleId))) {
+        _tocHeading = _plainOf(p).trim();
+        return;
+      }
+      _flushToc(out);
+    }
     final pp = _Pp()
       ..over(_defPp)
       ..over(st.$1)

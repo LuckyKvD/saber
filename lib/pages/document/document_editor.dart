@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_images.dart';
+import 'package:saber/data/doc_toc.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/pages/document/sheet_table_dialog.dart';
@@ -356,6 +358,8 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           await SharePlus.instance.share(
             ShareParams(files: [XFile(file.path)]),
           );
+        case 'toc':
+          _updateToc();
         case 'words':
           final n = countWords(_doc.delta);
           _snack('$n Wörter');
@@ -423,6 +427,27 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('OK')),
         ],
       ),
+    );
+  }
+
+  /// Fügt ein Inhaltsverzeichnis an der Schreibmarke ein oder aktualisiert das vorhandene
+  /// (Überschriften der Ebenen 1–3, Seitenzahlen aus dem echten Seitenlayout).
+  void _updateToc() {
+    final c = _controller;
+    if (c == null) return;
+    _syncDoc();
+    final old = c.document.toDelta().toJson();
+    final had = DocToc.exists(old);
+    final next = DocToc.rebuild(_doc.withDelta(old), insertAtLine: DocToc.lineAt(old, c.selection.start));
+    final diff = Delta.fromJson(old).diff(Delta.fromJson(next));
+    c.compose(diff, c.selection, ChangeSource.local);
+    _rev++;
+    _markDirty();
+    final n = DocToc.headings(DocToc.lines(next)).length;
+    _snack(
+      n == 0
+          ? 'Keine Überschriften gefunden. Überschriften (Ebene 1–3) im Format-Menü setzen, dann Verzeichnis aktualisieren.'
+          : (had ? 'Inhaltsverzeichnis aktualisiert ($n Einträge).' : 'Inhaltsverzeichnis eingefügt ($n Einträge). Nach Änderungen im ⋮-Menü aktualisieren.'),
     );
   }
 
@@ -502,6 +527,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               PopupMenuItem(value: 'pdf', child: Text('Drucken / als PDF speichern')),
               PopupMenuDivider(),
               PopupMenuItem(value: 'template', child: Text('Als Vorlage speichern …')),
+              PopupMenuItem(value: 'toc', child: Text('Inhaltsverzeichnis einfügen / aktualisieren')),
               PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
             ],
           ),
