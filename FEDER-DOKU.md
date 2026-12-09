@@ -1155,3 +1155,19 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - **Feder-Browser** (`lib/pages/browser/feder_browser.dart`, `webview_flutter`): Adressleiste (Adresse oder Suche über DuckDuckGo), Seitenübersetzung (Textknoten per JS, DeepL/KI), Lesezeichen speichern, extern öffnen. Schalter „Links im Feder-Browser öffnen“ (`linksInFeder`) gilt für News, Mails und Lesezeichen (`openLink`).
 - **Nextcloud-Lesezeichen** (`lib/data/bookmarks/bookmarks_api.dart`, `lib/pages/browser/bookmarks_page.dart`): REST v2 der Bookmarks-App mit dem App-Passwort: lesen, suchen, Ordner und Tags filtern, anlegen, ändern, löschen, Ordner und Tags verwalten. Einstieg: Dashboard ⋮ → „Lesezeichen (Nextcloud)“ bzw. „Browser“.
 - Datenschutz: Text geht nur auf Befehl (oder bei eingeschalteter Automatik) an DeepL bzw. KI-Anbieter.
+
+
+## Dokumente: Word-Funktionen (Phase 9, Teil 1)
+
+- **Harter Seitenumbruch:** eigener Absatz mit der Einbettung `fbreak`; danach beginnt im Layout eine neue Seite.
+  Im Editor als gestrichelte Linie „Seitenumbruch“ sichtbar, Schaltfläche in der Formatleiste. Word-Import:
+  `<w:br w:type="page"/>` und `pageBreakBefore`; Export: `<w:br w:type="page"/>`.
+- **Hoch-/Tiefgestellt:** Quill-Attribut `script`. Ziffern und `+ - = ( )` werden als Unicode-Hoch/Tief-Zeichen
+  gesetzt (gleiche Länge), alle anderen Zeichen nur verkleinert (62 %), ohne Grundlinienverschiebung. Word: `vertAlign`.
+- **Textmarker:** Quill-Attribut `background`. Word-Import: `highlight` (benannte Farben) und `shd fill`; Export: `shd`. PDF: gefülltes Rechteck.
+- **Inhaltsverzeichnis:** Zeile mit Einbettung `ftoc` (Wert = Zahl der Eintragszeilen) + Eintragszeilen `Titel .... 12`
+  (Punkte per Textmessung bis zum rechten Rand). Menü ⋮ → „Inhaltsverzeichnis einfügen / aktualisieren“ baut es aus den
+  Überschriften (Ebene 1–3) neu auf; Seitenzahlen aus dem echten Layout (bis zu 4 Durchläufe, da das Verzeichnis selbst Platz braucht).
+  Word-Export: rechter Tabstopp mit Punktführung. Word-Import: Absatzformate `toc N`/`Verzeichnis N` werden zum Verzeichnis.
+  Das Verzeichnis ist statisch (wie in Word nach „Aktualisieren“): nach Änderungen neu aktualisieren.
+- **Offen:** Fußnoten (Seitenfuß-Layout), Stichwortverzeichnis.
