@@ -298,6 +298,7 @@ class Stows {
 
   /// Offene Browser-Tabs merken (Adressen im Keystore, nicht synchronisiert).
   final browserRememberTabs = PlainStow('browserRememberTabs', true, volatile: !_isOnMainIsolate);
+  final browserDesktop = PlainStow('browserDesktop', false, volatile: !_isOnMainIsolate);
   final browserTabs = SecureStow('browserTabs', '', volatile: !_isOnMainIsolate);
 
   /// Lesezeichenzeile im Feder-Browser zeigen.

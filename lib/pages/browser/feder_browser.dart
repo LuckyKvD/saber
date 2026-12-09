@@ -68,6 +68,22 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   final _addr = TextEditingController();
   final _focus = FocusNode();
   bool _translating = false;
+
+  static const _desktopUa =
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  static const _desktopViewportJs = "(function(){var m=document.querySelector('meta[name=viewport]');"
+      "if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m);}"
+      "m.content='width=1280';})()";
+
+  Future<void> _toggleDesktop() async {
+    final on = !stows.browserDesktop.value;
+    stows.browserDesktop.value = on;
+    for (final t in _tabs) {
+      await t.c.setUserAgent(on ? _desktopUa : null);
+    }
+    await _c.reload();
+    if (mounted) setState(() {});
+  }
   String? _status; // Hinweiszeile über der Seite (ein Snackbar kann unter der WebView verschwinden)
 
   _BTab get _t => _tabs[_cur];
@@ -126,6 +142,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     late final _BTab t;
     final c = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setUserAgent(stows.browserDesktop.value ? _desktopUa : null)
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (p) {
@@ -140,6 +157,10 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
             }
           },
           onPageFinished: (u) async {
+            if (stows.browserDesktop.value) {
+              // Breites Layout erzwingen, sonst bleibt manche Seite trotz Desktop-Kennung schmal.
+              unawaited(t.c.runJavaScript(_desktopViewportJs).catchError((_) {}));
+            }
             final title = await t.c.getTitle();
             final back = await t.c.canGoBack();
             if (mounted) {
@@ -474,6 +495,8 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                     unawaited(BookmarksCache.instance.ensure());
                   case 'newtab':
                     _addTab();
+                  case 'desktop':
+                    await _toggleDesktop();
                   case 'bookmark':
                     unawaited(_bookmark());
                   case 'engine':
@@ -492,6 +515,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'newtab', child: Text('Neuer Tab')),
+                PopupMenuItem(value: 'desktop', child: Text(stows.browserDesktop.value ? 'Mobile Ansicht' : 'Desktop-Ansicht')),
                 const PopupMenuItem(value: 'bookmarks', child: Text('Lesezeichen verwalten …')),
                 const PopupMenuItem(value: 'bookmark', child: Text('Als Lesezeichen speichern')),
                 const PopupMenuItem(value: 'forward', child: Text('Vorwärts')),

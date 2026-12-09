@@ -241,20 +241,27 @@ class _BookmarksPageState extends State<BookmarksPage> {
 
   /// Verschiebt einen Eintrag innerhalb des aktuellen Ordners: 'top', 'up', 'down', 'bottom'.
   Future<void> _reorder(OrderItem item, String mode) async {
-    final folders = [for (final f in _cache.subfolders(_cur)) OrderItem('folder', f.id)];
-    final marks = [for (final b in _cache.inFolder(_cur)) OrderItem('bookmark', b.id)];
-    final list = item.isFolder ? folders : marks;
-    final i = list.indexOf(item);
-    if (i < 0) return;
-    list.removeAt(i);
-    final to = switch (mode) {
-      'top' => 0,
-      'bottom' => list.length,
-      'up' => (i - 1).clamp(0, list.length),
-      _ => (i + 1).clamp(0, list.length),
-    };
-    list.insert(to, item);
-    await _run(() => _api.setChildOrder(_cur, [...folders, ...marks]));
+    await _run(() async {
+      // Der Server verlangt ALLE Kinder des Ordners. Darum die echte Reihenfolge frisch holen
+      // (der lokale Zwischenspeicher kann veraltet sein oder Einträge nicht kennen).
+      final server = (await _api.childOrder(folder: _cur, layers: 1))[_cur] ?? const <OrderItem>[];
+      final all = [...server];
+      if (!all.contains(item)) all.add(item);
+      final same = [for (final e in all) if (e.isFolder == item.isFolder) e];
+      final i = same.indexOf(item);
+      same.removeAt(i);
+      final to = switch (mode) {
+        'top' => 0,
+        'bottom' => same.length,
+        'up' => (i - 1).clamp(0, same.length),
+        _ => (i + 1).clamp(0, same.length),
+      };
+      same.insert(to, item);
+      // Ordner und Lesezeichen behalten ihre Plätze; nur die Gruppe des Eintrags wird neu geordnet.
+      var k = 0;
+      final result = [for (final e in all) e.isFolder == item.isFolder ? same[k++] : e];
+      await _api.setChildOrder(_cur, result);
+    });
   }
 
   // ------------------------------------------------------------ Auswahl
