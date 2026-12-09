@@ -170,8 +170,8 @@ class _NewContactDialogState extends State<NewContactDialog> {
         adr(_adrWork, d.work, (r) => _workRegion = r);
         _url.text = d.url;
         for (final f in d.fields) {
-          final (when, noYear) = f.date ? parseContactDate(f.value) : (null, false);
-          _rows.add(_FieldRow(label: f.label, value: f.date ? '' : f.value, date: f.date, when: when, noYear: noYear));
+          final (day, noYear) = f.date ? parseContactDate(f.value) : (null, false);
+          _rows.add(_FieldRow(label: f.label, value: f.date ? '' : f.value, date: f.date, when: day, noYear: noYear));
         }
         if (!_photoChanged && !_photoRemoved) _photo ??= DavContacts.parse(text).firstOrNull?.photo;
         _loadingCard = false;
