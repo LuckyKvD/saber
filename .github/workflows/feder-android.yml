@@ -95,6 +95,7 @@ jobs:
           name: dash-goldens-${{ github.run_number }}
           path: test/goldens/dash_*.png
           if-no-files-found: ignore
+          retention-days: 1
 
       - name: Startseiten-Bilder in Branch dash-goldens ablegen
         if: always() && github.event_name != 'pull_request'
@@ -128,3 +129,4 @@ jobs:
         with:
           name: Feder-Build-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 1
