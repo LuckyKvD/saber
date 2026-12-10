@@ -1234,3 +1234,46 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 - Angezeigt wird „Feder 1.0.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.0.1-beta`, Build-Nummer = 200000 + Lauf-Nummer.
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
+
+## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
+
+- **Wähltastatur** (`dashboard.dart`, `dial_pad.dart`): öffnet sofort. Die Kontakte laden im Hintergrund nach und erscheinen über `liveContacts` (ValueListenable) in der geöffneten Tastatur. Vorher wartete sie bis zu 8 s auf das Laden und startete einen zweiten, parallelen Komplettabruf.
+- **Favoriten auf der Startseite:** Der Zwischenspeicher (`stows.dashFavCache`) wird beim Start sofort angezeigt, erst danach folgt die Aktualisierung vom Server. Das Laden läuft als Einzelflug (`_favsFlight`), parallele Aufrufe teilen sich einen Abruf. **Fakt (getestet):** deutlich schneller.
+- **Auswahlräder** (`wheel_picker.dart`): Stunde und Minute laufen endlos (23 → 00). Das Jahr läuft nicht endlos (`loop: false`).
+- **Kalender: Wischen** (`calendar_page.dart`, `time_grid.dart`): Wischen nach links/rechts wechselt in Tages-, Wochen-, Monats- und Jahresansicht den Zeitraum (Geschwindigkeit über 300). Während eines Verschiebens, Aufziehens oder Anlegens ist die Geste aus. **Unsicher:** Wie sich das Wischen in der Wochenansicht anfühlt; nur teilweise getestet.
+- Tests: `test/dial_pad_test.dart`, `test/wheel_picker_test.dart`.
+
+## Rufnummern überall wählen (Build 545)
+
+- **Erkennung** (`lib/data/phone_number.dart`): `PhoneNumber.findAll/clean/contains`. Gilt als Nummer: mit `+` oder `0` am Anfang ab 6 Ziffern, sonst ab 7 Ziffern, höchstens 15. Daten, Postleitzahlen, Jahreszahlen und Uhrzeiten werden ausgeschlossen. `fixHandwriting` und `fromHandwriting` korrigieren typische Verwechslungen der Handschrifterkennung.
+- **Anruf-Knopf** (`lib/components/phone_call_button.dart`): `callNumbers` (bei mehreren Nummern Auswahl), `PhoneCallSuffix` und `withPhoneCall` hängen den Knopf an Textfelder, sobald der Text eine Nummer enthält.
+- **Eingebaut in:** Kontakt anlegen (Telefon- und Sonstige-Felder), Termin (Titel, Ort, Notizen), Aufgabe (Titel, Beschreibung), Aufgabe aus Kontakt anlegen, Kontaktsuche und jede Zeile der Kontaktliste (`call-<uid>`).
+- **Lasso in Notizen:** Auswahlleiste mit Knopf `selection-call`. Ablauf: Handschrift erkennen (ML Kit, `InkRecognition.recognize`), Nummer ableiten, Dialog mit bearbeitbarer Nummer, dann Anruf. So lässt sich eine Fehlerkennung vor dem Wählen korrigieren.
+- **Nicht abgedeckt (Fakt):** Word-Dokumente (Quill), Mailtext, Tagebuch und Notiztext-Felder. Dort gibt es noch keinen Wähl-Knopf.
+- Test: `test/phone_number_test.dart`. **Unsicher:** Die Handschrift-Erkennung auf dem Gerät ist nicht getestet; im CI läuft nur die Logik.
+
+## Erinnerungsfenster in der App (Build 545)
+
+- Wird ein Termin oder eine Aufgabe fällig, während Feder offen ist, erscheint mittig ein Fenster (`lib/components/notify/due_dialog.dart`, gesteuert von `lib/data/notify/due_popup.dart`). Ein Zeitgeber prüft alle 20 s und beim Zurückkehren in die App.
+- **Aufgaben:** Erledigt, OK, Verschieben. **Termine:** OK, Verschieben. Verschieben: 10, 30, 60 Minuten oder bis morgen früh. Das Fenster schließt sich nicht durch Tippen daneben.
+- **Logik** (`notices.dart`): `dueNow()` liefert Fälliges im Fenster von 6 Stunden (`Notices.dueWindow`), `answerDue` erledigt oder bestätigt, `snoozeDue` merkt sich die Verschiebung unter dem Zustandsschlüssel `snz` und plant die Erinnerung neu. Das Fenster erscheint nur, wenn Meldungen eingeschaltet sind und der Kalender geladen ist.
+- **Einstellung:** Schalter „Erinnerungsfenster in der App“ (`stows.noticeDialog`, Standard an).
+- Test: `test/due_popup_test.dart`.
+
+## Android-Widget: schneller Abgleich (Build 545)
+
+- **Fakt:** Das Widget bekommt seine Daten nur, wenn die Startseite der App geladen wird (`AgendaWidget.push`). `updatePeriodMillis` (30 Minuten) zeichnet nur lokale Daten neu.
+- **Abhaken im Widget:** Der Auftrag läuft als beschleunigter Arbeitsauftrag (`setExpedited`, ab Android 12) statt als gewöhnlicher.
+- **Abhaken in der App:** Nach jeder Erledigung einer Aufgabe (`NextcloudDav.onTaskCompleted`) wird die Zeile im Widget sofort ausgeblendet (`AgendaWidget.hideDone`, Kanalmethode `confirmDone`). Gilt nicht für Wiederholungen.
+- **Offen (Fakt):** Änderungen, die auf einem anderen Gerät oder direkt in Nextcloud entstehen, erreichen das Widget erst, wenn die Startseite lädt. Dafür wäre ein eigener Hintergrundabgleich nötig. **Unsicher:** Samsung/Android kann Widget-Aktualisierungen zusätzlich verzögern (Energiesparen).
+
+## Mail: breite Tabellen
+
+- HTML-Mails mit schmaler Tabelle (feste Breite) erschienen als schmale Spalte. `MailHtml._widenTables` setzt in den ersten zwei Tabellenebenen ohne Breitenangabe `width:100%`. Test: `test/mail_tables_test.dart`.
+- **Unsicher:** Nur durch Test belegt; die ursprüngliche Mail war nicht mehr verfügbar.
+
+## Build und Artefakte
+
+- Der APK-Workflow (`feder-android.yml`) startet bei jedem Push auf `feature/post-4`. Grund: Nach dem Löschen der Läufe war der Workflow nicht mehr startbar, weil er nicht auf dem Standardzweig liegt. **Vor einem Zusammenführen prüfen, ob dieser Auslöser bleiben soll.**
+- Artefakte (APK, Golden-Bilder) haben `retention-days: 1` und verfallen nach einem Tag.
+- **Fakt:** Artefakte öffentlicher Repositories kann jeder angemeldete GitHub-Nutzer herunterladen. Fork-Läufe erhalten keine Geheimnisse (Signaturschlüssel). Läufe starten nur bei Push auf `feder`/`feature/post-4` oder von Hand durch Schreibberechtigte.
