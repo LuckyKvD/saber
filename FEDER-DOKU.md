@@ -1240,7 +1240,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - **Wähltastatur** (`dashboard.dart`, `dial_pad.dart`): öffnet sofort. Die Kontakte laden im Hintergrund nach und erscheinen über `liveContacts` (ValueListenable) in der geöffneten Tastatur. Vorher wartete sie bis zu 8 s auf das Laden und startete einen zweiten, parallelen Komplettabruf.
 - **Favoriten auf der Startseite:** Der Zwischenspeicher (`stows.dashFavCache`) wird beim Start sofort angezeigt, erst danach folgt die Aktualisierung vom Server. Das Laden läuft als Einzelflug (`_favsFlight`), parallele Aufrufe teilen sich einen Abruf. **Fakt (getestet):** deutlich schneller.
 - **Auswahlräder** (`wheel_picker.dart`): Stunde und Minute laufen endlos (23 → 00). Das Jahr läuft nicht endlos (`loop: false`).
-- **Kalender: Wischen** (`calendar_page.dart`, `time_grid.dart`): Wischen nach links/rechts wechselt in Tages-, Wochen-, Monats- und Jahresansicht den Zeitraum (Geschwindigkeit über 300). Während eines Verschiebens, Aufziehens oder Anlegens ist die Geste aus. **Unsicher:** Wie sich das Wischen in der Wochenansicht anfühlt; nur teilweise getestet.
+- **Kalender: Wischen** (`calendar_page.dart`, `time_grid.dart`): Wischen nach links/rechts wechselt in Tages-, Wochen-, Monats- und Jahresansicht den Zeitraum (Geschwindigkeit über 300). Während eines Verschiebens, Aufziehens oder Anlegens ist die Geste aus. **Fakt (getestet):** Das Wischen funktioniert, auch in der Wochenansicht.
 - Tests: `test/dial_pad_test.dart`, `test/wheel_picker_test.dart`.
 
 ## Rufnummern überall wählen (Build 545)
@@ -1250,7 +1250,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - **Eingebaut in:** Kontakt anlegen (Telefon- und Sonstige-Felder), Termin (Titel, Ort, Notizen), Aufgabe (Titel, Beschreibung), Aufgabe aus Kontakt anlegen, Kontaktsuche und jede Zeile der Kontaktliste (`call-<uid>`).
 - **Lasso in Notizen:** Auswahlleiste mit Knopf `selection-call`. Ablauf: Handschrift erkennen (ML Kit, `InkRecognition.recognize`), Nummer ableiten, Dialog mit bearbeitbarer Nummer, dann Anruf. So lässt sich eine Fehlerkennung vor dem Wählen korrigieren.
 - **Nicht abgedeckt (Fakt):** Word-Dokumente (Quill), Mailtext, Tagebuch und Notiztext-Felder. Dort gibt es noch keinen Wähl-Knopf.
-- Test: `test/phone_number_test.dart`. **Unsicher:** Die Handschrift-Erkennung auf dem Gerät ist nicht getestet; im CI läuft nur die Logik.
+- Test: `test/phone_number_test.dart`. **Fakt (getestet):** Die Handschrift-Erkennung beim Wählen per Lasso funktioniert auf dem Gerät.
 
 ## Erinnerungsfenster in der App (Build 545)
 
