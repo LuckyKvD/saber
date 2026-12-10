@@ -1,4 +1,5 @@
 import '../wheel_picker.dart';
+import 'package:saber/components/phone_call_button.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -464,7 +465,7 @@ class _TaskEditorState extends State<TaskEditor> {
                       focusNode: _titleFocus,
                       autofocus: t == null && widget.initialText == null,
                       textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(labelText: 'Titel', helperText: 'Datum, Uhrzeit, „dringend“ und #Tags im Satz werden erkannt'),
+                      decoration: withPhoneCall(const InputDecoration(labelText: 'Titel', helperText: 'Datum, Uhrzeit, „dringend“ und #Tags im Satz werden erkannt'), _title),
                       onChanged: (_) {
                         if (_note != null) setState(() => _note = null);
                       },
@@ -482,7 +483,7 @@ class _TaskEditorState extends State<TaskEditor> {
                       minLines: 2,
                       maxLines: 6,
                       textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(labelText: 'Beschreibung / Notizen'),
+                      decoration: withPhoneCall(const InputDecoration(labelText: 'Beschreibung / Notizen'), _desc),
                     ),
                     const SizedBox(height: 8),
                     _whenRow(label: 'Beginn', value: _start, hasTime: _startTime, due: false),

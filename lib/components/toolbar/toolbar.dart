@@ -67,6 +67,7 @@ class Toolbar extends StatefulWidget {
     required this.sendToNextcloud,
     required this.solveMath,
     required this.convertToText,
+    required this.callSelection,
     required this.linkSelection,
     required this.insertTable,
     required this.insertTemplate,
@@ -126,6 +127,9 @@ class Toolbar extends StatefulWidget {
   final void Function(NcKind kind) sendToNextcloud;
   final VoidCallback solveMath;
   final VoidCallback convertToText;
+
+  /// Feder: markierte Handschrift als Rufnummer lesen und wählen.
+  final VoidCallback callSelection;
   final VoidCallback linkSelection;
 
   /// Feder: Tabelle einfügen bzw. ausgewählte Tabelle um Zeilen/Spalten erweitern.
@@ -858,6 +862,7 @@ class _ToolbarState extends State<Toolbar> {
                 sendToNextcloud: widget.sendToNextcloud,
                 solveMath: widget.solveMath,
                 convertToText: widget.convertToText,
+                callSelection: widget.callSelection,
                 linkSelection: widget.linkSelection,
                 hasTable: (widget.currentTool as Select).selectResult.strokes
                     .any((s) => s.tableAxis != null),

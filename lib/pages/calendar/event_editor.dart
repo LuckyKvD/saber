@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../components/wheel_picker.dart';
+import 'package:saber/components/phone_call_button.dart';
 import 'package:saber/components/tasks/color_dots.dart';
 import 'package:saber/data/navigate.dart';
 import 'package:saber/components/tasks/links_section.dart';
@@ -569,7 +570,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
               controller: _title,
               autofocus: e == null,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Titel', border: OutlineInputBorder()),
+              decoration: withPhoneCall(const InputDecoration(labelText: 'Titel', border: OutlineInputBorder()), _title),
             ),
             const SizedBox(height: 12),
             if (e == null)
@@ -631,7 +632,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
             const SizedBox(height: 12),
             TextField(
               controller: _location,
-              decoration: InputDecoration(
+              decoration: withPhoneCall(InputDecoration(
                 labelText: 'Ort',
                 border: const OutlineInputBorder(),
                 prefixIcon: ListenableBuilder(
@@ -643,14 +644,14 @@ class _EventEditorPageState extends State<EventEditorPage> {
                     onPressed: _location.text.trim().isEmpty ? null : () => navigateTo(_location.text),
                   ),
                 ),
-              ),
+              ), _location),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _desc,
               minLines: 3,
               maxLines: 8,
-              decoration: const InputDecoration(labelText: 'Notizen', border: OutlineInputBorder(), alignLabelWithHint: true),
+              decoration: withPhoneCall(const InputDecoration(labelText: 'Notizen', border: OutlineInputBorder(), alignLabelWithHint: true), _desc),
             ),
             const SizedBox(height: 12),
             if (_canInvite) ...[AttendeesSection(people: _people, myAddress: _myAddr, onChanged: () => _peopleTouched = true, checkBusy: (m) => NextcloudDav.freeBusy(m, _start, _allDay ? DateTime(_end.year, _end.month, _end.day + 1) : _end)), const SizedBox(height: 12)],

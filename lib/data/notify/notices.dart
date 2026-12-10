@@ -98,6 +98,29 @@ class NoticeSources {
   );
 }
 
+/// Eine fällige Erinnerung für das Fenster in der offenen App.
+class DueItem {
+  const DueItem({
+    required this.key,
+    required this.at,
+    required this.title,
+    required this.body,
+    required this.isTask,
+    this.href,
+    this.loc,
+    this.snoozed = false,
+  });
+
+  final String key;
+
+  /// Zeitpunkt der Erinnerung (bei geschlummerten: wann sie wiederkommt).
+  final DateTime at;
+  final String title, body;
+  final bool isTask;
+  final String? href, loc;
+  final bool snoozed;
+}
+
 /// Feder: Benachrichtigungen. Erinnerungen an Termine und Aufgaben (geplant mit
 /// dem Android-Alarmdienst, laufen also auch ohne offene App) und eine
 /// Sammelmeldung über neue News.
@@ -121,6 +144,9 @@ class Notices {
 
   /// Feste Id der Sammelmeldung für neue News.
   static const newsId = 1;
+
+  /// So lange nach der Zeit wird eine unbeantwortete Erinnerung noch im Fenster gezeigt.
+  static const dueWindow = Duration(hours: 6);
 
   final NoticePlatform platform;
   final NoticeStateStore store;
@@ -227,7 +253,7 @@ class Notices {
     // Für die Erinnerungsliste (offline lesbar): Termine und Aufgaben mit ihrer Meldezeit.
     final sorted = [...planned]..sort((a, b) => a.when.compareTo(b.when));
     state['cal'] = [
-      for (final p in sorted.take(150)) [p.key, p.when.millisecondsSinceEpoch, p.title, p.body, p.isTask ? 1 : 0],
+      for (final p in sorted.take(150)) [p.key, p.when.millisecondsSinceEpoch, p.title, p.body, p.isTask ? 1 : 0, p.href ?? '', (p.extra['loc'] as String?) ?? ''],
     ];
     await store.write(state);
     return planned.length;
@@ -248,6 +274,99 @@ class Notices {
       ));
     }
     return out;
+  }
+
+  // ------------------------------------------------------------ Fenster in der offenen App
+
+  /// Erinnerungen, die fällig sind, solange Feder offen ist (zusätzlich zur Systemmeldung):
+  /// Zeitpunkt erreicht (höchstens [dueWindow] her), nicht bestätigt, nicht geschlummert.
+  /// Geschlummerte kommen wieder, sobald ihre Zeit um ist.
+  Future<List<DueItem>> dueNow() async {
+    final now = _clock();
+    final state = await store.read();
+    final snz = <String, DueItem>{};
+    for (final e in ((state['snz'] as Map?) ?? const {}).entries) {
+      final v = e.value;
+      if (v is! List || v.length < 7) continue;
+      snz[e.key.toString()] = DueItem(
+        key: e.key.toString(),
+        at: DateTime.fromMillisecondsSinceEpoch((v[0] as num).toInt()),
+        title: v[1].toString(),
+        body: v[2].toString(),
+        isTask: v[3] == 1,
+        href: v[4].toString().isEmpty ? null : v[4].toString(),
+        loc: v[5].toString().isEmpty ? null : v[5].toString(),
+        snoozed: true,
+      );
+    }
+    await ack.load(now: now);
+    final out = <DueItem>[];
+    for (final e in (state['cal'] as List? ?? const [])) {
+      if (e is! List || e.length < 5) continue;
+      final key = e[0].toString();
+      final when = DateTime.fromMillisecondsSinceEpoch((e[1] as num).toInt());
+      if (when.isAfter(now) || now.difference(when) > dueWindow) continue;
+      if (ack.isAcked(key) || snz.containsKey(key)) continue;
+      String? opt(int i) => e.length > i && e[i].toString().isNotEmpty ? e[i].toString() : null;
+      out.add(DueItem(key: key, at: when, title: e[2].toString(), body: e[3].toString(), isTask: e[4] == 1, href: opt(5), loc: opt(6)));
+    }
+    for (final d in snz.values) {
+      if (!d.at.isAfter(now) && !ack.isAcked(d.key)) out.add(d);
+    }
+    out.sort((a, b) => a.at.compareTo(b.at));
+    return out;
+  }
+
+  /// „OK“ oder „Erledigt“ im Fenster. [done] schließt bei Aufgaben die Aufgabe in Nextcloud.
+  Future<void> answerDue(DueItem d, {bool done = false}) async {
+    try {
+      if (done && d.isTask && d.href != null) await sources.completeTask(d.href!);
+      await ack.load(now: _clock());
+      ack.ack(d.key, now: _clock());
+      await ack.save(now: _clock());
+      final state = await store.read();
+      (state['snz'] as Map?)?.remove(d.key);
+      await store.write(state);
+      await platform.cancel(ReminderPlanner.idFor(d.key));
+      await platform.cancel(ReminderPlanner.idFor('snooze:${d.key}'));
+    } on Object catch (e, st) {
+      _log.warning('Erinnerungsfenster: Antwort fehlgeschlagen: $e', e, st);
+    }
+  }
+
+  /// „Verschieben“: nach [by] kommt das Fenster (und die Systemmeldung) wieder.
+  Future<void> snoozeDue(DueItem d, Duration by) async {
+    final until = _clock().add(by);
+    try {
+      final state = await store.read();
+      final snz = Map<String, dynamic>.from((state['snz'] as Map?) ?? const {});
+      snz[d.key] = [until.millisecondsSinceEpoch, d.title, d.body, d.isTask ? 1 : 0, d.href ?? '', d.loc ?? '', 1];
+      state['snz'] = snz;
+      await store.write(state);
+      await platform.cancel(ReminderPlanner.idFor(d.key));
+      await platform.schedule(
+        NoticeRequest(
+          id: ReminderPlanner.idFor('snooze:${d.key}'),
+          title: d.title,
+          body: d.body,
+          channel: NoticeChannel.calendar,
+          payload: {
+            'k': d.isTask ? 't' : 'e',
+            'key': d.key,
+            if (d.href != null) 'href': d.href,
+            if (!d.isTask) 't': d.title,
+            if (!d.isTask) 'b': d.body,
+            if (d.loc != null) 'loc': d.loc,
+          },
+          actions: d.isTask
+              ? const [NoticeAction('done', 'Erledigt')]
+              : [const NoticeAction('ok', 'OK'), const NoticeAction('snooze', '10 Min.')],
+        ),
+        until,
+      );
+    } on Object catch (e, st) {
+      _log.warning('Erinnerungsfenster: Verschieben fehlgeschlagen: $e', e, st);
+    }
   }
 
   /// Plant die Erinnerungen an Notizen (nur lokal, ohne Netz) neu.

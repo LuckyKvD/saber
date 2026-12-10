@@ -87,6 +87,12 @@ object AgendaData {
                 .setInputData(Data.Builder().putString(BackgroundWorker.DART_TASK_KEY, DONE_TASK_PREFIX + href).build())
                 .setConstraints(net)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .apply {
+                    // Sofort statt „irgendwann“: beschleunigte Aufträge (ab Android 12) umgehen die Wartezeiten des Energiesparens.
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                    }
+                }
                 .build()
             val clean = OneTimeWorkRequest.Builder(DoneCleanupWorker::class.java)
                 .setInputData(Data.Builder().putString("href", href).build())

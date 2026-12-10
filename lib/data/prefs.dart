@@ -737,6 +737,12 @@ class Stows {
     false,
     volatile: !_isOnMainIsolate,
   );
+  /// Fenster in der Mitte, wenn bei offener App ein Termin oder eine Aufgabe fällig wird.
+  final noticeDialog = PlainStow(
+    'noticeDialog',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
   final noticeNews = PlainStow(
     'noticeNews',
     false,

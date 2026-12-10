@@ -1,4 +1,5 @@
 import '../wheel_picker.dart';
+import 'package:saber/components/phone_call_button.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/contact_parser.dart';
@@ -307,9 +308,12 @@ class _SendDialogState extends State<_SendDialog> {
         controller: c,
         keyboardType: type,
         onChanged: (_) => setState(() => _contactEdited = true),
-        decoration: InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
+        decoration: withPhoneCall(
+          InputDecoration(
+            labelText: label,
+            border: const OutlineInputBorder(),
+          ),
+          c,
         ),
       ),
     );
@@ -433,11 +437,14 @@ class _SendDialogState extends State<_SendDialog> {
                 minLines: 1,
                 maxLines: 4,
                 autofocus: widget.candidates.isEmpty,
-                decoration: InputDecoration(
-                  labelText: isContact
-                      ? 'Erkannter Text (bitte prüfen)'
-                      : '${_kind.label} (bitte prüfen und korrigieren)',
-                  border: const OutlineInputBorder(),
+                decoration: withPhoneCall(
+                  InputDecoration(
+                    labelText: isContact
+                        ? 'Erkannter Text (bitte prüfen)'
+                        : '${_kind.label} (bitte prüfen und korrigieren)',
+                    border: const OutlineInputBorder(),
+                  ),
+                  _text,
                 ),
               ),
               if (alternatives.isNotEmpty) ...[

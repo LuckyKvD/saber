@@ -18,6 +18,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:go_router/go_router.dart';
+import 'package:saber/data/phone_number.dart';
+import 'package:saber/data/phone.dart';
 import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/pages/calendar/note_reminders_page.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
@@ -2243,6 +2245,77 @@ class EditorState extends State<Editor> {
 
   /// Feder: Handschrift der Lasso-Auswahl in ein Textfeld umwandeln
   /// (Erkennung auf dem Gerät, Zeile für Zeile).
+  /// Feder: Markierte Handschrift als Rufnummer lesen; die erkannte Nummer wird vor dem
+  /// Wählen angezeigt und lässt sich korrigieren (Handschrift-Erkennung irrt bei Ziffern).
+  Future<void> _callSelection() async {
+    final select = currentTool;
+    if (select is! Select || !select.doneSelecting) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final strokes = [...select.selectResult.strokes];
+    if (strokes.isEmpty) {
+      messenger.showSnackBar(const SnackBar(content: Text('Im Lasso ist keine Handschrift.')));
+      return;
+    }
+    messenger.showSnackBar(const SnackBar(content: Text('Nummer wird gelesen …'), duration: Duration(seconds: 30)));
+    var numbers = <String>[];
+    var raw = '';
+    String? problem;
+    try {
+      final candidates = await InkRecognition.recognize(strokes);
+      for (final c in candidates) {
+        raw = raw.isEmpty ? c : raw;
+        for (final n in PhoneNumber.fromHandwriting(c)) {
+          if (!numbers.contains(n)) numbers = [...numbers, n];
+        }
+      }
+      if (numbers.isEmpty) problem = 'Keine Rufnummer erkannt.';
+    } catch (e) {
+      problem = 'Erkennung nicht möglich: $e';
+    }
+    messenger.hideCurrentSnackBar();
+    if (!mounted) return;
+    final controller = TextEditingController(text: numbers.isEmpty ? '' : numbers.first);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rufnummer wählen'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (problem != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(problem)),
+            TextField(
+              key: const Key('selection-call-number'),
+              controller: controller,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Erkannte Nummer (bitte prüfen)', border: OutlineInputBorder()),
+            ),
+            if (numbers.length > 1) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                children: [for (final n in numbers) ActionChip(label: Text(n), onPressed: () => controller.text = n)],
+              ),
+            ],
+            if (raw.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Gelesen: $raw', style: Theme.of(dialogContext).textTheme.bodySmall)),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Abbrechen')),
+          FilledButton.icon(
+            key: const Key('selection-call-go'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            icon: const Icon(Icons.call),
+            label: const Text('Anrufen'),
+          ),
+        ],
+      ),
+    );
+    final number = controller.text.trim();
+    controller.dispose();
+    if (ok == true && number.isNotEmpty) await Phone.call(number);
+  }
+
   Future<void> _convertSelectionToText() async {
     final select = currentTool;
     if (select is! Select || !select.doneSelecting || coreInfo.readOnly) return;
@@ -3867,6 +3940,7 @@ class EditorState extends State<Editor> {
           sendToNextcloud: _sendSelectionToNextcloud,
           solveMath: _solveMathFromSelection,
           convertToText: _convertSelectionToText,
+          callSelection: _callSelection,
           linkSelection: _linkSelection,
           insertTable: _insertTable,
           insertTemplate: _insertTemplate,

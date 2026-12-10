@@ -1,3 +1,4 @@
+import 'package:saber/components/phone_call_button.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
@@ -419,7 +420,7 @@ class _ContactsPageState extends State<ContactsPage> {
                   isDense: true,
                   prefixIcon: const Icon(Icons.search),
                   hintText: 'Name, Nummer, E-Mail, Gruppe',
-                  suffixIcon: _search.text.isEmpty ? null : IconButton(icon: const Icon(Icons.clear), onPressed: () => setState(_search.clear)),
+                  suffixIcon: _search.text.isEmpty ? null : Row(mainAxisSize: MainAxisSize.min, children: [PhoneCallSuffix(controller: _search), IconButton(icon: const Icon(Icons.clear), onPressed: () => setState(_search.clear))]),
                   border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
                 ),
                 onChanged: (_) => setState(() {}),
@@ -486,6 +487,13 @@ class _ContactsPageState extends State<ContactsPage> {
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (c.phones.isNotEmpty)
+                  IconButton(
+                    key: Key('call-${c.uid}'),
+                    tooltip: 'Anrufen',
+                    icon: const Icon(Icons.call_outlined),
+                    onPressed: () => callNumbers(context, [for (final p in c.phones) p.number]),
+                  ),
                 IconButton(
                   key: Key('fav-${c.uid}'),
                   tooltip: _isFav(c) ? 'Aus Favoriten nehmen' : 'Zu Favoriten',

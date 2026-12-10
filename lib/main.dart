@@ -1,3 +1,5 @@
+import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/data/agenda_widget.dart';
 import 'package:saber/data/mail/mail_background.dart';
 import 'package:saber/data/mail/mail_push.dart';
 import 'package:saber/data/mail/mail_service.dart';
@@ -29,6 +31,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/nextcloud/nc_http_overrides.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/notify/due_popup.dart';
 import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/notify/note_reminders.dart';
@@ -238,6 +241,8 @@ Future<void> startNotices() async {
       }
     };
     await n.init();
+    stows.noticeDialog.waitUntilRead().then((_) => DuePopup.instance.start());
+    NextcloudDav.onTaskCompleted = (href) => unawaited(AgendaWidget.hideDone(href));
     // App wurde durch Antippen einer Meldung gestartet: Ziel nach dem Aufbau der Oberfläche öffnen.
     final launch = await n.platform.launchTap();
     if (launch != null) {

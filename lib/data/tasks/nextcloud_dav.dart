@@ -1053,7 +1053,17 @@ abstract class NextcloudDav {
       props['PERCENT-COMPLETE'] = 'PERCENT-COMPLETE:100';
     }
     await _putOver(url, editComponent(cur.body, 'VTODO', props), cur.etag);
+    if (complete) {
+      try {
+        onTaskCompleted?.call(href);
+      } on Object {
+        // Hinweis ans Widget ist nur eine Zugabe
+      }
+    }
   }
+
+  /// Wird nach dem Erledigen einer Aufgabe aufgerufen (App: Widgets sofort aktualisieren).
+  static void Function(String href)? onTaskCompleted;
 
   /// Alle bearbeitbaren Eigenschaften einer Aufgabe als Zeilen für [editComponent].
   /// `null` = Eigenschaft entfernen.

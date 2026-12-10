@@ -20,6 +20,9 @@ class SelectionBar extends StatelessWidget {
   final VoidCallback solveMath;
   final VoidCallback convertToText;
 
+  /// Feder: Handschrift der Auswahl als Rufnummer lesen und wählen.
+  final VoidCallback callSelection;
+
   /// Feder: Auswahl (z. B. Handschrift) mit einer anderen Notiz verknüpfen.
   final VoidCallback linkSelection;
 
@@ -39,6 +42,7 @@ class SelectionBar extends StatelessWidget {
     required this.sendToNextcloud,
     required this.solveMath,
     required this.convertToText,
+    required this.callSelection,
     required this.linkSelection,
     required this.hasTable,
     required this.extendTable,
@@ -104,6 +108,15 @@ class SelectionBar extends StatelessWidget {
           ),
           icon: const Icon(Icons.text_fields),
           label: const Text('In Text'),
+        ),
+        TextButton.icon(
+          key: const Key('selection-call'),
+          onPressed: callSelection,
+          style: TextButton.styleFrom(
+            foregroundColor: ColorScheme.of(context).secondary,
+          ),
+          icon: const Icon(Icons.call),
+          label: const Text('Anrufen'),
         ),
         TextButton.icon(
           onPressed: linkSelection,

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:saber/components/phone_call_button.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_photo.dart';
 import 'package:saber/components/tasks/contact_photo_crop.dart';
@@ -438,7 +439,7 @@ class _NewContactDialogState extends State<NewContactDialog> {
       textCapitalization: cap,
       minLines: lines,
       maxLines: lines,
-      decoration: InputDecoration(labelText: label, isDense: true, border: const OutlineInputBorder()),
+      decoration: type == TextInputType.phone || key == 'new-contact-other' ? withPhoneCall(InputDecoration(labelText: label, isDense: true, border: const OutlineInputBorder()), c) : InputDecoration(labelText: label, isDense: true, border: const OutlineInputBorder()),
     ),
   );
 

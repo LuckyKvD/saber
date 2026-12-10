@@ -104,6 +104,17 @@ abstract class AgendaWidget {
     return {'events': ev, 'tasks': ta, 'stand': now.millisecondsSinceEpoch, 'wx': homeWx};
   }
 
+  /// Aufgabe sofort aus den Widgets ausblenden (z. B. in der App erledigt), ohne auf den nächsten
+  /// Abruf der Startseite zu warten. Frische Daten aus Nextcloud ersetzen den Stand wieder.
+  static Future<void> hideDone(String href) async {
+    if (!_supported) return;
+    try {
+      await _channel.invokeMethod<void>('confirmDone', href);
+    } catch (e) {
+      _log.fine('Widget: Ausblenden nicht möglich (Hintergrund?): $e');
+    }
+  }
+
   static Future<void> push(List<DavEvent> events, List<DavTask> tasks) async {
     if (!_supported) return;
     try {

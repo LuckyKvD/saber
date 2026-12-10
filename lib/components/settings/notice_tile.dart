@@ -52,6 +52,15 @@ class NoticeSettingsTile extends StatelessWidget {
           pref: stows.noticeTasks,
         ),
         SettingsSwitch(
+          title: 'Erinnerungsfenster in der App',
+          subtitle:
+              'Ist Feder offen, wenn ein Termin oder eine Aufgabe fällig wird, öffnet sich '
+              'ein Fenster in der Mitte: OK, Erledigt (Aufgaben) oder Verschieben (10 Min., '
+              '30 Min., 1 Std., morgen früh).',
+          icon: Icons.notifications_active_outlined,
+          pref: stows.noticeDialog,
+        ),
+        SettingsSwitch(
           title: 'News: neue Artikel',
           subtitle:
               'Sammelmeldung über neue ungelesene Artikel der Lesestube, geprüft etwa '
