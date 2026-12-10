@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feder
+      - feature/post-4
     paths-ignore:
       - "**.md"
 
