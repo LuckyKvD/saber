@@ -146,6 +146,37 @@ void main() {
     expect(find.byKey(const Key('dial-call')), findsOneWidget);
   });
 
+  testWidgets('Wähltastatur auf schmalem Smartphone: kein Überlauf, Beschriftungen einzeilig', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2340);
+    tester.view.devicePixelRatio = 3; // 360 x 780 dp
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDialPad(
+                context,
+                contacts: [_anna],
+                onCallNumber: (n) async {},
+                onCallContact: (c) async {},
+              ),
+              child: const Text('auf'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('auf'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final favs = tester.getSize(find.text('Favoriten'));
+    final contacts = tester.getSize(find.text('Kontakte'));
+    expect(favs.height, lessThan(24), reason: 'Favoriten darf nicht umbrechen');
+    expect(contacts.height, lessThan(24), reason: 'Kontakte darf nicht umbrechen');
+    expect(tester.getSize(find.byKey(const Key('dial-5'))).height, lessThan(60));
+  });
+
   testWidgets('Wähltastatur: eingetippte Nummer als neuen Kontakt speichern', (tester) async {
     String? saved;
     await tester.pumpWidget(

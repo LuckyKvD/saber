@@ -115,18 +115,26 @@ class _DialPadState extends State<_DialPad> {
     if (_number.isNotEmpty) setState(() => _number = _number.substring(0, _number.length - 1));
   }
 
+  /// Schmale Bildschirme (Smartphone): kleinere Tasten und Schrift.
+  bool get _compact => MediaQuery.sizeOf(context).width < 600;
+
   Widget _key(String label, {String? sub}) => Expanded(
     child: Padding(
-      padding: const EdgeInsets.all(3),
+      padding: EdgeInsets.all(_compact ? 2 : 3),
       child: FilledButton.tonal(
         key: Key('dial-$label'),
-        style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
+        style: FilledButton.styleFrom(
+          padding: EdgeInsets.symmetric(vertical: _compact ? 3 : 10),
+          minimumSize: Size(0, _compact ? 46 : 56),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(_compact ? 14 : 28)),
+        ),
         onPressed: () => _add(label),
         onLongPress: label == '0' ? () => _add('+') : null,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(label, style: const TextStyle(fontSize: 24)),
-            Text(sub ?? ' ', style: const TextStyle(fontSize: 10)),
+            Text(label, style: TextStyle(fontSize: _compact ? 20 : 24, height: 1.1)),
+            Text(sub ?? ' ', style: TextStyle(fontSize: _compact ? 9 : 10, height: 1.1)),
           ],
         ),
       ),
@@ -179,7 +187,7 @@ class _DialPadState extends State<_DialPad> {
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 30, color: _number.isEmpty ? cs.outline : cs.onSurface),
+                style: TextStyle(fontSize: _compact ? 24 : 30, color: _number.isEmpty ? cs.outline : cs.onSurface),
               ),
             ),
             if (widget.onSaveNumber != null && _number.isNotEmpty)
@@ -211,24 +219,17 @@ class _DialPadState extends State<_DialPad> {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton.icon(
-                key: const Key('dial-favs'),
-                onPressed: () => setState(() => _favMode = true),
-                icon: const Icon(Icons.star),
-                label: const Text('Favoriten'),
-              ),
+              flex: 3,
+              child: _smallButton(const Key('dial-favs'), Icons.star, 'Favoriten', () => setState(() => _favMode = true)),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => setState(() => _searchMode = true),
-                icon: const Icon(Icons.contacts),
-                label: const Text('Kontakte'),
-              ),
+              flex: 3,
+              child: _smallButton(const Key('dial-contacts'), Icons.contacts, 'Kontakte', () => setState(() => _searchMode = true)),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Expanded(
-              flex: 2,
+              flex: 4,
               child: _callButton(),
             ),
           ],
@@ -237,16 +238,31 @@ class _DialPadState extends State<_DialPad> {
     );
   }
 
+  /// Kleiner Knopf mit Symbol und einzeiligem Text, der bei Platzmangel schrumpft statt umzubrechen.
+  Widget _smallButton(Key key, IconData icon, String label, VoidCallback onPressed) => OutlinedButton(
+    key: key,
+    style: OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+      minimumSize: const Size(0, 44),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    onPressed: onPressed,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 16), const SizedBox(width: 4), Text(label, maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 13))]),
+    ),
+  );
+
   /// Grün „Anrufen“, bei klingelndem Anruf zusätzlich „Annehmen“, bei laufendem Anruf rot „Auflegen“.
   Widget _callButton() {
-    ButtonStyle st(Color c) => FilledButton.styleFrom(backgroundColor: c, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14));
+    ButtonStyle st(Color c) => FilledButton.styleFrom(backgroundColor: c, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12), minimumSize: const Size(0, 44), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)));
     if (_phone.state == CallState.idle) {
       return FilledButton.icon(
         key: const Key('dial-call'),
         style: st(const Color(0xFF2E7D32)),
         onPressed: _number.isEmpty ? null : () => widget.onCallNumber(_number),
-        icon: const Icon(Icons.call),
-        label: const Text('Anrufen'),
+        icon: const Icon(Icons.call, size: 18),
+        label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Anrufen', maxLines: 1, softWrap: false)),
       );
     }
     final ringing = _phone.state == CallState.ringing;
