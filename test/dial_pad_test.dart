@@ -76,6 +76,39 @@ void main() {
     expect(called, 'Anna Beispiel');
   });
 
+  testWidgets('Wähltastatur: öffnet ohne Kontakte und zeigt sie, sobald sie nachgeladen sind', (tester) async {
+    final live = ValueNotifier<List<DavContact>>(const []);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDialPad(
+                context,
+                contacts: const [],
+                liveContacts: live,
+                onCallNumber: (n) async {},
+                onCallContact: (c) async {},
+              ),
+              child: const Text('auf'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('auf'));
+    await tester.pumpAndSettle();
+    for (final k in ['0', '1', '7', '1']) {
+      await tester.tap(find.byKey(Key('dial-$k')));
+    }
+    await tester.pump();
+    expect(find.text('Anna Beispiel'), findsNothing);
+
+    live.value = [_anna, _bert];
+    await tester.pump();
+    expect(find.text('Anna Beispiel'), findsOneWidget);
+  });
+
   testWidgets('Wähltastatur: Favoriten-Ansicht zeigt nur Favoriten und wählt per Tipp', (tester) async {
     String? called;
     await tester.pumpWidget(

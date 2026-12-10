@@ -50,4 +50,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(got, const TimeOfDay(hour: 14, minute: 35));
   });
+
+  testWidgets('Stundenrad läuft nach 23 wieder bei 00 weiter', (tester) async {
+    TimeOfDay? got;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (c) => TextButton(
+          onPressed: () async => got = await wheelTime(context: c, initialTime: const TimeOfDay(hour: 23, minute: 10)),
+          child: const Text('auf'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('auf'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byKey(const Key('wheel-hour')), const Offset(0, -38));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('wheel-ok')));
+    await tester.pumpAndSettle();
+    expect(got?.hour, 0);
+    expect(got?.minute, 10);
+  });
 }

@@ -19,6 +19,7 @@ class TimeGrid extends StatefulWidget {
     required this.onCreate,
     required this.onChange,
     this.onDayTap,
+    this.onSwipe,
   });
 
   final List<DateTime> days;
@@ -27,6 +28,9 @@ class TimeGrid extends StatefulWidget {
   final void Function(DateTime start) onCreate;
   final Future<void> Function(CalOccurrence o, DateTime newStart, DateTime newEnd) onChange;
   final void Function(DateTime day)? onDayTap;
+
+  /// Seitliches Wischen: +1 = weiter (von rechts nach links), -1 = zurück.
+  final void Function(int dir)? onSwipe;
 
   @override
   State<TimeGrid> createState() => _TimeGridState();
@@ -144,7 +148,17 @@ class _TimeGridState extends State<TimeGrid> {
         };
         final maxAll = allDayByDay.values.fold<int>(0, (m, l) => max(m, l.length));
 
-        return Column(
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragEnd: widget.onSwipe == null
+              ? null
+              : (d) {
+                  // Nicht, solange ein Termin verschoben oder in der Dauer gezogen wird.
+                  if (_busy || _dragKey != null || _resizeKey != null || _pendingKey != null) return;
+                  final v = d.primaryVelocity ?? 0;
+                  if (v.abs() > 300) widget.onSwipe!(v < 0 ? 1 : -1);
+                },
+          child: Column(
           children: [
             // Kopf mit Tagen
             Row(
@@ -243,6 +257,7 @@ class _TimeGridState extends State<TimeGrid> {
               ),
             ),
           ],
+          ),
         );
       },
     );

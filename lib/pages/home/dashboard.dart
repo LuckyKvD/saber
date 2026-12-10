@@ -78,6 +78,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   DateTime _monthShown = DateTime(DateTime.now().year, DateTime.now().month);
   List<DavContact> _favs = const [];
   List<DavContact> _allContacts = const [];
+  final _contactsLive = ValueNotifier<List<DavContact>>(const []);
+  Future<void>? _favsFlight;
   String? _error;
   var _loading = false;
   DateTime? _stand;
@@ -114,6 +116,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     }
     stows.weatherOn.addListener(_weatherChanged);
     _readCache();
+    _showCachedFavs(init: true);
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_widgetAction()));
     unawaited(KinoLibrary.instance.load().then((_) {
       if (mounted) setState(() {});
@@ -129,6 +132,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     Weather.instance.removeListener(_weatherChanged);
     stows.weatherOn.removeListener(_weatherChanged);
     WidgetsBinding.instance.removeObserver(this);
+    _contactsLive.dispose();
     super.dispose();
   }
 
@@ -284,22 +288,44 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   /// plus die hier von Hand gewählten.
   DateTime? _favsLoadedAt;
 
-  Future<void> _loadFavs({bool force = false}) async {
+  /// Zuletzt gespeicherte Favoriten sofort zeigen (ohne Netz), bevor Nextcloud antwortet.
+  void _showCachedFavs({bool init = false}) {
+    if (_favs.isNotEmpty) return;
+    try {
+      final raw = stows.dashFavCache.value;
+      if (raw.isEmpty) return;
+      final l = [for (final e in jsonDecode(raw) as List) DavContact.fromJson(e)].whereType<DavContact>().toList();
+      if (init) {
+        _favs = l;
+      } else if (mounted) {
+        setState(() => _favs = l);
+      }
+    } catch (_) {}
+  }
+
+  /// Nur ein Ladevorgang gleichzeitig: ein zweiter Aufruf wartet auf den laufenden
+  /// (mit [force] danach noch einmal), statt die ganze Kontaktliste parallel noch einmal zu holen.
+  Future<void> _loadFavs({bool force = false}) {
+    final running = _favsFlight;
+    if (running != null) {
+      if (!force) return running;
+      return running.whenComplete(() => _loadFavs(force: true));
+    }
+    final f = _loadFavsNow(force: force);
+    _favsFlight = f;
+    return f.whenComplete(() {
+      if (identical(_favsFlight, f)) _favsFlight = null;
+    });
+  }
+
+  Future<void> _loadFavsNow({bool force = false}) async {
     // Alle Kontakte aller Adressbücher zu laden ist teuer (Netz und Auswertung):
     // nicht bei jedem Zurückkehren in die App, nur alle 15 Minuten oder auf Wunsch.
     final last = _favsLoadedAt;
     if (!force && last != null && _allContacts.isNotEmpty && DateTime.now().difference(last) < const Duration(minutes: 15)) {
       return;
     }
-    if (_favs.isEmpty) {
-      try {
-        final raw = stows.dashFavCache.value;
-        if (raw.isNotEmpty) {
-          final l = [for (final e in jsonDecode(raw) as List) DavContact.fromJson(e)].whereType<DavContact>().toList();
-          if (mounted) setState(() => _favs = l);
-        }
-      } catch (_) {}
-    }
+    _showCachedFavs();
     if (NextcloudDav.notReadyReason() != null) return;
     try {
       final books = await NextcloudDav.fetchCollections(NcKind.contact);
@@ -317,6 +343,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           _allContacts = all;
           _favs = favs;
         });
+        _contactsLive.value = all;
       }
       stows.dashFavCache.value = jsonEncode([for (final c in favs) c.toJson()]);
       _favsLoadedAt = DateTime.now();
@@ -546,18 +573,14 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   /// Wähltastatur: Nummer eingeben oder Kontakt suchen; der Anruf läuft über das Telefon von Android.
   Future<void> _openDialPad() async {
-    if (_allContacts.isEmpty) {
-      try {
-        await _loadFavs(force: true).timeout(const Duration(seconds: 8));
-      } on Object {
-        // ohne Kontaktliste geht die Tastatur trotzdem
-      }
-    }
+    // Sofort öffnen: Die Kontaktliste wird im Hintergrund geholt und erscheint, sobald sie da ist.
+    if (_allContacts.isEmpty) unawaited(_loadFavs());
     if (!mounted) return;
     await showDialPad(
       context,
       contacts: _allContacts,
       favorites: _favs,
+      liveContacts: _contactsLive,
       onCallNumber: Phone.call,
       onCallContact: _callContact,
       onSaveNumber: (n) => _newContact(phone: n),

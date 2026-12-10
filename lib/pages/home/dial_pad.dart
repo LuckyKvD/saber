@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
@@ -37,18 +38,21 @@ Future<void> showDialPad(
   Future<Object?> Function()? onNewContact,
   Future<Object?> Function(DavContact contact)? onEditContact,
   Future<Object?> Function(DavContact contact)? onDeleteContact,
+  ValueListenable<List<DavContact>>? liveContacts,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _DialPad(contacts: contacts, favorites: favorites, onCallNumber: onCallNumber, onCallContact: onCallContact, onSaveNumber: onSaveNumber, onNewContact: onNewContact, onEditContact: onEditContact, onDeleteContact: onDeleteContact),
+    builder: (_) => _DialPad(contacts: contacts, favorites: favorites, onCallNumber: onCallNumber, onCallContact: onCallContact, onSaveNumber: onSaveNumber, onNewContact: onNewContact, onEditContact: onEditContact, onDeleteContact: onDeleteContact, liveContacts: liveContacts),
   );
 }
 
 class _DialPad extends StatefulWidget {
-  const _DialPad({required this.contacts, this.favorites = const [], required this.onCallNumber, required this.onCallContact, this.onSaveNumber, this.onNewContact, this.onEditContact, this.onDeleteContact});
+  const _DialPad({required this.contacts, this.favorites = const [], required this.onCallNumber, required this.onCallContact, this.onSaveNumber, this.onNewContact, this.onEditContact, this.onDeleteContact, this.liveContacts});
 
+  /// Kontaktliste, die nach dem Öffnen nachgeladen wird (die Tastatur wartet nicht darauf).
+  final ValueListenable<List<DavContact>>? liveContacts;
   final List<DavContact> contacts;
   final List<DavContact> favorites;
   final Future<void> Function(String number) onCallNumber;
@@ -83,8 +87,14 @@ class _DialPadState extends State<_DialPad> {
   @override
   void initState() {
     super.initState();
+    widget.liveContacts?.addListener(_liveChanged);
     _phone.addListener(_phoneChanged);
     _phone.start(ask: true);
+  }
+
+  void _liveChanged() {
+    final l = widget.liveContacts?.value;
+    if (mounted && l != null) setState(() => _contacts = l);
   }
 
   void _phoneChanged() {
@@ -93,6 +103,7 @@ class _DialPadState extends State<_DialPad> {
 
   @override
   void dispose() {
+    widget.liveContacts?.removeListener(_liveChanged);
     _phone.removeListener(_phoneChanged);
     _search.dispose();
     super.dispose();
@@ -312,7 +323,7 @@ class _DialPadState extends State<_DialPad> {
         const SizedBox(height: 4),
         Expanded(
           child: _contacts.isEmpty
-              ? const Center(child: Text('Keine Kontakte geladen (Nextcloud-Anmeldung und Netz prüfen).'))
+              ? const Center(child: Text('Keine Kontakte geladen. Sie werden gerade geholt oder die Nextcloud-Anmeldung und das Netz fehlen.'))
               : ListView.builder(
                   itemCount: hits.length,
                   itemBuilder: (context, i) => _contactTile(hits[i]),

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart' show CupertinoPicker;
 import 'package:material_ui/material_ui.dart';
 
 /// Datums- und Zeitauswahl mit Drehrädern (Tag/Monat/Jahr, Stunde/Minute).
+/// Tag, Monat, Stunde und Minute laufen im Kreis (nach 31. kommt 1.); das Jahr nicht.
 /// Ersetzt überall `showDatePicker`/`showTimePicker`; über das Tastatur-Symbol
 /// bleibt die Direkteingabe des Standarddialogs erreichbar.
 const _monthNames = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -52,6 +53,7 @@ Widget _wheel({
   required FixedExtentScrollController controller,
   required List<String> labels,
   required ValueChanged<int> onChanged,
+  bool loop = true,
 }) {
   final style = Theme.of(context).textTheme.titleMedium;
   return CupertinoPicker(
@@ -61,7 +63,9 @@ Widget _wheel({
     squeeze: 1.1,
     useMagnifier: true,
     magnification: 1.1,
-    onSelectedItemChanged: onChanged,
+    looping: loop,
+    // Im Kreis laufende Räder melden je nach Version den laufenden Index: auf den Bereich zurückrechnen.
+    onSelectedItemChanged: (i) => onChanged(loop ? i % labels.length : i),
     children: [for (final l in labels) Center(child: Text(l, style: style))],
   );
 }
@@ -176,6 +180,7 @@ class _WheelDateDialogState extends State<_WheelDateDialog> {
                 key: const Key('wheel-year'),
                 controller: _cy,
                 labels: [for (final y in years) '$y'],
+                loop: false,
                 onChanged: (i) => setState(() {
                   _y = years[i];
                   _fix();

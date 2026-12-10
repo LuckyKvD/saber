@@ -885,12 +885,7 @@ class _CalendarPageState extends State<CalendarPage> {
     final cellH = (box.maxHeight - 24) / rows;
     final chips = ((cellH - 24) / 16).floor().clamp(0, 5).toInt();
 
-    return GestureDetector(
-      onHorizontalDragEnd: (d) {
-        final v = d.primaryVelocity ?? 0;
-        if (v.abs() > 300) _step(v < 0 ? 1 : -1);
-      },
-      child: Column(
+    return Column(
         children: [
           SizedBox(
             height: 24,
@@ -973,8 +968,7 @@ class _CalendarPageState extends State<CalendarPage> {
               ),
             ),
         ],
-      ),
-    );
+      );
   }
 
   Widget _chip(CalOccurrence o) {
@@ -1091,6 +1085,16 @@ class _CalendarPageState extends State<CalendarPage> {
     );
   }
 
+  /// Seitliches Wischen schaltet weiter (von rechts nach links) oder zurück (Monatsansicht samt Tagesliste).
+  Widget _swipeable(Widget child) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onHorizontalDragEnd: (d) {
+      final v = d.primaryVelocity ?? 0;
+      if (v.abs() > 300) _step(v < 0 ? 1 : -1);
+    },
+    child: child,
+  );
+
   Widget _grid(List<DateTime> days) => TimeGrid(
     key: ValueKey('grid-${days.first}-${days.length}'),
     days: days,
@@ -1098,6 +1102,7 @@ class _CalendarPageState extends State<CalendarPage> {
     onTap: _show,
     onCreate: (start) => _createAt(start),
     onChange: _change,
+    onSwipe: _step,
     onDayTap: days.length > 1
         ? (d) => setState(() {
             _selected = d;
@@ -1130,7 +1135,7 @@ class _CalendarPageState extends State<CalendarPage> {
                       1 => _agenda(),
                       2 => _grid([for (var i = 0; i < 7; i++) DateTime(_weekStart.year, _weekStart.month, _weekStart.day + i)]),
                       3 => _grid([CalFormat.day(_selected)]),
-                      4 => YearView(
+                      4 => _swipeable(YearView(
                         year: _selected.year,
                         repo: repo,
                         onDay: (d) => setState(() {
@@ -1143,8 +1148,8 @@ class _CalendarPageState extends State<CalendarPage> {
                           _month = m;
                           _view = 0;
                         }),
-                      ),
-                      _ => LayoutBuilder(
+                      )),
+                      _ => _swipeable(LayoutBuilder(
                         builder: (context, box) {
                           final wide = box.maxWidth > box.maxHeight * 1.15;
                           if (wide) {
@@ -1162,7 +1167,7 @@ class _CalendarPageState extends State<CalendarPage> {
                             ],
                           );
                         },
-                      ),
+                      )),
                     },
             ),
           ],
