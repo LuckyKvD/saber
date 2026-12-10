@@ -102,5 +102,25 @@ CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, 
   // <style>-Blöcke wertet die Anzeige nicht aus; sie fliegen mit raus (auch externe Verweise darin).
   final body = doc.body ?? doc.documentElement!;
   clean(body);
+  _widenTables(body);
   return CleanHtml(body.innerHtml, blockedRemote: blocked);
+}
+
+/// Äußere Layout-Tabellen ohne Breitenangabe bekommen 100 %. Ohne das schrumpft die
+/// Anzeige verschachtelte Tabellen auf die Mindestbreite des Textes (schmale Spalte,
+/// Wort für Wort umbrochen), weil die `<style>`-Regeln mit der Breite fehlen.
+/// Nur die ersten zwei Tabellenebenen; tiefer liegende (Knöpfe, Ikonen) bleiben schmal.
+void _widenTables(Element root) {
+  for (final t in root.querySelectorAll('table')) {
+    var depth = 0;
+    for (Element? p = t.parent; p != null; p = p.parent) {
+      if (p.localName == 'table') depth++;
+    }
+    if (depth > 1) continue;
+    final style = t.attributes['style'] ?? '';
+    final hasWidth = t.attributes.containsKey('width') || RegExp(r'(^|;)\s*width\s*:', caseSensitive: false).hasMatch(style);
+    if (hasWidth) continue;
+    final sep = style.isEmpty || style.trimRight().endsWith(';') ? '' : ';';
+    t.attributes['style'] = '$style${sep}width:100%';
+  }
 }
