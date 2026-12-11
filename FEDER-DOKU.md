@@ -1286,3 +1286,14 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - **Änderungen erreichen das Widget sofort:** Jeder Schreibzugriff auf Termine und Aufgaben (`NextcloudDav`, Kalenderspeicher nach erfolgreichem Abgleich) meldet `AgendaChanges.agendaChanged()`. `WidgetSync.request()` holt nach 2 s Wartezeit (mehrere Änderungen = ein Abruf) Termine und Aufgaben der gewählten Kalender und Listen und schickt sie an die Widgets. Nachrichten: Schreibt jemand den Zwischenspeicher (gelesen, Stern, Aktualisierung), zieht die News-Kachel der Startseite nach und gibt die Liste an das Widget weiter.
 - **Grenzen (Fakt):** Das gilt für Änderungen in der App. Änderungen auf einem anderen Gerät oder direkt in Nextcloud erreichen das Widget weiter erst beim Laden der Startseite. Das News-Widget braucht die News-Kachel auf der Startseite (sie liefert die Daten).
 - Tests: `test/widget_target_test.dart`.
+
+## Neuer Wiederherstellungsschlüssel und Passwort ändern
+
+Einstellungen (nur wenn die Verschlüsselung entsperrt ist):
+
+- **Neuen Wiederherstellungsschlüssel erzeugen**: Passwort eingeben, neuen Schlüssel ansehen, drucken (A4) oder kopieren (Zwischenablage wird nach 60 s geleert), zur Kontrolle zwei zufällige Fünfergruppen eintippen, dann wird gespeichert. Es werden keine Dateien neu verschlüsselt: nur die Hülle `rec` im Tresor wird ersetzt, Passwort-Hülle und Hauptschlüssel bleiben.
+- **Verschlüsselungs-Passwort ändern**: altes Passwort, neues Passwort (mindestens 12 Zeichen) zweimal. Nur die Hülle `pw` wird ersetzt (neues Salz); Wiederherstellungsschlüssel und Dateien bleiben unverändert.
+
+Sicherheit beim Speichern (für beide): Der Tresor wird mit `If-Match` geschrieben. Hat ein anderes Gerät ihn inzwischen geändert, wird abgebrochen und nichts überschrieben. Nach dem Schreiben wird der Tresor neu gelesen und das neue Geheimnis geprüft; scheitert die Prüfung, wird der alte Tresor wiederhergestellt. Bis zur erfolgreichen Prüfung gilt der alte Schlüssel bzw. das alte Passwort unverändert.
+
+Grenze: Ältere Kopien des Tresors (Nextcloud-Versionen, Papierkorb, alte Sicherungen) enthalten noch den alten Schlüssel. Das Löschen per WebDAV ist für den Papierkorb dokumentiert, für einzelne Dateiversionen nicht belegt. Ein neuer Schlüssel macht den alten daher nicht rückwirkend unbrauchbar, solange solche Kopien existieren.
