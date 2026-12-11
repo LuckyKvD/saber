@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
 import 'package:saber/data/gesamtsicherung.dart';
 
+import '../tool/feder_entschluesseln.dart' as cli;
+
 const _fast = KdfParams(memoryKiB: 64, iterations: 1, parallelism: 1);
 
 void main() {
@@ -167,5 +169,57 @@ void main() {
     final got = <String, int>{};
     await Gesamtsicherung.process(zip, vc.masterKey, where: (f) => f.path.endsWith('.sbn2'), onFile: (f, b) async => got[f.path] = b.length);
     expect(got, {'/Notiz Geheim.sbn2': 17});
+  });
+
+  test('Modi: fehlend / neuer / alles', () {
+    bool d(RestoreMode m, bool e, int l, int b) => Gesamtsicherung.shouldRestore(m, exists: e, localMs: l, backupMs: b);
+    expect(d(RestoreMode.missing, false, 0, 5), isTrue);
+    expect(d(RestoreMode.missing, true, 1, 5), isFalse);
+    expect(d(RestoreMode.newer, true, 1, 5), isTrue);
+    expect(d(RestoreMode.newer, true, 9, 5), isFalse, reason: 'lokal neuer: nicht zurückdrehen');
+    expect(d(RestoreMode.newer, false, 0, 5), isTrue);
+    expect(d(RestoreMode.all, true, 9, 5), isTrue);
+  });
+
+  test('Pfadprüfung gegen Tricks', () {
+    for (final ok in ['/a', '/a/b.sbn2', '/Notiz Geheim.sbn2']) {
+      expect(Gesamtsicherung.isSafePath(ok), isTrue, reason: ok);
+    }
+    for (final bad in ['a', '', '/', '/../x', '/a/../b', '//a', '/a//b', '/a/.', r'/a\b']) {
+      expect(Gesamtsicherung.isSafePath(bad), isFalse, reason: bad);
+    }
+  });
+
+  test('Vorschau zählt neue, überschriebene und lokal neuere Dateien', () async {
+    final m = await make();
+    final byPath = {for (final f in m.files) f.path: f};
+    ({bool exists, int ms}) local(String p) => switch (p) {
+      '/leer.txt' => (exists: true, ms: byPath[p]!.modifiedMs + 100000), // lokal neuer
+      '/Notiz Geheim.sbn2' => (exists: true, ms: 1), // lokal älter
+      _ => (exists: false, ms: 0),
+    };
+    final all = Gesamtsicherung.plan(m, RestoreMode.all, local);
+    expect((all.restore, all.skip, all.overwrite, all.localNewer), (3, 0, 2, 1));
+    final newer = Gesamtsicherung.plan(m, RestoreMode.newer, local);
+    expect((newer.restore, newer.skip, newer.overwrite, newer.localNewer), (2, 1, 1, 0));
+    final missing = Gesamtsicherung.plan(m, RestoreMode.missing, local);
+    expect((missing.restore, missing.skip, missing.overwrite), (1, 2, 0));
+  });
+
+  test('Kommandozeilen-Werkzeug entschlüsselt dieselbe Sicherung (Wiederherstellungsschlüssel und Passwort)', () async {
+    await make();
+    for (final byKey in [true, false]) {
+      final out = Directory('${tmp.path}/aus-$byKey');
+      final n = await cli.entschluesseleSicherung(
+        zip,
+        out,
+        schluessel: byKey ? vc.recoveryKey : null,
+        passwort: byKey ? null : 'richtiges Passwort',
+      );
+      expect(n, 3);
+      expect(File('${out.path}/Notiz Geheim.sbn2').readAsStringSync(), 'GEHEIMER-INHALT-1');
+      expect(File('${out.path}/Tagebuch/2026-12-11.fdoc').lengthSync(), 5000);
+    }
+    await expectLater(cli.entschluesseleSicherung(zip, Directory('${tmp.path}/x'), passwort: 'falsch'), throwsA(isA<cli.EntschluesselnFehler>()));
   });
 }

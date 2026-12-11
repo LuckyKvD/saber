@@ -4,6 +4,8 @@ import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:cryptography/cryptography.dart';
+import 'package:saber/data/backup.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/crypto/vault_store.dart';
@@ -90,5 +92,63 @@ abstract class GesamtsicherungService {
     );
     if (d != null) stows.gesamtDir.value = d;
     return d;
+  }
+
+  /// Öffnet die Sicherung mit Passwort oder Wiederherstellungsschlüssel (über die Tresor-Kopie in der Datei).
+  static Future<({SecretKey master, SicherungManifest manifest})> unlock(File zip, {String? password, String? recoveryKey}) async {
+    final vault = await Gesamtsicherung.readVault(zip);
+    final SecretKey master;
+    if (recoveryKey != null && recoveryKey.trim().isNotEmpty) {
+      master = await FederCrypto.unlockWithRecoveryKey(vault, recoveryKey.trim());
+    } else {
+      master = await FederCrypto.unlockWithPassword(vault, password ?? '');
+    }
+    return (master: master, manifest: await Gesamtsicherung.open(zip, master));
+  }
+
+  static ({bool exists, int ms}) _local(String path) {
+    final f = FileManager.getFile(path);
+    return f.existsSync() ? (exists: true, ms: f.lastModifiedSync().millisecondsSinceEpoch) : (exists: false, ms: 0);
+  }
+
+  static RestorePlan plan(SicherungManifest m, RestoreMode mode) => Gesamtsicherung.plan(m, mode, _local);
+
+  /// Spielt die Sicherung ein. Zuerst wird **alles** entschlüsselt und geprüft, ohne zu schreiben; erst danach
+  /// wird geschrieben. Bei Modus „newer“ und „all“ wird vorher der jetzige Stand lokal gesichert.
+  static Future<({int restored, int skipped})> restore(
+    File zip,
+    SecretKey master,
+    SicherungManifest manifest,
+    RestoreMode mode, {
+    void Function(String status)? status,
+  }) async {
+    status?.call('Sicherung wird geprüft …');
+    await Gesamtsicherung.verify(zip, master);
+    if (mode != RestoreMode.missing) {
+      status?.call('Jetziger Stand wird gesichert …');
+      await Backup.create();
+    }
+    var restored = 0;
+    var skipped = 0;
+    await Gesamtsicherung.process(
+      zip,
+      master,
+      where: (f) {
+        if (!Gesamtsicherung.isSafePath(f.path)) {
+          skipped++;
+          return false;
+        }
+        final l = _local(f.path);
+        final ok = Gesamtsicherung.shouldRestore(mode, exists: l.exists, localMs: l.ms, backupMs: f.modifiedMs);
+        if (!ok) skipped++;
+        return ok;
+      },
+      onFile: (f, plain) async {
+        await FileManager.writeFile(f.path, plain, awaitWrite: true, lastModified: DateTime.fromMillisecondsSinceEpoch(f.modifiedMs));
+        restored++;
+      },
+      progress: (d, t) => status?.call('Stelle wieder her … $d'),
+    );
+    return (restored: restored, skipped: skipped);
   }
 }

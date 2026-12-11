@@ -225,6 +225,28 @@ abstract class Gesamtsicherung {
     return manifest;
   });
 
+  /// Vorschau für [mode]; [local] liefert für einen Pfad (existiert, geändert-ms).
+  static RestorePlan plan(SicherungManifest m, RestoreMode mode, ({bool exists, int ms}) Function(String path) local) {
+    var restore = 0, skip = 0, overwrite = 0, newer = 0;
+    for (final f in m.files) {
+      if (!isSafePath(f.path)) {
+        skip++;
+        continue;
+      }
+      final l = local(f.path);
+      if (shouldRestore(mode, exists: l.exists, localMs: l.ms, backupMs: f.modifiedMs)) {
+        restore++;
+        if (l.exists) {
+          overwrite++;
+          if (l.ms > f.modifiedMs) newer++;
+        }
+      } else {
+        skip++;
+      }
+    }
+    return RestorePlan(restore: restore, skip: skip, overwrite: overwrite, localNewer: newer);
+  }
+
   /// Prüft die ganze Sicherung (entschlüsselt alles, ohne etwas zu schreiben).
   static Future<SicherungManifest> verify(File zip, SecretKey masterKey) => process(zip, masterKey);
 
@@ -243,4 +265,40 @@ abstract class Gesamtsicherung {
       await input.close();
     }
   }
+
+  /// Wiederherstellungsmodi: nur Fehlendes, Fehlendes plus Neueres aus der Sicherung, oder alles.
+  static bool shouldRestore(RestoreMode mode, {required bool exists, required int localMs, required int backupMs}) {
+    switch (mode) {
+      case RestoreMode.missing:
+        return !exists;
+      case RestoreMode.newer:
+        return !exists || backupMs > localMs;
+      case RestoreMode.all:
+        return true;
+    }
+  }
+
+  /// Pfad aus einem (authentisierten) Manifest trotzdem prüfen: absolut, keine leeren Teile, kein `..`.
+  static bool isSafePath(String path) {
+    if (!path.startsWith('/') || path.contains('\\') || path.contains('\u0000')) return false;
+    final parts = path.substring(1).split('/');
+    return parts.isNotEmpty && parts.every((p) => p.isNotEmpty && p != '.' && p != '..');
+  }
+}
+
+enum RestoreMode { missing, newer, all }
+
+/// Vorschau, was ein Modus tun würde.
+class RestorePlan {
+  const RestorePlan({required this.restore, required this.skip, required this.overwrite, required this.localNewer});
+
+  /// Dateien, die geschrieben würden (inkl. neu anzulegende).
+  final int restore;
+  final int skip;
+
+  /// Davon vorhandene Dateien, die überschrieben würden.
+  final int overwrite;
+
+  /// Überschriebene Dateien, die lokal **neuer** sind als in der Sicherung (Rückschritt-Warnung).
+  final int localNewer;
 }
