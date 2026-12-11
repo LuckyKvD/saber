@@ -1297,3 +1297,14 @@ Einstellungen (nur wenn die Verschlüsselung entsperrt ist):
 Sicherheit beim Speichern (für beide): Der Tresor wird mit `If-Match` geschrieben. Hat ein anderes Gerät ihn inzwischen geändert, wird abgebrochen und nichts überschrieben. Nach dem Schreiben wird der Tresor neu gelesen und das neue Geheimnis geprüft; scheitert die Prüfung, wird der alte Tresor wiederhergestellt. Bis zur erfolgreichen Prüfung gilt der alte Schlüssel bzw. das alte Passwort unverändert.
 
 Grenze: Ältere Kopien des Tresors (Nextcloud-Versionen, Papierkorb, alte Sicherungen) enthalten noch den alten Schlüssel. Das Löschen per WebDAV ist für den Papierkorb dokumentiert, für einzelne Dateiversionen nicht belegt. Ein neuer Schlüssel macht den alten daher nicht rückwirkend unbrauchbar, solange solche Kopien existieren.
+
+## Verschlüsselte Gesamtsicherung
+
+Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung einspielen**, **Ordner für die Gesamtsicherung** (nur bei entsperrter Verschlüsselung). Format und Ablauf: `docs/gesamtsicherung-format.md`.
+
+- Erstellen: Tresor-Kopie vom Server holen, alle Dateien (Klartext der lokal verschlüsselten Dateien) einzeln verschlüsseln, vollständig prüfen, dann im gewählten Ordner ablegen (sonst Dateiauswahl). Braucht Verbindung zur Nextcloud, nur für die Tresor-Kopie.
+- Öffnen: Passwort oder Wiederherstellungsschlüssel **vom Tag der Sicherung**.
+- Einspielen: erst alles prüfen, dann schreiben; Modi nur Fehlendes, Fehlendes und Neueres, Alles ersetzen; vorher lokale Sicherung des jetzigen Stands.
+- Ohne App: `tool/feder_entschluesseln.dart`.
+- Nicht enthalten: Kalender, Aufgaben, Kontakte, Zugangsdaten. Einstellungen: im Format vorgesehen, noch nicht befüllt.
+- Die alte Sicherung (Klartext-Pfade) bleibt unverändert daneben bestehen.
