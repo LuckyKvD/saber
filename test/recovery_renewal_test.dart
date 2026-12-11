@@ -1,5 +1,5 @@
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/settings/password_change_page.dart';
 import 'package:saber/components/settings/recovery_key_renew_page.dart';
