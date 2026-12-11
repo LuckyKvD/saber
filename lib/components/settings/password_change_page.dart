@@ -39,6 +39,10 @@ class _PasswordChangePageState extends State<PasswordChangePage> {
   }
 
   Future<void> _save() async {
+    if (_old.text.isEmpty) {
+      setState(() => _error = 'Bitte das aktuelle Passwort eingeben.');
+      return;
+    }
     if (_new.text.length < EncLoginStep.minPasswordLength) {
       setState(() => _error = 'Das neue Passwort braucht mindestens ${EncLoginStep.minPasswordLength} Zeichen.');
       return;
@@ -106,7 +110,7 @@ class _PasswordChangePageState extends State<PasswordChangePage> {
                   _field(const Key('pw-again'), _again, 'Neues Passwort wiederholen'),
                   FilledButton(
                     key: const Key('pw-save'),
-                    onPressed: _busy || _old.text.isEmpty ? null : _save,
+                    onPressed: _busy ? null : _save,
                     child: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Passwort ändern'),
                   ),
                   if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, key: const Key('pw-error'), style: TextStyle(color: cs.error))),

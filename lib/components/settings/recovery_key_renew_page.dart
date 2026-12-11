@@ -86,7 +86,11 @@ class _RecoveryRenewPageState extends State<RecoveryRenewPage> {
     });
     try {
       await _renewal.commit(p, password: _pw.text);
-      stows.recKeyDate.value = DateTime.now().toUtc().toIso8601String();
+      try {
+        stows.recKeyDate.value = DateTime.now().toUtc().toIso8601String();
+      } on Object {
+        // Nur die Anzeige des Datums; der Tresor ist bereits gespeichert und geprüft.
+      }
       if (!mounted) return;
       setState(() {
         _pending = null; // Schlüssel aus dem Speicher der Seite entfernen
