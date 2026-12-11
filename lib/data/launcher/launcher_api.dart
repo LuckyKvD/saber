@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 
@@ -50,9 +51,24 @@ abstract class LauncherApi {
 
   static var _inited = false;
 
+  /// Feder ist gerade der Standard-Startbildschirm. Dann darf „Zurück“ auf der Startseite die App nicht schließen
+  /// (ein Startbildschirm hat kein „Dahinter“).
+  static var homeIsDefault = false;
+
+  static Future<void> refreshHomeState() async {
+    if (!supported) return;
+    try {
+      homeIsDefault = (await homeState()).isDefault;
+    } catch (_) {}
+  }
+
   static Future<void> init() async {
     if (!supported || _inited) return;
     _inited = true;
+    unawaited(refreshHomeState());
+    // Erst nach dem Router registrieren: Der Router darf „Zurück“ zuerst bearbeiten (Seiten schließen, Dialoge).
+    // Bleibt nichts zum Schließen übrig, verschluckt dieser Wächter die Taste, statt die App zu beenden.
+    WidgetsBinding.instance.addObserver(_BackGuard());
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'appsChanged') unawaited(refresh());
       if (call.method == 'homePressed') await onHome?.call();
@@ -134,5 +150,15 @@ abstract class LauncherApi {
     try {
       await _channel.invokeMethod<void>('markReady');
     } catch (_) {}
+  }
+}
+
+class _BackGuard with WidgetsBindingObserver {
+  @override
+  Future<bool> didPopRoute() async => LauncherApi.homeIsDefault;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(LauncherApi.refreshHomeState());
   }
 }

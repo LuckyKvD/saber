@@ -82,7 +82,8 @@ class LauncherChannel(private val activity: Activity) {
                         result.success(null)
                     }
                     "uninstall" -> {
-                        val i = Intent(Intent.ACTION_DELETE, Uri.parse("package:" + call.argument<String>("package")!!))
+                        val i = Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:" + call.argument<String>("package")!!))
+                            .putExtra(Intent.EXTRA_RETURN_RESULT, false)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         activity.startActivity(i)
                         result.success(null)
