@@ -15,6 +15,10 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/weather/weather_widgets.dart';
 import 'package:saber/data/agenda_widget.dart';
+import 'package:saber/data/widget_sync.dart';
+import 'package:saber/data/news/news_cache.dart';
+import 'package:saber/data/news/nextcloud_news.dart';
+import 'package:saber/pages/news/news_page.dart';
 import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/data/android_calendar_mirror.dart';
 import 'package:saber/data/call_log.dart';
@@ -177,10 +181,66 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (!mounted) return;
     if (what == 'event') await _editEvent();
     if (what == 'task') await _editTask();
+    final target = WidgetTarget.parse(what);
+    if (target != null) await _openFromWidget(target);
     if (what == 'mail') {
       // Antippen des Mail-Widgets auf dem Startbildschirm: Organizer, Reiter E-Mail.
       OrganizerPage.open(OrganizerTab.mail);
       GoRouter.of(context).go(pathToFunction(RoutePaths.home)({'subpage': HomePage.calendarSubpage}));
+    }
+  }
+
+  /// Zeile im Android-Widget angetippt: genau diesen Termin, diese Aufgabe oder diese Nachricht öffnen.
+  Future<void> _openFromWidget(WidgetTarget t) async {
+    if (t.kind == 'news') {
+      await _openNewsFromWidget(t.ref);
+      return;
+    }
+    Object? find() {
+      if (t.kind == 'task') return _tasks.where((x) => x.href == t.ref).firstOrNull;
+      final same = _events.where((e) => e.href == t.ref);
+      return same.where((e) => e.start.millisecondsSinceEpoch == t.ms).firstOrNull ?? same.firstOrNull;
+    }
+
+    var found = find();
+    for (var i = 0; found == null && i < 30 && _loading; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      found = find();
+    }
+    if (found == null) {
+      await _refresh(); // evtl. neu auf dem Server
+      found = find();
+    }
+    if (!mounted) return;
+    if (found is DavEvent) {
+      await _editEvent(found);
+    } else if (found is DavTask) {
+      await _editTask(found);
+    } else {
+      _snack('Der Eintrag ist nicht mehr vorhanden.');
+    }
+  }
+
+  Future<void> _openNewsFromWidget(String id) async {
+    final n = int.tryParse(id);
+    final cache = NewsCache(dashNewsStore());
+    await cache.load();
+    NewsItem? item;
+    for (final l in cache.lists.values) {
+      for (final i in l.items) {
+        if (i.id == n) item = i;
+      }
+    }
+    if (!mounted) return;
+    if (item == null) {
+      await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const NewsPage()));
+      return;
+    }
+    final feed = cache.feeds.where((f) => f.id == item!.feedId).firstOrNull?.title ?? '';
+    final r = await dashNewsOpen(context, item, feed);
+    if (r != null) {
+      cache.updateItem(r);
+      await cache.save();
     }
   }
 
@@ -236,21 +296,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       final today = DateTime.now();
       final from = DateTime(today.year, today.month, today.day);
       final to = DateTime(from.year, from.month, from.day + DashboardPage.days);
-      final events = <DavEvent>[];
-      final tasks = <DavTask>[];
-      if (cals.isNotEmpty) {
-        for (final c in await NextcloudDav.fetchCollections(NcKind.event).timeout(const Duration(seconds: 15))) {
-          if (!cals.contains(c.url.toString())) continue;
-          events.addAll(await NextcloudDav.fetchEvents(c, from, to).timeout(const Duration(seconds: 15)));
-        }
-      }
-      if (lists.isNotEmpty) {
-        for (final c in await NextcloudDav.fetchCollections(NcKind.task).timeout(const Duration(seconds: 15))) {
-          if (!lists.contains(c.url.toString())) continue;
-          tasks.addAll(await NextcloudDav.fetchOpenTasks(c).timeout(const Duration(seconds: 15)));
-        }
-      }
-      events.sort((a, b) => a.start.compareTo(b.start));
+      final fetched = await WidgetSync.fetch(cals, lists, from, to);
+      final events = fetched.events;
+      final tasks = fetched.tasks;
       final now = DateTime.now();
       stows.dashCache.value = jsonEncode({
         'e': [for (final e in events) e.toJson()],

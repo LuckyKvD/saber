@@ -10,6 +10,33 @@ import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/tasks/task_view.dart';
 
+/// Ziel eines angetippten Widget-Eintrags: `open:event:<Adresse>|<Beginn in ms>`, `open:task:<Adresse>`
+/// oder `open:news:<Kennung>`.
+class WidgetTarget {
+  const WidgetTarget(this.kind, this.ref, [this.ms]);
+  final String kind, ref;
+  final int? ms;
+
+  static WidgetTarget? parse(String? s) {
+    if (s == null || !s.startsWith('open:')) return null;
+    final rest = s.substring(5);
+    final i = rest.indexOf(':');
+    if (i < 0) return null;
+    final kind = rest.substring(0, i);
+    var ref = rest.substring(i + 1);
+    int? ms;
+    if (kind == 'event') {
+      final j = ref.lastIndexOf('|');
+      if (j >= 0) {
+        ms = int.tryParse(ref.substring(j + 1));
+        ref = ref.substring(0, j);
+      }
+    }
+    if (ref.isEmpty || !const {'event', 'task', 'news'}.contains(kind)) return null;
+    return WidgetTarget(kind, ref, ms);
+  }
+}
+
 /// Feder: Daten für die Android-Widgets „Aufgaben“, „Termine“ und „Agenda“. Die Startseite übergibt
 /// nach jedem Abruf die angezeigten Termine und Aufgaben; Android zeigt sie ohne eigene Netzabfrage.
 /// Gespeichert wird nur Titel, Zeittext und Farbe (privater App-Speicher, nicht verschlüsselt).
@@ -59,7 +86,7 @@ abstract class AgendaWidget {
 
   /// JSON-Daten für Android. `k` = Sortierzeit in ms, `d` = Aufgabe hat ein Datum, `g` = Tagesüberschrift,
   /// `tm`/`ts` = Zeitkachel, `r` = zweite Zeile, `w` = Wetter am Terminort (Symbol und Temperatur),
-  /// `h` = Adresse der Aufgabe (für den Haken im Widget).
+  /// `h` = Adresse der Aufgabe bzw. des Termins (Haken und Öffnen im Widget).
   static Map<String, Object> build(List<DavEvent> events, List<DavTask> tasks, DateTime now, {int maxItems = 40, List<String?>? weather, String homeWx = ''}) {
     final ev = [
       for (final (i, e) in events.take(maxItems).indexed)
@@ -76,6 +103,7 @@ abstract class AgendaWidget {
             if (e.location != null && e.location!.trim().isNotEmpty) e.location!.trim(),
           ].join(' · '),
           'w': (weather != null && i < weather.length ? weather[i] : null) ?? '',
+          'h': e.href ?? '',
         },
     ];
     final top = [for (final t in tasks) if (!t.isSub) t];
@@ -151,6 +179,7 @@ abstract class AgendaWidget {
         't': i.title.isEmpty ? '(ohne Titel)' : i.title,
         's': [?feedNames[i.feedId], _ago(i.published, now)].where((e) => e.isNotEmpty).join(' · '),
         'u': i.url,
+        'i': i.id,
         'c': 0,
         'k': (i.published ?? DateTime(1970)).millisecondsSinceEpoch,
       },

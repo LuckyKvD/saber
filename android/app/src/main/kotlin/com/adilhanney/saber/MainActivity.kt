@@ -593,6 +593,10 @@ class MainActivity: FlutterFragmentActivity() {
             widgetAction = intent.getStringExtra("what")
             intent.action = null
         }
+        if (intent?.action == AgendaData.ACTION_OPEN_ITEM) {
+            widgetAction = intent.getStringExtra("target")
+            intent.action = null
+        }
         if (intent?.action == AgendaData.ACTION_OPEN_MAIL) {
             widgetAction = "mail"
             intent.action = null

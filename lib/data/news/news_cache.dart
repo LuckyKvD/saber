@@ -1,3 +1,4 @@
+import 'package:saber/data/agenda_changes.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -91,7 +92,8 @@ class NewsCache {
     }
   }
 
-  Future<void> save() => store.write(jsonEncode({
+  Future<void> save() async {
+    await store.write(jsonEncode({
     'time': structureTime,
     'newest': newestItemId,
     'folders': [for (final f in folders) f.toJson()],
@@ -101,6 +103,8 @@ class NewsCache {
         e.key: {'time': e.value.time, 'items': [for (final i in e.value.items) i.toJson()]},
     },
   }));
+    AgendaChanges.news.value++;
+  }
 
   void putStructure(List<NewsFolder> fo, List<NewsFeed> fe, {int? newest}) {
     folders = fo;

@@ -1,3 +1,4 @@
+import 'package:saber/data/agenda_changes.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -749,6 +750,7 @@ abstract class NextcloudDav {
       if (r.statusCode != 201 && r.statusCode != 204) {
         throw StateError('Nextcloud hat die Änderung abgelehnt (Status ${r.statusCode}).');
       }
+      if (url.path.endsWith('.ics')) AgendaChanges.agendaChanged();
     } finally {
       client.close();
     }
@@ -762,6 +764,7 @@ abstract class NextcloudDav {
       if (r.statusCode != 204 && r.statusCode != 200) {
         throw StateError('Löschen abgelehnt (Status ${r.statusCode}).');
       }
+      if (href.endsWith('.ics')) AgendaChanges.agendaChanged();
     } finally {
       client.close();
     }
@@ -1220,6 +1223,7 @@ abstract class NextcloudDav {
           'Nextcloud hat $what abgelehnt (Status ${response.statusCode}).',
         );
       }
+      if (url.path.endsWith('.ics')) AgendaChanges.agendaChanged();
     } finally {
       client.close();
     }

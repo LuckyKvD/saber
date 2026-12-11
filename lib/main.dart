@@ -1,3 +1,5 @@
+import 'package:saber/data/agenda_changes.dart';
+import 'package:saber/data/widget_sync.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/agenda_widget.dart';
 import 'package:saber/data/mail/mail_background.dart';
@@ -243,6 +245,7 @@ Future<void> startNotices() async {
     await n.init();
     stows.noticeDialog.waitUntilRead().then((_) => DuePopup.instance.start());
     NextcloudDav.onTaskCompleted = (href) => unawaited(AgendaWidget.hideDone(href));
+    AgendaChanges.onAgenda = WidgetSync.request;
     // App wurde durch Antippen einer Meldung gestartet: Ziel nach dem Aufbau der Oberfläche öffnen.
     final launch = await n.platform.launchTap();
     if (launch != null) {

@@ -1,4 +1,5 @@
 name: Feder Prüfung (ohne APK)
+run-name: Feder Prüfung ${{ github.run_number }}
 
 # Nur Abhängigkeiten auflösen, Code prüfen und ausgewählte Tests laufen lassen.
 # Braucht keine Signier-Secrets und läuft deshalb auf jedem Branch.

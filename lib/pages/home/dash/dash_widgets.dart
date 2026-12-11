@@ -14,6 +14,7 @@ import 'package:saber/data/documents.dart';
 import 'package:saber/data/favorites.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/agenda_widget.dart';
+import 'package:saber/data/agenda_changes.dart';
 import 'package:saber/data/news/news_cache.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/prefs.dart';
@@ -1101,10 +1102,24 @@ class _NewsBodyState extends State<_NewsBody> {
   Map<int, String> _feedNames = const {};
   bool _loaded = false;
 
+  var _selfSaving = false;
+
   @override
   void initState() {
     super.initState();
+    AgendaChanges.news.addListener(_cacheChanged);
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    AgendaChanges.news.removeListener(_cacheChanged);
+    super.dispose();
+  }
+
+  /// Artikel wurde woanders gelesen oder mit Stern versehen: Liste und Android-Widget sofort nachziehen.
+  void _cacheChanged() {
+    if (!_selfSaving && mounted) unawaited(_load(fetch: false));
   }
 
   @override
@@ -1115,14 +1130,19 @@ class _NewsBodyState extends State<_NewsBody> {
 
   bool get _unreadOnly => widget.item.settings['ungelesen'] != false;
 
-  Future<void> _load() async {
+  Future<void> _load({bool fetch = true}) async {
     final cache = NewsCache(dashNewsStore());
     _cache = cache;
     await cache.load();
-    final fresh = await dashNewsFetch(_unreadOnly);
+    final fresh = fetch ? await dashNewsFetch(_unreadOnly) : null;
     if (fresh != null && fresh.isNotEmpty) {
       cache.putList('3:0:${_unreadOnly ? 'unread' : 'all'}', fresh);
-      unawaited(cache.save());
+      _selfSaving = true;
+      try {
+        await cache.save();
+      } finally {
+        _selfSaving = false;
+      }
     }
     final byId = <int, NewsItem>{};
     for (final l in cache.lists.values) {

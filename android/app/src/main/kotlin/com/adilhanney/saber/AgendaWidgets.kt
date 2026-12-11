@@ -46,6 +46,8 @@ object AgendaData {
     const val ACTION_OPEN_MAIL = "de.luckykvd.feder.WIDGET_MAIL"
     const val KEY_NEWS = "news_json"
     const val ACTION_NEW = "de.luckykvd.feder.WIDGET_NEW"
+    /// Antippen einer Zeile: genau diesen Termin, diese Aufgabe oder diese Nachricht in Feder öffnen.
+    const val ACTION_OPEN_ITEM = "de.luckykvd.feder.WIDGET_OPEN"
     const val KEY_DONE = "done_pending"
     const val KEY_DONE_OK = "done_ok"
     const val DONE_TASK_PREFIX = "feder-done|"
@@ -177,7 +179,8 @@ object AgendaData {
         val ts: String = "",
         val wx: String = "",
         val href: String = "",
-        val task: Boolean = false
+        val task: Boolean = false,
+        val id: String = ""
     )
 
     private fun items(arr: JSONArray?, task: Boolean): List<Item> {
@@ -199,7 +202,8 @@ object AgendaData {
                     o.optString("ts"),
                     o.optString("w"),
                     o.optString("h"),
-                    task
+                    task,
+                    o.optString("i")
                 )
             )
         }
@@ -424,8 +428,15 @@ class AgendaListFactory(private val context: Context, private val kind: String) 
         row.setViewVisibility(R.id.agenda_item_check, if (canCheck) View.VISIBLE else View.GONE)
         if (canCheck) row.setOnClickFillInIntent(R.id.agenda_item_check, Intent().putExtra("done", item.href))
         val open = Intent()
-        if (kind == AgendaData.KIND_NEWS && item.url.startsWith("http")) open.putExtra("url", item.url)
-        if (kind == AgendaData.KIND_MAIL) open.putExtra("mail", "1")
+        if (kind == AgendaData.KIND_MAIL) {
+            open.putExtra("mail", "1")
+        } else if (kind == AgendaData.KIND_NEWS) {
+            // Artikel in Feder öffnen; nur ohne Kennung (alte Daten) im Browser.
+            if (item.id.isNotEmpty()) open.putExtra("open", "news:" + item.id)
+            else if (item.url.startsWith("http")) open.putExtra("url", item.url)
+        } else if (item.href.isNotEmpty()) {
+            open.putExtra("open", if (item.task) "task:" + item.href else "event:" + item.href + "|" + item.key)
+        }
         row.setOnClickFillInIntent(R.id.agenda_item_text, open)
         row.setOnClickFillInIntent(R.id.agenda_item_tile, open)
         return row
@@ -448,7 +459,15 @@ class WidgetRowActivity : Activity() {
             val done = intent.getStringExtra("done")
             val url = intent.getStringExtra("url")
             val mail = intent.getStringExtra("mail")
-            if (!mail.isNullOrEmpty()) {
+            val target = intent.getStringExtra("open")
+            if (!target.isNullOrEmpty()) {
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .setAction(AgendaData.ACTION_OPEN_ITEM)
+                        .putExtra("target", "open:" + target)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+            } else if (!mail.isNullOrEmpty()) {
                 startActivity(
                     Intent(this, MainActivity::class.java)
                         .setAction(AgendaData.ACTION_OPEN_MAIL)

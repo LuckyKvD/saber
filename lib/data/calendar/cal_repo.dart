@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:saber/data/agenda_changes.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_store.dart';
 import 'package:saber/data/calendar/cal_transport.dart';
@@ -575,6 +576,7 @@ class CalRepo extends ChangeNotifier {
         }
       }
     }
+    if (done > 0) AgendaChanges.agendaChanged();
     return done;
   }
 

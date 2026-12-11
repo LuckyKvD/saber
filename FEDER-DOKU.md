@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.0.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.0.1-beta`, Build-Nummer = 200000 + Lauf-Nummer.
+- Angezeigt wird „Feder 1.0.3 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.0.3-beta`, Build-Nummer = 200000 + Lauf-Nummer.
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1277,3 +1277,11 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Der APK-Workflow (`feder-android.yml`) startet bei jedem Push auf `feature/post-4`. Grund: Nach dem Löschen der Läufe war der Workflow nicht mehr startbar, weil er nicht auf dem Standardzweig liegt. **Vor einem Zusammenführen prüfen, ob dieser Auslöser bleiben soll.**
 - Artefakte (APK, Golden-Bilder) haben `retention-days: 1` und verfallen nach einem Tag.
 - **Fakt:** Artefakte öffentlicher Repositories kann jeder angemeldete GitHub-Nutzer herunterladen. Fork-Läufe erhalten keine Geheimnisse (Signaturschlüssel). Läufe starten nur bei Push auf `feder`/`feature/post-4` oder von Hand durch Schreibberechtigte.
+- Die Läufe heißen auf GitHub kurz „Feder Build N“ (APK) und „Feder Prüfung N“ (Prüfung) statt nach der Commit-Nachricht (`run-name` in den Workflows). Das Artefakt heißt `Feder-Build-N`.
+
+## Android-Widgets: genau den Eintrag öffnen, sofort aktualisieren
+
+- **Antippen öffnet genau den Eintrag** (Aufgaben-, Termine-, Agenda- und News-Widget): Die Widget-Daten tragen die Adresse des Termins bzw. der Aufgabe (`h`) und die Kennung der Nachricht (`i`). `WidgetRowActivity` startet Feder mit `WIDGET_OPEN` und dem Ziel (`open:event:<Adresse>|<Beginn>`, `open:task:<Adresse>`, `open:news:<Kennung>`). Die Startseite liest es über `consumeWidgetAction` (`WidgetTarget.parse`) und öffnet den Editor bzw. den Artikel (`_openFromWidget`). Ist der Eintrag nicht mehr da, steht eine Meldung. Ohne Kennung (alte Widget-Daten) öffnet eine Nachricht weiter im Browser.
+- **Änderungen erreichen das Widget sofort:** Jeder Schreibzugriff auf Termine und Aufgaben (`NextcloudDav`, Kalenderspeicher nach erfolgreichem Abgleich) meldet `AgendaChanges.agendaChanged()`. `WidgetSync.request()` holt nach 2 s Wartezeit (mehrere Änderungen = ein Abruf) Termine und Aufgaben der gewählten Kalender und Listen und schickt sie an die Widgets. Nachrichten: Schreibt jemand den Zwischenspeicher (gelesen, Stern, Aktualisierung), zieht die News-Kachel der Startseite nach und gibt die Liste an das Widget weiter.
+- **Grenzen (Fakt):** Das gilt für Änderungen in der App. Änderungen auf einem anderen Gerät oder direkt in Nextcloud erreichen das Widget weiter erst beim Laden der Startseite. Das News-Widget braucht die News-Kachel auf der Startseite (sie liefert die Daten).
+- Tests: `test/widget_target_test.dart`.
