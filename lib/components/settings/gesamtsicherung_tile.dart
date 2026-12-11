@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:cryptography/cryptography.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/settings/settings_button.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
@@ -19,36 +21,79 @@ class GesamtsicherungTile extends StatefulWidget {
 
 class _GesamtsicherungTileState extends State<GesamtsicherungTile> {
   var _busy = false;
-  String _status = '';
+  final _msg = ValueNotifier<String>('');
+  var _progressOpen = false;
+
+  /// Dialog, der während der Arbeit offen bleibt und den Fortschritt zeigt (nicht wegwischbar).
+  void _showProgress(String title) {
+    _msg.value = 'Start …';
+    _progressOpen = true;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        useRootNavigator: true,
+        builder: (ctx) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            title: Text(title),
+            content: Row(
+              children: [
+                const SizedBox.square(dimension: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: ValueListenableBuilder<String>(valueListenable: _msg, builder: (_, v, _) => Text(v, key: const Key('gs-progress'))),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _hideProgress() {
+    if (!_progressOpen) return;
+    _progressOpen = false;
+    if (mounted) Navigator.of(context, rootNavigator: true).pop();
+  }
+
+  Future<void> _result(String title, String text) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Text(text, key: const Key('gs-result'))),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ),
+    );
+  }
 
   Future<void> _create() async {
-    final messenger = ScaffoldMessenger.of(context);
-    setState(() {
-      _busy = true;
-      _status = 'Start …';
-    });
+    setState(() => _busy = true);
+    _showProgress('Gesamtsicherung wird erstellt');
+    String? title, text;
     try {
-      final r = await GesamtsicherungService.createAndSave(
-        status: (s) {
-          if (mounted) setState(() => _status = s);
-        },
-      );
+      final r = await GesamtsicherungService.createAndSave(status: (s) => _msg.value = s);
       if (r == null) {
-        messenger.showSnackBar(const SnackBar(content: Text('Abgebrochen. Es wurde nichts gespeichert.')));
+        title = 'Abgebrochen';
+        text = 'Es wurde nichts gespeichert.';
       } else {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Gesamtsicherung erstellt und geprüft: ${r.manifest.files.length} Dateien. Ort: ${r.where}')),
-        );
+        title = 'Gesamtsicherung erstellt und geprüft';
+        text = '${r.manifest.files.length} Dateien, ${(r.manifest.totalBytes / 1048576).toStringAsFixed(1)} MB (unverschlüsselt gerechnet).\nOrt: ${r.where}';
       }
     } on Object catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Sicherung fehlgeschlagen: ${e is FederCryptoException ? e.message : e}')));
+      title = 'Sicherung fehlgeschlagen';
+      text = '${e is FederCryptoException ? e.message : e}';
     } finally {
+      _hideProgress();
       if (mounted) setState(() => _busy = false);
     }
+    await _result(title, text);
   }
 
   Future<void> _restore() async {
-    final messenger = ScaffoldMessenger.of(context);
     final picked = await FilePicker.pickFiles(type: FileType.any);
     final path = picked == null || picked.isEmpty ? null : picked.first.path;
     if (path == null || !mounted) return;
@@ -56,41 +101,49 @@ class _GesamtsicherungTileState extends State<GesamtsicherungTile> {
     try {
       await Gesamtsicherung.readVault(zip);
     } on FederCryptoException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      await _result('Keine Gesamtsicherung', e.message);
       return;
     }
     if (!mounted) return;
     final secret = await _askSecret();
     if (secret == null || !mounted) return;
-    setState(() {
-      _busy = true;
-      _status = 'Sicherung wird geöffnet …';
-    });
+    setState(() => _busy = true);
+    _showProgress('Sicherung wird geöffnet');
+    _msg.value = 'Schlüssel wird geprüft (kann einige Sekunden dauern) …';
+    ({SecretKey master, SicherungManifest manifest})? u;
+    String? failure;
     try {
-      final u = await GesamtsicherungService.unlock(zip, password: secret.useKey ? null : secret.text, recoveryKey: secret.useKey ? secret.text : null);
-      if (!mounted) return;
-      setState(() => _busy = false);
-      final mode = await _askMode(u.manifest);
-      if (mode == null || !mounted) return;
-      setState(() {
-        _busy = true;
-        _status = 'Start …';
-      });
-      final r = await GesamtsicherungService.restore(
-        zip,
-        u.master,
-        u.manifest,
-        mode,
-        status: (s) {
-          if (mounted) setState(() => _status = s);
-        },
-      );
-      messenger.showSnackBar(SnackBar(content: Text('${r.restored} Dateien wiederhergestellt, ${r.skipped} übersprungen.')));
+      u = await GesamtsicherungService.unlock(zip, password: secret.useKey ? null : secret.text, recoveryKey: secret.useKey ? secret.text : null);
     } on Object catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Einspielen fehlgeschlagen: ${e is FederCryptoException ? e.message : e}')));
+      failure = '${e is FederCryptoException ? e.message : e}';
     } finally {
+      _hideProgress();
+    }
+    if (u == null) {
+      if (mounted) setState(() => _busy = false);
+      await _result('Öffnen fehlgeschlagen', failure ?? 'Unbekannter Fehler.');
+      return;
+    }
+    if (!mounted) return;
+    final mode = await _askMode(u.manifest);
+    if (mode == null || !mounted) {
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
+    _showProgress('Sicherung wird eingespielt');
+    String title, text;
+    try {
+      final r = await GesamtsicherungService.restore(zip, u.master, u.manifest, mode, status: (s) => _msg.value = s);
+      title = 'Fertig';
+      text = '${r.restored} Dateien wiederhergestellt, ${r.skipped} übersprungen.';
+    } on Object catch (e) {
+      title = 'Einspielen fehlgeschlagen';
+      text = '${e is FederCryptoException ? e.message : e}';
+    } finally {
+      _hideProgress();
       if (mounted) setState(() => _busy = false);
     }
+    await _result(title, text);
   }
 
   Future<({bool useKey, String text})?> _askSecret() {
@@ -192,7 +245,7 @@ class _GesamtsicherungTileState extends State<GesamtsicherungTile> {
             SettingsButton(
               title: 'Verschlüsselte Gesamtsicherung erstellen',
               subtitle: _busy
-                  ? _status
+                  ? 'Läuft …'
                   : 'Alle Dateien, Namen und Inhalte verschlüsselt (ZIP). Öffnet sich mit Passwort oder Wiederherstellungsschlüssel, '
                         'die zum Zeitpunkt der Sicherung galten.${last.isEmpty ? '' : '\nZuletzt: ${last.substring(0, 16).replaceFirst('T', ' ')} UTC'}',
               icon: Icons.enhanced_encryption,

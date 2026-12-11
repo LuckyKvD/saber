@@ -297,59 +297,7 @@ class _SettingsPageState extends State<SettingsPage> {
           SliverSafeArea(
             sliver: SliverList.list(
               children: [
-                const NextcloudProfile(),
-                const SyncDetailTile(),
-                const AboutFeder(),
-                const LocalEncryptionTile(),
-                const ServerCleanupTile(),
-                const AiSettingsTile(),
-                const TranslateSettingsTile(),
-                const LinkBrowserTile(),
-                const SearchEngineTile(),
-                ListenableBuilder(
-                  listenable: Listenable.merge([stows.browserDownloadAsk, stows.browserDownloadDir]),
-                  builder: (context, _) => ListTile(
-                    leading: const Icon(Icons.download_outlined),
-                    title: const Text('Browser: Downloads'),
-                    subtitle: Text(
-                      stows.browserDownloadAsk.value || stows.browserDownloadDir.value.isEmpty
-                          ? 'Bei jedem Download nach dem Ziel fragen'
-                          : 'Immer in: ${stows.browserDownloadDir.value}',
-                    ),
-                    onTap: _chooseDownloadTarget,
-                  ),
-                ),
-                const NoticeSettingsTile(),
-                const WeatherSettingsTile(),
-                SettingsSubtitle(subtitle: t.settings.prefCategories.general),
-                SettingsButton(
-                  title: 'Feder-Kino (nur dieses Gerät)',
-                  subtitle:
-                      'Filme und Serien aus einem lokalen Ordner mit Plakaten, '
-                      'Beschreibung und eigenem Player. Nichts wird kopiert oder '
-                      'synchronisiert; der Kino-Knopf erscheint erst nach der '
-                      'Ordnerwahl.',
-                  icon: Icons.movie,
-                  onPressed: () => context.push(RoutePaths.kino),
-                ),
-                SettingsSwitch(
-                  title: 'Kino: Mediathek (ARD, ZDF, Arte …)',
-                  subtitle:
-                      'Schaltet im Kino die Mediathek der öffentlich-rechtlichen '
-                      'Sender ein (Suche über die Community-Schnittstelle '
-                      'MediathekViewWeb, nur Streaming). Aus: kein Menüpunkt im Kino.',
-                  icon: Icons.live_tv_outlined,
-                  pref: stows.kinoMediathekOn,
-                ),
-                SettingsSwitch(
-                  title: 'Kino: Live-TV (ARD, ZDF …)',
-                  subtitle:
-                      'Schaltet im Kino die Live-Streams der öffentlich-rechtlichen '
-                      'Sender ein. Die Adressen ändern sich gelegentlich und lassen '
-                      'sich selbst eintragen. Aus: kein Menüpunkt im Kino.',
-                  icon: Icons.tv,
-                  pref: stows.kinoLiveOn,
-                ),
+                SettingsSubtitle(subtitle: 'Sicherheit'),
                 SettingsSwitch(
                   title: 'App-Sperre',
                   subtitle:
@@ -370,6 +318,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     onTap: stows.appLockEnabled.value ? _chooseLockInterval : null,
                   ),
                 ),
+                const LocalEncryptionTile(),
                 if (stows.loggedIn && FederSession.isUnlocked)
                   ListenableBuilder(
                     listenable: stows.recKeyDate,
@@ -392,62 +341,87 @@ class _SettingsPageState extends State<SettingsPage> {
                     icon: Icons.password,
                     onPressed: () => showPasswordChangePage(context),
                   ),
-                SettingsSwitch(
-                  title: 'Widget: Vorschau der Schnellnotiz',
+                SettingsSubtitle(subtitle: 'Sicherung'),
+                const GesamtsicherungTile(),
+                SettingsButton(
+                  title: 'Sicherung erstellen und weitergeben',
                   subtitle:
-                      'Zeigt die erste Seite der Notiz „Schnellnotiz“ im '
-                      'Widget auf dem Startbildschirm. Achtung: Die Vorschau '
-                      'liegt unverschlüsselt im privaten App-Speicher und ist '
-                      'auf dem Startbildschirm sichtbar. Ausschalten löscht sie.',
-                  icon: Icons.widgets_outlined,
-                  pref: stows.widgetPreview,
-                  afterChange: (enabled) {
-                    if (!enabled) unawaited(QuickNote.clearPreview());
+                      'Packt alle Notizen und das Tagebuch in eine ZIP-Datei '
+                      '(bleibt lokal verschlüsselt). Danach kannst du sie '
+                      'z. B. in die Cloud, auf einen USB-Stick oder in eine '
+                      'andere App legen.',
+                  icon: Icons.backup,
+                  onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    messenger.showSnackBar(
+                      const SnackBar(content: Text('Sicherung wird erstellt …')),
+                    );
+                    try {
+                      final file = await Backup.create();
+                      messenger.hideCurrentSnackBar();
+                      await SharePlus.instance.share(
+                        ShareParams(files: [XFile(file.path)]),
+                      );
+                    } catch (e) {
+                      messenger.hideCurrentSnackBar();
+                      messenger.showSnackBar(
+                        SnackBar(content: Text('Sicherung fehlgeschlagen: $e')),
+                      );
+                    }
                   },
                 ),
-                ListTile(
-                  leading: const Icon(Icons.sticky_note_2_outlined),
-                  title: const Text('Widget: Zettelfarbe'),
-                  subtitle: ValueListenableBuilder<int>(
-                    valueListenable: stows.widgetColor,
-                    builder: (context, selected, _) => Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Wrap(
-                        spacing: 10,
-                        children: [
-                          for (final c in const [
-                            0xFFFFF59D, // Gelb
-                            0xFFF8BBD0, // Rosa
-                            0xFFBBDEFB, // Blau
-                            0xFFC8E6C9, // Grün
-                            0xFFFFE0B2, // Orange
-                            0xFFFFFFFF, // Weiß
-                          ])
-                            GestureDetector(
-                              onTap: () {
-                                stows.widgetColor.value = c;
-                                unawaited(QuickNote.setColor(c));
-                              },
-                              child: Container(
-                                width: 32,
-                                height: 32,
-                                decoration: BoxDecoration(
-                                  color: Color(c),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    width: selected == c ? 3 : 1,
-                                    color: selected == c
-                                        ? ColorScheme.of(context).primary
-                                        : Colors.black38,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
+                SettingsButton(
+                  title: 'Sicherung der letzten 7 Tage',
+                  subtitle:
+                      'Packt nur Notizen, Dokumente, Tabellen und Tagebuch, '
+                      'die in der letzten Woche geändert wurden (mit '
+                      'Vorschau und Anhängen). Lässt sich später auf jeden '
+                      'Datenbestand einspielen. Auf dem Gerät erstellen, auf '
+                      'dem die Dateien zuletzt bearbeitet wurden.',
+                  icon: Icons.date_range,
+                  onPressed: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    messenger.showSnackBar(
+                      const SnackBar(content: Text('Sicherung wird erstellt …')),
+                    );
+                    try {
+                      final file = await Backup.create(lastDays: 7);
+                      messenger.hideCurrentSnackBar();
+                      await SharePlus.instance.share(
+                        ShareParams(files: [XFile(file.path)]),
+                      );
+                    } catch (e) {
+                      messenger.hideCurrentSnackBar();
+                      messenger.showSnackBar(
+                        SnackBar(content: Text('Sicherung fehlgeschlagen: $e')),
+                      );
+                    }
+                  },
                 ),
+                SettingsButton(
+                  title: 'Sicherung einspielen',
+                  subtitle:
+                      'Stellt Notizen und Tagebuch aus einer ZIP-Sicherung '
+                      'wieder her. Du wählst, ob nur Fehlendes ergänzt oder '
+                      'alles ersetzt wird.',
+                  icon: Icons.settings_backup_restore,
+                  onPressed: () => _restoreBackup(context),
+                ),
+                SettingsButton(
+                  title: 'Notizen aus Saber importieren',
+                  subtitle:
+                      'Liest den Nextcloud-Ordner „Saber“ nur und legt '
+                      'Kopien unter „Import aus Saber“ an. Braucht die '
+                      'eingerichtete Verschlüsselung und das alte '
+                      'Saber-Passwort.',
+                  icon: Icons.move_to_inbox,
+                  onPressed: () => showSaberImportDialog(context),
+                ),
+                SettingsSubtitle(subtitle: 'Konto und Synchronisierung'),
+                const NextcloudProfile(),
+                const SyncDetailTile(),
+                const ServerCleanupTile(),
+                SettingsSubtitle(subtitle: 'Erscheinungsbild'),
                 SettingsDropdown(
                   title: t.settings.prefLabels.locale,
                   icon: cupertino ? CupertinoIcons.globe : Icons.language,
@@ -561,15 +535,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         : Icons.font_download_off;
                   },
                   pref: stows.hyperlegibleFont,
-                ),
-
-                SettingsSwitch(
-                  title: 'Leistungsanzeige',
-                  subtitle:
-                      'Zeigt oben zwei Balken (Zeichnen und Rastern). Hilft, '
-                      'Ruckeln zu finden. Normalerweise aus.',
-                  icon: Icons.speed,
-                  pref: stows.showPerformanceOverlay,
                 ),
 
                 SettingsSubtitle(subtitle: t.settings.prefCategories.writing),
@@ -783,8 +748,123 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.numbers,
                   pref: stows.printPageIndicators,
                 ),
+                SettingsSubtitle(subtitle: 'Internet, Browser und KI'),
+                const AiSettingsTile(),
+                const TranslateSettingsTile(),
+                const LinkBrowserTile(),
+                const SearchEngineTile(),
+                ListenableBuilder(
+                  listenable: Listenable.merge([stows.browserDownloadAsk, stows.browserDownloadDir]),
+                  builder: (context, _) => ListTile(
+                    leading: const Icon(Icons.download_outlined),
+                    title: const Text('Browser: Downloads'),
+                    subtitle: Text(
+                      stows.browserDownloadAsk.value || stows.browserDownloadDir.value.isEmpty
+                          ? 'Bei jedem Download nach dem Ziel fragen'
+                          : 'Immer in: ${stows.browserDownloadDir.value}',
+                    ),
+                    onTap: _chooseDownloadTarget,
+                  ),
+                ),
+                SettingsSubtitle(subtitle: 'Widgets, Hinweise und Wetter'),
+                SettingsSwitch(
+                  title: 'Widget: Vorschau der Schnellnotiz',
+                  subtitle:
+                      'Zeigt die erste Seite der Notiz „Schnellnotiz“ im '
+                      'Widget auf dem Startbildschirm. Achtung: Die Vorschau '
+                      'liegt unverschlüsselt im privaten App-Speicher und ist '
+                      'auf dem Startbildschirm sichtbar. Ausschalten löscht sie.',
+                  icon: Icons.widgets_outlined,
+                  pref: stows.widgetPreview,
+                  afterChange: (enabled) {
+                    if (!enabled) unawaited(QuickNote.clearPreview());
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.sticky_note_2_outlined),
+                  title: const Text('Widget: Zettelfarbe'),
+                  subtitle: ValueListenableBuilder<int>(
+                    valueListenable: stows.widgetColor,
+                    builder: (context, selected, _) => Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Wrap(
+                        spacing: 10,
+                        children: [
+                          for (final c in const [
+                            0xFFFFF59D, // Gelb
+                            0xFFF8BBD0, // Rosa
+                            0xFFBBDEFB, // Blau
+                            0xFFC8E6C9, // Grün
+                            0xFFFFE0B2, // Orange
+                            0xFFFFFFFF, // Weiß
+                          ])
+                            GestureDetector(
+                              onTap: () {
+                                stows.widgetColor.value = c;
+                                unawaited(QuickNote.setColor(c));
+                              },
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: Color(c),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    width: selected == c ? 3 : 1,
+                                    color: selected == c
+                                        ? ColorScheme.of(context).primary
+                                        : Colors.black38,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const NoticeSettingsTile(),
+                const WeatherSettingsTile(),
+                SettingsSubtitle(subtitle: 'Kino'),
+                SettingsButton(
+                  title: 'Feder-Kino (nur dieses Gerät)',
+                  subtitle:
+                      'Filme und Serien aus einem lokalen Ordner mit Plakaten, '
+                      'Beschreibung und eigenem Player. Nichts wird kopiert oder '
+                      'synchronisiert; der Kino-Knopf erscheint erst nach der '
+                      'Ordnerwahl.',
+                  icon: Icons.movie,
+                  onPressed: () => context.push(RoutePaths.kino),
+                ),
+                SettingsSwitch(
+                  title: 'Kino: Mediathek (ARD, ZDF, Arte …)',
+                  subtitle:
+                      'Schaltet im Kino die Mediathek der öffentlich-rechtlichen '
+                      'Sender ein (Suche über die Community-Schnittstelle '
+                      'MediathekViewWeb, nur Streaming). Aus: kein Menüpunkt im Kino.',
+                  icon: Icons.live_tv_outlined,
+                  pref: stows.kinoMediathekOn,
+                ),
+                SettingsSwitch(
+                  title: 'Kino: Live-TV (ARD, ZDF …)',
+                  subtitle:
+                      'Schaltet im Kino die Live-Streams der öffentlich-rechtlichen '
+                      'Sender ein. Die Adressen ändern sich gelegentlich und lassen '
+                      'sich selbst eintragen. Aus: kein Menüpunkt im Kino.',
+                  icon: Icons.tv,
+                  pref: stows.kinoLiveOn,
+                ),
                 SettingsSubtitle(
                   subtitle: t.settings.prefCategories.performance,
+                ),
+
+                SettingsSwitch(
+                  title: 'Leistungsanzeige',
+                  subtitle:
+                      'Zeigt oben zwei Balken (Zeichnen und Rastern). Hilft, '
+                      'Ruckeln zu finden. Normalerweise aus.',
+                  icon: Icons.speed,
+                  pref: stows.showPerformanceOverlay,
                 ),
                 SettingsSelection(
                   title: t.settings.prefLabels.maxImageSize,
@@ -866,86 +946,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     },
                   ),
                 SettingsButton(
-                  title: 'Sicherung erstellen und weitergeben',
-                  subtitle:
-                      'Packt alle Notizen und das Tagebuch in eine ZIP-Datei '
-                      '(bleibt lokal verschlüsselt). Danach kannst du sie '
-                      'z. B. in die Cloud, auf einen USB-Stick oder in eine '
-                      'andere App legen.',
-                  icon: Icons.backup,
-                  onPressed: () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    messenger.showSnackBar(
-                      const SnackBar(content: Text('Sicherung wird erstellt …')),
-                    );
-                    try {
-                      final file = await Backup.create();
-                      messenger.hideCurrentSnackBar();
-                      await SharePlus.instance.share(
-                        ShareParams(files: [XFile(file.path)]),
-                      );
-                    } catch (e) {
-                      messenger.hideCurrentSnackBar();
-                      messenger.showSnackBar(
-                        SnackBar(content: Text('Sicherung fehlgeschlagen: $e')),
-                      );
-                    }
-                  },
-                ),
-                const GesamtsicherungTile(),
-                SettingsButton(
-                  title: 'Notizen aus Saber importieren',
-                  subtitle:
-                      'Liest den Nextcloud-Ordner „Saber“ nur und legt '
-                      'Kopien unter „Import aus Saber“ an. Braucht die '
-                      'eingerichtete Verschlüsselung und das alte '
-                      'Saber-Passwort.',
-                  icon: Icons.move_to_inbox,
-                  onPressed: () => showSaberImportDialog(context),
-                ),
-                SettingsButton(
-                  title: 'Sicherung der letzten 7 Tage',
-                  subtitle:
-                      'Packt nur Notizen, Dokumente, Tabellen und Tagebuch, '
-                      'die in der letzten Woche geändert wurden (mit '
-                      'Vorschau und Anhängen). Lässt sich später auf jeden '
-                      'Datenbestand einspielen. Auf dem Gerät erstellen, auf '
-                      'dem die Dateien zuletzt bearbeitet wurden.',
-                  icon: Icons.date_range,
-                  onPressed: () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    messenger.showSnackBar(
-                      const SnackBar(content: Text('Sicherung wird erstellt …')),
-                    );
-                    try {
-                      final file = await Backup.create(lastDays: 7);
-                      messenger.hideCurrentSnackBar();
-                      await SharePlus.instance.share(
-                        ShareParams(files: [XFile(file.path)]),
-                      );
-                    } catch (e) {
-                      messenger.hideCurrentSnackBar();
-                      messenger.showSnackBar(
-                        SnackBar(content: Text('Sicherung fehlgeschlagen: $e')),
-                      );
-                    }
-                  },
-                ),
-                SettingsButton(
-                  title: 'Sicherung einspielen',
-                  subtitle:
-                      'Stellt Notizen und Tagebuch aus einer ZIP-Sicherung '
-                      'wieder her. Du wählst, ob nur Fehlendes ergänzt oder '
-                      'alles ersetzt wird.',
-                  icon: Icons.settings_backup_restore,
-                  onPressed: () => _restoreBackup(context),
-                ),
-                SettingsButton(
                   title: t.logs.viewLogs,
                   subtitle: t.logs.debuggingInfo,
                   icon: Icons.receipt_long,
                   onPressed: () => context.push(RoutePaths.logs),
                 ),
+                SettingsSubtitle(subtitle: 'Über Feder'),
+                const AboutFeder(),
               ],
             ),
           ),

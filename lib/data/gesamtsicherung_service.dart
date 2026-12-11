@@ -145,7 +145,7 @@ abstract class GesamtsicherungService {
     void Function(String status)? status,
   }) async {
     status?.call('Sicherung wird geprüft …');
-    await Gesamtsicherung.verify(zip, master);
+    await Gesamtsicherung.process(zip, master, progress: (d, t) => status?.call('Prüfe $d von $t …'));
     if (mode != RestoreMode.missing) {
       status?.call('Jetziger Stand wird gesichert …');
       await Backup.create();
@@ -169,7 +169,7 @@ abstract class GesamtsicherungService {
         await FileManager.writeFile(f.path, plain, awaitWrite: true, lastModified: DateTime.fromMillisecondsSinceEpoch(f.modifiedMs));
         restored++;
       },
-      progress: (d, t) => status?.call('Stelle wieder her … $d'),
+      progress: (d, t) => status?.call('Stelle wieder her: $d Dateien …'),
     );
     return (restored: restored, skipped: skipped);
   }
