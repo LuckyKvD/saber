@@ -1,4 +1,5 @@
 import 'package:saber/data/agenda_changes.dart';
+import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/widget_sync.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/agenda_widget.dart';
@@ -654,6 +655,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future<void>.delayed(const Duration(milliseconds: 400), () {
         QuickNote.onWidgetOpen = App.showDashboardForWidget;
+        LauncherApi.onHome = App.showDashboardForWidget;
+        unawaited(LauncherApi.init());
+        unawaited(LauncherApi.refresh());
+        unawaited(LauncherApi.markReady());
         QuickNote.setup(
           (path) => App._router.push(RoutePaths.editFilePath(path)),
         );

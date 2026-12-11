@@ -1,0 +1,138 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:logging/logging.dart';
+
+/// Eine startbare App (aus `LauncherApps`, deckt Arbeitsprofile ab).
+@immutable
+class LauncherApp {
+  const LauncherApp({required this.package, required this.cls, required this.label, required this.profile, required this.work});
+
+  final String package;
+  final String cls;
+  final String label;
+  final int profile;
+  final bool work;
+
+  String get key => '$package/$cls/$profile';
+
+  factory LauncherApp.fromMap(Map<Object?, Object?> m) => LauncherApp(
+    package: m['package']! as String,
+    cls: m['class']! as String,
+    label: m['label']! as String,
+    profile: (m['profile'] as num?)?.toInt() ?? 0,
+    work: m['work'] == true,
+  );
+}
+
+class HomeState {
+  const HomeState({required this.enabled, required this.isDefault});
+  final bool enabled;
+  final bool isDefault;
+}
+
+/// Brücke zur nativen Launcher-Seite (siehe LauncherChannel.kt).
+abstract class LauncherApi {
+  static final _log = Logger('LauncherApi');
+  static const _channel = MethodChannel('de.luckykvd.feder/launcher');
+
+  static bool get supported => !kIsWeb && Platform.isAndroid;
+
+  /// Aktuelle App-Liste (alphabetisch). Wird bei Installieren/Deinstallieren/Update automatisch neu geladen.
+  static final apps = ValueNotifier<List<LauncherApp>>(const []);
+
+  /// Home-Taste gedrückt (Feder ist Startbildschirm): offene Editoren speichern und zur Startseite gehen.
+  static Future<void> Function()? onHome;
+
+  static var _inited = false;
+
+  static Future<void> init() async {
+    if (!supported || _inited) return;
+    _inited = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'appsChanged') unawaited(refresh());
+      if (call.method == 'homePressed') await onHome?.call();
+    });
+  }
+
+  static Future<void> refresh() async {
+    if (!supported) return;
+    try {
+      final raw = await _channel.invokeListMethod<Map<Object?, Object?>>('listApps') ?? const [];
+      final list = [for (final m in raw) LauncherApp.fromMap(m)]..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+      apps.value = list;
+    } catch (e) {
+      _log.warning('App-Liste nicht lesbar: $e');
+    }
+  }
+
+  // ---- Icons: begrenzter Speicher-Cache, geladen erst bei Bedarf --------------------------------------------------
+
+  static const _cacheMax = 300;
+  static final _cache = LinkedHashMap<String, Uint8List?>();
+  static final _pending = <String, Future<Uint8List?>>{};
+
+  static Future<Uint8List?> icon(LauncherApp a, {int size = 144}) {
+    final k = '${a.key}@$size';
+    if (_cache.containsKey(k)) {
+      final v = _cache.remove(k);
+      _cache[k] = v; // zuletzt benutzt nach hinten
+      return Future.value(v);
+    }
+    return _pending[k] ??= () async {
+      try {
+        final b = await _channel.invokeMethod<Uint8List>('icon', {'package': a.package, 'class': a.cls, 'profile': a.profile, 'size': size});
+        _cache[k] = b;
+        while (_cache.length > _cacheMax) {
+          _cache.remove(_cache.keys.first);
+        }
+        return b;
+      } finally {
+        unawaited(Future<void>.microtask(() => _pending.remove(k)));
+      }
+    }();
+  }
+
+  // ---- Aktionen ---------------------------------------------------------------------------------------------------
+
+  /// Startet die App. Gibt eine verständliche Fehlermeldung zurück, wenn das nicht geht, sonst `null`.
+  static Future<String?> launch(LauncherApp a) async {
+    try {
+      await _channel.invokeMethod<void>('launch', {'package': a.package, 'class': a.cls, 'profile': a.profile});
+      return null;
+    } on PlatformException catch (e) {
+      return 'Die App „${a.label}“ lässt sich nicht starten (${e.message ?? 'unbekannter Grund'}). Sie ist evtl. deaktiviert, pausiert oder gesperrt.';
+    }
+  }
+
+  static Future<void> appInfo(LauncherApp a) =>
+      _channel.invokeMethod<void>('appInfo', {'package': a.package, 'class': a.cls, 'profile': a.profile});
+
+  static Future<void> uninstall(LauncherApp a) => _channel.invokeMethod<void>('uninstall', {'package': a.package});
+
+  static Future<HomeState> homeState() async {
+    final m = await _channel.invokeMapMethod<String, Object?>('homeState');
+    return HomeState(enabled: m?['enabled'] == true, isDefault: m?['isDefault'] == true);
+  }
+
+  static Future<HomeState> setHomeEnabled(bool on) async {
+    final m = await _channel.invokeMapMethod<String, Object?>('setHomeEnabled', {'enabled': on});
+    return HomeState(enabled: m?['enabled'] == true, isDefault: m?['isDefault'] == true);
+  }
+
+  static Future<void> requestHome() => _channel.invokeMethod<void>('requestHome');
+
+  static Future<void> openHomeSettings() => _channel.invokeMethod<void>('openHomeSettings');
+
+  /// Dart ist gestartet: der Absturzzähler wird zurückgesetzt.
+  static Future<void> markReady() async {
+    if (!supported) return;
+    try {
+      await _channel.invokeMethod<void>('markReady');
+    } catch (_) {}
+  }
+}

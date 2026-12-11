@@ -38,6 +38,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:saber/components/import/saber_import_tile.dart';
 import 'package:saber/data/backup.dart';
 import 'package:saber/components/settings/gesamtsicherung_tile.dart';
+import 'package:saber/components/settings/launcher_tile.dart';
 import 'package:saber/components/settings/password_change_page.dart';
 import 'package:saber/components/settings/recovery_key_renew_page.dart';
 import 'package:saber/data/crypto/feder_session.dart';
@@ -417,6 +418,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.move_to_inbox,
                   onPressed: () => showSaberImportDialog(context),
                 ),
+                SettingsSubtitle(subtitle: 'Startbildschirm'),
+                const LauncherTile(),
                 SettingsSubtitle(subtitle: 'Konto und Synchronisierung'),
                 const NextcloudProfile(),
                 const SyncDetailTile(),

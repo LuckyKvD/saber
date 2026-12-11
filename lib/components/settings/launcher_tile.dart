@@ -1,0 +1,89 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/settings/settings_button.dart';
+import 'package:saber/data/launcher/launcher_api.dart';
+import 'package:saber/pages/launcher/all_apps_page.dart';
+
+/// Einstellungen: Feder als Startbildschirm anbieten, festlegen, Alle Apps.
+class LauncherTile extends StatefulWidget {
+  const LauncherTile({super.key});
+
+  @override
+  State<LauncherTile> createState() => _LauncherTileState();
+}
+
+class _LauncherTileState extends State<LauncherTile> with WidgetsBindingObserver {
+  HomeState? _state;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await LauncherApi.homeState();
+      if (mounted) setState(() => _state = s);
+    } on Object {
+      // nicht verfügbar
+    }
+  }
+
+  Future<void> _toggle(bool on) async {
+    final s = await LauncherApi.setHomeEnabled(on);
+    if (mounted) setState(() => _state = s);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!LauncherApi.supported) return const SizedBox.shrink();
+    final s = _state;
+    final on = s?.enabled ?? false;
+    return Column(
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.home_outlined),
+          title: const Text('Feder als Startbildschirm anbieten'),
+          subtitle: const Text(
+            'Aus: Feder erscheint nicht in der Auswahl der Startbildschirme. Ein: Du kannst Feder unten als Startbildschirm festlegen. '
+            'Zurück zum alten Startbildschirm: Android-Einstellungen, Standard-Apps, Startbildschirm.',
+          ),
+          value: on,
+          onChanged: s == null ? null : _toggle,
+        ),
+        SettingsButton(
+          title: 'Als Startbildschirm festlegen',
+          subtitle: s == null
+              ? ''
+              : s.isDefault
+              ? 'Feder ist jetzt dein Startbildschirm.'
+              : on
+              ? 'Feder ist noch nicht dein Startbildschirm. Android fragt dich beim Festlegen nach der Bestätigung.'
+              : 'Zuerst oben einschalten.',
+          icon: Icons.check_circle_outline,
+          onPressed: on ? () => LauncherApi.requestHome() : null,
+        ),
+        SettingsButton(
+          title: 'Alle Apps',
+          subtitle: 'Alle startbaren Apps mit Suche und Buchstabenleiste.',
+          icon: Icons.apps,
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AllAppsPage())),
+        ),
+      ],
+    );
+  }
+}

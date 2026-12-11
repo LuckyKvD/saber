@@ -36,6 +36,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val battery by lazy { BatteryChannel(this) }
     private val calMirror by lazy { CalendarMirror(this) }
     private val contactsBridge by lazy { ContactsBridge(this) }
+    private val launcher by lazy { LauncherChannel(this) }
 
     // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
     private var calcPool: android.media.SoundPool? = null
@@ -316,6 +317,7 @@ class MainActivity: FlutterFragmentActivity() {
         calls.register(flutterEngine)
         speech.register(flutterEngine)
         battery.register(flutterEngine)
+        launcher.register(flutterEngine)
         calMirror.register(flutterEngine)
         contactsBridge.register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/ink")
@@ -617,6 +619,13 @@ class MainActivity: FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleWidgetIntent(intent)
+        // Home-Taste (Feder als Startbildschirm): Dart speichert offene Editoren und geht zur Startseite.
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) launcher.homePressed()
+    }
+
+    override fun onDestroy() {
+        launcher.dispose()
+        super.onDestroy()
     }
 
     private fun registerPhotoChannel(flutterEngine: FlutterEngine) {

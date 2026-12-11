@@ -1,0 +1,234 @@
+package com.adilhanney.saber
+
+import android.app.Activity
+import android.app.role.RoleManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.os.UserManager
+import android.provider.Settings
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+
+/**
+ * Feder als Startbildschirm: App-Liste über LauncherApps (deckt Arbeitsprofile ab), Start, App-Info,
+ * Deinstallieren, Schalter für die Home-Rolle (activity-alias) und Absturzzähler.
+ * Es gibt bewusst kein QUERY_ALL_PACKAGES; die Sichtbarkeit kommt aus <queries> (MAIN/LAUNCHER).
+ */
+class LauncherChannel(private val activity: Activity) {
+    private var channel: MethodChannel? = null
+    private val bg = Executors.newFixedThreadPool(2)
+    private val ui = Handler(Looper.getMainLooper())
+    private val launcherApps by lazy { activity.getSystemService(LauncherApps::class.java) }
+    private val users by lazy { activity.getSystemService(UserManager::class.java) }
+    private var changeNotify: Runnable? = null
+    private var callbackRegistered = false
+
+    private val callback = object : LauncherApps.Callback() {
+        override fun onPackageRemoved(packageName: String?, user: UserHandle?) = changed()
+        override fun onPackageAdded(packageName: String?, user: UserHandle?) = changed()
+        override fun onPackageChanged(packageName: String?, user: UserHandle?) = changed()
+        override fun onPackagesAvailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) = changed()
+        override fun onPackagesUnavailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) = changed()
+    }
+
+    /** Mehrere Änderungen kurz hintereinander (App-Update) werden zu einer Meldung zusammengefasst. */
+    private fun changed() {
+        changeNotify?.let { ui.removeCallbacks(it) }
+        val r = Runnable { channel?.invokeMethod("appsChanged", null) }
+        changeNotify = r
+        ui.postDelayed(r, 400)
+    }
+
+    fun register(engine: FlutterEngine) {
+        val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/launcher")
+        channel = ch
+        ch.setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "listApps" -> bg.execute {
+                        val list = listApps()
+                        ui.post { result.success(list) }
+                    }
+                    "icon" -> {
+                        val pkg = call.argument<String>("package")!!
+                        val cls = call.argument<String>("class")!!
+                        val profile = (call.argument<Number>("profile") ?: 0).toLong()
+                        val size = call.argument<Int>("size") ?: 144
+                        bg.execute {
+                            val bytes = try { icon(pkg, cls, profile, size) } catch (e: Throwable) { null }
+                            ui.post { result.success(bytes) }
+                        }
+                    }
+                    "launch" -> {
+                        launch(call.argument<String>("package")!!, call.argument<String>("class")!!, (call.argument<Number>("profile") ?: 0).toLong())
+                        result.success(null)
+                    }
+                    "appInfo" -> {
+                        val user = userFor((call.argument<Number>("profile") ?: 0).toLong())
+                        launcherApps.startAppDetailsActivity(
+                            ComponentName(call.argument<String>("package")!!, call.argument<String>("class")!!), user, null, null,
+                        )
+                        result.success(null)
+                    }
+                    "uninstall" -> {
+                        val i = Intent(Intent.ACTION_DELETE, Uri.parse("package:" + call.argument<String>("package")!!))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        activity.startActivity(i)
+                        result.success(null)
+                    }
+                    "homeState" -> result.success(homeState())
+                    "setHomeEnabled" -> {
+                        setHomeEnabled(call.argument<Boolean>("enabled") == true)
+                        result.success(homeState())
+                    }
+                    "requestHome" -> {
+                        requestHome()
+                        result.success(null)
+                    }
+                    "openHomeSettings" -> {
+                        activity.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(null)
+                    }
+                    "markReady" -> {
+                        StartGuard.markReady(activity)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Throwable) {
+                result.error("launcher", e.message ?: e.toString(), null)
+            }
+        }
+        if (!callbackRegistered) {
+            callbackRegistered = true
+            launcherApps.registerCallback(callback, ui)
+        }
+    }
+
+    fun dispose() {
+        if (callbackRegistered) {
+            callbackRegistered = false
+            try { launcherApps.unregisterCallback(callback) } catch (_: Throwable) {}
+        }
+    }
+
+    /** Home-Taste oder Start über den Startbildschirm-Intent: Dart speichert und geht zur Startseite. */
+    fun homePressed() {
+        channel?.invokeMethod("homePressed", null)
+    }
+
+    private fun userFor(serial: Long): UserHandle =
+        users.getUserForSerialNumber(serial) ?: android.os.Process.myUserHandle()
+
+    private fun listApps(): List<Map<String, Any?>> {
+        val out = ArrayList<Map<String, Any?>>()
+        for (user in users.userProfiles) {
+            val serial = users.getSerialNumberForUser(user)
+            val work = Build.VERSION.SDK_INT >= 30 && users.isManagedProfile(user)
+            for (info in launcherApps.getActivityList(null, user)) {
+                out.add(
+                    mapOf(
+                        "package" to info.componentName.packageName,
+                        "class" to info.componentName.className,
+                        "label" to info.label.toString(),
+                        "profile" to serial,
+                        "work" to work,
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    private fun icon(pkg: String, cls: String, profile: Long, size: Int): ByteArray? {
+        val user = userFor(profile)
+        val info = launcherApps.getActivityList(pkg, user).firstOrNull { it.componentName.className == cls } ?: return null
+        val d = info.getBadgedIcon(0)
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        d.setBounds(0, 0, size, size)
+        d.draw(c)
+        val bos = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.PNG, 100, bos)
+        bmp.recycle()
+        return bos.toByteArray()
+    }
+
+    private fun launch(pkg: String, cls: String, profile: Long) {
+        val user = userFor(profile)
+        launcherApps.startMainActivity(ComponentName(pkg, cls), user, null, null)
+    }
+
+    private val aliasName get() = ComponentName(activity.packageName, "com.adilhanney.saber.HomeAlias")
+
+    private fun homeState(): Map<String, Any?> {
+        val pm = activity.packageManager
+        val enabled = pm.getComponentEnabledSetting(aliasName) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        val home = pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+        val isDefault = home?.activityInfo?.packageName == activity.packageName
+        return mapOf("enabled" to enabled, "isDefault" to isDefault, "sdk" to Build.VERSION.SDK_INT)
+    }
+
+    private fun setHomeEnabled(on: Boolean) {
+        activity.packageManager.setComponentEnabledSetting(
+            aliasName,
+            if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+    }
+
+    private fun requestHome() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val rm = activity.getSystemService(RoleManager::class.java)
+            if (rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                activity.startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), 4711)
+                return
+            }
+        }
+        activity.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+/**
+ * Absturzsicherung: Jeder Start über den Startbildschirm-Intent zählt als Versuch, bis Dart „bereit“ meldet.
+ * Drei Fehlversuche innerhalb von 60 s: beim nächsten Mal startet der Notfall-Startbildschirm.
+ * Das läuft vor Flutter und greift deshalb auch, wenn Flutter beim Start abstürzt.
+ */
+object StartGuard {
+    /** In diesem Prozess hat Dart schon „bereit“ gemeldet: weitere Home-Drücke zählen nicht als Fehlversuch. */
+    @Volatile var ready = false
+
+    private const val PREFS = "feder_start_guard"
+    private const val KEY = "attempts"
+    private const val WINDOW_MS = 60_000L
+    private const val LIMIT = 3
+
+    private fun prefs(c: android.content.Context) = c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+
+    private fun recent(c: android.content.Context, now: Long): List<Long> =
+        (prefs(c).getString(KEY, "") ?: "").split(',').mapNotNull { it.toLongOrNull() }.filter { now - it in 0..WINDOW_MS }
+
+    /** Registriert einen Startversuch und sagt, ob der Notfall-Startbildschirm drankommt. */
+    fun attemptAndShouldRescue(c: android.content.Context, now: Long = System.currentTimeMillis()): Boolean {
+        val list = recent(c, now)
+        val tripped = list.size >= LIMIT
+        if (!tripped) prefs(c).edit().putString(KEY, (list + now).joinToString(",")).apply()
+        return tripped
+    }
+
+    fun markReady(c: android.content.Context) {
+        ready = true
+        prefs(c).edit().remove(KEY).apply()
+    }
+}

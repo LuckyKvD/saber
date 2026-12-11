@@ -1,5 +1,7 @@
 import '../../components/wheel_picker.dart';
 import 'dart:async';
+import 'package:saber/data/launcher/launcher_api.dart';
+import 'package:saber/pages/launcher/all_apps_page.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -1252,6 +1254,16 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       floatingActionButton: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (LauncherApi.supported) ...[
+            FloatingActionButton(
+              key: const Key('apps-fab'),
+              heroTag: 'apps-fab',
+              tooltip: 'Alle Apps',
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AllAppsPage())),
+              child: const Icon(Icons.apps),
+            ),
+            const SizedBox(width: 12),
+          ],
           FloatingActionButton(
             key: const Key('voice-fab'),
             heroTag: 'voice-fab',
