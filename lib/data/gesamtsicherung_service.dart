@@ -36,6 +36,16 @@ abstract class GesamtsicherungService {
     }
     final base = await getApplicationSupportDirectory();
     final dir = Directory('${base.path}/Gesamtsicherung')..createSync(recursive: true);
+    // Reste eines abgebrochenen Laufs (z. B. nach einem Absturz) aufräumen, sie belegen sonst Platz.
+    for (final e in dir.listSync()) {
+      if (e is File) {
+        try {
+          e.deleteSync();
+        } on Object {
+          // ignorieren
+        }
+      }
+    }
     final now = DateTime.now();
     final tmp = File('${dir.path}/${fileName(now)}');
     try {
@@ -51,7 +61,7 @@ abstract class GesamtsicherungService {
         progress: (d, t) => status?.call('Verschlüssele $d von $t …'),
       );
       status?.call('Sicherung wird geprüft …');
-      await Gesamtsicherung.verify(tmp, master);
+      await Gesamtsicherung.process(tmp, master, progress: (d, t) => status?.call('Prüfe $d von $t …'));
 
       status?.call('Sicherung wird abgelegt …');
       final where = await _place(tmp);

@@ -215,7 +215,13 @@ abstract class Gesamtsicherung {
       if (where != null && !where(d)) continue;
       final e = archive.findFile(d.entry);
       if (e == null) throw FederCryptoException('Eintrag fehlt in der Sicherung: ${d.path}');
-      final plain = await FederCrypto.decryptFile(masterKey, e.content as List<int>, path: d.path);
+      final Uint8List plain;
+      try {
+        plain = await FederCrypto.decryptFile(masterKey, e.content as List<int>, path: d.path);
+      } finally {
+        // Das ZIP-Paket behält Inhalte nach dem ersten Zugriff im Speicher; ohne das hier läge am Ende die ganze Sicherung im RAM.
+        e.clear();
+      }
       if (plain.length != d.size || hash.sha256.convert(plain).toString() != d.sha256) {
         throw FederCryptoException('Prüfsumme stimmt nicht: ${d.path}');
       }
