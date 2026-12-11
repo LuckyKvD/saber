@@ -135,7 +135,7 @@ class LauncherChannel(private val activity: Activity) {
         val out = ArrayList<Map<String, Any?>>()
         for (user in users.userProfiles) {
             val serial = users.getSerialNumberForUser(user)
-            val work = Build.VERSION.SDK_INT >= 30 && users.isManagedProfile(user)
+            val work = user != android.os.Process.myUserHandle()
             for (info in launcherApps.getActivityList(null, user)) {
                 out.add(
                     mapOf(
