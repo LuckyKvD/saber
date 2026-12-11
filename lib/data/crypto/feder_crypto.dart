@@ -95,6 +95,7 @@ class FederCrypto {
       },
       'pw': await _wrap(passwordKek, masterBytes, _wrapAadPassword),
       'rec': await _wrap(recoveryKek, masterBytes, _wrapAadRecovery),
+      'recAt': _nowIso(),
     };
     return VaultCreation(
       vault: vault,
@@ -139,6 +140,37 @@ class FederCrypto {
       'Falscher Wiederherstellungsschlüssel oder beschädigter Tresor.',
     );
   }
+
+  /// Neuer Wiederherstellungsschlüssel. Ersetzt nur die Hülle `rec` (und das Datum `recAt`); `pw`, `kdf`
+  /// und der Hauptschlüssel bleiben unverändert, es muss keine Datei neu verschlüsselt werden.
+  /// Der alte Schlüssel öffnet den **so entstandenen** Tresor nicht mehr (ältere Kopien schon).
+  static Future<({Map<String, dynamic> vault, String recoveryKey})> renewRecoveryKey(
+    Map<String, dynamic> vault,
+    SecretKey masterKey,
+  ) async {
+    _checkVersion(vault);
+    final recoveryBytes = _randomBytes(32);
+    final kek = await _recoveryKek(recoveryBytes);
+    return (
+      vault: <String, dynamic>{
+        ...vault,
+        'rec': await _wrap(kek, await masterKey.extractBytes(), _wrapAadRecovery),
+        'recAt': _nowIso(),
+      },
+      recoveryKey: encodeRecoveryKey(recoveryBytes),
+    );
+  }
+
+  /// Zeitpunkt (UTC), an dem der Wiederherstellungsschlüssel erzeugt wurde; `null` bei älteren Tresoren.
+  static DateTime? recoveryCreatedAt(Map<String, dynamic> vault) {
+    final s = vault['recAt'];
+    return s is String ? DateTime.tryParse(s) : null;
+  }
+
+  static String _nowIso() => DateTime.now().toUtc().toIso8601String();
+
+  /// Die Fünfergruppen eines Wiederherstellungsschlüssels ohne Trennstriche.
+  static List<String> recoveryKeyBlocks(String key) => key.split('-');
 
   /// Neues Passwort (neues Salz); der Wiederherstellungsschlüssel bleibt gültig.
   static Future<Map<String, dynamic>> changePassword(

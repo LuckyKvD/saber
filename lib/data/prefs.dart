@@ -737,6 +737,9 @@ class Stows {
     false,
     volatile: !_isOnMainIsolate,
   );
+  /// Zeitpunkt (ISO, UTC), an dem auf diesem Gerät zuletzt ein neuer Wiederherstellungsschlüssel erzeugt wurde.
+  final recKeyDate = PlainStow('recKeyDate', '', volatile: !_isOnMainIsolate);
+
   /// Fenster in der Mitte, wenn bei offener App ein Termin oder eine Aufgabe fällig wird.
   final noticeDialog = PlainStow(
     'noticeDialog',
