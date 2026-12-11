@@ -505,6 +505,14 @@ class const App({super.key}) extends StatefulWidget {
   static String initialLocation = pathToFunction(RoutePaths.home)({
     'subpage': HomePage.dashboardSubpage,
   });
+  /// Widget angetippt, Feder läuft schon (z. B. in der Lesestube): zur Startseite wechseln; sie öffnet das Ziel.
+  static Future<void> showDashboardForWidget() async {
+    kinoNavigatorKey.currentState?.popUntil((r) => r.isFirst);
+    _router.go(pathToFunction(RoutePaths.home)({'subpage': HomePage.dashboardSubpage}));
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    AgendaWidget.dashboardPoke?.call();
+  }
+
   static final _router = GoRouter(
     observers: [NavTopObserver.instance],
     navigatorKey: kinoNavigatorKey,
@@ -645,6 +653,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     // Feder: Schnellnotiz-Widget startet die feste Notiz.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future<void>.delayed(const Duration(milliseconds: 400), () {
+        QuickNote.onWidgetOpen = App.showDashboardForWidget;
         QuickNote.setup(
           (path) => App._router.push(RoutePaths.editFilePath(path)),
         );

@@ -589,18 +589,24 @@ class MainActivity: FlutterFragmentActivity() {
     }
 
     private fun handleWidgetIntent(intent: Intent?) {
+        var widgetOpened = false
         if (intent?.action == AgendaData.ACTION_NEW) {
             widgetAction = intent.getStringExtra("what")
             intent.action = null
+            widgetOpened = true
         }
         if (intent?.action == AgendaData.ACTION_OPEN_ITEM) {
             widgetAction = intent.getStringExtra("target")
             intent.action = null
+            widgetOpened = true
         }
         if (intent?.action == AgendaData.ACTION_OPEN_MAIL) {
             widgetAction = "mail"
             intent.action = null
+            widgetOpened = true
         }
+        // Läuft Feder schon (z. B. in der Lesestube), muss Dart zur Startseite wechseln und das Ziel öffnen.
+        if (widgetOpened) widgetChannel?.invokeMethod("widgetOpen", null)
         if (intent?.action == QuickNoteWidget.ACTION_QUICK_NOTE) {
             quickNotePending = true
             intent.action = null

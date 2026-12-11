@@ -46,6 +46,9 @@ abstract class AgendaWidget {
 
   static bool get _supported => !kIsWeb && Platform.isAndroid;
 
+  /// Die Startseite trägt sich hier ein, solange sie sichtbar ist, und wertet dann das Widget-Ziel aus.
+  static VoidCallback? dashboardPoke;
+
   static String _two(int n) => n.toString().padLeft(2, '0');
 
   static String _dayText(DateTime d, DateTime now) {

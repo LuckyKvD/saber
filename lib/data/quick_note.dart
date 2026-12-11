@@ -17,6 +17,9 @@ abstract class QuickNote {
 
   static const _channel = MethodChannel('de.luckykvd.feder/widget');
 
+  /// Zeile oder „+“ eines Agenda-, Aufgaben-, Termine-, News- oder Mail-Widgets angetippt, während Feder läuft.
+  static Future<void> Function()? onWidgetOpen;
+
   static bool get _supported => !kIsWeb && Platform.isAndroid;
 
   /// [open] öffnet die Notiz im Editor. Wird sowohl beim Start über das
@@ -28,6 +31,7 @@ abstract class QuickNote {
         await _consume();
         open(path);
       }
+      if (call.method == 'widgetOpen') await onWidgetOpen?.call();
     });
     unawaited(setColor(stows.widgetColor.value));
     unawaited(_syncPreviewFromFile());

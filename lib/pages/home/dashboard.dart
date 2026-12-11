@@ -119,6 +119,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       });
     }
     stows.weatherOn.addListener(_weatherChanged);
+    AgendaWidget.dashboardPoke = () => unawaited(_widgetAction());
     _readCache();
     _showCachedFavs(init: true);
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_widgetAction()));
@@ -136,6 +137,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     Weather.instance.removeListener(_weatherChanged);
     stows.weatherOn.removeListener(_weatherChanged);
     WidgetsBinding.instance.removeObserver(this);
+    AgendaWidget.dashboardPoke = null;
     _contactsLive.dispose();
     super.dispose();
   }
