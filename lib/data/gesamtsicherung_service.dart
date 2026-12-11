@@ -4,6 +4,7 @@ import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:saber/data/backup.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
@@ -48,6 +49,7 @@ abstract class GesamtsicherungService {
     }
     final now = DateTime.now();
     final tmp = File('${dir.path}/${fileName(now)}');
+    var keep = false;
     try {
       status?.call('Dateien werden verschlüsselt …');
       final manifest = await Gesamtsicherung.create(
@@ -64,33 +66,43 @@ abstract class GesamtsicherungService {
       await Gesamtsicherung.process(tmp, master, progress: (d, t) => status?.call('Prüfe $d von $t …'));
 
       status?.call('Sicherung wird abgelegt …');
-      final where = await _place(tmp);
-      if (where == null) return null;
+      final placed = await _place(tmp);
+      keep = placed.keep;
+      if (placed.where == null) return null;
       stows.gesamtLast.value = now.toUtc().toIso8601String();
-      return (where: where, manifest: manifest);
+      return (where: placed.where!, manifest: manifest);
     } finally {
       try {
-        if (tmp.existsSync()) tmp.deleteSync();
+        // Beim Teilen liest die Ziel-App die Datei evtl. erst später: dann bleibt sie bis zum nächsten Lauf liegen.
+        if (!keep && tmp.existsSync()) tmp.deleteSync();
       } on Object {
         // ignorieren
       }
     }
   }
 
-  static Future<String?> _place(File tmp) async {
+  /// Legt die Sicherung ab: erst direkt in den gewählten Ordner (mit Größenprüfung). Geht das nicht (Android erlaubt
+  /// Apps oft kein Schreiben in Fremdordner), wird die Datei über den Teilen-Dialog weitergegeben. Die Datei wird
+  /// dabei **nie** komplett in den Speicher geladen. [keep] = true: die Datei muss noch liegen bleiben.
+  static Future<({String? where, bool keep})> _place(File tmp) async {
+    String? why;
     final dir = stows.gesamtDir.value;
     if (dir.isNotEmpty) {
       try {
         final target = File('$dir/${tmp.uri.pathSegments.last}');
         await tmp.copy(target.path);
-        if (target.lengthSync() == tmp.lengthSync()) return target.path;
+        if (target.lengthSync() == tmp.lengthSync()) return (where: target.path, keep: false);
         target.deleteSync();
-      } on Object {
-        // Ordner nicht beschreibbar: unten nachfragen.
+        why = 'Größe stimmt nach dem Kopieren nicht';
+      } on Object catch (e) {
+        why = e.toString().split('\n').first;
       }
+    } else {
+      why = 'kein Ordner gewählt';
     }
-    final saved = await FilePicker.saveFile(fileName: tmp.uri.pathSegments.last, bytes: await tmp.readAsBytes());
-    return saved?.toString();
+    final r = await SharePlus.instance.share(ShareParams(files: [XFile(tmp.path, mimeType: 'application/zip')], subject: 'Feder-Gesamtsicherung'));
+    if (r.status == ShareResultStatus.dismissed) return (where: null, keep: false);
+    return (where: 'Teilen-Dialog (direkt in den Ordner ging nicht: $why)', keep: true);
   }
 
   static Future<String?> chooseFolder() async {
