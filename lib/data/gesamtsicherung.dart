@@ -90,7 +90,8 @@ abstract class Gesamtsicherung {
     final encoder = ZipFileEncoder()..create(tmp.path);
     try {
       void add(String name, List<int> bytes) {
-        encoder.addArchiveFile(ArchiveFile.bytes(name, Uint8List.fromList(bytes))..compress = false);
+        final b = Uint8List.fromList(bytes);
+        encoder.addArchiveFile(ArchiveFile.noCompress(name, b.length, b));
       }
 
       add(_kopf, utf8.encode(jsonEncode({'format': formatName, 'version': formatVersion, 'vault': vault})));

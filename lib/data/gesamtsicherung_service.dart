@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:android_file_picker/android_file_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -77,7 +78,7 @@ abstract class GesamtsicherungService {
       }
     }
     final saved = await FilePicker.saveFile(fileName: tmp.uri.pathSegments.last, bytes: await tmp.readAsBytes());
-    return saved;
+    return saved?.toString();
   }
 
   static Future<String?> chooseFolder() async {

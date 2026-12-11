@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/settings/settings_button.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
