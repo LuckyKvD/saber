@@ -740,6 +740,10 @@ class Stows {
   /// Zeitpunkt (ISO, UTC), an dem auf diesem Gerät zuletzt ein neuer Wiederherstellungsschlüssel erzeugt wurde.
   final recKeyDate = PlainStow('recKeyDate', '', volatile: !_isOnMainIsolate);
 
+  /// Zielordner der verschlüsselten Gesamtsicherung (leer = bei jeder Sicherung nachfragen).
+  final gesamtDir = PlainStow('gesamtDir', '', volatile: !_isOnMainIsolate);
+  final gesamtLast = PlainStow('gesamtLast', '', volatile: !_isOnMainIsolate);
+
   /// Fenster in der Mitte, wenn bei offener App ein Termin oder eine Aufgabe fällig wird.
   final noticeDialog = PlainStow(
     'noticeDialog',
