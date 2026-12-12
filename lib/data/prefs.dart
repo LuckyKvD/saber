@@ -86,6 +86,8 @@ class Stows {
 
   /// Feder-Post: Aktion beim Wischen nach rechts/links (move, archive, trash, delete, none).
   final mailSwipeRight = PlainStow('mailSwipeRight', 'move', volatile: !_isOnMainIsolate);
+  final mailSort = PlainStow('mailSort', 'date', volatile: !_isOnMainIsolate);
+  final mailSortAsc = PlainStow('mailSortAsc', false, volatile: !_isOnMainIsolate);
   final mailSwipeLeft = PlainStow('mailSwipeLeft', 'trash', volatile: !_isOnMainIsolate);
 
   /// Feder-Post: Abruf im Hintergrund in Minuten (0 = aus), Meldungen, Inhalt in Meldungen.

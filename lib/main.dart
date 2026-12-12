@@ -514,6 +514,13 @@ class const App({super.key}) extends StatefulWidget {
     AgendaWidget.dashboardPoke?.call();
   }
 
+  /// „Zurück“ ohne weitere Seite (Feder als Startbildschirm): außerhalb der Startseite dorthin wechseln.
+  static void backToDashboard() {
+    final here = _router.routerDelegate.currentConfiguration.uri.path;
+    if (here == Uri.parse(initialLocation).path) return;
+    _router.go(initialLocation);
+  }
+
   static final _router = GoRouter(
     observers: [NavTopObserver.instance],
     navigatorKey: kinoNavigatorKey,
@@ -656,6 +663,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       Future<void>.delayed(const Duration(milliseconds: 400), () {
         QuickNote.onWidgetOpen = App.showDashboardForWidget;
         LauncherApi.onHome = App.showDashboardForWidget;
+        LauncherApi.onBackAtRoot = App.backToDashboard;
         unawaited(LauncherApi.init());
         unawaited(LauncherApi.refresh());
         unawaited(LauncherApi.markReady());

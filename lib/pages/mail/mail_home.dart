@@ -4,6 +4,7 @@ import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/data/mail/mail_rules.dart';
+import 'package:saber/data/mail/mail_sort.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/mail/mail_account_page.dart';
@@ -186,11 +187,11 @@ class _MailHomeState extends State<MailHome> {
           for (final id in ids)
             for (final f in db.folders(id).where((f) => f.flags == 'inbox')) (id, f.path),
         ];
-        _headers = db.withPinsFirst(db.unifiedInbox(ids, limit: _limit, filter: _filter), scopes, keep: _pinOk).where((h) => !_pending.contains(_key(h))).toList();
+        _headers = db.withPinsFirst(_sorted(db.unifiedInbox(ids, limit: _limit, filter: _filter)), scopes, keep: _pinOk).where((h) => !_pending.contains(_key(h))).toList();
         _total = db.unifiedCount(ids, filter: _filter);
         return;
       }
-      _headers = current == null ? const [] : db.withPinsFirst(db.headers(acc.id, current.path, limit: _limit, filter: _filter), [(acc.id, current.path)], keep: _pinOk).where((h) => !_pending.contains(_key(h))).toList();
+      _headers = current == null ? const [] : db.withPinsFirst(_sorted(db.headers(acc.id, current.path, limit: _limit, filter: _filter)), [(acc.id, current.path)], keep: _pinOk).where((h) => !_pending.contains(_key(h))).toList();
       _total = current == null ? 0 : db.count(acc.id, current.path, filter: _filter);
     });
   }
@@ -755,6 +756,8 @@ class _MailHomeState extends State<MailHome> {
                       _editAccount();
                     case 'edit':
                       _editChosen(acc);
+                    case 'order':
+                      _chooseSort();
                     case 'drafts':
                       _openDrafts();
                     case 'scheduled':
@@ -793,6 +796,7 @@ class _MailHomeState extends State<MailHome> {
                 itemBuilder: (_) => [
                   if (!_unified && _folder?.flags == 'trash') const PopupMenuItem(value: 'empty', child: Text('Papierkorb leeren')),
                   if (!_unified) const PopupMenuItem(value: 'folders', child: Text('Ordner verwalten')),
+                  const PopupMenuItem(value: 'order', child: Text('Sortieren')),
                   const PopupMenuItem(value: 'drafts', child: Text('Entwürfe')),
                   const PopupMenuItem(value: 'scheduled', child: Text('Geplante Mails')),
                   if (!_unified) const PopupMenuItem(value: 'signature', child: Text('Signatur')),
@@ -872,6 +876,54 @@ class _MailHomeState extends State<MailHome> {
         ),
       ],
     );
+  }
+
+  List<MailHeader> _sorted(List<MailHeader> l) => sortMailHeaders(l, MailSortKey.parse(stows.mailSort.value), ascending: stows.mailSortAsc.value);
+
+  Future<void> _chooseSort() async {
+    var key = MailSortKey.parse(stows.mailSort.value);
+    var asc = stows.mailSortAsc.value;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          key: const Key('mail-sort-dialog'),
+          title: const Text('Mails sortieren'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SegmentedButton<MailSortKey>(
+                showSelectedIcon: false,
+                segments: [for (final k in MailSortKey.values) ButtonSegment(value: k, label: Text(k.label))],
+                selected: {key},
+                onSelectionChanged: (v) => set(() => key = v.first),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: false, label: Text(key == MailSortKey.date ? 'Neueste zuerst' : 'Z bis A')),
+                  ButtonSegment(value: true, label: Text(key == MailSortKey.date ? 'Älteste zuerst' : 'A bis Z')),
+                ],
+                selected: {asc},
+                onSelectionChanged: (v) => set(() => asc = v.first),
+              ),
+              const SizedBox(height: 12),
+              const Text('Sortiert die geladenen Mails. Mit „Mehr laden“ kommen weitere dazu. Angeheftete Mails bleiben oben.', style: TextStyle(fontSize: 12)),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Übernehmen')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    stows.mailSort.value = key.name;
+    stows.mailSortAsc.value = asc;
+    await _load();
   }
 
   bool _inJunk(MailHeader h) => _db?.folders(h.acc).any((f) => f.path == h.path && f.flags == 'junk') ?? false;

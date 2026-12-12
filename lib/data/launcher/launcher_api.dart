@@ -49,6 +49,10 @@ abstract class LauncherApi {
   /// Home-Taste gedrückt (Feder ist Startbildschirm): offene Editoren speichern und zur Startseite gehen.
   static Future<void> Function()? onHome;
 
+  /// „Zurück“, wenn nichts mehr zu schließen ist und Feder Startbildschirm ist: von einem Bereich (Dokumente, Organizer …)
+  /// zurück zur Startseite, wie bei jedem Launcher. Auf der Startseite selbst passiert nichts.
+  static void Function()? onBackAtRoot;
+
   static var _inited = false;
 
   /// Feder ist gerade der Standard-Startbildschirm. Dann darf „Zurück“ auf der Startseite die App nicht schließen
@@ -155,7 +159,11 @@ abstract class LauncherApi {
 
 class _BackGuard with WidgetsBindingObserver {
   @override
-  Future<bool> didPopRoute() async => LauncherApi.homeIsDefault;
+  Future<bool> didPopRoute() async {
+    if (!LauncherApi.homeIsDefault) return false;
+    LauncherApi.onBackAtRoot?.call();
+    return true;
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
