@@ -310,6 +310,23 @@ class _SettingsPageState extends State<SettingsPage> {
                   afterChange: (enabled) => unawaited(_verifyAppLock(enabled)),
                 ),
                 ListenableBuilder(
+                  listenable: stows.appLockEnabled,
+                  builder: (context, _) => Opacity(
+                    opacity: stows.appLockEnabled.value ? 1 : 0.5,
+                    child: IgnorePointer(
+                      ignoring: !stows.appLockEnabled.value,
+                      child: SettingsSwitch(
+                        title: 'Bildschirmfotos erlauben',
+                        subtitle:
+                            'Nur mit App-Sperre wirksam. Aus (Standard): Bildschirmfotos sind gesperrt. '
+                            'An: Bildschirmfotos gehen, aber die App-Übersicht zeigt dann auch den Inhalt von Feder.',
+                        icon: Icons.screenshot_outlined,
+                        pref: stows.allowScreenshots,
+                      ),
+                    ),
+                  ),
+                ),
+                ListenableBuilder(
                   listenable: Listenable.merge([stows.appLockEnabled, stows.appLockInterval]),
                   builder: (context, _) => ListTile(
                     enabled: stows.appLockEnabled.value,

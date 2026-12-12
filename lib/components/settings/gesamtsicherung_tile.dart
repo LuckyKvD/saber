@@ -9,6 +9,7 @@ import 'package:saber/data/crypto/feder_crypto.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/gesamtsicherung.dart';
 import 'package:saber/data/gesamtsicherung_service.dart';
+import 'package:saber/data/gesamtsicherung_reminder.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Einstellungen: verschlüsselte Gesamtsicherung erstellen und Zielordner wählen.
@@ -256,6 +257,27 @@ class _GesamtsicherungTileState extends State<GesamtsicherungTile> {
               subtitle: 'Öffnet eine verschlüsselte Gesamtsicherung mit Passwort oder Wiederherstellungsschlüssel und prüft sie vollständig, bevor etwas geschrieben wird.',
               icon: Icons.unarchive,
               onPressed: _busy ? null : _restore,
+            ),
+            ListenableBuilder(
+              listenable: stows.gesamtRemindDays,
+              builder: (context, _) => SettingsButton(
+                title: 'Erinnerung an die Gesamtsicherung',
+                subtitle: '${GesamtsicherungReminder.label(stows.gesamtRemindDays.value)} (beim Start, höchstens einmal am Tag)',
+                icon: Icons.notifications_active_outlined,
+                onPressed: () async {
+                  final v = await showDialog<int>(
+                    context: context,
+                    builder: (c) => SimpleDialog(
+                      title: const Text('Erinnern'),
+                      children: [
+                        for (final d in GesamtsicherungReminder.choices)
+                          SimpleDialogOption(key: Key('gs-remind-$d'), onPressed: () => Navigator.pop(c, d), child: Text(GesamtsicherungReminder.label(d))),
+                      ],
+                    ),
+                  );
+                  if (v != null) stows.gesamtRemindDays.value = v;
+                },
+              ),
             ),
             SettingsButton(
               title: 'Ordner für die Gesamtsicherung',

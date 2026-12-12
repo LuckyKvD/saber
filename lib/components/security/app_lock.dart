@@ -70,6 +70,9 @@ class AppLock extends StatefulWidget {
     }
   }
 
+  /// Ob Bildschirmfotos und Inhalt in der App-Übersicht gesperrt sein sollen (FLAG_SECURE).
+  static bool secureWanted({required bool lock, required bool allowScreenshots}) => lock && !allowScreenshots;
+
   static Future<void> _setSecure(bool secure) async {
     try {
       await _secureChannel.invokeMethod<void>('setSecure', secure);
@@ -97,7 +100,8 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     stows.appLockEnabled.addListener(_onPrefChanged);
-    unawaited(AppLock._setSecure(stows.appLockEnabled.value));
+    stows.allowScreenshots.addListener(_onShotsChanged);
+    unawaited(AppLock._setSecure(AppLock.secureWanted(lock: stows.appLockEnabled.value, allowScreenshots: stows.allowScreenshots.value)));
     if (stows.appLockEnabled.value && AppLock._due) {
       _locked = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _prompt());
@@ -107,13 +111,16 @@ class _AppLockState extends State<AppLock> with WidgetsBindingObserver {
   @override
   void dispose() {
     stows.appLockEnabled.removeListener(_onPrefChanged);
+    stows.allowScreenshots.removeListener(_onShotsChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
+  void _onShotsChanged() => unawaited(AppLock._setSecure(AppLock.secureWanted(lock: stows.appLockEnabled.value, allowScreenshots: stows.allowScreenshots.value)));
+
   void _onPrefChanged() {
     final enabled = stows.appLockEnabled.value;
-    unawaited(AppLock._setSecure(enabled));
+    unawaited(AppLock._setSecure(AppLock.secureWanted(lock: enabled, allowScreenshots: stows.allowScreenshots.value)));
     if (!enabled && _locked) {
       setState(() => _locked = false);
     }

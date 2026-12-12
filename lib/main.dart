@@ -34,6 +34,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/nextcloud/nc_http_overrides.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/gesamtsicherung_reminder.dart';
 import 'package:saber/data/notify/due_popup.dart';
 import 'package:saber/data/notify/message_popup.dart';
 import 'package:saber/data/notify/notice_background.dart';
@@ -246,6 +247,7 @@ Future<void> startNotices() async {
     };
     await n.init();
     stows.noticeDialog.waitUntilRead().then((_) => DuePopup.instance.start());
+    Future<void>.delayed(const Duration(seconds: 40), () => unawaited(GesamtsicherungReminder.check()));
     NextcloudDav.onTaskCompleted = (href) => unawaited(AgendaWidget.hideDone(href));
     AgendaChanges.onAgenda = WidgetSync.request;
     // App wurde durch Antippen einer Meldung gestartet: Ziel nach dem Aufbau der Oberfläche öffnen.

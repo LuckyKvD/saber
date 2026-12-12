@@ -756,6 +756,15 @@ class Stows {
   final gesamtDir = PlainStow('gesamtDir', '', volatile: !_isOnMainIsolate);
   final gesamtLast = PlainStow('gesamtLast', '', volatile: !_isOnMainIsolate);
 
+  /// Erinnerung an die Gesamtsicherung nach so vielen Tagen ohne Sicherung (0 = aus).
+  final gesamtRemindDays = PlainStow('gesamtRemindDays', 30, volatile: !_isOnMainIsolate);
+
+  /// Wann zuletzt an die Gesamtsicherung erinnert wurde (ISO, UTC); höchstens einmal am Tag.
+  final gesamtRemindAsked = PlainStow('gesamtRemindAsked', '', volatile: !_isOnMainIsolate);
+
+  /// Bildschirmfotos trotz App-Sperre erlauben (dann zeigt die App-Übersicht auch den Inhalt).
+  final allowScreenshots = PlainStow('allowScreenshots', false, volatile: !_isOnMainIsolate);
+
   /// Fenster in der Mitte, wenn bei offener App ein Termin oder eine Aufgabe fällig wird.
   final noticeDialog = PlainStow(
     'noticeDialog',

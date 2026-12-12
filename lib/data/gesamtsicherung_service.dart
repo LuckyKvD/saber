@@ -12,6 +12,7 @@ import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/crypto/vault_store.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/gesamtsicherung.dart';
+import 'package:saber/data/launcher/launcher_sync.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Verbindet [Gesamtsicherung] mit der App: Hauptschlüssel aus der Sitzung, Tresor-Kopie vom Server,
@@ -29,6 +30,13 @@ abstract class GesamtsicherungService {
   }) async {
     if (!FederSession.isUnlocked) throw StateError('Feder ist nicht entsperrt. Bitte zuerst anmelden.');
     final master = FederSession.masterKey;
+
+    // Aktuellen Stand der Launcher-Einstellungen (Favoriten, Ordner) vorher in die Dateien schreiben, damit er mitgesichert wird.
+    try {
+      await LauncherSync.run();
+    } on Object {
+      // Die Sicherung läuft auch ohne.
+    }
 
     status?.call('Tresor wird geholt …');
     final snap = await NextcloudVaultStore().read();
@@ -171,6 +179,12 @@ abstract class GesamtsicherungService {
       },
       progress: (d, t) => status?.call('Stelle wieder her: $d Dateien …'),
     );
+    // Eingespielte Launcher-Einstellungen übernehmen (der neuere Stand gewinnt).
+    try {
+      await LauncherSync.run();
+    } on Object {
+      // Das Einspielen selbst ist fertig.
+    }
     return (restored: restored, skipped: skipped);
   }
 }
