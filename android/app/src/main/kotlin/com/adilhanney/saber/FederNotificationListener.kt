@@ -78,6 +78,13 @@ class FederNotificationListener : NotificationListenerService() {
             }
     }
 
+    /** Entfernt die sichtbaren Meldungen der gewählten Apps aus der Statusleiste (die Nachrichten bleiben in der App ungelesen). */
+    fun dismissMessages(): Int {
+        val keys = snapshotMessages().mapNotNull { it["key"] as? String }
+        for (k in keys) try { cancelNotification(k) } catch (_: Throwable) {}
+        return keys.size
+    }
+
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = update()
 
     private fun update() {

@@ -54,4 +54,13 @@ abstract class LauncherFavorites {
     if (packages.contains(package)) return [for (final p in packages) if (p != package) p];
     return [...packages, package];
   }
+
+  /// Verschiebt [package] direkt vor [before]; ohne [before] ans Ende. Unbekannte Pakete ändern nichts.
+  static List<String> movedBefore(List<String> packages, String package, String? before) {
+    if (!packages.contains(package) || package == before) return packages;
+    final rest = [for (final p in packages) if (p != package) p];
+    final at = before == null ? rest.length : rest.indexOf(before);
+    if (at < 0) return packages;
+    return [...rest.take(at), package, ...rest.skip(at)];
+  }
 }

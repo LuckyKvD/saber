@@ -122,6 +122,7 @@ class LauncherChannel(private val activity: Activity) {
                     }
                     "badges" -> result.success(FederNotificationListener.counts)
                     "activeMessages" -> result.success(FederNotificationListener.instance?.snapshotMessages() ?: emptyList<Map<String, Any>>())
+                    "dismissMessages" -> result.success(FederNotificationListener.instance?.dismissMessages() ?: 0)
                     "setMessageApps" -> {
                         FederNotificationListener.alertPackages = (call.argument<List<String>>("packages") ?: emptyList()).toSet()
                         result.success(null)

@@ -390,7 +390,24 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
     return [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: Text('Nachrichten anderer Apps', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: cs.primary)),
+        child: Row(
+          children: [
+            Expanded(child: Text('Nachrichten anderer Apps', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: cs.primary))),
+            TextButton.icon(
+              key: const Key('rem-msg-clear'),
+              icon: const Icon(Icons.clear_all),
+              label: const Text('Alle löschen'),
+              onPressed: () async {
+                final n = await LauncherApi.dismissMessages();
+                await _loadMessages();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(persist: false, content: Text(n == 0 ? 'Keine Meldungen zu löschen' : '$n Meldungen aus der Statusleiste entfernt. In den Apps bleiben sie ungelesen.')),
+                );
+              },
+            ),
+          ],
+        ),
       ),
       for (final m in _messages)
         ListTile(

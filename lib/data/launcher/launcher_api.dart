@@ -85,6 +85,16 @@ abstract class LauncherApi {
     }
   }
 
+  /// Räumt die sichtbaren Meldungen der gewählten Apps aus der Statusleiste. Gibt die Anzahl zurück.
+  static Future<int> dismissMessages() async {
+    if (!supported) return 0;
+    try {
+      return await _channel.invokeMethod<int>('dismissMessages') ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   static Future<void> _pushMessageApps() async {
     if (!supported) return;
     try {

@@ -20,10 +20,13 @@ class AllAppsPage extends StatefulWidget {
 class _AllAppsPageState extends State<AllAppsPage> {
   static const _tile = 96.0;
   static const _rowH = 112.0;
+  static const _compactW = 64.0;
+  static const _compactH = 62.0;
 
   final _search = TextEditingController();
   final _scroll = ScrollController();
   var _query = '';
+  var _arrange = false;
 
   @override
   void initState() {
@@ -65,17 +68,13 @@ class _AllAppsPageState extends State<AllAppsPage> {
     return [for (final r in ranked) r.$2];
   }
 
-  /// Raster-Einträge: ohne Suche Ordner plus Apps außerhalb von Ordnern, nach Name sortiert; mit Suche alle Treffer flach.
+  /// Raster-Einträge: ohne Suche die Apps außerhalb von Ordnern; mit Suche alle Treffer flach.
   List<_Item> get _items {
     final apps = _visible;
     if (_query.trim().isNotEmpty) return [for (final a in apps) _Item.app(a)];
-    final folders = LauncherApi.folders.value;
-    final hidden = AppFolders.hidden(folders);
-    final out = <_Item>[
-      for (final a in apps) if (!hidden.contains(a.package)) _Item.app(a),
-      for (final f in folders) if (AppFolders.appsOf(f, apps).isNotEmpty) _Item.folder(f),
-    ]..sort((x, y) => x.label.toLowerCase().compareTo(y.label.toLowerCase()));
-    return out;
+    final hidden = AppFolders.hidden(LauncherApi.folders.value);
+    // Ordner haben eine eigene Leiste über dem Raster (siehe _strips), nicht mehr im Alphabet.
+    return [for (final a in apps) if (!hidden.contains(a.package)) _Item.app(a)];
   }
 
   static String letterOf(String label) {
@@ -338,32 +337,85 @@ class _AllAppsPageState extends State<AllAppsPage> {
     final apps = LauncherApi.apps.value;
     final favs = LauncherFavorites.favoriteApps(apps, LauncherApi.favorites.value);
     final hints = LauncherFavorites.hintApps(apps, LauncherApi.badges.value);
-    Widget strip(String title, List<LauncherApp> items, Key key) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 12, 0),
-          child: Text(title, style: Theme.of(context).textTheme.labelMedium),
-        ),
-        SizedBox(
-          key: key,
-          height: _rowH,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            itemCount: items.length,
-            itemBuilder: (context, i) => SizedBox(
-              width: _tile - 8,
-              child: _AppTile(app: items[i], onTap: () => _open(items[i]), onLongPress: () => _menu(items[i])),
-            ),
-          ),
-        ),
-      ],
+    final folders = [for (final f in LauncherApi.folders.value) if (AppFolders.appsOf(f, apps).isNotEmpty) f];
+    final theme = Theme.of(context);
+    Widget header(String title, {Widget? trailing}) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 8, 0),
+      child: SizedBox(
+        height: 28,
+        child: Row(children: [Expanded(child: Text(title, style: theme.textTheme.labelMedium)), ?trailing]),
+      ),
     );
     return [
-      if (hints.isNotEmpty) strip('Neu', hints, const Key('apps-hints')),
-      if (favs.isNotEmpty) strip('Favoriten', favs, const Key('apps-favorites')),
-      if (hints.isNotEmpty || favs.isNotEmpty) const Divider(height: 1),
+      if (hints.isNotEmpty)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            header('Neu'),
+            SizedBox(
+              key: const Key('apps-hints'),
+              height: _rowH,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                itemCount: hints.length,
+                itemBuilder: (context, i) => SizedBox(width: _tile - 8, child: _AppTile(app: hints[i], onTap: () => _open(hints[i]), onLongPress: () => _menu(hints[i]))),
+              ),
+            ),
+          ],
+        ),
+      if (favs.isNotEmpty)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            header(
+              _arrange ? 'Favoriten: zum Verschieben ziehen' : 'Favoriten',
+              trailing: favs.length > 1
+                  ? TextButton(
+                      key: const Key('apps-arrange'),
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                      onPressed: () => setState(() => _arrange = !_arrange),
+                      child: Text(_arrange ? 'Fertig' : 'Anordnen'),
+                    )
+                  : null,
+            ),
+            Padding(
+              key: const Key('apps-favorites'),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Wrap(
+                children: [
+                  for (final a in favs)
+                    _arrange
+                        ? _FavDragTile(app: a, onMove: (pkg) => LauncherApi.setFavorites(LauncherFavorites.movedBefore(LauncherApi.favorites.value, pkg, a.package)))
+                        : _AppTile(compact: true, app: a, onTap: () => _open(a), onLongPress: () => _menu(a)),
+                  if (_arrange)
+                    DragTarget<String>(
+                      onAcceptWithDetails: (d) => LauncherApi.setFavorites(LauncherFavorites.movedBefore(LauncherApi.favorites.value, d.data, null)),
+                      builder: (context, cand, _) => Container(
+                        width: _compactW,
+                        height: _compactH,
+                        alignment: Alignment.center,
+                        child: Icon(Icons.keyboard_double_arrow_right, color: cand.isEmpty ? theme.disabledColor : theme.colorScheme.primary),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      if (folders.isNotEmpty)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            header('Ordner'),
+            Padding(
+              key: const Key('apps-folders'),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Wrap(children: [for (final f in folders) _FolderTile(folder: f, compact: true, onTap: () => _openFolder(f))]),
+            ),
+          ],
+        ),
+      if (hints.isNotEmpty || favs.isNotEmpty || folders.isNotEmpty) const Divider(height: 1),
     ];
   }
 
@@ -385,16 +437,20 @@ class _Item {
 }
 
 class _FolderTile extends StatelessWidget {
-  const _FolderTile({required this.folder, required this.onTap});
+  const _FolderTile({required this.folder, required this.onTap, this.compact = false});
 
   final AppFolder folder;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final apps = AppFolders.appsOf(folder, LauncherApi.apps.value);
-    return Semantics(
+    final w = compact ? _AllAppsPageState._compactW : null;
+    return SizedBox(
+      width: w,
+      child: Semantics(
       label: 'Ordner ${folder.name}',
       button: true,
       child: InkWell(
@@ -402,14 +458,14 @@ class _FolderTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.all(6),
+          padding: EdgeInsets.all(compact ? 2 : 6),
           child: Column(
             children: [
               Container(
-                width: 56,
-                height: 56,
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(16)),
+                width: compact ? 32 : 56,
+                height: compact ? 32 : 56,
+                padding: EdgeInsets.all(compact ? 3 : 5),
+                decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(compact ? 10 : 16)),
                 child: GridView.count(
                   physics: const NeverScrollableScrollPhysics(),
                   crossAxisCount: 2,
@@ -424,11 +480,18 @@ class _FolderTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(folder.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+              SizedBox(height: compact ? 2 : 4),
+              Text(
+                folder.name,
+                maxLines: compact ? 1 : 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: compact ? Theme.of(context).textTheme.labelSmall?.copyWith(fontSize: 10) : Theme.of(context).textTheme.bodySmall,
+              ),
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -481,14 +544,18 @@ class _FolderDialog extends StatelessWidget {
 }
 
 class _AppTile extends StatelessWidget {
-  const _AppTile({required this.app, required this.onTap, required this.onLongPress});
+  const _AppTile({required this.app, required this.onTap, required this.onLongPress, this.compact = false});
 
   final LauncherApp app;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
+  /// Halbe Größe (Favoriten): 28 statt 56 dp Symbol, eine Zeile Name.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
+    final icon = compact ? 28.0 : 56.0;
     return Semantics(
       label: app.label,
       button: true,
@@ -497,11 +564,11 @@ class _AppTile extends StatelessWidget {
         onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.all(6),
+          padding: EdgeInsets.all(compact ? 2 : 6),
           child: Column(
             children: [
               SizedBox.square(
-                dimension: 56,
+                dimension: icon,
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -524,10 +591,44 @@ class _AppTile extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(app.label, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+              SizedBox(height: compact ? 2 : 4),
+              Text(
+                app.label,
+                maxLines: compact ? 1 : 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: compact ? Theme.of(context).textTheme.labelSmall?.copyWith(fontSize: 10) : Theme.of(context).textTheme.bodySmall,
+              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Favorit im Anordnen-Modus: ziehen, auf einem anderen Favoriten loslassen = davor einfügen.
+class _FavDragTile extends StatelessWidget {
+  const _FavDragTile({required this.app, required this.onMove});
+
+  final LauncherApp app;
+  final void Function(String package) onMove;
+
+  @override
+  Widget build(BuildContext context) {
+    final tile = SizedBox(width: _AllAppsPageState._compactW, height: _AllAppsPageState._compactH, child: _AppTile(compact: true, app: app, onTap: () {}, onLongPress: () {}));
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (d) => d.data != app.package,
+      onAcceptWithDetails: (d) => onMove(d.data),
+      builder: (context, cand, _) => Container(
+        key: Key('fav-drag-${app.package}'),
+        decoration: cand.isEmpty ? null : BoxDecoration(border: Border(left: BorderSide(color: Theme.of(context).colorScheme.primary, width: 3))),
+        child: LongPressDraggable<String>(
+          data: app.package,
+          delay: const Duration(milliseconds: 120),
+          feedback: Material(color: Colors.transparent, child: Opacity(opacity: 0.85, child: tile)),
+          childWhenDragging: Opacity(opacity: 0.3, child: tile),
+          child: tile,
         ),
       ),
     );

@@ -37,4 +37,14 @@ void main() {
     expect(LauncherFavorites.toggled(['a'], 'b'), ['a', 'b']);
     expect(LauncherFavorites.toggled(['a', 'b'], 'a'), ['b']);
   });
+
+  test('Favorit verschieben: vor ein anderes, ans Ende, unbekannte ändern nichts', () {
+    const l = ['a', 'b', 'c', 'd'];
+    expect(LauncherFavorites.movedBefore(l, 'd', 'a'), ['d', 'a', 'b', 'c']);
+    expect(LauncherFavorites.movedBefore(l, 'a', 'c'), ['b', 'a', 'c', 'd']);
+    expect(LauncherFavorites.movedBefore(l, 'a', null), ['b', 'c', 'd', 'a']);
+    expect(LauncherFavorites.movedBefore(l, 'a', 'a'), l);
+    expect(LauncherFavorites.movedBefore(l, 'x', 'a'), l);
+    expect(LauncherFavorites.movedBefore(l, 'a', 'x'), l);
+  });
 }
