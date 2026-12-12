@@ -37,6 +37,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val calMirror by lazy { CalendarMirror(this) }
     private val contactsBridge by lazy { ContactsBridge(this) }
     private val launcher by lazy { LauncherChannel(this) }
+    private val widgetHost by lazy { WidgetHosting(this) }
 
     // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
     private var calcPool: android.media.SoundPool? = null
@@ -318,6 +319,7 @@ class MainActivity: FlutterFragmentActivity() {
         speech.register(flutterEngine)
         battery.register(flutterEngine)
         launcher.register(flutterEngine)
+        widgetHost.register(flutterEngine)
         calMirror.register(flutterEngine)
         contactsBridge.register(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/ink")
@@ -616,6 +618,13 @@ class MainActivity: FlutterFragmentActivity() {
         }
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (widgetHost.onActivityResult(requestCode, resultCode, data)) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleWidgetIntent(intent)
@@ -625,6 +634,7 @@ class MainActivity: FlutterFragmentActivity() {
 
     override fun onDestroy() {
         launcher.dispose()
+        widgetHost.dispose()
         super.onDestroy()
     }
 

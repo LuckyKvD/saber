@@ -50,6 +50,7 @@ import 'package:saber/data/dash/dash_store.dart';
 import 'package:saber/pages/home/dash/dash_gallery.dart';
 import 'package:saber/pages/home/dash/dash_grid.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
+import 'package:saber/pages/home/dash/dash_android_widget.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
 import 'package:saber/pages/home/dash/dash_util.dart';
 import 'package:saber/pages/home/dash/dash_widgets.dart';
@@ -1030,6 +1031,14 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (type == null || l == null || !mounted) return;
     final scale = _scale;
     final c = type.clampSize(type.defW * scale, type.defH, l.cols, scale: scale);
+    if (type.id == DashTypes.androidWidget) {
+      final picked = await pickHostWidget(context);
+      final cur = _layout;
+      if (picked == null || cur == null || !mounted) return;
+      final (added, item) = DashOps.add(cur, type.id, c.w, c.h);
+      _commitLayout(DashOps.setSettings(added, item.id, {androidWidgetIdKey: picked.id, androidWidgetLabelKey: picked.info.label}));
+      return;
+    }
     _commitLayout(DashOps.add(l, type.id, c.w, c.h).$1);
   }
 

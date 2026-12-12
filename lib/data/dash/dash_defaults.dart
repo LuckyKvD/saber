@@ -23,6 +23,7 @@ abstract final class DashTypes {
   static const mail = 'mail';
   static const wetter = 'wetter';
   static const wechsel = 'wechsel';
+  static const androidWidget = 'android_widget';
 }
 
 /// Standard-Layouts, wenn für Gerät, Ausrichtung und Spaltenzahl noch nichts gespeichert ist.
