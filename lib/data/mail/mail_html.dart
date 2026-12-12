@@ -103,8 +103,7 @@ CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, 
   final body = doc.body ?? doc.documentElement!;
   clean(body);
   _widenTables(body);
-  _flattenDeepTables(body);
-  return CleanHtml(body.innerHtml, blockedRemote: blocked);
+  return CleanHtml(_flattenDeepTables(body, body.innerHtml), blockedRemote: blocked);
 }
 
 /// Äußere Layout-Tabellen ohne Breitenangabe bekommen 100 %. Ohne das schrumpft die
@@ -137,7 +136,7 @@ void _widenTables(Element root) {
 /// (eine Überschrift wird Buchstabe für Buchstabe umbrochen). Ab vier Tabellenebenen entfallen deshalb alle
 /// `width`-Attribute der Tabellen; die Inhalte nehmen dann ihre natürliche Breite. Einfache Mails bleiben unberührt.
 /// Gemessen an einem echten Newsletter: Überschrift vorher 84 px breit, 4+ Zeilen; danach eine Zeile.
-void _flattenDeepTables(Element root) {
+String _flattenDeepTables(Element root, String html) {
   var deepest = 0;
   for (final t in root.querySelectorAll('table')) {
     var depth = 0;
@@ -146,8 +145,7 @@ void _flattenDeepTables(Element root) {
     }
     if (depth > deepest) deepest = depth;
   }
-  if (deepest < 3) return;
-  for (final t in root.querySelectorAll('table')) {
-    t.attributes.remove('width');
-  }
+  if (deepest < 3) return html;
+  // Auf dem fertigen Text statt am Baum: Das ist die gemessene Variante (Überschrift 342 x 20 statt 84 x 192).
+  return html.replaceAll(RegExp(r'(<table[^>]*?) width="[^"]*"'), r'$1');
 }
