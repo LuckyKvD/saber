@@ -88,6 +88,8 @@ class Stows {
   final mailSwipeRight = PlainStow('mailSwipeRight', 'move', volatile: !_isOnMainIsolate);
   final mailSort = PlainStow('mailSort', 'date', volatile: !_isOnMainIsolate);
   /// Launcher-Favoriten: JSON-Liste von Paketnamen; leer = noch nichts gewählt (Voreinstellung gilt).
+  /// Musik-Leiste im Dashboard ausgeklappt (true) oder auf eine Zeile eingeklappt.
+  final mediaBarOpen = PlainStow('mediaBarOpen', true, volatile: !_isOnMainIsolate);
   final launcherFavorites = PlainStow('launcherFavorites', '', volatile: !_isOnMainIsolate);
   final mailSortAsc = PlainStow('mailSortAsc', false, volatile: !_isOnMainIsolate);
   final mailSwipeLeft = PlainStow('mailSwipeLeft', 'trash', volatile: !_isOnMainIsolate);

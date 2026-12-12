@@ -1,5 +1,7 @@
 import '../../components/wheel_picker.dart';
 import 'dart:async';
+import 'package:saber/components/launcher/media_bar.dart';
+import 'package:saber/data/launcher/favorites.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/pages/launcher/all_apps_page.dart';
 import 'dart:convert';
@@ -1261,7 +1263,20 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               heroTag: 'apps-fab',
               tooltip: 'Alle Apps',
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AllAppsPage())),
-              child: const Icon(Icons.apps),
+              child: ValueListenableBuilder<Map<String, int>>(
+                valueListenable: LauncherApi.badges,
+                builder: (context, m, _) {
+                  final n = LauncherFavorites.total(m);
+                  return Badge(
+                    key: const Key('apps-fab-badge'),
+                    isLabelVisible: n > 0,
+                    label: Text(n > 99 ? '99+' : '$n'),
+                    backgroundColor: Colors.red,
+                    textColor: Colors.white,
+                    child: const Icon(Icons.apps),
+                  );
+                },
+              ),
             ),
             SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 8 : 12),
             FloatingActionButton(
@@ -1339,6 +1354,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Text('Ziehen zum Verschieben, Ecke unten rechts zum Vergrößern, × zum Entfernen.', style: Theme.of(context).textTheme.bodySmall),
                   ),
+                if (!_editing) const MediaBar(),
                 if (_error != null && !_editing) _note(cs, _error!),
                 const SizedBox(height: 8),
                 Expanded(

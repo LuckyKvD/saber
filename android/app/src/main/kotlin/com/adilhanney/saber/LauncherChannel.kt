@@ -32,6 +32,8 @@ class LauncherChannel(private val activity: Activity) {
     private val launcherApps by lazy { activity.getSystemService(LauncherApps::class.java) }
     private val users by lazy { activity.getSystemService(UserManager::class.java) }
     private var changeNotify: Runnable? = null
+    private var mediaNotify: Runnable? = null
+    private val media by lazy { MediaWatcher(activity) { mediaChanged() } }
     private var callbackRegistered = false
 
     private val callback = object : LauncherApps.Callback() {
@@ -48,6 +50,14 @@ class LauncherChannel(private val activity: Activity) {
         val r = Runnable { channel?.invokeMethod("appsChanged", null) }
         changeNotify = r
         ui.postDelayed(r, 400)
+    }
+
+    /** Mehrere Meldungen kurz hintereinander (Titelwechsel) werden zu einer zusammengefasst. */
+    private fun mediaChanged() {
+        mediaNotify?.let { ui.removeCallbacks(it) }
+        val r = Runnable { channel?.invokeMethod("media", null) }
+        mediaNotify = r
+        ui.postDelayed(r, 150)
     }
 
     fun register(engine: FlutterEngine) {
@@ -111,6 +121,15 @@ class LauncherChannel(private val activity: Activity) {
                         }
                     }
                     "badges" -> result.success(FederNotificationListener.counts)
+                    "mediaSessions" -> {
+                        media.ensureStarted()
+                        result.success(media.snapshot())
+                    }
+                    "mediaArt" -> result.success(media.art(call.argument<String>("package")!!))
+                    "mediaControl" -> {
+                        media.control(call.argument<String>("package")!!, call.argument<String>("action")!!)
+                        result.success(null)
+                    }
                     "notificationAccess" -> {
                         val enabled = Settings.Secure.getString(activity.contentResolver, "enabled_notification_listeners") ?: ""
                         result.success(enabled.contains(activity.packageName))
@@ -145,6 +164,7 @@ class LauncherChannel(private val activity: Activity) {
 
     fun dispose() {
         FederNotificationListener.onChange = null
+        media.stop()
         if (callbackRegistered) {
             callbackRegistered = false
             try { launcherApps.unregisterCallback(callback) } catch (_: Throwable) {}

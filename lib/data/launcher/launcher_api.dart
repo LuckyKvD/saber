@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:saber/data/launcher/favorites.dart';
+import 'package:saber/data/launcher/media_state.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Eine startbare App (aus `LauncherApps`, deckt Arbeitsprofile ab).
@@ -53,6 +54,33 @@ abstract class LauncherApi {
 
   /// Offene Hinweise je App (Paketname → Anzahl aktiver Benachrichtigungen). Leer, solange der Benachrichtigungszugriff fehlt.
   static final badges = ValueNotifier<Map<String, int>>(const {});
+
+  /// Laufende Wiedergaben anderer Apps (Musik, Podcasts). Leer ohne Benachrichtigungszugriff.
+  static final media = ValueNotifier<List<MediaItem>>(const []);
+
+  static Future<void> refreshMedia() async {
+    if (!supported) return;
+    try {
+      final raw = await _channel.invokeListMethod<Map<Object?, Object?>>('mediaSessions') ?? const [];
+      final list = [for (final m in raw) MediaItem.fromMap(m)];
+      if (!listEquals(list, media.value)) media.value = list;
+    } catch (_) {}
+  }
+
+  static Future<Uint8List?> mediaArt(String package) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>('mediaArt', {'package': package});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// [action]: play, pause, next, prev.
+  static Future<void> mediaControl(String package, String action) async {
+    try {
+      await _channel.invokeMethod<void>('mediaControl', {'package': package, 'action': action});
+    } catch (_) {}
+  }
 
   /// Favoriten (Paketnamen in Reihenfolge).
   static final favorites = ValueNotifier<List<String>>(LauncherFavorites.defaults);
@@ -116,6 +144,7 @@ abstract class LauncherApi {
     unawaited(refreshHomeState());
     loadFavorites();
     unawaited(refreshBadges());
+    unawaited(refreshMedia());
     // Erst nach dem Router registrieren: Der Router darf „Zurück“ zuerst bearbeiten (Seiten schließen, Dialoge).
     // Bleibt nichts zum Schließen übrig, verschluckt dieser Wächter die Taste, statt die App zu beenden.
     WidgetsBinding.instance.addObserver(_BackGuard());
@@ -123,6 +152,7 @@ abstract class LauncherApi {
       if (call.method == 'appsChanged') unawaited(refresh());
       if (call.method == 'homePressed') await onHome?.call();
       if (call.method == 'badges') badges.value = _parseBadges(call.arguments);
+      if (call.method == 'media') unawaited(refreshMedia());
     });
   }
 
@@ -220,6 +250,7 @@ class _BackGuard with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       unawaited(LauncherApi.refreshHomeState());
       unawaited(LauncherApi.refreshBadges());
+      unawaited(LauncherApi.refreshMedia());
     }
   }
 }
