@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/data/pdf_library/epub_cover.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_perf_log.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
@@ -166,6 +168,11 @@ class PdfCoverCache extends ChangeNotifier {
     if (f == null) return;
     PdfOpened? o;
     try {
+      if (b.isEpub) {
+        await _makeEpub(b, f);
+        notifyListeners();
+        return;
+      }
       o = await PdfOpened.open(b);
       final tOpen = sw.elapsedMilliseconds;
       final page = o.document.pages.first;
@@ -196,5 +203,21 @@ class PdfCoverCache extends ChangeNotifier {
       _batchStep(_name(b));
       await o?.dispose();
     }
+  }
+
+  /// EPUB: Titelbild aus der Datei holen, auf Breite [width] verkleinern und als PNG ablegen.
+  Future<void> _makeEpub(PdfBook b, File f) async {
+    final raw = await PdfLabNative.read(b.uri);
+    final cover = EpubCover.extract(raw);
+    if (cover == null) throw StateError('kein Titelbild im EPUB');
+    final codec = await ui.instantiateImageCodec(cover, targetWidth: width);
+    final frame = await codec.getNextFrame();
+    final bytes = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+    frame.image.dispose();
+    codec.dispose();
+    if (bytes == null) throw StateError('PNG-Erzeugung fehlgeschlagen');
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsBytes(bytes.buffer.asUint8List(), flush: true);
+    await tmp.rename(f.path);
   }
 }

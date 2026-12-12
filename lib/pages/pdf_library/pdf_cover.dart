@@ -62,7 +62,7 @@ class _PdfCoverState extends State<PdfCover> {
     cache.addListener(_changed);
     cache.init().then((_) {
       if (!mounted) return;
-      if (!widget.book.isEpub) cache.request(widget.book);
+      cache.request(widget.book);
       setState(() {});
     });
   }
@@ -72,7 +72,7 @@ class _PdfCoverState extends State<PdfCover> {
     super.didUpdateWidget(old);
     if (old.book.key != widget.book.key || old.book.modified != widget.book.modified || old.book.size != widget.book.size) {
       cache.release(old.book);
-      if (!widget.book.isEpub) cache.request(widget.book);
+      cache.request(widget.book);
     }
   }
 
@@ -90,16 +90,16 @@ class _PdfCoverState extends State<PdfCover> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final f = widget.book.isEpub ? null : cache.cached(widget.book);
+    final f = cache.cached(widget.book);
     Widget inner;
     var aspect = 0.75;
     if (f != null) {
       aspect = cache.aspectOf(widget.book);
       inner = Image.file(f, fit: BoxFit.fill, gaplessPlayback: true, cacheWidth: 300);
-    } else if (widget.book.isEpub) {
-      inner = Center(child: Icon(Icons.menu_book_outlined, key: const Key('epub-cover'), color: cs.primary, size: 44));
     } else if (cache.hasFailed(widget.book)) {
-      inner = Center(child: Icon(Icons.picture_as_pdf, color: cs.outline, size: 40));
+      inner = widget.book.isEpub
+          ? Center(child: Icon(Icons.menu_book_outlined, key: const Key('epub-cover'), color: cs.primary, size: 44))
+          : Center(child: Icon(Icons.picture_as_pdf, color: cs.outline, size: 40));
     } else {
       inner = const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)));
     }

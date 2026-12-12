@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/epub_state.dart';
+import 'package:saber/data/pdf_library/epub_sync.dart';
 import 'package:saber/data/pdf_library/epub_tap.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/prefs.dart';
@@ -68,6 +69,10 @@ class _EpubReaderPageState extends State<EpubReaderPage> {
   Future<void> _load() async {
     try {
       await EpubState.instance.load();
+      EpubState.instance.notifyRemoteChange = () {
+        if (mounted) setState(() {});
+      };
+      EpubSync.start();
       _startCfi = EpubState.instance.positionOf(widget.book.key);
       _cfi = _startCfi;
       final fraction = _lib.readFraction(widget.book);
@@ -98,6 +103,7 @@ class _EpubReaderPageState extends State<EpubReaderPage> {
 
   @override
   void dispose() {
+    EpubState.instance.notifyRemoteChange = null;
     _debounce?.cancel();
     _save();
     final f = _tmp;

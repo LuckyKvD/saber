@@ -7,6 +7,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/notify/resume_reminders.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
+import 'package:saber/data/pdf_library/epub_sync.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
 import 'package:saber/data/news/news_badge.dart';
 import 'package:saber/pages/news/news_page.dart';
@@ -34,6 +35,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
     () async {
       await lib.load();
       PdfStateSync.start();
+      EpubSync.start();
       if (lib.roots.isNotEmpty) await lib.rescan();
     }();
   }
@@ -49,6 +51,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       PdfStateSync.schedule(delay: const Duration(seconds: 2));
+      EpubSync.schedule(delay: const Duration(seconds: 2));
       if (lib.roots.isNotEmpty) lib.rescan();
     }
   }
@@ -164,7 +167,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
                 Navigator.of(c).pop();
                 final cc = PdfCoverCache.instance;
                 await cc.init();
-                final n = cc.startBatch(lib.pdfBooks);
+                final n = cc.startBatch(lib.books);
                 _snack(n == 0 ? 'Alle Vorschaubilder sind schon da.' : '$n Vorschaubilder werden erzeugt (App im Vordergrund lassen).');
               },
               child: const Text('Vorschaubilder erzeugen'),

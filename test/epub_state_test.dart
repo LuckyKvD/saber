@@ -34,4 +34,30 @@ void main() {
     expect(EpubState.decodeBookmarks('{"v":2,"bm":{"a":[{"id":"","cfi":"x"},3,{"id":"i","cfi":"c","p":9}]}}')['a']!.single.progress, 1.0);
     expect(EpubState.decodeBookmarks('{kaputt'), isEmpty);
   });
+
+  test('EPUB-Lesezeichen: Mischen zweier Geräte – gelöscht gewinnt, Doppelte entfallen, alte Löschmarken fallen weg', () {
+    const a = EpubBookmark(id: 'a', cfi: 'c1', progress: 0.1, created: 1);
+    const b = EpubBookmark(id: 'b', cfi: 'c2', progress: 0.5, created: 2);
+    final aDel = a.withDeleted(5000);
+    final m = EpubState.merge({'k': [a, b]}, {'k': [aDel], 'z': [b]}, now: 6000);
+    expect(m['k']!.map((x) => (x.id, x.isDeleted)), [('a', true), ('b', false)]);
+    expect(m['z']!.single.id, 'b');
+    // Umgekehrte Reihenfolge ergibt dasselbe.
+    final r = EpubState.merge({'k': [aDel]}, {'k': [a, b]}, now: 6000);
+    expect(EpubState.encode(const {}, {'k': r['k']!}), EpubState.encode(const {}, {'k': m['k']!}));
+    final old = EpubState.merge({'k': [a.withDeleted(1)]}, const {}, now: EpubState.tombstoneMs + 10);
+    expect(old, isEmpty);
+  });
+
+  test('EPUB-Lesezeichen: Abgleichsdatei hin und zurück, fremde Version und Müll ergeben nichts', () async {
+    final st = EpubState.instance;
+    st.bookmarks['k'] = [const EpubBookmark(id: 'a', cfi: 'c', progress: 0.3, created: 1), const EpubBookmark(id: 'd', cfi: 'e', progress: 0.9, created: 2, deleted: 77)];
+    final raw = st.syncJson();
+    final back = EpubState.decodeSync(raw)['k']!;
+    expect(back.map((x) => x.id), ['a', 'd']);
+    expect(back.last.deleted, 77);
+    expect(EpubState.decodeSync('{"v":2,"bm":{}}'), isEmpty);
+    expect(EpubState.decodeSync('{kaputt'), isEmpty);
+    st.bookmarks.clear();
+  });
 }
