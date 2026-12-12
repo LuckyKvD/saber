@@ -572,3 +572,24 @@ Future<void> showMailCacheSettings(BuildContext context) async {
     ),
   );
 }
+
+/// Rückfrage beim Markieren als Spam: `true` = mit Absenderregel, `false` = nur diese Mails, `null` = abbrechen.
+Future<bool?> askSpamRule(BuildContext context, Set<String> addrs) {
+  final who = addrs.isEmpty ? 'diesen Absendern' : addrs.length == 1 ? addrs.first : '${addrs.length} Absendern';
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      key: const Key('spam-rule-dialog'),
+      title: const Text('Als Spam markieren'),
+      content: Text(
+        'Künftig Mails von $who beim Abruf automatisch in den Spam-Ordner sortieren?\n\n'
+        'Das ist eine Sortierregel in Feder auf diesem Gerät. Sie lässt sich unter ⋮ → Sortierregeln wieder löschen.',
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
+        TextButton(key: const Key('spam-only'), onPressed: () => Navigator.pop(ctx, false), child: const Text('Nur diese Mails')),
+        FilledButton(key: const Key('spam-with-rule'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Mit Regel')),
+      ],
+    ),
+  );
+}

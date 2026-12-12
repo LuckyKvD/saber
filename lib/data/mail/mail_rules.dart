@@ -72,6 +72,33 @@ class MailRules {
 
   static void save(MailDb db, List<MailRule> rules) => db.setValue(_key, encode(rules));
 
+  /// Legt je Absenderadresse eine Regel „Absender enthält Adresse → Spam-Ordner“ an (ohne Doppelte).
+  /// Gibt die Zahl der neuen Regeln zurück.
+  static int addSpamRules(MailDb db, String acc, Iterable<String> addrs, String junkPath) {
+    final rules = load(db);
+    var added = 0;
+    for (final raw in addrs) {
+      final a = raw.trim().toLowerCase();
+      if (a.isEmpty) continue;
+      final exists = rules.any((r) => r.acc == acc && r.field == RuleField.from && r.text.trim().toLowerCase() == a && r.targetPath == junkPath);
+      if (exists) continue;
+      rules.add(MailRule(id: '${DateTime.now().microsecondsSinceEpoch}-$added', acc: acc, field: RuleField.from, text: a, targetPath: junkPath));
+      added++;
+    }
+    if (added > 0) save(db, rules);
+    return added;
+  }
+
+  /// „Kein Spam“: entfernt die Spam-Regeln dieser Absender, sonst würde die nächste Mail wieder im Spam landen.
+  static int removeSpamRules(MailDb db, String acc, Iterable<String> addrs, String junkPath) {
+    final set = {for (final a in addrs) a.trim().toLowerCase()};
+    final rules = load(db);
+    final keep = [for (final r in rules) if (!(r.acc == acc && r.field == RuleField.from && r.targetPath == junkPath && set.contains(r.text.trim().toLowerCase()))) r];
+    final removed = rules.length - keep.length;
+    if (removed > 0) save(db, keep);
+    return removed;
+  }
+
   /// Erste passende Regel (Reihenfolge der Liste).
   static MailRule? firstMatch(List<MailRule> rules, MailHeader h) {
     for (final r in rules) {

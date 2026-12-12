@@ -3,6 +3,7 @@ import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_service.dart';
+import 'package:saber/data/mail/mail_rules.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/mail/mail_account_page.dart';
@@ -873,42 +874,106 @@ class _MailHomeState extends State<MailHome> {
     );
   }
 
+  bool _inJunk(MailHeader h) => _db?.folders(h.acc).any((f) => f.path == h.path && f.flags == 'junk') ?? false;
+
   Widget _selectionBar() {
     final n = _selected.length;
     final allFlagged = _selected.values.every((h) => h.flagged);
     final allSeen = _selected.values.every((h) => h.seen);
+    final inJunk = _selected.values.every(_inJunk);
+    // Reihenfolge wie angezeigt; prio: kleiner = wichtiger (bleibt bei wenig Platz sichtbar).
+    final acts = <({String tip, IconData icon, VoidCallback tap, Key? key, int prio})>[
+      (tip: 'Alle auswählen', icon: Icons.select_all, key: null, prio: 6, tap: () => setState(() {
+        for (final h in _headers) {
+          _selected[_key(h)] = h;
+        }
+      })),
+      (tip: allSeen ? 'Als ungelesen' : 'Als gelesen', icon: allSeen ? Icons.mark_email_unread_outlined : Icons.drafts_outlined, key: null, prio: 4, tap: () => _bulkFlags(seen: !allSeen)),
+      (tip: allFlagged ? 'Markierung entfernen' : 'Markieren', icon: allFlagged ? Icons.outlined_flag : Icons.flag, key: null, prio: 5, tap: () => _bulkFlags(flagged: !allFlagged)),
+      (tip: 'Oben anheften / lösen', icon: Icons.push_pin_outlined, key: const Key('mail-select-pin'), prio: 7, tap: _bulkPin),
+      (tip: 'Erinnern', icon: Icons.snooze, key: const Key('mail-select-snooze'), prio: 8, tap: _bulkSnooze),
+      (tip: inJunk ? 'Kein Spam (in den Posteingang)' : 'Als Spam markieren', icon: inJunk ? Icons.mark_email_read_outlined : Icons.report_gmailerrorred, key: const Key('mail-select-spam'), prio: 3, tap: _spam),
+      (tip: 'Verschieben', icon: Icons.drive_file_move_outline, key: const Key('mail-select-move'), prio: 1, tap: () => _bulk(MailAction.move)),
+      (tip: 'Löschen (Papierkorb)', icon: Icons.delete_outline, key: const Key('mail-select-trash'), prio: 2, tap: () => _bulk(MailAction.trash)),
+    ];
     return Container(
       color: Theme.of(context).colorScheme.secondaryContainer,
       padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          IconButton(key: const Key('mail-select-cancel'), tooltip: 'Auswahl beenden', icon: const Icon(Icons.close), onPressed: () => setState(_selected.clear)),
-          Expanded(child: Text('$n ausgewählt', key: const Key('mail-select-count'))),
-          IconButton(
-            tooltip: 'Alle auswählen',
-            icon: const Icon(Icons.select_all),
-            onPressed: () => setState(() {
-              for (final h in _headers) {
-                _selected[_key(h)] = h;
-              }
-            }),
-          ),
-          IconButton(tooltip: allSeen ? 'Als ungelesen' : 'Als gelesen', icon: Icon(allSeen ? Icons.mark_email_unread_outlined : Icons.drafts_outlined), onPressed: () => _bulkFlags(seen: !allSeen)),
-          IconButton(tooltip: allFlagged ? 'Markierung entfernen' : 'Markieren', icon: Icon(allFlagged ? Icons.outlined_flag : Icons.flag), onPressed: () => _bulkFlags(flagged: !allFlagged)),
-          IconButton(key: const Key('mail-select-pin'), tooltip: 'Oben anheften / lösen', icon: const Icon(Icons.push_pin_outlined), onPressed: _bulkPin),
-          IconButton(key: const Key('mail-select-snooze'), tooltip: 'Erinnern', icon: const Icon(Icons.snooze), onPressed: _bulkSnooze),
-          IconButton(key: const Key('mail-select-move'), tooltip: 'Verschieben', icon: const Icon(Icons.drive_file_move_outline), onPressed: () => _bulk(MailAction.move)),
-          IconButton(key: const Key('mail-select-trash'), tooltip: 'Löschen (Papierkorb)', icon: const Icon(Icons.delete_outline), onPressed: () => _bulk(MailAction.trash)),
-          PopupMenuButton<MailAction>(
-            onSelected: _bulk,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: MailAction.archive, child: Text('Archivieren')),
-              PopupMenuItem(value: MailAction.delete, child: Text('Endgültig löschen')),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Schmale Fenster (Seitenleiste, Telefon): Zahl statt Text, nur so viele Symbole, wie passen; Rest im Menü.
+          final narrow = box.maxWidth < 600;
+          final countW = narrow ? 36.0 : 130.0;
+          final fit = ((box.maxWidth - 96 - countW) / 48).floor().clamp(0, acts.length);
+          final byPrio = [...acts]..sort((a, b) => a.prio.compareTo(b.prio));
+          final shown = byPrio.take(fit).toSet();
+          final hidden = [for (final a in acts) if (!shown.contains(a)) a];
+          return Row(
+            children: [
+              IconButton(key: const Key('mail-select-cancel'), tooltip: 'Auswahl beenden', icon: const Icon(Icons.close), onPressed: () => setState(_selected.clear)),
+              Expanded(child: Text(narrow ? '$n' : '$n ausgewählt', key: const Key('mail-select-count'), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              for (final a in acts)
+                if (shown.contains(a)) IconButton(key: a.key, tooltip: a.tip, icon: Icon(a.icon), onPressed: a.tap),
+              PopupMenuButton<int>(
+                key: const Key('mail-select-more'),
+                onSelected: (v) {
+                  if (v == 1000) {
+                    _bulk(MailAction.archive);
+                  } else if (v == 1001) {
+                    _bulk(MailAction.delete);
+                  } else {
+                    hidden[v].tap();
+                  }
+                },
+                itemBuilder: (_) => [
+                  for (var i = 0; i < hidden.length; i++) PopupMenuItem(value: i, child: Row(children: [Icon(hidden[i].icon, size: 20), const SizedBox(width: 12), Flexible(child: Text(hidden[i].tip))])),
+                  const PopupMenuItem(value: 1000, child: Text('Archivieren')),
+                  const PopupMenuItem(value: 1001, child: Text('Endgültig löschen')),
+                ],
+              ),
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
+  }
+
+  /// Spam markieren (verschiebt in den Spam-Ordner, auf Wunsch mit Absenderregel) bzw. „Kein Spam“ (zurück in den
+  /// Posteingang, Spam-Regeln dieser Absender fallen weg).
+  Future<void> _spam({List<MailHeader>? items}) async {
+    final db = _db;
+    if (db == null) return;
+    final list = items ?? _selected.values.toList();
+    if (list.isEmpty) return;
+    void hint(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+    final accIds = list.map((h) => h.acc).toSet();
+    if (accIds.length > 1) {
+      hint('Spam markieren geht nur innerhalb eines Postfachs.');
+      return;
+    }
+    final acc = accIds.first;
+    final folders = db.folders(acc);
+    final junk = folders.where((f) => f.flags == 'junk').firstOrNull;
+    final inbox = folders.where((f) => f.flags == 'inbox').firstOrNull;
+    if (junk == null) {
+      hint('Kein Spam-Ordner gefunden. Prüfe die Ordnerzuordnung des Kontos (⋮ → Konto bearbeiten).');
+      return;
+    }
+    final addrs = {for (final h in list) h.fromAddr.trim().toLowerCase()}..remove('');
+    if (list.every(_inJunk)) {
+      if (inbox == null) {
+        hint('Kein Posteingang gefunden.');
+        return;
+      }
+      MailRules.removeSpamRules(db, acc, addrs, junk.path);
+      await _bulk(MailAction.move, items: list, target: inbox);
+      return;
+    }
+    final todo = list.where((h) => !_inJunk(h)).toList();
+    final withRule = await askSpamRule(context, addrs);
+    if (withRule == null || !mounted) return;
+    if (withRule) MailRules.addSpamRules(db, acc, addrs, junk.path);
+    await _bulk(MailAction.move, items: todo, target: junk);
   }
 
   /// Gruppiert nach Konto und Ordner.

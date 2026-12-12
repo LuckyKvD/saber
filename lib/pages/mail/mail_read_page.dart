@@ -10,6 +10,7 @@ import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_html.dart';
+import 'package:saber/data/mail/mail_rules.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/translate/html_translate.dart';
@@ -97,6 +98,28 @@ class _MailReadPageState extends State<MailReadPage> {
     final sync = widget.sync;
     final plan = await planMailAction(context, a, widget.header, sync.account, sync.db.folders(sync.account.id), top: sync.db.topMoveTargets(sync.account.id));
     if (plan != null && mounted) Navigator.pop(context, plan);
+  }
+
+  /// Spam markieren bzw. „Kein Spam“ (siehe Mail-Liste).
+  Future<void> _spam() async {
+    final sync = widget.sync;
+    final folders = sync.db.folders(sync.account.id);
+    final cur = folders.where((f) => f.path == widget.header.path).firstOrNull;
+    final inJunk = cur?.flags == 'junk';
+    final target = folders.where((f) => f.flags == (inJunk ? 'inbox' : 'junk')).firstOrNull;
+    if (target == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(inJunk ? 'Kein Posteingang gefunden.' : 'Kein Spam-Ordner gefunden. Prüfe die Ordnerzuordnung des Kontos.')));
+      return;
+    }
+    final addr = widget.header.fromAddr.trim().toLowerCase();
+    if (inJunk) {
+      MailRules.removeSpamRules(sync.db, sync.account.id, [addr], cur!.path);
+    } else {
+      final withRule = await askSpamRule(context, {if (addr.isNotEmpty) addr});
+      if (withRule == null || !mounted) return;
+      if (withRule) MailRules.addSpamRules(sync.db, sync.account.id, [addr], target.path);
+    }
+    if (mounted) Navigator.pop(context, PlannedMailAction(MailAction.move, widget.header, target: target));
   }
 
   Future<void> _reply(ComposeKind kind) async {
@@ -320,6 +343,8 @@ class _MailReadPageState extends State<MailReadPage> {
                   _reply(ComposeKind.alleAntworten);
                 case 'forward':
                   _reply(ComposeKind.weiterleiten);
+                case 'spam':
+                  _spam();
                 case 'archive':
                   _plan(MailAction.archive);
                 case 'delete':
@@ -337,6 +362,7 @@ class _MailReadPageState extends State<MailReadPage> {
               }
             },
             itemBuilder: (_) => [
+              PopupMenuItem(value: 'spam', child: Text(widget.sync.db.folders(widget.sync.account.id).any((f) => f.path == widget.header.path && f.flags == 'junk') ? 'Kein Spam' : 'Als Spam markieren')),
               PopupMenuItem(value: 'pin', child: Text(widget.sync.db.isPinned(widget.header) ? 'Anheftung lösen' : 'Oben anheften')),
               if (c != null) const PopupMenuItem(value: 'replyAll', child: Text('Allen antworten')),
               if (c != null) const PopupMenuItem(value: 'toTask', child: Text('In Feder: Aufgabe anlegen')),

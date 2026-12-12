@@ -17,4 +17,12 @@ void main() {
     expect(c.html, contains('width="500"'));
     expect(c.html, contains('width:50%'));
   });
+
+  test('tiefe Tabellen mit Text werden breit, Knöpfe bleiben schmal', () {
+    final c = sanitizeMailHtml(
+      '<table><tr><td><table><tr><td><table><tr><td>Beiträge der Woche</td></tr></table>'
+      '<table><tr><td>Knopf</td></tr></table></td></tr></table></td></tr></table>',
+    );
+    expect(RegExp('width:100%').allMatches(c.html).length, 3);
+  });
 }

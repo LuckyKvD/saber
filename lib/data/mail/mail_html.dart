@@ -116,8 +116,14 @@ void _widenTables(Element root) {
     for (Element? p = t.parent; p != null; p = p.parent) {
       if (p.localName == 'table') depth++;
     }
-    if (depth > 1) continue;
     final style = t.attributes['style'] ?? '';
+    if (depth > 1) {
+      // Tiefere Tabellen bleiben schmal (Knöpfe, Ikonen), außer sie tragen Fließtext oder mehrere Spalten mit Text:
+      // Ohne Breitenangabe fällt die Anzeige dort auf die Mindestbreite zurück (Buchstabe für Buchstabe umbrochen).
+      final len = t.text.trim().length;
+      final cells = t.querySelectorAll('td, th').length;
+      if (!(len >= 12 || (cells >= 2 && len >= 6))) continue;
+    }
     final hasWidth = t.attributes.containsKey('width') || RegExp(r'(^|;)\s*width\s*:', caseSensitive: false).hasMatch(style);
     if (hasWidth) continue;
     final sep = style.isEmpty || style.trimRight().endsWith(';') ? '' : ';';
