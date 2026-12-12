@@ -5,12 +5,14 @@ import 'package:saber/data/agenda_widget.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/dash/dash_layout.dart';
+import 'package:saber/data/launcher/widget_host_api.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/weather/weather_service.dart';
+import 'package:saber/pages/home/dash/dash_android_widget.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
 import 'package:saber/pages/home/dash/dash_util.dart';
@@ -526,17 +528,39 @@ class _DashWetterCardState extends State<DashWetterCard> {
 // =================================================================== Wechsel
 
 /// Widget-Typen, die das Wechsel-Widget zeigen kann (alle außer sich selbst).
-List<DashWidgetType> rotatorChoices() => [for (final t in DashRegistry.all) if (t.id != DashTypes.wechsel) t];
+List<DashWidgetType> rotatorChoices() => [for (final t in DashRegistry.all) if (t.id != DashTypes.wechsel && t.id != DashTypes.androidWidget) t];
 
-/// Gewählte Typen in Reihenfolge der Registry; nur bekannte; ohne Auswahl: Anrufe und E-Mail.
+/// Android-Widgets anderer Apps im Wechsel (Widget-ID und Name); Reihenfolge wie gespeichert.
+List<({int id, String label})> rotatorAndroid(Map<String, dynamic> s) {
+  final raw = s['android'];
+  if (raw is! List) return const [];
+  final out = <({int id, String label})>[];
+  for (final e in raw) {
+    if (e is! Map) continue;
+    final id = e['id'];
+    if (id is! num) continue;
+    if (out.any((o) => o.id == id.toInt())) continue;
+    out.add((id: id.toInt(), label: e['label'] is String ? e['label'] as String : 'Widget'));
+  }
+  return out;
+}
+
+/// Gewählte Typen in Reihenfolge der Registry; nur bekannte; ohne Auswahl: Anrufe und E-Mail
+/// (außer es sind Android-Widgets gewählt).
 List<String> rotatorTypes(Map<String, dynamic> s) {
   final sel = s['typen'];
   final ids = sel is List ? [for (final e in sel) if (e is String) e] : const <String>[];
   final known = [for (final t in rotatorChoices()) t.id];
   final out = [for (final id in known) if (ids.contains(id)) id];
-  if (out.isNotEmpty) return out;
+  if (out.isNotEmpty || rotatorAndroid(s).isNotEmpty) return out;
   return [for (final id in [DashTypes.anrufe, DashTypes.mail]) if (known.contains(id)) id];
 }
+
+/// Alle Seiten des Wechsel-Widgets: erst die eigenen Typen, dann die Android-Widgets. Je Seite ein Schlüssel.
+List<({String key, String? type, int? androidId, String label})> rotatorPages(Map<String, dynamic> s) => [
+  for (final t in rotatorTypes(s)) (key: t, type: t, androidId: null, label: t),
+  for (final a in rotatorAndroid(s)) (key: 'android:${a.id}', type: null, androidId: a.id, label: a.label),
+];
 
 /// Wechselzeit in Sekunden, auf 3 bis 600 begrenzt.
 int rotatorSeconds(Map<String, dynamic> s) => _int(s, 'sek', 10).clamp(3, 600);
@@ -560,7 +584,7 @@ class _DashRotatorState extends State<DashRotator> {
   Timer? _timer;
   DateTime _pausedUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
-  List<String> get _types => rotatorTypes(widget.item.settings);
+  List<({String key, String? type, int? androidId, String label})> get _types => rotatorPages(widget.item.settings);
 
   @override
   void initState() {
@@ -608,10 +632,27 @@ class _DashRotatorState extends State<DashRotator> {
   Widget build(BuildContext context) {
     final types = _types;
     final i = _index.clamp(0, types.length - 1);
-    final type = DashRegistry.byId(types[i]);
     final cs = Theme.of(context).colorScheme;
-    if (type == null) return const SizedBox.shrink();
-    final child = DashItem(id: '${types[i]}-wechsel', type: types[i], x: 0, y: 0, w: widget.item.w, h: widget.item.h);
+    if (types.isEmpty) return const SizedBox.shrink();
+    final page = types[i];
+    final Widget content;
+    if (page.androidId != null) {
+      final child = DashItem(
+        id: 'android-wechsel-${page.androidId}',
+        type: DashTypes.androidWidget,
+        x: 0,
+        y: 0,
+        w: widget.item.w,
+        h: widget.item.h,
+        settings: {androidWidgetIdKey: page.androidId, androidWidgetLabelKey: page.label},
+      );
+      content = AndroidWidgetTile(item: child, editing: widget.host.editing);
+    } else {
+      final type = DashRegistry.byId(page.type!);
+      if (type == null) return const SizedBox.shrink();
+      final child = DashItem(id: '${page.type}-wechsel', type: page.type!, x: 0, y: 0, w: widget.item.w, h: widget.item.h);
+      content = type.builder(context, widget.host, child, widget.size);
+    }
     return Listener(
       key: const Key('dash-rotator'),
       behavior: HitTestBehavior.translucent,
@@ -633,7 +674,7 @@ class _DashRotatorState extends State<DashRotator> {
           Positioned.fill(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 350),
-              child: KeyedSubtree(key: ValueKey(types[i]), child: type.builder(context, widget.host, child, widget.size)),
+              child: KeyedSubtree(key: ValueKey(page.key), child: content),
             ),
           ),
           if (types.length > 1)
@@ -663,6 +704,9 @@ class _DashRotatorState extends State<DashRotator> {
 
 Future<Map<String, dynamic>?> _wechselSettings(BuildContext context, DashHost host, DashItem item) async {
   final sel = {...rotatorTypes(item.settings)};
+  final android = [...rotatorAndroid(item.settings)];
+  final removed = <int>[];
+  final added = <int>[];
   var sek = rotatorSeconds(item.settings);
   return showDialog<Map<String, dynamic>>(
     context: context,
@@ -693,12 +737,66 @@ Future<Map<String, dynamic>?> _wechselSettings(BuildContext context, DashHost ho
                   value: sel.contains(t.id),
                   onChanged: (v) => set(() => v == true ? sel.add(t.id) : sel.remove(t.id)),
                 ),
+              const SizedBox(height: 8),
+              const Text('Android-Widgets anderer Apps', style: TextStyle(fontWeight: FontWeight.bold)),
+              for (final a in android)
+                ListTile(
+                  key: Key('rotator-android-${a.id}'),
+                  dense: true,
+                  leading: const Icon(Icons.widgets_outlined),
+                  title: Text(a.label),
+                  trailing: IconButton(
+                    tooltip: 'Entfernen',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => set(() {
+                      android.remove(a);
+                      removed.add(a.id);
+                    }),
+                  ),
+                ),
+              TextButton.icon(
+                key: const Key('rotator-android-add'),
+                icon: const Icon(Icons.add),
+                label: const Text('Android-Widget hinzufügen'),
+                onPressed: () async {
+                  final picked = await pickHostWidget(c);
+                  if (picked == null) return;
+                  set(() {
+                    android.add((id: picked.id, label: picked.info.label));
+                    added.add(picked.id);
+                  });
+                },
+              ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
-          FilledButton(key: const Key('dash-set-ok'), onPressed: sel.isEmpty ? null : () => Navigator.pop(c, {'typen': sel.toList(), 'sek': sek}), child: const Text('OK')),
+          TextButton(
+            onPressed: () {
+              // Beim Abbrechen die in diesem Dialog neu angelegten Widget-IDs wieder freigeben.
+              for (final id in added) {
+                unawaited(WidgetHostApi.release(id));
+              }
+              Navigator.pop(c);
+            },
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            key: const Key('dash-set-ok'),
+            onPressed: sel.isEmpty && android.isEmpty
+                ? null
+                : () {
+                    for (final id in removed) {
+                      if (!added.contains(id)) unawaited(WidgetHostApi.release(id));
+                    }
+                    Navigator.pop(c, {
+                      'typen': sel.toList(),
+                      'sek': sek,
+                      'android': [for (final a in android) {'id': a.id, 'label': a.label}],
+                    });
+                  },
+            child: const Text('OK'),
+          ),
         ],
       ),
     ),

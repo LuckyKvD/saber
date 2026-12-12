@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:saber/data/launcher/app_folders.dart';
 import 'package:saber/data/launcher/favorites.dart';
 import 'package:saber/data/launcher/media_state.dart';
 import 'package:saber/data/launcher/message_alert.dart';
@@ -119,6 +120,18 @@ abstract class LauncherApi {
     stows.launcherFavorites.value = LauncherFavorites.encode(packages);
   }
 
+  /// Ordner in „Alle Apps“ (nur Name und Paketnamen, lokal).
+  static final folders = ValueNotifier<List<AppFolder>>(const []);
+
+  static void loadFolders() {
+    folders.value = AppFolders.parse(stows.launcherFolders.value);
+  }
+
+  static void setFolders(List<AppFolder> list) {
+    folders.value = list;
+    stows.launcherFolders.value = AppFolders.encode(list);
+  }
+
   static Map<String, int> _parseBadges(Object? raw) {
     if (raw is! Map) return const {};
     return {for (final e in raw.entries) if (e.key is String && e.value is num) e.key! as String: (e.value! as num).toInt()};
@@ -168,6 +181,7 @@ abstract class LauncherApi {
     _inited = true;
     unawaited(refreshHomeState());
     loadFavorites();
+    loadFolders();
     loadMessageApps();
     unawaited(refreshBadges());
     unawaited(refreshMedia());
