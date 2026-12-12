@@ -7,7 +7,7 @@ abstract class LauncherFavorites {
   /// Voreinstellung, solange noch nichts gespeichert ist: Messenger. Nicht installierte fallen beim Anzeigen weg.
   static const defaults = ['com.whatsapp', 'org.thoughtcrime.securesms', 'ch.threema.app', 'org.telegram.messenger'];
 
-  static const maxFavorites = 12;
+  static const maxFavorites = 40;
 
   /// Gespeicherte Paketnamen. Leer/kaputt = noch nichts gespeichert (null).
   static List<String>? parse(String raw) {

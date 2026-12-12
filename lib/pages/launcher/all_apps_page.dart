@@ -106,7 +106,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
                   Navigator.pop(ctx);
                   final cur = LauncherApi.favorites.value;
                   if (!cur.contains(a.package) && cur.length >= LauncherFavorites.maxFavorites) {
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Höchstens 12 Favoriten. Erst einen entfernen.')));
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Höchstens ${LauncherFavorites.maxFavorites} Favoriten. Erst einen entfernen.')));
                     return;
                   }
                   LauncherApi.setFavorites(LauncherFavorites.toggled(cur, a.package));
@@ -200,6 +200,41 @@ class _AllAppsPageState extends State<AllAppsPage> {
     );
   }
 
+  /// Neuer Ordner: erst der Name, dann die Apps wählen. Ohne Apps wird kein Ordner angelegt.
+  Future<void> _newFolder() async {
+    final name = await _askName(title: 'Neuer Ordner', initial: '');
+    if (name == null || !mounted) return;
+    final picked = await _pickApps(title: 'Apps für „${AppFolders.cleanName(name)}“', exclude: const {});
+    if (picked == null || picked.isEmpty || !mounted) return;
+    var cur = LauncherApi.folders.value;
+    cur = AppFolders.create(cur, name, picked.first, id: AppFolders.newId(cur));
+    final id = cur.last.id;
+    for (final p in picked.skip(1)) {
+      cur = AppFolders.addApp(cur, id, p);
+    }
+    LauncherApi.setFolders(cur);
+  }
+
+  /// Mehrfachauswahl installierter Apps (mit Suche). Gibt die gewählten Paketnamen zurück, null bei Abbruch.
+  Future<List<String>?> _pickApps({required String title, required Set<String> exclude}) {
+    final seen = <String>{};
+    final all = [for (final a in LauncherApi.apps.value) if (!exclude.contains(a.package) && seen.add(a.package)) a];
+    return showDialog<List<String>>(
+      context: context,
+      builder: (ctx) => _AppPickerDialog(title: title, apps: all),
+    );
+  }
+
+  Future<void> _addToFolder(AppFolder f) async {
+    final picked = await _pickApps(title: 'Apps zu „${f.name}“ hinzufügen', exclude: {...f.packages});
+    if (picked == null || picked.isEmpty) return;
+    var cur = LauncherApi.folders.value;
+    for (final p in picked) {
+      cur = AppFolders.addApp(cur, f.id, p);
+    }
+    LauncherApi.setFolders(cur);
+  }
+
   void _openFolder(AppFolder f) {
     unawaited(
       showDialog<void>(
@@ -211,6 +246,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
             unawaited(_open(a));
           },
           onMenu: _menu,
+          onAdd: _addToFolder,
           onRename: (cur) async {
             final name = await _askName(title: 'Ordner umbenennen', initial: cur.name);
             if (name == null) return;
@@ -354,12 +390,12 @@ class _AllAppsPageState extends State<AllAppsPage> {
             header('Neu'),
             SizedBox(
               key: const Key('apps-hints'),
-              height: _rowH,
+              height: _compactH,
               child: ListView.builder(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 itemCount: hints.length,
-                itemBuilder: (context, i) => SizedBox(width: _tile - 8, child: _AppTile(app: hints[i], onTap: () => _open(hints[i]), onLongPress: () => _menu(hints[i]))),
+                itemBuilder: (context, i) => _AppTile(compact: true, app: hints[i], onTap: () => _open(hints[i]), onLongPress: () => _menu(hints[i])),
               ),
             ),
           ],
@@ -379,16 +415,14 @@ class _AllAppsPageState extends State<AllAppsPage> {
                     )
                   : null,
             ),
-            Padding(
-              key: const Key('apps-favorites'),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Wrap(
-                children: [
-                  for (final a in favs)
-                    _arrange
-                        ? _FavDragTile(app: a, onMove: (pkg) => LauncherApi.setFavorites(LauncherFavorites.movedBefore(LauncherApi.favorites.value, pkg, a.package)))
-                        : _AppTile(compact: true, app: a, onTap: () => _open(a), onLongPress: () => _menu(a)),
-                  if (_arrange)
+            if (_arrange)
+              Padding(
+                key: const Key('apps-favorites'),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Wrap(
+                  children: [
+                    for (final a in favs)
+                      _FavDragTile(app: a, onMove: (pkg) => LauncherApi.setFavorites(LauncherFavorites.movedBefore(LauncherApi.favorites.value, pkg, a.package))),
                     DragTarget<String>(
                       onAcceptWithDetails: (d) => LauncherApi.setFavorites(LauncherFavorites.movedBefore(LauncherApi.favorites.value, d.data, null)),
                       builder: (context, cand, _) => Container(
@@ -398,30 +432,122 @@ class _AllAppsPageState extends State<AllAppsPage> {
                         child: Icon(Icons.keyboard_double_arrow_right, color: cand.isEmpty ? theme.disabledColor : theme.colorScheme.primary),
                       ),
                     ),
-                ],
+                  ],
+                ),
+              )
+            else
+              LayoutBuilder(
+                builder: (context, box) {
+                  // Bis zu zwei Reihen; was nicht passt, scrollt seitlich. Feste Kachelgröße, gleiche Abstände.
+                  final perRow = ((box.maxWidth - 16) / _compactW).floor().clamp(1, 100);
+                  final rows = favs.length > perRow ? 2 : 1;
+                  return SizedBox(
+                    key: const Key('apps-favorites'),
+                    height: rows * _compactH,
+                    child: GridView.builder(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: rows, mainAxisExtent: _compactW),
+                      itemCount: favs.length,
+                      itemBuilder: (context, i) => _AppTile(compact: true, app: favs[i], onTap: () => _open(favs[i]), onLongPress: () => _menu(favs[i])),
+                    ),
+                  );
+                },
               ),
-            ),
           ],
         ),
-      if (folders.isNotEmpty)
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            header('Ordner'),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          header(
+            'Ordner',
+            trailing: IconButton(
+              key: const Key('folder-add'),
+              tooltip: 'Neuer Ordner',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.create_new_folder_outlined, size: 20),
+              onPressed: () => unawaited(_newFolder()),
+            ),
+          ),
+          if (folders.isNotEmpty)
             Padding(
               key: const Key('apps-folders'),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Wrap(children: [for (final f in folders) _FolderTile(folder: f, compact: true, onTap: () => _openFolder(f))]),
             ),
-          ],
-        ),
-      if (hints.isNotEmpty || favs.isNotEmpty || folders.isNotEmpty) const Divider(height: 1),
+        ],
+      ),
+      const Divider(height: 1),
     ];
   }
 
   void _jumpAt(double dy, double h, List<String> letters, Set<String> present, List<_Item> list, int cols) {
     final i = (dy / h).floor().clamp(0, letters.length - 1);
     if (present.contains(letters[i])) _jump(letters[i], list, cols);
+  }
+}
+
+/// Mehrfachauswahl von Apps mit Suche.
+class _AppPickerDialog extends StatefulWidget {
+  const _AppPickerDialog({required this.title, required this.apps});
+
+  final String title;
+  final List<LauncherApp> apps;
+
+  @override
+  State<_AppPickerDialog> createState() => _AppPickerDialogState();
+}
+
+class _AppPickerDialogState extends State<_AppPickerDialog> {
+  final _chosen = <String>[];
+  var _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = [for (final a in widget.apps) if (_query.trim().isEmpty || AppSearch.rank(a.label, _query) != null) a];
+    return AlertDialog(
+      key: const Key('app-picker'),
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 360,
+        height: 440,
+        child: Column(
+          children: [
+            TextField(
+              key: const Key('app-picker-search'),
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Apps suchen', isDense: true, border: OutlineInputBorder()),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: shown.length,
+                itemBuilder: (context, i) {
+                  final a = shown[i];
+                  return CheckboxListTile(
+                    key: Key('app-pick-${a.package}'),
+                    dense: true,
+                    value: _chosen.contains(a.package),
+                    secondary: SizedBox.square(
+                      dimension: 32,
+                      child: FutureBuilder(
+                        future: LauncherApi.icon(a),
+                        builder: (context, snap) => snap.data == null ? const SizedBox.shrink() : Image.memory(snap.data!, gaplessPlayback: true),
+                      ),
+                    ),
+                    title: Text(a.label),
+                    onChanged: (v) => setState(() => v == true ? _chosen.add(a.package) : _chosen.remove(a.package)),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
+        FilledButton(key: const Key('app-picker-ok'), onPressed: _chosen.isEmpty ? null : () => Navigator.pop(context, _chosen), child: Text('Fertig (${_chosen.length})')),
+      ],
+    );
   }
 }
 
@@ -450,6 +576,7 @@ class _FolderTile extends StatelessWidget {
     final w = compact ? _AllAppsPageState._compactW : null;
     return SizedBox(
       width: w,
+      height: compact ? _AllAppsPageState._compactH : null,
       child: Semantics(
       label: 'Ordner ${folder.name}',
       button: true,
@@ -498,11 +625,12 @@ class _FolderTile extends StatelessWidget {
 }
 
 class _FolderDialog extends StatelessWidget {
-  const _FolderDialog({required this.folderId, required this.onOpen, required this.onMenu, required this.onRename, required this.onDissolve});
+  const _FolderDialog({required this.folderId, required this.onOpen, required this.onMenu, required this.onAdd, required this.onRename, required this.onDissolve});
 
   final String folderId;
   final void Function(LauncherApp) onOpen;
   final void Function(LauncherApp) onMenu;
+  final Future<void> Function(AppFolder) onAdd;
   final Future<void> Function(AppFolder) onRename;
   final void Function(AppFolder) onDissolve;
 
@@ -519,6 +647,7 @@ class _FolderDialog extends StatelessWidget {
           title: Row(
             children: [
               Expanded(child: Text(f.name)),
+              IconButton(key: const Key('folder-add-apps'), tooltip: 'Apps hinzufügen', icon: const Icon(Icons.add), onPressed: () => onAdd(f)),
               IconButton(key: const Key('folder-rename'), tooltip: 'Umbenennen', icon: const Icon(Icons.edit_outlined), onPressed: () => onRename(f)),
             ],
           ),
@@ -556,6 +685,12 @@ class _AppTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = compact ? 28.0 : 56.0;
+    final tile = _tileBody(context, icon);
+    // Kompakte Kacheln haben feste Größe, damit der Abstand nicht von der Länge des Namens abhängt.
+    return compact ? SizedBox(width: _AllAppsPageState._compactW, height: _AllAppsPageState._compactH, child: tile) : tile;
+  }
+
+  Widget _tileBody(BuildContext context, double icon) {
     return Semantics(
       label: app.label,
       button: true,
