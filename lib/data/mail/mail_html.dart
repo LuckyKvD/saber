@@ -103,7 +103,8 @@ CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, 
   final body = doc.body ?? doc.documentElement!;
   clean(body);
   _widenTables(body);
-  return CleanHtml(_flattenDeepTables(body, body.innerHtml), blockedRemote: blocked);
+  _unwrapSingleColumnTables(body);
+  return CleanHtml(body.innerHtml, blockedRemote: blocked);
 }
 
 /// Äußere Layout-Tabellen ohne Breitenangabe bekommen 100 %. Ohne das schrumpft die
@@ -131,12 +132,11 @@ void _widenTables(Element root) {
   }
 }
 
-/// Newsletter bauen ihr Layout aus vielen ineinander geschachtelten Tabellen mit `width="100%"`/`width="844"`.
-/// Die Anzeige löst solche Prozentbreiten in Tabellen ohne feste Elternbreite auf die Mindestbreite auf
-/// (eine Überschrift wird Buchstabe für Buchstabe umbrochen). Ab vier Tabellenebenen entfallen deshalb alle
-/// `width`-Attribute der Tabellen; die Inhalte nehmen dann ihre natürliche Breite. Einfache Mails bleiben unberührt.
-/// Gemessen an einem echten Newsletter: Überschrift vorher 84 px breit, 4+ Zeilen; danach eine Zeile.
-String _flattenDeepTables(Element root, String html) {
+/// Newsletter bauen ihr Layout aus vielen ineinander geschachtelten Tabellen. Die Anzeige löst dort
+/// Prozentbreiten auf die Mindestbreite auf (Überschrift Buchstabe für Buchstabe umbrochen). Ab vier
+/// Tabellenebenen werden deshalb reine Layout-Tabellen mit nur einer Spalte zu `div`-Blöcken; Tabellen mit
+/// mehreren Spalten (Teaser, Produkte) bleiben Tabellen. Einfache Mails bleiben unberührt.
+void _unwrapSingleColumnTables(Element root) {
   var deepest = 0;
   for (final t in root.querySelectorAll('table')) {
     var depth = 0;
@@ -145,7 +145,58 @@ String _flattenDeepTables(Element root, String html) {
     }
     if (depth > deepest) deepest = depth;
   }
-  if (deepest < 3) return html;
-  // Auf dem fertigen Text statt am Baum: Das ist die gemessene Variante (Überschrift 342 x 20 statt 84 x 192).
-  return html.replaceAll(RegExp(r'(<table[^>]*?) width="[^"]*"'), r'$1');
+  if (deepest < 3) return;
+
+  List<Element> ownRows(Element t) {
+    final rows = <Element>[];
+    for (final c in t.children) {
+      if (c.localName == 'tr') {
+        rows.add(c);
+      } else if (c.localName == 'tbody' || c.localName == 'thead' || c.localName == 'tfoot') {
+        rows.addAll(c.children.where((r) => r.localName == 'tr'));
+      }
+    }
+    return rows;
+  }
+
+  String addStyle(String style, String add) {
+    if (style.trim().isEmpty) return add;
+    return '${style.trimRight()}${style.trimRight().endsWith(';') ? '' : ';'}$add';
+  }
+
+  // Innerste zuerst (Dokumentreihenfolge umgekehrt).
+  for (final t in root.querySelectorAll('table').reversed.toList()) {
+    final rows = ownRows(t);
+    if (rows.isEmpty) continue;
+    final cellsPerRow = [for (final r in rows) r.children.where((c) => c.localName == 'td' || c.localName == 'th').toList()];
+    if (cellsPerRow.any((c) => c.length != 1)) continue;
+
+    final div = Element.tag('div');
+    final tStyle = t.attributes['style'];
+    if (tStyle != null) div.attributes['style'] = tStyle;
+    if (t.attributes['class'] != null) div.attributes['class'] = t.attributes['class']!;
+    for (var i = 0; i < rows.length; i++) {
+      final cell = cellsPerRow[i].single;
+      final rowDiv = Element.tag('div');
+      final rStyle = rows[i].attributes['style'];
+      if (rStyle != null) rowDiv.attributes['style'] = rStyle;
+      final cellDiv = Element.tag('div');
+      var style = cell.attributes['style'] ?? '';
+      final align = cell.attributes['align']?.toLowerCase();
+      if (align == 'center' || align == 'right' || align == 'left') style = addStyle(style, 'text-align:$align');
+      final bg = cell.attributes['bgcolor'];
+      if (bg != null && !style.contains('background')) style = addStyle(style, 'background-color:$bg');
+      final h = int.tryParse(cell.attributes['height'] ?? '');
+      if (h != null && h > 0 && !style.contains('height')) style = addStyle(style, 'min-height:${h}px');
+      if (style.isNotEmpty) cellDiv.attributes['style'] = style;
+      if (cell.attributes['class'] != null) cellDiv.attributes['class'] = cell.attributes['class']!;
+      for (final n in cell.nodes.toList()) {
+        n.remove();
+        cellDiv.append(n);
+      }
+      rowDiv.append(cellDiv);
+      div.append(rowDiv);
+    }
+    t.replaceWith(div);
+  }
 }

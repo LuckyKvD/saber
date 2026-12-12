@@ -49,10 +49,24 @@ void main() {
     expect(c.html, contains('width="600"'));
   });
 
-  test('ab vier Tabellenebenen entfallen die Breiten-Attribute', () {
+  test('ab vier Tabellenebenen werden einspaltige Layout-Tabellen zu Blöcken', () {
     final c = sanitizeMailHtml(
       '<table width="100%"><tr><td><table width="844"><tr><td><table width="100%"><tr><td><table width="100%"><tr><td>Beiträge</td></tr></table></td></tr></table></td></tr></table></td></tr></table>',
     );
-    expect(c.html, isNot(contains('width="')));
+    expect(c.html, isNot(contains('<table')));
+    expect(c.html, contains('Beiträge'));
+  });
+
+  test('Mehrspaltige Tabellen bleiben Tabellen, auch in tiefen Newslettern', () {
+    final c = sanitizeMailHtml(
+      '<table><tr><td><table><tr><td><table><tr><td><table><tr><td>A</td><td>B</td></tr></table></td></tr></table></td></tr></table></td></tr></table>',
+    );
+    expect(c.html, contains('<table'));
+    expect(c.html, contains('>A<'));
+    expect(c.html, contains('>B<'));
+  });
+
+  test('keine Platzhalter-Reste im Ergebnis', () {
+    expect(sanitizeMailHtml(raw).html, isNot(contains(r'$1')));
   });
 }
