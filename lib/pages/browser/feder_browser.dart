@@ -113,61 +113,59 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
 
   /// Seitenzoom dieser Webseite (je Host gemerkt); 100 % lässt die Seite unberührt.
   void _applyZoom(WebViewController c, String url) {
+    if (BrowserZoom.hostKey(url).isEmpty) return;
     final p = BrowserZoom.of(BrowserZoom.decode(stows.browserZoomHosts.value), url);
-    if (p == BrowserZoom.normal) return;
     unawaited(c.runJavaScript(BrowserZoom.js(p)).catchError((_) {}));
   }
 
-  Future<void> _zoomDialog() async {
+  void _setZoom(int percent) {
     final host = BrowserZoom.hostKey(_url);
-    if (host.isEmpty) {
-      _msg('Zoom gibt es nur für Webseiten.');
-      return;
-    }
-    var value = BrowserZoom.of(BrowserZoom.decode(stows.browserZoomHosts.value), _url).toDouble();
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Zoom für $host: ${value.round()} %', style: Theme.of(ctx).textTheme.titleMedium),
-                Slider(
-                  key: const Key('browser-zoom-slider'),
-                  min: BrowserZoom.min.toDouble(),
-                  max: BrowserZoom.max.toDouble(),
-                  divisions: (BrowserZoom.max - BrowserZoom.min) ~/ 5,
-                  value: value,
-                  label: '${value.round()} %',
-                  onChanged: (v) {
-                    setS(() => value = v);
-                    final m = BrowserZoom.set(BrowserZoom.decode(stows.browserZoomHosts.value), host, v.round());
-                    stows.browserZoomHosts.value = BrowserZoom.encode(m);
-                    unawaited(_c.runJavaScript(BrowserZoom.js(v.round())).catchError((_) {}));
-                  },
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    key: const Key('browser-zoom-reset'),
-                    onPressed: () {
-                      setS(() => value = BrowserZoom.normal.toDouble());
-                      final m = BrowserZoom.set(BrowserZoom.decode(stows.browserZoomHosts.value), host, BrowserZoom.normal);
-                      stows.browserZoomHosts.value = BrowserZoom.encode(m);
-                      unawaited(_c.runJavaScript(BrowserZoom.js(BrowserZoom.normal)).catchError((_) {}));
-                    },
-                    child: const Text('Zurücksetzen (100 %)'),
+    if (host.isEmpty) return;
+    final m = BrowserZoom.set(BrowserZoom.decode(stows.browserZoomHosts.value), host, percent);
+    stows.browserZoomHosts.value = BrowserZoom.encode(m);
+    unawaited(_c.runJavaScript(BrowserZoom.js(percent)).catchError((_) {}));
+  }
+
+  /// Schmale Zoomleiste oben: Schieber für die gerade offene Webseite (je Host gemerkt).
+  Widget _zoomBar() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([stows.browserZoomBar, stows.browserZoomHosts]),
+      builder: (context, _) {
+        if (!stows.browserZoomBar.value) return const SizedBox.shrink();
+        final host = BrowserZoom.hostKey(_url);
+        final value = BrowserZoom.of(BrowserZoom.decode(stows.browserZoomHosts.value), _url);
+        return SizedBox(
+          height: 36,
+          child: Row(
+            children: [
+              const SizedBox(width: 12),
+              const Icon(Icons.zoom_in, size: 20),
+              Expanded(
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(trackHeight: 2, overlayShape: const RoundSliderOverlayShape(overlayRadius: 14)),
+                  child: Slider(
+                    key: const Key('browser-zoom-slider'),
+                    min: BrowserZoom.min.toDouble(),
+                    max: BrowserZoom.max.toDouble(),
+                    divisions: (BrowserZoom.max - BrowserZoom.min) ~/ 5,
+                    value: value.toDouble(),
+                    label: '$value %',
+                    onChanged: host.isEmpty ? null : (v) => _setZoom(v.round()),
                   ),
                 ),
-              ],
-            ),
+              ),
+              SizedBox(width: 44, child: Text('$value %', textAlign: TextAlign.end, style: Theme.of(context).textTheme.labelMedium)),
+              IconButton(
+                key: const Key('browser-zoom-reset'),
+                tooltip: 'Zoom zurücksetzen (${BrowserZoom.normal} %)',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.restart_alt, size: 20),
+                onPressed: host.isEmpty ? null : () => _setZoom(BrowserZoom.normal),
+              ),
+            ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -789,8 +787,8 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                     _addTab();
                   case 'desktop':
                     await _toggleDesktop();
-                  case 'zoom':
-                    await _zoomDialog();
+                  case 'zoombar':
+                    stows.browserZoomBar.value = !stows.browserZoomBar.value;
                   case 'bookmark':
                     unawaited(_bookmark());
                   case 'engine':
@@ -816,7 +814,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'newtab', child: Text('Neuer Tab')),
                 PopupMenuItem(key: const Key('browser-private'), value: 'private', child: Text(_private ? 'Privat-Modus beenden' : 'Privat-Modus (nichts speichern)')),
-                const PopupMenuItem(key: Key('browser-zoom'), value: 'zoom', child: Text('Zoom (Schieber) …')),
+                PopupMenuItem(key: const Key('browser-zoom'), value: 'zoombar', child: Text(stows.browserZoomBar.value ? 'Zoomleiste ausblenden' : 'Zoomleiste einblenden')),
                 PopupMenuItem(value: 'desktop', child: Text(stows.browserDesktop.value ? 'Mobile Ansicht' : 'Desktop-Ansicht')),
                 const PopupMenuItem(value: 'bookmarks', child: Text('Lesezeichen verwalten …')),
                 const PopupMenuItem(value: 'bookmark', child: Text('Als Lesezeichen speichern')),
@@ -852,6 +850,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                   : const SizedBox.shrink(),
             ),
             _tabStrip(),
+            _zoomBar(),
             if (_status != null) _statusBar(),
             Expanded(
               child: IndexedStack(

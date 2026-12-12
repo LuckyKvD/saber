@@ -6,7 +6,8 @@ class BrowserZoom {
 
   static const min = 50;
   static const max = 250;
-  static const normal = 100;
+  /// Standard für Seiten ohne eigenen Eintrag.
+  static const normal = 120;
 
   static int clamp(num p) => p.round().clamp(min, max);
 
@@ -23,7 +24,7 @@ class BrowserZoom {
       if (j is! Map) return {};
       final out = <String, int>{};
       j.forEach((k, v) {
-        if (k is String && v is num && clamp(v) != normal) out[k] = clamp(v);
+        if (k is String && v is num) out[k] = clamp(v);
       });
       return out;
     } on Object {
@@ -33,7 +34,7 @@ class BrowserZoom {
 
   static String encode(Map<String, int> m) => jsonEncode(m);
 
-  /// Neuer Stand: 100 % löscht den Eintrag, sonst wird er gesetzt. Der Host ist leer? Dann bleibt alles gleich.
+  /// Neuer Stand: der Standardwert löscht den Eintrag, sonst wird er gesetzt. Der Host ist leer? Dann bleibt alles gleich.
   static Map<String, int> set(Map<String, int> m, String host, int percent) {
     if (host.isEmpty) return m;
     final n = Map<String, int>.of(m);
