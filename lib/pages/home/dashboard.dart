@@ -1,5 +1,6 @@
 import '../../components/wheel_picker.dart';
 import 'dart:async';
+import 'package:saber/data/net_errors.dart';
 import 'package:saber/components/launcher/favorites_sheet.dart';
 import 'package:saber/components/launcher/media_bar.dart';
 import 'package:saber/data/launcher/favorites.dart';
@@ -92,6 +93,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   final _contactsLive = ValueNotifier<List<DavContact>>(const []);
   Future<void>? _favsFlight;
   String? _error;
+
+  /// Kein Netz oder zu langsam: ruhiger Hinweis statt roter Fehlerkarte, automatischer neuer Versuch.
+  bool _offline = false;
+  Timer? _retry;
   var _loading = false;
   DateTime? _stand;
   List<CallEntry> _calls = const [];
@@ -145,6 +150,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   @override
   void dispose() {
+    _retry?.cancel();
     Weather.instance.removeListener(_weatherChanged);
     stows.weatherOn.removeListener(_weatherChanged);
     WidgetsBinding.instance.removeObserver(this);
@@ -292,12 +298,27 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     });
     try {
       await _fetchAll(cals, lists, retryOnTimeout: true);
+      _retry?.cancel();
+      if (mounted && _offline) setState(() => _offline = false);
     } catch (e, st) {
       _log.warning('Startseite: Abruf fehlgeschlagen: $e', e, st);
       if (mounted) {
-        setState(() => _error = e is TimeoutException
-            ? 'Nextcloud hat nicht rechtzeitig geantwortet (zeige letzten Stand). Zum Wiederholen nach unten ziehen oder auf Aktualisieren tippen.'
-            : 'Abruf nicht möglich (zeige letzten Stand). $e');
+        if (NetErrors.isOffline(e)) {
+          // Netz weg oder sehr langsam: nichts Rotes, der letzte Stand bleibt, später neuer Versuch.
+          setState(() {
+            _offline = true;
+            _error = null;
+          });
+          _retry?.cancel();
+          _retry = Timer(const Duration(seconds: 90), () {
+            if (mounted && !_loading) unawaited(_refresh());
+          });
+        } else {
+          setState(() {
+            _offline = false;
+            _error = 'Abruf nicht möglich (zeige letzten Stand). $e';
+          });
+        }
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -1389,6 +1410,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                   ),
                 if (!_editing) const MediaBar(),
                 if (_error != null && !_editing) _note(cs, _error!),
+                if (_offline && _error == null && !_editing) _calmNote(cs, NetErrors.note(_stand)),
                 const SizedBox(height: 8),
                 Expanded(
                   child: _editing
@@ -1410,6 +1432,19 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       ),
     );
   }
+
+  /// Ruhiger Hinweis (grau) für Netzprobleme.
+  Widget _calmNote(ColorScheme cs, String text) => Padding(
+    key: const Key('dash-offline-note'),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+    child: Row(
+      children: [
+        Icon(Icons.cloud_off_outlined, size: 16, color: cs.onSurfaceVariant),
+        const SizedBox(width: 6),
+        Expanded(child: Text(text, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant), maxLines: 2, overflow: TextOverflow.ellipsis)),
+      ],
+    ),
+  );
 
   Widget _note(ColorScheme cs, String text) => Card(
     color: cs.errorContainer,

@@ -1,3 +1,4 @@
+import 'package:saber/data/net_errors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/mail/mail_account.dart';
@@ -39,6 +40,9 @@ class _MailHomeState extends State<MailHome> {
   MailAccount? _acc;
   MailDb? _db;
   String? _error;
+
+  /// Kein Netz oder zu langsam: ruhiger Hinweis statt roter Fehlerzeile; die gespeicherten Mails bleiben sichtbar.
+  bool _offline = false;
   List<MailFolder> _folders = const [];
   MailFolder? _folder;
   List<MailHeader> _headers = const [];
@@ -203,6 +207,7 @@ class _MailHomeState extends State<MailHome> {
     setState(() {
       _busy = true;
       _error = null;
+      _offline = false;
     });
     final sync = MailSync(acc, db)..onProgress = (t) {
         if (mounted) setState(() => _progress = t);
@@ -221,7 +226,15 @@ class _MailHomeState extends State<MailHome> {
               await s.prefetch(inbox.path, stows.mailPrefetch.value);
             }
           } catch (e) {
-            if (mounted) setState(() => _error = '${a.label}: $e');
+            if (mounted) {
+              setState(() {
+                if (NetErrors.isOffline(e)) {
+                  _offline = true;
+                } else {
+                  _error = '${a.label}: $e';
+                }
+              });
+            }
           }
         }
         _showLocal();
@@ -240,7 +253,15 @@ class _MailHomeState extends State<MailHome> {
       }
       MailSync.updateBadge(db, _accounts ?? const []);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Abgleich fehlgeschlagen: $e');
+      if (mounted) {
+        setState(() {
+          if (NetErrors.isOffline(e)) {
+            _offline = true;
+          } else {
+            _error = 'Abgleich fehlgeschlagen: $e';
+          }
+        });
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -406,7 +427,15 @@ class _MailHomeState extends State<MailHome> {
           .loadOlder(f.path, add);
       _showLocal();
     } catch (e) {
-      if (mounted) setState(() => _error = 'Nachladen fehlgeschlagen: $e');
+      if (mounted) {
+        setState(() {
+          if (NetErrors.isOffline(e)) {
+            _offline = true;
+          } else {
+            _error = 'Nachladen fehlgeschlagen: $e';
+          }
+        });
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -846,6 +875,23 @@ class _MailHomeState extends State<MailHome> {
           Padding(
             padding: const EdgeInsets.all(8),
             child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        if (_offline && _error == null)
+          Padding(
+            key: const Key('mail-offline-note'),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              children: [
+                Icon(Icons.cloud_off_outlined, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Gerade kein Netz zum Mailserver. Die gespeicherten Mails bleiben lesbar. Zum Wiederholen nach unten ziehen.',
+                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ),
           ),
         Expanded(
           child: RefreshIndicator(
