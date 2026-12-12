@@ -100,6 +100,17 @@ class _MailReadPageState extends State<MailReadPage> {
     if (plan != null && mounted) Navigator.pop(context, plan);
   }
 
+  /// Original-HTML der Mail als Datei teilen, zur Fehlersuche bei falscher Darstellung.
+  /// Enthält den Mailinhalt, aber nicht Absender, Empfänger oder Betreff.
+  Future<void> _shareSource() async {
+    final html = _content?.html;
+    if (html == null || html.isEmpty) return;
+    final dir = await getTemporaryDirectory();
+    final f = File('${dir.path}/mail-quelltext-${DateTime.now().millisecondsSinceEpoch}.html');
+    await f.writeAsString(html);
+    await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/html')]));
+  }
+
   /// Spam markieren bzw. „Kein Spam“ (siehe Mail-Liste).
   Future<void> _spam() async {
     final sync = widget.sync;
@@ -357,6 +368,8 @@ class _MailReadPageState extends State<MailReadPage> {
                   _markUnread();
                 case 'html':
                   setState(() => _showHtml = !_showHtml);
+                case 'source':
+                  _shareSource();
                 case 'translate':
                   _translate();
               }
@@ -376,6 +389,7 @@ class _MailReadPageState extends State<MailReadPage> {
               const PopupMenuItem(value: 'delete', child: Text('Endgültig löschen')),
               PopupMenuItem(value: 'translate', child: Text(!_haveTranslation ? 'Übersetzen (${Translator.providerLabel})' : (_showTranslated ? 'Original zeigen' : 'Übersetzung zeigen'))),
               if (hasHtml) PopupMenuItem(value: 'html', child: Text(_showHtml ? 'Als Text zeigen' : 'Formatiert zeigen')),
+              if (hasHtml) const PopupMenuItem(value: 'source', child: Text('HTML-Quelltext teilen (Fehlersuche)')),
             ],
           ),
         ],
