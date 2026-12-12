@@ -18,7 +18,9 @@ Future<({double w, double h})> _measure(WidgetTester t, String html, double widt
       ),
     ),
   );
-  await t.pumpAndSettle();
+  for (var i = 0; i < 5; i++) {
+    await t.pump(const Duration(milliseconds: 200));
+  }
   final f = find.textContaining(needle, findRichText: true);
   if (f.evaluate().isEmpty) return (w: -1.0, h: -1.0);
   final s = t.getSize(f.first);
