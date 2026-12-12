@@ -51,11 +51,12 @@ void main() {
 
   test('EPUB-Lesezeichen: Abgleichsdatei hin und zurück, fremde Version und Müll ergeben nichts', () async {
     final st = EpubState.instance;
-    st.bookmarks['k'] = [const EpubBookmark(id: 'a', cfi: 'c', progress: 0.3, created: 1), const EpubBookmark(id: 'd', cfi: 'e', progress: 0.9, created: 2, deleted: 77)];
+    final now = DateTime.now().millisecondsSinceEpoch;
+    st.bookmarks['k'] = [const EpubBookmark(id: 'a', cfi: 'c', progress: 0.3, created: 1), EpubBookmark(id: 'd', cfi: 'e', progress: 0.9, created: 2, deleted: now)];
     final raw = st.syncJson();
     final back = EpubState.decodeSync(raw)['k']!;
     expect(back.map((x) => x.id), ['a', 'd']);
-    expect(back.last.deleted, 77);
+    expect(back.last.deleted, now);
     expect(EpubState.decodeSync('{"v":2,"bm":{}}'), isEmpty);
     expect(EpubState.decodeSync('{kaputt'), isEmpty);
     st.bookmarks.clear();
