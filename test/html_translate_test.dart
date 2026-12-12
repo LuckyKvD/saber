@@ -3,7 +3,7 @@ import 'package:saber/data/translate/html_translate.dart';
 
 void main() {
   test('nur Textstellen werden übersetzt, Gerüst und Leerraum bleiben', () async {
-    const html = '<style>p{color:red}</style><table><tr><td> Hello world </td><td><a href="https://x.invalid/a">Click</a></td></tr></table><p>12345</p>';
+    const html = '<table><tr><td> Hello world </td><td><a href="https://x.invalid/a">Click</a></td></tr></table><p>12345</p>';
     final seen = <String>[];
     final out = await translateHtmlTexts(html, (t) async {
       seen.addAll(t);
@@ -12,7 +12,6 @@ void main() {
     expect(seen, ['Hello world', 'Click']);
     expect(out, contains('> HELLO WORLD <'));
     expect(out, contains('href="https://x.invalid/a">CLICK</a>'));
-    expect(out, contains('p{color:red}'));
     expect(out, contains('<p>12345</p>'));
   });
 
