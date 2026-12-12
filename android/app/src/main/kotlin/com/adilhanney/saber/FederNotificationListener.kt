@@ -17,11 +17,16 @@ class FederNotificationListener : NotificationListenerService() {
         @Volatile var alertPackages: Set<String> = emptySet()
         @Volatile var onMessage: ((Map<String, String>) -> Unit)? = null
         private val seen = LinkedHashSet<String>()
+        @Volatile var instance: FederNotificationListener? = null
     }
 
-    override fun onListenerConnected() = update()
+    override fun onListenerConnected() {
+        instance = this
+        update()
+    }
 
     override fun onListenerDisconnected() {
+        instance = null
         counts = emptyMap()
         onChange?.invoke(counts)
     }
@@ -51,6 +56,26 @@ class FederNotificationListener : NotificationListenerService() {
             while (seen.size > 80) seen.remove(seen.first())
         }
         cb(mapOf("package" to sbn.packageName, "title" to title, "text" to text))
+    }
+
+    /**
+     * Aktuell sichtbare Meldungen der vom Nutzer gewählten Apps (für die Übersicht in Erinnerungen).
+     * Nur auf Abruf und nur im Arbeitsspeicher; neueste zuerst.
+     */
+    fun snapshotMessages(): List<Map<String, Any>> {
+        val active: Array<StatusBarNotification> = (try { activeNotifications } catch (e: Throwable) { null }) ?: return emptyList()
+        val allowed = alertPackages
+        return active
+            .filter { allowed.contains(it.packageName) }
+            .filter { it.notification.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_GROUP_SUMMARY) == 0 }
+            .sortedByDescending { it.postTime }
+            .mapNotNull { sbn ->
+                val extras = sbn.notification.extras ?: return@mapNotNull null
+                val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
+                val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: ""
+                if (title.isBlank() && text.isBlank()) return@mapNotNull null
+                mapOf("package" to sbn.packageName, "title" to title, "text" to text, "time" to sbn.postTime, "key" to sbn.key)
+            }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = update()

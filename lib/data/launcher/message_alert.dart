@@ -59,3 +59,36 @@ class MessageDedupe {
     return true;
   }
 }
+
+/// Eine aktuell sichtbare Meldung einer gewählten App (Übersicht in Erinnerungen). Nur im Arbeitsspeicher.
+@immutable
+class ActiveMessage {
+  const ActiveMessage({required this.key, required this.package, required this.title, required this.text, required this.time});
+
+  final String key, package, title, text;
+  final DateTime time;
+
+  static ActiveMessage? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final pkg = raw['package'];
+    if (pkg is! String || pkg.isEmpty) return null;
+    final title = ((raw['title'] as String?) ?? '').trim();
+    final text = ((raw['text'] as String?) ?? '').trim();
+    if (title.isEmpty && text.isEmpty) return null;
+    final t = raw['time'];
+    return ActiveMessage(
+      key: (raw['key'] as String?) ?? '$pkg|$title|$text',
+      package: pkg,
+      title: title,
+      text: text,
+      time: t is num ? DateTime.fromMillisecondsSinceEpoch(t.toInt()) : DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
+
+  /// Neueste zuerst; doppelte Schlüssel nur einmal.
+  static List<ActiveMessage> sortedUnique(Iterable<ActiveMessage> list) {
+    final seen = <String>{};
+    final out = [for (final m in list) if (seen.add(m.key)) m]..sort((a, b) => b.time.compareTo(a.time));
+    return out;
+  }
+}

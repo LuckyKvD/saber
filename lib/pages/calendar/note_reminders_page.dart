@@ -3,6 +3,8 @@ import 'dart:async';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/launcher/launcher_api.dart';
+import 'package:saber/data/launcher/message_alert.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
@@ -298,6 +300,12 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
   List<({String key, DateTime when, String title, String body, Map<String, Object?> extra})> _resume = const [];
   List<({String key, DateTime when, String title, String body})> _mail = const [];
   MailDb? _mailDb;
+  List<ActiveMessage> _messages = const [];
+
+  Future<void> _loadMessages() async {
+    final list = await LauncherApi.activeMessages();
+    if (mounted) setState(() => _messages = list);
+  }
 
   void _loadResume() {
     final now = DateTime.now();
@@ -335,6 +343,9 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
   void initState() {
     super.initState();
     _loadMail();
+    unawaited(_loadMessages());
+    LauncherApi.badges.addListener(_onBadges);
+    LauncherApi.messageApps.addListener(_onBadges);
     reminders.addListener(_changed);
     reminders.load().then((_) {
       if (mounted) setState(() {});
@@ -352,11 +363,53 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
     if (mounted) setState(() {});
   }
 
+  void _onBadges() => unawaited(_loadMessages());
+
   @override
   void dispose() {
+    LauncherApi.badges.removeListener(_onBadges);
+    LauncherApi.messageApps.removeListener(_onBadges);
     reminders.removeListener(_changed);
     ResumeReminders.instance.removeListener(_changed);
     super.dispose();
+  }
+
+  /// Meldungen der in „Nachrichten-Fenster“ angehakten Apps, die gerade in der Statusleiste stehen.
+  List<Widget> _messageTiles(BuildContext context) {
+    if (_messages.isEmpty) return const [];
+    final apps = LauncherApi.apps.value;
+    String appName(String pkg) {
+      for (final a in apps) {
+        if (a.package == pkg) return a.label;
+      }
+      return pkg;
+    }
+
+    String clock(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final cs = Theme.of(context).colorScheme;
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Text('Nachrichten anderer Apps', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: cs.primary)),
+      ),
+      for (final m in _messages)
+        ListTile(
+          key: Key('rem-msg-${m.key}'),
+          leading: Icon(Icons.chat_bubble_outline, color: cs.primary),
+          title: Text(m.title.isEmpty ? appName(m.package) : m.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text('${m.text.isEmpty ? '' : '${m.text}\n'}${appName(m.package)} · ${clock(m.time)}', maxLines: 3, overflow: TextOverflow.ellipsis),
+          isThreeLine: m.text.isNotEmpty,
+          onTap: () {
+            for (final a in apps) {
+              if (a.package == m.package) {
+                unawaited(LauncherApi.launch(a));
+                return;
+              }
+            }
+          },
+        ),
+      const Divider(height: 1),
+    ];
   }
 
   @override
@@ -387,7 +440,7 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
             ),
           ),
           Expanded(
-            child: items.isEmpty
+            child: items.isEmpty && _messages.isEmpty
                 ? const Center(
                     child: Padding(
                       padding: EdgeInsets.all(24),
@@ -399,6 +452,7 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
                   )
                 : ListView(
                     children: [
+                      if (_filter == null) ..._messageTiles(context),
                       for (final it in items)
                         ListTile(
                           leading: Icon(it.overdue ? Icons.notification_important : reminderIcon(it), color: it.overdue ? Theme.of(context).colorScheme.error : null),

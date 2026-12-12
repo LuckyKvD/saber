@@ -74,6 +74,17 @@ abstract class LauncherApi {
     unawaited(_pushMessageApps());
   }
 
+  /// Aktuell sichtbare Meldungen der gewählten Apps (nur im Arbeitsspeicher, neueste zuerst).
+  static Future<List<ActiveMessage>> activeMessages() async {
+    if (!supported || messageApps.value.isEmpty) return const [];
+    try {
+      final raw = await _channel.invokeListMethod<Object?>('activeMessages') ?? const [];
+      return ActiveMessage.sortedUnique([for (final r in raw) ?ActiveMessage.tryParse(r)]);
+    } catch (_) {
+      return const [];
+    }
+  }
+
   static Future<void> _pushMessageApps() async {
     if (!supported) return;
     try {
