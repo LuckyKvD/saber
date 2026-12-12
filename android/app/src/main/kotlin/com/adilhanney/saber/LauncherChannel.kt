@@ -35,6 +35,27 @@ class LauncherChannel(private val activity: Activity) {
     private var mediaNotify: Runnable? = null
     private val media by lazy { MediaWatcher(activity) { mediaChanged() } }
     private var callbackRegistered = false
+    private var hideWanted = false
+
+    /** Nur wirksam, wenn Feder der Standard-Startbildschirm ist (sonst bliebe Feder als App unerreichbar). */
+    fun applyHide(): Boolean {
+        val home = activity.packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+        val hide = hideWanted && home?.activityInfo?.packageName == activity.packageName
+        try {
+            activity.getSystemService(android.app.ActivityManager::class.java).appTasks
+                .forEach { it.setExcludeFromRecents(hide) }
+        } catch (e: Exception) {
+        }
+        return hide
+    }
+
+    /** Bei jedem Vordergrund-Wechsel erneut setzen (das Task-Flag kann beim erneuten Start verloren gehen). */
+    fun reapplyHide() {
+        if (!hideWanted) return
+        applyHide()
+        ui.postDelayed({ applyHide() }, 700)
+    }
 
     private val callback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String?, user: UserHandle?) = changed()
@@ -121,18 +142,8 @@ class LauncherChannel(private val activity: Activity) {
                         }
                     }
                     "hideFromRecents" -> {
-                        // Nur wirksam, wenn Feder der Standard-Startbildschirm ist (sonst bliebe Feder als App sichtbar).
-                        val on = call.argument<Boolean>("on") ?: false
-                        val home = activity.packageManager.resolveActivity(
-                            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
-                        val isHome = home?.activityInfo?.packageName == activity.packageName
-                        val hide = on && isHome
-                        try {
-                            activity.getSystemService(android.app.ActivityManager::class.java).appTasks
-                                .forEach { it.setExcludeFromRecents(hide) }
-                        } catch (e: Exception) {
-                        }
-                        result.success(hide)
+                        hideWanted = call.argument<Boolean>("on") ?: false
+                        result.success(applyHide())
                     }
                     "badges" -> result.success(FederNotificationListener.counts)
                     "activeMessages" -> result.success(FederNotificationListener.instance?.snapshotMessages() ?: emptyList<Map<String, Any>>())

@@ -625,11 +625,17 @@ class MainActivity: FlutterFragmentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
+    override fun onResume() {
+        super.onResume()
+        launcher.reapplyHide()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleWidgetIntent(intent)
         // Home-Taste (Feder als Startbildschirm): Dart speichert offene Editoren und geht zur Startseite.
         if (intent.hasCategory(Intent.CATEGORY_HOME)) launcher.homePressed()
+        launcher.reapplyHide()
     }
 
     override fun onDestroy() {
