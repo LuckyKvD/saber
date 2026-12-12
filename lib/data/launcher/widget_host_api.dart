@@ -2,7 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:saber/data/dash/dash_store.dart';
+import 'package:saber/data/dash/widget_ids.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
+import 'package:saber/data/prefs.dart';
 
 /// Ein auf dem Gerät installiertes Widget einer anderen App.
 @immutable
@@ -65,10 +68,36 @@ abstract final class WidgetHostApi {
   static Future<int?> bind(HostWidgetInfo w) async {
     if (!LauncherApi.supported) return null;
     try {
-      return await _channel.invokeMethod<int>('bind', {'package': w.package, 'class': w.className});
+      final id = await _channel.invokeMethod<int>('bind', {'package': w.package, 'class': w.className});
+      if (id != null) _remember(id);
+      return id;
     } catch (_) {
       return null;
     }
+  }
+
+  static void _remember(int id) {
+    stows.hostWidgetIds.value = WidgetIds.encode([...WidgetIds.parse(stows.hostWidgetIds.value), id]);
+  }
+
+  /// Gibt vergebene Widget-IDs frei, die in keinem Layout mehr stehen (gelöschte Kacheln, entfernte Seiten).
+  /// Läuft beim Start, nicht während der Sitzung, damit „Rückgängig“ nach dem Löschen funktioniert.
+  /// Ist ein gespeichertes Layout nicht lesbar, passiert nichts. Gibt die Zahl freigegebener IDs zurück.
+  static Future<int> cleanup(DashStore store) async {
+    if (!LauncherApi.supported) return 0;
+    await stows.hostWidgetIds.waitUntilRead();
+    await stows.dashLayouts.waitUntilRead();
+    final all = store.loadAll();
+    if (!all.complete) return 0;
+    final allocated = WidgetIds.parse(stows.hostWidgetIds.value);
+    final used = WidgetIds.referenced(all.layouts);
+    final stale = WidgetIds.stale(allocated, used);
+    if (stale.isEmpty) return 0;
+    for (final id in stale) {
+      await release(id);
+    }
+    stows.hostWidgetIds.value = WidgetIds.encode(allocated.where(used.contains));
+    return stale.length;
   }
 
   static Future<void> release(int id) async {

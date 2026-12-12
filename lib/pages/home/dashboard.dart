@@ -50,6 +50,7 @@ import 'package:saber/data/dash/dash_store.dart';
 import 'package:saber/pages/home/dash/dash_gallery.dart';
 import 'package:saber/pages/home/dash/dash_grid.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
+import 'package:saber/data/launcher/widget_host_api.dart';
 import 'package:saber/pages/home/dash/dash_android_widget.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
 import 'package:saber/pages/home/dash/dash_util.dart';
@@ -114,6 +115,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   void initState() {
     super.initState();
     registerDashWidgets();
+    // Nicht mehr benutzte Widget-IDs anderer Apps freigeben (nach einigen Sekunden, nie mitten im Bearbeiten).
+    Future<void>.delayed(const Duration(seconds: 15), () {
+      if (mounted) unawaited(WidgetHostApi.cleanup(_store));
+    });
     WidgetsBinding.instance.addObserver(this);
     Weather.instance.addListener(_weatherChanged);
     unawaited(Weather.instance.refreshHome());

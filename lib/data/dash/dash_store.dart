@@ -32,6 +32,22 @@ abstract class DashStore {
     return DashGrid.normalize(l, l.cols);
   }
 
+  /// Alle gespeicherten Layouts. [complete] ist false, wenn ein Eintrag nicht lesbar war
+  /// (dann darf nichts aufgeräumt werden, was nur dort stehen könnte).
+  ({List<DashLayout> layouts, bool complete}) loadAll() {
+    final out = <DashLayout>[];
+    var complete = true;
+    for (final raw in _all().values) {
+      final l = DashLayout.tryDecode(raw);
+      if (l == null) {
+        complete = false;
+      } else {
+        out.add(l);
+      }
+    }
+    return (layouts: out, complete: complete);
+  }
+
   void save(String key, DashLayout layout) {
     final m = _all();
     m[key] = layout.encode();

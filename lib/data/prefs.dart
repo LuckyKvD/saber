@@ -931,6 +931,8 @@ class Stows {
     '',
     volatile: !_isOnMainIsolate,
   );
+  /// Vom System vergebene Widget-IDs für Widgets anderer Apps (JSON-Liste), nur lokal; für das Aufräumen.
+  final hostWidgetIds = PlainStow('hostWidgetIds', '', volatile: !_isOnMainIsolate);
   final dashCache = PlainStow(
     'dashCache',
     '',
