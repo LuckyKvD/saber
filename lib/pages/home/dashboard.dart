@@ -1,5 +1,6 @@
 import '../../components/wheel_picker.dart';
 import 'dart:async';
+import 'package:saber/components/launcher/favorites_sheet.dart';
 import 'package:saber/components/launcher/media_bar.dart';
 import 'package:saber/data/launcher/favorites.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
@@ -1030,6 +1031,17 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     _store.save(_layoutKey, l);
   }
 
+  void _openAllApps() => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AllAppsPage())));
+
+  Future<void> _openFavoritesSheet() async {
+    if (LauncherFavorites.favoriteApps(LauncherApi.apps.value, LauncherApi.favorites.value).isEmpty) {
+      _openAllApps();
+      return;
+    }
+    final all = await showFavoritesSheet(context);
+    if (all == true && mounted) _openAllApps();
+  }
+
   Future<void> _addWidget() async {
     final type = await showDashGallery(context);
     final l = _layout;
@@ -1271,12 +1283,15 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         mainAxisSize: MainAxisSize.min,
         children: [
           if (LauncherApi.supported) ...[
-            FloatingActionButton(
+            GestureDetector(
+              // Langes Drücken: gleich „Alle Apps“; Tippen: Schnellauswahl mit den Favoriten.
+              onLongPress: _openAllApps,
+              child: FloatingActionButton(
             mini: MediaQuery.sizeOf(context).width < 600,
               key: const Key('apps-fab'),
               heroTag: 'apps-fab',
-              tooltip: 'Alle Apps',
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AllAppsPage())),
+              tooltip: 'Favoriten und Alle Apps',
+              onPressed: _openFavoritesSheet,
               child: ValueListenableBuilder<Map<String, int>>(
                 valueListenable: LauncherApi.badges,
                 builder: (context, m, _) {
@@ -1291,6 +1306,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                   );
                 },
               ),
+            ),
             ),
             SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 8 : 12),
             FloatingActionButton(
