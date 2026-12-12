@@ -101,6 +101,15 @@ class LauncherChannel(private val activity: Activity) {
                         activity.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         result.success(null)
                     }
+                    "openCamera" -> {
+                        // Kamera-App des Geräts (bei Samsung die Samsung-Kamera), im Foto-Modus.
+                        try {
+                            activity.startActivity(Intent(android.provider.MediaStore.ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(true)
+                        } catch (e: android.content.ActivityNotFoundException) {
+                            result.success(false)
+                        }
+                    }
                     "markReady" -> {
                         StartGuard.markReady(activity)
                         result.success(null)

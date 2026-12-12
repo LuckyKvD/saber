@@ -1263,6 +1263,19 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               child: const Icon(Icons.apps),
             ),
             const SizedBox(width: 12),
+            FloatingActionButton(
+              key: const Key('camera-fab'),
+              heroTag: 'camera-fab',
+              tooltip: 'Kamera starten',
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                if (!await LauncherApi.openCamera()) {
+                  messenger.showSnackBar(const SnackBar(content: Text('Keine Kamera-App gefunden.')));
+                }
+              },
+              child: const Icon(Icons.photo_camera_outlined),
+            ),
+            const SizedBox(width: 12),
           ],
           FloatingActionButton(
             key: const Key('voice-fab'),

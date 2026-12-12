@@ -144,6 +144,9 @@ abstract class LauncherApi {
     return HomeState(enabled: m?['enabled'] == true, isDefault: m?['isDefault'] == true);
   }
 
+  /// Startet die Kamera-App des Geräts. `false`, wenn keine Kamera-App gefunden wurde.
+  static Future<bool> openCamera() async => await _channel.invokeMethod<bool>('openCamera') ?? false;
+
   static Future<void> requestHome() => _channel.invokeMethod<void>('requestHome');
 
   static Future<void> openHomeSettings() => _channel.invokeMethod<void>('openHomeSettings');
