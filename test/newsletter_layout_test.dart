@@ -21,10 +21,19 @@ Future<({double w, double h})> _measure(WidgetTester t, String html, double widt
   for (var i = 0; i < 5; i++) {
     await t.pump(const Duration(milliseconds: 200));
   }
-  final f = find.textContaining(needle, findRichText: true);
-  if (f.evaluate().isEmpty) return (w: -1.0, h: -1.0);
-  final s = t.getSize(f.first);
-  return (w: s.width, h: s.height);
+  final total = t.getSize(find.byType(HtmlWidget));
+  final hits = <String>[];
+  for (final e in find.byType(RichText).evaluate()) {
+    final rt = e.widget as RichText;
+    final txt = rt.text.toPlainText(includeSemanticsLabels: false).replaceAll('\n', ' ');
+    if (txt.contains(needle)) {
+      final s = t.getSize(find.byWidget(rt));
+      hits.add('${s.width.round()}x${s.height.round()}');
+    }
+  }
+  if (hits.isEmpty) return (w: -1.0, h: total.height);
+  final parts = hits.first.split('x');
+  return (w: double.parse(parts[0]), h: double.parse(parts[1]));
 }
 
 void main() {
@@ -45,8 +54,8 @@ void main() {
     final lines = <String>[];
     var ok0 = true;
     for (final e in variants.entries) {
-      final m = await _measure(t, e.value, 420, 'Beiträge der Woche');
-      lines.add('${e.key}: ${m.w.round()} x ${m.h.round()}');
+      final m = await _measure(t, e.value, 420, 'Beiträge');
+      lines.add('${e.key}: Überschrift ${m.w.round()} x ${m.h.round()}');
       if (e.key.startsWith('V0') && (m.h < 0 || m.h > 70)) ok0 = false;
     }
     expect(ok0, isTrue, reason: 'Überschrift umbricht:\n${lines.join('\n')}');
