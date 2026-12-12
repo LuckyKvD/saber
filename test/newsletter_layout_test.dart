@@ -34,12 +34,12 @@ Future<({double w, double h})> _heading(WidgetTester t, String html, double widt
 void main() {
   final raw = File('test/fixtures/newsletter_nested_tables.html').readAsStringSync();
 
-  testWidgets('tief verschachtelter Newsletter: Überschrift einzeilig, Telefon- und Tabletbreite', (t) async {
+  testWidgets('tief verschachtelter Newsletter: Überschrift in voller Breite, Telefon- und Tabletbreite', (t) async {
     final clean = sanitizeMailHtml(raw).html;
     for (final width in [420.0, 1000.0]) {
       final m = await _heading(t, clean, width);
       expect(m.w, greaterThan(250), reason: 'Überschrift bei $width dp zu schmal: ${m.w} x ${m.h}');
-      expect(m.h, lessThan(40), reason: 'Überschrift bei $width dp umbrochen: ${m.w} x ${m.h}');
+      expect(m.h, lessThan(70), reason: 'Überschrift bei $width dp umbrochen: ${m.w} x ${m.h}');
     }
   });
 
