@@ -24,6 +24,10 @@ class _TasksPageState extends State<TasksPage> {
   var _loading = true;
   String? _error;
 
+  var _showDone = false;
+  List<DavTask> _done = [];
+  var _doneLoading = false;
+
   var _filter = TaskFilter.all;
   var _sort = TaskSort.due;
   String? _listUrl, _tag;
@@ -100,10 +104,64 @@ class _TasksPageState extends State<TasksPage> {
     if (ok) await _reload();
   }
 
+  Future<void> _loadDone() async {
+    setState(() => _doneLoading = true);
+    try {
+      final all = <DavTask>[];
+      for (final l in _lists) {
+        all.addAll(await NextcloudDav.fetchDoneTasks(l));
+      }
+      all.sort((a, b) {
+        final x = a.completedAt, y = b.completedAt;
+        if (x == null && y == null) return a.title.compareTo(b.title);
+        if (x == null) return 1;
+        if (y == null) return -1;
+        return y.compareTo(x);
+      });
+      if (mounted) setState(() => _done = all);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erledigte Aufgaben nicht lesbar: $e')));
+    } finally {
+      if (mounted) setState(() => _doneLoading = false);
+    }
+  }
+
+  /// Erledigt rückgängig machen: Die Aufgabe ist wieder offen.
+  Future<void> _reopen(DavTask t) async {
+    try {
+      await NextcloudDav.updateTask(t, reopen: true);
+      await _reload();
+      if (_showDone) await _loadDone();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('„${t.title}“ ist wieder offen.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Widget _doneTile(DavTask t) {
+    final at = t.completedAt;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final when = at == null ? 'erledigt' : 'erledigt am ${two(at.day)}.${two(at.month)}.${at.year} ${two(at.hour)}:${two(at.minute)}';
+    return ListTile(
+      key: Key('done-${t.href ?? t.title}'),
+      leading: IconButton(tooltip: 'Wieder offen', icon: const Icon(Icons.check_circle, color: Colors.green), onPressed: () => _reopen(t)),
+      title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(decoration: TextDecoration.lineThrough)),
+      subtitle: Text([when, if (t.list != null && _lists.length > 1) t.list!].join(' · ')),
+      trailing: TextButton(onPressed: () => _reopen(t), child: const Text('Wiederherstellen')),
+    );
+  }
+
   Future<void> _complete(DavTask t) async {
     try {
       await NextcloudDav.updateTask(t, complete: true);
       await _reload();
+      if (_showDone) await _loadDone();
+      // Versehentlich angetippt? Wiederkehrende Aufgaben wandern nur zum nächsten Termin und sind nicht erledigt.
+      if (mounted && t.rrule == null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('„${t.title}“ erledigt'), action: SnackBarAction(label: 'Rückgängig', onPressed: () => _reopen(t))));
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
@@ -251,6 +309,17 @@ class _TasksPageState extends State<TasksPage> {
     );
   }
 
+  Widget _doneBody() {
+    if (_doneLoading) return const Center(child: CircularProgressIndicator());
+    final q = _query.trim().toLowerCase();
+    final shown = [for (final t in _done) if (q.isEmpty || t.title.toLowerCase().contains(q)) t];
+    if (shown.isEmpty) return Center(child: Text(_done.isEmpty ? 'Keine erledigten Aufgaben.' : 'Nichts passt zur Suche.'));
+    return RefreshIndicator(
+      onRefresh: _loadDone,
+      child: ListView(padding: const EdgeInsets.only(bottom: 88), children: [for (final t in shown) _doneTile(t)]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
@@ -313,8 +382,29 @@ class _TasksPageState extends State<TasksPage> {
                 for (final e in _filterNames.entries)
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(key: Key('tasks-filter-${e.key.name}'), label: Text(e.value), selected: _filter == e.key, onSelected: (_) => setState(() => _filter = e.key)),
+                    child: ChoiceChip(
+                      key: Key('tasks-filter-${e.key.name}'),
+                      label: Text(e.value),
+                      selected: !_showDone && _filter == e.key,
+                      onSelected: (_) => setState(() {
+                        _showDone = false;
+                        _filter = e.key;
+                      }),
+                    ),
                   ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    key: const Key('tasks-filter-done'),
+                    avatar: const Icon(Icons.check_circle_outline, size: 16),
+                    label: const Text('Erledigt'),
+                    selected: _showDone,
+                    onSelected: (_) {
+                      setState(() => _showDone = true);
+                      _loadDone();
+                    },
+                  ),
+                ),
               ],
             ),
           ),
@@ -344,7 +434,9 @@ class _TasksPageState extends State<TasksPage> {
               ),
             ),
           Expanded(
-            child: _loading
+            child: _showDone
+                ? _doneBody()
+                : _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
                 ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))

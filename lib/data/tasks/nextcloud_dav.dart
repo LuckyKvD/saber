@@ -142,7 +142,11 @@ class DavTask {
     this.links = const [],
     this.color,
     this.listColor,
+    this.completedAt,
   });
+
+  /// Zeitpunkt des Erledigens (nur bei erledigten Aufgaben aus [NextcloudDav.fetchDoneTasks]).
+  final DateTime? completedAt;
 
   /// Eigene Farbe der Aufgabe (COLOR), ARGB; `null` = Farbe der Liste.
   final int? color;
@@ -217,6 +221,7 @@ class DavTask {
     links: links,
     color: color,
     listColor: listColor,
+    completedAt: completedAt,
   );
 
   Map<String, dynamic> toJson() => {
@@ -523,6 +528,24 @@ abstract class NextcloudDav {
     ];
   }
 
+  /// Erledigte Aufgaben (nicht abgebrochene), zum Anzeigen und Wiederherstellen.
+  static Future<List<DavTask>> fetchDoneTasks(DavCollection list) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final blobs = await _report(
+      list.url,
+      '<?xml version="1.0" encoding="utf-8"?>'
+      '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
+      '<d:prop><c:calendar-data/></d:prop>'
+      '<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO"/></c:comp-filter></c:filter></c:calendar-query>',
+    );
+    return [
+      for (final r in blobs)
+        for (final t in parseTasks(r.ics, list.name, doneOnly: true))
+          t.withSource(href: _base.replace(path: r.href).toString(), list: list.name, listUrl: list.url.toString(), listColor: list.color),
+    ];
+  }
+
   /// Zerlegt ICS-Text in Zeilen (Fortsetzungszeilen werden angehängt) und liefert
   /// je Komponente [name] ihre Eigenschaften.
   static List<Map<String, ({String value, String params})>> _components(String ics, String name) {
@@ -638,13 +661,16 @@ abstract class NextcloudDav {
     return out;
   }
 
-  static List<DavTask> parseTasks(String ics, String? list) {
+  static List<DavTask> parseTasks(String ics, String? list, {bool doneOnly = false}) {
     final out = <DavTask>[];
     for (final c in _components(ics, 'VTODO')) {
       final status = c['STATUS']?.value.toUpperCase();
-      if (status == 'COMPLETED' || status == 'CANCELLED') continue;
-      if (c.containsKey('COMPLETED')) continue;
-      if ((int.tryParse(c['PERCENT-COMPLETE']?.value ?? '') ?? 0) >= 100) continue;
+      final isDone = status == 'COMPLETED' || c.containsKey('COMPLETED') || (int.tryParse(c['PERCENT-COMPLETE']?.value ?? '') ?? 0) >= 100;
+      if (doneOnly) {
+        if (status == 'CANCELLED' || !isDone) continue;
+      } else if (status == 'CANCELLED' || isDone) {
+        continue;
+      }
       final due = _parseWhen(c['DUE']);
       final title = c['SUMMARY'] == null ? '(ohne Titel)' : _unIcs(c['SUMMARY']!.value);
       final prio = (int.tryParse(c['PRIORITY']?.value.trim() ?? '') ?? 0).clamp(0, 9);
@@ -700,6 +726,7 @@ abstract class NextcloudDav {
           parentUid: parent,
           links: links,
           color: DavColor.parse(c['COLOR']?.value),
+          completedAt: doneOnly ? _parseWhen(c['COMPLETED'])?.$1 : null,
         ),
       );
     }
@@ -1014,7 +1041,7 @@ abstract class NextcloudDav {
     }
   }
 
-  /// Ändert eine Aufgabe: Titel, Fälligkeit ([due] null = keine) oder erledigt.
+  /// Ändert eine Aufgabe: Titel, Fälligkeit ([due] null = keine), erledigt oder wieder offen ([reopen]).
   static Future<void> updateTask(
     DavTask t, {
     String? title,
@@ -1022,6 +1049,7 @@ abstract class NextcloudDav {
     DateTime? due,
     bool dueHasTime = false,
     bool complete = false,
+    bool reopen = false,
     bool changePriority = false,
     int priority = 0,
   }) async {
@@ -1049,6 +1077,12 @@ abstract class NextcloudDav {
       props['PERCENT-COMPLETE'] = null;
       await _putOver(url, editComponent(cur.body, 'VTODO', props), cur.etag);
       return;
+    }
+    if (reopen) {
+      // Erledigt rückgängig: wieder offen, ohne Erledigt-Zeitpunkt.
+      props['STATUS'] = 'STATUS:NEEDS-ACTION';
+      props['COMPLETED'] = null;
+      props['PERCENT-COMPLETE'] = null;
     }
     if (complete) {
       props['STATUS'] = 'STATUS:COMPLETED';
