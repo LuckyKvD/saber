@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/mail/mail_color.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/mail/server_check.dart';
@@ -58,6 +59,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
   late String? _archive = widget.account?.archivePath;
   late var _months = widget.account?.months ?? 6;
   late var _inUnified = widget.account?.inUnified ?? true;
+  late int? _color = widget.account?.color;
   var _busy = false;
   String? _error;
 
@@ -76,6 +78,8 @@ class _MailAccountPageState extends State<MailAccountPage> {
       setState(() => _error = 'Bitte E-Mail-Adresse, IMAP-Server, Ports und Passwort ausfüllen.');
       return;
     }
+    // Neues Konto ohne gewählte Farbe: die erste Farbe, die noch kein anderes Konto nutzt.
+    final color = _color ?? (widget.account == null ? MailColors.firstUnused(await MailAccounts.load()) : null);
     final a = MailAccount(
       id: widget.account?.id ?? MailAccount.newId(),
       name: _name.text.trim(),
@@ -92,6 +96,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
       archivePath: _archive,
       months: _months,
       inUnified: _inUnified,
+      color: color,
     );
     setState(() {
       _busy = true;
@@ -231,6 +236,31 @@ class _MailAccountPageState extends State<MailAccountPage> {
                 await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailSignaturePage(account: widget.account!, db: db)));
               },
             ),
+          const SizedBox(height: 8),
+          Text('Farbe des Randstreifens in den Maillisten', style: Theme.of(context).textTheme.labelLarge),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(key: const Key('mail-color-auto'), label: const Text('Automatisch'), selected: _color == null, onSelected: (_) => setState(() => _color = null)),
+              for (final c in MailColors.palette)
+                InkWell(
+                  key: Key('mail-color-${c.toRadixString(16)}'),
+                  customBorder: const CircleBorder(),
+                  onTap: () => setState(() => _color = c),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: Color(c),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: _color == c ? Theme.of(context).colorScheme.onSurface : Colors.transparent, width: 3),
+                    ),
+                  ),
+                ),
+            ],
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Im Sammeleingang „Alle Posteingänge“ zeigen'),

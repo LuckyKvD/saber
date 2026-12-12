@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/mail/mail_color.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/data/mail/mail_rules.dart';
@@ -1218,7 +1219,8 @@ class _MailHomeState extends State<MailHome> {
   Widget _tile(MailHeader h) {
     final bold = h.seen ? null : const TextStyle(fontWeight: FontWeight.bold);
     final picked = _selected.containsKey(_key(h));
-    final tile = ListTile(
+    final stripe = MailColors.forId(_accounts ?? const <MailAccount>[], h.acc);
+    final tile = MailColors.strip(stripe, ListTile(
       dense: true,
       selected: picked,
       // Ausgewählte Mails lassen sich per langem Drücken und Ziehen verschieben (siehe unten).
@@ -1256,7 +1258,7 @@ class _MailHomeState extends State<MailHome> {
         if (plan != null) await _runPlanned(plan);
         MailSync.updateBadge(db, _accounts ?? const []);
       },
-    );
+    ));
     if (!picked || !_selecting) return tile;
     return LongPressDraggable<List<MailHeader>>(
       data: _selected.values.toList(),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/mail/mail_color.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
@@ -92,7 +93,7 @@ class _MailSearchPageState extends State<MailSearchPage> {
     return '${two(d.day)}.${two(d.month)}.${d.year % 100}';
   }
 
-  Widget _tile(MailHeader h, {bool showFolder = false}) => ListTile(
+  Widget _tile(MailHeader h, {bool showFolder = false}) => MailColors.strip(MailColors.of(_accOf(h)), ListTile(
     dense: true,
     title: Row(
       children: [
@@ -122,7 +123,7 @@ class _MailSearchPageState extends State<MailSearchPage> {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Aktion fehlgeschlagen: $e')));
       }
     },
-  );
+  ));
 
   @override
   Widget build(BuildContext context) {
