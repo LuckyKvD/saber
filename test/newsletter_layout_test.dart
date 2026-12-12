@@ -38,8 +38,8 @@ Future<({double w, double h})> _measure(WidgetTester t, String html, double widt
 }
 
 
-/// Entfernt Prozent-Breiten-Attribute an Tabellen ab [minDepth] Tabellen-Verschachtelung.
-String _strip(String html, int minDepth) {
+/// Entfernt width-Attribute an Tabellen mit Tiefe in [minDepth, maxDepth]; bei [percentOnly] nur Prozentwerte.
+String _strip(String html, int minDepth, int maxDepth, {bool percentOnly = false}) {
   final doc = hp.parse(html);
   for (final t in doc.querySelectorAll('table')) {
     var depth = 0;
@@ -47,7 +47,7 @@ String _strip(String html, int minDepth) {
       if (p.localName == 'table') depth++;
     }
     final w = t.attributes['width'];
-    if (depth >= minDepth && w != null && w.endsWith('%')) t.attributes.remove('width');
+    if (depth >= minDepth && depth <= maxDepth && w != null && (!percentOnly || w.endsWith('%'))) t.attributes.remove('width');
   }
   return doc.body!.innerHtml;
 }
@@ -65,10 +65,12 @@ void main() {
       'V4 ohne feste Breite 844': clean.replaceAll('width="844"', 'width="100%"'),
       'V5 ohne Breite-Attribute an Tabellen': clean.replaceAll(RegExp(r'(<table[^>]*?) width="[^"]*"'), r'$1'),
       'V6 ohne Bedingungskommentare': clean.replaceAll(RegExp(r'<!\[(if [^\]]*|endif)\]>'), ''),
-      'V8 Prozentbreiten ab Tiefe 1 entfernt': _strip(clean, 1),
-      'V9 ab Tiefe 2': _strip(clean, 2),
-      'V10 ab Tiefe 3': _strip(clean, 3),
-      'V11 ab Tiefe 4': _strip(clean, 4),
+      'A nur Tiefe 0 (Prozent)': _strip(clean, 0, 0, percentOnly: true),
+      'B nur Tiefe 1 (die 844-Tabelle)': _strip(clean, 1, 1),
+      'C Tiefe 0 und 1': _strip(clean, 0, 1),
+      'D alle Prozentwerte, 844 bleibt': _strip(clean, 0, 99, percentOnly: true),
+      'E ab Tiefe 1 alles': _strip(clean, 1, 99),
+      'F nur Tiefe 0 und 1 und 2': _strip(clean, 0, 2),
       'V7 ohne style-Breiten': clean.replaceAll(RegExp(r'(?<![-a-z])width\s*:\s*[^;"]+;?'), ''),
     };
     final lines = <String>[];
