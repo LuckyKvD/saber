@@ -173,11 +173,18 @@ class LauncherChannel(private val activity: Activity) {
 
     private val aliasName get() = ComponentName(activity.packageName, "com.adilhanney.saber.HomeAlias")
 
+    /** Ist Feder jetzt der eingestellte Standard-Startbildschirm? */
+    fun isDefaultHome(): Boolean {
+        val home = activity.packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY,
+        )
+        return home?.activityInfo?.packageName == activity.packageName
+    }
+
     private fun homeState(): Map<String, Any?> {
         val pm = activity.packageManager
         val enabled = pm.getComponentEnabledSetting(aliasName) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        val home = pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
-        val isDefault = home?.activityInfo?.packageName == activity.packageName
+        val isDefault = isDefaultHome()
         return mapOf("enabled" to enabled, "isDefault" to isDefault, "sdk" to Build.VERSION.SDK_INT)
     }
 

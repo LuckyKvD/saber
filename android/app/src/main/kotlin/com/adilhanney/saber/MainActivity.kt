@@ -872,6 +872,22 @@ class MainActivity: FlutterFragmentActivity() {
         super.onCreate(savedInstanceState)
         handleWidgetIntent(intent)
 
+        // Feder als Startbildschirm: „Zurück“ darf die App nie beenden. Ab Android 13 meldet Flutter dem System auf der
+        // Startseite „nichts zu tun“, und Android schließt die Aktivität, ohne Dart zu fragen. Darum fangen wir hier ab,
+        // geben Flutter die Taste (Seiten/Dialoge schließen sich wie gewohnt) und verschlucken sie, wenn nichts übrig ist.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val engine = flutterEngine
+                if (launcher.isDefaultHome() && engine != null) {
+                    engine.navigationChannel.popRoute()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
+
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val windowInsetsController = WindowCompat.getInsetsController(window, window.decorView)

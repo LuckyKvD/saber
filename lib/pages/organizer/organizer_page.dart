@@ -5,9 +5,9 @@ import 'package:saber/pages/mail/mail_home.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
 import 'package:saber/pages/tasks/tasks_page.dart';
 
-enum OrganizerTab { calendar, todo, contacts, mail }
+enum OrganizerTab { mail, calendar, todo, contacts }
 
-/// Reiter „Organizer“: Kalender, To-Do, Kontakte und E-Mail an einer Stelle, umgeschaltet über eine Zeile.
+/// Reiter „Organizer“: Kalender, To-Do, Kontakte und eMail an einer Stelle, umgeschaltet über eine Zeile.
 class OrganizerPage extends StatefulWidget {
   const OrganizerPage({super.key, this.builders});
 
@@ -51,10 +51,10 @@ class _OrganizerPageState extends State<OrganizerPage> {
   }
 
   static const _labels = {
+    OrganizerTab.mail: ('eMail', Icons.mail_outline),
     OrganizerTab.calendar: ('Kalender', Icons.calendar_month_outlined),
     OrganizerTab.todo: ('To-Do', Icons.checklist),
     OrganizerTab.contacts: ('Kontakte', Icons.contacts_outlined),
-    OrganizerTab.mail: ('E-Mail', Icons.mail_outline),
   };
 
   Widget _page(OrganizerTab t) {
