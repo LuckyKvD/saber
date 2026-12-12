@@ -13,7 +13,7 @@ Future<({double w, double h})> _measure(WidgetTester t, String html, double widt
     MaterialApp(
       home: Scaffold(
         body: SingleChildScrollView(
-          child: Padding(padding: const EdgeInsets.all(20), child: HtmlWidget(html)),
+          child: Padding(padding: const EdgeInsets.all(20), child: HtmlWidget(html, buildAsync: false)),
         ),
       ),
     ),
