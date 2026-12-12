@@ -46,7 +46,10 @@ class PdfBook {
 
   String get fileName => rel.contains('/') ? rel.substring(rel.lastIndexOf('/') + 1) : rel;
 
-  String get title => fileName.replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '');
+  String get title => fileName.replaceAll(RegExp(r'\.(pdf|epub)$', caseSensitive: false), '');
+
+  /// EPUB statt PDF (eigene Leseansicht, kein PDF-Werkzeug).
+  bool get isEpub => rel.toLowerCase().endsWith('.epub');
 
   /// Ordner relativ zur Wurzel ('' = direkt in der Wurzel).
   String get folder => rel.contains('/') ? rel.substring(0, rel.lastIndexOf('/')) : '';
@@ -262,7 +265,7 @@ class PdfLibrary extends ChangeNotifier {
       final failed = <String>{};
       for (final r in roots) {
         try {
-          final l = await PdfLabNative.listTree(r.uri);
+          final l = await PdfLabNative.listTree(r.uri, kind: 'books');
           for (final m in l) {
             result.add(
               PdfBook(
@@ -393,6 +396,7 @@ class PdfLibrary extends ChangeNotifier {
   String? readLabel(PdfBook b) {
     final f = readFraction(b);
     if (f == null) return null;
+    if (b.isEpub) return '${(f * 100).round()} %';
     return 'Seite ${lastPage[b.key]! + 1} von ${pageCount[b.key]} · ${(f * 100).round()} %';
   }
 
@@ -414,6 +418,16 @@ class PdfLibrary extends ChangeNotifier {
     await _save();
     if (done) onFavoritesChanged?.call();
   }
+
+  /// Nur die PDFs (für PDF-Werkzeuge: Anhänge, Teilen, Vorschaubilder, Zwei-Dateien-Ansicht).
+  List<PdfBook> get pdfBooks => [for (final b in books) if (!b.isEpub) b];
+
+  /// EPUB: Lesestand 0 bis 1 wird als Tausendstel in [lastPage] gespeichert (Seitenzahl 1000), damit
+  /// Fortschrittsbalken, „Weiterlesen“-Erinnerung und Sortierung ohne Umbau für beide Formate gelten.
+  static const epubScale = 1000;
+
+  Future<void> markEpubProgress(PdfBook b, double progress) =>
+      markOpened(b, (progress.clamp(0.0, 1.0) * (epubScale - 1)).round(), total: epubScale);
 
   PdfBook? byKey(String key) {
     for (final b in books) {

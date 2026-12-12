@@ -10,7 +10,7 @@ Future<String?> pickPdfBook(BuildContext context, {String? excludeKey}) async {
   final lib = PdfLibrary.instance;
   await lib.load();
   if (!context.mounted) return null;
-  final all = lib.sorted(lib.books.where((b) => b.key != excludeKey));
+  final all = lib.sorted(lib.pdfBooks.where((b) => b.key != excludeKey));
   if (all.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Es gibt kein weiteres PDF in der Lesestube.')));
     return null;

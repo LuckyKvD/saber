@@ -311,6 +311,8 @@ class Stows {
   final searchEngine = PlainStow('searchEngine', 'duckduckgo', volatile: !_isOnMainIsolate);
 
   /// Offene Browser-Tabs merken (Adressen im Keystore, nicht synchronisiert).
+  final epubFontSize = PlainStow('epubFontSize', 18, volatile: !_isOnMainIsolate);
+  final epubDark = PlainStow('epubDark', false, volatile: !_isOnMainIsolate);
   final browserZoomBar = PlainStow('browserZoomBar', true, volatile: !_isOnMainIsolate);
   final browserZoomHosts = PlainStow('browserZoomHosts', '', volatile: !_isOnMainIsolate);
   final browserRememberTabs = PlainStow('browserRememberTabs', true, volatile: !_isOnMainIsolate);

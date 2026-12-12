@@ -44,6 +44,8 @@ object PdfLab {
         val videoExt = setOf("mp4", "m4v", "mkv", "mov", "avi", "webm", "ts")
         fun wanted(name: String, mime: String): Boolean =
             if (kind == "video") mime.startsWith("video/") || videoExt.contains(name.substringAfterLast('.', "").lowercase())
+            else if (kind == "books") mime == "application/pdf" || mime == "application/epub+zip" ||
+                name.lowercase().endsWith(".pdf") || name.lowercase().endsWith(".epub")
             else mime == "application/pdf" || name.lowercase().endsWith(".pdf")
         val out = ArrayList<Map<String, Any?>>()
         val rootId = DocumentsContract.getTreeDocumentId(treeUri)

@@ -90,7 +90,7 @@ Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb 
         final lib = PdfLibrary.instance;
         await lib.load();
         if (!context.mounted) return null;
-        final b = await _pickFromList<PdfBook>(context, 'PDF wählen', lib.sorted(lib.books), (b) => b.title, (b) => b.folder);
+        final b = await _pickFromList<PdfBook>(context, 'PDF wählen', lib.sorted(lib.pdfBooks), (b) => b.title, (b) => b.folder);
         if (b == null) return null;
         return (attachments: [ComposeAttachment(b.fileName, await PdfLabNative.read(b.uri), mime: 'application/pdf')], insertText: null);
       case 'news':

@@ -164,7 +164,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
                 Navigator.of(c).pop();
                 final cc = PdfCoverCache.instance;
                 await cc.init();
-                final n = cc.startBatch(lib.books);
+                final n = cc.startBatch(lib.pdfBooks);
                 _snack(n == 0 ? 'Alle Vorschaubilder sind schon da.' : '$n Vorschaubilder werden erzeugt (App im Vordergrund lassen).');
               },
               child: const Text('Vorschaubilder erzeugen'),

@@ -55,7 +55,7 @@ import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/data/search/search_index.dart';
 import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/pdf_library/pdf_split_page.dart';
-import 'package:saber/pages/pdf_library/pdf_reader_page.dart';
+import 'package:saber/pages/pdf_library/epub_reader_page.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:saber/pages/search/handwriting_search_page.dart';
 import 'package:saber/pages/split/split_page.dart';
@@ -574,7 +574,7 @@ class const App({super.key}) extends StatefulWidget {
       GoRoute(
         path: RoutePaths.pdfRead,
         builder: (context, state) =>
-            PdfReaderPage(bookKey: state.uri.queryParameters['key'] ?? ''),
+            LibraryBookReader(bookKey: state.uri.queryParameters['key'] ?? ''),
       ),
       GoRoute(
         path: RoutePaths.split,
