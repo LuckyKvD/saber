@@ -1,0 +1,52 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/mail/mail_html.dart';
+
+/// Verschachtelte Newsletter-Tabellen (Galaxus-Aufbau, Links und Namen entfernt) dürfen nicht auf
+/// Buchstabenbreite zusammenfallen: Die Überschrift muss in einer Zeile stehen.
+Future<({double w, double h})> _measure(WidgetTester t, String html, double width, String needle) async {
+  await t.binding.setSurfaceSize(Size(width + 40, 4000));
+  await t.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Padding(padding: const EdgeInsets.all(20), child: HtmlWidget(html)),
+        ),
+      ),
+    ),
+  );
+  await t.pumpAndSettle();
+  final f = find.textContaining(needle, findRichText: true);
+  if (f.evaluate().isEmpty) return (w: -1, h: -1);
+  final s = t.getSize(f.first);
+  return (w: s.width, h: s.height);
+}
+
+void main() {
+  final raw = File('test/fixtures/newsletter_nested_tables.html').readAsStringSync();
+
+  testWidgets('Überschrift bleibt in einer Zeile (Telefonbreite)', (t) async {
+    final clean = sanitizeMailHtml(raw).html;
+    final variants = <String, String>{
+      'V0 so wie Feder es heute aufbereitet': clean,
+      'V1 ohne !important': clean.replaceAll('!important', ''),
+      'V2 ohne max-width': clean.replaceAll(RegExp(r'max-width\s*:\s*[^;"]+;?'), ''),
+      'V3 ohne align=center': clean.replaceAll('align="center"', ''),
+      'V4 ohne feste Breite 844': clean.replaceAll('width="844"', 'width="100%"'),
+      'V5 ohne Breite-Attribute an Tabellen': clean.replaceAll(RegExp(r'(<table[^>]*?) width="[^"]*"'), r'$1'),
+      'V6 ohne Bedingungskommentare': clean.replaceAll(RegExp(r'<!\[(if [^\]]*|endif)\]>'), ''),
+      'V7 ohne style-Breiten': clean.replaceAll(RegExp(r'(?<![-a-z])width\s*:\s*[^;"]+;?'), ''),
+    };
+    final lines = <String>[];
+    var ok0 = true;
+    for (final e in variants.entries) {
+      final m = await _measure(t, e.value, 420, 'Beiträge der Woche');
+      lines.add('${e.key}: ${m.w.round()} x ${m.h.round()}');
+      if (e.key.startsWith('V0') && (m.h < 0 || m.h > 70)) ok0 = false;
+    }
+    expect(ok0, isTrue, reason: 'Überschrift umbricht:\n${lines.join('\n')}');
+  });
+}
