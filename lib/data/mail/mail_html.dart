@@ -103,7 +103,7 @@ CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, 
   final body = doc.body ?? doc.documentElement!;
   clean(body);
   _widenTables(body);
-  _unwrapSingleColumnTables(body);
+  _unwrapDeepTables(body);
   return CleanHtml(body.innerHtml, blockedRemote: blocked);
 }
 
@@ -134,9 +134,10 @@ void _widenTables(Element root) {
 
 /// Newsletter bauen ihr Layout aus vielen ineinander geschachtelten Tabellen. Die Anzeige löst dort
 /// Prozentbreiten auf die Mindestbreite auf (Überschrift Buchstabe für Buchstabe umbrochen). Ab vier
-/// Tabellenebenen werden deshalb reine Layout-Tabellen mit nur einer Spalte zu `div`-Blöcken; Tabellen mit
-/// mehreren Spalten (Teaser, Produkte) bleiben Tabellen. Einfache Mails bleiben unberührt.
-void _unwrapSingleColumnTables(Element root) {
+/// Tabellenebenen werden deshalb alle Tabellen zu `div`-Blöcken (Zellen untereinander, so wie die Mail auf dem
+/// Handy gedacht ist). Gemessen: Keine Breitenangabe allein behebt es, nur der Verzicht auf Tabellen.
+/// Rein dekorative Zeilen (nur leere, farbige Zellen) entfallen. Einfache Mails bleiben unberührt.
+void _unwrapDeepTables(Element root) {
   var deepest = 0;
   for (final t in root.querySelectorAll('table')) {
     var depth = 0;
@@ -169,32 +170,37 @@ void _unwrapSingleColumnTables(Element root) {
     final rows = ownRows(t);
     if (rows.isEmpty) continue;
     final cellsPerRow = [for (final r in rows) r.children.where((c) => c.localName == 'td' || c.localName == 'th').toList()];
-    if (cellsPerRow.any((c) => c.length != 1)) continue;
 
     final div = Element.tag('div');
     final tStyle = t.attributes['style'];
     if (tStyle != null) div.attributes['style'] = tStyle;
     if (t.attributes['class'] != null) div.attributes['class'] = t.attributes['class']!;
     for (var i = 0; i < rows.length; i++) {
-      final cell = cellsPerRow[i].single;
+      final cells = cellsPerRow[i];
+      if (cells.isEmpty) continue;
+      final decorative = cells.length > 1 &&
+          cells.every((c) => c.text.trim().isEmpty && c.querySelector('img, a, table') == null && (c.attributes['style'] ?? '').contains('background'));
+      if (decorative) continue;
       final rowDiv = Element.tag('div');
       final rStyle = rows[i].attributes['style'];
       if (rStyle != null) rowDiv.attributes['style'] = rStyle;
-      final cellDiv = Element.tag('div');
-      var style = cell.attributes['style'] ?? '';
-      final align = cell.attributes['align']?.toLowerCase();
-      if (align == 'center' || align == 'right' || align == 'left') style = addStyle(style, 'text-align:$align');
-      final bg = cell.attributes['bgcolor'];
-      if (bg != null && !style.contains('background')) style = addStyle(style, 'background-color:$bg');
-      final h = int.tryParse(cell.attributes['height'] ?? '');
-      if (h != null && h > 0 && !style.contains('height')) style = addStyle(style, 'min-height:${h}px');
-      if (style.isNotEmpty) cellDiv.attributes['style'] = style;
-      if (cell.attributes['class'] != null) cellDiv.attributes['class'] = cell.attributes['class']!;
-      for (final n in cell.nodes.toList()) {
-        n.remove();
-        cellDiv.append(n);
+      for (final cell in cells) {
+        final cellDiv = Element.tag('div');
+        var style = cell.attributes['style'] ?? '';
+        final align = cell.attributes['align']?.toLowerCase();
+        if (align == 'center' || align == 'right' || align == 'left') style = addStyle(style, 'text-align:$align');
+        final bg = cell.attributes['bgcolor'];
+        if (bg != null && !style.contains('background')) style = addStyle(style, 'background-color:$bg');
+        final h = int.tryParse(cell.attributes['height'] ?? '');
+        if (h != null && h > 0 && !style.contains('height')) style = addStyle(style, 'min-height:${h}px');
+        if (style.isNotEmpty) cellDiv.attributes['style'] = style;
+        if (cell.attributes['class'] != null) cellDiv.attributes['class'] = cell.attributes['class']!;
+        for (final n in cell.nodes.toList()) {
+          n.remove();
+          cellDiv.append(n);
+        }
+        rowDiv.append(cellDiv);
       }
-      rowDiv.append(cellDiv);
       div.append(rowDiv);
     }
     t.replaceWith(div);

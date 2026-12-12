@@ -49,7 +49,7 @@ void main() {
     expect(c.html, contains('width="600"'));
   });
 
-  test('ab vier Tabellenebenen werden einspaltige Layout-Tabellen zu Blöcken', () {
+  test('ab vier Tabellenebenen werden Tabellen zu Blöcken', () {
     final c = sanitizeMailHtml(
       '<table width="100%"><tr><td><table width="844"><tr><td><table width="100%"><tr><td><table width="100%"><tr><td>Beiträge</td></tr></table></td></tr></table></td></tr></table></td></tr></table>',
     );
@@ -57,11 +57,11 @@ void main() {
     expect(c.html, contains('Beiträge'));
   });
 
-  test('Mehrspaltige Tabellen bleiben Tabellen, auch in tiefen Newslettern', () {
+  test('Mehrspaltige Zellen bleiben erhalten (untereinander)', () {
     final c = sanitizeMailHtml(
       '<table><tr><td><table><tr><td><table><tr><td><table><tr><td>A</td><td>B</td></tr></table></td></tr></table></td></tr></table></td></tr></table>',
     );
-    expect(c.html, contains('<table'));
+    expect(c.html, isNot(contains('<table')));
     expect(c.html, contains('>A<'));
     expect(c.html, contains('>B<'));
   });
