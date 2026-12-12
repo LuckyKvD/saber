@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_to_regexp/path_to_regexp.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/launcher/favorites.dart';
+import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/data/news/news_badge.dart';
 import 'package:saber/i18n/strings.g.dart';
@@ -154,9 +156,11 @@ abstract class HomeRoutes {
       _homeFunction({'subpage': HomePage.remindersSubpage}),
       destination: const NavigationDestination(
         label: 'Erinnerungen',
-        icon: AdaptiveIcon(
-          icon: Icons.notifications_active,
-          cupertinoIcon: CupertinoIcons.bell_fill,
+        icon: _HintBadge(
+          child: AdaptiveIcon(
+            icon: Icons.notifications_active,
+            cupertinoIcon: CupertinoIcons.bell_fill,
+          ),
         ),
       ),
     ),
@@ -207,6 +211,24 @@ abstract class HomeRoutes {
 }
 
 /// Rote Zahl der ungelesenen Nachrichten am Symbol der Lesestube (Nextcloud News).
+/// Roter Punkt, sobald irgendeine andere App offene Hinweise hat (Messenger usw., siehe Launcher).
+class _HintBadge extends StatelessWidget {
+  const _HintBadge({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Map<String, int>>(
+    valueListenable: LauncherApi.badges,
+    builder: (context, m, _) => Badge(
+      key: const Key('nav-hint-badge'),
+      isLabelVisible: LauncherFavorites.total(m) > 0,
+      backgroundColor: Colors.red,
+      child: child,
+    ),
+  );
+}
+
 class _UnreadBadge extends StatelessWidget {
   const _UnreadBadge({required this.child, this.mail = false});
 

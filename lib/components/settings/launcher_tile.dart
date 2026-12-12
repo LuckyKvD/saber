@@ -15,6 +15,7 @@ class LauncherTile extends StatefulWidget {
 
 class _LauncherTileState extends State<LauncherTile> with WidgetsBindingObserver {
   HomeState? _state;
+  bool? _access;
 
   @override
   void initState() {
@@ -37,7 +38,13 @@ class _LauncherTileState extends State<LauncherTile> with WidgetsBindingObserver
   Future<void> _load() async {
     try {
       final s = await LauncherApi.homeState();
-      if (mounted) setState(() => _state = s);
+      final a = await LauncherApi.notificationAccess();
+      if (mounted) {
+        setState(() {
+          _state = s;
+          _access = a;
+        });
+      }
     } on Object {
       // nicht verfügbar
     }
@@ -76,6 +83,21 @@ class _LauncherTileState extends State<LauncherTile> with WidgetsBindingObserver
               : 'Zuerst oben einschalten.',
           icon: Icons.check_circle_outline,
           onPressed: on ? () => LauncherApi.requestHome() : null,
+        ),
+        SettingsButton(
+          title: 'Hinweise anderer Apps (rote Punkte)',
+          subtitle: _access == true
+              ? 'Aktiv. Feder zählt nur, wie viele Benachrichtigungen je App offen sind, nie deren Inhalt.'
+              : 'Aus. Einschalten: „Feder“ in der Liste aktivieren. Falls Android es sperrt: erst unten „Feder-App-Info“ öffnen, '
+                    'dort ⋮ und „Eingeschränkte Einstellungen zulassen“, dann nochmal hier.',
+          icon: Icons.notifications_active_outlined,
+          onPressed: () => LauncherApi.openNotificationAccess(),
+        ),
+        SettingsButton(
+          title: 'Feder-App-Info',
+          subtitle: 'Systemseite von Feder (dort „Eingeschränkte Einstellungen zulassen“ und Akku-Einstellungen).',
+          icon: Icons.info_outline,
+          onPressed: () => LauncherApi.openOwnAppInfo(),
         ),
         SettingsButton(
           title: 'Alle Apps',

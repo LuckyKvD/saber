@@ -247,6 +247,17 @@
             android:foregroundServiceType="remoteMessaging"
             android:exported="false" />
 
+        <!-- Launcher: zählt offene Benachrichtigungen je App für rote Punkte (nur Paketname und Anzahl) -->
+        <service
+            android:name=".FederNotificationListener"
+            android:exported="true"
+            android:label="Feder Hinweise"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".AgendaListService"
             android:exported="false"

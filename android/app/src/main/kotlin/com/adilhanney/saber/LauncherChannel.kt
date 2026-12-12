@@ -110,6 +110,22 @@ class LauncherChannel(private val activity: Activity) {
                             result.success(false)
                         }
                     }
+                    "badges" -> result.success(FederNotificationListener.counts)
+                    "notificationAccess" -> {
+                        val enabled = Settings.Secure.getString(activity.contentResolver, "enabled_notification_listeners") ?: ""
+                        result.success(enabled.contains(activity.packageName))
+                    }
+                    "openNotificationAccess" -> {
+                        activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(null)
+                    }
+                    "openOwnAppInfo" -> {
+                        activity.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + activity.packageName))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                        result.success(null)
+                    }
                     "markReady" -> {
                         StartGuard.markReady(activity)
                         result.success(null)
@@ -120,6 +136,7 @@ class LauncherChannel(private val activity: Activity) {
                 result.error("launcher", e.message ?: e.toString(), null)
             }
         }
+        FederNotificationListener.onChange = { m -> ui.post { channel?.invokeMethod("badges", m) } }
         if (!callbackRegistered) {
             callbackRegistered = true
             launcherApps.registerCallback(callback, ui)
@@ -127,6 +144,7 @@ class LauncherChannel(private val activity: Activity) {
     }
 
     fun dispose() {
+        FederNotificationListener.onChange = null
         if (callbackRegistered) {
             callbackRegistered = false
             try { launcherApps.unregisterCallback(callback) } catch (_: Throwable) {}

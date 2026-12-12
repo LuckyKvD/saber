@@ -87,6 +87,8 @@ class Stows {
   /// Feder-Post: Aktion beim Wischen nach rechts/links (move, archive, trash, delete, none).
   final mailSwipeRight = PlainStow('mailSwipeRight', 'move', volatile: !_isOnMainIsolate);
   final mailSort = PlainStow('mailSort', 'date', volatile: !_isOnMainIsolate);
+  /// Launcher-Favoriten: JSON-Liste von Paketnamen; leer = noch nichts gewählt (Voreinstellung gilt).
+  final launcherFavorites = PlainStow('launcherFavorites', '', volatile: !_isOnMainIsolate);
   final mailSortAsc = PlainStow('mailSortAsc', false, volatile: !_isOnMainIsolate);
   final mailSwipeLeft = PlainStow('mailSwipeLeft', 'trash', volatile: !_isOnMainIsolate);
 

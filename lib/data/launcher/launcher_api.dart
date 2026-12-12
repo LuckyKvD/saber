@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:saber/data/launcher/favorites.dart';
+import 'package:saber/data/prefs.dart';
 
 /// Eine startbare App (aus `LauncherApps`, deckt Arbeitsprofile ab).
 @immutable
@@ -49,6 +51,48 @@ abstract class LauncherApi {
   /// Home-Taste gedrückt (Feder ist Startbildschirm): offene Editoren speichern und zur Startseite gehen.
   static Future<void> Function()? onHome;
 
+  /// Offene Hinweise je App (Paketname → Anzahl aktiver Benachrichtigungen). Leer, solange der Benachrichtigungszugriff fehlt.
+  static final badges = ValueNotifier<Map<String, int>>(const {});
+
+  /// Favoriten (Paketnamen in Reihenfolge).
+  static final favorites = ValueNotifier<List<String>>(LauncherFavorites.defaults);
+
+  static void loadFavorites() {
+    favorites.value = LauncherFavorites.parse(stows.launcherFavorites.value) ?? LauncherFavorites.defaults;
+  }
+
+  static void setFavorites(List<String> packages) {
+    favorites.value = packages;
+    stows.launcherFavorites.value = LauncherFavorites.encode(packages);
+  }
+
+  static Map<String, int> _parseBadges(Object? raw) {
+    if (raw is! Map) return const {};
+    return {for (final e in raw.entries) if (e.key is String && e.value is num) e.key! as String: (e.value! as num).toInt()};
+  }
+
+  static Future<void> refreshBadges() async {
+    if (!supported) return;
+    try {
+      badges.value = _parseBadges(await _channel.invokeMethod<Object?>('badges'));
+    } catch (_) {}
+  }
+
+  /// Hat Feder den „Benachrichtigungszugriff“ (nötig für die roten Punkte)?
+  static Future<bool> notificationAccess() async {
+    if (!supported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('notificationAccess') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> openNotificationAccess() => _channel.invokeMethod<void>('openNotificationAccess');
+
+  /// App-Info von Feder selbst (dort „Eingeschränkte Einstellungen zulassen“).
+  static Future<void> openOwnAppInfo() => _channel.invokeMethod<void>('openOwnAppInfo');
+
   /// „Zurück“, wenn nichts mehr zu schließen ist und Feder Startbildschirm ist: von einem Bereich (Dokumente, Organizer …)
   /// zurück zur Startseite, wie bei jedem Launcher. Auf der Startseite selbst passiert nichts.
   static void Function()? onBackAtRoot;
@@ -70,12 +114,15 @@ abstract class LauncherApi {
     if (!supported || _inited) return;
     _inited = true;
     unawaited(refreshHomeState());
+    loadFavorites();
+    unawaited(refreshBadges());
     // Erst nach dem Router registrieren: Der Router darf „Zurück“ zuerst bearbeiten (Seiten schließen, Dialoge).
     // Bleibt nichts zum Schließen übrig, verschluckt dieser Wächter die Taste, statt die App zu beenden.
     WidgetsBinding.instance.addObserver(_BackGuard());
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'appsChanged') unawaited(refresh());
       if (call.method == 'homePressed') await onHome?.call();
+      if (call.method == 'badges') badges.value = _parseBadges(call.arguments);
     });
   }
 
@@ -170,6 +217,9 @@ class _BackGuard with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(LauncherApi.refreshHomeState());
+    if (state == AppLifecycleState.resumed) {
+      unawaited(LauncherApi.refreshHomeState());
+      unawaited(LauncherApi.refreshBadges());
+    }
   }
 }
