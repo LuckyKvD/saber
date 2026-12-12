@@ -208,7 +208,19 @@ class LauncherChannel(private val activity: Activity) {
         return out
     }
 
+    private val iconDir by lazy { java.io.File(activity.cacheDir, "launcher-icons").also { it.mkdirs() } }
+
+    /** Dateiname im Symbol-Zwischenspeicher; ändert sich mit dem Update-Zeitpunkt der App, damit neue Symbole nachgeladen werden. */
+    private fun iconFile(pkg: String, cls: String, profile: Long, size: Int, updated: Long): java.io.File {
+        val id = (pkg + "/" + cls).hashCode().toUInt().toString(16)
+        return java.io.File(iconDir, "${pkg.replace(Regex("[^A-Za-z0-9._-]"), "_")}-$id-$profile-$size-$updated.png")
+    }
+
     private fun icon(pkg: String, cls: String, profile: Long, size: Int): ByteArray? {
+        val updated = try { activity.packageManager.getPackageInfo(pkg, 0).lastUpdateTime } catch (_: Throwable) { 0L }
+        val file = iconFile(pkg, cls, profile, size, updated)
+        // Zwischenspeicher auf dem Gerät: nach einem Neustart von Feder (z. B. nach „Alle Apps schließen“) erscheinen die Symbole sofort.
+        try { if (file.isFile && file.length() > 0) return file.readBytes() } catch (_: Throwable) {}
         val user = userFor(profile)
         val info = launcherApps.getActivityList(pkg, user).firstOrNull { it.componentName.className == cls } ?: return null
         val d = info.getBadgedIcon(0)
@@ -219,7 +231,16 @@ class LauncherChannel(private val activity: Activity) {
         val bos = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.PNG, 100, bos)
         bmp.recycle()
-        return bos.toByteArray()
+        val bytes = bos.toByteArray()
+        try {
+            // Ältere Stände dieses Symbols (vor einem App-Update) entfernen, dann schreiben (erst temporär, dann umbenennen).
+            val prefix = file.name.substringBeforeLast('-') + "-"
+            iconDir.listFiles()?.filter { it.name.startsWith(prefix) && it.name != file.name }?.forEach { it.delete() }
+            val tmp = java.io.File(iconDir, file.name + ".tmp")
+            tmp.writeBytes(bytes)
+            tmp.renameTo(file)
+        } catch (_: Throwable) {}
+        return bytes
     }
 
     private fun launch(pkg: String, cls: String, profile: Long) {

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
@@ -28,6 +29,8 @@ class LauncherApp {
 
   String get key => '$package/$cls/$profile';
 
+  Map<String, Object> toMap() => {'package': package, 'class': cls, 'label': label, 'profile': profile, 'work': work};
+
   factory LauncherApp.fromMap(Map<Object?, Object?> m) => LauncherApp(
     package: m['package']! as String,
     cls: m['class']! as String,
@@ -35,6 +38,25 @@ class LauncherApp {
     profile: (m['profile'] as num?)?.toInt() ?? 0,
     work: m['work'] == true,
   );
+}
+
+/// Zwischenspeicher der App-Liste (Name, Paket, Klasse): nur zur schnellen Anzeige, wird sofort erneuert.
+abstract final class AppListCache {
+  static String encode(List<LauncherApp> apps) => jsonEncode([for (final a in apps) a.toMap()]);
+
+  static List<LauncherApp> decode(String raw) {
+    if (raw.isEmpty) return const [];
+    try {
+      final v = jsonDecode(raw);
+      if (v is! List) return const [];
+      return [
+        for (final e in v)
+          if (e is Map && e['package'] is String && e['class'] is String && e['label'] is String) LauncherApp.fromMap(e.cast<Object?, Object?>()),
+      ];
+    } on Object {
+      return const [];
+    }
+  }
 }
 
 class HomeState {
@@ -231,6 +253,7 @@ abstract class LauncherApi {
     if (!supported || _inited) return;
     _inited = true;
     unawaited(refreshHomeState());
+    loadAppCache();
     loadFavorites();
     loadFolders();
     loadMessageApps();
@@ -252,12 +275,20 @@ abstract class LauncherApi {
     });
   }
 
+  /// Zuletzt bekannte App-Liste sofort anzeigen (nach einem Neustart von Feder), bis die frische da ist.
+  static void loadAppCache() {
+    if (apps.value.isNotEmpty) return;
+    final cached = AppListCache.decode(stows.launcherAppCache.value);
+    if (cached.isNotEmpty) apps.value = cached;
+  }
+
   static Future<void> refresh() async {
     if (!supported) return;
     try {
       final raw = await _channel.invokeListMethod<Map<Object?, Object?>>('listApps') ?? const [];
       final list = [for (final m in raw) LauncherApp.fromMap(m)]..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
       apps.value = list;
+      stows.launcherAppCache.value = AppListCache.encode(list);
     } catch (e) {
       _log.warning('App-Liste nicht lesbar: $e');
     }
