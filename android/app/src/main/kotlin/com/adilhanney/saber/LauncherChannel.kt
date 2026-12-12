@@ -120,6 +120,20 @@ class LauncherChannel(private val activity: Activity) {
                             result.success(false)
                         }
                     }
+                    "hideFromRecents" -> {
+                        // Nur wirksam, wenn Feder der Standard-Startbildschirm ist (sonst bliebe Feder als App sichtbar).
+                        val on = call.argument<Boolean>("on") ?: false
+                        val home = activity.packageManager.resolveActivity(
+                            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)
+                        val isHome = home?.activityInfo?.packageName == activity.packageName
+                        val hide = on && isHome
+                        try {
+                            activity.getSystemService(android.app.ActivityManager::class.java).appTasks
+                                .forEach { it.setExcludeFromRecents(hide) }
+                        } catch (e: Exception) {
+                        }
+                        result.success(hide)
+                    }
                     "badges" -> result.success(FederNotificationListener.counts)
                     "activeMessages" -> result.success(FederNotificationListener.instance?.snapshotMessages() ?: emptyList<Map<String, Any>>())
                     "dismissMessages" -> result.success(FederNotificationListener.instance?.dismissMessages() ?: 0)

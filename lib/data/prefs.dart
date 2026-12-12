@@ -765,6 +765,7 @@ class Stows {
   final gesamtRemindAsked = PlainStow('gesamtRemindAsked', '', volatile: !_isOnMainIsolate);
 
   /// Bildschirmfotos trotz App-Sperre erlauben (dann zeigt die App-Übersicht auch den Inhalt).
+  final hideFromRecents = PlainStow('hideFromRecents', true, volatile: !_isOnMainIsolate);
   final allowScreenshots = PlainStow('allowScreenshots', false, volatile: !_isOnMainIsolate);
 
   /// Fenster in der Mitte, wenn bei offener App ein Termin oder eine Aufgabe fällig wird.

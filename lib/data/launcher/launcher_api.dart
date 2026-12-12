@@ -258,6 +258,8 @@ abstract class LauncherApi {
     loadFolders();
     loadMessageApps();
     LauncherSync.start();
+    unawaited(hideFromRecents(stows.hideFromRecents.value));
+    stows.hideFromRecents.addListener(() => unawaited(hideFromRecents(stows.hideFromRecents.value)));
     unawaited(refreshBadges());
     unawaited(refreshMedia());
     // Erst nach dem Router registrieren: Der Router darf „Zurück“ zuerst bearbeiten (Seiten schließen, Dialoge).
@@ -352,6 +354,15 @@ abstract class LauncherApi {
   static Future<bool> openCamera() async => await _channel.invokeMethod<bool>('openCamera') ?? false;
 
   static Future<void> requestHome() => _channel.invokeMethod<void>('requestHome');
+
+  /// Blendet Feder in der App-Übersicht aus (nur wirksam, wenn Feder Startbildschirm ist).
+  static Future<bool> hideFromRecents(bool on) async {
+    try {
+      return await _channel.invokeMethod<bool>('hideFromRecents', {'on': on}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static Future<void> openHomeSettings() => _channel.invokeMethod<void>('openHomeSettings');
 

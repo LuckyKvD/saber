@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/settings/settings_button.dart';
+import 'package:saber/components/settings/settings_switch.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/launcher/all_apps_page.dart';
 import 'package:saber/pages/launcher/message_apps_page.dart';
 
@@ -99,6 +101,12 @@ class _LauncherTileState extends State<LauncherTile> with WidgetsBindingObserver
           subtitle: 'Für gewählte Apps (z. B. WhatsApp, Signal) ein Fenster mit Absender und Text bei neuen Nachrichten. Standard: aus.',
           icon: Icons.chat_bubble_outline,
           onPressed: _access == true ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MessageAppsPage())) : null,
+        ),
+        SettingsSwitch(
+          title: 'In der App-Übersicht ausblenden',
+          subtitle: 'Wie bei anderen Startbildschirmen: Feder erscheint nicht als Karte in der Übersicht. Wirkt nur, wenn Feder der Startbildschirm ist.',
+          icon: Icons.visibility_off_outlined,
+          pref: stows.hideFromRecents,
         ),
         SettingsButton(
           title: 'Feder-App-Info',
