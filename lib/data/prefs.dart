@@ -93,6 +93,8 @@ class Stows {
   /// Apps, deren neue Nachrichten als Fenster erscheinen: JSON-Liste von Paketnamen; leer = aus.
   final messageAlertApps = PlainStow('messageAlertApps', '', volatile: !_isOnMainIsolate);
   /// Ordner in „Alle Apps“: JSON-Liste mit Name und Paketnamen; leer = keine.
+  /// Zeitpunkt der letzten eigenen Änderung an Favoriten, Ordnern und Nachrichten-Apps (ms seit 1970; 0 = nie).
+  final launcherUpdated = PlainStow('launcherUpdated', 0, volatile: !_isOnMainIsolate);
   final launcherFolders = PlainStow('launcherFolders', '', volatile: !_isOnMainIsolate);
   final launcherFavorites = PlainStow('launcherFavorites', '', volatile: !_isOnMainIsolate);
   final mailSortAsc = PlainStow('mailSortAsc', false, volatile: !_isOnMainIsolate);

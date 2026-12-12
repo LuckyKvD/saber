@@ -10,6 +10,8 @@ import 'package:logging/logging.dart';
 import 'package:saber/data/launcher/app_folders.dart';
 import 'package:saber/data/launcher/favorites.dart';
 import 'package:saber/data/launcher/media_state.dart';
+import 'package:saber/data/launcher/launcher_state.dart';
+import 'package:saber/data/launcher/launcher_sync.dart';
 import 'package:saber/data/launcher/message_alert.dart';
 import 'package:saber/data/prefs.dart';
 
@@ -72,6 +74,7 @@ abstract class LauncherApi {
     messageApps.value = packages;
     stows.messageAlertApps.value = MessageApps.encode(packages);
     unawaited(_pushMessageApps());
+    _touched();
   }
 
   /// Aktuell sichtbare Meldungen der gewählten Apps (nur im Arbeitsspeicher, neueste zuerst).
@@ -139,6 +142,32 @@ abstract class LauncherApi {
   static void setFavorites(List<String> packages) {
     favorites.value = packages;
     stows.launcherFavorites.value = LauncherFavorites.encode(packages);
+    _touched();
+  }
+
+  /// Favoriten wurden vom Nutzer schon einmal gewählt (sonst gelten die Standard-Favoriten).
+  static bool get favoritesChosen => LauncherFavorites.parse(stows.launcherFavorites.value) != null;
+
+  /// Wird nach jeder eigenen Änderung gerufen (Abgleich anstoßen).
+  static void Function()? onLauncherChanged;
+
+  static void _touched() {
+    stows.launcherUpdated.value = DateTime.now().millisecondsSinceEpoch;
+    onLauncherChanged?.call();
+  }
+
+  /// Übernimmt einen neueren Stand eines anderen Geräts. Das zählt nicht als eigene Änderung.
+  static void adoptState(LauncherState s) {
+    if (s.favorites != null) {
+      favorites.value = s.favorites!;
+      stows.launcherFavorites.value = LauncherFavorites.encode(s.favorites!);
+    }
+    folders.value = s.folders;
+    stows.launcherFolders.value = AppFolders.encode(s.folders);
+    messageApps.value = s.messageApps;
+    stows.messageAlertApps.value = MessageApps.encode(s.messageApps);
+    unawaited(_pushMessageApps());
+    stows.launcherUpdated.value = s.updated;
   }
 
   /// Ordner in „Alle Apps“ (nur Name und Paketnamen, lokal).
@@ -151,6 +180,7 @@ abstract class LauncherApi {
   static void setFolders(List<AppFolder> list) {
     folders.value = list;
     stows.launcherFolders.value = AppFolders.encode(list);
+    _touched();
   }
 
   static Map<String, int> _parseBadges(Object? raw) {
@@ -204,6 +234,7 @@ abstract class LauncherApi {
     loadFavorites();
     loadFolders();
     loadMessageApps();
+    LauncherSync.start();
     unawaited(refreshBadges());
     unawaited(refreshMedia());
     // Erst nach dem Router registrieren: Der Router darf „Zurück“ zuerst bearbeiten (Seiten schließen, Dialoge).
