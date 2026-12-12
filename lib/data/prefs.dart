@@ -311,6 +311,7 @@ class Stows {
   final searchEngine = PlainStow('searchEngine', 'duckduckgo', volatile: !_isOnMainIsolate);
 
   /// Offene Browser-Tabs merken (Adressen im Keystore, nicht synchronisiert).
+  final browserZoomHosts = PlainStow('browserZoomHosts', '', volatile: !_isOnMainIsolate);
   final browserRememberTabs = PlainStow('browserRememberTabs', true, volatile: !_isOnMainIsolate);
   final browserDesktop = PlainStow('browserDesktop', false, volatile: !_isOnMainIsolate);
   final browserTabs = SecureStow('browserTabs', '', volatile: !_isOnMainIsolate);

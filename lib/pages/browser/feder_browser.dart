@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/data/browser/browser_download.dart';
+import 'package:saber/data/browser/browser_zoom.dart';
 import 'package:saber/data/browser/download_log.dart';
 import 'package:saber/pages/browser/downloads_page.dart';
 import 'package:share_plus/share_plus.dart';
@@ -108,6 +109,66 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     await c.enableZoom(true);
     final p = c.platform;
     if (p is AndroidWebViewController) await p.setUseWideViewPort(on);
+  }
+
+  /// Seitenzoom dieser Webseite (je Host gemerkt); 100 % lässt die Seite unberührt.
+  void _applyZoom(WebViewController c, String url) {
+    final p = BrowserZoom.of(BrowserZoom.decode(stows.browserZoomHosts.value), url);
+    if (p == BrowserZoom.normal) return;
+    unawaited(c.runJavaScript(BrowserZoom.js(p)).catchError((_) {}));
+  }
+
+  Future<void> _zoomDialog() async {
+    final host = BrowserZoom.hostKey(_url);
+    if (host.isEmpty) {
+      _msg('Zoom gibt es nur für Webseiten.');
+      return;
+    }
+    var value = BrowserZoom.of(BrowserZoom.decode(stows.browserZoomHosts.value), _url).toDouble();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Zoom für $host: ${value.round()} %', style: Theme.of(ctx).textTheme.titleMedium),
+                Slider(
+                  key: const Key('browser-zoom-slider'),
+                  min: BrowserZoom.min.toDouble(),
+                  max: BrowserZoom.max.toDouble(),
+                  divisions: (BrowserZoom.max - BrowserZoom.min) ~/ 5,
+                  value: value,
+                  label: '${value.round()} %',
+                  onChanged: (v) {
+                    setS(() => value = v);
+                    final m = BrowserZoom.set(BrowserZoom.decode(stows.browserZoomHosts.value), host, v.round());
+                    stows.browserZoomHosts.value = BrowserZoom.encode(m);
+                    unawaited(_c.runJavaScript(BrowserZoom.js(v.round())).catchError((_) {}));
+                  },
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    key: const Key('browser-zoom-reset'),
+                    onPressed: () {
+                      setS(() => value = BrowserZoom.normal.toDouble());
+                      final m = BrowserZoom.set(BrowserZoom.decode(stows.browserZoomHosts.value), host, BrowserZoom.normal);
+                      stows.browserZoomHosts.value = BrowserZoom.encode(m);
+                      unawaited(_c.runJavaScript(BrowserZoom.js(BrowserZoom.normal)).catchError((_) {}));
+                    },
+                    child: const Text('Zurücksetzen (100 %)'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _toggleDesktop() async {
@@ -250,6 +311,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
             }
           },
           onPageFinished: (u) async {
+            _applyZoom(t.c, u);
             if (stows.browserDesktop.value) {
               // Breites Layout erzwingen, sonst bleibt manche Seite trotz Desktop-Kennung schmal.
               unawaited(t.c.runJavaScript(_desktopViewportJs).catchError((_) {}));
@@ -727,6 +789,8 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                     _addTab();
                   case 'desktop':
                     await _toggleDesktop();
+                  case 'zoom':
+                    await _zoomDialog();
                   case 'bookmark':
                     unawaited(_bookmark());
                   case 'engine':
@@ -752,6 +816,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'newtab', child: Text('Neuer Tab')),
                 PopupMenuItem(key: const Key('browser-private'), value: 'private', child: Text(_private ? 'Privat-Modus beenden' : 'Privat-Modus (nichts speichern)')),
+                const PopupMenuItem(key: Key('browser-zoom'), value: 'zoom', child: Text('Zoom (Schieber) …')),
                 PopupMenuItem(value: 'desktop', child: Text(stows.browserDesktop.value ? 'Mobile Ansicht' : 'Desktop-Ansicht')),
                 const PopupMenuItem(value: 'bookmarks', child: Text('Lesezeichen verwalten …')),
                 const PopupMenuItem(value: 'bookmark', child: Text('Als Lesezeichen speichern')),
