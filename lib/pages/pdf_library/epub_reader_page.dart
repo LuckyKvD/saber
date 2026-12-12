@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/epub_state.dart';
+import 'package:saber/data/pdf_library/epub_tap.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/pdf_library/pdf_reader_page.dart';
@@ -55,6 +56,8 @@ class _EpubReaderPageState extends State<EpubReaderPage> {
   String? _startCfi;
   var _progress = 0.0;
   Timer? _debounce;
+  Offset? _touchDown;
+  var _chrome = true;
 
   @override
   void initState() {
@@ -102,6 +105,68 @@ class _EpubReaderPageState extends State<EpubReaderPage> {
     super.dispose();
   }
 
+  bool get _hasBookmarkHere {
+    final c = _cfi;
+    return c != null && EpubState.instance.bookmarksOf(widget.book.key).any((b) => b.cfi == c);
+  }
+
+  Future<void> _toggleBookmark() async {
+    final c = _cfi;
+    if (c == null || c.isEmpty) return;
+    final added = await EpubState.instance.toggleBookmark(widget.book.key, c, _progress);
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(seconds: 2), content: Text(added ? 'Lesezeichen gesetzt.' : 'Lesezeichen entfernt.')));
+  }
+
+  void _goBookmark(EpubBookmark b) {
+    Navigator.of(context).maybePop();
+    _controller.display(cfi: b.cfi);
+  }
+
+  List<Widget> _bookmarkTiles() {
+    final l = EpubState.instance.bookmarksOf(widget.book.key);
+    if (l.isEmpty) return const [];
+    return [
+      const ListTile(dense: true, title: Text('Lesezeichen')),
+      for (final b in l)
+        ListTile(
+          key: Key('epub-bm-${b.id}'),
+          dense: true,
+          leading: const Icon(Icons.bookmark, size: 20),
+          title: Text('${(b.progress * 100).round()} %'),
+          subtitle: Text(DateTime.fromMillisecondsSinceEpoch(b.created).toString().substring(0, 16)),
+          trailing: IconButton(
+            key: Key('epub-bm-del-${b.id}'),
+            tooltip: 'Lesezeichen löschen',
+            icon: const Icon(Icons.delete_outline, size: 20),
+            onPressed: () async {
+              await EpubState.instance.removeBookmark(widget.book.key, b.id);
+              if (mounted) setState(() {});
+            },
+          ),
+          onTap: () => _goBookmark(b),
+        ),
+      const Divider(),
+      const ListTile(dense: true, title: Text('Inhalt')),
+    ];
+  }
+
+  void _onTouchUp(double x, double y, BoxConstraints box) {
+    final d = _touchDown;
+    _touchDown = null;
+    if (d == null) return;
+    final zone = EpubTap.zone(downX: d.dx, downY: d.dy, upX: x, upY: y, width: box.maxWidth, height: box.maxHeight);
+    if (zone == null) return;
+    if (zone < 0) {
+      _controller.prev();
+    } else if (zone > 0) {
+      _controller.next();
+    } else {
+      setState(() => _chrome = !_chrome);
+    }
+  }
+
   void _goChapter(String href) {
     Navigator.of(context).maybePop();
     _controller.display(cfi: href);
@@ -133,6 +198,12 @@ class _EpubReaderPageState extends State<EpubReaderPage> {
             title: Text(widget.book.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
               IconButton(
+                key: const Key('epub-bookmark'),
+                tooltip: _hasBookmarkHere ? 'Lesezeichen entfernen' : 'Lesezeichen setzen',
+                icon: Icon(_hasBookmarkHere ? Icons.bookmark : Icons.bookmark_border),
+                onPressed: _source == null ? null : _toggleBookmark,
+              ),
+              IconButton(
                 key: const Key('epub-font-smaller'),
                 tooltip: 'Schrift kleiner',
                 icon: const Icon(Icons.text_decrease),
@@ -161,13 +232,18 @@ class _EpubReaderPageState extends State<EpubReaderPage> {
             ],
           ),
           endDrawer: Drawer(
-            child: SafeArea(child: ListView(children: [const ListTile(title: Text('Inhalt')), ..._toc(_chapters, 0)])),
+            child: SafeArea(
+              child: ListView(children: [..._bookmarkTiles(), if (EpubState.instance.bookmarksOf(widget.book.key).isEmpty) const ListTile(title: Text('Inhalt')), ..._toc(_chapters, 0)]),
+            ),
           ),
           body: _error != null
               ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Das Buch lässt sich nicht öffnen: $_error')))
               : _source == null
               ? const Center(child: CircularProgressIndicator())
-              : EpubViewer(
+              : LayoutBuilder(
+                  builder: (context, box) => EpubViewer(
+                  onTouchDown: (x, y) => _touchDown = Offset(x, y),
+                  onTouchUp: (x, y) => _onTouchUp(x, y, box),
                   // Neuaufbau bei Schrift- oder Farbwechsel; die Position bleibt über die gemerkte Stelle erhalten.
                   key: ValueKey('epub-$size-$isDark'),
                   epubController: _controller,
@@ -189,7 +265,8 @@ class _EpubReaderPageState extends State<EpubReaderPage> {
                     if (mounted) setState(() {});
                   },
                 ),
-          bottomNavigationBar: BottomAppBar(
+                ),
+          bottomNavigationBar: !_chrome ? null : BottomAppBar(
             height: 52,
             padding: const EdgeInsets.symmetric(horizontal: 8),
             color: isDark ? const Color(0xFF121212) : null,

@@ -5,25 +5,48 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-/// EPUB-Lesestand je Buch (Schlüssel wie in der Bibliothek: Wurzel/relativer Pfad).
+/// Ein Lesezeichen in einem EPUB (Position als CFI, Fortschritt 0 bis 1 zur Anzeige).
+class EpubBookmark {
+  const EpubBookmark({required this.id, required this.cfi, required this.progress, required this.created});
+  final String id;
+  final String cfi;
+  final double progress;
+  final int created;
+
+  Map<String, Object?> toJson() => {'id': id, 'cfi': cfi, 'p': progress, 't': created};
+
+  static EpubBookmark? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final id = j['id'];
+    final cfi = j['cfi'];
+    if (id is! String || id.isEmpty || cfi is! String || cfi.isEmpty) return null;
+    final p = j['p'];
+    final t = j['t'];
+    return EpubBookmark(id: id, cfi: cfi, progress: p is num ? p.toDouble().clamp(0.0, 1.0) : 0, created: t is int ? t : 0);
+  }
+}
+
+/// EPUB-Lesestand und Lesezeichen je Buch (Schlüssel wie in der Bibliothek: Wurzel/relativer Pfad).
 ///
 /// Lokal in `pdf_library/epub_state.json`. Die EPUB-Datei selbst wird nie verändert.
-/// Version 1: `{"v":1,"cfi":{key: Position}}`. Unbekannte Versionen werden nicht gelesen und nicht überschrieben.
+/// Version 2: `{"v":2,"cfi":{key: Position},"bm":{key: [Lesezeichen]}}`.
+/// Version 1 (nur `cfi`) wird weiter gelesen. Unbekannte Versionen werden nicht gelesen und nicht überschrieben.
 class EpubState {
   EpubState._();
   static final instance = EpubState._();
   static final _log = Logger('EpubState');
 
-  static const version = 1;
+  static const version = 2;
 
   final cfi = <String, String>{};
+  final bookmarks = <String, List<EpubBookmark>>{};
   File? _file;
   var _loaded = false;
 
   static Map<String, String> decode(String raw) {
     try {
       final j = jsonDecode(raw);
-      if (j is! Map || j['v'] != version) return {};
+      if (j is! Map || (j['v'] != 1 && j['v'] != version)) return {};
       final c = j['cfi'];
       if (c is! Map) return {};
       return {
@@ -35,7 +58,29 @@ class EpubState {
     }
   }
 
-  static String encode(Map<String, String> cfi) => jsonEncode({'v': version, 'cfi': cfi});
+  static Map<String, List<EpubBookmark>> decodeBookmarks(String raw) {
+    try {
+      final j = jsonDecode(raw);
+      if (j is! Map || j['v'] != version) return {};
+      final b = j['bm'];
+      if (b is! Map) return {};
+      final out = <String, List<EpubBookmark>>{};
+      for (final e in b.entries) {
+        if (e.key is! String || e.value is! List) continue;
+        final l = [for (final x in e.value as List) ?EpubBookmark.fromJson(x)];
+        if (l.isNotEmpty) out[e.key as String] = l;
+      }
+      return out;
+    } on Object {
+      return {};
+    }
+  }
+
+  static String encode(Map<String, String> cfi, [Map<String, List<EpubBookmark>> bookmarks = const {}]) => jsonEncode({
+    'v': version,
+    'cfi': cfi,
+    'bm': {for (final e in bookmarks.entries) if (e.value.isNotEmpty) e.key: [for (final b in e.value) b.toJson()]},
+  });
 
   Future<void> load() async {
     if (_loaded) return;
@@ -43,7 +88,11 @@ class EpubState {
     await dir.create(recursive: true);
     _file = File(p.join(dir.path, 'epub_state.json'));
     try {
-      if (_file!.existsSync()) cfi.addAll(decode(await _file!.readAsString()));
+      if (_file!.existsSync()) {
+        final raw = await _file!.readAsString();
+        cfi.addAll(decode(raw));
+        bookmarks.addAll(decodeBookmarks(raw));
+      }
     } on Object catch (e) {
       _log.warning('EPUB-Lesestand nicht lesbar: $e');
     }
@@ -57,10 +106,43 @@ class EpubState {
     cfi[key] = position;
     final f = _file;
     if (f == null) return;
+    await _write(f);
+  }
+
+  Future<void> _write(File f) async {
     try {
-      await f.writeAsString(encode(cfi), flush: true);
+      await f.writeAsString(encode(cfi, bookmarks), flush: true);
     } on Object catch (e) {
       _log.warning('EPUB-Lesestand nicht gespeichert: $e');
     }
+  }
+
+  List<EpubBookmark> bookmarksOf(String key) => List.unmodifiable(bookmarks[key] ?? const <EpubBookmark>[]);
+
+  /// Setzt ein Lesezeichen, außer es gibt an dieser Stelle schon eines (dann wird es entfernt). `true` = gesetzt.
+  Future<bool> toggleBookmark(String key, String position, double progress) async {
+    final l = bookmarks.putIfAbsent(key, () => []);
+    final i = l.indexWhere((b) => b.cfi == position);
+    final added = i < 0;
+    if (added) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      l.add(EpubBookmark(id: '$now', cfi: position, progress: progress, created: now));
+      l.sort((a, b) => a.progress.compareTo(b.progress));
+    } else {
+      l.removeAt(i);
+    }
+    if (l.isEmpty) bookmarks.remove(key);
+    final f = _file;
+    if (f != null) await _write(f);
+    return added;
+  }
+
+  Future<void> removeBookmark(String key, String id) async {
+    final l = bookmarks[key];
+    if (l == null) return;
+    l.removeWhere((b) => b.id == id);
+    if (l.isEmpty) bookmarks.remove(key);
+    final f = _file;
+    if (f != null) await _write(f);
   }
 }
