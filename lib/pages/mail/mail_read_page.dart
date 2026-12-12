@@ -75,15 +75,8 @@ class _MailReadPageState extends State<MailReadPage> {
     try {
       if (_htmlMode) {
         final clean = sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages);
-        final m = MaskedHtml.mask(clean.html);
-        // DeepL nimmt höchstens ca. 128 KB je Anfrage: sehr große Mails als Text übersetzen.
-        if (m.html.length > 100000) {
-          final r = await Translator.translate(c.text);
-          _trText = r;
-          _showHtml = false;
-        } else {
-          _trHtml = m.restore(await Translator.translate(m.html, html: true));
-        }
+        // Nur die Textstellen gehen zum Übersetzer, das HTML-Gerüst bleibt wie es ist.
+        _trHtml = await translateHtmlTexts(clean.html, (t) => Translator.translateAll(t));
       } else {
         _trText = await Translator.translate(c.text);
       }
