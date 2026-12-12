@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
@@ -100,15 +101,11 @@ class _MailReadPageState extends State<MailReadPage> {
     if (plan != null && mounted) Navigator.pop(context, plan);
   }
 
-  /// Original-HTML der Mail als Datei teilen, zur Fehlersuche bei falscher Darstellung.
-  /// Enthält den Mailinhalt, aber nicht Absender, Empfänger oder Betreff.
-  Future<void> _shareSource() async {
+  /// Original-HTML der Mail anzeigen (Fehlersuche bei falscher Darstellung; dort auch kopieren und teilen).
+  void _showSource() {
     final html = _content?.html;
     if (html == null || html.isEmpty) return;
-    final dir = await getTemporaryDirectory();
-    final f = File('${dir.path}/mail-quelltext-${DateTime.now().millisecondsSinceEpoch}.html');
-    await f.writeAsString(html);
-    await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/html')]));
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailSourcePage(html: html)));
   }
 
   /// Spam markieren bzw. „Kein Spam“ (siehe Mail-Liste).
@@ -369,7 +366,7 @@ class _MailReadPageState extends State<MailReadPage> {
                 case 'html':
                   setState(() => _showHtml = !_showHtml);
                 case 'source':
-                  _shareSource();
+                  _showSource();
                 case 'translate':
                   _translate();
               }
@@ -389,7 +386,7 @@ class _MailReadPageState extends State<MailReadPage> {
               const PopupMenuItem(value: 'delete', child: Text('Endgültig löschen')),
               PopupMenuItem(value: 'translate', child: Text(!_haveTranslation ? 'Übersetzen (${Translator.providerLabel})' : (_showTranslated ? 'Original zeigen' : 'Übersetzung zeigen'))),
               if (hasHtml) PopupMenuItem(value: 'html', child: Text(_showHtml ? 'Als Text zeigen' : 'Formatiert zeigen')),
-              if (hasHtml) const PopupMenuItem(value: 'source', child: Text('HTML-Quelltext teilen (Fehlersuche)')),
+              if (hasHtml) const PopupMenuItem(value: 'source', child: Text('HTML-Quelltext anzeigen')),
             ],
           ),
         ],
@@ -473,6 +470,54 @@ class _MailReadPageState extends State<MailReadPage> {
                   SelectableText(c.text.isEmpty ? '(Kein Text)' : c.text),
               ],
             ),
+    );
+  }
+}
+
+/// Zeigt den HTML-Quelltext einer Mail zum Lesen, Kopieren und Teilen.
+/// Der Quelltext enthält den Mailinhalt, aber nicht Absender, Empfänger oder Betreff.
+class MailSourcePage extends StatelessWidget {
+  const MailSourcePage({super.key, required this.html});
+
+  final String html;
+
+  Future<void> _share() async {
+    final dir = await getTemporaryDirectory();
+    final f = File('${dir.path}/mail-quelltext-${DateTime.now().millisecondsSinceEpoch}.html');
+    await f.writeAsString(html);
+    await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/html')]));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // In Blöcken anzeigen: Ein einziger Text mit 100 KB wäre träge.
+    final lines = html.split('\n');
+    const block = 120;
+    final chunks = [for (var i = 0; i < lines.length; i += block) lines.skip(i).take(block).join('\n')];
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('HTML-Quelltext'),
+        actions: [
+          IconButton(
+            key: const Key('mail-source-copy'),
+            tooltip: 'Alles kopieren',
+            icon: const Icon(Icons.copy),
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              await Clipboard.setData(ClipboardData(text: html));
+              messenger.showSnackBar(const SnackBar(content: Text('Quelltext kopiert.')));
+            },
+          ),
+          IconButton(key: const Key('mail-source-share'), tooltip: 'Als Datei teilen', icon: const Icon(Icons.ios_share), onPressed: _share),
+        ],
+      ),
+      body: Scrollbar(
+        child: ListView.builder(
+          padding: const EdgeInsets.all(12),
+          itemCount: chunks.length,
+          itemBuilder: (_, i) => SelectableText(chunks[i], style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+        ),
+      ),
     );
   }
 }

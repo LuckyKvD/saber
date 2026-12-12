@@ -103,6 +103,7 @@ CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, 
   final body = doc.body ?? doc.documentElement!;
   clean(body);
   _widenTables(body);
+  _flattenDeepTables(body);
   return CleanHtml(body.innerHtml, blockedRemote: blocked);
 }
 
@@ -128,5 +129,25 @@ void _widenTables(Element root) {
     if (hasWidth) continue;
     final sep = style.isEmpty || style.trimRight().endsWith(';') ? '' : ';';
     t.attributes['style'] = '$style${sep}width:100%';
+  }
+}
+
+/// Newsletter bauen ihr Layout aus vielen ineinander geschachtelten Tabellen mit `width="100%"`/`width="844"`.
+/// Die Anzeige löst solche Prozentbreiten in Tabellen ohne feste Elternbreite auf die Mindestbreite auf
+/// (eine Überschrift wird Buchstabe für Buchstabe umbrochen). Ab vier Tabellenebenen entfallen deshalb alle
+/// `width`-Attribute der Tabellen; die Inhalte nehmen dann ihre natürliche Breite. Einfache Mails bleiben unberührt.
+/// Gemessen an einem echten Newsletter: Überschrift vorher 84 px breit, 4+ Zeilen; danach eine Zeile.
+void _flattenDeepTables(Element root) {
+  var deepest = 0;
+  for (final t in root.querySelectorAll('table')) {
+    var depth = 0;
+    for (Element? p = t.parent; p != null; p = p.parent) {
+      if (p.localName == 'table') depth++;
+    }
+    if (depth > deepest) deepest = depth;
+  }
+  if (deepest < 3) return;
+  for (final t in root.querySelectorAll('table')) {
+    t.attributes.remove('width');
   }
 }
