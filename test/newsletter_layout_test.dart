@@ -20,7 +20,7 @@ Future<({double w, double h})> _measure(WidgetTester t, String html, double widt
   );
   await t.pumpAndSettle();
   final f = find.textContaining(needle, findRichText: true);
-  if (f.evaluate().isEmpty) return (w: -1, h: -1);
+  if (f.evaluate().isEmpty) return (w: -1.0, h: -1.0);
   final s = t.getSize(f.first);
   return (w: s.width, h: s.height);
 }
