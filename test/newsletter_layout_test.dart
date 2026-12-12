@@ -55,9 +55,10 @@ void main() {
     var ok0 = true;
     for (final e in variants.entries) {
       final m = await _measure(t, e.value, 420, 'Beiträge');
-      lines.add('${e.key}: Überschrift ${m.w.round()} x ${m.h.round()}');
+      final n = await _measure(t, e.value, 1000, 'Beiträge');
+      lines.add('${e.key}: 420dp -> ${m.w.round()} x ${m.h.round()}; 1000dp -> ${n.w.round()} x ${n.h.round()}');
       if (e.key.startsWith('V0') && (m.h < 0 || m.h > 70)) ok0 = false;
     }
-    expect(ok0, isTrue, reason: 'Überschrift umbricht:\n${lines.join('\n')}');
+    fail('Messwerte (Diagnose, absichtlich rot):\n${lines.join('\n')}\nok0=$ok0');
   });
 }
