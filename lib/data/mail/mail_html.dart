@@ -160,6 +160,10 @@ void _unwrapDeepTables(Element root) {
     return rows;
   }
 
+  // Feste Höhen aus Tabellen würden überlaufen, sobald die Zellen untereinander stehen: nur noch Mindesthöhe.
+  String minHeight(String style) =>
+      style.replaceAllMapped(RegExp(r'(^|;)(\s*)height\s*:', caseSensitive: false), (m) => '${m[1]}${m[2]}min-height:');
+
   String addStyle(String style, String add) {
     if (style.trim().isEmpty) return add;
     return '${style.trimRight()}${style.trimRight().endsWith(';') ? '' : ';'}$add';
@@ -173,7 +177,7 @@ void _unwrapDeepTables(Element root) {
 
     final div = Element.tag('div');
     final tStyle = t.attributes['style'];
-    if (tStyle != null) div.attributes['style'] = tStyle;
+    if (tStyle != null) div.attributes['style'] = minHeight(tStyle);
     if (t.attributes['class'] != null) div.attributes['class'] = t.attributes['class']!;
     for (var i = 0; i < rows.length; i++) {
       final cells = cellsPerRow[i];
@@ -183,10 +187,10 @@ void _unwrapDeepTables(Element root) {
       if (decorative) continue;
       final rowDiv = Element.tag('div');
       final rStyle = rows[i].attributes['style'];
-      if (rStyle != null) rowDiv.attributes['style'] = rStyle;
+      if (rStyle != null) rowDiv.attributes['style'] = minHeight(rStyle);
       for (final cell in cells) {
         final cellDiv = Element.tag('div');
-        var style = cell.attributes['style'] ?? '';
+        var style = minHeight(cell.attributes['style'] ?? '');
         final align = cell.attributes['align']?.toLowerCase();
         if (align == 'center' || align == 'right' || align == 'left') style = addStyle(style, 'text-align:$align');
         final bg = cell.attributes['bgcolor'];
