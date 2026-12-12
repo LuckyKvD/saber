@@ -112,6 +112,8 @@ abstract class Gesamtsicherung {
           ),
         );
         progress?.call(i + 1, files.length);
+        // Der Oberfläche und der Speicherbereinigung Luft lassen (sonst friert die App bei vielen großen Dateien ein).
+        await Future<void>.delayed(const Duration(milliseconds: 1));
       }
 
       final hasSettings = settings.isNotEmpty;
@@ -227,6 +229,7 @@ abstract class Gesamtsicherung {
       }
       await onFile?.call(d, plain);
       progress?.call(++done, manifest.files.length);
+      await Future<void>.delayed(const Duration(milliseconds: 1));
     }
     return manifest;
   });
