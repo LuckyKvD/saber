@@ -53,6 +53,27 @@ class _LauncherTileState extends State<LauncherTile> with WidgetsBindingObserver
     }
   }
 
+  Future<void> _showExitReasons() async {
+    final l = await LauncherApi.exitReasons();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Letzte Beendigungen von Feder'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: l.isEmpty
+              ? const Text('Android hat dazu nichts gespeichert (oder die Android-Version ist zu alt: Das gibt es ab Android 11).')
+              : ListView(
+                  shrinkWrap: true,
+                  children: [for (final e in l) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(e.line, key: const Key('exit-reason-line')))],
+                ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Schließen'))],
+      ),
+    );
+  }
+
   Future<void> _toggle(bool on) async {
     final s = await LauncherApi.setHomeEnabled(on);
     if (mounted) setState(() => _state = s);
@@ -107,6 +128,13 @@ class _LauncherTileState extends State<LauncherTile> with WidgetsBindingObserver
           subtitle: 'Wie bei anderen Startbildschirmen: Feder erscheint nicht als Karte in der Übersicht. Wirkt nur, wenn Feder der Startbildschirm ist.',
           icon: Icons.visibility_off_outlined,
           pref: stows.hideFromRecents,
+        ),
+        SettingsButton(
+          key: const Key('launcher-exit-reasons'),
+          title: 'Warum wurde Feder zuletzt beendet?',
+          subtitle: 'Zeigt, was Android über die letzten Abstürze und Beendigungen von Feder weiß (Absturz, zu wenig Speicher, nicht reagiert).',
+          icon: Icons.bug_report_outlined,
+          onPressed: _showExitReasons,
         ),
         SettingsButton(
           title: 'Feder-App-Info',

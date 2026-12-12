@@ -355,6 +355,16 @@ abstract class LauncherApi {
 
   static Future<void> requestHome() => _channel.invokeMethod<void>('requestHome');
 
+  /// Warum der Prozess von Feder zuletzt beendet wurde (neueste zuerst; leer unter Android 11).
+  static Future<List<ExitReason>> exitReasons() async {
+    try {
+      final l = await _channel.invokeMethod<List<Object?>>('exitReasons') ?? const [];
+      return [for (final m in l) ?ExitReason.fromMap(m)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Blendet Feder in der App-Übersicht aus (nur wirksam, wenn Feder Startbildschirm ist).
   static Future<bool> hideFromRecents(bool on) async {
     try {
@@ -390,5 +400,34 @@ class _BackGuard with WidgetsBindingObserver {
       unawaited(LauncherApi.refreshBadges());
       unawaited(LauncherApi.refreshMedia());
     }
+  }
+}
+
+
+/// Ein Eintrag der Beendigungsgründe, die Android zu Feders Prozess führt.
+class ExitReason {
+  const ExitReason({required this.time, required this.reason, required this.description, required this.rssKb});
+  final DateTime time;
+  final String reason;
+  final String description;
+  final int rssKb;
+
+  static ExitReason? fromMap(Object? m) {
+    if (m is! Map) return null;
+    final t = m['time'];
+    final r = m['reason'];
+    if (t is! int || r is! String) return null;
+    final d = m['description'];
+    final rss = m['rssKb'];
+    return ExitReason(time: DateTime.fromMillisecondsSinceEpoch(t), reason: r, description: d is String ? d : '', rssKb: rss is int ? rss : 0);
+  }
+
+  /// Eine Zeile zum Lesen, z. B. „13.12. 21:04 · Zu wenig Speicher (vom System beendet) · 812 MB“.
+  String get line {
+    String two(int v) => v.toString().padLeft(2, '0');
+    final when = '${time.day}.${time.month}. ${two(time.hour)}:${two(time.minute)}';
+    final mem = rssKb > 0 ? ' · ${(rssKb / 1024).round()} MB belegt' : '';
+    final desc = description.isEmpty ? '' : '\n$description';
+    return '$when · $reason$mem$desc';
   }
 }

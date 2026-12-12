@@ -65,6 +65,43 @@ class LauncherChannel(private val activity: Activity) {
         override fun onPackagesUnavailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) = changed()
     }
 
+    /**
+     * Warum der Prozess von Feder zuletzt beendet wurde (Android 11+): Absturz, ANR, zu wenig Speicher,
+     * vom System beendet, Nutzer … Das System hält diese Einträge selbst vor; es wird nichts mitgeschrieben.
+     */
+    private fun exitReasons(): List<Map<String, Any?>> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        return try {
+            val am = activity.getSystemService(android.app.ActivityManager::class.java)
+            am.getHistoricalProcessExitReasons(activity.packageName, 0, 12).map {
+                mapOf(
+                    "time" to it.timestamp,
+                    "reason" to when (it.reason) {
+                        android.app.ApplicationExitInfo.REASON_ANR -> "ANR (App reagiert nicht)"
+                        android.app.ApplicationExitInfo.REASON_CRASH -> "Absturz (Java/Kotlin)"
+                        android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Absturz (nativ)"
+                        android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "Zu wenig Speicher (vom System beendet)"
+                        android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Zu hoher Ressourcenverbrauch"
+                        android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "Vom Nutzer beendet"
+                        android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "Vom Nutzer gestoppt"
+                        android.app.ApplicationExitInfo.REASON_SIGNALED -> "Signal (z. B. Speicherräuber/Killer)"
+                        android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Start fehlgeschlagen"
+                        android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "Berechtigung geändert"
+                        android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "Abhängiger Prozess beendet"
+                        android.app.ApplicationExitInfo.REASON_FREEZER -> "Eingefroren (Energiesparen)"
+                        android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "Selbst beendet"
+                        else -> "Sonstiges (${it.reason})"
+                    },
+                    "description" to (it.description ?: ""),
+                    "importance" to it.importance,
+                    "rssKb" to it.rss,
+                )
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     /** Mehrere Änderungen kurz hintereinander (App-Update) werden zu einer Meldung zusammengefasst. */
     private fun changed() {
         changeNotify?.let { ui.removeCallbacks(it) }
@@ -145,6 +182,7 @@ class LauncherChannel(private val activity: Activity) {
                         hideWanted = call.argument<Boolean>("on") ?: false
                         result.success(applyHide())
                     }
+                    "exitReasons" -> result.success(exitReasons())
                     "badges" -> result.success(FederNotificationListener.counts)
                     "activeMessages" -> result.success(FederNotificationListener.instance?.snapshotMessages() ?: emptyList<Map<String, Any>>())
                     "dismissMessages" -> result.success(FederNotificationListener.instance?.dismissMessages() ?: 0)
