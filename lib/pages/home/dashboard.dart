@@ -1283,14 +1283,16 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         mainAxisSize: MainAxisSize.min,
         children: [
           if (LauncherApi.supported) ...[
-            GestureDetector(
+            Semantics(
+              label: 'Favoriten und Alle Apps',
+              child: GestureDetector(
               // Langes Drücken: gleich „Alle Apps“; Tippen: Schnellauswahl mit den Favoriten.
               onLongPress: _openAllApps,
               child: FloatingActionButton(
             mini: MediaQuery.sizeOf(context).width < 600,
               key: const Key('apps-fab'),
               heroTag: 'apps-fab',
-              tooltip: 'Favoriten und Alle Apps',
+              // Kein tooltip: Der FAB-Tooltip fängt das lange Drücken ab, dann käme „Alle Apps“ nie.
               onPressed: _openFavoritesSheet,
               child: ValueListenableBuilder<Map<String, int>>(
                 valueListenable: LauncherApi.badges,
@@ -1306,6 +1308,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                   );
                 },
               ),
+            ),
             ),
             ),
             SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 8 : 12),
