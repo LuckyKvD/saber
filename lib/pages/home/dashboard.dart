@@ -1256,14 +1256,16 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         children: [
           if (LauncherApi.supported) ...[
             FloatingActionButton(
+            mini: MediaQuery.sizeOf(context).width < 600,
               key: const Key('apps-fab'),
               heroTag: 'apps-fab',
               tooltip: 'Alle Apps',
               onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AllAppsPage())),
               child: const Icon(Icons.apps),
             ),
-            const SizedBox(width: 12),
+            SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 8 : 12),
             FloatingActionButton(
+            mini: MediaQuery.sizeOf(context).width < 600,
               key: const Key('camera-fab'),
               heroTag: 'camera-fab',
               tooltip: 'Kamera starten',
@@ -1275,24 +1277,27 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               },
               child: const Icon(Icons.photo_camera_outlined),
             ),
-            const SizedBox(width: 12),
+            SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 8 : 12),
           ],
           FloatingActionButton(
+            mini: MediaQuery.sizeOf(context).width < 600,
             key: const Key('voice-fab'),
             heroTag: 'voice-fab',
             tooltip: 'Schnelle Sprachaufnahme (startet sofort)',
             onPressed: () => showVoiceSheet(context, autoStart: true),
             child: const Icon(Icons.mic),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 8 : 12),
           FloatingActionButton(
+            mini: MediaQuery.sizeOf(context).width < 600,
             heroTag: 'dial-fab',
             tooltip: 'Telefon: Nummer wählen, Kontakte',
             onPressed: _openDialPad,
             child: const Icon(Icons.dialpad),
           ),
-          const SizedBox(width: 12),
-          FloatingActionButton(heroTag: 'add-fab', tooltip: 'Termin, Aufgabe oder Kontakt anlegen', onPressed: _add, child: const Icon(Icons.add)),
+          SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 8 : 12),
+          FloatingActionButton(
+            mini: MediaQuery.sizeOf(context).width < 600,heroTag: 'add-fab', tooltip: 'Termin, Aufgabe oder Kontakt anlegen', onPressed: _add, child: const Icon(Icons.add)),
         ],
       ),
       body: LayoutBuilder(
