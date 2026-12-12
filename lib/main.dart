@@ -35,6 +35,7 @@ import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/nextcloud/nc_http_overrides.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/notify/due_popup.dart';
+import 'package:saber/data/notify/message_popup.dart';
 import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/notify/note_reminders.dart';
@@ -664,6 +665,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         QuickNote.onWidgetOpen = App.showDashboardForWidget;
         LauncherApi.onHome = App.showDashboardForWidget;
         LauncherApi.onBackAtRoot = App.backToDashboard;
+        MessagePopup.instance.start();
         unawaited(LauncherApi.init());
         unawaited(LauncherApi.refresh());
         unawaited(LauncherApi.markReady());

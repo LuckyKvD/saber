@@ -90,6 +90,8 @@ class Stows {
   /// Launcher-Favoriten: JSON-Liste von Paketnamen; leer = noch nichts gewählt (Voreinstellung gilt).
   /// Musik-Leiste im Dashboard ausgeklappt (true) oder auf eine Zeile eingeklappt.
   final mediaBarOpen = PlainStow('mediaBarOpen', true, volatile: !_isOnMainIsolate);
+  /// Apps, deren neue Nachrichten als Fenster erscheinen: JSON-Liste von Paketnamen; leer = aus.
+  final messageAlertApps = PlainStow('messageAlertApps', '', volatile: !_isOnMainIsolate);
   final launcherFavorites = PlainStow('launcherFavorites', '', volatile: !_isOnMainIsolate);
   final mailSortAsc = PlainStow('mailSortAsc', false, volatile: !_isOnMainIsolate);
   final mailSwipeLeft = PlainStow('mailSwipeLeft', 'trash', volatile: !_isOnMainIsolate);

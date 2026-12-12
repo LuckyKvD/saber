@@ -12,6 +12,11 @@ class FederNotificationListener : NotificationListenerService() {
     companion object {
         @Volatile var counts: Map<String, Int> = emptyMap()
         @Volatile var onChange: ((Map<String, Int>) -> Unit)? = null
+
+        /** Apps, deren neue Nachrichten als Fenster erscheinen sollen (vom Nutzer einzeln gewählt). */
+        @Volatile var alertPackages: Set<String> = emptySet()
+        @Volatile var onMessage: ((Map<String, String>) -> Unit)? = null
+        private val seen = LinkedHashSet<String>()
     }
 
     override fun onListenerConnected() = update()
@@ -21,7 +26,32 @@ class FederNotificationListener : NotificationListenerService() {
         onChange?.invoke(counts)
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = update()
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        update()
+        if (sbn != null) maybeAlert(sbn)
+    }
+
+    /**
+     * Nur für vom Nutzer gewählte Apps: Absender und Text gehen kurz an das Fenster in Feder.
+     * Der Inhalt wird weder gespeichert noch irgendwohin gesendet.
+     */
+    private fun maybeAlert(sbn: StatusBarNotification) {
+        val cb = onMessage ?: return
+        if (!alertPackages.contains(sbn.packageName)) return
+        val n = sbn.notification
+        if (n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_GROUP_SUMMARY) != 0) return
+        val extras = n.extras ?: return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
+        val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: ""
+        if (title.isBlank() && text.isBlank()) return
+        // WhatsApp & Co. senden dieselbe Meldung mehrfach: gleiche Meldung nur einmal zeigen.
+        val id = sbn.key + "|" + text.hashCode()
+        synchronized(seen) {
+            if (!seen.add(id)) return
+            while (seen.size > 80) seen.remove(seen.first())
+        }
+        cb(mapOf("package" to sbn.packageName, "title" to title, "text" to text))
+    }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = update()
 

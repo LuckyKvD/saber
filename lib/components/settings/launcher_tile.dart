@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/settings/settings_button.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/pages/launcher/all_apps_page.dart';
+import 'package:saber/pages/launcher/message_apps_page.dart';
 
 /// Einstellungen: Feder als Startbildschirm anbieten, festlegen, Alle Apps.
 class LauncherTile extends StatefulWidget {
@@ -92,6 +93,12 @@ class _LauncherTileState extends State<LauncherTile> with WidgetsBindingObserver
                     'dort ⋮ und „Eingeschränkte Einstellungen zulassen“, dann nochmal hier.',
           icon: Icons.notifications_active_outlined,
           onPressed: () => LauncherApi.openNotificationAccess(),
+        ),
+        SettingsButton(
+          title: 'Nachrichten-Fenster',
+          subtitle: 'Für gewählte Apps (z. B. WhatsApp, Signal) ein Fenster mit Absender und Text bei neuen Nachrichten. Standard: aus.',
+          icon: Icons.chat_bubble_outline,
+          onPressed: _access == true ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MessageAppsPage())) : null,
         ),
         SettingsButton(
           title: 'Feder-App-Info',

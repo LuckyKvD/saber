@@ -121,6 +121,10 @@ class LauncherChannel(private val activity: Activity) {
                         }
                     }
                     "badges" -> result.success(FederNotificationListener.counts)
+                    "setMessageApps" -> {
+                        FederNotificationListener.alertPackages = (call.argument<List<String>>("packages") ?: emptyList()).toSet()
+                        result.success(null)
+                    }
                     "mediaSessions" -> {
                         media.ensureStarted()
                         result.success(media.snapshot())
@@ -156,6 +160,7 @@ class LauncherChannel(private val activity: Activity) {
             }
         }
         FederNotificationListener.onChange = { m -> ui.post { channel?.invokeMethod("badges", m) } }
+        FederNotificationListener.onMessage = { m -> ui.post { channel?.invokeMethod("message", m) } }
         if (!callbackRegistered) {
             callbackRegistered = true
             launcherApps.registerCallback(callback, ui)
@@ -164,6 +169,8 @@ class LauncherChannel(private val activity: Activity) {
 
     fun dispose() {
         FederNotificationListener.onChange = null
+        FederNotificationListener.onMessage = null
+        FederNotificationListener.alertPackages = emptySet()
         media.stop()
         if (callbackRegistered) {
             callbackRegistered = false

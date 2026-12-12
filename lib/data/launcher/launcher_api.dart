@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:saber/data/launcher/favorites.dart';
 import 'package:saber/data/launcher/media_state.dart';
+import 'package:saber/data/launcher/message_alert.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Eine startbare App (aus `LauncherApps`, deckt Arbeitsprofile ab).
@@ -54,6 +55,30 @@ abstract class LauncherApi {
 
   /// Offene Hinweise je App (Paketname → Anzahl aktiver Benachrichtigungen). Leer, solange der Benachrichtigungszugriff fehlt.
   static final badges = ValueNotifier<Map<String, int>>(const {});
+
+  /// Neue Nachricht einer gewählten App (Fenster in Feder). Wird von [MessagePopup] gesetzt.
+  static void Function(MessageAlert)? onMessage;
+
+  /// Apps, für die ein Nachrichten-Fenster erscheint (Paketnamen). Leer = aus.
+  static final messageApps = ValueNotifier<List<String>>(const []);
+
+  static void loadMessageApps() {
+    messageApps.value = MessageApps.parse(stows.messageAlertApps.value);
+    unawaited(_pushMessageApps());
+  }
+
+  static void setMessageApps(List<String> packages) {
+    messageApps.value = packages;
+    stows.messageAlertApps.value = MessageApps.encode(packages);
+    unawaited(_pushMessageApps());
+  }
+
+  static Future<void> _pushMessageApps() async {
+    if (!supported) return;
+    try {
+      await _channel.invokeMethod<void>('setMessageApps', {'packages': messageApps.value});
+    } catch (_) {}
+  }
 
   /// Laufende Wiedergaben anderer Apps (Musik, Podcasts). Leer ohne Benachrichtigungszugriff.
   static final media = ValueNotifier<List<MediaItem>>(const []);
@@ -143,6 +168,7 @@ abstract class LauncherApi {
     _inited = true;
     unawaited(refreshHomeState());
     loadFavorites();
+    loadMessageApps();
     unawaited(refreshBadges());
     unawaited(refreshMedia());
     // Erst nach dem Router registrieren: Der Router darf „Zurück“ zuerst bearbeiten (Seiten schließen, Dialoge).
@@ -153,6 +179,10 @@ abstract class LauncherApi {
       if (call.method == 'homePressed') await onHome?.call();
       if (call.method == 'badges') badges.value = _parseBadges(call.arguments);
       if (call.method == 'media') unawaited(refreshMedia());
+      if (call.method == 'message') {
+        final a = MessageAlert.fromMap((call.arguments as Map).cast<Object?, Object?>());
+        if (!a.isEmpty) onMessage?.call(a);
+      }
     });
   }
 
