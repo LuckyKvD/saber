@@ -271,7 +271,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       if (!mounted) return;
       if (acc == null || header == null) return showTab();
       final sync = MailSync(acc, db);
-      final plan = await Navigator.of(context).push<PlannedMailAction>(MaterialPageRoute(builder: (_) => MailReadPage(sync: sync, header: header)));
+      // Erst den Mail-Reiter zeigen (das Dashboard kann verdeckt sein), dann die Mail über dem Haupt-Navigator öffnen.
+      final nav = Navigator.of(context, rootNavigator: true);
+      showTab();
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      final plan = await nav.push<PlannedMailAction>(MaterialPageRoute(builder: (_) => MailReadPage(sync: sync, header: header)));
       if (plan != null) {
         try {
           await plan.run(sync);
