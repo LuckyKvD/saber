@@ -6,6 +6,7 @@ import 'package:saber/data/kino/live_epg.dart';
 import 'package:saber/data/kino/live_tv.dart';
 import 'package:saber/data/kino/mediathek.dart';
 import 'package:saber/data/kino/mediathek_kind.dart';
+import 'package:saber/data/kino/mediathek_thumb.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
 
 typedef MediathekSearcher = Future<MediathekResult> Function({String text, String? channel, int minMinutes, int offset});
@@ -302,7 +303,7 @@ class _MediathekTabState extends State<_MediathekTab> {
       children: [
         ListTile(
           onTap: () => unawaited(_play(i)),
-          leading: _ChannelBadge(channel: i.channel, watched: p.watched),
+          leading: _Thumb(item: i, watched: p.watched),
           title: Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: Text([i.subtitle, _date(i.timestamp)].where((s) => s.isNotEmpty).join(' · ') + (i.description.isEmpty ? '' : '\n${i.description}'), maxLines: 3, overflow: TextOverflow.ellipsis),
           isThreeLine: i.description.isNotEmpty,
@@ -319,7 +320,72 @@ class _MediathekTabState extends State<_MediathekTab> {
   }
 }
 
-/// Rundes Sender-Kürzel als Platzhalter für ein Vorschaubild (die Quelle liefert keine Bilder).
+/// Vorschaubild des Beitrags (aus der Beitragsseite); bis es da ist oder wenn es keines gibt, ein Sender-Kürzel.
+class _Thumb extends StatefulWidget {
+  const _Thumb({required this.item, required this.watched});
+  final MediathekItem item;
+  final bool watched;
+
+  @override
+  State<_Thumb> createState() => _ThumbState();
+}
+
+class _ThumbState extends State<_Thumb> {
+  String? _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _url = MediathekThumbs.cached(widget.item);
+    if (_url == null) unawaited(_find());
+  }
+
+  @override
+  void didUpdateWidget(_Thumb old) {
+    super.didUpdateWidget(old);
+    if (old.item.id != widget.item.id) {
+      _url = MediathekThumbs.cached(widget.item);
+      if (_url == null) unawaited(_find());
+    }
+  }
+
+  Future<void> _find() async {
+    final id = widget.item.id;
+    final u = await MediathekThumbs.thumbFor(widget.item);
+    if (mounted && u != null && widget.item.id == id) setState(() => _url = u);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final badge = _ChannelBadge(channel: widget.item.channel, watched: false);
+    return SizedBox(
+      width: 80,
+      height: 48,
+      child: Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.expand,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: _url == null
+                ? Center(child: badge)
+                : Image.network(
+                    _url!,
+                    key: Key('mt-thumb-${widget.item.id}'),
+                    fit: BoxFit.cover,
+                    cacheWidth: 240,
+                    errorBuilder: (_, _, _) => Center(child: badge),
+                    loadingBuilder: (_, child, prog) => prog == null ? child : Center(child: badge),
+                  ),
+          ),
+          if (widget.watched) const Positioned(right: -4, bottom: -4, child: Icon(Icons.check_circle, size: 18, color: Colors.green)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Rundes Sender-Kürzel als Platzhalter für das Vorschaubild.
 class _ChannelBadge extends StatelessWidget {
   const _ChannelBadge({required this.channel, required this.watched});
   final String channel;

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/kino/live_epg.dart';
 import 'package:saber/data/kino/mediathek.dart';
 import 'package:saber/data/kino/mediathek_kind.dart';
+import 'package:saber/data/kino/mediathek_thumb.dart';
 
 MediathekItem _i(String title, {String topic = '', String channel = 'ARD', int minutes = 45, int ts = 1700000000}) => MediathekItem(
   id: '$channel|$title|$ts',
@@ -93,6 +94,42 @@ void main() {
         _i('gestern', ts: ts(DateTime(2026, 12, 12, 8))),
       ], now: now);
       expect(rows.where((r) => r.header != null).map((r) => r.header), ['Heute (1)', 'Gestern (1)']);
+    });
+  });
+
+  group('Vorschaubild', () {
+    test('liest og:image in beiden Attributreihenfolgen, löst relative Adressen auf, macht https daraus', () {
+      expect(MediathekThumbs.parseImage('<head><meta property="og:image" content="https://a.de/b.jpg"></head>', 'https://x.de/v'), 'https://a.de/b.jpg');
+      expect(MediathekThumbs.parseImage("<meta content='/img/c.jpg?a=1&amp;b=2' property='og:image'>", 'https://x.de/v/1'), 'https://x.de/img/c.jpg?a=1&b=2');
+      expect(MediathekThumbs.parseImage('<meta property="og:image" content="http://a.de/d.jpg">', 'https://x.de/v'), 'https://a.de/d.jpg');
+    });
+
+    test('og:image hat Vorrang vor twitter:image; ohne Tag null', () {
+      const html = '<meta name="twitter:image" content="https://t.de/t.jpg"><meta property="og:image" content="https://o.de/o.jpg">';
+      expect(MediathekThumbs.parseImage(html, 'https://x.de'), 'https://o.de/o.jpg');
+      expect(MediathekThumbs.parseImage('<meta name="twitter:image" content="https://t.de/t.jpg">', 'https://x.de'), 'https://t.de/t.jpg');
+      expect(MediathekThumbs.parseImage('<html><head></head></html>', 'https://x.de'), isNull);
+      expect(MediathekThumbs.parseImage('<meta property="og:image" content="">', 'https://x.de'), isNull);
+    });
+
+    test('Abruf: merkt sich das Bild, fragt je Beitrag nur einmal, Fehlschlag wird nicht wiederholt', () async {
+      MediathekThumbs.reset();
+      MediathekThumbs.loadStore = () async => {};
+      MediathekThumbs.saveStore = (_) async {};
+      var calls = 0;
+      MediathekThumbs.fetcher = (url) async {
+        calls++;
+        return url.contains('gut') ? 'https://img.de/x.jpg' : null;
+      };
+      final gut = MediathekItem(id: 'a', channel: 'ZDF', topic: '', title: 't', website: 'https://zdf.de/gut');
+      final schlecht = MediathekItem(id: 'b', channel: 'ZDF', topic: '', title: 't', website: 'https://zdf.de/nichts');
+      expect(await MediathekThumbs.thumbFor(gut), 'https://img.de/x.jpg');
+      expect(await MediathekThumbs.thumbFor(gut), 'https://img.de/x.jpg');
+      expect(MediathekThumbs.cached(gut), 'https://img.de/x.jpg');
+      expect(await MediathekThumbs.thumbFor(schlecht), isNull);
+      expect(await MediathekThumbs.thumbFor(schlecht), isNull);
+      expect(calls, 2);
+      MediathekThumbs.reset();
     });
   });
 }
