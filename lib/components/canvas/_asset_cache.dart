@@ -149,6 +149,19 @@ class OrderedAssetCache {
     }
   }
 
+  /// Feder: Position einer schon eingetragenen Datei, oder null.
+  int? findFile(File file) {
+    final i = _cache.indexWhere((o) => o is File && o.path == file.path);
+    return i == -1 ? null : i;
+  }
+
+  /// Feder: Position schon eingetragener Bytes (gleiches Objekt oder gleicher Inhalt), oder null.
+  int? findBytes(List<int> bytes) {
+    var i = _cache.indexOf(bytes);
+    if (i == -1) i = _cache.indexWhere((o) => o is List<int> && listEq(bytes, o));
+    return i == -1 ? null : i;
+  }
+
   /// The number of (distinct) items in the cache.
   int get length => _cache.length;
   bool get isEmpty => _cache.isEmpty;

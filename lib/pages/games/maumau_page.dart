@@ -270,7 +270,7 @@ class _MauMauPageState extends State<MauMauPage> {
       body: LayoutBuilder(
         builder: (context, outer) {
           final wide = outer.maxWidth >= 720;
-          final game = _gameArea(myTurn, hand, status);
+          final game = _gameArea(myTurn, hand, status, compactRules: !wide);
           if (!wide) return game;
           return Row(
             children: [
@@ -290,10 +290,11 @@ class _MauMauPageState extends State<MauMauPage> {
     );
   }
 
-  Widget _gameArea(bool myTurn, List<PlayingCard> hand, String status) {
+  Widget _gameArea(bool myTurn, List<PlayingCard> hand, String status, {required bool compactRules}) {
     return LayoutBuilder(
         builder: (context, box) {
-          final cw = min(120.0, (box.maxWidth - 24) / 3.9);
+          final sideW = compactRules ? max(150.0, box.maxWidth * 0.36) : 0.0;
+          final cw = min(112.0, (box.maxWidth - sideW - 24) / 2.5);
           final hw = min(104.0, (box.maxWidth - 24) / 3.6);
           return Column(
             children: [
@@ -331,36 +332,73 @@ class _MauMauPageState extends State<MauMauPage> {
                   ],
                 ),
               ),
-              const Spacer(),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  GestureDetector(key: const Key('maumau-stock'), onTap: _tapStock, child: CardBack(width: cw)),
-                  SizedBox(width: cw * 0.4),
-                  CardFace(_g.top, width: cw),
-                  SizedBox(width: cw * 0.4),
-                  SizedBox(
-                    width: cw,
-                    child: Column(
-                      children: [
-                        if (_g.wish != null) Text('Wunsch\n${_g.wish!.symbol}', textAlign: TextAlign.center, style: TextStyle(color: _g.wish!.red ? Colors.redAccent.shade100 : Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                        if (_g.pendingDraw > 0) Text('+${_g.pendingDraw}', key: const Key('maumau-pending'), style: const TextStyle(color: Colors.amber, fontSize: 22, fontWeight: FontWeight.bold)),
-                      ],
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              GestureDetector(key: const Key('maumau-stock'), onTap: _tapStock, child: CardBack(width: cw)),
+                              SizedBox(width: cw * 0.35),
+                              Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  CardFace(_g.top, width: cw),
+                                  if (_g.wish != null)
+                                    Positioned(
+                                      top: -8,
+                                      right: -8,
+                                      child: Container(
+                                        key: const Key('maumau-wish'),
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.amber, width: 2)),
+                                        child: Text('Wunsch ${_g.wish!.symbol}', style: TextStyle(color: _g.wish!.red ? Colors.red.shade800 : Colors.black, fontWeight: FontWeight.bold, fontSize: 13)),
+                                      ),
+                                    ),
+                                  if (_g.pendingDraw > 0)
+                                    Positioned(
+                                      bottom: -8,
+                                      right: -8,
+                                      child: Container(
+                                        key: const Key('maumau-pending'),
+                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                        decoration: BoxDecoration(color: Colors.amber, borderRadius: BorderRadius.circular(14)),
+                                        child: Text('+${_g.pendingDraw}', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 16)),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Text(_g.log.isEmpty ? '' : _g.log.join(' '), textAlign: TextAlign.center, maxLines: 3, style: const TextStyle(color: Colors.white70)),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Text(status, key: const Key('maumau-status'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                    if (compactRules)
+                      Container(
+                        key: const Key('maumau-rules-compact'),
+                        width: sideW,
+                        margin: const EdgeInsets.only(right: 8, bottom: 4),
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(10)),
+                        child: const SingleChildScrollView(child: _CompactRules()),
+                      ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(_g.log.isEmpty ? '' : _g.log.join(' '), textAlign: TextAlign.center, maxLines: 3, style: const TextStyle(color: Colors.white70)),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text(status, key: const Key('maumau-status'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              ),
-              const Spacer(),
               if (myTurn && _g.drew)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
@@ -393,6 +431,33 @@ class _MauMauPageState extends State<MauMauPage> {
             ],
           );
         },
+    );
+  }
+}
+
+/// Kurzregeln im freien Feld rechts neben dem Ablagestapel.
+class _CompactRules extends StatelessWidget {
+  const _CompactRules();
+
+  @override
+  Widget build(BuildContext context) {
+    const h = TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12);
+    const t = TextStyle(color: Colors.white70, fontSize: 11.5, height: 1.25);
+    Widget r(String head, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text.rich(TextSpan(children: [TextSpan(text: '$head ', style: h), TextSpan(text: text, style: t)])),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Regeln', style: h),
+        const SizedBox(height: 4),
+        r('Legen:', 'gleiche Farbe oder gleicher Wert. Passt nichts: ziehen, passt sie, legen, sonst passen.'),
+        r('7:', 'der Nächste zieht 2. Er kann eine 7 darauflegen, dann 4, 6 …'),
+        r('8:', 'der Nächste setzt aus.'),
+        r('Bube:', 'passt immer. Du wünschst eine Farbe.'),
+        r('Sieg:', 'wer zuerst keine Karte hat.'),
+      ],
     );
   }
 }

@@ -9,7 +9,10 @@ class PdfEditorImage extends EditorImage {
 
   /// If the pdf needs to be loaded from disk, this is the File
   /// that the pdf will be loaded from.
-  final File? pdfFile;
+  ///
+  /// Feder: Nicht final, weil sich die Nummer der Anhangsdatei der Notiz beim
+  /// Speichern ändern kann; der Editor trägt sie danach neu ein.
+  File? pdfFile;
 
   final _pdfDocument = ValueNotifier<PdfDocument?>(null);
 

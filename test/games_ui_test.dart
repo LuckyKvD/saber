@@ -122,6 +122,7 @@ void main() {
     await t.pumpWidget(const MaterialApp(home: MauMauPage(seed: 3, aiDelay: Duration.zero)));
     await t.pump();
     expect(find.byKey(const Key('maumau-rules-panel')), findsNothing);
+    expect(find.byKey(const Key('maumau-rules-compact')), findsOneWidget);
     await t.tap(find.byKey(const Key('maumau-rules-btn')));
     await t.pumpAndSettle();
     expect(find.textContaining('7 – Doppelt ziehen'), findsOneWidget);

@@ -1868,6 +1868,18 @@ class EditorState extends State<Editor> {
         }
       }
     }
+    // PDF-Seiten merken sich die Anhangsdatei der Notiz (…sbn2.N). Fehlt sie
+    // (Nummern haben sich verschoben, Notiz umbenannt), die Bytes im Speicher nehmen.
+    for (final page in coreInfo.pages) {
+      for (final image in [?page.backgroundImage, ...page.images]) {
+        if (image is PdfEditorImage &&
+            image.pdfFile != null &&
+            image.pdfBytes != null &&
+            !image.pdfFile!.existsSync()) {
+          image.pdfFile = null;
+        }
+      }
+    }
     final Uint8List bson;
     final OrderedAssetCache assets;
     coreInfo.assetCache.allowRemovingAssets = false;
@@ -1877,6 +1889,18 @@ class EditorState extends State<Editor> {
       );
     } finally {
       coreInfo.assetCache.allowRemovingAssets = true;
+    }
+    // Welche Nummer jede PDF-Seite nach dem Speichern hat (sonst zeigt sie beim
+    // nächsten Speichern auf eine verschobene oder gelöschte Datei).
+    final pdfRemaps = <(PdfEditorImage, int)>[];
+    for (final page in coreInfo.pages) {
+      for (final image in [?page.backgroundImage, ...page.images]) {
+        if (image is! PdfEditorImage) continue;
+        final idx = image.pdfFile != null
+            ? assets.findFile(image.pdfFile!)
+            : (image.pdfBytes != null ? assets.findBytes(image.pdfBytes!) : null);
+        if (idx != null) pdfRemaps.add((image, idx));
+      }
     }
     try {
       // Erst alles lesen, dann schreiben (sonst werden Dateien ueberschrieben,
@@ -1890,6 +1914,9 @@ class EditorState extends State<Editor> {
           FileManager.writeFile('$filePath.$i', assetBytes[i], awaitWrite: true),
         FileManager.removeUnusedAssets(filePath, numAssets: assets.length),
       ]);
+      for (final (image, idx) in pdfRemaps) {
+        image.pdfFile = FileManager.getFile('$filePath.$idx');
+      }
       savingState.value = .saved;
       history.markLastChangeAsSaved();
       await _rememberDiskState(filePath);
