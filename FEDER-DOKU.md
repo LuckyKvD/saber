@@ -1323,3 +1323,14 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Lesen ohne Netz: Die Kontaktlisten (mit Fotos) liegen in einer eigenen Datei `contacts_cache.fdl` (ebenfalls verschlüsselt, sobald die Feder-Verschlüsselung aktiv ist), damit die Warteschlange klein bleibt. Die vollständige Karte eines Kontakts wird beim Öffnen gemerkt; nur so lässt sich ein Kontakt ohne Netz bearbeiten.
 - Nur mit Netz (nicht vorgemerkt): Favorit setzen, Gruppen ändern, Verschieben, Importieren, Aufräumen, Doppelte zusammenführen.
 - Grenzen: Ein offline neu angelegter Kontakt lässt sich erst nach der Übertragung ändern (Löschen nimmt ihn einfach aus der Warteschlange). Ist für einen Kontakt schon eine Änderung vorgemerkt, wird er erst nach der Übertragung wieder bearbeitbar. Änderungen werden feldweise auf den aktuellen Serverstand gelegt (Letzter gewinnt).
+
+## Mail-Aktionen ohne Netz (Offline-Phase 3)
+
+- Gelesen/ungelesen, Stern, Verschieben, Archivieren, Papierkorb und endgültig Löschen werden ohne Netz vorgemerkt (`mail.flags`, `mail.move`, `mail.delete`). Die Mail verschwindet bzw. ändert sich sofort in der Liste.
+- Beim nächsten Netz werden die Änderungen in der Reihenfolge übertragen, vor jedem Abgleich eines Ordners. Gleiche Markierungen derselben Mail werden zusammengefasst.
+- Schutz: Hat der Server den Ordner neu aufgebaut (UIDVALIDITY anders), wird nichts ausgeführt; die Zeile erscheint als abgelehnt mit „Erneut“/„Verwerfen“.
+- Postfachübergreifendes Verschieben bleibt nur online.
+
+## Widget: Mail öffnen
+
+- Ein Tipp auf eine Mail im Feder-Widget öffnet genau diese Mail (Ziel `open:mail:<Konto>|<Ordner>|<Nummer>`). Ist sie nicht mehr lokal vorhanden, öffnet sich der Mail-Reiter.
