@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/games/maumau_page.dart';
 import 'package:saber/pages/games/solitaer_page.dart';
 
 /// Auswahl der Spiele gegen den Computer bzw. allein.
@@ -18,11 +19,12 @@ class GamesPage extends StatelessWidget {
             subtitle: const Text('Klondike, 1 oder 3 Karten ziehen'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SolitaerPage())),
           ),
-          const ListTile(
-            leading: Icon(Icons.hourglass_empty),
-            title: Text('Mau-Mau'),
-            subtitle: Text('Folgt'),
-            enabled: false,
+          ListTile(
+            key: const Key('game-maumau'),
+            leading: const Icon(Icons.groups),
+            title: const Text('Mau-Mau'),
+            subtitle: const Text('Du gegen drei Computerspieler'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MauMauPage())),
           ),
         ],
       ),

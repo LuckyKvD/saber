@@ -10,7 +10,9 @@ import 'package:saber/data/image_library.dart';
 import 'package:saber/data/note_cover.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/games_page.dart';
+import 'package:saber/pages/games/maumau_page.dart';
 import 'package:saber/pages/games/solitaer_page.dart';
 import 'package:saber/pages/home/home.dart';
 
@@ -95,6 +97,29 @@ void main() {
     await t.tap(find.byKey(const Key('solitaer-undo')));
     await t.pump();
     expect(find.text('Solitär · 0 Züge'), findsOneWidget);
+  });
+
+  testWidgets('Mau-Mau: drei Gegner mit Fantasienamen, dein Name, fünf Karten', (t) async {
+    tester(t);
+    stows.maumauName.value = 'Testerin';
+    await t.pumpWidget(const MaterialApp(home: MauMauPage(seed: 3, aiDelay: Duration.zero)));
+    await t.pump();
+    for (var p = 1; p < 4; p++) {
+      expect(find.byKey(Key('maumau-opp-$p')), findsOneWidget);
+    }
+    expect(find.text('Testerin · 5 Karten'), findsOneWidget);
+    expect(find.byKey(const Key('maumau-status')), findsOneWidget);
+    var found = 0;
+    for (final n in maumauFantasyNames) {
+      if (find.text(n).evaluate().isNotEmpty) found++;
+    }
+    expect(found, 3);
+  });
+
+  testWidgets('Spiele-Auswahl zeigt Mau-Mau', (t) async {
+    tester(t);
+    await t.pumpWidget(const MaterialApp(home: GamesPage()));
+    expect(find.byKey(const Key('game-maumau')), findsOneWidget);
   });
 
   testWidgets('Solitär: Tipp zeigt eine Meldung', (t) async {
