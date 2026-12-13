@@ -13,6 +13,7 @@ import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_html.dart';
 import 'package:saber/data/mail/mail_rules.dart';
 import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/translate/html_translate.dart';
 import 'package:saber/data/translate/translator.dart';
@@ -295,6 +296,20 @@ class _MailReadPageState extends State<MailReadPage> {
   /// Ein Teil der Mail ließ sich nicht darstellen (z. B. ein Bild). Der Rest bleibt stehen; hier steht nur ein
   /// kurzer Hinweis mit der Ursache, statt den ganzen Mailtext an dieser Stelle einzublenden.
   Widget _renderError(Object error) {
+    // Ein Bild, das sich nicht laden lässt (Server nicht erreichbar, Namensauflösung, HTTP-Fehler): nur ein leiser Hinweis.
+    if (NetErrors.isOffline(error) || error is HttpException) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.image_not_supported_outlined, size: 14, color: Theme.of(context).hintColor),
+            const SizedBox(width: 6),
+            Text('Bild nicht geladen', key: const Key('mail-image-failed'), style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      );
+    }
     final detail = '$error'.replaceAll(RegExp(r'\s+'), ' ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
