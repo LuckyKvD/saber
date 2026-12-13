@@ -88,4 +88,39 @@ void main() {
       expect(find.text('FEHLER'), findsNothing);
     });
   }
+
+  // Wie oben, aber mit Bildern, die wirklich geladen werden (eingebettete PNG statt Netz): So läuft der Weg,
+  // der auf dem Gerät nach „Laden“ greift.
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  testWidgets('Newsletter-Gerüst mit tatsächlich geladenen Bildern', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Object? error;
+    final html = _newsletter.replaceAll('src="https://example.org/x"', 'src="$png"');
+    final clean = sanitizeMailHtml(html, allowRemote: true);
+    expect(clean.html, contains('data:image/png'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HtmlWidget(
+              clean.html,
+              onErrorBuilder: (_, _, e) {
+                error = e;
+                return const Text('FEHLER');
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    final thrown = tester.takeException();
+    expect(error, isNull, reason: 'onErrorBuilder: $error');
+    expect(thrown, isNull, reason: 'Ausnahme: $thrown');
+    expect(find.text('FEHLER'), findsNothing);
+  });
 }
