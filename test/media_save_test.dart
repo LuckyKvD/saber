@@ -41,6 +41,13 @@ void main() {
     expect(p.name, 'Die Kommissarin – S02E05 – Der Fall.mp4');
   });
 
+  test('Suchtitel ohne Zusätze', () {
+    expect(MediaSavePlan.searchTitle('Der Name der Rose (Hörfassung)'), 'Der Name der Rose');
+    expect(MediaSavePlan.searchTitle('Casablanca – Spielfilm'), 'Casablanca');
+    expect(MediaSavePlan.searchTitle('Zeit (Teil 2)'), 'Zeit (Teil 2)');
+    expect(MediaSavePlan.searchTitle('Die Stadt (Stadt)'), 'Die Stadt (Stadt)');
+  });
+
   test('Geschätzte Folgennummer aus dem Titel', () {
     const e = MediathekItem(id: 'e', channel: 'ARD', topic: 'Serie A', title: 'Titel (3/6)', duration: 2700, timestamp: 1800000000);
     final g = MediaSavePlan.guess(e);

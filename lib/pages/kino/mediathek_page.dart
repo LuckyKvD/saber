@@ -8,6 +8,7 @@ import 'package:saber/data/kino/media_save.dart';
 import 'package:saber/data/kino/media_save_plan.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/kino/mediathek.dart';
+import 'package:saber/data/kino/tmdb.dart';
 import 'package:saber/data/kino/mediathek_kind.dart';
 import 'package:saber/data/kino/mediathek_thumb.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
@@ -682,7 +683,11 @@ class _SaveDialogState extends State<SaveDialog> {
   late String folder;
   final _newName = TextEditingController();
   late final _title = TextEditingController(text: g.title);
-  late final _year = TextEditingController(text: widget.item.timestamp > 0 ? '${DateTime.fromMillisecondsSinceEpoch(widget.item.timestamp * 1000, isUtc: true).year}' : '');
+  // Das Sendejahr ist fast nie das Filmjahr; das Jahr kommt aus der Filmdatenbank oder von dir.
+  final _year = TextEditingController();
+  List<TmdbHit> _hits = const [];
+  var _looking = false;
+  String? _lookupNote;
   late final _seriesName = TextEditingController(text: g.seriesName);
   late final _season = TextEditingController(text: '${g.season}');
   late final _episode = TextEditingController(text: '${g.episode}');
@@ -709,6 +714,45 @@ class _SaveDialogState extends State<SaveDialog> {
   void initState() {
     super.initState();
     folder = _defaultFolder();
+    if (!series) unawaited(_lookup());
+  }
+
+  int? get _yearValue {
+    final y = int.tryParse(_year.text.trim());
+    return y != null && y >= 1880 && y <= 2100 ? y : null;
+  }
+
+  /// Jahr in der Filmdatenbank (TMDB) suchen; bei genau gleichem Titel wird es gleich eingetragen.
+  Future<void> _lookup() async {
+    final lib = KinoLibrary.instance;
+    if (lib.tmdbKey.trim().isEmpty) {
+      setState(() => _lookupNote = 'Kein TMDB-Schlüssel in Kino hinterlegt: Jahr bitte selbst eintragen.');
+      return;
+    }
+    final q = MediaSavePlan.searchTitle(_title.text);
+    if (q.isEmpty) return;
+    setState(() {
+      _looking = true;
+      _lookupNote = null;
+    });
+    try {
+      final hits = (await lib.search(q, tv: false)).where((h) => h.year != null).take(6).toList();
+      if (!mounted) return;
+      setState(() {
+        _hits = hits;
+        _looking = false;
+        final exact = hits.where((h) => h.title.toLowerCase() == q.toLowerCase()).toList();
+        if (_yearValue == null && exact.isNotEmpty) _year.text = '${exact.first.year}';
+        if (hits.isEmpty) _lookupNote = 'Kein Treffer in der Filmdatenbank: Jahr bitte selbst eintragen.';
+      });
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() {
+          _looking = false;
+          _lookupNote = 'Suche nicht möglich ($e). Jahr bitte selbst eintragen.';
+        });
+      }
+    }
   }
 
   @override
@@ -752,10 +796,13 @@ class _SaveDialogState extends State<SaveDialog> {
             Wrap(
               spacing: 8,
               children: [
-                ChoiceChip(key: const Key('save-film'), label: const Text('Film'), selected: !series, onSelected: (_) => setState(() {
-                  series = false;
-                  folder = _defaultFolder();
-                })),
+                ChoiceChip(key: const Key('save-film'), label: const Text('Film'), selected: !series, onSelected: (_) {
+                  setState(() {
+                    series = false;
+                    folder = _defaultFolder();
+                  });
+                  if (_hits.isEmpty && _yearValue == null) unawaited(_lookup());
+                }),
                 ChoiceChip(key: const Key('save-series'), label: const Text('Serie'), selected: series, onSelected: (_) => setState(() {
                   series = true;
                   folder = _defaultFolder();
@@ -779,7 +826,28 @@ class _SaveDialogState extends State<SaveDialog> {
             if (folder == _newFolder) _field('Name des neuen Ordners', _newName, key: const Key('save-newfolder')),
             if (!series) ...[
               _field('Titel', _title, key: const Key('save-title')),
-              _field('Jahr', _year, key: const Key('save-year'), type: TextInputType.number, helper: 'Produktionsjahr. Vorgeschlagen ist das Sendejahr; ohne Jahr erkennt die Bibliothek keinen Film.'),
+              _field('Jahr', _year, key: const Key('save-year'), type: TextInputType.number, helper: 'Produktionsjahr. Ohne Jahr erkennt die Bibliothek keinen Film, deshalb ist es Pflicht.'),
+              Row(
+                children: [
+                  TextButton.icon(key: const Key('save-lookup'), onPressed: _looking ? null : _lookup, icon: _looking ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.search), label: const Text('Jahr suchen')),
+                ],
+              ),
+              if (_lookupNote != null) Text(_lookupNote!, style: TextStyle(fontSize: 12, color: cs.error)),
+              if (_hits.isNotEmpty)
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final h in _hits)
+                      ActionChip(
+                        key: Key('save-hit-${h.id}'),
+                        label: Text('${h.title} (${h.year})'),
+                        onPressed: () => setState(() {
+                          _year.text = '${h.year}';
+                          _title.text = h.title;
+                        }),
+                      ),
+                  ],
+                ),
             ] else ...[
               _field('Serienname', _seriesName, key: const Key('save-series-name')),
               Row(
@@ -799,7 +867,7 @@ class _SaveDialogState extends State<SaveDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
-        FilledButton(key: const Key('save-go'), onPressed: _folderValue.trim().isEmpty && folder == _newFolder ? null : () => Navigator.pop(context, _plan), child: const Text('Speichern')),
+        FilledButton(key: const Key('save-go'), onPressed: (_folderValue.trim().isEmpty && folder == _newFolder) || (!series && _yearValue == null) ? null : () => Navigator.pop(context, _plan), child: const Text('Speichern')),
       ],
     );
   }

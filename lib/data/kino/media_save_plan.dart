@@ -15,6 +15,14 @@ class MediaSavePlan {
 
   static String clean(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
+  /// Suchtitel für die Filmdatenbank: ohne Zusätze wie „(Hörfassung)“, „(Audiodeskription)“, „– Spielfilm“ am Ende.
+  static String searchTitle(String t) {
+    var s = t.trim();
+    s = s.replaceAll(RegExp(r'\s*[\(\[][^\)\]]*\b(hörfassung|audiodeskription|untertitel|ad|ut|gebärden\w*|ov|omu|fsk)\b[^\)\]]*[\)\]]', caseSensitive: false), '');
+    s = s.replaceAll(RegExp(r'\s+[–—-]\s+(spielfilm|film|komödie|drama|krimi|thriller|dokumentation)\s*$', caseSensitive: false), '');
+    return s.trim();
+  }
+
   static String _two(int n) => n.toString().padLeft(2, '0');
 
   static MediaSavePlan film({required String folder, required String title, int? year}) {
