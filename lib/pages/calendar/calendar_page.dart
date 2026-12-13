@@ -44,6 +44,9 @@ class _CalendarPageState extends State<CalendarPage> {
   late DateTime _month;
   late DateTime _selected;
   int _view = 0;
+
+  /// Startdatum der Agenda nach einem Sprung; `null` = ab heute.
+  DateTime? _agendaFrom;
   int _agendaDays = 60;
 
   @override
@@ -627,10 +630,22 @@ class _CalendarPageState extends State<CalendarPage> {
   });
 
   void _today() => setState(() {
+    _agendaFrom = null;
     final now = DateTime.now();
     _month = DateTime(now.year, now.month);
     _selected = CalFormat.day(now);
   });
+
+  /// Datum eintippen oder im Kalender wählen und dorthin springen (alle Ansichten).
+  Future<void> _jumpToDate() async {
+    final d = await showDialog<DateTime>(context: context, builder: (_) => _JumpDateDialog(initial: _selected));
+    if (d == null || !mounted) return;
+    setState(() {
+      _selected = CalFormat.day(d);
+      _month = DateTime(d.year, d.month);
+      _agendaFrom = _view == 1 ? CalFormat.day(d) : null;
+    });
+  }
 
   void _setView(int v) {
     setState(() {
@@ -685,7 +700,7 @@ class _CalendarPageState extends State<CalendarPage> {
             IconButton(visualDensity: compact, tooltip: 'Zurück', icon: const Icon(Icons.chevron_left), onPressed: () => _step(-1)),
           Flexible(
             child: Text(
-              _view == 1 ? 'Agenda' : _title,
+              _view == 1 ? (_agendaFrom == null ? 'Agenda' : 'Agenda ab ${CalFormat.date(_agendaFrom!)}') : _title,
               style: Theme.of(context).textTheme.titleMedium,
               overflow: TextOverflow.ellipsis,
             ),
@@ -694,6 +709,7 @@ class _CalendarPageState extends State<CalendarPage> {
             IconButton(visualDensity: compact, tooltip: 'Weiter', icon: const Icon(Icons.chevron_right), onPressed: () => _step(1)),
           const Spacer(),
           IconButton(visualDensity: compact, tooltip: 'Heute', icon: const Icon(Icons.today), onPressed: _today),
+          IconButton(key: const Key('cal-jump'), visualDensity: compact, tooltip: 'Zu Datum springen', icon: const Icon(Icons.edit_calendar_outlined), onPressed: _jumpToDate),
           PopupMenuButton<int>(
             tooltip: 'Ansicht',
             icon: const Icon(Icons.dashboard_customize_outlined),
@@ -1050,12 +1066,13 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Widget _agenda() {
     final today = CalFormat.day(DateTime.now());
-    final to = DateTime(today.year, today.month, today.day + _agendaDays);
-    final occ = repo.occurrences(today, to);
+    final from = _agendaFrom ?? today;
+    final to = DateTime(from.year, from.month, from.day + _agendaDays);
+    final occ = repo.occurrences(from, to);
     final byDay = <DateTime, List<CalOccurrence>>{};
     for (final o in occ) {
       for (final d in o.days) {
-        if (!d.isBefore(today) && d.isBefore(to)) (byDay[d] ??= []).add(o);
+        if (!d.isBefore(from) && d.isBefore(to)) (byDay[d] ??= []).add(o);
       }
     }
     final days = byDay.keys.toList()..sort();
@@ -1175,4 +1192,66 @@ class _CalendarPageState extends State<CalendarPage> {
       ),
     );
   }
+}
+
+
+/// Dialog „Zu Datum springen“: Datum tippen (24.12.2026, 24.12., 2026-12-24) oder im Kalender wählen.
+class _JumpDateDialog extends StatefulWidget {
+  const _JumpDateDialog({required this.initial});
+  final DateTime initial;
+
+  @override
+  State<_JumpDateDialog> createState() => _JumpDateDialogState();
+}
+
+class _JumpDateDialogState extends State<_JumpDateDialog> {
+  late final TextEditingController _c = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _go() {
+    final d = CalFormat.parseDate(_c.text);
+    if (d == null) {
+      setState(() => _error = 'Kein gültiges Datum. Beispiel: 24.12.2026');
+      return;
+    }
+    Navigator.of(context).pop(d);
+  }
+
+  Future<void> _pick() async {
+    final d = await showDatePicker(
+      context: context,
+      initialDate: CalFormat.parseDate(_c.text) ?? widget.initial,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2200),
+    );
+    if (d != null && mounted) Navigator.of(context).pop(d);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Zu Datum springen'),
+    content: TextField(
+      key: const Key('cal-jump-field'),
+      controller: _c,
+      autofocus: true,
+      keyboardType: TextInputType.datetime,
+      textInputAction: TextInputAction.go,
+      onSubmitted: (_) => _go(),
+      decoration: InputDecoration(
+        hintText: 'TT.MM.JJJJ',
+        errorText: _error,
+        suffixIcon: IconButton(key: const Key('cal-jump-pick'), tooltip: 'Im Kalender wählen', icon: const Icon(Icons.calendar_month), onPressed: _pick),
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Abbrechen')),
+      FilledButton(key: const Key('cal-jump-go'), onPressed: _go, child: const Text('Springen')),
+    ],
+  );
 }
