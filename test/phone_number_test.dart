@@ -13,7 +13,7 @@ void main() {
   });
 
   test('Kein Telefon: Daten, Postleitzahl, Jahr, Uhrzeit, kurze Zahlen', () {
-    for (final s in ['10.12.2026', '55576', '2026', '10:30', '12345', 'Hallo', '', '1.234,56', '1234567890123456']) {
+    for (final s in ['10.12.2026', '99999', '2026', '10:30', '12345', 'Hallo', '', '1.234,56', '1234567890123456']) {
       expect(PhoneNumber.clean(s), isNull, reason: s);
     }
   });
@@ -21,7 +21,7 @@ void main() {
   test('Nummern im Fließtext, ohne Doppelte', () {
     final l = PhoneNumber.findAll('Rückruf unter 0171 234-5678 oder +49 6701 1234, wie gesagt 0171 2345678. Am 10.12.2026 um 10:30.');
     expect(l, ['01712345678', '+4967011234']);
-    expect(PhoneNumber.contains('PLZ 55576 Sprendlingen'), isFalse);
+    expect(PhoneNumber.contains('PLZ 99999 Musterstadt'), isFalse);
   });
 
   test('Handschrift: Buchstaben-Verwechslungen in Ziffern wandeln', () {

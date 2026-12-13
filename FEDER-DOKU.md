@@ -813,7 +813,7 @@ Jede Aussage: **Fakt** = im Code vorhanden und von CI (Analyse und Tests) übers
 
 - Einstieg: Kino-AppBar → Symbol „Fernseher“ (`kino-mediathek-btn`) → `MediathekPage`.
 - Daten: Community-Suche MediathekViewWeb (`POST https://mediathekviewweb.de/api/query`, Content-Type text/plain, JSON-Rumpf mit `queries` [Titel/Thema, Sender], `duration_min`, `offset`, `size`). Kein offizielles Angebot der Sender; kann sich ändern oder ausfallen. Antwort wird als UTF-8, bei Fehler als Latin-1 gelesen. Beiträge ohne Video-URL werden übergangen; `http://` wird zu `https://` (Android sperrt Klartext).
-- Wiedergabe: Beitrag → `KinoFile(rel: 'mediathek:<id>', uri: https-URL)` → bestehender Kino-Player (`VideoPlayerController.networkUrl` für http-URIs), mit Fortschritt/Weiterschauen. HD vor normal vor niedrig. Kein Download, keine Untertitel.
+- Wiedergabe: Beitrag → `KinoFile(rel: 'mediathek:<id>', uri: https-URL)` → bestehender Kino-Player (`VideoPlayerController.networkUrl` für http-URIs), mit Fortschritt/Weiterschauen. HD vor normal vor niedrig. Keine Untertitel.
 - Merkliste lokal (`kinoMediathekFavs`, JSON), nicht synchronisiert.
 - Nicht umgesetzt: Altersfreigabe der Sender (Jugendschutz-Zeiten gelten hier nicht), Live-TV, TMDB-Daten.
 

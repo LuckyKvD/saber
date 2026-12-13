@@ -247,8 +247,8 @@ void main() {
   test('Absendername: nur der eigene Name steht im Absender, nicht die Bezeichnung', () {
     MailAccount acc({String sender = ''}) => MailAccount(id: 'a', name: 'Privat', senderName: sender, email: 'kay@example.org', imapHost: 'h', smtpHost: 'h', user: 'u', password: 'p');
     MimeMessage build(MailAccount a) => buildMailMessage(account: a, to: [MailAddress(null, 'x@example.org')], cc: const [], subject: 's', bodyHtml: '<p>x</p>', bodyText: 'x');
-    final withName = MimeMessage.parseFromText(build(acc(sender: 'Kay von Dreger')).renderMessage());
-    expect(withName.from!.single.personalName, 'Kay von Dreger');
+    final withName = MimeMessage.parseFromText(build(acc(sender: 'Max Muster')).renderMessage());
+    expect(withName.from!.single.personalName, 'Max Muster');
     expect(withName.from!.single.email, 'kay@example.org');
     final without = MimeMessage.parseFromText(build(acc()).renderMessage());
     expect(without.from!.single.personalName, isNull);
