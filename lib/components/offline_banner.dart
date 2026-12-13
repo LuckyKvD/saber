@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/offline/offline_queue.dart';
 
 /// Zeigt, was noch auf die Übertragung wartet, und abgelehnte Änderungen mit „Erneut“ und „Verwerfen“.
@@ -59,6 +60,7 @@ class _OfflineBannerState extends State<OfflineBanner> {
 
   Future<void> _flush() async {
     setState(() => _busy = true);
+    NetErrors.markOnline(); // ausdrücklicher Wunsch: jetzt versuchen, auch wenn Feder das Netz gerade für weg hält
     try {
       await OfflineQueue.instance.flush(prefix: widget.prefix);
       widget.onChanged?.call();

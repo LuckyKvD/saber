@@ -370,7 +370,14 @@ class _TasksPageState extends State<TasksPage> {
                 if (await captureTaskByVoice(context, lists: _lists, preferredListUrl: _listUrl)) await _reload();
               },
             ),
-          IconButton(tooltip: 'Neu laden', icon: const Icon(Icons.refresh), onPressed: _reload),
+          IconButton(
+            tooltip: 'Neu laden',
+            icon: const Icon(Icons.refresh),
+            onPressed: () {
+              NetErrors.markOnline(); // ausdrücklich neu versuchen
+              unawaited(_reload());
+            },
+          ),
         ],
       ),
       floatingActionButton: _lists.isEmpty

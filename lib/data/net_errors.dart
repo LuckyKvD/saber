@@ -8,6 +8,22 @@ import 'package:http/http.dart' as http;
 abstract class NetErrors {
   const NetErrors._();
 
+  static DateTime? _failedAt;
+
+  /// Für Tests austauschbar.
+  static DateTime Function() clock = DateTime.now;
+
+  /// Wie lange nach einem festgestellten Netzausfall gar nicht erst versucht wird, ins Netz zu gehen.
+  static const pause = Duration(seconds: 20);
+
+  /// Das Netz ist gerade (vor Kurzem) ausgefallen: Aufrufer gehen sofort in den Offline-Weg,
+  /// statt bei jedem Versuch auf eine Zeitüberschreitung zu warten.
+  static bool get recentlyOffline => _failedAt != null && clock().difference(_failedAt!) < pause;
+
+  static void markOffline() => _failedAt = clock();
+
+  static void markOnline() => _failedAt = null;
+
   static bool isOffline(Object e) {
     if (e is TimeoutException || e is SocketException || e is http.ClientException || e is HandshakeException || e is TlsException) return true;
     // Umgehüllte Fehler (Nextcloud-Bibliothek, Mail-Bibliothek) tragen die Ursache nur im Text.

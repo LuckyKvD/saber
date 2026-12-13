@@ -385,11 +385,14 @@ abstract class NextcloudDav {
     // Aufgabenlisten merkt sich Feder, damit man ohne Netz Aufgaben anlegen und ansehen kann.
     final q = OfflineQueue.instance;
     try {
-      final r = await _fetchCollectionsNow(kind);
+      if (NetErrors.recentlyOffline) throw TimeoutException('Netz kürzlich ausgefallen');
+      final r = await _fetchCollectionsNow(kind).timeout(const Duration(seconds: 12));
+      NetErrors.markOnline();
       unawaited(q.cachePut('cols.task', [for (final c in r) {'n': c.name, 'u': c.url.toString(), if (c.color != null) 'c': c.color, if (c.subscribed) 's': 1}]).catchError((Object _) {}));
       return r;
     } on Object catch (e) {
       if (!NetErrors.isOffline(e)) rethrow;
+      NetErrors.markOffline();
       List<dynamic>? cached;
       try {
         cached = await q.cacheGet<List<dynamic>>('cols.task');
@@ -576,9 +579,12 @@ abstract class NextcloudDav {
     final key = 'tasks.open.${list.url}';
     List<DavTask> fresh;
     try {
-      fresh = await _fetchOpenTasksNow(list);
+      if (NetErrors.recentlyOffline) throw TimeoutException('Netz kürzlich ausgefallen');
+      fresh = await _fetchOpenTasksNow(list).timeout(const Duration(seconds: 15));
+      NetErrors.markOnline();
     } on Object catch (e) {
       if (!NetErrors.isOffline(e)) rethrow;
+      NetErrors.markOffline();
       // Kein Netz: der letzte bekannte Stand, mit den vorgemerkten Änderungen darüber.
       List<dynamic>? cached;
       try {
@@ -1204,8 +1210,12 @@ abstract class NextcloudDav {
     final q = OfflineQueue.instance;
     try {
       if (await q.waiting(prefix: 'task.') == 0) return true;
-      await q.flush(prefix: 'task.');
+      if (NetErrors.recentlyOffline) return false;
+      await q.flush(prefix: 'task.').timeout(const Duration(seconds: 12));
       return await q.waiting(prefix: 'task.') == 0;
+    } on TimeoutException {
+      NetErrors.markOffline();
+      return false;
     } on Object {
       return false;
     }
@@ -1213,12 +1223,16 @@ abstract class NextcloudDav {
 
   /// Führt [now] aus. Fällt das Netz aus (oder warten schon ältere Änderungen), wird [queue] vorgemerkt.
   static Future<R> _orQueue<R>(Future<R> Function() now, Future<R> Function() queue) async {
+    if (NetErrors.recentlyOffline) return queue();
     if (!await _flushTasks()) return queue();
     try {
       // Ohne Zeitgrenze hängt ein Schreibversuch bei schlechtem Netz minutenlang; nach 12 s wird vorgemerkt.
-      return await now().timeout(const Duration(seconds: 12));
+      final r = await now().timeout(const Duration(seconds: 12));
+      NetErrors.markOnline();
+      return r;
     } on Object catch (e) {
       if (!NetErrors.isOffline(e)) rethrow;
+      NetErrors.markOffline();
       return queue();
     }
   }

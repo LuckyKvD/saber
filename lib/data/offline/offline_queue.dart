@@ -214,6 +214,7 @@ class OfflineQueue {
         if (h == null) continue;
         try {
           await h(op);
+          NetErrors.markOnline();
           await removeWhere((o) => o.id == op.id);
           done++;
         } on Object catch (e) {

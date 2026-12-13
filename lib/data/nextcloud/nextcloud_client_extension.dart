@@ -21,7 +21,12 @@ extension NextcloudClientExtension on NextcloudClient {
       '(${Platform.operatingSystem}) '
       'Dart/${Platform.version.split(' ').first}';
   static IOClient newHttpClient() =>
-      IOClient(HttpClient()..userAgent = userAgent);
+      IOClient(
+        HttpClient()
+          ..userAgent = userAgent
+          // Ohne Zeitgrenze hängt der Verbindungsaufbau im Flugmodus oder bei fehlendem Netz minutenlang.
+          ..connectionTimeout = const Duration(seconds: 10),
+      );
 
   /// Eigener Ordner von Feder auf dem Server. Der Saber-Ordner (`Saber`)
   /// wird von Feder nie gelesen oder geschrieben.
