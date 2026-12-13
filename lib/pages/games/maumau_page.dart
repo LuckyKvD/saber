@@ -26,7 +26,7 @@ const maumauFantasyNames = [
 
 /// Mau-Mau: du gegen drei Computerspieler.
 class MauMauPage extends StatefulWidget {
-  const MauMauPage({super.key, this.seed, this.aiDelay = const Duration(milliseconds: 900)});
+  const MauMauPage({super.key, this.seed, this.aiDelay = const Duration(milliseconds: 1600)});
 
   /// Feste Mischung (Tests).
   final int? seed;
