@@ -176,19 +176,25 @@ class DashCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return ListenableBuilder(
-      listenable: Listenable.merge([CustomImages.instance, stows.widgetOpacity]),
-      builder: (context, _) => _frame(context, cs),
+      listenable: CustomImages.instance,
+      builder: (context, _) {
+        // Ohne Hintergrundbild bleibt alles wie bisher (auch ohne geladene Einstellungen).
+        if (!CustomImages.instance.has(ImageSlot.wallpaper)) return _frame(context, cs, null);
+        return ListenableBuilder(
+          listenable: stows.widgetOpacity,
+          builder: (context, _) => _frame(context, cs, stows.widgetOpacity.value.clamp(0.0, 1.0).toDouble()),
+        );
+      },
     );
   }
 
-  Widget _frame(BuildContext context, ColorScheme cs) {
+  Widget _frame(BuildContext context, ColorScheme cs, double? see) {
     // Mit Hintergrundbild: Karte durchscheinend, ohne Schatten; sonst wie bisher.
-    final see = CustomImages.instance.has(ImageSlot.wallpaper);
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
-      color: see ? cs.surfaceContainerLow.withValues(alpha: stows.widgetOpacity.value.clamp(0.0, 1.0).toDouble()) : null,
-      elevation: see ? 0 : null,
+      color: see == null ? null : cs.surfaceContainerLow.withValues(alpha: see),
+      elevation: see == null ? null : 0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

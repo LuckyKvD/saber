@@ -22,7 +22,7 @@ class _WallpaperState extends State<Wallpaper> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([CustomImages.instance, stows.wallpaperOpacity]),
+      listenable: CustomImages.instance,
       builder: (context, _) {
         final img = CustomImages.instance.provider(ImageSlot.wallpaper, width: 1600);
         final bg = Theme.of(context).scaffoldBackgroundColor;
@@ -33,9 +33,12 @@ class _WallpaperState extends State<Wallpaper> {
             if (img != null)
               Positioned.fill(
                 child: IgnorePointer(
-                  child: Opacity(
-                    opacity: stows.wallpaperOpacity.value.clamp(0.05, 1.0).toDouble(),
-                    child: Image(image: img, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+                  child: ListenableBuilder(
+                    listenable: stows.wallpaperOpacity,
+                    builder: (context, _) => Opacity(
+                      opacity: stows.wallpaperOpacity.value.clamp(0.05, 1.0).toDouble(),
+                      child: Image(image: img, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+                    ),
                   ),
                 ),
               ),
