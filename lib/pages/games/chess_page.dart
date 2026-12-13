@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/games/chess.dart';
@@ -39,11 +40,7 @@ class _ChessPageState extends State<ChessPage> {
   @override
   void initState() {
     super.initState();
-    // ignore: avoid_print
-    print('CP init');
     _new();
-    // ignore: avoid_print
-    print('CP init done');
   }
 
   @override
@@ -210,30 +207,10 @@ class _ChessPageState extends State<ChessPage> {
     if (m != null) setState(() => _hint = [moveFrom(m), moveTo(m)]);
   }
 
-  static const _glyph = {1: '♟', 2: '♞', 3: '♝', 4: '♜', 5: '♛', 6: '♚'};
-
-  Widget _piece(int p, double cell) {
-    final white = (p >> 3) == 0;
-    final g = '${_glyph[p & 7]}︎';
-    final size = cell * 0.82;
-    return SizedBox(
-      width: cell,
-      height: cell,
-      child: Center(
-        child: Stack(
-          children: [
-            Text(g, style: TextStyle(fontSize: size, height: 1.0, foreground: Paint()..style = PaintingStyle.stroke..strokeWidth = white ? 3 : 1.5..color = white ? Colors.black : Colors.white70)),
-            Text(g, style: TextStyle(fontSize: size, height: 1.0, color: white ? Colors.white : const Color(0xFF15151F))),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _piece(int p, double cell) => SizedBox(width: cell, height: cell, child: CustomPaint(painter: _PiecePainter(p & 7, (p >> 3) == 0)));
 
   @override
   Widget build(BuildContext context) {
-    // ignore: avoid_print
-    print('CP build');
     final marks = <int, Color>{};
     if (_last != null) {
       marks[moveFrom(_last!)] = const Color(0x66FFEB3B);
@@ -321,4 +298,70 @@ class _ChessPageState extends State<ChessPage> {
       ),
     );
   }
+}
+
+/// Gezeichnete Figur (keine Schriftzeichen, damit sie auf jedem Gerät gleich aussieht).
+class _PiecePainter extends CustomPainter {
+  _PiecePainter(this.type, this.white);
+
+  final int type;
+  final bool white;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    Offset o(double x, double y) => Offset(x * w, y * w);
+    Path poly(List<List<double>> pts) {
+      final path = Path()..moveTo(pts.first[0] * w, pts.first[1] * w);
+      for (final q in pts.skip(1)) {
+        path.lineTo(q[0] * w, q[1] * w);
+      }
+      return path..close();
+    }
+
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Rect.fromLTRB(0.2 * w, 0.82 * w, 0.8 * w, 0.9 * w), Radius.circular(0.03 * w)));
+    switch (type) {
+      case 1:
+        path
+          ..addOval(Rect.fromCircle(center: o(0.5, 0.3), radius: 0.13 * w))
+          ..addPath(poly([[0.4, 0.42], [0.6, 0.42], [0.68, 0.8], [0.32, 0.8]]), Offset.zero);
+      case 2:
+        path.addPath(poly([[0.28, 0.8], [0.36, 0.52], [0.3, 0.44], [0.48, 0.16], [0.56, 0.24], [0.7, 0.4], [0.72, 0.8]]), Offset.zero);
+      case 3:
+        path
+          ..addOval(Rect.fromCircle(center: o(0.5, 0.18), radius: 0.06 * w))
+          ..addOval(Rect.fromCenter(center: o(0.5, 0.42), width: 0.3 * w, height: 0.42 * w))
+          ..addPath(poly([[0.38, 0.6], [0.62, 0.6], [0.7, 0.8], [0.3, 0.8]]), Offset.zero);
+      case 4:
+        path
+          ..addPath(poly([[0.3, 0.35], [0.7, 0.35], [0.72, 0.8], [0.28, 0.8]]), Offset.zero)
+          ..addRect(Rect.fromLTRB(0.26 * w, 0.2 * w, 0.38 * w, 0.35 * w))
+          ..addRect(Rect.fromLTRB(0.44 * w, 0.2 * w, 0.56 * w, 0.35 * w))
+          ..addRect(Rect.fromLTRB(0.62 * w, 0.2 * w, 0.74 * w, 0.35 * w));
+      case 5:
+        path.addPath(poly([[0.25, 0.3], [0.35, 0.52], [0.42, 0.26], [0.5, 0.52], [0.58, 0.26], [0.65, 0.52], [0.75, 0.3], [0.7, 0.8], [0.3, 0.8]]), Offset.zero);
+        for (final c in const [[0.25, 0.27], [0.42, 0.22], [0.58, 0.22], [0.75, 0.27]]) {
+          path.addOval(Rect.fromCircle(center: o(c[0], c[1]), radius: 0.045 * w));
+        }
+      case 6:
+        path
+          ..addPath(poly([[0.32, 0.4], [0.68, 0.4], [0.72, 0.8], [0.28, 0.8]]), Offset.zero)
+          ..addRect(Rect.fromLTRB(0.46 * w, 0.1 * w, 0.54 * w, 0.4 * w))
+          ..addRect(Rect.fromLTRB(0.39 * w, 0.18 * w, 0.61 * w, 0.26 * w));
+    }
+    canvas.drawPath(path, Paint()..color = white ? const Color(0xFFF8F4E8) : const Color(0xFF22222E));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = max(1.5, w * 0.03)
+        ..color = white ? const Color(0xFF3A2E1E) : const Color(0xFFD8D0BC),
+    );
+    if (type == 2) {
+      canvas.drawCircle(o(0.5, 0.3), 0.025 * w, Paint()..color = white ? const Color(0xFF3A2E1E) : const Color(0xFFD8D0BC));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PiecePainter old) => old.type != type || old.white != white;
 }
