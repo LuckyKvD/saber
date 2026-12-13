@@ -11,6 +11,7 @@ import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/pages/kino/kino_page.dart';
 import 'package:saber/pages/calc/calc_page.dart';
+import 'package:saber/pages/games/games_page.dart';
 import 'package:saber/pages/organizer/organizer_page.dart';
 import 'package:saber/pages/calendar/note_reminders_page.dart';
 import 'package:saber/pages/home/browse.dart';
@@ -41,6 +42,7 @@ class HomePage extends StatefulWidget {
   static const pdfSubpage = 'pdf';
   static const kinoSubpage = 'kino';
   static const calcSubpage = 'calc';
+  static const gamesSubpage = 'games';
   static const settingsSubpage = 'settings';
 
   /// Reihenfolge wie die Navigationsleiste ([HomeRoutes.routes]). Das Kino steht nur
@@ -56,6 +58,7 @@ class HomePage extends StatefulWidget {
     pdfSubpage,
     if (KinoLibrary.instance.rootUri != null) kinoSubpage,
     calcSubpage,
+    gamesSubpage,
     settingsSubpage,
   ];
 }
@@ -101,6 +104,7 @@ class _HomePageState extends State<HomePage> {
           HomePage.pdfSubpage => const PdfLibraryPage(),
           HomePage.kinoSubpage => const KinoPage(),
           HomePage.calcSubpage => const OfficeTabs(current: 'Rechner', child: CalcPage()),
+          HomePage.gamesSubpage => const GamesPage(),
           HomePage.settingsSubpage => const SettingsPage(),
           _ => BrowsePage(path: widget.path),
         },

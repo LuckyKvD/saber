@@ -198,6 +198,16 @@ abstract class HomeRoutes {
       ),
     ),
     HomeRoute._(
+      _homeFunction({'subpage': HomePage.gamesSubpage}),
+      destination: const NavigationDestination(
+        label: 'Spiele',
+        icon: AdaptiveIcon(
+          icon: Icons.sports_esports,
+          cupertinoIcon: CupertinoIcons.game_controller,
+        ),
+      ),
+    ),
+    HomeRoute._(
       _homeFunction({'subpage': HomePage.settingsSubpage}),
       destination: NavigationDestination(
         label: t.home.tabs.settings,
