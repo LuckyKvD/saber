@@ -6,8 +6,8 @@ import 'package:http/http.dart' as http;
 
 /// Die gerade laufende Sendung eines Live-Senders.
 class NowShow {
-  const NowShow({required this.title, required this.start, required this.end, this.subtitle = ''});
-  final String title, subtitle;
+  const NowShow({required this.title, required this.start, required this.end, this.subtitle = '', this.description = ''});
+  final String title, subtitle, description;
   final DateTime start, end;
 
   /// Anteil der Sendung, der schon gelaufen ist (0 bis 1); 0, wenn Start und Ende nicht stimmen.
@@ -77,11 +77,14 @@ abstract class LiveEpg {
       final s = DateTime.tryParse((e['startTime'] as String?) ?? '');
       final en = DateTime.tryParse((e['endTime'] as String?) ?? '');
       if (title.isEmpty || s == null || en == null) continue;
-      shows.add(NowShow(title: title, subtitle: _sub(e['subtitle']), start: s, end: en));
+      shows.add(NowShow(title: title, subtitle: _sub(e['subtitle']), description: _text(e['description']), start: s, end: en));
     }
     if (shows.isEmpty) return null;
     return shows.where((x) => x.runningAt(now)).firstOrNull ?? shows.first;
   }
+
+  /// Beschreibung als Text (die Schnittstelle liefert sie meist als einen Block).
+  static String _text(Object? v) => v is String ? v.trim() : '';
 
   static String _sub(Object? v) {
     final s = v is String ? v.trim() : '';

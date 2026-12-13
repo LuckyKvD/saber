@@ -27,6 +27,13 @@ void main() {
       expect(n.progress(now), closeTo(15 / 90, 0.001));
     });
 
+    test('Beschreibung und Untertitel werden gelesen', () {
+      const j = '{"shows":[{"title":"Sportschau","subtitle":"Ski alpin","description":" Ein langer Text. ","startTime":"2026-12-13T08:00:00.000Z","endTime":"2026-12-13T16:00:00.000Z"}]}';
+      final n = LiveEpg.parse(j, DateTime.utc(2026, 12, 13, 10))!;
+      expect(n.description, 'Ein langer Text.');
+      expect(n.subtitle, 'Ski alpin');
+    });
+
     test('ohne laufende Sendung die erste, kaputte Antworten ergeben null', () {
       expect(LiveEpg.parse(one, DateTime.utc(2030))!.title, 'Tagesschau');
       expect(LiveEpg.parse('kaputt', now), isNull);

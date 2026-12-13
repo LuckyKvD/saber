@@ -505,6 +505,31 @@ class _LivePanelState extends State<LivePanel> {
     if (ok == true) setState(LiveTv.reset);
   }
 
+  Future<void> _showInfo(LiveChannel c, NowShow n) => showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(n.title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${c.name} · ${n.span}', style: Theme.of(ctx).textTheme.bodySmall),
+            if (n.subtitle.isNotEmpty) ...[const SizedBox(height: 8), Text(n.subtitle)],
+            if (n.description.isNotEmpty) ...[const SizedBox(height: 8), SelectableText(n.description)],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Schließen')),
+        FilledButton(key: const Key('live-info-play'), onPressed: () {
+          Navigator.pop(ctx);
+          unawaited(_play(c));
+        }, child: const Text('Ansehen')),
+      ],
+    ),
+  );
+
   /// „Jetzt: Titel · 20:15–21:45“ mit Fortschrittsbalken; ohne Programminfo nur die Adresse.
   Widget _nowShow(LiveChannel c) {
     final n = _epg.of(c.name);
@@ -517,6 +542,7 @@ class _LivePanelState extends State<LivePanel> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Jetzt: ${n.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
+        if (n.subtitle.isNotEmpty) Text(n.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
         Text(n.span, style: const TextStyle(fontSize: 11)),
         const SizedBox(height: 2),
         LinearProgressIndicator(value: n.progress(now), minHeight: 3),
@@ -553,6 +579,8 @@ class _LivePanelState extends State<LivePanel> {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_epg.of(c.name) case final n? when n.description.isNotEmpty || n.subtitle.isNotEmpty)
+                    IconButton(key: Key('live-info-${c.name}'), tooltip: 'Beschreibung der Sendung', icon: const Icon(Icons.info_outline), onPressed: () => unawaited(_showInfo(c, n))),
                   IconButton(key: Key('live-edit-${c.name}'), tooltip: 'Bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => unawaited(_edit(c))),
                   IconButton(key: Key('live-del-${c.name}'), tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(_delete(c))),
                 ],
