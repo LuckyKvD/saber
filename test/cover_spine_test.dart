@@ -5,9 +5,10 @@ import 'package:saber/data/note_cover.dart';
 import 'package:saber/data/phone.dart';
 
 void main() {
-  test('Motiv „Besprechung“ ist als letztes Motiv angelegt', () {
-    expect(NoteCover.motifNames.last, 'Besprechung');
-    expect(NoteCover.motifNames.length, 7);
+  test('Motiv „Besprechung“ bleibt Motiv 6, „Eigenes Bild“ ist das letzte', () {
+    expect(NoteCover.motifNames[6], 'Besprechung');
+    expect(NoteCover.motifNames.last, 'Eigenes Bild');
+    expect(NoteCover.motifNames.length, 8);
   });
 
   testWidgets('Buchrücken zeichnet jedes Motiv (normal und kompakt) ohne Fehler', (tester) async {
