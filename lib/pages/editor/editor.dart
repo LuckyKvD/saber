@@ -1896,6 +1896,16 @@ class EditorState extends State<Editor> {
     } catch (e, st) {
       log.severe('Failed to save file: $e', e, st);
       savingState.value = .waitingToSave;
+      if (mounted) {
+        // Feder: den echten Grund zeigen (das Protokoll geht beim Beenden der App verloren).
+        final mb = (bson.length / 1048576).toStringAsFixed(1);
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text('Speichern fehlgeschlagen ($mb MB Notiz, ${assets.length} Anhänge): $e'),
+            duration: const Duration(seconds: 15),
+          ),
+        );
+      }
       if (kDebugMode) rethrow;
       return;
     }
