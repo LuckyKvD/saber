@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:saber/data/net_errors.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/crypto/feder_session.dart';
@@ -31,6 +32,9 @@ class MailHome extends StatefulWidget {
 
   /// Für Tests: Konten ohne sicheren Speicher liefern.
   final Future<List<MailAccount>> Function()? loadAccounts;
+
+  /// Vom Widget gesetzt: diese Mail soll geöffnet werden, sobald der Mail-Reiter bereit ist.
+  static final ValueNotifier<({String acc, String path, int uid})?> openRequest = ValueNotifier(null);
 
   @override
   State<MailHome> createState() => _MailHomeState();
@@ -87,6 +91,7 @@ class _MailHomeState extends State<MailHome> {
   void initState() {
     super.initState();
     MailService.instance.changed.addListener(_onServiceChanged);
+    MailHome.openRequest.addListener(_checkOpen);
     MailService.instance.mailVisible = () => mounted && OrganizerPage.last == OrganizerTab.mail && (ModalRoute.of(context)?.isCurrent ?? true);
     _load();
   }
@@ -94,8 +99,32 @@ class _MailHomeState extends State<MailHome> {
   @override
   void dispose() {
     MailService.instance.changed.removeListener(_onServiceChanged);
+    MailHome.openRequest.removeListener(_checkOpen);
     MailService.instance.mailVisible = null;
     super.dispose();
+  }
+
+  /// Mail aus dem Widget öffnen, sobald Konten und Datenbank da sind (dieselbe Öffnung wie beim Antippen in der Liste).
+  void _checkOpen() {
+    final r = MailHome.openRequest.value;
+    final db = _db;
+    if (r == null || db == null || !mounted) return;
+    MailHome.openRequest.value = null;
+    final h = db.headerAt(r.acc, r.path, r.uid);
+    final acc = h == null ? null : _accOf(h);
+    if (h == null || acc == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Die Mail aus dem Widget gibt es hier nicht mehr.')));
+      return;
+    }
+    unawaited(_openRead(h, acc, db));
+  }
+
+  Future<void> _openRead(MailHeader h, MailAccount acc, MailDb db) async {
+    final plan = await Navigator.of(context).push<PlannedMailAction>(MaterialPageRoute(builder: (_) => MailReadPage(sync: MailSync(acc, db), header: h)));
+    if (!mounted) return;
+    _showLocal();
+    if (plan != null) await _runPlanned(plan);
+    MailSync.updateBadge(db, _accounts ?? const []);
   }
 
   void _onServiceChanged() {
@@ -124,6 +153,7 @@ class _MailHomeState extends State<MailHome> {
       if (accounts.where((a) => a.inUnified).length > 1) _unified = true;
     }
     _showLocal();
+    _checkOpen();
     MailSync.updateBadge(_db!, accounts);
     await _refresh(folders: _folders.isEmpty);
   }
@@ -1301,10 +1331,7 @@ class _MailHomeState extends State<MailHome> {
         }
         final acc = _accOf(h), db = _db;
         if (acc == null || db == null) return;
-        final plan = await Navigator.of(context).push<PlannedMailAction>(MaterialPageRoute(builder: (_) => MailReadPage(sync: MailSync(acc, db), header: h)));
-        _showLocal();
-        if (plan != null) await _runPlanned(plan);
-        MailSync.updateBadge(db, _accounts ?? const []);
+        await _openRead(h, acc, db);
       },
     ));
     if (!picked || !_selecting) return tile;

@@ -22,13 +22,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/components/weather/weather_widgets.dart';
 import 'package:saber/data/agenda_widget.dart';
-import 'package:saber/data/crypto/feder_session.dart';
-import 'package:saber/data/mail/mail_account.dart';
-import 'package:saber/data/mail/mail_db.dart';
-import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/mail/mail_widget_feed.dart';
-import 'package:saber/pages/mail/mail_actions.dart';
-import 'package:saber/pages/mail/mail_read_page.dart';
+import 'package:saber/pages/mail/mail_home.dart';
 import 'package:saber/data/widget_sync.dart';
 import 'package:saber/data/news/news_cache.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
@@ -257,57 +252,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   /// Mail im Widget angetippt: genau diese Mail im Leser öffnen. Ist sie nicht mehr da, den Mail-Reiter zeigen.
   Future<void> _openMailFromWidget(String id) async {
     final ref = MailWidgetFeed.parseId(id);
-    final rootNav = Navigator.of(context, rootNavigator: true);
-    void showTab([String? why]) {
-      if (why != null) {
-        _log.warning('Widget-Mail nicht geöffnet: $why');
-        // Nach dem Reiterwechsel ist das Dashboard weg; der Dialog hängt am Haupt-Navigator und bleibt sichtbar.
-        Future<void>.delayed(const Duration(milliseconds: 500), () {
-          if (!rootNav.mounted) return;
-          unawaited(showDialog<void>(
-            context: rootNav.context,
-            builder: (c) => AlertDialog(
-              title: const Text('Mail nicht direkt geöffnet'),
-              content: SelectableText(why),
-              actions: [TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('OK'))],
-            ),
-          ));
-        });
-      }
-      if (!mounted) return;
-      OrganizerPage.open(OrganizerTab.mail);
-      GoRouter.of(context).go(pathToFunction(RoutePaths.home)({'subpage': HomePage.calendarSubpage}));
-    }
-
     _log.info('Widget-Mail: Ziel $id');
-    try {
-      if (ref == null) return showTab('Kennung "$id" unlesbar (altes Widget?)');
-      if (!FederSession.isUnlocked) return showTab('Feder noch gesperrt');
-      final accounts = await MailAccounts.load();
-      final acc = accounts.where((a) => a.id == ref.acc).firstOrNull;
-      final db = await MailDb.instance();
-      final header = db.headerAt(ref.acc, ref.path, ref.uid);
-      if (!mounted) return;
-      if (acc == null) return showTab('Postfach ${ref.acc} unbekannt');
-      if (header == null) return showTab('Mail ${ref.uid} in ${ref.path} nicht in der Datenbank');
-      final sync = MailSync(acc, db);
-      // Erst den Mail-Reiter zeigen (das Dashboard kann verdeckt sein), dann die Mail über dem Haupt-Navigator öffnen.
-      final nav = rootNav;
-      showTab();
-      await Future<void>.delayed(const Duration(milliseconds: 350));
-      final plan = await nav.push<PlannedMailAction>(MaterialPageRoute(builder: (_) => MailReadPage(sync: sync, header: header)));
-      if (plan != null) {
-        try {
-          await plan.run(sync);
-        } on Object catch (e) {
-          if (mounted) _snack('Aktion fehlgeschlagen: $e');
-        }
-      }
-      MailSync.updateBadge(db, accounts);
-    } on Object catch (e) {
-      _log.warning('Mail aus dem Widget nicht öffnbar: $e');
-      if (mounted) showTab('Fehler: $e');
-    }
+    // Den Mail-Reiter zeigen; die Mail selbst öffnet der Reiter (wie beim Antippen in seiner Liste).
+    if (ref != null) MailHome.openRequest.value = ref;
+    OrganizerPage.open(OrganizerTab.mail);
+    GoRouter.of(context).go(pathToFunction(RoutePaths.home)({'subpage': HomePage.calendarSubpage}));
   }
 
   Future<void> _openNewsFromWidget(String id) async {
