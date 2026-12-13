@@ -52,6 +52,12 @@ Widget Function(Uri? start) federBrowserBuilder = (start) => FederBrowserPage(st
 /// Einfacher Browser in Feder: Adressleiste (URL oder Suche), Vor/Zurück,
 /// Seitenübersetzung, Lesezeichen in Nextcloud.
 /// Android-Kennung des WebViews ohne „; wv“ und „Version/4.0“.
+/// Cloudflare-Prüfseite („Nur einen Moment …“) im WebView: bleibt oft hängen, dann wird Chrome angeboten.
+bool federIsChallengeTitle(String? title) {
+  final t = (title ?? '').toLowerCase();
+  return t.contains('nur einen moment') || t.contains('just a moment') || t.contains('un instant');
+}
+
 String federCleanUa(String raw) => raw.replaceAll('; wv)', ')').replaceAll(RegExp(r'Version/\d+(\.\d+)? '), '').trim();
 
 class FederBrowserPage extends StatefulWidget {
@@ -148,6 +154,31 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       }
     }
     if (!ok && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Chrome lässt sich nicht öffnen.')));
+  }
+
+  String? _offeredFor;
+
+  void _offerChrome(_BTab t, String url, String? title) {
+    if (!mounted || !identical(_t, t) || !federIsChallengeTitle(title) || _offeredFor == url) return;
+    final u = Uri.tryParse(url);
+    if (u == null || !BrowserInput.isWeb(u)) return;
+    _offeredFor = url;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          key: const Key('browser-challenge-hint'),
+          duration: const Duration(seconds: 12),
+          content: const Text('Diese Seite prüft, ob du ein Mensch bist, und hängt hier fest.'),
+          action: SnackBarAction(
+            label: 'Immer in Chrome',
+            onPressed: () {
+              if (!_chromeHost) _toggleChromeHost();
+              unawaited(_openChrome(u));
+            },
+          ),
+        ),
+      );
   }
 
   bool get _chromeHost => ChromeHosts.contains(ChromeHosts.decode(stows.browserChromeHosts.value), _url);
@@ -355,6 +386,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
               unawaited(t.c.runJavaScript(_desktopViewportJs).catchError((_) {}));
             }
             final title = await t.c.getTitle();
+            _offerChrome(t, u, title);
             final back = await t.c.canGoBack();
             final fwd = await t.c.canGoForward();
             if (mounted) {
