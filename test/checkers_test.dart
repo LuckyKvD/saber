@@ -52,7 +52,7 @@ void main() {
   });
 
   test('Umwandlung nur bei Zugende auf der letzten Reihe', () {
-    final g = pos({'b7': 1, 'h2': 3});
+    final g = pos({'a7': 1, 'h2': 3});
     g.apply(g.legalMoves().firstWhere((m) => m.to == sq('b8')));
     expect(g.b[sq('b8')], 2);
   });

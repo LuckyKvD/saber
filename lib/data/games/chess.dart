@@ -18,7 +18,7 @@ int _moveFlag(int m) => (m >> 16) & 15;
 String squareName(int sq) => '${'abcdefgh'[sq & 7]}${(sq >> 3) + 1}';
 int squareFromName(String s) => ('abcdefgh'.indexOf(s[0])) + (int.parse(s[1]) - 1) * 8;
 
-String moveToUci(int m) => '${squareName(moveFrom(m))}${squareName(moveTo(m))}${movePromo(m) == 0 ? '' : 'xnbrqk'[movePromo(m)]}';
+String moveToUci(int m) => '${squareName(moveFrom(m))}${squareName(moveTo(m))}${movePromo(m) == 0 ? '' : ' pnbrqk'[movePromo(m)]}';
 
 enum ChessResult { ongoing, checkmate, stalemate, drawFifty, drawMaterial, drawRepetition }
 

@@ -193,28 +193,6 @@ void main() {
     await t.pump();
     expect(find.byType(SnackBar), findsOneWidget);
   });
-}
-
-class _MemStore implements ImageStore {
-  final files = <String, Uint8List>{};
-
-  @override
-  Future<List<String>> list() async => files.keys.toList();
-
-  @override
-  Future<Uint8List?> read(String file) async => files[file];
-
-  @override
-  Future<void> write(String file, Uint8List bytes) async => files[file] = bytes;
-
-  @override
-  Future<void> delete(String file) async => files.remove(file);
-}
-
-void tester(WidgetTester t) {
-  t.view.physicalSize = const Size(412 * 3, 2400);
-  t.view.devicePixelRatio = 3;
-  addTearDown(t.view.reset);
 
   testWidgets('Schach: Zug per Antippen, Computer antwortet, Zug zurück', (t) async {
     tester(t);
@@ -274,4 +252,27 @@ void tester(WidgetTester t) {
     expect(find.byKey(const Key('game-schach')), findsOneWidget);
     expect(find.byKey(const Key('game-dame')), findsOneWidget);
   });
+}
+
+class _MemStore implements ImageStore {
+  final files = <String, Uint8List>{};
+
+  @override
+  Future<List<String>> list() async => files.keys.toList();
+
+  @override
+  Future<Uint8List?> read(String file) async => files[file];
+
+  @override
+  Future<void> write(String file, Uint8List bytes) async => files[file] = bytes;
+
+  @override
+  Future<void> delete(String file) async => files.remove(file);
+}
+
+void tester(WidgetTester t) {
+  t.view.physicalSize = const Size(412 * 3, 2400);
+  t.view.devicePixelRatio = 3;
+  addTearDown(t.view.reset);
+
 }
