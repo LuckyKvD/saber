@@ -75,6 +75,9 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
       }
     } on BookmarkException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    } on Object catch (e) {
+      // Sonst bliebe ein unerwarteter Fehler unsichtbar und das Speichern wirkte wie ein Erfolg.
+      if (mounted) setState(() => _error = 'Speichern fehlgeschlagen: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

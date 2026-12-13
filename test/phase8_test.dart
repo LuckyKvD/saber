@@ -91,6 +91,14 @@ void main() {
       expect(jsonDecode(seen.last.body)['tags'], ['x']);
     });
 
+    test('Anlegen: der Server liefert das neue Lesezeichen unter „item“ (nicht „data“)', () async {
+      final c = MockClient((r) async => http.Response(jsonEncode({'status': 'success', 'item': {'id': 12, 'url': 'https://n.de', 'title': 'N', 'tags': ['a'], 'folders': [-1]}}), 200));
+      final api = BookmarksApi(client: c, base: Uri.parse('https://c.example'), auth: 'Basic x');
+      final b = await api.create(url: 'https://n.de', title: 'N', tags: ['a']);
+      expect(b.id, 12);
+      expect(b.tags, ['a']);
+    });
+
     test('patch sendet nur geänderte Felder', () async {
       http.Request? seen;
       final c = MockClient((r) async {

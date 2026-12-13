@@ -152,7 +152,8 @@ class BookmarksApi {
       if (j is Map && j['status'] == 'error') {
         throw BookmarkException((j['data'] ?? 'Unbekannter Fehler').toString());
       }
-      return j is Map ? j['data'] : j;
+      // Listen kommen unter `data`, einzelne Lesezeichen (Anlegen, Ändern, Abrufen) unter `item`.
+      return j is Map ? (j['data'] ?? j['item'] ?? j) : j;
     } on FormatException {
       throw const BookmarkException('Antwort der Lesezeichen-App nicht lesbar.');
     }
