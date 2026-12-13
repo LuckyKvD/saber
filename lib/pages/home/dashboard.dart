@@ -279,7 +279,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
           if (mounted) _snack('Aktion fehlgeschlagen: $e');
         }
       }
-      unawaited(MailSync.updateBadge(db, accounts));
+      MailSync.updateBadge(db, accounts);
     } on Object catch (e) {
       _log.warning('Mail aus dem Widget nicht öffnbar: $e');
       if (mounted) showTab();
