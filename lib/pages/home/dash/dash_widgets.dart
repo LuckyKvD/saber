@@ -6,6 +6,7 @@ import 'package:saber/data/navigate.dart';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/custom_images.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/data/call_log.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
@@ -174,9 +175,20 @@ class DashCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: Listenable.merge([CustomImages.instance, stows.widgetOpacity]),
+      builder: (context, _) => _frame(context, cs),
+    );
+  }
+
+  Widget _frame(BuildContext context, ColorScheme cs) {
+    // Mit Hintergrundbild: Karte durchscheinend, ohne Schatten; sonst wie bisher.
+    final see = CustomImages.instance.has(ImageSlot.wallpaper);
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
+      color: see ? cs.surfaceContainerLow.withValues(alpha: stows.widgetOpacity.value.clamp(0.0, 1.0).toDouble()) : null,
+      elevation: see ? 0 : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

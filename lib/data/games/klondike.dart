@@ -32,6 +32,18 @@ class KFoundation extends KPos {
   final Suit suit;
 }
 
+/// Vorschlag der Lösungshilfe: [from] nach [to], oder (bei [isDraw]) den Stapel ziehen.
+class KHint {
+  const KHint(this.from, this.to) : isDraw = false;
+  const KHint.draw()
+    : from = null,
+      to = null,
+      isDraw = true;
+  final KPos? from;
+  final KPos? to;
+  final bool isDraw;
+}
+
 class _Snap {
   _Snap(this.tableau, this.foundation, this.stock, this.waste, this.moves);
   final List<List<KCard>> tableau;
@@ -62,6 +74,7 @@ class Klondike {
   final List<KCard> stock = [];
   final List<KCard> waste = [];
   int moves = 0;
+  int _idle = 0; // Züge des Stapels seit dem letzten echten Zug
   final List<_Snap> _undo = [];
 
   bool get won => foundation.values.every((n) => n == 13);
@@ -97,6 +110,7 @@ class Klondike {
       ..clear()
       ..addAll(s.waste);
     moves = s.moves;
+    _idle = 0;
   }
 
   /// Vom Stapel aufdecken; ist er leer, wird der Ablagestapel wieder zum Stapel.
@@ -113,10 +127,12 @@ class Klondike {
       }
     }
     moves++;
+    _idle++;
     return true;
   }
 
-  List<KCard>? _take(KPos from) {
+  /// Karten, die ab [from] bewegt würden (null = dort liegt nichts Greifbares).
+  List<KCard>? cardsAt(KPos from) {
     switch (from) {
       case KWaste():
         return waste.isEmpty ? null : [waste.last];
@@ -145,35 +161,85 @@ class Klondike {
     }
   }
 
-  /// Versucht den Zug; gibt zurück, ob er gültig war.
-  bool move(KPos from, KPos to) {
-    final cards = _take(from);
-    if (cards == null || cards.isEmpty) return false;
+  /// Ist der Zug erlaubt? Ändert nichts.
+  bool canMove(KPos from, KPos to) => _check(from, to) != null;
+
+  List<KCard>? _check(KPos from, KPos to) {
+    final cards = cardsAt(from);
+    if (cards == null || cards.isEmpty) return null;
     switch (to) {
       case KFoundation(:final suit):
-        if (cards.length != 1 || cards.first.card.suit != suit || !fitsFoundation(cards.first.card)) return false;
-        if (from is KFoundation) return false;
-        _save();
+        if (cards.length != 1 || cards.first.card.suit != suit || !fitsFoundation(cards.first.card)) return null;
+        if (from is KFoundation) return null;
+        return cards;
+      case KTableau(:final col):
+        if (from is KTableau && from.col == col) return null;
+        final top = tableau[col].isEmpty ? null : tableau[col].last.card;
+        return fitsTableau(cards.first.card, top) ? cards : null;
+      case KWaste():
+        return null;
+    }
+  }
+
+  /// Versucht den Zug; gibt zurück, ob er gültig war.
+  bool move(KPos from, KPos to) {
+    final cards = _check(from, to);
+    if (cards == null) return false;
+    _save();
+    switch (to) {
+      case KFoundation(:final suit):
         _remove(from, 1);
         foundation[suit] = foundation[suit]! + 1;
       case KTableau(:final col):
-        if (from is KTableau && from.col == col) return false;
-        final top = tableau[col].isEmpty ? null : tableau[col].last.card;
-        if (!fitsTableau(cards.first.card, top)) return false;
-        _save();
         final moved = [for (final k in cards) KCard(k.card, up: true)];
         _remove(from, cards.length);
         tableau[col].addAll(moved);
       case KWaste():
-        return false;
+        break;
     }
     moves++;
+    _idle = 0;
     return true;
+  }
+
+  /// Ein sinnvoller nächster Zug als Hilfe, oder null, wenn nichts mehr geht.
+  /// Reihenfolge: in die Ablage, Karte aufdecken oder Spalte leeren, vom Ablagestapel, Stapel ziehen.
+  KHint? hint() {
+    // 1. Ablage
+    for (var c = 0; c < 7; c++) {
+      if (tableau[c].isNotEmpty && tableau[c].last.up && canMove(KTableau(c), KFoundation(tableau[c].last.card.suit))) {
+        return KHint(KTableau(c), KFoundation(tableau[c].last.card.suit));
+      }
+    }
+    if (waste.isNotEmpty && canMove(const KWaste(), KFoundation(waste.last.card.suit))) {
+      return KHint(const KWaste(), KFoundation(waste.last.card.suit));
+    }
+    // 2. Zug, der eine verdeckte Karte freilegt oder (ohne verdeckte) eine Spalte leert
+    for (var c = 0; c < 7; c++) {
+      final pile = tableau[c];
+      final first = pile.indexWhere((k) => k.up);
+      if (first < 0) continue;
+      if (first == 0 && pile.first.card.rank == 13) continue; // König ganz unten: bleibt
+      for (var t = 0; t < 7; t++) {
+        if (first == 0 && tableau[t].isEmpty) continue; // leere Spalte gegen leere tauschen bringt nichts
+        if (canMove(KTableau(c, first), KTableau(t))) return KHint(KTableau(c, first), KTableau(t));
+      }
+    }
+    // 3. Vom Ablagestapel
+    if (waste.isNotEmpty) {
+      for (var t = 0; t < 7; t++) {
+        if (canMove(const KWaste(), KTableau(t))) return KHint(const KWaste(), KTableau(t));
+      }
+    }
+    // 4. Stapel, aber höchstens einmal rundherum ohne echten Zug
+    final total = stock.length + waste.length;
+    if (total > 0 && _idle <= (total / drawCount).ceil()) return const KHint.draw();
+    return null;
   }
 
   /// Sendet die oberste Karte, wenn möglich, in die Ablage; liefert den Zug oder null.
   bool autoToFoundation(KPos from) {
-    final cards = _take(from);
+    final cards = cardsAt(from);
     if (cards == null || cards.length != 1) return false;
     if (from is KTableau && from.index >= 0 && from.index != tableau[from.col].length - 1) return false;
     return move(from, KFoundation(cards.first.card.suit));

@@ -63,6 +63,15 @@ void main() {
     await t.pump();
     expect(find.text('Solitär · 0 Züge'), findsOneWidget);
   });
+
+  testWidgets('Solitär: Tipp zeigt eine Meldung', (t) async {
+    tester(t);
+    await t.pumpWidget(const MaterialApp(home: SolitaerPage(seed: 7)));
+    await t.pump();
+    await t.tap(find.byKey(const Key('solitaer-hint')));
+    await t.pump();
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
 }
 
 void tester(WidgetTester t) {

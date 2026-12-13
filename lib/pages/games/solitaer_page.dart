@@ -21,6 +21,8 @@ class SolitaerPage extends StatefulWidget {
 class _SolitaerPageState extends State<SolitaerPage> {
   late Klondike _g;
   KPos? _sel;
+  KHint? _hint;
+  KPos? _dragging;
   var _wonShown = false;
 
   @override
@@ -44,6 +46,8 @@ class _SolitaerPageState extends State<SolitaerPage> {
   void _new() {
     _g = Klondike.deal(widget.seed == null ? Random() : Random(widget.seed), drawCount: stows.solitaerDraw.value == 3 ? 3 : 1);
     _sel = null;
+    _hint = null;
+    _dragging = null;
     _wonShown = false;
   }
 
@@ -80,6 +84,7 @@ class _SolitaerPageState extends State<SolitaerPage> {
 
   void _tap(KPos p) {
     setState(() {
+      _hint = null;
       final s = _sel;
       if (s != null) {
         if (_same(s, p)) {
@@ -108,6 +113,7 @@ class _SolitaerPageState extends State<SolitaerPage> {
 
   void _auto(KPos p) {
     setState(() {
+      _hint = null;
       if (_g.autoToFoundation(p)) _after();
       _sel = null;
     });
@@ -115,6 +121,7 @@ class _SolitaerPageState extends State<SolitaerPage> {
 
   void _draw() {
     setState(() {
+      _hint = null;
       _g.draw();
       _sel = null;
     });
@@ -122,15 +129,70 @@ class _SolitaerPageState extends State<SolitaerPage> {
 
   void _undo() {
     setState(() {
+      _hint = null;
       _g.undo();
       _sel = null;
     });
   }
 
-  Widget _card(KCard k, double w, KPos pos, {bool selected = false}) {
-    final face = k.up ? CardFace(k.card, width: w, selected: selected) : CardBack(width: w);
-    if (!k.up) return face;
-    return GestureDetector(onTap: () => _tap(pos), onLongPress: () => _auto(pos), child: face);
+  /// Karte(n) loslassen auf [to].
+  void _drop(KPos from, KPos to) {
+    setState(() {
+      _hint = null;
+      _sel = null;
+      _dragging = null;
+      if (_g.move(from, to)) _after();
+    });
+  }
+
+  String _hintText(KHint h) {
+    if (h.isDraw) return 'Tipp: Zieh vom Stapel.';
+    final c = _g.cardsAt(h.from!)!.first.card;
+    final to = h.to!;
+    if (to is KFoundation) return 'Tipp: $c in die Ablage legen.';
+    final col = (to as KTableau).col;
+    final top = _g.tableau[col].isEmpty ? null : _g.tableau[col].last.card;
+    return top == null ? 'Tipp: $c in die leere Spalte legen.' : 'Tipp: $c auf $top legen.';
+  }
+
+  void _showHint() {
+    final h = _g.hint();
+    final m = ScaffoldMessenger.of(context)..clearSnackBars();
+    setState(() {
+      _sel = null;
+      _hint = h;
+    });
+    m.showSnackBar(SnackBar(content: Text(h == null ? 'Kein sinnvoller Zug mehr. Nimm einen Zug zurück oder starte neu.' : _hintText(h)), duration: const Duration(seconds: 4)));
+  }
+
+  bool _isHintFrom(KPos p) {
+    final h = _hint;
+    if (h == null || h.isDraw) return false;
+    final f = h.from!;
+    if (p is KTableau && f is KTableau) return p.col == f.col && p.index == f.index;
+    return _same(f, p);
+  }
+
+  /// Karte mit Tippen, langem Drücken (Ablage) und Ziehen.
+  Widget _card(KCard k, double w, KPos pos, {bool selected = false, bool hidden = false, Widget? dragGroup}) {
+    if (!k.up) return CardBack(width: w);
+    final face = CardFace(k.card, width: w, selected: selected, hinted: _isHintFrom(pos));
+    final tapper = GestureDetector(onTap: () => _tap(pos), onLongPress: () => _auto(pos), child: face);
+    return Opacity(
+      opacity: hidden ? 0 : 1,
+      child: Draggable<KPos>(
+        data: pos,
+        feedback: Material(type: MaterialType.transparency, child: dragGroup ?? face),
+        childWhenDragging: const SizedBox.shrink(),
+        onDragStarted: () => setState(() {
+          _sel = null;
+          _hint = null;
+          _dragging = pos;
+        }),
+        onDragEnd: (_) => setState(() => _dragging = null),
+        child: tapper,
+      ),
+    );
   }
 
   @override
@@ -140,6 +202,7 @@ class _SolitaerPageState extends State<SolitaerPage> {
       appBar: AppBar(
         title: Text('Solitär · ${_g.moves} Züge'),
         actions: [
+          IconButton(key: const Key('solitaer-hint'), tooltip: 'Tipp', icon: const Icon(Icons.lightbulb_outline), onPressed: _g.won ? null : _showHint),
           IconButton(key: const Key('solitaer-undo'), tooltip: 'Zug zurück', icon: const Icon(Icons.undo), onPressed: _g.canUndo ? _undo : null),
           PopupMenuButton<String>(
             key: const Key('solitaer-menu'),
@@ -180,25 +243,42 @@ class _SolitaerPageState extends State<SolitaerPage> {
                     GestureDetector(
                       key: const Key('solitaer-stock'),
                       onTap: _draw,
-                      child: _g.stock.isEmpty ? CardSlot(width: w, label: _g.waste.isEmpty ? null : '↻') : CardBack(width: w),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: _hint?.isDraw == true ? Border.all(color: Colors.lightBlueAccent, width: 3) : null),
+                        child: _g.stock.isEmpty ? CardSlot(width: w, label: _g.waste.isEmpty ? null : '↻') : CardBack(width: w),
+                      ),
                     ),
                     const SizedBox(width: gap),
                     _g.waste.isEmpty
                         ? CardSlot(width: w)
                         : _card(_g.waste.last, w, const KWaste(), selected: _same(_sel, const KWaste())),
                     const Spacer(),
-                    for (final s in Suit.values) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(left: gap),
-                        child: GestureDetector(
-                          key: Key('solitaer-found-${s.name}'),
-                          onTap: () => _tap(KFoundation(s)),
-                          child: _g.foundation[s] == 0
-                              ? CardSlot(width: w, label: s.symbol)
-                              : CardFace(PlayingCard(s, _g.foundation[s]!), width: w, selected: _same(_sel, KFoundation(s))),
+                    DragTarget<KPos>(
+                      onWillAcceptWithDetails: (d) => _foundationFor(d.data) != null,
+                      onAcceptWithDetails: (d) {
+                        final to = _foundationFor(d.data);
+                        if (to != null) _drop(d.data, to);
+                      },
+                      builder: (context, cand, _) => Container(
+                        decoration: cand.isEmpty ? null : BoxDecoration(border: Border.all(color: Colors.amber, width: 2), borderRadius: BorderRadius.circular(8)),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final s in Suit.values)
+                              Padding(
+                                padding: const EdgeInsets.only(left: gap),
+                                child: GestureDetector(
+                                  key: Key('solitaer-found-${s.name}'),
+                                  onTap: () => _tap(KFoundation(s)),
+                                  child: _g.foundation[s] == 0
+                                      ? CardSlot(width: w, label: s.symbol)
+                                      : _card(KCard(PlayingCard(s, _g.foundation[s]!), up: true), w, KFoundation(s), selected: _same(_sel, KFoundation(s))),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: gap * 2),
@@ -220,32 +300,65 @@ class _SolitaerPageState extends State<SolitaerPage> {
     );
   }
 
+  KFoundation? _foundationFor(KPos from) {
+    final cards = _g.cardsAt(from);
+    if (cards == null || cards.length != 1) return null;
+    final to = KFoundation(cards.first.card.suit);
+    return _g.canMove(from, to) ? to : null;
+  }
+
   Widget _column(int c, double w, double h) {
     final pile = _g.tableau[c];
-    if (pile.isEmpty) {
-      return GestureDetector(key: Key('solitaer-col-$c'), onTap: () => _tap(KTableau(c)), child: CardSlot(width: w, label: 'K'));
-    }
     final tops = <double>[];
     var y = 0.0;
     for (final k in pile) {
       tops.add(y);
       y += k.up ? h * 0.3 : h * 0.12;
     }
-    final total = tops.last + h;
-    return SizedBox(
+    final total = pile.isEmpty ? h : tops.last + h;
+    final hintTarget = _hint != null && !_hint!.isDraw && _hint!.to is KTableau && (_hint!.to as KTableau).col == c;
+    final dragFrom = _dragging is KTableau && (_dragging as KTableau).col == c ? (_dragging as KTableau).index : null;
+    final selFrom = _sel is KTableau && (_sel as KTableau).col == c ? (_sel as KTableau).index : null;
+
+    Widget group(int i) => SizedBox(
       width: w,
-      height: total,
+      height: (pile.length - 1 - i) * h * 0.3 + h,
       child: Stack(
         children: [
-          for (var i = 0; i < pile.length; i++)
-            Positioned(
-              top: tops[i],
-              child: KeyedSubtree(
-                key: Key('solitaer-$c-$i'),
-                child: _card(pile[i], w, KTableau(c, i), selected: _same(_sel, KTableau(c, i)) || (_sel is KTableau && (_sel as KTableau).col == c && i > (_sel as KTableau).index && (_sel as KTableau).index >= 0)),
-              ),
-            ),
+          for (var j = i; j < pile.length; j++) Positioned(top: (j - i) * h * 0.3, child: CardFace(pile[j].card, width: w)),
         ],
+      ),
+    );
+
+    return DragTarget<KPos>(
+      onWillAcceptWithDetails: (d) => _g.canMove(d.data, KTableau(c)),
+      onAcceptWithDetails: (d) => _drop(d.data, KTableau(c)),
+      builder: (context, cand, _) => Container(
+        width: w,
+        height: total + h * 0.6,
+        alignment: Alignment.topLeft,
+        decoration: cand.isEmpty && !hintTarget ? null : BoxDecoration(border: Border.all(color: hintTarget ? Colors.lightBlueAccent : Colors.amber, width: 2), borderRadius: BorderRadius.circular(8)),
+        child: pile.isEmpty
+            ? GestureDetector(key: Key('solitaer-col-$c'), onTap: () => _tap(KTableau(c)), child: CardSlot(width: w, label: 'K'))
+            : Stack(
+                children: [
+                  for (var i = 0; i < pile.length; i++)
+                    Positioned(
+                      top: tops[i],
+                      child: KeyedSubtree(
+                        key: Key('solitaer-$c-$i'),
+                        child: _card(
+                          pile[i],
+                          w,
+                          KTableau(c, i),
+                          selected: selFrom != null && selFrom >= 0 && i >= selFrom,
+                          hidden: dragFrom != null && i > dragFrom,
+                          dragGroup: pile[i].up ? group(i) : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
       ),
     );
   }

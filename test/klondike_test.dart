@@ -90,4 +90,72 @@ void main() {
     }
     expect(g.won, isTrue);
   });
+
+  Klondike leer() {
+    final g = Klondike.deal(Random(9));
+    for (final c in g.tableau) {
+      c.clear();
+    }
+    g.stock.clear();
+    return g;
+  }
+
+  test('Hilfe: Ablage zuerst', () {
+    final g = leer();
+    g.tableau[0].add(KCard(const PlayingCard(Suit.hearts, 1), up: true));
+    final h = g.hint()!;
+    expect(h.isDraw, isFalse);
+    expect(h.to, isA<KFoundation>());
+    expect((h.to as KFoundation).suit, Suit.hearts);
+  });
+
+  test('Hilfe: Zug, der eine verdeckte Karte freilegt', () {
+    final g = leer();
+    g.tableau[0]
+      ..add(KCard(const PlayingCard(Suit.spades, 9)))
+      ..add(KCard(const PlayingCard(Suit.hearts, 7), up: true));
+    g.tableau[1].add(KCard(const PlayingCard(Suit.spades, 8), up: true));
+    final h = g.hint()!;
+    expect(h.from, isA<KTableau>());
+    expect((h.from as KTableau).col, 0);
+    expect((h.to as KTableau).col, 1);
+    expect(g.move(h.from!, h.to!), isTrue);
+    expect(g.tableau[0].last.up, isTrue);
+  });
+
+  test('Hilfe: vom Ablagestapel auf die Spalte', () {
+    final g = leer();
+    g.tableau[2].add(KCard(const PlayingCard(Suit.spades, 8), up: true));
+    g.waste.add(KCard(const PlayingCard(Suit.hearts, 7), up: true));
+    final h = g.hint()!;
+    expect(h.from, isA<KWaste>());
+    expect((h.to as KTableau).col, 2);
+  });
+
+  test('Hilfe: Stapel ziehen, aber nicht endlos', () {
+    final g = leer();
+    g.stock
+      ..add(KCard(const PlayingCard(Suit.clubs, 2)))
+      ..add(KCard(const PlayingCard(Suit.diamonds, 4)));
+    var draws = 0;
+    for (var i = 0; i < 50; i++) {
+      final h = g.hint();
+      if (h == null) break;
+      expect(h.isDraw, isTrue);
+      g.draw();
+      draws++;
+    }
+    expect(draws, greaterThan(1));
+    expect(draws, lessThan(10));
+    expect(g.hint(), isNull);
+  });
+
+  test('canMove ändert nichts', () {
+    final g = leer();
+    g.tableau[0].add(KCard(const PlayingCard(Suit.hearts, 1), up: true));
+    expect(g.canMove(const KTableau(0), const KFoundation(Suit.hearts)), isTrue);
+    expect(g.tableau[0].length, 1);
+    expect(g.foundation[Suit.hearts], 0);
+    expect(g.canMove(const KTableau(0), const KFoundation(Suit.spades)), isFalse);
+  });
 }

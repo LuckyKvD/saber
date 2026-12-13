@@ -63,7 +63,7 @@ Future<void> showWallpaperSheet(BuildContext context) {
               children: [
                 Text('Hintergrund der Startseite', style: Theme.of(ctx).textTheme.titleMedium),
                 const SizedBox(height: 4),
-                const Text('Das Bild bleibt auf diesem Gerät und scheint hinter den Widgets durch.'),
+                const Text('Das Bild bleibt auf diesem Gerät. Die Widgets werden durchsichtig, sobald ein Bild gesetzt ist.'),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -98,6 +98,14 @@ Future<void> showWallpaperSheet(BuildContext context) {
                     max: 1,
                     value: stows.wallpaperOpacity.value.clamp(0.05, 1.0).toDouble(),
                     onChanged: (v) => setS(() => stows.wallpaperOpacity.value = v),
+                  ),
+                  const Text('Deckkraft der Widgets (niedrig = durchsichtiger)'),
+                  Slider(
+                    key: const Key('widget-opacity'),
+                    min: 0,
+                    max: 1,
+                    value: stows.widgetOpacity.value.clamp(0.0, 1.0).toDouble(),
+                    onChanged: (v) => setS(() => stows.widgetOpacity.value = v),
                   ),
                 ],
               ],
