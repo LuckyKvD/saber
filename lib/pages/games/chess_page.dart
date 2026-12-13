@@ -41,6 +41,10 @@ class _ChessPageState extends State<ChessPage> {
   void initState() {
     super.initState();
     _new();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // ignore: avoid_print
+      print('POSTFRAME');
+    });
   }
 
   @override
