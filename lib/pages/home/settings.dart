@@ -49,6 +49,7 @@ import 'package:saber/data/locales.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/components/image_library_sheet.dart';
 import 'package:saber/data/sentry/sentry_init.dart';
 import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/i18n/strings.g.dart';
@@ -434,6 +435,14 @@ class _SettingsPageState extends State<SettingsPage> {
                       'Saber-Passwort.',
                   icon: Icons.move_to_inbox,
                   onPressed: () => showSaberImportDialog(context),
+                ),
+                SettingsSubtitle(subtitle: 'Bilder und Hintergründe'),
+                SettingsButton(
+                  key: const Key('settings-image-library'),
+                  title: 'Bildersammlung',
+                  subtitle: 'Bilder für Notizbuchrücken, Klebebänder, Kartenrücken, Papier und Hintergrund anlegen, umbenennen und löschen. Überall sonst wählst du nur noch aus.',
+                  icon: Icons.photo_library_outlined,
+                  onPressed: () => showImageLibrary(context, manage: true),
                 ),
                 SettingsSubtitle(subtitle: 'Startbildschirm'),
                 const LauncherTile(),

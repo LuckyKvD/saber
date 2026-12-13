@@ -218,8 +218,8 @@ class _MauMauPageState extends State<MauMauPage> {
       ),
       body: LayoutBuilder(
         builder: (context, box) {
-          final cw = min(76.0, (box.maxWidth - 40) / 4);
-          final hw = min(64.0, (box.maxWidth - 24) / 5.5);
+          final cw = min(120.0, (box.maxWidth - 24) / 3.9);
+          final hw = min(104.0, (box.maxWidth - 24) / 3.6);
           return Column(
             children: [
               Padding(
@@ -244,7 +244,7 @@ class _MauMauPageState extends State<MauMauPage> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  CardBack(width: 26),
+                                  CardBack(width: 34),
                                   const SizedBox(width: 6),
                                   Text('× ${_g.hands[p].length}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                                 ],
@@ -293,19 +293,23 @@ class _MauMauPageState extends State<MauMauPage> {
                 ),
               Text('${_g.names[0]} · ${hand.length} Karten', style: const TextStyle(color: Colors.white70, fontSize: 12)),
               SizedBox(
-                height: hw * 1.4 + 20,
-                child: ListView.separated(
+                height: hw * 1.4 + 26,
+                child: ListView.builder(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   itemCount: hand.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 4),
                   itemBuilder: (_, i) {
                     final c = hand[i];
                     final ok = myTurn && _g.canPlay(c);
-                    return GestureDetector(
-                      key: Key('maumau-card-${c.suit.name}-${c.rank}'),
-                      onTap: () => _tapCard(c),
-                      child: Opacity(opacity: !myTurn || ok ? 1 : 0.45, child: Transform.translate(offset: Offset(0, ok ? -8 : 0), child: CardFace(c, width: hw))),
+                    // Fächer: Karten überlappen, die letzte ist ganz zu sehen.
+                    return Align(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: i == hand.length - 1 ? 1.0 : 0.66,
+                      child: GestureDetector(
+                        key: Key('maumau-card-${c.suit.name}-${c.rank}'),
+                        onTap: () => _tapCard(c),
+                        child: Opacity(opacity: !myTurn || ok ? 1 : 0.5, child: Transform.translate(offset: Offset(0, ok ? -10 : 0), child: CardFace(c, width: hw))),
+                      ),
                     );
                   },
                 ),

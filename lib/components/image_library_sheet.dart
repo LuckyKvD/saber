@@ -90,7 +90,12 @@ class _ImageLibrarySheetState extends State<ImageLibrarySheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(widget.manage ? 'Bildersammlung' : 'Bild wählen', style: Theme.of(context).textTheme.titleMedium),
-              const Text('Die Bilder werden verschlüsselt über Nextcloud abgeglichen und sehen so auf jedem Gerät gleich aus.', style: TextStyle(fontSize: 12)),
+              Text(
+                widget.manage
+                    ? 'Die Bilder werden verschlüsselt über Nextcloud abgeglichen und sehen so auf jedem Gerät gleich aus.'
+                    : (items.isEmpty ? 'Noch keine Bilder. Neue Bilder legst du in den Einstellungen unter „Bildersammlung“ an.' : 'Bilder legst du in den Einstellungen unter „Bildersammlung“ an.'),
+                style: const TextStyle(fontSize: 12),
+              ),
               const SizedBox(height: 8),
               Expanded(
                 child: GridView.extent(
@@ -116,13 +121,14 @@ class _ImageLibrarySheetState extends State<ImageLibrarySheet> {
                         onLongPress: () => _menu(im),
                         child: _Thumb(im.id),
                       ),
-                    _Tile(
-                      key: const Key('lib-add'),
-                      label: 'Neues Bild …',
-                      color: cs.primaryContainer,
-                      onTap: _add,
-                      child: const Icon(Icons.add_photo_alternate_outlined, size: 36),
-                    ),
+                    if (widget.manage)
+                      _Tile(
+                        key: const Key('lib-add'),
+                        label: 'Neues Bild …',
+                        color: cs.primaryContainer,
+                        onTap: _add,
+                        child: const Icon(Icons.add_photo_alternate_outlined, size: 36),
+                      ),
                   ],
                 ),
               ),

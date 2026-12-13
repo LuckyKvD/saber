@@ -28,7 +28,7 @@ class FileManagerImageStore implements ImageStore {
 
   @override
   Future<List<String>> list() async {
-    final c = await FileManager.getChildrenOfDirectory(ImageLibrary.folder, includeExtensions: true, hideInternal: false);
+    final c = await FileManager.getChildrenOfDirectory(ImageLibrary.folder, includeExtensions: true, includeAssets: true, hideInternal: false);
     return [...?c?.files];
   }
 

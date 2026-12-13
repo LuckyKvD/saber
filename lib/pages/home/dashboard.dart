@@ -45,7 +45,6 @@ import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/pages/calendar/event_editor.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/components/wallpaper.dart';
-import 'package:saber/components/image_library_sheet.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/tasks/contact_favorites.dart';
@@ -1314,7 +1313,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                     if (v == 'bookmarks') _openBookmarks();
                     if (v == 'browser') _openBrowser();
                     if (v == 'wallpaper') showWallpaperSheet(context);
-                    if (v == 'images') showImageLibrary(context, manage: true);
                   },
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 'choose', child: Text('Kalender und Aufgabenlisten wählen …')),
@@ -1322,7 +1320,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                     PopupMenuItem(key: Key('bookmarks-btn'), value: 'bookmarks', child: Text('Lesezeichen (Nextcloud) …')),
                     PopupMenuItem(key: Key('browser-btn'), value: 'browser', child: Text('Browser …')),
                     PopupMenuItem(key: Key('wallpaper-btn'), value: 'wallpaper', child: Text('Hintergrundbild …')),
-                    PopupMenuItem(key: Key('images-btn'), value: 'images', child: Text('Bildersammlung …')),
                     PopupMenuItem(key: Key('dup-contacts-btn'), value: 'dups', child: Text('Doppelte Kontakte suchen …')),
                   ],
                 ),

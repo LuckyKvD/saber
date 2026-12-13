@@ -94,8 +94,34 @@ class _SolitaerPageState extends State<SolitaerPage> {
           return;
         }
       }
+      if (_canPick(p) && _smartMove(p)) {
+        _sel = null;
+        _after();
+        return;
+      }
       _sel = _canPick(p) ? p : null;
     });
+  }
+
+  /// Ein Tipp genügt: Die Karte geht selbst dorthin, wo sie hingehört
+  /// (zuerst in die Ablage, dann auf eine passende Spalte). Liefert, ob etwas bewegt wurde.
+  bool _smartMove(KPos p) {
+    if (p is KFoundation) return false;
+    if (_g.autoToFoundation(p)) return true;
+    final cards = _g.cardsAt(p);
+    if (cards == null || cards.isEmpty) return false;
+    for (var c = 0; c < _g.tableau.length; c++) {
+      if (p is KTableau && p.col == c) continue;
+      if (_g.tableau[c].isEmpty) continue; // leere Spalten nur per Hand: sonst wandern Könige sinnlos hin und her
+      if (!_g.canMove(p, KTableau(c))) continue;
+      if (p is KTableau) {
+        // Nur sinnvolle Umzüge: Es muss eine verdeckte Karte frei werden.
+        final idx = p.index < 0 ? _g.tableau[p.col].length - 1 : p.index;
+        if (idx == 0 || _g.tableau[p.col][idx - 1].up) continue;
+      }
+      return _g.move(p, KTableau(c));
+    }
+    return false;
   }
 
   bool _canPick(KPos p) => switch (p) {

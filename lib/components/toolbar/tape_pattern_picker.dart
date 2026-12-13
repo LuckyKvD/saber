@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/tape_geometry.dart';
-import 'package:saber/components/image_library_sheet.dart';
 import 'package:saber/data/image_library.dart';
 import 'package:saber/data/prefs.dart';
 
@@ -88,13 +87,6 @@ class TapePatternPicker extends StatelessWidget {
                 ),
             for (final im in ImageLibrary.instance.items)
               swatch(tapeImagePattern(im.id), CustomPaint(painter: _SwatchPainter(tapeImagePattern(im.id), '', ImageLibrary.instance.version), size: Size.infinite), im.name),
-            IconButton(
-              key: const Key('tape-image-pick'),
-              tooltip: 'Bildersammlung öffnen (Bilder für Klebebänder hinzufügen)',
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.add_photo_alternate_outlined, size: 22),
-              onPressed: () => showImageLibrary(context, manage: true),
-            ),
           ],
         );
       },
