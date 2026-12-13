@@ -11,7 +11,7 @@ import 'package:saber/pages/editor/editor.dart';
 /// die sich aus dem Namen ergibt.
 @immutable
 class NoteCover {
-  const NoteCover({required this.color, this.material = 0, this.motif = 0});
+  const NoteCover({required this.color, this.material = 0, this.motif = 0, this.image = 0});
 
   /// ARGB-Wert der Einbandfarbe.
   final int color;
@@ -21,6 +21,9 @@ class NoteCover {
 
   /// Index in [motifNames].
   final int motif;
+
+  /// Nummer des Bilds aus der Bildersammlung (nur beim Motiv „Eigenes Bild“, 0 = keins).
+  final int image;
 
   static const palette = <int>[
     0xFF14284B, // Nachtblau
@@ -83,10 +86,11 @@ class NoteCover {
   /// Schriftfarbe, die auf dem Einband gut lesbar ist.
   Color get ink => colorValue.computeLuminance() > 0.4 ? navy : goldLight;
 
-  NoteCover copyWith({int? color, int? material, int? motif}) => NoteCover(
+  NoteCover copyWith({int? color, int? material, int? motif, int? image}) => NoteCover(
     color: color ?? this.color,
     material: material ?? this.material,
     motif: motif ?? this.motif,
+    image: image ?? this.image,
   );
 
   @override
@@ -94,10 +98,11 @@ class NoteCover {
       other is NoteCover &&
       other.color == color &&
       other.material == material &&
-      other.motif == motif;
+      other.motif == motif &&
+      other.image == image;
 
   @override
-  int get hashCode => Object.hash(color, material, motif);
+  int get hashCode => Object.hash(color, material, motif, image);
 
   static final Map<String, NoteCover> _cache = {};
 
@@ -135,6 +140,7 @@ class NoteCover {
           color: (json['c'] as num).toInt(),
           material: ((json['m'] ?? 0) as num).toInt(),
           motif: ((json['o'] ?? 0) as num).toInt(),
+          image: ((json['i'] ?? 0) as num).toInt(),
         );
         _cache[filePath] = cover;
         return cover;
@@ -149,7 +155,7 @@ class NoteCover {
     _cache[filePath] = this;
     await FileManager.writeFile(
       _sidecar(filePath),
-      utf8.encode(jsonEncode({'c': color, 'm': material, 'o': motif})),
+      utf8.encode(jsonEncode({'c': color, 'm': material, 'o': motif, if (image != 0) 'i': image})),
       awaitWrite: true,
     );
     changes.value++;

@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/data/custom_images.dart';
+import 'package:saber/components/image_library_sheet.dart';
+import 'package:saber/data/image_library.dart';
 import 'package:saber/data/prefs.dart';
 
-/// Eigenes Hintergrundbild, durchscheinend hinter [child]; reagiert nicht auf Berührungen.
+/// Hintergrundbild aus der Bildersammlung, durchscheinend hinter [child]; reagiert nicht auf Berührungen.
 class Wallpaper extends StatefulWidget {
   const Wallpaper({super.key, required this.child});
 
@@ -16,15 +17,29 @@ class _WallpaperState extends State<Wallpaper> {
   @override
   void initState() {
     super.initState();
-    CustomImages.instance.load();
+    ImageLibrary.instance.load();
+    ImageLibrary.instance.wallpaperId = stows.wallpaperImage.value;
+    stows.wallpaperImage.addListener(_sync);
+  }
+
+  @override
+  void dispose() {
+    stows.wallpaperImage.removeListener(_sync);
+    super.dispose();
+  }
+
+  void _sync() {
+    ImageLibrary.instance.wallpaperId = stows.wallpaperImage.value;
+    // Karten im Dashboard hören auf die Sammlung; ein Anstoß genügt.
+    ImageLibrary.instance.refresh();
   }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: CustomImages.instance,
+      listenable: Listenable.merge([ImageLibrary.instance, stows.wallpaperImage]),
       builder: (context, _) {
-        final img = CustomImages.instance.provider(ImageSlot.wallpaper, width: 1600);
+        final img = ImageLibrary.instance.provider(stows.wallpaperImage.value, width: 1600);
         final bg = Theme.of(context).scaffoldBackgroundColor;
         return Stack(
           fit: StackFit.expand,
@@ -56,7 +71,7 @@ Future<void> showWallpaperSheet(BuildContext context) {
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setS) {
-        final has = CustomImages.instance.has(ImageSlot.wallpaper);
+        final has = stows.wallpaperImage.value != 0;
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -66,17 +81,17 @@ Future<void> showWallpaperSheet(BuildContext context) {
               children: [
                 Text('Hintergrund der Startseite', style: Theme.of(ctx).textTheme.titleMedium),
                 const SizedBox(height: 4),
-                const Text('Das Bild bleibt auf diesem Gerät. Die Widgets werden durchsichtig, sobald ein Bild gesetzt ist.'),
+                const Text('Das Bild kommt aus deiner Bildersammlung. Die Widgets werden durchsichtig, sobald ein Bild gesetzt ist.'),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     FilledButton.icon(
                       key: const Key('wallpaper-pick'),
                       icon: const Icon(Icons.image),
-                      label: Text(has ? 'Anderes Bild …' : 'Bild hochladen …'),
+                      label: Text(has ? 'Anderes Bild …' : 'Bild wählen …'),
                       onPressed: () async {
-                        final m = await CustomImages.instance.pick(ImageSlot.wallpaper);
-                        if (m != null && ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(m)));
+                        final id = await showImageLibrary(ctx, current: stows.wallpaperImage.value);
+                        if (id != null) stows.wallpaperImage.value = id;
                         setS(() {});
                       },
                     ),
@@ -84,8 +99,8 @@ Future<void> showWallpaperSheet(BuildContext context) {
                     if (has)
                       TextButton(
                         key: const Key('wallpaper-clear'),
-                        onPressed: () async {
-                          await CustomImages.instance.clear(ImageSlot.wallpaper);
+                        onPressed: () {
+                          stows.wallpaperImage.value = 0;
                           setS(() {});
                         },
                         child: const Text('Entfernen'),

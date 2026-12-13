@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/data/custom_images.dart';
+import 'package:saber/components/image_library_sheet.dart';
+import 'package:saber/data/image_library.dart';
 import 'package:saber/data/note_cover.dart';
 
 Color lighten(Color c, double amount) {
@@ -152,20 +153,21 @@ class CoverMaterialPainter extends CustomPainter {
 }
 
 /// Motiv in Praegeoptik (Gold bzw. Dunkelblau auf hellem Einband).
-/// Motiv eines Einbands: gezeichnet oder, bei „Eigenes Bild“, das hochgeladene Notizbuch-Bild (rund zugeschnitten).
+/// Motiv eines Einbands: gezeichnet oder, bei „Eigenes Bild“, das gewählte Bild der Sammlung (rund zugeschnitten).
 class CoverMotif extends StatelessWidget {
-  const CoverMotif(this.motif, this.color, {super.key});
+  const CoverMotif(this.motif, this.color, {super.key, this.image = 0});
 
   final int motif;
   final Color color;
+  final int image;
 
   @override
   Widget build(BuildContext context) {
     if (motif != NoteCover.customMotif) return CustomPaint(painter: CoverMotifPainter(motif, color));
     return ListenableBuilder(
-      listenable: CustomImages.instance,
+      listenable: ImageLibrary.instance,
       builder: (context, _) {
-        final img = CustomImages.instance.provider(ImageSlot.notebook, width: 256);
+        final img = ImageLibrary.instance.provider(image, width: 256);
         if (img == null) return const SizedBox.shrink();
         return Center(
           child: AspectRatio(
@@ -434,7 +436,7 @@ class CoverFront extends StatelessWidget {
                 left: width * 0.14,
                 right: width * 0.14,
                 height: height * 0.30,
-                child: CoverMotif(cover.motif, cover.ink),
+                child: CoverMotif(cover.motif, cover.ink, image: cover.image),
               ),
             Positioned(
               left: width * 0.13,
@@ -555,11 +557,12 @@ class CoverPicker extends StatelessWidget {
                 label: Text(NoteCover.motifNames[i]),
                 selected: cover.motif == i,
                 onSelected: (_) async {
-                  onChanged(cover.copyWith(motif: i));
-                  if (i == NoteCover.customMotif && !CustomImages.instance.has(ImageSlot.notebook)) {
-                    final m = await CustomImages.instance.pick(ImageSlot.notebook);
-                    if (m != null && context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(m)));
+                  if (i != NoteCover.customMotif) {
+                    onChanged(cover.copyWith(motif: i));
+                    return;
                   }
+                  final id = await showImageLibrary(context, current: cover.image);
+                  if (id != null) onChanged(cover.copyWith(motif: i, image: id));
                 },
               ),
           ],
@@ -567,23 +570,14 @@ class CoverPicker extends StatelessWidget {
         if (cover.motif == NoteCover.customMotif)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                TextButton.icon(
-                  key: const Key('cover-image-pick'),
-                  icon: const Icon(Icons.image),
-                  label: const Text('Bild wählen …'),
-                  onPressed: () async {
-                    final m = await CustomImages.instance.pick(ImageSlot.notebook);
-                    if (m != null && context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(m)));
-                  },
-                ),
-                TextButton(
-                  onPressed: () => CustomImages.instance.clear(ImageSlot.notebook),
-                  child: const Text('Entfernen'),
-                ),
-              ],
+            child: TextButton.icon(
+              key: const Key('cover-image-pick'),
+              icon: const Icon(Icons.image),
+              label: const Text('Anderes Bild wählen …'),
+              onPressed: () async {
+                final id = await showImageLibrary(context, current: cover.image);
+                if (id != null) onChanged(cover.copyWith(image: id));
+              },
             ),
           ),
       ],

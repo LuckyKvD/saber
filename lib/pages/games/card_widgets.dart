@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/data/custom_images.dart';
+import 'package:saber/data/image_library.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/data/games/cards.dart';
 
 /// Lage der Symbole (x, y jeweils 0 bis 1 im Innenfeld) für die Zahlenkarten 2 bis 10.
@@ -114,7 +115,7 @@ class CardFace extends StatelessWidget {
   }
 }
 
-/// Rückseite: eigenes Bild (rund) auf dunklem Grund, sonst ein schlichtes Muster.
+/// Rückseite: Bild aus der Bildersammlung (rund) auf dunklem Grund, sonst ein schlichtes Muster.
 class CardBack extends StatelessWidget {
   const CardBack({super.key, required this.width});
 
@@ -122,22 +123,27 @@ class CardBack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final img = CustomImages.instance.provider(ImageSlot.cardBack, width: 256);
-    return Container(
-      width: width,
-      height: width * 1.4,
-      padding: EdgeInsets.all(width * 0.08),
-      decoration: BoxDecoration(
-        color: const Color(0xFF14213D),
-        borderRadius: BorderRadius.circular(width * 0.1),
-        border: Border.all(color: const Color(0xFFC9A227), width: 1.5),
-      ),
-      child: img == null
-          ? DecoratedBox(
-              decoration: BoxDecoration(border: Border.all(color: const Color(0xFFC9A227), width: 1), borderRadius: BorderRadius.circular(width * 0.06)),
-              child: Center(child: Icon(Icons.auto_awesome, color: const Color(0xFFC9A227), size: width * 0.4)),
-            )
-          : Center(child: ClipOval(child: Image(image: img, width: width * 0.84, height: width * 0.84, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()))),
+    return ListenableBuilder(
+      listenable: Listenable.merge([ImageLibrary.instance, stows.cardBackImage]),
+      builder: (context, _) {
+        final img = ImageLibrary.instance.provider(stows.cardBackImage.value, width: 256);
+        return Container(
+          width: width,
+          height: width * 1.4,
+          padding: EdgeInsets.all(width * 0.08),
+          decoration: BoxDecoration(
+            color: const Color(0xFF14213D),
+            borderRadius: BorderRadius.circular(width * 0.1),
+            border: Border.all(color: const Color(0xFFC9A227), width: 1.5),
+          ),
+          child: img == null
+              ? DecoratedBox(
+                  decoration: BoxDecoration(border: Border.all(color: const Color(0xFFC9A227), width: 1), borderRadius: BorderRadius.circular(width * 0.06)),
+                  child: Center(child: Icon(Icons.auto_awesome, color: const Color(0xFFC9A227), size: width * 0.4)),
+                )
+              : Center(child: ClipOval(child: Image(image: img, width: width * 0.84, height: width * 0.84, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()))),
+        );
+      },
     );
   }
 }

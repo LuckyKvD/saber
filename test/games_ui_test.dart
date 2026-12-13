@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -7,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'dart:ui' as ui;
 
 import 'package:saber/components/canvas/tape_geometry.dart';
-import 'package:saber/data/custom_images.dart';
+import 'package:saber/data/image_library.dart';
 import 'package:saber/data/note_cover.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/routes.dart';
@@ -26,39 +25,55 @@ void main() {
     expect(HomePage.subpages.length, HomeRoutes.routes.length);
   });
 
-  test('Eigene Bilder: speichern, ersetzen, entfernen, Größenbegrenzung', () async {
-    final dir = await Directory.systemTemp.createTemp('feder_img');
-    addTearDown(() => dir.delete(recursive: true));
-    final c = CustomImages.instance..useDirectory(dir);
-    await c.load();
-    expect(c.has(ImageSlot.cardBack), isFalse);
-    await c.set(ImageSlot.cardBack, Uint8List.fromList([1, 2, 3]));
-    expect(c.has(ImageSlot.cardBack), isTrue);
-    expect(c.provider(ImageSlot.cardBack), isNotNull);
-    await c.set(ImageSlot.cardBack, Uint8List.fromList([4, 5]));
-    expect(c.file(ImageSlot.cardBack)!.readAsBytesSync(), [4, 5]);
-    await expectLater(c.set(ImageSlot.wallpaper, Uint8List(0)), throwsFormatException);
-    await expectLater(c.set(ImageSlot.wallpaper, Uint8List(CustomImages.maxBytes + 1)), throwsFormatException);
-    await c.clear(ImageSlot.cardBack);
-    expect(c.has(ImageSlot.cardBack), isFalse);
-    // Neu laden findet nichts mehr.
-    c.useDirectory(dir);
-    await c.load();
-    expect(c.has(ImageSlot.cardBack), isFalse);
-  });
-
-  test('Klebeband und Notizbuch: Muster „Eigenes Bild“ ist vollständig eingetragen', () {
+  test('Klebeband und Notizbuch: Bildmuster liegt über den festen Mustern', () {
     expect(tapePatternNames.length, tapePatternCount);
     expect(tapePatternOrder.toSet().length, tapePatternCount);
-    expect(tapePatternOrder, contains(customTapePattern));
+    expect(tapeImagePattern(5), greaterThan(tapePatternCount));
     expect(NoteCover.motifNames[NoteCover.customMotif], 'Eigenes Bild');
   });
 
-  test('Eigenes Klebeband ohne Bild lässt sich malen, ohne Fehler', () {
+  test('Klebeband mit unbekanntem Bild lässt sich malen, ohne Fehler', () {
     final rec = ui.PictureRecorder();
     final canvas = ui.Canvas(rec);
-    paintTapePattern(canvas, customTapePattern, 100, 20);
+    paintTapePattern(canvas, tapeImagePattern(123456), 100, 20);
     rec.endRecording().dispose();
+  });
+
+  test('Einband speichert die Bildnummer', () {
+    const c = NoteCover(color: 1, motif: 7, image: 42);
+    expect(c.copyWith(material: 2).image, 42);
+    expect(c == const NoteCover(color: 1, motif: 7, image: 43), isFalse);
+  });
+
+  test('Bildersammlung: hinzufügen, umbenennen, löschen, Namen und Nummern', () async {
+    final store = _MemStore();
+    final lib = ImageLibrary(store: store);
+    await lib.load();
+    expect(lib.items, isEmpty);
+    final id = await lib.add('Mein Bild: 1/2', Uint8List.fromList([1, 2, 3]));
+    expect(lib.has(id), isTrue);
+    expect(lib.items.single.name, 'Mein Bild_ 1_2');
+    expect(store.files.keys.single, '$id Mein Bild_ 1_2.img');
+    await lib.rename(id, 'Spaghetti');
+    expect(store.files.keys.single, '$id Spaghetti.img');
+    expect(lib.nameOf(id), 'Spaghetti');
+    final id2 = await lib.add('Zweites', Uint8List.fromList([9]));
+    expect(id2, isNot(id));
+    expect(lib.items.map((e) => e.name), ['Spaghetti', 'Zweites']);
+    // Zweites Gerät liest dieselbe Ablage.
+    final other = ImageLibrary(store: store);
+    await other.load();
+    expect(other.items.length, 2);
+    await lib.remove(id);
+    expect(store.files.length, 1);
+    await expectLater(lib.add('x', Uint8List(0)), throwsFormatException);
+    await expectLater(lib.add('x', Uint8List(ImageLibrary.maxBytes + 1)), throwsFormatException);
+  });
+
+  test('Dateiname der Sammlung wird gelesen', () {
+    expect(ImageLibrary.parseFile('123 Name mit Leerzeichen.img')!.id, 123);
+    expect(ImageLibrary.parseFile('123 Name mit Leerzeichen.img')!.name, 'Name mit Leerzeichen');
+    expect(ImageLibrary.parseFile('index.json'), isNull);
   });
 
   testWidgets('Spiele-Auswahl öffnet Solitär', (t) async {
@@ -90,6 +105,22 @@ void main() {
     await t.pump();
     expect(find.byType(SnackBar), findsOneWidget);
   });
+}
+
+class _MemStore implements ImageStore {
+  final files = <String, Uint8List>{};
+
+  @override
+  Future<List<String>> list() async => files.keys.toList();
+
+  @override
+  Future<Uint8List?> read(String file) async => files[file];
+
+  @override
+  Future<void> write(String file, Uint8List bytes) async => files[file] = bytes;
+
+  @override
+  Future<void> delete(String file) async => files.remove(file);
 }
 
 void tester(WidgetTester t) {

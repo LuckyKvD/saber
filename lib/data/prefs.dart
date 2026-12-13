@@ -322,6 +322,10 @@ class Stows {
   /// Solitär: 1 oder 3 Karten ziehen.
   final solitaerDraw = PlainStow('solitaerDraw', 1, volatile: !_isOnMainIsolate);
   /// Deckkraft des eigenen Hintergrundbilds der Startseite (0 bis 1).
+  /// Nummer des Hintergrundbilds der Startseite aus der Bildersammlung (0 = keins).
+  final wallpaperImage = PlainStow('wallpaperImage', 0, volatile: !_isOnMainIsolate);
+  /// Nummer des Kartenrücken-Bilds aus der Bildersammlung (0 = Standardmuster).
+  final cardBackImage = PlainStow('cardBackImage', 0, volatile: !_isOnMainIsolate);
   /// Deckkraft der Widget-Karten, solange ein Hintergrundbild gesetzt ist (0 bis 1).
   final widgetOpacity = PlainStow('widgetOpacity', 0.55, volatile: !_isOnMainIsolate);
   final wallpaperOpacity = PlainStow('wallpaperOpacity', 0.25, volatile: !_isOnMainIsolate);

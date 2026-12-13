@@ -6,7 +6,7 @@ import 'package:saber/data/navigate.dart';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/data/custom_images.dart';
+import 'package:saber/data/image_library.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/data/call_log.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
@@ -176,10 +176,10 @@ class DashCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return ListenableBuilder(
-      listenable: CustomImages.instance,
+      listenable: ImageLibrary.instance,
       builder: (context, _) {
         // Ohne Hintergrundbild bleibt alles wie bisher (auch ohne geladene Einstellungen).
-        if (!CustomImages.instance.has(ImageSlot.wallpaper)) return _frame(context, cs, null);
+        if (ImageLibrary.instance.wallpaperId == 0) return _frame(context, cs, null);
         return ListenableBuilder(
           listenable: stows.widgetOpacity,
           builder: (context, _) => _frame(context, cs, stows.widgetOpacity.value.clamp(0.0, 1.0).toDouble()),

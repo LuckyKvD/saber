@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/data/custom_images.dart';
+import 'package:saber/components/image_library_sheet.dart';
 import 'package:saber/data/games/cards.dart';
 import 'package:saber/data/games/klondike.dart';
 import 'package:saber/data/prefs.dart';
@@ -29,18 +29,11 @@ class _SolitaerPageState extends State<SolitaerPage> {
   void initState() {
     super.initState();
     _new();
-    CustomImages.instance.load();
-    CustomImages.instance.addListener(_refresh);
   }
 
   @override
   void dispose() {
-    CustomImages.instance.removeListener(_refresh);
     super.dispose();
-  }
-
-  void _refresh() {
-    if (mounted) setState(() {});
   }
 
   void _new() {
@@ -213,17 +206,15 @@ class _SolitaerPageState extends State<SolitaerPage> {
                 setState(_new);
               }
               if (v == 'back') {
-                final m = await CustomImages.instance.pick(ImageSlot.cardBack);
-                if (m != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+                final id = await showImageLibrary(context, current: stows.cardBackImage.value);
+                if (id != null) stows.cardBackImage.value = id;
               }
-              if (v == 'backclear') await CustomImages.instance.clear(ImageSlot.cardBack);
             },
             itemBuilder: (_) => [
               const PopupMenuItem(value: 'new', child: Text('Neues Spiel')),
               PopupMenuItem(value: 'draw1', child: Text('${stows.solitaerDraw.value == 3 ? '' : '✓ '}1 Karte ziehen (neues Spiel)')),
               PopupMenuItem(value: 'draw3', child: Text('${stows.solitaerDraw.value == 3 ? '✓ ' : ''}3 Karten ziehen (neues Spiel)')),
-              const PopupMenuItem(value: 'back', child: Text('Kartenrücken hochladen …')),
-              if (CustomImages.instance.has(ImageSlot.cardBack)) const PopupMenuItem(value: 'backclear', child: Text('Kartenrücken entfernen')),
+              const PopupMenuItem(value: 'back', child: Text('Kartenrücken wählen …')),
             ],
           ),
         ],

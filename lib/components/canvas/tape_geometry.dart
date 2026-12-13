@@ -2,14 +2,17 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
-import 'package:saber/data/custom_images.dart';
+import 'package:saber/data/image_library.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Anzahl der Klebeband-Muster.
-const tapePatternCount = 17;
+const tapePatternCount = 16;
 
-/// Muster 16: eigenes Bild (liegt nur auf dem Gerät; ohne Bild bleibt das Band hell und leer).
-const customTapePattern = 16;
+/// Muster ab dieser Nummer sind Bilder der Bildersammlung: Muster = [tapeImageBase] + Bildnummer.
+/// Fehlt das Bild (noch nicht abgeglichen), bleibt das Band hell und leer.
+const tapeImageBase = 1000000000;
+
+int tapeImagePattern(int imageId) => tapeImageBase + imageId;
 
 /// Erste Musternummer der Textbänder (Nummern 11–15 = Textband 1–5).
 const tapeTextFirst = 11;
@@ -40,7 +43,7 @@ String tapeTextOf(int slot) => stows.tapeTexts[slot].value.trim();
 /// Reihenfolge in der Auswahl. Die Nummern bleiben unverändert (sie stehen
 /// in den Notizen), nur die Anzeige ist umsortiert: neue Muster zuerst.
 const tapePatternOrder = [
-  16, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8,
+  9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8,
 ];
 
 const tapePatternNames = [
@@ -60,7 +63,6 @@ const tapePatternNames = [
   'Textband 3',
   'Textband 4',
   'Textband 5',
-  'Eigenes Bild',
 ];
 
 /// Umriss eines Klebebands von [a] nach [b] mit gezackten Enden.
@@ -113,7 +115,7 @@ void drawTape(
   final b = Offset(points.last.dx, points.last.dy);
   final path = tapePath(a, b, width);
 
-  if (pattern == null || pattern < 0 || pattern >= tapePatternCount) {
+  if (pattern == null || pattern < 0 || (pattern >= tapePatternCount && pattern < tapeImageBase)) {
     canvas.drawPath(path, Paint()..color = color);
     canvas.drawPath(
       path,
@@ -158,6 +160,20 @@ void paintTapePattern(Canvas canvas, int pattern, double length, double width) {
 
   void bg(int argb) => canvas.drawRect(area, fill..color = Color(argb));
   final x0 = -width, x1 = length + width;
+
+  if (pattern >= tapeImageBase) {
+    bg(0xFFEDE7D8);
+    final img = ImageLibrary.instance.smallImage(pattern - tapeImageBase);
+    if (img == null) return;
+    // Quadratischer Ausschnitt aus der Mitte, der Länge nach wiederholt.
+    final side = math.min(img.width, img.height).toDouble();
+    final src = Rect.fromCenter(center: Offset(img.width / 2, img.height / 2), width: side, height: side);
+    final pic = Paint()..filterQuality = FilterQuality.medium;
+    for (var x = 0.0; x < x1; x += width) {
+      canvas.drawImageRect(img, src, Rect.fromLTWH(x, -half, width, width), pic);
+    }
+    return;
+  }
 
   switch (pattern) {
     case 0: // Kreuze
@@ -324,17 +340,6 @@ void paintTapePattern(Canvas canvas, int pattern, double length, double width) {
       final tileWidth = tp.width + width * 0.35;
       for (var x = 0.0; x < x1; x += tileWidth) {
         tp.paint(canvas, Offset(x, -tp.height / 2));
-      }
-    case customTapePattern:
-      bg(0xFFEDE7D8);
-      final img = CustomImages.instance.tapeImage;
-      if (img == null) break;
-      // Quadratischer Ausschnitt aus der Mitte, der Länge nach wiederholt.
-      final side = math.min(img.width, img.height).toDouble();
-      final src = Rect.fromCenter(center: Offset(img.width / 2, img.height / 2), width: side, height: side);
-      final pic = Paint()..filterQuality = FilterQuality.medium;
-      for (var x = 0.0; x < x1; x += width) {
-        canvas.drawImageRect(img, src, Rect.fromLTWH(x, -half, width, width), pic);
       }
   }
 }

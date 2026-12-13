@@ -713,7 +713,7 @@ class FileManager {
         .toList();
 
     for (final child in allChildren) {
-      if (hideInternal && directory == '/' && child == '_Vorlagen') continue;
+      if (hideInternal && directory == '/' && (child == '_Vorlagen' || child == '_Bilder')) continue;
       if (FileManager.isDirectory(directory + child) &&
           !directories.contains(child)) {
         directories.add(child);
@@ -1036,7 +1036,10 @@ class FileManager {
     // don't add assets to recently accessed
     if (assetFileRegex.hasMatch(filePath)) return;
     // Feder: Vorlagen-Notizen stehen nicht in der Zuletzt-Liste
-    if (filePath.startsWith('/_Vorlagen/') || filePath.startsWith('_Vorlagen/')) {
+    if (filePath.startsWith('/_Vorlagen/') ||
+        filePath.startsWith('_Vorlagen/') ||
+        filePath.startsWith('/_Bilder/') ||
+        filePath.startsWith('_Bilder/')) {
       return;
     }
 
