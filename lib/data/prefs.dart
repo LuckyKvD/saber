@@ -315,6 +315,10 @@ class Stows {
   final epubDark = PlainStow('epubDark', false, volatile: !_isOnMainIsolate);
   final browserZoomBar = PlainStow('browserZoomBar', true, volatile: !_isOnMainIsolate);
   final browserZoomHosts = PlainStow('browserZoomHosts', '', volatile: !_isOnMainIsolate);
+  /// Zoom: 'text' = nativer Text-Zoom des WebViews (vor dem Aufbau, ohne Sprünge), 'page' = ganze Seite per CSS (nach dem Laden).
+  final browserZoomMode = PlainStow('browserZoomMode', 'text', volatile: !_isOnMainIsolate);
+  /// Seiten, die immer in einem Chrome Custom Tab geöffnet werden (JSON-Liste von Hosts).
+  final browserChromeHosts = PlainStow('browserChromeHosts', '', volatile: !_isOnMainIsolate);
   final browserRememberTabs = PlainStow('browserRememberTabs', true, volatile: !_isOnMainIsolate);
   final browserDesktop = PlainStow('browserDesktop', false, volatile: !_isOnMainIsolate);
   final browserTabs = SecureStow('browserTabs', '', volatile: !_isOnMainIsolate);

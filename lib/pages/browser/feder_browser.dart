@@ -13,6 +13,7 @@ import 'package:saber/pages/browser/downloads_page.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/bookmarks/bookmarks_cache.dart';
+import 'package:saber/data/browser/chrome_hosts.dart';
 import 'package:saber/data/browser/link_router.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/translate/translator.dart';
@@ -115,7 +116,45 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   void _applyZoom(WebViewController c, String url) {
     if (BrowserZoom.hostKey(url).isEmpty) return;
     final p = BrowserZoom.of(BrowserZoom.decode(stows.browserZoomHosts.value), url);
-    unawaited(c.runJavaScript(BrowserZoom.js(p)).catchError((_) {}));
+    _zoomTo(c, p);
+  }
+
+  /// „Nur Text“: nativer Text-Zoom des WebViews, wirkt schon vor dem Seitenaufbau und lässt das Layout in Ruhe.
+  /// „Ganze Seite“: CSS-Zoom, erst nach dem Laden (die Seite rechnet dann neu).
+  void _zoomTo(WebViewController c, int percent) {
+    final platform = c.platform;
+    if (stows.browserZoomMode.value == 'text' && platform is AndroidWebViewController) {
+      unawaited(platform.setTextZoom(percent).catchError((_) {}));
+      unawaited(c.runJavaScript(BrowserZoom.js(100)).catchError((_) {}));
+    } else {
+      if (platform is AndroidWebViewController) unawaited(platform.setTextZoom(100).catchError((_) {}));
+      unawaited(c.runJavaScript(BrowserZoom.js(percent)).catchError((_) {}));
+    }
+  }
+
+  /// Seite in einem Chrome Custom Tab öffnen (echtes Chrome über Feder); Rückfall: externer Browser.
+  Future<void> _openChrome(Uri u) async {
+    var ok = false;
+    try {
+      ok = await launchUrl(u, mode: LaunchMode.inAppBrowserView);
+    } on Object {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        ok = await launchUrl(u, mode: LaunchMode.externalApplication);
+      } on Object {
+        ok = false;
+      }
+    }
+    if (!ok && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Chrome lässt sich nicht öffnen.')));
+  }
+
+  bool get _chromeHost => ChromeHosts.contains(ChromeHosts.decode(stows.browserChromeHosts.value), _url);
+
+  void _toggleChromeHost() {
+    stows.browserChromeHosts.value = ChromeHosts.encode(ChromeHosts.toggle(ChromeHosts.decode(stows.browserChromeHosts.value), _url));
+    if (mounted) setState(() {});
   }
 
   void _setZoom(int percent) {
@@ -123,7 +162,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     if (host.isEmpty) return;
     final m = BrowserZoom.set(BrowserZoom.decode(stows.browserZoomHosts.value), host, percent);
     stows.browserZoomHosts.value = BrowserZoom.encode(m);
-    unawaited(_c.runJavaScript(BrowserZoom.js(percent)).catchError((_) {}));
+    _zoomTo(_c, percent);
   }
 
   /// Schmale Zoomleiste oben: Schieber für die gerade offene Webseite (je Host gemerkt).
@@ -301,6 +340,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
           // Nur den Ladebalken neu zeichnen, nicht die ganze Seite (spürbar flotter beim Laden).
           onProgress: (p) => t.progress.value = p,
           onPageStarted: (u) {
+            _applyZoom(t.c, u);
             if (mounted) {
               setState(() {
                 t.url = u;
@@ -343,6 +383,11 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
             // Fremde Schemata (mailto:, tel:, intent:) nicht im WebView laden.
             if (u != null && !BrowserInput.isWeb(u) && u.scheme != 'about' && u.scheme != 'data') {
               if (u.scheme == 'mailto' || u.scheme == 'tel') unawaited(launchUrl(u));
+              return NavigationDecision.prevent;
+            }
+            // Gemerkte Seiten öffnen in Chrome (Menschprüfung, Anmeldung): nur die Hauptseite, nicht Bilder oder Rahmen.
+            if (u != null && r.isMainFrame && BrowserInput.isWeb(u) && ChromeHosts.contains(ChromeHosts.decode(stows.browserChromeHosts.value), r.url)) {
+              unawaited(_openChrome(u));
               return NavigationDecision.prevent;
             }
             if (u != null && BrowserDownload.looksLikeDownload(u)) {
@@ -789,6 +834,17 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                     await _toggleDesktop();
                   case 'zoombar':
                     stows.browserZoomBar.value = !stows.browserZoomBar.value;
+                  case 'zoommode':
+                    stows.browserZoomMode.value = stows.browserZoomMode.value == 'text' ? 'page' : 'text';
+                    for (final t in _tabs) {
+                      if (t.loaded) _applyZoom(t.c, t.url);
+                    }
+                    if (mounted) setState(() {});
+                  case 'chrome':
+                    final cu = Uri.tryParse(_url);
+                    if (cu != null && BrowserInput.isWeb(cu)) await _openChrome(cu);
+                  case 'chromehost':
+                    _toggleChromeHost();
                   case 'bookmark':
                     unawaited(_bookmark());
                   case 'engine':
@@ -815,6 +871,9 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                 const PopupMenuItem(value: 'newtab', child: Text('Neuer Tab')),
                 PopupMenuItem(key: const Key('browser-private'), value: 'private', child: Text(_private ? 'Privat-Modus beenden' : 'Privat-Modus (nichts speichern)')),
                 PopupMenuItem(key: const Key('browser-zoom'), value: 'zoombar', child: Text(stows.browserZoomBar.value ? 'Zoomleiste ausblenden' : 'Zoomleiste einblenden')),
+                PopupMenuItem(key: const Key('browser-zoommode'), value: 'zoommode', child: Text(stows.browserZoomMode.value == 'text' ? 'Zoom: nur Text (ändern: ganze Seite)' : 'Zoom: ganze Seite (ändern: nur Text)')),
+                const PopupMenuItem(key: Key('browser-chrome'), value: 'chrome', child: Text('Diese Seite jetzt in Chrome öffnen')),
+                PopupMenuItem(key: const Key('browser-chromehost'), value: 'chromehost', child: Text(_chromeHost ? 'Diese Seite nicht mehr immer in Chrome öffnen' : 'Diese Seite immer in Chrome öffnen')),
                 PopupMenuItem(value: 'desktop', child: Text(stows.browserDesktop.value ? 'Mobile Ansicht' : 'Desktop-Ansicht')),
                 const PopupMenuItem(value: 'bookmarks', child: Text('Lesezeichen verwalten …')),
                 const PopupMenuItem(value: 'bookmark', child: Text('Als Lesezeichen speichern')),
