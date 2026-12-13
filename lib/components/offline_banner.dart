@@ -7,7 +7,7 @@ import 'package:saber/data/offline/offline_queue.dart';
 class OfflineBanner extends StatefulWidget {
   const OfflineBanner({super.key, required this.prefix, this.onChanged});
 
-  /// Welche Art Änderungen: `task.`, `contact.`, später `mail.`.
+  /// Welche Art Änderungen: `task.`, `contact.`, `mail.`.
   final String prefix;
 
   /// Wird aufgerufen, wenn sich durch „Jetzt übertragen“ oder „Verwerfen“ etwas geändert hat (Liste neu laden).
@@ -27,6 +27,9 @@ class OfflineBanner extends StatefulWidget {
       'contact.create' => 'Neuer Kontakt$name',
       'contact.update' => 'Kontakt geändert$name',
       'contact.delete' => 'Kontakt gelöscht$name',
+      'mail.flags' => 'Mail markiert$name',
+      'mail.move' => 'Mail verschoben$name',
+      'mail.delete' => 'Mail gelöscht$name',
       _ => 'Änderung$name',
     };
   }

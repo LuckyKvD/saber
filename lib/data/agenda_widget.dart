@@ -11,7 +11,7 @@ import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/tasks/task_view.dart';
 
 /// Ziel eines angetippten Widget-Eintrags: `open:event:<Adresse>|<Beginn in ms>`, `open:task:<Adresse>`
-/// oder `open:news:<Kennung>`.
+/// `open:news:<Kennung>` oder `open:mail:<Konto>|<Ordner>|<Nummer>`.
 class WidgetTarget {
   const WidgetTarget(this.kind, this.ref, [this.ms]);
   final String kind, ref;
@@ -32,7 +32,7 @@ class WidgetTarget {
         ref = ref.substring(0, j);
       }
     }
-    if (ref.isEmpty || !const {'event', 'task', 'news'}.contains(kind)) return null;
+    if (ref.isEmpty || !const {'event', 'task', 'news', 'mail'}.contains(kind)) return null;
     return WidgetTarget(kind, ref, ms);
   }
 }

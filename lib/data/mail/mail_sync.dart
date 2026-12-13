@@ -10,6 +10,8 @@ import 'package:saber/data/mail/mail_cache.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_rules.dart';
 import 'package:saber/data/mail/server_check.dart';
+import 'package:saber/data/net_errors.dart';
+import 'package:saber/data/offline/offline_queue.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Anhang einer gelesenen Mail.
@@ -295,11 +297,20 @@ class MailSync {
   }
 
   /// Mails in einen anderen Ordner verschieben (MOVE auf dem Server).
+  /// Ohne Netz wird das Verschieben vorgemerkt (die Mail verschwindet sofort aus der Liste).
   Future<void> move(String fromPath, List<int> uids, String toPath) async {
+    if (uids.isEmpty || fromPath == toPath) return;
+    await _orQueue(
+      () => moveNow(fromPath, uids, toPath),
+      () => _queue('mail.move', fromPath, uids, {'to': toPath}, () => db.removeUids(account.id, fromPath, uids)),
+    );
+  }
+
+  Future<void> moveNow(String fromPath, List<int> uids, String toPath, {int? expectValidity}) async {
     if (uids.isEmpty || fromPath == toPath) return;
     final c = await _connect();
     try {
-      await c.selectMailboxByPath(fromPath);
+      _checkValidity(await c.selectMailboxByPath(fromPath), expectValidity);
       final seq = MessageSequence.fromIds(uids, isUid: true);
       if (c.serverInfo.supports('MOVE')) {
         await c.uidMove(seq, targetMailboxPath: toPath);
@@ -372,9 +383,17 @@ class MailSync {
   /// Endgültig löschen (ohne Papierkorb).
   Future<void> deleteForever(String path, List<int> uids) async {
     if (uids.isEmpty) return;
+    await _orQueue(
+      () => deleteForeverNow(path, uids),
+      () => _queue('mail.delete', path, uids, const {}, () => db.removeUids(account.id, path, uids)),
+    );
+  }
+
+  Future<void> deleteForeverNow(String path, List<int> uids, {int? expectValidity}) async {
+    if (uids.isEmpty) return;
     final c = await _connect();
     try {
-      await c.selectMailboxByPath(path);
+      _checkValidity(await c.selectMailboxByPath(path), expectValidity);
       final seq = MessageSequence.fromIds(uids, isUid: true);
       await c.uidMarkDeleted(seq);
       await c.uidExpunge(seq);
@@ -412,27 +431,35 @@ class MailSync {
   }
 
   /// Markierung oder Gelesen-Status einer Mail auf dem Server setzen.
-  Future<void> setFlags(MailHeader h, {bool? seen, bool? flagged}) async {
-    final c = await _connect();
-    try {
-      await c.selectMailboxByPath(h.path);
-      final seq = MessageSequence.fromId(h.uid, isUid: true);
-      if (seen == true) await c.uidMarkSeen(seq);
-      if (seen == false) await c.uidMarkUnseen(seq);
-      if (flagged == true) await c.uidMarkFlagged(seq);
-      if (flagged == false) await c.uidMarkUnflagged(seq);
-      db.setFlagged(account.id, h.path, h.uid, seen: seen, flagged: flagged);
-    } finally {
-      await _close(c);
-    }
-  }
+  Future<void> setFlags(MailHeader h, {bool? seen, bool? flagged}) => setFlagsBulk(h.path, [h.uid], seen: seen, flagged: flagged);
 
   /// Markierungen für mehrere Mails eines Ordners setzen.
+  /// Ohne Netz wird die Änderung vorgemerkt und sofort in der lokalen Liste gezeigt.
   Future<void> setFlagsBulk(String path, List<int> uids, {bool? seen, bool? flagged}) async {
+    if (uids.isEmpty) return;
+    await _orQueue(
+      () => setFlagsBulkNow(path, uids, seen: seen, flagged: flagged),
+      () => _queue(
+        'mail.flags',
+        path,
+        uids,
+        {'seen': ?_bit(seen), 'flagged': ?_bit(flagged)},
+        () {
+          for (final u in uids) {
+            db.setFlagged(account.id, path, u, seen: seen, flagged: flagged);
+          }
+        },
+      ),
+    );
+  }
+
+  static int? _bit(bool? b) => b == null ? null : (b ? 1 : 0);
+
+  Future<void> setFlagsBulkNow(String path, List<int> uids, {bool? seen, bool? flagged, int? expectValidity}) async {
     if (uids.isEmpty) return;
     final c = await _connect();
     try {
-      await c.selectMailboxByPath(path);
+      _checkValidity(await c.selectMailboxByPath(path), expectValidity);
       final seq = MessageSequence.fromIds(uids, isUid: true);
       if (seen == true) await c.uidMarkSeen(seq);
       if (seen == false) await c.uidMarkUnseen(seq);
@@ -481,7 +508,109 @@ class MailSync {
 
   /// Kopfzeilen eines Ordners für den gewählten Zeitraum abgleichen:
   /// neue holen, Markierungen aktualisieren, gelöschte entfernen.
+  // ------------------------------------------------------------- Offline vormerken
+
+  static void _checkValidity(Mailbox box, int? expected) {
+    final now = box.uidValidity;
+    if (expected != null && now != null && now != expected) {
+      throw StateError('Der Ordner wurde auf dem Server neu aufgebaut. Die Mail lässt sich nicht mehr eindeutig zuordnen, deshalb wurde nichts geändert.');
+    }
+  }
+
+  static bool _handlerSet = false;
+
+  /// Meldet die Mail-Übertragung bei der Warteschlange an.
+  static void ensureQueueHandlers() {
+    if (_handlerSet) return;
+    _handlerSet = true;
+    OfflineQueue.instance.handlers['mail'] = _runQueued;
+  }
+
+  /// Überträgt wartende Mail-Änderungen; `true`, wenn danach nichts mehr wartet.
+  static Future<bool> flushQueued() async {
+    ensureQueueHandlers();
+    final q = OfflineQueue.instance;
+    try {
+      if (await q.waiting(prefix: 'mail.') == 0) return true;
+      if (NetErrors.recentlyOffline) return false;
+      await q.flush(prefix: 'mail.').timeout(const Duration(seconds: 90));
+      return await q.waiting(prefix: 'mail.') == 0;
+    } on TimeoutException {
+      NetErrors.markOffline();
+      return false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Führt [now] aus. Fällt das Netz aus (oder warten schon ältere Änderungen, deren Reihenfolge gilt), wird [queue] vorgemerkt.
+  Future<void> _orQueue(Future<void> Function() now, Future<void> Function() queue) async {
+    ensureQueueHandlers();
+    if (NetErrors.recentlyOffline) return queue();
+    if (!await flushQueued()) return queue();
+    try {
+      await now();
+      NetErrors.markOnline();
+    } on Object catch (e) {
+      if (!NetErrors.isOffline(e)) rethrow;
+      NetErrors.markOffline();
+      await queue();
+    }
+  }
+
+  /// Merkt eine Mail-Änderung vor und wendet sie lokal an. Gleiche Markierungen derselben Mails werden zusammengefasst.
+  Future<void> _queue(String kind, String path, List<int> uids, Map<String, Object> extra, void Function() applyLocal) async {
+    final q = OfflineQueue.instance;
+    final first = db.headerAt(account.id, path, uids.first);
+    final label = uids.length > 1 ? '${uids.length} Mails' : ((first?.subject.isNotEmpty ?? false) ? first!.subject : (first?.fromLabel ?? 'Mail'));
+    final data = <String, Object>{
+      'acc': account.id,
+      'path': path,
+      'uids': uids,
+      'label': label,
+      'uv': ?db.uidValidity(account.id, path),
+      ...extra,
+    };
+    if (kind == 'mail.flags') {
+      // Frühere Markierungen derselben Mails: neuere Werte gelten, alles andere bleibt erhalten.
+      final same = [
+        for (final o in await q.ops(prefix: 'mail.flags'))
+          if (!o.rejected && o.data['acc'] == account.id && o.data['path'] == path && '${o.data['uids']}' == '$uids') o,
+      ];
+      for (final o in same) {
+        for (final k in const ['seen', 'flagged']) {
+          if (!data.containsKey(k) && o.data[k] != null) data[k] = o.data[k] as Object;
+        }
+      }
+      if (same.isNotEmpty) await q.removeWhere((o) => same.any((x) => x.id == o.id));
+    }
+    applyLocal();
+    await q.enqueue(kind, data);
+  }
+
+  /// Wird von der Warteschlange aufgerufen: führt eine vorgemerkte Mail-Änderung wirklich aus.
+  static Future<void> _runQueued(OfflineOp op) async {
+    final d = op.data;
+    final acc = (await MailAccounts.load()).where((a) => a.id == d['acc']).firstOrNull;
+    if (acc == null) throw StateError('Das Postfach gibt es nicht mehr.');
+    final s = MailSync(acc, await MailDb.instance());
+    final path = d['path'] as String;
+    final uids = [for (final u in d['uids'] as List) (u as num).toInt()];
+    final v = (d['uv'] as num?)?.toInt();
+    bool? flag(String k) => d[k] == null ? null : d[k] == 1;
+    switch (op.kind) {
+      case 'mail.flags':
+        await s.setFlagsBulkNow(path, uids, seen: flag('seen'), flagged: flag('flagged'), expectValidity: v);
+      case 'mail.move':
+        await s.moveNow(path, uids, d['to'] as String, expectValidity: v);
+      case 'mail.delete':
+        await s.deleteForeverNow(path, uids, expectValidity: v);
+    }
+  }
+
   Future<void> syncHeaders(String path) async {
+    // Wartende Änderungen zuerst übertragen, sonst taucht eine schon verschobene Mail wieder auf.
+    await flushQueued();
     final toSort = <MailHeader>[];
     final c = await _connect();
     try {

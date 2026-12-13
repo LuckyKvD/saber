@@ -29,6 +29,22 @@ abstract final class MailWidgetFeed {
 
   static String _two(int n) => n.toString().padLeft(2, '0');
 
+  /// Kennung einer Mail für das Widget: `Konto|Ordner|Nummer`, Konto und Ordner Prozent-kodiert.
+  static String idOf(MailHeader m) => '${Uri.encodeComponent(m.acc)}|${Uri.encodeComponent(m.path)}|${m.uid}';
+
+  /// Gegenstück zu [idOf]; `null`, wenn die Kennung nicht stimmt.
+  static ({String acc, String path, int uid})? parseId(String id) {
+    final p = id.split('|');
+    if (p.length != 3) return null;
+    final uid = int.tryParse(p[2]);
+    if (uid == null || p[0].isEmpty || p[1].isEmpty) return null;
+    try {
+      return (acc: Uri.decodeComponent(p[0]), path: Uri.decodeComponent(p[1]), uid: uid);
+    } on Object {
+      return null;
+    }
+  }
+
   /// Tagesüberschrift: „Heute“, „Gestern“, sonst „Montag 8. Dez.“.
   static String group(DateTime d, DateTime now) {
     final diff = DateTime(now.year, now.month, now.day).difference(DateTime(d.year, d.month, d.day)).inDays;
@@ -44,6 +60,8 @@ abstract final class MailWidgetFeed {
     'items': [
       for (final m in items.take(maxItems))
         {
+          // Kennung der Mail (Konto, Ordner, Nummer), damit ein Tipp im Widget genau diese Mail öffnet.
+          'i': MailWidgetFeed.idOf(m),
           't': m.seen ? m.fromLabel : '● ${m.fromLabel}',
           's': m.subject.isEmpty ? '(kein Betreff)' : m.subject,
           'k': m.date.millisecondsSinceEpoch,

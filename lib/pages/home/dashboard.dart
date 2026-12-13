@@ -22,6 +22,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/components/weather/weather_widgets.dart';
 import 'package:saber/data/agenda_widget.dart';
+import 'package:saber/data/crypto/feder_session.dart';
+import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/mail/mail_widget_feed.dart';
+import 'package:saber/pages/mail/mail_actions.dart';
+import 'package:saber/pages/mail/mail_read_page.dart';
 import 'package:saber/data/widget_sync.dart';
 import 'package:saber/data/news/news_cache.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
@@ -218,6 +225,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       await _openNewsFromWidget(t.ref);
       return;
     }
+    if (t.kind == 'mail') {
+      await _openMailFromWidget(t.ref);
+      return;
+    }
     Object? find() {
       if (t.kind == 'task') return _tasks.where((x) => x.href == t.ref).firstOrNull;
       final same = _events.where((e) => e.href == t.ref);
@@ -240,6 +251,38 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       await _editTask(found);
     } else {
       _snack('Der Eintrag ist nicht mehr vorhanden.');
+    }
+  }
+
+  /// Mail im Widget angetippt: genau diese Mail im Leser öffnen. Ist sie nicht mehr da, den Mail-Reiter zeigen.
+  Future<void> _openMailFromWidget(String id) async {
+    final ref = MailWidgetFeed.parseId(id);
+    void showTab() {
+      OrganizerPage.open(OrganizerTab.mail);
+      GoRouter.of(context).go(pathToFunction(RoutePaths.home)({'subpage': HomePage.calendarSubpage}));
+    }
+
+    try {
+      if (ref == null || !FederSession.isUnlocked) return showTab();
+      final accounts = await MailAccounts.load();
+      final acc = accounts.where((a) => a.id == ref.acc).firstOrNull;
+      final db = await MailDb.instance();
+      final header = db.headerAt(ref.acc, ref.path, ref.uid);
+      if (!mounted) return;
+      if (acc == null || header == null) return showTab();
+      final sync = MailSync(acc, db);
+      final plan = await Navigator.of(context).push<PlannedMailAction>(MaterialPageRoute(builder: (_) => MailReadPage(sync: sync, header: header)));
+      if (plan != null) {
+        try {
+          await plan.run(sync);
+        } on Object catch (e) {
+          if (mounted) _snack('Aktion fehlgeschlagen: $e');
+        }
+      }
+      unawaited(MailSync.updateBadge(db, accounts));
+    } on Object catch (e) {
+      _log.warning('Mail aus dem Widget nicht öffnbar: $e');
+      if (mounted) showTab();
     }
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/agenda_changes.dart';
 import 'package:saber/data/agenda_widget.dart';
+import 'package:saber/data/mail/mail_widget_feed.dart';
 import 'package:saber/data/news/news_cache.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -11,6 +12,9 @@ void main() {
     expect((e.kind, e.ref, e.ms), ('event', 'https://nc.example/cal/a.ics', 1781000000000));
     final t = WidgetTarget.parse('open:task:https://nc.example/tasks/b.ics')!;
     expect((t.kind, t.ref, t.ms), ('task', 'https://nc.example/tasks/b.ics', null));
+    final m = WidgetTarget.parse('open:mail:a1|INBOX|42')!;
+    expect(m.kind, 'mail');
+    expect(MailWidgetFeed.parseId(m.ref)!.uid, 42);
     final n = WidgetTarget.parse('open:news:4711')!;
     expect((n.kind, n.ref), ('news', '4711'));
   });

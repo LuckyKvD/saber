@@ -11,6 +11,7 @@ import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/mail/mail_account_page.dart';
 import 'package:saber/data/mail/mail_compose.dart';
+import 'package:saber/components/offline_banner.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
 import 'package:saber/pages/mail/mail_signature_page.dart';
@@ -869,6 +870,7 @@ class _MailHomeState extends State<MailHome> {
           ),
         ),
         if (_busy) LinearProgressIndicator(minHeight: 2),
+        OfflineBanner(prefix: 'mail.', onChanged: _showLocal),
         if (_progress.isNotEmpty)
           Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(_progress, style: Theme.of(context).textTheme.bodySmall)),
         if (_error != null)

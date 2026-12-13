@@ -429,7 +429,9 @@ class AgendaListFactory(private val context: Context, private val kind: String) 
         if (canCheck) row.setOnClickFillInIntent(R.id.agenda_item_check, Intent().putExtra("done", item.href))
         val open = Intent()
         if (kind == AgendaData.KIND_MAIL) {
-            open.putExtra("mail", "1")
+            // Genau diese Mail öffnen; ohne Kennung (alte Daten) nur den Mail-Reiter.
+            if (item.id.isNotEmpty()) open.putExtra("open", "mail:" + item.id)
+            else open.putExtra("mail", "1")
         } else if (kind == AgendaData.KIND_NEWS) {
             // Artikel in Feder öffnen; nur ohne Kennung (alte Daten) im Browser.
             if (item.id.isNotEmpty()) open.putExtra("open", "news:" + item.id)
