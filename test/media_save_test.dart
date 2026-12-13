@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/media_save.dart';
+import 'package:saber/data/kino/media_save_plan.dart';
 import 'package:saber/data/kino/mediathek.dart';
 
 void main() {
@@ -29,17 +30,31 @@ void main() {
     expect(MediaSave.urlFor(const MediathekItem(id: 'y', channel: '', topic: '', title: '', urlHd: 'https://a.example/x.m3u8')), isNull);
   });
 
-  test('Dateiname ohne verbotene Zeichen', () {
-    final n = MediaSave.fileName(item);
-    expect(n, 'ZDF - Wer was Test (2027-01-15).mp4');
+  test('Film: Kodi-Name mit Jahr, verbotene Zeichen weg', () {
+    final p = MediaSavePlan.film(folder: 'Filme', title: 'Wer/was: "Test"?', year: 2020);
+    expect(p.path, 'Filme/Wer was Test (2020).mp4');
+  });
+
+  test('Serie: Ordner Serie/Season und Name mit SxxExx', () {
+    final p = MediaSavePlan.episode(folder: 'Serien', series: 'Die Kommissarin', season: 2, episode: 5, episodeTitle: 'Der Fall');
+    expect(p.sub, 'Serien/Die Kommissarin/Season 02');
+    expect(p.name, 'Die Kommissarin – S02E05 – Der Fall.mp4');
+  });
+
+  test('Geschätzte Folgennummer aus dem Titel', () {
+    const e = MediathekItem(id: 'e', channel: 'ARD', topic: 'Serie A', title: 'Titel (3/6)', duration: 2700, timestamp: 1800000000);
+    final g = MediaSavePlan.guess(e);
+    expect(g.episode, 3);
+    expect(g.numbered, isTrue);
   });
 
   test('Start gibt Ordner, Netz-Schalter und Namen weiter', () async {
-    final err = await MediaSave.instance.save(item);
+    final err = await MediaSave.instance.save(item, MediaSavePlan.film(folder: 'Filme', title: 'Test', year: 2020));
     expect(err, isNull);
     final start = calls.firstWhere((c) => c.$1 == 'start').$2;
     expect(start['tree'], 'content://tree/root');
-    expect(start['sub'], MediaSave.folder);
+    expect(start['sub'], 'Filme');
+    expect(start['name'], 'Test (2020).mp4');
     expect(start['mobile'], true);
     expect(start['roaming'], false);
     expect(MediaSave.instance.entryFor('x1')?.state, 'waiting');
@@ -47,12 +62,12 @@ void main() {
 
   test('Ohne Bibliotheksordner: Hinweis statt Start', () async {
     KinoLibrary.instance.rootUri = null;
-    expect(await MediaSave.instance.save(item), contains('Bibliotheksordner'));
+    expect(await MediaSave.instance.save(item, MediaSavePlan.film(folder: 'Filme', title: 'Test', year: 2020)), contains('Bibliotheksordner'));
     expect(calls.where((c) => c.$1 == 'start'), isEmpty);
   });
 
   test('Dienst kennt Auftrag nicht mehr: unterbrochen, fortsetzbar mit gleicher Datei', () async {
-    await MediaSave.instance.save(item);
+    await MediaSave.instance.save(item, MediaSavePlan.film(folder: 'Filme', title: 'Test', year: 2020));
     MediaSave.instance.entryFor('x1')!.doc = 'content://tree/root/doc1';
     status = [];
     await MediaSave.instance.load();

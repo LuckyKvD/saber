@@ -6,14 +6,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/kino/media_save_plan.dart';
 import 'package:saber/data/kino/mediathek.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Ein Eintrag der Speicher-Liste („Medien speichern“).
 class MediaSaveEntry {
-  MediaSaveEntry({required this.id, required this.title, required this.url, required this.name, this.doc, this.state = 'waiting', this.done = 0, this.total = -1, this.message = ''});
+  MediaSaveEntry({required this.id, required this.title, required this.url, required this.name, this.sub = '', this.doc, this.state = 'waiting', this.done = 0, this.total = -1, this.message = ''});
 
-  final String id, title, url, name;
+  final String id, title, url, name, sub;
   String? doc;
 
   /// waiting, running, paused, done, error, cancelled, interrupted (App/Dienst wurde beendet, fortsetzbar)
@@ -24,7 +25,7 @@ class MediaSaveEntry {
   bool get active => state == 'waiting' || state == 'running' || state == 'paused';
   double? get fraction => total > 0 ? (done / total).clamp(0.0, 1.0) : null;
 
-  Map<String, dynamic> toJson() => {'i': id, 't': title, 'u': url, 'n': name, 'd': doc, 's': state, 'p': done, 'z': total, 'm': message};
+  Map<String, dynamic> toJson() => {'i': id, 't': title, 'u': url, 'n': name, 'b': sub, 'd': doc, 's': state, 'p': done, 'z': total, 'm': message};
 
   static MediaSaveEntry? fromJson(Object? j) {
     if (j is! Map || j['i'] is! String || j['u'] is! String || j['n'] is! String) return null;
@@ -33,6 +34,7 @@ class MediaSaveEntry {
       title: (j['t'] as String?) ?? '',
       url: j['u'] as String,
       name: j['n'] as String,
+      sub: (j['b'] as String?) ?? '',
       doc: j['d'] as String?,
       state: (j['s'] as String?) ?? 'interrupted',
       done: ((j['p'] as num?) ?? 0).toInt(),
@@ -48,7 +50,6 @@ class MediaSave extends ChangeNotifier {
   MediaSave._();
   static final instance = MediaSave._();
 
-  static const folder = 'Mediathek';
   static const _ch = MethodChannel('de.luckykvd.feder/mediasave');
 
   /// In Tests austauschbar.
@@ -84,16 +85,6 @@ class MediaSave extends ChangeNotifier {
     return null;
   }
 
-  /// Dateiname „Sender - Titel (2026-12-13).mp4“ ohne verbotene Zeichen.
-  static String fileName(MediathekItem i) {
-    String clean(String s) => s.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-    var base = clean([if (i.channel.isNotEmpty) i.channel, i.title].join(' - '));
-    if (base.length > 110) base = base.substring(0, 110).trim();
-    final d = i.timestamp > 0 ? DateTime.fromMillisecondsSinceEpoch(i.timestamp * 1000, isUtc: true) : null;
-    final date = d == null ? '' : ' (${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')})';
-    return '${base.isEmpty ? 'Beitrag' : base}$date.mp4';
-  }
-
   MediaSaveEntry? entryFor(String id) {
     for (final e in entries) {
       if (e.id == id) return e;
@@ -125,7 +116,7 @@ class MediaSave extends ChangeNotifier {
   }
 
   /// Startet das Speichern; Rückgabe: Fehlertext oder null.
-  Future<String?> save(MediathekItem item) async {
+  Future<String?> save(MediathekItem item, MediaSavePlan plan) async {
     await load();
     final root = KinoLibrary.instance.rootUri;
     if (root == null) return 'Erst in „Kino“ einen Bibliotheksordner wählen.';
@@ -134,7 +125,7 @@ class MediaSave extends ChangeNotifier {
     final old = entryFor(item.id);
     if (old != null && (old.active || old.state == 'done')) return null;
     entries.removeWhere((e) => e.id == item.id);
-    final e = MediaSaveEntry(id: item.id, title: item.title, url: url, name: fileName(item));
+    final e = MediaSaveEntry(id: item.id, title: item.title, url: url, name: plan.name, sub: plan.sub);
     entries.insert(0, e);
     return _start(e);
   }
@@ -155,7 +146,7 @@ class MediaSave extends ChangeNotifier {
         'title': e.title,
         'url': e.url,
         'tree': root,
-        'sub': folder,
+        'sub': e.sub,
         'name': e.name,
         'mobile': mobileAllowed(),
         'roaming': roamingAllowed(),

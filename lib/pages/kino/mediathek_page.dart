@@ -5,6 +5,8 @@ import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/live_epg.dart';
 import 'package:saber/data/kino/live_tv.dart';
 import 'package:saber/data/kino/media_save.dart';
+import 'package:saber/data/kino/media_save_plan.dart';
+import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/kino/mediathek.dart';
 import 'package:saber/data/kino/mediathek_kind.dart';
 import 'package:saber/data/kino/mediathek_thumb.dart';
@@ -303,7 +305,20 @@ class _MediathekTabState extends State<_MediathekTab> {
     final e = saver.entryFor(i.id);
     final String? err;
     if (e == null || e.state == 'cancelled') {
-      err = await saver.save(i);
+      final root = lib.rootUri;
+      if (root == null) {
+        err = 'Erst in „Kino“ einen Bibliotheksordner wählen.';
+      } else {
+        var dirs = <String>[];
+        try {
+          dirs = await PdfLabNative.listDirs(root);
+        } on Object {
+          // ohne Liste: nur Vorschläge
+        }
+        if (!mounted) return;
+        final plan = await showDialog<MediaSavePlan>(context: context, builder: (_) => SaveDialog(item: i, dirs: dirs));
+        err = plan == null ? null : await saver.save(i, plan);
+      }
     } else if (e.active) {
       await saver.cancel(i.id);
       err = null;
@@ -643,6 +658,149 @@ class _LivePanelState extends State<LivePanel> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Abfrage vor dem Speichern: Film oder Serie, Ordner in der Bibliothek und Name im Kodi-Schema.
+class SaveDialog extends StatefulWidget {
+  const SaveDialog({super.key, required this.item, required this.dirs});
+
+  final MediathekItem item;
+
+  /// Vorhandene Ordner der Bibliothek (relative Pfade).
+  final List<String> dirs;
+
+  @override
+  State<SaveDialog> createState() => _SaveDialogState();
+}
+
+class _SaveDialogState extends State<SaveDialog> {
+  static const _newFolder = '\u0000neu';
+  late final MediaSaveGuess g = MediaSavePlan.guess(widget.item);
+  late bool series = g.series;
+  late String folder;
+  final _newName = TextEditingController();
+  late final _title = TextEditingController(text: g.title);
+  late final _year = TextEditingController(text: widget.item.timestamp > 0 ? '${DateTime.fromMillisecondsSinceEpoch(widget.item.timestamp * 1000, isUtc: true).year}' : '');
+  late final _seriesName = TextEditingController(text: g.seriesName);
+  late final _season = TextEditingController(text: '${g.season}');
+  late final _episode = TextEditingController(text: '${g.episode}');
+  late final _epTitle = TextEditingController(text: g.episodeTitle);
+
+  /// Auswahl: vorhandene Ordner (ohne „Season“-Unterordner, höchstens zwei Ebenen) plus Vorschläge.
+  late final List<String> _options = () {
+    final l = [
+      for (final d in widget.dirs)
+        if (d.split('/').length <= 2 && !RegExp(r'(^|/)(season|staffel)\s*\d+$', caseSensitive: false).hasMatch(d)) d,
+    ];
+    for (final d in const ['Filme', 'Serien']) {
+      if (!l.any((x) => x.toLowerCase() == d.toLowerCase())) l.add(d);
+    }
+    return l;
+  }();
+
+  String _defaultFolder() {
+    final re = series ? RegExp(r'serie', caseSensitive: false) : RegExp(r'film', caseSensitive: false);
+    return _options.firstWhere((d) => re.hasMatch(d), orElse: () => series ? 'Serien' : 'Filme');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    folder = _defaultFolder();
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_newName, _title, _year, _seriesName, _season, _episode, _epTitle]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String get _folderValue => folder == _newFolder ? _newName.text : folder;
+
+  MediaSavePlan get _plan {
+    if (series) {
+      return MediaSavePlan.episode(
+        folder: _folderValue,
+        series: _seriesName.text,
+        season: int.tryParse(_season.text.trim()) ?? 1,
+        episode: int.tryParse(_episode.text.trim()) ?? 1,
+        episodeTitle: _epTitle.text,
+      );
+    }
+    return MediaSavePlan.film(folder: _folderValue, title: _title.text, year: int.tryParse(_year.text.trim()));
+  }
+
+  Widget _field(String label, TextEditingController c, {Key? key, TextInputType? type, String? helper}) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: TextField(key: key, controller: c, keyboardType: type, decoration: InputDecoration(labelText: label, helperText: helper, helperMaxLines: 2, border: const OutlineInputBorder(), isDense: true), onChanged: (_) => setState(() {})),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: const Text('In Bibliothek speichern'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(key: const Key('save-film'), label: const Text('Film'), selected: !series, onSelected: (_) => setState(() {
+                  series = false;
+                  folder = _defaultFolder();
+                })),
+                ChoiceChip(key: const Key('save-series'), label: const Text('Serie'), selected: series, onSelected: (_) => setState(() {
+                  series = true;
+                  folder = _defaultFolder();
+                })),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text('Art geschätzt – bitte prüfen.', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: ValueKey('save-folder-$series'),
+              initialValue: _options.contains(folder) ? folder : _options.first,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Ordner in der Bibliothek', border: OutlineInputBorder(), isDense: true),
+              items: [
+                for (final d in _options) DropdownMenuItem(value: d, child: Text(widget.dirs.contains(d) ? d : '$d (wird angelegt)')),
+                const DropdownMenuItem(value: _newFolder, child: Text('Neuer Ordner …')),
+              ],
+              onChanged: (v) => setState(() => folder = v ?? folder),
+            ),
+            if (folder == _newFolder) _field('Name des neuen Ordners', _newName, key: const Key('save-newfolder')),
+            if (!series) ...[
+              _field('Titel', _title, key: const Key('save-title')),
+              _field('Jahr', _year, key: const Key('save-year'), type: TextInputType.number, helper: 'Produktionsjahr. Vorgeschlagen ist das Sendejahr; ohne Jahr erkennt die Bibliothek keinen Film.'),
+            ] else ...[
+              _field('Serienname', _seriesName, key: const Key('save-series-name')),
+              Row(
+                children: [
+                  Expanded(child: _field('Staffel', _season, key: const Key('save-season'), type: TextInputType.number)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _field('Folge', _episode, key: const Key('save-episode'), type: TextInputType.number)),
+                ],
+              ),
+              _field('Folgentitel', _epTitle, key: const Key('save-eptitle'), helper: g.numbered ? null : 'Keine Folgennummer gefunden: Staffel = Sendejahr, Folge = Monat und Tag der Sendung. Bitte anpassen, wenn du es genauer weißt.'),
+            ],
+            const SizedBox(height: 12),
+            Text('Wird gespeichert als:', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+            SelectableText(_plan.path, key: const Key('save-preview')),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
+        FilledButton(key: const Key('save-go'), onPressed: _folderValue.trim().isEmpty && folder == _newFolder ? null : () => Navigator.pop(context, _plan), child: const Text('Speichern')),
+      ],
     );
   }
 }
