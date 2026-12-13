@@ -26,7 +26,7 @@ Future<void> showGameStats(BuildContext context) {
     context: context,
     builder: (c) => AlertDialog(
       key: const Key('game-stats-dialog'),
-      title: const Row(children: [Icon(Icons.emoji_events, color: Color(0xFFC9A227)), SizedBox(width: 8), Text('Bestenliste')]),
+      title: const Row(children: [Icon(Icons.emoji_events, color: Color(0xFFC9A227)), SizedBox(width: 8), Flexible(child: Text('Bestenliste', overflow: TextOverflow.ellipsis))]),
       content: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,11 +130,12 @@ class _WinOverlayState extends State<_WinOverlay> with SingleTickerProviderState
                         const SizedBox(height: 8),
                         for (final l in widget.lines) Text(l, textAlign: TextAlign.center),
                         const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
                           children: [
                             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Schließen')),
-                            const SizedBox(width: 8),
                             FilledButton(key: widget.againKey, onPressed: () => Navigator.pop(context, true), child: const Text('Neues Spiel')),
                           ],
                         ),
