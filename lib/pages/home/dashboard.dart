@@ -257,19 +257,25 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   /// Mail im Widget angetippt: genau diese Mail im Leser öffnen. Ist sie nicht mehr da, den Mail-Reiter zeigen.
   Future<void> _openMailFromWidget(String id) async {
     final ref = MailWidgetFeed.parseId(id);
-    void showTab() {
+    void showTab([String? why]) {
+      if (why != null) {
+        _log.warning('Widget-Mail nicht geöffnet: $why');
+        if (mounted) _snack('Mail nicht direkt geöffnet: $why');
+      }
       OrganizerPage.open(OrganizerTab.mail);
       GoRouter.of(context).go(pathToFunction(RoutePaths.home)({'subpage': HomePage.calendarSubpage}));
     }
 
     try {
-      if (ref == null || !FederSession.isUnlocked) return showTab();
+      if (ref == null) return showTab('Kennung "$id" unlesbar (altes Widget?)');
+      if (!FederSession.isUnlocked) return showTab('Feder noch gesperrt');
       final accounts = await MailAccounts.load();
       final acc = accounts.where((a) => a.id == ref.acc).firstOrNull;
       final db = await MailDb.instance();
       final header = db.headerAt(ref.acc, ref.path, ref.uid);
       if (!mounted) return;
-      if (acc == null || header == null) return showTab();
+      if (acc == null) return showTab('Postfach ${ref.acc} unbekannt');
+      if (header == null) return showTab('Mail ${ref.uid} in ${ref.path} nicht in der Datenbank');
       final sync = MailSync(acc, db);
       // Erst den Mail-Reiter zeigen (das Dashboard kann verdeckt sein), dann die Mail über dem Haupt-Navigator öffnen.
       final nav = Navigator.of(context, rootNavigator: true);
@@ -286,7 +292,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       MailSync.updateBadge(db, accounts);
     } on Object catch (e) {
       _log.warning('Mail aus dem Widget nicht öffnbar: $e');
-      if (mounted) showTab();
+      if (mounted) showTab('Fehler: $e');
     }
   }
 
