@@ -228,7 +228,8 @@ void main() {
     await t.tap(find.byKey(const Key('sq-0')));
     await t.pump();
     await t.tap(find.byKey(const Key('sq-56')));
-    await t.pumpAndSettle();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
     expect(find.text('Gewonnen!'), findsOneWidget);
   });
 
