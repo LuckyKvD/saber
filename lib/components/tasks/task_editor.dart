@@ -671,7 +671,7 @@ class _TaskEditorState extends State<TaskEditor> {
                 spacing: 4,
                 children: [
                   if (t != null) ...[
-                    TextButton(onPressed: _busy ? null : () => _run(() => NextcloudDav.delete(t.href!)), child: const Text('Löschen')),
+                    TextButton(onPressed: _busy ? null : () => _run(() => NextcloudDav.deleteTask(t.href!, title: t.title)), child: const Text('Löschen')),
                     TextButton(onPressed: _busy ? null : () => _run(() => NextcloudDav.updateTask(t, complete: true)), child: const Text('Erledigt')),
                   ],
                   TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(false), child: const Text('Abbrechen')),

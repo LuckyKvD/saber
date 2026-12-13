@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import '../../components/wheel_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/offline_banner.dart';
 import 'package:saber/components/tasks/task_editor.dart';
+import 'package:saber/data/net_errors.dart';
 import 'package:saber/components/tasks/voice_task_sheet.dart';
 import 'package:saber/data/speech.dart';
 import 'package:saber/data/feder_link.dart';
@@ -92,7 +96,7 @@ class _TasksPageState extends State<TasksPage> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = '$e';
+          _error = NetErrors.isOffline(e) ? NetErrors.note(null) : '$e';
         });
       }
     }
@@ -299,6 +303,7 @@ class _TasksPageState extends State<TasksPage> {
               5 => scheme.tertiary,
               _ => scheme.outline,
             }),
+          if (t.pending) const Icon(Icons.cloud_upload_outlined, size: 16, key: Key('task-pending')),
           if (t.rrule != null) const Icon(Icons.repeat, size: 16),
           if (t.alarms.isNotEmpty) const Icon(Icons.notifications_none, size: 16),
           if (t.description != null) const Icon(Icons.notes, size: 16),
@@ -373,6 +378,7 @@ class _TasksPageState extends State<TasksPage> {
           : FloatingActionButton.extended(key: const Key('tasks-new'), onPressed: () => _edit(), icon: const Icon(Icons.add), label: const Text('Neue Aufgabe')),
       body: Column(
         children: [
+          OfflineBanner(prefix: 'task.', onChanged: () => unawaited(_reload())),
           SizedBox(
             height: 48,
             child: ListView(

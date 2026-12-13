@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.0.3 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.0.3-beta`, Build-Nummer = 200000 + Lauf-Nummer.
+- Angezeigt wird „Feder 1.0.10 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.0.10-beta`, Build-Nummer = 200000 + Lauf-Nummer.
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1308,3 +1308,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Ohne App: `tool/feder_entschluesseln.dart`.
 - Nicht enthalten: Kalender, Aufgaben, Kontakte, Zugangsdaten. Einstellungen: im Format vorgesehen, noch nicht befüllt.
 - Die alte Sicherung (Klartext-Pfade) bleibt unverändert daneben bestehen.
+
+## Offline-Warteschlange (Aufgaben, später Kontakte und Mail)
+
+- Ohne Netz (oder bei Zeitüberschreitung) werden Änderungen an Aufgaben nicht verworfen, sondern lokal vorgemerkt (`lib/data/offline/offline_queue.dart`, Datei `offline_queue.fdl` im App-Ordner, mit der Feder-Verschlüsselung verschlüsselt, sobald sie aktiv ist; wird nicht mit Nextcloud abgeglichen).
+- Vorgemerkt werden: erledigen/wieder öffnen, Titel/Fälligkeit/Priorität ändern, Speichern im Editor, neu anlegen, löschen. Die Liste zeigt sie sofort an (Overlay, `task_overlay.dart`) mit kleinem Wolken-Symbol „wartet auf Übertragung“.
+- Übertragen wird der Reihe nach, sobald Aufgaben gelesen oder geändert werden und das Netz da ist, oder per „Jetzt übertragen“. Bei Netzproblem bleibt der Rest wartend. Lehnt der Server eine Änderung ab (z. B. Aufgabe dort gelöscht), bleibt sie als „Abgelehnt“ mit „Erneut“ und „Verwerfen“ stehen; nichts wird still verworfen.
+- Änderungen werden feldweise auf den dann aktuellen Serverstand gelegt (Letzter gewinnt je Feld). Der Editor-Stand „Speichern“ überschreibt dagegen alle Felder der Aufgabe.
+- Eine offline neu angelegte Aufgabe lässt sich erst nach der Übertragung ändern. Die Aufgabenlisten werden zwischengespeichert, damit man offline Aufgaben anlegen kann.

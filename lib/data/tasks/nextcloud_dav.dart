@@ -1,4 +1,5 @@
 import 'package:saber/data/agenda_changes.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -7,6 +8,9 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:saber/data/calendar/ics.dart';
+import 'package:saber/data/net_errors.dart';
+import 'package:saber/data/offline/offline_queue.dart';
+import 'package:saber/data/offline/task_overlay.dart';
 import 'package:saber/data/nextcloud/nextcloud_client_extension.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/dav_color.dart';
@@ -143,7 +147,11 @@ class DavTask {
     this.color,
     this.listColor,
     this.completedAt,
+    this.pending = false,
   });
+
+  /// Änderung wartet noch auf die Übertragung zu Nextcloud (nur Anzeige).
+  final bool pending;
 
   /// Zeitpunkt des Erledigens (nur bei erledigten Aufgaben aus [NextcloudDav.fetchDoneTasks]).
   final DateTime? completedAt;
@@ -222,6 +230,32 @@ class DavTask {
     color: color,
     listColor: listColor,
     completedAt: completedAt,
+    pending: pending,
+  );
+
+  /// Kopie mit geänderten Feldern (nur das, was die Warteschlange braucht).
+  DavTask copyWith({String? title, DateTime? due, bool clearDue = false, bool? dueHasTime, int? priority, int? percent, bool? pending, String? href}) => DavTask(
+    title: title ?? this.title,
+    due: clearDue ? null : (due ?? this.due),
+    dueHasTime: dueHasTime ?? this.dueHasTime,
+    list: list,
+    href: href ?? this.href,
+    listUrl: listUrl,
+    priority: priority ?? this.priority,
+    uid: uid,
+    description: description,
+    start: start,
+    startHasTime: startHasTime,
+    percent: percent ?? this.percent,
+    tags: tags,
+    rrule: rrule,
+    alarms: alarms,
+    parentUid: parentUid,
+    links: links,
+    color: color,
+    listColor: listColor,
+    completedAt: completedAt,
+    pending: pending ?? this.pending,
   );
 
   Map<String, dynamic> toJson() => {
@@ -347,6 +381,30 @@ abstract class NextcloudDav {
 
   /// Alle Sammlungen der gewünschten Art (Aufgabenlisten, Kalender, Adressbücher).
   static Future<List<DavCollection>> fetchCollections(NcKind kind) async {
+    if (kind != NcKind.task) return _fetchCollectionsNow(kind);
+    // Aufgabenlisten merkt sich Feder, damit man ohne Netz Aufgaben anlegen und ansehen kann.
+    final q = OfflineQueue.instance;
+    try {
+      final r = await _fetchCollectionsNow(kind);
+      unawaited(q.cachePut('cols.task', [for (final c in r) {'n': c.name, 'u': c.url.toString(), if (c.color != null) 'c': c.color, if (c.subscribed) 's': 1}]).catchError((Object _) {}));
+      return r;
+    } on Object catch (e) {
+      if (!NetErrors.isOffline(e)) rethrow;
+      List<dynamic>? cached;
+      try {
+        cached = await q.cacheGet<List<dynamic>>('cols.task');
+      } on Object {
+        cached = null;
+      }
+      if (cached == null || cached.isEmpty) rethrow;
+      return [
+        for (final m in cached)
+          if (m is Map) DavCollection(name: m['n'] as String, url: Uri.parse(m['u'] as String), color: m['c'] as int?, subscribed: m['s'] == 1),
+      ];
+    }
+  }
+
+  static Future<List<DavCollection>> _fetchCollectionsNow(NcKind kind) async {
     final reason = notReadyReason();
     if (reason != null) throw StateError(reason);
     final userId = await _userId();
@@ -512,6 +570,8 @@ abstract class NextcloudDav {
   static Future<List<DavTask>> fetchOpenTasks(DavCollection list) async {
     final reason = notReadyReason();
     if (reason != null) throw StateError(reason);
+    ensureQueueHandlers();
+    await _flushTasks();
     final blobs = await _report(
       list.url,
       '<?xml version="1.0" encoding="utf-8"?>'
@@ -521,17 +581,19 @@ abstract class NextcloudDav {
       '<c:prop-filter name="COMPLETED"><c:is-not-defined/></c:prop-filter>'
       '</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>',
     );
-    return [
+    return TaskOverlay.apply([
       for (final r in blobs)
         for (final t in parseTasks(r.ics, list.name))
           t.withSource(href: _base.replace(path: r.href).toString(), list: list.name, listUrl: list.url.toString(), listColor: list.color),
-    ];
+    ], await OfflineQueue.instance.ops(prefix: 'task.'), listUrl: list.url.toString(), listColor: list.color, listName: list.name);
   }
 
   /// Erledigte Aufgaben (nicht abgebrochene), zum Anzeigen und Wiederherstellen.
   static Future<List<DavTask>> fetchDoneTasks(DavCollection list) async {
     final reason = notReadyReason();
     if (reason != null) throw StateError(reason);
+    ensureQueueHandlers();
+    await _flushTasks();
     final blobs = await _report(
       list.url,
       '<?xml version="1.0" encoding="utf-8"?>'
@@ -539,11 +601,11 @@ abstract class NextcloudDav {
       '<d:prop><c:calendar-data/></d:prop>'
       '<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VTODO"/></c:comp-filter></c:filter></c:calendar-query>',
     );
-    return [
+    return TaskOverlay.apply([
       for (final r in blobs)
         for (final t in parseTasks(r.ics, list.name, doneOnly: true))
           t.withSource(href: _base.replace(path: r.href).toString(), list: list.name, listUrl: list.url.toString(), listColor: list.color),
-    ];
+    ], await OfflineQueue.instance.ops(prefix: 'task.'), listUrl: list.url.toString(), listColor: list.color, listName: list.name, done: true);
   }
 
   /// Zerlegt ICS-Text in Zeilen (Fortsetzungszeilen werden angehängt) und liefert
@@ -1042,7 +1104,7 @@ abstract class NextcloudDav {
   }
 
   /// Ändert eine Aufgabe: Titel, Fälligkeit ([due] null = keine), erledigt oder wieder offen ([reopen]).
-  static Future<void> updateTask(
+  static Future<void> updateTaskNow(
     DavTask t, {
     String? title,
     bool changeDue = false,
@@ -1097,6 +1159,186 @@ abstract class NextcloudDav {
         // Hinweis ans Widget ist nur eine Zugabe
       }
     }
+  }
+
+
+  // ------------------------------------------- Aufgaben: offline vormerken
+
+  /// Ist die Aufgabe nur lokal vorgemerkt (noch nicht in Nextcloud angelegt)?
+  static bool isLocalHref(String? href) => href != null && href.startsWith('offline:');
+
+  static const _waitsMsg = 'Diese Aufgabe wartet noch auf die Übertragung und kann erst danach geändert werden.';
+
+  /// Überträgt wartende Aufgaben-Änderungen; gibt `true` zurück, wenn danach nichts mehr wartet.
+  static Future<bool> _flushTasks() async {
+    ensureQueueHandlers();
+    final q = OfflineQueue.instance;
+    try {
+      if (await q.waiting(prefix: 'task.') == 0) return true;
+      await q.flush(prefix: 'task.');
+      return await q.waiting(prefix: 'task.') == 0;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Führt [now] aus. Fällt das Netz aus (oder warten schon ältere Änderungen), wird [queue] vorgemerkt.
+  static Future<R> _orQueue<R>(Future<R> Function() now, Future<R> Function() queue) async {
+    if (!await _flushTasks()) return queue();
+    try {
+      return await now();
+    } on Object catch (e) {
+      if (!NetErrors.isOffline(e)) rethrow;
+      return queue();
+    }
+  }
+
+  /// Ändert eine Aufgabe: Titel, Fälligkeit ([due] null = keine), erledigt oder wieder offen ([reopen]).
+  /// Ohne Netz wird die Änderung vorgemerkt und später übertragen.
+  static Future<void> updateTask(
+    DavTask t, {
+    String? title,
+    bool changeDue = false,
+    DateTime? due,
+    bool dueHasTime = false,
+    bool complete = false,
+    bool reopen = false,
+    bool changePriority = false,
+    int priority = 0,
+  }) async {
+    final href = t.href;
+    if (href == null) throw StateError('Diese Aufgabe kann nicht geändert werden (keine Adresse).');
+    if (isLocalHref(href)) throw StateError(_waitsMsg);
+    final args = {
+      'href': href,
+      'label': t.title,
+      if (title != null) 'title': title,
+      if (changeDue) 'cd': 1,
+      if (changeDue && due != null) 'due': due.millisecondsSinceEpoch,
+      if (dueHasTime) 'dh': 1,
+      if (complete) 'done': 1,
+      if (reopen) 'reopen': 1,
+      if (changePriority) 'cp': 1,
+      if (changePriority) 'prio': priority,
+    };
+    await _orQueue<void>(
+      () => updateTaskNow(t, title: title, changeDue: changeDue, due: due, dueHasTime: dueHasTime, complete: complete, reopen: reopen, changePriority: changePriority, priority: priority),
+      () async {
+        final q = OfflineQueue.instance;
+        if (reopen) {
+          // „Erledigt“ wurde noch gar nicht übertragen: einfach zurücknehmen.
+          final ops = await q.ops(prefix: 'task.update');
+          final open = ops.where((o) => o.data['href'] == href && o.data['done'] == 1 && !o.rejected).toList();
+          if (open.isNotEmpty) {
+            await q.removeWhere((o) => o.id == open.last.id);
+            return;
+          }
+        }
+        await q.enqueue('task.update', args);
+      },
+    );
+  }
+
+  /// Schreibt alle Felder von [t] in die vorhandene Aufgabe (Adresse aus [t.href]). Ohne Netz wird vorgemerkt.
+  static Future<void> saveTask(DavTask t) async {
+    final href = t.href;
+    if (href == null) throw StateError('Diese Aufgabe kann nicht geändert werden (keine Adresse).');
+    if (isLocalHref(href)) throw StateError(_waitsMsg);
+    await _orQueue<void>(() => saveTaskNow(t), () async {
+      await OfflineQueue.instance.enqueue('task.save', {'task': t.toJson(), 'label': t.title});
+    });
+  }
+
+  /// Legt eine Aufgabe mit allen Feldern von [t] in [list] an; liefert die UID. Ohne Netz wird vorgemerkt.
+  static Future<String> addTask(DavCollection list, DavTask t) async {
+    final uid = t.uid ?? _newUid();
+    final withUid = DavTask(
+      title: t.title, due: t.due, dueHasTime: t.dueHasTime, list: list.name, href: t.href, listUrl: list.url.toString(), priority: t.priority, uid: uid,
+      description: t.description, start: t.start, startHasTime: t.startHasTime, percent: t.percent, tags: t.tags, rrule: t.rrule, alarms: t.alarms,
+      parentUid: t.parentUid, links: t.links, color: t.color, listColor: list.color,
+    );
+    await _orQueue<void>(() async {
+      await addTaskNow(list, withUid);
+    }, () async {
+      await OfflineQueue.instance.enqueue('task.add', {'list': list.url.toString(), 'task': withUid.toJson(), 'label': t.title});
+    });
+    return uid;
+  }
+
+  /// Legt eine einfache Aufgabe an (Schnell-Dialog). Ohne Netz wird vorgemerkt.
+  static Future<void> createTask({
+    required DavCollection list,
+    required String summary,
+    required DateTime due,
+    required bool dueHasTime,
+    bool noDue = false,
+    int priority = 0,
+  }) async {
+    final t = DavTask(title: summary, due: noDue ? null : due, dueHasTime: dueHasTime, priority: priority, uid: _newUid());
+    await _orQueue<void>(
+      () => createTaskNow(list: list, summary: summary, due: due, dueHasTime: dueHasTime, noDue: noDue, priority: priority),
+      () async {
+        await OfflineQueue.instance.enqueue('task.add', {'list': list.url.toString(), 'task': t.toJson(), 'label': summary});
+      },
+    );
+  }
+
+  /// Löscht eine Aufgabe. Ohne Netz wird vorgemerkt; Änderungen, die noch auf dieselbe Aufgabe warten, entfallen.
+  static Future<void> deleteTask(String href, {String? title}) async {
+    final q = OfflineQueue.instance;
+    if (isLocalHref(href)) {
+      final uid = href.substring('offline:'.length);
+      await q.removeWhere((o) => o.kind == 'task.add' && (o.data['task'] as Map?)?['i'] == uid);
+      return;
+    }
+    await _orQueue<void>(() => delete(href), () async {
+      await q.removeWhere((o) => o.kind.startsWith('task.') && o.kind != 'task.add' && (o.data['href'] == href || ((o.data['task'] as Map?)?['f'] == href)));
+      await q.enqueue('task.delete', {'href': href, if (title != null) 'label': title});
+    });
+  }
+
+  /// Wird von der Warteschlange aufgerufen: führt eine vorgemerkte Aufgaben-Änderung wirklich aus.
+  static Future<void> runTaskOp(OfflineOp op) async {
+    final d = op.data;
+    switch (op.kind) {
+      case 'task.update':
+        await updateTaskNow(
+          DavTask(title: '', href: d['href'] as String),
+          title: d['title'] as String?,
+          changeDue: d['cd'] == 1,
+          due: d['due'] == null ? null : DateTime.fromMillisecondsSinceEpoch(d['due'] as int),
+          dueHasTime: d['dh'] == 1,
+          complete: d['done'] == 1,
+          reopen: d['reopen'] == 1,
+          changePriority: d['cp'] == 1,
+          priority: (d['prio'] as int?) ?? 0,
+        );
+      case 'task.save':
+        await saveTaskNow(DavTask.fromJson(Map<String, dynamic>.from(d['task'] as Map)));
+      case 'task.add':
+        final t = DavTask.fromJson(Map<String, dynamic>.from(d['task'] as Map));
+        try {
+          await addTaskNow(DavCollection(name: t.list ?? '', url: Uri.parse(d['list'] as String)), t);
+        } on StateError catch (e) {
+          // 412: Die Aufgabe liegt schon dort (die erste Übertragung kam an, nur die Antwort ging verloren).
+          if (!e.message.contains('412')) rethrow;
+        }
+      case 'task.delete':
+        try {
+          await delete(d['href'] as String);
+        } on StateError catch (e) {
+          if (!e.message.contains('404')) rethrow; // schon weg = gewünschter Zustand
+        }
+    }
+  }
+
+  static bool _taskHandlerSet = false;
+
+  /// Meldet die Aufgaben-Übertragung bei der Warteschlange an (einmal beim Start oder beim ersten Zugriff).
+  static void ensureQueueHandlers() {
+    if (_taskHandlerSet) return;
+    _taskHandlerSet = true;
+    OfflineQueue.instance.handlers['task'] = runTaskOp;
   }
 
   /// Wird nach dem Erledigen einer Aufgabe aufgerufen (App: Widgets sofort aktualisieren).
@@ -1177,7 +1419,7 @@ abstract class NextcloudDav {
   }
 
   /// Schreibt alle Felder von [t] in die vorhandene Aufgabe (Adresse aus [t.href]).
-  static Future<void> saveTask(DavTask t) async {
+  static Future<void> saveTaskNow(DavTask t) async {
     final href = t.href;
     if (href == null) throw StateError('Diese Aufgabe kann nicht geändert werden (keine Adresse).');
     final url = Uri.parse(href);
@@ -1190,7 +1432,7 @@ abstract class NextcloudDav {
   }
 
   /// Legt eine Aufgabe mit allen Feldern von [t] in [list] an; liefert die UID.
-  static Future<String> addTask(DavCollection list, DavTask t) async {
+  static Future<String> addTaskNow(DavCollection list, DavTask t) async {
     final uid = t.uid ?? _newUid();
     final now = _stamp(DateTime.now().toUtc());
     final p = taskEditProps(t);
@@ -1488,7 +1730,7 @@ abstract class NextcloudDav {
   ].join('\r\n') + '\r\n';
 
   /// Legt eine Aufgabe an. [due] mit Uhrzeit nur, wenn [dueHasTime].
-  static Future<void> createTask({
+  static Future<void> createTaskNow({
     required DavCollection list,
     required String summary,
     required DateTime due,
