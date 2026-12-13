@@ -19,6 +19,7 @@ import 'package:go_router/go_router.dart';
 import 'package:path_to_regexp/path_to_regexp.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/components/weather/weather_widgets.dart';
 import 'package:saber/data/agenda_widget.dart';
 import 'package:saber/data/widget_sync.dart';
@@ -120,6 +121,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   @override
   void initState() {
     super.initState();
+    MediaPopup.hide();
     registerDashWidgets();
     // Nicht mehr benutzte Widget-IDs anderer Apps freigeben (nach einigen Sekunden, nie mitten im Bearbeiten).
     Future<void>.delayed(const Duration(seconds: 15), () {
@@ -156,6 +158,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     WidgetsBinding.instance.removeObserver(this);
     AgendaWidget.dashboardPoke = null;
     _contactsLive.dispose();
+    MediaPopup.unhide();
     super.dispose();
   }
 

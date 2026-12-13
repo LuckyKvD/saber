@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/kino_parse.dart';
@@ -48,6 +49,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
   @override
   void initState() {
     super.initState();
+    MediaPopup.hide();
     svc.addListener(_changed);
     unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
     // erst nach dem Aufbau, sonst baut das Mini-Fenster mitten im Aufbau um
@@ -111,6 +113,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     // Seite weg ohne Verkleinern (z. B. Zurück): Wiedergabe beenden
     if (!svc.mini) unawaited(svc.close());
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    MediaPopup.unhide();
     super.dispose();
   }
 

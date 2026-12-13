@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/tmdb.dart';
 import 'package:saber/pages/kino/kino_menu.dart';
@@ -21,12 +22,14 @@ class _KinoDetailPageState extends State<KinoDetailPage> {
   @override
   void initState() {
     super.initState();
+    MediaPopup.hide();
     lib.addListener(_changed);
   }
 
   @override
   void dispose() {
     lib.removeListener(_changed);
+    MediaPopup.unhide();
     super.dispose();
   }
 

@@ -9,6 +9,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/components/security/app_lock.dart';
 import 'package:saber/components/theming/saber_theme.dart';
@@ -268,6 +269,7 @@ class ExplicitlyThemedApp extends StatelessWidget {
         (_, child) => GlobalNav(router: router, child: child!),
         (_, child) => KinoMiniOverlay(child: child!),
         (_, child) => CallBarOverlay(child: child!),
+        (_, child) => MediaPopupOverlay(child: child!),
         (_, child) => AppLock(child: child!),
         (_, child) => FederSplash(child: child!),
       ]),

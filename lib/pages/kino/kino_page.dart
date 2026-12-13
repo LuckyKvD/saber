@@ -2,6 +2,7 @@
 import 'package:saber/pages/kino/mediathek_page.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/kino/kino_menu.dart';
@@ -29,6 +30,7 @@ class _KinoPageState extends State<KinoPage> {
   @override
   void initState() {
     super.initState();
+    MediaPopup.hide();
     lib.addListener(_changed);
     () async {
       await lib.load();
@@ -44,6 +46,7 @@ class _KinoPageState extends State<KinoPage> {
   @override
   void dispose() {
     lib.removeListener(_changed);
+    MediaPopup.unhide();
     super.dispose();
   }
 
