@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/live_epg.dart';
 import 'package:saber/data/kino/live_tv.dart';
+import 'package:saber/data/kino/media_save.dart';
 import 'package:saber/data/kino/mediathek.dart';
 import 'package:saber/data/kino/mediathek_kind.dart';
 import 'package:saber/data/kino/mediathek_thumb.dart';
@@ -52,6 +53,7 @@ class _MediathekTab extends StatefulWidget {
 
 class _MediathekTabState extends State<_MediathekTab> {
   final lib = KinoLibrary.instance;
+  final saver = MediaSave.instance;
   final _text = TextEditingController();
   Timer? _debounce;
   var _items = <MediathekItem>[];
@@ -72,12 +74,15 @@ class _MediathekTabState extends State<_MediathekTab> {
   void initState() {
     super.initState();
     lib.addListener(_changed);
+    saver.addListener(_changed);
+    unawaited(saver.load());
     unawaited(_load(reset: true));
   }
 
   @override
   void dispose() {
     lib.removeListener(_changed);
+    saver.removeListener(_changed);
     _debounce?.cancel();
     _text.dispose();
     super.dispose();
@@ -294,6 +299,43 @@ class _MediathekTabState extends State<_MediathekTab> {
     );
   }
 
+  Future<void> _saveTap(MediathekItem i) async {
+    final e = saver.entryFor(i.id);
+    final String? err;
+    if (e == null || e.state == 'cancelled') {
+      err = await saver.save(i);
+    } else if (e.active) {
+      await saver.cancel(i.id);
+      err = null;
+    } else if (e.state == 'done') {
+      err = null;
+    } else {
+      err = await saver.resume(i.id);
+    }
+    if (err != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+  }
+
+  /// Speichern in die Bibliothek: Pfeil = speichern, Kreis = läuft (antippen bricht ab), Haken = fertig,
+  /// Kreispfeil = unterbrochen oder fehlgeschlagen (antippen setzt fort).
+  Widget _saveButton(MediathekItem i) {
+    final e = saver.entryFor(i.id);
+    if (e == null || e.state == 'cancelled') {
+      return IconButton(key: Key('mt-save-${i.id}'), tooltip: 'In Bibliothek speichern', icon: const Icon(Icons.download_outlined), onPressed: () => unawaited(_saveTap(i)));
+    }
+    if (e.active) {
+      return IconButton(
+        key: Key('mt-save-${i.id}'),
+        tooltip: e.state == 'paused' ? 'Wartet auf erlaubtes Netz (antippen = abbrechen)' : 'Wird gespeichert (antippen = abbrechen)',
+        icon: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, value: e.fraction)),
+        onPressed: () => unawaited(_saveTap(i)),
+      );
+    }
+    if (e.state == 'done') {
+      return IconButton(key: Key('mt-save-${i.id}'), tooltip: 'In der Bibliothek gespeichert', icon: const Icon(Icons.download_done), onPressed: null);
+    }
+    return IconButton(key: Key('mt-save-${i.id}'), tooltip: e.state == 'error' ? 'Fehlgeschlagen: ${e.message} (antippen = erneut)' : 'Unterbrochen (antippen = fortsetzen)', icon: const Icon(Icons.refresh), onPressed: () => unawaited(_saveTap(i)));
+  }
+
   Widget _tile(MediathekItem i) {
     final p = lib.progressOf(i.toFile());
     final frac = p.durMs > 0 ? (p.posMs / p.durMs).clamp(0.0, 1.0) : 0.0;
@@ -307,11 +349,17 @@ class _MediathekTabState extends State<_MediathekTab> {
           title: Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: Text([i.subtitle, _date(i.timestamp)].where((s) => s.isNotEmpty).join(' · ') + (i.description.isEmpty ? '' : '\n${i.description}'), maxLines: 3, overflow: TextOverflow.ellipsis),
           isThreeLine: i.description.isNotEmpty,
-          trailing: IconButton(
-            key: Key('mt-star-${i.id}'),
-            tooltip: MediathekFavs.contains(i) ? 'Aus Merkliste entfernen' : 'Merken',
-            icon: Icon(MediathekFavs.contains(i) ? Icons.star : Icons.star_border),
-            onPressed: () => setState(() => MediathekFavs.toggle(i)),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _saveButton(i),
+              IconButton(
+                key: Key('mt-star-${i.id}'),
+                tooltip: MediathekFavs.contains(i) ? 'Aus Merkliste entfernen' : 'Merken',
+                icon: Icon(MediathekFavs.contains(i) ? Icons.star : Icons.star_border),
+                onPressed: () => setState(() => MediathekFavs.toggle(i)),
+              ),
+            ],
           ),
         ),
         if (frac > 0 && !p.watched) LinearProgressIndicator(key: Key('mt-progress-${i.id}'), value: frac, minHeight: 3),
