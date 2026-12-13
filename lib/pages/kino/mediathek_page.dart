@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/kino/live_epg.dart';
 import 'package:saber/data/kino/live_tv.dart';
 import 'package:saber/data/kino/mediathek.dart';
+import 'package:saber/data/kino/mediathek_kind.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
 
 typedef MediathekSearcher = Future<MediathekResult> Function({String text, String? channel, int minMinutes, int offset});
@@ -57,6 +59,9 @@ class _MediathekTabState extends State<_MediathekTab> {
   var _favs = false;
   String? _channel;
   var _minMinutes = 0;
+  MediathekKind? _kind;
+  var _group = MediathekGroup.date;
+  var _fillTries = 0;
   String? _error;
   var _round = 0; // verwirft veraltete Antworten
 
@@ -83,6 +88,7 @@ class _MediathekTabState extends State<_MediathekTab> {
 
   Future<void> _load({required bool reset}) async {
     final round = ++_round;
+    if (reset) _fillTries = 0;
     setState(() {
       _loading = true;
       _error = null;
@@ -100,6 +106,17 @@ class _MediathekTabState extends State<_MediathekTab> {
       setState(() => _error = 'Die Mediathek-Suche ist gerade nicht erreichbar: $e');
     }
     if (mounted && round == _round) setState(() => _loading = false);
+    if (mounted && round == _round) _fillForKind();
+  }
+
+  /// Ist eine Art gewählt und kaum etwas übrig, automatisch weitere Beiträge nachladen (höchstens dreimal je Suche).
+  void _fillForKind() {
+    final k = _kind;
+    if (k == null || _loading || _items.length >= _total || _error != null) return;
+    final have = _items.where((i) => MediathekKind.of(i) == k).length;
+    if (have >= 15 || _fillTries >= 3) return;
+    _fillTries++;
+    unawaited(_load(reset: false));
   }
 
   void _queued() {
@@ -155,6 +172,8 @@ class _MediathekTabState extends State<_MediathekTab> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final shown = _favs ? MediathekFavs.load() : _items;
+    final rows = MediathekLayout.build(shown, kind: _favs ? null : _kind, group: _group);
+    final itemCount = rows.where((r) => r.item != null).length;
     return Column(
       children: [
         if (_loading) const LinearProgressIndicator(),
@@ -190,6 +209,39 @@ class _MediathekTabState extends State<_MediathekTab> {
                 children: [
                   ActionChip(key: const Key('mt-channel'), avatar: const Icon(Icons.tv, size: 16), label: Text(_channel ?? 'Alle Sender'), onPressed: _pickChannel),
                   ActionChip(key: const Key('mt-minutes'), avatar: const Icon(Icons.timer_outlined, size: 16), label: Text(_minMinutes == 0 ? 'Jede Länge' : 'ab $_minMinutes Min'), onPressed: _pickMinutes),
+                  PopupMenuButton<MediathekGroup>(
+                    key: const Key('mt-group'),
+                    tooltip: 'Ordnung',
+                    onSelected: (g) => setState(() => _group = g),
+                    itemBuilder: (_) => [for (final g in MediathekGroup.values) CheckedPopupMenuItem(value: g, checked: _group == g, child: Text(g.label))],
+                    child: Chip(avatar: const Icon(Icons.sort, size: 16), label: Text(_group.label)),
+                  ),
+                ],
+              ),
+            ),
+          if (!_favs)
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  for (final k in [null, ...MediathekKind.values.where((k) => k != MediathekKind.other)])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8, top: 4),
+                      child: ChoiceChip(
+                        key: Key('mt-kind-${k?.name ?? 'all'}'),
+                        label: Text(k?.label ?? 'Alle Arten'),
+                        selected: _kind == k,
+                        onSelected: (_) {
+                          setState(() {
+                            _kind = k;
+                            _fillTries = 0;
+                          });
+                          _fillForKind();
+                        },
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -198,7 +250,8 @@ class _MediathekTabState extends State<_MediathekTab> {
             child: Text(
               _favs
                   ? '${shown.length} gemerkt. '
-                  : 'Beiträge der öffentlich-rechtlichen Sender, gefunden über die Community-Suche MediathekViewWeb (kein Angebot der Sender). Nur Streaming; Altersfreigaben der Sender-Apps gelten hier nicht.',
+                  : 'Beiträge der öffentlich-rechtlichen Sender, gefunden über die Community-Suche MediathekViewWeb (kein Angebot der Sender). Nur Streaming; Altersfreigaben der Sender-Apps gelten hier nicht. '
+                      'Die „Art“ (Spielfilm, Serie, Doku …) wird nur aus Länge und Titelwörtern geschätzt und kann danebenliegen.',
               key: const Key('mt-note'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -209,18 +262,27 @@ class _MediathekTabState extends State<_MediathekTab> {
               child: Text(_error!, key: const Key('mt-error'), style: TextStyle(color: cs.error)),
             ),
           Expanded(
-            child: shown.isEmpty && !_loading && _error == null
+            child: itemCount == 0 && !_loading && _error == null && (_favs || _items.length >= _total)
                 ? Center(child: Text(_favs ? 'Noch nichts gemerkt. Stern an einem Beitrag antippen.' : 'Nichts gefunden.', key: const Key('mt-empty')))
                 : ListView.builder(
-                    itemCount: shown.length + (!_favs && _items.length < _total ? 1 : 0),
+                    itemCount: rows.length + (!_favs && _items.length < _total ? 1 : 0),
                     itemBuilder: (context, i) {
-                      if (i >= shown.length) {
+                      if (i >= rows.length) {
                         return Padding(
                           padding: const EdgeInsets.all(12),
                           child: OutlinedButton(key: const Key('mt-more'), onPressed: _loading ? null : () => unawaited(_load(reset: false)), child: Text('Mehr laden (${_items.length} von $_total)')),
                         );
                       }
-                      return _tile(shown[i]);
+                      final r = rows[i];
+                      if (r.item == null) {
+                        return Container(
+                          width: double.infinity,
+                          color: cs.surfaceContainerHighest.withAlpha(120),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          child: Text(r.header!, style: Theme.of(context).textTheme.titleSmall),
+                        );
+                      }
+                      return _tile(r.item!);
                     },
                   ),
           ),
@@ -240,7 +302,7 @@ class _MediathekTabState extends State<_MediathekTab> {
       children: [
         ListTile(
           onTap: () => unawaited(_play(i)),
-          leading: Icon(p.watched ? Icons.check_circle : Icons.play_circle_outline),
+          leading: _ChannelBadge(channel: i.channel, watched: p.watched),
           title: Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: Text([i.subtitle, _date(i.timestamp)].where((s) => s.isNotEmpty).join(' · ') + (i.description.isEmpty ? '' : '\n${i.description}'), maxLines: 3, overflow: TextOverflow.ellipsis),
           isThreeLine: i.description.isNotEmpty,
@@ -257,6 +319,30 @@ class _MediathekTabState extends State<_MediathekTab> {
   }
 }
 
+/// Rundes Sender-Kürzel als Platzhalter für ein Vorschaubild (die Quelle liefert keine Bilder).
+class _ChannelBadge extends StatelessWidget {
+  const _ChannelBadge({required this.channel, required this.watched});
+  final String channel;
+  final bool watched;
+
+  @override
+  Widget build(BuildContext context) {
+    final hue = (channel.codeUnits.fold<int>(7, (a, b) => (a * 31 + b) & 0xFFFF) % 360).toDouble();
+    final bg = HSLColor.fromAHSL(1, hue, 0.45, 0.35).toColor();
+    final abbr = channel.replaceAll(RegExp(r'[^A-Za-z0-9ÄÖÜäöü]'), '');
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        CircleAvatar(
+          backgroundColor: bg,
+          child: Text(abbr.isEmpty ? '?' : abbr.substring(0, abbr.length.clamp(1, 3)).toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+        ),
+        if (watched) const Positioned(right: -4, bottom: -4, child: Icon(Icons.check_circle, size: 16, color: Colors.green)),
+      ],
+    );
+  }
+}
+
 /// Live-TV: Senderliste, komplett änderbar (hinzufügen, bearbeiten, löschen, Startliste wiederherstellen).
 class LivePanel extends StatefulWidget {
   const LivePanel({super.key});
@@ -266,6 +352,28 @@ class LivePanel extends StatefulWidget {
 }
 
 class _LivePanelState extends State<LivePanel> {
+  final _epg = LiveEpgFeed();
+
+  List<String> _names() => [for (final c in LiveTv.all()) c.name];
+
+  @override
+  void initState() {
+    super.initState();
+    _epg.addListener(_epgChanged);
+    _epg.start(_names);
+  }
+
+  @override
+  void dispose() {
+    _epg.removeListener(_epgChanged);
+    _epg.dispose();
+    super.dispose();
+  }
+
+  void _epgChanged() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _play(LiveChannel c) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => KinoPlayerPage(file: c.toFile(), title: c.name)));
   }
@@ -298,6 +406,7 @@ class _LivePanelState extends State<LivePanel> {
       return;
     }
     setState(() => old == null ? LiveTv.add(c) : LiveTv.update(old, c));
+    unawaited(_epg.refresh(_names()));
   }
 
   Future<void> _delete(LiveChannel c) async {
@@ -330,6 +439,25 @@ class _LivePanelState extends State<LivePanel> {
     if (ok == true) setState(LiveTv.reset);
   }
 
+  /// „Jetzt: Titel · 20:15–21:45“ mit Fortschrittsbalken; ohne Programminfo nur die Adresse.
+  Widget _nowShow(LiveChannel c) {
+    final n = _epg.of(c.name);
+    final now = DateTime.now();
+    if (n == null || !n.runningAt(now)) {
+      return Text(c.url, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11));
+    }
+    return Column(
+      key: Key('live-now-${c.name}'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Jetzt: ${n.title}', maxLines: 2, overflow: TextOverflow.ellipsis),
+        Text(n.span, style: const TextStyle(fontSize: 11)),
+        const SizedBox(height: 2),
+        LinearProgressIndicator(value: n.progress(now), minHeight: 3),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final all = LiveTv.all();
@@ -354,7 +482,7 @@ class _LivePanelState extends State<LivePanel> {
               key: Key('live-${c.name}'),
               leading: const Icon(Icons.live_tv),
               title: Text(c.name),
-              subtitle: Text(c.url, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+              subtitle: _nowShow(c),
               onTap: () => unawaited(_play(c)),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,

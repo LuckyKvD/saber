@@ -2,11 +2,15 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/kino/live_epg.dart';
 import 'package:saber/data/kino/live_tv.dart';
 import 'package:saber/data/kino/mediathek.dart';
 import 'package:saber/pages/kino/mediathek_page.dart';
 
 void main() {
+  // Keine Netzabfrage der Programminfo in den Seitentests.
+  setUpAll(() => LiveEpgFeed.defaultFetcher = (_) async => null);
+
   const apiJson = '{"result":{"results":['
       '{"channel":"ARD","topic":"Tatort","title":"Tatort: Süße Rache","description":"Ein Fall.","timestamp":1700000000,"duration":5400,'
       '"url_video":"http://x.de/a.mp4","url_video_hd":"","url_video_low":"http://x.de/a_low.mp4","url_website":"https://ard.de/1","id":"abc"},'
