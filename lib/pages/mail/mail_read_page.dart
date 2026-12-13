@@ -292,6 +292,28 @@ class _MailReadPageState extends State<MailReadPage> {
     }
   }
 
+  /// Ein Teil der Mail ließ sich nicht darstellen (z. B. ein Bild). Der Rest bleibt stehen; hier steht nur ein
+  /// kurzer Hinweis mit der Ursache, statt den ganzen Mailtext an dieser Stelle einzublenden.
+  Widget _renderError(Object error) {
+    final detail = '$error'.replaceAll(RegExp(r'\s+'), ' ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Icon(Icons.broken_image_outlined, size: 16, color: Theme.of(context).hintColor),
+          Text(
+            'Teil nicht darstellbar: ${detail.length > 160 ? '${detail.substring(0, 160)} …' : detail}',
+            key: const Key('mail-render-error'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          TextButton(onPressed: () => setState(() => _showHtml = false), child: const Text('Als Text zeigen')),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final h = widget.header;
@@ -447,7 +469,7 @@ class _MailReadPageState extends State<MailReadPage> {
                       _trHtml!,
                       onTapUrl: _onLink,
                       textStyle: Theme.of(context).textTheme.bodyMedium,
-                      onErrorBuilder: (_, _, _) => SelectableText(c.text),
+                      onErrorBuilder: (_, _, e) => _renderError(e),
                     )
                   else
                     SelectableText(_trText!),
@@ -457,7 +479,7 @@ class _MailReadPageState extends State<MailReadPage> {
                     key: ValueKey('html-$_allowRemote'),
                     onTapUrl: _onLink,
                     textStyle: Theme.of(context).textTheme.bodyMedium,
-                    onErrorBuilder: (_, _, _) => SelectableText(c.text),
+                    onErrorBuilder: (_, _, e) => _renderError(e),
                   )
                 else
                   SelectableText(c.text.isEmpty ? '(Kein Text)' : c.text),
