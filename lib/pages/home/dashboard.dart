@@ -257,15 +257,29 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   /// Mail im Widget angetippt: genau diese Mail im Leser öffnen. Ist sie nicht mehr da, den Mail-Reiter zeigen.
   Future<void> _openMailFromWidget(String id) async {
     final ref = MailWidgetFeed.parseId(id);
+    final rootNav = Navigator.of(context, rootNavigator: true);
     void showTab([String? why]) {
       if (why != null) {
         _log.warning('Widget-Mail nicht geöffnet: $why');
-        if (mounted) _snack('Mail nicht direkt geöffnet: $why');
+        // Nach dem Reiterwechsel ist das Dashboard weg; der Dialog hängt am Haupt-Navigator und bleibt sichtbar.
+        Future<void>.delayed(const Duration(milliseconds: 500), () {
+          if (!rootNav.mounted) return;
+          unawaited(showDialog<void>(
+            context: rootNav.context,
+            builder: (c) => AlertDialog(
+              title: const Text('Mail nicht direkt geöffnet'),
+              content: SelectableText(why),
+              actions: [TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('OK'))],
+            ),
+          ));
+        });
       }
+      if (!mounted) return;
       OrganizerPage.open(OrganizerTab.mail);
       GoRouter.of(context).go(pathToFunction(RoutePaths.home)({'subpage': HomePage.calendarSubpage}));
     }
 
+    _log.info('Widget-Mail: Ziel $id');
     try {
       if (ref == null) return showTab('Kennung "$id" unlesbar (altes Widget?)');
       if (!FederSession.isUnlocked) return showTab('Feder noch gesperrt');
@@ -278,7 +292,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       if (header == null) return showTab('Mail ${ref.uid} in ${ref.path} nicht in der Datenbank');
       final sync = MailSync(acc, db);
       // Erst den Mail-Reiter zeigen (das Dashboard kann verdeckt sein), dann die Mail über dem Haupt-Navigator öffnen.
-      final nav = Navigator.of(context, rootNavigator: true);
+      final nav = rootNav;
       showTab();
       await Future<void>.delayed(const Duration(milliseconds: 350));
       final plan = await nav.push<PlannedMailAction>(MaterialPageRoute(builder: (_) => MailReadPage(sync: sync, header: header)));
