@@ -572,6 +572,35 @@ abstract class NextcloudDav {
     if (reason != null) throw StateError(reason);
     ensureQueueHandlers();
     await _flushTasks();
+    final q = OfflineQueue.instance;
+    final key = 'tasks.open.${list.url}';
+    List<DavTask> fresh;
+    try {
+      fresh = await _fetchOpenTasksNow(list);
+    } on Object catch (e) {
+      if (!NetErrors.isOffline(e)) rethrow;
+      // Kein Netz: der letzte bekannte Stand, mit den vorgemerkten Änderungen darüber.
+      List<dynamic>? cached;
+      try {
+        cached = await q.cacheGet<List<dynamic>>(key);
+      } on Object {
+        cached = null;
+      }
+      if (cached == null) rethrow;
+      final old = [for (final m in cached) if (m is Map) DavTask.fromJson(Map<String, dynamic>.from(m))];
+      return TaskOverlay.apply(old, await q.ops(prefix: 'task.'), listUrl: list.url.toString(), listColor: list.color, listName: list.name);
+    }
+    // Den Serverstand (ohne vorgemerkte Änderungen) merken, aber nur wenn er sich geändert hat.
+    try {
+      final json = [for (final t in fresh) t.toJson()];
+      if (jsonEncode(json) != jsonEncode(await q.cacheGet<List<dynamic>>(key))) await q.cachePut(key, json);
+    } on Object {
+      // Der Zwischenspeicher ist nur eine Zugabe.
+    }
+    return TaskOverlay.apply(fresh, await q.ops(prefix: 'task.'), listUrl: list.url.toString(), listColor: list.color, listName: list.name);
+  }
+
+  static Future<List<DavTask>> _fetchOpenTasksNow(DavCollection list) async {
     final blobs = await _report(
       list.url,
       '<?xml version="1.0" encoding="utf-8"?>'
@@ -581,11 +610,11 @@ abstract class NextcloudDav {
       '<c:prop-filter name="COMPLETED"><c:is-not-defined/></c:prop-filter>'
       '</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>',
     );
-    return TaskOverlay.apply([
+    return [
       for (final r in blobs)
         for (final t in parseTasks(r.ics, list.name))
           t.withSource(href: _base.replace(path: r.href).toString(), list: list.name, listUrl: list.url.toString(), listColor: list.color),
-    ], await OfflineQueue.instance.ops(prefix: 'task.'), listUrl: list.url.toString(), listColor: list.color, listName: list.name);
+    ];
   }
 
   /// Erledigte Aufgaben (nicht abgebrochene), zum Anzeigen und Wiederherstellen.
@@ -1186,7 +1215,8 @@ abstract class NextcloudDav {
   static Future<R> _orQueue<R>(Future<R> Function() now, Future<R> Function() queue) async {
     if (!await _flushTasks()) return queue();
     try {
-      return await now();
+      // Ohne Zeitgrenze hängt ein Schreibversuch bei schlechtem Netz minutenlang; nach 12 s wird vorgemerkt.
+      return await now().timeout(const Duration(seconds: 12));
     } on Object catch (e) {
       if (!NetErrors.isOffline(e)) rethrow;
       return queue();

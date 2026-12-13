@@ -13,6 +13,7 @@ OfflineOp _op(int id, String kind, Map<String, dynamic> data) => OfflineOp(id: i
 List<DavTask> _apply(List<DavTask> t, List<OfflineOp> o, {bool done = false}) => TaskOverlay.apply(t, o, listUrl: _list, listName: 'Aufgaben', done: done);
 
 void main() {
+  roundtripTests();
   final a = _t('A', 'h/a.ics'), b = _t('B', 'h/b.ics');
 
   test('ohne wartende Änderungen bleibt die Liste gleich', () {
@@ -77,5 +78,17 @@ void main() {
     expect(out.single.title, 'A geändert');
     expect(out.single.pending, isTrue);
     expect(out.single.href, 'h/a.ics');
+  });
+}
+
+void roundtripTests() {
+  test('Zwischenspeicher: Aufgabe übersteht JSON hin und zurück (Adresse, Liste, Fälligkeit, Priorität, Wiederholung)', () {
+    final t = _t('Z', 'h/z.ics', due: DateTime(2026, 12, 20, 9, 30), priority: 3, rrule: 'FREQ=WEEKLY');
+    final back = DavTask.fromJson(t.toJson());
+    expect(back.href, 'h/z.ics');
+    expect(back.listUrl, _list);
+    expect(back.due, DateTime(2026, 12, 20, 9, 30));
+    expect(back.priority, 3);
+    expect(back.rrule, 'FREQ=WEEKLY');
   });
 }
