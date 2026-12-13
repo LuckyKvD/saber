@@ -72,6 +72,17 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
   Future<void> _open(KinoFile f) => svc.open(f);
   Future<void> _next() => svc.next();
 
+  String get _title => svc.title.isEmpty ? widget.title : svc.title;
+
+  /// Live-TV: Wischen nach links = nächster Sender, nach rechts = vorheriger (im Kreis).
+  void _swipe(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    if (!svc.isLive || v.abs() < 300) return;
+    setState(() => _controls = true);
+    unawaited(svc.switchLive(v < 0 ? 1 : -1));
+    _scheduleHide();
+  }
+
   void _scheduleHide() {
     _hide?.cancel();
     _hide = Timer(const Duration(seconds: 4), () {
@@ -187,6 +198,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _toggleControls,
+        onHorizontalDragEnd: _swipe,
         child: Stack(
           children: [
             Positioned.fill(child: _video()),
@@ -233,9 +245,9 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     if (!_file.rel.startsWith('mediathek:') && n.kind == KinoKind.episode) {
       final s = (n.season ?? 0).toString().padLeft(2, '0');
       final e = (n.episode ?? 0).toString().padLeft(2, '0');
-      return '${widget.title}  ·  S${s}E$e${n.episodeTitle.isEmpty ? '' : '  ·  ${n.episodeTitle}'}';
+      return '$_title  ·  S${s}E$e${n.episodeTitle.isEmpty ? '' : '  ·  ${n.episodeTitle}'}';
     }
-    return widget.title;
+    return _title;
   }
 
   Widget _portrait() {
@@ -243,7 +255,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(key: const Key('kino-mini-btn'), tooltip: 'Verkleinern (schwebendes Fenster)', icon: const Icon(Icons.picture_in_picture_alt), onPressed: _minimize),
           IconButton(key: const Key('kino-pip-btn'), tooltip: 'Bild-in-Bild (über anderen Apps)', icon: const Icon(Icons.open_in_new), onPressed: () => svc.enterPip()),
@@ -255,6 +267,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _playPause,
+              onHorizontalDragEnd: _swipe,
               child: Container(color: Colors.black, height: MediaQuery.sizeOf(context).width * 9 / 16, width: double.infinity, child: _video()),
             ),
             Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0), child: _bar(dark: false)),

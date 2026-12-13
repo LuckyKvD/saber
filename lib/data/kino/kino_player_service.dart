@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/kino/live_tv.dart';
 import 'package:video_player/video_player.dart';
 
 /// Schlüssel des Haupt-Navigators (für das Mini-Fenster, das über dem Navigator liegt).
@@ -74,6 +75,18 @@ class KinoPlayerService extends ChangeNotifier {
     _save ??= Timer.periodic(const Duration(seconds: 5), (_) => persist());
     unawaited(_keepOn(true));
     await open(f);
+  }
+
+  bool get isLive => file?.rel.startsWith('live:') ?? false;
+
+  /// Live-TV: zum nächsten ([step] 1) oder vorherigen (-1) Sender der Liste, im Kreis.
+  Future<void> switchLive(int step) async {
+    final f = file;
+    if (f == null || !isLive) return;
+    final c = LiveTv.neighbor(f.rel.substring(5), step);
+    if (c == null) return;
+    title = c.name;
+    await open(c.toFile());
   }
 
   Future<void> open(KinoFile f) async {

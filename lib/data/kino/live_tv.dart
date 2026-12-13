@@ -93,6 +93,15 @@ abstract class LiveTv {
     _save([for (final x in l) if (seen.add(x.name.toLowerCase())) x]);
   }
 
+  /// Nachbar-Sender von [name] in der Senderliste, im Kreis: [step] 1 = nächster, -1 = vorheriger.
+  /// Null, wenn [name] nicht (mehr) in der Liste steht oder es nur einen Sender gibt.
+  static LiveChannel? neighbor(String name, int step, [List<LiveChannel>? list]) {
+    final l = list ?? all();
+    final i = l.indexWhere((x) => x.name == name);
+    if (i < 0 || l.length < 2) return null;
+    return l[(i + step) % l.length];
+  }
+
   static void remove(LiveChannel c) => _save(all()..removeWhere((x) => x.name == c.name));
 
   /// Startliste wiederherstellen (eigene Sender und Änderungen gehen verloren).
