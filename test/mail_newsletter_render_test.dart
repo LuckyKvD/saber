@@ -65,7 +65,6 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       Object? error;
-      StackTrace? trace;
       final clean = sanitizeMailHtml(_newsletter, allowRemote: remote);
       await tester.pumpWidget(
         MaterialApp(
@@ -73,9 +72,8 @@ void main() {
             body: SingleChildScrollView(
               child: HtmlWidget(
                 clean.html,
-                onErrorBuilder: (_, _, e, s) {
+                onErrorBuilder: (_, _, e) {
                   error = e;
-                  trace = s;
                   return const Text('FEHLER');
                 },
               ),
@@ -85,8 +83,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 200));
       final thrown = tester.takeException();
-      final stack = (trace ?? StackTrace.empty).toString().split('\n').take(8).join('\n');
-      expect(error, isNull, reason: 'onErrorBuilder: $error\n$stack');
+      expect(error, isNull, reason: 'onErrorBuilder: $error');
       expect(thrown, isNull, reason: 'Ausnahme: $thrown');
       expect(find.text('FEHLER'), findsNothing);
     });
