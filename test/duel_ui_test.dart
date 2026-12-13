@@ -46,17 +46,9 @@ void main() {
 
   testWidgets('Schach: Matt wird erkannt und eingetragen', (t) async {
     tester(t);
-    // ignore: avoid_print
-    print('T0');
     await t.pumpWidget(MaterialApp(home: ChessPage(fen: '6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1', ai: (fen, level) async => null)));
-    // ignore: avoid_print
-    print('TW');
     await t.pump();
-    // ignore: avoid_print
-    print('T1');
     await t.tap(find.byKey(const Key('sq-0')));
-    // ignore: avoid_print
-    print('T2');
 
     await t.pump();
     await t.tap(find.byKey(const Key('sq-56')));

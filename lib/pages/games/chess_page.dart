@@ -41,10 +41,7 @@ class _ChessPageState extends State<ChessPage> {
   void initState() {
     super.initState();
     _new();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // ignore: avoid_print
-      print('POSTFRAME');
-    });
+
   }
 
   @override
@@ -211,18 +208,10 @@ class _ChessPageState extends State<ChessPage> {
     if (m != null) setState(() => _hint = [moveFrom(m), moveTo(m)]);
   }
 
-  Widget _piece(int p, double cell) {
-    // ignore: avoid_print
-    print('PIECE');
-    return _piece2(p, cell);
-  }
-
-  Widget _piece2(int p, double cell) => SizedBox(width: cell, height: cell, child: CustomPaint(painter: _PiecePainter(p & 7, (p >> 3) == 0)));
+  Widget _piece(int p, double cell) => SizedBox(width: cell, height: cell, child: CustomPaint(painter: _PiecePainter(p & 7, (p >> 3) == 0)));
 
   @override
   Widget build(BuildContext context) {
-    // ignore: avoid_print
-    print('B0');
     final marks = <int, Color>{};
     if (_last != null) {
       marks[moveFrom(_last!)] = const Color(0x66FFEB3B);
@@ -234,11 +223,7 @@ class _ChessPageState extends State<ChessPage> {
     }
     if (_sel != null) marks[_sel!] = const Color(0x8866BB6A);
     if (!_ended && _g.inCheck) marks[_g.kingPos[_g.side]] = const Color(0x99E53935);
-    // ignore: avoid_print
-    print('B1');
     final dots = <int>{if (_sel != null) for (final m in _legal) if (moveFrom(m) == _sel) moveTo(m)};
-    // ignore: avoid_print
-    print('B2');
     final status = _ended
         ? 'Partie beendet.'
         : _thinking
@@ -246,8 +231,6 @@ class _ChessPageState extends State<ChessPage> {
         : _g.side == _me
         ? (_g.inCheck ? 'Schach! Du bist dran.' : 'Du bist dran.')
         : '';
-    // ignore: avoid_print
-    print('B3');
     return Scaffold(
       appBar: AppBar(
         title: Text('Schach · ${duelLevelName(stows.duelLevel.value)}'),
@@ -327,8 +310,6 @@ class _PiecePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // ignore: avoid_print
-    print('PAINT');
     final w = size.width;
     Offset o(double x, double y) => Offset(x * w, y * w);
     Path poly(List<List<double>> pts) {

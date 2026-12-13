@@ -38,12 +38,8 @@ class BoardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // ignore: avoid_print
-    print('BV build');
     return LayoutBuilder(
       builder: (context, box) {
-        // ignore: avoid_print
-        print('BV layout');
         final side = box.biggest.shortestSide.isFinite ? box.biggest.shortestSide : 320.0;
         final cell = side / 8;
         return SizedBox(
@@ -71,7 +67,7 @@ class BoardView extends StatelessWidget {
     final sq = rank * 8 + file;
     final isDark = (rank + file).isEven;
     final piece = pieceAt(sq, cell);
-    Widget content = Stack(
+    final Widget inner = Stack(
       fit: StackFit.expand,
       children: [
         ColoredBox(color: isDark ? dark : light),
@@ -107,10 +103,10 @@ class BoardView extends StatelessWidget {
           ),
       ],
     );
-    content = DragTarget<int>(
+    final Widget content = DragTarget<int>(
       onWillAcceptWithDetails: (d) => d.data != sq,
       onAcceptWithDetails: (d) => onMove(d.data, sq),
-      builder: (context, _, _) => content,
+      builder: (context, _, _) => inner,
     );
     return GestureDetector(key: Key('sq-$sq'), behavior: HitTestBehavior.opaque, onTap: () => onTap(sq), child: content);
   }
