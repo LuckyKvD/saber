@@ -30,7 +30,7 @@ class MailAccount {
   final String id;
   final String name;
 
-  /// Name, der beim Senden im Absender steht („Kay von Dreger <adresse>“). Getrennt von der
+  /// Name, der beim Senden im Absender steht („Vorname Nachname <adresse>“). Getrennt von der
   /// Bezeichnung [name], die nur in der Kontenliste erscheint.
   final String senderName;
   final String email;
