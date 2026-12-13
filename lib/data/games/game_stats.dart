@@ -43,6 +43,31 @@ class MauRecord {
   }
 }
 
+/// Ergebnisse gegen den Computer (Schach, Dame), je Stufe.
+class WlRecord {
+  int played = 0;
+  int won = 0;
+  int lost = 0;
+  int drawn = 0;
+  int streak = 0;
+  int bestStreak = 0;
+
+  Map<String, dynamic> toMap() => {'p': played, 'w': won, 'l': lost, 'd': drawn, 's': streak, 'b': bestStreak};
+
+  static WlRecord fromMap(Object? o) {
+    final r = WlRecord();
+    if (o is Map) {
+      r.played = _int(o['p']) ?? 0;
+      r.won = _int(o['w']) ?? 0;
+      r.lost = _int(o['l']) ?? 0;
+      r.drawn = _int(o['d']) ?? 0;
+      r.streak = _int(o['s']) ?? 0;
+      r.bestStreak = _int(o['b']) ?? 0;
+    }
+    return r;
+  }
+}
+
 int? _int(Object? o) => o is num && o >= 0 ? o.toInt() : null;
 
 /// Ergebnis eines gewonnenen Solitärs: welche Bestwerte neu sind.
@@ -54,6 +79,27 @@ class GameStats {
   final SolRecord sol1 = SolRecord();
   final SolRecord sol3 = SolRecord();
   MauRecord mau = MauRecord();
+  final Map<String, WlRecord> duels = {};
+
+  WlRecord duel(String key) => duels.putIfAbsent(key, WlRecord.new);
+
+  /// Eine Partie gegen den Computer ist zu Ende: [won] true = Sieg, false = Niederlage, null = Remis.
+  void duelDone(String key, bool? won) {
+    final r = duel(key);
+    r.played++;
+    if (won == true) {
+      r.won++;
+      r.streak++;
+      if (r.streak > r.bestStreak) r.bestStreak = r.streak;
+    } else {
+      r.streak = 0;
+      if (won == false) {
+        r.lost++;
+      } else {
+        r.drawn++;
+      }
+    }
+  }
 
   SolRecord solFor(int draw) => draw == 3 ? sol3 : sol1;
 
@@ -67,6 +113,12 @@ class GameStats {
         _copy(SolRecord.fromMap(m['s1']), g.sol1);
         _copy(SolRecord.fromMap(m['s3']), g.sol3);
         g.mau = MauRecord.fromMap(m['mau']);
+        final d = m['d'];
+        if (d is Map) {
+          for (final e in d.entries) {
+            g.duels[e.key.toString()] = WlRecord.fromMap(e.value);
+          }
+        }
       }
     } catch (_) {
       // leere Werte
@@ -81,7 +133,7 @@ class GameStats {
     to.bestMoves = from.bestMoves;
   }
 
-  String toJson() => jsonEncode({'s1': sol1.toMap(), 's3': sol3.toMap(), 'mau': mau.toMap()});
+  String toJson() => jsonEncode({'s1': sol1.toMap(), 's3': sol3.toMap(), 'mau': mau.toMap(), 'd': {for (final e in duels.entries) e.key: e.value.toMap()}});
 
   /// Ein Solitär wurde begonnen (erster Zug).
   void solStarted(int draw) => solFor(draw).played++;

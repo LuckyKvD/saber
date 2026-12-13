@@ -40,6 +40,11 @@ Future<void> showGameStats(BuildContext context) {
               'Längste Siegesserie: ${g.mau.bestStreak}',
               'Schnellster Sieg: ${g.mau.fewestTurns == null ? '–' : '${g.mau.fewestTurns} Züge'}',
             ]),
+            for (final game in const [('schach', 'Schach'), ('dame', 'Dame')])
+              block(game.$2, [
+                for (var l = 1; l <= 3; l++)
+                  '${const ['Leicht', 'Mittel', 'Schwer'][l - 1]}: ${g.duel('${game.$1}$l').won} Siege · ${g.duel('${game.$1}$l').drawn} Remis · ${g.duel('${game.$1}$l').lost} Niederlagen (Serie ${g.duel('${game.$1}$l').bestStreak})',
+              ]),
             const Text('Die Werte gelten nur für dieses Gerät.', style: TextStyle(fontSize: 12)),
           ],
         ),

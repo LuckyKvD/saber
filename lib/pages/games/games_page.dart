@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/games/chess_page.dart';
+import 'package:saber/pages/games/dame_page.dart';
 import 'package:saber/pages/games/maumau_page.dart';
 import 'package:saber/pages/games/solitaer_page.dart';
 import 'package:saber/pages/games/win_celebration.dart';
@@ -29,6 +31,20 @@ class GamesPage extends StatelessWidget {
             title: const Text('Mau-Mau'),
             subtitle: const Text('Du gegen drei Computerspieler'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MauMauPage())),
+          ),
+          ListTile(
+            key: const Key('game-schach'),
+            leading: const Icon(Icons.grid_on),
+            title: const Text('Schach'),
+            subtitle: const Text('Gegen den Computer, drei Stufen'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ChessPage())),
+          ),
+          ListTile(
+            key: const Key('game-dame'),
+            leading: const Icon(Icons.circle_outlined),
+            title: const Text('Dame'),
+            subtitle: const Text('Deutsche Dame mit Schlagzwang, drei Stufen'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DamePage())),
           ),
         ],
       ),
