@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/offline/offline_queue.dart';
 import 'package:saber/data/tasks/contact_groups.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/pages/home/contacts_page.dart';
@@ -24,6 +25,7 @@ final _list = [
 const _vcf = 'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:1\r\nFN:Max Muster\r\nN:Muster;Max;;;\r\nTEL;TYPE=CELL:+49 171 1\r\nCATEGORIES:Familie,starred\r\nPHOTO;ENCODING=b;TYPE=JPEG:AAAA\r\nEND:VCARD\r\n';
 
 void main() {
+  setUp(() => OfflineQueue.instance = OfflineQueue(MemoryOfflineStore()));
   setUpAll(FlavorConfig.setup);
 
   test('Gruppen: Favoriten-Markierung ist keine Gruppe, Schreibweisen werden zusammengefasst', () {

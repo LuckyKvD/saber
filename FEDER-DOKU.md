@@ -1316,3 +1316,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Übertragen wird der Reihe nach, sobald Aufgaben gelesen oder geändert werden und das Netz da ist, oder per „Jetzt übertragen“. Bei Netzproblem bleibt der Rest wartend. Lehnt der Server eine Änderung ab (z. B. Aufgabe dort gelöscht), bleibt sie als „Abgelehnt“ mit „Erneut“ und „Verwerfen“ stehen; nichts wird still verworfen.
 - Änderungen werden feldweise auf den dann aktuellen Serverstand gelegt (Letzter gewinnt je Feld). Der Editor-Stand „Speichern“ überschreibt dagegen alle Felder der Aufgabe.
 - Eine offline neu angelegte Aufgabe lässt sich erst nach der Übertragung ändern. Die Aufgabenlisten werden zwischengespeichert, damit man offline Aufgaben anlegen kann.
+
+### Kontakte offline (Phase 2)
+
+- Vorgemerkt werden: Kontakt anlegen, ändern (Name, Firma, Nummern, E-Mail, Notiz, Foto, Geburtstag, Adressen, Web, Zusatzfelder) und löschen. Overlay: `lib/data/offline/contact_overlay.dart`; Banner und Wolken-Symbol wie bei Aufgaben.
+- Lesen ohne Netz: Die Kontaktlisten (mit Fotos) liegen in einer eigenen Datei `contacts_cache.fdl` (ebenfalls verschlüsselt, sobald die Feder-Verschlüsselung aktiv ist), damit die Warteschlange klein bleibt. Die vollständige Karte eines Kontakts wird beim Öffnen gemerkt; nur so lässt sich ein Kontakt ohne Netz bearbeiten.
+- Nur mit Netz (nicht vorgemerkt): Favorit setzen, Gruppen ändern, Verschieben, Importieren, Aufräumen, Doppelte zusammenführen.
+- Grenzen: Ein offline neu angelegter Kontakt lässt sich erst nach der Übertragung ändern (Löschen nimmt ihn einfach aus der Warteschlange). Ist für einen Kontakt schon eine Änderung vorgemerkt, wird er erst nach der Übertragung wieder bearbeitbar. Änderungen werden feldweise auf den aktuellen Serverstand gelegt (Letzter gewinnt).

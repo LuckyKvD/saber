@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/new_contact_dialog.dart';
+import 'package:saber/data/offline/contact_overlay.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/contact_duplicates.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
@@ -9,6 +10,10 @@ import 'package:saber/data/tasks/nextcloud_dav.dart';
 
 /// Kontakt ändern (Dialog). `null` = abgebrochen.
 Future<NewContactResult?> editContact(BuildContext context, DavContact c) async {
+  if (ContactOverlay.isLocalHref(c.href)) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Dieser Kontakt wartet noch auf die Übertragung und kann erst danach geändert werden.')));
+    return null;
+  }
   final r = await showEditContactDialog(context, c);
   if (r == null) return null;
   final favs = stows.dashFavContacts.value;

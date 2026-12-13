@@ -31,6 +31,7 @@ class DavContact {
     this.birthday = '',
     this.addresses = const [],
     this.urls = const [],
+    this.pending = false,
   });
 
   final String uid;
@@ -52,7 +53,21 @@ class DavContact {
   final List<List<String>> addresses;
   final List<String> urls;
 
-  DavContact copyWith({String? name, List<DavPhone>? phones, String? href, Uint8List? photo, bool clearPhoto = false, List<String>? emails}) => DavContact(
+  /// Wartet noch auf die Übertragung nach Nextcloud (nur lokal vorgemerkt, wird nicht gespeichert).
+  final bool pending;
+
+  DavContact copyWith({
+    String? name,
+    List<DavPhone>? phones,
+    String? href,
+    Uint8List? photo,
+    bool clearPhoto = false,
+    List<String>? emails,
+    String? birthday,
+    List<List<String>>? addresses,
+    List<String>? urls,
+    bool? pending,
+  }) => DavContact(
     uid: uid,
     name: name ?? this.name,
     phones: phones ?? this.phones,
@@ -60,9 +75,10 @@ class DavContact {
     photo: clearPhoto ? null : (photo ?? this.photo),
     href: href ?? this.href,
     emails: emails ?? this.emails,
-    birthday: birthday,
-    addresses: addresses,
-    urls: urls,
+    birthday: birthday ?? this.birthday,
+    addresses: addresses ?? this.addresses,
+    urls: urls ?? this.urls,
+    pending: pending ?? this.pending,
   );
 
   /// Kategorien, die Nextcloud-Kontakte und gängige Apps für Favoriten nutzen.

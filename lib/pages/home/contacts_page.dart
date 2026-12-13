@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:saber/components/offline_banner.dart';
 import 'package:saber/components/phone_call_button.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
@@ -411,6 +414,7 @@ class _ContactsPageState extends State<ContactsPage> {
               ),
         body: Column(
           children: [
+            OfflineBanner(prefix: 'contact.', onChanged: () => unawaited(_refresh())),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
               child: TextField(
@@ -487,6 +491,7 @@ class _ContactsPageState extends State<ContactsPage> {
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (c.pending) const Icon(Icons.cloud_upload_outlined, key: Key('contact-pending'), size: 18),
                 if (c.phones.isNotEmpty)
                   IconButton(
                     key: Key('call-${c.uid}'),

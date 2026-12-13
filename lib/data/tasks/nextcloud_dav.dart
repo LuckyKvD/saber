@@ -10,6 +10,7 @@ import 'package:logging/logging.dart';
 import 'package:saber/data/calendar/ics.dart';
 import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/offline/offline_queue.dart';
+import 'package:saber/data/offline/contact_overlay.dart';
 import 'package:saber/data/offline/task_overlay.dart';
 import 'package:saber/data/nextcloud/nextcloud_client_extension.dart';
 import 'package:saber/data/prefs.dart';
@@ -381,21 +382,22 @@ abstract class NextcloudDav {
 
   /// Alle Sammlungen der gewünschten Art (Aufgabenlisten, Kalender, Adressbücher).
   static Future<List<DavCollection>> fetchCollections(NcKind kind) async {
-    if (kind != NcKind.task) return _fetchCollectionsNow(kind);
-    // Aufgabenlisten merkt sich Feder, damit man ohne Netz Aufgaben anlegen und ansehen kann.
+    if (kind == NcKind.event) return _fetchCollectionsNow(kind);
+    // Aufgabenlisten und Adressbücher merkt sich Feder, damit man ohne Netz Aufgaben und Kontakte anlegen und ansehen kann.
     final q = OfflineQueue.instance;
+    final colKey = 'cols.${kind.name}';
     try {
       if (NetErrors.recentlyOffline) throw TimeoutException('Netz kürzlich ausgefallen');
       final r = await _fetchCollectionsNow(kind).timeout(const Duration(seconds: 12));
       NetErrors.markOnline();
-      unawaited(q.cachePut('cols.task', [for (final c in r) {'n': c.name, 'u': c.url.toString(), if (c.color != null) 'c': c.color, if (c.subscribed) 's': 1}]).catchError((Object _) {}));
+      unawaited(q.cachePut(colKey, [for (final c in r) {'n': c.name, 'u': c.url.toString(), if (c.color != null) 'c': c.color, if (c.subscribed) 's': 1}]).catchError((Object _) {}));
       return r;
     } on Object catch (e) {
       if (!NetErrors.isOffline(e)) rethrow;
       NetErrors.markOffline();
       List<dynamic>? cached;
       try {
-        cached = await q.cacheGet<List<dynamic>>('cols.task');
+        cached = await q.cacheGet<List<dynamic>>(colKey);
       } on Object {
         cached = null;
       }
@@ -548,10 +550,45 @@ abstract class NextcloudDav {
     ];
   }
 
-  /// Alle Kontakte eines Adressbuchs (nur Name, Nummern, Kategorien, Foto).
+  /// Zwischenspeicher der Kontaktlisten (mit Fotos). Eigene Datei, damit die Warteschlange klein bleibt.
+  static OfflineQueue contactCache = OfflineQueue(FileOfflineStore(fileName: 'contacts_cache.fdl'));
+
+  /// Alle Kontakte eines Adressbuchs (nur Name, Nummern, Kategorien, Foto). Ohne Netz: der letzte bekannte Stand,
+  /// mit den vorgemerkten Änderungen darüber.
   static Future<List<DavContact>> fetchContacts(DavCollection book) async {
     final reason = notReadyReason();
     if (reason != null) throw StateError(reason);
+    ensureQueueHandlers();
+    await _flushPrefix('contact.');
+    final key = 'contacts.${book.url}';
+    List<DavContact> fresh;
+    try {
+      if (NetErrors.recentlyOffline) throw TimeoutException('Netz kürzlich ausgefallen');
+      fresh = await _fetchContactsNow(book).timeout(const Duration(seconds: 40));
+      NetErrors.markOnline();
+    } on Object catch (e) {
+      if (!NetErrors.isOffline(e)) rethrow;
+      NetErrors.markOffline();
+      List<dynamic>? cached;
+      try {
+        cached = await contactCache.cacheGet<List<dynamic>>(key);
+      } on Object {
+        cached = null;
+      }
+      if (cached == null) rethrow;
+      final old = [for (final m in cached) ?DavContact.fromJson(m)];
+      return ContactOverlay.apply(old, await OfflineQueue.instance.ops(prefix: 'contact.'), bookUrl: book.url.toString());
+    }
+    try {
+      final json = [for (final c in fresh) c.toJson()];
+      if (jsonEncode(json) != jsonEncode(await contactCache.cacheGet<List<dynamic>>(key))) await contactCache.cachePut(key, json);
+    } on Object {
+      // Der Zwischenspeicher ist nur eine Zugabe.
+    }
+    return ContactOverlay.apply(fresh, await OfflineQueue.instance.ops(prefix: 'contact.'), bookUrl: book.url.toString());
+  }
+
+  static Future<List<DavContact>> _fetchContactsNow(DavCollection book) async {
     final blobs = await _report(
       book.url,
       '<?xml version="1.0" encoding="utf-8"?>'
@@ -1205,14 +1242,17 @@ abstract class NextcloudDav {
   static const _waitsMsg = 'Diese Aufgabe wartet noch auf die Übertragung und kann erst danach geändert werden.';
 
   /// Überträgt wartende Aufgaben-Änderungen; gibt `true` zurück, wenn danach nichts mehr wartet.
-  static Future<bool> _flushTasks() async {
+  static Future<bool> _flushTasks() => _flushPrefix('task.');
+
+  /// Überträgt wartende Änderungen einer Art (`task.`, `contact.`); `true`, wenn danach nichts mehr wartet.
+  static Future<bool> _flushPrefix(String prefix) async {
     ensureQueueHandlers();
     final q = OfflineQueue.instance;
     try {
-      if (await q.waiting(prefix: 'task.') == 0) return true;
+      if (await q.waiting(prefix: prefix) == 0) return true;
       if (NetErrors.recentlyOffline) return false;
-      await q.flush(prefix: 'task.').timeout(const Duration(seconds: 12));
-      return await q.waiting(prefix: 'task.') == 0;
+      await q.flush(prefix: prefix).timeout(Duration(seconds: prefix == 'contact.' ? 25 : 12));
+      return await q.waiting(prefix: prefix) == 0;
     } on TimeoutException {
       NetErrors.markOffline();
       return false;
@@ -1222,9 +1262,9 @@ abstract class NextcloudDav {
   }
 
   /// Führt [now] aus. Fällt das Netz aus (oder warten schon ältere Änderungen), wird [queue] vorgemerkt.
-  static Future<R> _orQueue<R>(Future<R> Function() now, Future<R> Function() queue) async {
+  static Future<R> _orQueue<R>(Future<R> Function() now, Future<R> Function() queue, {String prefix = 'task.'}) async {
     if (NetErrors.recentlyOffline) return queue();
-    if (!await _flushTasks()) return queue();
+    if (!await _flushPrefix(prefix)) return queue();
     try {
       // Ohne Zeitgrenze hängt ein Schreibversuch bei schlechtem Netz minutenlang; nach 12 s wird vorgemerkt.
       final r = await now().timeout(const Duration(seconds: 12));
@@ -1383,6 +1423,7 @@ abstract class NextcloudDav {
     if (_taskHandlerSet) return;
     _taskHandlerSet = true;
     OfflineQueue.instance.handlers['task'] = runTaskOp;
+    OfflineQueue.instance.handlers['contact'] = runContactOp;
   }
 
   /// Wird nach dem Erledigen einer Aufgabe aufgerufen (App: Widgets sofort aktualisieren).
@@ -1876,12 +1917,89 @@ abstract class NextcloudDav {
   static Future<String> fetchContactCard(DavContact c) async {
     final reason = notReadyReason();
     if (reason != null) throw StateError(reason);
-    return (await _get(_contactUrl(c))).body;
+    final key = 'card.${c.href}';
+    try {
+      if ((await OfflineQueue.instance.ops(prefix: 'contact.update')).any((o) => !o.rejected && o.data['href'] == c.href)) {
+        throw StateError('Für diesen Kontakt wartet schon eine Änderung auf die Übertragung. Bearbeite ihn danach erneut.');
+      }
+    } on StateError {
+      rethrow;
+    } on Object {
+      // Warteschlange nicht lesbar (z. B. gesperrt): weiter wie sonst.
+    }
+    try {
+      if (NetErrors.recentlyOffline) throw TimeoutException('Netz kürzlich ausgefallen');
+      final body = (await _get(_contactUrl(c)).timeout(const Duration(seconds: 12))).body;
+      NetErrors.markOnline();
+      // Die vollständige Karte merken, damit man den Kontakt auch ohne Netz bearbeiten kann.
+      unawaited(contactCache.cachePut(key, body).catchError((Object _) {}));
+      return body;
+    } on Object catch (e) {
+      if (!NetErrors.isOffline(e)) rethrow;
+      NetErrors.markOffline();
+      String? cached;
+      try {
+        cached = await contactCache.cacheGet<String>(key);
+      } on Object {
+        cached = null;
+      }
+      if (cached == null) throw StateError('Ohne Netz lässt sich dieser Kontakt nicht bearbeiten, weil er hier noch nie vollständig geladen wurde.');
+      return cached;
+    }
   }
 
+  static const _contactWaitsMsg = 'Dieser Kontakt wartet noch auf die Übertragung und kann erst danach geändert werden.';
+
+  static List<List<String>> _fieldsJson(List<DavField> f) => [for (final x in f) [x.label, x.value, x.date ? '1' : '0']];
+
   /// Ändert einen Kontakt: Name, Firma, Nummern, E-Mail und Notiz werden ersetzt,
-  /// Foto, Adresse und weitere Felder der vCard bleiben erhalten.
+  /// Foto, Adresse und weitere Felder der vCard bleiben erhalten. Ohne Netz wird die Änderung vorgemerkt.
   static Future<void> updateContact(
+    DavContact c, {
+    required String firstName,
+    required String lastName,
+    String organization = '',
+    List<DavPhone> phones = const [],
+    String email = '',
+    String note = '',
+    Uint8List? photo,
+    bool removePhoto = false,
+    String? birthday,
+    List<List<String>>? addresses,
+    String? webUrl,
+    List<DavField>? fields,
+  }) async {
+    final reason = notReadyReason();
+    if (reason != null) throw StateError(reason);
+    final href = c.href;
+    if (ContactOverlay.isLocalHref(href)) throw StateError(_contactWaitsMsg);
+    Future<void> now() => updateContactNow(c, firstName: firstName, lastName: lastName, organization: organization, phones: phones, email: email, note: note, photo: photo, removePhoto: removePhoto, birthday: birthday, addresses: addresses, webUrl: webUrl, fields: fields);
+    final url = _contactUrl(c); // wirft, wenn der Serverpfad fehlt
+    await _orQueue<void>(now, () async {
+      final name = [firstName, lastName].where((x) => x.trim().isNotEmpty).join(' ').trim();
+      await OfflineQueue.instance.enqueue('contact.update', {
+        'href': href ?? url.path,
+        'label': name.isNotEmpty ? name : c.name,
+        'name': name.isNotEmpty ? name : (organization.trim().isNotEmpty ? organization.trim() : c.name),
+        'first': firstName,
+        'last': lastName,
+        'org': organization,
+        'phones': [for (final p in phones) [p.label, p.number]],
+        'emails': [if (email.trim().isNotEmpty) email.trim()],
+        'email': email,
+        'note': note,
+        if (photo != null) 'photo': base64Encode(photo),
+        if (removePhoto) 'rp': 1,
+        'bday': ?birthday,
+        'adr': ?addresses,
+        'url': ?webUrl,
+        if (fields != null) 'fields': _fieldsJson(fields),
+      });
+    }, prefix: 'contact.');
+  }
+
+  /// Wird von der Warteschlange aufgerufen und von [updateContact] bei Netz.
+  static Future<void> updateContactNow(
     DavContact c, {
     required String firstName,
     required String lastName,
@@ -1936,10 +2054,21 @@ abstract class NextcloudDav {
   }
 
   /// Löscht einen Kontakt im Adressbuch (endgültig auf dem Server; Nextcloud hat dafür keinen Papierkorb für Kontakte).
+  /// Ohne Netz wird das Löschen vorgemerkt. Ein nur lokal vorgemerkter Kontakt wird einfach wieder aus der Warteschlange genommen.
   static Future<void> deleteContact(DavContact c) async {
     final reason = notReadyReason();
     if (reason != null) throw StateError(reason);
-    await delete(_contactUrl(c).toString());
+    final q = OfflineQueue.instance;
+    if (ContactOverlay.isLocalHref(c.href)) {
+      await q.removeWhere((o) => o.kind.startsWith('contact.') && (o.data['uid'] == c.uid || o.data['href'] == c.href));
+      return;
+    }
+    final url = _contactUrl(c);
+    await _orQueue<void>(() => delete(url.toString()), () async {
+      // Frühere vorgemerkte Änderungen an diesem Kontakt sind damit überflüssig.
+      await q.removeWhere((o) => o.kind == 'contact.update' && o.data['href'] == c.href);
+      await q.enqueue('contact.delete', {'href': c.href ?? url.path, 'uid': c.uid, 'label': c.name});
+    }, prefix: 'contact.');
   }
 
   /// Verschiebt einen Kontakt in ein anderes Adressbuch: erst im Ziel anlegen, dann im Quell-Adressbuch
@@ -2018,12 +2147,72 @@ abstract class NextcloudDav {
       'REV:${_stamp(DateTime.now().toUtc())}',
       'END:VCARD',
     ];
-    await _put(
-      book.url.resolve('$uid.vcf'),
-      'text/vcard; charset=utf-8',
-      '${lines.join('\r\n')}\r\n',
-      'den Kontakt',
-    );
+    final card = '${lines.join('\r\n')}\r\n';
+    final target = book.url.resolve('$uid.vcf');
+    await _orQueue<void>(() => _put(target, 'text/vcard; charset=utf-8', card, 'den Kontakt'), () async {
+      final phoneList = phones.isNotEmpty ? phones : [if (phone.trim().isNotEmpty) DavPhone('Mobil', phone.trim())];
+      await OfflineQueue.instance.enqueue('contact.create', {
+        'book': book.url.toString(),
+        'uid': uid,
+        'card': card,
+        'label': display,
+        'name': display,
+        'phones': [for (final p in phoneList) if (p.number.trim().isNotEmpty) [p.label, p.number.trim()]],
+        'emails': [if (email.trim().isNotEmpty) email.trim()],
+        'bday': birthday,
+        'adr': addresses,
+        'urls': [if (webUrl.trim().isNotEmpty) webUrl.trim()],
+      });
+    }, prefix: 'contact.');
     return uid;
+  }
+
+  /// Wird von der Warteschlange aufgerufen: führt eine vorgemerkte Kontakt-Änderung wirklich aus.
+  static Future<void> runContactOp(OfflineOp op) async {
+    final d = op.data;
+    switch (op.kind) {
+      case 'contact.create':
+        try {
+          await _put(Uri.parse(d['book'] as String).resolve('${d['uid']}.vcf'), 'text/vcard; charset=utf-8', d['card'] as String, 'den Kontakt');
+        } on StateError catch (e) {
+          // 412: Der Kontakt liegt schon dort (die erste Übertragung kam an, nur die Antwort ging verloren).
+          if (!e.message.contains('412')) rethrow;
+        }
+      case 'contact.update':
+        await updateContactNow(
+          DavContact(uid: '', name: '', href: d['href'] as String),
+          firstName: (d['first'] as String?) ?? '',
+          lastName: (d['last'] as String?) ?? '',
+          organization: (d['org'] as String?) ?? '',
+          phones: [
+            for (final p in (d['phones'] as List?) ?? const [])
+              if (p is List && p.length == 2) DavPhone('${p[0]}', '${p[1]}'),
+          ],
+          email: (d['email'] as String?) ?? '',
+          note: (d['note'] as String?) ?? '',
+          photo: d['photo'] is String ? base64Decode(d['photo'] as String) : null,
+          removePhoto: d['rp'] == 1,
+          birthday: d['bday'] as String?,
+          addresses: d['adr'] is List
+              ? [
+                  for (final a in d['adr'] as List)
+                    if (a is List) [for (final x in a) '$x'],
+                ]
+              : null,
+          webUrl: d['url'] as String?,
+          fields: d['fields'] is List
+              ? [
+                  for (final f in d['fields'] as List)
+                    if (f is List && f.length == 3) DavField('${f[0]}', '${f[1]}', date: f[2] == '1'),
+                ]
+              : null,
+        );
+      case 'contact.delete':
+        try {
+          await delete(_base.resolve(d['href'] as String).toString());
+        } on StateError catch (e) {
+          if (!e.message.contains('404')) rethrow; // schon weg = gewünschter Zustand
+        }
+    }
   }
 }

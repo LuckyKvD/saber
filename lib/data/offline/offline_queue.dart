@@ -75,13 +75,14 @@ class MemoryOfflineStore implements OfflineStore {
 
 /// Liegt im App-Ordner (nicht in Nextcloud) und ist verschlüsselt, sobald die Feder-Verschlüsselung aktiv ist.
 class FileOfflineStore implements OfflineStore {
-  FileOfflineStore({this.directory});
+  FileOfflineStore({this.directory, this.fileName = 'offline_queue.fdl'});
 
   final Directory? directory;
+  final String fileName;
 
   Future<File> _file() async {
     final dir = directory ?? await getApplicationSupportDirectory();
-    return File('${dir.path}/offline_queue.fdl');
+    return File('${dir.path}/$fileName');
   }
 
   @override
