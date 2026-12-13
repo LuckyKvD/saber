@@ -40,6 +40,7 @@ class MediaSaveJob(
     @Volatile var total = -1L
     @Volatile var message = ""
     @Volatile var cancel = false
+    @Volatile var lastEnd = -1L
 
     fun toMap(): Map<String, Any?> = mapOf(
         "id" to id, "state" to state, "done" to done, "total" to total, "message" to message, "doc" to doc,
@@ -195,6 +196,7 @@ class MediaSaveService : Service() {
                 else -> throw IllegalStateException("Server antwortet mit $code")
             }
             j.done = have
+            val startAt = have
             val out = contentResolver.openOutputStream(doc, if (append) "wa" else "wt") ?: throw IllegalStateException("Datei nicht schreibbar")
             out.use { o ->
                 c.inputStream.use { inp ->
@@ -216,7 +218,15 @@ class MediaSaveService : Service() {
                     o.flush()
                 }
             }
-            if (j.total > 0 && j.done < j.total) throw IOException("Übertragung unvollständig")
+            if (j.total > 0 && j.done < j.total) {
+                // Ende des Datenstroms ohne neue Bytes beim Fortsetzen: Der Server hat nichts mehr, die Datei ist fertig.
+                if (j.done > 0 && (j.done == startAt || j.done == j.lastEnd)) {
+                    j.total = j.done
+                    return
+                }
+                j.lastEnd = j.done
+                throw IOException("Übertragung unvollständig")
+            }
         } finally {
             c.disconnect()
         }
