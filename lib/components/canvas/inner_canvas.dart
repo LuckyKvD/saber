@@ -11,6 +11,7 @@ import 'package:saber/components/canvas/guide_tools.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/text_box_widget.dart';
+import 'package:saber/components/canvas/paper_image_layer.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/diary.dart';
@@ -168,6 +169,16 @@ class _InnerCanvasState extends State<InnerCanvas> {
           child: DeferredPointerHandler(
             child: Stack(
               children: [
+                if (widget.coreInfo.paperImage != 0 &&
+                    page.backgroundImage == null)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: PaperImageLayer(
+                        imageId: widget.coreInfo.paperImage,
+                        opacity: widget.coreInfo.paperOpacity,
+                      ),
+                    ),
+                  ),
                 if (page.backgroundImage != null)
                   CanvasImage(
                     filePath: widget.coreInfo.filePath,

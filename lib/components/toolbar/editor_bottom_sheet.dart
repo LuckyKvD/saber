@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/canvas_background_preview.dart';
 import 'package:saber/components/canvas/canvas_image_dialog.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
+import 'package:saber/components/image_library_sheet.dart';
+import 'package:saber/data/image_library.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/extensions/list_extensions.dart';
@@ -19,6 +21,7 @@ class EditorBottomSheet extends StatefulWidget {
     required this.coreInfo,
     required this.currentPageIndex,
     required this.setBackgroundPattern,
+    required this.setPaperImage,
     required this.setLineHeight,
     required this.setLineThickness,
     required this.removeBackgroundImage,
@@ -37,6 +40,9 @@ class EditorBottomSheet extends StatefulWidget {
   final EditorCoreInfo coreInfo;
   final int? currentPageIndex;
   final void Function(CanvasBackgroundPattern) setBackgroundPattern;
+
+  /// Papierbild (Bild-ID, 0 = keins) und Deckkraft setzen.
+  final void Function(int imageId, double opacity) setPaperImage;
   final void Function(int) setLineHeight;
   final void Function(int) setLineThickness;
   final VoidCallback removeBackgroundImage;
@@ -236,6 +242,79 @@ class _EditorBottomSheetState extends State<EditorBottomSheet> {
                 },
               ),
             ),
+            const SizedBox(height: 16),
+            Text('Papierbild', style: TextTheme.of(context).titleMedium),
+            Text(
+              'Ein zartes Bild hinter dem Papier, über das du schreibst.',
+              style: TextTheme.of(context).bodyMedium,
+            ),
+            ListenableBuilder(
+              listenable: ImageLibrary.instance,
+              builder: (context, _) {
+                final id = widget.coreInfo.paperImage;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        children: [
+                          ElevatedButton(
+                            key: const Key('paper-image-pick'),
+                            onPressed: () async {
+                              final picked = await showImageLibrary(
+                                context,
+                                current: id,
+                              );
+                              if (picked == null) return;
+                              setState(() {
+                                widget.setPaperImage(
+                                  picked,
+                                  widget.coreInfo.paperOpacity,
+                                );
+                              });
+                            },
+                            child: Text(
+                              id == 0
+                                  ? 'Bild wählen …'
+                                  : (ImageLibrary.instance.nameOf(id) ??
+                                        'Bild wählen …'),
+                            ),
+                          ),
+                          if (id != 0)
+                            TextButton(
+                              key: const Key('paper-image-clear'),
+                              onPressed: () => setState(() {
+                                widget.setPaperImage(
+                                  0,
+                                  widget.coreInfo.paperOpacity,
+                                );
+                              }),
+                              child: const Text('Entfernen'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+            if (widget.coreInfo.paperImage != 0)
+              Row(
+                children: [
+                  const Text('Stärke'),
+                  Expanded(
+                    child: Slider(
+                      key: const Key('paper-image-opacity'),
+                      value: widget.coreInfo.paperOpacity.clamp(0.03, 0.6),
+                      min: 0.03,
+                      max: 0.6,
+                      onChanged: (v) => setState(() {
+                        widget.setPaperImage(widget.coreInfo.paperImage, v);
+                      }),
+                    ),
+                  ),
+                ],
+              ),
             const SizedBox(height: 16),
             Text(
               t.editor.menu.lineHeight,

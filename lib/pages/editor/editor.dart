@@ -4417,6 +4417,12 @@ class EditorState extends State<Editor> {
         );
         autosaveAfterDelay();
       }),
+      setPaperImage: (imageId, opacity) => setState(() {
+        if (coreInfo.readOnly) return;
+        coreInfo.paperImage = imageId;
+        coreInfo.paperOpacity = opacity;
+        autosaveAfterDelay();
+      }),
       setLineHeight: (lineHeight) => setState(() {
         if (coreInfo.readOnly) return;
         coreInfo.lineHeight = lineHeight;

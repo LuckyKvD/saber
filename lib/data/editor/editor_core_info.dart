@@ -69,6 +69,13 @@ class EditorCoreInfo {
   int nextImageId;
   Color? backgroundColor;
   CanvasBackgroundPattern backgroundPattern;
+
+  /// Feder: Papierbild aus der Bildersammlung (0 = keins) und seine Deckkraft.
+  /// Alte Versionen ignorieren die Schlüssel `pi`/`po`.
+  int paperImage = 0;
+  double paperOpacity = defaultPaperOpacity;
+  static const defaultPaperOpacity = 0.18;
+
   int lineHeight;
   int lineThickness;
   List<EditorPage> pages;
@@ -195,6 +202,9 @@ class EditorCoreInfo {
         initialPageIndex: json['c'] as int?,
         assetCache: assetCache,
       )
+      ..paperImage = (json['pi'] as num?)?.toInt() ?? 0
+      ..paperOpacity = ((json['po'] as num?)?.toDouble() ?? defaultPaperOpacity)
+          .clamp(0.03, 1.0)
       .._migrateOldStrokesAndImages(
         fileVersion: fileVersion,
         strokesJson: json['s'] as List?,
@@ -512,6 +522,8 @@ class EditorCoreInfo {
       'ni': nextImageId,
       'b': backgroundColor?.toARGB32(),
       'p': backgroundPattern.name,
+      if (paperImage != 0) 'pi': paperImage,
+      if (paperImage != 0) 'po': paperOpacity,
       'l': lineHeight,
       'lt': lineThickness,
       'z': pages.map((EditorPage page) => page.toJson(assets)).toList(),
@@ -589,6 +601,8 @@ class EditorCoreInfo {
       pages: pages ?? this.pages,
       initialPageIndex: initialPageIndex,
       assetCache: assetCache,
-    );
+    )
+      ..paperImage = paperImage
+      ..paperOpacity = paperOpacity;
   }
 }
