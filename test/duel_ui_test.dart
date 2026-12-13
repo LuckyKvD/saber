@@ -18,6 +18,8 @@ void main() {
   setUpAll(FlavorConfig.setupFromEnvironment);
 
   testWidgets('Schach: Zug per Antippen, Computer antwortet, Zug zurück', (t) async {
+    // ignore: avoid_print
+    print('STEP 0');
     tester(t);
     await t.pumpWidget(MaterialApp(home: ChessPage(ai: (fen, level) async => 'e7e5')));
     // ignore: avoid_print

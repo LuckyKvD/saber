@@ -39,7 +39,11 @@ class _ChessPageState extends State<ChessPage> {
   @override
   void initState() {
     super.initState();
+    // ignore: avoid_print
+    print('CP init');
     _new();
+    // ignore: avoid_print
+    print('CP init done');
   }
 
   @override
@@ -228,6 +232,8 @@ class _ChessPageState extends State<ChessPage> {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('CP build');
     final marks = <int, Color>{};
     if (_last != null) {
       marks[moveFrom(_last!)] = const Color(0x66FFEB3B);
