@@ -1948,7 +1948,6 @@ abstract class NextcloudDav {
       return cached;
     }
   }
-  }
 
   static const _contactWaitsMsg = 'Dieser Kontakt wartet noch auf die Übertragung und kann erst danach geändert werden.';
 
