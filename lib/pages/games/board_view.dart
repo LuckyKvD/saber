@@ -38,8 +38,12 @@ class BoardView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // ignore: avoid_print
+    print('BV build');
     return LayoutBuilder(
       builder: (context, box) {
+        // ignore: avoid_print
+        print('BV layout');
         final side = box.biggest.shortestSide.isFinite ? box.biggest.shortestSide : 320.0;
         final cell = side / 8;
         return SizedBox(
