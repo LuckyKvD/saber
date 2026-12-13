@@ -74,7 +74,9 @@ abstract class MediathekThumbs {
     final k = _known[i.id];
     if (k != null) return k;
     if (i.website.isEmpty || _tried.contains(i.id)) return null;
-    return _running[i.id] ??= _fetchQueued(i).whenComplete(() => _running.remove(i.id));
+    return _running[i.id] ??= _fetchQueued(i).whenComplete(() {
+      _running.remove(i.id); // Block, kein Rückgabewert: sonst wartet whenComplete auf sich selbst
+    });
   }
 
   static Future<String?> _fetchQueued(MediathekItem i) async {
