@@ -270,7 +270,7 @@ class _MauMauPageState extends State<MauMauPage> {
       body: LayoutBuilder(
         builder: (context, outer) {
           final wide = outer.maxWidth >= 720;
-          final game = _gameArea(myTurn, hand, status, compactRules: !wide);
+          final game = _gameArea(myTurn, hand, status, compactRules: !wide && outer.maxWidth >= 520);
           if (!wide) return game;
           return Row(
             children: [

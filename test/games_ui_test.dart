@@ -122,13 +122,17 @@ void main() {
     await t.pumpWidget(const MaterialApp(home: MauMauPage(seed: 3, aiDelay: Duration.zero)));
     await t.pump();
     expect(find.byKey(const Key('maumau-rules-panel')), findsNothing);
-    expect(find.byKey(const Key('maumau-rules-compact')), findsOneWidget);
+    // Handy-Breite: kein Regelfeld, nur das Fragezeichen.
+    expect(find.byKey(const Key('maumau-rules-compact')), findsNothing);
     await t.tap(find.byKey(const Key('maumau-rules-btn')));
     await t.pumpAndSettle();
     expect(find.textContaining('7 – Doppelt ziehen'), findsOneWidget);
     expect(find.textContaining('Bube – Wünschen'), findsOneWidget);
     await t.tap(find.text('Schließen'));
     await t.pumpAndSettle();
+    t.view.physicalSize = const Size(600 * 3, 2400);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('maumau-rules-compact')), findsOneWidget);
     t.view.physicalSize = const Size(1000 * 3, 2400);
     await t.pumpAndSettle();
     expect(find.byKey(const Key('maumau-rules-panel')), findsOneWidget);
