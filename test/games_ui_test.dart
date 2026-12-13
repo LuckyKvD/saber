@@ -13,6 +13,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/games_page.dart';
 import 'package:saber/pages/games/maumau_page.dart';
+import 'package:saber/pages/games/win_celebration.dart';
 import 'package:saber/pages/games/solitaer_page.dart';
 import 'package:saber/pages/home/home.dart';
 
@@ -131,6 +132,42 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('maumau-rules-panel')), findsOneWidget);
     expect(find.textContaining('8 – Aussetzen'), findsOneWidget);
+  });
+
+  testWidgets('Gewinn-Bildschirm zeigt Konfetti und liefert die Wahl', (t) async {
+    tester(t);
+    bool? result;
+    await t.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) => TextButton(
+            key: const Key('open-win'),
+            onPressed: () async => result = await showWinCelebration(c, title: 'Gewonnen!', badge: 'Neue Bestzeit!', lines: const ['Zeile'], againKey: const Key('win-again')),
+            child: const Text('go'),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.byKey(const Key('open-win')));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const Key('win-confetti')), findsOneWidget);
+    expect(find.text('Gewonnen!'), findsOneWidget);
+    expect(find.text('Neue Bestzeit!'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    await t.tap(find.byKey(const Key('win-again')));
+    await t.pumpAndSettle();
+    expect(result, isTrue);
+  });
+
+  testWidgets('Bestenliste öffnet sich aus der Spiele-Auswahl', (t) async {
+    tester(t);
+    stows.gameStats.value = '';
+    await t.pumpWidget(const MaterialApp(home: GamesPage()));
+    await t.tap(find.byKey(const Key('games-stats')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('game-stats-dialog')), findsOneWidget);
+    expect(find.textContaining('Solitär, 3 Karten ziehen'), findsOneWidget);
+    expect(find.textContaining('Schnellster Sieg: –'), findsOneWidget);
   });
 
   testWidgets('Spiele-Auswahl zeigt Mau-Mau', (t) async {

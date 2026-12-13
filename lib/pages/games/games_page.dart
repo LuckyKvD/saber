@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/pages/games/maumau_page.dart';
 import 'package:saber/pages/games/solitaer_page.dart';
+import 'package:saber/pages/games/win_celebration.dart';
 
 /// Auswahl der Spiele gegen den Computer bzw. allein.
 class GamesPage extends StatelessWidget {
@@ -9,7 +10,10 @@ class GamesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Spiele')),
+      appBar: AppBar(
+        title: const Text('Spiele'),
+        actions: [IconButton(key: const Key('games-stats'), tooltip: 'Bestenliste', icon: const Icon(Icons.emoji_events_outlined), onPressed: () => showGameStats(context))],
+      ),
       body: ListView(
         children: [
           ListTile(

@@ -321,6 +321,8 @@ class Stows {
   final browserChromeHosts = PlainStow('browserChromeHosts', '', volatile: !_isOnMainIsolate);
   /// Name des Menschen bei Mau-Mau (frei wählbar).
   final maumauName = PlainStow('maumauName', '', volatile: !_isOnMainIsolate);
+  /// Bestenliste der Spiele (JSON, nur dieses Gerät).
+  final gameStats = PlainStow('gameStats', '', volatile: !_isOnMainIsolate);
   /// Solitär: 1 oder 3 Karten ziehen.
   final solitaerDraw = PlainStow('solitaerDraw', 1, volatile: !_isOnMainIsolate);
   /// Deckkraft des eigenen Hintergrundbilds der Startseite (0 bis 1).

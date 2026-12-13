@@ -3,9 +3,11 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/image_library_sheet.dart';
 import 'package:saber/data/games/cards.dart';
+import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/klondike.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/card_widgets.dart';
+import 'package:saber/pages/games/win_celebration.dart';
 
 /// Klondike-Solitär: Karte antippen, dann Ziel antippen. Langes Drücken schickt eine Karte in die Ablage.
 class SolitaerPage extends StatefulWidget {
@@ -24,6 +26,8 @@ class _SolitaerPageState extends State<SolitaerPage> {
   KHint? _hint;
   KPos? _dragging;
   var _wonShown = false;
+  var _counted = false;
+  var _startedAt = DateTime.now();
 
   @override
   void initState() {
@@ -42,6 +46,8 @@ class _SolitaerPageState extends State<SolitaerPage> {
     _hint = null;
     _dragging = null;
     _wonShown = false;
+    _counted = false;
+    _startedAt = DateTime.now();
   }
 
   bool _same(KPos? a, KPos b) {
@@ -54,21 +60,41 @@ class _SolitaerPageState extends State<SolitaerPage> {
     };
   }
 
+  /// Zählt das Spiel beim ersten Zug als begonnen.
+  void _markPlayed() {
+    if (_counted) return;
+    _counted = true;
+    final g = GameStats.parse(stows.gameStats.value)..solStarted(_g.drawCount);
+    stows.gameStats.value = g.toJson();
+  }
+
   void _after() {
+    _markPlayed();
     if (_g.won && !_wonShown) {
       _wonShown = true;
+      final seconds = DateTime.now().difference(_startedAt).inSeconds;
+      final stats = GameStats.parse(stows.gameStats.value);
+      final r = stats.solWon(_g.drawCount, seconds: seconds, moves: _g.moves);
+      stows.gameStats.value = stats.toJson();
+      final rec = stats.solFor(_g.drawCount);
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
-        final again = await showDialog<bool>(
-          context: context,
-          builder: (c) => AlertDialog(
-            title: const Text('Gewonnen!'),
-            content: Text('Geschafft in ${_g.moves} Zügen.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Schließen')),
-              FilledButton(key: const Key('solitaer-again'), onPressed: () => Navigator.pop(c, true), child: const Text('Neues Spiel')),
-            ],
-          ),
+        final again = await showWinCelebration(
+          context,
+          title: 'Gewonnen!',
+          badge: r.newBestTime && r.newBestMoves
+              ? 'Neue Bestzeit und wenigste Züge!'
+              : r.newBestTime
+              ? 'Neue Bestzeit!'
+              : r.newBestMoves
+              ? 'Neuer Rekord bei den Zügen!'
+              : null,
+          lines: [
+            'Geschafft in ${_g.moves} Zügen und ${GameStats.formatSeconds(seconds)}.',
+            'Bestzeit: ${GameStats.formatSeconds(rec.bestSeconds ?? seconds)} · wenigste Züge: ${rec.bestMoves ?? _g.moves}',
+            'Gewonnen: ${rec.won} von ${rec.played}',
+          ],
+          againKey: const Key('solitaer-again'),
         );
         if (again == true && mounted) setState(_new);
       });
@@ -142,6 +168,7 @@ class _SolitaerPageState extends State<SolitaerPage> {
     setState(() {
       _hint = null;
       _g.draw();
+      _markPlayed();
       _sel = null;
     });
   }
@@ -227,6 +254,7 @@ class _SolitaerPageState extends State<SolitaerPage> {
             key: const Key('solitaer-menu'),
             onSelected: (v) async {
               if (v == 'new') setState(_new);
+              if (v == 'stats') await showGameStats(context);
               if (v == 'draw1' || v == 'draw3') {
                 stows.solitaerDraw.value = v == 'draw3' ? 3 : 1;
                 setState(_new);
@@ -241,6 +269,7 @@ class _SolitaerPageState extends State<SolitaerPage> {
               PopupMenuItem(value: 'draw1', child: Text('${stows.solitaerDraw.value == 3 ? '' : '✓ '}1 Karte ziehen (neues Spiel)')),
               PopupMenuItem(value: 'draw3', child: Text('${stows.solitaerDraw.value == 3 ? '✓ ' : ''}3 Karten ziehen (neues Spiel)')),
               const PopupMenuItem(value: 'back', child: Text('Kartenrücken wählen …')),
+              const PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
             ],
           ),
         ],

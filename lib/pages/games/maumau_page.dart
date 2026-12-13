@@ -4,9 +4,11 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/image_library_sheet.dart';
 import 'package:saber/data/games/cards.dart';
+import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/maumau.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/card_widgets.dart';
+import 'package:saber/pages/games/win_celebration.dart';
 
 /// Fantasienamen der Computerspieler; pro Spiel werden drei zufällig gezogen.
 const maumauFantasyNames = [
@@ -43,6 +45,8 @@ class _MauMauPageState extends State<MauMauPage> {
   var _running = false;
   var _ended = false;
   var _disposed = false;
+  var _turns = 0;
+  var _counted = false;
 
   String get _myName {
     final n = stows.maumauName.value.trim();
@@ -69,6 +73,17 @@ class _MauMauPageState extends State<MauMauPage> {
     final pool = List.of(maumauFantasyNames)..shuffle(rnd);
     _g = MauMau.deal(rnd, [_myName, ...pool.take(3)]);
     _ended = false;
+    _turns = 0;
+    _counted = false;
+  }
+
+  /// Eine Handlung des Menschen: zählt das Spiel beim ersten Mal als begonnen.
+  void _humanAction() {
+    _turns++;
+    if (_counted) return;
+    _counted = true;
+    final g = GameStats.parse(stows.gameStats.value)..mauStarted();
+    stows.gameStats.value = g.toJson();
   }
 
   Future<void> _askName() async {
@@ -108,17 +123,29 @@ class _MauMauPageState extends State<MauMauPage> {
   void _checkEnd() {
     if (_disposed || !_g.over || _ended) return;
     _ended = true;
+    final won = _g.winner == 0;
+    final stats = GameStats.parse(stows.gameStats.value);
+    var best = false;
+    if (_counted) {
+      if (won) {
+        best = stats.mauWon(_turns);
+      } else {
+        stats.mauLost();
+      }
+      stows.gameStats.value = stats.toJson();
+    }
+    final m = stats.mau;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      final again = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text(_g.winner == 0 ? 'Du hast gewonnen!' : '${_g.names[_g.winner!]} gewinnt'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Schließen')),
-            FilledButton(key: const Key('maumau-again'), onPressed: () => Navigator.pop(c, true), child: const Text('Neues Spiel')),
-          ],
-        ),
+      final again = await showWinCelebration(
+        context,
+        title: won ? 'Du hast gewonnen!' : '${_g.names[_g.winner!]} gewinnt',
+        badge: won && best ? 'Schnellster Sieg bisher!' : (won && m.streak >= 2 ? '${m.streak} Siege in Folge!' : null),
+        lines: [
+          if (won) 'Geschafft in $_turns Zügen.' else 'Diesmal nicht – die Serie startet neu.',
+          'Gewonnen: ${m.won} von ${m.played} · längste Serie: ${m.bestStreak}',
+        ],
+        againKey: const Key('maumau-again'),
       );
       if (again == true && mounted) {
         setState(_new);
@@ -155,7 +182,10 @@ class _MauMauPageState extends State<MauMauPage> {
       wish = await _askSuit();
       if (wish == null || !mounted) return;
     }
-    setState(() => _g.play(c, wishSuit: wish));
+    setState(() {
+      _g.play(c, wishSuit: wish);
+      _humanAction();
+    });
     _checkEnd();
     unawaited(_runAi());
   }
@@ -163,7 +193,10 @@ class _MauMauPageState extends State<MauMauPage> {
   void _tapStock() {
     if (_g.over || _g.current != 0) return;
     if (_g.drew && _g.pendingDraw == 0) return; // schon gezogen: legen oder passen
-    setState(_g.draw);
+    setState(() {
+      _g.draw();
+      _humanAction();
+    });
     if (_g.current != 0) {
       unawaited(_runAi());
     } else if (_g.drew && _g.playable(0).isEmpty) {
@@ -178,7 +211,10 @@ class _MauMauPageState extends State<MauMauPage> {
 
   void _pass() {
     if (_g.current != 0 || !_g.drew) return;
-    setState(_g.pass);
+    setState(() {
+      _g.pass();
+      _humanAction();
+    });
     unawaited(_runAi());
   }
 
@@ -213,6 +249,8 @@ class _MauMauPageState extends State<MauMauPage> {
             onSelected: (v) async {
               if (v == 'new') {
                 setState(_new);
+              } else if (v == 'stats') {
+                await showGameStats(context);
               } else if (v == 'name') {
                 await _askName();
               } else if (v == 'back') {
@@ -224,6 +262,7 @@ class _MauMauPageState extends State<MauMauPage> {
               PopupMenuItem(value: 'new', child: Text('Neues Spiel')),
               PopupMenuItem(value: 'name', child: Text('Meinen Namen ändern …')),
               PopupMenuItem(value: 'back', child: Text('Kartenrücken wählen …')),
+              PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
             ],
           ),
         ],
