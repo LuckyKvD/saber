@@ -590,6 +590,12 @@ abstract class DavContacts {
   }
 
   /// Liest alle vCards aus [text] (auch mehrere hintereinander).
+  /// Kontakte aus vollständigen vCards (`href` → Karte); jeder Kontakt bekommt seine Adresse.
+  static List<DavContact> fromCards(Map<String, String> cards) => [
+    for (final e in cards.entries)
+      for (final c in parse(e.value)) c.copyWith(href: e.key),
+  ];
+
   static List<DavContact> parse(String text) {
     final unfolded = text.replaceAll(RegExp(r'\r?\n[ \t]'), '');
     final out = <DavContact>[];

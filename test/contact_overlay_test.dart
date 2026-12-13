@@ -84,4 +84,16 @@ void main() {
     expect(done, ['contact.create']);
     expect(await q.waiting(prefix: 'task.'), 1);
   });
+
+  test('Aus vollständigen Karten werden Kontakte mit Adresse und allen Angaben', () {
+    const card1 = 'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:1\r\nFN:Thomas Test\r\nN:Test;Thomas;;;\r\nORG:Firma\r\nTEL;TYPE=CELL:0171 1234\r\nEMAIL:t@example.org\r\nNOTE:Notiz\r\nBDAY:1980-05-06\r\nEND:VCARD\r\n';
+    const card2 = 'BEGIN:VCARD\r\nVERSION:3.0\r\nUID:2\r\nFN:Zoe\r\nEND:VCARD\r\n';
+    final l = DavContacts.fromCards({'/dav/ab/1.vcf': card1, '/dav/ab/2.vcf': card2});
+    expect(l.map((c) => c.href), ['/dav/ab/1.vcf', '/dav/ab/2.vcf']);
+    expect(l[0].name, 'Thomas Test');
+    expect(l[0].phones.single.number, '0171 1234');
+    expect(l[0].emails, ['t@example.org']);
+    expect(l[0].birthday, '1980-05-06');
+    expect(l[1].name, 'Zoe');
+  });
 }

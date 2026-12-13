@@ -550,60 +550,62 @@ abstract class NextcloudDav {
     ];
   }
 
-  /// Zwischenspeicher der Kontaktlisten (mit Fotos). Eigene Datei, damit die Warteschlange klein bleibt.
+  /// Zwischenspeicher der Kontakte: je Adressbuch alle vollständigen vCards (`href` → Karte), mit Fotos.
+  /// Eigene Datei, damit die Warteschlange klein bleibt.
   static OfflineQueue contactCache = OfflineQueue(FileOfflineStore(fileName: 'contacts_cache.fdl'));
 
-  /// Alle Kontakte eines Adressbuchs (nur Name, Nummern, Kategorien, Foto). Ohne Netz: der letzte bekannte Stand,
-  /// mit den vorgemerkten Änderungen darüber.
+  /// Schlüssel im Zwischenspeicher: der Ordner der Karten (Adresse des Adressbuchs ohne Host).
+  static String _cardsKey(String dirPath) => 'cards.${dirPath.endsWith('/') ? dirPath : '$dirPath/'}';
+
+  static String _dirOf(String href) {
+    final path = Uri.tryParse(href)?.path ?? href;
+    final i = path.lastIndexOf('/');
+    return i < 0 ? '/' : path.substring(0, i + 1);
+  }
+
+  /// Alle Kontakte eines Adressbuchs. Geladen werden die vollständigen Karten, damit jeder Kontakt auch ohne Netz
+  /// mit allen Daten verfügbar ist. Ohne Netz: der letzte bekannte Stand, mit den vorgemerkten Änderungen darüber.
   static Future<List<DavContact>> fetchContacts(DavCollection book) async {
     final reason = notReadyReason();
     if (reason != null) throw StateError(reason);
     ensureQueueHandlers();
     await _flushPrefix('contact.');
-    final key = 'contacts.${book.url}';
-    List<DavContact> fresh;
+    final key = _cardsKey(book.url.path);
+    Map<String, String> cards;
     try {
       if (NetErrors.recentlyOffline) throw TimeoutException('Netz kürzlich ausgefallen');
-      fresh = await _fetchContactsNow(book).timeout(const Duration(seconds: 40));
+      cards = await _fetchCardsNow(book).timeout(const Duration(seconds: 90));
       NetErrors.markOnline();
     } on Object catch (e) {
       if (!NetErrors.isOffline(e)) rethrow;
       NetErrors.markOffline();
-      List<dynamic>? cached;
+      Map<String, dynamic>? cached;
       try {
-        cached = await contactCache.cacheGet<List<dynamic>>(key);
+        cached = await contactCache.cacheGet<Map<String, dynamic>>(key);
       } on Object {
         cached = null;
       }
       if (cached == null) rethrow;
-      final old = [for (final m in cached) ?DavContact.fromJson(m)];
+      final old = DavContacts.fromCards({for (final e in cached.entries) e.key: '${e.value}'});
       return ContactOverlay.apply(old, await OfflineQueue.instance.ops(prefix: 'contact.'), bookUrl: book.url.toString());
     }
     try {
-      final json = [for (final c in fresh) c.toJson()];
-      if (jsonEncode(json) != jsonEncode(await contactCache.cacheGet<List<dynamic>>(key))) await contactCache.cachePut(key, json);
+      if (jsonEncode(cards) != jsonEncode(await contactCache.cacheGet<Map<String, dynamic>>(key))) await contactCache.cachePut(key, cards);
     } on Object {
       // Der Zwischenspeicher ist nur eine Zugabe.
     }
-    return ContactOverlay.apply(fresh, await OfflineQueue.instance.ops(prefix: 'contact.'), bookUrl: book.url.toString());
+    return ContactOverlay.apply(DavContacts.fromCards(cards), await OfflineQueue.instance.ops(prefix: 'contact.'), bookUrl: book.url.toString());
   }
 
-  static Future<List<DavContact>> _fetchContactsNow(DavCollection book) async {
+  static Future<Map<String, String>> _fetchCardsNow(DavCollection book) async {
     final blobs = await _report(
       book.url,
       '<?xml version="1.0" encoding="utf-8"?>'
       '<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
-      '<d:prop><c:address-data>'
-      '<c:prop name="UID"/><c:prop name="FN"/><c:prop name="N"/><c:prop name="TEL"/>'
-      '<c:prop name="CATEGORIES"/><c:prop name="PHOTO"/><c:prop name="EMAIL"/>'
-      '<c:prop name="BDAY"/><c:prop name="ADR"/><c:prop name="URL"/>'
-      '</c:address-data></d:prop></c:addressbook-query>',
+      '<d:prop><c:address-data/></d:prop></c:addressbook-query>',
       tag: 'address-data',
     );
-    return [
-      for (final r in blobs)
-        for (final c in DavContacts.parse(r.ics)) c.copyWith(href: r.href),
-    ];
+    return {for (final r in blobs) r.href: r.ics};
   }
 
   /// Offene Aufgaben (nicht erledigt, nicht abgebrochen).
@@ -1917,9 +1919,10 @@ abstract class NextcloudDav {
   static Future<String> fetchContactCard(DavContact c) async {
     final reason = notReadyReason();
     if (reason != null) throw StateError(reason);
-    final key = 'card.${c.href}';
+    final href = c.href;
+    final dirKey = href == null ? null : _cardsKey(_dirOf(href));
     try {
-      if ((await OfflineQueue.instance.ops(prefix: 'contact.update')).any((o) => !o.rejected && o.data['href'] == c.href)) {
+      if ((await OfflineQueue.instance.ops(prefix: 'contact.update')).any((o) => !o.rejected && o.data['href'] == href)) {
         throw StateError('Für diesen Kontakt wartet schon eine Änderung auf die Übertragung. Bearbeite ihn danach erneut.');
       }
     } on StateError {
@@ -1931,21 +1934,20 @@ abstract class NextcloudDav {
       if (NetErrors.recentlyOffline) throw TimeoutException('Netz kürzlich ausgefallen');
       final body = (await _get(_contactUrl(c)).timeout(const Duration(seconds: 12))).body;
       NetErrors.markOnline();
-      // Die vollständige Karte merken, damit man den Kontakt auch ohne Netz bearbeiten kann.
-      unawaited(contactCache.cachePut(key, body).catchError((Object _) {}));
       return body;
     } on Object catch (e) {
       if (!NetErrors.isOffline(e)) rethrow;
       NetErrors.markOffline();
       String? cached;
       try {
-        cached = await contactCache.cacheGet<String>(key);
+        if (dirKey != null) cached = (await contactCache.cacheGet<Map<String, dynamic>>(dirKey))?[href] as String?;
       } on Object {
         cached = null;
       }
-      if (cached == null) throw StateError('Ohne Netz lässt sich dieser Kontakt nicht bearbeiten, weil er hier noch nie vollständig geladen wurde.');
+      if (cached == null) throw StateError('Ohne Netz lässt sich dieser Kontakt nicht bearbeiten, weil seine Daten hier noch nicht gespeichert sind. Einmal mit Netz die Kontakte laden.');
       return cached;
     }
+  }
   }
 
   static const _contactWaitsMsg = 'Dieser Kontakt wartet noch auf die Übertragung und kann erst danach geändert werden.';
