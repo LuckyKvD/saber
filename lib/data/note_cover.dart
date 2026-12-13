@@ -53,7 +53,11 @@ class NoteCover {
     'Feder',
     'Stern',
     'Besprechung',
+    'Eigenes Bild',
   ];
+
+  /// Nummer des Motivs „Eigenes Bild“ (das Bild liegt nur auf dem Gerät).
+  static const customMotif = 7;
 
   /// Fertige Einbaende zur schnellen Auswahl.
   static const presets = <(String, NoteCover)>[

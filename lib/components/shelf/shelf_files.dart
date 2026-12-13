@@ -297,13 +297,9 @@ class NoteSpineArt extends StatelessWidget {
                         child: textMotif
                             ? RotatedBox(
                                 quarterTurns: 3,
-                                child: CustomPaint(
-                                  painter: CoverMotifPainter(cover.motif, cover.ink),
-                                ),
+                                child: CoverMotif(cover.motif, cover.ink),
                               )
-                            : CustomPaint(
-                                painter: CoverMotifPainter(cover.motif, cover.ink),
-                              ),
+                            : CoverMotif(cover.motif, cover.ink),
                       ),
                     if (hasMotif) const SizedBox(height: 6),
                     Expanded(

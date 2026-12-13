@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/custom_images.dart';
 import 'package:saber/data/note_cover.dart';
 
 Color lighten(Color c, double amount) {
@@ -151,6 +152,32 @@ class CoverMaterialPainter extends CustomPainter {
 }
 
 /// Motiv in Praegeoptik (Gold bzw. Dunkelblau auf hellem Einband).
+/// Motiv eines Einbands: gezeichnet oder, bei „Eigenes Bild“, das hochgeladene Notizbuch-Bild (rund zugeschnitten).
+class CoverMotif extends StatelessWidget {
+  const CoverMotif(this.motif, this.color, {super.key});
+
+  final int motif;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    if (motif != NoteCover.customMotif) return CustomPaint(painter: CoverMotifPainter(motif, color));
+    return ListenableBuilder(
+      listenable: CustomImages.instance,
+      builder: (context, _) {
+        final img = CustomImages.instance.provider(ImageSlot.notebook, width: 256);
+        if (img == null) return const SizedBox.shrink();
+        return Center(
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: ClipOval(child: Image(image: img, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class CoverMotifPainter extends CustomPainter {
   const CoverMotifPainter(this.motif, this.color);
 
@@ -407,7 +434,7 @@ class CoverFront extends StatelessWidget {
                 left: width * 0.14,
                 right: width * 0.14,
                 height: height * 0.30,
-                child: CustomPaint(painter: CoverMotifPainter(cover.motif, cover.ink)),
+                child: CoverMotif(cover.motif, cover.ink),
               ),
             Positioned(
               left: width * 0.13,
@@ -527,10 +554,38 @@ class CoverPicker extends StatelessWidget {
               ChoiceChip(
                 label: Text(NoteCover.motifNames[i]),
                 selected: cover.motif == i,
-                onSelected: (_) => onChanged(cover.copyWith(motif: i)),
+                onSelected: (_) async {
+                  onChanged(cover.copyWith(motif: i));
+                  if (i == NoteCover.customMotif && !CustomImages.instance.has(ImageSlot.notebook)) {
+                    final m = await CustomImages.instance.pick(ImageSlot.notebook);
+                    if (m != null && context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(m)));
+                  }
+                },
               ),
           ],
         ),
+        if (cover.motif == NoteCover.customMotif)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TextButton.icon(
+                  key: const Key('cover-image-pick'),
+                  icon: const Icon(Icons.image),
+                  label: const Text('Bild wählen …'),
+                  onPressed: () async {
+                    final m = await CustomImages.instance.pick(ImageSlot.notebook);
+                    if (m != null && context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(m)));
+                  },
+                ),
+                TextButton(
+                  onPressed: () => CustomImages.instance.clear(ImageSlot.notebook),
+                  child: const Text('Entfernen'),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }

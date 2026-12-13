@@ -2,10 +2,14 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
+import 'package:saber/data/custom_images.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Anzahl der Klebeband-Muster.
-const tapePatternCount = 16;
+const tapePatternCount = 17;
+
+/// Muster 16: eigenes Bild (liegt nur auf dem Gerät; ohne Bild bleibt das Band hell und leer).
+const customTapePattern = 16;
 
 /// Erste Musternummer der Textbänder (Nummern 11–15 = Textband 1–5).
 const tapeTextFirst = 11;
@@ -36,7 +40,7 @@ String tapeTextOf(int slot) => stows.tapeTexts[slot].value.trim();
 /// Reihenfolge in der Auswahl. Die Nummern bleiben unverändert (sie stehen
 /// in den Notizen), nur die Anzeige ist umsortiert: neue Muster zuerst.
 const tapePatternOrder = [
-  9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8,
+  16, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8,
 ];
 
 const tapePatternNames = [
@@ -56,6 +60,7 @@ const tapePatternNames = [
   'Textband 3',
   'Textband 4',
   'Textband 5',
+  'Eigenes Bild',
 ];
 
 /// Umriss eines Klebebands von [a] nach [b] mit gezackten Enden.
@@ -319,6 +324,17 @@ void paintTapePattern(Canvas canvas, int pattern, double length, double width) {
       final tileWidth = tp.width + width * 0.35;
       for (var x = 0.0; x < x1; x += tileWidth) {
         tp.paint(canvas, Offset(x, -tp.height / 2));
+      }
+    case customTapePattern:
+      bg(0xFFEDE7D8);
+      final img = CustomImages.instance.tapeImage;
+      if (img == null) break;
+      // Quadratischer Ausschnitt aus der Mitte, der Länge nach wiederholt.
+      final side = math.min(img.width, img.height).toDouble();
+      final src = Rect.fromCenter(center: Offset(img.width / 2, img.height / 2), width: side, height: side);
+      final pic = Paint()..filterQuality = FilterQuality.medium;
+      for (var x = 0.0; x < x1; x += width) {
+        canvas.drawImageRect(img, src, Rect.fromLTWH(x, -half, width, width), pic);
       }
   }
 }

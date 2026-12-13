@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -51,7 +52,24 @@ class CustomImages extends ChangeNotifier {
       if (f.existsSync()) _files[s] = f;
     }
     _loaded = true;
+    await _decodeTape();
     notifyListeners();
+  }
+
+  /// Decodiertes Klebeband-Bild (klein), damit der Zeichner es ohne Warten malen kann.
+  ui.Image? tapeImage;
+
+  Future<void> _decodeTape() async {
+    final f = _files[ImageSlot.tape];
+    tapeImage?.dispose();
+    tapeImage = null;
+    if (f == null) return;
+    try {
+      final codec = await ui.instantiateImageCodec(await f.readAsBytes(), targetWidth: 256);
+      tapeImage = (await codec.getNextFrame()).image;
+    } catch (_) {
+      tapeImage = null;
+    }
   }
 
   File? file(ImageSlot s) => _files[s];
@@ -74,6 +92,7 @@ class CustomImages extends ChangeNotifier {
     await FileImage(f).evict();
     imageCache.clear();
     _files[s] = f;
+    if (s == ImageSlot.tape) await _decodeTape();
     notifyListeners();
   }
 
@@ -82,6 +101,7 @@ class CustomImages extends ChangeNotifier {
     final f = _files.remove(s);
     if (f != null && f.existsSync()) await f.delete();
     imageCache.clear();
+    if (s == ImageSlot.tape) await _decodeTape();
     notifyListeners();
   }
 

@@ -1,4 +1,5 @@
 import 'package:saber/data/agenda_changes.dart';
+import 'package:saber/data/custom_images.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/widget_sync.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -296,6 +297,8 @@ Future<void> startNotices() async {
 void startSyncAfterLoaded() async {
   await stows.username.waitUntilRead();
   await stows.key.waitUntilRead();
+  // Eigene Bilder (Kartenrücken, Notizbuch, Klebeband, Hintergrund) früh laden.
+  unawaited(CustomImages.instance.load());
 
   stows.username.removeListener(startSyncAfterLoaded);
   stows.key.removeListener(startSyncAfterLoaded);

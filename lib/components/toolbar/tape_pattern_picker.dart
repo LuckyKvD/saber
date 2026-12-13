@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/tape_geometry.dart';
+import 'package:saber/data/custom_images.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Auswahl der Klebeband-Muster direkt in der Stift-Leiste.
@@ -12,6 +13,7 @@ class TapePatternPicker extends StatelessWidget {
     final colorScheme = ColorScheme.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge([
+        CustomImages.instance,
         stows.lastTapePattern,
         ...stows.tapeTexts,
         ...stows.tapeColors,
@@ -60,7 +62,8 @@ class TapePatternPicker extends StatelessWidget {
             ),
             for (final i in tapePatternOrder)
               if (i < tapeTextFirst ||
-                  i >= tapeTextFirst + tapeTextCount ||
+                  (i >= tapeTextFirst + tapeTextCount && i != customTapePattern) ||
+                  (i == customTapePattern && (CustomImages.instance.has(ImageSlot.tape) || selected == i)) ||
                   tapeTextOf(i - tapeTextFirst).isNotEmpty ||
                   selected == i)
                 swatch(
@@ -83,6 +86,31 @@ class TapePatternPicker extends StatelessWidget {
                             : tapeTextOf(i - tapeTextFirst))
                       : tapePatternNames[i],
                 ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: Tooltip(
+                message: CustomImages.instance.has(ImageSlot.tape) ? 'Klebeband-Bild ersetzen (lange drücken: entfernen)' : 'Eigenes Bild als Klebeband hochladen',
+                child: GestureDetector(
+                  key: const Key('tape-image-pick'),
+                  onLongPress: () async {
+                    await CustomImages.instance.clear(ImageSlot.tape);
+                    if (stows.lastTapePattern.value == customTapePattern) stows.lastTapePattern.value = -1;
+                  },
+                  child: IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.add_photo_alternate_outlined, size: 22),
+                    onPressed: () async {
+                      final m = await CustomImages.instance.pick(ImageSlot.tape);
+                      if (m != null && context.mounted) {
+                        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(m)));
+                      } else if (m == null && CustomImages.instance.has(ImageSlot.tape)) {
+                        stows.lastTapePattern.value = customTapePattern;
+                      }
+                    },
+                  ),
+                ),
+              ),
+            ),
           ],
         );
       },

@@ -4,7 +4,11 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'dart:ui' as ui;
+
+import 'package:saber/components/canvas/tape_geometry.dart';
 import 'package:saber/data/custom_images.dart';
+import 'package:saber/data/note_cover.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/games/games_page.dart';
@@ -41,6 +45,20 @@ void main() {
     c.useDirectory(dir);
     await c.load();
     expect(c.has(ImageSlot.cardBack), isFalse);
+  });
+
+  test('Klebeband und Notizbuch: Muster „Eigenes Bild“ ist vollständig eingetragen', () {
+    expect(tapePatternNames.length, tapePatternCount);
+    expect(tapePatternOrder.toSet().length, tapePatternCount);
+    expect(tapePatternOrder, contains(customTapePattern));
+    expect(NoteCover.motifNames[NoteCover.customMotif], 'Eigenes Bild');
+  });
+
+  test('Eigenes Klebeband ohne Bild lässt sich malen, ohne Fehler', () {
+    final rec = ui.PictureRecorder();
+    final canvas = ui.Canvas(rec);
+    paintTapePattern(canvas, customTapePattern, 100, 20);
+    rec.endRecording().dispose();
   });
 
   testWidgets('Spiele-Auswahl öffnet Solitär', (t) async {
