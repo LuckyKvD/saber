@@ -37,23 +37,7 @@ jobs:
       - run: flutter pub get
       - name: Analyze
         run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
-      - name: "Test 1"
+      - name: Duel UI
         continue-on-error: true
         run: |
-          timeout 120 flutter test test/duel_ui_test.dart --plain-name 'Schach: Zug per Antippen' --no-pub
-      - name: "Test 2"
-        continue-on-error: true
-        run: |
-          timeout 120 flutter test test/duel_ui_test.dart --plain-name 'Schach: Zug per Ziehen' --no-pub
-      - name: "Test 3"
-        continue-on-error: true
-        run: |
-          timeout 120 flutter test test/duel_ui_test.dart --plain-name 'Schach: Matt' --no-pub
-      - name: "Test 4"
-        continue-on-error: true
-        run: |
-          timeout 120 flutter test test/duel_ui_test.dart --plain-name 'Dame: Zug per Antippen' --no-pub
-      - name: "Test 5"
-        continue-on-error: true
-        run: |
-          timeout 120 flutter test test/duel_ui_test.dart --plain-name 'Spiele-Auswahl zeigt Schach' --no-pub
+          timeout 420 flutter test test/duel_ui_test.dart -r expanded --no-pub
