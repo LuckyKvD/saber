@@ -196,6 +196,18 @@ class _MauMauPageState extends State<MauMauPage> {
       appBar: AppBar(
         title: const Text('Mau-Mau'),
         actions: [
+          IconButton(
+            key: const Key('maumau-rules-btn'),
+            tooltip: 'Regeln',
+            icon: const Icon(Icons.help_outline),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (c) => AlertDialog(
+                content: const SingleChildScrollView(child: _Rules()),
+                actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Schließen'))],
+              ),
+            ),
+          ),
           PopupMenuButton<String>(
             key: const Key('maumau-menu'),
             onSelected: (v) async {
@@ -217,6 +229,30 @@ class _MauMauPageState extends State<MauMauPage> {
         ],
       ),
       body: LayoutBuilder(
+        builder: (context, outer) {
+          final wide = outer.maxWidth >= 720;
+          final game = _gameArea(myTurn, hand, status);
+          if (!wide) return game;
+          return Row(
+            children: [
+              Expanded(child: game),
+              Container(
+                key: const Key('maumau-rules-panel'),
+                width: 300,
+                margin: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(12)),
+                child: const SingleChildScrollView(child: _Rules(light: true)),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _gameArea(bool myTurn, List<PlayingCard> hand, String status) {
+    return LayoutBuilder(
         builder: (context, box) {
           final cw = min(120.0, (box.maxWidth - 24) / 3.9);
           final hw = min(104.0, (box.maxWidth - 24) / 3.6);
@@ -318,7 +354,40 @@ class _MauMauPageState extends State<MauMauPage> {
             ],
           );
         },
+    );
+  }
+}
+
+/// Spielregeln (rechts auf breiten Bildschirmen, sonst über das Fragezeichen oben).
+class _Rules extends StatelessWidget {
+  const _Rules({this.light = false});
+
+  final bool light;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = light ? Colors.white : null;
+    final head = TextStyle(color: c, fontWeight: FontWeight.bold, fontSize: 16);
+    final body = TextStyle(color: c, fontSize: 14, height: 1.35);
+    Widget item(String title, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [Text(title, style: head), Text(text, style: body)],
       ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Regeln', style: head.copyWith(fontSize: 20)),
+        const SizedBox(height: 8),
+        item('Legen', 'Du legst eine Karte mit gleicher Farbe oder gleichem Wert wie die oben liegende. Passt keine, ziehst du eine Karte. Passt sie, darfst du sie legen, sonst tippst du auf „Passen“.'),
+        item('7 – Doppelt ziehen', 'Der Nächste muss 2 Karten ziehen. Er kann stattdessen selbst eine 7 legen, dann muss der Übernächste 4 ziehen, dann 6 und so weiter. Solange eine 7 offen ist, darf nur eine 7 darauf.'),
+        item('8 – Aussetzen', 'Der Nächste setzt aus und ist nicht dran.'),
+        item('Bube – Wünschen', 'Der Bube passt auf jede Karte (außer wenn du wegen einer 7 ziehen müsstest). Du wünschst dir eine Farbe, die der Nächste bedienen muss. Rechts neben dem Ablagestapel siehst du den Wunsch.'),
+        item('Gewinnen', 'Wer zuerst keine Karte mehr hat, gewinnt. Bei der vorletzten Karte kommt automatisch „Mau!“.'),
+        item('Karten', 'Gespielt wird mit 32 Karten: Ass, 7, 8, 9, 10, Bube, Dame und König in je vier Farben.'),
+      ],
     );
   }
 }

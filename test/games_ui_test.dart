@@ -116,6 +116,23 @@ void main() {
     expect(found, 3);
   });
 
+  testWidgets('Mau-Mau: Regeln per Fragezeichen und als Seitenfeld auf breiten Bildschirmen', (t) async {
+    tester(t);
+    await t.pumpWidget(const MaterialApp(home: MauMauPage(seed: 3, aiDelay: Duration.zero)));
+    await t.pump();
+    expect(find.byKey(const Key('maumau-rules-panel')), findsNothing);
+    await t.tap(find.byKey(const Key('maumau-rules-btn')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('7 – Doppelt ziehen'), findsOneWidget);
+    expect(find.textContaining('Bube – Wünschen'), findsOneWidget);
+    await t.tap(find.text('Schließen'));
+    await t.pumpAndSettle();
+    t.view.physicalSize = const Size(1000 * 3, 2400);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('maumau-rules-panel')), findsOneWidget);
+    expect(find.textContaining('8 – Aussetzen'), findsOneWidget);
+  });
+
   testWidgets('Spiele-Auswahl zeigt Mau-Mau', (t) async {
     tester(t);
     await t.pumpWidget(const MaterialApp(home: GamesPage()));
