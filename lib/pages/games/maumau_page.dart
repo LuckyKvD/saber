@@ -294,8 +294,9 @@ class _MauMauPageState extends State<MauMauPage> {
     return LayoutBuilder(
         builder: (context, box) {
           final sideW = compactRules ? max(150.0, box.maxWidth * 0.36) : 0.0;
-          final cw = min(112.0, (box.maxWidth - sideW - 24) / 2.5);
-          final hw = min(104.0, (box.maxWidth - 24) / 3.6);
+          final phone = box.maxWidth < 520;
+          final cw = min(phone ? 74.0 : 112.0, (box.maxWidth - sideW - 24) / 2.5);
+          final hw = min(phone ? 70.0 : 104.0, (box.maxWidth - 24) / (phone ? 4.6 : 3.6));
           return Column(
             children: [
               Padding(
