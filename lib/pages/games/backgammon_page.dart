@@ -9,6 +9,7 @@ import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/saved_games.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/ai_hand.dart';
+import 'package:saber/pages/games/tumbling_die.dart';
 import 'package:saber/pages/games/duel_common.dart';
 import 'package:saber/pages/games/figure_image.dart';
 import 'package:saber/pages/games/game_rules.dart';
@@ -21,7 +22,7 @@ class BackgammonPage extends StatefulWidget {
     super.key,
     this.ai,
     this.resumeLast = true,
-    this.rollTime = const Duration(milliseconds: 600),
+    this.rollTime = const Duration(milliseconds: 1200),
     this.aiDelay = const Duration(milliseconds: 450),
     this.rng,
     this.start,
@@ -280,7 +281,7 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
       _hint = null;
     });
     GameSound.play('dice');
-    const steps = 8;
+    const steps = 14;
     for (var i = 0; i < steps; i++) {
       await Future<void>.delayed(widget.rollTime ~/ steps);
       if (_disposed || token != _token) return;
@@ -616,7 +617,7 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
               if (dice.isEmpty && !_rolling) const SizedBox(width: 10),
               if (dice.isEmpty && !_rolling) _BgDie(value: _face[1], size: 46, ring: _canRoll && mine, dim: !(_canRoll && mine)),
               for (var i = 0; i < dice.length; i++) ...[
-                _BgDie(key: Key(top ? 'bg-die-top-$i' : 'bg-die-$i'), value: _rolling ? _face[i % 2] : dice[i], size: dice.length == 4 ? 40 : 46, ring: false, dim: isUsed(i)),
+                TumblingDie(rolling: _rolling, size: dice.length == 4 ? 40 : 46, child: _BgDie(key: Key(top ? 'bg-die-top-$i' : 'bg-die-$i'), value: _rolling ? _face[i % 2] : dice[i], size: dice.length == 4 ? 40 : 46, ring: false, dim: isUsed(i))),
                 const SizedBox(width: 10),
               ],
             ],

@@ -4,12 +4,14 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/figure_images.dart';
 import 'package:saber/pages/games/figure_image.dart';
+import 'package:saber/data/games/computer_names.dart';
 import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/ludo.dart';
 import 'package:saber/data/games/saved_games.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/ai_hand.dart';
+import 'package:saber/pages/games/tumbling_die.dart';
 import 'package:saber/pages/games/duel_common.dart';
 import 'package:saber/pages/games/game_rules.dart';
 import 'package:saber/pages/games/win_celebration.dart';
@@ -31,7 +33,7 @@ class NewLudo {
 
 Future<NewLudo?> showNewLudoDialog(BuildContext context) {
   final cfg = [1, 2, 2, 2];
-  final names = [for (var i = 0; i < 4; i++) TextEditingController(text: i == 0 ? 'Spieler 1' : 'Computer ${_seatNames[i]}')];
+  final names = [for (var i = 0; i < 4; i++) TextEditingController(text: i == 0 ? 'Spieler 1' : ComputerNames.ludoName(i))];
   final game = TextEditingController(text: duelDefaultName('Ludo'));
   var table = false;
   var level = stows.duelLevel.value.clamp(1, 3).toInt();
@@ -72,8 +74,8 @@ Future<NewLudo?> showNewLudoDialog(BuildContext context) {
                           selected: {cfg[i]},
                           onSelectionChanged: (s) => setS(() {
                             cfg[i] = s.first;
-                            if (cfg[i] == 1 && names[i].text.startsWith('Computer')) names[i].text = 'Spieler ${i + 1}';
-                            if (cfg[i] == 2 && names[i].text.startsWith('Spieler')) names[i].text = 'Computer ${_seatNames[i]}';
+                            if (cfg[i] == 1 && ComputerNames.isComputerName(names[i].text)) names[i].text = 'Spieler ${i + 1}';
+                            if (cfg[i] == 2 && names[i].text.startsWith('Spieler')) names[i].text = ComputerNames.ludoName(i);
                           }),
                             ),
                           ),
@@ -135,7 +137,7 @@ Future<NewLudo?> showNewLudoDialog(BuildContext context) {
 
 /// Ludo für 1–4 Menschen und Computer. Die Partie wird nach jedem Zug gemerkt.
 class LudoPage extends StatefulWidget {
-  const LudoPage({super.key, this.seed, this.resumeLast = true, this.aiDelay = const Duration(milliseconds: 1100), this.rollTime = const Duration(milliseconds: 800)});
+  const LudoPage({super.key, this.seed, this.resumeLast = true, this.aiDelay = const Duration(milliseconds: 1100), this.rollTime = const Duration(milliseconds: 1200)});
 
   final int? seed;
   final bool resumeLast;
@@ -174,7 +176,7 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     final last = widget.resumeLast ? SavedGames.last('ludo') : null;
     if (last == null || !_load(last)) {
-      _fresh(NewLudo(cfg: [1, 2, 2, 2], names: ['Spieler 1', 'Computer Blau', 'Computer Gelb', 'Computer Grün'], table: false, name: duelDefaultName('Ludo')));
+      _fresh(NewLudo(cfg: [1, 2, 2, 2], names: ['Spieler 1', ComputerNames.ludoName(1), ComputerNames.ludoName(2), ComputerNames.ludoName(3)], table: false, name: duelDefaultName('Ludo')));
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_advance()));
   }
@@ -275,7 +277,7 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
   Future<void> _doRoll(int token) async {
     setState(() => _rolling = true);
     GameSound.play('dice');
-    const steps = 8;
+    const steps = 14;
     for (var i = 0; i < steps; i++) {
       await Future<void>.delayed(widget.rollTime ~/ steps);
       if (_disposed || token != _token) return;
@@ -450,7 +452,7 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 200),
                   opacity: mine ? 1 : 0.28,
-                  child: Transform.rotate(angle: mine ? _angle : 0, child: _DieFace(value: mine ? value : 6, size: cell * 1.5, color: _seatColors[s], ring: mine && _canRoll)),
+                  child: TumblingDie(rolling: mine && _rolling, size: cell * 1.5, child: Transform.rotate(angle: mine ? _angle : 0, child: _DieFace(value: mine ? value : 6, size: cell * 1.5, color: _seatColors[s], ring: mine && _canRoll))),
                 ),
               ),
             ),
@@ -473,7 +475,13 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: mine ? Colors.white : Colors.white60, fontWeight: mine ? FontWeight.bold : FontWeight.normal, fontSize: max(11, cell * 0.36)),
+                style: TextStyle(
+                  color: Colors.black,
+                  fontWeight: mine ? FontWeight.w900 : FontWeight.w600,
+                  fontSize: max(11, cell * 0.36),
+                  // heller Saum, damit die Schrift auf jedem Bild lesbar bleibt
+                  shadows: const [Shadow(color: Colors.white, blurRadius: 4), Shadow(color: Colors.white, offset: Offset(1, 1)), Shadow(color: Colors.white, offset: Offset(-1, -1))],
+                ),
               ),
             ),
           ),
