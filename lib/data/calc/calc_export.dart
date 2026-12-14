@@ -22,6 +22,40 @@ String tapeAsText(CalcEngine c) {
   ].join('\n');
 }
 
+/// Formeln für die Summenzeilen („=“) eines Streifens, Schlüssel = Index der Streifenzeile. Nur Reihen aus
+/// Zahlen mit + und − werden zur Formel (z. B. `=B2+B3-B4`); alles andere (×, ÷, Klammern, %, Speicher) bleibt ein Wert.
+/// [startRow] ist die Tabellenzeile (ab 0) der ersten Streifenzeile.
+Map<int, String> tapeTotalFormulas(List<TapeLine> tape, {required int startRow}) {
+  final out = <int, String>{};
+  var terms = <String>[];
+  var sign = '';
+  var simple = true;
+  for (var i = 0; i < tape.length; i++) {
+    final l = tape[i];
+    final row = startRow + i + 1; // Tabellenzeilen zählen ab 1
+    if (l.isTotal) {
+      if (simple && terms.length >= 2) out[i] = '=${terms.join()}';
+      terms = [];
+      sign = '';
+      simple = true;
+    } else if (l.op == 'C' || l.op == 'E') {
+      terms = [];
+      sign = '';
+      simple = true;
+    } else if (l.op == '' || l.op == '+' || l.op == '−') {
+      if (l.value == null) {
+        simple = false;
+      } else {
+        terms.add('${terms.isEmpty ? '' : (sign.isEmpty ? '+' : sign)}B$row');
+        sign = l.op == '−' ? '-' : '+';
+      }
+    } else {
+      simple = false;
+    }
+  }
+  return out;
+}
+
 /// Schreibt den Streifen ab Zeile [startRow] in Blatt [si] (Spalte A: Zeichen,
 /// Spalte B: Zahl). Gibt die nächste freie Zeile zurück.
 int writeTapeToWorkbook(Workbook wb, int si, CalcEngine c, int startRow) {
@@ -30,7 +64,9 @@ int writeTapeToWorkbook(Workbook wb, int si, CalcEngine c, int startRow) {
   wb.setStyle(si, 0, r, const CellStyle(bold: true));
   r++;
   final fmt = NumFmt(FmtKind.number, decimals: c.neededDecimals());
-  for (final l in c.tape) {
+  final formulas = tapeTotalFormulas(c.tape, startRow: r);
+  for (var i = 0; i < c.tape.length; i++) {
+    final l = c.tape[i];
     final op = l.isError ? 'Fehler' : l.op;
     if (op.isNotEmpty) {
       wb.setRaw(si, 0, r, op);
@@ -38,7 +74,8 @@ int writeTapeToWorkbook(Workbook wb, int si, CalcEngine c, int startRow) {
     }
     final v = l.value;
     if (v != null) {
-      wb.setRaw(si, 1, r, rawNumber(v));
+      // Die Summe einer reinen Plus/Minus-Reihe wird zur Formel (ändert man eine Zahl, rechnet die Tabelle neu).
+      wb.setRaw(si, 1, r, formulas[i] ?? rawNumber(v));
       wb.setStyle(si, 1, r, CellStyle(fmt: fmt, bold: l.isTotal));
     }
     r++;

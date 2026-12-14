@@ -9,6 +9,7 @@ import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_toc.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/data/sheets.dart';
 import 'package:saber/pages/document/sheet_table_dialog.dart';
 import 'package:saber/pages/document/table_edit.dart';
 import 'package:saber/pages/document/doc_image_picker.dart';
@@ -46,6 +47,8 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   var _saving = false;
   var _rev = 0;
   StreamSubscription<dynamic>? _changes;
+  Timer? _linkTimer;
+  String _linkSig = '';
 
   /// Controller der Tabellenzelle, in der gerade geschrieben wird (für die Werkzeugleiste).
   final _cellCtl = ValueNotifier<QuillController?>(null);
@@ -68,8 +71,15 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           : Document.fromJson(doc.delta),
       selection: const TextSelection.collapsed(offset: 0),
     );
+    await _changes?.cancel();
+    final old = _controller;
     _changes = c.document.changes.listen((_) => _markDirty());
     _ink.attach(doc, _markDirty);
+    _linkSig = _linkSignature(doc);
+    _linkTimer ??= Timer.periodic(const Duration(seconds: 3), (_) => unawaited(_checkLinks()));
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
     setState(() {
       _doc = doc;
       _controller = c;
@@ -80,6 +90,35 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
         SnackBar(content: Text('${linked.changed} verknüpfte Tabelle(n) aus der Tabellenkalkulation aktualisiert.')),
       );
     }
+  }
+
+  /// Stand (Größe und Änderungszeit) aller Tabellen, mit denen dieses Dokument verknüpft ist.
+  String _linkSignature(FederDoc doc) {
+    final paths = <String>{};
+    for (final m in doc.images.values) {
+      final src = m.rows?.firstOrNull?.src;
+      if (src != null) paths.add('${src['p']}');
+    }
+    final parts = <String>[];
+    for (final p in paths.toList()..sort()) {
+      try {
+        final st = FileManager.getFile('$p${Sheets.extension}').statSync();
+        parts.add('$p:${st.size}:${st.modified.millisecondsSinceEpoch}');
+      } on Object {
+        parts.add('$p:-');
+      }
+    }
+    return parts.join('|');
+  }
+
+  /// Ändert sich eine verknüpfte Tabelle (z. B. in der Tabellenkalkulation), wird das Dokument neu eingelesen,
+  /// sobald gerade nichts Ungespeichertes darin steht.
+  Future<void> _checkLinks() async {
+    if (!mounted || _controller == null || _dirty || _saving) return;
+    final sig = _linkSignature(_doc);
+    if (sig == _linkSig) return;
+    _linkSig = sig;
+    await _load();
   }
 
   void _markDirty() {
@@ -106,6 +145,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
 
   @override
   void dispose() {
+    _linkTimer?.cancel();
     _timer?.cancel();
     _changes?.cancel();
     final c = _controller;

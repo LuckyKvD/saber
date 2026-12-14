@@ -90,11 +90,19 @@ class _DialPadState extends State<_DialPad> {
     widget.liveContacts?.addListener(_liveChanged);
     _phone.addListener(_phoneChanged);
     _phone.start(ask: true);
+    _liveChanged();
   }
 
   void _liveChanged() {
     final l = widget.liveContacts?.value;
-    if (mounted && l != null) setState(() => _contacts = l);
+    if (mounted && l != null) {
+      setState(() {
+        _contacts = l;
+        // Favoriten, die erst nach dem Öffnen geladen wurden, kommen dazu (in Nextcloud als Favorit markierte).
+        final have = {for (final f in _favorites) f.uid};
+        _favorites = [..._favorites, for (final c in l) if (c.markedFavorite && have.add(c.uid)) c];
+      });
+    }
   }
 
   void _phoneChanged() {
@@ -205,8 +213,11 @@ class _DialPadState extends State<_DialPad> {
           ],
         ),
         Expanded(
+          // Ohne eingetippte Nummer stehen hier die Favoriten zum direkten Anrufen.
           child: _number.isEmpty
-              ? const SizedBox.shrink()
+              ? (_favorites.isEmpty
+                    ? const SizedBox.shrink()
+                    : ListView(key: const Key('dial-fav-list'), children: [for (final c in _favorites) _contactTile(c)]))
               : ListView(
                   children: [for (final c in hits) _contactTile(c)],
                 ),
