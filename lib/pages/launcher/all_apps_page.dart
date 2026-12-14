@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/launcher/app_badge.dart';
 import 'package:saber/data/launcher/app_folders.dart';
@@ -34,6 +36,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
     LauncherApi.apps.addListener(_changed);
     LauncherApi.favorites.addListener(_changed);
     LauncherApi.folders.addListener(_changed);
+    LauncherApi.hidden.addListener(_changed);
     LauncherApi.badges.addListener(_changed);
     LauncherApi.loadFavorites();
     LauncherApi.loadFolders();
@@ -46,6 +49,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
     LauncherApi.apps.removeListener(_changed);
     LauncherApi.favorites.removeListener(_changed);
     LauncherApi.folders.removeListener(_changed);
+    LauncherApi.hidden.removeListener(_changed);
     LauncherApi.badges.removeListener(_changed);
     _search.dispose();
     _scroll.dispose();
@@ -56,8 +60,11 @@ class _AllAppsPageState extends State<AllAppsPage> {
     if (mounted) setState(() {});
   }
 
+  bool _showHidden = false;
+
   List<LauncherApp> get _visible {
-    final all = LauncherApi.apps.value;
+    final hid = LauncherApi.hidden.value;
+    final all = _showHidden ? LauncherApi.apps.value : [for (final a in LauncherApi.apps.value) if (!hid.contains(a.package)) a];
     if (_query.trim().isEmpty) return all;
     final ranked = <(int, LauncherApp)>[];
     for (final a in all) {
@@ -122,6 +129,57 @@ class _AllAppsPageState extends State<AllAppsPage> {
                 },
               ),
               ListTile(
+                key: const Key('app-freeform'),
+                leading: const Icon(Icons.web_asset),
+                title: const Text('Freiform-Fenster'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  unawaited(_freeform(a));
+                },
+              ),
+              ListTile(
+                key: const Key('app-playstore'),
+                leading: const Icon(Icons.shop_outlined),
+                title: const Text('Play Store'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  unawaited(LauncherApi.playStore(a));
+                },
+              ),
+              ListTile(
+                key: const Key('app-icon-change'),
+                leading: const Icon(Icons.brush_outlined),
+                title: const Text('Symbol ändern'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  unawaited(_changeIcon(a));
+                },
+              ),
+              if (LauncherApi.customIcons.value.contains(a.package))
+                ListTile(
+                  key: const Key('app-icon-reset'),
+                  leading: const Icon(Icons.restore),
+                  title: const Text('Originalsymbol wiederherstellen'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    unawaited(LauncherApi.setCustomIcon(a.package, null));
+                  },
+                ),
+              ListTile(
+                key: const Key('app-hide-toggle'),
+                leading: Icon(LauncherApi.hidden.value.contains(a.package) ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                title: Text(LauncherApi.hidden.value.contains(a.package) ? 'Wieder anzeigen' : 'Verstecken'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  final cur = LauncherApi.hidden.value;
+                  final hide = !cur.contains(a.package);
+                  LauncherApi.setHidden(hide ? {...cur, a.package} : ({...cur}..remove(a.package)));
+                  if (hide) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('„${a.label}“ ist versteckt. Oben in „Alle Apps“ kannst du sie wieder einblenden.')));
+                  }
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.info_outline),
                 title: const Text('App-Info (Systemseite)'),
                 onTap: () {
@@ -142,6 +200,29 @@ class _AllAppsPageState extends State<AllAppsPage> {
         ),
       ),
     );
+  }
+
+  Future<void> _freeform(LauncherApp a) async {
+    final ok = await LauncherApi.launchFreeform(a);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Dieses Gerät erlaubt das Fenster nicht. Die App wurde normal gestartet.')));
+    }
+  }
+
+  Future<void> _changeIcon(LauncherApp a) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['jpg', 'jpeg', 'png', 'gif', 'webp']);
+      if (file == null) return;
+      final raw = await file.readAsBytes();
+      final codec = await ui.instantiateImageCodec(raw, targetWidth: 192);
+      final frame = await codec.getNextFrame();
+      final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+      if (png == null) throw StateError('png');
+      await LauncherApi.setCustomIcon(a.package, png.buffer.asUint8List());
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Das Bild konnte nicht gelesen werden.')));
+    }
   }
 
   Future<void> _chooseFolder(LauncherApp a) async {
@@ -274,7 +355,18 @@ class _AllAppsPageState extends State<AllAppsPage> {
     final letters = ['#', for (var c = 65; c <= 90; c++) String.fromCharCode(c)];
     final present = {for (final a in list) letterOf(a.label)};
     return Scaffold(
-      appBar: AppBar(title: const Text('Alle Apps')),
+      appBar: AppBar(
+        title: const Text('Alle Apps'),
+        actions: [
+          if (LauncherApi.hidden.value.isNotEmpty)
+            IconButton(
+              key: const Key('apps-show-hidden'),
+              tooltip: _showHidden ? 'Versteckte Apps ausblenden' : 'Versteckte Apps anzeigen',
+              icon: Icon(_showHidden ? Icons.visibility : Icons.visibility_off_outlined),
+              onPressed: () => setState(() => _showHidden = !_showHidden),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -708,12 +800,15 @@ class _AppTile extends StatelessWidget {
                   clipBehavior: Clip.none,
                   children: [
                     Positioned.fill(
-                      child: FutureBuilder(
-                        future: LauncherApi.icon(app),
-                        builder: (context, snap) {
-                          final b = snap.data;
-                          return b == null ? const SizedBox.shrink() : Image.memory(b, gaplessPlayback: true, filterQuality: FilterQuality.medium);
-                        },
+                      child: ValueListenableBuilder<int>(
+                        valueListenable: LauncherApi.iconRev,
+                        builder: (context, rev, child) => FutureBuilder(
+                          future: LauncherApi.icon(app),
+                          builder: (context, snap) {
+                            final b = snap.data;
+                            return b == null ? const SizedBox.shrink() : Image.memory(b, gaplessPlayback: true, filterQuality: FilterQuality.medium);
+                          },
+                        ),
                       ),
                     ),
                     ValueListenableBuilder<Map<String, int>>(

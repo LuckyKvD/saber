@@ -98,6 +98,10 @@ class Stows {
   /// Zuletzt bekannte App-Liste (JSON) für den schnellen Start von „Alle Apps“.
   final launcherAppCache = PlainStow('launcherAppCache', '', volatile: !_isOnMainIsolate);
   final launcherFolders = PlainStow('launcherFolders', '', volatile: !_isOnMainIsolate);
+  /// Versteckte Apps (JSON-Liste von Paketnamen, nur lokal).
+  final launcherHidden = PlainStow('launcherHidden', '', volatile: !_isOnMainIsolate);
+  /// Eigene Symbole (JSON-Liste von Paketnamen mit gespeichertem Bild, nur lokal).
+  final launcherIcons = PlainStow('launcherIcons', '', volatile: !_isOnMainIsolate);
   final launcherFavorites = PlainStow('launcherFavorites', '', volatile: !_isOnMainIsolate);
   final mailSortAsc = PlainStow('mailSortAsc', false, volatile: !_isOnMainIsolate);
   final mailSwipeLeft = PlainStow('mailSwipeLeft', 'trash', volatile: !_isOnMainIsolate);

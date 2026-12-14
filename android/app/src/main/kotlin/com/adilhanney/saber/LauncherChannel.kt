@@ -142,6 +142,21 @@ class LauncherChannel(private val activity: Activity) {
                         launch(call.argument<String>("package")!!, call.argument<String>("class")!!, (call.argument<Number>("profile") ?: 0).toLong())
                         result.success(null)
                     }
+                    "playStore" -> {
+                        val pkg = call.argument<String>("package")!!
+                        val i = try {
+                            Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).setPackage("com.android.vending")
+                        } catch (e: Throwable) { null }
+                        try {
+                            activity.startActivity((i ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (e: Throwable) {
+                            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                        result.success(null)
+                    }
+                    "launchFreeform" -> {
+                        result.success(launchFreeform(call.argument<String>("package")!!, call.argument<String>("class")!!, (call.argument<Number>("profile") ?: 0).toLong()))
+                    }
                     "appInfo" -> {
                         val user = userFor((call.argument<Number>("profile") ?: 0).toLong())
                         launcherApps.startAppDetailsActivity(
@@ -309,6 +324,26 @@ class LauncherChannel(private val activity: Activity) {
     private fun launch(pkg: String, cls: String, profile: Long) {
         val user = userFor(profile)
         launcherApps.startMainActivity(ComponentName(pkg, cls), user, null, null)
+    }
+
+    /** Fenstermodus (Freiform) über die versteckte Option; ohne Unterstützung startet die App normal und das Ergebnis ist false. */
+    private fun launchFreeform(pkg: String, cls: String, profile: Long): Boolean {
+        val user = userFor(profile)
+        try {
+            val m = activity.resources.displayMetrics
+            val w = (m.widthPixels * 0.7).toInt()
+            val h = (m.heightPixels * 0.7).toInt()
+            val l = (m.widthPixels - w) / 2
+            val t = (m.heightPixels - h) / 2
+            val o = android.app.ActivityOptions.makeBasic()
+            o.setLaunchBounds(android.graphics.Rect(l, t, l + w, t + h))
+            android.app.ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, 5)
+            launcherApps.startMainActivity(ComponentName(pkg, cls), user, null, o.toBundle())
+            return true
+        } catch (e: Throwable) {
+            launch(pkg, cls, profile)
+            return false
+        }
     }
 
     private val aliasName get() = ComponentName(activity.packageName, "com.adilhanney.saber.HomeAlias")
