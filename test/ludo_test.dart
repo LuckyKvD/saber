@@ -84,8 +84,8 @@ void main() {
 
   test('Sieg, wenn alle vier Figuren im Ziel stehen; Figuren überspringen sich in der Zielgeraden nicht', () {
     final g = Ludo([0, 1], seed: 1);
-    g.pos[0] = [40, 41, 42, 39];
-    g.rollDie(force: 4);
+    g.pos[0] = [43, 42, 41, 39];
+    g.rollDie(force: 1);
     expect(g.options, [3]);
     g.move(3);
     expect(g.winner, 0);
