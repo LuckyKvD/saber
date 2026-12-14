@@ -2,6 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// Regelblätter für die Spiele: Überschrift und Text je Abschnitt.
 const gameRules = <String, List<(String, String)>>{
+  'backgammon': [
+    ('Ziel', 'Bringe als Erster alle 15 Steine in dein Heimfeld und spiele sie dann aus. Weiß zieht von Punkt 24 nach 1 (Heimfeld 1–6), Schwarz von Punkt 1 nach 24 (Heimfeld 19–24). Die Zahlen am Brett gelten aus deiner Sicht.'),
+    ('Würfeln und Ziehen', 'Du würfelst zwei Würfel und ziehst mit jedem Würfel einen Stein um die Augenzahl, oder einen Stein nacheinander um beide Zahlen. Ein Pasch zählt vierfach. Du musst so viele Würfel spielen wie möglich; kannst du nur einen spielen, dann den größeren.'),
+    ('Sperren und Schlagen', 'Auf einem Punkt mit zwei oder mehr gegnerischen Steinen darfst du nicht landen. Steht dort genau ein gegnerischer Stein (Blot), wird er geschlagen und kommt auf die Bar.'),
+    ('Bar', 'Hast du einen Stein auf der Bar, musst du ihn zuerst wieder ins gegnerische Heimfeld würfeln. Ist der Eintrittspunkt gesperrt, verfällt dieser Würfel. Solange einer auf der Bar liegt, darfst du nichts anderes ziehen.'),
+    ('Ausspielen', 'Erst wenn alle deine 15 Steine im Heimfeld stehen, darfst du sie ausspielen: mit der genauen Augenzahl, oder mit einer größeren Zahl vom hintersten Stein, wenn dahinter nichts mehr steht.'),
+    ('Gammon und Backgammon', 'Hat der Verlierer noch keinen Stein ausgespielt, ist es ein Gammon (doppelter Sieg). Steht dann noch ein Stein von ihm auf der Bar oder im Heimfeld des Siegers, ist es ein Backgammon (dreifacher Sieg). Die Bestenliste zählt Gammon-Siege extra.'),
+    ('Beginn', 'Jeder würfelt einen Würfel, wer höher würfelt, beginnt mit beiden Augen. Einen Doppelwürfel gibt es in dieser Fassung nicht.'),
+    ('Bedienung', 'Würfel antippen zum Würfeln. Dann einen Stein (Punkt) antippen: grüne Punkte zeigen, wohin er ziehen darf, auch mit beiden Würfeln zusammen. Ziel antippen, fertig. Die Pfeiltaste nimmt Züge in der laufenden Runde zurück; Tipp zeigt einen Zug. Liegt ein Stein auf der Bar, ist er gleich ausgewählt. Rechts ist die Ablage fürs Ausspielen.'),
+  ],
   'schach': [
     (
       'Ziel',

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/games/backgammon_page.dart';
 import 'package:saber/pages/games/card_style_dialog.dart';
 import 'package:saber/pages/games/chess_page.dart';
 import 'package:saber/pages/games/dame_page.dart';
@@ -71,6 +72,13 @@ class _GamesPageState extends State<GamesPage> {
             title: const Text('Ludo'),
             subtitle: const Text('Würfelspiel für 1 bis 4 Menschen und Computer'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LudoPage())),
+          ),
+          ListTile(
+            key: const Key('game-backgammon'),
+            leading: const Icon(Icons.view_week_outlined),
+            title: const Text('Backgammon'),
+            subtitle: const Text('Gegen den Computer (drei Stufen) oder zu zweit'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BackgammonPage())),
           ),
           const GameAppsSection(),
         ],

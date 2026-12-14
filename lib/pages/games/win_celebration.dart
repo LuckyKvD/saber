@@ -46,6 +46,10 @@ Future<void> showGameStats(BuildContext context) {
                 for (var l = 1; l <= 3; l++)
                   '${const ['Leicht', 'Mittel', 'Schwer'][l - 1]}: ${g.duel('${game.$1}$l').won} Siege · ${g.duel('${game.$1}$l').drawn} Remis · ${g.duel('${game.$1}$l').lost} Niederlagen (Serie ${g.duel('${game.$1}$l').bestStreak})',
               ]),
+            block('Backgammon', [
+              for (var l = 1; l <= 3; l++)
+                '${const ['Leicht', 'Mittel', 'Schwer'][l - 1]}: ${g.duel('bg$l').won} Siege (davon ${g.duel('bgG$l').won} Gammon) · ${g.duel('bg$l').lost} Niederlagen (Serie ${g.duel('bg$l').bestStreak})',
+            ]),
             block('Ludo gegen den Computer', [
               for (var l = 1; l <= 3; l++) '${const ['Leicht', 'Mittel', 'Schwer'][l - 1]}: ${g.duel('ludo$l').won} Siege · ${g.duel('ludo$l').lost} Niederlagen (Serie ${g.duel('ludo$l').bestStreak})',
             ]),
