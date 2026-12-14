@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/task_editor.dart';
 import 'package:saber/data/tasks/task_text_parser.dart';
-import 'package:saber/pages/calendar/event_editor.dart';
 import 'package:saber/data/speech.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
@@ -23,20 +22,19 @@ Future<bool> captureTaskByVoice(
   return showFullTaskEditor(context, lists: lists, preferredListUrl: preferredListUrl, initialText: text.trim());
 }
 
-/// Termin per Sprache: zuhören, Datum und Uhrzeit erkennen, dann im Termin-Editor prüfen und speichern.
-Future<void> captureEventByVoice(BuildContext context, {String? calendarUrl}) async {
+/// Termin per Sprache: zuhören, Titel sowie Datum und Uhrzeit erkennen. Den Termin-Editor öffnet der Aufrufer
+/// (er muss vorher den Kalenderspeicher laden). `null` bei Abbruch.
+Future<({String title, DateTime? day})?> listenForEvent(BuildContext context) async {
   final text = await showModalBottomSheet<String>(
     context: context,
     isDismissible: false,
     enableDrag: false,
     builder: (_) => const _VoiceSheet(prompt: 'Sprich deinen Termin …', example: 'z. B. „Zahnarzt am Freitag um 14 Uhr“'),
   );
-  if (text == null || text.trim().isEmpty || !context.mounted) return;
+  if (text == null || text.trim().isEmpty) return null;
   final r = TaskTextParser.parse(text.trim(), DateTime.now());
   final title = r.title.trim().isEmpty ? text.trim() : r.title.trim();
-  await Navigator.of(context).push<bool>(
-    MaterialPageRoute(builder: (_) => EventEditorPage(initialTitle: title, day: r.due, calendarUrl: calendarUrl)),
-  );
+  return (title: title, day: r.due);
 }
 
 class _VoiceSheet extends StatefulWidget {

@@ -203,9 +203,9 @@ class _AllAppsPageState extends State<AllAppsPage> {
   }
 
   Future<void> _freeform(LauncherApp a) async {
-    final ok = await LauncherApi.launchFreeform(a);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Dieses Gerät erlaubt das Fenster nicht. Die App wurde normal gestartet.')));
+    final err = await LauncherApi.launchFreeform(a);
+    if (err != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(seconds: 8), content: Text('Fenstermodus nicht möglich ($err). Die App wurde normal gestartet.')));
     }
   }
 

@@ -327,7 +327,7 @@ class LauncherChannel(private val activity: Activity) {
     }
 
     /** Fenstermodus (Freiform) über die versteckte Option; ohne Unterstützung startet die App normal und das Ergebnis ist false. */
-    private fun launchFreeform(pkg: String, cls: String, profile: Long): Boolean {
+    private fun launchFreeform(pkg: String, cls: String, profile: Long): String? {
         val user = userFor(profile)
         try {
             val m = activity.resources.displayMetrics
@@ -339,10 +339,10 @@ class LauncherChannel(private val activity: Activity) {
             o.setLaunchBounds(android.graphics.Rect(l, t, l + w, t + h))
             android.app.ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, 5)
             launcherApps.startMainActivity(ComponentName(pkg, cls), user, null, o.toBundle())
-            return true
+            return null
         } catch (e: Throwable) {
-            launch(pkg, cls, profile)
-            return false
+            try { launch(pkg, cls, profile) } catch (_: Throwable) {}
+            return e.javaClass.simpleName + (e.message?.let { ": " + it.take(120) } ?: "")
         }
     }
 

@@ -850,7 +850,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   /// Voller Termin-Editor (wie im Kalender). `false`, wenn der lokale Kalenderspeicher noch keinen
   /// beschreibbaren Kalender kennt (dann greift der einfache Editor).
-  Future<bool> _fullEvent({DavEvent? e, String? title}) async {
+  Future<bool> _fullEvent({DavEvent? e, String? title, DateTime? day}) async {
     final repo = CalRepo.instance;
     // Der Kalenderspeicher wird sonst erst beim Öffnen der Kalenderansicht geladen.
     await repo.load();
@@ -870,7 +870,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (!mounted) return true;
     final pref = DefaultTargets.calendar();
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => EventEditorPage(event: ev, occurrence: occ, initialTitle: title, calendarUrl: pref)),
+      MaterialPageRoute(builder: (_) => EventEditorPage(event: ev, occurrence: occ, initialTitle: title, day: day, calendarUrl: pref)),
     );
     if (mounted) await _refresh();
     return true;
@@ -916,8 +916,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   }
 
   Future<void> _voiceEvent() async {
-    await captureEventByVoice(context, calendarUrl: DefaultTargets.calendar());
-    if (mounted) await _refresh();
+    final r = await listenForEvent(context);
+    if (r == null || !mounted) return;
+    // Wie beim normalen Termin: erst Kalenderspeicher laden, sonst fehlt der Kalender und Speichern geht nicht.
+    if (await _fullEvent(title: r.title, day: r.day)) return;
+    await _editEvent(null, r.title);
   }
 
   Future<void> _completeTask(DavTask t) async {
