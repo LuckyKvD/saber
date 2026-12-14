@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/figure_images.dart';
+import 'package:saber/pages/games/figure_image.dart';
 import 'package:saber/data/games/chess.dart';
 import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/saved_games.dart';
@@ -327,7 +329,8 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
 
   Widget _piece(int p, double cell) {
     final turned = _sg.mode == 'table' && (p >> 3) == 1;
-    final w = SizedBox(width: cell, height: cell, child: CustomPaint(painter: _PiecePainter(p & 7, (p >> 3) == 0)));
+    final drawn = SizedBox(width: cell, height: cell, child: CustomPaint(painter: _PiecePainter(p & 7, (p >> 3) == 0)));
+    final w = FigureImage(name: FigureImages.chessName((p >> 3) == 0, p & 7), size: cell, scale: 1.2, fallback: drawn);
     return turned ? RotatedBox(quarterTurns: 2, child: w) : w;
   }
 

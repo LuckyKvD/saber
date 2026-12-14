@@ -1,0 +1,39 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/figure_images.dart';
+import 'package:saber/data/prefs.dart';
+
+/// Zeigt eine Bildfigur auf einem [size]-Feld (unten mittig, darf um [scale] größer sein und nach oben herausragen).
+/// Gibt es das Bild nicht oder ist der Stil „Gezeichnet“, erscheint [fallback].
+class FigureImage extends StatelessWidget {
+  const FigureImage({super.key, required this.name, required this.size, required this.fallback, this.scale = 1.15});
+
+  final String name;
+  final double size;
+  final double scale;
+  final Widget fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([stows.figureStyle, FigureImages.instance]),
+      builder: (context, _) {
+        if (stows.figureStyle.value != 1) return fallback;
+        final img = FigureImages.instance.get(name, width: (size * scale * 2).round().clamp(64, 256).toInt());
+        if (img == null) return fallback;
+        final d = size * scale;
+        return SizedBox(
+          width: size,
+          height: size,
+          child: OverflowBox(
+            maxWidth: d,
+            maxHeight: d,
+            minWidth: d,
+            minHeight: d,
+            alignment: Alignment.bottomCenter,
+            child: Image(key: Key('figure-$name'), image: img, width: d, height: d, fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox()),
+          ),
+        );
+      },
+    );
+  }
+}

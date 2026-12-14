@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/figure_images.dart';
+import 'package:saber/pages/games/figure_image.dart';
 import 'package:saber/data/games/checkers.dart';
 import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/saved_games.dart';
@@ -306,8 +308,9 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
     return must ? '$who bist dran – Schlagzwang!' : '$who bist dran.';
   }
 
-  Widget _piece(int p, double cell) {
-    final w = _pieceBase(p, cell);
+  Widget _piece(int p, double cell, int sq) {
+    final white = p == 1 || p == 2;
+    final w = FigureImage(name: FigureImages.dameName(white, king: p == 2 || p == 4, variant: sq), size: cell, scale: 1.3, fallback: _pieceBase(p, cell));
     return _sg.mode == 'table' && !(p == 1 || p == 2) ? RotatedBox(quarterTurns: 2, child: w) : w;
   }
 
@@ -412,7 +415,7 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
                     flipped: flipped,
                     marks: marks,
                     dots: _targets,
-                    pieceAt: (sq, cell) => _g.b[sq] == 0 ? null : _piece(_g.b[sq], cell),
+                    pieceAt: (sq, cell) => _g.b[sq] == 0 ? null : _piece(_g.b[sq], cell, sq),
                     canDrag: (sq) => _myTurn && _legal.any((m) => m.from == sq),
                     onTap: _tap,
                     onPick: _pick,

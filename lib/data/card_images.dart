@@ -17,24 +17,26 @@ abstract class CardStore {
 
 /// Echte Ablage: Ordner `/_Karten`, verschlüsselt und über Nextcloud abgeglichen wie die Bildersammlung.
 class FileManagerCardStore implements CardStore {
-  const FileManagerCardStore();
+  const FileManagerCardStore([this.folder = CardImages.folder]);
+
+  final String folder;
 
   @override
   Future<List<String>> list() async {
-    final c = await FileManager.getChildrenOfDirectory(CardImages.folder, includeExtensions: true, includeAssets: true, hideInternal: false);
+    final c = await FileManager.getChildrenOfDirectory(folder, includeExtensions: true, includeAssets: true, hideInternal: false);
     return [...?c?.files];
   }
 
   @override
-  Future<Uint8List?> read(String file) => FileManager.readFile('${CardImages.folder}/$file');
+  Future<Uint8List?> read(String file) => FileManager.readFile('$folder/$file');
 
   @override
-  Future<void> write(String file, Uint8List bytes) => FileManager.writeFile('${CardImages.folder}/$file', bytes, awaitWrite: true);
+  Future<void> write(String file, Uint8List bytes) => FileManager.writeFile('$folder/$file', bytes, awaitWrite: true);
 
   @override
   Future<void> deleteAll() async {
     for (final f in await list()) {
-      await FileManager.deleteFile('${CardImages.folder}/$f');
+      await FileManager.deleteFile('$folder/$f');
     }
   }
 }

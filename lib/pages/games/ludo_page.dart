@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/figure_images.dart';
+import 'package:saber/pages/games/figure_image.dart';
 import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/ludo.dart';
@@ -474,7 +476,16 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: movable ? () => _tapPiece(s, i) : null,
-              child: _Pawn(color: _seatColors[s], glow: movable),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  if (movable && stows.figureStyle.value == 1)
+                    const Positioned.fill(
+                      child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: Color(0x55FFFFFF), boxShadow: [BoxShadow(color: Colors.white70, blurRadius: 10, spreadRadius: 3)])),
+                    ),
+                  FigureImage(name: FigureImages.ludoName(s, i), size: cell * 0.84, scale: 1.7, fallback: _Pawn(color: _seatColors[s], glow: movable)),
+                ],
+              ),
             ),
           ),
         );
