@@ -183,7 +183,8 @@ Future<SavedGame?> showSavedGamesDialog(BuildContext context, String game, {Stri
 }
 
 /// Ende einer Partie zwischen Menschen (keine Bestenliste). true = neues Spiel.
-Future<bool?> showHumanEnd(BuildContext context, {required String title, required String reason, required Key againKey}) {
+Future<bool?> showHumanEnd(BuildContext context, {required String title, required String reason, required Key againKey, bool celebrate = false}) {
+  if (celebrate) return showWinCelebration(context, title: title, lines: [reason], againKey: againKey);
   return showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(

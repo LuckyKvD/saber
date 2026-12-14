@@ -36,6 +36,9 @@ class Ludo {
 
   int? winner;
 
+  /// Stärke des Computers: 1 leicht (oft planlos), 2 mittel, 3 schwer.
+  int level = 2;
+
   /// Letzte Meldung (z. B. „Anna schlägt eine Figur von Ben.“).
   String note = '';
 
@@ -183,12 +186,18 @@ class Ludo {
   int aiChoose(List<int> opts) {
     final seat = turn;
     final r = roll!;
+    // Leicht: in 6 von 10 Zügen eine zufällige erlaubte Figur.
+    if (level <= 1 && opts.length > 1 && _rnd.nextDouble() < 0.6) return opts[_rnd.nextInt(opts.length)];
+    final noise = level >= 3 ? 0.5 : 4.0;
+    final hit = level >= 3 ? 140 : 100;
+    final fear = level >= 3 ? 45 : 30;
+    final rescue = level >= 3 ? 40 : 25;
     var best = opts.first;
     var bestScore = -1e9;
     for (final i in opts) {
       final from = pos[seat][i];
       final to = from == -1 ? 0 : from + r;
-      var score = _rnd.nextDouble() * 4;
+      var score = _rnd.nextDouble() * noise;
       if (from == -1) score += 60;
       score += to * 1.5;
       if (to >= 40) score += 35;
@@ -198,13 +207,13 @@ class Ludo {
           if (other == seat) continue;
           for (var j = 0; j < 4; j++) {
             final oc = loopCell(other, j);
-            if (oc != null && oc == cell) score += 100 + to;
+            if (oc != null && oc == cell) score += hit + to;
           }
         }
-        score -= 30 * _threat(seat, cell);
+        score -= fear * _threat(seat, cell);
       }
       if (from >= 0 && from <= 39) {
-        score += 25 * _threat(seat, (seat * 10 + from) % 40);
+        score += rescue * _threat(seat, (seat * 10 + from) % 40);
       }
       if (score > bestScore) {
         bestScore = score;
@@ -238,6 +247,7 @@ class Ludo {
     'tr': tries,
     if (winner != null) 'w': winner,
     'no': note,
+    'lv': level,
     if (lastMove != null) 'lm': lastMove,
   };
 
@@ -261,6 +271,7 @@ class Ludo {
       g.tries = (j['tr'] as int?) ?? 0;
       g.winner = j['w'] as int?;
       g.note = (j['no'] as String?) ?? '';
+      g.level = ((j['lv'] as int?) ?? 2).clamp(1, 3).toInt();
       g.lastMove = j['lm'] == null ? null : [for (final e in j['lm'] as List) e as int];
       if (g.roll != null) g.options = g.movesFor(g.turn, g.roll!);
       return g;

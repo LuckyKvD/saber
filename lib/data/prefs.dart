@@ -326,6 +326,9 @@ class Stows {
   /// Gemerkte Partien (Schach, Dame, Ludo) als JSON, nur auf diesem Gerät.
   final savedGames = PlainStow('savedGames', '', volatile: !_isOnMainIsolate);
 
+  /// Eigene Spiele-Regal: Paketnamen installierter Apps/Emulatoren in gewählter Reihenfolge (JSON), nur dieses Gerät.
+  final gameApps = PlainStow('gameApps', '', volatile: !_isOnMainIsolate);
+
   /// Spielgeräusche (Karten, Steine, Würfel).
   final gameSound = PlainStow('gameSound', true, volatile: !_isOnMainIsolate);
 

@@ -46,6 +46,13 @@ Future<void> showGameStats(BuildContext context) {
                 for (var l = 1; l <= 3; l++)
                   '${const ['Leicht', 'Mittel', 'Schwer'][l - 1]}: ${g.duel('${game.$1}$l').won} Siege · ${g.duel('${game.$1}$l').drawn} Remis · ${g.duel('${game.$1}$l').lost} Niederlagen (Serie ${g.duel('${game.$1}$l').bestStreak})',
               ]),
+            block('Ludo gegen den Computer', [
+              for (var l = 1; l <= 3; l++) '${const ['Leicht', 'Mittel', 'Schwer'][l - 1]}: ${g.duel('ludo$l').won} Siege · ${g.duel('ludo$l').lost} Niederlagen (Serie ${g.duel('ludo$l').bestStreak})',
+            ]),
+            block('Ludo: Spieler', [
+              if (g.ludoPlayers().isEmpty) 'Noch keine Partie.',
+              for (final e in g.ludoPlayers().take(10)) '${e.key}: ${e.value.won} Siege aus ${e.value.played} Partien · Serie ${e.value.bestStreak}',
+            ]),
             const Text('Die Werte gelten nur für dieses Gerät.', style: TextStyle(fontSize: 12)),
           ],
         ),
@@ -94,7 +101,7 @@ class _WinOverlay extends StatefulWidget {
 }
 
 class _WinOverlayState extends State<_WinOverlay> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 4500))..forward();
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 6000))..forward();
 
   @override
   void initState() {
@@ -117,6 +124,16 @@ class _WinOverlayState extends State<_WinOverlay> with SingleTickerProviderState
         children: [
           Positioned.fill(
             child: IgnorePointer(
+              child: AnimatedBuilder(animation: _c, builder: (_, _) => CustomPaint(key: const Key('win-rays'), painter: RaysPainter(_c.value))),
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(animation: _c, builder: (_, _) => CustomPaint(key: const Key('win-fireworks'), painter: FireworksPainter(_c.value))),
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
               child: AnimatedBuilder(animation: _c, builder: (_, _) => CustomPaint(key: const Key('win-confetti'), painter: ConfettiPainter(_c.value))),
             ),
           ),
@@ -132,7 +149,14 @@ class _WinOverlayState extends State<_WinOverlay> with SingleTickerProviderState
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.emoji_events, size: 84, color: Color(0xFFC9A227)),
+                        AnimatedBuilder(
+                          animation: _c,
+                          builder: (_, child) => Transform.scale(scale: 1 + 0.07 * sin(_c.value * 40), child: child),
+                          child: Container(
+                            decoration: const BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x88FFD54F), blurRadius: 36, spreadRadius: 6)]),
+                            child: const Icon(Icons.emoji_events, size: 84, color: Color(0xFFC9A227)),
+                          ),
+                        ),
                         Text(widget.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
                         if (widget.badge != null)
                           Padding(
@@ -197,4 +221,76 @@ class ConfettiPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(ConfettiPainter old) => old.t != t;
+}
+
+/// Drehende goldene Strahlen hinter dem Gewinn-Fenster; blenden zum Ende aus.
+class RaysPainter extends CustomPainter {
+  RaysPainter(this.t);
+
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fade = t < 0.1 ? t / 0.1 : (t > 0.8 ? ((1 - t) / 0.2).clamp(0.0, 1.0) : 1.0);
+    if (fade <= 0) return;
+    final c = size.center(Offset.zero);
+    final r = size.longestSide;
+    const rays = 14;
+    final paint = Paint()..color = Color.fromRGBO(255, 213, 79, 0.22 * fade);
+    for (var i = 0; i < rays; i++) {
+      final a = t * 1.6 + i * 2 * pi / rays;
+      final path = Path()
+        ..moveTo(c.dx, c.dy)
+        ..lineTo(c.dx + cos(a) * r, c.dy + sin(a) * r)
+        ..lineTo(c.dx + cos(a + pi / rays * 0.8) * r, c.dy + sin(a + pi / rays * 0.8) * r)
+        ..close();
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(RaysPainter old) => old.t != t;
+}
+
+/// Feuerwerk: mehrere Sterne, die nacheinander aufgehen und verglühen; [t] von 0 bis 1.
+class FireworksPainter extends CustomPainter {
+  FireworksPainter(this.t);
+
+  final double t;
+
+  static const _bursts = [
+    (x: 0.22, y: 0.22, start: 0.04, color: Color(0xFFFFD54F)),
+    (x: 0.78, y: 0.18, start: 0.14, color: Color(0xFFFF7043)),
+    (x: 0.5, y: 0.12, start: 0.26, color: Color(0xFF4FC3F7)),
+    (x: 0.15, y: 0.5, start: 0.38, color: Color(0xFFBA68C8)),
+    (x: 0.85, y: 0.55, start: 0.48, color: Color(0xFF81C784)),
+    (x: 0.5, y: 0.78, start: 0.58, color: Color(0xFFFFEE58)),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final b in _bursts) {
+      final local = (t - b.start) / 0.3;
+      if (local <= 0 || local >= 1) continue;
+      final ease = 1 - pow(1 - local, 3).toDouble();
+      final maxR = size.shortestSide * 0.28;
+      final alpha = (1 - local).clamp(0.0, 1.0);
+      final paint = Paint()
+        ..color = b.color.withValues(alpha: alpha)
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round;
+      final c = Offset(b.x * size.width, b.y * size.height);
+      const sparks = 22;
+      for (var i = 0; i < sparks; i++) {
+        final a = i * 2 * pi / sparks;
+        final r1 = maxR * ease;
+        final r0 = maxR * (ease - 0.18).clamp(0.0, 1.0);
+        final fall = local * local * 24;
+        canvas.drawLine(c + Offset(cos(a) * r0, sin(a) * r0 + fall), c + Offset(cos(a) * r1, sin(a) * r1 + fall), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(FireworksPainter old) => old.t != t;
 }

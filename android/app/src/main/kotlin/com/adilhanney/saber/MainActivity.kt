@@ -70,7 +70,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val soundReady = HashSet<Int>()
 
     private fun registerSoundChannel(engine: FlutterEngine) {
-        MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/sound")
+        MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/gamesound")
             .setMethodCallHandler { call, result ->
                 if (call.method != "play") {
                     result.notImplemented()
@@ -96,16 +96,22 @@ class MainActivity: FlutterFragmentActivity() {
                         pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) soundReady.add(id) }
                         soundPool = pool
                     }
-                    var id = soundIds[name]
-                    if (id == null) {
-                        val file = File(cacheDir, "feder_snd_$name.wav")
-                        if (!file.exists()) {
-                            val key = io.flutter.FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/sounds/$name.wav")
-                            assets.open(key).use { input -> FileOutputStream(file).use { input.copyTo(it) } }
+                    if (soundIds.isEmpty()) {
+                        // Alle Töne auf einmal vorladen, damit schon der zweite Zug klingt.
+                        for (n in listOf("card", "piece", "dice", "win")) {
+                            try {
+                                val file = File(cacheDir, "feder_snd_$n.wav")
+                                if (!file.exists()) {
+                                    val key = io.flutter.FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/sounds/$n.wav")
+                                    assets.open(key).use { input -> FileOutputStream(file).use { input.copyTo(it) } }
+                                }
+                                soundIds[n] = pool.load(file.absolutePath, 1)
+                            } catch (e: Exception) {
+                            }
                         }
-                        id = pool.load(file.absolutePath, 1)
-                        soundIds[name] = id
-                        // Beim ersten Mal ist der Ton noch nicht geladen; das nächste Mal spielt er.
+                    }
+                    val id = soundIds[name]
+                    if (id == null) {
                         result.success(false)
                         return@setMethodCallHandler
                     }

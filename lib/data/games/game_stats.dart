@@ -101,6 +101,30 @@ class GameStats {
     }
   }
 
+  /// Eine Ludo-Partie ist zu Ende. [humans] = Namen der menschlichen Spieler, [winner] = Name des Siegers (oder null, wenn der Computer gewann),
+  /// [level] = Computerstufe, falls Computer mitspielten.
+  void ludoDone({required List<String> humans, required String? winner, int? level}) {
+    for (final n in humans) {
+      duelDone('ludoP:$n', n == winner);
+    }
+    if (level != null) duelDone('ludo$level', winner != null);
+    // Nur die 30 aktivsten Spielernamen behalten.
+    final names = duels.keys.where((k) => k.startsWith('ludoP:')).toList()..sort((a, b) => duels[b]!.played.compareTo(duels[a]!.played));
+    for (final k in names.skip(30)) {
+      duels.remove(k);
+    }
+  }
+
+  /// Menschliche Ludo-Spieler, beste zuerst (Siege, dann Quote).
+  List<MapEntry<String, WlRecord>> ludoPlayers() {
+    final l = [for (final e in duels.entries) if (e.key.startsWith('ludoP:')) MapEntry(e.key.substring(6), e.value)];
+    l.sort((a, b) {
+      final c = b.value.won.compareTo(a.value.won);
+      return c != 0 ? c : a.value.played.compareTo(b.value.played);
+    });
+    return l;
+  }
+
   SolRecord solFor(int draw) => draw == 3 ? sol3 : sol1;
 
   /// Liest gespeicherten Text; kaputte oder leere Eingaben ergeben leere Werte.

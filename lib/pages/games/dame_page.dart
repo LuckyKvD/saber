@@ -169,7 +169,7 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
       if (!mounted) return;
       bool? again;
       if (_human) {
-        again = await showHumanEnd(context, title: winner == null ? 'Remis' : '${_name(winner)} gewinnt!', reason: reason, againKey: const Key('dame-again'));
+        again = await showHumanEnd(context, title: winner == null ? 'Remis' : '${_name(winner)} gewinnt!', reason: reason, againKey: const Key('dame-again'), celebrate: winner != null);
       } else {
         final o = winner == null ? DuelOutcome.draw : (winner == _me ? DuelOutcome.win : DuelOutcome.loss);
         again = await showDuelEnd(context, game: 'Dame', keyPrefix: 'dame', outcome: o, reason: winner == null ? reason : (o == DuelOutcome.win ? 'Der Computer kann nicht mehr ziehen.' : 'Du kannst nicht mehr ziehen.'), againKey: const Key('dame-again'), level: _sg.level);

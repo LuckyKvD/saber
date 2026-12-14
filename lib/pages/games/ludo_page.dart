@@ -3,8 +3,10 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/games/game_sound.dart';
+import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/ludo.dart';
 import 'package:saber/data/games/saved_games.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/duel_common.dart';
 import 'package:saber/pages/games/game_rules.dart';
 import 'package:saber/pages/games/win_celebration.dart';
@@ -14,7 +16,9 @@ const _seatNames = ['Rot', 'Blau', 'Gelb', 'Grün'];
 
 /// Einstellung eines Sitzes im Dialog: 0 aus, 1 Mensch, 2 Computer.
 class NewLudo {
-  NewLudo({required this.cfg, required this.names, required this.table, required this.name});
+  NewLudo({required this.cfg, required this.names, required this.table, required this.name, this.level = 2});
+
+  final int level;
 
   final List<int> cfg;
   final List<String> names;
@@ -27,6 +31,7 @@ Future<NewLudo?> showNewLudoDialog(BuildContext context) {
   final names = [for (var i = 0; i < 4; i++) TextEditingController(text: i == 0 ? 'Spieler 1' : 'Computer ${_seatNames[i]}')];
   final game = TextEditingController(text: duelDefaultName('Ludo'));
   var table = false;
+  var level = stows.duelLevel.value.clamp(1, 3).toInt();
   return showDialog<NewLudo>(
     context: context,
     builder: (c) => StatefulBuilder(
@@ -75,6 +80,18 @@ Future<NewLudo?> showNewLudoDialog(BuildContext context) {
                   ),
                 for (var i = 0; i < 4; i++)
                   if (cfg[i] != 0) TextField(key: Key('ludo-name-$i'), controller: names[i], maxLength: 14, decoration: InputDecoration(labelText: 'Name (${_seatNames[i]})', counterText: '')),
+                if (cfg.contains(2))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Text('Computer:'),
+                        for (var l = 1; l <= 3; l++) ChoiceChip(key: Key('ludo-level-$l'), label: Text(duelLevelName(l)), selected: level == l, onSelected: (_) => setS(() => level = l)),
+                      ],
+                    ),
+                  ),
                 SwitchListTile(
                   key: const Key('ludo-table'),
                   contentPadding: EdgeInsets.zero,
@@ -99,6 +116,7 @@ Future<NewLudo?> showNewLudoDialog(BuildContext context) {
                         cfg: List.of(cfg),
                         names: [for (var i = 0; i < 4; i++) names[i].text.trim().isEmpty ? _seatNames[i] : names[i].text.trim()],
                         table: table,
+                        level: level,
                         name: game.text.trim().isEmpty ? duelDefaultName('Ludo') : game.text.trim(),
                       ),
                     )
@@ -173,7 +191,7 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
 
   void _fresh(NewLudo o) {
     final seats = [for (var i = 0; i < 4; i++) if (o.cfg[i] != 0) i];
-    _g = Ludo(seats, seed: widget.seed, names: o.names);
+    _g = Ludo(seats, seed: widget.seed, names: o.names)..level = o.level;
     _human = [for (var i = 0; i < 4; i++) o.cfg[i] == 1];
     _sg = SavedGame(id: SavedGames.newId(), game: 'ludo', name: o.name, mode: o.table ? 'table' : 'normal');
     _endShown = false;
@@ -283,13 +301,25 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
     _endShown = true;
     _save();
     final w = _g.winner!;
+    final humans = [for (final s in _g.seats) if (_human[s]) _g.names[s]];
+    final hasPc = _g.seats.any((s) => !_human[s]);
+    final stats = GameStats.parse(stows.gameStats.value)..ludoDone(humans: humans, winner: _human[w] ? _g.names[w] : null, level: hasPc ? _g.level : null);
+    stows.gameStats.value = stats.toJson();
+    final rec = stats.duels['ludoP:${_g.names[w]}'];
+    final lv = hasPc ? ' (Computer: ${duelLevelName(_g.level)})' : '';
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       bool? again;
       if (_human[w]) {
-        again = await showWinCelebration(context, title: '${_g.names[w]} gewinnt!', lines: ['Alle vier Figuren sind im Ziel.'], againKey: const Key('ludo-again'));
+        again = await showWinCelebration(
+          context,
+          title: '${_g.names[w]} gewinnt!',
+          badge: rec != null && rec.streak >= 2 ? '${rec.streak} Siege in Folge!' : null,
+          lines: ['Alle vier Figuren sind im Ziel$lv.', if (rec != null) '${_g.names[w]}: ${rec.won} Siege aus ${rec.played} Partien'],
+          againKey: const Key('ludo-again'),
+        );
       } else {
-        again = await showHumanEnd(context, title: '${_g.names[w]} gewinnt', reason: 'Alle vier Figuren von ${_g.names[w]} sind im Ziel.', againKey: const Key('ludo-again'));
+        again = await showHumanEnd(context, title: '${_g.names[w]} gewinnt', reason: 'Alle vier Figuren von ${_g.names[w]} sind im Ziel$lv.', againKey: const Key('ludo-again'));
       }
       if (again == true && mounted) await _newGame();
     });

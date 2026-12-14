@@ -7,7 +7,7 @@ import 'package:saber/data/prefs.dart';
 class GameSound {
   GameSound._();
 
-  static const _ch = MethodChannel('de.luckykvd.feder/sound');
+  static const _ch = MethodChannel('de.luckykvd.feder/gamesound');
 
   /// Namen: `card`, `piece`, `dice`, `win`.
   static void play(String name, {double volume = 0.6}) {
@@ -20,7 +20,7 @@ class GameSound {
       // Der erste Aufruf lädt nur; deshalb einmal kurz nachfassen.
       final ok = await _ch.invokeMethod<bool>('play', {'name': name, 'volume': volume});
       if (ok == false) {
-        await Future<void>.delayed(const Duration(milliseconds: 150));
+        await Future<void>.delayed(const Duration(milliseconds: 250));
         await _ch.invokeMethod<bool>('play', {'name': name, 'volume': volume});
       }
     } on MissingPluginException {

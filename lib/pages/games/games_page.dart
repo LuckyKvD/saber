@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/chess_page.dart';
 import 'package:saber/pages/games/dame_page.dart';
+import 'package:saber/pages/games/game_apps_section.dart';
 import 'package:saber/pages/games/ludo_page.dart';
 import 'package:saber/pages/games/maumau_page.dart';
 import 'package:saber/pages/games/solitaer_page.dart';
@@ -67,6 +68,7 @@ class _GamesPageState extends State<GamesPage> {
             subtitle: const Text('Würfelspiel für 1 bis 4 Menschen und Computer'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LudoPage())),
           ),
+          const GameAppsSection(),
         ],
       ),
     );

@@ -187,6 +187,7 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
           title: winner == null ? 'Remis' : '${_name(winner)} gewinnt!',
           reason: reason,
           againKey: const Key('chess-again'),
+          celebrate: winner != null,
         );
       } else {
         final o = winner == null ? DuelOutcome.draw : (winner == _me ? DuelOutcome.win : DuelOutcome.loss);
