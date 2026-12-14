@@ -175,14 +175,15 @@ class FigureImages extends ChangeNotifier {
       throw FormatException('Im ZIP ist kein vollständiger Satz: Ludo $l von $ludoCount, Schach $s von $schachCount, Dame $d von $dameCount, Backgammon $g von $bgCount, Hände $h von 4. Erwartet werden Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp oder bg_w_1.webp.');
     }
     await load();
-    await _store.deleteAll();
+    // Mehrere ZIPs nacheinander ergänzen sich: nur vollständige Gruppen aus diesem ZIP ersetzen die gleichnamigen Bilder, alles andere bleibt.
+    final ok = {'ludo_': l >= ludoCount, 'schach_': s >= schachCount, 'dame_': d >= dameCount, 'bg_': g >= bgCount, 'hand_': h >= 4};
     for (final e in found.entries) {
-      await _store.write('${e.key}$_suffix', e.value);
-      _bytes[e.key] = e.value;
+      if (ok.entries.any((g) => g.value && e.key.startsWith(g.key))) {
+        await _store.write('${e.key}$_suffix', e.value);
+        _bytes[e.key] = e.value;
+        _files.add(e.key);
+      }
     }
-    _files
-      ..clear()
-      ..addAll(found.keys);
     _bump();
     return (ludo: l, schach: s, dame: d, backgammon: g, skipped: skipped);
   }

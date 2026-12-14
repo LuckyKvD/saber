@@ -184,4 +184,18 @@ void main() {
     expect(find.byKey(const Key('figure-bg_w_1')), findsWidgets);
     expect(find.byKey(const Key('figure-bg_s_2')), findsWidgets);
   });
+
+  test('Mehrere ZIPs ergänzen sich', () async {
+    await FigureImages.instance.importZip(zipOf(ludoSet()));
+    await FigureImages.instance.importZip(zipOf(schachSet()));
+    await FigureImages.instance.importZip(zipOf(bgSet()));
+    await FigureImages.instance.importZip(zipOf(['hand_oben.webp', 'hand_rechts.webp', 'hand_links.webp', 'hand_unten.webp']));
+    final f = FigureImages.instance;
+    expect(f.hasLudo && f.hasSchach && f.hasBg && f.hasHands, isTrue);
+    expect(f.hasDame, isFalse);
+    // Unvollständige Gruppe neben einer vollständigen wird nicht übernommen.
+    await f.importZip(zipOf([...dameSet(), ...ludoSet().take(3)]));
+    expect(f.hasDame && f.hasLudo, isTrue);
+    expect(f.ludo, 16);
+  });
 }
