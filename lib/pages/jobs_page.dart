@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/net_icon.dart';
 import 'package:saber/components/offline_banner.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
@@ -112,8 +113,8 @@ class _JobsPageState extends State<JobsPage> {
         children: [
           ListTile(
             key: const Key('jobs-status'),
-            leading: Icon(offline ? Icons.cloud_off_outlined : Icons.cloud_done_outlined),
-            title: Text(offline ? 'Offline' : 'Online'),
+            leading: const NetIcon(size: 28),
+            title: Text(offline ? 'Offline' : 'Online (${NetIcon.describe(NetStatus.kind.value).$2})'),
             subtitle: Text(offline ? 'Kein Netz. Feder versucht nichts, bis die Verbindung wieder da ist; dann läuft alles von selbst.' : 'Wartendes wird automatisch übertragen.'),
           ),
           if (total > 0)

@@ -20,6 +20,7 @@ import 'package:go_router/go_router.dart';
 import 'package:path_to_regexp/path_to_regexp.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/net_icon.dart';
 import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/components/weather/weather_widgets.dart';
 import 'package:saber/data/agenda_widget.dart';
@@ -1278,6 +1279,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             : Row(
                 children: [
                   Text('${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
+                  const NetIcon(size: 16),
                   if (WeatherPlaceLine.visible())
                     const Expanded(
                       child: Padding(

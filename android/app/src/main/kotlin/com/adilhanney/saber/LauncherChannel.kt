@@ -142,6 +142,20 @@ class LauncherChannel(private val activity: Activity) {
                         launch(call.argument<String>("package")!!, call.argument<String>("class")!!, (call.argument<Number>("profile") ?: 0).toLong())
                         result.success(null)
                     }
+                    "netType" -> {
+                        // wifi, cell, roaming, other oder none (nichts nutzbar)
+                        val t = try {
+                            val cm = activity.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+                            if (caps == null || !caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                                !caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) "none"
+                            else if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) "wifi"
+                            else if (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR))
+                                (if (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING)) "cell" else "roaming")
+                            else "other"
+                        } catch (e: Throwable) { "other" }
+                        result.success(t)
+                    }
                     "isOnline" -> {
                         // Echte Verbindung (vom System geprüft): Flugmodus, keine SIM, Roaming aus → false.
                         val online = try {

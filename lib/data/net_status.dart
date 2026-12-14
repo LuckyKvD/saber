@@ -23,6 +23,9 @@ abstract class NetStatus {
   /// Wird nach dem Wechsel von offline auf online aufgerufen (Warteschlange und geplante Mails abarbeiten).
   static Future<void> Function()? onReconnect = catchUp;
 
+  /// `wifi`, `cell`, `roaming`, `other`, `none` oder `unknown` (noch nicht geprüft).
+  static final kind = ValueNotifier<String>('unknown');
+
   static Timer? _timer;
 
   static void start() {
@@ -35,7 +38,9 @@ abstract class NetStatus {
   static Future<void> check() async {
     var online = true;
     try {
-      online = await _channel.invokeMethod<bool>('isOnline') ?? true;
+      final t = await _channel.invokeMethod<String>('netType') ?? 'other';
+      kind.value = t;
+      online = t != 'none';
     } on Object {
       online = true;
     }

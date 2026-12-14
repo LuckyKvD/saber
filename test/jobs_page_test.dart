@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/net_icon.dart';
 import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/net_status.dart';
 import 'package:saber/data/offline/offline_queue.dart';
@@ -40,5 +41,14 @@ void main() {
     }
     expect(find.text('Neu: Milch'), findsNothing);
     expect(find.textContaining('Nichts wartet'), findsOneWidget);
+  });
+
+  testWidgets('Netz-Symbol zeigt WLAN, Roaming und Offline', (t) async {
+    for (final k in ['wifi', 'roaming', 'none']) {
+      NetStatus.kind.value = k;
+      await t.pumpWidget(const MaterialApp(home: Scaffold(body: NetIcon())));
+      expect(find.byKey(Key('net-icon-$k')), findsOneWidget);
+    }
+    NetStatus.kind.value = 'unknown';
   });
 }
