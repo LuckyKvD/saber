@@ -135,7 +135,9 @@ void main() {
       await t.tap(find.byKey(const Key('game-apps-add')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('game-pick-b.game')));
+      await t.pump();
       await t.tap(find.byKey(const Key('game-pick-a.emu')));
+      await t.pump();
       await t.tap(find.byKey(const Key('game-app-picker-ok')));
       await t.pumpAndSettle();
       expect(GameApps.parse(stows.gameApps.value).toSet(), {'a.emu', 'b.game'});
