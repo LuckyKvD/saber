@@ -11,7 +11,7 @@ import 'package:saber/data/games/ludo.dart';
 import 'package:saber/data/games/saved_games.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/ai_hand.dart';
-import 'package:saber/pages/games/tumbling_die.dart';
+import 'package:saber/pages/games/die3d.dart';
 import 'package:saber/pages/games/duel_common.dart';
 import 'package:saber/pages/games/game_rules.dart';
 import 'package:saber/pages/games/win_celebration.dart';
@@ -159,7 +159,6 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
   late List<bool> _human;
   var _rolling = false;
   var _face = 1;
-  var _angle = 0.0;
   var _token = 0;
   var _disposed = false;
   var _endShown = false;
@@ -283,13 +282,11 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
       if (_disposed || token != _token) return;
       setState(() {
         _face = _rnd.nextInt(6) + 1;
-        _angle = (_rnd.nextDouble() - 0.5) * 0.9;
       });
     }
     setState(() {
       _g.rollDie();
       _face = _g.roll!;
-      _angle = 0;
       _rolling = false;
     });
     _save();
@@ -432,7 +429,9 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
     const dieAt = [(2, 2), (7, 2), (7, 7), (2, 7)];
     const nameAt = [(2, 0), (7, 0), (7, 9), (2, 9)];
     for (final s in _g.seats) {
-      final turned = _table && (s == 0 || s == 1);
+      // Am Tisch: zu zweit sitzen die oberen Farben gegenüber (Kopfstand); ab drei Sitzen sitzt man seitlich,
+      // links (Rot, Grün) und rechts (Blau, Gelb) lesen die Schrift um eine Vierteldrehung gedreht.
+      final turns = !_table ? 0 : (_g.seats.length >= 3 ? (s == 0 || s == 3 ? 1 : 3) : (s == 0 || s == 1 ? 2 : 0));
       final mine = s == _g.turn && !_g.over;
       final value = mine ? _face : (_g.lastMove != null && _g.lastMove![0] == s ? 0 : 0);
       final d = dieAt[s];
@@ -443,7 +442,7 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
           width: cell * 2,
           height: cell * 2,
           child: RotatedBox(
-            quarterTurns: turned ? 2 : 0,
+            quarterTurns: turns,
             child: GestureDetector(
               key: Key('ludo-die-$s'),
               behavior: HitTestBehavior.opaque,
@@ -452,7 +451,7 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 200),
                   opacity: mine ? 1 : 0.28,
-                  child: TumblingDie(rolling: mine && _rolling, size: cell * 1.5, child: Transform.rotate(angle: mine ? _angle : 0, child: _DieFace(value: mine ? value : 6, size: cell * 1.5, color: _seatColors[s], ring: mine && _canRoll))),
+                  child: Die3D(key: Key('ludo-die-face-$s'), value: mine ? value : 6, size: cell * 1.6, rolling: mine && _rolling, color: _seatColors[s], ring: mine && _canRoll),
                 ),
               ),
             ),
@@ -467,7 +466,7 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
           width: cell * 2,
           height: cell * 2,
           child: RotatedBox(
-            quarterTurns: turned ? 2 : 0,
+            quarterTurns: turns,
             child: Center(
               child: Text(
                 _g.names[s],
@@ -542,58 +541,6 @@ class _Pawn extends StatelessWidget {
       ),
     );
   }
-}
-
-class _DieFace extends StatelessWidget {
-  const _DieFace({required this.value, required this.size, required this.color, required this.ring});
-
-  final int value;
-  final double size;
-  final Color color;
-  final bool ring;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const Key('ludo-die-face'),
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFFDF5),
-        borderRadius: BorderRadius.circular(size * 0.18),
-        border: Border.all(color: ring ? Colors.amber : color, width: ring ? 4 : 3),
-        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 5, offset: Offset(2, 3))],
-      ),
-      child: CustomPaint(painter: _PipPainter(value)),
-    );
-  }
-}
-
-class _PipPainter extends CustomPainter {
-  _PipPainter(this.value);
-
-  final int value;
-
-  static const _layout = <int, List<(int, int)>>{
-    1: [(1, 1)],
-    2: [(0, 0), (2, 2)],
-    3: [(0, 0), (1, 1), (2, 2)],
-    4: [(0, 0), (2, 0), (0, 2), (2, 2)],
-    5: [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)],
-    6: [(0, 0), (2, 0), (0, 1), (2, 1), (0, 2), (2, 2)],
-  };
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0xFF222222);
-    final w = size.width;
-    for (final p in _layout[value.clamp(1, 6)]!) {
-      canvas.drawCircle(Offset(w * (0.24 + 0.26 * p.$1), w * (0.24 + 0.26 * p.$2)), w * 0.075, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_PipPainter old) => old.value != value;
 }
 
 /// Auf dem Bildbrett: Plätze nicht mitspielender Farben abdunkeln.

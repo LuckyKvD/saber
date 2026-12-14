@@ -123,6 +123,24 @@ class SavedGames {
     return id is String ? byId(id) : null;
   }
 
+  /// Wird nach jeder Änderung aufgerufen (der Abgleich zwischen Geräten hängt sich hier ein).
+  static void Function()? onChanged;
+
+  /// Gelöschte Partien mit Zeitpunkt (ms), damit sie auf anderen Geräten nicht wieder auftauchen.
+  static Map<String, int> tombstones() {
+    final d = _read()['del'];
+    return d is Map ? {for (final e in d.entries) if (e.key is String && e.value is int) e.key as String: e.value as int} : {};
+  }
+
+  /// Ersetzt die Liste durch einen abgeglichenen Stand (ohne die Zeitstempel zu ändern).
+  static void replaceAll(List<SavedGame> list, Map<String, int> del) {
+    final data = _read();
+    final last = data['last'] is Map ? Map<String, dynamic>.from(data['last'] as Map) : <String, dynamic>{};
+    final ids = {for (final g in list) g.id};
+    last.removeWhere((_, v) => !ids.contains(v));
+    stows.savedGames.value = jsonEncode({'list': [for (final e in list) e.toJson()], 'last': last, 'del': del});
+  }
+
   static void upsert(SavedGame g) {
     g.updated = DateTime.now();
     final data = _read();
@@ -131,7 +149,9 @@ class SavedGames {
     if (list.length > maxGames) list.removeRange(maxGames, list.length);
     final last = data['last'] is Map ? Map<String, dynamic>.from(data['last'] as Map) : <String, dynamic>{};
     last[g.game] = g.id;
-    stows.savedGames.value = jsonEncode({'list': [for (final e in list) e.toJson()], 'last': last});
+    final del = tombstones()..remove(g.id);
+    stows.savedGames.value = jsonEncode({'list': [for (final e in list) e.toJson()], 'last': last, if (del.isNotEmpty) 'del': del});
+    onChanged?.call();
   }
 
   static void remove(String id) {
@@ -139,7 +159,9 @@ class SavedGames {
     final list = all()..removeWhere((e) => e.id == id);
     final last = data['last'] is Map ? Map<String, dynamic>.from(data['last'] as Map) : <String, dynamic>{};
     last.removeWhere((_, v) => v == id);
-    stows.savedGames.value = jsonEncode({'list': [for (final e in list) e.toJson()], 'last': last});
+    final del = tombstones()..[id] = DateTime.now().millisecondsSinceEpoch;
+    stows.savedGames.value = jsonEncode({'list': [for (final e in list) e.toJson()], 'last': last, 'del': del});
+    onChanged?.call();
   }
 
   static String newId() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);

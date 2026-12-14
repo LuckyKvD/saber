@@ -339,7 +339,8 @@ class LauncherChannel(private val activity: Activity) {
             o.setLaunchBounds(android.graphics.Rect(l, t, l + w, t + h))
             android.app.ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, 5)
             launcherApps.startMainActivity(ComponentName(pkg, cls), user, null, o.toBundle())
-            return null
+            // Ohne dieses Systemmerkmal ignoriert Android den Fenstermodus; es wird in den Entwickleroptionen eingeschaltet.
+            return if (activity.packageManager.hasSystemFeature("android.software.freeform_window_management")) null else "NOFEATURE"
         } catch (e: Throwable) {
             try { launch(pkg, cls, profile) } catch (_: Throwable) {}
             return e.javaClass.simpleName + (e.message?.let { ": " + it.take(120) } ?: "")

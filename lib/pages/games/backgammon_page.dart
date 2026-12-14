@@ -9,7 +9,7 @@ import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/saved_games.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/ai_hand.dart';
-import 'package:saber/pages/games/tumbling_die.dart';
+import 'package:saber/pages/games/die3d.dart';
 import 'package:saber/pages/games/duel_common.dart';
 import 'package:saber/pages/games/figure_image.dart';
 import 'package:saber/pages/games/game_rules.dart';
@@ -607,17 +607,17 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
       behavior: HitTestBehavior.opaque,
       onTap: _canRoll && mine ? _tapRoll : null,
       child: SizedBox(
-        height: 56,
+        height: 64,
         child: Center(
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (dice.isEmpty && !_rolling)
-                _BgDie(key: Key(top ? 'bg-die-idle-top' : 'bg-die-idle'), value: _face[0], size: 46, ring: _canRoll && mine, dim: !(_canRoll && mine)),
+                Die3D(key: Key(top ? 'bg-die-idle-top' : 'bg-die-idle'), value: _face[0], size: 52, rolling: false, color: Colors.brown.shade700, ring: _canRoll && mine, dim: !(_canRoll && mine)),
               if (dice.isEmpty && !_rolling) const SizedBox(width: 10),
-              if (dice.isEmpty && !_rolling) _BgDie(value: _face[1], size: 46, ring: _canRoll && mine, dim: !(_canRoll && mine)),
+              if (dice.isEmpty && !_rolling) Die3D(value: _face[1], size: 52, rolling: false, color: Colors.brown.shade700, ring: _canRoll && mine, dim: !(_canRoll && mine)),
               for (var i = 0; i < dice.length; i++) ...[
-                TumblingDie(rolling: _rolling, size: dice.length == 4 ? 40 : 46, child: _BgDie(key: Key(top ? 'bg-die-top-$i' : 'bg-die-$i'), value: _rolling ? _face[i % 2] : dice[i], size: dice.length == 4 ? 40 : 46, ring: false, dim: isUsed(i))),
+                Die3D(key: Key(top ? 'bg-die-top-$i' : 'bg-die-$i'), value: _rolling ? _face[i % 2] : dice[i], size: dice.length == 4 ? 46 : 52, rolling: _rolling, color: Colors.brown.shade700, dim: isUsed(i)),
                 const SizedBox(width: 10),
               ],
             ],
@@ -833,58 +833,4 @@ class _Checker extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BgDie extends StatelessWidget {
-  const _BgDie({super.key, required this.value, required this.size, required this.ring, required this.dim});
-
-  final int value;
-  final double size;
-  final bool ring;
-  final bool dim;
-
-  static const _layout = <int, List<(int, int)>>{
-    1: [(1, 1)],
-    2: [(0, 0), (2, 2)],
-    3: [(0, 0), (1, 1), (2, 2)],
-    4: [(0, 0), (2, 0), (0, 2), (2, 2)],
-    5: [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)],
-    6: [(0, 0), (2, 0), (0, 1), (2, 1), (0, 2), (2, 2)],
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: dim ? 0.3 : 1,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: const Color(0xFFFFFDF5),
-          borderRadius: BorderRadius.circular(size * 0.18),
-          border: Border.all(color: ring ? Colors.amber : Colors.brown.shade700, width: ring ? 4 : 2),
-          boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 5, offset: Offset(2, 3))],
-        ),
-        child: CustomPaint(painter: _Pips(value)),
-      ),
-    );
-  }
-}
-
-class _Pips extends CustomPainter {
-  _Pips(this.value);
-
-  final int value;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0xFF222222);
-    final w = size.width;
-    for (final p in _BgDie._layout[value.clamp(1, 6)]!) {
-      canvas.drawCircle(Offset(w * (0.24 + 0.26 * p.$1), w * (0.24 + 0.26 * p.$2)), w * 0.075, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Pips old) => old.value != value;
 }

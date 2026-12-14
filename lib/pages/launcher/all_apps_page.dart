@@ -205,7 +205,10 @@ class _AllAppsPageState extends State<AllAppsPage> {
   Future<void> _freeform(LauncherApp a) async {
     final err = await LauncherApi.launchFreeform(a);
     if (err != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(seconds: 8), content: Text('Fenstermodus nicht möglich ($err). Die App wurde normal gestartet.')));
+      final text = err == 'NOFEATURE'
+          ? 'Falls kein Fenster erschien: Dein Tablet hat Freiform-Fenster nicht eingeschaltet. Entwickleroptionen → „Freiform-Fenster aktivieren“ (bzw. „Desktop-Modus erzwingen“) einschalten und neu starten.'
+          : 'Fenstermodus nicht möglich ($err). Die App wurde normal gestartet.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(seconds: 12), content: Text(text)));
     }
   }
 
