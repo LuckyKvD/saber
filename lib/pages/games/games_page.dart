@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/chess_page.dart';
 import 'package:saber/pages/games/dame_page.dart';
+import 'package:saber/pages/games/ludo_page.dart';
 import 'package:saber/pages/games/maumau_page.dart';
 import 'package:saber/pages/games/solitaer_page.dart';
 import 'package:saber/pages/games/win_celebration.dart';
@@ -58,6 +59,13 @@ class _GamesPageState extends State<GamesPage> {
             title: const Text('Dame'),
             subtitle: const Text('Deutsche Dame mit Schlagzwang, drei Stufen'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DamePage())),
+          ),
+          ListTile(
+            key: const Key('game-ludo'),
+            leading: const Icon(Icons.casino),
+            title: const Text('Ludo'),
+            subtitle: const Text('Würfelspiel für 1 bis 4 Menschen und Computer'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LudoPage())),
           ),
         ],
       ),

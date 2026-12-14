@@ -323,6 +323,9 @@ class Stows {
   final maumauName = PlainStow('maumauName', '', volatile: !_isOnMainIsolate);
   /// Bestenliste der Spiele (JSON, nur dieses Gerät).
   final gameStats = PlainStow('gameStats', '', volatile: !_isOnMainIsolate);
+  /// Gemerkte Partien (Schach, Dame, Ludo) als JSON, nur auf diesem Gerät.
+  final savedGames = PlainStow('savedGames', '', volatile: !_isOnMainIsolate);
+
   /// Spielgeräusche (Karten, Steine, Würfel).
   final gameSound = PlainStow('gameSound', true, volatile: !_isOnMainIsolate);
 

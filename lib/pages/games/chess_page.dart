@@ -4,30 +4,37 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/games/chess.dart';
 import 'package:saber/data/games/game_sound.dart';
+import 'package:saber/data/games/saved_games.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/board_view.dart';
 import 'package:saber/pages/games/duel_common.dart';
+import 'package:saber/pages/games/game_rules.dart';
 import 'package:saber/pages/games/move_list.dart';
 import 'package:saber/pages/games/win_celebration.dart';
 
-/// Schach gegen den Computer: Figuren ziehen oder Feld antippen, dann Ziel antippen.
+/// Schach: gegen den Computer oder zu zweit. Figuren ziehen oder Feld antippen, dann Ziel antippen.
+/// Die Partie wird nach jedem Zug gemerkt und beim nächsten Öffnen fortgesetzt.
 class ChessPage extends StatefulWidget {
-  const ChessPage({super.key, this.ai, this.fen});
+  const ChessPage({super.key, this.ai, this.fen, this.resumeLast = true});
 
   /// Computergegner (Tests setzen einen eigenen); Standard rechnet in einem eigenen Isolate.
   final Future<String?> Function(String fen, int level)? ai;
 
-  /// Startstellung (Tests).
+  /// Startstellung (Tests); solche Partien werden nicht gemerkt.
   final String? fen;
+
+  /// Zuletzt offene Partie wieder aufnehmen.
+  final bool resumeLast;
 
   @override
   State<ChessPage> createState() => _ChessPageState();
 }
 
-class _ChessPageState extends State<ChessPage> {
+class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
   late Chess _g;
-  var _humanWhite = true;
+  late SavedGame _sg;
   final List<String> _labels = [];
+  final List<String> _ucis = [];
   int? _sel;
   List<int> _legal = [];
   int? _last;
@@ -38,105 +45,164 @@ class _ChessPageState extends State<ChessPage> {
 
   Future<String?> _ai(String fen, int level) => (widget.ai ?? chessBestMoveAsync)(fen, level);
 
-  int get _me => _humanWhite ? 0 : 1;
+  bool get _human => _sg.mode != 'ai';
+  int get _me => _sg.humanWhite ? 0 : 1;
+  bool _mine(int side) => _human || side == _me;
+  bool get _myTurn => !_ended && !_thinking && _mine(_g.side);
+  bool get _persist => widget.fen == null;
 
   @override
   void initState() {
     super.initState();
-    _new();
+    WidgetsBinding.instance.addObserver(this);
+    final last = widget.resumeLast && _persist ? SavedGames.last('schach') : null;
+    if (last != null) {
+      _load(last);
+    } else {
+      _sg = SavedGame(id: SavedGames.newId(), game: 'schach', name: duelDefaultName('Schach'), level: stows.duelLevel.value);
+      _start();
+    }
+  }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _save();
   }
 
   @override
   void dispose() {
+    _save();
+    WidgetsBinding.instance.removeObserver(this);
     _disposed = true;
     super.dispose();
   }
 
-  void _new() {
+  void _save() {
+    if (!_persist || _ucis.isEmpty && !_sg.finished) return;
+    _sg.moves = List.of(_ucis);
+    SavedGames.upsert(_sg);
+  }
+
+  void _start() {
     _g = widget.fen == null ? Chess.start() : Chess.fromFen(widget.fen!);
     _g.trackHistory = true;
     _labels.clear();
+    _ucis.clear();
     _sel = null;
-    _legal = _g.legalMoves();
     _last = null;
     _hint = null;
     _ended = false;
     _thinking = false;
-    if (_g.side != _me) WidgetsBinding.instance.addPostFrameCallback((_) => _aiMove());
+    _legal = _g.legalMoves();
+    if (!_mine(_g.side)) WidgetsBinding.instance.addPostFrameCallback((_) => _aiMove());
+  }
+
+  void _load(SavedGame g) {
+    _sg = g;
+    _start();
+    for (final u in g.moves) {
+      final m = _g.moveFromUci(u);
+      if (m == null) break;
+      _apply(m, sound: false);
+    }
+    _legal = _g.legalMoves();
+    if (g.finished) {
+      _ended = true;
+    } else if (!_mine(_g.side)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _aiMove());
+    }
   }
 
   /// Zug ausführen, in die Zugfolge eintragen und das Geräusch spielen.
-  void _record(int m) {
+  void _apply(int m, {bool sound = true}) {
     var label = chessMoveLabel(_g, m);
     final capture = _g.b[moveTo(m)] != 0;
+    _ucis.add(moveToUci(m));
     _g.makeMove(m);
     if (_g.inCheck) label += _g.legalMoves().isEmpty ? '#' : '+';
     _labels.add(label);
     _last = m;
-    GameSound.play('piece', volume: capture ? 0.8 : 0.55);
+    if (sound) GameSound.play('piece', volume: capture ? 0.8 : 0.55);
   }
 
   Future<void> _aiMove() async {
-    if (_disposed || _ended || _g.side == _me || _thinking) return;
+    if (_disposed || _ended || _mine(_g.side) || _thinking) return;
     setState(() => _thinking = true);
-    final uci = await _ai(_g.toFen(), stows.duelLevel.value);
+    final uci = await _ai(_g.toFen(), _sg.level);
     if (_disposed) return;
     final m = uci == null ? null : _g.moveFromUci(uci);
     setState(() {
       _thinking = false;
       if (m != null) {
-        _record(m);
+        _apply(m);
         _legal = _g.legalMoves();
       }
     });
+    _save();
     _checkEnd();
   }
+
+  String _name(int side) => side == 0 ? _sg.p1 : _sg.p2;
 
   void _checkEnd() {
     if (_ended || _disposed) return;
     final r = _g.result();
     if (r == ChessResult.ongoing) return;
-    _ended = true;
-    late final DuelOutcome o;
+    late final int? winner; // Seite oder null = Remis
     late final String reason;
     switch (r) {
       case ChessResult.checkmate:
-        // Der Spieler am Zug ist matt.
-        o = _g.side == _me ? DuelOutcome.loss : DuelOutcome.win;
-        reason = o == DuelOutcome.win ? 'Schachmatt! Du hast den König gefangen.' : 'Schachmatt – dein König ist gefangen.';
+        winner = 1 - _g.side;
+        reason = 'Schachmatt.';
       case ChessResult.stalemate:
-        o = DuelOutcome.draw;
+        winner = null;
         reason = 'Patt: Der Spieler am Zug kann nicht ziehen, steht aber nicht im Schach.';
       case ChessResult.drawFifty:
-        o = DuelOutcome.draw;
+        winner = null;
         reason = 'Remis nach der 50-Züge-Regel.';
       case ChessResult.drawMaterial:
-        o = DuelOutcome.draw;
-        reason = 'Remis: Zu wenig Material zum Mattsetzen.';
+        winner = null;
+        reason = 'Remis: zu wenig Material zum Mattsetzen.';
       case ChessResult.drawRepetition:
-        o = DuelOutcome.draw;
+        winner = null;
         reason = 'Remis durch dreifache Stellungswiederholung.';
       case ChessResult.ongoing:
         return;
     }
-    _finish(o, reason);
+    _finish(winner, reason);
   }
 
-  void _finish(DuelOutcome o, String reason) {
+  /// Partie beenden: [winner] ist die Seite des Siegers, null = Remis.
+  void _finish(int? winner, String reason) {
+    if (_ended) return;
+    _ended = true;
+    _sg.result = winner == null ? 'Remis' : (_human ? '${_name(winner)} gewinnt' : (winner == _me ? 'gewonnen' : 'verloren'));
+    _save();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      final again = await showDuelEnd(context, game: 'Schach', keyPrefix: 'schach', outcome: o, reason: reason, againKey: const Key('chess-again'));
-      if (again == true && mounted) setState(_new);
+      bool? again;
+      if (_human) {
+        again = await showHumanEnd(
+          context,
+          title: winner == null ? 'Remis' : '${_name(winner)} gewinnt!',
+          reason: reason,
+          againKey: const Key('chess-again'),
+        );
+      } else {
+        final o = winner == null ? DuelOutcome.draw : (winner == _me ? DuelOutcome.win : DuelOutcome.loss);
+        final text = winner == null
+            ? reason
+            : (o == DuelOutcome.win ? '$reason Du hast gewonnen.' : '$reason Der Computer hat gewonnen.');
+        again = await showDuelEnd(context, game: 'Schach', keyPrefix: 'schach', outcome: o, reason: text, againKey: const Key('chess-again'), level: _sg.level);
+      }
+      if (again == true && mounted) await _newGame();
     });
   }
-
-  bool get _myTurn => !_ended && !_thinking && _g.side == _me;
 
   void _pick(int sq) {
     if (!_myTurn) return;
     final p = _g.b[sq];
-    if (p != 0 && (p >> 3) == _me && _legal.any((m) => moveFrom(m) == sq)) {
+    if (p != 0 && (p >> 3) == _g.side && _legal.any((m) => moveFrom(m) == sq)) {
       setState(() {
         _sel = sq;
         _hint = null;
@@ -154,7 +220,7 @@ class _ChessPageState extends State<ChessPage> {
     final p = _g.b[sq];
     setState(() {
       _hint = null;
-      _sel = (p != 0 && (p >> 3) == _me && _legal.any((m) => moveFrom(m) == sq) && sq != s) ? sq : null;
+      _sel = (p != 0 && (p >> 3) == _g.side && _legal.any((m) => moveFrom(m) == sq) && sq != s) ? sq : null;
     });
   }
 
@@ -186,11 +252,12 @@ class _ChessPageState extends State<ChessPage> {
       m = options.firstWhere((o) => movePromo(o) == promo);
     }
     setState(() {
-      _record(m);
+      _apply(m);
       _sel = null;
       _hint = null;
       _legal = _g.legalMoves();
     });
+    _save();
     _checkEnd();
     if (!_ended) unawaited(_aiMove());
   }
@@ -198,21 +265,22 @@ class _ChessPageState extends State<ChessPage> {
   void _undo() {
     if (_thinking || _g.moveCount == 0) return;
     setState(() {
-      // Meinen letzten Zug und den Antwortzug des Computers zurücknehmen.
-      if (_g.side == _me && _g.moveCount >= 2) {
-        _g.unmake();
-        _g.unmake();
-        _labels.removeRange(_labels.length - 2, _labels.length);
-      } else if (_g.side != _me && _g.moveCount >= 1) {
+      // Gegen den Computer: meinen letzten Zug und seine Antwort zurücknehmen; zu zweit nur den letzten Zug.
+      final steps = (!_human && _g.side == _me && _g.moveCount >= 2) ? 2 : 1;
+      for (var i = 0; i < steps && _g.moveCount > 0; i++) {
         _g.unmake();
         _labels.removeLast();
+        _ucis.removeLast();
       }
       _ended = false;
+      _sg.result = null;
       _sel = null;
       _hint = null;
       _legal = _g.legalMoves();
       _last = _g.lastMove;
     });
+    _save();
+    if (!_ended && !_mine(_g.side)) unawaited(_aiMove());
   }
 
   Future<void> _showHint() async {
@@ -223,7 +291,52 @@ class _ChessPageState extends State<ChessPage> {
     if (m != null) setState(() => _hint = [moveFrom(m), moveTo(m)]);
   }
 
-  Widget _piece(int p, double cell) => SizedBox(width: cell, height: cell, child: CustomPaint(painter: _PiecePainter(p & 7, (p >> 3) == 0)));
+  Future<void> _newGame() async {
+    final o = await showNewDuelDialog(context, title: 'Schach', whiteLabel: 'Weiß', blackLabel: 'Schwarz');
+    if (o == null || !mounted) return;
+    if (!_ended) _save();
+    stows.duelLevel.value = o.level;
+    setState(() {
+      _sg = SavedGame(id: SavedGames.newId(), game: 'schach', name: o.name, mode: o.mode, level: o.level, humanWhite: o.humanWhite, p1: o.mode == 'ai' ? 'Du' : o.p1, p2: o.mode == 'ai' ? 'Computer' : o.p2);
+      _start();
+    });
+  }
+
+  Future<void> _openSaved() async {
+    final g = await showSavedGamesDialog(context, 'schach', currentId: _sg.id);
+    if (g == null || !mounted) return;
+    _save();
+    setState(() => _load(g));
+  }
+
+  Future<void> _draw() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Remis vereinbaren?'),
+        content: const Text('Sind beide Spieler einverstanden?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Nein')),
+          FilledButton(key: const Key('chess-draw-ok'), onPressed: () => Navigator.pop(c, true), child: const Text('Ja, Remis')),
+        ],
+      ),
+    );
+    if (ok == true) _finish(null, 'Remis vereinbart.');
+  }
+
+  Widget _piece(int p, double cell) {
+    final turned = _sg.mode == 'table' && (p >> 3) == 1;
+    final w = SizedBox(width: cell, height: cell, child: CustomPaint(painter: _PiecePainter(p & 7, (p >> 3) == 0)));
+    return turned ? RotatedBox(quarterTurns: 2, child: w) : w;
+  }
+
+  String _statusFor(int side) {
+    if (_ended) return 'Partie beendet.';
+    if (_g.side != side) return '';
+    if (_thinking) return 'Computer überlegt …';
+    final who = _human ? '${_name(side)}, du' : 'Du';
+    return _g.inCheck ? 'Schach! $who bist dran.' : '$who bist dran.';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -239,41 +352,34 @@ class _ChessPageState extends State<ChessPage> {
     if (_sel != null) marks[_sel!] = const Color(0x8866BB6A);
     if (!_ended && _g.inCheck) marks[_g.kingPos[_g.side]] = const Color(0x99E53935);
     final dots = <int>{if (_sel != null) for (final m in _legal) if (moveFrom(m) == _sel) moveTo(m)};
-    final status = _ended
-        ? 'Partie beendet.'
-        : _thinking
-        ? 'Computer überlegt …'
-        : _g.side == _me
-        ? (_g.inCheck ? 'Schach! Du bist dran.' : 'Du bist dran.')
-        : '';
+    final flipped = _sg.mode == 'pass' ? _g.side == 1 : (_sg.mode == 'ai' ? !_sg.humanWhite : false);
+    final aiStatus = _statusFor(_human ? _g.side : _me);
+    const statusStyle = TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16);
+    final modeText = _human ? '2 Spieler' : duelLevelName(_sg.level);
     return Scaffold(
       appBar: AppBar(
-        title: Text('Schach · ${duelLevelName(stows.duelLevel.value)}'),
+        title: Text('Schach · $modeText'),
         actions: [
           IconButton(key: const Key('chess-hint'), tooltip: 'Tipp', icon: const Icon(Icons.lightbulb_outline), onPressed: _myTurn ? _showHint : null),
           IconButton(key: const Key('chess-undo'), tooltip: 'Zug zurück', icon: const Icon(Icons.undo), onPressed: (!_thinking && _g.moveCount > 0) ? _undo : null),
           PopupMenuButton<String>(
             key: const Key('chess-menu'),
             onSelected: (v) async {
-              if (v == 'new') setState(_new);
-              if (v.startsWith('level')) {
-                stows.duelLevel.value = int.parse(v.substring(5));
-                setState(_new);
-              }
-              if (v == 'side') {
-                _humanWhite = !_humanWhite;
-                setState(_new);
-              }
+              if (v == 'new') await _newGame();
+              if (v == 'saved') await _openSaved();
+              if (v == 'rules') await showGameRules(context, 'schach', 'Schach');
+              if (v == 'draw') await _draw();
               if (v == 'resign' && !_ended && !_thinking) {
-                _ended = true;
-                _finish(DuelOutcome.loss, 'Du hast aufgegeben.');
+                final loser = _human ? _g.side : _me;
+                _finish(1 - loser, _human ? '${_name(loser)} gibt auf.' : 'Du hast aufgegeben.');
               }
-              if (v == 'stats') await showGameStats(context);
+              if (v == 'stats' && mounted) await showGameStats(context);
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(value: 'new', child: Text('Neues Spiel')),
-              ...duelLevelItems(),
-              PopupMenuItem(value: 'side', child: Text(_humanWhite ? 'Mit Schwarz spielen (neues Spiel)' : 'Mit Weiß spielen (neues Spiel)')),
+              const PopupMenuItem(value: 'new', child: Text('Neues Spiel …')),
+              const PopupMenuItem(value: 'saved', child: Text('Gemerkte Partien …')),
+              const PopupMenuItem(value: 'rules', child: Text('Regeln')),
+              if (_human) const PopupMenuItem(value: 'draw', child: Text('Remis vereinbaren')),
               const PopupMenuItem(value: 'resign', child: Text('Aufgeben')),
               const PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
             ],
@@ -284,20 +390,26 @@ class _ChessPageState extends State<ChessPage> {
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Text(status, key: const Key('chess-status'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-            ),
+            if (_sg.mode == 'table')
+              Padding(
+                padding: const EdgeInsets.all(6),
+                child: RotatedBox(quarterTurns: 2, child: Text(_statusFor(1), key: const Key('chess-status-top'), style: statusStyle)),
+              ),
+            if (_sg.mode != 'table')
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Text(aiStatus, key: const Key('chess-status'), style: statusStyle),
+              ),
             Expanded(
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: BoardView(
-                    flipped: !_humanWhite,
+                    flipped: flipped,
                     marks: marks,
                     dots: dots,
                     pieceAt: (sq, cell) => _g.b[sq] == 0 ? null : _piece(_g.b[sq], cell),
-                    canDrag: (sq) => _myTurn && _g.b[sq] != 0 && (_g.b[sq] >> 3) == _me && _legal.any((m) => moveFrom(m) == sq),
+                    canDrag: (sq) => _myTurn && _g.b[sq] != 0 && (_g.b[sq] >> 3) == _g.side && _legal.any((m) => moveFrom(m) == sq),
                     onTap: _tap,
                     onPick: _pick,
                     onMove: _drop,
@@ -305,9 +417,14 @@ class _ChessPageState extends State<ChessPage> {
                 ),
               ),
             ),
-            MoveList(moves: _labels),
+            if (_sg.mode == 'table')
+              Padding(
+                padding: const EdgeInsets.all(6),
+                child: Text(_statusFor(0), key: const Key('chess-status'), style: statusStyle),
+              ),
+            MoveList(moves: _labels, whiteName: _sg.p1, blackName: _sg.p2),
             Padding(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(8),
               child: Text(_last == null ? 'Weiß beginnt.' : 'Letzter Zug: ${squareName(moveFrom(_last!))}–${squareName(moveTo(_last!))}', style: const TextStyle(color: Colors.white70)),
             ),
           ],

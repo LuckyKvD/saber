@@ -139,6 +139,7 @@ void main() {
   test('Letzte Karte und Aktion je Spieler werden gemerkt', () {
     final g = MauMau.deal(Random(4), _names);
     expect(g.lastPlayed, everyElement(isNull));
+    g.pass(); // Mensch setzt aus, damit die Computerspieler dran sind
     var guard = 0;
     while (g.current != 0 && guard++ < 10) {
       g.aiTurn();

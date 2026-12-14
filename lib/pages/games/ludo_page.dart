@@ -1,0 +1,570 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/games/game_sound.dart';
+import 'package:saber/data/games/ludo.dart';
+import 'package:saber/data/games/saved_games.dart';
+import 'package:saber/pages/games/duel_common.dart';
+import 'package:saber/pages/games/game_rules.dart';
+import 'package:saber/pages/games/win_celebration.dart';
+
+const _seatColors = [Color(0xFFE53935), Color(0xFF1E88E5), Color(0xFFFDD835), Color(0xFF43A047)];
+const _seatNames = ['Rot', 'Blau', 'Gelb', 'Grün'];
+
+/// Einstellung eines Sitzes im Dialog: 0 aus, 1 Mensch, 2 Computer.
+class NewLudo {
+  NewLudo({required this.cfg, required this.names, required this.table, required this.name});
+
+  final List<int> cfg;
+  final List<String> names;
+  final bool table;
+  final String name;
+}
+
+Future<NewLudo?> showNewLudoDialog(BuildContext context) {
+  final cfg = [1, 2, 2, 2];
+  final names = [for (var i = 0; i < 4; i++) TextEditingController(text: i == 0 ? 'Spieler 1' : 'Computer ${_seatNames[i]}')];
+  final game = TextEditingController(text: duelDefaultName('Ludo'));
+  var table = false;
+  return showDialog<NewLudo>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, setS) {
+        final active = cfg.where((e) => e != 0).length;
+        final humans = cfg.where((e) => e == 1).length;
+        final ok = active >= 2 && humans >= 1;
+        return AlertDialog(
+          key: const Key('new-ludo-dialog'),
+          title: const Text('Neues Spiel: Ludo'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < 4; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: [
+                        Container(width: 18, height: 18, decoration: BoxDecoration(color: _seatColors[i], shape: BoxShape.circle, border: Border.all(color: Colors.black54))),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: SegmentedButton<int>(
+                          key: Key('seat-$i'),
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(value: 0, label: Text('Aus')),
+                            ButtonSegment(value: 1, label: Text('Mensch')),
+                            ButtonSegment(value: 2, label: Text('PC')),
+                          ],
+                          selected: {cfg[i]},
+                          onSelectionChanged: (s) => setS(() {
+                            cfg[i] = s.first;
+                            if (cfg[i] == 1 && names[i].text.startsWith('Computer')) names[i].text = 'Spieler ${i + 1}';
+                            if (cfg[i] == 2 && names[i].text.startsWith('Spieler')) names[i].text = 'Computer ${_seatNames[i]}';
+                          }),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                for (var i = 0; i < 4; i++)
+                  if (cfg[i] != 0) TextField(key: Key('ludo-name-$i'), controller: names[i], maxLength: 14, decoration: InputDecoration(labelText: 'Name (${_seatNames[i]})', counterText: '')),
+                SwitchListTile(
+                  key: const Key('ludo-table'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Tablet liegt zwischen den Spielern'),
+                  subtitle: const Text('Namen und Würfel der oberen Spieler stehen auf dem Kopf'),
+                  value: table,
+                  onChanged: (v) => setS(() => table = v),
+                ),
+                TextField(key: const Key('ludo-game-name'), controller: game, maxLength: 30, decoration: const InputDecoration(labelText: 'Name der Partie')),
+                if (!ok) const Text('Mindestens zwei Spieler, davon ein Mensch.', style: TextStyle(color: Colors.redAccent)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
+            FilledButton(
+              key: const Key('new-ludo-ok'),
+              onPressed: ok
+                  ? () => Navigator.pop(
+                      c,
+                      NewLudo(
+                        cfg: List.of(cfg),
+                        names: [for (var i = 0; i < 4; i++) names[i].text.trim().isEmpty ? _seatNames[i] : names[i].text.trim()],
+                        table: table,
+                        name: game.text.trim().isEmpty ? duelDefaultName('Ludo') : game.text.trim(),
+                      ),
+                    )
+                  : null,
+              child: const Text('Starten'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// Ludo für 1–4 Menschen und Computer. Die Partie wird nach jedem Zug gemerkt.
+class LudoPage extends StatefulWidget {
+  const LudoPage({super.key, this.seed, this.resumeLast = true, this.aiDelay = const Duration(milliseconds: 1100), this.rollTime = const Duration(milliseconds: 800)});
+
+  final int? seed;
+  final bool resumeLast;
+
+  /// Pause des Computers zwischen Würfeln, Figur-Wahl und Ziehen (damit man folgen kann).
+  final Duration aiDelay;
+
+  /// Dauer der Würfel-Animation.
+  final Duration rollTime;
+
+  @override
+  State<LudoPage> createState() => _LudoPageState();
+}
+
+class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
+  late Ludo _g;
+  late SavedGame _sg;
+  late List<bool> _human;
+  var _rolling = false;
+  var _face = 1;
+  var _angle = 0.0;
+  var _token = 0;
+  var _disposed = false;
+  var _endShown = false;
+  final _rnd = Random();
+
+  bool get _table => _sg.mode == 'table';
+  bool get _humanTurn => _human[_g.turn];
+  bool get _canRoll => !_g.over && !_rolling && _g.roll == null && _humanTurn;
+  bool get _canPick => !_g.over && !_rolling && _g.roll != null && _g.options.isNotEmpty && _humanTurn;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final last = widget.resumeLast ? SavedGames.last('ludo') : null;
+    if (last == null || !_load(last)) {
+      _fresh(NewLudo(cfg: [1, 2, 2, 2], names: ['Spieler 1', 'Computer Blau', 'Computer Gelb', 'Computer Grün'], table: false, name: duelDefaultName('Ludo')));
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_advance()));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _save();
+  }
+
+  @override
+  void dispose() {
+    _save();
+    WidgetsBinding.instance.removeObserver(this);
+    _disposed = true;
+    _token++;
+    super.dispose();
+  }
+
+  void _fresh(NewLudo o) {
+    final seats = [for (var i = 0; i < 4; i++) if (o.cfg[i] != 0) i];
+    _g = Ludo(seats, seed: widget.seed, names: o.names);
+    _human = [for (var i = 0; i < 4; i++) o.cfg[i] == 1];
+    _sg = SavedGame(id: SavedGames.newId(), game: 'ludo', name: o.name, mode: o.table ? 'table' : 'normal');
+    _endShown = false;
+    _rolling = false;
+    _token++;
+    _store();
+  }
+
+  bool _load(SavedGame g) {
+    final x = g.extra;
+    if (x == null) return false;
+    final game = x['g'];
+    final h = x['h'];
+    if (game is! Map || h is! List || h.length != 4) return false;
+    final loaded = Ludo.fromJson(Map<String, dynamic>.from(game), seed: widget.seed);
+    if (loaded == null) return false;
+    _g = loaded;
+    _human = [for (final e in h) e == true];
+    _sg = g;
+    _endShown = g.finished;
+    _rolling = false;
+    _token++;
+    return true;
+  }
+
+  void _store() {
+    _sg.extra = {'g': _g.toJson(), 'h': _human};
+    if (_g.over) _sg.result = '${_g.names[_g.winner!]} gewinnt';
+  }
+
+  void _save() {
+    _store();
+    SavedGames.upsert(_sg);
+  }
+
+  /// Läuft, bis ein Mensch etwas tun muss oder die Partie zu Ende ist.
+  Future<void> _advance() async {
+    final token = ++_token;
+    bool alive() => !_disposed && token == _token && mounted;
+    while (alive() && !_g.over) {
+      if (_g.roll == null) {
+        if (_humanTurn) return; // wartet auf Tippen auf den Würfel
+        await Future<void>.delayed(widget.aiDelay);
+        if (!alive()) return;
+        await _doRoll(token);
+        if (!alive()) return;
+      }
+      if (_g.options.isEmpty) {
+        await Future<void>.delayed(widget.aiDelay);
+        if (!alive()) return;
+        setState(_g.skip);
+        _save();
+        continue;
+      }
+      if (_humanTurn) return; // wartet auf die Wahl der Figur
+      await Future<void>.delayed(widget.aiDelay);
+      if (!alive()) return;
+      _movePiece(_g.aiChoose(_g.options));
+    }
+    if (alive() && _g.over) _finish();
+  }
+
+  Future<void> _doRoll(int token) async {
+    setState(() => _rolling = true);
+    GameSound.play('dice');
+    const steps = 8;
+    for (var i = 0; i < steps; i++) {
+      await Future<void>.delayed(widget.rollTime ~/ steps);
+      if (_disposed || token != _token) return;
+      setState(() {
+        _face = _rnd.nextInt(6) + 1;
+        _angle = (_rnd.nextDouble() - 0.5) * 0.9;
+      });
+    }
+    setState(() {
+      _g.rollDie();
+      _face = _g.roll!;
+      _angle = 0;
+      _rolling = false;
+    });
+    _save();
+  }
+
+  Future<void> _tapDie() async {
+    if (!_canRoll) return;
+    final token = ++_token;
+    await _doRoll(token);
+    if (_disposed || token != _token) return;
+    unawaited(_advance());
+  }
+
+  void _movePiece(int i) {
+    if (!_g.options.contains(i)) return;
+    setState(() => _g.move(i));
+    GameSound.play('piece', volume: _g.note.contains('schlägt') ? 0.9 : 0.55);
+    _save();
+  }
+
+  void _tapPiece(int seat, int i) {
+    if (!_canPick || seat != _g.turn) return;
+    _movePiece(i);
+    unawaited(_advance());
+  }
+
+  void _finish() {
+    if (_endShown || !_g.over) return;
+    _endShown = true;
+    _save();
+    final w = _g.winner!;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      bool? again;
+      if (_human[w]) {
+        again = await showWinCelebration(context, title: '${_g.names[w]} gewinnt!', lines: ['Alle vier Figuren sind im Ziel.'], againKey: const Key('ludo-again'));
+      } else {
+        again = await showHumanEnd(context, title: '${_g.names[w]} gewinnt', reason: 'Alle vier Figuren von ${_g.names[w]} sind im Ziel.', againKey: const Key('ludo-again'));
+      }
+      if (again == true && mounted) await _newGame();
+    });
+  }
+
+  Future<void> _newGame() async {
+    final o = await showNewLudoDialog(context);
+    if (o == null || !mounted) return;
+    if (!_g.over) _save();
+    setState(() => _fresh(o));
+    unawaited(_advance());
+  }
+
+  Future<void> _openSaved() async {
+    final g = await showSavedGamesDialog(context, 'ludo', currentId: _sg.id);
+    if (g == null || !mounted) return;
+    _save();
+    if (_load(g)) {
+      setState(() {});
+      unawaited(_advance());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final turnSeat = _g.turn;
+    final status = _g.over ? _g.note : (_canRoll ? '${_g.names[turnSeat]}: Tippe auf den Würfel.' : (_canPick ? '${_g.names[turnSeat]}: Tippe eine leuchtende Figur an.' : _g.note));
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Ludo'),
+        actions: [
+          IconButton(
+            key: const Key('ludo-roll'),
+            tooltip: 'Würfeln',
+            icon: const Icon(Icons.casino_outlined),
+            onPressed: _canRoll ? _tapDie : null,
+          ),
+          PopupMenuButton<String>(
+            key: const Key('ludo-menu'),
+            onSelected: (v) async {
+              if (v == 'new') await _newGame();
+              if (v == 'saved') await _openSaved();
+              if (v == 'rules') await showGameRules(context, 'ludo', 'Ludo');
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'new', child: Text('Neues Spiel …')),
+              PopupMenuItem(value: 'saved', child: Text('Gemerkte Partien …')),
+              PopupMenuItem(value: 'rules', child: Text('Regeln')),
+            ],
+          ),
+        ],
+      ),
+      backgroundColor: const Color(0xFF2B2118),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Text(status, key: const Key('ludo-status'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+            ),
+            Expanded(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final side = min(box.maxWidth, box.maxHeight);
+                      return SizedBox(width: side, height: side, child: _board(side / 11));
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _board(double cell) {
+    final children = <Widget>[
+      Positioned.fill(child: CustomPaint(painter: _BoardPainter(_g.seats))),
+    ];
+    // Würfel- und Namensblöcke der Sitze.
+    const dieAt = [(2, 2), (7, 2), (7, 7), (2, 7)];
+    const nameAt = [(2, 0), (7, 0), (7, 9), (2, 9)];
+    for (final s in _g.seats) {
+      final turned = _table && (s == 0 || s == 1);
+      final mine = s == _g.turn && !_g.over;
+      final value = mine ? _face : (_g.lastMove != null && _g.lastMove![0] == s ? 0 : 0);
+      final d = dieAt[s];
+      children.add(
+        Positioned(
+          left: d.$1 * cell,
+          top: d.$2 * cell,
+          width: cell * 2,
+          height: cell * 2,
+          child: RotatedBox(
+            quarterTurns: turned ? 2 : 0,
+            child: GestureDetector(
+              key: Key('ludo-die-$s'),
+              behavior: HitTestBehavior.opaque,
+              onTap: mine ? _tapDie : null,
+              child: Center(
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 200),
+                  opacity: mine ? 1 : 0.28,
+                  child: Transform.rotate(angle: mine ? _angle : 0, child: _DieFace(value: mine ? value : 6, size: cell * 1.5, color: _seatColors[s], ring: mine && _canRoll)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final n = nameAt[s];
+      children.add(
+        Positioned(
+          left: n.$1 * cell,
+          top: n.$2 * cell,
+          width: cell * 2,
+          height: cell * 2,
+          child: RotatedBox(
+            quarterTurns: turned ? 2 : 0,
+            child: Center(
+              child: Text(
+                _g.names[s],
+                key: Key('ludo-name-label-$s'),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: mine ? Colors.white : Colors.white60, fontWeight: mine ? FontWeight.bold : FontWeight.normal, fontSize: max(11, cell * 0.36)),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    // Figuren
+    for (final s in _g.seats) {
+      for (var i = 0; i < 4; i++) {
+        final c = ludoCellOf(s, _g.pos[s][i], i);
+        final movable = _canPick && s == _g.turn && _g.options.contains(i);
+        children.add(
+          AnimatedPositioned(
+            key: Key('ludo-piece-$s-$i'),
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeInOut,
+            left: c.$1 * cell + cell * 0.08,
+            top: c.$2 * cell + cell * 0.08,
+            width: cell * 0.84,
+            height: cell * 0.84,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: movable ? () => _tapPiece(s, i) : null,
+              child: _Pawn(color: _seatColors[s], glow: movable),
+            ),
+          ),
+        );
+      }
+    }
+    return Stack(clipBehavior: Clip.none, children: children);
+  }
+}
+
+class _Pawn extends StatelessWidget {
+  const _Pawn({required this.color, required this.glow});
+
+  final Color color;
+  final bool glow;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(colors: [Color.lerp(color, Colors.white, 0.45)!, color, Color.lerp(color, Colors.black, 0.35)!], stops: const [0, 0.55, 1], center: const Alignment(-0.35, -0.35)),
+        border: Border.all(color: glow ? Colors.white : Colors.black87, width: glow ? 3 : 1.5),
+        boxShadow: [BoxShadow(color: glow ? Colors.white70 : Colors.black45, blurRadius: glow ? 9 : 3, spreadRadius: glow ? 2 : 0, offset: glow ? Offset.zero : const Offset(1, 2))],
+      ),
+    );
+  }
+}
+
+class _DieFace extends StatelessWidget {
+  const _DieFace({required this.value, required this.size, required this.color, required this.ring});
+
+  final int value;
+  final double size;
+  final Color color;
+  final bool ring;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('ludo-die-face'),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFDF5),
+        borderRadius: BorderRadius.circular(size * 0.18),
+        border: Border.all(color: ring ? Colors.amber : color, width: ring ? 4 : 3),
+        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 5, offset: Offset(2, 3))],
+      ),
+      child: CustomPaint(painter: _PipPainter(value)),
+    );
+  }
+}
+
+class _PipPainter extends CustomPainter {
+  _PipPainter(this.value);
+
+  final int value;
+
+  static const _layout = <int, List<(int, int)>>{
+    1: [(1, 1)],
+    2: [(0, 0), (2, 2)],
+    3: [(0, 0), (1, 1), (2, 2)],
+    4: [(0, 0), (2, 0), (0, 2), (2, 2)],
+    5: [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)],
+    6: [(0, 0), (2, 0), (0, 1), (2, 1), (0, 2), (2, 2)],
+  };
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0xFF222222);
+    final w = size.width;
+    for (final p in _layout[value.clamp(1, 6)]!) {
+      canvas.drawCircle(Offset(w * (0.24 + 0.26 * p.$1), w * (0.24 + 0.26 * p.$2)), w * 0.075, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PipPainter old) => old.value != value;
+}
+
+class _BoardPainter extends CustomPainter {
+  _BoardPainter(this.active);
+
+  final List<int> active;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cell = size.width / 11;
+    Offset ctr((int, int) c) => Offset((c.$1 + 0.5) * cell, (c.$2 + 0.5) * cell);
+    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(cell * 0.4)), Paint()..color = const Color(0xFFD9BE8A));
+    for (var s = 0; s < 4; s++) {
+      final on = active.contains(s);
+      final base = _seatColors[s];
+      final tint = on ? base : Colors.grey;
+      final hx = ludoHouse[s].map((e) => e.$1).reduce(min).toDouble();
+      final hy = ludoHouse[s].map((e) => e.$2).reduce(min).toDouble();
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(hx * cell + cell * 0.05, hy * cell + cell * 0.05, cell * 1.9, cell * 1.9), Radius.circular(cell * 0.3)),
+        Paint()..color = tint.withValues(alpha: on ? 0.55 : 0.25),
+      );
+      for (final c in ludoHouse[s]) {
+        canvas.drawCircle(ctr(c), cell * 0.38, Paint()..color = Colors.black.withValues(alpha: 0.25));
+      }
+      for (final c in ludoLane[s]) {
+        canvas.drawCircle(ctr(c), cell * 0.4, Paint()..color = tint.withValues(alpha: on ? 0.85 : 0.35));
+        canvas.drawCircle(ctr(c), cell * 0.4, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.5..color = Colors.black54);
+      }
+    }
+    for (var i = 0; i < 40; i++) {
+      final isStart = i % 10 == 0;
+      final seat = i ~/ 10;
+      final fill = isStart ? (active.contains(seat) ? _seatColors[seat] : Colors.grey) : const Color(0xFFFFF6DF);
+      canvas.drawCircle(ctr(ludoLoop[i]), cell * 0.4, Paint()..color = fill);
+      canvas.drawCircle(ctr(ludoLoop[i]), cell * 0.4, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.5..color = Colors.black54);
+    }
+    // Mitte
+    canvas.drawCircle(ctr((5, 5)), cell * 0.42, Paint()..color = const Color(0xFFFFD54F));
+    canvas.drawCircle(ctr((5, 5)), cell * 0.42, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = Colors.black54);
+  }
+
+  @override
+  bool shouldRepaint(_BoardPainter old) => old.active.length != active.length;
+}
