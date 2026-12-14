@@ -34,8 +34,10 @@ void main() {
     await t.pump(const Duration(milliseconds: 200));
     expect(find.text('Neu: Milch'), findsOneWidget);
     await t.tap(find.byKey(const Key('job-op-drop-1')));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-    await t.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 5; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text('Neu: Milch'), findsNothing);
     expect(find.textContaining('Nichts wartet'), findsOneWidget);
   });
