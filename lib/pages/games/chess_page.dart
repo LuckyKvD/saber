@@ -427,8 +427,11 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Stack(children: [
+                  child: BoardFrame(
+                    skinName: 'brett_schach',
+                    child: Stack(children: [
                     BoardView(
+                    skin: BoardSkin.usable('brett_schach'),
                     flipped: flipped,
                     marks: marks,
                     dots: dots,
@@ -440,6 +443,7 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
                     ),
                     Positioned.fill(child: AiHandOverlay(controller: _hand)),
                   ]),
+                  ),
                 ),
               ),
             ),

@@ -18,7 +18,7 @@ abstract class Speech {
     if (_wired) return;
     _wired = true;
     _ch.setMethodCallHandler((call) async {
-      if (call.method == 'partial') _onPartial?.call(call.arguments as String);
+      if (call.method == 'partial') _onPartial?.call(tidy(call.arguments as String));
     });
   }
 
@@ -39,12 +39,33 @@ abstract class Speech {
     _wire();
     _onPartial = onPartial;
     try {
-      return (await _ch.invokeMethod<String>('listen', {'lang': lang})) ?? '';
+      return tidy((await _ch.invokeMethod<String>('listen', {'lang': lang})) ?? '');
     } on PlatformException catch (e) {
       throw StateError(e.message ?? 'Spracherkennung fehlgeschlagen.');
     } finally {
       _onPartial = null;
     }
+  }
+
+  /// Diktierten Text glätten: Leerzeichen bereinigen, Satzanfänge großschreiben.
+  /// Echte Rechtschreibkorrektur (Hauptwörter, Kommas) kann Feder nicht; das hängt an der Spracherkennung des Geräts.
+  static String tidy(String raw) {
+    final t = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (t.isEmpty) return t;
+    final b = StringBuffer();
+    var up = true;
+    for (final r in t.runes) {
+      final ch = String.fromCharCode(r);
+      if (up && RegExp(r'\p{L}', unicode: true).hasMatch(ch)) {
+        b.write(ch.toUpperCase());
+        up = false;
+      } else {
+        b.write(ch);
+        if (up && RegExp(r'[#@\d]').hasMatch(ch)) up = false; // #Tags und Zahlen nicht verändern
+      }
+      if (ch == '.' || ch == '!' || ch == '?') up = true;
+    }
+    return b.toString();
   }
 
   static Future<void> stop() async {

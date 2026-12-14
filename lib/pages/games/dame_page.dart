@@ -430,8 +430,11 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Stack(children: [
+                  child: BoardFrame(
+                    skinName: 'brett_dame',
+                    child: Stack(children: [
                     BoardView(
+                    skin: BoardSkin.usable('brett_dame'),
                     flipped: flipped,
                     marks: marks,
                     dots: _targets,
@@ -443,6 +446,7 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
                     ),
                     Positioned.fill(child: AiHandOverlay(controller: _hand)),
                   ]),
+                  ),
                 ),
               ),
             ),

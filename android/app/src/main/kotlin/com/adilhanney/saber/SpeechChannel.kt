@@ -82,6 +82,8 @@ class SpeechChannel(private val activity: Activity) {
                             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                            // Ab Android 13: Satzzeichen und Großschreibung durch die Erkennung (wo vom Anbieter unterstützt).
+                            putExtra("android.speech.extra.ENABLE_FORMATTING", "quality")
                             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
                         }
                         rec.startListening(intent)

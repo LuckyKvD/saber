@@ -13,6 +13,7 @@ import 'package:saber/data/calendar/cal_alarm_defaults.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/calendar/repeat_spec.dart';
+import 'package:saber/data/default_targets.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/calendar/cal_format.dart';
 
@@ -118,7 +119,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
       _allDay = false;
       _start = (d.hour != 0 || d.minute != 0) ? DateTime(d.year, d.month, d.day, d.hour, d.minute) : DateTime(d.year, d.month, d.day, h);
       _end = _start.add(const Duration(hours: 1));
-      _cal = writable.isEmpty ? null : (writable.where((c) => c.url == widget.calendarUrl).firstOrNull ?? writable.first);
+      _cal = writable.isEmpty ? null : (writable.where((c) => c.url == (widget.calendarUrl ?? DefaultTargets.calendar())).firstOrNull ?? writable.first);
       final def = CalAlarmDefaults.of(_cal?.url ?? '');
       _alarms = def >= 0 ? [def] : [];
     }

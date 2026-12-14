@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/task_editor.dart';
+import 'package:saber/data/tasks/task_text_parser.dart';
+import 'package:saber/pages/calendar/event_editor.dart';
 import 'package:saber/data/speech.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
@@ -21,8 +23,27 @@ Future<bool> captureTaskByVoice(
   return showFullTaskEditor(context, lists: lists, preferredListUrl: preferredListUrl, initialText: text.trim());
 }
 
+/// Termin per Sprache: zuhören, Datum und Uhrzeit erkennen, dann im Termin-Editor prüfen und speichern.
+Future<void> captureEventByVoice(BuildContext context, {String? calendarUrl}) async {
+  final text = await showModalBottomSheet<String>(
+    context: context,
+    isDismissible: false,
+    enableDrag: false,
+    builder: (_) => const _VoiceSheet(prompt: 'Sprich deinen Termin …', example: 'z. B. „Zahnarzt am Freitag um 14 Uhr“'),
+  );
+  if (text == null || text.trim().isEmpty || !context.mounted) return;
+  final r = TaskTextParser.parse(text.trim(), DateTime.now());
+  final title = r.title.trim().isEmpty ? text.trim() : r.title.trim();
+  await Navigator.of(context).push<bool>(
+    MaterialPageRoute(builder: (_) => EventEditorPage(initialTitle: title, day: r.due, calendarUrl: calendarUrl)),
+  );
+}
+
 class _VoiceSheet extends StatefulWidget {
-  const _VoiceSheet();
+  const _VoiceSheet({this.prompt = 'Sprich deine Aufgabe …', this.example = 'z. B. „Angebot schreiben bis Freitag 14 Uhr dringend“'});
+
+  final String prompt;
+  final String example;
 
   @override
   State<_VoiceSheet> createState() => _VoiceSheetState();
@@ -77,7 +98,7 @@ class _VoiceSheetState extends State<_VoiceSheet> {
             Icon(_error == null ? Icons.mic : Icons.mic_off, size: 48, color: _error == null ? scheme.primary : scheme.error),
             const SizedBox(height: 12),
             Text(
-              _error ?? (_partial.isEmpty ? 'Sprich deine Aufgabe …' : _partial),
+              _error ?? (_partial.isEmpty ? widget.prompt : _partial),
               key: const Key('voice-task-text'),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(color: _error == null ? null : scheme.error),
@@ -85,7 +106,7 @@ class _VoiceSheetState extends State<_VoiceSheet> {
             if (_error == null && _partial.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('z. B. „Angebot schreiben bis Freitag 14 Uhr dringend“', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+                child: Text(widget.example, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
               ),
             const SizedBox(height: 16),
             Row(

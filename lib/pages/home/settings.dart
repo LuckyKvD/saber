@@ -39,6 +39,7 @@ import 'package:saber/components/import/saber_import_tile.dart';
 import 'package:saber/data/backup.dart';
 import 'package:saber/components/settings/gesamtsicherung_tile.dart';
 import 'package:saber/components/settings/launcher_tile.dart';
+import 'package:saber/components/settings/default_targets_tile.dart';
 import 'package:saber/components/settings/password_change_page.dart';
 import 'package:saber/components/settings/recovery_key_renew_page.dart';
 import 'package:saber/data/crypto/feder_session.dart';
@@ -448,6 +449,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const LauncherTile(),
                 SettingsSubtitle(subtitle: 'Konto und Synchronisierung'),
                 const NextcloudProfile(),
+                const DefaultTargetsTile(),
                 const SyncDetailTile(),
                 const ServerCleanupTile(),
                 SettingsSubtitle(subtitle: 'Erscheinungsbild'),

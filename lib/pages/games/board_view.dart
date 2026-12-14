@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/games/figure_image.dart';
 
 /// Brett mit 8 × 8 Feldern für Schach und Dame: Felder antippen oder Figuren mit dem Finger ziehen.
 /// Feldnummer = Reihe * 8 + Linie, a1 = 0; [flipped] dreht das Brett (Schwarz unten).
@@ -15,6 +16,7 @@ class BoardView extends StatelessWidget {
     this.flipped = false,
     this.light = const Color(0xFFEEDDB8),
     this.dark = const Color(0xFF8B5A2B),
+    this.skin = false,
   });
 
   /// Figur auf dem Feld (null = leer); [cell] ist die Feldgröße.
@@ -34,6 +36,9 @@ class BoardView extends StatelessWidget {
   final bool flipped;
   final Color light;
   final Color dark;
+
+  /// Bildbrett liegt dahinter: Felder bleiben durchsichtig (Markierungen und Figuren bleiben).
+  final bool skin;
 
 
   @override
@@ -70,7 +75,7 @@ class BoardView extends StatelessWidget {
     final Widget inner = Stack(
       fit: StackFit.expand,
       children: [
-        ColoredBox(color: isDark ? dark : light),
+        if (!skin) ColoredBox(color: isDark ? dark : light),
         if (marks[sq] != null) ColoredBox(color: marks[sq]!),
         if (dots.contains(sq))
           Center(
@@ -109,5 +114,38 @@ class BoardView extends StatelessWidget {
       builder: (context, _, _) => inner,
     );
     return GestureDetector(key: Key('sq-$sq'), behavior: HitTestBehavior.opaque, onTap: () => onTap(sq), child: content);
+  }
+}
+
+/// Rahmen mit Bildbrett (2048 px, Rand 128 px, Felder 8 x 224 px): das Spielfeld sitzt in der Mitte,
+/// der Rahmen liegt außen herum. Ohne Bildbrett wird [child] unverändert gezeigt.
+class BoardFrame extends StatelessWidget {
+  const BoardFrame({super.key, required this.skinName, required this.child});
+
+  final String skinName;
+  final Widget child;
+
+  static const double inset = 128 / 2048;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!BoardSkin.usable(skinName)) return child;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final side = box.biggest.shortestSide.isFinite ? box.biggest.shortestSide : 320.0;
+        return SizedBox(
+          width: side,
+          height: side,
+          child: Stack(
+            children: [
+              Positioned.fill(child: BoardSkin(name: skinName)),
+              Positioned.fill(
+                child: Padding(padding: EdgeInsets.all(side * inset), child: child),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }

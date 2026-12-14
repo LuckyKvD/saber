@@ -3,6 +3,7 @@ import 'package:saber/components/phone_call_button.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/default_targets.dart';
 import 'package:saber/components/tasks/color_dots.dart';
 import 'package:saber/components/tasks/feder_link_picker.dart';
 import 'package:saber/data/attachments.dart';
@@ -98,7 +99,7 @@ class _TaskEditorState extends State<TaskEditor> {
       _color = t.color;
       _dueTouched = _prioTouched = true;
     }
-    final wanted = t?.listUrl ?? widget.preferredListUrl;
+    final wanted = t?.listUrl ?? widget.preferredListUrl ?? DefaultTargets.taskList();
     _list = widget.lists.where((c) => c.url.toString() == wanted).firstOrNull ?? widget.lists.firstOrNull;
     _titleFocus.addListener(() {
       if (!_titleFocus.hasFocus) setState(_recognize);

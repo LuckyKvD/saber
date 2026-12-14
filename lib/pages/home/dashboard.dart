@@ -13,6 +13,7 @@ import 'package:saber/pages/browser/bookmarks_page.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/components/tasks/task_editor.dart';
 import 'package:saber/components/tasks/voice_task_sheet.dart';
+import 'package:saber/data/default_targets.dart';
 import 'package:saber/data/speech.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -867,7 +868,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       occ = CalOccurrence(ev, e.start, e.end);
     }
     if (!mounted) return true;
-    final pref = stows.dashCalendars.value.firstOrNull;
+    final pref = DefaultTargets.calendar();
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => EventEditorPage(event: ev, occurrence: occ, initialTitle: title, calendarUrl: pref)),
     );
@@ -891,7 +892,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (await _fullEvent(e: e, title: title)) return;
     final cals = await _collections(NcKind.event);
     if (cals == null || !mounted) return;
-    final pref = stows.dashCalendars.value.firstOrNull;
+    final pref = DefaultTargets.calendar();
     final writable = [for (final k in cals) if (!k.subscribed) k];
     if (await showEventEditor(context, event: e, calendars: writable.isEmpty ? cals : writable, preferredCalendarUrl: pref)) {
       await _refresh();
@@ -901,7 +902,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   Future<void> _editTask([DavTask? t, String? title]) async {
     final lists = await _collections(NcKind.task);
     if (lists == null || !mounted) return;
-    final pref = stows.dashTaskLists.value.firstOrNull;
+    final pref = DefaultTargets.taskList();
     if (await showFullTaskEditor(context, task: t, lists: lists, preferredListUrl: pref, initialText: title)) {
       await _refresh();
     }
@@ -910,8 +911,13 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   Future<void> _voiceTask() async {
     final lists = await _collections(NcKind.task);
     if (lists == null || !mounted) return;
-    final pref = stows.dashTaskLists.value.firstOrNull;
+    final pref = DefaultTargets.taskList();
     if (await captureTaskByVoice(context, lists: lists, preferredListUrl: pref)) await _refresh();
+  }
+
+  Future<void> _voiceEvent() async {
+    await captureEventByVoice(context, calendarUrl: DefaultTargets.calendar());
+    if (mounted) await _refresh();
   }
 
   Future<void> _completeTask(DavTask t) async {
@@ -970,6 +976,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             ListTile(leading: const Icon(Icons.event), title: const Text('Neuer Termin'), onTap: () => Navigator.of(c).pop('event')),
             ListTile(leading: const Icon(Icons.checklist), title: const Text('Neue Aufgabe'), onTap: () => Navigator.of(c).pop('task')),
             if (Speech.supported)
+              ListTile(key: const Key('add-event-voice'), leading: const Icon(Icons.mic), title: const Text('Termin per Sprache'), onTap: () => Navigator.of(c).pop('voiceEvent')),
+            if (Speech.supported)
               ListTile(key: const Key('add-task-voice'), leading: const Icon(Icons.mic), title: const Text('Aufgabe per Sprache'), onTap: () => Navigator.of(c).pop('voice')),
             ListTile(key: const Key('add-contact'), leading: const Icon(Icons.person_add_alt_1), title: const Text('Neuer Kontakt'), onTap: () => Navigator.of(c).pop('contact')),
           ],
@@ -979,6 +987,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (what == 'event') await _editEvent();
     if (what == 'task') await _editTask();
     if (what == 'voice') await _voiceTask();
+    if (what == 'voiceEvent') await _voiceEvent();
     if (what == 'contact') await _newContact();
   }
 

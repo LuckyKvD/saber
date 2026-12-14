@@ -547,6 +547,7 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
                 padding: const EdgeInsets.all(6),
                 child: RotatedBox(quarterTurns: 2, child: Text(_g.turn == 1 ? _status : '${_name(1)} wartet.', key: const Key('bg-status-top'), style: statusStyle)),
               ),
+            if (_sg.mode == 'table') RotatedBox(quarterTurns: 2, child: _diceRow(top: true)),
             Expanded(
               child: LayoutBuilder(
                 builder: (c, box) {
@@ -589,7 +590,7 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
     return FigureImages.bgName(false, 2);
   }
 
-  Widget _diceRow() {
+  Widget _diceRow({bool top = false}) {
     final dice = _g.rolled ? _g.dice : (_rolling ? _face : const <int>[]);
     final used = _g.dice.length - _g.rem.length;
     bool isUsed(int i) {
@@ -598,10 +599,12 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
       return !_g.rem.contains(_g.dice[i]);
     }
 
+    // Am Tisch gehört die obere Reihe Schwarz, die untere Weiß; sonst gibt es nur die untere.
+    final mine = _sg.mode != 'table' || (top ? _g.turn == 1 : _g.turn == 0);
     return GestureDetector(
-      key: const Key('bg-roll'),
+      key: Key(top ? 'bg-roll-top' : 'bg-roll'),
       behavior: HitTestBehavior.opaque,
-      onTap: _canRoll ? _tapRoll : null,
+      onTap: _canRoll && mine ? _tapRoll : null,
       child: SizedBox(
         height: 56,
         child: Center(
@@ -609,11 +612,11 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
             mainAxisSize: MainAxisSize.min,
             children: [
               if (dice.isEmpty && !_rolling)
-                _BgDie(key: const Key('bg-die-idle'), value: _face[0], size: 46, ring: _canRoll, dim: !_canRoll),
+                _BgDie(key: Key(top ? 'bg-die-idle-top' : 'bg-die-idle'), value: _face[0], size: 46, ring: _canRoll && mine, dim: !(_canRoll && mine)),
               if (dice.isEmpty && !_rolling) const SizedBox(width: 10),
-              if (dice.isEmpty && !_rolling) _BgDie(value: _face[1], size: 46, ring: _canRoll, dim: !_canRoll),
+              if (dice.isEmpty && !_rolling) _BgDie(value: _face[1], size: 46, ring: _canRoll && mine, dim: !(_canRoll && mine)),
               for (var i = 0; i < dice.length; i++) ...[
-                _BgDie(key: Key('bg-die-$i'), value: _rolling ? _face[i % 2] : dice[i], size: dice.length == 4 ? 40 : 46, ring: false, dim: isUsed(i)),
+                _BgDie(key: Key(top ? 'bg-die-top-$i' : 'bg-die-$i'), value: _rolling ? _face[i % 2] : dice[i], size: dice.length == 4 ? 40 : 46, ring: false, dim: isUsed(i)),
                 const SizedBox(width: 10),
               ],
             ],

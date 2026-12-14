@@ -777,6 +777,9 @@ class Stows {
     '',
     volatile: !_isOnMainIsolate,
   );
+  /// Standardkalender / Standardaufgabenliste für neue Einträge (Adresse; leer = erster ausgewählter).
+  final defaultCalendar = PlainStow('defaultCalendar', '', volatile: !_isOnMainIsolate);
+  final defaultTaskList = PlainStow('defaultTaskList', '', volatile: !_isOnMainIsolate);
   final dashTaskLists = PlainStow(
     'dashTaskLists',
     <String>[],

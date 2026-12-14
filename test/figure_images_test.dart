@@ -12,6 +12,8 @@ import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/games/backgammon.dart';
 import 'package:saber/pages/games/backgammon_page.dart';
+import 'package:saber/pages/games/chess_page.dart';
+import 'package:saber/pages/games/dame_page.dart';
 import 'package:saber/pages/games/figure_image.dart';
 import 'package:saber/pages/games/games_page.dart';
 import 'package:saber/pages/games/ludo_page.dart';
@@ -218,6 +220,23 @@ void main() {
     expect(find.byType(BoardSkin), findsNothing);
     stows.boardStyle.value = 1;
     await t.pumpWidget(MaterialApp(home: BackgammonPage(start: Backgammon.start()..setDice(3, 1), resumeLast: false, rng: Random(1), aiDelay: Duration.zero, rollTime: Duration.zero)));
+    await t.pump();
+    expect(find.byType(BoardSkin), findsOneWidget);
+    stows.boardStyle.value = 0;
+  });
+
+  testWidgets('Schach und Dame zeigen das Bildbrett nur, wenn eingeschaltet und eingelesen', (t) async {
+    tester(t);
+    await t.runAsync(() => FigureImages.instance.importZip(zipOf(['brett_schach.webp', 'brett_dame.webp'])));
+    stows.boardStyle.value = 0;
+    await t.pumpWidget(MaterialApp(home: ChessPage(ai: (fen, level) async => null)));
+    await t.pump();
+    expect(find.byType(BoardSkin), findsNothing);
+    stows.boardStyle.value = 1;
+    await t.pumpWidget(MaterialApp(home: ChessPage(ai: (fen, level) async => null)));
+    await t.pump();
+    expect(find.byType(BoardSkin), findsOneWidget);
+    await t.pumpWidget(MaterialApp(home: DamePage(ai: (b, side, level) async => null)));
     await t.pump();
     expect(find.byType(BoardSkin), findsOneWidget);
     stows.boardStyle.value = 0;
