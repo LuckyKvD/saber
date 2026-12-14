@@ -71,6 +71,9 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('ai-hand')), findsOneWidget);
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 400));
+    }
     await t.pumpAndSettle();
     expect(find.byKey(const Key('ai-hand')), findsNothing);
     expect(g.pts, isNot(before));
