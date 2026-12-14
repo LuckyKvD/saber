@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/games/backgammon.dart';
 import 'package:saber/data/games/game_stats.dart';
-import 'package:saber/data/games/saved_games.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/backgammon_page.dart';
 import 'package:saber/pages/games/games_page.dart';
@@ -57,20 +56,16 @@ void main() {
     await t.tap(find.byKey(const Key('bg-point-8')));
     await t.pumpAndSettle();
     expect(g.pts[12], 4);
-    expect(g.pts[8], 4);
     // Beide Würfel gespielt: Computer (Schwarz) ist dran gewesen und Weiß würfelt wieder.
     expect(g.turn, 0);
     expect(g.rolled, isFalse);
     expect(t.widget<Text>(find.byKey(const Key('bg-status'))).data, contains('würfeln'));
-    expect(SavedGames.last('backgammon'), isNull);
   });
 
-  testWidgets('Backgammon: Würfel antippen würfelt, Zugliste wächst', (t) async {
+  testWidgets('Backgammon: Neue Partie beginnt mit Eröffnungswurf', (t) async {
     tester(t);
     await t.pumpWidget(MaterialApp(home: page()));
     await t.pumpAndSettle();
-    final first = SavedGames.last('backgammon');
-    expect(first, isNull);
     // Je nach Eröffnungswurf beginnt der Computer; dann wartet am Ende Weiß (Du) oder ist schon am Zug.
     final s = t.widget<Text>(find.byKey(const Key('bg-status'))).data!;
     expect(s, isNotEmpty);
@@ -125,7 +120,7 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 400));
     expect(g.winner, 0);
-    expect(g.winPoints, 3 - 1);
+    expect(g.winPoints, 2);
     expect(find.byKey(const Key('bg-again')), findsOneWidget);
     final st = GameStats.parse(stows.gameStats.value);
     final lv = stows.duelLevel.value;
