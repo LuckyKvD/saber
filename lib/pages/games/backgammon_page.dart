@@ -8,6 +8,7 @@ import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/saved_games.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/games/ai_hand.dart';
 import 'package:saber/pages/games/duel_common.dart';
 import 'package:saber/pages/games/figure_image.dart';
 import 'package:saber/pages/games/game_rules.dart';
@@ -60,6 +61,8 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
   var _note = '';
   var _face = [1, 1];
   int? _hitAt;
+  final _hand = AiHandController();
+  var _bw = 0.0;
   int _hitSide = 0;
 
   bool get _human => _sg.mode != 'ai';
@@ -237,12 +240,28 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
         if (!alive()) return;
         final m = BgMove.decode(c);
         if (!_g.legalMoves().contains(m)) break;
+        final side = _g.turn;
+        final hand = GameTempo.handOn && _hand.attached && _bw > 0;
+        Offset center(int key) {
+          final n = _stacks[key]?.length ?? 0;
+          return _Lay(_bw, _flipped).checkerRect(key, max(0, n - 1), max(1, n)).center;
+        }
+
+        if (hand) {
+          await _hand.reach(center(m.from == bgBar ? 24 + side : m.from));
+          if (!alive()) return;
+        }
         setState(() => _playMove(m));
         _save();
+        if (hand) {
+          await _hand.drag(center(m.to == bgOff ? 26 + side : m.to), GameTempo.ms(650));
+          if (!alive()) return;
+        }
         if (_g.winner != null || !_g.rolled) break;
         await Future<void>.delayed(widget.aiDelay);
       }
       if (!alive()) return;
+      if (_hand.attached) unawaited(_hand.leave());
       setState(() {
         _busy = false;
         // Der Computer lieferte nichts Brauchbares: lieber den Zug beenden als hängen bleiben.
@@ -606,6 +625,7 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
 
   Widget _board(double w) {
     final lay = _Lay(w, _flipped);
+    _bw = w;
     final hl = <int, Color>{};
     for (final m in _legal) {
       if (_sel == null && !_busy && _humanTurn && m.from != bgBar) hl[m.from] = const Color(0x3342A5F5);
@@ -660,7 +680,7 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
       children.add(
         AnimatedPositioned(
           key: Key('bg-checker-${it.$1}'),
-          duration: const Duration(milliseconds: 280),
+          duration: GameTempo.ms(650),
           curve: Curves.easeInOut,
           left: r.left,
           top: r.top,
@@ -689,6 +709,7 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
         );
       }
     }
+    children.add(Positioned.fill(child: AiHandOverlay(controller: _hand)));
     return Stack(clipBehavior: Clip.none, children: children);
   }
 }

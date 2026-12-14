@@ -24,7 +24,7 @@ class FigureImages extends ChangeNotifier {
   static const ludoColors = ['rot', 'gelb', 'gruen', 'blau'];
   static const chessTypes = ['k', 'd', 't', 'l', 's', 'b'];
 
-  static final _name = RegExp(r'^(?:ludo_(?:rot|gelb|gruen|blau)_[1-4]|schach_[ws]_[kdtlsb]|dame_[ws]_(?:[123]|dame)|bg_[ws]_[1-6])$');
+  static final _name = RegExp(r'^(?:ludo_(?:rot|gelb|gruen|blau)_[1-4]|schach_[ws]_[kdtlsb]|dame_[ws]_(?:[123]|dame)|bg_[ws]_[1-6]|hand_(?:oben|rechts|links|unten))$');
 
   /// Anzahl der Figuren je Spiel, wenn der Satz vollständig ist.
   static const ludoCount = 16;
@@ -104,11 +104,13 @@ class FigureImages extends ChangeNotifier {
   int get schach => _count('schach_');
   int get dame => _count('dame_');
   int get backgammon => _count('bg_');
+  int get hands => _count('hand_');
 
   bool get hasLudo => ludo >= ludoCount;
   bool get hasSchach => schach >= schachCount;
   bool get hasDame => dame >= dameCount;
   bool get hasBg => backgammon >= bgCount;
+  bool get hasHands => hands >= 4;
 
   /// Mindestens ein Spiel hat einen vollständigen Satz.
   bool get any => hasLudo || hasSchach || hasDame || hasBg;
@@ -168,9 +170,9 @@ class FigureImages extends ChangeNotifier {
       found[n] = data;
     }
     int cnt(String p) => found.keys.where((n) => n.startsWith(p)).length;
-    final l = cnt('ludo_'), s = cnt('schach_'), d = cnt('dame_'), g = cnt('bg_');
-    if (l < ludoCount && s < schachCount && d < dameCount && g < bgCount) {
-      throw FormatException('Im ZIP ist kein vollständiger Satz: Ludo $l von $ludoCount, Schach $s von $schachCount, Dame $d von $dameCount, Backgammon $g von $bgCount. Erwartet werden Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp oder bg_w_1.webp.');
+    final l = cnt('ludo_'), s = cnt('schach_'), d = cnt('dame_'), g = cnt('bg_'), h = cnt('hand_');
+    if (l < ludoCount && s < schachCount && d < dameCount && g < bgCount && h < 4) {
+      throw FormatException('Im ZIP ist kein vollständiger Satz: Ludo $l von $ludoCount, Schach $s von $schachCount, Dame $d von $dameCount, Backgammon $g von $bgCount, Hände $h von 4. Erwartet werden Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp oder bg_w_1.webp.');
     }
     await load();
     await _store.deleteAll();

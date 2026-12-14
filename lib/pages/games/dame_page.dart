@@ -7,6 +7,7 @@ import 'package:saber/data/games/checkers.dart';
 import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/saved_games.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/games/ai_hand.dart';
 import 'package:saber/pages/games/board_view.dart';
 import 'package:saber/pages/games/duel_common.dart';
 import 'package:saber/pages/games/game_rules.dart';
@@ -38,6 +39,8 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
   final List<int> _path = [];
   List<int>? _last;
   List<int>? _hint;
+  int? _hideSq;
+  final _hand = AiHandController();
   var _thinking = false;
   var _ended = false;
   var _disposed = false;
@@ -128,13 +131,27 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
     setState(() => _thinking = true);
     final path = await _ai(List.of(_g.b), _g.side, _sg.level);
     if (_disposed) return;
+    final m = path == null ? null : _legal.where((e) => _samePath(e.path, path)).firstOrNull;
+    final hand = m != null && GameTempo.handOn && _hand.attached;
+    if (hand) {
+      final flipped = _flippedNow;
+      final cell = _hand.size.width / 8;
+      Offset c(int sq) => Offset(((flipped ? 7 - (sq & 7) : (sq & 7)) + 0.5) * cell, ((flipped ? (sq >> 3) : 7 - (sq >> 3)) + 0.5) * cell);
+      await _hand.reach(c(m.from));
+      if (_disposed) return;
+      final ghost = SizedBox(width: cell, height: cell, child: _piece(_g.b[m.from], cell, m.from));
+      setState(() => _hideSq = m.from);
+      for (final sq in m.path.skip(1)) {
+        await _hand.drag(c(sq), GameTempo.ms(650), ghost: ghost, ghostSize: cell);
+        if (_disposed) return;
+      }
+    }
     setState(() {
       _thinking = false;
-      if (path != null) {
-        final m = _legal.where((e) => _samePath(e.path, path)).firstOrNull;
-        if (m != null) _commit(m);
-      }
+      _hideSq = null;
+      if (m != null) _commit(m);
     });
+    if (hand) unawaited(_hand.leave());
     _save();
     _checkEnd();
   }
@@ -146,6 +163,8 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
     }
     return true;
   }
+
+  bool get _flippedNow => _sg.mode == 'pass' ? _g.side == 1 : (_sg.mode == 'ai' ? !_sg.humanWhite : false);
 
   String _name(int side) => side == 0 ? _sg.p1 : _sg.p2;
 
@@ -360,7 +379,7 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
     for (final s in _path) {
       marks[s] = const Color(0x8866BB6A);
     }
-    final flipped = _sg.mode == 'pass' ? _g.side == 1 : (_sg.mode == 'ai' ? !_sg.humanWhite : false);
+    final flipped = _flippedNow;
     const statusStyle = TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16);
     final modeText = _human ? '2 Spieler' : duelLevelName(_sg.level);
     return Scaffold(
@@ -411,16 +430,19 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: BoardView(
+                  child: Stack(children: [
+                    BoardView(
                     flipped: flipped,
                     marks: marks,
                     dots: _targets,
-                    pieceAt: (sq, cell) => _g.b[sq] == 0 ? null : _piece(_g.b[sq], cell, sq),
+                    pieceAt: (sq, cell) => (_g.b[sq] == 0 || sq == _hideSq) ? null : _piece(_g.b[sq], cell, sq),
                     canDrag: (sq) => _myTurn && _legal.any((m) => m.from == sq),
                     onTap: _tap,
                     onPick: _pick,
                     onMove: _drop,
-                  ),
+                    ),
+                    Positioned.fill(child: AiHandOverlay(controller: _hand)),
+                  ]),
                 ),
               ),
             ),

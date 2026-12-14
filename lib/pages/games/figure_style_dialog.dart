@@ -62,7 +62,7 @@ class _FigureStyleDialogState extends State<_FigureStyleDialog> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([FigureImages.instance, stows.figureStyle]),
+      listenable: Listenable.merge([FigureImages.instance, stows.figureStyle, stows.gameHand, stows.gameSpeed]),
       builder: (context, _) {
         final f = FigureImages.instance;
         final style = f.any ? stows.figureStyle.value : 0;
@@ -86,17 +86,39 @@ class _FigureStyleDialogState extends State<_FigureStyleDialog> {
                   onSelectionChanged: (s) => stows.figureStyle.value = s.first,
                 ),
                 const SizedBox(height: 10),
-                if (!f.any)
+                if (!f.any && f.hands == 0)
                   const Text('Noch kein Figurensatz eingelesen. Wähle dafür das ZIP mit den Figuren (Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp, bg_w_1.webp).', key: Key('figure-status'))
                 else
-                  Text('Ludo: ${state(f.hasLudo, f.ludo, FigureImages.ludoCount)}\nSchach: ${state(f.hasSchach, f.schach, FigureImages.schachCount)}\nDame: ${state(f.hasDame, f.dame, FigureImages.dameCount)}\nBackgammon: ${state(f.hasBg, f.backgammon, FigureImages.bgCount)}', key: const Key('figure-status')),
+                  Text('Ludo: ${state(f.hasLudo, f.ludo, FigureImages.ludoCount)}\nSchach: ${state(f.hasSchach, f.schach, FigureImages.schachCount)}\nDame: ${state(f.hasDame, f.dame, FigureImages.dameCount)}\nBackgammon: ${state(f.hasBg, f.backgammon, FigureImages.bgCount)}\nHände: ${state(f.hasHands, f.hands, 4)}', key: const Key('figure-status')),
+                const SizedBox(height: 12),
+                const Text('Tempo der Computerzüge'),
+                const SizedBox(height: 6),
+                SegmentedButton<int>(
+                  key: const Key('game-tempo'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 0, label: Text('Langsam')),
+                    ButtonSegment(value: 1, label: Text('Normal')),
+                    ButtonSegment(value: 2, label: Text('Schnell')),
+                  ],
+                  selected: {stows.gameSpeed.value.clamp(0, 2).toInt()},
+                  onSelectionChanged: (s) => stows.gameSpeed.value = s.first,
+                ),
+                SwitchListTile(
+                  key: const Key('game-hand'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Hand zieht für den Computer'),
+                  subtitle: Text(f.hasHands ? 'Die Hand greift die Figur und setzt sie um.' : 'Dafür das ZIP mit den vier Handbildern einlesen (hand_oben, hand_rechts, hand_links, hand_unten).'),
+                  value: stows.gameHand.value,
+                  onChanged: (v) => stows.gameHand.value = v,
+                ),
                 if (_message != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_message!, key: const Key('figure-message'))),
                 if (_busy) const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator()),
               ],
             ),
           ),
           actions: [
-            if (f.ludo + f.schach + f.dame + f.backgammon > 0) TextButton(key: const Key('figure-remove'), onPressed: _busy ? null : _remove, child: const Text('Satz löschen')),
+            if (f.ludo + f.schach + f.dame + f.backgammon + f.hands > 0) TextButton(key: const Key('figure-remove'), onPressed: _busy ? null : _remove, child: const Text('Satz löschen')),
             TextButton(key: const Key('figure-import'), onPressed: _busy ? null : _import, child: const Text('ZIP einlesen …')),
             FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Fertig')),
           ],

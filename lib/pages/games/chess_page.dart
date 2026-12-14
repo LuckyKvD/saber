@@ -8,6 +8,7 @@ import 'package:saber/data/games/chess.dart';
 import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/saved_games.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/games/ai_hand.dart';
 import 'package:saber/pages/games/board_view.dart';
 import 'package:saber/pages/games/duel_common.dart';
 import 'package:saber/pages/games/game_rules.dart';
@@ -41,6 +42,8 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
   List<int> _legal = [];
   int? _last;
   List<int>? _hint;
+  int? _hideSq;
+  final _hand = AiHandController();
   var _thinking = false;
   var _ended = false;
   var _disposed = false;
@@ -133,16 +136,32 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
     final uci = await _ai(_g.toFen(), _sg.level);
     if (_disposed) return;
     final m = uci == null ? null : _g.moveFromUci(uci);
+    final hand = m != null && GameTempo.handOn && _hand.attached;
+    if (hand) {
+      final flipped = _flippedNow;
+      final cell = _hand.size.width / 8;
+      Offset c(int sq) => Offset(((flipped ? 7 - (sq & 7) : (sq & 7)) + 0.5) * cell, ((flipped ? (sq >> 3) : 7 - (sq >> 3)) + 0.5) * cell);
+      await _hand.reach(c(moveFrom(m)));
+      if (_disposed) return;
+      final ghost = SizedBox(width: cell, height: cell, child: _piece(_g.b[moveFrom(m)], cell));
+      setState(() => _hideSq = moveFrom(m));
+      await _hand.drag(c(moveTo(m)), GameTempo.ms(750), ghost: ghost, ghostSize: cell);
+      if (_disposed) return;
+    }
     setState(() {
       _thinking = false;
+      _hideSq = null;
       if (m != null) {
         _apply(m);
         _legal = _g.legalMoves();
       }
     });
+    if (hand) unawaited(_hand.leave());
     _save();
     _checkEnd();
   }
+
+  bool get _flippedNow => _sg.mode == 'pass' ? _g.side == 1 : (_sg.mode == 'ai' ? !_sg.humanWhite : false);
 
   String _name(int side) => side == 0 ? _sg.p1 : _sg.p2;
 
@@ -356,7 +375,7 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
     if (_sel != null) marks[_sel!] = const Color(0x8866BB6A);
     if (!_ended && _g.inCheck) marks[_g.kingPos[_g.side]] = const Color(0x99E53935);
     final dots = <int>{if (_sel != null) for (final m in _legal) if (moveFrom(m) == _sel) moveTo(m)};
-    final flipped = _sg.mode == 'pass' ? _g.side == 1 : (_sg.mode == 'ai' ? !_sg.humanWhite : false);
+    final flipped = _flippedNow;
     final aiStatus = _statusFor(_human ? _g.side : _me);
     const statusStyle = TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16);
     final modeText = _human ? '2 Spieler' : duelLevelName(_sg.level);
@@ -408,16 +427,19 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
               child: Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: BoardView(
+                  child: Stack(children: [
+                    BoardView(
                     flipped: flipped,
                     marks: marks,
                     dots: dots,
-                    pieceAt: (sq, cell) => _g.b[sq] == 0 ? null : _piece(_g.b[sq], cell),
+                    pieceAt: (sq, cell) => (_g.b[sq] == 0 || sq == _hideSq) ? null : _piece(_g.b[sq], cell),
                     canDrag: (sq) => _myTurn && _g.b[sq] != 0 && (_g.b[sq] >> 3) == _g.side && _legal.any((m) => moveFrom(m) == sq),
                     onTap: _tap,
                     onPick: _pick,
                     onMove: _drop,
-                  ),
+                    ),
+                    Positioned.fill(child: AiHandOverlay(controller: _hand)),
+                  ]),
                 ),
               ),
             ),

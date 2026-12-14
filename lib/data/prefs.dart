@@ -345,6 +345,10 @@ class Stows {
   final cardStyle = PlainStow('cardStyle', 0, volatile: !_isOnMainIsolate);
   /// Figurenstil bei Ludo, Schach und Dame: 0 = gezeichnet, 1 = Bildfiguren (falls ein Satz da ist).
   final figureStyle = PlainStow('figureStyle', 0, volatile: !_isOnMainIsolate);
+  /// Hand zieht die Figuren des Computers (braucht die Handbilder im Figurensatz; sonst nur langsamere Züge).
+  final gameHand = PlainStow('gameHand', true, volatile: !_isOnMainIsolate);
+  /// Tempo der Computerzüge: 0 langsam, 1 normal, 2 schnell.
+  final gameSpeed = PlainStow('gameSpeed', 1, volatile: !_isOnMainIsolate);
   /// Rückseite der Bildkarten: Farbe 0 Kreuz, 1 Pik, 2 Karo, 3 Herz.
   final cardBackSuit = PlainStow('cardBackSuit', 1, volatile: !_isOnMainIsolate);
   /// Deckkraft der Widget-Karten, solange ein Hintergrundbild gesetzt ist (0 bis 1).

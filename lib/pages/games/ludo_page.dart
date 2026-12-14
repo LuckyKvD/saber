@@ -9,6 +9,7 @@ import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/ludo.dart';
 import 'package:saber/data/games/saved_games.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/games/ai_hand.dart';
 import 'package:saber/pages/games/duel_common.dart';
 import 'package:saber/pages/games/game_rules.dart';
 import 'package:saber/pages/games/win_celebration.dart';
@@ -151,6 +152,7 @@ class LudoPage extends StatefulWidget {
 
 class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
   late Ludo _g;
+  final _hand = AiHandController();
   late SavedGame _sg;
   late List<bool> _human;
   var _rolling = false;
@@ -251,7 +253,21 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
       if (_humanTurn) return; // wartet auf die Wahl der Figur
       await Future<void>.delayed(widget.aiDelay);
       if (!alive()) return;
-      _movePiece(_g.aiChoose(_g.options));
+      final pick = _g.aiChoose(_g.options);
+      final seat = _g.turn;
+      final hand = GameTempo.handOn && _hand.attached;
+      final cell = _hand.size.width / 11;
+      Offset center((int, int) c) => Offset((c.$1 + 0.5) * cell, (c.$2 + 0.5) * cell);
+      if (hand) {
+        await _hand.reach(center(ludoCellOf(seat, _g.pos[seat][pick], pick)));
+        if (!alive()) return;
+      }
+      _movePiece(pick);
+      if (hand) {
+        await _hand.drag(center(ludoCellOf(seat, _g.pos[seat][pick], pick)), GameTempo.ms(700));
+        if (!alive()) return;
+        unawaited(_hand.leave());
+      }
     }
     if (alive() && _g.over) _finish();
   }
@@ -467,7 +483,7 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
         children.add(
           AnimatedPositioned(
             key: Key('ludo-piece-$s-$i'),
-            duration: const Duration(milliseconds: 260),
+            duration: GameTempo.ms(700),
             curve: Curves.easeInOut,
             left: c.$1 * cell + cell * 0.08,
             top: c.$2 * cell + cell * 0.08,
@@ -491,6 +507,7 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
         );
       }
     }
+    children.add(Positioned.fill(child: AiHandOverlay(controller: _hand)));
     return Stack(clipBehavior: Clip.none, children: children);
   }
 }
