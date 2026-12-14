@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:saber/pages/jobs_page.dart';
+
 import 'package:android_file_picker/android_file_picker.dart';
 import 'package:collapsible/collapsible.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -449,6 +451,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 const LauncherTile(),
                 SettingsSubtitle(subtitle: 'Konto und Synchronisierung'),
                 const NextcloudProfile(),
+                SettingsButton(
+                  key: const Key('settings-jobs'),
+                  title: 'Wartende Aufgaben',
+                  subtitle: 'Was noch auf Netz wartet (Aufgaben, Kontakte, Mails): ansehen, übertragen oder verwerfen.',
+                  icon: Icons.pending_actions_outlined,
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const JobsPage())),
+                ),
                 const DefaultTargetsTile(),
                 const SyncDetailTile(),
                 const ServerCleanupTile(),

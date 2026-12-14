@@ -7,6 +7,7 @@ import 'package:enough_mail/enough_mail.dart' hide MailAccount;
 import 'package:flutter_quill/flutter_quill.dart' show Document;
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/mail/mail_html.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/mail/server_check.dart';
@@ -576,6 +577,7 @@ extension MailOutbox on MailDb {
         unschedule(e.id);
         sent++;
       } catch (err) {
+        if (NetErrors.isOffline(err)) break; // kein Netz: Mail bleibt vorgemerkt, kein Fehler
         markScheduleError(e.id, '$err');
       }
     }

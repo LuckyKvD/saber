@@ -11,6 +11,8 @@ import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/ai/ai_tasks.dart';
+import 'package:saber/data/net_errors.dart';
+import 'package:saber/data/net_status.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/ai/ai_create_dialog.dart';
 import 'package:saber/pages/ai/ai_dialog.dart';
@@ -45,6 +47,14 @@ Future<void> openMailCompose(BuildContext context, {required List<MailAccount> a
     db.deleteDraft(r.draft.id);
     String two(int n) => n.toString().padLeft(2, '0');
     messenger.showSnackBar(SnackBar(content: Text('Wird gesendet am ${two(at.day)}.${two(at.month)}.${at.year} um ${two(at.hour)}:${two(at.minute)} (⋮ → Geplante Mails).'), persist: false, duration: const Duration(seconds: 10)));
+    return;
+  }
+  // Kein Netz (vom System gemeldet): nicht erst auf eine Zeitüberschreitung warten, sondern vormerken.
+  // Die Mail geht automatisch raus, sobald wieder Verbindung besteht, und steht bis dahin unter „Wartende Aufgaben“.
+  if (NetStatus.offline.value || NetErrors.recentlyOffline) {
+    db.schedule(r.draft, DateTime.now());
+    db.deleteDraft(r.draft.id);
+    messenger.showSnackBar(const SnackBar(content: Text('Kein Netz: Die Mail ist vorgemerkt und geht raus, sobald du wieder online bist (Einstellungen → Wartende Aufgaben).'), persist: false, duration: Duration(seconds: 8)));
     return;
   }
   // Sicherungskopie: Die Mail liegt bis zum erfolgreichen Versand bei den Entwürfen.

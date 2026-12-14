@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/offline/offline_queue.dart';
+import 'package:saber/pages/jobs_page.dart';
 
 /// Zeigt, was noch auf die Übertragung wartet, und abgelehnte Änderungen mit „Erneut“ und „Verwerfen“.
 /// Ist nichts vorgemerkt, nimmt der Streifen keinen Platz ein.
@@ -97,6 +98,7 @@ class _OfflineBannerState extends State<OfflineBanner> {
                 const SizedBox(width: 8),
                 Expanded(child: Text(waiting == 1 ? '1 Änderung wartet auf die Übertragung.' : '$waiting Änderungen warten auf die Übertragung.', key: const Key('offline-waiting'))),
                 TextButton(key: const Key('offline-flush'), onPressed: _busy ? null : _flush, child: const Text('Jetzt übertragen')),
+                IconButton(key: const Key('offline-jobs'), tooltip: 'Alle wartenden Aufgaben', visualDensity: VisualDensity.compact, icon: const Icon(Icons.list_alt_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const JobsPage()))),
               ],
             ),
           for (final o in rejected)

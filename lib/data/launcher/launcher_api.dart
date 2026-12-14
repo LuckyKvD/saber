@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:saber/data/games/game_sync.dart';
+import 'package:saber/data/net_status.dart';
 import 'package:saber/data/launcher/app_folders.dart';
 import 'package:saber/data/launcher/favorites.dart';
 import 'package:saber/data/launcher/media_state.dart';
@@ -308,6 +309,7 @@ abstract class LauncherApi {
     loadMessageApps();
     LauncherSync.start();
     GameSync.start();
+    NetStatus.start();
     unawaited(hideFromRecents(stows.hideFromRecents.value));
     stows.hideFromRecents.addListener(() => unawaited(hideFromRecents(stows.hideFromRecents.value)));
     unawaited(refreshBadges());

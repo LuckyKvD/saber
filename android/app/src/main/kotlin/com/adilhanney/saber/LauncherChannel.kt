@@ -142,6 +142,16 @@ class LauncherChannel(private val activity: Activity) {
                         launch(call.argument<String>("package")!!, call.argument<String>("class")!!, (call.argument<Number>("profile") ?: 0).toLong())
                         result.success(null)
                     }
+                    "isOnline" -> {
+                        // Echte Verbindung (vom System geprüft): Flugmodus, keine SIM, Roaming aus → false.
+                        val online = try {
+                            val cm = activity.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+                            caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                        } catch (e: Throwable) { true }
+                        result.success(online)
+                    }
                     "playStore" -> {
                         val pkg = call.argument<String>("package")!!
                         val i = try {
