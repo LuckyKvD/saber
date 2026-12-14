@@ -32,4 +32,11 @@ void main() {
     stows.dashTaskLists.value = [];
     expect(DefaultTargets.calendar(), isNull);
   });
+
+  test('Adressen derselben Sammlung gelten als gleich, auch bei anderer Schreibweise', () {
+    expect(DefaultTargets.sameUrl('https://cloud.example/remote.php/dav/calendars/u/privat/', 'https://cloud.example/remote.php/dav/calendars/u/privat'), isTrue);
+    expect(DefaultTargets.sameUrl('http://cloud.example/remote.php/dav/calendars/u/Privat/', '/remote.php/dav/calendars/u/privat/'), isTrue);
+    expect(DefaultTargets.sameUrl('/remote.php/dav/calendars/u/a%20b/', '/remote.php/dav/calendars/u/a b/'), isTrue);
+    expect(DefaultTargets.sameUrl('/remote.php/dav/calendars/u/privat/', '/remote.php/dav/calendars/u/arbeit/'), isFalse);
+  });
 }

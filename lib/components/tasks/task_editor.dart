@@ -100,7 +100,7 @@ class _TaskEditorState extends State<TaskEditor> {
       _dueTouched = _prioTouched = true;
     }
     final wanted = t?.listUrl ?? widget.preferredListUrl ?? DefaultTargets.taskList();
-    _list = widget.lists.where((c) => c.url.toString() == wanted).firstOrNull ?? widget.lists.firstOrNull;
+    _list = widget.lists.where((c) => wanted != null && DefaultTargets.sameUrl(c.url.toString(), wanted)).firstOrNull ?? widget.lists.firstOrNull;
     _titleFocus.addListener(() {
       if (!_titleFocus.hasFocus) setState(_recognize);
     });

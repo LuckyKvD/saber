@@ -1,4 +1,5 @@
 import '../../components/wheel_picker.dart';
+import 'package:saber/data/default_targets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/task_editor.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -39,7 +40,7 @@ Future<bool> showEventEditor(
       : (event.allDay ? event.end.subtract(const Duration(days: 1)) : event.end);
   if (end.isBefore(start)) end = start;
   final wanted = event?.calendarUrl ?? preferredCalendarUrl;
-  DavCollection? cal = calendars.where((c) => c.url.toString() == wanted).firstOrNull ?? calendars.firstOrNull;
+  DavCollection? cal = calendars.where((c) => wanted != null && DefaultTargets.sameUrl(c.url.toString(), wanted)).firstOrNull ?? calendars.firstOrNull;
   String? error;
   var busy = false;
 
