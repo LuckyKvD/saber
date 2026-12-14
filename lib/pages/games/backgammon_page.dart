@@ -626,6 +626,7 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
   Widget _board(double w) {
     final lay = _Lay(w, _flipped);
     _bw = w;
+    final skin = BoardSkin.usable('brett_backgammon');
     final hl = <int, Color>{};
     for (final m in _legal) {
       if (_sel == null && !_busy && _humanTurn && m.from != bgBar) hl[m.from] = const Color(0x3342A5F5);
@@ -639,7 +640,8 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
       if (_hint![1] != bgOff) hl[_hint![1]] = const Color(0x8842A5F5);
     }
     final children = <Widget>[
-      Positioned.fill(child: CustomPaint(key: const Key('bg-board'), painter: _BoardPainter(lay, hl, _flipped ? (int i) => 24 - i : (int i) => i + 1))),
+      if (skin) const Positioned.fill(child: BoardSkin(name: 'brett_backgammon')),
+      Positioned.fill(child: CustomPaint(key: const Key('bg-board'), painter: _BoardPainter(lay, hl, _flipped ? (int i) => 24 - i : (int i) => i + 1, skin: skin))),
     ];
     // Tippflächen der 24 Punkte, der Bar und der Ablage.
     for (var i = 0; i < 24; i++) {
@@ -767,7 +769,9 @@ class _Lay {
 }
 
 class _BoardPainter extends CustomPainter {
-  _BoardPainter(this.lay, this.hl, this.numberOf);
+  _BoardPainter(this.lay, this.hl, this.numberOf, {this.skin = false});
+
+  final bool skin;
 
   final _Lay lay;
   final Map<int, Color> hl;
@@ -776,10 +780,12 @@ class _BoardPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final u = lay.u;
-    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(u * 0.25)), Paint()..color = const Color(0xFF6B4A2B));
-    canvas.drawRect(Rect.fromLTWH(6 * u, 0, u, lay.h), Paint()..color = const Color(0xFF3F2A17));
-    canvas.drawRect(Rect.fromLTWH(13 * u, 0, u, lay.h), Paint()..color = const Color(0xFF3F2A17));
-    canvas.drawRect(Rect.fromLTWH(13 * u + u * 0.04, u * 0.04, u * 0.92, lay.h - u * 0.08), Paint()..color = const Color(0xFF5A3C20));
+    if (!skin) {
+      canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(u * 0.25)), Paint()..color = const Color(0xFF6B4A2B));
+      canvas.drawRect(Rect.fromLTWH(6 * u, 0, u, lay.h), Paint()..color = const Color(0xFF3F2A17));
+      canvas.drawRect(Rect.fromLTWH(13 * u, 0, u, lay.h), Paint()..color = const Color(0xFF3F2A17));
+      canvas.drawRect(Rect.fromLTWH(13 * u + u * 0.04, u * 0.04, u * 0.92, lay.h - u * 0.08), Paint()..color = const Color(0xFF5A3C20));
+    }
     for (var i = 0; i < 24; i++) {
       final r = lay.pointRect(i);
       final top = lay.isTop(i);
@@ -788,7 +794,7 @@ class _BoardPainter extends CustomPainter {
         ..lineTo(r.right - u * 0.04, top ? r.top : r.bottom)
         ..lineTo(r.center.dx, top ? r.bottom : r.top)
         ..close();
-      canvas.drawPath(path, Paint()..color = i.isEven ? const Color(0xFFD7B98B) : const Color(0xFF8A2F25));
+      if (!skin) canvas.drawPath(path, Paint()..color = i.isEven ? const Color(0xFFD7B98B) : const Color(0xFF8A2F25));
       final c = hl[i];
       if (c != null) canvas.drawPath(path, Paint()..color = c);
       final tp = TextPainter(

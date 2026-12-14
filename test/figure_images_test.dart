@@ -198,4 +198,28 @@ void main() {
     expect(f.hasDame && f.hasLudo, isTrue);
     expect(f.ludo, 16);
   });
+
+  test('Brettbilder werden eingelesen und ergänzen den Rest', () async {
+    await FigureImages.instance.importZip(zipOf(dameSet()));
+    final r = await FigureImages.instance.importZip(zipOf(['brett_ludo.webp', 'brett_backgammon.webp']));
+    expect(FigureImages.instance.boards, 2);
+    expect(FigureImages.instance.hasFile('brett_ludo'), isTrue);
+    expect(FigureImages.instance.hasDame, isTrue);
+    expect(r.skipped, 0);
+  });
+
+  testWidgets('Backgammon zeigt das Bildbrett nur, wenn eingeschaltet und eingelesen', (t) async {
+    tester(t);
+    await t.runAsync(() => FigureImages.instance.importZip(zipOf(['brett_backgammon.webp'])));
+    stows.boardStyle.value = 0;
+    final g = Backgammon.start()..setDice(3, 1);
+    await t.pumpWidget(MaterialApp(home: BackgammonPage(start: g, resumeLast: false, rng: Random(1), aiDelay: Duration.zero, rollTime: Duration.zero)));
+    await t.pump();
+    expect(find.byType(BoardSkin), findsNothing);
+    stows.boardStyle.value = 1;
+    await t.pumpWidget(MaterialApp(home: BackgammonPage(start: Backgammon.start()..setDice(3, 1), resumeLast: false, rng: Random(1), aiDelay: Duration.zero, rollTime: Duration.zero)));
+    await t.pump();
+    expect(find.byType(BoardSkin), findsOneWidget);
+    stows.boardStyle.value = 0;
+  });
 }

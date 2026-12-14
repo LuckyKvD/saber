@@ -38,3 +38,24 @@ class FigureImage extends StatelessWidget {
     );
   }
 }
+
+/// Brettbild (z. B. `brett_ludo`), wenn Bildbretter eingeschaltet und eingelesen sind.
+class BoardSkin extends StatelessWidget {
+  const BoardSkin({super.key, required this.name});
+
+  final String name;
+
+  static bool usable(String name) => stows.boardStyle.value == 1 && FigureImages.instance.hasFile(name);
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: FigureImages.instance,
+      builder: (context, _) {
+        final p = FigureImages.instance.get(name, width: 1600);
+        if (p == null) return const SizedBox.shrink();
+        return Image(image: p, fit: BoxFit.fill, gaplessPlayback: true, filterQuality: FilterQuality.medium);
+      },
+    );
+  }
+}

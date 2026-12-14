@@ -420,6 +420,11 @@ class _LudoPageState extends State<LudoPage> with WidgetsBindingObserver {
   Widget _board(double cell) {
     final children = <Widget>[
       Positioned.fill(child: CustomPaint(painter: _BoardPainter(_g.seats))),
+      if (BoardSkin.usable('brett_ludo')) ...[
+        // Bild: 48 von 2048 px Rand, die 11 x 11 Felder füllen den Rest.
+        Positioned(left: -48 * 11 * cell / 1952, top: -48 * 11 * cell / 1952, width: 2048 * 11 * cell / 1952, height: 2048 * 11 * cell / 1952, child: const BoardSkin(name: 'brett_ludo')),
+        Positioned.fill(child: CustomPaint(key: const Key('ludo-skin-shade'), painter: _SkinShade(_g.seats))),
+      ],
     ];
     // Würfel- und Namensblöcke der Sitze.
     const dieAt = [(2, 2), (7, 2), (7, 7), (2, 7)];
@@ -581,6 +586,29 @@ class _PipPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PipPainter old) => old.value != value;
+}
+
+/// Auf dem Bildbrett: Plätze nicht mitspielender Farben abdunkeln.
+class _SkinShade extends CustomPainter {
+  _SkinShade(this.active);
+
+  final List<int> active;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cell = size.width / 11;
+    Offset ctr((int, int) c) => Offset((c.$1 + 0.5) * cell, (c.$2 + 0.5) * cell);
+    final paint = Paint()..color = const Color(0xAA757575);
+    for (var s = 0; s < 4; s++) {
+      if (active.contains(s)) continue;
+      for (final c in [...ludoHouse[s], ...ludoLane[s], ludoLoop[s * 10]]) {
+        canvas.drawCircle(ctr(c), cell * 0.42, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SkinShade old) => old.active.length != active.length;
 }
 
 class _BoardPainter extends CustomPainter {
