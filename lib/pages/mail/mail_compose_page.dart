@@ -177,10 +177,20 @@ class _MailComposePageState extends State<MailComposePage> {
     _subject.addListener(() => _dirty = true);
     _quill.addListener(() => _dirty = true);
     unawaited(_loadContacts());
+    // Zwischenspeichern: Bricht die App ab oder wird das Fenster verlassen, bleibt der Entwurf erhalten.
+    _autosave = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!_dirty) return;
+      if (_to.text.isEmpty && _subject.text.isEmpty && _quill.document.toPlainText().trim().isEmpty) return;
+      _syncDraft();
+      widget.db.saveDraft(d);
+    });
   }
+
+  Timer? _autosave;
 
   @override
   void dispose() {
+    _autosave?.cancel();
     for (final c in [_to, _cc, _bcc, _subject]) {
       c.dispose();
     }
@@ -528,7 +538,7 @@ class _MailComposePageState extends State<MailComposePage> {
 }
 
 /// Startet eine Antwort, „Allen antworten“ oder Weiterleitung aus einer gelesenen Mail.
-ComposeDraft draftFromMail(MailContent c, MailAccount acc, ComposeKind kind) {
+ComposeDraft draftFromMail(MailContent c, MailAccount acc, ComposeKind kind, {Set<int>? attach}) {
   final m = c.message;
   final msgId = m.getHeaderValue('message-id')?.trim();
   final refs = [m.getHeaderValue('references')?.trim() ?? '', msgId ?? ''].where((s) => s.isNotEmpty).join(' ');
@@ -556,11 +566,51 @@ ComposeDraft draftFromMail(MailContent c, MailAccount acc, ComposeKind kind) {
     replyUid: c.header.uid,
     kind: kind,
   );
-  if (kind == ComposeKind.weiterleiten) {
-    for (final a in c.attachments) {
-      final b = c.attachmentBytes(a);
-      if (b != null) draft.attachments.add(ComposeAttachment(a.name, b, mime: a.mime));
-    }
+  // Ohne Auswahl: Weiterleiten nimmt alle Anhänge mit, Antworten keinen. Mit Auswahl nur die gewählten.
+  final wanted = attach ?? (kind == ComposeKind.weiterleiten ? {for (var i = 0; i < c.attachments.length; i++) i} : <int>{});
+  for (var i = 0; i < c.attachments.length; i++) {
+    if (!wanted.contains(i)) continue;
+    final a = c.attachments[i];
+    final b = c.attachmentBytes(a);
+    if (b != null) draft.attachments.add(ComposeAttachment(a.name, b, mime: a.mime));
   }
   return draft;
+}
+
+/// Fragt bei Antwort oder Weiterleitung, welche Anhänge der Mail mitgesendet werden. Ohne Anhänge: keine Frage.
+/// `null` = abgebrochen. Voreinstellung: Weiterleiten alle an, Antworten alle aus.
+Future<Set<int>?> askAttachments(BuildContext context, MailContent c, ComposeKind kind) async {
+  if (c.attachments.isEmpty) return <int>{};
+  final fwd = kind == ComposeKind.weiterleiten;
+  final on = <int>{if (fwd) for (var i = 0; i < c.attachments.length; i++) i};
+  return showDialog<Set<int>>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => AlertDialog(
+        key: const Key('mail-attach-ask'),
+        title: Text(fwd ? 'Anhänge weiterleiten?' : 'Anhänge mitsenden?'),
+        content: SizedBox(
+          width: 360,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (var i = 0; i < c.attachments.length; i++)
+                CheckboxListTile(
+                  key: Key('mail-attach-$i'),
+                  value: on.contains(i),
+                  title: Text(c.attachments[i].name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: c.attachments[i].size == null ? null : Text('${(c.attachments[i].size! / 1024).ceil()} KB'),
+                  onChanged: (v) => set(() => v == true ? on.add(i) : on.remove(i)),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
+          TextButton(key: const Key('mail-attach-none'), onPressed: () => Navigator.pop(ctx, <int>{}), child: const Text('Keine')),
+          FilledButton(key: const Key('mail-attach-ok'), onPressed: () => Navigator.pop(ctx, {...on}), child: const Text('Weiter')),
+        ],
+      ),
+    ),
+  );
 }

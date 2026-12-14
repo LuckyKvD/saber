@@ -82,7 +82,7 @@ _Q _facing(int v) => switch (v) {
 };
 
 /// Fester Blickwinkel: von schräg oben, damit man drei Flächen sieht.
-final _view = _Q.axis(1, 0, 0, -0.5) * _Q.axis(0, 1, 0, 0.6);
+final _view = _Q.axis(1, 0, 0, -0.3) * _Q.axis(0, 1, 0, 0.18);
 
 const _pips = <int, List<(int, int)>>{
   1: [(1, 1)],

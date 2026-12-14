@@ -88,6 +88,8 @@ void main() {
     final f = draftFromMail(c, _acc, ComposeKind.weiterleiten);
     expect(f.to, isEmpty);
     expect(f.quoteHtml, contains('Weitergeleitete Nachricht'));
+    // Ohne Anhänge bleiben beide Entwürfe ohne Anhang, auch mit ausdrücklicher Auswahl.
+    expect(draftFromMail(c, _acc, ComposeKind.antwort, attach: {0}).attachments, isEmpty);
   });
 
   test('Entwürfe und Signatur in der verschlüsselten Datenbank', () {

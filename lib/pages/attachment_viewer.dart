@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:saber/components/pdf_pip.dart';
 import 'package:saber/data/attachments.dart';
 import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/documents.dart';
@@ -197,6 +198,16 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
               tooltip: 'In Lesestube übernehmen',
               icon: const Icon(Icons.library_add_outlined),
               onPressed: () => _toLibrary(bytes),
+            ),
+          if (type == AttachmentType.pdf && bytes != null)
+            IconButton(
+              key: const ValueKey('attachment-pip'),
+              tooltip: 'Als schwebendes Fenster',
+              icon: const Icon(Icons.picture_in_picture_alt_outlined),
+              onPressed: () {
+                final nav = Navigator.of(context);
+                if (PdfPip.show(bytes, _name)) nav.pop();
+              },
             ),
           IconButton(
             tooltip: 'Mit anderer App öffnen',

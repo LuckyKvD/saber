@@ -129,7 +129,9 @@ class _MailReadPageState extends State<MailReadPage> {
     if (c == null) return;
     final accounts = await MailAccounts.load();
     if (!mounted) return;
-    final draft = draftFromMail(c, widget.sync.account, kind);
+    final pick = await askAttachments(context, c, kind);
+    if (pick == null || !mounted) return;
+    final draft = draftFromMail(c, widget.sync.account, kind, attach: pick);
     await openMailCompose(context, accounts: accounts, db: widget.sync.db, draft: draft);
   }
 

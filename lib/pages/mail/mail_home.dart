@@ -930,6 +930,7 @@ class _MailHomeState extends State<MailHome> {
             onRefresh: () => _refresh(),
             child: _headers.isEmpty
                 ? ListView(children: [
+                    ..._draftTiles(),
                     Padding(
                       padding: const EdgeInsets.all(32),
                       child: Text(_busy ? 'Wird geladen …' : (_filter == MailFilter.all ? 'Keine Mails in diesem Zeitraum.' : 'Keine Mails für den Filter „${_filter.label}“.'), textAlign: TextAlign.center),
@@ -946,15 +947,45 @@ class _MailHomeState extends State<MailHome> {
                     },
                     child: ListView.separated(
                       key: const Key('mail-list'),
-                      itemCount: _headers.length + 1,
+                      itemCount: _draftTiles().length + _headers.length + 1,
                       separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (_, i) => i < _headers.length ? _swipeable(_headers[i]) : _footer(),
+                      itemBuilder: (_, i) {
+                        final dt = _draftTiles();
+                        if (i < dt.length) return dt[i];
+                        final k = i - dt.length;
+                        return k < _headers.length ? _swipeable(_headers[k]) : _footer();
+                      },
                     ),
                   ),
           ),
         ),
       ],
     );
+  }
+
+  /// Im Ordner „Entwürfe“ stehen die lokal gespeicherten Entwürfe ganz oben (Tippen öffnet sie zum Weiterschreiben).
+  List<Widget> _draftTiles() {
+    final db = _db, f = _folder;
+    if (db == null || f == null || _unified || f.flags != 'drafts') return const [];
+    final acc = _acc;
+    return [
+      for (final d in db.drafts().where((d) => acc == null || d.accountId == acc.id || d.accountId.isEmpty))
+        ListTile(
+          key: Key('local-draft-${d.id}'),
+          leading: const Icon(Icons.edit_note_outlined),
+          title: Text(d.subject.isEmpty ? '(kein Betreff)' : d.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text('Entwurf · ${d.to.isEmpty ? '(kein Empfänger)' : d.to}', maxLines: 1, overflow: TextOverflow.ellipsis),
+          trailing: IconButton(
+            tooltip: 'Entwurf löschen',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () {
+              db.deleteDraft(d.id);
+              _showLocal();
+            },
+          ),
+          onTap: () => _compose(d),
+        ),
+    ];
   }
 
   List<MailHeader> _sorted(List<MailHeader> l) => sortMailHeaders(l, MailSortKey.parse(stows.mailSort.value), ascending: stows.mailSortAsc.value);
