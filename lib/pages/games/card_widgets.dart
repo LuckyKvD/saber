@@ -1,4 +1,6 @@
+import 'package:flutter/painting.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/card_images.dart';
 import 'package:saber/data/image_library.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/games/cards.dart';
@@ -35,6 +37,31 @@ class CardFace extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([stows.cardStyle, CardImages.instance]),
+      builder: (context, _) {
+        if (stows.cardStyle.value == 1) {
+          final img = CardImages.instance.face(card, width: (width * 2.5).round().clamp(64, 300).toInt());
+          if (img != null) return _imageFace(img);
+        }
+        return _drawn(context);
+      },
+    );
+  }
+
+  /// Bildkarte aus dem eingelesenen Satz (Ecken sind im Bild schon abgerundet).
+  Widget _imageFace(ImageProvider img) {
+    return Container(
+      width: width,
+      height: width * 1.4,
+      foregroundDecoration: selected || hinted
+          ? BoxDecoration(borderRadius: BorderRadius.circular(width * 0.075), border: Border.all(color: selected ? Colors.amber : Colors.lightBlueAccent, width: 3))
+          : null,
+      child: Image(image: img, width: width, height: width * 1.4, fit: BoxFit.fill, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox()),
+    );
+  }
+
+  Widget _drawn(BuildContext context) {
     final color = card.red ? const Color(0xFFB71C1C) : const Color(0xFF1A1A2E);
     final h = width * 1.4;
     final idx = width * 0.24;
@@ -124,8 +151,13 @@ class CardBack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([ImageLibrary.instance, stows.cardBackImage]),
+      listenable: Listenable.merge([ImageLibrary.instance, stows.cardBackImage, stows.cardStyle, stows.cardBackSuit, CardImages.instance]),
       builder: (context, _) {
+        // Bildkarten bringen eigene Rückseiten mit; ein gewähltes Bild aus der Bildersammlung hat aber Vorrang.
+        if (stows.cardStyle.value == 1 && stows.cardBackImage.value == 0) {
+          final back = CardImages.instance.back(stows.cardBackSuit.value, width: (width * 2.5).round().clamp(64, 300).toInt());
+          if (back != null) return SizedBox(width: width, height: width * 1.4, child: Image(image: back, fit: BoxFit.fill, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox()));
+        }
         final img = ImageLibrary.instance.provider(stows.cardBackImage.value, width: 256);
         return Container(
           width: width,

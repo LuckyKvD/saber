@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/games/card_style_dialog.dart';
 import 'package:saber/pages/games/chess_page.dart';
 import 'package:saber/pages/games/dame_page.dart';
 import 'package:saber/pages/games/game_apps_section.dart';
@@ -23,6 +24,7 @@ class _GamesPageState extends State<GamesPage> {
       appBar: AppBar(
         title: const Text('Spiele'),
         actions: [
+          IconButton(key: const Key('games-cards'), tooltip: 'Karten', icon: const Icon(Icons.style_outlined), onPressed: () => showCardStyleDialog(context)),
           IconButton(
             key: const Key('games-sound'),
             tooltip: stows.gameSound.value ? 'Geräusche aus' : 'Geräusche an',
