@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/games/checkers.dart';
+import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/board_view.dart';
 import 'package:saber/pages/games/duel_common.dart';
+import 'package:saber/pages/games/move_list.dart';
 import 'package:saber/pages/games/win_celebration.dart';
 
 /// Deutsche Dame gegen den Computer: Schlagzwang, fliegende Dame, Männer schlagen auch rückwärts.
@@ -22,6 +24,7 @@ class _DamePageState extends State<DamePage> {
   late Checkers _g;
   final List<Checkers> _history = [];
   var _humanWhite = true;
+  final List<String> _labels = [];
   List<CMove> _legal = [];
   final List<int> _path = [];
   List<int>? _last;
@@ -49,6 +52,7 @@ class _DamePageState extends State<DamePage> {
   void _new() {
     _g = Checkers.start()..trackHistory = true;
     _history.clear();
+    _labels.clear();
     _legal = _g.legalMoves();
     _path.clear();
     _last = null;
@@ -62,6 +66,8 @@ class _DamePageState extends State<DamePage> {
 
   void _commit(CMove m) {
     _history.add(_g.clone()..trackHistory = false);
+    _labels.add(m.path.map((s) => '${'abcdefgh'[s & 7]}${(s >> 3) + 1}').join(m.isCapture ? ':' : '-'));
+    GameSound.play('piece', volume: m.isCapture ? 0.8 : 0.55);
     _g.apply(m);
     _last = [m.from, m.to];
     _path.clear();
@@ -180,6 +186,7 @@ class _DamePageState extends State<DamePage> {
       final steps = _g.side == _me ? 2 : 1;
       for (var i = 0; i < steps && _history.isNotEmpty; i++) {
         _g = _history.removeLast()..trackHistory = true;
+        _labels.removeLast();
       }
       _ended = false;
       _path.clear();
@@ -308,6 +315,7 @@ class _DamePageState extends State<DamePage> {
                 ),
               ),
             ),
+            MoveList(moves: _labels),
             Padding(
               padding: const EdgeInsets.all(10),
               child: Text('Weiß ${_g.whiteCount} · Schwarz ${_g.blackCount}', style: const TextStyle(color: Colors.white70)),

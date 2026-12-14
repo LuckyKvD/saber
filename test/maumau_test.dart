@@ -135,4 +135,18 @@ void main() {
     }
     expect(finished, greaterThanOrEqualTo(36));
   });
+
+  test('Letzte Karte und Aktion je Spieler werden gemerkt', () {
+    final g = MauMau.deal(Random(4), _names);
+    expect(g.lastPlayed, everyElement(isNull));
+    var guard = 0;
+    while (g.current != 0 && guard++ < 10) {
+      g.aiTurn();
+    }
+    // Wer schon dran war, hat eine Aktion vermerkt; wer eine Karte gelegt hat, dessen Karte ist gemerkt.
+    for (var p = 1; p < 4; p++) {
+      if (g.lastNote[p] == 'legt') expect(g.lastPlayed[p], isNotNull);
+    }
+    expect(g.lastNote.where((n) => n != null), isNotEmpty);
+  });
 }

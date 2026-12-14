@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/prefs.dart';
 
@@ -94,6 +95,12 @@ class _WinOverlay extends StatefulWidget {
 
 class _WinOverlayState extends State<_WinOverlay> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 4500))..forward();
+
+  @override
+  void initState() {
+    super.initState();
+    GameSound.play('win', volume: 0.5);
+  }
 
   @override
   void dispose() {

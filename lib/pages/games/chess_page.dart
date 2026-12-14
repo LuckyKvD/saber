@@ -3,9 +3,11 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/games/chess.dart';
+import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/board_view.dart';
 import 'package:saber/pages/games/duel_common.dart';
+import 'package:saber/pages/games/move_list.dart';
 import 'package:saber/pages/games/win_celebration.dart';
 
 /// Schach gegen den Computer: Figuren ziehen oder Feld antippen, dann Ziel antippen.
@@ -25,6 +27,7 @@ class ChessPage extends StatefulWidget {
 class _ChessPageState extends State<ChessPage> {
   late Chess _g;
   var _humanWhite = true;
+  final List<String> _labels = [];
   int? _sel;
   List<int> _legal = [];
   int? _last;
@@ -53,6 +56,7 @@ class _ChessPageState extends State<ChessPage> {
   void _new() {
     _g = widget.fen == null ? Chess.start() : Chess.fromFen(widget.fen!);
     _g.trackHistory = true;
+    _labels.clear();
     _sel = null;
     _legal = _g.legalMoves();
     _last = null;
@@ -60,6 +64,17 @@ class _ChessPageState extends State<ChessPage> {
     _ended = false;
     _thinking = false;
     if (_g.side != _me) WidgetsBinding.instance.addPostFrameCallback((_) => _aiMove());
+  }
+
+  /// Zug ausführen, in die Zugfolge eintragen und das Geräusch spielen.
+  void _record(int m) {
+    var label = chessMoveLabel(_g, m);
+    final capture = _g.b[moveTo(m)] != 0;
+    _g.makeMove(m);
+    if (_g.inCheck) label += _g.legalMoves().isEmpty ? '#' : '+';
+    _labels.add(label);
+    _last = m;
+    GameSound.play('piece', volume: capture ? 0.8 : 0.55);
   }
 
   Future<void> _aiMove() async {
@@ -71,8 +86,7 @@ class _ChessPageState extends State<ChessPage> {
     setState(() {
       _thinking = false;
       if (m != null) {
-        _g.makeMove(m);
-        _last = m;
+        _record(m);
         _legal = _g.legalMoves();
       }
     });
@@ -172,8 +186,7 @@ class _ChessPageState extends State<ChessPage> {
       m = options.firstWhere((o) => movePromo(o) == promo);
     }
     setState(() {
-      _g.makeMove(m);
-      _last = m;
+      _record(m);
       _sel = null;
       _hint = null;
       _legal = _g.legalMoves();
@@ -189,8 +202,10 @@ class _ChessPageState extends State<ChessPage> {
       if (_g.side == _me && _g.moveCount >= 2) {
         _g.unmake();
         _g.unmake();
+        _labels.removeRange(_labels.length - 2, _labels.length);
       } else if (_g.side != _me && _g.moveCount >= 1) {
         _g.unmake();
+        _labels.removeLast();
       }
       _ended = false;
       _sel = null;
@@ -290,6 +305,7 @@ class _ChessPageState extends State<ChessPage> {
                 ),
               ),
             ),
+            MoveList(moves: _labels),
             Padding(
               padding: const EdgeInsets.all(10),
               child: Text(_last == null ? 'Weiß beginnt.' : 'Letzter Zug: ${squareName(moveFrom(_last!))}–${squareName(moveTo(_last!))}', style: const TextStyle(color: Colors.white70)),

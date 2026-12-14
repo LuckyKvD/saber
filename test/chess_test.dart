@@ -102,4 +102,17 @@ void main() {
       expect(chessBestMove('R5k1/5ppp/8/8/8/8/8/4K3 b - - 0 1', 2), isNull);
     });
   });
+
+  test('Zugtext: Bauer, Springer, Schlagen, Rochade, Umwandlung', () {
+    final g = Chess.start();
+    expect(chessMoveLabel(g, g.moveFromUci('e2e4')!), 'e4');
+    expect(chessMoveLabel(g, g.moveFromUci('g1f3')!), 'Sf3');
+    final c = Chess.fromFen('r3k2r/8/8/3p4/4P3/8/8/R3K2R w KQkq - 0 1');
+    expect(chessMoveLabel(c, c.moveFromUci('e4d5')!), 'exd5');
+    expect(chessMoveLabel(c, c.moveFromUci('e1g1')!), 'O-O');
+    expect(chessMoveLabel(c, c.moveFromUci('e1c1')!), 'O-O-O');
+    expect(chessMoveLabel(c, c.moveFromUci('a1a8')!), 'Txa8');
+    final p = Chess.fromFen('4k3/P7/8/8/8/8/8/4K3 w - - 0 1');
+    expect(chessMoveLabel(p, p.moveFromUci('a7a8q')!), 'a8=D');
+  });
 }

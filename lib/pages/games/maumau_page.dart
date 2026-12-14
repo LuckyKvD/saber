@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/image_library_sheet.dart';
 import 'package:saber/data/games/cards.dart';
 import 'package:saber/data/games/game_stats.dart';
+import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/maumau.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/card_widgets.dart';
@@ -28,7 +29,7 @@ const maumauFantasyNames = [
 
 /// Mau-Mau: du gegen drei Computerspieler.
 class MauMauPage extends StatefulWidget {
-  const MauMauPage({super.key, this.seed, this.aiDelay = const Duration(milliseconds: 1600)});
+  const MauMauPage({super.key, this.seed, this.aiDelay = const Duration(milliseconds: 2600)});
 
   /// Feste Mischung (Tests).
   final int? seed;
@@ -113,6 +114,7 @@ class _MauMauPageState extends State<MauMauPage> {
         await Future<void>.delayed(widget.aiDelay);
         if (_disposed) return;
         setState(_g.aiTurn);
+        GameSound.play('card');
       }
     } finally {
       _running = false;
@@ -184,6 +186,7 @@ class _MauMauPageState extends State<MauMauPage> {
     }
     setState(() {
       _g.play(c, wishSuit: wish);
+      GameSound.play('card');
       _humanAction();
     });
     _checkEnd();
@@ -195,6 +198,7 @@ class _MauMauPageState extends State<MauMauPage> {
     if (_g.drew && _g.pendingDraw == 0) return; // schon gezogen: legen oder passen
     setState(() {
       _g.draw();
+      GameSound.play('card');
       _humanAction();
     });
     if (_g.current != 0) {
@@ -325,6 +329,21 @@ class _MauMauPageState extends State<MauMauPage> {
                                   const SizedBox(width: 6),
                                   Text('× ${_g.hands[p].length}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                                 ],
+                              ),
+                              const SizedBox(height: 4),
+                              SizedBox(
+                                key: Key('maumau-last-$p'),
+                                height: 34 * 1.4 + 2,
+                                child: _g.lastPlayed[p] == null
+                                    ? const SizedBox.shrink()
+                                    : Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          CardFace(_g.lastPlayed[p]!, width: 34),
+                                          const SizedBox(width: 4),
+                                          Flexible(child: Text(_g.lastNote[p] ?? '', style: const TextStyle(color: Colors.white70, fontSize: 11), maxLines: 2, overflow: TextOverflow.ellipsis)),
+                                        ],
+                                      ),
                               ),
                             ],
                           ),

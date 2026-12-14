@@ -541,3 +541,19 @@ String? chessBestMove(String fen, int level, {int? seed}) {
 
 /// Wie [chessBestMove], aber in einem eigenen Isolate (die Oberfläche bleibt flüssig).
 Future<String?> chessBestMoveAsync(String fen, int level) => Isolate.run(() => chessBestMove(fen, level));
+
+/// Zugtext in deutscher Schreibweise (K König, D Dame, T Turm, L Läufer, S Springer), VOR dem Ziehen berechnen.
+/// Schach (+) und Matt (#) hängt die Oberfläche nach dem Ziehen an.
+String chessMoveLabel(Chess g, int m) {
+  final from = moveFrom(m), to = moveTo(m);
+  final piece = g.b[from] & 7;
+  final flag = _moveFlag(m);
+  if (flag == _fCastleK) return 'O-O';
+  if (flag == _fCastleQ) return 'O-O-O';
+  final capture = g.b[to] != 0 || flag == _fEp;
+  // Reihenfolge der Figuren-Codes: 1 Bauer, 2 Springer, 3 Läufer, 4 Turm, 5 Dame, 6 König.
+  const byType = ['', '', 'S', 'L', 'T', 'D', 'K'];
+  final prefix = piece == 1 ? (capture ? 'abcdefgh'[from & 7] : '') : byType[piece];
+  final promo = movePromo(m) == 0 ? '' : '=${byType[movePromo(m)]}';
+  return '$prefix${capture ? 'x' : ''}${squareName(to)}$promo';
+}

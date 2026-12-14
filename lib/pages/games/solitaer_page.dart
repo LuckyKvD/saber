@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/image_library_sheet.dart';
 import 'package:saber/data/games/cards.dart';
+import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/klondike.dart';
 import 'package:saber/data/prefs.dart';
@@ -69,6 +70,7 @@ class _SolitaerPageState extends State<SolitaerPage> {
   }
 
   void _after() {
+    GameSound.play('card');
     _markPlayed();
     if (_g.won && !_wonShown) {
       _wonShown = true;
@@ -168,6 +170,7 @@ class _SolitaerPageState extends State<SolitaerPage> {
     setState(() {
       _hint = null;
       _g.draw();
+      GameSound.play('card', volume: 0.45);
       _markPlayed();
       _sel = null;
     });

@@ -323,6 +323,9 @@ class Stows {
   final maumauName = PlainStow('maumauName', '', volatile: !_isOnMainIsolate);
   /// Bestenliste der Spiele (JSON, nur dieses Gerät).
   final gameStats = PlainStow('gameStats', '', volatile: !_isOnMainIsolate);
+  /// Spielgeräusche (Karten, Steine, Würfel).
+  final gameSound = PlainStow('gameSound', true, volatile: !_isOnMainIsolate);
+
   /// Stufe des Computergegners bei Schach und Dame (1 leicht, 2 mittel, 3 schwer).
   final duelLevel = PlainStow('duelLevel', 2, volatile: !_isOnMainIsolate);
   /// Solitär: 1 oder 3 Karten ziehen.

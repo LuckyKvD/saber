@@ -61,6 +61,10 @@ class MauMau {
 
   int? winner;
 
+  /// Letzte gelegte Karte und letzte Aktion („legt“, „zieht“, „passt“) je Spieler, damit man dem Spiel folgen kann.
+  final List<PlayingCard?> lastPlayed = List.filled(4, null);
+  final List<String?> lastNote = List.filled(4, null);
+
   PlayingCard get top => discard.last;
   bool get over => winner != null;
 
@@ -89,6 +93,8 @@ class MauMau {
     final p = current;
     hands[p].remove(c);
     discard.add(c);
+    lastPlayed[p] = c;
+    lastNote[p] = 'legt';
     wish = null;
     drew = false;
     var skip = false;
@@ -146,6 +152,7 @@ class MauMau {
       }
       hands[p].addAll(got);
       _say('${names[p]} zieht ${got.length} Karten.');
+      lastNote[p] = 'zieht ${got.length}';
       pendingDraw = 0;
       drew = false;
       current = _next(p);
@@ -161,12 +168,14 @@ class MauMau {
     hands[p].add(c);
     drew = true;
     _say('${names[p]} zieht eine Karte.');
+    lastNote[p] = 'zieht';
     return got;
   }
 
   /// Nach dem Ziehen passen (oder wenn gar nichts mehr geht).
   void pass() {
     if (over) return;
+    if (drew) lastNote[current] = 'zieht, passt';
     drew = false;
     current = _next(current);
   }

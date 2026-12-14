@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/chess_page.dart';
 import 'package:saber/pages/games/dame_page.dart';
 import 'package:saber/pages/games/maumau_page.dart';
@@ -6,15 +7,27 @@ import 'package:saber/pages/games/solitaer_page.dart';
 import 'package:saber/pages/games/win_celebration.dart';
 
 /// Auswahl der Spiele gegen den Computer bzw. allein.
-class GamesPage extends StatelessWidget {
+class GamesPage extends StatefulWidget {
   const GamesPage({super.key});
 
+  @override
+  State<GamesPage> createState() => _GamesPageState();
+}
+
+class _GamesPageState extends State<GamesPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Spiele'),
-        actions: [IconButton(key: const Key('games-stats'), tooltip: 'Bestenliste', icon: const Icon(Icons.emoji_events_outlined), onPressed: () => showGameStats(context))],
+        actions: [
+          IconButton(
+            key: const Key('games-sound'),
+            tooltip: stows.gameSound.value ? 'Geräusche aus' : 'Geräusche an',
+            icon: Icon(stows.gameSound.value ? Icons.volume_up_outlined : Icons.volume_off_outlined),
+            onPressed: () => setState(() => stows.gameSound.value = !stows.gameSound.value),
+          ),
+          IconButton(key: const Key('games-stats'), tooltip: 'Bestenliste', icon: const Icon(Icons.emoji_events_outlined), onPressed: () => showGameStats(context))],
       ),
       body: ListView(
         children: [

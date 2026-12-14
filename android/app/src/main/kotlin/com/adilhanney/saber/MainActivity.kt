@@ -65,6 +65,58 @@ class MainActivity: FlutterFragmentActivity() {
         false
     }
 
+    private var soundPool: android.media.SoundPool? = null
+    private val soundIds = HashMap<String, Int>()
+    private val soundReady = HashSet<Int>()
+
+    private fun registerSoundChannel(engine: FlutterEngine) {
+        MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/sound")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "play") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    val name = call.argument<String>("name") ?: ""
+                    val volume = (call.argument<Double>("volume") ?: 0.6).toFloat()
+                    if (!Regex("[a-z_]+").matches(name)) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    var pool = soundPool
+                    if (pool == null) {
+                        pool = android.media.SoundPool.Builder()
+                            .setMaxStreams(4)
+                            .setAudioAttributes(
+                                android.media.AudioAttributes.Builder()
+                                    .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                    .build(),
+                            ).build()
+                        pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) soundReady.add(id) }
+                        soundPool = pool
+                    }
+                    var id = soundIds[name]
+                    if (id == null) {
+                        val file = File(cacheDir, "feder_snd_$name.wav")
+                        if (!file.exists()) {
+                            val key = io.flutter.FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/sounds/$name.wav")
+                            assets.open(key).use { input -> FileOutputStream(file).use { input.copyTo(it) } }
+                        }
+                        id = pool.load(file.absolutePath, 1)
+                        soundIds[name] = id
+                        // Beim ersten Mal ist der Ton noch nicht geladen; das nächste Mal spielt er.
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    if (soundReady.contains(id)) pool.play(id, volume, volume, 1, 0, 1f)
+                    result.success(soundReady.contains(id))
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+            }
+    }
+
     private fun registerScreenChannel(engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/screen")
             .setMethodCallHandler { call, result ->
@@ -313,6 +365,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerCallLogChannel(flutterEngine)
         registerPhoneChannel(flutterEngine)
         registerScreenChannel(flutterEngine)
+        registerSoundChannel(flutterEngine)
         registerFrameChannel(flutterEngine)
         registerPipChannel(flutterEngine)
         voice.register(flutterEngine)
