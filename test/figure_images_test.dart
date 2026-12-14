@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -9,6 +10,8 @@ import 'package:saber/data/card_images.dart';
 import 'package:saber/data/figure_images.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/games/backgammon.dart';
+import 'package:saber/pages/games/backgammon_page.dart';
 import 'package:saber/pages/games/figure_image.dart';
 import 'package:saber/pages/games/games_page.dart';
 import 'package:saber/pages/games/ludo_page.dart';
@@ -42,6 +45,8 @@ Uint8List zipOf(Iterable<String> names) {
 List<String> ludoSet() => [for (final c in FigureImages.ludoColors) for (var i = 1; i <= 4; i++) 'ludo_${c}_$i.webp'];
 List<String> schachSet() => [for (final c in ['w', 's']) for (final t in FigureImages.chessTypes) 'schach_${c}_$t.webp'];
 List<String> dameSet() => [for (final c in ['w', 's']) for (final t in ['1', '2', '3', 'dame']) 'dame_${c}_$t.webp'];
+
+List<String> bgSet() => [for (final c in ['w', 's']) for (var i = 1; i <= 6; i++) 'bg_${c}_$i.webp'];
 
 void tester(WidgetTester t) {
   t.view.physicalSize = const Size(412 * 3, 2400);
@@ -154,5 +159,29 @@ void main() {
     await t.tap(find.text('Bildfiguren'));
     await t.pump();
     expect(stows.figureStyle.value, 1);
+  });
+
+  test('Backgammon-Satz wird erkannt', () async {
+    expect(FigureImages.bgName(true, 4), 'bg_w_4');
+    expect(FigureImages.bgName(false, 2), 'bg_s_2');
+    expect(FigureImages.nameFromEntry('bg_w_7.webp'), isNull);
+    final r = await FigureImages.instance.importZip(zipOf(bgSet()));
+    expect(r.backgammon, 12);
+    expect(FigureImages.instance.hasBg, isTrue);
+    expect(FigureImages.instance.any, isTrue);
+  });
+
+  testWidgets('Backgammon zeigt Bildfiguren auf den obersten Steinen', (t) async {
+    tester(t);
+    await t.runAsync(() => FigureImages.instance.importZip(zipOf(bgSet())));
+    stows.figureStyle.value = 1;
+    final g = Backgammon.start()..setDice(3, 1);
+    await t.pumpWidget(MaterialApp(home: BackgammonPage(start: g, resumeLast: false, rng: Random(1), aiDelay: Duration.zero, rollTime: Duration.zero)));
+    await t.pump();
+    await t.pump();
+    // Weiß: Turm auf Punkt 13 (5 Steine), Dauerläufer auf Punkt 8 (3 Steine). Schwarz: Türsteher auf Punkt 1 (2 Steine).
+    expect(find.byKey(const Key('figure-bg_w_4')), findsWidgets);
+    expect(find.byKey(const Key('figure-bg_w_1')), findsWidgets);
+    expect(find.byKey(const Key('figure-bg_s_2')), findsWidgets);
   });
 }

@@ -8,11 +8,11 @@ import 'package:saber/data/card_images.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 
 /// Ergebnis des Einlesens eines Figurensatzes.
-typedef FigureImport = ({int ludo, int schach, int dame, int skipped});
+typedef FigureImport = ({int ludo, int schach, int dame, int backgammon, int skipped});
 
-/// Bildfiguren für Ludo, Schach und Dame: Einzelbilder aus einem ZIP, abgelegt in `/_Figuren` (Nextcloud-Abgleich wie bei den Karten).
+/// Bildfiguren für Ludo, Schach, Dame und Backgammon: Einzelbilder aus einem ZIP, abgelegt in `/_Figuren` (Nextcloud-Abgleich wie bei den Karten).
 ///
-/// Namen: `ludo_<rot|gelb|gruen|blau>_<1-4>`, `schach_<w|s>_<k|d|t|l|s|b>`, `dame_<w|s>_<1|2|3|dame>`.
+/// Namen: `ludo_<rot|gelb|gruen|blau>_<1-4>`, `schach_<w|s>_<k|d|t|l|s|b>`, `dame_<w|s>_<1|2|3|dame>`, `bg_<w|s>_<1-6>`.
 class FigureImages extends ChangeNotifier {
   FigureImages({CardStore store = const FileManagerCardStore(folder)}) : _store = store;
 
@@ -24,12 +24,13 @@ class FigureImages extends ChangeNotifier {
   static const ludoColors = ['rot', 'gelb', 'gruen', 'blau'];
   static const chessTypes = ['k', 'd', 't', 'l', 's', 'b'];
 
-  static final _name = RegExp(r'^(?:ludo_(?:rot|gelb|gruen|blau)_[1-4]|schach_[ws]_[kdtlsb]|dame_[ws]_(?:[123]|dame))$');
+  static final _name = RegExp(r'^(?:ludo_(?:rot|gelb|gruen|blau)_[1-4]|schach_[ws]_[kdtlsb]|dame_[ws]_(?:[123]|dame)|bg_[ws]_[1-6])$');
 
   /// Anzahl der Figuren je Spiel, wenn der Satz vollständig ist.
   static const ludoCount = 16;
   static const schachCount = 12;
   static const dameCount = 8;
+  static const bgCount = 12;
 
   CardStore _store;
   var _loaded = false;
@@ -60,6 +61,10 @@ class FigureImages extends ChangeNotifier {
     const l = [' ', 'b', 's', 'l', 't', 'd', 'k'];
     return 'schach_${white ? 'w' : 's'}_${l[type.clamp(1, 6).toInt()]}';
   }
+
+  /// Backgammon-Figur: [kind] 1 bis 6 (Weiß: Dauerläufer, Einzelgänger, Bar, Turm, Pasch-Jubler, Heimkehrer;
+  /// Schwarz: Rausschmeißer, Türsteher, Bar, Würfel-Flüsterer, Panik-Flüchter, Abtrager).
+  static String bgName(bool white, int kind) => 'bg_${white ? 'w' : 's'}_${kind.clamp(1, 6).toInt()}';
 
   /// Damestein: [variant] 0 bis 2 für Männer; [king] = gekrönt.
   static String dameName(bool white, {bool king = false, int variant = 0}) => 'dame_${white ? 'w' : 's'}_${king ? 'dame' : '${variant.abs() % 3 + 1}'}';
@@ -98,13 +103,15 @@ class FigureImages extends ChangeNotifier {
   int get ludo => _count('ludo_');
   int get schach => _count('schach_');
   int get dame => _count('dame_');
+  int get backgammon => _count('bg_');
 
   bool get hasLudo => ludo >= ludoCount;
   bool get hasSchach => schach >= schachCount;
   bool get hasDame => dame >= dameCount;
+  bool get hasBg => backgammon >= bgCount;
 
   /// Mindestens ein Spiel hat einen vollständigen Satz.
-  bool get any => hasLudo || hasSchach || hasDame;
+  bool get any => hasLudo || hasSchach || hasDame || hasBg;
 
   ImageProvider? get(String name, {int? width}) {
     if (!_loaded) unawaited(load());
@@ -161,9 +168,9 @@ class FigureImages extends ChangeNotifier {
       found[n] = data;
     }
     int cnt(String p) => found.keys.where((n) => n.startsWith(p)).length;
-    final l = cnt('ludo_'), s = cnt('schach_'), d = cnt('dame_');
-    if (l < ludoCount && s < schachCount && d < dameCount) {
-      throw FormatException('Im ZIP ist kein vollständiger Satz: Ludo $l von $ludoCount, Schach $s von $schachCount, Dame $d von $dameCount. Erwartet werden Dateien wie ludo_rot_1.webp, schach_w_k.webp oder dame_s_dame.webp.');
+    final l = cnt('ludo_'), s = cnt('schach_'), d = cnt('dame_'), g = cnt('bg_');
+    if (l < ludoCount && s < schachCount && d < dameCount && g < bgCount) {
+      throw FormatException('Im ZIP ist kein vollständiger Satz: Ludo $l von $ludoCount, Schach $s von $schachCount, Dame $d von $dameCount, Backgammon $g von $bgCount. Erwartet werden Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp oder bg_w_1.webp.');
     }
     await load();
     await _store.deleteAll();
@@ -175,7 +182,7 @@ class FigureImages extends ChangeNotifier {
       ..clear()
       ..addAll(found.keys);
     _bump();
-    return (ludo: l, schach: s, dame: d, skipped: skipped);
+    return (ludo: l, schach: s, dame: d, backgammon: g, skipped: skipped);
   }
 
   Future<void> removeAll() async {

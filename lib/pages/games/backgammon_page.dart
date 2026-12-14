@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/figure_images.dart';
 import 'package:saber/data/games/backgammon.dart';
 import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/saved_games.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/duel_common.dart';
+import 'package:saber/pages/games/figure_image.dart';
 import 'package:saber/pages/games/game_rules.dart';
 import 'package:saber/pages/games/win_celebration.dart';
 
@@ -57,6 +59,8 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
   var _token = 0;
   var _note = '';
   var _face = [1, 1];
+  int? _hitAt;
+  int _hitSide = 0;
 
   bool get _human => _sg.mode != 'ai';
   int get _me => _sg.humanWhite ? 0 : 1;
@@ -114,6 +118,7 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
     _sel = null;
     _hint = null;
     _reach = {};
+    _hitAt = null;
     _ended = false;
     _busy = false;
     _rolling = false;
@@ -286,6 +291,10 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
     _stackHist.add(_copyStacks());
     final hit = _g.play(m);
     _moveChecker(m, hit, side);
+    if (hit) {
+      _hitAt = m.to;
+      _hitSide = side;
+    }
     _turnMoves.add(m);
     _note = '';
     GameSound.play('piece', volume: hit ? 0.9 : 0.55);
@@ -544,6 +553,23 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
     );
   }
 
+  /// Welche Bildfigur der oberste Stein einer Reihe zeigt (nur bei eingelesenem Figurensatz sichtbar).
+  String? _character(int key, int side, int n) {
+    final white = side == 0;
+    if (key >= 26) return FigureImages.bgName(white, 6);
+    if (key >= 24) return FigureImages.bgName(white, 3);
+    if (white) {
+      if (n == 1) return FigureImages.bgName(true, 2);
+      if (n >= 5) return FigureImages.bgName(true, 4);
+      if (_g.rolled && _g.turn == 0 && _g.dice.length == 4) return FigureImages.bgName(true, 5);
+      return FigureImages.bgName(true, 1);
+    }
+    if (_hitAt == key && _hitSide == 1) return FigureImages.bgName(false, 1);
+    if (n == 1) return FigureImages.bgName(false, 5);
+    if (n >= 5) return FigureImages.bgName(false, 4);
+    return FigureImages.bgName(false, 2);
+  }
+
   Widget _diceRow() {
     final dice = _g.rolled ? _g.dice : (_rolling ? _face : const <int>[]);
     final used = _g.dice.length - _g.rem.length;
@@ -619,12 +645,13 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
       ),
     );
     // Steine
-    final items = <(int, Rect, int, bool)>[];
+    final items = <(int, Rect, int, bool, String?)>[];
     for (final e in _stacks.entries) {
       for (var k = 0; k < e.value.length; k++) {
         final id = e.value[k];
         final side = id < 15 ? 0 : 1;
-        items.add((id, lay.checkerRect(e.key, k, e.value.length), side, e.key >= 26));
+        final top = k == e.value.length - 1;
+        items.add((id, lay.checkerRect(e.key, k, e.value.length), side, e.key >= 26, top ? _character(e.key, side, e.value.length) : null));
       }
     }
     items.sort((a, b) => a.$1.compareTo(b.$1));
@@ -639,7 +666,11 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
           top: r.top,
           width: r.width,
           height: r.height,
-          child: IgnorePointer(child: _Checker(side: it.$3, flat: it.$4)),
+          child: IgnorePointer(
+            child: it.$5 == null
+                ? _Checker(side: it.$3, flat: it.$4)
+                : FigureImage(name: it.$5!, size: r.width, scale: it.$4 ? 1.6 : 1.3, alignment: it.$4 ? Alignment.bottomCenter : Alignment.center, fallback: _Checker(side: it.$3, flat: it.$4)),
+          ),
         ),
       );
     }

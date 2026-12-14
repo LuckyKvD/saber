@@ -5,11 +5,12 @@ import 'package:saber/data/prefs.dart';
 /// Zeigt eine Bildfigur auf einem [size]-Feld (unten mittig, darf um [scale] größer sein und nach oben herausragen).
 /// Gibt es das Bild nicht oder ist der Stil „Gezeichnet“, erscheint [fallback].
 class FigureImage extends StatelessWidget {
-  const FigureImage({super.key, required this.name, required this.size, required this.fallback, this.scale = 1.15});
+  const FigureImage({super.key, required this.name, required this.size, required this.fallback, this.scale = 1.15, this.alignment = Alignment.bottomCenter});
 
   final String name;
   final double size;
   final double scale;
+  final Alignment alignment;
   final Widget fallback;
 
   @override
@@ -29,7 +30,7 @@ class FigureImage extends StatelessWidget {
             maxHeight: d,
             minWidth: d,
             minHeight: d,
-            alignment: Alignment.bottomCenter,
+            alignment: alignment,
             child: Image(key: Key('figure-$name'), image: img, width: d, height: d, fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox()),
           ),
         );

@@ -34,7 +34,7 @@ class _FigureStyleDialogState extends State<_FigureStyleDialog> {
       });
       final r = await FigureImages.instance.importZip(await File(path).readAsBytes());
       stows.figureStyle.value = 1;
-      if (mounted) setState(() => _message = 'Eingelesen: Ludo ${r.ludo}, Schach ${r.schach}, Dame ${r.dame}${r.skipped > 0 ? ' (${r.skipped} andere Dateien übersprungen)' : ''}. Die Bilder werden mit deiner Nextcloud abgeglichen.');
+      if (mounted) setState(() => _message = 'Eingelesen: Ludo ${r.ludo}, Schach ${r.schach}, Dame ${r.dame}, Backgammon ${r.backgammon}${r.skipped > 0 ? ' (${r.skipped} andere Dateien übersprungen)' : ''}. Die Bilder werden mit deiner Nextcloud abgeglichen.');
     } on FormatException catch (e) {
       if (mounted) setState(() => _message = e.message);
     } catch (e) {
@@ -87,16 +87,16 @@ class _FigureStyleDialogState extends State<_FigureStyleDialog> {
                 ),
                 const SizedBox(height: 10),
                 if (!f.any)
-                  const Text('Noch kein Figurensatz eingelesen. Wähle dafür das ZIP mit den Figuren (Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp).', key: Key('figure-status'))
+                  const Text('Noch kein Figurensatz eingelesen. Wähle dafür das ZIP mit den Figuren (Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp, bg_w_1.webp).', key: Key('figure-status'))
                 else
-                  Text('Ludo: ${state(f.hasLudo, f.ludo, FigureImages.ludoCount)}\nSchach: ${state(f.hasSchach, f.schach, FigureImages.schachCount)}\nDame: ${state(f.hasDame, f.dame, FigureImages.dameCount)}', key: const Key('figure-status')),
+                  Text('Ludo: ${state(f.hasLudo, f.ludo, FigureImages.ludoCount)}\nSchach: ${state(f.hasSchach, f.schach, FigureImages.schachCount)}\nDame: ${state(f.hasDame, f.dame, FigureImages.dameCount)}\nBackgammon: ${state(f.hasBg, f.backgammon, FigureImages.bgCount)}', key: const Key('figure-status')),
                 if (_message != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_message!, key: const Key('figure-message'))),
                 if (_busy) const Padding(padding: EdgeInsets.only(top: 10), child: LinearProgressIndicator()),
               ],
             ),
           ),
           actions: [
-            if (f.ludo + f.schach + f.dame > 0) TextButton(key: const Key('figure-remove'), onPressed: _busy ? null : _remove, child: const Text('Satz löschen')),
+            if (f.ludo + f.schach + f.dame + f.backgammon > 0) TextButton(key: const Key('figure-remove'), onPressed: _busy ? null : _remove, child: const Text('Satz löschen')),
             TextButton(key: const Key('figure-import'), onPressed: _busy ? null : _import, child: const Text('ZIP einlesen …')),
             FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Fertig')),
           ],

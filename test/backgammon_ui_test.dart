@@ -140,6 +140,6 @@ void main() {
     await t.tap(find.text('Regeln'));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('rules-sheet')), findsOneWidget);
-    expect(find.text('Gammon und Backgammon'), findsOneWidget);
+    expect(find.text('Würfeln und Ziehen'), findsOneWidget);
   });
 }
