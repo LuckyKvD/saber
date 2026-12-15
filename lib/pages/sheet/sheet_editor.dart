@@ -3144,7 +3144,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       builder: (c) => AlertDialog(
         icon: const Icon(Icons.lock_open),
         title: const Text('Datei wird unverschlüsselt'),
-        content: const Text(
+        content: Text(
           'Die ${ods ? 'ODS' : 'Excel'}-Datei verlässt den geschützten Bereich von Feder und ist '
           'nicht verschlüsselt. Sie enthält alle Blätter mit allen Werten und Formeln.',
         ),
