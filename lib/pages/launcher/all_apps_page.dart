@@ -434,19 +434,28 @@ class _AllAppsPageState extends State<AllAppsPage> {
                                       onTapDown: (d) => _jumpAt(d.localPosition.dy, h, letters, present, list, cols),
                                       child: Column(
                                         children: [
-                                          for (final l in letters)
+                                          for (var li = 0; li < letters.length; li++)
                                             SizedBox(
                                               height: h,
                                               child: Center(
-                                                child: Text(
-                                                  l,
-                                                  style: TextStyle(
-                                                    // so groß, wie die Zeilenhöhe es zulässt (27 Zeilen), mindestens 13
-                                                    fontSize: (h * 0.62).clamp(13.0, 20.0),
-                                                    fontWeight: present.contains(l) ? FontWeight.w700 : FontWeight.w400,
-                                                    color: present.contains(l) ? Theme.of(context).colorScheme.primary : Theme.of(context).disabledColor,
-                                                  ),
-                                                ),
+                                                // Passt die Schrift in die Zeile (nie größer als die Zeile, sonst Abschnitt);
+                                                // bei sehr kleiner Zeile nur jeder zweite Buchstabe sichtbar.
+                                                child: (h < 15 && li.isOdd)
+                                                    ? const SizedBox.shrink()
+                                                    : FittedBox(
+                                                        fit: BoxFit.scaleDown,
+                                                        child: Text(
+                                                          letters[li],
+                                                          style: TextStyle(
+                                                            fontSize: (h * 0.7).clamp(8.0, 20.0),
+                                                            height: 1.0,
+                                                            fontWeight: present.contains(letters[li]) ? FontWeight.w700 : FontWeight.w400,
+                                                            color: present.contains(letters[li])
+                                                                ? Theme.of(context).colorScheme.primary
+                                                                : Theme.of(context).disabledColor,
+                                                          ),
+                                                        ),
+                                                      ),
                                               ),
                                             ),
                                         ],
