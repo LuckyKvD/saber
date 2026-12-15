@@ -12,6 +12,7 @@ import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/odf/ods_io.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
@@ -1937,6 +1938,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _subMenu('Drucken / Exportieren', const [
           ('print', Icons.print_outlined, 'Drucken / als PDF …'),
           ('xlsx', Icons.table_view, 'Als Excel-Datei (.xlsx) exportieren'),
+          ('ods', Icons.table_view, 'Als OpenDocument-Datei (.ods) exportieren'),
         ]);
       case 'zin':
         setState(() => _zoom = math.min(3.0, _zoom + 0.15));
@@ -2000,6 +2002,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _rowHeight();
       case 'xlsx':
         _exportXlsx();
+      case 'ods':
+        _exportXlsx(ods: true);
       case 'print':
         _print();
     }
@@ -3133,7 +3137,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     }
   }
 
-  Future<void> _exportXlsx() async {
+  Future<void> _exportXlsx({bool ods = false}) async {
     _commit();
     final ok = await showDialog<bool>(
       context: context,
@@ -3141,7 +3145,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         icon: const Icon(Icons.lock_open),
         title: const Text('Datei wird unverschlüsselt'),
         content: const Text(
-          'Die Excel-Datei verlässt den geschützten Bereich von Feder und ist '
+          'Die ${ods ? 'ODS' : 'Excel'}-Datei verlässt den geschützten Bereich von Feder und ist '
           'nicht verschlüsselt. Sie enthält alle Blätter mit allen Werten und Formeln.',
         ),
         actions: [
@@ -3152,10 +3156,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     );
     if (ok != true) return;
     try {
-      final bytes = XlsxExport.build(_wb!);
+      final bytes = ods ? OdsExport.build(_wb!) : XlsxExport.build(_wb!);
       final tmp = await getTemporaryDirectory();
       final safe = _title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-      final file = File('${tmp.path}/$safe.xlsx');
+      final file = File('${tmp.path}/$safe.${ods ? 'ods' : 'xlsx'}');
       await file.writeAsBytes(bytes, flush: true);
       await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
     } catch (e) {

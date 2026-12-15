@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_toc.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/data/odf/odt_io.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/pages/document/sheet_table_dialog.dart';
 import 'package:saber/pages/document/table_edit.dart';
@@ -386,6 +389,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       }
       if (what == 'pdf' && !await _confirmPlain('PDF')) return;
       if (what == 'word' && !await _confirmPlain('Word')) return;
+      if (what == 'odt' && !await _confirmPlain('OpenDocument')) return;
       switch (what) {
         case 'pdf':
           await Printing.layoutPdf(
@@ -398,6 +402,13 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           await SharePlus.instance.share(
             ShareParams(files: [XFile(file.path)]),
           );
+        case 'odt':
+          if (_doc.hasInk) _snack('Hinweis: Zeichnungen und Unterschriften sind in der ODT-Datei nicht enthalten. Dafür den PDF-Export nehmen.');
+          final tmp = await getTemporaryDirectory();
+          final safe = _title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+          final f = File('${tmp.path}/$safe.odt');
+          await f.writeAsBytes(OdtExport.build(_doc), flush: true);
+          await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
         case 'toc':
           _updateToc();
         case 'index':
@@ -710,6 +721,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             onSelected: _export,
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'word', child: Text('Als Word-Datei (.docx) teilen')),
+              PopupMenuItem(value: 'odt', child: Text('Als OpenDocument-Datei (.odt) teilen')),
               PopupMenuItem(value: 'pdf', child: Text('Drucken / als PDF speichern')),
               PopupMenuDivider(),
               PopupMenuItem(value: 'template', child: Text('Als Vorlage speichern …')),

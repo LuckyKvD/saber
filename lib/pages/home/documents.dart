@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +8,8 @@ import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/favorites.dart';
+import 'package:saber/data/odf/odf_common.dart';
+import 'package:saber/data/odf/odt_io.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/home/doc_templates.dart';
 
@@ -98,6 +101,12 @@ class _DocumentsPageState extends State<DocumentsPage> {
                 title: const Text('Word-Datei (.docx) importieren'),
                 onTap: () => Navigator.of(c).pop('\u0000docx'),
               ),
+              ListTile(
+                key: const Key('new-doc-odt'),
+                leading: const Icon(Icons.upload_file),
+                title: const Text('OpenDocument-Datei (.odt) importieren'),
+                onTap: () => Navigator.of(c).pop('\u0000odt'),
+              ),
               for (final t in templates)
                 ListTile(
                   leading: const Icon(Icons.article_outlined),
@@ -111,6 +120,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
     );
     if (choice == null || !mounted) return;
     if (choice == '\u0000docx') return _importDocx();
+    if (choice == '\u0000odt') return _importDocx(odt: true);
     if (choice.isEmpty) return _newDoc();
     await _newDoc(template: choice);
   }
@@ -132,15 +142,21 @@ class _DocumentsPageState extends State<DocumentsPage> {
     _reload();
   }
 
-  /// Word-Datei (.docx) als neues Feder-Dokument einlesen.
-  Future<void> _importDocx() async {
+  static DocxImportResult _fromOdt(Uint8List bytes) {
+    final r = OdtImport.parse(bytes);
+    return DocxImportResult(r.doc, r.notes);
+  }
+
+  /// Word-Datei (.docx) oder OpenDocument-Datei (.odt) als neues Feder-Dokument einlesen.
+  Future<void> _importDocx({bool odt = false}) async {
     try {
-      final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['docx']);
+      final ext = odt ? 'odt' : 'docx';
+      final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: [ext]);
       if (file == null) return;
       final bytes = await file.readAsBytes();
-      final result = DocxImport.parse(bytes);
+      final result = odt ? _fromOdt(bytes) : DocxImport.parse(bytes);
       var base = file.name;
-      if (base.toLowerCase().endsWith('.docx')) base = base.substring(0, base.length - 5);
+      if (base.toLowerCase().endsWith('.$ext')) base = base.substring(0, base.length - ext.length - 1);
       if (!mounted) return;
       final name = await _askText('Name des Dokuments', base);
       if (name == null || name.isEmpty) return;
@@ -165,6 +181,8 @@ class _DocumentsPageState extends State<DocumentsPage> {
       await context.push(RoutePaths.docPath(path));
       _reload();
     } on DocxImportException catch (e) {
+      _snack(e.message);
+    } on OdfException catch (e) {
       _snack(e.message);
     } catch (e) {
       _snack('Der Import ist fehlgeschlagen: $e');

@@ -7,6 +7,8 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/favorites.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/odf/odf_common.dart';
+import 'package:saber/data/odf/ods_io.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
 
@@ -88,12 +90,19 @@ class _SheetsPageState extends State<SheetsPage> {
               title: const Text('Excel-Datei (.xlsx) importieren'),
               onTap: () => Navigator.of(c).pop('xlsx'),
             ),
+            ListTile(
+              key: const Key('new-sheet-ods'),
+              leading: const Icon(Icons.upload_file),
+              title: const Text('OpenDocument-Datei (.ods) importieren'),
+              onTap: () => Navigator.of(c).pop('ods'),
+            ),
           ],
         ),
       ),
     );
     if (choice == null || !mounted) return;
     if (choice == 'xlsx') return _importXlsx();
+    if (choice == 'ods') return _importXlsx(ods: true);
     await _newSheet();
   }
 
@@ -111,15 +120,16 @@ class _SheetsPageState extends State<SheetsPage> {
     _reload();
   }
 
-  /// Excel-Datei (.xlsx) als neue Tabelle einlesen.
-  Future<void> _importXlsx() async {
+  /// Excel-Datei (.xlsx) oder OpenDocument-Datei (.ods) als neue Tabelle einlesen.
+  Future<void> _importXlsx({bool ods = false}) async {
     try {
-      final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['xlsx']);
+      final ext = ods ? 'ods' : 'xlsx';
+      final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: [ext]);
       if (file == null) return;
       final bytes = await file.readAsBytes();
-      final result = XlsxImport.parse(bytes);
+      final result = ods ? OdsImport.parse(bytes) : XlsxImport.parse(bytes);
       var base = file.name;
-      if (base.toLowerCase().endsWith('.xlsx')) base = base.substring(0, base.length - 5);
+      if (base.toLowerCase().endsWith('.$ext')) base = base.substring(0, base.length - ext.length - 1);
       if (!mounted) return;
       final name = await _askText('Name der Tabelle', base);
       if (name == null || name.isEmpty) return;
@@ -145,6 +155,8 @@ class _SheetsPageState extends State<SheetsPage> {
       await context.push(RoutePaths.sheetPath(path));
       _reload();
     } on XlsxException catch (e) {
+      _snack(e.message);
+    } on OdfException catch (e) {
       _snack(e.message);
     } catch (e) {
       _snack('Der Import ist fehlgeschlagen: $e');
