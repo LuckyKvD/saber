@@ -243,4 +243,19 @@ void main() {
     expect(_plain(rows.first.cells[0]), contains('Links'));
     expect(_plain(rows.first.cells[1]), contains('Rechts'));
   });
+
+  test('Endnoten werden wie Fußnoten übernommen', () async {
+    final res = DocxImport.parse(await _zip({
+      '[Content_Types].xml': utf8.encode('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'),
+      'word/endnotes.xml': utf8.encode(
+        '<w:endnotes $_ns><w:endnote w:id="2"><w:p><w:r><w:t>Quelle: Jahresbericht</w:t></w:r></w:p></w:endnote></w:endnotes>',
+      ),
+      'word/document.xml': utf8.encode(
+        '<w:document $_ns><w:body><w:p><w:r><w:t>Text</w:t></w:r>'
+        '<w:r><w:endnoteReference w:id="2"/></w:r></w:p></w:body></w:document>',
+      ),
+    }));
+    final inserts = [for (final o in res.doc.delta) if (o is Map && o['insert'] is Map) o['insert'] as Map];
+    expect(inserts.any((m) => m[docFootnoteEmbed] == 'Quelle: Jahresbericht'), isTrue);
+  });
 }

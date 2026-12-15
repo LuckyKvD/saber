@@ -327,17 +327,17 @@ class _Importer {
     }
   }
 
-  Map<String, String>? _fnTexts;
+  final _noteCache = <String, Map<String, String>>{};
 
-  /// Text der Word-Fußnote [id] (reiner Text, ohne Nummernmarke).
-  String? _footnoteText(String? id) {
+  /// Text der Word-Fuß- oder Endnote [id] aus [file] (reiner Text, ohne Nummernmarke).
+  String? _noteText(String file, String tag, String? id) {
     if (id == null) return null;
-    var m = _fnTexts;
+    var m = _noteCache[file];
     if (m == null) {
-      m = _fnTexts = {};
-      final root = _xml('word/footnotes.xml');
+      m = _noteCache[file] = {};
+      final root = _xml(file);
       if (root != null) {
-        for (final f in _cs(root, 'footnote')) {
+        for (final f in _cs(root, tag)) {
           final fid = _a(f, 'id');
           if (fid == null) continue;
           final sb = StringBuffer();
@@ -352,6 +352,11 @@ class _Importer {
     final t = m[id];
     return t == null || t.isEmpty ? null : t;
   }
+
+  String? _footnoteText(String? id) => _noteText('word/footnotes.xml', 'footnote', id);
+
+  /// Endnoten erscheinen in Feder als Fußnoten (Feder kennt nur Fußnoten am Seitenende).
+  String? _endnoteText(String? id) => _noteText('word/endnotes.xml', 'endnote', id);
 
   Map<String, String> _rels(String partPath) {
     final dir = partPath.contains('/') ? partPath.substring(0, partPath.lastIndexOf('/')) : '';
@@ -784,6 +789,11 @@ class _Importer {
         case 'footnoteReference':
           if (!_hf && !_inCell && !_suppressed) {
             final t = _footnoteText(_a(k, 'id'));
+            if (t != null) out.embed(docFootnoteEmbed, t);
+          }
+        case 'endnoteReference':
+          if (!_hf && !_inCell && !_suppressed) {
+            final t = _endnoteText(_a(k, 'id'));
             if (t != null) out.embed(docFootnoteEmbed, t);
           }
         case 'instrText':

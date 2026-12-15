@@ -161,6 +161,16 @@ void main() {
     expect(w.styleAt(0, 0, 0).fill, isNull);
   });
 
+  test('Manuelle Seitenumbrüche bleiben im Round-Trip erhalten und werden aus Excel gelesen', () {
+    final w = Workbook();
+    w.setInput(0, 0, 0, 'x');
+    w.sheets[0].rowBreaks.addAll({10, 25});
+    w.sheets[0].colBreaks.add(3);
+    final x = XlsxImport.parse(XlsxExport.build(w)).workbook;
+    expect(x.sheets[0].rowBreaks, {10, 25});
+    expect(x.sheets[0].colBreaks, {3});
+  });
+
   test('Zeilenumbruch und US-Dollar bleiben im Round-Trip erhalten', () {
     final w = Workbook();
     w.setInput(0, 0, 0, 'Zeile 1\nZeile 2');

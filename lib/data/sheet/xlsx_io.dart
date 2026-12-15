@@ -598,6 +598,7 @@ class _XlsxReader {
       }
     }
     _readMerges(sh, root);
+    _readBreaks(sh, root);
     _readCond(sh, root);
     _readValidations(sh, root);
     sh.protected = protectedFlag;
@@ -859,6 +860,19 @@ class _XlsxReader {
         return [for (final rg in ranges) make(rg, 'blank', op: 'notblank')];
     }
     return null;
+  }
+
+  /// Manuelle Seitenumbrüche: Excel nennt die Zeile/Spalte (1-basiert), nach der umgebrochen wird;
+  /// Feder speichert „vor dieser Zeile/Spalte“ (0-basiert), das ist derselbe Wert.
+  void _readBreaks(Sheet sh, XmlElement root) {
+    for (final b in _cs(_c(root, 'rowBreaks'), 'brk')) {
+      final id = int.tryParse(_a(b, 'id') ?? '');
+      if (id != null && id > 0 && id < 1048576 && sh.rowBreaks.length < 2000) sh.rowBreaks.add(id);
+    }
+    for (final b in _cs(_c(root, 'colBreaks'), 'brk')) {
+      final id = int.tryParse(_a(b, 'id') ?? '');
+      if (id != null && id > 0 && id < 16384 && sh.colBreaks.length < 2000) sh.colBreaks.add(id);
+    }
   }
 
   void _readMerges(Sheet sh, XmlElement root) {
@@ -1506,6 +1520,22 @@ class _XlsxWriter {
     }
     b.write(_condXml(sh));
     b.write(_validXml(sh));
+    if (sh.rowBreaks.isNotEmpty) {
+      final ids = (sh.rowBreaks.where((r) => r > 0).toList()..sort());
+      b.write('<rowBreaks count="${ids.length}" manualBreakCount="${ids.length}">');
+      for (final id in ids) {
+        b.write('<brk id="$id" max="16383" man="1"/>');
+      }
+      b.write('</rowBreaks>');
+    }
+    if (sh.colBreaks.isNotEmpty) {
+      final ids = (sh.colBreaks.where((c) => c > 0).toList()..sort());
+      b.write('<colBreaks count="${ids.length}" manualBreakCount="${ids.length}">');
+      for (final id in ids) {
+        b.write('<brk id="$id" max="1048575" man="1"/>');
+      }
+      b.write('</colBreaks>');
+    }
     b.write('</worksheet>');
     return b.toString();
   }
