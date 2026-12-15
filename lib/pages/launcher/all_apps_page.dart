@@ -402,7 +402,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
                   ? Center(child: Text(LauncherApi.apps.value.isEmpty ? 'Apps werden geladen …' : 'Keine App gefunden.'))
                   : LayoutBuilder(
                       builder: (context, box) {
-                        final barW = _query.isEmpty ? 28.0 : 0.0;
+                        final barW = _query.isEmpty ? 44.0 : 0.0; // breit genug für den Daumen
                         final cols = ((box.maxWidth - barW) / _tile).floor().clamp(1, 12);
                         return Row(
                           children: [
@@ -441,7 +441,9 @@ class _AllAppsPageState extends State<AllAppsPage> {
                                                 child: Text(
                                                   l,
                                                   style: TextStyle(
-                                                    fontSize: 11,
+                                                    // so groß, wie die Zeilenhöhe es zulässt (27 Zeilen), mindestens 13
+                                                    fontSize: (h * 0.62).clamp(13.0, 20.0),
+                                                    fontWeight: present.contains(l) ? FontWeight.w700 : FontWeight.w400,
                                                     color: present.contains(l) ? Theme.of(context).colorScheme.primary : Theme.of(context).disabledColor,
                                                   ),
                                                 ),
