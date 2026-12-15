@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/navbar/nav_mail_button.dart';
 import 'package:saber/components/navbar/nav_sync_cloud.dart';
 import 'package:saber/components/navbar/office_tabs.dart';
 import 'package:saber/data/routes.dart';
@@ -76,6 +77,7 @@ class const TopAdwaitaNavbar({
                   ),
                   // Immer sichtbar: Stand des Nextcloud-Abgleichs (Tippen = jetzt abgleichen).
                   const SizedBox(width: 3),
+                  const NavMailButton(),
                   const NavSyncCloud(),
                 ],
               ),

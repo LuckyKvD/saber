@@ -17,6 +17,7 @@ import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/odf/odf_common.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pptx/pptx_import.dart';
+import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/pages/pptx/pptx_viewer_page.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/odf/ods_io.dart';
