@@ -78,13 +78,13 @@ class ExternalFiles with WidgetsBindingObserver {
     if (!Platform.isAndroid) return;
     await instance._purgeWorkDir();
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'opened') unawaited(check());
+      if (call.method == 'opened') unawaited(instance.check());
       return null;
     });
     hookSaves();
     WidgetsBinding.instance.addObserver(instance);
     // Kaltstart: Oberfläche braucht einen Moment, bevor Dialoge und Navigation möglich sind.
-    unawaited(Future.delayed(const Duration(milliseconds: 800), check));
+    unawaited(Future.delayed(const Duration(milliseconds: 800), instance.check));
   }
 
   /// Hängt das Zurückschreiben an das Speichern der Editoren.
