@@ -379,6 +379,8 @@ class Stows {
   /// Deckkraft der Widget-Karten, solange ein Hintergrundbild gesetzt ist (0 bis 1).
   final widgetOpacity = PlainStow('widgetOpacity', 0.55, volatile: !_isOnMainIsolate);
   /// Spracherkennung beim Abschreiben: 'android' (Systemdienst), 'whisper-base' oder 'whisper-small' (offline).
+  /// Gemerkte Längen der Sprachnotizen (JSON: Pfad → Sekunden), damit die Liste sie ohne Neuberechnung zeigt.
+  final voiceDurations = PlainStow('voiceDurations', '{}');
   final speechEngine = PlainStow('speechEngine', 'android');
   /// Tagebuch: Papierbild für alle Einträge; gilt, bis man es entfernt (0 = keins).
   final diaryPaperImage = PlainStow('diaryPaperImage', 0);

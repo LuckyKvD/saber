@@ -90,10 +90,30 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
     if (_playing != null) unawaited(_stopPlayback());
   }
 
+  final _lengths = <String, int>{};
+  var _measuring = false;
+
+  /// Längen der Aufnahmen im Hintergrund bestimmen (nacheinander; gemerkt, also nur einmal je Aufnahme).
+  Future<void> _loadDurations() async {
+    if (_measuring) return;
+    _measuring = true;
+    try {
+      for (final v in [..._items]) {
+        if (!mounted) return;
+        if (_lengths.containsKey(v.path)) continue;
+        final secs = await VoiceNotes.durationSeconds(v);
+        if (secs != null && mounted) setState(() => _lengths[v.path] = secs);
+      }
+    } finally {
+      _measuring = false;
+    }
+  }
+
   void _reload() {
     _items = VoiceNotes.list(noteName: widget.noteName, folder: _folder);
     _folders = widget.noteName == null ? VoiceNotes.folders(folder: _folder) : const [];
     if (mounted) setState(() {});
+    unawaited(_loadDurations());
     // Neue/abgelegte Schnellaufnahme: tägliche Erinnerung (19:00) neu planen.
     if (VoiceNotes.supported) unawaited(Notices.instance.planResume().catchError((Object _) => -1));
   }
@@ -505,6 +525,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
           title: Text(v.custom.isNotEmpty ? v.custom : _clock(v.time)),
           subtitle: Text(
             [
+              if (_lengths[v.path] != null) VoiceNotes.formatLength(_lengths[v.path]!),
               if (v.custom.isNotEmpty) _clock(v.time),
               if (widget.noteName == null && v.custom.isEmpty) v.title,
               if (widget.noteName != null && v.folder.isNotEmpty) v.folder,

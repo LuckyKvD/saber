@@ -358,6 +358,21 @@ class SpeechChannel(private val activity: Activity) {
                     else if (!SpeechRecognizer.isRecognitionAvailable(activity)) result.error("unavailable", "Auf diesem Gerät gibt es keine Spracherkennung.", null)
                     else transcribe(path, call.argument<String>("lang") ?: "de-DE", result)
                 }
+                "duration" -> {
+                    val path = call.argument<String>("path")
+                    if (path == null) result.success(null)
+                    else {
+                        val r = android.media.MediaMetadataRetriever()
+                        try {
+                            r.setDataSource(path)
+                            result.success(r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull())
+                        } catch (e: Exception) {
+                            result.success(null)
+                        } finally {
+                            try { r.release() } catch (_: Exception) {}
+                        }
+                    }
+                }
                 "whisperAvailable" -> result.success(WhisperNative.available())
                 "whisper" -> {
                     val path = call.argument<String>("path")

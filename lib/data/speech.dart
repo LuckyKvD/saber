@@ -102,6 +102,16 @@ abstract class Speech {
     }
   }
 
+  /// Länge einer Audiodatei in Millisekunden (null, wenn sie sich nicht lesen lässt).
+  static Future<int?> durationMs(String path) async {
+    if (!supported) return null;
+    try {
+      return (await _ch.invokeMethod<num>('duration', {'path': path}))?.toInt();
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> cancelTranscribe() async {
     try {
       await _ch.invokeMethod<void>('transcribeCancel');

@@ -371,6 +371,48 @@ abstract class VoiceNotes {
   /// Schreibt die Aufnahme mit der Android-Spracherkennung ab und legt den Text neben der Aufnahme ab.
   /// Wirft [StateError] mit lesbarer Meldung. Android liest die Aufnahme aus einer entschlüsselten Zwischendatei,
   /// die danach gelöscht wird; je nach Gerät sendet der Systemdienst den Ton zur Erkennung an seinen Anbieter.
+  static Map<String, dynamic> _durations() {
+    try {
+      return Map<String, dynamic>.from(jsonDecode(stows.voiceDurations.value) as Map);
+    } on Object {
+      return {};
+    }
+  }
+
+  /// Gemerkte Länge in Sekunden (null, solange sie noch nicht bestimmt wurde).
+  static int? cachedSeconds(VoiceNote v) => (_durations()[v.path] as num?)?.toInt();
+
+  /// Bestimmt die Länge der Aufnahme (einmalig, danach gemerkt). Die Aufnahme wird dazu kurz entschlüsselt
+  /// in den Zwischenspeicher gelegt und gleich wieder gelöscht.
+  static Future<int?> durationSeconds(VoiceNote v) async {
+    final known = cachedSeconds(v);
+    if (known != null) return known;
+    if (!supported) return null;
+    final tmp = '${(await getTemporaryDirectory()).path}/feder-laenge-${DateTime.now().microsecondsSinceEpoch}$extension';
+    try {
+      final bytes = await FileManager.readBytes(FileManager.getFile(v.path));
+      await File(tmp).writeAsBytes(bytes, flush: true);
+      final ms = await Speech.durationMs(tmp);
+      if (ms == null) return null;
+      final secs = (ms / 1000).round();
+      final m = _durations()..[v.path] = secs;
+      stows.voiceDurations.value = jsonEncode(m);
+      return secs;
+    } on Object {
+      return null;
+    } finally {
+      await _deleteQuietly(tmp);
+    }
+  }
+
+  /// „0:42“ oder „12:05“; ab einer Stunde „1:02:05“.
+  static String formatLength(int seconds) {
+    final h = seconds ~/ 3600;
+    final m = (seconds % 3600) ~/ 60;
+    final s = seconds % 60;
+    return h > 0 ? '$h:${_two(m)}:${_two(s)}' : '$m:${_two(s)}';
+  }
+
   static Future<String> transcribe(VoiceNote v, {void Function(int done, int total)? onProgress}) async {
     if (!supported) throw StateError('Abschreiben gibt es nur auf Android.');
     final bytes = await FileManager.readBytes(FileManager.getFile(v.path));
