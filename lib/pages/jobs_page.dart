@@ -58,20 +58,19 @@ class _JobsPageState extends State<JobsPage> {
     } on Object {
       _db = null;
     }
-    var cal = <CalOp>[];
-    try {
-      await CalRepo.instance.load();
-      cal = [...CalRepo.instance.state.ops];
-    } on Object {
-      // Kalender nicht lesbar
-    }
     final mails = _db?.scheduled() ?? const <({String id, DateTime at, ComposeDraft draft, String? error})>[];
     if (mounted) {
       setState(() {
         _ops = ops;
         _mails = mails;
-        _cal = cal;
       });
+    }
+    // Kalender zuletzt und mit Zeitgrenze: Eine nicht lesbare Kalenderablage darf den Rest nicht aufhalten.
+    try {
+      await CalRepo.instance.load().timeout(const Duration(seconds: 3));
+      if (mounted) setState(() => _cal = [...CalRepo.instance.state.ops]);
+    } on Object {
+      // Kalender nicht lesbar
     }
   }
 
