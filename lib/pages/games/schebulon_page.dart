@@ -14,6 +14,7 @@ import 'package:saber/pages/games/duel_common.dart';
 import 'package:saber/pages/games/game_rules.dart';
 import 'package:saber/pages/games/win_celebration.dart';
 
+const _dieColors = [Color(0xFFD32F2F), Color(0xFF1565C0), Color(0xFFF9A825), Color(0xFF2E7D32), Color(0xFF7B1FA2)];
 const _seatColors = [Color(0xFFE53935), Color(0xFF1E88E5), Color(0xFFFDD835), Color(0xFF43A047)];
 
 /// Einstellung für ein neues Spiel: je Platz 0 aus, 1 Mensch, 2 Computer.
@@ -153,6 +154,8 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
   var _disposed = false;
   var _endShown = false;
   int? _sel;
+  var _throwNo = 0;
+  final _last = List.generate(4, (_) => [1, 2, 3, 4, 5]);
 
   bool get _humanTurn => _human[_g.turn];
   bool get _canRoll => !_g.over && !_rolling && _humanTurn && _g.canRoll;
@@ -261,6 +264,7 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
     await Future<void>.delayed(widget.aiDelay);
     if (_disposed || token != _token) return;
     setState(() {
+      _last[_g.turn] = List.of(_g.dice);
       _g.choose(cat);
       _sel = null;
     });
@@ -269,7 +273,10 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
   }
 
   Future<void> _doRoll(int token) async {
-    setState(() => _rolling = true);
+    setState(() {
+      _rolling = true;
+      _throwNo++;
+    });
     GameSound.play('dice');
     await Future<void>.delayed(widget.rollTime);
     if (_disposed || token != _token) return;
@@ -298,6 +305,7 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
     final c = _sel;
     if (c == null || !_humanTurn || !_g.rolled || _rolling || _g.scores[_g.turn][c] != null) return;
     setState(() {
+      _last[_g.turn] = List.of(_g.dice);
       _g.choose(c);
       _sel = null;
     });
@@ -369,9 +377,8 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 760;
-    final dice = _dicePanel(wide);
-    final block = _block();
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 760;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Schebulon'),
@@ -396,99 +403,327 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(flex: 5, child: block),
-                  Expanded(flex: 4, child: Center(child: SingleChildScrollView(child: dice))),
+                  Expanded(
+                    flex: 6,
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        children: [
+                          _statusText(),
+                          const SizedBox(height: 8),
+                          Expanded(child: LayoutBuilder(builder: (_, b) => Center(child: _table(min(b.maxWidth, b.maxHeight))))),
+                          const SizedBox(height: 8),
+                          _buttons(),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(flex: 5, child: _block()),
                 ],
               )
-            : Column(
-                children: [
-                  dice,
-                  Expanded(child: block),
-                ],
+            : SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Column(
+                    children: [
+                      _statusText(),
+                      const SizedBox(height: 6),
+                      LayoutBuilder(builder: (_, b) => _table(min(b.maxWidth, size.height * 0.5))),
+                      const SizedBox(height: 6),
+                      _buttons(),
+                      const SizedBox(height: 8),
+                      _block(),
+                    ],
+                  ),
+                ),
               ),
       ),
     );
   }
 
-  Widget _dicePanel(bool wide) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final avail = box.maxWidth.isFinite ? box.maxWidth : 400.0;
-        // 5 Würfel (je 1,1 x Größe) + 8 Abstand je Würfel + 20 Innenrand
-        final size = min(wide ? 110.0 : 72.0, (avail - 70) / 5.5);
-        final color = _seatColors[_g.turn.clamp(0, 3)];
-        final sel = _sel;
-        final canCommit = sel != null && _humanTurn && _g.rolled && !_rolling;
-        return Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_status, key: const Key('sb-status'), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < 5; i++)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: GestureDetector(
-                        key: Key('sb-die-$i'),
-                        onTap: () => _tapDie(i),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: size * 1.1,
-                              height: size * 1.1,
-                              child: Center(
-                                child: Die3D(
-                                  key: Key('sb-die-face-$i'),
-                                  value: _g.dice[i],
-                                  size: size,
-                                  rolling: _rolling && !_g.held[i],
-                                  color: color,
-                                  ring: _canHold && !_g.held[i],
-                                ),
-                              ),
-                            ),
-                            SizedBox(width: size * 1.1, height: 16, child: FittedBox(fit: BoxFit.scaleDown, child: Text(_g.held[i] ? 'behalten' : '', style: const TextStyle(fontSize: 11)))),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                runSpacing: 6,
-                alignment: WrapAlignment.center,
-                children: [
-                  FilledButton.icon(
-                    key: const Key('sb-roll'),
-                    onPressed: _canRoll ? _tapRoll : null,
-                    icon: const Icon(Icons.casino_outlined),
-                    label: Text(_g.rolled ? 'Würfeln (noch ${_g.rollsLeft})' : 'Würfeln'),
-                  ),
-                  FilledButton.tonalIcon(
-                    key: const Key('sb-commit'),
-                    onPressed: canCommit ? _commit : null,
-                    icon: const Icon(Icons.edit_note),
-                    label: Text(sel == null ? 'Feld wählen' : 'Eintragen: ${schebulonCats[sel]} (${_g.potential(sel)})'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
+  Widget _statusText() => Text(_status, key: const Key('sb-status'), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16));
+
+  Widget _buttons() {
+    final sel = _sel;
+    final canCommit = sel != null && _humanTurn && _g.rolled && !_rolling;
+    return Wrap(
+      spacing: 10,
+      runSpacing: 6,
+      alignment: WrapAlignment.center,
+      children: [
+        FilledButton.icon(
+          key: const Key('sb-roll'),
+          onPressed: _canRoll ? _tapRoll : null,
+          icon: const Icon(Icons.casino_outlined),
+          label: Text(_g.rolled ? 'Würfeln (noch ${_g.rollsLeft})' : 'Würfeln'),
+        ),
+        FilledButton.tonalIcon(
+          key: const Key('sb-commit'),
+          onPressed: canCommit ? _commit : null,
+          icon: const Icon(Icons.edit_note),
+          label: Text(sel == null ? 'Feld wählen' : 'Eintragen: ${schebulonCats[sel]} (${_g.potential(sel)})'),
+        ),
+      ],
     );
   }
 
+  /// Plätze am Tisch: 0 unten, 1 links, 2 oben, 3 rechts.
+  List<int> get _sides {
+    switch (_g.players) {
+      case 1:
+        return [0];
+      case 2:
+        return [0, 2];
+      case 3:
+        return [0, 1, 3];
+      default:
+        return [0, 1, 2, 3];
+    }
+  }
+
+  static const _plate = 24.0;
+
+  /// Position (linke obere Ecke) des Würfelplatzes [i] am Rand [side] eines Tisches der Größe [t].
+  Offset _slot(int side, int i, double t, double d) {
+    final g = d * 1.14;
+    final along = t / 2 + (i - 2) * g - d / 2;
+    const edge = _plate + 8;
+    switch (side) {
+      case 0:
+        return Offset(along, t - edge - d - 12);
+      case 2:
+        return Offset(along, edge);
+      case 1:
+        return Offset(edge, along);
+      default:
+        return Offset(t - edge - d, along);
+    }
+  }
+
+  Rect _tray(double t, double d) {
+    final sides = _sides;
+    final pad = _plate + 8 + d + 18;
+    return Rect.fromLTRB(
+      sides.contains(1) ? pad : 14,
+      sides.contains(2) ? pad : 14,
+      t - (sides.contains(3) ? pad : 14),
+      t - (sides.contains(0) ? pad + 12 : 14),
+    );
+  }
+
+  /// Wo ein geworfener Würfel auf der Tischmitte liegt (gleichmäßig verstreut, je Wurf anders).
+  Offset _tossed(int i, Rect tray, double d) {
+    const fx = [0.12, 0.68, 0.40, 0.10, 0.66];
+    const fy = [0.12, 0.10, 0.42, 0.72, 0.70];
+    final r = Random(_throwNo * 7919 + _g.turn * 131 + i * 17);
+    final w = max(0.0, tray.width - d), h = max(0.0, tray.height - d);
+    final x = (fx[i] * w + (r.nextDouble() - 0.5) * 0.14 * w).clamp(0.0, w);
+    final y = (fy[i] * h + (r.nextDouble() - 0.5) * 0.14 * h).clamp(0.0, h);
+    return Offset(tray.left + x, tray.top + y);
+  }
+
+  Widget _table(double side) {
+    final t = side.isFinite && side > 120 ? side : 320.0;
+    final d = (t * 0.105).clamp(26.0, 62.0);
+    final sides = _sides;
+    final tray = _tray(t, d);
+    final active = _g.over ? null : _g.turn;
+    final activeSide = active == null ? null : sides[active];
+    final children = <Widget>[];
+
+    // Filz und Rand
+    children.add(Positioned.fill(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFF5D4037), width: 7),
+          gradient: const RadialGradient(colors: [Color(0xFF388E3C), Color(0xFF1B5E20)], radius: 0.85),
+          boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 4))],
+        ),
+      ),
+    ));
+
+    // Würfelmitte: hier landen die geworfenen Würfel. Durchwischen würfelt.
+    children.add(Positioned.fromRect(
+      rect: tray,
+      child: GestureDetector(
+        key: const Key('sb-tray'),
+        behavior: HitTestBehavior.opaque,
+        onPanEnd: (d) {
+          if (d.velocity.pixelsPerSecond.distance > 450) unawaited(_tapRoll());
+        },
+        child: DragTarget<int>(
+          onWillAcceptWithDetails: (_) => _canHold,
+          onAcceptWithDetails: (dd) {
+            if (_g.held[dd.data]) _tapDie(dd.data);
+          },
+          builder: (_, cand, __) => DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              color: cand.isNotEmpty ? const Color(0x33FFFFFF) : const Color(0x22000000),
+              border: Border.all(color: const Color(0x44FFFFFF), width: 1.5),
+            ),
+            child: Center(
+              child: !_g.rolled && _canRoll
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.swipe, color: Colors.white.withValues(alpha: 0.75), size: min(48, t * 0.11)),
+                        const SizedBox(height: 4),
+                        FittedBox(fit: BoxFit.scaleDown, child: Text('Durch die Mitte wischen', style: TextStyle(color: Colors.white.withValues(alpha: 0.8)))),
+                      ],
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      ),
+    ));
+
+    // Plätze: Namensschild und Würfelsatz je Seite
+    for (var p = 0; p < _g.players; p++) {
+      final sd = sides[p];
+      final isActive = p == active;
+      children.add(_nameplate(p, sd, t, isActive));
+      if (isActive) continue;
+      for (var i = 0; i < 5; i++) {
+        final o = _slot(sd, i, t, d);
+        children.add(Positioned(
+          left: o.dx,
+          top: o.dy,
+          width: d,
+          height: d,
+          child: Opacity(
+            opacity: 0.6,
+            child: Die3D(key: Key('sb-rest-$p-$i'), value: _last[p][i], size: d, rolling: false, color: _seatColors[p], body: _dieColors[i]),
+          ),
+        ));
+      }
+    }
+
+    // Ablage des Spielers am Zug (zum Behalten)
+    if (activeSide != null) {
+      final first = _slot(activeSide, 0, t, d), last = _slot(activeSide, 4, t, d);
+      final dock = Rect.fromLTRB(min(first.dx, last.dx), min(first.dy, last.dy), max(first.dx, last.dx) + d, max(first.dy, last.dy) + d + 14).inflate(7);
+      children.add(Positioned.fromRect(
+        rect: dock,
+        child: DragTarget<int>(
+          onWillAcceptWithDetails: (_) => _canHold,
+          onAcceptWithDetails: (dd) {
+            if (!_g.held[dd.data]) _tapDie(dd.data);
+          },
+          builder: (_, cand, __) => DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: cand.isNotEmpty ? const Color(0x44FFD54F) : const Color(0x18FFFFFF),
+              border: Border.all(color: const Color(0x55FFD54F), width: 1.2),
+            ),
+          ),
+        ),
+      ));
+      // Die fünf Würfel des Spielers am Zug: liegen in der Ablage oder in der Mitte.
+      for (var i = 0; i < 5; i++) {
+        final inDock = !_g.rolled || _g.held[i];
+        final spot = inDock ? _slot(activeSide, i, t, d) : _tossed(i, tray, d);
+        final face = _g.rolled ? _g.dice[i] : _last[_g.turn][i];
+        final held = _g.rolled && _g.held[i];
+        Widget die = SizedBox(
+          width: d,
+          height: d,
+          child: Die3D(
+            key: Key('sb-die-face-$i'),
+            value: face,
+            size: d,
+            rolling: _rolling && !_g.held[i],
+            color: _seatColors[_g.turn.clamp(0, 3)],
+            body: _dieColors[i],
+            ring: _canHold && !_g.held[i],
+          ),
+        );
+        Widget core = GestureDetector(
+          key: Key('sb-die-$i'),
+          onTap: () => _tapDie(i),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              die,
+              SizedBox(width: d, height: 14, child: FittedBox(fit: BoxFit.scaleDown, child: Text(held ? 'behalten' : '', style: const TextStyle(fontSize: 11, color: Colors.white)))),
+            ],
+          ),
+        );
+        if (_canHold) {
+          core = Draggable<int>(
+            data: i,
+            maxSimultaneousDrags: 1,
+            feedback: Material(
+              color: Colors.transparent,
+              child: SizedBox(width: d * 1.15, height: d * 1.15, child: Die3D(value: face, size: d * 1.15, rolling: false, color: _seatColors[_g.turn.clamp(0, 3)], body: _dieColors[i])),
+            ),
+            childWhenDragging: Opacity(opacity: 0.25, child: die),
+            child: core,
+          );
+        }
+        children.add(AnimatedPositioned(
+          key: Key('sb-pos-$i'),
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutBack,
+          left: spot.dx,
+          top: spot.dy,
+          width: d,
+          height: d + 14,
+          child: core,
+        ));
+      }
+    }
+
+    return Center(
+      child: SizedBox(
+        key: const Key('sb-table'),
+        width: t,
+        height: t,
+        child: Stack(clipBehavior: Clip.none, children: children),
+      ),
+    );
+  }
+
+  Widget _nameplate(int p, int side, double t, bool active) {
+    final color = _seatColors[p.clamp(0, 3)];
+    final label = '${_g.names[p]} · ${_g.total(p)}';
+    Widget plate = Container(
+      height: _plate,
+      constraints: BoxConstraints(maxWidth: t * 0.5),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: active ? Colors.amberAccent : Colors.black45, width: active ? 3 : 1),
+        boxShadow: active ? const [BoxShadow(color: Color(0x99FFD54F), blurRadius: 10)] : null,
+      ),
+      alignment: Alignment.center,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(label, style: TextStyle(fontWeight: FontWeight.bold, color: color.computeLuminance() > 0.5 ? Colors.black87 : Colors.white)),
+      ),
+    );
+    switch (side) {
+      case 0:
+        return Positioned(left: 0, right: 0, bottom: 4, child: Center(child: plate));
+      case 2:
+        return Positioned(left: 0, right: 0, top: 4, child: Center(child: plate));
+      case 1:
+        return Positioned(left: 4, top: 0, bottom: 0, child: Center(child: RotatedBox(quarterTurns: 3, child: plate)));
+      default:
+        return Positioned(right: 4, top: 0, bottom: 0, child: Center(child: RotatedBox(quarterTurns: 1, child: plate)));
+    }
+  }
+
+  /// Der Aufschreibzettel: liniertes Papier mit Tinte.
   Widget _block() {
     final scheme = Theme.of(context).colorScheme;
     final n = _g.players;
+    const ink = Color(0xFF1A237E);
+    const line = Color(0x6690CAF9);
+    const paper = Color(0xFFFFF8E1);
 
     Widget cell(Widget child, {Color? bg, VoidCallback? onTap, Key? key, double flex = 1, Alignment align = Alignment.center}) {
       return Expanded(
@@ -500,7 +735,7 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
             height: 38,
             alignment: align,
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            decoration: BoxDecoration(color: bg, border: Border(bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)))),
+            decoration: BoxDecoration(color: bg, border: const Border(bottom: BorderSide(color: line))),
             child: child,
           ),
         ),
@@ -511,10 +746,15 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
       return Row(
         children: [
           cell(Text(label, style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal), overflow: TextOverflow.ellipsis), flex: 2.4, align: Alignment.centerLeft, bg: tint),
-          for (var p = 0; p < n; p++) cell(at(p), bg: p == _g.turn && !_g.over ? scheme.primaryContainer.withValues(alpha: 0.35) : tint),
+          for (var p = 0; p < n; p++) cell(at(p), bg: p == _g.turn && !_g.over ? const Color(0x33FFD54F) : tint),
         ],
       );
     }
+
+    Widget section(String title) => Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 2),
+      child: Text(title, style: const TextStyle(fontSize: 12, letterSpacing: 1.2, color: Color(0xFF8D6E63), fontStyle: FontStyle.normal)),
+    );
 
     Widget catRow(int c) {
       return Row(
@@ -532,9 +772,9 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
               final selected = canPick && _sel == c;
               Widget content;
               if (v != null) {
-                content = Text('$v', style: const TextStyle(fontWeight: FontWeight.bold));
+                content = Text('$v', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17));
               } else if (canPick) {
-                content = Text('${_g.potential(c)}', style: TextStyle(color: selected ? scheme.onPrimary : scheme.outline));
+                content = Text('${_g.potential(c)}', style: TextStyle(color: selected ? scheme.onPrimary : const Color(0x881A237E)));
               } else {
                 content = const Text('');
               }
@@ -542,33 +782,54 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
                 content,
                 key: canPick ? Key('sb-cell-$c') : null,
                 onTap: canPick ? () => setState(() => _sel = c) : null,
-                bg: selected ? scheme.primary : (mine ? scheme.primaryContainer.withValues(alpha: 0.35) : null),
+                bg: selected ? scheme.primary : (mine ? const Color(0x33FFD54F) : null),
               );
             }(),
         ],
       );
     }
 
-    return SingleChildScrollView(
+    final sums = const Color(0x1A5D4037);
+    return Padding(
       padding: const EdgeInsets.all(8),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              cell(const Text(''), flex: 2.4),
-              for (var p = 0; p < n; p++)
-                cell(
-                  FittedBox(fit: BoxFit.scaleDown, child: Text(_g.names[p], style: TextStyle(fontWeight: FontWeight.bold, color: _seatColors[p]))),
-                  bg: p == _g.turn && !_g.over ? scheme.primaryContainer.withValues(alpha: 0.35) : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: paper,
+          borderRadius: BorderRadius.circular(6),
+          boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(2, 4))],
+          border: const Border(left: BorderSide(color: Color(0xAAE57373), width: 3)),
+        ),
+        child: DefaultTextStyle(
+          style: const TextStyle(color: ink, fontFamily: 'serif', fontStyle: FontStyle.italic, fontSize: 15),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Center(child: Text('Schebulon-Zettel', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, decoration: TextDecoration.underline, decorationColor: Color(0x88E57373)))),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    cell(const Text(''), flex: 2.4),
+                    for (var p = 0; p < n; p++)
+                      cell(
+                        FittedBox(fit: BoxFit.scaleDown, child: Text(_g.names[p], style: TextStyle(fontWeight: FontWeight.bold, color: _seatColors[p].computeLuminance() > 0.6 ? const Color(0xFF8D6E63) : _seatColors[p]))),
+                        bg: p == _g.turn && !_g.over ? const Color(0x33FFD54F) : null,
+                      ),
+                  ],
                 ),
-            ],
+                section('OBERER BLOCK'),
+                for (var c = 0; c < 6; c++) catRow(c),
+                row('Zwischensumme', (p) => Text('${_g.upper(p)}'), tint: sums),
+                row('Bonus (ab 63)', (p) => Text(_g.bonus(p) > 0 ? '+${_g.bonus(p)}' : '–'), tint: sums),
+                section('UNTERER BLOCK'),
+                for (var c = 6; c < 13; c++) catRow(c),
+                row('Summe', (p) => Text('${_g.total(p)}', key: Key('sb-total-$p'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)), bold: true, tint: const Color(0x33FFD54F)),
+              ],
+            ),
           ),
-          for (var c = 0; c < 6; c++) catRow(c),
-          row('Zwischensumme', (p) => Text('${_g.upper(p)}'), tint: scheme.surfaceContainerHighest.withValues(alpha: 0.5)),
-          row('Bonus (ab 63)', (p) => Text(_g.bonus(p) > 0 ? '+${_g.bonus(p)}' : '–'), tint: scheme.surfaceContainerHighest.withValues(alpha: 0.5)),
-          for (var c = 6; c < 13; c++) catRow(c),
-          row('Summe', (p) => Text('${_g.total(p)}', key: Key('sb-total-$p'), style: const TextStyle(fontWeight: FontWeight.bold)), bold: true, tint: scheme.surfaceContainerHighest),
-        ],
+        ),
       ),
     );
   }

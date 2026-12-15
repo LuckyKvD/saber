@@ -96,7 +96,7 @@ const _pips = <int, List<(int, int)>>{
 /// Ein richtiger 3D-Würfel. Solange [rolling] gilt, springt und taumelt er; sobald es endet,
 /// dreht er weich auf die Augenzahl [value] aus.
 class Die3D extends StatefulWidget {
-  const Die3D({super.key, required this.value, required this.size, required this.rolling, required this.color, this.ring = false, this.dim = false});
+  const Die3D({super.key, required this.value, required this.size, required this.rolling, required this.color, this.ring = false, this.dim = false, this.body});
 
   final int value;
   final double size;
@@ -108,6 +108,9 @@ class Die3D extends StatefulWidget {
   /// Goldener Ring: dieser Würfel darf jetzt geworfen werden.
   final bool ring;
   final bool dim;
+
+  /// Körperfarbe des Würfels; ohne Angabe elfenbeinfarben.
+  final Color? body;
 
   @override
   State<Die3D> createState() => _Die3DState();
@@ -173,7 +176,7 @@ class _Die3DState extends State<Die3D> with TickerProviderStateMixin {
             }
             return CustomPaint(
               key: const Key('die3d'),
-              painter: _DiePainter(_view * q, widget.color, widget.ring, lift),
+              painter: _DiePainter(_view * q, widget.color, widget.ring, lift, widget.body),
             );
           },
         ),
@@ -183,8 +186,9 @@ class _Die3DState extends State<Die3D> with TickerProviderStateMixin {
 }
 
 class _DiePainter extends CustomPainter {
-  _DiePainter(this.q, this.color, this.ring, this.lift);
+  _DiePainter(this.q, this.color, this.ring, this.lift, this.body);
 
+  final Color? body;
   final _Q q;
   final Color color;
   final bool ring;
@@ -219,7 +223,10 @@ class _DiePainter extends CustomPainter {
     for (final e in vis) {
       final f = e.$2, n = e.$3, u = e.$4, v = e.$5;
       final lum = (n.$1 * light.$1 + n.$2 * light.$2 + n.$3 * light.$3).clamp(0.0, 1.0);
-      final shade = Color.lerp(const Color(0xFFB9B2A0), const Color(0xFFFFFDF5), 0.35 + 0.65 * lum)!;
+      final b = body;
+      final shade = b == null
+          ? Color.lerp(const Color(0xFFB9B2A0), const Color(0xFFFFFDF5), 0.35 + 0.65 * lum)!
+          : Color.lerp(Color.lerp(b, const Color(0xFF000000), 0.45)!, Color.lerp(b, const Color(0xFFFFFFFF), 0.25)!, 0.35 + 0.65 * lum)!;
       final ox = cx + a * (n.$1 - u.$1 - v.$1);
       final oy = cy - a * (n.$2 - u.$2 - v.$2);
       final m = Float64List.fromList([
@@ -236,7 +243,7 @@ class _DiePainter extends CustomPainter {
         ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.05);
-      final pip = Paint()..color = const Color(0xFF222222);
+      final pip = Paint()..color = (body != null && body!.computeLuminance() < 0.45) ? const Color(0xFFFFFFFF) : const Color(0xFF222222);
       for (final p in _pips[f.value]!) {
         canvas.drawCircle(Offset(0.24 + 0.26 * p.$1, 0.24 + 0.26 * p.$2), 0.085, pip);
       }
@@ -245,5 +252,5 @@ class _DiePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DiePainter old) => old.q != q || old.ring != ring || old.lift != lift || old.color != color;
+  bool shouldRepaint(_DiePainter old) => old.q != q || old.ring != ring || old.lift != lift || old.color != color || old.body != body;
 }

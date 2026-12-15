@@ -204,6 +204,18 @@ void main() {
       expect(find.text('Spieler 1: Tippe auf „Würfeln“.'), findsOneWidget);
     });
 
+    testWidgets('Wischen durch die Tischmitte würfelt, Würfelsatz je Platz am Tisch', (t) async {
+      phone(t);
+      await t.pumpWidget(MaterialApp(home: page()));
+      await t.pumpAndSettle();
+      // Zwei Plätze: Spieler 1 unten am Zug, der Computer sitzt gegenüber mit seinem eigenen Satz.
+      expect(find.byKey(const Key('sb-rest-1-0')), findsOneWidget);
+      expect(find.byKey(const Key('sb-rest-1-4')), findsOneWidget);
+      await t.fling(find.byKey(const Key('sb-tray')), const Offset(0, -150), 1500);
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(find.byKey(const Key('sb-status'))).data, contains('noch 2 Wurf'));
+    });
+
     testWidgets('Neues Spiel mit vier Plätzen und Regeln im Menü', (t) async {
       phone(t);
       await t.pumpWidget(MaterialApp(home: page()));
