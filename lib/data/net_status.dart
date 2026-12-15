@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
@@ -68,6 +69,13 @@ abstract class NetStatus {
 /// Nach dem Wiederverbinden: wartende Änderungen übertragen und vorgemerkte Mails senden.
 Future<void> catchUp() async {
   await OfflineQueue.instance.flush();
+  try {
+    final cal = CalRepo.instance;
+    await cal.load();
+    if (cal.pendingCount > 0) await cal.sync();
+  } on Object {
+    // Kalender noch nicht bereit: der normale Abgleich holt es später nach
+  }
   try {
     final db = await MailDb.instance();
     await db.sendDue(await MailAccounts.load());

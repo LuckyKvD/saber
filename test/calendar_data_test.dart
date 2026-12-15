@@ -7,6 +7,7 @@ import 'package:saber/data/calendar/ics.dart';
 import 'package:saber/data/calendar/overlays.dart';
 import 'package:saber/data/calendar/repeat_spec.dart';
 import 'package:saber/data/calendar/recurrence.dart';
+import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/notify/reminder_planner.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
@@ -217,6 +218,18 @@ void main() {
       final e = Ics.parseEvents(_obj(ics)).single;
       final o = CalOccurrence(e, e.start, e.end);
       expect(o.days.map((d) => d.day), [1, 2, 3]);
+    });
+  });
+
+  group('Offline', () {
+    test('Abgleich ohne Netz versucht nichts und meldet Offline', () async {
+      final t = FakeTransport();
+      final r = _repo(t);
+      NetErrors.markOffline();
+      addTearDown(NetErrors.markOnline);
+      final rep = await r.sync();
+      expect(rep.error, 'Offline');
+      expect(r.lastError, 'Offline');
     });
   });
 

@@ -21,6 +21,7 @@ import 'package:saber/data/pdf_library/pdf_annot_saver.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_perf_log.dart';
+import 'package:saber/components/pdf_pip.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
 import 'package:saber/pages/pdf_library/pdf_pages_page.dart';
 
@@ -1293,6 +1294,23 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
               automaticallyImplyLeading: !widget.embedded,
               title: Text(_book?.title ?? 'PDF', maxLines: 1, overflow: TextOverflow.ellipsis),
               actions: [
+                if (!widget.embedded && o != null && _book != null)
+                  IconButton(
+                    key: const Key('reader-pip'),
+                    tooltip: 'Als schwebendes Fenster',
+                    icon: const Icon(Icons.picture_in_picture_alt_outlined),
+                    onPressed: () {
+                      final b = _book!;
+                      if (_dirty) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Erst die Anmerkungen speichern oder verwerfen.')));
+                        return;
+                      }
+                      lib.markOpened(b, _page, total: o.document.pages.length);
+                      if (PdfPip.showBook(b, page: _page)) {
+                        Navigator.of(context).maybePop();
+                      }
+                    },
+                  ),
                 if (!widget.embedded && o != null)
                   IconButton(tooltip: 'Zweite Datei daneben öffnen', icon: const Icon(Icons.vertical_split), onPressed: _openSplit),
                 if (widget.embedded && widget.onClose != null)

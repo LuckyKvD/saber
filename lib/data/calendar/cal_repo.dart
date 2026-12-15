@@ -7,6 +7,7 @@ import 'package:saber/data/calendar/ics.dart';
 import 'package:saber/data/calendar/overlays.dart';
 import 'package:saber/data/calendar/recurrence.dart';
 import 'package:saber/data/calendar/task_layer.dart';
+import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
 class SyncReport {
@@ -458,6 +459,12 @@ class CalRepo extends ChangeNotifier {
 
   Future<SyncReport> sync({bool force = false}) async {
     if (syncing) return const SyncReport();
+    // Kein Netz (vom System gemeldet): nicht erst auf eine Zeitüberschreitung warten. Änderungen bleiben vorgemerkt.
+    if (NetErrors.recentlyOffline) {
+      lastError = 'Offline';
+      notifyListeners();
+      return const SyncReport(error: 'Offline');
+    }
     if (_notReady == NextcloudDav.notReadyReason) await NextcloudDav.waitReady();
     final reason = _notReady();
     if (reason != null) {

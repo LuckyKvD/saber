@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/net_icon.dart';
 import 'package:saber/components/offline_banner.dart';
+import 'package:saber/data/calendar/cal_model.dart';
+import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/net_errors.dart';
@@ -21,6 +23,7 @@ class JobsPage extends StatefulWidget {
 class _JobsPageState extends State<JobsPage> {
   List<OfflineOp> _ops = const [];
   List<({String id, DateTime at, ComposeDraft draft, String? error})> _mails = const [];
+  List<CalOp> _cal = const [];
   MailDb? _db;
   var _busy = false;
 
@@ -55,11 +58,19 @@ class _JobsPageState extends State<JobsPage> {
     } on Object {
       _db = null;
     }
+    var cal = <CalOp>[];
+    try {
+      await CalRepo.instance.load();
+      cal = [...CalRepo.instance.state.ops];
+    } on Object {
+      // Kalender nicht lesbar
+    }
     final mails = _db?.scheduled() ?? const <({String id, DateTime at, ComposeDraft draft, String? error})>[];
     if (mounted) {
       setState(() {
         _ops = ops;
         _mails = mails;
+        _cal = cal;
       });
     }
   }
@@ -102,10 +113,16 @@ class _JobsPageState extends State<JobsPage> {
     _db?.saveDraft(m.draft);
   }
 
+  static String _calTitle(CalOp o) {
+    final m = RegExp(r'^SUMMARY[^:\r\n]*:(.*)$', multiLine: true).firstMatch(o.ics ?? '');
+    final t = m?.group(1)?.trim() ?? '';
+    return t.isEmpty ? '(ohne Titel)' : t;
+  }
+
   @override
   Widget build(BuildContext context) {
     final offline = NetStatus.offline.value;
-    final total = _ops.length + _mails.length;
+    final total = _ops.length + _mails.length + _cal.length;
     String two(int n) => n.toString().padLeft(2, '0');
     return Scaffold(
       appBar: AppBar(title: const Text('Wartende Aufgaben')),
@@ -129,6 +146,17 @@ class _JobsPageState extends State<JobsPage> {
               ),
             ),
           if (total == 0) const Padding(padding: EdgeInsets.all(32), child: Text('Nichts wartet. Alles ist übertragen.', textAlign: TextAlign.center)),
+          for (final o in _cal)
+            ListTile(
+              key: Key('job-cal-${o.id}'),
+              leading: Icon(o.state == CalOpState.pending ? Icons.event_repeat_outlined : Icons.error_outline),
+              title: Text('Termin ${o.kind == CalOpKind.delete ? 'löschen' : 'speichern'}: ${_calTitle(o)}', maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(switch (o.state) {
+                CalOpState.pending => 'wartet auf Übertragung',
+                CalOpState.conflict => 'Konflikt: bitte im Kalender entscheiden',
+                CalOpState.rejected => 'Abgelehnt: ${o.error ?? ''} (im Kalender prüfen)',
+              }, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
           for (final m in _mails)
             ListTile(
               key: Key('job-mail-${m.id}'),
