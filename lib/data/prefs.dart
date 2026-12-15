@@ -98,6 +98,9 @@ class Stows {
   final dockY = PlainStow<double>('dockY', 0.5, volatile: !_isOnMainIsolate);
   final dockBubbles = PlainStow('dockBubbles', false, volatile: !_isOnMainIsolate);
   final dockBubblePos = PlainStow('dockBubblePos', '', volatile: !_isOnMainIsolate);
+
+  /// Die vier Fenster-Knöpfe gemeinsam verschieben (sonst jeden einzeln).
+  final dockBubbleGroup = PlainStow('dockBubbleGroup', false, volatile: !_isOnMainIsolate);
   /// Apps, deren neue Nachrichten als Fenster erscheinen: JSON-Liste von Paketnamen; leer = aus.
   final messageAlertApps = PlainStow('messageAlertApps', '', volatile: !_isOnMainIsolate);
   /// Ordner in „Alle Apps“: JSON-Liste mit Name und Paketnamen; leer = keine.

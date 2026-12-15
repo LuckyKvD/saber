@@ -75,7 +75,7 @@ Uint8List? _render(List<Object> a) {
 Future<Uint8List?> showContactPhotoCrop(BuildContext context, Uint8List source) async {
   final prepared = await preparePhotoForCrop(source);
   if (prepared == null || !context.mounted) return null;
-  return showDialog<Uint8List>(
+  return showDialog<Uint8List>(useRootNavigator: false, 
     context: context,
     builder: (_) => _CropDialog(prepared),
   );

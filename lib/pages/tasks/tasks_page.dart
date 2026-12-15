@@ -179,7 +179,7 @@ class _TasksPageState extends State<TasksPage> {
     final c = TextEditingController();
     DateTime? due;
     var withTime = false;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (d) => StatefulBuilder(
         builder: (d, set) => AlertDialog(

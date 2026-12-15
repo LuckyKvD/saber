@@ -186,7 +186,7 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Future<void> _showHint() async {
     if (!mounted) return;
-    await showDialog<void>(
+    await showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Hinweis zum Kalender'),
@@ -224,7 +224,7 @@ class _CalendarPageState extends State<CalendarPage> {
 
   /// Bei Serien: nur diese Wiederholung oder die ganze Serie? `null` = abbrechen.
   Future<bool?> _askScope(String verb) {
-    return showDialog<bool>(
+    return showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: Text('Serientermin $verb'),
@@ -250,7 +250,7 @@ class _CalendarPageState extends State<CalendarPage> {
         return;
       }
     }
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Termin löschen?'),
@@ -403,7 +403,7 @@ class _CalendarPageState extends State<CalendarPage> {
   Future<void> _addSub() async {
     final name = TextEditingController();
     final url = TextEditingController();
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Kalender-Abo hinzufügen'),
@@ -507,7 +507,7 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   Future<void> _conflicts() async {
-    await showDialog<void>(
+    await showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (c) => AnimatedBuilder(
         animation: repo,
@@ -639,7 +639,7 @@ class _CalendarPageState extends State<CalendarPage> {
 
   /// Datum eintippen oder im Kalender wählen und dorthin springen (alle Ansichten).
   Future<void> _jumpToDate() async {
-    final d = await showDialog<DateTime>(context: context, builder: (_) => _JumpDateDialog(initial: _selected));
+    final d = await showDialog<DateTime>(useRootNavigator: false, context: context, builder: (_) => _JumpDateDialog(initial: _selected));
     if (d == null || !mounted) return;
     setState(() {
       _selected = CalFormat.day(d);
@@ -798,7 +798,7 @@ class _CalendarPageState extends State<CalendarPage> {
                           : InkWell(
                               key: Key('cal-alarm-${cal.url}'),
                               onTap: () async {
-                                final v = await showDialog<int>(
+                                final v = await showDialog<int>(useRootNavigator: false, 
                                   context: c,
                                   builder: (d) => SimpleDialog(
                                     title: Text('Erinnerung für neue Termine in „${cal.name}“'),

@@ -3,25 +3,38 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dock/button_scale.dart';
 import 'package:saber/components/launcher/favorites_sheet.dart';
+import 'package:saber/components/tasks/new_contact_dialog.dart';
+import 'package:saber/components/tasks/task_editor.dart';
+import 'package:saber/components/tasks/voice_task_sheet.dart';
 import 'package:saber/components/pip_windows.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
+import 'package:saber/data/calendar/cal_repo.dart';
+import 'package:saber/data/default_targets.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/launcher/favorites.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/data/phone.dart';
+import 'package:saber/data/speech.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/pages/calendar/event_editor.dart';
 import 'package:saber/pages/home/dial_pad.dart';
 import 'package:saber/pages/launcher/all_apps_page.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
 
-/// Aktionen, die nur die Startseite kennt (Wähltastatur mit ihren Kontakten, „Neu anlegen“).
-/// Fehlt sie, bietet die Leiste eine eigene Fassung bzw. nichts an.
+/// Aktionen, die die Startseite mit ihrem Stand (Kontakte, Aktualisierung) besser kann.
+/// Fehlt sie, nimmt die Leiste ihre eigene Fassung.
 abstract class DockActions {
   static Future<void> Function()? dial;
-  static Future<void> Function()? add;
+  static Future<void> Function()? event;
+  static Future<void> Function()? task;
+  static Future<void> Function()? voiceEvent;
+  static Future<void> Function()? voiceTask;
+  static Future<void> Function()? contact;
 }
 
 /// Knopfleiste am rechten Rand über der ganzen App (Apps, Kamera, Sprache, Wählen, Plus).
@@ -35,12 +48,12 @@ abstract class FederDock {
   static final _open = ValueNotifier<bool>(false);
   static final _tick = ValueNotifier<int>(0);
 
-  /// Breite, die die Startseite rechts freihalten soll (angeheftet und auf der Startseite).
-  static final reserve = ValueNotifier<double>(0);
-
-  static const panelWidth = 40.0;
-  static const handleWidth = 14.0;
-  static const button = 32.0;
+  /// Maße gelten für Faktor 1 (Handy); [DockHost] setzt den Faktor je Bildschirm (Tablets 1,2).
+  static double s = 1;
+  static double get panelWidth => 40 * s;
+  static double get handleWidth => 14 * s;
+  static double get button => 32 * s;
+  static double get cell => 38 * s;
 
   static bool get onDashboard => _dashCount > 0;
 
@@ -53,7 +66,6 @@ abstract class FederDock {
   }
 
   static void _update() {
-    reserve.value = onDashboard && pinned ? panelWidth + handleWidth : 0;
     _tick.value++;
   }
 
@@ -126,10 +138,90 @@ abstract class FederDock {
     );
   }
 
-  static Future<void> addNew(BuildContext context) async {
-    final a = DockActions.add;
-    if (a != null) return a();
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('„Neu anlegen“ gibt es auf der Startseite.')));
+  static void _snack(BuildContext context, String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+
+  /// Mikrofon-Knopf: alles, was man schnell erfassen will, an einer Stelle.
+  static Future<void> openCapture(BuildContext context) async {
+    final voice = Speech.supported;
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(key: const Key('cap-note'), leading: const Icon(Icons.mic), title: const Text('Sprachnotiz aufnehmen'), subtitle: const Text('Startet sofort'), onTap: () => Navigator.of(c).pop('note')),
+              if (voice) ListTile(key: const Key('cap-event-voice'), leading: const Icon(Icons.event), title: const Text('Termin per Sprache'), onTap: () => Navigator.of(c).pop('eventVoice')),
+              ListTile(key: const Key('cap-event'), leading: const Icon(Icons.edit_calendar_outlined), title: const Text('Termin tippen'), onTap: () => Navigator.of(c).pop('event')),
+              if (voice) ListTile(key: const Key('cap-task-voice'), leading: const Icon(Icons.checklist), title: const Text('Aufgabe per Sprache'), onTap: () => Navigator.of(c).pop('taskVoice')),
+              ListTile(key: const Key('cap-task'), leading: const Icon(Icons.playlist_add), title: const Text('Aufgabe tippen'), onTap: () => Navigator.of(c).pop('task')),
+              ListTile(key: const Key('cap-contact'), leading: const Icon(Icons.person_add_alt_1), title: const Text('Kontakt neu'), onTap: () => Navigator.of(c).pop('contact')),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (pick == null || !context.mounted) return;
+    switch (pick) {
+      case 'note':
+        await showVoiceSheet(context, autoStart: true);
+      case 'event':
+        await (DockActions.event ?? () => _event(context))();
+      case 'eventVoice':
+        await (DockActions.voiceEvent ?? () => _eventVoice(context))();
+      case 'task':
+        await (DockActions.task ?? () => _task(context))();
+      case 'taskVoice':
+        await (DockActions.voiceTask ?? () => _taskVoice(context))();
+      case 'contact':
+        await (DockActions.contact ?? () => showNewContactDialog(context))();
+    }
+  }
+
+  static Future<void> _event(BuildContext context, {String? title, DateTime? day}) async {
+    final repo = CalRepo.instance;
+    await repo.load();
+    if (repo.calendars.where((c) => !c.readOnly).isEmpty) await repo.sync();
+    if (repo.calendars.where((c) => !c.readOnly).isEmpty) {
+      if (context.mounted) _snack(context, 'Kein beschreibbarer Kalender gefunden. Zuerst bei Nextcloud anmelden.');
+      return;
+    }
+    if (!context.mounted) return;
+    await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => EventEditorPage(initialTitle: title, day: day, calendarUrl: DefaultTargets.calendar())));
+  }
+
+  static Future<void> _eventVoice(BuildContext context) async {
+    final r = await listenForEvent(context);
+    if (r == null || !context.mounted) return;
+    await _event(context, title: r.title, day: r.day);
+  }
+
+  static Future<List<DavCollection>?> _taskLists(BuildContext context) async {
+    final reason = NextcloudDav.notReadyReason();
+    if (reason != null) {
+      _snack(context, reason);
+      return null;
+    }
+    try {
+      return await NextcloudDav.fetchCollections(NcKind.task);
+    } catch (e) {
+      if (context.mounted) _snack(context, '$e');
+      return null;
+    }
+  }
+
+  static Future<void> _task(BuildContext context) async {
+    final lists = await _taskLists(context);
+    if (lists == null || !context.mounted) return;
+    await showFullTaskEditor(context, lists: lists, preferredListUrl: DefaultTargets.taskList());
+  }
+
+  static Future<void> _taskVoice(BuildContext context) async {
+    final lists = await _taskLists(context);
+    if (lists == null || !context.mounted) return;
+    await captureTaskByVoice(context, lists: lists, preferredListUrl: DefaultTargets.taskList());
   }
 
   // ------------------------------------------------- Lage der Fenster-Knöpfe
@@ -152,6 +244,21 @@ abstract class FederDock {
       out.putIfAbsent(k, () => Offset(0.78, 0.18 + 0.1 * k.index));
     }
     return out;
+  }
+
+  /// Verschiebt alle vier Knöpfe um [delta] (Pixel), solange keiner den Bildschirm verlässt.
+  static void moveAllBubbles(Offset delta, Size screen) {
+    final maxX = (screen.width - button).clamp(1.0, double.infinity);
+    final maxY = (screen.height - button).clamp(1.0, double.infinity);
+    final all = bubblePositions();
+    var dx = delta.dx, dy = delta.dy;
+    for (final f in all.values) {
+      dx = dx.clamp(-f.dx * maxX, (1 - f.dx) * maxX).toDouble();
+      dy = dy.clamp(-f.dy * maxY, (1 - f.dy) * maxY).toDouble();
+    }
+    stows.dockBubblePos.value = jsonEncode({
+      for (final e in all.entries) e.key.name: [e.value.dx + dx / maxX, e.value.dy + dy / maxY],
+    });
   }
 
   static void setBubblePosition(PipKind k, Offset frac) {
@@ -178,6 +285,7 @@ class _DockHostState extends State<DockHost> {
     stows.dockY,
     stows.dockBubbles,
     stows.dockBubblePos,
+    stows.dockBubbleGroup,
     ...[for (final k in PipKind.values) FederPip.notifier(k)],
     MailBadge.unread,
   ]);
@@ -188,9 +296,10 @@ class _DockHostState extends State<DockHost> {
       listenable: _all,
       builder: (context, _) {
         final screen = MediaQuery.sizeOf(context);
+        FederDock.s = federButtonScale(screen);
         final open = FederDock._open.value || FederDock.pinned;
-        const items = 7; // Nadel + fünf Knöpfe + Abstand
-        final panelH = items * 38.0 + 8;
+        const items = 6; // Nadel + fünf Knöpfe
+        final panelH = items * FederDock.cell + 8;
         final top = (stows.dockY.value * screen.height).clamp(8.0, (screen.height - panelH - 8).clamp(8.0, double.infinity)).toDouble();
         return Stack(
           children: [
@@ -218,7 +327,7 @@ class _DockHostState extends State<DockHost> {
       children: [
         // Griff: Tippen schaltet um, nach links ziehen fährt aus, nach rechts ein; langes Drücken und ziehen verschiebt die Höhe.
         Padding(
-          padding: EdgeInsets.only(top: (panelH - 64) / 2),
+          padding: EdgeInsets.only(top: (panelH - 64 * FederDock.s) / 2),
           child: GestureDetector(
             key: const Key('dock-handle'),
             behavior: HitTestBehavior.opaque,
@@ -235,17 +344,17 @@ class _DockHostState extends State<DockHost> {
             onLongPressMoveUpdate: (d) => stows.dockY.value = (_y0 + d.localOffsetFromOrigin.dy / screenH).clamp(0.02, 0.95),
             child: Container(
               width: FederDock.handleWidth + 8,
-              height: 64,
+              height: 64 * FederDock.s,
               alignment: Alignment.centerRight,
               child: Container(
                 width: FederDock.handleWidth,
-                height: 64,
+                height: 64 * FederDock.s,
                 decoration: BoxDecoration(
                   color: scheme.secondaryContainer.withValues(alpha: 0.92),
                   borderRadius: const BorderRadius.horizontal(left: Radius.circular(10)),
                   boxShadow: const [BoxShadow(blurRadius: 4, color: Color(0x55000000))],
                 ),
-                child: Icon(open ? Icons.chevron_right : Icons.chevron_left, size: 14, color: scheme.onSecondaryContainer),
+                child: Icon(open ? Icons.chevron_right : Icons.chevron_left, size: 14 * FederDock.s, color: scheme.onSecondaryContainer),
               ),
             ),
           ),
@@ -265,7 +374,7 @@ class _DockHostState extends State<DockHost> {
               _pin(context),
               _btn(context, const Key('dock-apps'), Icons.apps, 'Favoriten (lang drücken: Alle Apps)', (c) => FederDock.openApps(c), long: FederDock.openAllApps, badge: true),
               _btn(context, const Key('dock-camera'), Icons.photo_camera_outlined, 'Kamera starten', FederDock.openCamera),
-              _btn(context, const Key('dock-voice'), Icons.mic, 'Schnelle Sprachaufnahme', (c) async => showVoiceSheet(c, autoStart: true)),
+              _mic(context),
               _btn(context, const Key('dock-dial'), Icons.dialpad, 'Telefon: Nummer wählen', FederDock.openDial),
               _plus(context),
             ],
@@ -279,13 +388,13 @@ class _DockHostState extends State<DockHost> {
     final pinned = FederDock.pinned;
     final scheme = Theme.of(context).colorScheme;
     return SizedBox(
-      width: 38,
-      height: 38,
+      width: FederDock.cell,
+      height: FederDock.cell,
       child: IconButton(
         key: const Key('dock-pin'),
         padding: EdgeInsets.zero,
         tooltip: pinned ? 'Loslösen (fährt wieder ein)' : 'Anheften (bleibt ausgefahren)',
-        icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18, color: pinned ? scheme.primary : scheme.onSecondaryContainer),
+        icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18 * FederDock.s, color: pinned ? scheme.primary : scheme.onSecondaryContainer),
         onPressed: () {
           FederDock.setPinned(!pinned);
           if (!pinned) FederDock._open.value = true;
@@ -307,11 +416,11 @@ class _DockHostState extends State<DockHost> {
 
   Widget _btn(BuildContext context, Key key, IconData icon, String tip, Future<void> Function(BuildContext) run, {void Function(BuildContext)? long, bool badge = false}) {
     final scheme = Theme.of(context).colorScheme;
-    Widget ic = Icon(icon, size: 18, color: scheme.onPrimaryContainer);
+    Widget ic = Icon(icon, size: 18 * FederDock.s, color: scheme.onPrimaryContainer);
     if (badge) {
       ic = ValueListenableBuilder<Map<String, int>>(
         valueListenable: LauncherApi.badges,
-        builder: (_, m, _) => Badge(isLabelVisible: LauncherFavorites.total(m) > 0, smallSize: 8, backgroundColor: Colors.red, child: Icon(icon, size: 18, color: scheme.onPrimaryContainer)),
+        builder: (_, m, _) => Badge(isLabelVisible: LauncherFavorites.total(m) > 0, smallSize: 8, backgroundColor: Colors.red, child: Icon(icon, size: 18 * FederDock.s, color: scheme.onPrimaryContainer)),
       );
     }
     return Semantics(
@@ -330,31 +439,65 @@ class _DockHostState extends State<DockHost> {
                 if (!FederDock.pinned) FederDock._open.value = false;
                 long(context);
               },
-        child: SizedBox(width: 38, height: 38, child: Center(child: _round(context, ic))),
+        child: SizedBox(width: FederDock.cell, height: FederDock.cell, child: Center(child: _round(context, ic))),
       ),
     );
   }
 
-  /// Plus: schaltet die vier Fenster-Knöpfe ein und aus; langes Drücken: Termin, Aufgabe oder Kontakt anlegen.
+  /// Mikrofon mit Stift: Tippen öffnet die Erfassung (Sprachnotiz, Termin, Aufgabe, Kontakt), lang drücken nimmt sofort auf.
+  Widget _mic(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final k = FederDock.s;
+    return Semantics(
+      label: 'Erfassen: Sprachnotiz, Termin, Aufgabe, Kontakt (lang drücken: sofort aufnehmen)',
+      button: true,
+      child: GestureDetector(
+        key: const Key('dock-voice'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (!FederDock.pinned) FederDock._open.value = false;
+          unawaited(FederDock.openCapture(context));
+        },
+        onLongPress: () {
+          if (!FederDock.pinned) FederDock._open.value = false;
+          unawaited(showVoiceSheet(context, autoStart: true));
+        },
+        child: SizedBox(
+          width: FederDock.cell,
+          height: FederDock.cell,
+          child: Center(
+            child: _round(
+              context,
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(Icons.mic, size: 19 * k, color: scheme.onPrimaryContainer),
+                  Positioned(right: 3 * k, bottom: 3 * k, child: Icon(Icons.edit, size: 9 * k, color: scheme.onPrimaryContainer)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Plus: schaltet die vier Fenster-Knöpfe ein und aus.
   Widget _plus(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final on = stows.dockBubbles.value;
     return Semantics(
-      label: 'Schwebende Fenster-Knöpfe ein oder aus (lang drücken: Neu anlegen)',
+      label: 'Schwebende Fenster-Knöpfe ein oder aus',
       button: true,
       child: GestureDetector(
         key: const Key('dock-plus'),
         behavior: HitTestBehavior.opaque,
         onTap: () => stows.dockBubbles.value = !stows.dockBubbles.value,
-        onLongPress: () {
-          if (!FederDock.pinned) FederDock._open.value = false;
-          unawaited(FederDock.addNew(context));
-        },
         child: SizedBox(
-          width: 38,
-          height: 38,
+          width: FederDock.cell,
+          height: FederDock.cell,
           child: Center(
-            child: _round(context, Icon(on ? Icons.close : Icons.add, size: 18, color: on ? scheme.onPrimary : scheme.onPrimaryContainer), color: on ? scheme.primary : null),
+            child: _round(context, Icon(on ? Icons.close : Icons.add, size: 18 * FederDock.s, color: on ? scheme.onPrimary : scheme.onPrimaryContainer), color: on ? scheme.primary : null),
           ),
         ),
       ),
@@ -369,11 +512,11 @@ class _DockHostState extends State<DockHost> {
     final maxY = (screen.height - FederDock.button).clamp(0.0, double.infinity);
     final pos = Offset(frac.dx * maxX, frac.dy * maxY);
     final isOpen = FederPip.isOpen(k);
-    Widget icon = Icon(k.icon, size: 17, color: isOpen ? scheme.onPrimary : scheme.onPrimaryContainer);
+    Widget icon = Icon(k.icon, size: 17 * FederDock.s, color: isOpen ? scheme.onPrimary : scheme.onPrimaryContainer);
     if (k == PipKind.mail) {
       icon = ValueListenableBuilder<int?>(
         valueListenable: MailBadge.unread,
-        builder: (_, n, _) => Badge(isLabelVisible: (n ?? 0) > 0, smallSize: 8, child: Icon(k.icon, size: 17, color: isOpen ? scheme.onPrimary : scheme.onPrimaryContainer)),
+        builder: (_, n, _) => Badge(isLabelVisible: (n ?? 0) > 0, smallSize: 8, child: Icon(k.icon, size: 17 * FederDock.s, color: isOpen ? scheme.onPrimary : scheme.onPrimaryContainer)),
       );
     }
     return Positioned(
@@ -385,8 +528,20 @@ class _DockHostState extends State<DockHost> {
         key: Key('dock-bubble-${k.name}'),
         onTap: () => isOpen ? FederPip.close(k) : FederPip.open(k),
         onPanUpdate: (d) {
+          if (stows.dockBubbleGroup.value) {
+            FederDock.moveAllBubbles(d.delta, screen);
+            return;
+          }
           final np = pos + d.delta;
           FederDock.setBubblePosition(k, Offset(maxX == 0 ? 0 : np.dx / maxX, maxY == 0 ? 0 : np.dy / maxY));
+        },
+        // Lang drücken: alle vier zusammen ziehen oder wieder einzeln.
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          stows.dockBubbleGroup.value = !stows.dockBubbleGroup.value;
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text(stows.dockBubbleGroup.value ? 'Alle vier Knöpfe wandern jetzt zusammen.' : 'Jeder Knopf wandert einzeln.'), duration: const Duration(seconds: 2)),
+          );
         },
         child: Tooltip(
           message: k.title,
@@ -394,7 +549,10 @@ class _DockHostState extends State<DockHost> {
             elevation: 6,
             shape: const CircleBorder(),
             color: isOpen ? scheme.primary : scheme.primaryContainer,
-            child: Center(child: icon),
+            child: Container(
+              decoration: stows.dockBubbleGroup.value ? BoxDecoration(shape: BoxShape.circle, border: Border.all(color: scheme.tertiary, width: 2)) : null,
+              child: Center(child: icon),
+            ),
           ),
         ),
       ),

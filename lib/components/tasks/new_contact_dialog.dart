@@ -21,7 +21,7 @@ class NewContactResult {
 /// Kontakt erfassen: wird als vCard im gewählten Nextcloud-Adressbuch gespeichert
 /// (nichts liegt nur auf dem Gerät). [phone] belegt die Mobilnummer vor.
 Future<NewContactResult?> showNewContactDialog(BuildContext context, {String phone = ''}) {
-  return showDialog<NewContactResult>(
+  return showDialog<NewContactResult>(useRootNavigator: false, 
     context: context,
     builder: (_) => NewContactDialog(phone: phone),
   );
@@ -30,7 +30,7 @@ Future<NewContactResult?> showNewContactDialog(BuildContext context, {String pho
 /// Bestehenden Kontakt ändern: lädt die vCard, ändert nur die hier gezeigten Felder
 /// (Foto, Adresse und weitere Felder bleiben erhalten).
 Future<NewContactResult?> showEditContactDialog(BuildContext context, DavContact contact) {
-  return showDialog<NewContactResult>(
+  return showDialog<NewContactResult>(useRootNavigator: false, 
     context: context,
     builder: (_) => NewContactDialog(edit: contact),
   );

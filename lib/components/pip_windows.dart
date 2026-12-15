@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dock/button_scale.dart';
 import 'package:saber/components/mail_pip.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/mail/mail_badge.dart';
@@ -124,7 +125,6 @@ class _PipHostState extends State<PipHost> {
   var _mini = false;
 
   static const _minSize = Size(260, 300);
-  static const _bubble = 32.0;
   static const _titleHeight = 40.0;
 
   @override
@@ -134,7 +134,9 @@ class _PipHostState extends State<PipHost> {
     final mq = MediaQuery.of(context);
     final screen = mq.size;
     final size = Size(_size.width.clamp(_minSize.width, screen.width), _size.height.clamp(_minSize.height, screen.height));
-    final extent = _mini ? const Size(_bubble, _bubble) : size;
+    final k = federButtonScale(screen);
+    final bubble = 32.0 * k;
+    final extent = _mini ? Size(bubble, bubble) : size;
     final pos = Offset(
       _pos.dx.clamp(0, (screen.width - extent.width).clamp(0, double.infinity)).toDouble(),
       _pos.dy.clamp(0, (screen.height - extent.height).clamp(0, double.infinity)).toDouble(),
@@ -166,10 +168,10 @@ class _PipHostState extends State<PipHost> {
                         isLabelVisible: (n ?? 0) > 0,
                         smallSize: 8,
                         label: null,
-                        child: Icon(kind.icon, color: scheme.onPrimaryContainer, size: 17),
+                        child: Icon(kind.icon, color: scheme.onPrimaryContainer, size: 17 * k),
                       ),
                     )
-                  : Icon(kind.icon, color: scheme.onPrimaryContainer, size: 17),
+                  : Icon(kind.icon, color: scheme.onPrimaryContainer, size: 17 * k),
             ),
           ),
         ),

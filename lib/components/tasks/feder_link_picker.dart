@@ -7,7 +7,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/sheets.dart';
 
 /// Lässt einen Feder-Inhalt (Notiz, Tagebuch, Dokument, Tabelle) für einen Verweis wählen.
-Future<FederLink?> pickFederLink(BuildContext context) => showDialog<FederLink>(
+Future<FederLink?> pickFederLink(BuildContext context) => showDialog<FederLink>(useRootNavigator: false, 
   context: context,
   builder: (_) => const _FederLinkDialog(),
 );

@@ -229,7 +229,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
     final num = TextEditingController(text: '10');
     var unit = 1; // Minuten pro Einheit
     var after = false;
-    return showDialog<int>(
+    return showDialog<int>(useRootNavigator: false, 
       context: ctx,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(

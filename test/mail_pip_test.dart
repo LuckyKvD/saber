@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dock/button_scale.dart';
 import 'package:saber/components/mail_pip.dart';
 import 'package:saber/components/pip_windows.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
@@ -83,7 +84,7 @@ void pipTests() {
     await tester.tap(find.byKey(const Key('taskspip-mini')));
     await tester.pump();
     final bubble = tester.getSize(find.byKey(const Key('taskspip-bubble')));
-    expect(bubble, const Size(32, 32));
+    expect(bubble, Size(32.0 * federButtonScale(const Size(900, 800)), 32.0 * federButtonScale(const Size(900, 800))));
 
     await tester.tap(find.byKey(const Key('taskspip-bubble')));
     await tester.pump();

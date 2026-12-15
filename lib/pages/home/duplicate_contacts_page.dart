@@ -62,7 +62,7 @@ class _DuplicateContactsPageState extends State<DuplicateContactsPage> {
   Future<(_Step, DavContact, bool)> _ask(DupGroup g, int index, int total) async {
     var keep = ContactDuplicates.suggestKeeper(g.contacts);
     var takePhones = true;
-    final res = await showDialog<(_Step, DavContact, bool)>(
+    final res = await showDialog<(_Step, DavContact, bool)>(useRootNavigator: false, 
       context: context,
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(

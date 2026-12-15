@@ -472,6 +472,9 @@ class _AllAppsPageState extends State<AllAppsPage> {
     );
   }
 
+  /// Handy (z. B. S26): Favoriten und Ordner in je einer Zeile.
+  static bool _phone(BuildContext context) => MediaQuery.sizeOf(context).shortestSide < 520;
+
   List<Widget> _strips() {
     final apps = LauncherApi.apps.value;
     final favs = LauncherFavorites.favoriteApps(apps, LauncherApi.favorites.value);
@@ -543,7 +546,8 @@ class _AllAppsPageState extends State<AllAppsPage> {
                 builder: (context, box) {
                   // Bis zu zwei Reihen; was nicht passt, scrollt seitlich. Feste Kachelgröße, gleiche Abstände.
                   final perRow = ((box.maxWidth - 16) / _compactW).floor().clamp(1, 100);
-                  final rows = favs.length > perRow ? 2 : 1;
+                  // Auf dem Handy immer eine Zeile (seitlich verschiebbar), damit unten mehr Platz für die Apps bleibt.
+                  final rows = !_phone(context) && favs.length > perRow ? 2 : 1;
                   return SizedBox(
                     key: const Key('apps-favorites'),
                     height: rows * _compactH,
@@ -576,7 +580,12 @@ class _AllAppsPageState extends State<AllAppsPage> {
             Padding(
               key: const Key('apps-folders'),
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Wrap(children: [for (final f in folders) _FolderTile(folder: f, compact: true, onTap: () => _openFolder(f))]),
+              child: _phone(context)
+                  ? SizedBox(
+                      height: _compactH,
+                      child: ListView(scrollDirection: Axis.horizontal, children: [for (final f in folders) _FolderTile(folder: f, compact: true, onTap: () => _openFolder(f))]),
+                    )
+                  : Wrap(children: [for (final f in folders) _FolderTile(folder: f, compact: true, onTap: () => _openFolder(f))]),
             ),
         ],
       ),

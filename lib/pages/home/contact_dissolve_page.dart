@@ -160,7 +160,7 @@ class _ContactDissolvePageState extends State<ContactDissolvePage> {
 
   Future<bool?> _confirm(List<CleanupGroup> safe, int n, int stays, int failed) {
     final text = TextEditingController();
-    return showDialog<bool>(
+    return showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(

@@ -52,7 +52,7 @@ class _AttendeesSectionState extends State<AttendeesSection> {
   }
 
   Future<void> _add() async {
-    final a = await showDialog<Attendee>(
+    final a = await showDialog<Attendee>(useRootNavigator: false, 
       context: context,
       builder: (_) => _AddDialog(taken: {for (final p in widget.people) Attendee.key(p.email), if (widget.myAddress != null) Attendee.key(widget.myAddress!)}),
     );

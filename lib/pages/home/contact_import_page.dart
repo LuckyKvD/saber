@@ -89,7 +89,7 @@ class _ContactImportPageState extends State<ContactImportPage> {
   Future<void> _start() async {
     final chosen = [for (final i in _picked.toList()..sort()) _items[i]];
     final created = chosen.where((e) => e.kind == ImportKind.create).length;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Nach Nextcloud übertragen?'),

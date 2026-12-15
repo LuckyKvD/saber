@@ -126,7 +126,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     MediaPopup.hide();
     FederDock.dashboard(true);
     DockActions.dial = _openDialPad;
-    DockActions.add = _add;
+    DockActions.event = _editEvent;
+    DockActions.task = _editTask;
+    DockActions.voiceEvent = _voiceEvent;
+    DockActions.voiceTask = _voiceTask;
+    DockActions.contact = () async => _newContact();
     registerDashWidgets();
     // Nicht mehr benutzte Widget-IDs anderer Apps freigeben (nach einigen Sekunden, nie mitten im Bearbeiten).
     Future<void>.delayed(const Duration(seconds: 15), () {
@@ -159,7 +163,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   void dispose() {
     FederDock.dashboard(false);
     if (DockActions.dial == _openDialPad) DockActions.dial = null;
-    if (DockActions.add == _add) DockActions.add = null;
+    DockActions.event = DockActions.task = DockActions.voiceEvent = DockActions.voiceTask = DockActions.contact = null;
     _retry?.cancel();
     Weather.instance.removeListener(_weatherChanged);
     stows.weatherOn.removeListener(_weatherChanged);
@@ -973,31 +977,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (d != null) await _rescheduleTask(t, d);
   }
 
-  Future<void> _add() async {
-    final what = await showModalBottomSheet<String>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(leading: const Icon(Icons.event), title: const Text('Neuer Termin'), onTap: () => Navigator.of(c).pop('event')),
-            ListTile(leading: const Icon(Icons.checklist), title: const Text('Neue Aufgabe'), onTap: () => Navigator.of(c).pop('task')),
-            if (Speech.supported)
-              ListTile(key: const Key('add-event-voice'), leading: const Icon(Icons.mic), title: const Text('Termin per Sprache'), onTap: () => Navigator.of(c).pop('voiceEvent')),
-            if (Speech.supported)
-              ListTile(key: const Key('add-task-voice'), leading: const Icon(Icons.mic), title: const Text('Aufgabe per Sprache'), onTap: () => Navigator.of(c).pop('voice')),
-            ListTile(key: const Key('add-contact'), leading: const Icon(Icons.person_add_alt_1), title: const Text('Neuer Kontakt'), onTap: () => Navigator.of(c).pop('contact')),
-          ],
-        ),
-      ),
-    );
-    if (what == 'event') await _editEvent();
-    if (what == 'task') await _editTask();
-    if (what == 'voice') await _voiceTask();
-    if (what == 'voiceEvent') await _voiceEvent();
-    if (what == 'contact') await _newContact();
-  }
-
   /// Lädt die Termine des angezeigten Monats für den Monatskalender.
   Future<void> _loadMonth([DateTime? month]) async {
     if (month != null) _monthShown = month;
@@ -1361,9 +1340,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             bottomPadding: 24,
             scale: scale,
           );
-          return ValueListenableBuilder<double>(
-            valueListenable: FederDock.reserve,
-            builder: (context, reserve, child) => Padding(padding: EdgeInsets.fromLTRB(12, 8, 12 + reserve, 0), child: child),
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: Column(
               children: [
                 if (_editing)

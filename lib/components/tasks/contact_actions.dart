@@ -25,7 +25,7 @@ Future<NewContactResult?> editContact(BuildContext context, DavContact c) async 
 /// Kontakt nach Rückfrage in Nextcloud löschen. `true` = gelöscht.
 Future<bool> deleteContact(BuildContext context, DavContact c) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final ok = await showDialog<bool>(
+  final ok = await showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Kontakt löschen?'),

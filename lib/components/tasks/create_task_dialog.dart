@@ -16,7 +16,7 @@ Future<bool?> showSendToNextcloudDialog(
   required List<String> candidates,
   String? problem,
 }) {
-  return showDialog<bool>(
+  return showDialog<bool>(useRootNavigator: false, 
     context: context,
     barrierDismissible: false,
     builder: (context) => _SendDialog(

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dock/button_scale.dart';
 import 'package:saber/components/dock/feder_dock.dart';
 import 'package:saber/components/pip_windows.dart';
 import 'package:saber/components/weather/weather_detail.dart';
@@ -32,6 +33,7 @@ String _forecastJson() {
 }
 
 void main() {
+  captureTests();
   setUpAll(FlavorConfig.setupFromEnvironment);
 
   tearDown(() {
@@ -41,6 +43,7 @@ void main() {
     stows.dockPinOther.value = false;
     stows.dockPinDash.value = true;
     stows.dockBubblePos.value = '';
+    stows.dockBubbleGroup.value = false;
     Weather.instance.home = null;
   });
 
@@ -66,7 +69,7 @@ void main() {
 
     // Knöpfe sind halb so groß wie vorher (32).
     final apps = tester.getSize(find.descendant(of: find.byKey(const Key('dock-apps')), matching: find.byType(Container)).first);
-    expect(apps.width, lessThanOrEqualTo(38));
+    expect(apps.width, lessThanOrEqualTo(38.4 + 0.1));
 
     await tester.tap(find.byKey(const Key('dock-handle')));
     await tester.pumpAndSettle();
@@ -81,17 +84,15 @@ void main() {
     await tester.tap(find.byKey(const Key('dock-pin')));
     await tester.pump();
     expect(FederDock.pinned, isTrue);
-    expect(FederDock.reserve.value, 0);
     await tester.tap(find.byKey(const Key('dock-handle')));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, lessThan(900));
 
-    // Auf der Startseite gilt eine eigene Nadel (Standard: angeheftet) und der Platz rechts wird freigehalten.
+    // Auf der Startseite gilt eine eigene Nadel (Standard: angeheftet); die Widgets rücken dafür nicht ein.
     FederDock.dashboard(true);
     expect(FederDock.pinned, isTrue);
-    expect(FederDock.reserve.value, greaterThan(40));
     FederDock.dashboard(false);
-    expect(FederDock.reserve.value, 0);
+    expect(FederDock.pinned, isTrue);
   });
 
   testWidgets('Plus zeigt vier Fenster-Knöpfe; Antippen öffnet das Fenster, Ziehen verschiebt den Knopf', (tester) async {
@@ -105,7 +106,8 @@ void main() {
     await tester.pump();
     for (final k in PipKind.values) {
       expect(find.byKey(Key('dock-bubble-${k.name}')), findsOneWidget);
-      expect(tester.getSize(find.byKey(Key('dock-bubble-${k.name}'))), const Size(32, 32));
+      final u = 32.0 * federButtonScale(const Size(900, 800));
+      expect(tester.getSize(find.byKey(Key('dock-bubble-${k.name}'))), Size(u, u));
     }
 
     await tester.tap(find.byKey(const Key('dock-bubble-calendar')));
@@ -122,6 +124,21 @@ void main() {
     final after = tester.getTopLeft(find.byKey(const Key('dock-bubble-tasks')));
     expect(after.dx, lessThan(before.dx - 20));
     expect(stows.dockBubblePos.value, isNotEmpty);
+
+    // Lang drücken: alle vier wandern zusammen.
+    await tester.longPress(find.byKey(const Key('dock-bubble-mail')));
+    await tester.pump();
+    expect(stows.dockBubbleGroup.value, isTrue);
+    final m0 = tester.getTopLeft(find.byKey(const Key('dock-bubble-mail')));
+    final c0 = tester.getTopLeft(find.byKey(const Key('dock-bubble-contacts')));
+    await tester.drag(find.byKey(const Key('dock-bubble-mail')), const Offset(-60, 40));
+    await tester.pump();
+    final m1 = tester.getTopLeft(find.byKey(const Key('dock-bubble-mail')));
+    final c1 = tester.getTopLeft(find.byKey(const Key('dock-bubble-contacts')));
+    expect(m1.dx, lessThan(m0.dx - 10));
+    expect(c1.dx - c0.dx, closeTo(m1.dx - m0.dx, 1));
+    expect(c1.dy - c0.dy, closeTo(m1.dy - m0.dy, 1));
+    stows.dockBubbleGroup.value = false;
 
     // Plus schaltet sie wieder aus.
     await tester.tap(find.byKey(const Key('dock-plus')));
@@ -170,5 +187,24 @@ void main() {
     await tester.pumpAndSettle();
     // Die Stundenliste ist lazy: die ersten Stunden des Tages sind sichtbar.
     expect(find.descendant(of: find.byKey(key), matching: find.text('01:00')), findsOneWidget);
+  });
+}
+
+void captureTests() {
+  testWidgets('Mikrofon-Knopf: Erfassungsmenü mit Sprachnotiz, Termin, Aufgabe, Kontakt', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(navigatorKey: kinoNavigatorKey, home: const Scaffold(body: Text('Seite darunter'))));
+    expect(FederDock.install(), isTrue);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dock-voice')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cap-note')), findsOneWidget);
+    expect(find.byKey(const Key('cap-event')), findsOneWidget);
+    expect(find.byKey(const Key('cap-task')), findsOneWidget);
+    expect(find.byKey(const Key('cap-contact')), findsOneWidget);
+    FederDock.uninstall();
   });
 }

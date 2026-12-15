@@ -27,7 +27,7 @@ Future<bool> showFullTaskEditor(
   String? initialDesc,
   List<String>? initialLinks,
 }) async {
-  final r = await showDialog<bool>(
+  final r = await showDialog<bool>(useRootNavigator: false, 
     context: context,
     barrierDismissible: false,
     builder: (_) => TaskEditor(task: task, lists: lists, preferredListUrl: preferredListUrl, parentUid: parentUid, initialText: initialText, initialDesc: initialDesc, initialLinks: initialLinks),
@@ -274,7 +274,7 @@ class _TaskEditorState extends State<TaskEditor> {
 
   Future<void> _addAlarm() async {
     const options = [0, 5, 10, 15, 30, 60, 120, 1440, 2880];
-    final m = await showDialog<int>(
+    final m = await showDialog<int>(useRootNavigator: false, 
       context: context,
       builder: (c) => SimpleDialog(
         title: const Text('Erinnerung'),

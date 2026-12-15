@@ -156,7 +156,7 @@ class _ContactsPageState extends State<ContactsPage> {
     final list = _chosen;
     if (list.isEmpty) return;
     final names = list.take(5).map((c) => '„${c.name}“').join(', ');
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(list.length == 1 ? 'Kontakt löschen?' : '${list.length} Kontakte löschen?'),
@@ -200,7 +200,7 @@ class _ContactsPageState extends State<ContactsPage> {
     };
     final state = Map<String, bool?>.of(initial);
     final newName = TextEditingController();
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
@@ -273,7 +273,7 @@ class _ContactsPageState extends State<ContactsPage> {
       _snack('Es gibt nur ein Adressbuch. Zum Verschieben braucht es ein zweites in Nextcloud.');
       return;
     }
-    final target = await showDialog<DavCollection>(
+    final target = await showDialog<DavCollection>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SimpleDialog(
         title: Text('${list.length} ${list.length == 1 ? 'Kontakt' : 'Kontakte'} verschieben nach'),
@@ -308,7 +308,7 @@ class _ContactsPageState extends State<ContactsPage> {
     final list = _chosen;
     if (list.length < 2) return;
     var keep = list.first;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(

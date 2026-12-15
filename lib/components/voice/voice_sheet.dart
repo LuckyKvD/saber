@@ -180,7 +180,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
   }
 
   Future<void> _delete(VoiceNote v) async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Aufnahme löschen?'),
@@ -202,7 +202,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
 
   Future<String?> _askText(String title, {String initial = '', String ok = 'OK'}) {
     final c = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),

@@ -33,7 +33,7 @@ Future<void> showNoteReminderDialog(
   double? y,
   String kind = '',
 }) {
-  return showDialog<void>(
+  return showDialog<void>(useRootNavigator: false, 
     context: context,
     builder: (_) => _NoteReminderDialog(path: path, page: page, y: y, kind: kind),
   );
