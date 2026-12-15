@@ -451,7 +451,7 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
                                 ),
                               ),
                             ),
-                            SizedBox(height: 16, child: Text(_g.held[i] ? 'behalten' : '', style: const TextStyle(fontSize: 11))),
+                            SizedBox(width: size * 1.1, height: 16, child: FittedBox(fit: BoxFit.scaleDown, child: Text(_g.held[i] ? 'behalten' : '', style: const TextStyle(fontSize: 11)))),
                           ],
                         ),
                       ),
