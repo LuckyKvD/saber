@@ -27,6 +27,7 @@ import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/main.dart';
+import 'package:saber/pages/attachment_viewer.dart';
 
 /// Eine von außen geöffnete Originaldatei (Dateimanager, andere App).
 class ExternalFileInfo {
@@ -251,6 +252,27 @@ class ExternalFiles with WidgetsBindingObserver {
   /// bestehende sichere Anhängeweg (Sicherung, Prüfung, Rückkürzen bei Fehlern).
   Future<void> _openPdf(ExternalFileInfo info) async {
     try {
+      // Von außen geöffnete PDFs (z. B. WhatsApp) stehen sonst in keinem Lesestube-Ordner: erst fragen.
+      final dctx = kinoNavigatorKey.currentContext;
+      if (dctx != null) {
+        final what = await showDialog<String>(
+          context: dctx,
+          builder: (d) => SimpleDialog(
+            title: Text(info.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+            children: [
+              ListTile(key: const Key('extern-pdf-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen'), subtitle: const Text('Ordner wählen, dann dort öffnen'), onTap: () => Navigator.pop(d, 'library')),
+              ListTile(key: const Key('extern-pdf-view'), leading: const Icon(Icons.visibility_outlined), title: const Text('Nur ansehen'), subtitle: const Text('Bleibt am Originalort, nicht in der Lesestube'), onTap: () => Navigator.pop(d, 'view')),
+            ],
+          ),
+        );
+        if (what == null) return;
+        if (what == 'library') {
+          final bytes = await PdfLabNative.read(info.uri);
+          final c2 = kinoNavigatorKey.currentContext;
+          if (c2 != null && c2.mounted) await pdfToLibrary(c2, info.name, bytes);
+          return;
+        }
+      }
       final lib = PdfLibrary.instance;
       await lib.load();
       final st = await PdfLabNative.stat(info.uri);

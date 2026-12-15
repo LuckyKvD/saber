@@ -21,6 +21,7 @@ import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/pdf_annot_saver.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
+import 'package:saber/pages/attachment_viewer.dart' show pdfToLibrary;
 import 'package:saber/data/pdf_library/pdf_perf_log.dart';
 import 'package:saber/components/pdf_pip.dart';
 import 'package:saber/components/pdf_print.dart';
@@ -1281,6 +1282,8 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
           await PdfPrint.printPdf(context, bytes, b.title, current: _page);
         case 'mail':
           await sendFileByMail(context, b.title, bytes);
+        case 'library':
+          await pdfToLibrary(context, b.title, bytes);
         default:
           await PdfPrint.sharePdf(context, bytes, b.title, current: _page);
       }
@@ -1345,6 +1348,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                     icon: const Icon(Icons.share_outlined),
                     onSelected: (c) => unawaited(_printOrShare(c)),
                     itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'library', child: ListTile(leading: Icon(Icons.local_library_outlined), title: Text('In Lesestube-Ordner kopieren …'))),
                       PopupMenuItem(value: 'print', child: ListTile(leading: Icon(Icons.print_outlined), title: Text('Drucken …'))),
                       PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Teilen …'))),
                       PopupMenuItem(value: 'mail', child: ListTile(leading: Icon(Icons.forward_to_inbox_outlined), title: Text('Per E-Mail senden …'))),
