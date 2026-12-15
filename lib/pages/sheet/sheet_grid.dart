@@ -436,7 +436,12 @@ class GridPainter extends CustomPainter {
     } else {
       color = scheme.onSurface;
     }
-    final style = GridGeom.textStyle(st, z, color: color);
+    var style = GridGeom.textStyle(st, z, color: color);
+    // Zellen mit Hyperlink: blau und unterstrichen (außer die Zelle hat eigene Schrift- oder Füllfarbe).
+    if (sh.links.containsKey(Sheet.key(c, r))) {
+      final lc = st.color == null && fill == null ? scheme.primary : color;
+      style = style.copyWith(color: lc, decoration: TextDecoration.underline, decorationColor: lc);
+    }
     final pad = 4 * z;
     if (st.wrap && v is String) {
       final wtp = GridGeom.wrapPainter(

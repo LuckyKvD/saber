@@ -10,6 +10,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:saber/data/sheet/sheet_filter.dart';
+import 'package:saber/data/sheet/sheet_link.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
@@ -1790,8 +1792,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           if (wb != null)
             PopupMenuButton<String>(
               onSelected: _onMenu,
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'm-zoom', child: Text('Zoom …')),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'link', child: Text('Hyperlink …')),
+                if (_wb?.linkAt(_si, _ac, _ar) != null) const PopupMenuItem(value: 'link-open', child: Text('Hyperlink öffnen')),
+                const PopupMenuItem(value: 'm-zoom', child: Text('Zoom …')),
                 PopupMenuItem(value: 'm-fill', child: Text('Ausfüllen …')),
                 PopupMenuItem(value: 'pastesp', child: Text('Einfügen speziell …')),
                 PopupMenuItem(value: 'find', child: Text('Suchen und Ersetzen …')),
@@ -1821,6 +1825,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 if (barOnTop) _formatBar(cs),
                 if (wb.sheets[_si].protected) _protectBanner(cs),
                 _formulaBar(cs),
+                _linkBar(cs),
                 _suggestBar(cs),
                 Expanded(child: _grid(wb, cs)),
                 if (_chartSel != null && _chartSel! < wb.sheets[_si].charts.length) _chartBar(cs),
@@ -1975,6 +1980,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _toggleFilter();
       case 'valid':
         _validDialog();
+      case 'link':
+        unawaited(_linkDialog());
+      case 'link-open':
+        final t = _wb?.linkAt(_si, _ac, _ar);
+        if (t != null) unawaited(_openLink(t));
       case 'pastesp':
         _subMenu('Einfügen speziell', [
           ('paste-values', Icons.pin_outlined, 'Nur Werte (Formeln werden zu Zahlen)'),
@@ -2916,6 +2926,105 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     fq.dispose();
     fr.dispose();
     if (mounted) setState(_syncField);
+  }
+
+  /// Hyperlink der gewählten Zelle setzen, ändern oder entfernen.
+  Future<void> _linkDialog() async {
+    _commit();
+    final wb = _wb!;
+    final cur = wb.linkAt(_si, _ac, _ar);
+    final ctl = TextEditingController(text: cur ?? '');
+    final res = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Hyperlink für ${cellName(_ac, _ar)}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              contextMenuBuilder: federContextMenu,
+              key: const Key('link-field'),
+              controller: ctl,
+              autofocus: true,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(hintText: 'https://…, E-Mail-Adresse oder #Tabelle2!A1'),
+            ),
+            const SizedBox(height: 8),
+            const Text('Leer lassen entfernt den Link. „#Tabelle2!A1“ springt in ein Blatt dieser Tabelle.', style: TextStyle(fontSize: 12)),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+          if (cur != null) TextButton(key: const Key('link-remove'), onPressed: () => Navigator.of(c).pop(''), child: const Text('Entfernen')),
+          FilledButton(key: const Key('link-ok'), onPressed: () => Navigator.of(c).pop(ctl.text), child: const Text('OK')),
+        ],
+      ),
+    );
+    ctl.dispose();
+    if (res == null || !mounted) return;
+    if (res.trim().isEmpty) {
+      _pushUndo();
+      wb.setLink(_si, _ac, _ar, null);
+      _touch();
+      setState(() {});
+      _snack('Link entfernt.');
+      return;
+    }
+    final t = SheetLink.normalize(res);
+    if (t == null) {
+      _snack('Das ist kein gültiger Link (erlaubt: Web, E-Mail, Telefon oder #Blatt!Zelle).');
+      return;
+    }
+    _pushUndo();
+    wb.setLink(_si, _ac, _ar, t);
+    _touch();
+    setState(() {});
+    _snack('Link gesetzt.');
+  }
+
+  Future<void> _openLink(String t) async {
+    final i = SheetLink.internal(t);
+    if (i != null) {
+      final wb = _wb!;
+      var si = _si;
+      if (i.sheet.isNotEmpty) {
+        si = wb.sheets.indexWhere((s) => s.name == i.sheet);
+        if (si < 0) {
+          _snack('Das Blatt „${i.sheet}“ gibt es nicht.');
+          return;
+        }
+      }
+      _selectSheet(si);
+      _select(i.col, i.row);
+      return;
+    }
+    final u = Uri.tryParse(t);
+    if (u == null || !await launchUrl(u, mode: LaunchMode.externalApplication)) _snack('Der Link lässt sich nicht öffnen.');
+  }
+
+  /// Zeile unter der Formelzeile: Ziel des Links der gewählten Zelle mit „Öffnen“.
+  Widget _linkBar(ColorScheme cs) {
+    final wb = _wb;
+    if (wb == null || _editing || _si >= wb.sheets.length) return const SizedBox.shrink();
+    final t = wb.linkAt(_si, _ac, _ar);
+    if (t == null) return const SizedBox.shrink();
+    return Material(
+      color: cs.surfaceContainerHigh,
+      child: Padding(
+        key: const Key('link-bar'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        child: Row(
+          children: [
+            Icon(Icons.link, size: 18, color: cs.primary),
+            const SizedBox(width: 8),
+            Expanded(child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            TextButton(key: const Key('link-open'), onPressed: () => unawaited(_openLink(t)), child: const Text('Öffnen')),
+            IconButton(key: const Key('link-edit'), tooltip: 'Link ändern', visualDensity: VisualDensity.compact, icon: const Icon(Icons.edit_outlined, size: 18), onPressed: () => unawaited(_linkDialog())),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _validDialog() async {

@@ -247,6 +247,9 @@ class Sheet {
   /// Datenüberprüfung (Dropdown-Listen und Eingaberegeln).
   final List<DataValidation> validations = [];
 
+  /// Hyperlinks der Zellen (Zellschlüssel → Ziel, siehe `SheetLink`).
+  final Map<int, String> links = {};
+
   /// Manuelle Seitenumbrüche beim Drucken: vor dieser Zeile bzw. Spalte (0-basiert).
   final Set<int> rowBreaks = {}, colBreaks = {};
 
@@ -916,6 +919,17 @@ class Workbook implements EvalHost {
     sh.cells
       ..clear()
       ..addAll(cells);
+    final movedLinks = <int, String>{};
+    sh.links.forEach((k, target) {
+      final r = Sheet.rowOf(k);
+      final c = Sheet.colOf(k);
+      final nv = mapIdx(rows ? r : c);
+      if (nv == null) return;
+      movedLinks[Sheet.key(rows ? c : nv, rows ? nv : r)] = target;
+    });
+    sh.links
+      ..clear()
+      ..addAll(movedLinks);
     final newMerges = <MergeRange>[];
     for (final m in sh.merges) {
       final a = rows ? m.r1 : m.c1;
@@ -1404,6 +1418,22 @@ class Workbook implements EvalHost {
     return v.check(text, () => validationOptions(si, v), eval: (f) => _boundValue(si, f));
   }
 
+  /// Link einer Zelle (`null` = keiner).
+  String? linkAt(int si, int col, int row) => sheets[si].links[Sheet.key(col, row)];
+
+  /// Setzt den Link einer Zelle; `null` entfernt ihn.
+  void setLink(int si, int col, int row, String? target) {
+    final sh = sheets[si];
+    final k = Sheet.key(col, row);
+    if (target == null || target.isEmpty) {
+      if (sh.links.remove(k) == null) return;
+    } else {
+      sh.links[k] = target;
+    }
+    sh.dirty();
+    _changed();
+  }
+
   /// Legt für den Bereich eine Regel an (`v == null` entfernt sie). Bestehende Regeln
   /// werden im Bereich zurückgeschnitten.
   void setValidation(int si, int c1, int r1, int c2, int r2, DataValidation? v) {
@@ -1447,6 +1477,8 @@ class Workbook implements EvalHost {
           if (sh.protected) 'pr': 1,
           if (sh.protected && sh.protectHash != null) 'ph': sh.protectHash,
           if (sh.filter != null) 'fl': sh.filter!.toJson(),
+          if (sh.links.isNotEmpty)
+            'hl': [for (final e in sh.links.entries) [Sheet.colOf(e.key), Sheet.rowOf(e.key), e.value]],
           if (sh.rowBreaks.isNotEmpty) 'rb': (sh.rowBreaks.toList()..sort()),
           if (sh.colBreaks.isNotEmpty) 'cb': (sh.colBreaks.toList()..sort()),
           if (sh.charts.isNotEmpty) 'ch': [for (final c in sh.charts) c.toJson()],
@@ -1501,6 +1533,11 @@ class Workbook implements EvalHost {
       sh.protected = m['pr'] == 1;
       sh.protectHash = sh.protected && m['ph'] is String ? m['ph'] as String : null;
       if (m['fl'] is Map) sh.filter = SheetFilter.fromJson((m['fl'] as Map).cast<String, dynamic>());
+      for (final x in (m['hl'] as List? ?? const [])) {
+        if (x is List && x.length >= 3 && x[0] is num && x[1] is num && x[2] is String && (x[2] as String).isNotEmpty) {
+          sh.links[Sheet.key((x[0] as num).toInt(), (x[1] as num).toInt())] = x[2] as String;
+        }
+      }
       for (final x in (m['rb'] as List? ?? const [])) {
         if (x is num && x >= 0) sh.rowBreaks.add(x.toInt());
       }

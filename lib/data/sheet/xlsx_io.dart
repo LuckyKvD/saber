@@ -7,6 +7,7 @@ import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
+import 'package:saber/data/sheet/sheet_link.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/sheet_validation.dart';
 import 'package:xml/xml.dart';
@@ -470,6 +471,7 @@ class _XlsxReader {
         continue;
       }
       _readSheet(sh, doc.rootElement);
+      _readLinks(sh, doc.rootElement, path!);
     }
     if (wb.sheets.isEmpty) wb.sheets.add(Sheet('Tabelle1'));
     _names.forEach((k, v) {
@@ -497,6 +499,7 @@ class _XlsxReader {
       notes.add('$charts Diagramm${charts == 1 ? '' : 'e'} aus der Excel-Datei konnten nicht übernommen werden (in Feder neu anlegen).');
     }
     if (_merged > 0) notes.add('$_merged verbundene Bereiche konnten nicht übernommen werden.');
+    if (_linksSkipped > 0) notes.add('$_linksSkipped Hyperlinks mit unbekanntem oder unerlaubtem Ziel wurden nicht übernommen.');
     if (_condSkipped > 0) {
       notes.add(
         '$_condSkipped Regeln der bedingten Formatierung (z. B. Datenbalken, Symbolsätze, '
@@ -864,6 +867,50 @@ class _XlsxReader {
 
   /// Manuelle Seitenumbrüche: Excel nennt die Zeile/Spalte (1-basiert), nach der umgebrochen wird;
   /// Feder speichert „vor dieser Zeile/Spalte“ (0-basiert), das ist derselbe Wert.
+  /// Hyperlinks: externe Ziele stehen in der Beziehungsdatei des Blatts, interne in `location`.
+  void _readLinks(Sheet sh, XmlElement root, String sheetPath) {
+    final hl = _c(root, 'hyperlinks');
+    if (hl == null) return;
+    final slash = sheetPath.lastIndexOf('/');
+    final relPath = '${sheetPath.substring(0, slash + 1)}_rels/${sheetPath.substring(slash + 1)}.rels';
+    final targets = <String, String>{};
+    final relDoc = _docUtf8(relPath);
+    if (relDoc != null) {
+      for (final r in _all(relDoc, 'Relationship')) {
+        final id = _a(r, 'Id'), t = _a(r, 'Target');
+        if (id != null && t != null && (_a(r, 'Type') ?? '').endsWith('/hyperlink')) targets[id] = t;
+      }
+    }
+    for (final h in _cs(hl, 'hyperlink')) {
+      final ref = _a(h, 'ref');
+      if (ref == null) continue;
+      final rid = _a(h, 'id');
+      final loc = _a(h, 'location');
+      String? target;
+      if (rid != null && targets.containsKey(rid)) {
+        target = SheetLink.normalize(targets[rid]! + (loc != null && loc.isNotEmpty ? '#$loc' : ''));
+      } else if (loc != null && loc.isNotEmpty) {
+        target = SheetLink.normalize(SheetLink.fromLocation(loc));
+      }
+      if (target == null) {
+        _linksSkipped++;
+        continue;
+      }
+      // Bereich (A1:B2): Link an jede Zelle, höchstens 400 Zellen.
+      final parts = ref.split(':');
+      final a = parseCellRef(parts.first), b = parts.length > 1 ? parseCellRef(parts[1]) : a;
+      if (a == null || b == null) continue;
+      var n = 0;
+      for (var r = a.row; r <= b.row && n < 400; r++) {
+        for (var c = a.col; c <= b.col && n < 400; c++, n++) {
+          sh.links[Sheet.key(c, r)] = target;
+        }
+      }
+    }
+  }
+
+  var _linksSkipped = 0;
+
   void _readBreaks(Sheet sh, XmlElement root) {
     for (final b in _cs(_c(root, 'rowBreaks'), 'brk')) {
       final id = int.tryParse(_a(b, 'id') ?? '');
@@ -1002,6 +1049,7 @@ abstract class XlsxExport {
     }
 
     final sheetXml = [for (var i = 0; i < wb.sheets.length; i++) w.sheetXml(i)];
+    final sheetRels = [for (var i = 0; i < wb.sheets.length; i++) w.sheetRels(i)];
     add('[Content_Types].xml', w.contentTypes());
     add('_rels/.rels', w.rootRels());
     add('xl/workbook.xml', w.workbookXml());
@@ -1010,6 +1058,8 @@ abstract class XlsxExport {
     add('xl/sharedStrings.xml', w.sharedStringsXml());
     for (var i = 0; i < sheetXml.length; i++) {
       add('xl/worksheets/sheet${i + 1}.xml', sheetXml[i]);
+      final rels = sheetRels[i];
+      if (rels != null) add('xl/worksheets/_rels/sheet${i + 1}.xml.rels', rels);
     }
     return Uint8List.fromList(ZipEncoder().encode(archive));
   }
@@ -1388,6 +1438,34 @@ class _XlsxWriter {
     _ => '#VALUE!',
   };
 
+  /// Externe Links eines Blatts in Reihenfolge: `rIdN` mit N = Position.
+  List<MapEntry<int, String>> _externalLinks(Sheet sh) => [for (final e in (sh.links.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))) if (!SheetLink.isInternal(e.value)) e];
+
+  String? sheetRels(int i) {
+    final ext = _externalLinks(wb.sheets[i]);
+    if (ext.isEmpty) return null;
+    return '$_xmlHead<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '${[for (var n = 0; n < ext.length; n++) '<Relationship Id="rId${n + 1}" Type="$_nsRel/hyperlink" Target="${_esc(ext[n].value)}" TargetMode="External"/>'].join()}'
+        '</Relationships>';
+  }
+
+  String _linksXml(Sheet sh) {
+    if (sh.links.isEmpty) return '';
+    final ext = _externalLinks(sh);
+    final b = StringBuffer('<hyperlinks>');
+    for (final e in sh.links.entries.toList()..sort((a, b) => a.key.compareTo(b.key))) {
+      final ref = cellName(Sheet.colOf(e.key), Sheet.rowOf(e.key));
+      if (SheetLink.isInternal(e.value)) {
+        b.write('<hyperlink ref="$ref" location="${_esc(SheetLink.toLocation(e.value))}" display="${_esc(ref)}"/>');
+      } else {
+        final n = ext.indexWhere((x) => x.key == e.key) + 1;
+        b.write('<hyperlink ref="$ref" r:id="rId$n"/>');
+      }
+    }
+    b.write('</hyperlinks>');
+    return b.toString();
+  }
+
   String sheetXml(int si) {
     final sh = wb.sheets[si];
     final b = StringBuffer('$_xmlHead<worksheet xmlns="$_nsMain" xmlns:r="$_nsRel">');
@@ -1520,6 +1598,7 @@ class _XlsxWriter {
     }
     b.write(_condXml(sh));
     b.write(_validXml(sh));
+    b.write(_linksXml(sh));
     if (sh.rowBreaks.isNotEmpty) {
       final ids = (sh.rowBreaks.where((r) => r > 0).toList()..sort());
       b.write('<rowBreaks count="${ids.length}" manualBreakCount="${ids.length}">');
