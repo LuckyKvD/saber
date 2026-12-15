@@ -11,6 +11,7 @@ import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/components/weather/weather_detail.dart';
 import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/pages/home/dash/dash_android_widget.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
@@ -57,10 +58,10 @@ void registerDashExtra() {
     const DashWidgetType(
       id: DashTypes.wetter,
       name: 'Wetter',
-      description: 'Aktuelles Wetter und Vorhersage der nächsten 3 Tage mit Symbolen.',
+      description: 'Aktuelles Wetter und Vorhersage der nächsten 3 Tage mit Symbolen. Antippen öffnet Stunden und 14 Tage.',
       icon: Icons.wb_sunny_outlined,
-      minW: 3,
-      minH: 2,
+      minW: 2,
+      minH: 1,
       defW: 4,
       defH: 4,
       maxW: 12,
@@ -469,6 +470,7 @@ class _DashWetterCardState extends State<DashWetterCard> {
         final cur = f.now;
         final theme = Theme.of(context);
         final small = widget.size.compact;
+        if (widget.size.tiny) return _tiny(context, theme, now, cur, days, f.day(today));
         final head = Row(
           children: [
             Text(cur.emoji, style: TextStyle(fontSize: small ? 30 : 52)),
@@ -502,7 +504,11 @@ class _DashWetterCardState extends State<DashWetterCard> {
             ],
           ),
         );
-        return DashCard(
+        return GestureDetector(
+          key: const Key('wetter-tap'),
+          behavior: HitTestBehavior.translucent,
+          onTap: () => showWeatherDetail(context),
+          child: DashCard(
           key: const Key('dash-wetter'),
           icon: icon,
           title: title,
@@ -519,8 +525,66 @@ class _DashWetterCardState extends State<DashWetterCard> {
                     ],
                   ),
           ),
+          ),
         );
       },
+    );
+  }
+
+  /// Eine Zeile hoch (wie das Akku-Widget): heute und die nächsten drei Tage ganz klein; Antippen öffnet das große Fenster.
+  Widget _tiny(BuildContext context, ThemeData theme, DateTime now, WxPoint cur, List<WxDay> days, WxDay? today) {
+    const tiny = TextStyle(fontSize: 10, height: 1.1);
+    Widget cell(Widget child) => Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: child));
+    return Card(
+      key: const Key('dash-wetter'),
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const Key('wetter-tap'),
+        onTap: () => showWeatherDetail(context),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(cur.emoji, style: const TextStyle(fontSize: 26)),
+                      const SizedBox(width: 4),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(cur.tempText, style: theme.textTheme.titleMedium?.copyWith(height: 1.1)),
+                          Text(today == null ? WxIcons.label(cur.code) : '${today.maxText} / ${today.minText}', style: tiny),
+                          Text('💧 ${cur.rain}%', style: tiny),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              for (final d in days)
+                cell(
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(dashWetterDayLabel(d.day, now), style: tiny.copyWith(fontWeight: FontWeight.bold)),
+                      Text(d.emoji, style: const TextStyle(fontSize: 18, height: 1.1)),
+                      Text('${d.maxText}/${d.minText}', style: tiny),
+                      Text('💧 ${d.rain}%', style: tiny),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

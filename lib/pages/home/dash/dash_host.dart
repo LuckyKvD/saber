@@ -11,6 +11,9 @@ class DashSize {
 
   /// Kompaktansicht (höchstens zwei Zeilen hoch): Anzahl und nächster Eintrag statt Liste.
   bool get compact => h <= 2;
+
+  /// Eine Zeile hoch: nur das Allerwichtigste in kleinster Schrift.
+  bool get tiny => h <= 1;
 }
 
 /// Was die Widgets von der Startseite brauchen: Daten (nur lesen) und Aktionen.

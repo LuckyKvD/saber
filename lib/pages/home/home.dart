@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dock/feder_dock.dart';
 import 'package:saber/components/home/sentry_consent_dialog.dart';
 import 'package:saber/components/navbar/office_tabs.dart';
 import 'package:saber/data/news/news_badge.dart';
@@ -73,6 +74,8 @@ class _HomePageState extends State<HomePage> {
     KinoLibrary.instance.load().then((_) => _setState());
     // Zahl der ungelesenen News für das Symbol in der Leiste (erst Zwischenspeicher, dann Server).
     unawaited(NewsBadge.refresh());
+    // Knopfleiste am rechten Rand über der ganzen App.
+    WidgetsBinding.instance.addPostFrameCallback((_) => FederDock.install());
     _showDialogs();
   }
 

@@ -718,11 +718,12 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
       case 0:
         return Positioned(left: 0, right: 0, bottom: 4, child: Center(child: plate));
       case 2:
-        return Positioned(left: 0, right: 0, top: 4, child: Center(child: plate));
+        // Die Namen lesen sich von außen: wer am Tisch gegenübersitzt, sieht seinen Namen aufrecht.
+        return Positioned(left: 0, right: 0, top: 4, child: Center(child: RotatedBox(quarterTurns: 2, child: plate)));
       case 1:
-        return Positioned(left: 4, top: 0, bottom: 0, child: Center(child: RotatedBox(quarterTurns: 3, child: plate)));
+        return Positioned(left: 4, top: 0, bottom: 0, child: Center(child: RotatedBox(quarterTurns: 1, child: plate)));
       default:
-        return Positioned(right: 4, top: 0, bottom: 0, child: Center(child: RotatedBox(quarterTurns: 1, child: plate)));
+        return Positioned(right: 4, top: 0, bottom: 0, child: Center(child: RotatedBox(quarterTurns: 3, child: plate)));
     }
   }
 

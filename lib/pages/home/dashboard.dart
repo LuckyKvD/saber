@@ -2,11 +2,8 @@ import 'package:saber/components/theming/feder_context_menu.dart';
 import '../../components/wheel_picker.dart';
 import 'dart:async';
 import 'package:saber/data/net_errors.dart';
-import 'package:saber/components/launcher/favorites_sheet.dart';
+import 'package:saber/components/dock/feder_dock.dart';
 import 'package:saber/components/launcher/media_bar.dart';
-import 'package:saber/data/launcher/favorites.dart';
-import 'package:saber/data/launcher/launcher_api.dart';
-import 'package:saber/pages/launcher/all_apps_page.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -42,7 +39,6 @@ import 'package:saber/components/tasks/new_contact_dialog.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/pages/home/duplicate_contacts_page.dart';
-import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/pages/calendar/event_editor.dart';
@@ -128,6 +124,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   void initState() {
     super.initState();
     MediaPopup.hide();
+    FederDock.dashboard(true);
+    DockActions.dial = _openDialPad;
+    DockActions.add = _add;
     registerDashWidgets();
     // Nicht mehr benutzte Widget-IDs anderer Apps freigeben (nach einigen Sekunden, nie mitten im Bearbeiten).
     Future<void>.delayed(const Duration(seconds: 15), () {
@@ -158,6 +157,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   @override
   void dispose() {
+    FederDock.dashboard(false);
+    if (DockActions.dial == _openDialPad) DockActions.dial = null;
+    if (DockActions.add == _add) DockActions.add = null;
     _retry?.cancel();
     Weather.instance.removeListener(_weatherChanged);
     stows.weatherOn.removeListener(_weatherChanged);
@@ -1086,17 +1088,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     _store.save(_layoutKey, l);
   }
 
-  void _openAllApps() => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AllAppsPage())));
-
-  Future<void> _openFavoritesSheet() async {
-    if (LauncherFavorites.favoriteApps(LauncherApi.apps.value, LauncherApi.favorites.value).isEmpty) {
-      _openAllApps();
-      return;
-    }
-    final all = await showFavoritesSheet(context);
-    if (all == true && mounted) _openAllApps();
-  }
-
   Future<void> _addWidget() async {
     final type = await showDashGallery(context);
     final l = _layout;
@@ -1340,75 +1331,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 ),
               ],
       ),
-      floatingActionButton: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (LauncherApi.supported) ...[
-            Semantics(
-              label: 'Favoriten und Alle Apps',
-              child: GestureDetector(
-              // Langes Drücken: gleich „Alle Apps“; Tippen: Schnellauswahl mit den Favoriten.
-              onLongPress: _openAllApps,
-              child: FloatingActionButton(
-            mini: MediaQuery.sizeOf(context).width < 600,
-              key: const Key('apps-fab'),
-              heroTag: 'apps-fab',
-              // Kein tooltip: Der FAB-Tooltip fängt das lange Drücken ab, dann käme „Alle Apps“ nie.
-              onPressed: _openFavoritesSheet,
-              child: ValueListenableBuilder<Map<String, int>>(
-                valueListenable: LauncherApi.badges,
-                builder: (context, m, _) {
-                  final n = LauncherFavorites.total(m);
-                  return Badge(
-                    key: const Key('apps-fab-badge'),
-                    isLabelVisible: n > 0,
-                    label: Text(n > 99 ? '99+' : '$n'),
-                    backgroundColor: Colors.red,
-                    textColor: Colors.white,
-                    child: const Icon(Icons.apps),
-                  );
-                },
-              ),
-            ),
-            ),
-            ),
-            SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 8 : 12),
-            FloatingActionButton(
-            mini: MediaQuery.sizeOf(context).width < 600,
-              key: const Key('camera-fab'),
-              heroTag: 'camera-fab',
-              tooltip: 'Kamera starten',
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                if (!await LauncherApi.openCamera()) {
-                  messenger.showSnackBar(const SnackBar(content: Text('Keine Kamera-App gefunden.')));
-                }
-              },
-              child: const Icon(Icons.photo_camera_outlined),
-            ),
-            SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 8 : 12),
-          ],
-          FloatingActionButton(
-            mini: MediaQuery.sizeOf(context).width < 600,
-            key: const Key('voice-fab'),
-            heroTag: 'voice-fab',
-            tooltip: 'Schnelle Sprachaufnahme (startet sofort)',
-            onPressed: () => showVoiceSheet(context, autoStart: true),
-            child: const Icon(Icons.mic),
-          ),
-          SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 8 : 12),
-          FloatingActionButton(
-            mini: MediaQuery.sizeOf(context).width < 600,
-            heroTag: 'dial-fab',
-            tooltip: 'Telefon: Nummer wählen, Kontakte',
-            onPressed: _openDialPad,
-            child: const Icon(Icons.dialpad),
-          ),
-          SizedBox(width: MediaQuery.sizeOf(context).width < 600 ? 8 : 12),
-          FloatingActionButton(
-            mini: MediaQuery.sizeOf(context).width < 600,heroTag: 'add-fab', tooltip: 'Termin, Aufgabe oder Kontakt anlegen', onPressed: _add, child: const Icon(Icons.add)),
-        ],
-      ),
       body: LayoutBuilder(
         builder: (context, box) {
           final cs = Theme.of(context).colorScheme;
@@ -1436,11 +1358,12 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               _setEditing(true);
             },
             // Unten liegen die runden Buttons: darüber endet der Inhalt.
-            bottomPadding: 96,
+            bottomPadding: 24,
             scale: scale,
           );
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          return ValueListenableBuilder<double>(
+            valueListenable: FederDock.reserve,
+            builder: (context, reserve, child) => Padding(padding: EdgeInsets.fromLTRB(12, 8, 12 + reserve, 0), child: child),
             child: Column(
               children: [
                 if (_editing)

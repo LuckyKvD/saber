@@ -44,6 +44,11 @@ class _MailPipListState extends State<MailPipList> {
   String? _error;
   var _busy = false;
 
+  /// Mails, deren Wischaktion läuft (bis „Rückgängig“ abgelaufen ist) – die Zeile ist schon weg.
+  final _pending = <String>{};
+
+  static String _key(MailHeader h) => '${h.acc}/${h.path}/${h.uid}';
+
   @override
   void initState() {
     super.initState();
@@ -91,7 +96,7 @@ class _MailPipListState extends State<MailPipList> {
   void _reload() {
     final db = _db;
     if (db == null || !mounted) return;
-    setState(() => _headers = db.unifiedInbox(_ids, limit: 60));
+    setState(() => _headers = [for (final h in db.unifiedInbox(_ids, limit: 60)) if (!_pending.contains(_key(h))) h]);
   }
 
   Future<void> _refresh() async {
@@ -125,6 +130,70 @@ class _MailPipListState extends State<MailPipList> {
     }
     _reload();
     MailSync.updateBadge(db, _accounts ?? const []);
+  }
+
+  /// Wischen wie im Posteingang: gleiche Aktionen (Löschen, Verschieben, …) und fünf Sekunden „Rückgängig“.
+  Future<void> _swipe(MailHeader h, MailAction action) async {
+    final acc = _accOf(h), db = _db;
+    if (acc == null || db == null) return;
+    final plan = await planMailAction(context, action, h, acc, db.folders(acc.id), top: db.topMoveTargets(acc.id));
+    if (plan == null || !mounted) return;
+    setState(() {
+      _pending.add(_key(h));
+      _headers = _headers.where((x) => _key(x) != _key(h)).toList();
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    final reason = await messenger
+        .showSnackBar(SnackBar(
+          persist: false,
+          content: Text(plan.doneText),
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(label: 'Rückgängig', onPressed: () {}),
+        ))
+        .closed;
+    if (reason == SnackBarClosedReason.action) {
+      _pending.remove(_key(h));
+      if (mounted) _reload();
+      return;
+    }
+    try {
+      await plan.run(MailSync(acc, db));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Aktion fehlgeschlagen: $e')));
+    } finally {
+      _pending.remove(_key(h));
+      if (mounted) _reload();
+      MailSync.updateBadge(db, _accounts ?? const []);
+    }
+  }
+
+  Widget _bg(MailAction a, Alignment align) => Container(
+    color: a == MailAction.delete || a == MailAction.trash ? Colors.red.shade400 : Theme.of(context).colorScheme.primary,
+    alignment: align,
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(a.icon, color: Colors.white, size: 20), const SizedBox(width: 6), Text(a.label, style: const TextStyle(color: Colors.white, fontSize: 12))]),
+  );
+
+  Widget _swipeable(MailHeader h, Widget tile) {
+    final right = MailAction.right, left = MailAction.left;
+    if (right == MailAction.none && left == MailAction.none) return tile;
+    return Dismissible(
+      key: ValueKey(_key(h)),
+      direction: right == MailAction.none
+          ? DismissDirection.endToStart
+          : left == MailAction.none
+          ? DismissDirection.startToEnd
+          : DismissDirection.horizontal,
+      background: _bg(right, Alignment.centerLeft),
+      secondaryBackground: _bg(left, Alignment.centerRight),
+      // Die Zeile bleibt stehen, bis Ziel/Rückfrage geklärt sind; das Ausblenden übernimmt _swipe.
+      confirmDismiss: (dir) async {
+        unawaited(_swipe(h, dir == DismissDirection.startToEnd ? right : left));
+        return false;
+      },
+      child: tile,
+    );
   }
 
   Future<void> _compose() async {
@@ -162,14 +231,14 @@ class _MailPipListState extends State<MailPipList> {
           final h = _headers[i];
           final who = h.fromName.trim().isEmpty ? h.fromAddr : h.fromName;
           final weight = h.seen ? FontWeight.normal : FontWeight.bold;
-          return ListTile(
+          return _swipeable(h, ListTile(
             key: Key('mailpip-row-$i'),
             dense: true,
             title: Text(who, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: weight)),
             subtitle: Text(h.subject.isEmpty ? '(ohne Betreff)' : h.subject, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: weight)),
             trailing: Text(_when(h.date), style: TextStyle(fontSize: 12, fontWeight: weight)),
             onTap: () => unawaited(_open(h)),
-          );
+          ));
         },
       );
     }

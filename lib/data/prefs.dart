@@ -90,6 +90,14 @@ class Stows {
   /// Launcher-Favoriten: JSON-Liste von Paketnamen; leer = noch nichts gewählt (Voreinstellung gilt).
   /// Musik-Leiste im Dashboard ausgeklappt (true) oder auf eine Zeile eingeklappt.
   final mediaBarOpen = PlainStow('mediaBarOpen', true, volatile: !_isOnMainIsolate);
+
+  /// Knopfleiste am rechten Rand: angeheftet auf der Startseite / in allen anderen Bereichen,
+  /// Höhe (Anteil der Bildschirmhöhe) und die frei setzbaren Fenster-Knöpfe (an/aus, Lage als JSON).
+  final dockPinDash = PlainStow('dockPinDash', true, volatile: !_isOnMainIsolate);
+  final dockPinOther = PlainStow('dockPinOther', false, volatile: !_isOnMainIsolate);
+  final dockY = PlainStow<double>('dockY', 0.5, volatile: !_isOnMainIsolate);
+  final dockBubbles = PlainStow('dockBubbles', false, volatile: !_isOnMainIsolate);
+  final dockBubblePos = PlainStow('dockBubblePos', '', volatile: !_isOnMainIsolate);
   /// Apps, deren neue Nachrichten als Fenster erscheinen: JSON-Liste von Paketnamen; leer = aus.
   final messageAlertApps = PlainStow('messageAlertApps', '', volatile: !_isOnMainIsolate);
   /// Ordner in „Alle Apps“: JSON-Liste mit Name und Paketnamen; leer = keine.
