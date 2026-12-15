@@ -79,7 +79,7 @@ void pipTests() {
       await tester.pumpAndSettle();
       final dialog = find.byType(Dialog);
       expect(dialog, findsOneWidget);
-      expect(find.descendant(of: find.byKey(const Key('tasks-window')), matching: dialog), findsOneWidget);
+      expect(find.descendant(of: find.byKey(Key('${PipKind.tasks.prefix}-window')), matching: dialog), findsOneWidget);
       Navigator.of(tester.element(dialog)).pop();
       await tester.pumpAndSettle();
     }
