@@ -12,6 +12,7 @@ import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/mail/mail_account_page.dart';
 import 'package:saber/data/mail/mail_compose.dart';
+import 'package:saber/components/mail_pip.dart';
 import 'package:saber/components/offline_banner.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
@@ -835,6 +836,8 @@ class _MailHomeState extends State<MailHome> {
                       if (d != null) {
                         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailRulesPage(db: d, accounts: accounts))).then((_) => _refresh());
                       }
+                    case 'window':
+                      MailPip.open();
                     case 'swipe':
                       showSwipeSettings(context);
                     case 'fetch':
@@ -857,6 +860,7 @@ class _MailHomeState extends State<MailHome> {
                 itemBuilder: (_) => [
                   if (!_unified && _folder?.flags == 'trash') const PopupMenuItem(value: 'empty', child: Text('Papierkorb leeren')),
                   if (!_unified) const PopupMenuItem(value: 'folders', child: Text('Ordner verwalten')),
+                  const PopupMenuItem(value: 'window', child: Text('Als schwebendes Fenster öffnen')),
                   const PopupMenuItem(value: 'order', child: Text('Sortieren')),
                   const PopupMenuItem(value: 'drafts', child: Text('Entwürfe')),
                   const PopupMenuItem(value: 'scheduled', child: Text('Geplante Mails')),

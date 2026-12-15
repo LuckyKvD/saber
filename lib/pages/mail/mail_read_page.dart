@@ -428,15 +428,17 @@ class _MailReadPageState extends State<MailReadPage> {
           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
           : c == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
+          : SelectionArea(
+              contextMenuBuilder: federSelectionMenu,
+              child: ListView(
               key: const Key('mail-read'),
               padding: const EdgeInsets.all(16),
               children: [
-                SelectableText(contextMenuBuilder: federContextMenu, h.subject.isEmpty ? '(kein Betreff)' : h.subject, style: Theme.of(context).textTheme.titleMedium),
+                Text(h.subject.isEmpty ? '(kein Betreff)' : h.subject, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
-                SelectableText(contextMenuBuilder: federContextMenu, 'Von: ${c.from}', style: small),
-                if (c.to.isNotEmpty) SelectableText(contextMenuBuilder: federContextMenu, 'An: ${c.to}', style: small),
-                if (c.cc.isNotEmpty) SelectableText(contextMenuBuilder: federContextMenu, 'Kopie: ${c.cc}', style: small),
+                Text('Von: ${c.from}', style: small),
+                if (c.to.isNotEmpty) Text('An: ${c.to}', style: small),
+                if (c.cc.isNotEmpty) Text('Kopie: ${c.cc}', style: small),
                 Text('${_date(h.date)}${c.fromCache ? ' · aus dem Zwischenspeicher' : ''}', style: small),
                 if (c.attachments.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -490,7 +492,7 @@ class _MailReadPageState extends State<MailReadPage> {
                       onErrorBuilder: (_, _, e) => _renderError(e),
                     )
                   else
-                    SelectableText(contextMenuBuilder: federContextMenu, _trText!),
+                    Text(_trText!),
                 ] else if (_showHtml && clean != null)
                   HtmlWidget(
                     clean.html,
@@ -500,8 +502,9 @@ class _MailReadPageState extends State<MailReadPage> {
                     onErrorBuilder: (_, _, e) => _renderError(e),
                   )
                 else
-                  SelectableText(contextMenuBuilder: federContextMenu, c.text.isEmpty ? '(Kein Text)' : c.text),
+                  Text(c.text.isEmpty ? '(Kein Text)' : c.text),
               ],
+            ),
             ),
     );
   }
