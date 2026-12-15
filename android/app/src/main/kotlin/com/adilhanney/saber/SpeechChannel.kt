@@ -166,6 +166,37 @@ class SpeechChannel(private val activity: Activity) {
         return chunks
     }
 
+    /** Offline-Abschrift mit Whisper (whisper.cpp): braucht kein Google und keine Netzverbindung. */
+    private fun whisper(path: String, model: String, lang: String, result: MethodChannel.Result) {
+        if (!WhisperNative.available()) {
+            result.error("transcribe", "Die Offline-Erkennung gibt es nur auf 64-Bit-Geräten (arm64).", null)
+            return
+        }
+        if (!java.io.File(model).isFile) { result.error("transcribe", "Das Sprachmodell fehlt. Bitte in den Einstellungen laden.", null); return }
+        if (tPending != null) { result.error("busy", "Es läuft bereits ein Abschreiben.", null); return }
+        tPending = result
+        tCancelled = false
+        Thread {
+            try {
+                val shorts = decodeToPcm16k(path, 20 * 60)
+                if (shorts.isEmpty()) { main.post { tFinish("") }; return@Thread }
+                val pcm = FloatArray(shorts.size) { shorts[it] / 32768f }
+                val text = WhisperNative.transcribe(model, pcm, lang, 4) { pct ->
+                    main.post { if (!tCancelled) channel.invokeMethod("tprogress", mapOf("done" to pct, "total" to 100)) }
+                }
+                main.post {
+                    when {
+                        tCancelled -> tFinish(null, "Abgebrochen.")
+                        text == null -> tFinish(null, "Whisper konnte das Modell nicht laden oder die Aufnahme nicht verarbeiten.")
+                        else -> tFinish(text.trim())
+                    }
+                }
+            } catch (e: Throwable) {
+                main.post { tFinish(null, "Offline-Abschrift fehlgeschlagen (${e.message ?: e.javaClass.simpleName}).") }
+            }
+        }.start()
+    }
+
     private fun transcribe(path: String, lang: String, result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < 33) {
             result.error("transcribe", "Das Abschreiben von Aufnahmen braucht Android 13 oder neuer.", null)
@@ -327,8 +358,16 @@ class SpeechChannel(private val activity: Activity) {
                     else if (!SpeechRecognizer.isRecognitionAvailable(activity)) result.error("unavailable", "Auf diesem Gerät gibt es keine Spracherkennung.", null)
                     else transcribe(path, call.argument<String>("lang") ?: "de-DE", result)
                 }
+                "whisperAvailable" -> result.success(WhisperNative.available())
+                "whisper" -> {
+                    val path = call.argument<String>("path")
+                    val model = call.argument<String>("model")
+                    if (path == null || model == null) result.error("args", "Pfad oder Modell fehlt", null)
+                    else whisper(path, model, call.argument<String>("lang") ?: "de", result)
+                }
                 "transcribeCancel" -> {
                     tCancelled = true
+                    if (WhisperNative.available()) WhisperNative.cancel()
                     try { tRecognizer?.cancel() } catch (_: Exception) {}
                     tFinish(null, "Abgebrochen.")
                     result.success(null)

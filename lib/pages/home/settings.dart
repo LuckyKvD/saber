@@ -15,6 +15,7 @@ import 'package:saber/components/settings/ai_settings_tile.dart';
 import 'package:saber/components/settings/translate_settings_tile.dart';
 import 'package:saber/components/settings/nav_bar_tile.dart';
 import 'package:saber/components/settings/notice_tile.dart';
+import 'package:saber/components/settings/speech_settings_tile.dart';
 import 'package:saber/components/settings/weather_tile.dart';
 import 'package:saber/components/settings/sync_detail_tile.dart';
 import 'package:saber/components/settings/local_encryption_tile.dart';
@@ -447,6 +448,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.photo_library_outlined,
                   onPressed: () => showImageLibrary(context, manage: true),
                 ),
+                const SpeechSettingsTile(),
                 SettingsSubtitle(subtitle: 'Startbildschirm'),
                 const LauncherTile(),
                 SettingsSubtitle(subtitle: 'Konto und Synchronisierung'),

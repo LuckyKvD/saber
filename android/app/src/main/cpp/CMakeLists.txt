@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.18)
+project(feder_whisper C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(BUILD_SHARED_LIBS OFF)
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
+set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
+set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
+set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "" FORCE)
+
+add_subdirectory(whisper whisper_build EXCLUDE_FROM_ALL)
+
+add_library(feder_whisper SHARED feder_whisper.cpp)
+target_link_libraries(feder_whisper whisper log)
+# 16-KB-Seiten (Android 15+)
+target_link_options(feder_whisper PRIVATE -Wl,-z,max-page-size=16384)

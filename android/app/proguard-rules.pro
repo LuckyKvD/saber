@@ -5,3 +5,7 @@
 -dontwarn com.google.mlkit.**
 -keep class com.google.android.gms.internal.mlkit_vision_digital_ink.** { *; }
 -dontwarn com.google.android.gms.internal.mlkit_**
+
+# Feder: Offline-Spracherkennung (JNI)
+-keep class com.adilhanney.saber.WhisperNative { *; }
+-keep class com.adilhanney.saber.WhisperNative$Progress { *; }

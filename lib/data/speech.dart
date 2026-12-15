@@ -88,6 +88,20 @@ abstract class Speech {
     }
   }
 
+  /// Offline-Abschrift mit Whisper (kein Google, keine Netzverbindung). [model] ist der Pfad der Modelldatei.
+  static Future<String> transcribeWhisper(String path, String model, {String lang = 'de', void Function(int done, int total)? onProgress}) async {
+    if (!supported) throw StateError('Abschreiben gibt es nur auf Android.');
+    _wire();
+    _onProgress = onProgress;
+    try {
+      return tidy((await _ch.invokeMethod<String>('whisper', {'path': path, 'model': model, 'lang': lang})) ?? '');
+    } on PlatformException catch (e) {
+      throw StateError(e.message ?? 'Offline-Abschrift fehlgeschlagen.');
+    } finally {
+      _onProgress = null;
+    }
+  }
+
   static Future<void> cancelTranscribe() async {
     try {
       await _ch.invokeMethod<void>('transcribeCancel');

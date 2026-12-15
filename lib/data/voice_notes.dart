@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/data/speech.dart';
+import 'package:saber/data/whisper_models.dart';
 
 /// Eine gespeicherte Sprachnotiz.
 class VoiceNote {
@@ -375,7 +377,16 @@ abstract class VoiceNotes {
     final tmp = '${(await getTemporaryDirectory()).path}/feder-abschrift$extension';
     await File(tmp).writeAsBytes(bytes, flush: true);
     try {
-      final text = await Speech.transcribe(tmp, onProgress: onProgress);
+      final engine = stows.speechEngine.value;
+      final size = WhisperModels.sizeOfEngine(engine);
+      final String text;
+      if (size != null) {
+        final model = await WhisperModels.pathIfReady(size);
+        if (model == null) throw StateError('Das Sprachmodell „${WhisperModels.label(size)}“ ist nicht geladen. Bitte in den Einstellungen unter Spracherkennung laden.');
+        text = await Speech.transcribeWhisper(tmp, model, onProgress: onProgress);
+      } else {
+        text = await Speech.transcribe(tmp, onProgress: onProgress);
+      }
       if (text.trim().isEmpty) throw StateError('Es wurde keine Sprache erkannt.');
       await saveTranscript(v, text);
       return text;

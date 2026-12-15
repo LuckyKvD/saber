@@ -378,6 +378,8 @@ class Stows {
   final cardBackSuit = PlainStow('cardBackSuit', 1, volatile: !_isOnMainIsolate);
   /// Deckkraft der Widget-Karten, solange ein Hintergrundbild gesetzt ist (0 bis 1).
   final widgetOpacity = PlainStow('widgetOpacity', 0.55, volatile: !_isOnMainIsolate);
+  /// Spracherkennung beim Abschreiben: 'android' (Systemdienst), 'whisper-base' oder 'whisper-small' (offline).
+  final speechEngine = PlainStow('speechEngine', 'android');
   /// Tagebuch: Papierbild für alle Einträge; gilt, bis man es entfernt (0 = keins).
   final diaryPaperImage = PlainStow('diaryPaperImage', 0);
   final diaryPaperOpacity = PlainStow('diaryPaperOpacity', 0.18);
