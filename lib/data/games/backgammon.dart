@@ -215,14 +215,42 @@ class Backgammon {
     return res;
   }
 
-  /// Erlaubte nächste Einzelzüge in der aktuellen Lage.
+  /// Erlaubte nächste Einzelzüge in der aktuellen Lage (Regeln: möglichst viele Würfel, sonst der größere).
+  /// Die Würfel dürfen in beliebiger Reihenfolge gespielt werden. Deshalb wird für jeden ersten Zug einzeln
+  /// geprüft, ob danach noch die größtmögliche Zahl an Würfeln spielbar ist (und nicht über fullTurns, das
+  /// gleiche Endstellungen nur einmal und damit nur mit einer Reihenfolge führt).
   List<BgMove> legalMoves() {
     if (!rolled || rem.isEmpty || winner != null) return [];
-    final out = <BgMove>[];
-    for (final l in fullTurns()) {
-      if (l.moves.isEmpty) continue;
-      final m = l.moves.first;
-      if (!out.contains(m)) out.add(m);
+    final memo = <String, int>{};
+    int depth(Backgammon st) {
+      final k = st._key();
+      final known = memo[k];
+      if (known != null) return known;
+      var d = 0;
+      for (final m in st._steps()) {
+        final c = st.clone();
+        c.step(m);
+        d = max(d, 1 + depth(c));
+      }
+      return memo[k] = d;
+    }
+
+    final firsts = _steps();
+    if (firsts.isEmpty) return [];
+    final scored = <(BgMove, int)>[];
+    var best = 0;
+    for (final m in firsts) {
+      final c = clone();
+      c.step(m);
+      final d = 1 + depth(c);
+      scored.add((m, d));
+      best = max(best, d);
+    }
+    var out = [for (final e in scored) if (e.$2 == best) e.$1];
+    if (best == 1 && rem.toSet().length == 2) {
+      final big = rem.reduce(max);
+      final withBig = [for (final m in out) if (m.die == big) m];
+      if (withBig.isNotEmpty) out = withBig;
     }
     return out;
   }

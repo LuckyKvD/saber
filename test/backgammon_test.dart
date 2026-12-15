@@ -202,4 +202,27 @@ void main() {
     final without = _empty()..pts[5] = 2;
     expect(bgEval(withHit, 0), greaterThan(bgEval(without, 0)));
   });
+
+  test('Würfel dürfen in beliebiger Reihenfolge gespielt werden (5 und 2 mit demselben Stein)', () {
+    final g = _empty();
+    g.pts[12] = 1; // Weiß auf Punkt 13
+    g.pts[20] = 1;
+    g.setDice(5, 2);
+    final first = g.legalMoves();
+    expect(first.any((m) => m.from == 12 && m.to == 7 && m.die == 5), isTrue);
+    expect(first.any((m) => m.from == 12 && m.to == 10 && m.die == 2), isTrue);
+    // Mit 2 zuerst: danach muss die 5 noch mit demselben Stein gehen.
+    g.play(first.firstWhere((m) => m.from == 12 && m.die == 2));
+    expect(g.legalMoves().any((m) => m.from == 10 && m.to == 5 && m.die == 5), isTrue);
+  });
+
+  test('Ist ein Zwischenpunkt gesperrt, bleibt nur die andere Reihenfolge', () {
+    final g = _empty();
+    g.pts[12] = 1;
+    g.pts[7] = -2; // Punkt nach der 5 ist gesperrt
+    g.setDice(5, 2);
+    final first = g.legalMoves();
+    expect(first.any((m) => m.to == 7), isFalse);
+    expect(first.any((m) => m.from == 12 && m.to == 10), isTrue);
+  });
 }
