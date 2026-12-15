@@ -2,9 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/crypto/feder_session.dart';
-import 'package:saber/data/kino/kino_player_service.dart';
+import 'package:saber/components/pip_windows.dart';
 import 'package:saber/data/mail/mail_account.dart';
-import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_service.dart';
@@ -13,145 +12,18 @@ import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
 import 'package:saber/pages/mail/mail_read_page.dart';
 
-/// Posteingang als schwebendes Fenster über allen Seiten der App: lesen, antworten und neue Mails schreiben,
-/// während darunter Notizen, Dokumente oder Tabellen offen bleiben. Verschiebbar, in der Größe änderbar,
-/// auf eine Blase mit Ungelesen-Zahl verkleinerbar.
+/// Posteingang als schwebendes Fenster (siehe [FederPip]). Bleibt als Kurzform für den Mail-Bereich erhalten.
 abstract class MailPip {
-  static OverlayEntry? _entry;
+  static bool get isOpen => FederPip.isOpen(PipKind.mail);
 
-  static bool get isOpen => _entry != null;
+  static void toggle() => FederPip.toggle(PipKind.mail);
 
-  static void toggle() => isOpen ? close() : open();
+  static bool open() => FederPip.open(PipKind.mail);
 
-  /// Öffnet das Fenster. Gibt `false` zurück, wenn gerade keine Oberfläche dafür da ist.
-  static bool open() {
-    final overlay = kinoNavigatorKey.currentState?.overlay;
-    if (overlay == null) return false;
-    if (isOpen) return true;
-    _entry = OverlayEntry(builder: (_) => const _MailHost());
-    overlay.insert(_entry!);
-    openNotifier.value = true;
-    return true;
-  }
+  static void close() => FederPip.close(PipKind.mail);
 
-  static void close() {
-    _entry?.remove();
-    _entry?.dispose();
-    _entry = null;
-    openNotifier.value = false;
-  }
-
-  /// Für Anzeigen (Knopf in der Leiste), die den Zustand zeigen.
-  static final openNotifier = ValueNotifier<bool>(false);
-}
-
-class _MailHost extends StatefulWidget {
-  const _MailHost();
-
-  @override
-  State<_MailHost> createState() => _MailHostState();
-}
-
-class _MailHostState extends State<_MailHost> {
-  Offset _pos = const Offset(24, 80);
-  Size _size = const Size(380, 520);
-  var _mini = false;
-
-  static const _minSize = Size(260, 300);
-
-  @override
-  Widget build(BuildContext context) {
-    final screen = MediaQuery.sizeOf(context);
-    final size = Size(_size.width.clamp(_minSize.width, screen.width), _size.height.clamp(_minSize.height, screen.height));
-    final extent = _mini ? const Size(64, 64) : size;
-    final pos = Offset(
-      _pos.dx.clamp(0, (screen.width - extent.width).clamp(0, double.infinity)).toDouble(),
-      _pos.dy.clamp(0, (screen.height - extent.height).clamp(0, double.infinity)).toDouble(),
-    );
-    final scheme = Theme.of(context).colorScheme;
-    return Positioned(
-      left: pos.dx,
-      top: pos.dy,
-      width: extent.width,
-      height: extent.height,
-      child: _mini
-          ? GestureDetector(
-              key: const Key('mailpip-bubble'),
-              onPanUpdate: (d) => setState(() => _pos = pos + d.delta),
-              onTap: () => setState(() => _mini = false),
-              child: Material(
-                elevation: 8,
-                shape: const CircleBorder(),
-                color: scheme.primaryContainer,
-                child: ValueListenableBuilder<int?>(
-                  valueListenable: MailBadge.unread,
-                  builder: (_, n, __) => Center(
-                    child: Badge(
-                      isLabelVisible: (n ?? 0) > 0,
-                      label: Text('${n ?? 0}'),
-                      child: Icon(Icons.mail_outline, color: scheme.onPrimaryContainer, size: 30),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          : Material(
-              key: const Key('mailpip-window'),
-              elevation: 12,
-              borderRadius: BorderRadius.circular(12),
-              clipBehavior: Clip.antiAlias,
-              color: scheme.surface,
-              child: Stack(
-                children: [
-                  Column(
-                    children: [
-                      GestureDetector(
-                        key: const Key('mailpip-title'),
-                        behavior: HitTestBehavior.opaque,
-                        onPanUpdate: (d) => setState(() => _pos = pos + d.delta),
-                        child: Container(
-                          color: scheme.secondaryContainer,
-                          height: 40,
-                          padding: const EdgeInsets.only(left: 12),
-                          child: Row(
-                            children: [
-                              Icon(Icons.drag_indicator, size: 18, color: scheme.onSecondaryContainer),
-                              const SizedBox(width: 6),
-                              Expanded(child: Text('E-Mail', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: scheme.onSecondaryContainer))),
-                              IconButton(key: const Key('mailpip-mini'), tooltip: 'Verkleinern', visualDensity: VisualDensity.compact, icon: const Icon(Icons.minimize), onPressed: () => setState(() => _mini = true)),
-                              IconButton(key: const Key('mailpip-close'), tooltip: 'Schließen', visualDensity: VisualDensity.compact, icon: const Icon(Icons.close), onPressed: MailPip.close),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Navigator(
-                          onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => const MailPipList()),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Positioned(
-                    right: 0,
-                    bottom: 0,
-                    child: GestureDetector(
-                      key: const Key('mailpip-resize'),
-                      behavior: HitTestBehavior.opaque,
-                      onPanUpdate: (d) => setState(() => _size = Size(size.width + d.delta.dx, size.height + d.delta.dy)),
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        alignment: Alignment.bottomRight,
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(Icons.open_in_full, size: 18, color: scheme.primary),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-    );
-  }
+  /// Für Anzeigen, die den Zustand zeigen.
+  static ValueNotifier<bool> get openNotifier => FederPip.notifier(PipKind.mail);
 }
 
 /// Kompakter Posteingang im Fenster (Sammeleingang aller Postfächer, die im Sammeleingang stehen).

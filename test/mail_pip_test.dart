@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/mail_pip.dart';
+import 'package:saber/components/pip_windows.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/mail/mail_badge.dart';
 
 void main() {
+  pipTests();
   tearDown(() {
     MailPip.close();
     MailBadge.unread.value = null;
@@ -45,5 +47,53 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('mailpip-window')), findsNothing);
     expect(MailPip.isOpen, isFalse);
+  });
+}
+
+void pipTests() {
+  tearDown(FederPip.closeAll);
+
+  testWidgets('Alle vier Fenster gleichzeitig, Blasen klein, Antippen holt nach vorn', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    FederPip.testBuilders = {for (final k in PipKind.values) k: (_) => Center(child: Text('Inhalt ${k.name}', key: Key('content-${k.name}')))};
+    addTearDown(() => FederPip.testBuilders = null);
+    await tester.pumpWidget(MaterialApp(navigatorKey: kinoNavigatorKey, home: const Scaffold(body: Text('Seite darunter'))));
+    for (final k in PipKind.values) {
+      expect(FederPip.open(k), isTrue);
+    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    for (final k in PipKind.values) {
+      expect(find.byKey(Key('${k.prefix}-window')), findsOneWidget);
+      expect(find.byKey(Key('content-${k.name}')), findsOneWidget);
+    }
+    expect(FederPip.openKinds.length, 4);
+
+    // Kalender nach vorn holen: Ein Antippen reicht, sein Inhalt bleibt erhalten.
+    expect(FederPip.openKinds.last, PipKind.contacts);
+    await tester.tapAt(tester.getTopLeft(find.byKey(const Key('calendarpip-title'))) + const Offset(60, 20));
+    await tester.pump();
+    expect(FederPip.openKinds.last, PipKind.calendar);
+    expect(find.byKey(const Key('content-calendar')), findsOneWidget);
+
+    // Blase: halb so groß wie vorher (64 → 32).
+    FederPip.raise(PipKind.tasks);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('taskspip-mini')));
+    await tester.pump();
+    final bubble = tester.getSize(find.byKey(const Key('taskspip-bubble')));
+    expect(bubble, const Size(32, 32));
+
+    await tester.tap(find.byKey(const Key('taskspip-bubble')));
+    await tester.pump();
+    expect(find.byKey(const Key('taskspip-window')), findsOneWidget);
+
+    FederPip.raise(PipKind.contacts);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('contactspip-close')));
+    await tester.pump();
+    expect(FederPip.isOpen(PipKind.contacts), isFalse);
+    expect(FederPip.isOpen(PipKind.mail), isTrue);
   });
 }

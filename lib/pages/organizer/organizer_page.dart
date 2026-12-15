@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/pip_windows.dart';
 import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/pages/calendar/calendar_page.dart';
 import 'package:saber/pages/mail/mail_home.dart';
@@ -57,6 +58,13 @@ class _OrganizerPageState extends State<OrganizerPage> {
     OrganizerTab.contacts: ('Kontakte', Icons.contacts_outlined),
   };
 
+  static const _pipOf = {
+    OrganizerTab.mail: PipKind.mail,
+    OrganizerTab.calendar: PipKind.calendar,
+    OrganizerTab.todo: PipKind.tasks,
+    OrganizerTab.contacts: PipKind.contacts,
+  };
+
   Widget _page(OrganizerTab t) {
     final b = widget.builders?[t];
     if (b != null) return b(context);
@@ -84,7 +92,11 @@ class _OrganizerPageState extends State<OrganizerPage> {
                 for (final e in _labels.entries)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
+                    // Lange drücken öffnet den Bereich als schwebendes Fenster.
+                    child: GestureDetector(
+                      key: Key('org-pip-${e.key.name}'),
+                      onLongPress: () => FederPip.open(_pipOf[e.key]!),
+                      child: ChoiceChip(
                       key: Key('org-tab-${e.key.name}'),
                       avatar: e.key == OrganizerTab.mail
                           ? ValueListenableBuilder<int?>(
@@ -96,6 +108,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
                       selected: _tab == e.key,
                       showCheckmark: false,
                       onSelected: (_) => setState(() => _tab = OrganizerPage.last = e.key),
+                    ),
                     ),
                   ),
               ],
