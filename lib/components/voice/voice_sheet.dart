@@ -1,10 +1,13 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
+import 'package:flutter/services.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/notify/note_reminders.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/notify/resume_reminders.dart';
+import 'package:saber/data/speech.dart';
 import 'package:saber/data/voice_notes.dart';
 import 'package:saber/pages/calendar/note_reminders_page.dart';
 
@@ -234,6 +237,71 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
     _reload();
   }
 
+  /// Abschrift zeigen; gibt es noch keine, wird die Aufnahme zuerst abgeschrieben.
+  Future<void> _transcript(VoiceNote v, {bool again = false}) async {
+    if (_recording) return;
+    String? text = again ? null : await VoiceNotes.transcriptOf(v);
+    if (text == null) {
+      if (_playing?.path == v.path) await _stopPlayback();
+      final progress = ValueNotifier<String>('Aufnahme wird vorbereitet …');
+      var open = true;
+      unawaited(
+        showDialog<void>(
+          useRootNavigator: false,
+          context: context,
+          barrierDismissible: false,
+          builder: (c) => AlertDialog(
+            key: const Key('voice-transcribe-dialog'),
+            title: const Text('Schreibe ab …'),
+            content: ValueListenableBuilder<String>(
+              valueListenable: progress,
+              builder: (_, t, _) => Column(mainAxisSize: MainAxisSize.min, children: [const LinearProgressIndicator(), const SizedBox(height: 12), Text(t)]),
+            ),
+            actions: [TextButton(onPressed: () => unawaited(Speech.cancelTranscribe()), child: const Text('Abbrechen'))],
+          ),
+        ).then((_) => open = false),
+      );
+      String? error;
+      try {
+        text = await VoiceNotes.transcribe(v, onProgress: (d, t) => progress.value = 'Abschnitt ${d + 1} von $t');
+      } on StateError catch (e) {
+        error = e.message;
+      } on Object catch (e) {
+        error = 'Abschreiben fehlgeschlagen: $e';
+      }
+      if (mounted && open) Navigator.of(context).pop();
+      progress.dispose();
+      if (!mounted) return;
+      if (text == null) {
+        _say(error ?? 'Abschreiben fehlgeschlagen.');
+        return;
+      }
+      _reload();
+    }
+    if (!mounted) return;
+    final shown = text;
+    final again2 = await showDialog<bool>(
+      useRootNavigator: false,
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Abschrift'),
+        content: SingleChildScrollView(child: SelectableText(shown, key: const Key('voice-transcript-text'), contextMenuBuilder: federContextMenu)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Neu abschreiben')),
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: shown));
+              if (c.mounted) Navigator.pop(c, false);
+            },
+            child: const Text('Kopieren'),
+          ),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Schließen')),
+        ],
+      ),
+    );
+    if (again2 == true) unawaited(_transcript(v, again: true));
+  }
+
   Future<void> _archive(VoiceNote v) async {
     if (_playing?.path == v.path) await _stopPlayback();
     final n = await VoiceNotes.archive(v);
@@ -444,6 +512,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
               if (v.custom.isNotEmpty) _clock(v.time),
               if (widget.noteName == null && v.custom.isEmpty) v.title,
               if (widget.noteName != null && v.folder.isNotEmpty) v.folder,
+              if (VoiceNotes.hasTranscript(v)) 'mit Abschrift',
             ].join(' · '),
           ),
           trailing: PopupMenuButton<String>(
@@ -451,6 +520,8 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
             tooltip: 'Mehr',
             onSelected: (c) {
               switch (c) {
+                case 'transcript':
+                  unawaited(_transcript(v));
                 case 'rename':
                   unawaited(_rename(v));
                 case 'move':
@@ -472,6 +543,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
                   value: 'daily',
                   child: Text(ResumeReminders.instance.isOff(ResumeReminders.voiceKey(v)) ? 'Tägliche Erinnerung (19:00) einschalten' : 'Tägliche Erinnerung (19:00) abschalten'),
                 ),
+              if (Speech.supported) PopupMenuItem(value: 'transcript', child: Text(VoiceNotes.hasTranscript(v) ? 'Abschrift anzeigen' : 'Abschreiben')),
               const PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
               const PopupMenuItem(value: 'move', child: Text('Verschieben …')),
               if (v.folder != VoiceNotes.archiveFolder) const PopupMenuItem(value: 'archive', child: Text('Archivieren')),

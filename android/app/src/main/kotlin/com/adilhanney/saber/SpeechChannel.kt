@@ -4,7 +4,16 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import java.io.ByteArrayOutputStream
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -39,6 +48,215 @@ class SpeechChannel(private val activity: Activity) {
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Keine Berechtigung für das Mikrofon."
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Die Spracherkennung ist gerade belegt."
         else -> "Spracherkennung fehlgeschlagen (Code $code)."
+    }
+
+    // ---------------------------------------------------------------- Transkription einer Aufnahme
+
+    private val main = Handler(Looper.getMainLooper())
+    private var tPending: MethodChannel.Result? = null
+    private var tRecognizer: SpeechRecognizer? = null
+    private var tCancelled = false
+
+    private fun tFinish(text: String?, error: String? = null) {
+        val r = tPending ?: return
+        tPending = null
+        try { tRecognizer?.destroy() } catch (_: Exception) {}
+        tRecognizer = null
+        if (error != null) r.error("transcribe", error, null) else r.success(text ?: "")
+    }
+
+    /** Entschlüsselte Aufnahme (AAC/M4A) in 16-kHz-Mono-PCM (16 Bit) umwandeln. Höchstens [maxSeconds]. */
+    private fun decodeToPcm16k(path: String, maxSeconds: Int): ShortArray {
+        val ex = MediaExtractor()
+        ex.setDataSource(path)
+        var track = -1
+        for (i in 0 until ex.trackCount) {
+            if (ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) { track = i; break }
+        }
+        if (track < 0) { ex.release(); throw IllegalStateException("Die Datei enthält keine Tonspur.") }
+        ex.selectTrack(track)
+        val fmt = ex.getTrackFormat(track)
+        val codec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
+        codec.configure(fmt, null, null, 0)
+        codec.start()
+        var rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+        var ch = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        val limit = maxSeconds * 16000
+        val out = ShortArray(limit)
+        var n = 0
+        var acc = 0.0
+        var sum = 0L
+        var cnt = 0
+        val info = MediaCodec.BufferInfo()
+        var inDone = false
+        var outDone = false
+        try {
+            while (!outDone && n < limit) {
+                if (!inDone) {
+                    val ii = codec.dequeueInputBuffer(10000)
+                    if (ii >= 0) {
+                        val buf = codec.getInputBuffer(ii)!!
+                        val size = ex.readSampleData(buf, 0)
+                        if (size < 0) {
+                            codec.queueInputBuffer(ii, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inDone = true
+                        } else {
+                            codec.queueInputBuffer(ii, 0, size, ex.sampleTime, 0)
+                            ex.advance()
+                        }
+                    }
+                }
+                val oi = codec.dequeueOutputBuffer(info, 10000)
+                if (oi >= 0) {
+                    val ob = codec.getOutputBuffer(oi)!!
+                    ob.position(info.offset)
+                    ob.limit(info.offset + info.size)
+                    val sb = ob.order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                    val frames = sb.remaining() / maxOf(ch, 1)
+                    for (f in 0 until frames) {
+                        var m = 0
+                        for (c in 0 until ch) m += sb.get()
+                        sum += m / ch
+                        cnt++
+                        acc += 16000.0
+                        if (acc >= rate) {
+                            acc -= rate
+                            if (n < limit) out[n++] = (sum / cnt).toShort()
+                            sum = 0; cnt = 0
+                        }
+                    }
+                    codec.releaseOutputBuffer(oi, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outDone = true
+                } else if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    val nf = codec.outputFormat
+                    rate = nf.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    ch = nf.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                }
+            }
+        } finally {
+            try { codec.stop() } catch (_: Exception) {}
+            codec.release()
+            ex.release()
+        }
+        return out.copyOf(n)
+    }
+
+    /** Schnittstellen in ruhigen Stellen, damit Wörter nicht zerschnitten werden (Abschnitte um 30 s). */
+    private fun splitChunks(pcm: ShortArray): List<IntRange> {
+        val chunks = mutableListOf<IntRange>()
+        val rate = 16000
+        var start = 0
+        while (pcm.size - start > 35 * rate) {
+            val from = start + 22 * rate
+            val to = start + 32 * rate
+            val win = rate / 5
+            var best = from
+            var bestE = Long.MAX_VALUE
+            var p = from
+            while (p + win < to) {
+                var e = 0L
+                for (i in p until p + win step 8) e += Math.abs(pcm[i].toInt())
+                if (e < bestE) { bestE = e; best = p + win / 2 }
+                p += win / 2
+            }
+            chunks.add(start until best)
+            start = best
+        }
+        chunks.add(start until pcm.size)
+        return chunks
+    }
+
+    private fun transcribe(path: String, lang: String, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 33) {
+            result.error("transcribe", "Das Abschreiben von Aufnahmen braucht Android 13 oder neuer.", null)
+            return
+        }
+        if (tPending != null) { result.error("busy", "Es läuft bereits ein Abschreiben.", null); return }
+        tPending = result
+        tCancelled = false
+        Thread {
+            val pcm: ShortArray
+            try {
+                pcm = decodeToPcm16k(path, 20 * 60)
+            } catch (e: Exception) {
+                main.post { tFinish(null, "Die Aufnahme lässt sich nicht lesen (${e.message ?: e.javaClass.simpleName}).") }
+                return@Thread
+            }
+            if (pcm.isEmpty()) { main.post { tFinish("") }; return@Thread }
+            val chunks = splitChunks(pcm)
+            main.post { runChunk(pcm, chunks, 0, lang, StringBuilder(), onDevice = SpeechRecognizer.isOnDeviceRecognitionAvailable(activity)) }
+        }.start()
+    }
+
+    private fun runChunk(pcm: ShortArray, chunks: List<IntRange>, idx: Int, lang: String, text: StringBuilder, onDevice: Boolean) {
+        if (tCancelled) { tFinish(null, "Abgebrochen."); return }
+        if (idx >= chunks.size) { tFinish(text.toString().trim()); return }
+        channel.invokeMethod("tprogress", mapOf("done" to idx, "total" to chunks.size))
+        val range = chunks[idx]
+        val pipe = try { ParcelFileDescriptor.createPipe() } catch (e: Exception) {
+            tFinish(null, "Zwischenspeicher nicht möglich."); return
+        }
+        val rec = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(activity) else SpeechRecognizer.createSpeechRecognizer(activity)
+        try { tRecognizer?.destroy() } catch (_: Exception) {}
+        tRecognizer = rec
+        var delivered = false
+        fun next(part: String?) {
+            if (delivered) return
+            delivered = true
+            if (!part.isNullOrBlank()) { if (text.isNotEmpty()) text.append(' '); text.append(part.trim()) }
+            try { rec.destroy() } catch (_: Exception) {}
+            try { pipe[0].close() } catch (_: Exception) {}
+            if (tRecognizer === rec) tRecognizer = null
+            runChunk(pcm, chunks, idx + 1, lang, text, onDevice)
+        }
+        rec.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onResults(results: Bundle?) {
+                next(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+            }
+            override fun onError(error: Int) {
+                if (delivered) return
+                when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> next(null) // Stille im Abschnitt
+                    12, 13 -> if (onDevice) { // Sprache auf dem Gerät nicht vorhanden: normaler Dienst
+                        delivered = true
+                        try { rec.destroy() } catch (_: Exception) {}
+                        try { pipe[0].close() } catch (_: Exception) {}
+                        runChunk(pcm, chunks, idx, lang, text, false)
+                    } else tFinish(null, errorText(error))
+                    else -> tFinish(null, errorText(error))
+                }
+            }
+        })
+        Thread {
+            try {
+                ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { o ->
+                    val b = java.nio.ByteBuffer.allocate((range.last - range.first + 1) * 2 + 16000 * 2 * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                    for (i in range) b.putShort(pcm[i])
+                    // 2 s Stille am Ende, damit das Satzende erkannt wird.
+                    for (i in 0 until 32000) b.putShort(0)
+                    o.write(b.array(), 0, b.position())
+                }
+            } catch (_: Exception) {}
+        }.start()
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra("android.speech.extra.ENABLE_FORMATTING", "quality")
+            putExtra("android.speech.extra.AUDIO_SOURCE", pipe[0])
+            putExtra("android.speech.extra.AUDIO_SOURCE_CHANNEL_COUNT", 1)
+            putExtra("android.speech.extra.AUDIO_SOURCE_ENCODING", AudioFormat.ENCODING_PCM_16BIT)
+            putExtra("android.speech.extra.AUDIO_SOURCE_SAMPLING_RATE", 16000)
+        }
+        rec.startListening(intent)
     }
 
     fun register(engine: FlutterEngine) {
@@ -88,6 +306,18 @@ class SpeechChannel(private val activity: Activity) {
                         }
                         rec.startListening(intent)
                     }
+                }
+                "transcribe" -> {
+                    val path = call.argument<String>("path")
+                    if (path == null) result.error("args", "Pfad fehlt", null)
+                    else if (!SpeechRecognizer.isRecognitionAvailable(activity)) result.error("unavailable", "Auf diesem Gerät gibt es keine Spracherkennung.", null)
+                    else transcribe(path, call.argument<String>("lang") ?: "de-DE", result)
+                }
+                "transcribeCancel" -> {
+                    tCancelled = true
+                    try { tRecognizer?.cancel() } catch (_: Exception) {}
+                    tFinish(null, "Abgebrochen.")
+                    result.success(null)
                 }
                 "stop" -> {
                     try { recognizer?.stopListening() } catch (_: Exception) {}

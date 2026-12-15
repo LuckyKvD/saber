@@ -12,6 +12,7 @@ abstract class Speech {
   static bool get supported => !kIsWeb && Platform.isAndroid;
 
   static void Function(String text)? _onPartial;
+  static void Function(int done, int total)? _onProgress;
   static var _wired = false;
 
   static void _wire() {
@@ -19,6 +20,10 @@ abstract class Speech {
     _wired = true;
     _ch.setMethodCallHandler((call) async {
       if (call.method == 'partial') _onPartial?.call(tidy(call.arguments as String));
+      if (call.method == 'tprogress') {
+        final m = call.arguments as Map;
+        _onProgress?.call(m['done'] as int, m['total'] as int);
+      }
     });
   }
 
@@ -66,6 +71,27 @@ abstract class Speech {
       if (ch == '.' || ch == '!' || ch == '?') up = true;
     }
     return b.toString();
+  }
+
+  /// Schreibt eine (entschlüsselte) Aufnahmedatei ab. Braucht Android 13 oder neuer.
+  /// Lange Aufnahmen werden in Abschnitte von etwa 30 Sekunden geteilt (höchstens 20 Minuten).
+  static Future<String> transcribe(String path, {String lang = 'de-DE', void Function(int done, int total)? onProgress}) async {
+    if (!supported) throw StateError('Abschreiben gibt es nur auf Android.');
+    _wire();
+    _onProgress = onProgress;
+    try {
+      return tidy((await _ch.invokeMethod<String>('transcribe', {'path': path, 'lang': lang})) ?? '');
+    } on PlatformException catch (e) {
+      throw StateError(e.message ?? 'Abschreiben fehlgeschlagen.');
+    } finally {
+      _onProgress = null;
+    }
+  }
+
+  static Future<void> cancelTranscribe() async {
+    try {
+      await _ch.invokeMethod<void>('transcribeCancel');
+    } catch (_) {}
   }
 
   static Future<void> stop() async {

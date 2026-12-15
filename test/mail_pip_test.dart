@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/components/wheel_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/dock/button_scale.dart';
 import 'package:saber/components/mail_pip.dart';
@@ -53,6 +54,36 @@ void main() {
 
 void pipTests() {
   tearDown(FederPip.closeAll);
+
+  testWidgets('Datum und Uhrzeit öffnen im schwebenden Fenster, nicht dahinter', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    FederPip.testBuilders = {
+      for (final k in PipKind.values)
+        k: (_) => Builder(
+          builder: (c) => Column(
+            children: [
+              TextButton(key: const Key('t-date'), onPressed: () => wheelDate(context: c, initialDate: DateTime(2026, 12, 15), firstDate: DateTime(2020), lastDate: DateTime(2030)), child: const Text('Datum')),
+              TextButton(key: const Key('t-time'), onPressed: () => wheelTime(context: c, initialTime: const TimeOfDay(hour: 9, minute: 30)), child: const Text('Zeit')),
+            ],
+          ),
+        ),
+    };
+    addTearDown(() => FederPip.testBuilders = null);
+    await tester.pumpWidget(MaterialApp(navigatorKey: kinoNavigatorKey, home: const Scaffold(body: Text('Seite darunter'))));
+    FederPip.open(PipKind.tasks);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    for (final key in const ['t-date', 't-time']) {
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(Dialog);
+      expect(dialog, findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('tasks-window')), matching: dialog), findsOneWidget);
+      Navigator.of(tester.element(dialog)).pop();
+      await tester.pumpAndSettle();
+    }
+  });
 
   testWidgets('Alle vier Fenster gleichzeitig, Blasen klein, Antippen holt nach vorn', (tester) async {
     await tester.binding.setSurfaceSize(const Size(900, 800));

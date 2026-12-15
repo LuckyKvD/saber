@@ -30,6 +30,7 @@ Future<DateTime?> wheelDate({
 }) {
   return showDialog<DateTime>(
     context: context,
+    useRootNavigator: false,
     builder: (_) => _WheelDateDialog(initial: initialDate, first: firstDate, last: lastDate, title: helpText ?? 'Datum wählen'),
   );
 }
@@ -43,6 +44,7 @@ Future<TimeOfDay?> wheelTime({
 }) {
   return showDialog<TimeOfDay>(
     context: context,
+    useRootNavigator: false,
     builder: (_) => _WheelTimeDialog(initial: initialTime, title: helpText ?? 'Uhrzeit wählen'),
   );
 }
@@ -125,6 +127,7 @@ class _WheelDateDialogState extends State<_WheelDateDialog> {
   Future<void> _keyboard() async {
     final r = await showDatePicker(
       context: context,
+      useRootNavigator: false,
       initialDate: _value,
       firstDate: widget.first,
       lastDate: widget.last,
@@ -223,6 +226,7 @@ class _WheelTimeDialogState extends State<_WheelTimeDialog> {
   Future<void> _keyboard() async {
     final r = await showTimePicker(
       context: context,
+      useRootNavigator: false,
       initialTime: TimeOfDay(hour: _h, minute: _min),
       initialEntryMode: TimePickerEntryMode.input,
       helpText: widget.title,

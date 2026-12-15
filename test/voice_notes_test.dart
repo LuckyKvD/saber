@@ -67,4 +67,8 @@ void main() {
     expect(VoiceNotes.cleanFolderName('a.b'), 'a_b');
     expect(VoiceNotes.cleanFolderName('   '), isNull);
   });
+
+  test('Abschrift liegt als .ftxt neben der Aufnahme', () {
+    expect(VoiceNotes.transcriptPath('/Sprachnotizen/Archiv/2026-12-03 14.05.07 - Einkauf.m4a'), '/Sprachnotizen/Archiv/2026-12-03 14.05.07 - Einkauf.ftxt');
+  });
 }

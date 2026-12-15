@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/speech.dart';
 
 /// Eine gespeicherte Sprachnotiz.
 class VoiceNote {
@@ -172,6 +174,7 @@ abstract class VoiceNotes {
     final target = '${_dir(v.folder)}/$name';
     if (target == v.path) return v;
     final to = await FileManager.moveFile(v.path, target, alsoMoveAssets: false);
+    await _moveText(v.path, to);
     final slash = to.lastIndexOf('/');
     return parse(to.substring(slash + 1), folder: v.folder);
   }
@@ -181,6 +184,7 @@ abstract class VoiceNotes {
     if (folder == v.folder) return v;
     final name = v.path.substring(v.path.lastIndexOf('/') + 1);
     final to = await FileManager.moveFile(v.path, '${_dir(folder)}/$name', alsoMoveAssets: false);
+    await _moveText(v.path, to);
     return parse(to.substring(to.lastIndexOf('/') + 1), folder: folder);
   }
 
@@ -336,7 +340,49 @@ abstract class VoiceNotes {
 
   // --------------------------------------------------------------- Löschen
 
-  static Future<void> delete(VoiceNote v) => FileManager.deleteFile(v.path, alsoDeleteAssets: false);
+  static Future<void> delete(VoiceNote v) async {
+    await FileManager.deleteFile(v.path, alsoDeleteAssets: false);
+    if (hasTranscript(v)) await FileManager.deleteFile(transcriptPath(v.path), alsoDeleteAssets: false);
+  }
+
+  // -------------------------------------------------------------- Abschrift
+
+  /// Die Abschrift liegt als verschlüsselte Textdatei (`.ftxt`) neben der Aufnahme und wandert mit ihr.
+  static String transcriptPath(String audioPath) => '${audioPath.substring(0, audioPath.length - extension.length)}.ftxt';
+
+  static bool hasTranscript(VoiceNote v) => FileManager.doesFileExist(transcriptPath(v.path));
+
+  static Future<String?> transcriptOf(VoiceNote v) async {
+    final b = await FileManager.readFile(transcriptPath(v.path));
+    return b == null ? null : utf8.decode(b, allowMalformed: true);
+  }
+
+  static Future<void> saveTranscript(VoiceNote v, String text) =>
+      FileManager.writeFile(transcriptPath(v.path), utf8.encode(text), awaitWrite: true);
+
+  static Future<void> _moveText(String fromAudio, String toAudio) async {
+    final from = transcriptPath(fromAudio);
+    if (!FileManager.doesFileExist(from)) return;
+    await FileManager.moveFile(from, transcriptPath(toAudio), alsoMoveAssets: false);
+  }
+
+  /// Schreibt die Aufnahme mit der Android-Spracherkennung ab und legt den Text neben der Aufnahme ab.
+  /// Wirft [StateError] mit lesbarer Meldung. Android liest die Aufnahme aus einer entschlüsselten Zwischendatei,
+  /// die danach gelöscht wird; je nach Gerät sendet der Systemdienst den Ton zur Erkennung an seinen Anbieter.
+  static Future<String> transcribe(VoiceNote v, {void Function(int done, int total)? onProgress}) async {
+    if (!supported) throw StateError('Abschreiben gibt es nur auf Android.');
+    final bytes = await FileManager.readBytes(FileManager.getFile(v.path));
+    final tmp = '${(await getTemporaryDirectory()).path}/feder-abschrift$extension';
+    await File(tmp).writeAsBytes(bytes, flush: true);
+    try {
+      final text = await Speech.transcribe(tmp, onProgress: onProgress);
+      if (text.trim().isEmpty) throw StateError('Es wurde keine Sprache erkannt.');
+      await saveTranscript(v, text);
+      return text;
+    } finally {
+      await _deleteQuietly(tmp);
+    }
+  }
 
   static Future<void> _deleteQuietly(String path) async {
     try {
