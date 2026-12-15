@@ -204,6 +204,27 @@ void main() {
       expect(find.text('Spieler 1: Tippe auf „Würfeln“.'), findsOneWidget);
     });
 
+    testWidgets('Behaltene Würfel lassen sich in der Ablage frei umlegen', (t) async {
+      phone(t);
+      await t.pumpWidget(MaterialApp(home: page()));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('sb-roll')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('sb-die-0')));
+      await t.pumpAndSettle();
+      final p0 = t.getTopLeft(find.byKey(const Key('sb-pos-0')));
+      final slot3 = t.getCenter(find.byKey(const Key('sb-slot-3')));
+      final g = await t.startGesture(t.getCenter(find.byKey(const Key('sb-die-0'))));
+      await g.moveTo(t.getCenter(find.byKey(const Key('sb-die-0'))) + const Offset(10, 0));
+      await g.moveTo(slot3);
+      await g.up();
+      await t.pumpAndSettle();
+      final p1 = t.getTopLeft(find.byKey(const Key('sb-pos-0')));
+      expect(p1, isNot(p0));
+      // Immer noch behalten.
+      expect(find.text('behalten'), findsOneWidget);
+    });
+
     testWidgets('Wischen durch die Tischmitte würfelt, Würfelsatz je Platz am Tisch', (t) async {
       phone(t);
       await t.pumpWidget(MaterialApp(home: page()));

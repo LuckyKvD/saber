@@ -162,6 +162,25 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
 
   bool get _humanTurn => _human[_g.turn];
   bool get _canRoll => !_g.over && !_rolling && _humanTurn && _g.canRoll;
+  /// Reihenfolge in der Ablage: Platz `s` gehört dem Würfel `_order[s]`. Der Spieler darf sie frei umlegen,
+  /// auch während die anderen Würfel rollen (für Straßen und Ähnliches).
+  final List<int> _order = [0, 1, 2, 3, 4];
+
+  bool get _canArrange => !_g.over && _humanTurn && _g.rolled;
+
+  void _dropOnSlot(int die, int slot) {
+    final from = _order.indexOf(die);
+    setState(() {
+      if (from != slot) {
+        final other = _order[slot];
+        _order[slot] = die;
+        _order[from] = other;
+      }
+      if (!_g.held[die] && _canHold) _g.toggleHold(die);
+    });
+    _save();
+  }
+
   bool get _canHold => !_g.over && !_rolling && _humanTurn && _g.canHold;
 
   @override
@@ -279,6 +298,11 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
     setState(() {
       _rolling = true;
       _throwNo++;
+      if (_g.rollsLeft == 3) {
+        for (var i = 0; i < 5; i++) {
+          _order[i] = i;
+        }
+      }
     });
     GameSound.play('dice');
     await Future<void>.delayed(widget.rollTime);
@@ -630,10 +654,26 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
           ),
         ),
       ));
+      // Plätze der Ablage: hierhin lassen sich Würfel legen (auch leere Plätze).
+      for (var sIdx = 0; sIdx < 5; sIdx++) {
+        final o = _slot(activeSide, sIdx, t, d);
+        children.add(Positioned(
+          left: o.dx,
+          top: o.dy,
+          width: d,
+          height: d + 14,
+          child: DragTarget<int>(
+            key: Key('sb-slot-$sIdx'),
+            onWillAcceptWithDetails: (_) => _canArrange,
+            onAcceptWithDetails: (dd) => _dropOnSlot(dd.data, sIdx),
+            builder: (_, __, ___) => const SizedBox.expand(),
+          ),
+        ));
+      }
       // Die fünf Würfel des Spielers am Zug: liegen in der Ablage oder in der Mitte.
       for (var i = 0; i < 5; i++) {
         final inDock = !_g.rolled || _g.held[i];
-        final spot = inDock ? _slot(activeSide, i, t, d) : _tossed(i, tray, d);
+        final spot = inDock ? _slot(activeSide, _order.indexOf(i), t, d) : _tossed(i, tray, d);
         final face = _g.rolled ? _g.dice[i] : _last[_g.turn][i];
         final held = _g.rolled && _g.held[i];
         Widget die = SizedBox(
@@ -660,7 +700,7 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
             ],
           ),
         );
-        if (_canHold) {
+        if (_canHold || (_canArrange && _g.held[i])) {
           core = Draggable<int>(
             data: i,
             maxSimultaneousDrags: 1,
@@ -670,6 +710,15 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
             ),
             childWhenDragging: Opacity(opacity: 0.25, child: die),
             child: core,
+          );
+        }
+        if (inDock && _g.rolled) {
+          final slotOfDie = _order.indexOf(i);
+          final inner = core;
+          core = DragTarget<int>(
+            onWillAcceptWithDetails: (_) => _canArrange,
+            onAcceptWithDetails: (dd) => _dropOnSlot(dd.data, slotOfDie),
+            builder: (_, __, ___) => inner,
           );
         }
         children.add(AnimatedPositioned(
