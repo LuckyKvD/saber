@@ -49,7 +49,7 @@ class _PipState {
 
 /// Eine PDF in einem Schwebefenster: Seite für Seite mit Blättern, Zoomen mit zwei Fingern.
 class _PipBody extends StatefulWidget {
-  const _PipBody({required this.st});
+  const _PipBody({super.key, required this.st});
 
   final _PipState st;
 
