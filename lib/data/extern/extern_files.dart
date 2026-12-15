@@ -80,6 +80,7 @@ class ExternalFiles with WidgetsBindingObserver {
     _started = true;
     if (!Platform.isAndroid) return;
     await instance._purgeWorkDir();
+    unawaited(instance._purgePdfTemp());
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'opened') unawaited(instance.check());
       return null;
@@ -234,9 +235,28 @@ class ExternalFiles with WidgetsBindingObserver {
       final lib = PdfLibrary.instance;
       await lib.load();
       final st = await PdfLabNative.stat(info.uri);
-      final book = lib.addExternal(name: info.name, uri: info.uri, size: st.size, modified: st.modified);
+      var uri = info.uri;
+      var size = st.size;
+      var modified = st.modified;
+      var readOnlyCopy = false;
+      if (size <= 0) {
+        // Anbieter ohne Größe oder ohne wahlfreien Zugriff (Pipe): Kopie im Zwischenspeicher lesen.
+        final raw = await _channel.invokeMethod<Uint8List>('read', {'uri': info.uri});
+        if (raw == null || raw.isEmpty) throw StateError('leer');
+        final dir = Directory(p.join((await getTemporaryDirectory()).path, 'extern-pdf'));
+        await dir.create(recursive: true);
+        final f = File(p.join(dir.path, '${DateTime.now().millisecondsSinceEpoch}-${info.baseName}.pdf'));
+        await f.writeAsBytes(raw, flush: true);
+        uri = Uri.file(f.path).toString();
+        size = raw.length;
+        modified = DateTime.now().millisecondsSinceEpoch;
+        readOnlyCopy = true;
+      }
+      final book = lib.addExternal(name: info.name, uri: uri, size: size, modified: modified);
       App.pushLocation('${RoutePaths.pdfRead}?key=${Uri.encodeQueryComponent(book.key)}');
-      if (!info.canWrite) {
+      if (readOnlyCopy) {
+        _snack('Nur Lesen: Die Datei wurde als Kopie geöffnet, Anmerkungen gehen nicht ins Original.');
+      } else if (!info.canWrite) {
         _snack('Nur Lesen: Anmerkungen können in dieser Datei nicht gespeichert werden.');
       }
     } catch (e, st) {
@@ -361,6 +381,13 @@ class ExternalFiles with WidgetsBindingObserver {
     } catch (e, st) {
       _log.warning('Sicherung des Originals fehlgeschlagen', e, st);
     }
+  }
+
+  Future<void> _purgePdfTemp() async {
+    try {
+      final d = Directory(p.join((await getTemporaryDirectory()).path, 'extern-pdf'));
+      if (d.existsSync()) await d.delete(recursive: true);
+    } catch (_) {}
   }
 
   Future<void> _purgeWorkDir() async {
