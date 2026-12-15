@@ -98,6 +98,8 @@ class Stows {
   /// Zuletzt bekannte App-Liste (JSON) für den schnellen Start von „Alle Apps“.
   final launcherAppCache = PlainStow('launcherAppCache', '', volatile: !_isOnMainIsolate);
   final launcherFolders = PlainStow('launcherFolders', '', volatile: !_isOnMainIsolate);
+  /// Buchstabenleiste in „Alle Apps“ links (true, für Linkshänder) oder rechts.
+  final launcherRailLeft = PlainStow('launcherRailLeft', true, volatile: !_isOnMainIsolate);
   /// Versteckte Apps (JSON-Liste von Paketnamen, nur lokal).
   final launcherHidden = PlainStow('launcherHidden', '', volatile: !_isOnMainIsolate);
   /// Eigene Symbole (JSON-Liste von Paketnamen mit gespeichertem Bild, nur lokal).

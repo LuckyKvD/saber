@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/launcher/app_badge.dart';
 import 'package:saber/data/launcher/app_folders.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/data/launcher/app_search.dart';
 import 'package:saber/data/launcher/favorites.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
@@ -355,12 +356,18 @@ class _AllAppsPageState extends State<AllAppsPage> {
   @override
   Widget build(BuildContext context) {
     final list = _items;
-    final letters = ['#', for (var c = 65; c <= 90; c++) String.fromCharCode(c)];
+    final groups = _railGroups;
     final present = {for (final a in list) letterOf(a.label)};
     return Scaffold(
       appBar: AppBar(
         title: const Text('Alle Apps'),
         actions: [
+          IconButton(
+            key: const Key('apps-rail-side'),
+            tooltip: stows.launcherRailLeft.value ? 'Leiste nach rechts' : 'Leiste nach links',
+            icon: Icon(stows.launcherRailLeft.value ? Icons.align_horizontal_right : Icons.align_horizontal_left),
+            onPressed: () => setState(() => stows.launcherRailLeft.value = !stows.launcherRailLeft.value),
+          ),
           if (LauncherApi.hidden.value.isNotEmpty)
             IconButton(
               key: const Key('apps-show-hidden'),
@@ -402,10 +409,15 @@ class _AllAppsPageState extends State<AllAppsPage> {
                   ? Center(child: Text(LauncherApi.apps.value.isEmpty ? 'Apps werden geladen …' : 'Keine App gefunden.'))
                   : LayoutBuilder(
                       builder: (context, box) {
-                        final barW = _query.isEmpty ? 44.0 : 0.0; // breit genug für den Daumen
+                        final barW = _query.isEmpty ? 56.0 : 0.0; // breit genug für den Daumen
                         final cols = ((box.maxWidth - barW) / _tile).floor().clamp(1, 12);
-                        return Row(
+                        final railLeft = stows.launcherRailLeft.value;
+                        final rail = _query.isEmpty ? _rail(groups, present, list, cols, barW) : null;
+                        return Stack(
                           children: [
+                            Row(
+                          children: [
+                            if (railLeft && rail != null) rail,
                             Expanded(
                               child: GridView.builder(
                                 key: const Key('apps-grid'),
@@ -422,46 +434,30 @@ class _AllAppsPageState extends State<AllAppsPage> {
                                 },
                               ),
                             ),
-                            if (_query.isEmpty)
-                              SizedBox(
-                                width: barW,
-                                child: LayoutBuilder(
-                                  builder: (context, c) {
-                                    final h = c.maxHeight / letters.length;
-                                    return GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onVerticalDragUpdate: (d) => _jumpAt(d.localPosition.dy, h, letters, present, list, cols),
-                                      onTapDown: (d) => _jumpAt(d.localPosition.dy, h, letters, present, list, cols),
-                                      child: Column(
-                                        children: [
-                                          for (var li = 0; li < letters.length; li++)
-                                            SizedBox(
-                                              height: h,
-                                              child: Center(
-                                                // Passt die Schrift in die Zeile (nie größer als die Zeile, sonst Abschnitt);
-                                                // bei sehr kleiner Zeile nur jeder zweite Buchstabe sichtbar.
-                                                child: (h < 15 && li.isOdd)
-                                                    ? const SizedBox.shrink()
-                                                    : FittedBox(
-                                                        fit: BoxFit.scaleDown,
-                                                        child: Text(
-                                                          letters[li],
-                                                          style: TextStyle(
-                                                            fontSize: (h * 0.7).clamp(8.0, 20.0),
-                                                            height: 1.0,
-                                                            fontWeight: present.contains(letters[li]) ? FontWeight.w700 : FontWeight.w400,
-                                                            color: present.contains(letters[li])
-                                                                ? Theme.of(context).colorScheme.primary
-                                                                : Theme.of(context).disabledColor,
-                                                          ),
-                                                        ),
-                                                      ),
-                                              ),
-                                            ),
-                                        ],
+                            if (!railLeft && rail != null) rail,
+                          ],
+                            ),
+                            if (_bubble != null)
+                              IgnorePointer(
+                                child: Center(
+                                  child: Container(
+                                    key: const Key('apps-rail-bubble'),
+                                    width: 96,
+                                    height: 96,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.primaryContainer,
+                                      borderRadius: BorderRadius.circular(24),
+                                    ),
+                                    child: Text(
+                                      _bubble!,
+                                      style: TextStyle(
+                                        fontSize: 56,
+                                        fontWeight: FontWeight.w700,
+                                        color: Theme.of(context).colorScheme.onPrimaryContainer,
                                       ),
-                                    );
-                                  },
+                                    ),
+                                  ),
                                 ),
                               ),
                           ],
@@ -587,9 +583,86 @@ class _AllAppsPageState extends State<AllAppsPage> {
     ];
   }
 
-  void _jumpAt(double dy, double h, List<String> letters, Set<String> present, List<_Item> list, int cols) {
-    final i = (dy / h).floor().clamp(0, letters.length - 1);
-    if (present.contains(letters[i])) _jump(letters[i], list, cols);
+  /// 14 Zeilen statt 27: Doppelbuchstaben sind groß genug für den Daumen; die genaue Stelle in der Zeile wählt den Buchstaben.
+  static const _railGroups = ['#A', 'BC', 'DE', 'FG', 'HI', 'JK', 'LM', 'NO', 'PQ', 'RS', 'TU', 'VW', 'XY', 'Z'];
+  String? _bubble;
+
+  Widget _rail(List<String> groups, Set<String> present, List<_Item> list, int cols, double width) {
+    return SizedBox(
+      width: width,
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final h = c.maxHeight / groups.length;
+          final scheme = Theme.of(context).colorScheme;
+          return Listener(
+            key: const Key('apps-rail'),
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (e) => _railTouch(e.localPosition.dy, h, groups, present, list, cols),
+            onPointerMove: (e) => _railTouch(e.localPosition.dy, h, groups, present, list, cols),
+            onPointerUp: (_) => setState(() => _bubble = null),
+            onPointerCancel: (_) => setState(() => _bubble = null),
+            child: Container(
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                children: [
+                  for (final g in groups)
+                    SizedBox(
+                      height: h,
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            g.split('').join(' '),
+                            style: TextStyle(
+                              fontSize: 17,
+                              height: 1.0,
+                              fontWeight: FontWeight.w700,
+                              color: g.split('').any(present.contains) ? scheme.primary : Theme.of(context).disabledColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _railTouch(double dy, double h, List<String> groups, Set<String> present, List<_Item> list, int cols) {
+    final all = [for (final g in groups) ...g.split('')];
+    final gi = (dy / h).floor().clamp(0, groups.length - 1);
+    final chars = groups[gi].split('');
+    final within = ((dy - gi * h) / h).clamp(0.0, 0.999);
+    final want = all.indexOf(chars[(within * chars.length).floor()]);
+    // Gewählter Buchstabe, sonst der nächste vorhandene danach, sonst der letzte davor.
+    var target = -1;
+    for (var i = want; i < all.length; i++) {
+      if (present.contains(all[i])) {
+        target = i;
+        break;
+      }
+    }
+    if (target < 0) {
+      for (var i = want; i >= 0; i--) {
+        if (present.contains(all[i])) {
+          target = i;
+          break;
+        }
+      }
+    }
+    if (target < 0) return;
+    final letter = all[target];
+    if (_bubble != letter) {
+      setState(() => _bubble = letter);
+      _jump(letter, list, cols);
+    }
   }
 }
 
