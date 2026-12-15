@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/games/cards.dart';
 import 'package:saber/data/games/klondike.dart';
 import 'package:saber/data/games/maumau.dart';
 import 'package:saber/data/prefs.dart';
