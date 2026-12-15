@@ -29,8 +29,8 @@ enum PipKind {
 abstract class FederPip {
   static final _entries = <PipKind, OverlayEntry>{};
 
-  /// Unsichtbarer Anker: `Overlay.rearrange` legt die übrigen Einträge (Seiten) nur dann unter die
-  /// Fenster, wenn man ihm einen Eintrag nennt, der nicht umsortiert wird.
+  /// Unsichtbarer Anker: `Overlay.rearrange` setzt die übrigen Einträge (Seiten) direkt hinter den
+  /// Eintrag `above`; steht der Anker vorn in der neuen Liste, liegen alle Seiten unter den Fenstern.
   static OverlayEntry? _anchor;
   static final _order = <PipKind>[];
   static final _notifiers = {for (final k in PipKind.values) k: ValueNotifier<bool>(false)};
@@ -94,7 +94,7 @@ abstract class FederPip {
     _order
       ..remove(k)
       ..add(k);
-    overlay.rearrange([for (final x in _order) _entries[x]!], above: _anchor);
+    overlay.rearrange([?_anchor, for (final x in _order) _entries[x]!], above: _anchor);
   }
 
   static Widget _content(BuildContext context, PipKind k) {
