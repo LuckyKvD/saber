@@ -155,6 +155,9 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
   var _endShown = false;
   int? _sel;
   var _throwNo = 0;
+
+  /// Während ein Finger auf dem Tisch liegt, blättert die Seite nicht: Wischen soll würfeln.
+  var _lockScroll = false;
   final _last = List.generate(4, (_) => [1, 2, 3, 4, 5]);
 
   bool get _humanTurn => _human[_g.turn];
@@ -422,13 +425,19 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
                 ],
               )
             : SingleChildScrollView(
+                physics: _lockScroll ? const NeverScrollableScrollPhysics() : null,
                 child: Padding(
                   padding: const EdgeInsets.all(8),
                   child: Column(
                     children: [
                       _statusText(),
                       const SizedBox(height: 6),
-                      LayoutBuilder(builder: (_, b) => _table(min(b.maxWidth, size.height * 0.5))),
+                      Listener(
+                        onPointerDown: (_) => setState(() => _lockScroll = true),
+                        onPointerUp: (_) => setState(() => _lockScroll = false),
+                        onPointerCancel: (_) => setState(() => _lockScroll = false),
+                        child: LayoutBuilder(builder: (_, b) => _table(min(b.maxWidth, size.height * 0.5))),
+                      ),
                       const SizedBox(height: 6),
                       _buttons(),
                       const SizedBox(height: 8),
