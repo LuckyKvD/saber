@@ -110,6 +110,35 @@ Future<void> _importAndOpen(BuildContext context, String path, String name, {req
   }
 }
 
+/// Kopiert die PDF in einen Ordner der Lesestube (Kopie; das Original bleibt bestehen).
+/// Ein Dialog zeigt alle Ordner der Lesestube mit ihren Unterordnern zur Auswahl.
+Future<void> pdfToLibrary(BuildContext context, String name, Uint8List bytes) async {
+  final lib = PdfLibrary.instance;
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    if (lib.roots.isEmpty) {
+      final err = await lib.addRoot();
+      if (err != null) {
+        messenger.showSnackBar(SnackBar(content: Text(err)));
+        return;
+      }
+      if (lib.roots.isEmpty) return;
+    }
+    if (!context.mounted) return;
+    final target = await showDialog<({PdfRoot root, String sub})>(
+      context: context,
+      builder: (_) => _LibraryFolderDialog(roots: [...lib.roots]),
+    );
+    if (target == null) return;
+    final base = name.toLowerCase().endsWith('.pdf') ? name : '$name.pdf';
+    await PdfLabNative.createIn(target.root.uri, base, bytes, sub: target.sub);
+    await lib.rescan();
+    messenger.showSnackBar(SnackBar(content: Text('In „${target.root.name}${target.sub.isEmpty ? '' : '/${target.sub}'}“ abgelegt.')));
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Übernahme fehlgeschlagen: $e')));
+  }
+}
+
 /// Einfacher Betrachter für Bilder und PDFs aus den Anhängen.
 class AttachmentViewerPage extends StatefulWidget {
   const AttachmentViewerPage({super.key, required this.path}) : name = null, initialBytes = null, openExternal = null;
@@ -157,34 +186,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
     }
   }
 
-  /// Kopiert die PDF in einen Ordner der Lesestube (Kopie; der Anhang bleibt bestehen).
-  /// Ein Dialog zeigt alle Ordner der Lesestube mit ihren Unterordnern zur Auswahl.
-  Future<void> _toLibrary(Uint8List bytes) async {
-    final lib = PdfLibrary.instance;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      if (lib.roots.isEmpty) {
-        final err = await lib.addRoot();
-        if (err != null) {
-          messenger.showSnackBar(SnackBar(content: Text(err)));
-          return;
-        }
-        if (lib.roots.isEmpty) return;
-      }
-      if (!mounted) return;
-      final target = await showDialog<({PdfRoot root, String sub})>(
-        context: context,
-        builder: (_) => _LibraryFolderDialog(roots: [...lib.roots]),
-      );
-      if (target == null) return;
-      final base = _name.toLowerCase().endsWith('.pdf') ? _name : '$_name.pdf';
-      await PdfLabNative.createIn(target.root.uri, base, bytes, sub: target.sub);
-      await lib.rescan();
-      messenger.showSnackBar(SnackBar(content: Text('In „${target.root.name}${target.sub.isEmpty ? '' : '/${target.sub}'}“ abgelegt.')));
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Übernahme fehlgeschlagen: $e')));
-    }
-  }
+  Future<void> _toLibrary(Uint8List bytes) => pdfToLibrary(context, _name, bytes);
 
   @override
   Widget build(BuildContext context) {

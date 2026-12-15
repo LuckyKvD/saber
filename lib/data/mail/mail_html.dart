@@ -169,10 +169,26 @@ void _unwrapDeepTables(Element root) {
     return '${style.trimRight()}${style.trimRight().endsWith(';') ? '' : ';'}$add';
   }
 
+  // Kompakte Raster (Wochentage mit Ringen, Zahlenreihen) bleiben Tabellen: untereinander gestapelt
+  // würden Bild und Beschriftung auseinanderfallen.
+  bool compactGrid(Element t, List<Element> rows) {
+    if (t.querySelector('table') != null) return false;
+    int? n;
+    for (final r in rows) {
+      final cells = r.children.where((c) => c.localName == 'td' || c.localName == 'th').toList();
+      if (cells.length < 3 || cells.length > 8) return false;
+      if (n != null && cells.length != n) return false;
+      n = cells.length;
+      if (cells.any((c) => c.text.trim().length > 16)) return false;
+    }
+    return rows.isNotEmpty;
+  }
+
   // Innerste zuerst (Dokumentreihenfolge umgekehrt).
   for (final t in root.querySelectorAll('table').reversed.toList()) {
     final rows = ownRows(t);
     if (rows.isEmpty) continue;
+    if (compactGrid(t, rows)) continue;
     final cellsPerRow = [for (final r in rows) r.children.where((c) => c.localName == 'td' || c.localName == 'th').toList()];
 
     final div = Element.tag('div');

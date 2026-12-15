@@ -1,4 +1,5 @@
 import 'package:saber/data/attachments.dart';
+import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/data/extern/extern_files.dart';
 import 'package:saber/data/agenda_changes.dart';
 import 'package:saber/data/image_library.dart';
@@ -634,6 +635,27 @@ class const App({super.key}) extends StatefulWidget {
 
       _router.push(RoutePaths.editFilePath(path));
     } else if (extension == '.pdf' && Editor.canRasterPdf) {
+      // Feder: Von außen geteilte PDFs (WhatsApp, Mail-Apps …) erst fragen: Lesestube oder Notiz.
+      final ctx = kinoNavigatorKey.currentContext;
+      if (ctx != null) {
+        final what = await showDialog<String>(
+          context: ctx,
+          builder: (d) => SimpleDialog(
+            title: Text(p.basename(filePath), maxLines: 2, overflow: TextOverflow.ellipsis),
+            children: [
+              ListTile(key: const Key('shared-pdf-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen'), subtitle: const Text('Ordner wählen, PDF bleibt unverändert'), onTap: () => Navigator.pop(d, 'library')),
+              ListTile(key: const Key('shared-pdf-note'), leading: const Icon(Icons.edit_note), title: const Text('Als Notiz bearbeiten'), subtitle: const Text('Zum Schreiben und Unterschreiben'), onTap: () => Navigator.pop(d, 'note')),
+            ],
+          ),
+        );
+        if (what == null) return;
+        if (what == 'library') {
+          final bytes = await File(filePath).readAsBytes();
+          final c2 = kinoNavigatorKey.currentContext;
+          if (c2 != null && c2.mounted) await pdfToLibrary(c2, p.basename(filePath), bytes);
+          return;
+        }
+      }
       final fileNameWithoutExtension = p.basenameWithoutExtension(filePath);
       final sbnFilePath = await FileManager.suffixFilePathToMakeItUnique(
         '/$fileNameWithoutExtension',

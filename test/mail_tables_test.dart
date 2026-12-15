@@ -25,4 +25,18 @@ void main() {
     );
     expect(RegExp('width:100%').allMatches(c.html).length, 3);
   });
+
+  test('Wochenraster (Bilderreihe + Beschriftung) bleibt Tabelle in tief verschachtelten Mails', () {
+    const cell = '<td style="text-align:center"><img alt="x" width="78" height="78" src="cid:a" /></td>';
+    const lab = '<td><span>Mo.</span></td>';
+    final html = '<table><tr><td><table><tr><td><table><tr><td>'
+        '<table><tr>${cell * 7}</tr><tr>${lab * 7}</tr></table>'
+        '<table><tr><td>Titel der Woche</td></tr></table>'
+        '</td></tr></table></td></tr></table></td></tr></table>';
+    final c = sanitizeMailHtml(html);
+    // Das Raster hat weiter zwei Zeilen mit je sieben Zellen in einer Tabelle.
+    final m = RegExp(r'<table[^>]*>(?:(?!</table>).)*?<tr[^>]*>(?:<td[^>]*>.*?</td>){7}</tr>', dotAll: true).hasMatch(c.html);
+    expect(m, isTrue);
+    expect(c.html, contains('Titel der Woche'));
+  });
 }

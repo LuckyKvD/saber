@@ -8,6 +8,7 @@ import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:printing/printing.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
@@ -231,6 +232,31 @@ class _MailReadPageState extends State<MailReadPage> {
     return true;
   }
 
+  /// Druckt die Mail über den Android-Druckdialog. Es wird die bereinigte Fassung gedruckt
+  /// (ohne nachgeladene Fernbilder, solange sie nicht erlaubt sind), mit Kopfzeile.
+  Future<void> _printMail() async {
+    final c = _content;
+    if (c == null) return;
+    final h = widget.header;
+    String esc(String x) => x.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    final body = c.html != null
+        ? sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages).html
+        : '<pre style="white-space:pre-wrap;font-family:inherit">${esc(c.text)}</pre>';
+    final from = h.fromName.isEmpty ? h.fromAddr : '${h.fromName} <${h.fromAddr}>';
+    final doc = '<html><head><meta charset="utf-8"><style>body{font-family:sans-serif;font-size:11pt}'
+        '.kopf{border-bottom:1px solid #999;margin-bottom:12px;padding-bottom:8px}img{max-width:100%;height:auto}</style></head><body>'
+        '<div class="kopf"><b>${esc(h.subject.isEmpty ? '(kein Betreff)' : h.subject)}</b><br>Von: ${esc(from)}<br>An: ${esc(h.to)}<br>Datum: ${h.date.toLocal().toString().substring(0, 16)}</div>'
+        '$body</body></html>';
+    try {
+      await Printing.layoutPdf(
+        name: h.subject.isEmpty ? 'Mail' : h.subject,
+        onLayout: (format) => Printing.convertHtml(html: doc, format: format),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Drucken ging nicht: $e')));
+    }
+  }
+
   Future<File?> _tempFile(MailAttachment a) async {
     final bytes = _content?.attachmentBytes(a);
     if (bytes == null) {
@@ -265,6 +291,7 @@ class _MailReadPageState extends State<MailReadPage> {
             ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Mit anderer App öffnen'), onTap: () => Navigator.pop(ctx, 'open')),
             ListTile(leading: const Icon(Icons.note_add_outlined), title: const Text('Text in Dokument oder Tabelle übernehmen'), subtitle: const Text('docx, xlsx, pdf, txt, csv, html'), onTap: () => Navigator.pop(ctx, 'extract')),
             ListTile(leading: const Icon(Icons.save_alt), title: const Text('Speichern unter …'), onTap: () => Navigator.pop(ctx, 'save')),
+            if (attachmentTypeOf(a.name) == AttachmentType.pdf) ListTile(key: const Key('mail-att-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen …'), subtitle: const Text('Ordner wählen'), onTap: () => Navigator.pop(ctx, 'library')),
             if (attachmentTypeOf(a.name) == AttachmentType.pdf) ListTile(key: const Key('mail-att-print'), leading: const Icon(Icons.print_outlined), title: const Text('Drucken …'), subtitle: const Text('mit Auswahl der Seiten'), onTap: () => Navigator.pop(ctx, 'print')),
             ListTile(leading: const Icon(Icons.share), title: const Text('Teilen'), onTap: () => Navigator.pop(ctx, 'share')),
           ],
@@ -288,6 +315,10 @@ class _MailReadPageState extends State<MailReadPage> {
           if (bytes == null) return;
           final path = await FilePicker.saveFile(fileName: a.name, bytes: bytes);
           if (path != null && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Gespeichert.')));
+        case 'library':
+          final lb = _content?.attachmentBytes(a);
+          if (lb == null) return;
+          await pdfToLibrary(context, a.name, lb);
         case 'print':
           final bytes = _content?.attachmentBytes(a);
           if (bytes == null) return;
@@ -408,6 +439,8 @@ class _MailReadPageState extends State<MailReadPage> {
                   _showSource();
                 case 'translate':
                   _translate();
+                case 'printMail':
+                  _printMail();
               }
             },
             itemBuilder: (_) => [
@@ -423,6 +456,7 @@ class _MailReadPageState extends State<MailReadPage> {
               const PopupMenuItem(value: 'archive', child: Text('Archivieren')),
               const PopupMenuItem(value: 'unread', child: Text('Als ungelesen markieren')),
               const PopupMenuItem(value: 'delete', child: Text('Endgültig löschen')),
+              if (c != null) const PopupMenuItem(key: Key('mail-print'), value: 'printMail', child: Text('Mail drucken …')),
               PopupMenuItem(value: 'translate', child: Text(!_haveTranslation ? 'Übersetzen (${Translator.providerLabel})' : (_showTranslated ? 'Original zeigen' : 'Übersetzung zeigen'))),
               if (hasHtml) PopupMenuItem(value: 'html', child: Text(_showHtml ? 'Als Text zeigen' : 'Formatiert zeigen')),
               if (hasHtml) const PopupMenuItem(value: 'source', child: Text('HTML-Quelltext anzeigen')),
