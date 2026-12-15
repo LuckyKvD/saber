@@ -21,7 +21,7 @@ Future<void> showVoiceSheet(BuildContext context, {String? noteName}) {
     isScrollControlled: true,
     showDragHandle: true,
     // Auf Tablets nicht über die ganze Breite.
-    constraints: const BoxConstraints(maxWidth: 560),
+    constraints: const BoxConstraints(maxWidth: 440),
     builder: (_) => VoiceSheet(noteName: noteName),
   );
 }

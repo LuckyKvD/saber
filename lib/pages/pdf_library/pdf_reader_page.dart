@@ -1341,8 +1341,8 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                 if (o != null && _book != null)
                   PopupMenuButton<String>(
                     key: const Key('reader-print-menu'),
-                    tooltip: 'Drucken und Teilen',
-                    icon: const Icon(Icons.print_outlined),
+                    tooltip: 'Teilen, Drucken, Mailen',
+                    icon: const Icon(Icons.share_outlined),
                     onSelected: (c) => unawaited(_printOrShare(c)),
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: 'print', child: ListTile(leading: Icon(Icons.print_outlined), title: Text('Drucken …'))),
