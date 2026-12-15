@@ -353,6 +353,33 @@ class _Importer {
     return t == null || t.isEmpty ? null : t;
   }
 
+  Map<String, String>? _comments;
+
+  /// Word-Kommentar [id] als Text „Kommentar (Autor): …“. Feder kennt keine Randkommentare;
+  /// sie erscheinen an der Stelle als Fußnote, damit nichts verloren geht.
+  String? _commentText(String? id) {
+    if (id == null) return null;
+    var m = _comments;
+    if (m == null) {
+      m = _comments = {};
+      final root = _xml('word/comments.xml');
+      for (final c in _cs(root, 'comment')) {
+        final cid = _a(c, 'id');
+        if (cid == null) continue;
+        final sb = StringBuffer();
+        for (final t in c.descendantElements) {
+          if (t.name.local == 't') sb.write(t.innerText);
+          if (t.name.local == 'p' && sb.isNotEmpty) sb.write(' ');
+        }
+        final text = sb.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+        if (text.isEmpty) continue;
+        final author = (_a(c, 'author') ?? '').trim();
+        m[cid] = author.isEmpty ? 'Kommentar: $text' : 'Kommentar ($author): $text';
+      }
+    }
+    return m[id];
+  }
+
   String? _footnoteText(String? id) => _noteText('word/footnotes.xml', 'footnote', id);
 
   /// Endnoten erscheinen in Feder als Fußnoten (Feder kennt nur Fußnoten am Seitenende).
@@ -789,6 +816,11 @@ class _Importer {
         case 'footnoteReference':
           if (!_hf && !_inCell && !_suppressed) {
             final t = _footnoteText(_a(k, 'id'));
+            if (t != null) out.embed(docFootnoteEmbed, t);
+          }
+        case 'commentReference':
+          if (!_hf && !_inCell && !_suppressed) {
+            final t = _commentText(_a(k, 'id'));
             if (t != null) out.embed(docFootnoteEmbed, t);
           }
         case 'endnoteReference':

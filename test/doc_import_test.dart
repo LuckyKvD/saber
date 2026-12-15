@@ -258,4 +258,19 @@ void main() {
     final inserts = [for (final o in res.doc.delta) if (o is Map && o['insert'] is Map) o['insert'] as Map];
     expect(inserts.any((m) => m[docFootnoteEmbed] == 'Quelle: Jahresbericht'), isTrue);
   });
+
+  test('Word-Kommentare erscheinen als Fußnote mit Autor', () async {
+    final res = DocxImport.parse(await _zip({
+      '[Content_Types].xml': utf8.encode('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'),
+      'word/comments.xml': utf8.encode(
+        '<w:comments $_ns><w:comment w:id="0" w:author="Frau Muster"><w:p><w:r><w:t>Bitte prüfen</w:t></w:r></w:p></w:comment></w:comments>',
+      ),
+      'word/document.xml': utf8.encode(
+        '<w:document $_ns><w:body><w:p><w:commentRangeStart w:id="0"/><w:r><w:t>Betrag</w:t></w:r><w:commentRangeEnd w:id="0"/>'
+        '<w:r><w:commentReference w:id="0"/></w:r></w:p></w:body></w:document>',
+      ),
+    }));
+    final inserts = [for (final o in res.doc.delta) if (o is Map && o['insert'] is Map) o['insert'] as Map];
+    expect(inserts.any((m) => m[docFootnoteEmbed] == 'Kommentar (Frau Muster): Bitte prüfen'), isTrue);
+  });
 }
