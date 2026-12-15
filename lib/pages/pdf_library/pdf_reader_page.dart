@@ -24,6 +24,7 @@ import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_perf_log.dart';
 import 'package:saber/components/pdf_pip.dart';
 import 'package:saber/components/pdf_print.dart';
+import 'package:saber/pages/mail/mail_send_file.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
 import 'package:saber/pages/pdf_library/pdf_pages_page.dart';
 
@@ -1268,17 +1269,20 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   double _vHeight = 800;
 
   /// Zwei Dateien nebeneinander: zweite Datei wählen und in die Teilansicht wechseln.
-  /// Drucken oder Teilen der gespeicherten PDF (mit Auswahl der Seiten; ungespeicherte Anmerkungen sind nicht dabei).
-  Future<void> _printOrShare(bool print) async {
+  /// Drucken, Teilen oder Mailen der gespeicherten PDF (mit Auswahl der Seiten; ungespeicherte Anmerkungen sind nicht dabei).
+  Future<void> _printOrShare(String what) async {
     final b = _book;
     if (b == null) return;
     try {
       final bytes = await PdfLabNative.read(b.uri);
       if (!mounted) return;
-      if (print) {
-        await PdfPrint.printPdf(context, bytes, b.title, current: _page);
-      } else {
-        await PdfPrint.sharePdf(context, bytes, b.title, current: _page);
+      switch (what) {
+        case 'print':
+          await PdfPrint.printPdf(context, bytes, b.title, current: _page);
+        case 'mail':
+          await sendFileByMail(context, b.title, bytes);
+        default:
+          await PdfPrint.sharePdf(context, bytes, b.title, current: _page);
       }
     } on Object catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Fehlgeschlagen: $e')));
@@ -1339,10 +1343,11 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                     key: const Key('reader-print-menu'),
                     tooltip: 'Drucken und Teilen',
                     icon: const Icon(Icons.print_outlined),
-                    onSelected: (c) => unawaited(_printOrShare(c == 'print')),
+                    onSelected: (c) => unawaited(_printOrShare(c)),
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: 'print', child: ListTile(leading: Icon(Icons.print_outlined), title: Text('Drucken …'))),
                       PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Teilen …'))),
+                      PopupMenuItem(value: 'mail', child: ListTile(leading: Icon(Icons.forward_to_inbox_outlined), title: Text('Per E-Mail senden …'))),
                     ],
                   ),
                 if (o != null)

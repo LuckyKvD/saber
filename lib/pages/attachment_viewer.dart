@@ -13,6 +13,7 @@ import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
+import 'package:saber/pages/mail/mail_send_file.dart';
 import 'package:saber/data/sheets.dart';
 
 enum AttachmentType { image, pdf, word, excel, other }
@@ -214,10 +215,15 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
             PopupMenuButton<String>(
               key: const ValueKey('attachment-more'),
               tooltip: 'Drucken und Teilen',
-              onSelected: (c) => c == 'print' ? PdfPrint.printPdf(context, bytes, _name) : PdfPrint.sharePdf(context, bytes, _name),
+              onSelected: (c) => switch (c) {
+                'print' => PdfPrint.printPdf(context, bytes, _name),
+                'mail' => sendFileByMail(context, _name, bytes),
+                _ => PdfPrint.sharePdf(context, bytes, _name),
+              },
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'print', child: ListTile(leading: Icon(Icons.print_outlined), title: Text('Drucken …'))),
                 PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Teilen …'))),
+                PopupMenuItem(value: 'mail', child: ListTile(leading: Icon(Icons.forward_to_inbox_outlined), title: Text('Per E-Mail senden …'))),
               ],
             ),
           IconButton(
