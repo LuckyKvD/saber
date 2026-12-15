@@ -543,8 +543,10 @@ class _DockHostState extends State<DockHost> {
             SnackBar(content: Text(stows.dockBubbleGroup.value ? 'Alle vier Knöpfe wandern jetzt zusammen.' : 'Jeder Knopf wandert einzeln.'), duration: const Duration(seconds: 2)),
           );
         },
+        // Der Tooltip fängt sonst das lange Drücken selbst ab (Gruppenmodus käme nie an).
         child: Tooltip(
           message: k.title,
+          triggerMode: TooltipTriggerMode.manual,
           child: Material(
             elevation: 6,
             shape: const CircleBorder(),
