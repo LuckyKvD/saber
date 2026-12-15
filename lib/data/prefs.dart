@@ -342,6 +342,9 @@ class Stows {
   final duelLevel = PlainStow('duelLevel', 2, volatile: !_isOnMainIsolate);
   /// Solitär: 1 oder 3 Karten ziehen.
   final solitaerDraw = PlainStow('solitaerDraw', 1, volatile: !_isOnMainIsolate);
+  /// Laufende Solitär- und Mau-Mau-Partie (JSON); leer = keine. Wird beim Unterbrechen gesichert.
+  final solitaerSave = PlainStow('solitaerSave', '', volatile: !_isOnMainIsolate);
+  final maumauSave = PlainStow('maumauSave', '', volatile: !_isOnMainIsolate);
   /// Deckkraft des eigenen Hintergrundbilds der Startseite (0 bis 1).
   /// Nummer des Hintergrundbilds der Startseite aus der Bildersammlung (0 = keins).
   final wallpaperImage = PlainStow('wallpaperImage', 0, volatile: !_isOnMainIsolate);

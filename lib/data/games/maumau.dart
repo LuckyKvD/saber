@@ -33,6 +33,64 @@ class MauMau {
     }
   }
 
+  MauMau._restore(this.names, this._rnd, this.handSize, List<List<PlayingCard>> h) {
+    hands = h;
+  }
+
+  /// Speicherstand der laufenden Partie.
+  Map<String, dynamic> toJson() {
+    List<List<int>> cards(Iterable<PlayingCard> l) => [for (final c in l) [c.suit.index, c.rank]];
+    return {
+      'n': names,
+      'hs': handSize,
+      'h': [for (final h in hands) cards(h)],
+      's': cards(stock),
+      'd': cards(discard),
+      'c': current,
+      'p': pendingDraw,
+      'w': wish?.index,
+      'dr': drew,
+      'log': log,
+      'win': winner,
+      'lp': [for (final c in lastPlayed) c == null ? null : [c.suit.index, c.rank]],
+      'ln': lastNote,
+    };
+  }
+
+  /// Liest einen Speicherstand; bei kaputten Daten null.
+  static MauMau? fromJson(Map<String, dynamic> j, Random rnd) {
+    try {
+      PlayingCard card(Object? e) => PlayingCard(Suit.values[(e as List)[0] as int], e[1] as int);
+      List<PlayingCard> cards(Object? o) => [for (final e in (o as List)) card(e)];
+      final names = [for (final n in (j['n'] as List)) n as String];
+      if (names.length != 4) return null;
+      final hands = [for (final h in (j['h'] as List)) cards(h)];
+      if (hands.length != 4) return null;
+      final g = MauMau._restore(names, rnd, (j['hs'] as int?) ?? 5, hands);
+      g.stock.addAll(cards(j['s']));
+      g.discard.addAll(cards(j['d']));
+      if (g.discard.isEmpty) return null;
+      g.current = (j['c'] as int).clamp(0, 3);
+      g.pendingDraw = j['p'] as int;
+      final w = j['w'] as int?;
+      g.wish = w == null ? null : Suit.values[w];
+      g.drew = j['dr'] as bool;
+      g.log.addAll([for (final x in (j['log'] as List)) x as String]);
+      g.winner = j['win'] as int?;
+      final lp = j['lp'] as List;
+      final ln = j['ln'] as List;
+      for (var i = 0; i < 4; i++) {
+        g.lastPlayed[i] = lp[i] == null ? null : card(lp[i]);
+        g.lastNote[i] = ln[i] as String?;
+      }
+      final total = g.hands.fold<int>(0, (a, h) => a + h.length) + g.stock.length + g.discard.length;
+      if (total != deckCards.length) return null;
+      return g;
+    } on Object {
+      return null;
+    }
+  }
+
   static final deckCards = PlayingCard.deck(ranks: [1, 7, 8, 9, 10, 11, 12, 13]);
 
   static bool _special(PlayingCard c) => c.rank == 7 || c.rank == 8 || c.rank == 11;

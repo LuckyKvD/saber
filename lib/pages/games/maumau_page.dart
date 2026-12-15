@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -41,7 +42,7 @@ class MauMauPage extends StatefulWidget {
   State<MauMauPage> createState() => _MauMauPageState();
 }
 
-class _MauMauPageState extends State<MauMauPage> {
+class _MauMauPageState extends State<MauMauPage> with WidgetsBindingObserver {
   late MauMau _g;
   var _running = false;
   var _ended = false;
@@ -54,19 +55,67 @@ class _MauMauPageState extends State<MauMauPage> {
     return n.isEmpty ? 'Du' : n;
   }
 
+  Timer? _saveTimer;
+
   @override
   void initState() {
     super.initState();
-    _new();
+    WidgetsBinding.instance.addObserver(this);
+    final resumed = widget.seed == null && _restore();
+    if (!resumed) _new();
     if (stows.maumauName.value.trim().isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _askName());
     }
+    // Fortgesetzte Partie: ist der Computer dran, spielt er weiter.
+    if (resumed) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_runAi()));
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _saveTimer?.cancel();
+    _persist();
     _disposed = true;
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _persist();
+  }
+
+  /// Jede Änderung merkt die Partie kurz darauf (und beim Verlassen oder Unterbrechen sofort).
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 400), _persist);
+  }
+
+  void _persist() {
+    if (widget.seed != null) return;
+    if (_g.over) {
+      stows.maumauSave.value = '';
+      return;
+    }
+    stows.maumauSave.value = jsonEncode({'g': _g.toJson(), 'turns': _turns, 'c': _counted});
+  }
+
+  bool _restore() {
+    try {
+      final raw = stows.maumauSave.value;
+      if (raw.isEmpty) return false;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final g = MauMau.fromJson(Map<String, dynamic>.from(j['g'] as Map), Random());
+      if (g == null || g.over) return false;
+      _g = g;
+      _ended = false;
+      _turns = (j['turns'] as int?) ?? 0;
+      _counted = j['c'] == true;
+      return true;
+    } on Object {
+      return false;
+    }
   }
 
   void _new() {

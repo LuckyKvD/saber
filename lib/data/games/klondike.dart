@@ -68,6 +68,8 @@ class Klondike {
     }
   }
 
+  Klondike._blank(this.drawCount);
+
   final int drawCount;
   final List<List<KCard>> tableau = List.generate(7, (_) => <KCard>[]);
   final Map<Suit, int> foundation = {for (final s in Suit.values) s: 0};
@@ -76,6 +78,83 @@ class Klondike {
   int moves = 0;
   int _idle = 0; // Züge des Stapels seit dem letzten echten Zug
   final List<_Snap> _undo = [];
+
+  /// Speicherstand (Karten, Zähler und die letzten [maxUndo] Züge zum Zurücknehmen).
+  Map<String, dynamic> toJson({int maxUndo = 40}) {
+    List<List<int>> cards(List<KCard> l) => [for (final k in l) [k.card.suit.index, k.card.rank, k.up ? 1 : 0]];
+    final undo = _undo.length > maxUndo ? _undo.sublist(_undo.length - maxUndo) : _undo;
+    return {
+      'd': drawCount,
+      'm': moves,
+      'i': _idle,
+      't': [for (final c in tableau) cards(c)],
+      'f': [for (final su in Suit.values) foundation[su]],
+      's': cards(stock),
+      'w': cards(waste),
+      'u': [
+        for (final u in undo)
+          {
+            't': [for (final c in u.tableau) cards(c)],
+            'f': [for (final su in Suit.values) u.foundation[su]],
+            's': cards(u.stock),
+            'w': cards(u.waste),
+            'm': u.moves,
+          },
+      ],
+    };
+  }
+
+  /// Liest einen Speicherstand; bei kaputten oder unstimmigen Daten null.
+  static Klondike? fromJson(Map<String, dynamic> j) {
+    try {
+      List<KCard> cards(Object? o) => [
+        for (final e in (o as List))
+          KCard(PlayingCard(Suit.values[(e as List)[0] as int], e[1] as int), up: e[2] == 1),
+      ];
+      List<List<KCard>> cols(Object? o) => [for (final c in (o as List)) cards(c)];
+      Map<Suit, int> found(Object? o) {
+        final l = (o as List).cast<int>();
+        if (l.length != Suit.values.length) throw const FormatException('Ablage');
+        return {for (var i = 0; i < l.length; i++) Suit.values[i]: l[i]};
+      }
+
+      final g = Klondike._blank((j['d'] as int) == 3 ? 3 : 1);
+      final t = cols(j['t']);
+      if (t.length != 7) return null;
+      for (var i = 0; i < 7; i++) {
+        g.tableau[i].addAll(t[i]);
+      }
+      g.foundation
+        ..clear()
+        ..addAll(found(j['f']));
+      g.stock.addAll(cards(j['s']));
+      g.waste.addAll(cards(j['w']));
+      g.moves = j['m'] as int;
+      g._idle = (j['i'] as int?) ?? 0;
+      for (final u in (j['u'] as List? ?? const [])) {
+        final m = u as Map;
+        final ut = cols(m['t']);
+        if (ut.length != 7) continue;
+        g._undo.add(_Snap(ut, found(m['f']), cards(m['s']), cards(m['w']), m['m'] as int));
+      }
+      // Gesamtprobe: jede der 52 Karten genau einmal.
+      final all = <PlayingCard>{
+        for (final c in g.tableau) ...c.map((k) => k.card),
+        ...g.stock.map((k) => k.card),
+        ...g.waste.map((k) => k.card),
+      };
+      var onFound = 0;
+      for (final n in g.foundation.values) {
+        if (n < 0 || n > 13) return null;
+        onFound += n;
+      }
+      final inPlay = g.tableau.fold<int>(0, (a, c) => a + c.length) + g.stock.length + g.waste.length;
+      if (all.length != inPlay || inPlay + onFound != 52) return null;
+      return g;
+    } on Object {
+      return null;
+    }
+  }
 
   bool get won => foundation.values.every((n) => n == 13);
   bool get canUndo => _undo.isNotEmpty;

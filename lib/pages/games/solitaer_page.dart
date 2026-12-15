@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -21,7 +23,7 @@ class SolitaerPage extends StatefulWidget {
   State<SolitaerPage> createState() => _SolitaerPageState();
 }
 
-class _SolitaerPageState extends State<SolitaerPage> {
+class _SolitaerPageState extends State<SolitaerPage> with WidgetsBindingObserver {
   late Klondike _g;
   KPos? _sel;
   KHint? _hint;
@@ -30,15 +32,64 @@ class _SolitaerPageState extends State<SolitaerPage> {
   var _counted = false;
   var _startedAt = DateTime.now();
 
+  Timer? _saveTimer;
+
   @override
   void initState() {
     super.initState();
-    _new();
+    WidgetsBinding.instance.addObserver(this);
+    // Ohne feste Mischung (also im echten Betrieb) die unterbrochene Partie fortsetzen.
+    if (widget.seed != null || !_restore()) _new();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _saveTimer?.cancel();
+    _persist();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _persist();
+  }
+
+  /// Jede Änderung merkt die Partie kurz darauf (und beim Verlassen oder Unterbrechen sofort).
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 400), _persist);
+  }
+
+  void _persist() {
+    if (widget.seed != null) return;
+    if (_g.won) {
+      stows.solitaerSave.value = '';
+      return;
+    }
+    stows.solitaerSave.value = jsonEncode({'g': _g.toJson(), 'sec': DateTime.now().difference(_startedAt).inSeconds, 'c': _counted});
+  }
+
+  bool _restore() {
+    try {
+      final raw = stows.solitaerSave.value;
+      if (raw.isEmpty) return false;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final g = Klondike.fromJson(Map<String, dynamic>.from(j['g'] as Map));
+      if (g == null || g.won) return false;
+      _g = g;
+      _sel = null;
+      _hint = null;
+      _dragging = null;
+      _wonShown = false;
+      _counted = j['c'] == true;
+      _startedAt = DateTime.now().subtract(Duration(seconds: (j['sec'] as int?) ?? 0));
+      return true;
+    } on Object {
+      return false;
+    }
   }
 
   void _new() {
