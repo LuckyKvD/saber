@@ -10,6 +10,7 @@ class ExportBar extends StatefulWidget {
     required this.exportAsSba,
     required this.exportAsPdf,
     required this.exportAsPng,
+    this.printNote,
   });
 
   final Axis axis;
@@ -19,6 +20,9 @@ class ExportBar extends StatefulWidget {
   final Future Function(BuildContext)? exportAsSba;
   final Future Function(BuildContext)? exportAsPdf;
   final Future Function(BuildContext)? exportAsPng;
+
+  /// Feder: Notiz drucken (mit Auswahl der Seiten).
+  final Future Function(BuildContext)? printNote;
 
   @override
   State<ExportBar> createState() => _ExportBarState();
@@ -85,6 +89,16 @@ class _ExportBarState extends State<ExportBar> {
           );
         },
       ),
+      if (widget.printNote != null)
+        Builder(
+          builder: (context) {
+            return TextButton(
+              key: const Key('export-print'),
+              onPressed: _onPressed(widget.printNote, context),
+              child: _buttonChild(widget.printNote, 'Drucken'),
+            );
+          },
+        ),
     ];
 
     return Center(

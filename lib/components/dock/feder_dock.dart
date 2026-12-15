@@ -166,7 +166,7 @@ abstract class FederDock {
     if (pick == null || !context.mounted) return;
     switch (pick) {
       case 'note':
-        await showVoiceSheet(context, autoStart: true);
+        await showVoiceSheet(context);
       case 'event':
         await (DockActions.event ?? () => _event(context))();
       case 'eventVoice':
@@ -286,6 +286,7 @@ class _DockHostState extends State<DockHost> {
     stows.dockBubbles,
     stows.dockBubblePos,
     stows.dockBubbleGroup,
+    stows.dockLeft,
     ...[for (final k in PipKind.values) FederPip.notifier(k)],
     MailBadge.unread,
   ]);
@@ -308,7 +309,8 @@ class _DockHostState extends State<DockHost> {
             AnimatedPositioned(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOut,
-              right: open ? 0 : -FederDock.panelWidth,
+              left: stows.dockLeft.value ? (open ? 0 : -FederDock.panelWidth) : null,
+              right: stows.dockLeft.value ? null : (open ? 0 : -FederDock.panelWidth),
               top: top,
               child: _bar(context, open, panelH),
             ),
@@ -319,68 +321,92 @@ class _DockHostState extends State<DockHost> {
   }
 
   Widget _bar(BuildContext context, bool open, double panelH) {
-    final scheme = Theme.of(context).colorScheme;
     final screenH = MediaQuery.sizeOf(context).height;
+    final left = stows.dockLeft.value;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final handle = _handle(context, open, panelH, left, screenH, screenW);
+    final panel = _panel(context, panelH, left);
     return Row(
       key: const Key('dock-bar'),
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Griff: Tippen schaltet um, nach links ziehen fährt aus, nach rechts ein; langes Drücken und ziehen verschiebt die Höhe.
-        Padding(
-          padding: EdgeInsets.only(top: (panelH - 64 * FederDock.s) / 2),
-          child: GestureDetector(
-            key: const Key('dock-handle'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => FederDock._open.value = !FederDock._open.value,
-            onHorizontalDragEnd: (d) {
-              final v = d.primaryVelocity ?? 0;
-              if (v < -80) FederDock._open.value = true;
-              if (v > 80) FederDock._open.value = false;
-            },
-            onLongPressStart: (_) {
-              _y0 = stows.dockY.value;
-              HapticFeedback.selectionClick();
-            },
-            onLongPressMoveUpdate: (d) => stows.dockY.value = (_y0 + d.localOffsetFromOrigin.dy / screenH).clamp(0.02, 0.95),
-            child: Container(
-              width: FederDock.handleWidth + 8,
-              height: 64 * FederDock.s,
-              alignment: Alignment.centerRight,
-              child: Container(
-                width: FederDock.handleWidth,
-                height: 64 * FederDock.s,
-                decoration: BoxDecoration(
-                  color: scheme.secondaryContainer.withValues(alpha: 0.92),
-                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(10)),
-                  boxShadow: const [BoxShadow(blurRadius: 4, color: Color(0x55000000))],
-                ),
-                child: Icon(open ? Icons.chevron_right : Icons.chevron_left, size: 14 * FederDock.s, color: scheme.onSecondaryContainer),
-              ),
+      children: left ? [panel, handle] : [handle, panel],
+    );
+  }
+
+  Widget _handle(BuildContext context, bool open, double panelH, bool left, double screenH, double screenW) {
+    final scheme = Theme.of(context).colorScheme;
+    // Griff: Tippen schaltet um, zum Rand hin ziehen fährt ein, vom Rand weg aus.
+    // Langes Drücken und ziehen verschiebt die Höhe und, über die Bildschirmmitte hinaus, den Rand (links/rechts).
+    return Padding(
+      padding: EdgeInsets.only(top: (panelH - 64 * FederDock.s) / 2),
+      child: GestureDetector(
+        key: const Key('dock-handle'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => FederDock._open.value = !FederDock._open.value,
+        onHorizontalDragEnd: (d) {
+          final v = (d.primaryVelocity ?? 0) * (left ? -1 : 1);
+          if (v < -80) FederDock._open.value = true;
+          if (v > 80) FederDock._open.value = false;
+        },
+        onLongPressStart: (_) {
+          _y0 = stows.dockY.value;
+          HapticFeedback.selectionClick();
+        },
+        onLongPressMoveUpdate: (d) => stows.dockY.value = (_y0 + d.localOffsetFromOrigin.dy / screenH).clamp(0.02, 0.95),
+        onLongPressEnd: (d) {
+          final toLeft = d.globalPosition.dx < screenW / 2;
+          if (toLeft != stows.dockLeft.value) {
+            stows.dockLeft.value = toLeft;
+            HapticFeedback.mediumImpact();
+          }
+        },
+        child: Container(
+          width: FederDock.handleWidth + 8,
+          height: 64 * FederDock.s,
+          alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+          child: Container(
+            width: FederDock.handleWidth,
+            height: 64 * FederDock.s,
+            decoration: BoxDecoration(
+              color: scheme.secondaryContainer.withValues(alpha: 0.92),
+              borderRadius: left ? const BorderRadius.horizontal(right: Radius.circular(10)) : const BorderRadius.horizontal(left: Radius.circular(10)),
+              boxShadow: const [BoxShadow(blurRadius: 4, color: Color(0x55000000))],
+            ),
+            child: Icon(
+              (open != left) ? Icons.chevron_right : Icons.chevron_left,
+              size: 14 * FederDock.s,
+              color: scheme.onSecondaryContainer,
             ),
           ),
         ),
-        Container(
-          key: const Key('dock-panel'),
-          width: FederDock.panelWidth,
-          height: panelH,
-          decoration: BoxDecoration(
-            color: scheme.secondaryContainer.withValues(alpha: 0.92),
-            borderRadius: const BorderRadius.only(topLeft: Radius.circular(12), bottomLeft: Radius.circular(12)),
-            boxShadow: const [BoxShadow(blurRadius: 6, color: Color(0x55000000))],
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _pin(context),
-              _btn(context, const Key('dock-apps'), Icons.apps, 'Favoriten (lang drücken: Alle Apps)', (c) => FederDock.openApps(c), long: FederDock.openAllApps, badge: true),
-              _btn(context, const Key('dock-camera'), Icons.photo_camera_outlined, 'Kamera starten', FederDock.openCamera),
-              _mic(context),
-              _btn(context, const Key('dock-dial'), Icons.dialpad, 'Telefon: Nummer wählen', FederDock.openDial),
-              _plus(context),
-            ],
-          ),
-        ),
-      ],
+      ),
+    );
+  }
+
+  Widget _panel(BuildContext context, double panelH, bool left) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const Key('dock-panel'),
+      width: FederDock.panelWidth,
+      height: panelH,
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer.withValues(alpha: 0.92),
+        borderRadius: left
+            ? const BorderRadius.only(topRight: Radius.circular(12), bottomRight: Radius.circular(12))
+            : const BorderRadius.only(topLeft: Radius.circular(12), bottomLeft: Radius.circular(12)),
+        boxShadow: const [BoxShadow(blurRadius: 6, color: Color(0x55000000))],
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _pin(context),
+          _btn(context, const Key('dock-apps'), Icons.apps, 'Favoriten (lang drücken: Alle Apps)', (c) => FederDock.openApps(c), long: FederDock.openAllApps, badge: true),
+          _btn(context, const Key('dock-camera'), Icons.photo_camera_outlined, 'Kamera starten', FederDock.openCamera),
+          _mic(context),
+          _btn(context, const Key('dock-dial'), Icons.dialpad, 'Telefon: Nummer wählen', FederDock.openDial),
+          _plus(context),
+        ],
+      ),
     );
   }
 
@@ -460,7 +486,7 @@ class _DockHostState extends State<DockHost> {
         },
         onLongPress: () {
           if (!FederDock.pinned) FederDock._open.value = false;
-          unawaited(showVoiceSheet(context, autoStart: true));
+          unawaited(showVoiceSheet(context));
         },
         child: SizedBox(
           width: FederDock.cell,

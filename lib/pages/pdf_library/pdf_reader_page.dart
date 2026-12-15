@@ -23,6 +23,7 @@ import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/pdf_library/pdf_perf_log.dart';
 import 'package:saber/components/pdf_pip.dart';
+import 'package:saber/components/pdf_print.dart';
 import 'package:saber/pages/pdf_library/pdf_cover.dart';
 import 'package:saber/pages/pdf_library/pdf_pages_page.dart';
 
@@ -1267,6 +1268,23 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   double _vHeight = 800;
 
   /// Zwei Dateien nebeneinander: zweite Datei wählen und in die Teilansicht wechseln.
+  /// Drucken oder Teilen der gespeicherten PDF (mit Auswahl der Seiten; ungespeicherte Anmerkungen sind nicht dabei).
+  Future<void> _printOrShare(bool print) async {
+    final b = _book;
+    if (b == null) return;
+    try {
+      final bytes = await PdfLabNative.read(b.uri);
+      if (!mounted) return;
+      if (print) {
+        await PdfPrint.printPdf(context, bytes, b.title, current: _page);
+      } else {
+        await PdfPrint.sharePdf(context, bytes, b.title, current: _page);
+      }
+    } on Object catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Fehlgeschlagen: $e')));
+    }
+  }
+
   Future<void> _openSplit() async {
     if (_dirty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Erst die Anmerkungen speichern oder verwerfen.')));
@@ -1316,6 +1334,17 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                   IconButton(tooltip: 'Zweite Datei daneben öffnen', icon: const Icon(Icons.vertical_split), onPressed: _openSplit),
                 if (widget.embedded && widget.onClose != null)
                   IconButton(tooltip: 'Diese Seite schließen', icon: const Icon(Icons.close), onPressed: widget.onClose),
+                if (o != null && _book != null)
+                  PopupMenuButton<String>(
+                    key: const Key('reader-print-menu'),
+                    tooltip: 'Drucken und Teilen',
+                    icon: const Icon(Icons.print_outlined),
+                    onSelected: (c) => unawaited(_printOrShare(c == 'print')),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'print', child: ListTile(leading: Icon(Icons.print_outlined), title: Text('Drucken …'))),
+                      PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Teilen …'))),
+                    ],
+                  ),
                 if (o != null)
                   IconButton(
                     tooltip: lib.flipSound ? 'Blättergeräusch aus' : 'Blättergeräusch an',

@@ -188,9 +188,20 @@ class SpeechChannel(private val activity: Activity) {
         }.start()
     }
 
-    private fun runChunk(pcm: ShortArray, chunks: List<IntRange>, idx: Int, lang: String, text: StringBuilder, onDevice: Boolean) {
+    private fun runChunk(pcm: ShortArray, chunks: List<IntRange>, idx: Int, lang: String, text: StringBuilder, onDevice: Boolean, codes: MutableList<Int> = mutableListOf()) {
         if (tCancelled) { tFinish(null, "Abgebrochen."); return }
-        if (idx >= chunks.size) { tFinish(text.toString().trim()); return }
+        if (idx >= chunks.size) {
+            if (text.isNotBlank()) { tFinish(text.toString().trim()); return }
+            if (onDevice) { // Dienst auf dem Gerät lieferte nichts: ganzen Lauf mit dem normalen Dienst wiederholen
+                runChunk(pcm, chunks, 0, lang, StringBuilder(), false, mutableListOf())
+                return
+            }
+            var peak = 0
+            for (v in pcm) peak = maxOf(peak, Math.abs(v.toInt()))
+            val svc = try { android.provider.Settings.Secure.getString(activity.contentResolver, "voice_recognition_service") } catch (_: Exception) { null }
+            tFinish(null, "Keine Sprache erkannt. Diagnose: Dienst ${svc ?: "unbekannt"}, Fehlercodes ${codes.joinToString(",").ifEmpty { "keine" }}, Lautstärke-Spitze $peak von 32767, ${pcm.size / 16000} s.")
+            return
+        }
         channel.invokeMethod("tprogress", mapOf("done" to idx, "total" to chunks.size))
         val range = chunks[idx]
         val pipe = try { ParcelFileDescriptor.createPipe() } catch (e: Exception) {
@@ -207,9 +218,9 @@ class SpeechChannel(private val activity: Activity) {
             try { rec.destroy() } catch (_: Exception) {}
             try { pipe[0].close() } catch (_: Exception) {}
             if (tRecognizer === rec) tRecognizer = null
-            runChunk(pcm, chunks, idx + 1, lang, text, onDevice)
+            runChunk(pcm, chunks, idx + 1, lang, text, onDevice, codes)
         }
-        rec.setRecognitionListener(object : RecognitionListener {
+        val listener = object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
@@ -222,18 +233,21 @@ class SpeechChannel(private val activity: Activity) {
             }
             override fun onError(error: Int) {
                 if (delivered) return
+                codes.add(error)
                 when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> next(null) // Stille im Abschnitt
-                    12, 13 -> if (onDevice) { // Sprache auf dem Gerät nicht vorhanden: normaler Dienst
+                    else -> if (onDevice) { // Dienst auf dem Gerät geht nicht (z. B. Sprache fehlt): normaler Dienst, von vorn
                         delivered = true
                         try { rec.destroy() } catch (_: Exception) {}
                         try { pipe[0].close() } catch (_: Exception) {}
-                        runChunk(pcm, chunks, idx, lang, text, false)
-                    } else tFinish(null, errorText(error))
-                    else -> tFinish(null, errorText(error))
+                        runChunk(pcm, chunks, 0, lang, StringBuilder(), false, mutableListOf())
+                    } else tFinish(null, errorText(error) + " (Code $error)")
                 }
             }
-        })
+        }
+        rec.setRecognitionListener(listener)
+        // Reagiert der Dienst gar nicht, nach 45 s als „nichts erkannt“ werten.
+        main.postDelayed({ if (!delivered && !tCancelled) listener.onError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT) }, 45000)
         Thread {
             try {
                 ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { o ->

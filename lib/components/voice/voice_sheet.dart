@@ -14,21 +14,22 @@ import 'package:saber/pages/calendar/note_reminders_page.dart';
 /// Öffnet die Sprachnotizen: Aufnehmen und Abspielen.
 /// Mit [noteName] gehören neue Aufnahmen zu dieser Notiz und nur ihre werden gelistet;
 /// ohne ist es die Schnellaufnahme und die Liste zeigt alle.
-/// Mit [autoStart] beginnt die Aufnahme sofort (großer Mikrofon-Knopf der Startseite).
-Future<void> showVoiceSheet(BuildContext context, {String? noteName, bool autoStart = false}) {
+/// Die Aufnahme beginnt nie von selbst: erst der Knopf „Aufnahme starten“ startet sie.
+Future<void> showVoiceSheet(BuildContext context, {String? noteName}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => VoiceSheet(noteName: noteName, autoStart: autoStart),
+    // Auf Tablets nicht über die ganze Breite.
+    constraints: const BoxConstraints(maxWidth: 560),
+    builder: (_) => VoiceSheet(noteName: noteName),
   );
 }
 
 class VoiceSheet extends StatefulWidget {
-  const VoiceSheet({super.key, this.noteName, this.autoStart = false});
+  const VoiceSheet({super.key, this.noteName});
 
   final String? noteName;
-  final bool autoStart;
 
   @override
   State<VoiceSheet> createState() => _VoiceSheetState();
@@ -57,11 +58,6 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _reload();
-    if (widget.autoStart) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_recording) unawaited(_toggleRecord());
-      });
-    }
   }
 
   @override

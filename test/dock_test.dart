@@ -44,6 +44,7 @@ void main() {
     stows.dockPinDash.value = true;
     stows.dockBubblePos.value = '';
     stows.dockBubbleGroup.value = false;
+    stows.dockLeft.value = false;
     Weather.instance.home = null;
   });
 
@@ -56,6 +57,22 @@ void main() {
     expect(FederDock.install(), isTrue);
     await tester.pump();
   }
+
+  testWidgets('Knopfleiste: Griff lang drücken und über die Mitte ziehen legt sie an den linken Rand', (tester) async {
+    await pumpApp(tester);
+    final g = await tester.startGesture(tester.getCenter(find.byKey(const Key('dock-handle'))));
+    await tester.pump(const Duration(milliseconds: 700));
+    await g.moveTo(const Offset(450, 300));
+    await g.moveTo(const Offset(40, 300));
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(stows.dockLeft.value, isTrue);
+    // Eingefahren: Leiste liegt links außerhalb, der Griff am linken Rand.
+    expect(tester.getTopLeft(find.byKey(const Key('dock-handle'))).dx, lessThan(60));
+    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, lessThan(5));
+  });
 
   testWidgets('Knopfleiste: Griff fährt aus und ein, Nadel hält sie, Startseite hält Platz frei', (tester) async {
     await pumpApp(tester);

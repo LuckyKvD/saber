@@ -1,3 +1,4 @@
+import 'package:saber/components/pdf_print.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -3813,6 +3814,19 @@ class EditorState extends State<Editor> {
     );
   }
 
+  /// Feder: Notiz drucken. Erst die Seiten wählen (alle, aktuelle oder ein Bereich), dann der Android-Druckdialog.
+  Future<void> _printNote(BuildContext context) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final pdf = await EditorExporter.generatePdf(coreInfo, context);
+      final bytes = await pdf.save();
+      if (!context.mounted) return;
+      await PdfPrint.printPdf(context, bytes, coreInfo.fileName, current: currentPageIndex);
+    } catch (e) {
+      messenger?.showSnackBar(SnackBar(content: Text('Drucken fehlgeschlagen: $e')));
+    }
+  }
+
   /// Feder: Nur die markierten Seiten als PDF exportieren.
   Future<void> _exportPagesAsPdf(List<int> pageIndexes) async {
     if (pageIndexes.isEmpty) return;
@@ -4157,6 +4171,7 @@ class EditorState extends State<Editor> {
           exportAsSba: exportAsSba,
           exportAsPdf: exportAsPdf,
           exportAsPng: exportAsPng,
+          printNote: _printNote,
         ),
       ),
     );

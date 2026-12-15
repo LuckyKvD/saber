@@ -18,6 +18,7 @@ import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/translate/html_translate.dart';
 import 'package:saber/data/translate/translator.dart';
+import 'package:saber/components/pdf_print.dart';
 import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
@@ -264,6 +265,7 @@ class _MailReadPageState extends State<MailReadPage> {
             ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Mit anderer App öffnen'), onTap: () => Navigator.pop(ctx, 'open')),
             ListTile(leading: const Icon(Icons.note_add_outlined), title: const Text('Text in Dokument oder Tabelle übernehmen'), subtitle: const Text('docx, xlsx, pdf, txt, csv, html'), onTap: () => Navigator.pop(ctx, 'extract')),
             ListTile(leading: const Icon(Icons.save_alt), title: const Text('Speichern unter …'), onTap: () => Navigator.pop(ctx, 'save')),
+            if (attachmentTypeOf(a.name) == AttachmentType.pdf) ListTile(key: const Key('mail-att-print'), leading: const Icon(Icons.print_outlined), title: const Text('Drucken …'), subtitle: const Text('mit Auswahl der Seiten'), onTap: () => Navigator.pop(ctx, 'print')),
             ListTile(leading: const Icon(Icons.share), title: const Text('Teilen'), onTap: () => Navigator.pop(ctx, 'share')),
           ],
         ),
@@ -286,6 +288,10 @@ class _MailReadPageState extends State<MailReadPage> {
           if (bytes == null) return;
           final path = await FilePicker.saveFile(fileName: a.name, bytes: bytes);
           if (path != null && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Gespeichert.')));
+        case 'print':
+          final bytes = _content?.attachmentBytes(a);
+          if (bytes == null) return;
+          await PdfPrint.printPdf(context, bytes, a.name);
         case 'share':
           final f = await _tempFile(a);
           if (f == null) return;

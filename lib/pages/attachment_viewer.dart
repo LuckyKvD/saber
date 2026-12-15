@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/components/pdf_pip.dart';
+import 'package:saber/components/pdf_print.dart';
 import 'package:saber/data/attachments.dart';
 import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/documents.dart';
@@ -208,6 +209,16 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
                 final nav = Navigator.of(context);
                 if (PdfPip.show(bytes, _name)) nav.pop();
               },
+            ),
+          if (type == AttachmentType.pdf && bytes != null)
+            PopupMenuButton<String>(
+              key: const ValueKey('attachment-more'),
+              tooltip: 'Drucken und Teilen',
+              onSelected: (c) => c == 'print' ? PdfPrint.printPdf(context, bytes, _name) : PdfPrint.sharePdf(context, bytes, _name),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'print', child: ListTile(leading: Icon(Icons.print_outlined), title: Text('Drucken …'))),
+                PopupMenuItem(value: 'share', child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Teilen …'))),
+              ],
             ),
           IconButton(
             tooltip: 'Mit anderer App öffnen',

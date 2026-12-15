@@ -79,6 +79,7 @@ class Toolbar extends StatefulWidget {
     required this.exportAsSba,
     required this.exportAsPdf,
     required this.exportAsPng,
+    this.printNote,
   });
 
   final bool readOnly;
@@ -154,6 +155,7 @@ class Toolbar extends StatefulWidget {
   final Future Function(BuildContext)? exportAsSba;
   final Future Function(BuildContext)? exportAsPdf;
   final Future Function(BuildContext)? exportAsPng;
+  final Future Function(BuildContext)? printNote;
 
   @override
   State<Toolbar> createState() => _ToolbarState();
@@ -824,6 +826,7 @@ class _ToolbarState extends State<Toolbar> {
           exportAsSba: widget.exportAsSba,
           exportAsPdf: widget.exportAsPdf,
           exportAsPng: widget.exportAsPng,
+          printNote: widget.printNote,
         ),
       ),
       ValueListenableBuilder(
