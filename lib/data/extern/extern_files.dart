@@ -14,6 +14,8 @@ import 'package:saber/data/documents.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/odf/odf_common.dart';
+import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/odf/ods_io.dart';
 import 'package:saber/data/odf/odt_io.dart';
 import 'package:saber/data/routes.dart';
@@ -43,7 +45,8 @@ class ExternalFileInfo {
 
   bool get isDoc => ext == 'docx' || ext == 'odt';
   bool get isSheet => ext == 'xlsx' || ext == 'ods';
-  bool get supported => isDoc || isSheet;
+  bool get isPdf => ext == 'pdf';
+  bool get supported => isDoc || isSheet || isPdf;
 }
 
 enum ExternalChoice { copy, overwrite, cancel }
@@ -134,6 +137,11 @@ class ExternalFiles with WidgetsBindingObserver {
     final ctx = await _waitContext();
     if (ctx == null) return;
 
+    if (info.isPdf) {
+      await _openPdf(info);
+      return;
+    }
+
     final Uint8List bytes;
     try {
       final raw = await _channel.invokeMethod<Uint8List>('read', {'uri': info.uri});
@@ -216,6 +224,24 @@ class ExternalFiles with WidgetsBindingObserver {
       _snack('„${info.name}“ geöffnet – Änderungen werden direkt in die Datei gespeichert.');
     } else {
       _snack('Kopie in Feder angelegt – das Original bleibt unverändert.');
+    }
+  }
+
+  /// PDFs werden nicht umgewandelt: Die Lesestube liest die Datei am Originalort, Anmerkungen speichert der
+  /// bestehende sichere Anhängeweg (Sicherung, Prüfung, Rückkürzen bei Fehlern).
+  Future<void> _openPdf(ExternalFileInfo info) async {
+    try {
+      final lib = PdfLibrary.instance;
+      await lib.load();
+      final st = await PdfLabNative.stat(info.uri);
+      final book = lib.addExternal(name: info.name, uri: info.uri, size: st.size, modified: st.modified);
+      App.pushLocation('${RoutePaths.pdfRead}?key=${Uri.encodeQueryComponent(book.key)}');
+      if (!info.canWrite) {
+        _snack('Nur Lesen: Anmerkungen können in dieser Datei nicht gespeichert werden.');
+      }
+    } catch (e, st) {
+      _log.warning('PDF konnte nicht geöffnet werden', e, st);
+      _snack('„${info.name}“ konnte nicht geöffnet werden.');
     }
   }
 

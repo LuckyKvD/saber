@@ -6,6 +6,7 @@ import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/extern/extern_files.dart';
 import 'package:saber/data/odf/odt_io.dart';
+import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
@@ -25,6 +26,19 @@ void main() {
     expect(c.supported, isFalse);
     const d = ExternalFileInfo(uri: 'u', name: 'a/b:c.odt', canWrite: true);
     expect(d.baseName, 'a_b_c');
+  });
+
+  test('Extern geöffnetes PDF: nur in der Sitzung auffindbar, Größenänderung wird übernommen', () async {
+    const info = ExternalFileInfo(uri: 'content://x/p', name: 'Vertrag.pdf', canWrite: true);
+    expect(info.isPdf, isTrue);
+    expect(info.supported, isTrue);
+    final lib = PdfLibrary.instance;
+    final b = lib.addExternal(name: info.name, uri: info.uri, size: 100, modified: 5);
+    expect(lib.byKey(b.key), same(b));
+    expect(lib.books.where((x) => x.key == b.key), isEmpty);
+    final nb = await lib.updateBookMeta(b, 150, 9);
+    expect(lib.byKey(b.key)!.size, 150);
+    expect(nb.modified, 9);
   });
 
   group('Zurückschreiben', () {

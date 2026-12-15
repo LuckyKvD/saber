@@ -94,29 +94,50 @@ object PdfLab {
         var size: Long = -1
         var modified: Long = -1
         var flags = 0
-        ctx.contentResolver.query(
-            uri,
-            arrayOf(
-                OpenableColumns.DISPLAY_NAME,
-                OpenableColumns.SIZE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-                DocumentsContract.Document.COLUMN_FLAGS
-            ),
-            null, null, null
-        )?.use { c ->
-            if (c.moveToFirst()) {
-                name = c.getString(0)
-                if (!c.isNull(1)) size = c.getLong(1)
-                if (!c.isNull(2)) modified = c.getLong(2)
-                if (!c.isNull(3)) flags = c.getInt(3)
+        var gotFlags = false
+        try {
+            ctx.contentResolver.query(
+                uri,
+                arrayOf(
+                    OpenableColumns.DISPLAY_NAME,
+                    OpenableColumns.SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    DocumentsContract.Document.COLUMN_FLAGS
+                ),
+                null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    name = c.getString(0)
+                    if (!c.isNull(1)) size = c.getLong(1)
+                    if (!c.isNull(2)) modified = c.getLong(2)
+                    if (!c.isNull(3)) {
+                        flags = c.getInt(3)
+                        gotFlags = true
+                    }
+                }
             }
+        } catch (e: Exception) {
+            // Anbieter ohne Dokument-Spalten (z. B. FileProvider): nur Name und Größe abfragen
+            ctx.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null, null, null
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    name = c.getString(0)
+                    if (!c.isNull(1)) size = c.getLong(1)
+                }
+            }
+        }
+        if (modified < 0 && uri.scheme == "file") {
+            modified = java.io.File(uri.path ?: "").lastModified()
         }
         return mapOf(
             "uri" to uri.toString(),
             "name" to name,
             "size" to size,
             "modified" to modified,
-            "canWrite" to ((flags and DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0),
+            "canWrite" to (if (gotFlags) (flags and DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0 else true),
         )
     }
 

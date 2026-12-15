@@ -155,6 +155,7 @@ class PdfLibrary extends ChangeNotifier {
   Future<PdfBook> updateBookMeta(PdfBook b, int size, int modified) async {
     final nb = PdfBook(rootName: b.rootName, rel: b.rel, uri: b.uri, size: size, modified: modified);
     books = [for (final x in books) x.key == b.key ? nb : x];
+    if (_external.containsKey(b.key)) _external[b.key] = nb;
     await _save();
     notifyListeners();
     return nb;
@@ -433,7 +434,17 @@ class PdfLibrary extends ChangeNotifier {
     for (final b in books) {
       if (b.key == key) return b;
     }
-    return null;
+    return _external[key];
+  }
+
+  /// Von außen geöffnete PDFs (Dateimanager): nur für diese Sitzung, nicht in der Bibliothek gespeichert.
+  final _external = <String, PdfBook>{};
+
+  /// Meldet eine einzelne Datei als lesbares Buch an. Die Datei bleibt, wo sie ist.
+  PdfBook addExternal({required String name, required String uri, required int size, required int modified}) {
+    final b = PdfBook(rootName: 'extern', rel: name, uri: uri, size: size, modified: modified);
+    _external[b.key] = b;
+    return b;
   }
 
   /// Sortiert eine Liste nach der gewählten Reihenfolge.

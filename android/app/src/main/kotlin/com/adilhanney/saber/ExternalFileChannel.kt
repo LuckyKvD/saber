@@ -17,12 +17,13 @@ class ExternalFileChannel(private val activity: Activity) {
     private var pending: Map<String, Any?>? = null
 
     companion object {
-        private val EXT = setOf("docx", "xlsx", "odt", "ods")
+        private val EXT = setOf("docx", "xlsx", "odt", "ods", "pdf")
         private val MIMES = setOf(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             "application/vnd.oasis.opendocument.text",
             "application/vnd.oasis.opendocument.spreadsheet",
+            "application/pdf",
         )
         private const val MAX_BYTES = 100 * 1024 * 1024
     }
