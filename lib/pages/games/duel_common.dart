@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/games/saved_games.dart';
@@ -104,11 +105,11 @@ Future<NewDuel?> showNewDuelDialog(BuildContext context, {required String title,
                 ),
               ] else ...[
                 const SizedBox(height: 8),
-                TextField(key: const Key('name-p1'), controller: p1, maxLength: 16, decoration: InputDecoration(labelText: 'Name ($whiteLabel)')),
-                TextField(key: const Key('name-p2'), controller: p2, maxLength: 16, decoration: InputDecoration(labelText: 'Name ($blackLabel)')),
+                TextField(contextMenuBuilder: federContextMenu, key: const Key('name-p1'), controller: p1, maxLength: 16, decoration: InputDecoration(labelText: 'Name ($whiteLabel)')),
+                TextField(contextMenuBuilder: federContextMenu, key: const Key('name-p2'), controller: p2, maxLength: 16, decoration: InputDecoration(labelText: 'Name ($blackLabel)')),
               ],
               const SizedBox(height: 8),
-              TextField(key: const Key('name-game'), controller: name, maxLength: 30, decoration: const InputDecoration(labelText: 'Name der Partie')),
+              TextField(contextMenuBuilder: federContextMenu, key: const Key('name-game'), controller: name, maxLength: 30, decoration: const InputDecoration(labelText: 'Name der Partie')),
             ],
           ),
         ),

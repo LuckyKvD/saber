@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -263,20 +264,20 @@ Future<CondRule?> showCondRuleEditor(
           case 'cell':
             cs.add(opMenu(CondRule.cellOps));
             cs.add(
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: a1,
                 decoration: const InputDecoration(labelText: 'Wert', hintText: '100, Text oder =A1'),
               ),
             );
             if (op == 'between' || op == 'nbetween') {
-              cs.add(TextField(controller: a2, decoration: const InputDecoration(labelText: 'und')));
+              cs.add(TextField(contextMenuBuilder: federContextMenu, controller: a2, decoration: const InputDecoration(labelText: 'und')));
             }
           case 'text':
             cs.add(opMenu(CondRule.textOps));
-            cs.add(TextField(controller: a1, decoration: const InputDecoration(labelText: 'Text')));
+            cs.add(TextField(contextMenuBuilder: federContextMenu, controller: a1, decoration: const InputDecoration(labelText: 'Text')));
           case 'expr':
             cs.add(
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: a1,
                 decoration: const InputDecoration(
                   labelText: 'Formel',
@@ -302,7 +303,7 @@ Future<CondRule?> showCondRuleEditor(
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: TextField(contextMenuBuilder: federContextMenu, 
                       controller: rankCtl,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(labelText: 'Anzahl'),
@@ -329,7 +330,7 @@ Future<CondRule?> showCondRuleEditor(
             cs.add(opMenu(const {'blank': 'Leer', 'notblank': 'Nicht leer'}));
         }
         cs.add(const SizedBox(height: 8));
-        cs.add(TextField(controller: rangeCtl, decoration: const InputDecoration(labelText: 'Bereich', hintText: 'A1:C20')));
+        cs.add(TextField(contextMenuBuilder: federContextMenu, controller: rangeCtl, decoration: const InputDecoration(labelText: 'Bereich', hintText: 'A1:C20')));
         if (type != 'scale') {
           cs.addAll([
             const SizedBox(height: 12),

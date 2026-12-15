@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -63,7 +64,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: controller, autofocus: true),
+        content: TextField(contextMenuBuilder: federContextMenu, controller: controller, autofocus: true),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(c).pop(),

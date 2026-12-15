@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/attachments.dart';
 import 'package:saber/data/documents.dart';
@@ -98,7 +99,7 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
         height: 500,
         child: Column(
           children: [
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('link-search'),
               decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Suchen'),
               onChanged: (v) => setState(() => _query = v),
@@ -144,7 +145,7 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
                       },
                     ),
             ),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('link-page'),
               controller: _page,
               keyboardType: TextInputType.number,

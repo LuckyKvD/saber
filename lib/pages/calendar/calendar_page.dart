@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/pages/calendar/attendee_status.dart';
@@ -409,8 +410,8 @@ class _CalendarPageState extends State<CalendarPage> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, controller: name, decoration: const InputDecoration(labelText: 'Name')),
+            TextField(contextMenuBuilder: federContextMenu, 
               controller: url,
               keyboardType: TextInputType.url,
               decoration: const InputDecoration(labelText: 'Adresse (https:// oder webcal://)'),
@@ -1236,7 +1237,7 @@ class _JumpDateDialogState extends State<_JumpDateDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Zu Datum springen'),
-    content: TextField(
+    content: TextField(contextMenuBuilder: federContextMenu, 
       key: const Key('cal-jump-field'),
       controller: _c,
       autofocus: true,

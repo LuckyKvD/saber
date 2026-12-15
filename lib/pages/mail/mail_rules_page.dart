@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
@@ -59,7 +60,7 @@ class _MailRulesPageState extends State<MailRulesPage> {
                   items: [for (final f in RuleField.values) DropdownMenuItem(value: f, child: Text('${f.label} enthält'))],
                   onChanged: (v) => setD(() => field = v ?? field),
                 ),
-                TextField(key: const Key('mail-rule-text'), controller: text, decoration: const InputDecoration(labelText: 'Text (z. B. Adresse oder Stichwort)'), onChanged: (_) => setD(() {})),
+                TextField(contextMenuBuilder: federContextMenu, key: const Key('mail-rule-text'), controller: text, decoration: const InputDecoration(labelText: 'Text (z. B. Adresse oder Stichwort)'), onChanged: (_) => setD(() {})),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   key: const Key('mail-rule-target'),

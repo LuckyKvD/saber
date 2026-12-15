@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:math';
 
 import 'package:flutter_quill/flutter_quill.dart';
@@ -184,7 +185,7 @@ class _TextBoxWidgetState extends State<TextBoxWidget> {
 
     final editor = QuillEditor(
       controller: box.quill.controller,
-      config: QuillEditorConfig(
+      config: QuillEditorConfig(contextMenuBuilder: federQuillMenu, 
         customStyles: SaberQuillStyles.get(
           invert: widget.invert && !box.whiteBackground,
           secondary: widget.secondary,

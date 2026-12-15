@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -84,7 +85,7 @@ Future<NewSchebulon?> showNewSchebulonDialog(BuildContext context) {
                     ),
                   ),
                 for (var i = 0; i < 4; i++)
-                  if (cfg[i] != 0) TextField(key: Key('sb-name-$i'), controller: names[i], maxLength: 14, decoration: InputDecoration(labelText: 'Name (Platz ${i + 1})', counterText: '')),
+                  if (cfg[i] != 0) TextField(contextMenuBuilder: federContextMenu, key: Key('sb-name-$i'), controller: names[i], maxLength: 14, decoration: InputDecoration(labelText: 'Name (Platz ${i + 1})', counterText: '')),
                 if (cfg.contains(2))
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -97,7 +98,7 @@ Future<NewSchebulon?> showNewSchebulonDialog(BuildContext context) {
                       ],
                     ),
                   ),
-                TextField(key: const Key('sb-game-name'), controller: game, maxLength: 30, decoration: const InputDecoration(labelText: 'Name der Partie')),
+                TextField(contextMenuBuilder: federContextMenu, key: const Key('sb-game-name'), controller: game, maxLength: 30, decoration: const InputDecoration(labelText: 'Name der Partie')),
                 if (!ok) const Text('Mindestens ein Mensch.', style: TextStyle(color: Colors.redAccent)),
               ],
             ),

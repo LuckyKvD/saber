@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import 'package:go_router/go_router.dart';
@@ -51,7 +52,7 @@ class _DocTemplatesPageState extends State<DocTemplatesPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: controller, autofocus: true),
+        content: TextField(contextMenuBuilder: federContextMenu, controller: controller, autofocus: true),
         actions: [
           TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
           TextButton(onPressed: () => Navigator.of(c).pop(controller.text.trim()), child: const Text('OK')),

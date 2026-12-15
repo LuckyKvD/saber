@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import '../wheel_picker.dart';
 import 'package:saber/components/phone_call_button.dart';
 import 'package:file_picker/file_picker.dart';
@@ -460,7 +461,7 @@ class _TaskEditorState extends State<TaskEditor> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TextField(
+                    TextField(contextMenuBuilder: federContextMenu, 
                       key: const Key('task-title'),
                       controller: _title,
                       focusNode: _titleFocus,
@@ -478,7 +479,7 @@ class _TaskEditorState extends State<TaskEditor> {
                         child: Text(_note!, key: const Key('task-recognized'), style: TextStyle(color: scheme.primary)),
                       ),
                     const SizedBox(height: 8),
-                    TextField(
+                    TextField(contextMenuBuilder: federContextMenu, 
                       key: const Key('task-desc'),
                       controller: _desc,
                       minLines: 2,
@@ -542,7 +543,7 @@ class _TaskEditorState extends State<TaskEditor> {
                               spacing: 6,
                               children: [for (final g in _tags) InputChip(label: Text('#$g'), onDeleted: () => setState(() => _tags.remove(g)))],
                             ),
-                          TextField(
+                          TextField(contextMenuBuilder: federContextMenu, 
                             key: const Key('task-tag-input'),
                             controller: _tagInput,
                             decoration: const InputDecoration(hintText: 'Tag eingeben, Enter', isDense: true),
@@ -597,7 +598,7 @@ class _TaskEditorState extends State<TaskEditor> {
                                 },
                                 trailing: IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _newSubs.remove(s))),
                               ),
-                            TextField(
+                            TextField(contextMenuBuilder: federContextMenu, 
                               key: const Key('task-sub-input'),
                               controller: _subInput,
                               textCapitalization: TextCapitalization.sentences,

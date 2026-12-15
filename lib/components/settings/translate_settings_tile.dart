@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/browser/link_router.dart';
@@ -103,7 +104,7 @@ class _TranslateDialogState extends State<_TranslateDialog> {
                 'der Free-Tarif endet auf :fx). Ohne Schlüssel übersetzt die KI.',
               ),
               const SizedBox(height: 12),
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: _key,
                 obscureText: !_show,
                 autocorrect: false,

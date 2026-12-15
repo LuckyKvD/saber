@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -49,8 +50,8 @@ Future<SheetChart?> showChartEditor(BuildContext context, SheetChart initial, {r
                   items: [for (final e in SheetChart.typeNames.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
                   onChanged: (v) => setState(() => type = v ?? type),
                 ),
-                TextField(controller: title, decoration: const InputDecoration(labelText: 'Titel (optional)')),
-                TextField(
+                TextField(contextMenuBuilder: federContextMenu, controller: title, decoration: const InputDecoration(labelText: 'Titel (optional)')),
+                TextField(contextMenuBuilder: federContextMenu, 
                   controller: range,
                   decoration: const InputDecoration(labelText: 'Datenbereich', hintText: 'A1:C6'),
                 ),

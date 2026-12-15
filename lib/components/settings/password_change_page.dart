@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/nextcloud/enc_login_step.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
@@ -74,7 +75,7 @@ class _PasswordChangePageState extends State<PasswordChangePage> {
 
   Widget _field(Key key, TextEditingController c, String label) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
-    child: TextField(
+    child: TextField(contextMenuBuilder: federContextMenu, 
       key: key,
       controller: c,
       obscureText: _hide,

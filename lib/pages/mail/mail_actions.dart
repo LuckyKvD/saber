@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_cache.dart';
@@ -216,7 +217,7 @@ class _FolderPickerState extends State<_FolderPicker> {
               Padding(padding: const EdgeInsets.fromLTRB(12, 12, 12, 4), child: Text(widget.title, style: Theme.of(context).textTheme.titleMedium)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: TextField(
+                child: TextField(contextMenuBuilder: federContextMenu, 
                   key: const Key('mail-folder-search'),
                   decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Ordner suchen', isDense: true),
                   onChanged: (v) => setState(() => _q = v),

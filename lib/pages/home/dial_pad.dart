@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
@@ -337,7 +338,7 @@ class _DialPadState extends State<_DialPad> {
             IconButton(tooltip: 'Zurück zur Tastatur', icon: const Icon(Icons.dialpad), onPressed: () => setState(() => _searchMode = false)),
             if (widget.onNewContact != null) IconButton(key: const Key('dial-new-contact'), tooltip: 'Neuer Kontakt', icon: const Icon(Icons.person_add_alt_1), onPressed: () async => _take(await widget.onNewContact!())),
             Expanded(
-              child: TextField(
+              child: TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('dial-search'),
                 controller: _search,
                 autofocus: true,

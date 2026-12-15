@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -192,7 +193,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: TextField(
+                        child: TextField(contextMenuBuilder: federContextMenu, 
                           controller: e.value,
                           decoration: InputDecoration(labelText: e.key),
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -334,7 +335,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Als Vorlage speichern'),
-        content: TextField(
+        content: TextField(contextMenuBuilder: federContextMenu, 
           controller: controller,
           autofocus: true,
           decoration: const InputDecoration(
@@ -534,7 +535,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
-        content: TextField(
+        content: TextField(contextMenuBuilder: federContextMenu, 
           key: const Key('embed-text'),
           controller: ctl,
           autofocus: true,

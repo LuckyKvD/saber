@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/tape_geometry.dart';
 import 'package:saber/data/prefs.dart';
@@ -58,7 +59,7 @@ class _TapeTextDialogState extends State<_TapeTextDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TextField(
+                    TextField(contextMenuBuilder: federContextMenu, 
                       controller: _controllers[i],
                       maxLength: 24,
                       decoration: InputDecoration(

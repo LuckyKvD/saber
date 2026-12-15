@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yaru/yaru.dart';
 
@@ -30,7 +31,7 @@ class _FaqTile extends StatelessWidget {
       header: Text(item.question),
       child: Padding(
         padding: const .all(16),
-        child: SelectableText(item.answer),
+        child: SelectableText(contextMenuBuilder: federContextMenu, item.answer),
       ),
     );
   }

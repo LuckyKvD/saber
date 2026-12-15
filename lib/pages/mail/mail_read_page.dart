@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -212,7 +213,7 @@ class _MailReadPageState extends State<MailReadPage> {
           children: [
             Text('Ziel: ${uri.host}', style: const TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
-            SelectableText(url, style: Theme.of(ctx).textTheme.bodySmall),
+            SelectableText(contextMenuBuilder: federContextMenu, url, style: Theme.of(ctx).textTheme.bodySmall),
             if (uri.scheme == 'http') ...[
               const SizedBox(height: 6),
               const Text('Achtung: unverschlüsselte Verbindung (http).'),
@@ -431,11 +432,11 @@ class _MailReadPageState extends State<MailReadPage> {
               key: const Key('mail-read'),
               padding: const EdgeInsets.all(16),
               children: [
-                SelectableText(h.subject.isEmpty ? '(kein Betreff)' : h.subject, style: Theme.of(context).textTheme.titleMedium),
+                SelectableText(contextMenuBuilder: federContextMenu, h.subject.isEmpty ? '(kein Betreff)' : h.subject, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
-                SelectableText('Von: ${c.from}', style: small),
-                if (c.to.isNotEmpty) SelectableText('An: ${c.to}', style: small),
-                if (c.cc.isNotEmpty) SelectableText('Kopie: ${c.cc}', style: small),
+                SelectableText(contextMenuBuilder: federContextMenu, 'Von: ${c.from}', style: small),
+                if (c.to.isNotEmpty) SelectableText(contextMenuBuilder: federContextMenu, 'An: ${c.to}', style: small),
+                if (c.cc.isNotEmpty) SelectableText(contextMenuBuilder: federContextMenu, 'Kopie: ${c.cc}', style: small),
                 Text('${_date(h.date)}${c.fromCache ? ' · aus dem Zwischenspeicher' : ''}', style: small),
                 if (c.attachments.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -489,7 +490,7 @@ class _MailReadPageState extends State<MailReadPage> {
                       onErrorBuilder: (_, _, e) => _renderError(e),
                     )
                   else
-                    SelectableText(_trText!),
+                    SelectableText(contextMenuBuilder: federContextMenu, _trText!),
                 ] else if (_showHtml && clean != null)
                   HtmlWidget(
                     clean.html,
@@ -499,7 +500,7 @@ class _MailReadPageState extends State<MailReadPage> {
                     onErrorBuilder: (_, _, e) => _renderError(e),
                   )
                 else
-                  SelectableText(c.text.isEmpty ? '(Kein Text)' : c.text),
+                  SelectableText(contextMenuBuilder: federContextMenu, c.text.isEmpty ? '(Kein Text)' : c.text),
               ],
             ),
     );
@@ -547,7 +548,7 @@ class MailSourcePage extends StatelessWidget {
         child: ListView.builder(
           padding: const EdgeInsets.all(12),
           itemCount: chunks.length,
-          itemBuilder: (_, i) => SelectableText(chunks[i], style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+          itemBuilder: (_, i) => SelectableText(contextMenuBuilder: federContextMenu, chunks[i], style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
         ),
       ),
     );

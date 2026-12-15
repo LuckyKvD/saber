@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -104,7 +105,7 @@ class _PickNotebookDialogState extends State<_PickNotebookDialog> {
         height: 480,
         child: Column(
           children: [
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
                 hintText: 'Notizbuch suchen',

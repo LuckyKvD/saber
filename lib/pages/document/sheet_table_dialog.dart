@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:saber/data/documents.dart';
@@ -196,7 +197,7 @@ class _RangeDialogState extends State<_RangeDialog> {
                   _error = null;
                 }),
               ),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('tbl-range'),
               controller: _ctl,
               decoration: InputDecoration(labelText: 'Bereich', helperText: 'Vorgabe: genutzter Bereich', errorText: _error),

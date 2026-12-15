@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
@@ -46,7 +47,7 @@ class _MailFoldersPageState extends State<MailFoldersPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
+        content: TextField(contextMenuBuilder: federContextMenu, controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
           FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('OK')),
@@ -130,7 +131,7 @@ class _MailFoldersPageState extends State<MailFoldersPage> {
           if (_busy) const LinearProgressIndicator(minHeight: 2),
           Padding(
             padding: const EdgeInsets.all(12),
-            child: TextField(
+            child: TextField(contextMenuBuilder: federContextMenu, 
               decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Ordner suchen', isDense: true),
               onChanged: (v) => setState(() => _q = v),
             ),

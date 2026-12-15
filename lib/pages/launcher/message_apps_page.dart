@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/launcher/message_alert.dart';
@@ -59,7 +60,7 @@ class _MessageAppsPageState extends State<MessageAppsPage> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-            child: TextField(
+            child: TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('message-apps-search'),
               decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Apps suchen', border: OutlineInputBorder(), isDense: true),
               onChanged: (v) => setState(() => _query = v),

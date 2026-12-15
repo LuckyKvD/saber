@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -292,7 +293,7 @@ class const _LoginWithNextcloud({
           ],
         ),
         const SizedBox(height: 16),
-        TextField(
+        TextField(contextMenuBuilder: federContextMenu, 
           autocorrect: false,
           autofillHints: const [AutofillHints.url],
           controller: serverUrlController,

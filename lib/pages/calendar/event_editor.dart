@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import '../../components/wheel_picker.dart';
@@ -236,7 +237,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: num,
                 autofocus: true,
                 keyboardType: TextInputType.number,
@@ -393,7 +394,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
               const Text('Alle '),
               SizedBox(
                 width: 64,
-                child: TextFormField(
+                child: TextFormField(contextMenuBuilder: federContextMenu, 
                   key: ValueKey('int-${_rep.kind}'),
                   initialValue: '${_rep.interval}',
                   keyboardType: TextInputType.number,
@@ -447,7 +448,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
               if (_rep.end == RepeatEnd.count)
                 SizedBox(
                   width: 96,
-                  child: TextFormField(
+                  child: TextFormField(contextMenuBuilder: federContextMenu, 
                     initialValue: '${_rep.count}',
                     keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
@@ -567,7 +568,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
                 ),
                 child: Text(widget.instanceOnly ? 'Dieser Termin hat Teilnehmer. Sie gelten für die ganze Serie und bleiben unverändert.' : 'Dieser Termin hat Teilnehmer, die ein anderer eingeladen hat. Teilnehmer und Einladungen bleiben unverändert erhalten.'),
               ),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               controller: _title,
               autofocus: e == null,
               textCapitalization: TextCapitalization.sentences,
@@ -631,7 +632,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
               }),
             ),
             const SizedBox(height: 12),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               controller: _location,
               decoration: withPhoneCall(InputDecoration(
                 labelText: 'Ort',
@@ -648,7 +649,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
               ), _location),
             ),
             const SizedBox(height: 12),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               controller: _desc,
               minLines: 3,
               maxLines: 8,

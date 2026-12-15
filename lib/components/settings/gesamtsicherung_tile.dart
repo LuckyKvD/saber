@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -160,7 +161,7 @@ class _GesamtsicherungTileState extends State<GesamtsicherungTile> {
             children: [
               const Text('Es gilt das Passwort bzw. der Wiederherstellungsschlüssel vom Tag der Sicherung.'),
               const SizedBox(height: 12),
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('gs-secret'),
                 controller: c,
                 obscureText: !useKey,

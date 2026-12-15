@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -1611,7 +1612,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: controller, autofocus: true),
+        content: TextField(contextMenuBuilder: federContextMenu, controller: controller, autofocus: true),
         actions: [
           TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
           TextButton(
@@ -2254,7 +2255,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
-        content: TextField(
+        content: TextField(contextMenuBuilder: federContextMenu, 
           controller: ctl,
           autofocus: true,
           keyboardType: TextInputType.number,
@@ -2426,7 +2427,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
-        content: TextField(
+        content: TextField(contextMenuBuilder: federContextMenu, 
           key: const Key('pw-field'),
           controller: ctl,
           autofocus: true,
@@ -2619,7 +2620,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             final problem = t.isEmpty ? null : Workbook.nameProblem(t);
             return AlertDialog(
               title: Text('Name für ${_rangeName}'),
-              content: TextField(
+              content: TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('name-field'),
                 controller: ctl,
                 autofocus: true,
@@ -2818,8 +2819,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: fq, autofocus: true, decoration: const InputDecoration(labelText: 'Suchen')),
-                TextField(controller: fr, decoration: const InputDecoration(labelText: 'Ersetzen durch')),
+                TextField(contextMenuBuilder: federContextMenu, controller: fq, autofocus: true, decoration: const InputDecoration(labelText: 'Suchen')),
+                TextField(contextMenuBuilder: federContextMenu, controller: fr, decoration: const InputDecoration(labelText: 'Ersetzen durch')),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Groß-/Kleinschreibung beachten'),
@@ -3199,7 +3200,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               onPressed: _pickList,
             ),
           Expanded(
-            child: TextField(
+            child: TextField(contextMenuBuilder: federContextMenu, 
               controller: _fx,
               focusNode: _fxFocus,
               onChanged: _onFieldChanged,

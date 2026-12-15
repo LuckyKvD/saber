@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -201,7 +202,7 @@ class _MediathekTabState extends State<_MediathekTab> {
           if (!_favs)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: TextField(
+              child: TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('mt-search'),
                 controller: _text,
                 decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Titel oder Sendung suchen', isDense: true),
@@ -519,8 +520,8 @@ class _LivePanelState extends State<LivePanel> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(key: const Key('live-name'), controller: name, decoration: const InputDecoration(labelText: 'Name')),
-            TextField(key: const Key('live-url'), controller: url, keyboardType: TextInputType.url, maxLines: 3, minLines: 1, decoration: const InputDecoration(labelText: 'Stream-Adresse (https://…m3u8)')),
+            TextField(contextMenuBuilder: federContextMenu, key: const Key('live-name'), controller: name, decoration: const InputDecoration(labelText: 'Name')),
+            TextField(contextMenuBuilder: federContextMenu, key: const Key('live-url'), controller: url, keyboardType: TextInputType.url, maxLines: 3, minLines: 1, decoration: const InputDecoration(labelText: 'Stream-Adresse (https://…m3u8)')),
           ],
         ),
         actions: [
@@ -580,7 +581,7 @@ class _LivePanelState extends State<LivePanel> {
           children: [
             Text('${c.name} · ${n.span}', style: Theme.of(ctx).textTheme.bodySmall),
             if (n.subtitle.isNotEmpty) ...[const SizedBox(height: 8), Text(n.subtitle)],
-            if (n.description.isNotEmpty) ...[const SizedBox(height: 8), SelectableText(n.description)],
+            if (n.description.isNotEmpty) ...[const SizedBox(height: 8), SelectableText(contextMenuBuilder: federContextMenu, n.description)],
           ],
         ),
       ),
@@ -780,7 +781,7 @@ class _SaveDialogState extends State<SaveDialog> {
 
   Widget _field(String label, TextEditingController c, {Key? key, TextInputType? type, String? helper}) => Padding(
     padding: const EdgeInsets.only(top: 8),
-    child: TextField(key: key, controller: c, keyboardType: type, decoration: InputDecoration(labelText: label, helperText: helper, helperMaxLines: 2, border: const OutlineInputBorder(), isDense: true), onChanged: (_) => setState(() {})),
+    child: TextField(contextMenuBuilder: federContextMenu, key: key, controller: c, keyboardType: type, decoration: InputDecoration(labelText: label, helperText: helper, helperMaxLines: 2, border: const OutlineInputBorder(), isDense: true), onChanged: (_) => setState(() {})),
   );
 
   @override
@@ -861,7 +862,7 @@ class _SaveDialogState extends State<SaveDialog> {
             ],
             const SizedBox(height: 12),
             Text('Wird gespeichert als:', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-            SelectableText(_plan.path, key: const Key('save-preview')),
+            SelectableText(contextMenuBuilder: federContextMenu, _plan.path, key: const Key('save-preview')),
           ],
         ),
       ),

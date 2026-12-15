@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:ui' show FontFeature;
 
@@ -248,7 +249,7 @@ class _CalcPageState extends State<CalcPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: ctl, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
+        content: TextField(contextMenuBuilder: federContextMenu, controller: ctl, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
           FilledButton(onPressed: () => Navigator.pop(ctx, ctl.text.trim()), child: const Text('OK')),

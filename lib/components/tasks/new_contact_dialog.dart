@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:typed_data';
 
 import 'package:saber/components/phone_call_button.dart';
@@ -346,9 +347,9 @@ class _NewContactDialogState extends State<NewContactDialog> {
         padding: const EdgeInsets.only(top: 8),
         child: Row(
           children: [
-            SizedBox(width: 100, child: TextField(key: Key('$key-zip'), controller: c[1], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'PLZ', isDense: true, border: OutlineInputBorder()))),
+            SizedBox(width: 100, child: TextField(contextMenuBuilder: federContextMenu, key: Key('$key-zip'), controller: c[1], keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'PLZ', isDense: true, border: OutlineInputBorder()))),
             const SizedBox(width: 8),
-            Expanded(child: TextField(key: Key('$key-city'), controller: c[2], textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Ort', isDense: true, border: OutlineInputBorder()))),
+            Expanded(child: TextField(contextMenuBuilder: federContextMenu, key: Key('$key-city'), controller: c[2], textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Ort', isDense: true, border: OutlineInputBorder()))),
           ],
         ),
       ),
@@ -394,12 +395,12 @@ class _NewContactDialogState extends State<NewContactDialog> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(width: 110, child: TextField(key: Key('new-contact-extra-label-$i'), controller: _rows[i].label, decoration: const InputDecoration(labelText: 'Bezeichnung', isDense: true, border: OutlineInputBorder()))),
+              SizedBox(width: 110, child: TextField(contextMenuBuilder: federContextMenu, key: Key('new-contact-extra-label-$i'), controller: _rows[i].label, decoration: const InputDecoration(labelText: 'Bezeichnung', isDense: true, border: OutlineInputBorder()))),
               const SizedBox(width: 6),
               Expanded(
                 child: _rows[i].date
                     ? OutlinedButton(key: Key('new-contact-extra-date-$i'), onPressed: () => _pickRowDate(_rows[i]), child: Text(_rows[i].when == null ? 'Datum wählen' : _showDate(_rows[i].when!, _rows[i].noYear)))
-                    : TextField(key: Key('new-contact-extra-value-$i'), controller: _rows[i].value, decoration: const InputDecoration(labelText: 'Wert', isDense: true, border: OutlineInputBorder())),
+                    : TextField(contextMenuBuilder: federContextMenu, key: Key('new-contact-extra-value-$i'), controller: _rows[i].value, decoration: const InputDecoration(labelText: 'Wert', isDense: true, border: OutlineInputBorder())),
               ),
               PopupMenuButton<String>(
                 key: Key('new-contact-extra-menu-$i'),
@@ -432,7 +433,7 @@ class _NewContactDialogState extends State<NewContactDialog> {
 
   Widget _field(String key, TextEditingController c, String label, {TextInputType? type, TextCapitalization cap = TextCapitalization.none, int lines = 1}) => Padding(
     padding: const EdgeInsets.only(top: 8),
-    child: TextField(
+    child: TextField(contextMenuBuilder: federContextMenu, 
       key: Key(key),
       controller: c,
       keyboardType: type,

@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/data/kino/kino_library.dart';
@@ -62,7 +63,7 @@ class _KinoDetailPageState extends State<KinoDetailPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(
+                TextField(contextMenuBuilder: federContextMenu, 
                   controller: c,
                   autofocus: true,
                   decoration: InputDecoration(

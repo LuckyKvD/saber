@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
@@ -57,7 +58,7 @@ class _SheetsPageState extends State<SheetsPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: controller, autofocus: true),
+        content: TextField(contextMenuBuilder: federContextMenu, controller: controller, autofocus: true),
         actions: [
           TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
           TextButton(

@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/shelf/cover_widgets.dart';
@@ -135,7 +136,7 @@ class _NewNotebookDialogState extends State<_NewNotebookDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: controller,
                 autofocus: true,
                 decoration: const InputDecoration(labelText: 'Titel'),

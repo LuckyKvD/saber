@@ -1,4 +1,5 @@
 
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/pages/kino/mediathek_page.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,7 +78,7 @@ class _KinoPageState extends State<KinoPage> {
           children: [
             const Text('Kostenlos auf themoviedb.org (Einstellungen → API). Der Schlüssel bleibt nur auf diesem Gerät.'),
             const SizedBox(height: 8),
-            TextField(key: const Key('kino-key'), controller: c, autofocus: true, decoration: const InputDecoration(hintText: 'API-Schlüssel oder Zugriffstoken')),
+            TextField(contextMenuBuilder: federContextMenu, key: const Key('kino-key'), controller: c, autofocus: true, decoration: const InputDecoration(hintText: 'API-Schlüssel oder Zugriffstoken')),
           ],
         ),
         actions: [
@@ -133,7 +134,7 @@ class _KinoPageState extends State<KinoPage> {
       child: Scaffold(
         appBar: AppBar(
           title: _searching
-              ? TextField(autofocus: true, decoration: const InputDecoration(hintText: 'Titel suchen', border: InputBorder.none), onChanged: (v) => setState(() => _query = v))
+              ? TextField(contextMenuBuilder: federContextMenu, autofocus: true, decoration: const InputDecoration(hintText: 'Titel suchen', border: InputBorder.none), onChanged: (v) => setState(() => _query = v))
               : const Text('Kino'),
           actions: [
             if (stows.kinoMediathekOn.value || stows.kinoLiveOn.value)

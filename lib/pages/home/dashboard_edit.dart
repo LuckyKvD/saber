@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import '../../components/wheel_picker.dart';
 import 'package:saber/data/default_targets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -186,8 +187,8 @@ Future<bool> showEventEditor(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextField(controller: title, autofocus: event == null, decoration: const InputDecoration(labelText: 'Titel')),
-                  TextField(controller: place, decoration: const InputDecoration(labelText: 'Ort (optional)')),
+                  TextField(contextMenuBuilder: federContextMenu, controller: title, autofocus: event == null, decoration: const InputDecoration(labelText: 'Titel')),
+                  TextField(contextMenuBuilder: federContextMenu, controller: place, decoration: const InputDecoration(labelText: 'Ort (optional)')),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Ganztägig'),

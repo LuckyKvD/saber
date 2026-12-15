@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -84,7 +85,7 @@ Future<NewLudo?> showNewLudoDialog(BuildContext context) {
                     ),
                   ),
                 for (var i = 0; i < 4; i++)
-                  if (cfg[i] != 0) TextField(key: Key('ludo-name-$i'), controller: names[i], maxLength: 14, decoration: InputDecoration(labelText: 'Name (${_seatNames[i]})', counterText: '')),
+                  if (cfg[i] != 0) TextField(contextMenuBuilder: federContextMenu, key: Key('ludo-name-$i'), controller: names[i], maxLength: 14, decoration: InputDecoration(labelText: 'Name (${_seatNames[i]})', counterText: '')),
                 if (cfg.contains(2))
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -105,7 +106,7 @@ Future<NewLudo?> showNewLudoDialog(BuildContext context) {
                   value: table,
                   onChanged: (v) => setS(() => table = v),
                 ),
-                TextField(key: const Key('ludo-game-name'), controller: game, maxLength: 30, decoration: const InputDecoration(labelText: 'Name der Partie')),
+                TextField(contextMenuBuilder: federContextMenu, key: const Key('ludo-game-name'), controller: game, maxLength: 30, decoration: const InputDecoration(labelText: 'Name der Partie')),
                 if (!ok) const Text('Mindestens zwei Spieler, davon ein Mensch.', style: TextStyle(color: Colors.redAccent)),
               ],
             ),

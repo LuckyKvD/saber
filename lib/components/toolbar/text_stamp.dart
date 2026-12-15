@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/images/safe_render.dart';
@@ -231,7 +232,7 @@ class _TextStampDialogState extends State<_TextStampDialog> {
               ],
             ),
             const SizedBox(height: 12),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               controller: controller,
               decoration: const InputDecoration(
                 labelText: 'Eigener Text',

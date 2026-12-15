@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/kino/kino_library.dart';
@@ -174,7 +175,7 @@ Future<void> editKinoGenres(BuildContext context, KinoEntry e) async {
         children: [
           const Text('Mit Komma trennen. Das erste Genre bestimmt die Gruppe bei „nach Genre“. Leer lassen setzt auf die Genres von TMDB zurück.'),
           const SizedBox(height: 8),
-          TextField(key: const Key('kino-genres-field'), controller: c, autofocus: true),
+          TextField(contextMenuBuilder: federContextMenu, key: const Key('kino-genres-field'), controller: c, autofocus: true),
         ],
       ),
       actions: [
@@ -199,7 +200,7 @@ Future<void> renameKinoEntry(BuildContext context, KinoEntry e) async {
         children: [
           const Text('Nur in Feder, die Datei wird nicht umbenannt. Leer lassen setzt den Titel zurück.'),
           const SizedBox(height: 8),
-          TextField(key: const Key('kino-rename'), controller: c, autofocus: true),
+          TextField(contextMenuBuilder: federContextMenu, key: const Key('kino-rename'), controller: c, autofocus: true),
         ],
       ),
       actions: [
@@ -267,15 +268,15 @@ class _TraktDialogState extends State<TraktDialog> {
             Text(linked ? 'Verbunden. Ein fertig gesehener Film bzw. eine Folge wird an Trakt gemeldet; wartende Meldungen: ${lib.traktQueue.length}.' : 'Lege auf trakt.tv unter Einstellungen → Your API Apps eine App an (Redirect URI: urn:ietf:wg:oauth:2.0:oob) und trage die Client-ID ein. Ein Client-Secret ist nur nötig, wenn Trakt für die App eins ausgestellt hat; neue Apps haben keins (PKCE). Alles bleibt nur auf diesem Gerät.'),
             if (!linked) ...[
               const SizedBox(height: 8),
-              TextField(key: const Key('trakt-id'), controller: _id, decoration: const InputDecoration(labelText: 'Client-ID')),
-              TextField(key: const Key('trakt-secret'), controller: _secret, decoration: const InputDecoration(labelText: 'Client-Secret (leer lassen, wenn keins)')),
+              TextField(contextMenuBuilder: federContextMenu, key: const Key('trakt-id'), controller: _id, decoration: const InputDecoration(labelText: 'Client-ID')),
+              TextField(contextMenuBuilder: federContextMenu, key: const Key('trakt-secret'), controller: _secret, decoration: const InputDecoration(labelText: 'Client-Secret (leer lassen, wenn keins)')),
             ],
             if (_code != null) ...[
               const SizedBox(height: 12),
               const Text('Gib diesen Code auf trakt.tv/activate ein:'),
               Row(
                 children: [
-                  SelectableText(_code!.userCode, key: const Key('trakt-code'), style: Theme.of(context).textTheme.headlineSmall),
+                  SelectableText(contextMenuBuilder: federContextMenu, _code!.userCode, key: const Key('trakt-code'), style: Theme.of(context).textTheme.headlineSmall),
                   IconButton(tooltip: 'Kopieren', icon: const Icon(Icons.copy), onPressed: () => Clipboard.setData(ClipboardData(text: _code!.userCode))),
                 ],
               ),

@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/saber_theme.dart';
@@ -113,7 +114,7 @@ class _AdaptiveTextFieldState extends State<AdaptiveTextField> {
     } else {
       return FocusTraversalOrder(
         order: widget.focusOrder,
-        child: TextFormField(
+        child: TextFormField(contextMenuBuilder: federContextMenu, 
           controller: widget.controller,
           autofillHints: widget.autofillHints,
           keyboardType: keyboardType,

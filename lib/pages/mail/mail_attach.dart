@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -161,7 +162,7 @@ Future<T?> _pickFromList<T>(BuildContext context, String title, List<T> items, S
                     Padding(padding: const EdgeInsets.all(12), child: Text(title, style: Theme.of(ctx).textTheme.titleMedium)),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: TextField(
+                      child: TextField(contextMenuBuilder: federContextMenu, 
                         decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Suchen', isDense: true),
                         onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
                       ),

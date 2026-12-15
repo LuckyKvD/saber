@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:saber/data/sheet/sheet_pdf.dart';
 
@@ -78,7 +79,7 @@ Future<PrintChoice?> showPrintDialog(
                     onChanged: (v) => setState(() => o.fit = v ?? o.fit),
                   ),
                   if (o.fit == PrintFit.none)
-                    TextField(
+                    TextField(contextMenuBuilder: federContextMenu, 
                       controller: percent,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(labelText: 'Maßstab (%)', suffixText: '%'),
@@ -97,7 +98,7 @@ Future<PrintChoice?> showPrintDialog(
                     onChanged: (v) => setState(() => o.headings = v ?? false),
                     title: const Text('Zeilen- und Spaltenüberschriften drucken'),
                   ),
-                  TextField(
+                  TextField(contextMenuBuilder: federContextMenu, 
                     controller: header,
                     decoration: const InputDecoration(
                       labelText: 'Kopfzeile',
@@ -105,7 +106,7 @@ Future<PrintChoice?> showPrintDialog(
                       helperMaxLines: 2,
                     ),
                   ),
-                  TextField(controller: footer, decoration: const InputDecoration(labelText: 'Fußzeile')),
+                  TextField(contextMenuBuilder: federContextMenu, controller: footer, decoration: const InputDecoration(labelText: 'Fußzeile')),
                   const SizedBox(height: 10),
                   Text(
                     'Seitenumbrüche setzt du über langes Drücken auf einen Zeilen- oder Spaltenkopf. '

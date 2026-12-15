@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -165,7 +166,7 @@ class _RecoveryRenewPageState extends State<RecoveryRenewPage> {
             ),
           ))
           ..add(const SizedBox(height: 16))
-          ..add(TextField(
+          ..add(TextField(contextMenuBuilder: federContextMenu, 
             key: const Key('renew-password'),
             controller: _pw,
             obscureText: _hide,
@@ -187,7 +188,7 @@ class _RecoveryRenewPageState extends State<RecoveryRenewPage> {
           ..add(Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(border: Border.all(color: cs.outline), borderRadius: BorderRadius.circular(8)),
-            child: SelectableText(key!, key: const Key('renew-key'), style: const TextStyle(fontFamily: 'monospace', fontSize: 18, height: 1.5)),
+            child: SelectableText(contextMenuBuilder: federContextMenu, key!, key: const Key('renew-key'), style: const TextStyle(fontFamily: 'monospace', fontSize: 18, height: 1.5)),
           ))
           ..add(Wrap(
             spacing: 8,
@@ -202,9 +203,9 @@ class _RecoveryRenewPageState extends State<RecoveryRenewPage> {
         children
           ..add(Text('Zur Kontrolle: Tippe die Gruppen ${_blocks[0] + 1} und ${_blocks[1] + 1} (von links gezählt, je fünf Zeichen) von deinem Zettel ab.'))
           ..add(const SizedBox(height: 12))
-          ..add(TextField(key: const Key('renew-a'), controller: _a, autocorrect: false, textCapitalization: TextCapitalization.characters, decoration: InputDecoration(labelText: 'Gruppe ${_blocks[0] + 1}', border: const OutlineInputBorder())))
+          ..add(TextField(contextMenuBuilder: federContextMenu, key: const Key('renew-a'), controller: _a, autocorrect: false, textCapitalization: TextCapitalization.characters, decoration: InputDecoration(labelText: 'Gruppe ${_blocks[0] + 1}', border: const OutlineInputBorder())))
           ..add(const SizedBox(height: 12))
-          ..add(TextField(key: const Key('renew-b'), controller: _b, autocorrect: false, textCapitalization: TextCapitalization.characters, decoration: InputDecoration(labelText: 'Gruppe ${_blocks[1] + 1}', border: const OutlineInputBorder())))
+          ..add(TextField(contextMenuBuilder: federContextMenu, key: const Key('renew-b'), controller: _b, autocorrect: false, textCapitalization: TextCapitalization.characters, decoration: InputDecoration(labelText: 'Gruppe ${_blocks[1] + 1}', border: const OutlineInputBorder())))
           ..add(const SizedBox(height: 12))
           ..add(FilledButton(key: const Key('renew-commit'), onPressed: _busy ? null : _commit, child: _busy ? const _Spin() : const Text('Speichern')))
           ..add(TextButton(onPressed: _busy ? null : () => setState(() => _step = _Step.show), child: const Text('Zurück zum Schlüssel')));

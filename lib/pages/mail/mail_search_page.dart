@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -131,7 +132,7 @@ class _MailSearchPageState extends State<MailSearchPage> {
     final server = _server;
     return Scaffold(
       appBar: AppBar(
-        title: TextField(
+        title: TextField(contextMenuBuilder: federContextMenu, 
           key: const Key('mail-search-field'),
           controller: _query,
           autofocus: true,

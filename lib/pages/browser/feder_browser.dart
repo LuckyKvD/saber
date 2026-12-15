@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -737,7 +738,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
             children: [
               Text('Zusammenfassung', style: Theme.of(ctx).textTheme.titleMedium),
               const SizedBox(height: 8),
-              SelectableText(r),
+              SelectableText(contextMenuBuilder: federContextMenu, r),
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerLeft,
@@ -796,7 +797,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
             ],
           ),
           titleSpacing: 0,
-          title: TextField(
+          title: TextField(contextMenuBuilder: federContextMenu, 
             key: const Key('browser-address'),
             controller: _addr,
             focusNode: _focus,

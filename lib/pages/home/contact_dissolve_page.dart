@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -175,7 +176,7 @@ class _ContactDissolvePageState extends State<ContactDissolvePage> {
               const SizedBox(height: 6),
               const Text('Bei einem Google-Konto verschwinden sie auch online und auf anderen Geräten.'),
               const SizedBox(height: 12),
-              TextField(key: const Key('cleanup-confirm'), controller: text, decoration: const InputDecoration(labelText: 'Zur Bestätigung LÖSCHEN tippen'), onChanged: (_) => setD(() {})),
+              TextField(contextMenuBuilder: federContextMenu, key: const Key('cleanup-confirm'), controller: text, decoration: const InputDecoration(labelText: 'Zur Bestätigung LÖSCHEN tippen'), onChanged: (_) => setD(() {})),
             ],
           ),
           actions: [

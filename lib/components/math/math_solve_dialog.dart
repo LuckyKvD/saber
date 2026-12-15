@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/math/math_solver.dart';
@@ -93,7 +94,7 @@ class _MathDialogState extends State<_MathDialog> {
                     style: TextStyle(color: colorScheme.error),
                   ),
                 ),
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: _text,
                 autofocus: widget.candidates.isEmpty,
                 minLines: 1,
@@ -130,7 +131,7 @@ class _MathDialogState extends State<_MathDialog> {
                     color: colorScheme.secondaryContainer,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: SelectableText(
+                  child: SelectableText(contextMenuBuilder: federContextMenu, 
                     solution.result,
                     style: textTheme.titleLarge?.copyWith(
                       color: colorScheme.onSecondaryContainer,
@@ -143,7 +144,7 @@ class _MathDialogState extends State<_MathDialog> {
                 for (final step in solution.steps)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
-                    child: SelectableText(step),
+                    child: SelectableText(contextMenuBuilder: federContextMenu, step),
                   ),
                 if (solution.note != null)
                   Padding(

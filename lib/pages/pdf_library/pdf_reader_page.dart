@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -185,7 +186,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Titel')),
+        content: TextField(contextMenuBuilder: federContextMenu, controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'Titel')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
           FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('OK')),

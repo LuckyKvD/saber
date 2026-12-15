@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -2321,7 +2322,7 @@ class EditorState extends State<Editor> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (problem != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(problem)),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('selection-call-number'),
               controller: controller,
               keyboardType: TextInputType.phone,
@@ -2435,7 +2436,7 @@ class EditorState extends State<Editor> {
                   ),
                 const Text('Erkannter Text (zum Korrigieren antippen):'),
                 const SizedBox(height: 8),
-                TextField(
+                TextField(contextMenuBuilder: federContextMenu, 
                   controller: controller,
                   minLines: 3,
                   maxLines: 12,
@@ -2859,7 +2860,7 @@ class EditorState extends State<Editor> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Als Vorlage speichern'),
-        content: TextField(
+        content: TextField(contextMenuBuilder: federContextMenu, 
           controller: controller,
           autofocus: true,
           maxLength: 40,
@@ -4263,7 +4264,7 @@ class EditorState extends State<Editor> {
                     : Form(
                         key: _filenameFormKey,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
-                        child: TextFormField(
+                        child: TextFormField(contextMenuBuilder: federContextMenu, 
                           decoration: const InputDecoration(
                             border: InputBorder.none,
                           ),
@@ -4790,7 +4791,7 @@ class EditorState extends State<Editor> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Lesezeichen'),
-        content: TextField(
+        content: TextField(contextMenuBuilder: federContextMenu, 
           controller: controller,
           autofocus: true,
           decoration: const InputDecoration(labelText: 'Name'),
@@ -4938,7 +4939,7 @@ class EditorState extends State<Editor> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Ziel-Seite'),
-        content: TextField(
+        content: TextField(contextMenuBuilder: federContextMenu, 
           controller: pageController,
           keyboardType: TextInputType.number,
           autofocus: true,

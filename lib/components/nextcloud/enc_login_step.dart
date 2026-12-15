@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
@@ -162,7 +163,7 @@ class EncLoginStep extends HookWidget {
             ),
           );
 
-    Widget passwordField(TextEditingController c, String label) => TextField(
+    Widget passwordField(TextEditingController c, String label) => TextField(contextMenuBuilder: federContextMenu, 
       controller: c,
       obscureText: hidePw.value,
       autocorrect: false,
@@ -224,7 +225,7 @@ class EncLoginStep extends HookWidget {
           ..add(const SizedBox(height: 16))
           ..add(
             useRecovery.value
-                ? TextField(
+                ? TextField(contextMenuBuilder: federContextMenu, 
                     controller: recoveryInput,
                     autocorrect: false,
                     enableSuggestions: false,
@@ -317,7 +318,7 @@ class EncLoginStep extends HookWidget {
                 border: Border.all(color: colorScheme.outline),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: SelectableText(
+              child: SelectableText(contextMenuBuilder: federContextMenu, 
                 key,
                 style: const TextStyle(
                   fontFamily: 'monospace',

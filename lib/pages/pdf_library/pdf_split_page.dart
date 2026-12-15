@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
@@ -32,7 +33,7 @@ Future<String?> pickPdfBook(BuildContext context, {String? excludeKey}) async {
               height: 420,
               child: Column(
                 children: [
-                  TextField(
+                  TextField(contextMenuBuilder: federContextMenu, 
                     autofocus: false,
                     decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Suchen'),
                     onChanged: (v) => setS(() => q = v.trim().toLowerCase()),

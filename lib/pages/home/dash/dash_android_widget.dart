@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
@@ -117,7 +118,7 @@ class _HostWidgetPickerPageState extends State<HostWidgetPickerPage> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: TextField(
+            child: TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('host-widget-search'),
               decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'App oder Widget suchen', border: OutlineInputBorder(), isDense: true),
               onChanged: (v) => setState(() => _query = v),

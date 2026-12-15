@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import '../../components/wheel_picker.dart';
 import 'dart:async';
 import 'package:saber/data/net_errors.dart';
@@ -589,7 +590,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 height: 460,
                 child: Column(
                   children: [
-                    TextField(
+                    TextField(contextMenuBuilder: federContextMenu, 
                       key: const Key('contact-search'),
                       decoration: const InputDecoration(
                         prefixIcon: Icon(Icons.search),

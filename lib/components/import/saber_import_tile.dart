@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/import/saber_importer.dart';
@@ -124,7 +125,7 @@ class _ImportDialog extends HookWidget {
                 'dort nichts.',
               ),
               const SizedBox(height: 12),
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: password,
                 obscureText: hide.value,
                 autocorrect: false,

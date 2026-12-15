@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:go_router/go_router.dart';
 import 'package:saber/data/news/news_badge.dart';
 import 'package:saber/data/news/news_cache.dart';
@@ -1003,7 +1004,7 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
                 ),
               );
             }
-            return AdaptiveTextSelectionToolbar.buttonItems(anchors: state.contextMenuAnchors, buttonItems: items);
+            return federToolbar(ctx, items, state.contextMenuAnchors);
           },
           child: ListView(
           padding: const EdgeInsets.all(16),

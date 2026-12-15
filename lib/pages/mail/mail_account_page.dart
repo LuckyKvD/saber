@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_color.dart';
@@ -134,7 +135,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
 
   Widget _field(TextEditingController c, String label, {String? hint, TextInputType? type, bool obscure = false, ValueChanged<String>? onChanged}) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: TextField(
+    child: TextField(contextMenuBuilder: federContextMenu, 
       controller: c,
       decoration: InputDecoration(labelText: label, hintText: hint),
       keyboardType: type,

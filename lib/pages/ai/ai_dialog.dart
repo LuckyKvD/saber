@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -149,7 +150,7 @@ class _AiDialogState extends State<_AiDialog> {
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: t.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
-              child: SelectableText(f.formula, key: const Key('ai-formula'), style: const TextStyle(fontFamily: 'monospace', fontSize: 16)),
+              child: SelectableText(contextMenuBuilder: federContextMenu, f.formula, key: const Key('ai-formula'), style: const TextStyle(fontFamily: 'monospace', fontSize: 16)),
             ),
             if (preview != null) ...[
               const SizedBox(height: 8),
@@ -189,7 +190,7 @@ class _AiDialogState extends State<_AiDialog> {
             ? _formulaResult(context, formula)
             : SizedBox(
                 width: 520,
-                child: SingleChildScrollView(child: SelectableText(_result!, key: const Key('ai-result'))),
+                child: SingleChildScrollView(child: SelectableText(contextMenuBuilder: federContextMenu, _result!, key: const Key('ai-result'))),
               ),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Verwerfen')),
@@ -234,7 +235,7 @@ class _AiDialogState extends State<_AiDialog> {
                   title: Text(t.label),
                   onChanged: (v) => setState(() => _task = v!),
                 ),
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: _wish,
                 decoration: InputDecoration(labelText: widget.wishLabel, isDense: true),
                 minLines: 1,

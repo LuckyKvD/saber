@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:convert';
 
 import 'package:flutter_quill/flutter_quill.dart';
@@ -144,7 +145,7 @@ class _MailSignaturePageState extends State<MailSignaturePage> with SingleTicker
               constraints: const BoxConstraints(minHeight: 140),
               decoration: BoxDecoration(border: Border.all(color: Theme.of(context).dividerColor), borderRadius: BorderRadius.circular(6)),
               padding: const EdgeInsets.all(8),
-              child: QuillEditor(controller: _quill, focusNode: _focus, scrollController: _editorScroll, config: const QuillEditorConfig(placeholder: 'Name, Anschrift, Telefon …', minHeight: 120, padding: EdgeInsets.zero, scrollable: false, autoFocus: false, expands: false)),
+              child: QuillEditor(controller: _quill, focusNode: _focus, scrollController: _editorScroll, config: const QuillEditorConfig(contextMenuBuilder: federQuillMenu, placeholder: 'Name, Anschrift, Telefon …', minHeight: 120, padding: EdgeInsets.zero, scrollable: false, autoFocus: false, expands: false)),
             ),
             const SizedBox(height: 8),
             Row(
@@ -174,7 +175,7 @@ class _MailSignaturePageState extends State<MailSignaturePage> with SingleTicker
           ] else ...[
             const Text('HTML der Signatur einfügen, z. B. aus einem anderen Mailprogramm. Skripte und Formulare werden entfernt.'),
             const SizedBox(height: 8),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('signature-raw'),
               controller: _raw,
               maxLines: 12,

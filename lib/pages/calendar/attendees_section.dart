@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/attendee.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
@@ -182,7 +183,7 @@ class _AddDialogState extends State<_AddDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('attendee-query'),
               controller: _q,
               autofocus: true,

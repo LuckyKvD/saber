@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -142,7 +143,7 @@ class _MauMauPageState extends State<MauMauPage> with WidgetsBindingObserver {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Dein Name bei Mau-Mau'),
-        content: TextField(key: const Key('maumau-name'), controller: ctrl, autofocus: true, maxLength: 20, decoration: const InputDecoration(labelText: 'Name')),
+        content: TextField(contextMenuBuilder: federContextMenu, key: const Key('maumau-name'), controller: ctrl, autofocus: true, maxLength: 20, decoration: const InputDecoration(labelText: 'Name')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
           FilledButton(key: const Key('maumau-name-ok'), onPressed: () => Navigator.pop(c, ctrl.text), child: const Text('OK')),

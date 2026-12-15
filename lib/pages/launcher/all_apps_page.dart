@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -269,7 +270,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
-        content: TextField(
+        content: TextField(contextMenuBuilder: federContextMenu, 
           key: const Key('folder-name'),
           controller: c,
           autofocus: true,
@@ -382,7 +383,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: TextField(
+              child: TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('apps-search'),
                 controller: _search,
                 autofocus: widget.autofocusSearch,
@@ -692,7 +693,7 @@ class _AppPickerDialogState extends State<_AppPickerDialog> {
         height: 440,
         child: Column(
           children: [
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('app-picker-search'),
               decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Apps suchen', isDense: true, border: OutlineInputBorder()),
               onChanged: (v) => setState(() => _query = v),

@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import '../../components/wheel_picker.dart';
 import 'dart:async';
 import 'dart:io';
@@ -321,7 +322,7 @@ class _DiaryPageState extends State<DiaryPage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('diary-place-field'),
               controller: controller,
               autofocus: true,
@@ -360,7 +361,7 @@ class _DiaryPageState extends State<DiaryPage> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: controller, autofocus: true),
+        content: TextField(contextMenuBuilder: federContextMenu, controller: controller, autofocus: true),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),

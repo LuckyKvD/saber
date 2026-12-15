@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/pdf_lab/pdf_append.dart';
@@ -34,7 +35,7 @@ class _PdfFormTextInputState extends State<PdfFormTextInput> {
     final style = TextStyle(fontSize: pt * widget.scale, height: 1.1, color: Colors.black);
     return ColoredBox(
       color: pdfFormFill,
-      child: TextField(
+      child: TextField(contextMenuBuilder: federContextMenu, 
         controller: _c,
         readOnly: f.readOnly,
         obscureText: f.password,

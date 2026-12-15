@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ai/ai_client.dart';
@@ -113,7 +114,7 @@ class _AiSettingsDialogState extends State<_AiSettingsDialog> {
                     _load();
                   }),
                 ),
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: _key,
                 obscureText: !_show,
                 autocorrect: false,
@@ -135,7 +136,7 @@ class _AiSettingsDialogState extends State<_AiSettingsDialog> {
                 icon: const Icon(Icons.paste, size: 18),
                 label: const Text('Aus Zwischenablage einfügen'),
               ),
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: _model,
                 autocorrect: false,
                 decoration: const InputDecoration(

@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import 'package:go_router/go_router.dart';
@@ -105,7 +106,7 @@ class _HandwritingSearchPageState extends State<HandwritingSearchPage> {
     final scheme = ColorScheme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: TextField(
+        title: TextField(contextMenuBuilder: federContextMenu, 
           controller: _controller,
           autofocus: true,
           textInputAction: TextInputAction.search,

@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ai/ai_client.dart';
@@ -119,7 +120,7 @@ class _AiWriteDialogState extends State<_AiWriteDialog> {
         title: const Text('Vorschlag der KI'),
         content: SizedBox(
           width: 520,
-          child: SingleChildScrollView(child: SelectableText(_result!, key: const Key('ai-write-result'))),
+          child: SingleChildScrollView(child: SelectableText(contextMenuBuilder: federContextMenu, _result!, key: const Key('ai-write-result'))),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Verwerfen')),
@@ -168,7 +169,7 @@ class _AiWriteDialogState extends State<_AiWriteDialog> {
                 ],
               ),
               const SizedBox(height: 12),
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('ai-write-wish'),
                 controller: _wish,
                 autofocus: true,
@@ -448,7 +449,7 @@ class _AiTableDialogState extends State<_AiTableDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('ai-table-wish'),
                 controller: _wish,
                 autofocus: true,

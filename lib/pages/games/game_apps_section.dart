@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -190,7 +191,7 @@ class _GameAppPickerState extends State<_GameAppPicker> {
         height: 460,
         child: Column(
           children: [
-            TextField(key: const Key('game-app-search'), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'App suchen'), onChanged: (v) => setState(() => _query = v)),
+            TextField(contextMenuBuilder: federContextMenu, key: const Key('game-app-search'), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'App suchen'), onChanged: (v) => setState(() => _query = v)),
             Expanded(
               child: shown.isEmpty
                   ? const Center(child: Text('Keine passenden Apps gefunden.'))

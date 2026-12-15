@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import '../../components/wheel_picker.dart';
@@ -187,7 +188,7 @@ class _TasksPageState extends State<TasksPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('sub-title'),
                 controller: c,
                 autofocus: true,
@@ -333,7 +334,7 @@ class _TasksPageState extends State<TasksPage> {
     return Scaffold(
       appBar: AppBar(
         title: _searching
-            ? TextField(
+            ? TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('tasks-search'),
                 controller: _search,
                 autofocus: true,

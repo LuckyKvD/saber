@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/mail/server_check.dart';
@@ -103,7 +104,7 @@ class _ServerCheckPageState extends State<ServerCheckPage> {
         children: [
           const Text('Liest nur, was der Server kann. Es werden keine Mails geöffnet. Passwort und Server werden nicht gespeichert.'),
           const SizedBox(height: 12),
-          TextField(
+          TextField(contextMenuBuilder: federContextMenu, 
             key: const Key('server-check-imap'),
             controller: _imapHost,
             decoration: const InputDecoration(labelText: 'IMAP-Server', hintText: 'imap.example.org'),
@@ -116,7 +117,7 @@ class _ServerCheckPageState extends State<ServerCheckPage> {
             children: [
               SizedBox(
                 width: 110,
-                child: TextField(
+                child: TextField(contextMenuBuilder: federContextMenu, 
                   controller: _imapPort,
                   decoration: const InputDecoration(labelText: 'Port'),
                   keyboardType: TextInputType.number,
@@ -140,7 +141,7 @@ class _ServerCheckPageState extends State<ServerCheckPage> {
             ],
           ),
           const SizedBox(height: 8),
-          TextField(
+          TextField(contextMenuBuilder: federContextMenu, 
             controller: _smtpHost,
             decoration: const InputDecoration(labelText: 'SMTP-Server', hintText: 'smtp.example.org'),
             keyboardType: TextInputType.url,
@@ -148,14 +149,14 @@ class _ServerCheckPageState extends State<ServerCheckPage> {
             onChanged: (_) => _smtpTouched = true,
           ),
           const SizedBox(height: 8),
-          TextField(
+          TextField(contextMenuBuilder: federContextMenu, 
             controller: _user,
             decoration: const InputDecoration(labelText: 'Benutzer'),
             keyboardType: TextInputType.emailAddress,
             autocorrect: false,
           ),
           const SizedBox(height: 8),
-          TextField(
+          TextField(contextMenuBuilder: federContextMenu, 
             controller: _password,
             decoration: const InputDecoration(labelText: 'Passwort'),
             obscureText: true,
@@ -212,7 +213,7 @@ class _SectionCard extends StatelessWidget {
                         null => const SizedBox.shrink(),
                       },
                     ),
-                    Expanded(child: SelectableText('${l.label}: ${l.value}')),
+                    Expanded(child: SelectableText(contextMenuBuilder: federContextMenu, '${l.label}: ${l.value}')),
                   ],
                 ),
               ),

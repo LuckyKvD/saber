@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:saber/data/documents.dart';
 
@@ -30,7 +31,7 @@ Future<bool> showImageProps(BuildContext context, DocImage meta) async {
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: TextField(contextMenuBuilder: federContextMenu, 
                       controller: w,
                       decoration: const InputDecoration(labelText: 'Breite (cm)'),
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -38,7 +39,7 @@ Future<bool> showImageProps(BuildContext context, DocImage meta) async {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: TextField(
+                    child: TextField(contextMenuBuilder: federContextMenu, 
                       controller: r,
                       decoration: const InputDecoration(labelText: 'Drehung (Grad)'),
                       keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
@@ -84,7 +85,7 @@ Future<bool> showImageProps(BuildContext context, DocImage meta) async {
                 Row(
                   children: [
                     Expanded(
-                      child: TextField(
+                      child: TextField(contextMenuBuilder: federContextMenu, 
                         controller: x,
                         decoration: const InputDecoration(labelText: 'Abstand links (cm)'),
                         keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
@@ -92,7 +93,7 @@ Future<bool> showImageProps(BuildContext context, DocImage meta) async {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: TextField(
+                      child: TextField(contextMenuBuilder: federContextMenu, 
                         controller: y,
                         decoration: const InputDecoration(labelText: 'Abstand oben (cm)'),
                         keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),

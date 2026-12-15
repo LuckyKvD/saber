@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import '../../components/wheel_picker.dart';
 import 'dart:async';
 
@@ -167,7 +168,7 @@ class _NoteReminderDialogState extends State<_NoteReminderDialog> {
                 onSelectionChanged: (v) => setState(() => _wholeBook = v.first),
               ),
             const SizedBox(height: 8),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               controller: _label,
               decoration: const InputDecoration(labelText: 'Text (optional)', border: OutlineInputBorder()),
             ),
@@ -208,7 +209,7 @@ class _NoteReminderDialogState extends State<_NoteReminderDialog> {
               children: [
                 SizedBox(
                   width: 64,
-                  child: TextField(
+                  child: TextField(contextMenuBuilder: federContextMenu, 
                     controller: _n,
                     enabled: _unit.isNotEmpty,
                     keyboardType: TextInputType.number,

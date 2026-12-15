@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -1246,7 +1247,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         controller: cell.ctl,
         focusNode: cell.focus,
         scrollController: _cellScroll,
-        config: QuillEditorConfig(
+        config: QuillEditorConfig(contextMenuBuilder: federQuillMenu, 
           customStyles: styles,
           autoFocus: true,
           scrollable: false,

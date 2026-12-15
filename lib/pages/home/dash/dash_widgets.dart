@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -1336,7 +1337,7 @@ Future<Map<String, dynamic>?> _pickFile(BuildContext context, String title, List
               if (range != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: TextField(
+                  child: TextField(contextMenuBuilder: federContextMenu, 
                     key: const Key('dash-range'),
                     controller: ctl,
                     decoration: InputDecoration(labelText: 'Zellbereich (z. B. A1:D10, leer = alles ab A1)', errorText: dashParseRange(ctl.text) == null && ctl.text.trim().isNotEmpty ? 'Ungültiger Bereich' : null),

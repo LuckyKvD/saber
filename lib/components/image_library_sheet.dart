@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/image_library.dart';
 
@@ -53,7 +54,7 @@ class _ImageLibrarySheetState extends State<ImageLibrarySheet> {
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Bild umbenennen'),
-          content: TextField(controller: ctrl, autofocus: true, maxLength: 40, decoration: const InputDecoration(labelText: 'Name')),
+          content: TextField(contextMenuBuilder: federContextMenu, controller: ctrl, autofocus: true, maxLength: 40, decoration: const InputDecoration(labelText: 'Name')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
             FilledButton(onPressed: () => Navigator.pop(c, ctrl.text), child: const Text('OK')),

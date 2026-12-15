@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -160,7 +161,7 @@ Future<Map<String, dynamic>?> _kinoSettings(BuildContext context, DashHost host,
             height: 460,
             child: Column(
               children: [
-                TextField(decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Suchen'), onChanged: (v) => set(() => filter = v.trim().toLowerCase())),
+                TextField(contextMenuBuilder: federContextMenu, decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Suchen'), onChanged: (v) => set(() => filter = v.trim().toLowerCase())),
                 Expanded(
                   child: shown.isEmpty
                       ? const Center(child: Text('Keine Filme gefunden.'))

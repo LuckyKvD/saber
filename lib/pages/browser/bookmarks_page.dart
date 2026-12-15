@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -81,7 +82,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: c, autofocus: true),
+        content: TextField(contextMenuBuilder: federContextMenu, controller: c, autofocus: true),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
           FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('OK')),
@@ -159,10 +160,10 @@ class _BookmarksPageState extends State<BookmarksPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: title, decoration: const InputDecoration(labelText: 'Titel')),
-                TextField(controller: url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Adresse')),
-                TextField(controller: desc, maxLines: 3, decoration: const InputDecoration(labelText: 'Beschreibung')),
-                TextField(controller: tags, decoration: const InputDecoration(labelText: 'Tags', helperText: 'Mit Komma trennen')),
+                TextField(contextMenuBuilder: federContextMenu, controller: title, decoration: const InputDecoration(labelText: 'Titel')),
+                TextField(contextMenuBuilder: federContextMenu, controller: url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Adresse')),
+                TextField(contextMenuBuilder: federContextMenu, controller: desc, maxLines: 3, decoration: const InputDecoration(labelText: 'Beschreibung')),
+                TextField(contextMenuBuilder: federContextMenu, controller: tags, decoration: const InputDecoration(labelText: 'Tags', helperText: 'Mit Komma trennen')),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.folder_outlined),
@@ -378,7 +379,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: TextField(
+              child: TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('bm-search'),
                 controller: _search,
                 decoration: InputDecoration(

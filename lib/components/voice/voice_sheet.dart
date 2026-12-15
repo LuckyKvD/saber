@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -205,7 +206,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
-        content: TextField(
+        content: TextField(contextMenuBuilder: federContextMenu, 
           key: const Key('voice-text-input'),
           controller: c,
           autofocus: true,

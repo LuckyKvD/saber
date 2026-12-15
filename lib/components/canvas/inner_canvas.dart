@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:defer_pointer/defer_pointer.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
@@ -94,7 +95,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
         ? QuillEditor(
             controller:
                 widget.coreInfo.pages[widget.pageIndex].quill.controller,
-            config: QuillEditorConfig(
+            config: QuillEditorConfig(contextMenuBuilder: federQuillMenu, 
               customStyles: SaberQuillStyles.get(
                 invert: invert,
                 secondary: colorScheme.secondary,

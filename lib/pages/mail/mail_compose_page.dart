@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import '../../components/wheel_picker.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -375,7 +376,7 @@ class _MailComposePageState extends State<MailComposePage> {
     }
   }
 
-  Widget _addressField(TextEditingController c, String label, {Key? key, Widget? suffix}) => TextField(
+  Widget _addressField(TextEditingController c, String label, {Key? key, Widget? suffix}) => TextField(contextMenuBuilder: federContextMenu, 
     key: key,
     controller: c,
     keyboardType: TextInputType.emailAddress,
@@ -451,7 +452,7 @@ class _MailComposePageState extends State<MailComposePage> {
                   ],
                   for (final s in _suggestions)
                     ListTile(dense: true, leading: const Icon(Icons.person_outline, size: 18), title: Text(s.label), onTap: () => _pickSuggestion(s.label)),
-                  TextField(key: const Key('compose-subject'), controller: _subject, decoration: const InputDecoration(labelText: 'Betreff', isDense: true)),
+                  TextField(contextMenuBuilder: federContextMenu, key: const Key('compose-subject'), controller: _subject, decoration: const InputDecoration(labelText: 'Betreff', isDense: true)),
                   const SizedBox(height: 8),
                   if (d.attachments.isNotEmpty)
                     Wrap(
@@ -472,7 +473,7 @@ class _MailComposePageState extends State<MailComposePage> {
                     child: QuillEditor.basic(
                       controller: _quill,
                       focusNode: _focus,
-                      config: QuillEditorConfig(placeholder: 'Text …', minHeight: 200, padding: EdgeInsets.zero, textSpanBuilder: _spell.spanBuilder),
+                      config: QuillEditorConfig(contextMenuBuilder: federQuillMenu, placeholder: 'Text …', minHeight: 200, padding: EdgeInsets.zero, textSpanBuilder: _spell.spanBuilder),
                     ),
                   ),
                   MailSpellBar(spell: _spell),

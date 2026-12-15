@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import 'package:saber/components/offline_banner.dart';
@@ -220,7 +221,7 @@ class _ContactsPageState extends State<ContactsPage> {
                     value: state[g],
                     onChanged: (_) => set(() => state[g] = state[g] == true ? false : true),
                   ),
-                TextField(
+                TextField(contextMenuBuilder: federContextMenu, 
                   key: const Key('group-new'),
                   controller: newName,
                   decoration: const InputDecoration(labelText: 'Neue Gruppe', isDense: true),
@@ -417,7 +418,7 @@ class _ContactsPageState extends State<ContactsPage> {
             OfflineBanner(prefix: 'contact.', onChanged: () => unawaited(_refresh())),
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: TextField(
+              child: TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('contacts-search'),
                 controller: _search,
                 decoration: InputDecoration(

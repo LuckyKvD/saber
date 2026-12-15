@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import '../../components/wheel_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/cal_model.dart';
@@ -64,7 +65,7 @@ class _CalendarSearchPageState extends State<CalendarSearchPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: TextField(
+        title: TextField(contextMenuBuilder: federContextMenu, 
           controller: _c,
           autofocus: true,
           textInputAction: TextInputAction.search,

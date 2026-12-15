@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/bookmarks/bookmarks_api.dart';
 
@@ -91,9 +92,9 @@ class _BookmarkDialogState extends State<_BookmarkDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(controller: _title, decoration: const InputDecoration(labelText: 'Titel')),
-            TextField(controller: _url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Adresse')),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, controller: _title, decoration: const InputDecoration(labelText: 'Titel')),
+            TextField(contextMenuBuilder: federContextMenu, controller: _url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Adresse')),
+            TextField(contextMenuBuilder: federContextMenu, 
               controller: _tags,
               decoration: const InputDecoration(labelText: 'Tags', helperText: 'Mit Komma trennen'),
             ),

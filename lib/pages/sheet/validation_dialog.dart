@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:saber/data/sheet/sheet_validation.dart';
 
@@ -73,7 +74,7 @@ class _ValidationDialogState extends State<_ValidationDialog> {
                 items: [for (final e in DataValidation.opNames.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
                 onChanged: (v) => setState(() => _op = v ?? 'between'),
               ),
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               controller: _a,
               decoration: InputDecoration(
                 labelText: list ? 'Einträge (mit ; trennen) oder =Bereich' : (_two ? 'Von' : 'Wert'),
@@ -81,7 +82,7 @@ class _ValidationDialogState extends State<_ValidationDialog> {
               ),
             ),
             if (!list && _two)
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: _b,
                 decoration: InputDecoration(labelText: 'Bis', hintText: _kind == 'date' ? '31.12.2026' : '100'),
               ),
@@ -98,7 +99,7 @@ class _ValidationDialogState extends State<_ValidationDialog> {
               value: _stop,
               onChanged: (v) => setState(() => _stop = v),
             ),
-            TextField(controller: _msg, decoration: const InputDecoration(labelText: 'Eigene Fehlermeldung (optional)')),
+            TextField(contextMenuBuilder: federContextMenu, controller: _msg, decoration: const InputDecoration(labelText: 'Eigene Fehlermeldung (optional)')),
           ],
         ),
       ),

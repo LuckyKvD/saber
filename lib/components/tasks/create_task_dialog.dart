@@ -1,3 +1,4 @@
+import 'package:saber/components/theming/feder_context_menu.dart';
 import '../wheel_picker.dart';
 import 'package:saber/components/phone_call_button.dart';
 import 'package:material_ui/material_ui.dart';
@@ -304,7 +305,7 @@ class _SendDialogState extends State<_SendDialog> {
   Widget _field(TextEditingController c, String label, {TextInputType? type}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: TextField(
+      child: TextField(contextMenuBuilder: federContextMenu, 
         controller: c,
         keyboardType: type,
         onChanged: (_) => setState(() => _contactEdited = true),
@@ -432,7 +433,7 @@ class _SendDialogState extends State<_SendDialog> {
                     style: TextStyle(color: colorScheme.error),
                   ),
                 ),
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 controller: _text,
                 minLines: 1,
                 maxLines: 4,
