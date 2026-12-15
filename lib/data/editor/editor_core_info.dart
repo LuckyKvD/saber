@@ -16,6 +16,7 @@ import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/diary.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/stroke_properties.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -75,6 +76,12 @@ class EditorCoreInfo {
   int paperImage = 0;
   double paperOpacity = defaultPaperOpacity;
   static const defaultPaperOpacity = 0.18;
+
+  /// Tagebucheinträge nutzen ein gemeinsames Papierbild aus den Einstellungen
+  /// (bleibt, bis man es entfernt); alle anderen Notizen ihr eigenes.
+  bool get _diary => Diary.isDiaryPath(filePath);
+  int get effectivePaperImage => _diary ? stows.diaryPaperImage.value : paperImage;
+  double get effectivePaperOpacity => _diary ? stows.diaryPaperOpacity.value : paperOpacity;
 
   int lineHeight;
   int lineThickness;

@@ -4471,6 +4471,11 @@ class EditorState extends State<Editor> {
         autosaveAfterDelay();
       }),
       setPaperImage: (imageId, opacity) => setState(() {
+        if (Diary.isDiaryPath(coreInfo.filePath)) {
+          stows.diaryPaperImage.value = imageId;
+          stows.diaryPaperOpacity.value = opacity;
+          return;
+        }
         if (coreInfo.readOnly) return;
         coreInfo.paperImage = imageId;
         coreInfo.paperOpacity = opacity;

@@ -179,7 +179,7 @@ void _unwrapDeepTables(Element root) {
       if (cells.length < 3 || cells.length > 8) return false;
       if (n != null && cells.length != n) return false;
       n = cells.length;
-      if (cells.any((c) => c.text.trim().length > 16)) return false;
+      if (cells.any((c) => c.text.replaceAll(RegExp(r'\s+'), ' ').trim().length > 30)) return false;
     }
     return rows.isNotEmpty;
   }

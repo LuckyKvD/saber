@@ -6,6 +6,7 @@ import 'package:saber/components/canvas/paper_image_layer.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/image_library.dart';
+import 'package:saber/data/prefs.dart';
 
 class _EmptyStore implements ImageStore {
   @override
@@ -67,5 +68,18 @@ void main() {
     await t.pump();
     expect(find.byType(PaperImageLayer), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  test('Tagebuch nutzt das gemeinsame Papierbild aus den Einstellungen', () {
+    final diary = EditorCoreInfo(filePath: '/Tagebuch/2026/12/2026-12-15');
+    final note = EditorCoreInfo(filePath: '/x.sbn2')..paperImage = 7;
+    stows.diaryPaperImage.value = 42;
+    stows.diaryPaperOpacity.value = 0.3;
+    expect(diary.effectivePaperImage, 42);
+    expect(diary.effectivePaperOpacity, 0.3);
+    expect(diary.paperImage, 0); // wird nicht in die Datei geschrieben
+    expect(note.effectivePaperImage, 7);
+    stows.diaryPaperImage.value = 0;
+    expect(diary.effectivePaperImage, 0);
   });
 }

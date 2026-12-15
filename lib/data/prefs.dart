@@ -378,6 +378,9 @@ class Stows {
   final cardBackSuit = PlainStow('cardBackSuit', 1, volatile: !_isOnMainIsolate);
   /// Deckkraft der Widget-Karten, solange ein Hintergrundbild gesetzt ist (0 bis 1).
   final widgetOpacity = PlainStow('widgetOpacity', 0.55, volatile: !_isOnMainIsolate);
+  /// Tagebuch: Papierbild für alle Einträge; gilt, bis man es entfernt (0 = keins).
+  final diaryPaperImage = PlainStow('diaryPaperImage', 0);
+  final diaryPaperOpacity = PlainStow('diaryPaperOpacity', 0.18);
   final wallpaperOpacity = PlainStow('wallpaperOpacity', 0.25, volatile: !_isOnMainIsolate);
   final browserRememberTabs = PlainStow('browserRememberTabs', true, volatile: !_isOnMainIsolate);
   final browserDesktop = PlainStow('browserDesktop', false, volatile: !_isOnMainIsolate);

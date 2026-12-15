@@ -170,13 +170,13 @@ class _InnerCanvasState extends State<InnerCanvas> {
           child: DeferredPointerHandler(
             child: Stack(
               children: [
-                if (widget.coreInfo.paperImage != 0 &&
+                if (widget.coreInfo.effectivePaperImage != 0 &&
                     page.backgroundImage == null)
                   Positioned.fill(
                     child: IgnorePointer(
                       child: PaperImageLayer(
-                        imageId: widget.coreInfo.paperImage,
-                        opacity: widget.coreInfo.paperOpacity,
+                        imageId: widget.coreInfo.effectivePaperImage,
+                        opacity: widget.coreInfo.effectivePaperOpacity,
                       ),
                     ),
                   ),

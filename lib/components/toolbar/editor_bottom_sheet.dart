@@ -8,6 +8,7 @@ import 'package:saber/data/image_library.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/extensions/list_extensions.dart';
+import 'package:saber/data/diary.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/i18n/extensions/box_fit_localized.dart';
 import 'package:saber/i18n/extensions/canvas_background_pattern_localized.dart';
@@ -245,13 +246,15 @@ class _EditorBottomSheetState extends State<EditorBottomSheet> {
             const SizedBox(height: 16),
             Text('Papierbild', style: TextTheme.of(context).titleMedium),
             Text(
-              'Ein zartes Bild hinter dem Papier, über das du schreibst.',
+              Diary.isDiaryPath(widget.coreInfo.filePath)
+                  ? 'Gilt für alle Tagebucheinträge, bis du es entfernst.'
+                  : 'Ein zartes Bild hinter dem Papier, über das du schreibst.',
               style: TextTheme.of(context).bodyMedium,
             ),
             ListenableBuilder(
               listenable: ImageLibrary.instance,
               builder: (context, _) {
-                final id = widget.coreInfo.paperImage;
+                final id = widget.coreInfo.effectivePaperImage;
                 return Row(
                   children: [
                     Expanded(
@@ -269,7 +272,7 @@ class _EditorBottomSheetState extends State<EditorBottomSheet> {
                               setState(() {
                                 widget.setPaperImage(
                                   picked,
-                                  widget.coreInfo.paperOpacity,
+                                  widget.coreInfo.effectivePaperOpacity,
                                 );
                               });
                             },
@@ -286,7 +289,7 @@ class _EditorBottomSheetState extends State<EditorBottomSheet> {
                               onPressed: () => setState(() {
                                 widget.setPaperImage(
                                   0,
-                                  widget.coreInfo.paperOpacity,
+                                  widget.coreInfo.effectivePaperOpacity,
                                 );
                               }),
                               child: const Text('Entfernen'),
@@ -298,18 +301,18 @@ class _EditorBottomSheetState extends State<EditorBottomSheet> {
                 );
               },
             ),
-            if (widget.coreInfo.paperImage != 0)
+            if (widget.coreInfo.effectivePaperImage != 0)
               Row(
                 children: [
                   const Text('Stärke'),
                   Expanded(
                     child: Slider(
                       key: const Key('paper-image-opacity'),
-                      value: widget.coreInfo.paperOpacity.clamp(0.03, 0.6),
+                      value: widget.coreInfo.effectivePaperOpacity.clamp(0.03, 0.6),
                       min: 0.03,
                       max: 0.6,
                       onChanged: (v) => setState(() {
-                        widget.setPaperImage(widget.coreInfo.paperImage, v);
+                        widget.setPaperImage(widget.coreInfo.effectivePaperImage, v);
                       }),
                     ),
                   ),

@@ -28,7 +28,7 @@ void main() {
 
   test('Wochenraster (Bilderreihe + Beschriftung) bleibt Tabelle in tief verschachtelten Mails', () {
     const cell = '<td style="text-align:center"><img alt="x" width="78" height="78" src="cid:a" /></td>';
-    const lab = '<td><span>Mo.</span></td>';
+    const lab = '<td><span>\n   Bester Tag! <br />\n   24,411\n </span></td>';
     final html = '<table><tr><td><table><tr><td><table><tr><td>'
         '<table><tr>${cell * 7}</tr><tr>${lab * 7}</tr></table>'
         '<table><tr><td>Titel der Woche</td></tr></table>'
