@@ -413,7 +413,8 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
     return LayoutBuilder(
       builder: (context, box) {
         final avail = box.maxWidth.isFinite ? box.maxWidth : 400.0;
-        final size = min(wide ? 110.0 : 72.0, (avail - 40) / 5.6);
+        // 5 Würfel (je 1,1 x Größe) + 8 Abstand je Würfel + 20 Innenrand
+        final size = min(wide ? 110.0 : 72.0, (avail - 70) / 5.5);
         final color = _seatColors[_g.turn.clamp(0, 3)];
         final sel = _sel;
         final canCommit = sel != null && _humanTurn && _g.rolled && !_rolling;

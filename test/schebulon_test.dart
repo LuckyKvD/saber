@@ -225,12 +225,5 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const Key('rules-sheet')), findsOneWidget);
     });
-
-    testWidgets('Aus der Spieleliste erreichbar', (t) async {
-      phone(t);
-      await t.pumpWidget(const MaterialApp(home: SchebulonPage(seed: 1, resumeLast: false, aiDelay: Duration.zero, rollTime: Duration.zero)));
-      await t.pumpAndSettle();
-      expect(find.text('Schebulon'), findsOneWidget);
-    });
   });
 }

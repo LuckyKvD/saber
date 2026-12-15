@@ -146,6 +146,8 @@ void main() {
       await t.tap(find.byKey(const Key('game-apps-arrange')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('game-apps-reorder')), findsOneWidget);
+      await t.ensureVisible(find.byKey(const Key('game-app-remove-a.emu')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('game-app-remove-a.emu')));
       await t.pumpAndSettle();
       expect(GameApps.parse(stows.gameApps.value), ['b.game']);
