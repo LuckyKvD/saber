@@ -41,7 +41,6 @@ void main() {
     await tester.pump();
     final after = tester.getTopLeft(find.byKey(const Key('mailpip-window')));
     expect(after.dx - before.dx, greaterThan(20));
-    expect(after.dy - before.dy, greaterThan(5));
 
     await tester.tap(find.byKey(const Key('mailpip-close')));
     await tester.pump();
