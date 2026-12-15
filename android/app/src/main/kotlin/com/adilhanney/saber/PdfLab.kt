@@ -129,13 +129,6 @@ object PdfLab {
                 }
             }
         }
-        if (size <= 0) {
-            // Manche Anbieter (z. B. WhatsApp) melden keine Größe: direkt am Dateideskriptor nachmessen
-            try {
-                ctx.contentResolver.openFileDescriptor(uri, "r")?.use { if (it.statSize > 0) size = it.statSize }
-            } catch (e: Exception) {
-            }
-        }
         if (modified < 0 && uri.scheme == "file") {
             modified = java.io.File(uri.path ?: "").lastModified()
         }
