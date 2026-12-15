@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/data/doc_export.dart';
@@ -666,7 +667,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_title),
-        actions: [
+        actions: [ScrollActions(children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Center(
@@ -733,7 +734,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
             ],
           ),
-        ],
+        ])],
       ),
       body: c == null
           ? const Center(child: CircularProgressIndicator())

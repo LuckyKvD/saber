@@ -74,6 +74,7 @@ import 'package:saber/data/search/line_grouper.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/components/canvas/diary_photo_layer.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/data/diary.dart';
 import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -4294,6 +4295,7 @@ class EditorState extends State<Editor> {
                   triggerSave: saveToFile,
                 ),
                 actions: [
+                  ScrollActions(children: [
                   if (Diary.isDiaryPath(coreInfo.filePath) && !coreInfo.readOnly)
                     IconButton(
                       key: const Key('diary-editor-video'),
@@ -4420,6 +4422,7 @@ class EditorState extends State<Editor> {
                       );
                     },
                   ),
+                ]),
                 ],
               ),
         body: body,

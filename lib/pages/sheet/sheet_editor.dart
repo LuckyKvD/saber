@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
@@ -1768,7 +1769,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           (wb?.sheets[_si].protected ?? false) ? '$_title · geschützt' : _title,
           overflow: TextOverflow.ellipsis,
         ),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(
             tooltip: 'Rückgängig',
             icon: const Icon(Icons.undo),
@@ -1816,7 +1817,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'm-out', child: Text('Drucken / Exportieren …')),
               ],
             ),
-        ],
+        ])],
       ),
       body: wb == null
           ? const Center(child: CircularProgressIndicator())

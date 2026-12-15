@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/data/routes.dart';
@@ -1319,7 +1320,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
           ? AppBar(
               automaticallyImplyLeading: !widget.embedded,
               title: Text(_book?.title ?? 'PDF', maxLines: 1, overflow: TextOverflow.ellipsis),
-              actions: [
+              actions: [ScrollActions(children: [
                 if (!widget.embedded && o != null && _book != null)
                   IconButton(
                     key: const Key('reader-pip'),
@@ -1440,7 +1441,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
                       });
                     },
                   ),
-              ],
+              ])],
             )
           : null,
       body: _error != null
