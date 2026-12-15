@@ -134,8 +134,8 @@ class _PipHostState extends State<PipHost> {
     final mq = MediaQuery.of(context);
     final screen = mq.size;
     final size = Size(_size.width.clamp(_minSize.width, screen.width), _size.height.clamp(_minSize.height, screen.height));
-    final k = federButtonScale(screen);
-    final bubble = 32.0 * k;
+    final sc = federButtonScale(screen);
+    final bubble = 32.0 * sc;
     final extent = _mini ? Size(bubble, bubble) : size;
     final pos = Offset(
       _pos.dx.clamp(0, (screen.width - extent.width).clamp(0, double.infinity)).toDouble(),
@@ -168,10 +168,10 @@ class _PipHostState extends State<PipHost> {
                         isLabelVisible: (n ?? 0) > 0,
                         smallSize: 8,
                         label: null,
-                        child: Icon(kind.icon, color: scheme.onPrimaryContainer, size: 17 * k),
+                        child: Icon(kind.icon, color: scheme.onPrimaryContainer, size: 17 * sc),
                       ),
                     )
-                  : Icon(kind.icon, color: scheme.onPrimaryContainer, size: 17 * k),
+                  : Icon(kind.icon, color: scheme.onPrimaryContainer, size: 17 * sc),
             ),
           ),
         ),
