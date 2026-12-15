@@ -61,7 +61,7 @@ void main() {
     expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, greaterThanOrEqualTo(900));
 
     await tester.tap(find.byKey(const Key('dock-handle')));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, lessThan(900));
 
     // Knöpfe sind halb so groß wie vorher (32).
@@ -69,12 +69,12 @@ void main() {
     expect(apps.width, lessThanOrEqualTo(38));
 
     await tester.tap(find.byKey(const Key('dock-handle')));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, greaterThanOrEqualTo(900));
 
     // Wischen nach links zieht sie heraus.
     await tester.fling(find.byKey(const Key('dock-handle')), const Offset(-120, 0), 800);
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, lessThan(900));
 
     // Anheften (außerhalb der Startseite): bleibt ausgefahren, auch nach Druck auf den Griff.
@@ -83,7 +83,7 @@ void main() {
     expect(FederDock.pinned, isTrue);
     expect(FederDock.reserve.value, 0);
     await tester.tap(find.byKey(const Key('dock-handle')));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byKey(const Key('dock-panel'))).dx, lessThan(900));
 
     // Auf der Startseite gilt eine eigene Nadel (Standard: angeheftet) und der Platz rechts wird freigehalten.
@@ -97,7 +97,7 @@ void main() {
   testWidgets('Plus zeigt vier Fenster-Knöpfe; Antippen öffnet das Fenster, Ziehen verschiebt den Knopf', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byKey(const Key('dock-handle')));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     for (final k in PipKind.values) {
       expect(find.byKey(Key('dock-bubble-${k.name}')), findsNothing);
     }
@@ -167,7 +167,7 @@ void main() {
     final key = Key('weather-day-${tomorrow.month}-${tomorrow.day}');
     await tester.scrollUntilVisible(find.byKey(key), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.byKey(key));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(find.text('13:00'), findsWidgets);
   });
 }
