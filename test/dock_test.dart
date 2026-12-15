@@ -168,6 +168,7 @@ void main() {
     await tester.scrollUntilVisible(find.byKey(key), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.byKey(key));
     await tester.pumpAndSettle();
-    expect(find.text('13:00'), findsWidgets);
+    // Die Stundenliste ist lazy: die ersten Stunden des Tages sind sichtbar.
+    expect(find.descendant(of: find.byKey(key), matching: find.text('01:00')), findsOneWidget);
   });
 }
