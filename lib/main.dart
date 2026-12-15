@@ -1,4 +1,5 @@
 import 'package:saber/data/attachments.dart';
+import 'package:saber/data/extern/extern_files.dart';
 import 'package:saber/data/agenda_changes.dart';
 import 'package:saber/data/image_library.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
@@ -605,6 +606,9 @@ class const App({super.key}) extends StatefulWidget {
     ],
   );
 
+  /// Feder: Seite per Adresse öffnen (für Dateien, die von außen geöffnet werden).
+  static void pushLocation(String location) => _router.push(location);
+
   static void openFile(SharedFile file) async {
     final filePath = file.value;
     if (file.type != SharedMediaType.FILE || filePath == null) return;
@@ -674,6 +678,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         MessagePopup.instance.start();
         unawaited(LauncherApi.init());
         unawaited(Attachments.purgeTemp());
+        unawaited(ExternalFiles.init());
         unawaited(LauncherApi.refresh());
         unawaited(LauncherApi.markReady());
         QuickNote.setup(

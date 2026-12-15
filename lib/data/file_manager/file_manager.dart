@@ -1039,7 +1039,9 @@ class FileManager {
     if (filePath.startsWith('/_Vorlagen/') ||
         filePath.startsWith('_Vorlagen/') ||
         filePath.startsWith('/_Bilder/') ||
-        filePath.startsWith('_Bilder/')) {
+        filePath.startsWith('_Bilder/') ||
+        filePath.startsWith('/_Extern/') ||
+        filePath.startsWith('_Extern/')) {
       return;
     }
 

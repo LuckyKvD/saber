@@ -747,6 +747,15 @@ abstract class DocxExport {
     return out;
   }
 
+  /// Die .docx-Datei im Speicher (ohne Zwischendatei).
+  static Uint8List bytes(FederDoc doc) {
+    final archive = Archive();
+    for (final e in parts(doc).entries) {
+      archive.addFile(ArchiveFile(e.key, e.value.length, e.value));
+    }
+    return Uint8List.fromList(ZipEncoder().encode(archive));
+  }
+
   /// Erstellt die .docx-Datei und gibt sie zurück.
   static Future<File> build(String title, FederDoc doc) async {
     final tmp = await getTemporaryDirectory();

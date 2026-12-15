@@ -241,6 +241,21 @@
 
                 <data android:mimeType="application/pdf" />
             </intent-filter>
+
+            <!-- Feder: Word-, Excel- und OpenDocument-Dateien sowie PDFs aus Dateimanagern öffnen (nur Typ, kein Pfadmuster:
+                 viele Dateimanager liefern Adressen ohne Dateiendung) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.EDIT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.oasis.opendocument.text" />
+                <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
         </activity>
 
         <!-- Feder-Post: Sofort-Abruf (flutter_foreground_task; Name nicht ändern) -->

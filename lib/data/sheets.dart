@@ -51,12 +51,16 @@ abstract class Sheets {
     }
   }
 
+  /// Feder: wird nach jedem Speichern aufgerufen (z. B. um eine geöffnete Originaldatei zu aktualisieren).
+  static void Function(String path, Workbook wb)? onSaved;
+
   static Future<void> save(String path, Workbook wb) async {
     await FileManager.writeFile(
       '$path$extension',
       utf8.encode(wb.toJsonString()),
       awaitWrite: true,
     );
+    onSaved?.call(path, wb);
   }
 
   /// Freier Name in [dir] (hängt bei Bedarf " 2", " 3" … an).

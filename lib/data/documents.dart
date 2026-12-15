@@ -486,12 +486,16 @@ abstract class Documents {
     }
   }
 
+  /// Feder: wird nach jedem Speichern aufgerufen (z. B. um eine geöffnete Originaldatei zu aktualisieren).
+  static void Function(String path, FederDoc doc)? onSaved;
+
   static Future<void> save(String path, FederDoc doc) async {
     await FileManager.writeFile(
       '$path$extension',
       utf8.encode(doc.toJsonString()),
       awaitWrite: true,
     );
+    onSaved?.call(path, doc);
   }
 
   /// Freier Name in [dir] (hängt bei Bedarf " 2", " 3" … an).

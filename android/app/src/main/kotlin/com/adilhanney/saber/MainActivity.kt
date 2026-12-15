@@ -39,6 +39,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val contactsBridge by lazy { ContactsBridge(this) }
     private val launcher by lazy { LauncherChannel(this) }
     private val widgetHost by lazy { WidgetHosting(this) }
+    private val extFile by lazy { ExternalFileChannel(this) }
 
     // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
     private var calcPool: android.media.SoundPool? = null
@@ -372,6 +373,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerPhoneChannel(flutterEngine)
         registerScreenChannel(flutterEngine)
         registerSoundChannel(flutterEngine)
+        extFile.register(flutterEngine)
         registerFrameChannel(flutterEngine)
         registerPipChannel(flutterEngine)
         voice.register(flutterEngine)
@@ -692,6 +694,8 @@ class MainActivity: FlutterFragmentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        // Feder: Office-Dateien vor den Plugins abfangen (Adresse der Originaldatei behalten)
+        extFile.handle(intent)
         super.onNewIntent(intent)
         handleWidgetIntent(intent)
         // Home-Taste (Feder als Startbildschirm): Dart speichert offene Editoren und geht zur Startseite.
@@ -946,6 +950,7 @@ class MainActivity: FlutterFragmentActivity() {
             intent.addFlags(FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
         }
+        extFile.handle(intent)
         super.onCreate(savedInstanceState)
         handleWidgetIntent(intent)
 

@@ -757,6 +757,8 @@ class SaberSyncFile extends AbstractSyncFile<File, WebDavFile> {
 extension SaberSyncerComponent on SyncerComponent {
   Future<bool> enqueueRel(String relativeFilePath) async {
     if (!stows.loggedIn) return false;
+    // Feder: Arbeitskopien geöffneter Originaldateien (Word, Excel …) bleiben auf dem Gerät.
+    if (relativeFilePath.replaceAll('\\', '/').startsWith('/_Extern/')) return false;
 
     final syncFile = await SaberSyncFile.relative(relativeFilePath);
     return enqueue(syncFile: syncFile);
