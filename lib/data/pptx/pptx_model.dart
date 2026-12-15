@@ -1,0 +1,134 @@
+import 'dart:typed_data';
+
+/// Ein Textabschnitt mit einheitlicher Formatierung (Größe in Punkt, Farbe als 0xAARRGGBB).
+class PptxRun {
+  const PptxRun(
+    this.text, {
+    this.bold = false,
+    this.italic = false,
+    this.underline = false,
+    this.size = 18,
+    this.color = 0xFF000000,
+  });
+  final String text;
+  final bool bold;
+  final bool italic;
+  final bool underline;
+  final double size;
+  final int color;
+}
+
+class PptxPara {
+  const PptxPara(this.runs, {this.align = 0, this.bullet, this.level = 0});
+  final List<PptxRun> runs;
+
+  /// 0 links, 1 zentriert, 2 rechts, 3 Blocksatz.
+  final int align;
+  final String? bullet;
+  final int level;
+
+  String get text => runs.map((r) => r.text).join();
+}
+
+class PptxCell {
+  const PptxCell(this.paras, {this.fill, this.span = 1, this.skip = false});
+  final List<PptxPara> paras;
+  final int? fill;
+  final int span;
+
+  /// Von einer links stehenden verbundenen Zelle überdeckt.
+  final bool skip;
+}
+
+class PptxRow {
+  const PptxRow(this.height, this.cells);
+  final double height;
+  final List<PptxCell> cells;
+}
+
+class PptxTable {
+  const PptxTable(this.colWidths, this.rows);
+  final List<double> colWidths;
+  final List<PptxRow> rows;
+}
+
+enum PptxKind { text, image, shape, table, unsupported }
+
+/// Ein Objekt auf einer Folie. Maße in Punkt (1/72 Zoll) auf der Folienfläche.
+class PptxShape {
+  PptxShape({
+    required this.kind,
+    required this.x,
+    required this.y,
+    required this.w,
+    required this.h,
+    this.rot = 0,
+    this.fill,
+    this.line,
+    this.lineWidth = 1,
+    this.geom = 'rect',
+    this.paras = const [],
+    this.anchor = 't',
+    this.insets = const [7.2, 3.6, 7.2, 3.6],
+    this.image,
+    this.table,
+    this.label,
+  });
+
+  final PptxKind kind;
+  final double x, y, w, h;
+
+  /// Drehung in Grad.
+  final double rot;
+  final int? fill;
+  final int? line;
+  final double lineWidth;
+
+  /// rect, roundRect, ellipse oder line.
+  final String geom;
+  final List<PptxPara> paras;
+
+  /// t, ctr oder b.
+  final String anchor;
+
+  /// links, oben, rechts, unten in Punkt.
+  final List<double> insets;
+  final Uint8List? image;
+  final PptxTable? table;
+  final String? label;
+
+  bool get hasText => paras.any((p) => p.text.trim().isNotEmpty);
+}
+
+class PptxSlide {
+  PptxSlide({required this.shapes, this.background, this.backgroundImage, this.notes = ''});
+  final List<PptxShape> shapes;
+  final int? background;
+  final Uint8List? backgroundImage;
+  final String notes;
+
+  /// Der erste Text, der wie eine Überschrift aussieht (für Titelzeile und Tests).
+  String get title {
+    for (final s in shapes) {
+      if (s.kind == PptxKind.text && s.hasText) return s.paras.map((p) => p.text).join(' ').trim();
+    }
+    return '';
+  }
+}
+
+class PptxDeck {
+  PptxDeck({required this.width, required this.height, required this.slides, this.notes = const []});
+  final double width;
+  final double height;
+  final List<PptxSlide> slides;
+
+  /// Hinweise, was nicht dargestellt werden konnte.
+  final List<String> notes;
+}
+
+class PptxException implements Exception {
+  PptxException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}

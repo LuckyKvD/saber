@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
@@ -15,6 +16,8 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/odf/odf_common.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/data/pptx/pptx_import.dart';
+import 'package:saber/pages/pptx/pptx_viewer_page.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/odf/ods_io.dart';
 import 'package:saber/data/odf/odt_io.dart';
@@ -46,7 +49,8 @@ class ExternalFileInfo {
   bool get isDoc => ext == 'docx' || ext == 'odt';
   bool get isSheet => ext == 'xlsx' || ext == 'ods';
   bool get isPdf => ext == 'pdf';
-  bool get supported => isDoc || isSheet || isPdf;
+  bool get isPptx => ext == 'pptx';
+  bool get supported => isDoc || isSheet || isPdf || isPptx;
 }
 
 enum ExternalChoice { copy, overwrite, cancel }
@@ -149,6 +153,21 @@ class ExternalFiles with WidgetsBindingObserver {
       bytes = raw;
     } catch (e) {
       _snack('„${info.name}“ konnte nicht gelesen werden.');
+      return;
+    }
+
+    if (info.isPptx) {
+      try {
+        final deck = await Isolate.run(() => PptxImport.parse(bytes));
+        final viewCtx = kinoNavigatorKey.currentContext;
+        if (viewCtx == null || !viewCtx.mounted) return;
+        await PptxViewerPage.open(viewCtx, deck, info.baseName);
+      } on PptxException catch (e) {
+        _snack(e.message);
+      } catch (e, st) {
+        _log.warning('PowerPoint konnte nicht gelesen werden', e, st);
+        _snack('„${info.name}“ konnte nicht eingelesen werden.');
+      }
       return;
     }
 
