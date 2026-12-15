@@ -41,13 +41,6 @@ void main() {
     expect(nb.modified, 9);
   });
 
-  test('PDF-Kopf wird auch mit Vorspann erkannt, Fremddaten nicht', () {
-    expect(ExternalFiles.looksLikePdf(Uint8List.fromList('%PDF-1.7\n...'.codeUnits)), isTrue);
-    expect(ExternalFiles.looksLikePdf(Uint8List.fromList('junk\r\n%PDF-1.4'.codeUnits)), isTrue);
-    expect(ExternalFiles.looksLikePdf(Uint8List.fromList('PK\x03\x04 zip'.codeUnits)), isFalse);
-    expect(ExternalFiles.looksLikePdf(Uint8List(0)), isFalse);
-  });
-
   group('Zurückschreiben', () {
     final writes = <Map<Object?, Object?>>[];
 

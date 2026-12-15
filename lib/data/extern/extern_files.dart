@@ -14,7 +14,6 @@ import 'package:saber/data/documents.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/odf/odf_common.dart';
-import 'package:saber/data/pdf_lab/pdf_fd_reader.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/odf/ods_io.dart';
@@ -240,15 +239,10 @@ class ExternalFiles with WidgetsBindingObserver {
       var size = st.size;
       var modified = st.modified;
       var readOnlyCopy = false;
-      // Prüfen, ob die Datei wirklich wahlfrei lesbar ist und mit %PDF beginnt (Datenströme wie bei WhatsApp scheitern hier).
-      if (size <= 0 || !await _randomAccessOk(info.uri, size)) {
+      if (size <= 0) {
         // Anbieter ohne Größe oder ohne wahlfreien Zugriff (Pipe): Kopie im Zwischenspeicher lesen.
         final raw = await _channel.invokeMethod<Uint8List>('read', {'uri': info.uri});
         if (raw == null || raw.isEmpty) throw StateError('leer');
-        if (!_looksLikePdf(raw)) {
-          _snack('„${info.name}“ ist keine gültige PDF-Datei.');
-          return;
-        }
         final dir = Directory(p.join((await getTemporaryDirectory()).path, 'extern-pdf'));
         await dir.create(recursive: true);
         final f = File(p.join(dir.path, '${DateTime.now().millisecondsSinceEpoch}-${info.baseName}.pdf'));
@@ -386,35 +380,6 @@ class ExternalFiles with WidgetsBindingObserver {
       }
     } catch (e, st) {
       _log.warning('Sicherung des Originals fehlgeschlagen', e, st);
-    }
-  }
-
-  /// PDF-Kopf (`%PDF-`) irgendwo in den ersten 1024 Byte, wie es auch PDF-Leser tolerieren.
-  @visibleForTesting
-  static bool looksLikePdf(Uint8List b) => _looksLikePdf(b);
-
-  static bool _looksLikePdf(Uint8List b) {
-    final n = b.length < 1024 ? b.length : 1024;
-    for (var i = 0; i + 5 <= n; i++) {
-      if (b[i] == 0x25 && b[i + 1] == 0x50 && b[i + 2] == 0x44 && b[i + 3] == 0x46 && b[i + 4] == 0x2D) return true;
-    }
-    return false;
-  }
-
-  /// Liest Anfang und letztes Byte über den Dateideskriptor. Schlägt das fehl, ist die Datei nicht wahlfrei lesbar.
-  Future<bool> _randomAccessOk(String uri, int size) async {
-    try {
-      final fd = await PdfLabNative.openFd(uri);
-      try {
-        final rd = PdfFdReader(fd);
-        final head = rd.bytesAt(0, size < 1024 ? size : 1024);
-        rd.bytesAt(size - 1, 1);
-        return _looksLikePdf(head);
-      } finally {
-        await PdfLabNative.closeFd(fd);
-      }
-    } catch (_) {
-      return false;
     }
   }
 
