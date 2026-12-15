@@ -211,7 +211,14 @@ void main() {
       // Zwei Plätze: Spieler 1 unten am Zug, der Computer sitzt gegenüber mit seinem eigenen Satz.
       expect(find.byKey(const Key('sb-rest-1-0')), findsOneWidget);
       expect(find.byKey(const Key('sb-rest-1-4')), findsOneWidget);
-      await t.fling(find.byKey(const Key('sb-tray')), const Offset(0, -150), 1500);
+      final from = t.getCenter(find.byKey(const Key('sb-tray')));
+      final g = await t.startGesture(from);
+      await t.pump(const Duration(milliseconds: 16));
+      for (var k = 1; k <= 6; k++) {
+        await g.moveTo(from + Offset(0, -40.0 * k), timeStamp: Duration(milliseconds: 16 * (k + 1)));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      await g.up();
       await t.pumpAndSettle();
       expect(t.widget<Text>(find.byKey(const Key('sb-status'))).data, contains('noch 2 Wurf'));
     });
