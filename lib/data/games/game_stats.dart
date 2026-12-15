@@ -115,6 +115,29 @@ class GameStats {
     }
   }
 
+  /// Eine Schebulon-Partie ist zu Ende. [humans] = Namen der menschlichen Spieler, [winners] = Namen der Sieger,
+  /// [level] = Computerstufe, falls Computer mitspielten (dann zählt ein Sieg eines Menschen als Sieg gegen den Computer).
+  void schebulonDone({required List<String> humans, required List<String> winners, int? level}) {
+    for (final n in humans) {
+      duelDone('schebulonP:$n', winners.contains(n));
+    }
+    if (level != null) duelDone('schebulon$level', humans.any(winners.contains));
+    final names = duels.keys.where((k) => k.startsWith('schebulonP:')).toList()..sort((a, b) => duels[b]!.played.compareTo(duels[a]!.played));
+    for (final k in names.skip(30)) {
+      duels.remove(k);
+    }
+  }
+
+  /// Menschliche Schebulon-Spieler, beste zuerst (Siege, dann Quote).
+  List<MapEntry<String, WlRecord>> schebulonPlayers() {
+    final l = [for (final e in duels.entries) if (e.key.startsWith('schebulonP:')) MapEntry(e.key.substring(11), e.value)];
+    l.sort((a, b) {
+      final c = b.value.won.compareTo(a.value.won);
+      return c != 0 ? c : a.value.played.compareTo(b.value.played);
+    });
+    return l;
+  }
+
   /// Menschliche Ludo-Spieler, beste zuerst (Siege, dann Quote).
   List<MapEntry<String, WlRecord>> ludoPlayers() {
     final l = [for (final e in duels.entries) if (e.key.startsWith('ludoP:')) MapEntry(e.key.substring(6), e.value)];

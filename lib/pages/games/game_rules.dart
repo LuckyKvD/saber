@@ -44,6 +44,15 @@ const gameRules = <String, List<(String, String)>>{
     ('Zugliste', 'Ein Strich (c3-d4) ist ein einfacher Zug, ein Doppelpunkt (c3:e5) ein Schlagzug mit allen Landefeldern.'),
     ('Bedienung', 'Stein mit dem Finger ziehen oder erst den Stein, dann das Zielfeld antippen. Bei Schlagzwang sind die Steine, die schlagen müssen, grün unterlegt.'),
   ],
+  'schebulon': [
+    ('Ziel', 'Sammle in 13 Runden mehr Punkte als die anderen. Jeder Spieler hat einen Block mit 13 Feldern; in jeder Runde trägst du genau ein Feld ein.'),
+    ('Zug', 'Du würfelst mit fünf Würfeln, bis zu dreimal. Nach jedem Wurf tippst du die Würfel an, die du behalten willst, und würfelst den Rest neu. Du darfst jederzeit früher aufhören.'),
+    ('Eintragen', 'Danach wählst du frei ein noch offenes Feld im Block. Das Feld zeigt dir in grau, wie viele Punkte der Wurf dort bringen würde. Tippe es an und bestätige mit „Eintragen“. Passt der Wurf nirgends, musst du trotzdem ein Feld mit 0 Punkten streichen.'),
+    ('Obere Felder', 'Einser bis Sechser: Es zählen nur die Würfel mit dieser Augenzahl. Wer in diesen sechs Feldern zusammen mindestens 63 Punkte hat, bekommt 35 Punkte Bonus.'),
+    ('Untere Felder', 'Dreierpasch und Viererpasch: mindestens drei bzw. vier gleiche Würfel, alle Augen zählen. Full House: drei gleiche und zwei gleiche, 25 Punkte. Kleine Straße: vier in Folge, 30 Punkte. Große Straße: fünf in Folge, 40 Punkte. Schebulon: fünf gleiche, 50 Punkte. Chance: alle Augen zählen.'),
+    ('Ende', 'Wenn alle Blöcke voll sind, gewinnt, wer die meisten Punkte hat. Bei Gleichstand gewinnen mehrere.'),
+    ('Mitspieler', 'Bis zu vier Spieler, Menschen und Computer gemischt. Die Computergegner gibt es in drei Stufen.'),
+  ],
   'ludo': [
     ('Ziel', 'Bringe als Erster alle vier Figuren einmal um das Brett und ins Ziel in der Mitte.'),
     ('Start', 'Jeder Spieler hat vier Figuren im Haus seiner Farbe. Eine Figur kommt nur mit einer 6 auf das Startfeld. Mit einer 6 darfst du außerdem nochmal würfeln.'),

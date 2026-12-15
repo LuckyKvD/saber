@@ -57,6 +57,13 @@ Future<void> showGameStats(BuildContext context) {
               if (g.ludoPlayers().isEmpty) 'Noch keine Partie.',
               for (final e in g.ludoPlayers().take(10)) '${e.key}: ${e.value.won} Siege aus ${e.value.played} Partien · Serie ${e.value.bestStreak}',
             ]),
+            block('Schebulon gegen den Computer', [
+              for (var l = 1; l <= 3; l++) '${const ['Leicht', 'Mittel', 'Schwer'][l - 1]}: ${g.duel('schebulon$l').won} Siege · ${g.duel('schebulon$l').lost} Niederlagen (Serie ${g.duel('schebulon$l').bestStreak})',
+            ]),
+            block('Schebulon: Spieler', [
+              if (g.schebulonPlayers().isEmpty) 'Noch keine Partie.',
+              for (final e in g.schebulonPlayers().take(10)) '${e.key}: ${e.value.won} Siege aus ${e.value.played} Partien · Serie ${e.value.bestStreak}',
+            ]),
             const Text('Die Werte gelten nur für dieses Gerät.', style: TextStyle(fontSize: 12)),
           ],
         ),

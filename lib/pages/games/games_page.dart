@@ -8,6 +8,7 @@ import 'package:saber/pages/games/figure_style_dialog.dart';
 import 'package:saber/pages/games/game_apps_section.dart';
 import 'package:saber/pages/games/ludo_page.dart';
 import 'package:saber/pages/games/maumau_page.dart';
+import 'package:saber/pages/games/schebulon_page.dart';
 import 'package:saber/pages/games/solitaer_page.dart';
 import 'package:saber/pages/games/win_celebration.dart';
 
@@ -72,6 +73,13 @@ class _GamesPageState extends State<GamesPage> {
             title: const Text('Ludo'),
             subtitle: const Text('Würfelspiel für 1 bis 4 Menschen und Computer'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LudoPage())),
+          ),
+          ListTile(
+            key: const Key('game-schebulon'),
+            leading: const Icon(Icons.casino_outlined),
+            title: const Text('Schebulon'),
+            subtitle: const Text('Würfelblock für 1 bis 4 Spieler und Computer'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SchebulonPage())),
           ),
           ListTile(
             key: const Key('game-backgammon'),

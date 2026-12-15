@@ -23,7 +23,7 @@ class SavedGame {
 
   final String id;
 
-  /// `schach`, `dame` oder `ludo`.
+  /// `schach`, `dame`, `backgammon`, `ludo` oder `schebulon`.
   final String game;
   String name;
 
