@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/attachments.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 
 void main() {
@@ -68,5 +70,38 @@ void main() {
     for (final p in ['/a.pdf', '/a.sbn2.feder-tmp', '/readme.md', '/a.png']) {
       expect(LocalCrypto.isEncryptablePath(p), isFalse, reason: p);
     }
+  });
+
+  test('Interne Abgleichsdateien und Bilder werden verschlüsselt', () {
+    for (final p in [
+      '/_Spiele/spiele.abc.json',
+      '/_Launcher/launcher.abc.json',
+      '/_PDF/epub.abc.json',
+      '/_Meldungen/rem.abc.json',
+      '/_Bilder/12 Wappen.img',
+      '/_Karten/herz_01.img',
+      '/data/user/0/app/files/Feder/_Spiele/spiele.x.json',
+    ]) {
+      expect(LocalCrypto.isEncryptablePath(p), isTrue, reason: p);
+    }
+    for (final p in [
+      '/Ordner/daten.json',
+      '/_Spiele/readme.txt',
+      '/data/app_flutter/x.json',
+      '/_Spiele/unter/ordner.json.bak',
+    ]) {
+      expect(LocalCrypto.isEncryptablePath(p), isFalse, reason: p);
+    }
+  });
+
+  test('Entschlüsselte Anhangskopien werden gelöscht', () async {
+    final tmp = await Directory.systemTemp.createTemp('feder-att');
+    addTearDown(() => tmp.delete(recursive: true));
+    final dir = Directory('${tmp.path}/anhaenge')..createSync();
+    File('${dir.path}/a.pdf').writeAsBytesSync([1, 2, 3]);
+    await Attachments.purgeTemp(base: tmp);
+    expect(dir.existsSync(), isFalse);
+    // Ohne Ordner darf es nicht werfen.
+    await Attachments.purgeTemp(base: tmp);
   });
 }

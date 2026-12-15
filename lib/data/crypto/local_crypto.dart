@@ -23,7 +23,12 @@ class LocalCrypto {
   /// Sprachnotizen (`.m4a`) und Anhänge an Aufgaben/Termine (`.fatt`).
   static final _encryptablePath = RegExp(r'(\.sbn2?(\.[\dpc]+)?|\.ort|\.fdoc|\.ftab|\.fdict|\.mp4|\.m4a|\.fatt)$');
 
-  static bool isEncryptablePath(String path) => _encryptablePath.hasMatch(path);
+  /// Interne Abgleichsdateien (`/_Spiele/spiele.<Gerät>.json`, Launcher, Lesezustand, Erinnerungen …)
+  /// und Bilder der Bildersammlung (`/_Bilder/….img`, `/_Karten/….img`). Beides liest und schreibt Feder
+  /// nur über den FileManager, deshalb ist die lokale Verschlüsselung dafür gefahrlos.
+  static final _internalPath = RegExp(r'(^|[\\/])_[^\\/]+[\\/][^\\/]+\.(json|img)$');
+
+  static bool isEncryptablePath(String path) => _encryptablePath.hasMatch(path) || _internalPath.hasMatch(path);
 
   /// Große Mediendateien (Tagebuch-Videos, Sprachnotizen). Sie gehen verschlüsselt
   /// unverändert zur Nextcloud und zurück (kein zweites Ver-/Entschlüsseln im Hauptthread).

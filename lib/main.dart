@@ -1,3 +1,4 @@
+import 'package:saber/data/attachments.dart';
 import 'package:saber/data/agenda_changes.dart';
 import 'package:saber/data/image_library.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
@@ -672,6 +673,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         LauncherApi.onBackAtRoot = App.backToDashboard;
         MessagePopup.instance.start();
         unawaited(LauncherApi.init());
+        unawaited(Attachments.purgeTemp());
         unawaited(LauncherApi.refresh());
         unawaited(LauncherApi.markReady());
         QuickNote.setup(

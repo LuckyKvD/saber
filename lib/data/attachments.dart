@@ -49,11 +49,24 @@ abstract class Attachments {
 
   static bool exists(String path) => FileManager.getFile(path).existsSync();
 
+  /// Löscht alle entschlüsselten Kopien im Zwischenspeicher (beim App-Start und vor jedem neuen Öffnen),
+  /// damit sie nicht liegen bleiben, bis Android den Zwischenspeicher irgendwann leert.
+  static Future<void> purgeTemp({Directory? base}) async {
+    try {
+      final dir = base ?? await getTemporaryDirectory();
+      final out = Directory('${dir.path}/anhaenge');
+      if (out.existsSync()) await out.delete(recursive: true);
+    } on Object {
+      // Eine noch geöffnete Datei lässt sich ggf. nicht löschen; der nächste Start versucht es erneut.
+    }
+  }
+
   /// Entschlüsselt in den Zwischenspeicher und öffnet mit der passenden App.
-  /// Die entschlüsselte Kopie bleibt dort, bis Android den Zwischenspeicher leert.
+  /// Die entschlüsselte Kopie wird beim nächsten Öffnen und beim App-Start gelöscht.
   static Future<String?> open(String path) async {
     final bytes = await FileManager.readFile(path);
     if (bytes == null) return 'Der Anhang liegt nicht auf diesem Gerät (noch nicht synchronisiert?).';
+    await purgeTemp();
     final dir = await getTemporaryDirectory();
     final out = Directory('${dir.path}/anhaenge');
     await out.create(recursive: true);
