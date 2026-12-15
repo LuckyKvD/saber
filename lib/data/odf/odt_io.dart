@@ -1,0 +1,886 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:image/image.dart' as img;
+import 'package:saber/data/doc_export.dart';
+import 'package:saber/data/doc_layout.dart';
+import 'package:saber/data/documents.dart';
+import 'package:saber/data/odf/odf_common.dart';
+import 'package:xml/xml.dart';
+
+/// Ergebnis eines ODT-Imports: das Dokument und Hinweise, was nicht übernommen werden konnte.
+class OdtImportResult {
+  OdtImportResult(this.doc, this.notes);
+  final FederDoc doc;
+  final List<String> notes;
+}
+
+const odtMime = 'application/vnd.oasis.opendocument.text';
+
+// ================================================================== Import
+
+/// Liest .odt-Dateien (OpenDocument-Text, LibreOffice/OpenOffice) in ein [FederDoc].
+abstract class OdtImport {
+  static OdtImportResult parse(Uint8List bytes) {
+    final pkg = OdfPackage.open(bytes, kind: 'text', label: 'OpenDocument-Textdatei (.odt)');
+    return _OdtReader(pkg).run();
+  }
+}
+
+class _St {
+  String? parent;
+  String family = '';
+  final text = <String, String>{};
+  final para = <String, String>{};
+  String? listStyle;
+  String? master;
+}
+
+class _Out {
+  final ops = <Map<String, dynamic>>[];
+
+  void text(String t, Map<String, dynamic> attrs) {
+    if (t.isEmpty) return;
+    if (ops.isNotEmpty) {
+      final l = ops.last;
+      final li = l['insert'];
+      if (li is String && !li.endsWith('\n') && jsonEncode(l['attributes'] ?? const {}) == jsonEncode(attrs)) {
+        l['insert'] = li + t;
+        return;
+      }
+    }
+    ops.add({'insert': t, if (attrs.isNotEmpty) 'attributes': attrs});
+  }
+
+  void embed(String key, String v) => ops.add({
+    'insert': {key: v},
+  });
+
+  void endPara(Map<String, dynamic> attrs) => ops.add({'insert': '\n', if (attrs.isNotEmpty) 'attributes': attrs});
+
+  bool get endsInNewline {
+    if (ops.isEmpty) return true;
+    final i = ops.last['insert'];
+    return i is String && i.endsWith('\n');
+  }
+}
+
+class _OdtReader {
+  _OdtReader(this.pkg);
+  final OdfPackage pkg;
+  final notes = <String>[];
+  final images = <String, DocImage>{};
+  final styles = <String, _St>{};
+  final listKinds = <String, Map<int, String>>{};
+  final colWidths = <String, String>{};
+  _St _defPara = _St();
+  var _n = 0;
+  var skippedImages = 0, skippedObjects = 0, skippedToc = 0;
+  var margins = const DocMargins();
+  var _inCell = false;
+  int? _headingLevel;
+
+  OdtImportResult run() {
+    final content = pkg.xml('content.xml');
+    if (content == null) throw OdfException('content.xml ist nicht lesbar.');
+    final stylesRoot = pkg.xml('styles.xml');
+    _loadStyles(stylesRoot);
+    _loadStyles(content);
+    _loadMargins(stylesRoot, content);
+
+    final body = odfChild(odfChild(content, 'body'), 'text');
+    if (body == null) throw OdfException('Das Dokument hat keinen Text.');
+    final out = _Out();
+    _blocks(body.childElements, out, 0, null);
+    if (!out.endsInNewline || out.ops.isEmpty) out.endPara(const {});
+
+    final hf = _headerFooter(stylesRoot);
+    if (skippedImages > 0) notes.add('$skippedImages Bild(er) ließen sich nicht übernehmen.');
+    if (skippedObjects > 0) notes.add('$skippedObjects eingebettete(s) Objekt(e) (Formeln, Diagramme, Zeichnungen) wurden ausgelassen.');
+    if (skippedToc > 0) notes.add('Verzeichnisse wurden als normaler Text übernommen.');
+    final doc = FederDoc(
+      delta: out.ops,
+      margins: margins,
+      header: hf.header,
+      headerFirst: hf.headerFirst,
+      footer: hf.footer,
+      footerFirst: hf.footerFirst,
+      firstDiff: hf.firstDiff,
+      images: images,
+    );
+    return OdtImportResult(doc, notes);
+  }
+
+  // ---------------------------------------------------------------- Stile
+
+  void _loadStyles(XmlElement? root) {
+    if (root == null) return;
+    for (final grp in root.childElements) {
+      final g = grp.name.local;
+      if (g == 'styles' || g == 'automatic-styles') {
+        for (final s in grp.childElements) {
+          final n = s.name.local;
+          if (n == 'style') {
+            final name = odfAttr(s, 'name');
+            if (name == null) continue;
+            final st = _St()
+              ..parent = odfAttr(s, 'parent-style-name')
+              ..family = odfAttr(s, 'family') ?? ''
+              ..listStyle = odfAttr(s, 'list-style-name')
+              ..master = odfAttr(s, 'master-page-name');
+            for (final p in odfChildren(s, 'text-properties')) {
+              for (final a in p.attributes) {
+                st.text[a.name.local] = a.value;
+              }
+            }
+            for (final p in odfChildren(s, 'paragraph-properties')) {
+              for (final a in p.attributes) {
+                st.para[a.name.local] = a.value;
+              }
+            }
+            styles['${st.family}:$name'] = st;
+            final cw = odfAttr(odfChild(s, 'table-column-properties'), 'column-width');
+            if (cw != null) colWidths[name] = cw;
+          } else if (n == 'default-style' && odfAttr(s, 'family') == 'paragraph') {
+            final st = _St()..family = 'paragraph';
+            for (final p in odfChildren(s, 'text-properties')) {
+              for (final a in p.attributes) {
+                st.text[a.name.local] = a.value;
+              }
+            }
+            for (final p in odfChildren(s, 'paragraph-properties')) {
+              for (final a in p.attributes) {
+                st.para[a.name.local] = a.value;
+              }
+            }
+            _defPara = st;
+          } else if (n == 'list-style') {
+            final name = odfAttr(s, 'name');
+            if (name == null) continue;
+            final levels = <int, String>{};
+            for (final l in s.childElements) {
+              final lvl = int.tryParse(odfAttr(l, 'level') ?? '');
+              if (lvl == null) continue;
+              levels[lvl] = l.name.local == 'list-level-style-number' ? 'ordered' : 'bullet';
+            }
+            listKinds[name] = levels;
+          }
+        }
+      }
+    }
+  }
+
+  /// Gesammelte Eigenschaften einer Formatvorlage samt ihrer Eltern (Kind überschreibt).
+  (Map<String, String>, Map<String, String>) _props(String family, String? name) {
+    final text = <String, String>{};
+    final para = <String, String>{};
+    final chain = <_St>[];
+    var cur = name;
+    var guard = 0;
+    while (cur != null && guard++ < 20) {
+      final st = styles['$family:$cur'];
+      if (st == null) break;
+      chain.insert(0, st);
+      cur = st.parent;
+    }
+    if (family == 'paragraph') {
+      text.addAll(_defPara.text);
+      para.addAll(_defPara.para);
+    }
+    for (final st in chain) {
+      text.addAll(st.text);
+      para.addAll(st.para);
+    }
+    return (text, para);
+  }
+
+  void _loadMargins(XmlElement? stylesRoot, XmlElement content) {
+    XmlElement? pl;
+    for (final root in [stylesRoot, content]) {
+      final auto = odfChild(root, 'automatic-styles');
+      for (final e in odfChildren(auto, 'page-layout')) {
+        pl = e;
+        break;
+      }
+      if (pl != null) break;
+    }
+    final pp = odfChild(pl, 'page-layout-properties');
+    if (pp == null) return;
+    double cm(String n, double d) => (odfCm(odfAttr(pp, n)) ?? d).clamp(0.3, 8.0).toDouble();
+    margins = DocMargins(
+      top: cm('margin-top', 2.5),
+      bottom: cm('margin-bottom', 2.0),
+      left: cm('margin-left', 2.5),
+      right: cm('margin-right', 2.0),
+    );
+    final w = odfCm(odfAttr(pp, 'page-width')), h = odfCm(odfAttr(pp, 'page-height'));
+    if (w != null && h != null && ((w - 21.0).abs() > 0.3 || (h - 29.7).abs() > 0.3)) {
+      notes.add('Das Papierformat ist nicht A4. Feder verwendet immer A4.');
+    }
+  }
+
+  static String? _fontFor(String? name) {
+    if (name == null) return null;
+    final n = name.toLowerCase();
+    if (n.contains('courier') || n.contains('consolas') || n.contains('mono')) return 'LiberationMono';
+    if (n.contains('times') || n.contains('cambria') || n.contains('georgia') || (n.contains('serif') && !n.contains('sans'))) {
+      return 'LiberationSerif';
+    }
+    if (n.contains('calibri') || n.contains('carlito') || n.contains('aptos') || n.contains('segoe')) return 'Carlito';
+    if (n.contains('arial') || n.contains('helvetica') || n.contains('liberation sans')) return 'LiberationSans';
+    return null;
+  }
+
+  /// Quill-Attribute aus den Texteigenschaften. [heading]: Fett und Größe der Überschrift nicht übernehmen.
+  Map<String, dynamic> _textAttrs(Map<String, String> t, {bool heading = false, double? headerSize}) {
+    final a = <String, dynamic>{};
+    final w = t['font-weight'];
+    if (!heading && w != null && (w == 'bold' || (int.tryParse(w) ?? 0) >= 600)) a['bold'] = true;
+    final fs = t['font-style'];
+    if (fs == 'italic' || fs == 'oblique') a['italic'] = true;
+    final u = t['text-underline-style'];
+    if (u != null && u != 'none') a['underline'] = true;
+    final s = t['text-line-through-style'];
+    if (s != null && s != 'none') a['strike'] = true;
+    final sz = odfPt(t['font-size']);
+    final skipSize = heading && (headerSize == null || (sz != null && (sz - headerSize).abs() < 0.01));
+    if (!skipSize && sz != null && (sz - 11).abs() > 0.01) {
+      a['size'] = sz == sz.roundToDouble() ? '${sz.round()}' : sz.toStringAsFixed(1);
+    }
+    final f = _fontFor(t['font-name'] ?? t['font-family']);
+    if (f != null && f != 'LiberationSans') a['font'] = f;
+    final c = odfColor(t['color']);
+    if (c != null && c != '#000000') a['color'] = c;
+    final bg = odfColor(t['background-color']);
+    if (bg != null) a['background'] = bg;
+    final pos = t['text-position'];
+    if (pos != null) {
+      final first = pos.trim().split(RegExp(r'\s+')).first;
+      if (first == 'super') {
+        a['script'] = 'super';
+      } else if (first == 'sub') {
+        a['script'] = 'sub';
+      } else {
+        final v = double.tryParse(first.replaceAll('%', ''));
+        if (v != null && v > 0) a['script'] = 'super';
+        if (v != null && v < 0) a['script'] = 'sub';
+      }
+    }
+    return a;
+  }
+
+  // -------------------------------------------------------------- Blöcke
+
+  void _blocks(Iterable<XmlElement> els, _Out out, int listDepth, String? listStyle) {
+    for (final e in els) {
+      switch (e.name.local) {
+        case 'p':
+          _para(e, out, listDepth: listDepth, listStyle: listStyle);
+        case 'h':
+          _para(e, out, heading: int.tryParse(odfAttr(e, 'outline-level') ?? '') ?? 1, listDepth: listDepth, listStyle: listStyle);
+        case 'list':
+          _list(e, out, listDepth + 1, odfAttr(e, 'style-name') ?? listStyle);
+        case 'table':
+          if (!_inCell) _table(e, out);
+        case 'section':
+          _blocks(e.childElements, out, listDepth, listStyle);
+        case 'table-of-content' || 'alphabetical-index' || 'illustration-index' || 'table-index' || 'user-index' || 'bibliography':
+          skippedToc++;
+          final src = odfChild(e, 'index-body');
+          if (src != null) {
+            _blocks(src.childElements.where((x) => x.name.local != 'index-title'), out, listDepth, listStyle);
+            final t = odfChild(src, 'index-title');
+            if (t != null) _blocks(t.childElements, out, listDepth, listStyle);
+          }
+        default:
+          break;
+      }
+    }
+  }
+
+  void _list(XmlElement l, _Out out, int depth, String? style) {
+    for (final item in l.childElements) {
+      final n = item.name.local;
+      if (n == 'list-item' || n == 'list-header') {
+        _blocks(item.childElements, out, depth, style);
+      }
+    }
+  }
+
+  void _para(XmlElement p, _Out out, {int? heading, int listDepth = 0, String? listStyle}) {
+    final styleName = odfAttr(p, 'style-name');
+    final (pt, pp) = _props('paragraph', styleName);
+    final base = _textAttrs(pt, heading: heading != null);
+    final attrs = <String, dynamic>{};
+    if (heading != null) attrs['header'] = heading.clamp(1, 3);
+    final align = switch (pp['text-align']) {
+      'center' => 'center',
+      'end' || 'right' => 'right',
+      'justify' => 'justify',
+      _ => null,
+    };
+    if (align != null) attrs['align'] = align;
+    final lh = pp['line-height'];
+    if (lh != null && lh.endsWith('%')) {
+      final v = double.tryParse(lh.substring(0, lh.length - 1));
+      if (v != null && (v - 115).abs() > 1) attrs['line-height'] = double.parse((v / 100).toStringAsFixed(2));
+    }
+    if (listDepth > 0) {
+      final kinds = listStyle == null ? null : listKinds[listStyle];
+      attrs['list'] = kinds?[listDepth] ?? kinds?[1] ?? 'bullet';
+      if (listDepth > 1) attrs['indent'] = listDepth - 1;
+    } else {
+      final ml = odfCm(pp['margin-left']);
+      if (ml != null && ml > 0.6) attrs['indent'] = (ml / DocDefaults.indentCm).round().clamp(1, 8);
+    }
+    final emptyPara = p.descendantElements.isEmpty && p.innerText.trim().isEmpty;
+    if (emptyPara && (pp['break-before'] == 'page' || pp['break-after'] == 'page')) {
+      // Leerer Absatz nur für den Seitenumbruch
+      if (!out.endsInNewline) out.endPara(const {});
+      out.embed(docBreakEmbed, '1');
+      out.endPara(const {});
+      return;
+    }
+    if (pp['break-before'] == 'page') {
+      if (!out.endsInNewline) out.endPara(const {});
+      out.embed(docBreakEmbed, '1');
+      out.endPara(const {});
+    }
+    _headingLevel = heading;
+    _inline(p.children, out, base, attrs);
+    _headingLevel = null;
+    out.endPara(attrs);
+    if (pp['break-after'] == 'page') {
+      out.embed(docBreakEmbed, '1');
+      out.endPara(const {});
+    }
+  }
+
+  void _inline(Iterable<XmlNode> nodes, _Out out, Map<String, dynamic> base, Map<String, dynamic> blockAttrs) {
+    for (final n in nodes) {
+      if (n is XmlText) {
+        out.text(n.value.replaceAll(RegExp(r'[\r\n\t]+'), ' '), base);
+        continue;
+      }
+      if (n is! XmlElement) continue;
+      switch (n.name.local) {
+        case 'span' || 'a' || 'meta' || 'bookmark-ref' || 'reference-ref' || 'ruby' || 'ruby-base':
+          final (tp, _) = _props('text', odfAttr(n, 'style-name'));
+          final hl = _headingLevel;
+          final a = {...base, ..._textAttrs(tp, heading: hl != null, headerSize: hl == null ? null : DocDefaults.headerSizes[hl.clamp(1, 3)])};
+          if (tp['font-weight'] == 'normal') a.remove('bold');
+          if (tp['font-style'] == 'normal') a.remove('italic');
+          _inline(n.children, out, a, blockAttrs);
+        case 's':
+          out.text(' ' * (int.tryParse(odfAttr(n, 'c') ?? '') ?? 1), base);
+        case 'tab':
+          out.text('\t', base);
+        case 'line-break':
+          if (blockAttrs.containsKey('list') || blockAttrs.containsKey('header')) {
+            out.text(' ', base);
+          } else {
+            out.endPara(blockAttrs);
+          }
+        case 'page-number':
+          out.text('{Seite}', base);
+        case 'page-count':
+          out.text('{Seiten}', base);
+        case 'date' || 'print-time' || 'creation-date':
+          out.text('{Tagesdatum}', base);
+        case 'note':
+          final body = odfChild(n, 'note-body');
+          final txt = body == null ? '' : body.descendants.whereType<XmlText>().map((t) => t.value).join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+          if (txt.isNotEmpty) out.embed(docFootnoteEmbed, txt);
+        case 'frame':
+          _frame(n, out);
+        case 'soft-page-break' || 'bookmark' || 'bookmark-start' || 'bookmark-end' || 'annotation' || 'annotation-end' || 'change-start' || 'change-end' || 'tracked-changes':
+          break;
+        default:
+          // unbekanntes Textelement (z. B. Datumsfeld, Verweis): Text darin übernehmen
+          _inline(n.children, out, base, blockAttrs);
+      }
+    }
+  }
+
+  // --------------------------------------------------------------- Bilder
+
+  void _frame(XmlElement f, _Out out) {
+    final image = odfChild(f, 'image');
+    if (image == null) {
+      skippedObjects++;
+      return;
+    }
+    final href = odfAttr(image, 'href');
+    final raw = href == null ? null : pkg.files[href.replaceFirst(RegExp(r'^\./'), '')];
+    if (href == null || raw == null) {
+      skippedImages++;
+      return;
+    }
+    final ext = href.split('.').last.toLowerCase();
+    var data = Uint8List.fromList(raw);
+    String outExt;
+    if (ext == 'jpg' || ext == 'jpeg') {
+      outExt = 'jpg';
+    } else if (ext == 'png') {
+      outExt = 'png';
+    } else if (ext == 'gif' || ext == 'bmp' || ext == 'tif' || ext == 'tiff' || ext == 'webp') {
+      final dec = img.decodeImage(data);
+      if (dec == null) {
+        skippedImages++;
+        return;
+      }
+      data = Uint8List.fromList(img.encodePng(dec));
+      outExt = 'png';
+    } else {
+      skippedImages++;
+      return;
+    }
+    final w = odfPt(odfAttr(f, 'width')) ?? 0;
+    final h = odfPt(odfAttr(f, 'height')) ?? 0;
+    if (w <= 0 || h <= 0) {
+      skippedImages++;
+      return;
+    }
+    final id = 'o${_n++}';
+    images[id] = DocImage(data: data, ext: outExt, wPt: w, hPt: h);
+    out.embed(docImageEmbed, id);
+  }
+
+  // ------------------------------------------------------------ Tabellen
+
+  void _table(XmlElement t, _Out out) {
+    final id = 't${_n++}';
+    final cols = <double>[];
+    void readCols(XmlElement parent) {
+      for (final c in parent.childElements) {
+        final n = c.name.local;
+        if (n == 'table-column') {
+          final rep = int.tryParse(odfAttr(c, 'number-columns-repeated') ?? '') ?? 1;
+          final w = odfPt(colWidths[odfAttr(c, 'style-name')]) ?? 100.0;
+          for (var i = 0; i < math.min(rep, 100); i++) {
+            cols.add(w);
+          }
+        } else if (n == 'table-columns' || n == 'table-header-columns') {
+          readCols(c);
+        }
+      }
+    }
+
+    readCols(t);
+    final rows = <(XmlElement, bool)>[];
+    void readRows(XmlElement parent, bool header) {
+      for (final r in parent.childElements) {
+        final n = r.name.local;
+        if (n == 'table-row') {
+          final rep = int.tryParse(odfAttr(r, 'number-rows-repeated') ?? '') ?? 1;
+          for (var i = 0; i < math.min(rep, 50); i++) {
+            rows.add((r, header));
+          }
+        } else if (n == 'table-header-rows') {
+          readRows(r, true);
+        } else if (n == 'table-row-group' || n == 'table-rows') {
+          readRows(r, header);
+        }
+      }
+    }
+
+    readRows(t, false);
+    var first = true;
+    for (final (tr, header) in rows) {
+      final widths = <double>[];
+      final cells = <List<dynamic>>[];
+      var gi = 0;
+      for (final tc in tr.childElements) {
+        final n = tc.name.local;
+        if (n != 'table-cell' && n != 'covered-table-cell') continue;
+        final rep = math.min(int.tryParse(odfAttr(tc, 'number-columns-repeated') ?? '') ?? 1, 50);
+        if (n == 'covered-table-cell') {
+          gi += rep;
+          continue;
+        }
+        final span = math.max(1, int.tryParse(odfAttr(tc, 'number-columns-spanned') ?? '') ?? 1);
+        for (var r = 0; r < rep; r++) {
+          var w = 0.0;
+          for (var k = gi; k < gi + span; k++) {
+            w += k < cols.length ? cols[k] : 100.0;
+          }
+          gi += span;
+          final co = _Out();
+          final was = _inCell;
+          _inCell = true;
+          _blocks(tc.childElements, co, 0, null);
+          _inCell = was;
+          widths.add(w);
+          final plain = co.ops.every((o) => o['insert'] is String && (o['insert'] as String).trim().isEmpty);
+          if (plain || co.ops.isEmpty) {
+            cells.add(<dynamic>[]);
+          } else {
+            if (!co.endsInNewline) co.endPara(const {});
+            cells.add(co.ops);
+          }
+        }
+      }
+      if (cells.isEmpty) continue;
+      final sum = widths.fold<double>(0, (a, b) => a + b);
+      final row = DocTableRow(
+        table: id,
+        widths: [for (final w in widths) sum > 0 ? w / sum : 1.0 / widths.length],
+        cells: cells,
+        header: header && first,
+      );
+      first = false;
+      out.embed(docRowEmbed, row.encode());
+      out.endPara(const {});
+    }
+  }
+
+  // ------------------------------------------------------ Kopf-/Fußzeile
+
+  ({List<dynamic> header, List<dynamic> headerFirst, List<dynamic> footer, List<dynamic> footerFirst, bool firstDiff}) _headerFooter(
+    XmlElement? stylesRoot,
+  ) {
+    List<dynamic> read(XmlElement? e) {
+      if (e == null) return const [];
+      final o = _Out();
+      _blocks(e.childElements, o, 0, null);
+      if (o.ops.every((x) => x['insert'] is String && (x['insert'] as String).trim().isEmpty)) return const [];
+      return o.ops;
+    }
+
+    final masters = odfChild(stylesRoot, 'master-styles');
+    final mp = odfChildren(masters, 'master-page').firstOrNull;
+    final header = read(odfChild(mp, 'header'));
+    final footer = read(odfChild(mp, 'footer'));
+    final hFirst = read(odfChild(mp, 'header-first'));
+    final fFirst = read(odfChild(mp, 'footer-first'));
+    final firstDiff = hFirst.isNotEmpty || fFirst.isNotEmpty;
+    return (header: header, headerFirst: hFirst, footer: footer, footerFirst: fFirst, firstDiff: firstDiff);
+  }
+}
+
+// ================================================================== Export
+
+class _Ctx {
+  _Ctx(this.images);
+  final Map<String, DocImage> images;
+  final textStyles = <String, String>{};
+  final paraStyles = <String, String>{};
+  final media = <String, String>{};
+  final footnotes = <String>[];
+  var tables = 0;
+  final tableStyles = StringBuffer();
+
+  String textStyle(String props) => textStyles.putIfAbsent(props, () => 'T${textStyles.length + 1}');
+  String paraStyle(String key) => paraStyles.putIfAbsent(key, () => 'P${paraStyles.length + 1}');
+
+  String mediaName(String imageId) {
+    final meta = images[imageId]!;
+    return media.putIfAbsent(imageId, () => 'Pictures/img${media.length + 1}.${meta.ext == 'png' ? 'png' : 'jpg'}');
+  }
+}
+
+/// Schreibt .odt-Dateien (OpenDocument-Text) für LibreOffice, OpenOffice, Word u. a.
+abstract class OdtExport {
+  static String _hex(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
+  static String _textProps(DocPara para, DocRun run) {
+    final font = DocDefaults.fonts[run.font ?? DocDefaults.defaultFont] ?? 'Arial';
+    final headerSize = para.header == null ? null : DocDefaults.headerSizes[para.header];
+    final size = run.size ?? headerSize ?? DocDefaults.fontSize;
+    final bold = run.bold || para.header != null;
+    final b = StringBuffer('fo:font-family="$font" style:font-name="$font" fo:font-size="${_n(size)}pt"');
+    if (bold) b.write(' fo:font-weight="bold"');
+    if (run.italic) b.write(' fo:font-style="italic"');
+    if (run.underline) b.write(' style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"');
+    if (run.strike) b.write(' style:text-line-through-style="solid"');
+    if (run.color != null) b.write(' fo:color="${_hex(run.color!)}"');
+    if (run.bg != null) b.write(' fo:background-color="${_hex(run.bg!)}"');
+    if (run.script != null) b.write(' style:text-position="${run.script == 'sub' ? 'sub 58%' : 'super 58%'}"');
+    return b.toString();
+  }
+
+  static String _n(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(2);
+
+  static String _paraKey(DocPara p, {bool tight = false, bool listItem = false}) {
+    final b = StringBuffer();
+    final align = switch (p.align) {
+      'center' => 'center',
+      'right' => 'end',
+      'justify' => 'justify',
+      _ => 'start',
+    };
+    b.write('fo:text-align="$align"');
+    final lh = ((p.lineHeight ?? 1.15) * 100).round();
+    b.write(' fo:line-height="$lh%"');
+    b.write(tight ? ' fo:margin-top="0cm" fo:margin-bottom="0cm"' : ' fo:margin-top="0cm" fo:margin-bottom="0.21cm"');
+    if (!listItem && p.indent > 0) b.write(' fo:margin-left="${_n(p.indent * DocDefaults.indentCm)}cm"');
+    return b.toString();
+  }
+
+  static String _runXml(_Ctx ctx, DocPara para, DocRun run, {String? textOverride}) {
+    final text = textOverride ?? run.text;
+    if (text.isEmpty) return '';
+    final st = ctx.textStyle(_textProps(para, run));
+    return '<text:span text:style-name="$st">${_withTokens(text)}</text:span>';
+  }
+
+  static final _token = RegExp(r'\{(Seiten|Seite|Tagesdatum)\}');
+
+  /// Text, in dem die Platzhalter `{Seite}`, `{Seiten}`, `{Tagesdatum}` zu ODF-Feldern werden.
+  static String _withTokens(String s) {
+    final b = StringBuffer();
+    var pos = 0;
+    for (final m in _token.allMatches(s)) {
+      b.write(odfText(s.substring(pos, m.start)));
+      b.write(switch (m.group(1)) {
+        'Seite' => '<text:page-number text:select-page="current">1</text:page-number>',
+        'Seiten' => '<text:page-count>1</text:page-count>',
+        _ => '<text:date text:fixed="false">${_today()}</text:date>',
+      });
+      pos = m.end;
+    }
+    b.write(odfText(s.substring(pos)));
+    return b.toString();
+  }
+
+  static String _today() {
+    final t = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(t.day)}.${two(t.month)}.${t.year}';
+  }
+
+  static String _frame(_Ctx ctx, String id, double maxW) {
+    final meta = ctx.images[id];
+    if (meta == null || meta.rows != null) return '';
+    final w = math.min(meta.wPt, maxW);
+    final h = meta.hPt * (w / meta.wPt);
+    final name = ctx.mediaName(id);
+    return '<draw:frame draw:style-name="fr1" draw:name="Bild${ctx.media.length}" text:anchor-type="as-char" svg:width="${_n(w)}pt" svg:height="${_n(h)}pt">'
+        '<draw:image xlink:href="$name" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>';
+  }
+
+  static String _paragraphs(List<DocPara> paras, _Ctx ctx, {bool hf = false, double maxImageW = 450}) {
+    final body = StringBuffer();
+    // offene Listen: Ebene → Art
+    final open = <String>[];
+    void closeLists([int keep = 0]) {
+      while (open.length > keep) {
+        body.write('</text:list-item></text:list>');
+        open.removeLast();
+      }
+    }
+
+    String? tableId;
+    final tbl = StringBuffer();
+    var tblRows = 0;
+    var tblHeaderDone = false;
+    void closeTable() {
+      if (tableId == null) return;
+      if (tblHeaderDone) tbl.write('</table:table-header-rows>');
+      tbl.write('</table:table>');
+      body.write(tbl);
+      tbl.clear();
+      tableId = null;
+      tblRows = 0;
+      tblHeaderDone = false;
+    }
+
+    for (final para in paras) {
+      final rw = para.row;
+      if (rw != null && !hf) {
+        closeLists();
+        final row = DocTableRow.parse(rw);
+        if (tableId != row.table) {
+          closeTable();
+          tableId = row.table;
+          ctx.tables++;
+          final tn = 'Tbl${ctx.tables}';
+          final totalCm = maxImageW * 2.54 / 72;
+          ctx.tableStyles.write('<style:style style:name="$tn" style:family="table"><style:table-properties style:width="${_n(totalCm)}cm" table:align="left"/></style:style>');
+          tbl.write('<table:table table:name="Tabelle${ctx.tables}" table:style-name="$tn">');
+          for (var i = 0; i < row.widths.length; i++) {
+            final cn = '$tn.${String.fromCharCode(65 + (i % 26))}${i ~/ 26 == 0 ? '' : i ~/ 26}';
+            ctx.tableStyles.write(
+              '<style:style style:name="$cn" style:family="table-column"><style:table-column-properties style:column-width="${_n(row.widths[i] * totalCm)}cm"/></style:style>',
+            );
+            tbl.write('<table:table-column table:style-name="$cn"/>');
+          }
+        }
+        if (row.header && tblRows == 0) {
+          tbl.write('<table:table-header-rows>');
+          tblHeaderDone = true;
+        }
+        tbl.write('<table:table-row>');
+        for (final cell in row.cells) {
+          tbl.write('<table:table-cell table:style-name="CellBorder" office:value-type="string">');
+          final inner = parseDelta(cell);
+          if (inner.isEmpty) {
+            tbl.write('<text:p/>');
+          } else {
+            tbl.write(_paragraphs([for (final p in inner) if (p.row == null) p], ctx, hf: true, maxImageW: maxImageW / math.max(1, row.cells.length)));
+          }
+          tbl.write('</table:table-cell>');
+        }
+        tbl.write('</table:table-row>');
+        if (tblHeaderDone && tblRows == 0) {
+          tbl.write('</table:table-header-rows>');
+          tblHeaderDone = false;
+        }
+        tblRows++;
+        continue;
+      }
+      closeTable();
+
+      if (para.isPageBreak && !hf) {
+        closeLists();
+        body.write('<text:p text:style-name="PB"/>');
+        continue;
+      }
+
+      final isList = !hf && para.list != null;
+      if (isList) {
+        final kind = para.list == 'ordered' ? 'ordered' : 'bullet';
+        final level = para.indent + 1;
+        if (open.length > level) closeLists(level);
+        if (open.length == level && open.last != kind) closeLists(level - 1);
+        if (open.length == level) {
+          body.write('</text:list-item><text:list-item>');
+        }
+        while (open.length < level) {
+          body.write('<text:list text:style-name="${kind == 'ordered' ? 'LNum' : 'LBul'}"><text:list-item>');
+          open.add(kind);
+        }
+      } else {
+        closeLists();
+      }
+
+      // Tabellen als Objekt (Einbettung `DocImage.rows`) werden nur als Text übergangen.
+      final ps = ctx.paraStyle(_paraKey(para, tight: hf, listItem: isList));
+      final headerLevel = para.header;
+      final prefix = !hf && (para.list == 'checked' || para.list == 'unchecked') ? (para.list == 'checked' ? '☑\t' : '☐\t') : null;
+      final inner = StringBuffer();
+      if (prefix != null) inner.write(_runXml(ctx, para, DocRun('', font: para.runs.firstOrNull?.font), textOverride: prefix));
+      for (final run in para.runs) {
+        if (run.toc != null || run.idxl != null) continue;
+        if (run.fn != null) {
+          if (!hf) {
+            ctx.footnotes.add(run.fn!);
+            final n = ctx.footnotes.length;
+            inner.write(
+              '<text:note text:id="ftn$n" text:note-class="footnote"><text:note-citation>$n</text:note-citation>'
+              '<text:note-body><text:p text:style-name="Footnote">${odfText(run.fn!)}</text:p></text:note-body></text:note>',
+            );
+          }
+          continue;
+        }
+        if (run.idx != null || run.row != null) continue;
+        if (run.pageBreak) continue;
+        final id = run.image;
+        if (id != null) {
+          inner.write(_frame(ctx, id, maxImageW));
+          continue;
+        }
+        inner.write(_runXml(ctx, para, run));
+      }
+      if (headerLevel != null) {
+        body.write('<text:h text:style-name="$ps" text:outline-level="$headerLevel">$inner</text:h>');
+      } else {
+        body.write('<text:p text:style-name="$ps">$inner</text:p>');
+      }
+      if (para.hasBreak && !hf && !para.isPageBreak) body.write('<text:p text:style-name="PB"/>');
+    }
+    closeTable();
+    closeLists();
+    if (paras.isEmpty) body.write('<text:p/>');
+    return body.toString();
+  }
+
+  static String _autoStyles(_Ctx ctx) {
+    final b = StringBuffer();
+    for (final e in ctx.textStyles.entries) {
+      b.write('<style:style style:name="${e.value}" style:family="text"><style:text-properties ${e.key}/></style:style>');
+    }
+    for (final e in ctx.paraStyles.entries) {
+      b.write('<style:style style:name="${e.value}" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties ${e.key}/></style:style>');
+    }
+    b.write(
+      '<style:style style:name="PB" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-after="page"/></style:style>'
+      '<style:style style:name="fr1" style:family="graphic"><style:graphic-properties style:wrap="none" style:vertical-pos="top" style:vertical-rel="baseline"/></style:style>'
+      '<style:style style:name="CellBorder" style:family="table-cell"><style:table-cell-properties fo:padding="0.1cm" fo:border="0.5pt solid #000000"/></style:style>'
+      '<text:list-style style:name="LBul"><text:list-level-style-bullet text:level="1" text:bullet-char="•"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="0.64cm" fo:text-indent="-0.64cm" fo:margin-left="0.64cm"/></style:list-level-properties></text:list-level-style-bullet>',
+    );
+    for (var l = 2; l <= 8; l++) {
+      final cm = _n(0.64 * l);
+      b.write(
+        '<text:list-level-style-bullet text:level="$l" text:bullet-char="•"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="${cm}cm" fo:text-indent="-0.64cm" fo:margin-left="${cm}cm"/></style:list-level-properties></text:list-level-style-bullet>',
+      );
+    }
+    b.write('</text:list-style><text:list-style style:name="LNum">');
+    for (var l = 1; l <= 8; l++) {
+      final cm = _n(0.64 * l);
+      b.write(
+        '<text:list-level-style-number text:level="$l" style:num-suffix="." style:num-format="1"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="${cm}cm" fo:text-indent="-0.64cm" fo:margin-left="${cm}cm"/></style:list-level-properties></text:list-level-style-number>',
+      );
+    }
+    b.write('</text:list-style>');
+    b.write(ctx.tableStyles);
+    return b.toString();
+  }
+
+  static Map<String, List<int>> parts(FederDoc doc) {
+    final ctx = _Ctx(doc.images);
+    final contentW = DocLayout.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
+
+    final hdr = doc.header.isNotEmpty ? _paragraphs(parseDelta(doc.header), ctx, hf: true, maxImageW: contentW) : '';
+    final ftr = doc.footer.isNotEmpty ? _paragraphs(parseDelta(doc.footer), ctx, hf: true, maxImageW: contentW) : '';
+    final hdrFirst = doc.firstDiff ? _paragraphs(parseDelta(doc.headerFirst), ctx, hf: true, maxImageW: contentW) : '';
+    final ftrFirst = doc.firstDiff ? _paragraphs(parseDelta(doc.footerFirst), ctx, hf: true, maxImageW: contentW) : '';
+    final body = _paragraphs(parseDelta(doc.delta), ctx, maxImageW: contentW);
+    final auto = _autoStyles(ctx);
+
+    final m = doc.margins;
+    final content =
+        '$odfXmlHead<office:document-content $odfNs office:version="1.3">'
+        '<office:automatic-styles>$auto</office:automatic-styles>'
+        '<office:body><office:text>$body</office:text></office:body></office:document-content>';
+
+    final pageLayout =
+        '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" '
+        'fo:margin-top="${_n(m.top)}cm" fo:margin-bottom="${_n(m.bottom)}cm" fo:margin-left="${_n(m.left)}cm" fo:margin-right="${_n(m.right)}cm"/></style:page-layout>';
+    final master = StringBuffer('<style:master-page style:name="Standard" style:page-layout-name="pm1"');
+    if (doc.firstDiff) master.write(' style:next-style-name="Standard"');
+    master.write('>');
+    if (hdr.isNotEmpty) master.write('<style:header>$hdr</style:header>');
+    if (doc.firstDiff && hdrFirst.isNotEmpty) master.write('<style:header-first>$hdrFirst</style:header-first>');
+    if (ftr.isNotEmpty) master.write('<style:footer>$ftr</style:footer>');
+    if (doc.firstDiff && ftrFirst.isNotEmpty) master.write('<style:footer-first>$ftrFirst</style:footer-first>');
+    master.write('</style:master-page>');
+    final stylesXml =
+        '$odfXmlHead<office:document-styles $odfNs office:version="1.3">'
+        '<office:styles>'
+        '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="11pt" fo:language="de" fo:country="DE"/></style:default-style>'
+        '<style:style style:name="Standard" style:family="paragraph" style:class="text"/>'
+        '<style:style style:name="Footnote" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:font-size="9pt"/></style:style>'
+        '</office:styles>'
+        '<office:automatic-styles>$pageLayout$auto</office:automatic-styles>'
+        '<office:master-styles>$master</office:master-styles></office:document-styles>';
+
+    final out = <String, List<int>>{
+      'content.xml': utf8.encode(content),
+      'styles.xml': utf8.encode(stylesXml),
+      'meta.xml': utf8.encode(
+        '$odfXmlHead<office:document-meta $odfNs office:version="1.3"><office:meta><meta:generator>Feder</meta:generator></office:meta></office:document-meta>',
+      ),
+    };
+    for (final e in ctx.media.entries) {
+      final meta = doc.images[e.key];
+      if (meta != null) out[e.value] = meta.data;
+    }
+    out['META-INF/manifest.xml'] = utf8.encode(odfManifest(odtMime, out.keys));
+    return out;
+  }
+
+  /// Die fertige .odt-Datei als Bytes.
+  static Uint8List build(FederDoc doc) => OdfPackage.build(odtMime, parts(doc));
+}
