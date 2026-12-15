@@ -28,6 +28,10 @@ enum PipKind {
 /// Ein angetipptes Fenster kommt nach vorn.
 abstract class FederPip {
   static final _entries = <PipKind, OverlayEntry>{};
+
+  /// Unsichtbarer Anker: `Overlay.rearrange` legt die übrigen Einträge (Seiten) nur dann unter die
+  /// Fenster, wenn man ihm einen Eintrag nennt, der nicht umsortiert wird.
+  static OverlayEntry? _anchor;
   static final _order = <PipKind>[];
   static final _notifiers = {for (final k in PipKind.values) k: ValueNotifier<bool>(false)};
 
@@ -51,6 +55,10 @@ abstract class FederPip {
       raise(k);
       return true;
     }
+    if (_anchor == null) {
+      _anchor = OverlayEntry(builder: (_) => const SizedBox.shrink());
+      overlay.insert(_anchor!);
+    }
     final entry = OverlayEntry(builder: (_) => PipHost(kind: k));
     _entries[k] = entry;
     _order.add(k);
@@ -65,6 +73,11 @@ abstract class FederPip {
     entry?.remove();
     entry?.dispose();
     _notifiers[k]!.value = false;
+    if (_order.isEmpty) {
+      _anchor?.remove();
+      _anchor?.dispose();
+      _anchor = null;
+    }
   }
 
   static void closeAll() {
@@ -81,7 +94,7 @@ abstract class FederPip {
     _order
       ..remove(k)
       ..add(k);
-    overlay.rearrange([for (final x in _order) _entries[x]!]);
+    overlay.rearrange([for (final x in _order) _entries[x]!], above: _anchor);
   }
 
   static Widget _content(BuildContext context, PipKind k) {
