@@ -452,6 +452,35 @@ abstract class Diary {
     }
   }
 
+  /// Breite des Vorschaubilds einer Textseite (siehe Speichern im Editor). Fotos werden auf höchstens 360 verkleinert.
+  static const pagePreviewWidth = 720;
+
+  /// Ist das Vorschaubild mit dieser Breite ein Foto (und nicht die Textseite)?
+  static bool isPhotoPreviewWidth(int width) => width > 0 && width != pagePreviewWidth;
+
+  /// Das Foto des Eintrags für die Kalenderkachel: das Vorschaubild, wenn es ein Foto ist, sonst `null`.
+  /// Erkennung an der Breite des Vorschaubilds, deshalb ohne neue Dateien und auch für alte Einträge.
+  static Future<Uint8List?> calendarPhoto(String entry) async {
+    try {
+      final bytes = await FileManager.readFile('$entry${Editor.extension}.p');
+      if (bytes == null || bytes.isEmpty) return null;
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      try {
+        final desc = await ui.ImageDescriptor.encoded(buffer);
+        try {
+          return isPhotoPreviewWidth(desc.width) ? bytes : null;
+        } finally {
+          desc.dispose();
+        }
+      } finally {
+        buffer.dispose();
+      }
+    } on Object catch (e) {
+      _log.info('Kalenderfoto nicht lesbar: $e');
+      return null;
+    }
+  }
+
   /// Vorschaubild für die Tagebuchliste: das erste eingefügte Foto (Stempel zählen
   /// nicht), auf 360 Pixel Breite verkleinert, als PNG. Ohne Foto null.
   static Future<Uint8List?> photoPreview(EditorCoreInfo core) async {

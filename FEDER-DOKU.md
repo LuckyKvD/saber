@@ -1473,3 +1473,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Nur im Vordergrund aktiv (nicht bei Hintergrund, Bildschirm aus, Bild-in-Bild).
 - Grenzen (Fakt): Er erkennt nur, dass nicht mehr gezeichnet wird. Er erkennt nicht, wenn gezeichnet wird, der Inhalt aber falsch ist (zum Beispiel ein leerer Bildschirm mit laufendem Drachen). Ungespeicherte Eingaben der letzten Sekunden können beim Beenden fehlen. Der Absturzschutz beim Start (Notfall-Startbildschirm) bleibt unabhängig davon bestehen.
 - Unsicher: Der Schwellenwert 25 Sekunden ist geschätzt. Eine sehr lange Rechenarbeit im Hauptthread (länger als 25 Sekunden) würde fälschlich als Hängen gewertet. Auf dem Gerät ungetestet.
+
+## Version 1.11.0: Foto in der Kalenderkachel des Tagebuchs
+
+- Hat ein Eintrag ein Foto, zeigt die Tageskachel im Tagebuch-Kalender dieses Foto (zugeschnitten, Tageszahl oben links auf dunklem Grund) statt der gelben Kachel mit Punkt. Ohne Foto bleibt es bei Gelb und Punkt. Die Kacheln sind etwas höher (64 statt 52).
+- Welches Foto: das erste Foto der Leiste, dasselbe wie das Vorschaubild in der Liste. Bei mehreren Einträgen an einem Tag zählt der erste mit Foto.
+- Erkennung: Das Vorschaubild eines Eintrags ist bei einem Foto höchstens 360 Pixel breit, bei einer Textseite immer 720. Daran erkennt der Kalender, ob es ein Foto ist. Es gibt keine neuen Dateien, und es gilt auch für ältere Einträge, sofern ihr Vorschaubild schon nach dieser Regel gespeichert wurde (Unsicher bei sehr alten Einträgen: dann einmal öffnen und schließen).
+- Fakt: Stempel zählen nicht als Foto (wie bei der Liste).

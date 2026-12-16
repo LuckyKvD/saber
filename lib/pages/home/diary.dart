@@ -2,6 +2,7 @@ import 'package:saber/components/theming/feder_context_menu.dart';
 import '../../components/wheel_picker.dart';
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,6 +52,7 @@ class _DiaryPageState extends State<DiaryPage> {
   Map<String, DiaryLocation?> locations = {};
   Map<String, int> videoCounts = {};
   Map<String, List<DiaryMedia>> media = {};
+  Map<int, Uint8List> dayPhotos = {}; // Tag → Foto für die Kalenderkachel
   StreamSubscription<FileOperation>? _sub;
 
   @override
@@ -82,6 +84,13 @@ class _DiaryPageState extends State<DiaryPage> {
       locs[e] = await Diary.readLocation(e);
       vids[e] = Diary.videosOf(e).length;
     }
+    final photos = <int, Uint8List>{};
+    for (final e in found) {
+      final d = Diary.dayFromName(Diary.baseName(e))?.day;
+      if (d == null || photos.containsKey(d)) continue;
+      final b = await Diary.calendarPhoto(e);
+      if (b != null) photos[d] = b;
+    }
     final stray = await Diary.strayEntries();
     final mediaMap = Diary.mediaFor(found, VoiceNotes.listAll());
     if (!mounted || shown != month) return;
@@ -91,6 +100,7 @@ class _DiaryPageState extends State<DiaryPage> {
       locations = locs;
       videoCounts = vids;
       media = mediaMap;
+      dayPhotos = photos;
     });
   }
 
@@ -99,6 +109,7 @@ class _DiaryPageState extends State<DiaryPage> {
       month = DateTime(month.year, month.month + delta);
       entries = [];
       locations = {};
+      dayPhotos = {};
     });
     _reload();
   }
@@ -625,37 +636,63 @@ class _DiaryPageState extends State<DiaryPage> {
   }
 
   Widget _cell(int day, int daysInMonth, DateTime today, ColorScheme cs) {
-    if (day < 1 || day > daysInMonth) return const SizedBox(height: 52);
+    if (day < 1 || day > daysInMonth) return const SizedBox(height: 64);
     final date = DateTime(month.year, month.month, day);
     final has = days.contains(day);
     final isToday = Diary.isToday(date);
+    final photo = dayPhotos[day];
+    final border = isToday
+        ? Border.all(color: cs.primary, width: 2)
+        : Border.all(color: cs.outlineVariant.withValues(alpha: 0.4));
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: () => _openDay(date),
       child: Container(
-        height: 52,
+        key: photo != null ? Key('diary-day-photo-$day') : null,
+        height: 64,
         margin: const EdgeInsets.all(2),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: has ? cs.primaryContainer : null,
-          border: isToday
-              ? Border.all(color: cs.primary, width: 2)
-              : Border.all(color: cs.outlineVariant.withValues(alpha: 0.4)),
+          border: border,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              '$day',
-              style: TextStyle(
-                fontWeight: has || isToday ? FontWeight.w700 : FontWeight.w400,
-                color: has ? cs.onPrimaryContainer : cs.onSurface,
+        child: photo != null
+            // Foto im Eintrag: es ersetzt die gelbe Kachel mit dem Punkt; die Zahl steht lesbar darüber.
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  Image.memory(photo, fit: BoxFit.cover, cacheWidth: 200, gaplessPlayback: true),
+                  Positioned(
+                    left: 4,
+                    top: 2,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '$day',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '$day',
+                    style: TextStyle(
+                      fontWeight: has || isToday ? FontWeight.w700 : FontWeight.w400,
+                      color: has ? cs.onPrimaryContainer : cs.onSurface,
+                    ),
+                  ),
+                  if (has) Icon(Icons.circle, size: 6, color: cs.onPrimaryContainer),
+                ],
               ),
-            ),
-            if (has)
-              Icon(Icons.circle, size: 6, color: cs.onPrimaryContainer),
-          ],
-        ),
       ),
     );
   }
