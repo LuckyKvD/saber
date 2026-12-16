@@ -76,7 +76,7 @@ void registerDashExtra() {
       description: 'Zeigt reihum gewählte Widgets (z. B. Anrufe und E-Mails); Wechselzeit einstellbar, Antippen hält an.',
       icon: Icons.autorenew,
       minW: 3,
-      minH: 2,
+      minH: 1,
       defW: 4,
       defH: 5,
       maxW: 12,
@@ -736,9 +736,12 @@ class _DashRotatorState extends State<DashRotator> {
         child: Stack(
         children: [
           Positioned.fill(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 350),
-              child: KeyedSubtree(key: ValueKey(page.key), child: content),
+            // Bei halber Höhe (eine Zeile) braucht ein gezeigtes Widget manchmal mehr Platz: dann abschneiden statt überlaufen.
+            child: ClipRect(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                child: KeyedSubtree(key: ValueKey(page.key), child: content),
+              ),
             ),
           ),
           if (types.length > 1)

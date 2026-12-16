@@ -1491,3 +1491,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Fehler: Eine App, die nur Widgets bietet (kein Startsymbol), erschien nicht in der Widget-Auswahl. Vermutung: Seit Android 11 sieht Feder nur Apps, die im Manifest als sichtbar eingetragen sind (bisher nur Apps mit Startsymbol).
 - Reparatur: Im Manifest sind jetzt auch Widget-Anbieter (Aktionen für Widget-Aktualisierung und Widget-Einrichtung) sichtbar eingetragen. Es gibt weiterhin keine Berechtigung „alle Apps sehen“.
 - Unsicher: Auf dem Gerät ungetestet. Bleibt die App trotzdem unsichtbar, ist der nächste Schritt eine Prüfung, was `installedProviders` auf deinem Gerät liefert.
+
+## Version 1.12.0: Wechsel-Widget in halber Höhe
+
+- Das Wechsel-Widget lässt sich auf der Startseite jetzt auf eine Zeile verkleinern (vorher mindestens zwei). Die gezeigten Widgets kennen die Ein-Zeilen-Ansicht schon („tiny“).
+- Braucht ein gezeigtes Widget (zum Beispiel ein Android-Widget) mehr Platz als eine Zeile, wird es abgeschnitten statt überzulaufen.
+- Unsicher: Wie gut jedes einzelne Widget in einer Zeile aussieht, ist auf dem Gerät ungetestet.

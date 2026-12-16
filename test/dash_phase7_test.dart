@@ -101,6 +101,13 @@ void main() {
     expect(rotatorSeconds({'sek': 5000}), 600);
   });
 
+  test('Wechsel-Widget: lässt sich auf eine Zeile (halbe Höhe) verkleinern', () {
+    registerDashWidgets();
+    final t = DashRegistry.byId(DashTypes.wechsel)!;
+    expect(t.minH, 1);
+    expect(t.defH, greaterThanOrEqualTo(t.minH));
+  });
+
   test('neue Widget-Typen sind angemeldet', () {
     registerDashWidgets();
     for (final id in [DashTypes.agenda, DashTypes.mail, DashTypes.wetter, DashTypes.wechsel]) {
