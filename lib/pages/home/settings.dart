@@ -1,3 +1,4 @@
+import 'package:saber/components/settings/dragon_settings_tile.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -449,6 +450,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   onPressed: () => showImageLibrary(context, manage: true),
                 ),
                 const SpeechSettingsTile(),
+                const DragonSettingsTile(),
                 SettingsSubtitle(subtitle: 'Startbildschirm'),
                 const LauncherTile(),
                 SettingsSubtitle(subtitle: 'Konto und Synchronisierung'),

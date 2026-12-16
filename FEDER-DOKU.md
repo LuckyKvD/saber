@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.4.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.4.0-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.5.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.5.0-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1400,3 +1400,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Die lokale Suche deckt damit den gewählten Zeitraum ab; die Serversuche ist weiter nur auf Wunsch. Sie hat jetzt ein Zeitlimit von 40 Sekunden je Ordner. Ein zu langsamer Ordner meldet „Zeitüberschreitung“ im Bericht, die übrigen Ordner werden trotzdem durchsucht.
 - Lizenzliste: PDFium steht als Apache-2.0 (Quelle: LICENSE im PDFium-Repository) mit dem Hinweis, dass das Binärpaket von bblanchon/pdfium-binaries (MIT) kommt. Der Zusatz „nicht einzeln geprüft“ entfällt.
 - **Unsicher:** PDFium bringt eigene Fremdbibliotheken mit (z. B. Schriften-, Bild- und Farbbibliotheken). Deren Lizenzhinweise sind in Feder nicht einzeln aufgeführt. Die Prüfung steht aus.
+
+## Version 1.5.0: kleiner Drache
+
+- Ein kleiner, selbst gezeichneter Drache (aus Kreisen und Linien, kein Bild, kein Fremdwerk) läuft ab und zu über alle Seiten von Feder. Er kommt vom Rand, läuft ein Stück, schaut dich von vorn an (streckt die Zunge raus), speit manchmal Feuer, setzt sich oder rennt wieder aus dem Bild. Danach ist er 25 bis 90 Sekunden weg. Beim Laufen schlängelt sich der Körper.
+- Er fängt keine Berührungen ab, alles lässt sich wie immer bedienen. Er liegt unter der Sperre (App-Sperre) und läuft nur, solange Feder im Vordergrund ist.
+- Akku: Gezeichnet wird nur, wenn er im Bild ist, ca. 15-mal pro Sekunde. Während er weg ist, läuft nur ein Zeitgeber. Einstellungen → „Kleiner Drache“: Schalter und Größe. **Unsicher:** Der echte Akkuverbrauch ist nicht gemessen.
+- Code: `lib/components/dragon/` (Logik `dragon_brain.dart`, Zeichnung und Einbau `dragon_overlay.dart`), Einstellung in `lib/components/settings/dragon_settings_tile.dart`. In Tests läuft er nie.

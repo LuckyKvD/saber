@@ -1,0 +1,49 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/prefs.dart';
+
+/// Schalter und Größe für den kleinen Drachen, der ab und zu über den Bildschirm läuft.
+class DragonSettingsTile extends StatelessWidget {
+  const DragonSettingsTile({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([stows.dragon, stows.dragonSize]),
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            key: const Key('settings-dragon'),
+            secondary: const Icon(Icons.pest_control_outlined),
+            title: const Text('Kleiner Drache'),
+            subtitle: const Text(
+              'Läuft ab und zu über den Bildschirm, schaut dich an, speit Feuer und verschwindet wieder. '
+              'Er stört keine Bedienung. Bei Akkuproblemen hier ausschalten.',
+            ),
+            value: stows.dragon.value,
+            onChanged: (v) => stows.dragon.value = v,
+          ),
+          if (stows.dragon.value)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  const Text('Größe'),
+                  Expanded(
+                    child: Slider(
+                      key: const Key('settings-dragon-size'),
+                      min: 0.7,
+                      max: 1.6,
+                      divisions: 9,
+                      value: stows.dragonSize.value.clamp(0.7, 1.6),
+                      onChanged: (v) => stows.dragonSize.value = v,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
