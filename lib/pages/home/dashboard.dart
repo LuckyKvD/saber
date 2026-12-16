@@ -1240,6 +1240,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   Widget _buildScaffold(BuildContext context) {
     final now = DateTime.now();
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -1248,6 +1249,28 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
         title: _editing
             ? const Text('Startseite bearbeiten')
+            : narrow
+            // Schmaler Bildschirm (Handy): Ort und Wetter stehen klein, aber lesbar unter dem Datum.
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
+                      const NetIcon(size: 16),
+                    ],
+                  ),
+                  if (WeatherPlaceLine.visible())
+                    const FittedBox(
+                      key: Key('dash-weather-below'),
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: WeatherPlaceLine(compact: true),
+                    ),
+                ],
+              )
             : Row(
                 children: [
                   Text('${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),

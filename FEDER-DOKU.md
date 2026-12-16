@@ -1480,3 +1480,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Welches Foto: das erste Foto der Leiste, dasselbe wie das Vorschaubild in der Liste. Bei mehreren Einträgen an einem Tag zählt der erste mit Foto.
 - Erkennung: Das Vorschaubild eines Eintrags ist bei einem Foto höchstens 360 Pixel breit, bei einer Textseite immer 720. Daran erkennt der Kalender, ob es ein Foto ist. Es gibt keine neuen Dateien, und es gilt auch für ältere Einträge, sofern ihr Vorschaubild schon nach dieser Regel gespeichert wurde (Unsicher bei sehr alten Einträgen: dann einmal öffnen und schließen).
 - Fakt: Stempel zählen nicht als Foto (wie bei der Liste).
+
+## Version 1.11.1: Wetterzeile unter dem Datum (schmale Bildschirme)
+
+- Auf schmalen Bildschirmen (Breite unter 600, also Handy hochkant) steht die Zeile mit Ort, Wettersymbol, Temperatur und Regen klein, aber lesbar unter dem Datum in der Kopfzeile der Startseite. Vorher teilte sie sich mit Datum und Netz-Symbol eine Zeile und war auf dem Handy zu kurz.
+- Auf breiten Bildschirmen (Tablet) bleibt alles in einer Zeile.
