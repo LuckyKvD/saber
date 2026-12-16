@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/dragon/dragon_brain.dart';
+import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Legt den kleinen Drachen über die ganze App. Er fängt keine Berührungen ab. Er läuft nur,
@@ -113,6 +114,8 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
         ? 'Ausgeschaltet'
         : _images.length < _assets.length
         ? 'Lädt Bilder …'
+        : _watching
+        ? 'Ausgeblendet (Film läuft)'
         : !_resumed
         ? 'Pausiert (Feder nicht im Vordergrund)'
         : _timer == null
@@ -136,7 +139,22 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
     _setStatus();
   }
 
+  /// Läuft gerade ein Film oder Live-TV (Vollbild oder Mini-Fenster), ist der Drache ausgeblendet.
+  bool get _watching => KinoPlayerService.instance.active;
+
   void _onTick(Timer _) {
+    if (_watching) {
+      if (_brain.visible) {
+        _brain
+          ..phase = DragonPhase.away
+          ..sign = null
+          ..waitLeft = 3
+          ..pos = const Offset(-1000, -1000);
+        _repaint.value++;
+      }
+      _setStatus();
+      return;
+    }
     final now = DateTime.now();
     final dt = (now.difference(_last).inMicroseconds / 1e6).clamp(0.0, 0.25);
     _last = now;
