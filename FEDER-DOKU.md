@@ -1334,3 +1334,33 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Widget: Mail öffnen
 
 - Ein Tipp auf eine Mail im Feder-Widget öffnet genau diese Mail (Ziel `open:mail:<Konto>|<Ordner>|<Nummer>`). Ist sie nicht mehr lokal vorhanden, öffnet sich der Mail-Reiter.
+
+## Sprachnotizen: Abschrift offline (Whisper), Titel, Länge
+
+- **Abschrift:** Sprachnotizen lassen sich abschreiben (⋮ → „Abschreiben“ oder der Knopf rechts in der Zeile). Die Abschrift liegt verschlüsselt neben der Aufnahme (`.ftxt`) und wandert mit Verschieben, Umbenennen und Löschen mit. Anzeige mit „Kopieren“ und „Neu abschreiben“.
+- **Erkennung (Einstellungen → Spracherkennung):** „Android-Dienst“ (Systemerkennung, auf manchen Geräten bei Aufnahmen unzuverlässig) oder **Whisper** offline (`whisper.cpp`, MIT-Lizenz, verträglich mit GPL-3.0). Die Modelle `base` (ca. 60 MB) und `small` (ca. 190 MB) sind quantisiert (q5_1), werden einmalig auf Wunsch von Hugging Face geladen (MIT-Lizenz laut Modellseite), liegen nur lokal im App-Speicher (nicht im Repo, nicht in der Sicherung) und lassen sich dort löschen. Beim Abschreiben mit Whisper verlässt nichts das Gerät.
+- **Technik:** Quelltext von `whisper.cpp` liegt zugeschnitten unter `android/app/src/main/cpp/whisper`, Anbindung über JNI (`feder_whisper.cpp`, `WhisperNative.kt`), nur für arm64 gebaut. Die Aufnahme wird mit `MediaCodec` zu 16-kHz-Mono dekodiert. Gemessener Richtwert: 2 Minuten Sprache mit `small` brauchen auf einem Tablet etwa 30 bis 40 Sekunden.
+- **Titel:** Beim Aufnehmen gibt es ein Feld „Titel (optional)“. Der Titel ersetzt in der Liste das Datum; nachträglich über ⋮ → „Umbenennen“.
+- **Länge:** Die Liste zeigt die Länge jeder Aufnahme (m:ss). Sie wird einmal bestimmt und gemerkt (`voiceDurations`).
+- Das Erfassungsmenü (Mikrofon-Knopf) heißt „Sprachnotizen“ und öffnet dasselbe Fenster wie die Rubrik „Sprachnotizen“ bei den Notizen.
+
+## Schiebbare Knopfleisten (schmale Geräte)
+
+- Die Knopfleisten oben in Notiz/Tagebuch, Lesestube, Dokument und Tabelle (`ScrollActions`) lassen sich seitwärts schieben und beginnen am rechten Ende, damit das ⋮-Menü immer im Bild ist. Auf breiten Geräten sieht es aus wie vorher.
+
+## Tagebuch: gemeinsames Papierbild
+
+- Das zarte Papierbild (⋮ → Papier) gilt im Tagebuch für alle Einträge zugleich, einmal gewählt, bis man es entfernt. Es steht in den Einstellungen (`diaryPaperImage`, `diaryPaperOpacity`), nicht in den Einträgen. Notizen außerhalb des Tagebuchs behalten ihr eigenes Papierbild.
+
+## PDFs von außen, Mail drucken, Drucken allgemein
+
+- **PDF von außen** (WhatsApp, andere Apps): Beim Öffnen fragt Feder „In Lesestube ablegen“ (Ordner wählen, Kopie) oder „Nur ansehen“. Beim Teilen an Feder gilt „In Lesestube ablegen“ oder „Als Notiz bearbeiten“. Mail-Anhänge und der Leser haben ebenfalls „In Lesestube ablegen …“.
+- **Drucken:** Notizen, Lesestube-PDFs und PDF-Anhänge drucken über den Android-Druckdialog mit Seitenauswahl (alle, aktuelle, Bereich). Mails drucken über ⋮ → „Mail drucken …“ (bereinigte Fassung, Fremdbilder nur wenn geladen). Bearbeitete PDFs lassen sich teilen oder per Mail senden.
+- **Mail-Darstellung:** Kleine Raster (3 bis 8 Spalten, kurzer Text, z. B. Wochenübersichten mit Symbolen) bleiben bei tief verschachtelten Newslettern Tabellen und werden nicht mehr gestapelt.
+
+## Schwebende Fenster, Knopfleiste, Spiele (Stand 1.1.1)
+
+- Die Knopfleiste (Dock) lässt sich am rechten oder linken Rand ablegen (lang auf den Griff drücken und loslassen).
+- Datums- und Zeitwahl in schwebenden Fenstern öffnet im Fenster, nicht dahinter.
+- Backgammon: Bei zwei Würfeln darf der Stein beide Reihenfolgen laufen. Schebulon: Behaltene Würfel lassen sich frei anordnen.
+- Excel-Hyperlinks (extern und innerhalb der Mappe) werden gelesen, bearbeitet und geschrieben.
