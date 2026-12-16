@@ -1485,3 +1485,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Auf schmalen Bildschirmen (Breite unter 600, also Handy hochkant) steht die Zeile mit Ort, Wettersymbol, Temperatur und Regen klein, aber lesbar unter dem Datum in der Kopfzeile der Startseite. Vorher teilte sie sich mit Datum und Netz-Symbol eine Zeile und war auf dem Handy zu kurz.
 - Auf breiten Bildschirmen (Tablet) bleibt alles in einer Zeile.
+
+## Version 1.11.2: Widgets von Apps ohne Startsymbol
+
+- Fehler: Eine App, die nur Widgets bietet (kein Startsymbol), erschien nicht in der Widget-Auswahl. Vermutung: Seit Android 11 sieht Feder nur Apps, die im Manifest als sichtbar eingetragen sind (bisher nur Apps mit Startsymbol).
+- Reparatur: Im Manifest sind jetzt auch Widget-Anbieter (Aktionen für Widget-Aktualisierung und Widget-Einrichtung) sichtbar eingetragen. Es gibt weiterhin keine Berechtigung „alle Apps sehen“.
+- Unsicher: Auf dem Gerät ungetestet. Bleibt die App trotzdem unsichtbar, ist der nächste Schritt eine Prüfung, was `installedProviders` auf deinem Gerät liefert.

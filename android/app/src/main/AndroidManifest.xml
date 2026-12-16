@@ -354,5 +354,12 @@
             <action android:name="android.intent.action.MAIN"/>
             <category android:name="android.intent.category.LAUNCHER"/>
         </intent>
+        <!-- Widgets: Apps ohne Startsymbol (nur Widgets) müssen für die Widget-Auswahl sichtbar sein -->
+        <intent>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+        </intent>
+        <intent>
+            <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+        </intent>
     </queries>
 </manifest>
