@@ -172,6 +172,13 @@ Future<void> appRunner(List<String> args) async {
       const ['Carlito'],
       await rootBundle.loadString('assets/fonts/carlito/COPYRIGHT.txt'),
     );
+    for (final e in const {
+      'whisper.cpp / ggml (Offline-Spracherkennung)': 'assets/licenses/whisper_ggml_MIT.txt',
+      'Whisper-Modelle (OpenAI)': 'assets/licenses/whisper_openai_MIT.txt',
+      'Bouncy Castle (Argon2id)': 'assets/licenses/bouncycastle_MIT.txt',
+    }.entries) {
+      yield LicenseEntryWithLineBreaks([e.key], await rootBundle.loadString(e.value));
+    }
     for (final f in const ['COPYING_GPLv2', 'COPYING_GPLv3']) {
       yield LicenseEntryWithLineBreaks(
         const ['de_DE_frami (Wörterbuch)'],

@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.3.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.3.1-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.3.2 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.3.2-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1388,3 +1388,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Die Serversuche durchsucht jetzt standardmäßig alle Ordner des Kontos (Archiv, Gesendet, Unterordner …), nicht nur den geöffneten Ordner oder die Posteingänge. Das Häkchen „In allen Ordnern suchen“ lässt sich abschalten. Im Sammeleingang gilt es für alle Konten.
 - Unter den Treffern steht, wie viele Ordner durchsucht wurden und welche der Server nicht durchsuchen ließ (mit Fehlertext). Treffer zeigen ihren Ordner.
 - Lehnt ein Server „CHARSET UTF-8“ bei Umlauten ab, wird die Suche ohne diese Angabe wiederholt.
+
+## Version 1.3.2: Lizenzhinweise für Spracherkennung und Argon2id
+
+- Neu in der Lizenzseite (Einstellungen → Lizenzen) und in den Danksagungen: whisper.cpp/ggml (MIT), Whisper-Modelle (OpenAI, MIT), Bouncy Castle (MIT) und der Hinweis auf Google ML Kit Digital Ink Recognition (eigene Nutzungsbedingungen, kein freier Quelltext). Die Lizenztexte liegen unter `assets/licenses/`. Nativer und Java-Code wird von Flutter nicht automatisch erfasst und muss hier von Hand gepflegt werden. **Regel:** Wer ein Paket oder eine native Bibliothek hinzufügt, trägt es in `lib/data/credits.dart` und im Lizenzregister in `lib/main.dart` ein.
+- **Unsicher:** Die Lizenzen der Whisper-Gewichte in der Umwandlung auf Hugging Face stehen laut Modellseite unter MIT; ein eigener Lizenztext der Umwandlung liegt dort nicht vor.

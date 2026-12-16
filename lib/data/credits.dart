@@ -20,6 +20,10 @@ const federCredits = <Credit>[
   Credit('pdf, printing', 'Apache-2.0', 'PDF-Export und Drucken'),
   Credit('enough_mail', 'MPL-2.0', 'E-Mail (IMAP/SMTP), unverändert genutzt'),
   Credit('webview_flutter', 'BSD-3-Clause', 'Eingebauter Browser'),
+  Credit('whisper.cpp und ggml', 'MIT', 'Offline-Spracherkennung (in die App eingebaut)'),
+  Credit('Whisper-Modelle (OpenAI, Umwandlung von ggerganov)', 'MIT', 'werden auf Wunsch von Hugging Face geladen, nicht in der App'),
+  Credit('Bouncy Castle (bcprov)', 'MIT', 'Argon2id (Passwort-Ableitung)'),
+  Credit('Google ML Kit Digital Ink Recognition', 'ML-Kit-Nutzungsbedingungen von Google', 'Handschrifterkennung; kein freier Quelltext'),
   Credit('PDFium (Binärpaket von bblanchon/pdfium-binaries)', 'siehe Lizenzseite', 'Lizenz und Drittcode noch nicht einzeln geprüft'),
   Credit('Flutter und weitere Pakete', 'siehe Lizenzseite', 'vollständige Liste in den Einstellungen'),
 ];
