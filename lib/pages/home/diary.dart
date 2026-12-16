@@ -416,6 +416,13 @@ class _DiaryPageState extends State<DiaryPage> {
               onTap: () => Navigator.of(sheetContext).pop(DiaryExportScope.all),
             ),
             ListTile(
+              key: const Key('diary-export-range'),
+              leading: const Icon(Icons.date_range),
+              title: const Text('Zeitraum wählen (von – bis)'),
+              subtitle: const Text('Alle Einträge zwischen zwei Tagen, chronologisch'),
+              onTap: () => Navigator.of(sheetContext).pop(DiaryExportScope.range),
+            ),
+            ListTile(
               leading: const Icon(Icons.today),
               title: const Text('Ein PDF pro Tag'),
               subtitle: const Text('Alle Tage als ZIP, nach Datum sortiert'),
@@ -426,6 +433,29 @@ class _DiaryPageState extends State<DiaryPage> {
       ),
     );
     if (scope == null || !mounted) return;
+    DateTimeRange? range;
+    List<String>? all;
+    if (scope == DiaryExportScope.range) {
+      all = await Diary.allEntries();
+      if (!mounted) return;
+      final days = [for (final e in all) Diary.dayFromName(Diary.baseName(e))].whereType<DateTime>().toList()..sort();
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final first = days.isEmpty || days.first.isAfter(today) ? today : DateTime(days.first.year, days.first.month, days.first.day);
+      final last = days.isEmpty || days.last.isBefore(today) ? today : DateTime(days.last.year, days.last.month, days.last.day);
+      range = await showDateRangePicker(
+        context: context,
+        firstDate: first,
+        lastDate: last,
+        initialDateRange: DateTimeRange(
+          start: DateTime(month.year, month.month, 1).isBefore(first) ? first : DateTime(month.year, month.month, 1),
+          end: DateTime(month.year, month.month + 1, 0).isAfter(last) ? last : DateTime(month.year, month.month + 1, 0),
+        ),
+        helpText: 'Zeitraum für den PDF-Export',
+        saveText: 'Exportieren',
+      );
+      if (range == null || !mounted) return;
+    }
     setState(() => _exporting = true);
     final messenger = ScaffoldMessenger.of(context);
     final progress = ValueNotifier<String>('Einträge werden vorbereitet …');
@@ -436,9 +466,18 @@ class _DiaryPageState extends State<DiaryPage> {
       ),
     );
     try {
-      final list = scope == DiaryExportScope.month ? List.of(entries) : await Diary.allEntries();
+      final list = scope == DiaryExportScope.month
+          ? List.of(entries)
+          : scope == DiaryExportScope.range
+          ? DiaryExport.inRange(all ?? await Diary.allEntries(), range!.start, range.end)
+          : await Diary.allEntries();
       if (!mounted) return;
-      final label = scope == DiaryExportScope.month ? '${month.year}-${month.month.toString().padLeft(2, '0')}' : 'komplett';
+      String ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      final label = scope == DiaryExportScope.month
+          ? '${month.year}-${month.month.toString().padLeft(2, '0')}'
+          : scope == DiaryExportScope.range
+          ? '${ymd(range!.start)} bis ${ymd(range.end)}'
+          : 'komplett';
       final out = await DiaryExport.build(
         context,
         scope: scope,

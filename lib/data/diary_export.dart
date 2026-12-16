@@ -23,6 +23,10 @@ enum DiaryExportScope {
 
   /// Ein PDF pro Tag (ZIP), alle Tage chronologisch.
   perDay,
+
+  /// Alle Einträge eines frei gewählten Zeitraums (von – bis, beide Tage eingeschlossen),
+  /// chronologisch; bei sehr vielen Seiten mehrere PDFs als ZIP.
+  range,
 }
 
 /// Tagebuch als PDF. Handschrift, Texte und Stempel kommen wie beim normalen Export aus
@@ -63,6 +67,7 @@ abstract class DiaryExport {
     switch (scope) {
       case DiaryExportScope.month:
       case DiaryExportScope.all:
+      case DiaryExportScope.range:
         final parts = Diary.chunks(entries, _entriesPerPart(entries.length, scope));
         if (parts.length == 1) {
           return (name: 'Tagebuch $label.pdf', bytes: await pdfFor(parts.single));
@@ -87,6 +92,23 @@ abstract class DiaryExport {
         }
         return (name: 'Tagebuch $label (je Tag).zip', bytes: Uint8List.fromList(ZipEncoder().encode(zip)));
     }
+  }
+
+  /// Nur die Einträge, deren Tag zwischen [from] und [to] liegt (beide eingeschlossen, nur das Datum zählt).
+  /// Dateien ohne erkennbares Datum fallen heraus.
+  static List<String> inRange(Iterable<String> entries, DateTime from, DateTime to) {
+    final a = DateTime(from.year, from.month, from.day);
+    final b = DateTime(to.year, to.month, to.day);
+    final lo = a.isBefore(b) ? a : b;
+    final hi = a.isBefore(b) ? b : a;
+    final out = <String>[];
+    for (final e in entries) {
+      final d = Diary.dayFromName(Diary.baseName(e));
+      if (d == null) continue;
+      final day = DateTime(d.year, d.month, d.day);
+      if (!day.isBefore(lo) && !day.isAfter(hi)) out.add(e);
+    }
+    return out;
   }
 
   /// Einträge pro PDF. Ein Eintrag hat meist 1 bis 3 Seiten; daher grob [maxPagesPerPdf] / 2.
