@@ -17,7 +17,6 @@ import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/bookmarks/bookmarks_cache.dart';
 import 'package:saber/data/browser/chrome_hosts.dart';
 import 'package:saber/data/browser/link_router.dart';
-import 'package:saber/data/net_policy.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/translate/translator.dart';
 import 'package:saber/components/settings/translate_settings_tile.dart' show chooseSearchEngine;
@@ -415,14 +414,6 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
           },
           onNavigationRequest: (r) {
             final u = Uri.tryParse(r.url);
-            // Netz-Einstellung: Seiten laden nur über erlaubte Verbindungen (Hauptseite genügt, der Rest hängt daran).
-            if (u != null && r.isMainFrame && BrowserInput.isWeb(u) && !NetPolicy.isLocalHost(u.host)) {
-              final why = NetPolicy.blockedReason();
-              if (why != null) {
-                NetPolicy.announce(why);
-                return NavigationDecision.prevent;
-              }
-            }
             // Fremde Schemata (mailto:, tel:, intent:) nicht im WebView laden.
             if (u != null && !BrowserInput.isWeb(u) && u.scheme != 'about' && u.scheme != 'data') {
               if (u.scheme == 'mailto' || u.scheme == 'tel') unawaited(launchUrl(u));

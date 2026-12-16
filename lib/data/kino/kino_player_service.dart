@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:saber/data/net_policy.dart';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -101,15 +99,6 @@ class KinoPlayerService extends ChangeNotifier {
     _finishing = false;
     notifyListeners();
     await old?.dispose();
-    if (f.uri.startsWith('http')) {
-      final why = NetPolicy.blockedReason();
-      if (why != null) {
-        NetPolicy.announce(why);
-        error = '$why Film oder Live-TV laden nur im WLAN, oder erlaube Mobilfunk bzw. Roaming in den Einstellungen (Abschnitt Netzwerk).';
-        notifyListeners();
-        return;
-      }
-    }
     final c = f.uri.startsWith('http') ? VideoPlayerController.networkUrl(Uri.parse(f.uri)) : VideoPlayerController.contentUri(Uri.parse(f.uri));
     try {
       await c.initialize();
