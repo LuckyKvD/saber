@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:saber/components/scroll_actions.dart';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -508,7 +509,7 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
     return Scaffold(
       appBar: AppBar(
         title: Text('Backgammon · $modeText'),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(key: const Key('bg-hint'), tooltip: 'Tipp', icon: const Icon(Icons.lightbulb_outline), onPressed: (_humanTurn && _g.rolled && !_busy && !_ended) ? _showHint : null),
           IconButton(key: const Key('bg-undo'), tooltip: 'Zug zurück', icon: const Icon(Icons.undo), onPressed: canUndo ? _undo : null),
           PopupMenuButton<String>(
@@ -537,7 +538,7 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
               PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
             ],
           ),
-        ],
+        ])],
       ),
       backgroundColor: const Color(0xFF2B2118),
       body: SafeArea(

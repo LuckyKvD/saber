@@ -1,5 +1,5 @@
 name: Feder Android APK
-run-name: Feder Build ${{ github.run_number }}
+run-name: Feder 1.2.1 Beta · Lauf ${{ github.run_number }}
 
 on:
   workflow_dispatch:
@@ -116,7 +116,7 @@ jobs:
       - name: Build apk
         run: |
           BUILD_NR=$((200000 + GITHUB_RUN_NUMBER))
-          flutter build apk --build-number=$BUILD_NR --build-name=1.2.0-beta --dart-define=FEDER_BUILD="Feder 1.2.0 - Beta · Build $((GITHUB_RUN_NUMBER - 746)) (${GITHUB_SHA::7})"
+          flutter build apk --build-number=$BUILD_NR --build-name=1.2.1-beta --dart-define=FEDER_BUILD="Feder 1.2.1 - Beta · Build $((GITHUB_RUN_NUMBER - 746)) (${GITHUB_SHA::7})"
 
       - name: Manifest-Prüfung (nur Information)
         run: |
@@ -125,9 +125,13 @@ jobs:
           unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -iE "mlkit|digitalink" | head -5 || true
           unzip -p build/app/outputs/flutter-apk/app-release.apk classes*.dex | strings | grep -c "vision/digitalink/recognition" || true
 
+      - name: Build-Nummer
+        id: nr
+        run: echo "nr=$((GITHUB_RUN_NUMBER - 746))" >> "$GITHUB_OUTPUT"
+
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Feder-Build-${{ github.run_number }}
+          name: Feder-1.2.1-Beta-Build-${{ steps.nr.outputs.nr }}
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 1

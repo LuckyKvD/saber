@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:saber/components/scroll_actions.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/figure_images.dart';
@@ -385,7 +386,7 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         title: Text('Dame · $modeText'),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(key: const Key('dame-hint'), tooltip: 'Tipp', icon: const Icon(Icons.lightbulb_outline), onPressed: _myTurn ? _showHint : null),
           IconButton(key: const Key('dame-undo'), tooltip: 'Zug zurück', icon: const Icon(Icons.undo), onPressed: (!_thinking && _history.isNotEmpty) ? _undo : null),
           PopupMenuButton<String>(
@@ -410,7 +411,7 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
               const PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
             ],
           ),
-        ],
+        ])],
       ),
       backgroundColor: const Color(0xFF2B2118),
       body: SafeArea(

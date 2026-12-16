@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:saber/components/scroll_actions.dart';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -382,7 +383,7 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
     return Scaffold(
       appBar: AppBar(
         title: Text('Schach · $modeText'),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(key: const Key('chess-hint'), tooltip: 'Tipp', icon: const Icon(Icons.lightbulb_outline), onPressed: _myTurn ? _showHint : null),
           IconButton(key: const Key('chess-undo'), tooltip: 'Zug zurück', icon: const Icon(Icons.undo), onPressed: (!_thinking && _g.moveCount > 0) ? _undo : null),
           PopupMenuButton<String>(
@@ -407,7 +408,7 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
               const PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
             ],
           ),
-        ],
+        ])],
       ),
       backgroundColor: const Color(0xFF2B2118),
       body: SafeArea(

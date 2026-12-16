@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'dart:async';
 import 'dart:ui' show FontFeature;
 
@@ -389,7 +390,7 @@ class _CalcPageState extends State<CalcPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tischrechner'),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(
             tooltip: stows.calcSound.value ? 'Druckgeräusch aus' : 'Druckgeräusch an',
             icon: Icon(stows.calcSound.value ? Icons.volume_up : Icons.volume_off),
@@ -416,7 +417,7 @@ class _CalcPageState extends State<CalcPage> {
           ),
           IconButton(tooltip: 'Streifen leeren', icon: const Icon(Icons.delete_sweep_outlined), onPressed: _clearTape),
           IconButton(tooltip: 'Streifen übernehmen (Tabelle, Dokument)', icon: const Icon(Icons.ios_share), onPressed: _share),
-        ],
+        ])],
       ),
       body: SafeArea(
         child: LayoutBuilder(

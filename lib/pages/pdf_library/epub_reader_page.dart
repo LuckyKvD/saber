@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:saber/components/scroll_actions.dart';
 import 'dart:io';
 
 import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
@@ -202,7 +203,7 @@ class _EpubReaderPageState extends State<EpubReaderPage> {
           key: const Key('epub-reader'),
           appBar: AppBar(
             title: Text(widget.book.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            actions: [
+            actions: [ScrollActions(children: [
               IconButton(
                 key: const Key('epub-bookmark'),
                 tooltip: _hasBookmarkHere ? 'Lesezeichen entfernen' : 'Lesezeichen setzen',
@@ -235,7 +236,7 @@ class _EpubReaderPageState extends State<EpubReaderPage> {
                   onPressed: _chapters.isEmpty ? null : () => Scaffold.of(ctx).openEndDrawer(),
                 ),
               ),
-            ],
+            ])],
           ),
           endDrawer: Drawer(
             child: SafeArea(

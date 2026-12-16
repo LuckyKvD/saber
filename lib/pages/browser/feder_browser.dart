@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -812,7 +813,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
             onTap: () => _addr.selection = TextSelection(baseOffset: 0, extentOffset: _addr.text.length),
             onSubmitted: _go,
           ),
-          actions: [
+          actions: [ScrollActions(children: [
             ListenableBuilder(
               listenable: DownloadLog.instance,
               builder: (context, _) {
@@ -919,7 +920,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                 const PopupMenuItem(value: 'external', child: Text('Im externen Browser öffnen')),
               ],
             ),
-          ],
+          ])],
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(3),
             child: ValueListenableBuilder<int>(

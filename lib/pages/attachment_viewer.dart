@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:saber/components/scroll_actions.dart';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -195,7 +196,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
+        actions: [ScrollActions(children: [
           if (type == AttachmentType.pdf && bytes != null)
             IconButton(
               key: const ValueKey('attachment-to-library'),
@@ -241,7 +242,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
               if (err != null && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
             },
           ),
-        ],
+        ])],
       ),
       body: _error != null
           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))

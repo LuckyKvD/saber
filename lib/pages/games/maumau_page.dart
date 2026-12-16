@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -285,7 +286,7 @@ class _MauMauPageState extends State<MauMauPage> with WidgetsBindingObserver {
       backgroundColor: const Color(0xFF1B5E20),
       appBar: AppBar(
         title: const Text('Mau-Mau'),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(
             key: const Key('maumau-rules-btn'),
             tooltip: 'Regeln',
@@ -319,7 +320,7 @@ class _MauMauPageState extends State<MauMauPage> with WidgetsBindingObserver {
               PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
             ],
           ),
-        ],
+        ])],
       ),
       body: LayoutBuilder(
         builder: (context, outer) {

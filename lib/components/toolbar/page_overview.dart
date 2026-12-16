@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/components/canvas/canvas_preview.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 
@@ -203,7 +204,7 @@ class _PageOverviewState extends State<PageOverview> {
               ? '${_selected.length} ausgewählt'
               : 'Seiten ($_count)',
         ),
-        actions: [
+        actions: [ScrollActions(children: [
           if (!_selecting)
             IconButton(
               tooltip: 'Inhaltsverzeichnis',
@@ -225,7 +226,7 @@ class _PageOverviewState extends State<PageOverview> {
             }),
             child: Text(_selecting ? 'Fertig' : 'Auswählen'),
           ),
-        ],
+        ])],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(spacing),

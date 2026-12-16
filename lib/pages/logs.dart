@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:logging/logging.dart';
@@ -68,7 +69,7 @@ class const LogsPage({super.key}) extends StatelessWidget {
                     bottom: 16,
                   ),
                 ),
-                actions: [
+                actions: [ScrollActions(children: [
                   // Feder: Protokoll leeren, damit man neue Meldungen sofort sieht.
                   IconButton(
                     tooltip: 'Protokoll leeren',
@@ -118,7 +119,7 @@ class const LogsPage({super.key}) extends StatelessWidget {
                             );
                           },
                   ),
-                ],
+                ])],
               ),
               if (logsHistory.history.isEmpty)
                 SliverFillRemaining(

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/backgammon_page.dart';
 import 'package:saber/pages/games/card_style_dialog.dart';
@@ -26,7 +27,7 @@ class _GamesPageState extends State<GamesPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Spiele'),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(key: const Key('games-figures'), tooltip: 'Figuren', icon: const Icon(Icons.extension_outlined), onPressed: () => showFigureStyleDialog(context)),
           IconButton(key: const Key('games-cards'), tooltip: 'Karten', icon: const Icon(Icons.style_outlined), onPressed: () => showCardStyleDialog(context)),
           IconButton(
@@ -35,7 +36,7 @@ class _GamesPageState extends State<GamesPage> {
             icon: Icon(stows.gameSound.value ? Icons.volume_up_outlined : Icons.volume_off_outlined),
             onPressed: () => setState(() => stows.gameSound.value = !stows.gameSound.value),
           ),
-          IconButton(key: const Key('games-stats'), tooltip: 'Bestenliste', icon: const Icon(Icons.emoji_events_outlined), onPressed: () => showGameStats(context))],
+          IconButton(key: const Key('games-stats'), tooltip: 'Bestenliste', icon: const Icon(Icons.emoji_events_outlined), onPressed: () => showGameStats(context))])],
       ),
       body: ListView(
         children: [

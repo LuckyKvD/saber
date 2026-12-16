@@ -1,5 +1,6 @@
 
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/pages/kino/mediathek_page.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -136,7 +137,7 @@ class _KinoPageState extends State<KinoPage> {
           title: _searching
               ? TextField(contextMenuBuilder: federContextMenu, autofocus: true, decoration: const InputDecoration(hintText: 'Titel suchen', border: InputBorder.none), onChanged: (v) => setState(() => _query = v))
               : const Text('Kino'),
-          actions: [
+          actions: [ScrollActions(children: [
             if (stows.kinoMediathekOn.value || stows.kinoLiveOn.value)
               IconButton(
                 key: const Key('kino-mediathek-btn'),
@@ -194,7 +195,7 @@ class _KinoPageState extends State<KinoPage> {
                 const PopupMenuItem(value: 'about', child: Text('Über / TMDB')),
               ],
             ),
-          ],
+          ])],
           bottom: const TabBar(tabs: [Tab(text: 'Filme'), Tab(text: 'Serien'), Tab(text: 'Eigene Filme')]),
         ),
         body: !lib.loaded

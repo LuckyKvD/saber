@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'dart:async';
 
 import 'package:saber/components/offline_banner.dart';
@@ -373,14 +374,14 @@ class _ContactsPageState extends State<ContactsPage> {
           leading: _selecting ? IconButton(key: const Key('contacts-clear-sel'), icon: const Icon(Icons.close), onPressed: () => setState(_selected.clear)) : null,
           title: Text(_selecting ? '${_selected.length} ausgewählt' : 'Kontakte (${_all.length})'),
           actions: _selecting
-              ? [
+              ? [ScrollActions(children: [
                   IconButton(key: const Key('contacts-select-all'), tooltip: 'Alle angezeigten wählen', icon: const Icon(Icons.select_all), onPressed: () => setState(() => _selected.addAll(shown.map((c) => c.uid)))),
                   IconButton(key: const Key('contacts-fav'), tooltip: _chosen.every(_isFav) ? 'Aus Favoriten nehmen' : 'Zu Favoriten', icon: Icon(_chosen.every(_isFav) ? Icons.star : Icons.star_outline), onPressed: _busy ? null : _favoriteSelected),
                   IconButton(key: const Key('contacts-groups'), tooltip: 'Gruppen', icon: const Icon(Icons.label_outline), onPressed: _busy ? null : _groupsForSelected),
                   IconButton(key: const Key('contacts-move'), tooltip: 'In anderes Adressbuch verschieben', icon: const Icon(Icons.drive_file_move_outline), onPressed: _busy ? null : _moveSelected),
                   if (_selected.length >= 2) IconButton(key: const Key('contacts-merge'), tooltip: 'Zusammenführen', icon: const Icon(Icons.merge_type), onPressed: _busy ? null : _mergeSelected),
                   IconButton(key: const Key('contacts-delete'), tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: _busy ? null : _deleteSelected),
-                ]
+                ])]
               : [
                   PopupMenuButton<ContactSort>(
                     key: const Key('contacts-sort'),

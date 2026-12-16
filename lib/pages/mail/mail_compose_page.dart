@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/scroll_actions.dart';
 import '../../components/wheel_picker.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -402,7 +403,7 @@ class _MailComposePageState extends State<MailComposePage> {
             ComposeKind.weiterleiten => 'Weiterleiten',
             _ => 'Antworten',
           }),
-          actions: [
+          actions: [ScrollActions(children: [
             IconButton(key: const Key('compose-ai'), tooltip: 'KI: prüfen, umformulieren, schreiben', icon: const Icon(Icons.auto_awesome), onPressed: _ai),
             IconButton(key: const Key('compose-attach'), tooltip: 'Anhängen oder einfügen', icon: const Icon(Icons.attach_file), onPressed: _attach),
             IconButton(key: const Key('compose-send'), tooltip: 'Senden', icon: const Icon(Icons.send), onPressed: () => _send()),
@@ -428,7 +429,7 @@ class _MailComposePageState extends State<MailComposePage> {
                 PopupMenuItem(value: 'spell', child: Text(_spell.enabled ? 'Rechtschreibprüfung ausschalten' : 'Rechtschreibprüfung einschalten')),
               ],
             ),
-          ],
+          ])],
         ),
         body: Column(
           children: [

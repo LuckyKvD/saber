@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/scroll_actions.dart';
 import '../../components/wheel_picker.dart';
 import 'dart:async';
 import 'package:saber/data/net_errors.dart';
@@ -1261,7 +1262,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 ],
               ),
         actions: _editing
-            ? [
+            ? [ScrollActions(children: [
                 IconButton(key: const Key('dash-add'), tooltip: 'Widget hinzufügen', icon: const Icon(Icons.add), onPressed: _addWidget),
                 PopupMenuButton<String>(
                   key: const Key('dash-more'),
@@ -1271,7 +1272,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                   itemBuilder: (_) => const [PopupMenuItem(value: 'reset', child: Text('Auf Standard zurücksetzen'))],
                 ),
                 TextButton(key: const Key('dash-done'), onPressed: () => _setEditing(false), child: const Text('Fertig')),
-              ]
+              ])]
             : [
                 IconButton(key: const Key('dash-edit-btn'), tooltip: 'Startseite bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => _setEditing(true)),
                 if (_loading)

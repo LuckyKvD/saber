@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.2.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.2.0-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.2.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.2.1-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1277,7 +1277,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 - Der APK-Workflow (`feder-android.yml`) startet bei jedem Push auf `feature/post-4`. Grund: Nach dem Löschen der Läufe war der Workflow nicht mehr startbar, weil er nicht auf dem Standardzweig liegt. **Vor einem Zusammenführen prüfen, ob dieser Auslöser bleiben soll.**
 - Artefakte (APK, Golden-Bilder) haben `retention-days: 1` und verfallen nach einem Tag.
 - **Fakt:** Artefakte öffentlicher Repositories kann jeder angemeldete GitHub-Nutzer herunterladen. Fork-Läufe erhalten keine Geheimnisse (Signaturschlüssel). Läufe starten nur bei Push auf `feder`/`feature/post-4` oder von Hand durch Schreibberechtigte.
-- Die Läufe heißen auf GitHub kurz „Feder Build N“ (APK) und „Feder Prüfung N“ (Prüfung) statt nach der Commit-Nachricht (`run-name` in den Workflows). Das Artefakt heißt `Feder-Build-N`.
+- Die Läufe heißen auf GitHub „Feder <Version> Beta · Lauf N“ (APK) und „Feder Prüfung (<Version> Beta) · Lauf N“ (Prüfung). GitHub kann im Laufnamen nicht rechnen, deshalb ist N dort die GitHub-Laufnummer. Das APK-Artefakt heißt `Feder-<Version>-Beta-Build-M` mit M = Laufnummer minus 746, also genau die Build-Nummer, die die App anzeigt.
 
 ## Android-Widgets: genau den Eintrag öffnen, sofort aktualisieren
 
@@ -1372,3 +1372,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Tagebuch:** Knopf „Diktieren“: der Text erscheint als verschiebbares Textfeld unten auf der Seite, in Schreibschrift (nur im Tagebuch).
 - **Notizen und Tagebuch, Aufnahmen:** Im Sprachfenster einer offenen Notiz gibt es zu jeder Aufnahme „Abschrift an die Notiz hängen“ (und im Abschrift-Fenster „An Notiz hängen“). Das passiert nur auf Wunsch, nie automatisch. Im Tagebuch wird das Textfeld in Schreibschrift gesetzt, in normalen Notizen in der Standardschrift. Das Textfeld ist frei verschiebbar.
 - Es gilt die in den Einstellungen gewählte Erkennung (Android-Dienst oder Whisper offline).
+
+## Version 1.2.1: schiebbare Leisten überall, Anhängen an der sichtbaren Stelle
+
+- Alle Leisten oben mit mehreren Knöpfen (Mail, Kalender-/Aufgaben-, Browser, Spiele, EPUB, Kontakte und weitere) lassen sich wie in Editor und Dokumenten seitwärts schieben und beginnen am rechten Ende. Im Tagebuch stehen Video und Sprachaufnahme jetzt am rechten Ende, also auch auf schmalen Geräten sofort sichtbar.
+- Der Direkt-Diktier-Knopf im Tagebuch entfällt. Diktieren geht im Tagebuch und in Notizen über das Sprachfenster: aufnehmen, dann „Abschrift an die Notiz hängen“. In Dokumenten bleibt das Mikrofon.
+- „An Notiz hängen“ setzt das Textfeld an die Stelle der Seite, die gerade im Bild ist, nicht mehr ans Seitenende. Beim Blättern wie im Buch oder in der Zwei-Seiten-Ansicht oben auf die Seite.

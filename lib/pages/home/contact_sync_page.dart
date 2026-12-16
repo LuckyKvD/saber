@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:saber/components/scroll_actions.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -126,7 +127,7 @@ class _ContactSyncPageState extends State<ContactSyncPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kontakte abgleichen'),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(
             key: const Key('sync-import'),
             tooltip: 'Nach Nextcloud übertragen',
@@ -146,7 +147,7 @@ class _ContactSyncPageState extends State<ContactSyncPage> {
             onPressed: _busy || _android.isEmpty ? null : _backup,
           ),
           IconButton(key: const Key('sync-reload'), tooltip: 'Neu lesen', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _load),
-        ],
+        ])],
         bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator(minHeight: 3)) : null,
       ),
       body: _error != null

@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'dart:async';
 
 import 'package:flutter/services.dart';
@@ -358,7 +359,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
               )
             : AppBar(
                 title: Text(curFolder == null || _searching ? 'Lesezeichen' : curFolder.title),
-                actions: [
+                actions: [ScrollActions(children: [
                   IconButton(
                     key: const Key('bm-browser'),
                     tooltip: 'Browser öffnen',
@@ -367,7 +368,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
                   ),
                   IconButton(key: const Key('bm-new-folder'), tooltip: 'Neuer Ordner', icon: const Icon(Icons.create_new_folder_outlined), onPressed: _newFolder),
                   IconButton(tooltip: 'Neu laden', icon: const Icon(Icons.refresh), onPressed: () => _cache.refresh(api: widget.api)),
-                ],
+                ])],
               ),
         floatingActionButton: FloatingActionButton(
           key: const Key('bm-add'),

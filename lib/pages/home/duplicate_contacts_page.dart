@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/data/tasks/contact_duplicates.dart';
@@ -166,7 +167,7 @@ class _DuplicateContactsPageState extends State<DuplicateContactsPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Doppelte Kontakte'),
-        actions: [
+        actions: [ScrollActions(children: [
           PopupMenuButton<String>(
             key: const Key('dup-select-menu'),
             icon: const Icon(Icons.checklist),
@@ -191,7 +192,7 @@ class _DuplicateContactsPageState extends State<DuplicateContactsPage> {
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ContactCleanupPage(initial: widget.initial, reload: widget.reload))),
           ),
           IconButton(key: const Key('dup-refresh'), tooltip: 'Neu suchen', icon: const Icon(Icons.refresh), onPressed: _busy ? null : _refresh),
-        ],
+        ])],
         bottom: _busy ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator()) : null,
       ),
       bottomNavigationBar: _selected.isEmpty

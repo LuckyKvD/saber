@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:saber/components/scroll_actions.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -301,7 +302,7 @@ class _SolitaerPageState extends State<SolitaerPage> with WidgetsBindingObserver
       backgroundColor: const Color(0xFF1B5E20),
       appBar: AppBar(
         title: Text('Solitär · ${_g.moves} Züge'),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(key: const Key('solitaer-hint'), tooltip: 'Tipp', icon: const Icon(Icons.lightbulb_outline), onPressed: _g.won ? null : _showHint),
           IconButton(key: const Key('solitaer-undo'), tooltip: 'Zug zurück', icon: const Icon(Icons.undo), onPressed: _g.canUndo ? _undo : null),
           PopupMenuButton<String>(
@@ -326,7 +327,7 @@ class _SolitaerPageState extends State<SolitaerPage> with WidgetsBindingObserver
               const PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
             ],
           ),
-        ],
+        ])],
       ),
       body: LayoutBuilder(
         builder: (context, box) {

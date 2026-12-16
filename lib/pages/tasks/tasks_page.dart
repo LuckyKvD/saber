@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'dart:async';
 
 import '../../components/wheel_picker.dart';
@@ -342,7 +343,7 @@ class _TasksPageState extends State<TasksPage> {
                 onChanged: (v) => setState(() => _query = v),
               )
             : const Text('Aufgaben'),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(
             tooltip: 'Suchen',
             icon: Icon(_searching ? Icons.search_off : Icons.search),
@@ -379,7 +380,7 @@ class _TasksPageState extends State<TasksPage> {
               unawaited(_reload());
             },
           ),
-        ],
+        ])],
       ),
       floatingActionButton: _lists.isEmpty
           ? null

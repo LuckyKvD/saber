@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:saber/components/scroll_actions.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -321,7 +322,7 @@ class _NewsPageState extends State<NewsPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Nachrichten'),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(key: const Key('news-refresh'), tooltip: 'Aktualisieren', icon: const Icon(Icons.refresh), onPressed: _loading ? null : _refresh),
           IconButton(
             key: const Key('news-add-folder'),
@@ -335,7 +336,7 @@ class _NewsPageState extends State<NewsPage> {
             icon: const Icon(Icons.add),
             onPressed: _cache.hasStructure && !_offline ? _addFeed : null,
           ),
-        ],
+        ])],
         bottom: _loading ? const PreferredSize(preferredSize: Size.fromHeight(2), child: LinearProgressIndicator()) : null,
       ),
       body: RefreshIndicator(
@@ -966,7 +967,7 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(widget.feedName.isEmpty ? 'Artikel' : widget.feedName, maxLines: 1, overflow: TextOverflow.ellipsis),
-          actions: [
+          actions: [ScrollActions(children: [
             IconButton(
               key: const Key('news-article-to-doc'),
               tooltip: 'In Dokument übernehmen (Markiertes, sonst den ganzen Artikel)',
@@ -985,7 +986,7 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
               icon: Icon(_item.unread ? Icons.drafts_outlined : Icons.mark_email_unread_outlined),
               onPressed: () => _setRead(_item.unread),
             ),
-          ],
+          ])],
         ),
         body: SelectionArea(
           onSelectionChanged: (c) => _selected = c?.plainText ?? '',

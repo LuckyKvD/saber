@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/scroll_actions.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -379,7 +380,7 @@ class _MailReadPageState extends State<MailReadPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(h.subject.isEmpty ? '(kein Betreff)' : h.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
+        actions: [ScrollActions(children: [
           IconButton(
             key: const Key('mail-reply'),
             tooltip: 'Antworten',
@@ -462,7 +463,7 @@ class _MailReadPageState extends State<MailReadPage> {
               if (hasHtml) const PopupMenuItem(value: 'source', child: Text('HTML-Quelltext anzeigen')),
             ],
           ),
-        ],
+        ])],
       ),
       body: _error != null
           ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
