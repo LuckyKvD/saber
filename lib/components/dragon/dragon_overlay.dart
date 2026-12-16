@@ -15,6 +15,12 @@ class DragonOverlay extends StatefulWidget {
 
   final Widget child;
 
+  /// Zählt hoch, wenn der Drache sofort kommen soll (Knopf in den Einstellungen).
+  static final summon = ValueNotifier<int>(0);
+
+  /// Kurzer Zustandstext für die Einstellungen (Fehlersuche).
+  static final status = ValueNotifier<String>('noch nicht gestartet');
+
   @override
   State<DragonOverlay> createState() => _DragonOverlayState();
 }
@@ -36,6 +42,7 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     stows.dragon.addListener(_update);
+    DragonOverlay.summon.addListener(_summon);
     _update();
   }
 
@@ -43,6 +50,26 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _resumed = state == AppLifecycleState.resumed;
     _update();
+  }
+
+  void _summon() {
+    _brain.summon();
+    _setStatus();
+  }
+
+  void _setStatus() {
+    final b = _brain;
+    DragonOverlay.status.value = !_allowed
+        ? 'Aus (Testumgebung)'
+        : !stows.dragon.value
+        ? 'Ausgeschaltet'
+        : !_resumed
+        ? 'Pausiert (Feder nicht im Vordergrund)'
+        : _timer == null
+        ? 'Zeitgeber läuft nicht'
+        : b.visible
+        ? 'Im Bild (${b.phase.name})'
+        : 'Wartet auf den nächsten Auftritt (noch ${b.waitLeft.ceil()} s)';
   }
 
   void _update() {
@@ -56,6 +83,7 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
       if (!stows.dragon.value) _brain.phase = DragonPhase.away;
       _repaint.value++;
     }
+    _setStatus();
   }
 
   void _onTick(Timer _) {
@@ -66,12 +94,14 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
     _brain.step(dt);
     // Nur zeichnen, wenn der Drache zu sehen ist (oder gerade verschwunden ist).
     if (_brain.visible || wasVisible) _repaint.value++;
+    _setStatus();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     stows.dragon.removeListener(_update);
+    DragonOverlay.summon.removeListener(_summon);
     _timer?.cancel();
     _repaint.dispose();
     super.dispose();

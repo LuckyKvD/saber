@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dragon/dragon_overlay.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Schalter und Größe für den kleinen Drachen, der ab und zu über den Bildschirm läuft.
@@ -23,6 +24,20 @@ class DragonSettingsTile extends StatelessWidget {
             value: stows.dragon.value,
             onChanged: (v) => stows.dragon.value = v,
           ),
+          if (stows.dragon.value)
+            ValueListenableBuilder<String>(
+              valueListenable: DragonOverlay.status,
+              builder: (context, text, _) => ListTile(
+                key: const Key('settings-dragon-status'),
+                dense: true,
+                title: Text('Status: $text'),
+                trailing: OutlinedButton(
+                  key: const Key('settings-dragon-summon'),
+                  onPressed: () => DragonOverlay.summon.value++,
+                  child: const Text('Jetzt rufen'),
+                ),
+              ),
+            ),
           if (stows.dragon.value)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),

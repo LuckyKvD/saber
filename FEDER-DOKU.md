@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.5.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.5.0-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.5.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.5.1-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1407,3 +1407,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Er fängt keine Berührungen ab, alles lässt sich wie immer bedienen. Er liegt unter der Sperre (App-Sperre) und läuft nur, solange Feder im Vordergrund ist.
 - Akku: Gezeichnet wird nur, wenn er im Bild ist, ca. 15-mal pro Sekunde. Während er weg ist, läuft nur ein Zeitgeber. Einstellungen → „Kleiner Drache“: Schalter und Größe. **Unsicher:** Der echte Akkuverbrauch ist nicht gemessen.
 - Code: `lib/components/dragon/` (Logik `dragon_brain.dart`, Zeichnung und Einbau `dragon_overlay.dart`), Einstellung in `lib/components/settings/dragon_settings_tile.dart`. In Tests läuft er nie.
+
+### 1.5.1: Drache schneller und mit Statuszeile
+
+- Der Drache lief mit 1.5.0 sehr langsam (ca. 35 Pixel pro Sekunde) und kam erst nach 4 Sekunden, danach lange nicht. Jetzt etwa doppelt so schnell, Pause zwischen den Auftritten 15 bis 50 Sekunden, Standardgröße 1,3.
+- Einstellungen → „Kleiner Drache“ zeigt eine Statuszeile (z. B. „Wartet … noch 12 s“ oder „Im Bild“) und den Knopf „Jetzt rufen“, der ihn sofort auftreten lässt. Damit lässt sich prüfen, ob er läuft.

@@ -37,7 +37,7 @@ class DragonSpark {
 /// Reine Logik des Drachen (ohne Flutter-Widgets, damit sie testbar ist): wohin er läuft,
 /// was er tut und wie sich der Körper schlängelt. [step] wird mit der vergangenen Zeit gerufen.
 class DragonBrain {
-  DragonBrain({math.Random? random, this.firstWait = 4}) : _rng = random ?? math.Random() {
+  DragonBrain({math.Random? random, this.firstWait = 2}) : _rng = random ?? math.Random() {
     waitLeft = firstWait;
   }
 
@@ -62,6 +62,11 @@ class DragonBrain {
   static const segments = 9;
 
   bool get visible => phase != DragonPhase.away;
+
+  /// Sofort auftreten lassen (wenn er gerade weg ist).
+  void summon() {
+    if (phase == DragonPhase.away) waitLeft = 0;
+  }
 
   /// Schaut den Nutzer direkt an (Kopf von vorn).
   bool get frontal => phase == DragonPhase.look;
@@ -121,10 +126,10 @@ class DragonBrain {
         waitLeft -= dt;
         if (waitLeft <= 0) _spawn();
       case DragonPhase.walkIn:
-        _moveTo(target, unit * 3.2, dt);
+        _moveTo(target, unit * 7, dt);
         if ((target - head).distance < 2) _after();
       case DragonPhase.walkTo:
-        _moveTo(target, unit * 3.2, dt);
+        _moveTo(target, unit * 7, dt);
         if ((target - head).distance < 2) _after();
       case DragonPhase.look:
         phaseLeft -= dt;
@@ -159,10 +164,10 @@ class DragonBrain {
           }
         }
       case DragonPhase.leave:
-        _moveTo(target, unit * 6.5, dt);
+        _moveTo(target, unit * 14, dt);
         if ((target - head).distance < 2) {
           _go(DragonPhase.away);
-          waitLeft = _rand(25, 90);
+          waitLeft = _rand(15, 50);
           trail.clear();
           sparks.clear();
           head = const Offset(-100, -100);

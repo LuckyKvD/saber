@@ -384,7 +384,7 @@ class Stows {
   final speechEngine = PlainStow('speechEngine', 'android');
   /// Kleiner Drache, der ab und zu über den Bildschirm läuft (Schalter und Größe).
   final dragon = PlainStow('dragon', true);
-  final dragonSize = PlainStow('dragonSize', 1.0);
+  final dragonSize = PlainStow('dragonSize', 1.3);
   /// Tagebuch: Papierbild für alle Einträge; gilt, bis man es entfernt (0 = keins).
   final diaryPaperImage = PlainStow('diaryPaperImage', 0);
   final diaryPaperOpacity = PlainStow('diaryPaperOpacity', 0.18);
