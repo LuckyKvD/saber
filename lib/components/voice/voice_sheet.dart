@@ -68,6 +68,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
     // Nichts verlieren: laufende Aufnahme beim Schließen speichern
     if (VoiceNotes.isRecording) unawaited(VoiceNotes.stop());
     unawaited(VoiceNotes.stopPlay());
+    _titleCtl.dispose();
     super.dispose();
   }
 
@@ -90,6 +91,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
     if (_playing != null) unawaited(_stopPlayback());
   }
 
+  final _titleCtl = TextEditingController();
   final _lengths = <String, int>{};
   var _measuring = false;
 
@@ -124,9 +126,15 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
     try {
       if (_recording) {
         _tick?.cancel();
-        final v = await VoiceNotes.stop();
+        var v = await VoiceNotes.stop();
         _recording = false;
-        _message = v == null ? 'Aufnahme zu kurz, nicht gespeichert.' : 'Gespeichert: ${_clock(v.time)}';
+        // Optionaler Titel statt Datum: gleich beim Speichern vergeben (später jederzeit über ⋮ → Umbenennen änderbar).
+        final title = _titleCtl.text.trim();
+        if (v != null && title.isNotEmpty) {
+          v = await VoiceNotes.rename(v, title) ?? v;
+        }
+        _titleCtl.clear();
+        _message = v == null ? 'Aufnahme zu kurz, nicht gespeichert.' : 'Gespeichert: ${v.custom.isNotEmpty ? v.custom : _clock(v.time)}';
         _reload();
       } else {
         await _stopPlayback();
@@ -426,6 +434,19 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
               Text(
                 forNote ? 'Aufnahmen zu „${widget.noteName}“' : 'Sprachnotizen',
                 style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('voice-title'),
+                controller: _titleCtl,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                  labelText: 'Titel (optional)',
+                  hintText: 'Sonst gilt das Datum',
+                  prefixIcon: Icon(Icons.title),
+                ),
               ),
               const SizedBox(height: 12),
               Center(
