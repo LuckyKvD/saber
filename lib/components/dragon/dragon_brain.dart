@@ -3,7 +3,7 @@ import 'dart:ui';
 
 /// Was der kleine Drache gerade tut.
 enum DragonPhase {
-  /// Nicht zu sehen, wartet auf seinen nächsten Auftritt.
+  /// Nicht zu sehen, ist nur kurz aus dem Bild.
   away,
 
   /// Läuft vom Rand ins Bild.
@@ -12,30 +12,22 @@ enum DragonPhase {
   /// Läuft zu einem Ziel auf dem Bildschirm.
   walkTo,
 
-  /// Schaut den Nutzer an (frontal), streckt ab und zu die Zunge raus.
+  /// Schaut den Nutzer an (blinzelt, streckt die Zunge raus).
   look,
 
   /// Speit Feuer.
   fire,
 
-  /// Sitzt kurz.
+  /// Steht kurz still.
   sit,
 
-  /// Rennt zum Rand und verschwindet.
+  /// Läuft aus dem Bild.
   leave,
 }
 
-/// Ein Feuerfunke.
-class DragonSpark {
-  DragonSpark(this.pos, this.vel, this.life) : maxLife = life;
-  Offset pos;
-  Offset vel;
-  double life;
-  final double maxLife;
-}
-
-/// Reine Logik des Drachen (ohne Flutter-Widgets, damit sie testbar ist): wohin er läuft,
-/// was er tut und wie sich der Körper schlängelt. [step] wird mit der vergangenen Zeit gerufen.
+/// Reine Logik des Drachen (ohne Flutter-Widgets, damit sie testbar ist): wohin er läuft
+/// und was er tut. [step] wird mit der vergangenen Zeit gerufen. Er verlässt den Bildschirm nur
+/// kurz und kommt direkt auf der anderen Seite wieder herein.
 class DragonBrain {
   DragonBrain({math.Random? random, this.firstWait = 2}) : _rng = random ?? math.Random() {
     waitLeft = firstWait;
@@ -44,33 +36,30 @@ class DragonBrain {
   final math.Random _rng;
   final double firstWait;
 
-  /// Sichtbare Fläche und Größe des Drachen (Kopfdurchmesser in Pixel).
+  /// Sichtbare Fläche; [unit] ist ein Fünftel der Höhe des Drachen in Pixel.
   Size area = const Size(400, 800);
-  double unit = 22;
+  double unit = 14;
+
+  /// Höhe des Drachen auf dem Bildschirm.
+  double get height => unit * 5;
 
   DragonPhase phase = DragonPhase.away;
-  Offset head = const Offset(-100, -100);
+
+  /// Mittelpunkt des Drachen.
+  Offset pos = const Offset(-1000, -1000);
   Offset target = Offset.zero;
-  double facing = 1; // -1 links, 1 rechts
+
+  /// -1 schaut nach links, 1 nach rechts.
+  double facing = 1;
   double phaseLeft = 0;
+  double phaseTotal = 1;
   double waitLeft = 0;
   double clock = 0;
-  bool tongue = false;
-  final List<Offset> trail = [];
-  final List<DragonSpark> sparks = [];
+  double _exitSide = 0;
 
-  static const segments = 9;
+  static const fireDuration = 1.3;
 
   bool get visible => phase != DragonPhase.away;
-
-  /// Sofort auftreten lassen (wenn er gerade weg ist).
-  void summon() {
-    if (phase == DragonPhase.away) waitLeft = 0;
-  }
-
-  /// Schaut den Nutzer direkt an (Kopf von vorn).
-  bool get frontal => phase == DragonPhase.look;
-
   bool get walking => phase == DragonPhase.walkIn || phase == DragonPhase.walkTo || phase == DragonPhase.leave;
 
   double _rand(double a, double b) => a + _rng.nextDouble() * (b - a);
@@ -78,70 +67,61 @@ class DragonBrain {
   void _go(DragonPhase p, [double duration = 0]) {
     phase = p;
     phaseLeft = duration;
+    phaseTotal = duration <= 0 ? 1 : duration;
+  }
+
+  /// Sofort auftreten lassen (wenn er gerade weg ist).
+  void summon() {
+    if (phase == DragonPhase.away) waitLeft = 0;
   }
 
   void _pickTarget() {
-    final m = unit * 2;
-    target = Offset(_rand(m, math.max(m + 1, area.width - m)), _rand(m * 1.5, math.max(m * 1.5 + 1, area.height - m * 2)));
+    final mx = height * 0.7;
+    final my = height * 0.6;
+    target = Offset(
+      _rand(mx, math.max(mx + 1, area.width - mx)),
+      _rand(my, math.max(my + 1, area.height - my)),
+    );
   }
 
   void _spawn() {
-    final fromLeft = _rng.nextBool();
+    // Kommt auf der Seite herein, die dem letzten Abgang gegenüberliegt.
+    final fromLeft = _exitSide == 0 ? _rng.nextBool() : _exitSide > 0;
     facing = fromLeft ? 1 : -1;
-    head = Offset(fromLeft ? -unit * 2 : area.width + unit * 2, _rand(area.height * 0.15, area.height * 0.85));
-    trail
-      ..clear()
-      ..add(head);
+    pos = Offset(fromLeft ? -height * 0.8 : area.width + height * 0.8, _rand(height, math.max(height + 1, area.height - height)));
     _pickTarget();
     _go(DragonPhase.walkIn);
   }
 
   void _moveTo(Offset to, double speed, double dt) {
-    final d = to - head;
+    final d = to - pos;
     final dist = d.distance;
     if (dist < 0.001) return;
     final stepLen = math.min(dist, speed * dt);
     final dir = d / dist;
-    head += dir * stepLen;
+    pos += dir * stepLen;
     if (dir.dx.abs() > 0.2) facing = dir.dx > 0 ? 1 : -1;
-    if (trail.isEmpty || (trail.last - head).distance > 1.5) {
-      trail.add(head);
-      if (trail.length > 600) trail.removeRange(0, trail.length - 600);
-    }
   }
 
   /// Vorwärts um [dt] Sekunden.
   void step(double dt) {
     clock += dt;
-    // Funken
-    for (final s in sparks) {
-      s.pos += s.vel * dt;
-      s.vel = Offset(s.vel.dx * 0.96, s.vel.dy * 0.96 - 18 * dt);
-      s.life -= dt;
-    }
-    sparks.removeWhere((s) => s.life <= 0);
-
     switch (phase) {
       case DragonPhase.away:
         waitLeft -= dt;
         if (waitLeft <= 0) _spawn();
       case DragonPhase.walkIn:
-        _moveTo(target, unit * 7, dt);
-        if ((target - head).distance < 2) _after();
       case DragonPhase.walkTo:
-        _moveTo(target, unit * 7, dt);
-        if ((target - head).distance < 2) _after();
+        _moveTo(target, height * 1.1, dt);
+        if ((target - pos).distance < 2) _after();
       case DragonPhase.look:
         phaseLeft -= dt;
-        tongue = (clock * 1.6) % 1.0 > 0.55;
         if (phaseLeft <= 0) {
-          tongue = false;
-          // Nach dem Anschauen: meist Feuer, sonst hinsetzen oder weiterlaufen.
           final r = _rng.nextDouble();
-          if (r < 0.5) {
-            _go(DragonPhase.fire, 1.3);
-          } else if (r < 0.8) {
-            _go(DragonPhase.sit, _rand(2, 4));
+          if (r < 0.45) {
+            _go(DragonPhase.fire, fireDuration);
+          } else if (r < 0.7) {
+            _go(DragonPhase.sit, _rand(1.5, 3));
           } else {
             _pickTarget();
             _go(DragonPhase.walkTo);
@@ -149,13 +129,11 @@ class DragonBrain {
         }
       case DragonPhase.fire:
         phaseLeft -= dt;
-        _emitFire(dt);
-        if (phaseLeft <= 0) _go(DragonPhase.sit, _rand(1.5, 3));
+        if (phaseLeft <= 0) _go(DragonPhase.sit, _rand(1, 2.5));
       case DragonPhase.sit:
         phaseLeft -= dt;
-        tongue = false;
         if (phaseLeft <= 0) {
-          if (_rng.nextDouble() < 0.55) {
+          if (_rng.nextDouble() < 0.5) {
             _leaveTarget();
             _go(DragonPhase.leave);
           } else {
@@ -164,19 +142,17 @@ class DragonBrain {
           }
         }
       case DragonPhase.leave:
-        _moveTo(target, unit * 14, dt);
-        if ((target - head).distance < 2) {
+        _moveTo(target, height * 2.2, dt);
+        if ((target - pos).distance < 2) {
           _go(DragonPhase.away);
-          waitLeft = _rand(15, 50);
-          trail.clear();
-          sparks.clear();
-          head = const Offset(-100, -100);
+          waitLeft = _rand(1.2, 2.8);
+          pos = const Offset(-1000, -1000);
         }
     }
   }
 
   void _after() {
-    // Angekommen: den Nutzer anschauen, manchmal erst noch ein Stück weiterlaufen.
+    // Angekommen: manchmal erst noch ein Stück weiter, sonst den Nutzer anschauen.
     if (phase == DragonPhase.walkTo && _rng.nextDouble() < 0.25) {
       _pickTarget();
       return;
@@ -185,63 +161,33 @@ class DragonBrain {
   }
 
   void _leaveTarget() {
-    final toRight = head.dx > area.width / 2;
-    target = Offset(toRight ? area.width + unit * 3 : -unit * 3, head.dy);
+    final toRight = pos.dx > area.width / 2;
+    _exitSide = toRight ? 1 : -1;
+    target = Offset(toRight ? area.width + height * 0.9 : -height * 0.9, pos.dy);
   }
 
-  void _emitFire(double dt) {
-    final mouth = head + Offset(facing * unit * 0.9, unit * 0.1);
-    final n = (dt * 60).round().clamp(1, 4);
-    for (var i = 0; i < n; i++) {
-      final speed = unit * _rand(3.5, 6);
-      sparks.add(DragonSpark(mouth, Offset(facing * speed, _rand(-unit * 0.8, unit * 0.4)), _rand(0.35, 0.7)));
+  /// Welches Bild aus welchem Bogen gezeichnet wird.
+  ({DragonSheet sheet, int frame}) get frame {
+    switch (phase) {
+      case DragonPhase.fire:
+        final t = ((phaseTotal - phaseLeft) / phaseTotal).clamp(0.0, 0.999);
+        return (sheet: DragonSheet.fire, frame: (t * 6).floor());
+      case DragonPhase.look:
+        // blickt an: ruhig, blinzelt, am Ende Zunge
+        const seq = [1, 2, 4, 3, 4, 2, 5, 5, 4, 3, 2, 5];
+        final elapsed = phaseTotal - phaseLeft;
+        return (sheet: DragonSheet.look, frame: seq[(elapsed / 0.4).floor() % seq.length]);
+      case DragonPhase.sit:
+        return (sheet: DragonSheet.walk, frame: 0);
+      case DragonPhase.away:
+        return (sheet: DragonSheet.walk, frame: 0);
+      case DragonPhase.walkIn:
+      case DragonPhase.walkTo:
+      case DragonPhase.leave:
+        return (sheet: DragonSheet.walk, frame: (clock * 7).floor() % 6);
     }
-  }
-
-  /// Mittelpunkte der Körperglieder, vom Kopf zum Schwanz, mit seitlichem Wellenschlag.
-  /// Das erste Glied ist der Kopf selbst.
-  List<Offset> bodyPoints() {
-    final out = <Offset>[head];
-    if (trail.length < 2) {
-      for (var i = 1; i <= segments; i++) {
-        out.add(head - Offset(facing * unit * 0.8 * i, 0));
-      }
-      return out;
-    }
-    final gap = unit * 0.85;
-    var need = gap;
-    var acc = 0.0;
-    var idx = trail.length - 1;
-    var prev = trail[idx];
-    var guard = 0;
-    while (out.length <= segments && guard++ < 5000) {
-      if (idx <= 0) {
-        // Spur zu kurz: Rest gerade hinter dem letzten Punkt anhängen.
-        out.add(Offset(prev.dx - facing * gap, prev.dy));
-        prev = out.last;
-        continue;
-      }
-      final next = trail[idx - 1];
-      final seg = (next - prev).distance;
-      if (acc + seg >= need) {
-        final t = seg == 0 ? 0.0 : (need - acc) / seg;
-        final p = Offset.lerp(prev, next, t)!;
-        final k = out.length;
-        // Wellenschlag: nur beim Laufen, zum Schwanz hin stärker.
-        final wave = walking ? math.sin(clock * 7 - k * 0.9) * unit * 0.22 * (k / segments + 0.3) : 0.0;
-        final dir = next - prev;
-        final len = dir.distance;
-        final normal = len == 0 ? Offset.zero : Offset(-dir.dy / len, dir.dx / len);
-        out.add(p + normal * wave);
-        prev = p;
-        acc = 0;
-        need = gap;
-      } else {
-        acc += seg;
-        prev = next;
-        idx--;
-      }
-    }
-    return out;
   }
 }
+
+/// Die drei Bildbögen (je 3 mal 2 Bilder).
+enum DragonSheet { walk, look, fire }

@@ -5,54 +5,58 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/dragon/dragon_brain.dart';
 
 void main() {
-  test('Drache: kommt, schaut, geht wieder und bleibt im Zeitplan', () {
+  test('Drache: kommt, schaut, speit Feuer und geht; nach kurzer Pause kommt er von der Gegenseite', () {
     final b = DragonBrain(random: math.Random(7), firstWait: 1)
       ..area = const Size(400, 800)
-      ..unit = 11;
+      ..unit = 14;
     final seen = <DragonPhase>{};
     var appearances = 0;
     var wasVisible = false;
-    for (var t = 0.0; t < 600; t += 1 / 15) {
+    double? lastExitSide;
+    var maxAway = 0.0, away = 0.0;
+    var oppositeOk = 0;
+    for (var t = 0.0; t < 900; t += 1 / 15) {
       b.step(1 / 15);
       seen.add(b.phase);
-      if (b.visible && !wasVisible) appearances++;
+      if (b.visible && !wasVisible) {
+        appearances++;
+        if (lastExitSide != null) {
+          // Gegenseite: ging er rechts raus, steht er jetzt links (und schaut nach rechts)
+          if ((lastExitSide > 0 && b.pos.dx < 0 && b.facing > 0) || (lastExitSide < 0 && b.pos.dx > 400 && b.facing < 0)) oppositeOk++;
+        }
+        maxAway = math.max(maxAway, away);
+        away = 0;
+      }
+      if (!b.visible) away += 1 / 15;
+      if (wasVisible && !b.visible) lastExitSide = b.target.dx > 200 ? 1 : -1;
       wasVisible = b.visible;
       if (b.visible && b.phase != DragonPhase.walkIn && b.phase != DragonPhase.leave) {
-        expect(b.head.dx, inInclusiveRange(0, 400), reason: 'Phase ${b.phase}');
-        expect(b.head.dy, inInclusiveRange(0, 800));
+        expect(b.pos.dx, inInclusiveRange(0, 400), reason: 'Phase ${b.phase}');
+        expect(b.pos.dy, inInclusiveRange(0, 800));
       }
     }
-    expect(appearances, greaterThanOrEqualTo(3));
-    expect(seen, containsAll([DragonPhase.away, DragonPhase.walkIn, DragonPhase.look, DragonPhase.leave]));
-    expect(seen, contains(DragonPhase.fire));
+    expect(appearances, greaterThanOrEqualTo(10));
+    expect(oppositeOk, greaterThanOrEqualTo(appearances - 2));
+    expect(maxAway, lessThan(4), reason: 'nur kurz aus dem Bild');
+    expect(seen, containsAll([DragonPhase.away, DragonPhase.walkIn, DragonPhase.look, DragonPhase.leave, DragonPhase.fire, DragonPhase.sit]));
   });
 
-  test('Drache: Körper hat immer genug Glieder, auch ohne Spur', () {
-    final b = DragonBrain(random: math.Random(1), firstWait: 0.1)..area = const Size(400, 800);
-    expect(b.bodyPoints().length, DragonBrain.segments + 1);
-    for (var i = 0; i < 300; i++) {
-      b.step(1 / 15);
-      expect(b.bodyPoints().length, DragonBrain.segments + 1);
-    }
-  });
-
-  test('Drache: Feuerfunken erscheinen nur beim Feuerspeien und verlöschen', () {
+  test('Drache: Bildnummern liegen immer im Bogen (0 bis 5)', () {
     final b = DragonBrain(random: math.Random(3), firstWait: 0.1)..area = const Size(400, 800);
-    var maxSparks = 0;
-    for (var i = 0; i < 4000; i++) {
+    for (var i = 0; i < 6000; i++) {
       b.step(1 / 15);
-      if (b.phase != DragonPhase.fire && b.phase != DragonPhase.sit && b.phase != DragonPhase.leave) {
-        // Funken dürfen kurz nachglimmen, aber nicht während des Gehens/Schauens lange
-      }
-      maxSparks = math.max(maxSparks, b.sparks.length);
+      final f = b.frame;
+      expect(f.frame, inInclusiveRange(0, 5));
     }
-    expect(maxSparks, greaterThan(0));
-    // Ende: nach langer Ruhe sind alle Funken weg
-    b.phase = DragonPhase.away;
-    b.waitLeft = 100;
-    for (var i = 0; i < 100; i++) {
+  });
+
+  test('Drache: Feuerbilder laufen von 0 bis 5 durch', () {
+    final b = DragonBrain(random: math.Random(5), firstWait: 0.1)..area = const Size(400, 800);
+    final fireFrames = <int>{};
+    for (var i = 0; i < 20000; i++) {
       b.step(1 / 15);
+      if (b.phase == DragonPhase.fire) fireFrames.add(b.frame.frame);
     }
-    expect(b.sparks, isEmpty);
+    expect(fireFrames, {0, 1, 2, 3, 4, 5});
   });
 }

@@ -20,6 +20,7 @@ const federCredits = <Credit>[
   Credit('pdf, printing', 'Apache-2.0', 'PDF-Export und Drucken'),
   Credit('enough_mail', 'MPL-2.0', 'E-Mail (IMAP/SMTP), unverändert genutzt'),
   Credit('webview_flutter', 'BSD-3-Clause', 'Eingebauter Browser'),
+  Credit('Drachen-Bilder (assets/dragon)', 'eigene Bilder des Besitzers von Feder', 'Bildbögen für den kleinen Drachen, vom Besitzer bereitgestellt'),
   Credit('whisper.cpp und ggml', 'MIT', 'Offline-Spracherkennung (in die App eingebaut)'),
   Credit('Whisper-Modelle (OpenAI, Umwandlung von ggerganov)', 'MIT', 'werden auf Wunsch von Hugging Face geladen, nicht in der App'),
   Credit('Bouncy Castle (bcprov)', 'MIT', 'Argon2id (Passwort-Ableitung)'),

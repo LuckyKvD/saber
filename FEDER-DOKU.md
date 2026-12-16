@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.5.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.5.1-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.6.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.6.0-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1412,3 +1412,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Der Drache lief mit 1.5.0 sehr langsam (ca. 35 Pixel pro Sekunde) und kam erst nach 4 Sekunden, danach lange nicht. Jetzt etwa doppelt so schnell, Pause zwischen den Auftritten 15 bis 50 Sekunden, Standardgröße 1,3.
 - Einstellungen → „Kleiner Drache“ zeigt eine Statuszeile (z. B. „Wartet … noch 12 s“ oder „Im Bild“) und den Knopf „Jetzt rufen“, der ihn sofort auftreten lässt. Damit lässt sich prüfen, ob er läuft.
+
+## Version 1.6.0: Drache mit eigenen Bildern, kurze Abwesenheit
+
+- Der Drache wird jetzt aus drei Bildbögen gezeichnet (`assets/dragon/gehen.png`, `blick.png`, `feuer.png`; je 3 mal 2 Bilder zu 300 mal 254 Pixel, Blick nach links, für rechts gespiegelt). Die Bilder hat der Besitzer von Feder bereitgestellt; sie enthalten nichts Persönliches. Der selbst gezeichnete Drache aus 1.5.x entfällt.
+- Ablauf: läuft herein (Laufzyklus aus 6 Bildern), bleibt stehen, schaut an (blinzelt, am Ende Zunge), speit Feuer (6 Bilder: Maul auf, Flamme wächst, verglimmt, Rauch), steht kurz, läuft weiter oder aus dem Bild.
+- Er verlässt den Bildschirm nur 1,2 bis 2,8 Sekunden und kommt auf der gegenüberliegenden Seite wieder herein. Läuft er rechts hinaus, erscheint er links.
+- Der Feuerbogen lag nur in 512 mal 288 Pixeln vor und ist hochgerechnet, also etwas weicher als die anderen. Ein größerer Bogen lässt sich einfach austauschen (gleiche Anordnung 3 mal 2).
