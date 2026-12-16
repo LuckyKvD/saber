@@ -134,15 +134,15 @@ class _BatteryCheckPageState extends State<BatteryCheckPage> {
           SwitchListTile(
             key: const Key('sync-mobile'),
             secondary: const Icon(Icons.signal_cellular_alt),
-            title: const Text('Mobile Daten für Hintergrundläufe'),
-            subtitle: const Text('Aus: Hintergrund-Sync und Meldungsprüfung laufen nur ohne Datenvolumen-Begrenzung (WLAN).'),
+            title: const Text('Mobilfunk erlauben (gilt für ganz Feder)'),
+            subtitle: const Text('Aus: Feder lädt nur über WLAN, auch im Hintergrund. Dieselbe Einstellung steht unter Netzwerk.'),
             value: stows.syncMobileData.value,
             onChanged: (v) => setState(() => stows.syncMobileData.value = v),
           ),
           SwitchListTile(
             key: const Key('sync-roaming'),
             secondary: const Icon(Icons.public),
-            title: const Text('Auch im Roaming'),
+            title: const Text('Auch im Roaming (gilt für ganz Feder)'),
             subtitle: const Text('Nur wirksam, wenn mobile Daten erlaubt sind.'),
             value: stows.syncRoaming.value,
             onChanged: stows.syncMobileData.value ? (v) => setState(() => stows.syncRoaming.value = v) : null,

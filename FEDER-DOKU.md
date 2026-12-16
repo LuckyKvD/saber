@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.7.3 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.7.3-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.8.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.8.0-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1444,3 +1444,16 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Fehler: Scheiterte die Namenssuche für den neuen Standort (Android-Geocoder), blieb der alte Ortsname stehen und wurde zum neuen Standort gespeichert. Danach wurde er nie mehr erneuert.
 - Reparatur: Der Name wird zusammen mit den Koordinaten gespeichert, für die er ermittelt wurde, und neu gesucht, sobald man mehr als 3 km davon entfernt ist. Scheitert die Suche, steht „Aktueller Standort“ statt eines alten Namens. Alte gespeicherte Namen werden einmal neu ermittelt.
 - Neu in der Wetterkarte: Eine kleine Zeile zeigt, wie die letzte Ortung ausging (Alter und Genauigkeit der Position, Abstand zum vorher gespeicherten Ort) oder warum keine Position kam (z. B. Berechtigung fehlt, Android liefert nichts). Fehlt die Berechtigung, gibt es einen Knopf zu den Android-Einstellungen.
+
+## Version 1.8.0: Netzwerk-Einstellung für ganz Feder und Suche in den Einstellungen
+
+**Netzwerk (Einstellungen, ganz oben):**
+- Zwei Schalter: „Mobilfunk erlauben“ und „Auch im Roaming (Ausland)“. WLAN ist immer erlaubt. Die Schalter sind dieselben wie die frühere Einstellung für Hintergrundläufe (Seite Akku-Prüfung); es gibt nur noch eine Einstellung. Eine Statuszeile zeigt die aktuelle Verbindung und ob Feder laden darf.
+- Wirkung: Nextcloud, Wetter, Downloads und alles andere über die Dart-Netzverbindung (zentral in der HTTP-Verbindung), Mail (IMAP, SMTP, Sofort-Abruf), Filme und Live-TV (beim Start), Browser-Seiten (beim Laden der Hauptseite) sowie die Hintergrundläufe wie bisher.
+- Gesperrt: Es kommt ein Fehler wie „kein Netz“. Feder behandelt ihn deshalb ruhig (Hinweis, vormerken in der Offline-Warteschlange, später erneut). Unten erscheint ein Hinweis mit „1 Stunde erlauben“ (höchstens einmal pro Minute; die Freigabe gilt nur, bis Feder beendet wird).
+- Nie gesperrt: Verbindungen ins eigene Netz (localhost, 10.x, 192.168.x, 172.16–31.x).
+- **Nicht erfasst (Fakt, technisch bedingt):** Netzzugriffe, die Android-Bausteine selbst machen (z. B. das Nachladen von Bildern und Skripten innerhalb einer schon geladenen Browser-Seite, ein laufender Film beim Wechsel von WLAN auf Mobilfunk), und alles ohne Dart-Netzverbindung. Die Auswahl der Verbindung beruht auf der Erkennung alle 5 Sekunden (Android). Ungetestet auf dem Gerät.
+
+**Suche in den Einstellungen:**
+- Suchfeld ganz oben. Es sucht in allen sichtbaren Texten der Einträge (Titel, Beschreibung, Werte) und im Abschnittsnamen; alle Suchwörter müssen vorkommen. Umlaute werden vereinfacht („groesse“ findet „Größe“). Passt der Abschnittsname, erscheint der ganze Abschnitt.
+- Die Texte werden beim Suchen aus der Seite gelesen; neue Einstellungen sind also automatisch suchbar. Nicht gefunden werden Texte, die erst in Auswahlfenstern stehen.

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:enough_mail/enough_mail.dart' hide MailAccount;
 import 'package:flutter_quill/flutter_quill.dart' show Document;
 import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/net_policy.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/mail/mail_html.dart';
@@ -378,6 +379,7 @@ class MailSender {
   }
 
   Future<SmtpClient> _openSmtp() async {
+    NetPolicy.ensure();
     final smtp = SmtpClient('localhost');
     final secure = account.smtpSecurity == MailSecurity.sslTls;
     try {

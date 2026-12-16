@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:enough_mail/enough_mail.dart' hide MailAccount;
 import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/net_policy.dart';
 import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/data/mail/mail_widget_feed.dart';
 import 'package:saber/data/mail/mail_cache.dart';
@@ -78,6 +79,7 @@ class MailSync {
   Future<ImapClient> connectImap() => _connect();
 
   Future<ImapClient> _connect() async {
+    NetPolicy.ensure();
     final c = ImapClient(defaultResponseTimeout: _timeout, defaultWriteTimeout: _timeout);
     final secure = account.imapSecurity == MailSecurity.sslTls;
     await c.connectToServer(account.imapHost, account.imapPort, isSecure: secure, timeout: _timeout);

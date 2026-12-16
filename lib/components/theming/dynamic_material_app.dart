@@ -1,4 +1,5 @@
 import 'package:saber/components/dragon/dragon_overlay.dart';
+import 'package:saber/components/net_gate_overlay.dart';
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -272,6 +273,7 @@ class ExplicitlyThemedApp extends StatelessWidget {
         (_, child) => CallBarOverlay(child: child!),
         (_, child) => MediaPopupOverlay(child: child!),
         (_, child) => DragonOverlay(child: child!),
+        (_, child) => NetGateOverlay(child: child!),
         (_, child) => AppLock(child: child!),
         (_, child) => FederSplash(child: child!),
       ]),

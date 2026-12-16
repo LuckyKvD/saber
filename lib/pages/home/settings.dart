@@ -31,6 +31,8 @@ import 'package:saber/components/settings/settings_directory_selector.dart';
 import 'package:saber/components/settings/settings_dropdown.dart';
 import 'package:saber/components/settings/settings_selection.dart';
 import 'package:saber/components/settings/settings_sentry.dart';
+import 'package:saber/components/settings/network_tile.dart';
+import 'package:saber/components/settings/settings_search.dart';
 import 'package:saber/components/settings/settings_subtitle.dart';
 import 'package:saber/components/settings/settings_switch.dart';
 import 'package:saber/components/settings/update_manager.dart';
@@ -302,8 +304,11 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           SliverSafeArea(
-            sliver: SliverList.list(
-              children: [
+            sliver: SliverToBoxAdapter(
+              child: SettingsSearchBody(
+                children: [
+                SettingsSubtitle(subtitle: 'Netzwerk'),
+                const NetworkSettingsTile(),
                 SettingsSubtitle(subtitle: 'Sicherheit'),
                 SettingsSwitch(
                   title: 'App-Sperre',
@@ -998,6 +1003,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 SettingsSubtitle(subtitle: 'Über Feder'),
                 const AboutFeder(),
               ],
+              ),
             ),
           ),
         ],
