@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Schalter für den Wächter: Hängt die Oberfläche längere Zeit, beendet sich Feder und startet neu.
