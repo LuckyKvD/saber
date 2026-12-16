@@ -38,6 +38,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val calMirror by lazy { CalendarMirror(this) }
     private val contactsBridge by lazy { ContactsBridge(this) }
     private val launcher by lazy { LauncherChannel(this) }
+    private val watchdog by lazy { RenderWatchdog(this) }
     private val widgetHost by lazy { WidgetHosting(this) }
     private val extFile by lazy { ExternalFileChannel(this) }
 
@@ -382,6 +383,7 @@ class MainActivity: FlutterFragmentActivity() {
         battery.register(flutterEngine)
         mediaSave.register(flutterEngine)
         launcher.register(flutterEngine)
+        watchdog.register(flutterEngine)
         widgetHost.register(flutterEngine)
         calMirror.register(flutterEngine)
         contactsBridge.register(flutterEngine)
@@ -702,7 +704,13 @@ class MainActivity: FlutterFragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        watchdog.onResume()
         launcher.reapplyHide()
+    }
+
+    override fun onPause() {
+        watchdog.onPause()
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -716,6 +724,7 @@ class MainActivity: FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        watchdog.dispose()
         launcher.dispose()
         widgetHost.dispose()
         super.onDestroy()

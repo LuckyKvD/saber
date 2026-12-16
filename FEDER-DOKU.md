@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.8.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.8.2-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder X.Y.Z – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=X.Y.Z-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1464,3 +1464,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Jede Verbindung, die Feder aufbaut, hat jetzt eine Grenze von 20 Sekunden für den Aufbau (zentral in der HTTP-Verbindung). Die Update-Prüfung wartet höchstens 25 Sekunden auf eine Antwort. Browser-Downloads und das Laden der Sprachmodelle brechen ab, wenn 45 Sekunden gar nichts mehr ankommt, mit einer Meldung statt eines endlosen Wartens.
 - Der Start von Feder wartet nicht auf das Netz (geprüft im Code, nur lokale Dinge). 
 - Unsicher: Nicht jeder Nextcloud-Zugriff hat eine Grenze für das Warten auf die Antwort; der Verbindungsaufbau hat eine (10 Sekunden).
+
+## Version 1.10.0: Wächter
+
+- Zweck: Hängt die Oberfläche von Feder (besonders als Startbildschirm), soll Feder sich selbst neu starten, damit das Gerät nicht neu gestartet werden muss.
+- Arbeitsweise: Dart erzwingt im Vordergrund alle 4 Sekunden ein Bild und meldet es an einen Wächter in Kotlin (eigener Thread). Fehlt die Meldung 25 Sekunden lang, beendet der Wächter den Prozess. Als Startbildschirm startet Android Feder dann von selbst neu; sonst genügt der nächste Start. Beim nächsten Start steht „Wächter hat Feder neu gestartet“ im Protokoll.
+- Bremse: höchstens zwei Neustarts in zehn Minuten, danach gibt der Wächter in diesem Lauf auf (keine Schleife). Schalter „Wächter“ in den Einstellungen (Standard: an).
+- Nur im Vordergrund aktiv (nicht bei Hintergrund, Bildschirm aus, Bild-in-Bild).
+- Grenzen (Fakt): Er erkennt nur, dass nicht mehr gezeichnet wird. Er erkennt nicht, wenn gezeichnet wird, der Inhalt aber falsch ist (zum Beispiel ein leerer Bildschirm mit laufendem Drachen). Ungespeicherte Eingaben der letzten Sekunden können beim Beenden fehlen. Der Absturzschutz beim Start (Notfall-Startbildschirm) bleibt unabhängig davon bestehen.
+- Unsicher: Der Schwellenwert 25 Sekunden ist geschätzt. Eine sehr lange Rechenarbeit im Hauptthread (länger als 25 Sekunden) würde fälschlich als Hängen gewertet. Auf dem Gerät ungetestet.

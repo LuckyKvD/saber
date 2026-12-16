@@ -987,6 +987,13 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Wächter: Feder beendet sich selbst (und startet als Startbildschirm neu), wenn die Oberfläche hängt.
+  final watchdog = PlainStow(
+    'watchdog',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Datensparmodus: große Downloads und Filme warten im Mobilfunk auf WLAN.
   final dataSaver = PlainStow(
     'dataSaver',

@@ -33,6 +33,7 @@ import 'package:saber/components/settings/settings_selection.dart';
 import 'package:saber/components/settings/settings_sentry.dart';
 import 'package:saber/components/settings/network_tile.dart';
 import 'package:saber/components/settings/settings_search.dart';
+import 'package:saber/components/settings/watchdog_tile.dart';
 import 'package:saber/components/settings/settings_subtitle.dart';
 import 'package:saber/components/settings/settings_switch.dart';
 import 'package:saber/components/settings/update_manager.dart';
@@ -1000,6 +1001,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.receipt_long,
                   onPressed: () => context.push(RoutePaths.logs),
                 ),
+                SettingsSubtitle(subtitle: 'Wächter'),
+                const WatchdogSettingsTile(),
                 SettingsSubtitle(subtitle: 'Über Feder'),
                 const AboutFeder(),
               ],

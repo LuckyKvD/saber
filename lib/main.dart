@@ -1,3 +1,4 @@
+import 'package:saber/data/watchdog.dart';
 import 'package:saber/data/attachments.dart';
 import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/data/extern/extern_files.dart';
@@ -710,6 +711,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         unawaited(ExternalFiles.init());
         unawaited(LauncherApi.refresh());
         unawaited(LauncherApi.markReady());
+        unawaited(Watchdog.start());
         QuickNote.setup(
           (path) => App._router.push(RoutePaths.editFilePath(path)),
         );
