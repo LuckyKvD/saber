@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/dragon/dragon_brain.dart';
@@ -39,6 +40,12 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
     DragonSheet.walk: 'assets/dragon/gehen.png',
     DragonSheet.look: 'assets/dragon/blick.png',
     DragonSheet.fire: 'assets/dragon/feuer.png',
+    DragonSheet.flee: 'assets/dragon/flucht.png',
+    DragonSheet.yawn: 'assets/dragon/gaehnen.png',
+    DragonSheet.sleep: 'assets/dragon/schlafen.png',
+    DragonSheet.pause: 'assets/dragon/pause.png',
+    DragonSheet.hopp: 'assets/dragon/hopp.png',
+    DragonSheet.drink: 'assets/dragon/trink.png',
   };
 
   /// In Tests läuft der Drache nie (kein Dauer-Zeitgeber).
@@ -50,6 +57,7 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
     WidgetsBinding.instance.addObserver(this);
     stows.dragon.addListener(_update);
     stows.dragonSize.addListener(_applySize);
+    stows.dragonSigns.addListener(_applySize);
     _applySize();
     DragonOverlay.summon.addListener(_summon);
     if (_allowed) unawaited(_loadImages());
@@ -80,7 +88,15 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
   /// Größe sofort übernehmen, wenn der Regler bewegt wird.
   void _applySize() {
     _brain.unit = 14.0 * stows.dragonSize.value;
+    _brain.signsEnabled = stows.dragonSigns.value;
     _repaint.value++;
+  }
+
+  /// Der Nutzer tippt auf den Drachen.
+  void _touch() {
+    _brain.touch();
+    _repaint.value++;
+    _setStatus();
   }
 
   void _summon() {
@@ -136,6 +152,7 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
     WidgetsBinding.instance.removeObserver(this);
     stows.dragon.removeListener(_update);
     stows.dragonSize.removeListener(_applySize);
+    stows.dragonSigns.removeListener(_applySize);
     DragonOverlay.summon.removeListener(_summon);
     _timer?.cancel();
     _repaint.dispose();
@@ -164,12 +181,57 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
               ),
             ),
           ),
+        if (_allowed) Positioned.fill(child: _DragonTouch(brain: _brain, onTouch: _touch)),
       ],
     );
   }
 }
 
-/// Zeichnet den Drachen aus den Bildbögen (je 3 mal 2 Bilder, Zelle 300 mal 254 Pixel).
+/// Fängt Berührungen nur auf der Fläche des Drachen ab; überall sonst gehen sie
+/// ungehindert an die App darunter.
+class _DragonTouch extends LeafRenderObjectWidget {
+  const _DragonTouch({required this.brain, required this.onTouch});
+
+  final DragonBrain brain;
+  final VoidCallback onTouch;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderDragonTouch(brain, onTouch);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderDragonTouch renderObject) {
+    renderObject
+      ..brain = brain
+      ..onTouch = onTouch;
+  }
+}
+
+class _RenderDragonTouch extends RenderBox {
+  _RenderDragonTouch(this.brain, this.onTouch);
+
+  DragonBrain brain;
+  VoidCallback onTouch;
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!brain.visible || !brain.touchRect.contains(position)) return false;
+    result.add(BoxHitTestEntry(this, position));
+    return true;
+  }
+
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    if (event is PointerDownEvent) onTouch();
+  }
+}
+
+/// Zeichnet den Drachen aus den Bildbögen (je 3 mal 2 Bilder).
 /// Die Bilder schauen nach links; für „rechts“ werden sie gespiegelt.
 class DragonPainter extends CustomPainter {
   DragonPainter(this.brain, this.images, Listenable repaint) : super(repaint: repaint);
@@ -177,21 +239,22 @@ class DragonPainter extends CustomPainter {
   final DragonBrain brain;
   final Map<DragonSheet, ui.Image> images;
 
-  static const cellW = 300.0, cellH = 254.0;
-
   @override
   void paint(Canvas canvas, Size size) {
     if (!brain.visible) return;
     final f = brain.frame;
     final img = images[f.sheet];
     if (img == null) return;
+    final cellW = img.width / 3, cellH = img.height / 2;
     final src = Rect.fromLTWH((f.frame % 3) * cellW, (f.frame ~/ 3) * cellH, cellW, cellH);
-    final h = brain.height;
-    final w = h * cellW / cellH;
+    final r = brain.drawRect;
     canvas.save();
-    canvas.translate(brain.pos.dx, brain.pos.dy);
-    if (brain.facing > 0) canvas.scale(-1, 1);
-    canvas.drawImageRect(img, src, Rect.fromCenter(center: Offset.zero, width: w, height: h), Paint()..filterQuality = FilterQuality.medium);
+    if (brain.flips && brain.facing > 0) {
+      canvas.translate(r.center.dx, 0);
+      canvas.scale(-1, 1);
+      canvas.translate(-r.center.dx, 0);
+    }
+    canvas.drawImageRect(img, src, r, Paint()..filterQuality = FilterQuality.medium);
     canvas.restore();
   }
 

@@ -21,29 +21,61 @@ enum DragonPhase {
   /// Steht kurz still.
   sit,
 
-  /// Läuft aus dem Bild.
+  /// Läuft aus dem Bild (bei Berührung schnell).
   leave,
+
+  /// Gähnt und legt sich hin.
+  yawn,
+
+  /// Schläft.
+  sleep,
+
+  /// Wacht auf (gähnt, reibt sich das Auge).
+  wake,
+
+  /// Hält ein Schild hoch.
+  sign,
 }
+
+/// Die Bildbögen (je 3 mal 2 Bilder).
+enum DragonSheet { walk, look, fire, flee, yawn, sleep, pause, hopp, drink }
+
+/// Welches Schild der Drache hochhält.
+enum DragonSign { pause, hopp, drink }
 
 /// Reine Logik des Drachen (ohne Flutter-Widgets, damit sie testbar ist): wohin er läuft
 /// und was er tut. [step] wird mit der vergangenen Zeit gerufen. Er verlässt den Bildschirm nur
-/// kurz und kommt direkt auf der anderen Seite wieder herein.
+/// kurz und kommt direkt auf der anderen Seite wieder herein. Antippen verscheucht ihn oder
+/// weckt ihn auf. Schilder: mittags „Pause“, mehrmals am Tag „Hopp Hopp“, alle 15 Minuten „Trink was“.
 class DragonBrain {
-  DragonBrain({math.Random? random, this.firstWait = 2}) : _rng = random ?? math.Random() {
+  DragonBrain({math.Random? random, this.firstWait = 2, DateTime Function()? now, this.signsEnabled = true})
+    : _rng = random ?? math.Random(),
+      _now = now ?? DateTime.now {
     waitLeft = firstWait;
+    final t = _now();
+    _nextHopp = t.add(Duration(minutes: 30 + _rng.nextInt(31)));
+    _nextDrink = t.add(const Duration(minutes: 15));
   }
 
   final math.Random _rng;
+  final DateTime Function() _now;
   final double firstWait;
+
+  /// Schilder ein oder aus.
+  bool signsEnabled;
 
   /// Sichtbare Fläche; [unit] ist ein Fünftel der Höhe des Drachen in Pixel.
   Size area = const Size(400, 800);
   double unit = 14;
 
-  /// Höhe des Drachen auf dem Bildschirm.
+  /// Höhe des Drachen auf dem Bildschirm (ohne Schildvergrößerung).
   double get height => unit * 5;
 
+  /// Seitenverhältnis einer Zelle der Bildbögen.
+  static const aspect = 300 / 254;
+
   DragonPhase phase = DragonPhase.away;
+  DragonSign? sign;
 
   /// Mittelpunkt des Drachen.
   Offset pos = const Offset(-1000, -1000);
@@ -56,11 +88,39 @@ class DragonBrain {
   double waitLeft = 0;
   double clock = 0;
   double _exitSide = 0;
+  bool _scared = false;
+
+  late DateTime _nextHopp;
+  late DateTime _nextDrink;
+  int _pauseDay = 0;
 
   static const fireDuration = 1.3;
+  static const yawnDuration = 2.4;
+  static const wakeDuration = 2.0;
 
   bool get visible => phase != DragonPhase.away;
   bool get walking => phase == DragonPhase.walkIn || phase == DragonPhase.walkTo || phase == DragonPhase.leave;
+
+  /// Mit Schild wird der Drache größer gezeichnet, damit man die Schrift lesen kann.
+  double get scale => phase == DragonPhase.sign ? 1.9 : 1;
+
+  /// Wo der Drache gezeichnet wird (bleibt ganz im Bild).
+  Rect get drawRect {
+    final h = height * scale;
+    final w = h * aspect;
+    final cx = pos.dx.clamp(math.min(w / 2, area.width / 2), math.max(w / 2, area.width - w / 2)).toDouble();
+    final cy = pos.dy.clamp(math.min(h / 2, area.height / 2), math.max(h / 2, area.height - h / 2)).toDouble();
+    // Beim Hereinlaufen/Hinauslaufen darf er über den Rand.
+    final x = walking ? pos.dx : cx;
+    final y = walking ? pos.dy : cy;
+    return Rect.fromCenter(center: Offset(x, y), width: w, height: h);
+  }
+
+  /// Fläche, die auf Berührung reagiert.
+  Rect get touchRect => drawRect;
+
+  /// Sheets mit Schrift dürfen nicht gespiegelt werden.
+  bool get flips => phase != DragonPhase.sign;
 
   double _rand(double a, double b) => a + _rng.nextDouble() * (b - a);
 
@@ -73,6 +133,29 @@ class DragonBrain {
   /// Sofort auftreten lassen (wenn er gerade weg ist).
   void summon() {
     if (phase == DragonPhase.away) waitLeft = 0;
+  }
+
+  /// Der Nutzer tippt auf den Drachen: Schlafenden wecken, sonst verscheuchen.
+  void touch() {
+    switch (phase) {
+      case DragonPhase.away:
+      case DragonPhase.wake:
+        return;
+      case DragonPhase.sleep:
+      case DragonPhase.yawn:
+        _go(DragonPhase.wake, wakeDuration);
+      case DragonPhase.leave:
+        _scared = true;
+      case DragonPhase.walkIn:
+      case DragonPhase.walkTo:
+      case DragonPhase.look:
+      case DragonPhase.fire:
+      case DragonPhase.sit:
+      case DragonPhase.sign:
+        _scared = true;
+        _leaveTarget();
+        _go(DragonPhase.leave);
+    }
   }
 
   void _pickTarget() {
@@ -103,6 +186,35 @@ class DragonBrain {
     if (dir.dx.abs() > 0.2) facing = dir.dx > 0 ? 1 : -1;
   }
 
+  /// Welches Schild jetzt dran ist (oder keines). Nur zwischen 7 und 21 Uhr.
+  DragonSign? _dueSign() {
+    if (!signsEnabled) return null;
+    final t = _now();
+    if (t.hour < 7 || t.hour >= 21) return null;
+    final day = t.year * 10000 + t.month * 100 + t.day;
+    if (t.hour == 12 && _pauseDay != day) return DragonSign.pause;
+    if (!t.isBefore(_nextHopp)) return DragonSign.hopp;
+    if (!t.isBefore(_nextDrink)) return DragonSign.drink;
+    return null;
+  }
+
+  bool _trySign() {
+    final s = _dueSign();
+    if (s == null) return false;
+    final t = _now();
+    switch (s) {
+      case DragonSign.pause:
+        _pauseDay = t.year * 10000 + t.month * 100 + t.day;
+      case DragonSign.hopp:
+        _nextHopp = t.add(Duration(minutes: 90 + _rng.nextInt(61)));
+      case DragonSign.drink:
+        _nextDrink = t.add(const Duration(minutes: 15));
+    }
+    sign = s;
+    _go(DragonPhase.sign, s == DragonSign.pause ? 15 : 10);
+    return true;
+  }
+
   /// Vorwärts um [dt] Sekunden.
   void step(double dt) {
     clock += dt;
@@ -116,7 +228,7 @@ class DragonBrain {
         if ((target - pos).distance < 2) _after();
       case DragonPhase.look:
         phaseLeft -= dt;
-        if (phaseLeft <= 0) {
+        if (phaseLeft <= 0 && !_trySign()) {
           final r = _rng.nextDouble();
           if (r < 0.45) {
             _go(DragonPhase.fire, fireDuration);
@@ -129,11 +241,14 @@ class DragonBrain {
         }
       case DragonPhase.fire:
         phaseLeft -= dt;
-        if (phaseLeft <= 0) _go(DragonPhase.sit, _rand(1, 2.5));
+        if (phaseLeft <= 0 && !_trySign()) _go(DragonPhase.sit, _rand(1, 2.5));
       case DragonPhase.sit:
         phaseLeft -= dt;
-        if (phaseLeft <= 0) {
-          if (_rng.nextDouble() < 0.5) {
+        if (phaseLeft <= 0 && !_trySign()) {
+          final r = _rng.nextDouble();
+          if (r < 0.12) {
+            _go(DragonPhase.yawn, yawnDuration);
+          } else if (r < 0.55) {
             _leaveTarget();
             _go(DragonPhase.leave);
           } else {
@@ -141,18 +256,35 @@ class DragonBrain {
             _go(DragonPhase.walkTo);
           }
         }
+      case DragonPhase.yawn:
+        phaseLeft -= dt;
+        if (phaseLeft <= 0) _go(DragonPhase.sleep, _rand(25, 60));
+      case DragonPhase.sleep:
+        phaseLeft -= dt;
+        if (phaseLeft <= 0) _go(DragonPhase.wake, wakeDuration);
+      case DragonPhase.wake:
+        phaseLeft -= dt;
+        if (phaseLeft <= 0) _go(DragonPhase.sit, 1);
+      case DragonPhase.sign:
+        phaseLeft -= dt;
+        if (phaseLeft <= 0) {
+          sign = null;
+          _go(DragonPhase.sit, 1.5);
+        }
       case DragonPhase.leave:
-        _moveTo(target, height * 2.2, dt);
+        _moveTo(target, height * (_scared ? 5.5 : 2.2), dt);
         if ((target - pos).distance < 2) {
           _go(DragonPhase.away);
-          waitLeft = _rand(1.2, 2.8);
+          waitLeft = _scared ? _rand(8, 15) : _rand(1.2, 2.8);
+          _scared = false;
           pos = const Offset(-1000, -1000);
         }
     }
   }
 
   void _after() {
-    // Angekommen: manchmal erst noch ein Stück weiter, sonst den Nutzer anschauen.
+    // Angekommen: manchmal erst noch ein Stück weiter, sonst Schild oder den Nutzer anschauen.
+    if (_trySign()) return;
     if (phase == DragonPhase.walkTo && _rng.nextDouble() < 0.25) {
       _pickTarget();
       return;
@@ -166,28 +298,42 @@ class DragonBrain {
     target = Offset(toRight ? area.width + height * 0.9 : -height * 0.9, pos.dy);
   }
 
+  static const _lookSeq = [1, 2, 4, 3, 4, 2, 5, 5, 4, 3, 2, 5];
+  static const _yawnSeq = [5, 0, 1, 2, 3, 0];
+  static const _wakeSeq = [1, 2, 3, 4, 5, 5];
+  static const _sleepSeq = [0, 1, 2, 5, 3, 4, 3, 4, 5, 2];
+
   /// Welches Bild aus welchem Bogen gezeichnet wird.
   ({DragonSheet sheet, int frame}) get frame {
+    final elapsed = phaseTotal - phaseLeft;
     switch (phase) {
       case DragonPhase.fire:
-        final t = ((phaseTotal - phaseLeft) / phaseTotal).clamp(0.0, 0.999);
+        final t = (elapsed / phaseTotal).clamp(0.0, 0.999);
         return (sheet: DragonSheet.fire, frame: (t * 6).floor());
       case DragonPhase.look:
-        // blickt an: ruhig, blinzelt, am Ende Zunge
-        const seq = [1, 2, 4, 3, 4, 2, 5, 5, 4, 3, 2, 5];
-        final elapsed = phaseTotal - phaseLeft;
-        return (sheet: DragonSheet.look, frame: seq[(elapsed / 0.4).floor() % seq.length]);
+        return (sheet: DragonSheet.look, frame: _lookSeq[(elapsed / 0.4).floor() % _lookSeq.length]);
+      case DragonPhase.yawn:
+        return (sheet: DragonSheet.yawn, frame: _yawnSeq[(elapsed / 0.4).floor().clamp(0, _yawnSeq.length - 1)]);
+      case DragonPhase.wake:
+        return (sheet: DragonSheet.yawn, frame: _wakeSeq[(elapsed / 0.33).floor().clamp(0, _wakeSeq.length - 1)]);
+      case DragonPhase.sleep:
+        return (sheet: DragonSheet.sleep, frame: _sleepSeq[(clock / 0.7).floor() % _sleepSeq.length]);
+      case DragonPhase.sign:
+        final sheet = switch (sign) {
+          DragonSign.pause => DragonSheet.pause,
+          DragonSign.hopp => DragonSheet.hopp,
+          _ => DragonSheet.drink,
+        };
+        return (sheet: sheet, frame: (clock / 0.5).floor() % 6);
       case DragonPhase.sit:
-        return (sheet: DragonSheet.walk, frame: 0);
       case DragonPhase.away:
         return (sheet: DragonSheet.walk, frame: 0);
+      case DragonPhase.leave:
+        if (_scared) return (sheet: DragonSheet.flee, frame: (clock * 10).floor() % 6);
+        return (sheet: DragonSheet.walk, frame: (clock * 7).floor() % 6);
       case DragonPhase.walkIn:
       case DragonPhase.walkTo:
-      case DragonPhase.leave:
         return (sheet: DragonSheet.walk, frame: (clock * 7).floor() % 6);
     }
   }
 }
-
-/// Die drei Bildbögen (je 3 mal 2 Bilder).
-enum DragonSheet { walk, look, fire }

@@ -9,7 +9,7 @@ class DragonSettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([stows.dragon, stows.dragonSize]),
+      listenable: Listenable.merge([stows.dragon, stows.dragonSize, stows.dragonSigns]),
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -19,7 +19,7 @@ class DragonSettingsTile extends StatelessWidget {
             title: const Text('Kleiner Drache'),
             subtitle: const Text(
               'Läuft ab und zu über den Bildschirm, schaut dich an, speit Feuer und verschwindet wieder. '
-              'Er stört keine Bedienung. Bei Akkuproblemen hier ausschalten.',
+              'Antippen verscheucht ihn oder weckt ihn auf, wenn er schläft. Bei Akkuproblemen hier ausschalten.',
             ),
             value: stows.dragon.value,
             onChanged: (v) => stows.dragon.value = v,
@@ -37,6 +37,17 @@ class DragonSettingsTile extends StatelessWidget {
                   child: const Text('Jetzt rufen'),
                 ),
               ),
+            ),
+          if (stows.dragon.value)
+            SwitchListTile(
+              key: const Key('settings-dragon-signs'),
+              secondary: const Icon(Icons.sign_language_outlined),
+              title: const Text('Schilder'),
+              subtitle: const Text(
+                'Mittags „Pause“, mehrmals am Tag „Hopp Hopp“, alle 15 Minuten „Trink was“. Nur zwischen 7 und 21 Uhr.',
+              ),
+              value: stows.dragonSigns.value,
+              onChanged: (v) => stows.dragonSigns.value = v,
             ),
           if (stows.dragon.value)
             Padding(

@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.6.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.6.1-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.7.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.7.0-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1423,3 +1423,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Version 1.6.1: Größenregler beim Drachen
 
 - Reparatur: Der Regler wirkte erst nach einem Neustart, weil die Größe nur beim Layout gelesen wurde. Jetzt gilt sie sofort. Der Bereich ist größer (0,4 bis 3,0 statt 0,7 bis 1,6).
+
+## Version 1.7.0: Drache schläft, lässt sich verscheuchen und zeigt Schilder
+
+- Neue Bildbögen in `assets/dragon/` (vom Besitzer von Feder bereitgestellt, nichts Persönliches): Gähnen/Aufwachen, Schlafen, Flucht (Laufen mit Flügelschlag), Schilder „Pause“, „Hopp Hopp“, „Trink was“. Der Feuerbogen ist jetzt in hoher Auflösung.
+- Schlafen: Nach dem Hinsetzen legt er sich manchmal hin (gähnt erst), schläft 25 bis 60 Sekunden und wacht von selbst wieder auf.
+- Antippen: Schlafend wird er aufgeweckt (gähnt, reibt sich das Auge). Sonst läuft er schnell aus dem Bild und bleibt 8 bis 15 Sekunden weg. Nur die Fläche des Drachen reagiert auf Berührung; überall sonst gehen Berührungen unverändert an die App.
+- Schilder (Schalter „Schilder“ in den Einstellungen, nur zwischen 7 und 21 Uhr): „Pause“ einmal täglich zwischen 12 und 13 Uhr (15 Sekunden), „Hopp Hopp“ etwa alle 90 bis 150 Minuten (10 Sekunden), „Trink was“ alle 15 Minuten (10 Sekunden). Mit Schild wird der Drache fast doppelt so groß gezeichnet, damit man die Schrift lesen kann. Ein Schild kommt erst, wenn er gerade nichts anderes tut; ein verscheuchtes Schild zählt als gezeigt.
+- Die Zeiten laufen nach der Uhr des Geräts. War Feder lange nicht im Vordergrund, erscheinen fällige Schilder beim nächsten Mal nacheinander.
