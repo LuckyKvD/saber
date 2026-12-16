@@ -153,7 +153,7 @@ abstract class FederDock {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ListTile(key: const Key('cap-note'), leading: const Icon(Icons.mic), title: const Text('Sprachnotiz aufnehmen'), onTap: () => Navigator.of(c).pop('note')),
+              ListTile(key: const Key('cap-note'), leading: const Icon(Icons.mic), title: const Text('Sprachnotizen'), onTap: () => Navigator.of(c).pop('note')),
               if (voice) ListTile(key: const Key('cap-event-voice'), leading: const Icon(Icons.event), title: const Text('Termin per Sprache'), onTap: () => Navigator.of(c).pop('eventVoice')),
               ListTile(key: const Key('cap-event'), leading: const Icon(Icons.edit_calendar_outlined), title: const Text('Termin tippen'), onTap: () => Navigator.of(c).pop('event')),
               if (voice) ListTile(key: const Key('cap-task-voice'), leading: const Icon(Icons.checklist), title: const Text('Aufgabe per Sprache'), onTap: () => Navigator.of(c).pop('taskVoice')),

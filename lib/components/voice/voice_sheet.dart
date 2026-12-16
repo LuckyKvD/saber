@@ -553,7 +553,17 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
               if (VoiceNotes.hasTranscript(v)) 'mit Abschrift',
             ].join(' · '),
           ),
-          trailing: PopupMenuButton<String>(
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (Speech.supported)
+                IconButton(
+                  key: Key('voice-transcript-${v.path}'),
+                  tooltip: VoiceNotes.hasTranscript(v) ? 'Abschrift anzeigen' : 'Abschreiben',
+                  icon: Icon(VoiceNotes.hasTranscript(v) ? Icons.notes : Icons.subtitles_outlined),
+                  onPressed: () => unawaited(_transcript(v)),
+                ),
+              PopupMenuButton<String>(
             key: Key('voice-menu-${v.path}'),
             tooltip: 'Mehr',
             onSelected: (c) {
@@ -586,6 +596,8 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
               const PopupMenuItem(value: 'move', child: Text('Verschieben …')),
               if (v.folder != VoiceNotes.archiveFolder) const PopupMenuItem(value: 'archive', child: Text('Archivieren')),
               const PopupMenuItem(value: 'delete', child: Text('Löschen')),
+            ],
+          ),
             ],
           ),
         ),
