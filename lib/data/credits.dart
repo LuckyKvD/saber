@@ -24,6 +24,6 @@ const federCredits = <Credit>[
   Credit('Whisper-Modelle (OpenAI, Umwandlung von ggerganov)', 'MIT', 'werden auf Wunsch von Hugging Face geladen, nicht in der App'),
   Credit('Bouncy Castle (bcprov)', 'MIT', 'Argon2id (Passwort-Ableitung)'),
   Credit('Google ML Kit Digital Ink Recognition', 'ML-Kit-Nutzungsbedingungen von Google', 'Handschrifterkennung; kein freier Quelltext'),
-  Credit('PDFium (Binärpaket von bblanchon/pdfium-binaries)', 'siehe Lizenzseite', 'Lizenz und Drittcode noch nicht einzeln geprüft'),
+  Credit('PDFium (PDF-Engine hinter pdfrx)', 'Apache-2.0', 'PDF-Darstellung; Binärpaket von bblanchon/pdfium-binaries (MIT)'),
   Credit('Flutter und weitere Pakete', 'siehe Lizenzseite', 'vollständige Liste in den Einstellungen'),
 ];

@@ -184,6 +184,13 @@ class MailSync {
     await syncHeaders(path);
   }
 
+  /// Zeitraum eines Ordners fest auf [months] setzen (0 = alles) und abgleichen. Ein kleinerer Wert
+  /// entfernt ältere Mails nur lokal; auf dem Server bleiben sie.
+  Future<void> setMonths(String path, int months) async {
+    db.setFolderMonths(account.id, path, months < 0 ? 0 : months);
+    await syncHeaders(path);
+  }
+
   /// Text für IMAP-SEARCH als Zeichenkette in Anführungszeichen.
   static String imapQuote(String s) =>
       '"${s.replaceAll(RegExp(r'[\r\n]'), ' ').replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"';
@@ -205,13 +212,15 @@ class MailSync {
   /// Suche auf dem Server in mehreren Ordnern mit einer einzigen Verbindung. Ein Ordner, der einen
   /// Fehler meldet, bricht die Suche nicht ab; sein Ergebnis steht im Bericht. Liefert die neuesten
   /// [limit] Treffer insgesamt.
+  static const perFolderTimeout = Duration(seconds: 40);
+
   Future<({List<MailHeader> headers, List<({String path, int count, String? error})> report})> serverSearchFolders(
     List<String> paths,
     String query, {
     bool fullText = false,
     int limit = 200,
   }) async {
-    final c = await _connect();
+    var c = await _connect();
     final all = <MailHeader>[];
     final report = <({String path, int count, String? error})>[];
     try {
@@ -220,10 +229,12 @@ class MailSync {
           await c.selectMailboxByPath(path);
           SearchImapResult res;
           try {
-            res = await c.uidSearchMessages(searchCriteria: serverCriteria(query, fullText: fullText));
+            res = await c.uidSearchMessages(searchCriteria: serverCriteria(query, fullText: fullText)).timeout(perFolderTimeout);
+          } on TimeoutException {
+            rethrow;
           } catch (_) {
             if (query.codeUnits.every((u) => u < 128)) rethrow;
-            res = await c.uidSearchMessages(searchCriteria: serverCriteriaPlain(query, fullText: fullText));
+            res = await c.uidSearchMessages(searchCriteria: serverCriteriaPlain(query, fullText: fullText)).timeout(perFolderTimeout);
           }
           final uids = (res.matchingSequence?.toList() ?? const <int>[])..sort((a, b) => b.compareTo(a));
           final take = uids.take(limit).toList();
@@ -235,6 +246,11 @@ class MailSync {
           final list = [for (final m in r.messages) if (m.uid != null) _header(path, m)];
           all.addAll(list);
           report.add((path: path, count: list.length, error: null));
+        } on TimeoutException {
+          report.add((path: path, count: 0, error: 'Zeitüberschreitung (Server antwortet zu langsam)'));
+          // Die Verbindung ist nach einer Zeitüberschreitung nicht mehr verlässlich: neu aufbauen.
+          await _close(c);
+          c = await _connect();
         } catch (e) {
           report.add((path: path, count: 0, error: e.toString().split('\n').first));
         }

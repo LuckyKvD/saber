@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.3.2 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.3.2-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.4.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.4.0-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1393,3 +1393,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Neu in der Lizenzseite (Einstellungen → Lizenzen) und in den Danksagungen: whisper.cpp/ggml (MIT), Whisper-Modelle (OpenAI, MIT), Bouncy Castle (MIT) und der Hinweis auf Google ML Kit Digital Ink Recognition (eigene Nutzungsbedingungen, kein freier Quelltext). Die Lizenztexte liegen unter `assets/licenses/`. Nativer und Java-Code wird von Flutter nicht automatisch erfasst und muss hier von Hand gepflegt werden. **Regel:** Wer ein Paket oder eine native Bibliothek hinzufügt, trägt es in `lib/data/credits.dart` und im Lizenzregister in `lib/main.dart` ein.
 - **Unsicher:** Die Lizenzen der Whisper-Gewichte in der Umwandlung auf Hugging Face stehen laut Modellseite unter MIT; ein eigener Lizenztext der Umwandlung liegt dort nicht vor.
+
+## Version 1.4.0: Mail-Zeitraum je Ordner frei einstellbar, Suche mit Zeitlimit je Ordner
+
+- Menü ⋮ in der Mailliste → „Zeitraum dieses Ordners (Monate laden)“ (auch unter „Ältere Mails laden“ → „Genau festlegen …“): beliebige Monatszahl bis 1200 oder leer für alle. Gilt nur für diesen Ordner; die übrigen behalten die Kontoeinstellung. Geladen werden Kopfzeilen (Absender, Empfänger, Betreff, Markierungen), der Mailtext erst beim Öffnen. Ein kleinerer Wert entfernt ältere Mails nur lokal.
+- Die lokale Suche deckt damit den gewählten Zeitraum ab; die Serversuche ist weiter nur auf Wunsch. Sie hat jetzt ein Zeitlimit von 40 Sekunden je Ordner. Ein zu langsamer Ordner meldet „Zeitüberschreitung“ im Bericht, die übrigen Ordner werden trotzdem durchsucht.
+- Lizenzliste: PDFium steht als Apache-2.0 (Quelle: LICENSE im PDFium-Repository) mit dem Hinweis, dass das Binärpaket von bblanchon/pdfium-binaries (MIT) kommt. Der Zusatz „nicht einzeln geprüft“ entfällt.
+- **Unsicher:** PDFium bringt eigene Fremdbibliotheken mit (z. B. Schriften-, Bild- und Farbbibliotheken). Deren Lizenzhinweise sind in Feder nicht einzeln aufgeführt. Die Prüfung steht aus.

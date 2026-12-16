@@ -431,6 +431,82 @@ class _MailHomeState extends State<MailHome> {
     }
   }
 
+  /// Zeitraum dieses Ordners genau festlegen (Monate; 0 = alle). Geladen werden nur Kopfzeilen,
+  /// damit die lokale Suche (Absender, Empfänger, Betreff) den ganzen Zeitraum abdeckt.
+  Future<void> _setRange() async {
+    final acc = _acc, db = _db, f = _folder;
+    if (acc == null || db == null || f == null || _busy) return;
+    final current = db.folderMonths(acc.id, f.path) ?? acc.months;
+    final ctrl = TextEditingController(text: current <= 0 ? '' : '$current');
+    final months = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Zeitraum für „${f.name}“'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const Key('mail-range-months'),
+              controller: ctrl,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Letzte … Monate laden (leer = alle)'),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Geladen werden Kopfzeilen (Absender, Empfänger, Betreff), den Mailtext erst beim Öffnen. '
+              'Ein kleinerer Wert entfernt ältere Mails nur hier auf dem Gerät, auf dem Server bleiben sie. '
+              'Bei sehr vielen Mails kann das erste Laden dauern.',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
+          FilledButton(
+            key: const Key('mail-range-save'),
+            onPressed: () {
+              final t = ctrl.text.trim();
+              Navigator.pop(ctx, t.isEmpty ? 0 : (int.tryParse(t) ?? current).clamp(1, 1200));
+            },
+            child: const Text('Laden'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (months == null || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await (MailSync(acc, db)..onProgress = (t) {
+            if (mounted) setState(() => _progress = t);
+          })
+          .setMonths(f.path, months);
+      _showLocal();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          if (NetErrors.isOffline(e)) {
+            _offline = true;
+          } else {
+            _error = 'Laden fehlgeschlagen: $e';
+          }
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _progress = '';
+        });
+      }
+    }
+  }
+
   Future<void> _loadOlder() async {
     final acc = _acc, db = _db, f = _folder;
     if (acc == null || db == null || f == null || _busy) return;
@@ -443,10 +519,15 @@ class _MailHomeState extends State<MailHome> {
             const Padding(padding: EdgeInsets.all(12), child: Text('Ältere Mails laden')),
             for (final m in const [1, 3, 6, 12]) ListTile(title: Text('+ $m ${m == 1 ? 'Monat' : 'Monate'}'), onTap: () => Navigator.pop(ctx, m)),
             ListTile(title: const Text('Alle'), subtitle: const Text('Bei großen Ordnern dauert das länger.'), onTap: () => Navigator.pop(ctx, 0)),
+            ListTile(key: const Key('mail-range-exact'), title: const Text('Genau festlegen …'), onTap: () => Navigator.pop(ctx, -1)),
           ],
         ),
       ),
     );
+    if (add == -1) {
+      await _setRange();
+      return;
+    }
     if (add == null) return;
     setState(() {
       _busy = true;
@@ -851,6 +932,8 @@ class _MailHomeState extends State<MailHome> {
                       if (a != null && d != null) {
                         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MailFoldersPage(account: a, db: d))).then((_) => _showLocal());
                       }
+                    case 'range':
+                      _setRange();
                     case 'empty':
                       _emptyTrash();
                     case 'check':
@@ -859,6 +942,7 @@ class _MailHomeState extends State<MailHome> {
                 },
                 itemBuilder: (_) => [
                   if (!_unified && _folder?.flags == 'trash') const PopupMenuItem(value: 'empty', child: Text('Papierkorb leeren')),
+                  if (!_unified && _folder != null) const PopupMenuItem(value: 'range', child: Text('Zeitraum dieses Ordners (Monate laden)')),
                   if (!_unified) const PopupMenuItem(value: 'folders', child: Text('Ordner verwalten')),
                   const PopupMenuItem(value: 'window', child: Text('Als schwebendes Fenster öffnen')),
                   const PopupMenuItem(value: 'order', child: Text('Sortieren')),
