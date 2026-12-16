@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.3.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.3.0-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.3.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.3.1-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1382,3 +1382,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Version 1.3.0: Tagebuch-PDF für einen frei gewählten Zeitraum
 
 - Beim PDF-Export des Tagebuchs gibt es neu „Zeitraum wählen (von – bis)“. Ein Kalender-Fenster fragt Start- und Endtag ab (beide Tage zählen mit, die Auswahl reicht vom ersten Eintrag bis heute; vorbelegt ist der angezeigte Monat). Exportiert werden alle Einträge dazwischen, chronologisch, als ein PDF, bei sehr vielen Seiten als mehrere PDFs in einer ZIP. Der Dateiname enthält den Zeitraum.
+
+## Version 1.3.1: Mailsuche auf dem Server in allen Ordnern
+
+- Die Serversuche durchsucht jetzt standardmäßig alle Ordner des Kontos (Archiv, Gesendet, Unterordner …), nicht nur den geöffneten Ordner oder die Posteingänge. Das Häkchen „In allen Ordnern suchen“ lässt sich abschalten. Im Sammeleingang gilt es für alle Konten.
+- Unter den Treffern steht, wie viele Ordner durchsucht wurden und welche der Server nicht durchsuchen ließ (mit Fehlertext). Treffer zeigen ihren Ordner.
+- Lehnt ein Server „CHARSET UTF-8“ bei Umlauten ab, wird die Suche ohne diese Angabe wiederholt.

@@ -30,6 +30,8 @@ class _MailSearchPageState extends State<MailSearchPage> {
   final _query = TextEditingController();
   late var _onlyFolder = widget.folder != null;
   var _fullText = false;
+  var _allFolders = true;
+  List<({String path, int count, String? error})> _report = const [];
   List<MailHeader> _local = const [];
   List<MailHeader>? _server;
   var _searching = false;
@@ -70,17 +72,28 @@ class _MailSearchPageState extends State<MailSearchPage> {
     });
     try {
       final List<MailHeader> res;
+      final report = <({String path, int count, String? error})>[];
       if (widget.allAccounts.isNotEmpty) {
         res = [];
         for (final a in widget.allAccounts.where((a) => a.inUnified)) {
-          final inbox = widget.db.folders(a.id).where((x) => x.flags == 'inbox').firstOrNull;
-          if (inbox == null) continue;
-          res.addAll(await MailSync(a, widget.db).serverSearch(inbox.path, q, fullText: _fullText));
+          final folders = widget.db.folders(a.id);
+          final paths = _allFolders ? [for (final x in folders) x.path] : [for (final x in folders.where((x) => x.flags == 'inbox')) x.path];
+          if (paths.isEmpty) continue;
+          final r = await MailSync(a, widget.db).serverSearchFolders(paths, q, fullText: _fullText);
+          res.addAll(r.headers);
+          report.addAll(r.report);
         }
         res.sort((a, b) => b.date.compareTo(a.date));
+      } else if (_allFolders) {
+        final paths = [for (final x in widget.db.folders(widget.account.id)) x.path];
+        final r = await MailSync(widget.account, widget.db).serverSearchFolders(paths.isEmpty ? [f!.path] : paths, q, fullText: _fullText);
+        res = r.headers;
+        report.addAll(r.report);
       } else {
         res = await MailSync(widget.account, widget.db).serverSearch(f!.path, q, fullText: _fullText);
+        report.add((path: f.path, count: res.length, error: null));
       }
+      _report = report;
       if (mounted) setState(() => _server = res);
     } catch (e) {
       if (mounted) setState(() => _error = 'Serversuche fehlgeschlagen: $e');
@@ -171,13 +184,20 @@ class _MailSearchPageState extends State<MailSearchPage> {
                 value: _fullText,
                 onChanged: (v) => setState(() => _fullText = v ?? false),
               ),
+              CheckboxListTile(
+                key: const Key('mail-search-allfolders'),
+                dense: true,
+                title: const Text('In allen Ordnern suchen (Archiv, Gesendet, Unterordner …)'),
+                value: _allFolders,
+                onChanged: (v) => setState(() => _allFolders = v ?? true),
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: OutlinedButton.icon(
                   key: const Key('mail-search-server'),
                   onPressed: _searching ? null : _runServer,
                   icon: _searching ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.cloud_outlined),
-                  label: Text(f == null ? 'Auf dem Server in allen Posteingängen suchen' : 'Auf dem Server in „${f.path}“ suchen (auch ältere)'),
+                  label: Text(_allFolders ? 'Auf dem Server in allen Ordnern suchen' : (f == null ? 'Auf dem Server in allen Posteingängen suchen' : 'Auf dem Server in „${f.path}“ suchen (auch ältere)')),
                 ),
               ),
             ],
@@ -187,7 +207,17 @@ class _MailSearchPageState extends State<MailSearchPage> {
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text('Treffer auf dem Server: ${server.length}${server.length >= 200 ? ' (die neuesten 200)' : ''}', style: Theme.of(context).textTheme.titleSmall),
               ),
-              for (final h in server) _tile(h),
+              for (final h in server) _tile(h, showFolder: true),
+              if (_report.isNotEmpty)
+                Padding(
+                  key: const Key('mail-search-report'),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: Text(
+                    'Durchsucht: ${_report.length} Ordner'
+                    '${_report.any((r) => r.error != null) ? '. Nicht durchsuchbar: ${[for (final r in _report.where((r) => r.error != null)) '${r.path} (${r.error})'].join('; ')}' : ''}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
             ],
           ] else
             const Padding(padding: EdgeInsets.all(24), child: Text('Mindestens zwei Zeichen eingeben.', textAlign: TextAlign.center)),

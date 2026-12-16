@@ -196,6 +196,56 @@ class MailSync {
     return ascii ? base : 'CHARSET UTF-8 $base';
   }
 
+  /// Wie [serverCriteria], aber ohne CHARSET-Angabe (Rückfall für Server, die „CHARSET UTF-8“ ablehnen).
+  static String serverCriteriaPlain(String query, {bool fullText = false}) {
+    final q = imapQuote(query.trim());
+    return fullText ? 'TEXT $q' : 'OR OR FROM $q TO $q SUBJECT $q';
+  }
+
+  /// Suche auf dem Server in mehreren Ordnern mit einer einzigen Verbindung. Ein Ordner, der einen
+  /// Fehler meldet, bricht die Suche nicht ab; sein Ergebnis steht im Bericht. Liefert die neuesten
+  /// [limit] Treffer insgesamt.
+  Future<({List<MailHeader> headers, List<({String path, int count, String? error})> report})> serverSearchFolders(
+    List<String> paths,
+    String query, {
+    bool fullText = false,
+    int limit = 200,
+  }) async {
+    final c = await _connect();
+    final all = <MailHeader>[];
+    final report = <({String path, int count, String? error})>[];
+    try {
+      for (final path in paths) {
+        try {
+          await c.selectMailboxByPath(path);
+          SearchImapResult res;
+          try {
+            res = await c.uidSearchMessages(searchCriteria: serverCriteria(query, fullText: fullText));
+          } catch (_) {
+            if (query.codeUnits.every((u) => u < 128)) rethrow;
+            res = await c.uidSearchMessages(searchCriteria: serverCriteriaPlain(query, fullText: fullText));
+          }
+          final uids = (res.matchingSequence?.toList() ?? const <int>[])..sort((a, b) => b.compareTo(a));
+          final take = uids.take(limit).toList();
+          if (take.isEmpty) {
+            report.add((path: path, count: 0, error: null));
+            continue;
+          }
+          final r = await c.uidFetchMessages(MessageSequence.fromIds(take, isUid: true), '(UID FLAGS ENVELOPE RFC822.SIZE)');
+          final list = [for (final m in r.messages) if (m.uid != null) _header(path, m)];
+          all.addAll(list);
+          report.add((path: path, count: list.length, error: null));
+        } catch (e) {
+          report.add((path: path, count: 0, error: e.toString().split('\n').first));
+        }
+      }
+    } finally {
+      await _close(c);
+    }
+    all.sort((a, b) => b.date.compareTo(a.date));
+    return (headers: all.take(limit).toList(), report: report);
+  }
+
   /// Suche auf dem Server im ganzen Ordner (auch ältere Mails). Liefert die
   /// neuesten [limit] Treffer; sie werden nicht in der Datenbank abgelegt.
   Future<List<MailHeader>> serverSearch(String path, String query, {bool fullText = false, int limit = 200}) async {

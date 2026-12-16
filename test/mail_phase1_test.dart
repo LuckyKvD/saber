@@ -92,6 +92,8 @@ void main() {
     expect(MailSync.serverCriteria('Rechnung'), 'OR OR FROM "Rechnung" TO "Rechnung" SUBJECT "Rechnung"');
     expect(MailSync.serverCriteria('Müller', fullText: true), 'CHARSET UTF-8 TEXT "Müller"');
     expect(MailSync.imapQuote('a"b\\c'), '"a\\"b\\\\c"');
+    expect(MailSync.serverCriteriaPlain('Müller'), 'OR OR FROM "Müller" TO "Müller" SUBJECT "Müller"');
+    expect(MailSync.serverCriteriaPlain('Müller', fullText: true), 'TEXT "Müller"');
 
     final db = MailDb.open('${tmp.path}/s.db', key);
     db.replaceFolders('a1', const [MailFolder(acc: 'a1', path: 'INBOX', name: 'INBOX', flags: 'inbox')]);
