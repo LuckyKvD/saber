@@ -49,6 +49,8 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     stows.dragon.addListener(_update);
+    stows.dragonSize.addListener(_applySize);
+    _applySize();
     DragonOverlay.summon.addListener(_summon);
     if (_allowed) unawaited(_loadImages());
     _update();
@@ -73,6 +75,12 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _resumed = state == AppLifecycleState.resumed;
     _update();
+  }
+
+  /// Größe sofort übernehmen, wenn der Regler bewegt wird.
+  void _applySize() {
+    _brain.unit = 14.0 * stows.dragonSize.value;
+    _repaint.value++;
   }
 
   void _summon() {
@@ -127,6 +135,7 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     stows.dragon.removeListener(_update);
+    stows.dragonSize.removeListener(_applySize);
     DragonOverlay.summon.removeListener(_summon);
     _timer?.cancel();
     _repaint.dispose();
@@ -149,7 +158,6 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
                 child: LayoutBuilder(
                   builder: (context, c) {
                     _brain.area = Size(c.maxWidth, c.maxHeight);
-                    _brain.unit = 14.0 * stows.dragonSize.value;
                     return CustomPaint(painter: DragonPainter(_brain, _images, _repaint), size: Size.infinite);
                   },
                 ),

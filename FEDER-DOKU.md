@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.6.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.6.0-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.6.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.6.1-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1419,3 +1419,7 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Ablauf: läuft herein (Laufzyklus aus 6 Bildern), bleibt stehen, schaut an (blinzelt, am Ende Zunge), speit Feuer (6 Bilder: Maul auf, Flamme wächst, verglimmt, Rauch), steht kurz, läuft weiter oder aus dem Bild.
 - Er verlässt den Bildschirm nur 1,2 bis 2,8 Sekunden und kommt auf der gegenüberliegenden Seite wieder herein. Läuft er rechts hinaus, erscheint er links.
 - Der Feuerbogen lag nur in 512 mal 288 Pixeln vor und ist hochgerechnet, also etwas weicher als die anderen. Ein größerer Bogen lässt sich einfach austauschen (gleiche Anordnung 3 mal 2).
+
+## Version 1.6.1: Größenregler beim Drachen
+
+- Reparatur: Der Regler wirkte erst nach einem Neustart, weil die Größe nur beim Layout gelesen wurde. Jetzt gilt sie sofort. Der Bereich ist größer (0,4 bis 3,0 statt 0,7 bis 1,6).

@@ -47,10 +47,10 @@ class DragonSettingsTile extends StatelessWidget {
                   Expanded(
                     child: Slider(
                       key: const Key('settings-dragon-size'),
-                      min: 0.7,
-                      max: 1.6,
-                      divisions: 9,
-                      value: stows.dragonSize.value.clamp(0.7, 1.6),
+                      min: 0.4,
+                      max: 3.0,
+                      divisions: 26,
+                      value: stows.dragonSize.value.clamp(0.4, 3.0),
                       onChanged: (v) => stows.dragonSize.value = v,
                     ),
                   ),
