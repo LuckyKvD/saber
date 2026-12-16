@@ -39,13 +39,16 @@ class DiaryWeather {
 /// Ort, an dem ein Tagebuchtag begonnen wurde, mit Ortsname (GPS-Name oder von Hand eingegeben)
 /// und dem Wetter des Tages.
 class DiaryLocation {
-  const DiaryLocation({required this.lat, required this.lon, this.accuracy, this.place, this.weather});
+  const DiaryLocation({required this.lat, required this.lon, this.accuracy, this.place, this.weather, this.ageMinutes});
 
   final double lat;
   final double lon;
   final double? accuracy;
   final String? place;
   final DiaryWeather? weather;
+
+  /// Alter der Position in Minuten (nur direkt nach der Ortung bekannt, wird nicht gespeichert).
+  final int? ageMinutes;
 
   DiaryLocation copyWith({String? place, DiaryWeather? weather}) =>
       DiaryLocation(lat: lat, lon: lon, accuracy: accuracy, place: place ?? this.place, weather: weather ?? this.weather);
@@ -69,6 +72,7 @@ class DiaryLocation {
       accuracy: (json['acc'] as num?)?.toDouble(),
       place: place is String && place.isNotEmpty ? place : null,
       weather: DiaryWeather.fromJson(json['wx']),
+      ageMinutes: (json['age'] as num?)?.toInt(),
     );
   }
 
@@ -180,12 +184,12 @@ abstract class Diary {
   /// Fragt (falls nötig) die Berechtigung und liefert den aktuellen Ort,
   /// oder `null`. Der Ort kommt vom Betriebssystem, es werden keine
   /// Online-Dienste befragt.
-  static Future<DiaryLocation?> captureLocation() async {
+  static Future<DiaryLocation?> captureLocation({int? maxAgeMinutes}) async {
     try {
       final status = await Permission.locationWhenInUse.request();
       if (!status.isGranted) return null;
       final raw = await _channel
-          .invokeMethod<Map<Object?, Object?>>('get')
+          .invokeMethod<Map<Object?, Object?>>('get', maxAgeMinutes == null ? null : {'maxAgeMin': maxAgeMinutes})
           .timeout(const Duration(seconds: 15));
       if (raw == null) return null;
       return DiaryLocation.fromJson(raw.cast<String, dynamic>());

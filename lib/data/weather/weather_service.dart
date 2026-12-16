@@ -228,8 +228,15 @@ class Weather extends ChangeNotifier {
       }
     }
     _step('Standort');
-    final loc = await Diary.captureLocation().timeout(const Duration(seconds: 30), onTimeout: () => null);
+    // Nur Positionen bis 30 Minuten alt; eine ältere (z. B. von vor Stunden) würde den Ort falsch festhalten.
+    final loc = await Diary.captureLocation(maxAgeMinutes: 30).timeout(const Duration(seconds: 30), onTimeout: () => null);
     final nlat = loc?.lat, nlon = loc?.lon;
+    if (loc == null) {
+      _log.warning('Wetter: keine aktuelle Position erhalten (gespeicherter Ort bleibt)');
+    } else {
+      final d = lat == null || lon == null ? 'unbekannt' : '${_km(lat, lon, loc.lat, loc.lon).toStringAsFixed(1)} km';
+      _log.info('Wetter: Position Alter ${loc.ageMinutes ?? '?'} min, Genauigkeit ${loc.accuracy?.round() ?? '?'} m, Abstand zum gespeicherten Ort $d');
+    }
     if (nlat != null && nlon != null) {
       final moved = lat == null || lon == null || _km(lat, lon, nlat, nlon) > 3;
       if (moved || place.isEmpty) {

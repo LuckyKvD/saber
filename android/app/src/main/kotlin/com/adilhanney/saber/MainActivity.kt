@@ -546,16 +546,20 @@ class MainActivity: FlutterFragmentActivity() {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
+                val maxAgeMin = call.argument<Int>("maxAgeMin")
                 fun reply(l: android.location.Location?) {
-                    if (l == null) {
+                    // Zu alte Positionen nicht liefern, wenn der Aufrufer das so will (Wetter).
+                    val ok = if (l != null && maxAgeMin != null && System.currentTimeMillis() - l.time > maxAgeMin * 60000L) null else l
+                    if (ok == null) {
                         result.success(null)
                     } else {
                         result.success(
                             mapOf(
-                                "lat" to l.latitude,
-                                "lon" to l.longitude,
-                                "acc" to l.accuracy.toDouble(),
-                                "time" to l.time,
+                                "lat" to ok.latitude,
+                                "lon" to ok.longitude,
+                                "acc" to ok.accuracy.toDouble(),
+                                "time" to ok.time,
+                                "age" to ((System.currentTimeMillis() - ok.time) / 60000L).toInt(),
                             )
                         )
                     }
@@ -574,29 +578,37 @@ class MainActivity: FlutterFragmentActivity() {
                         reply(last)
                         return@setMethodCallHandler
                     }
-                    val provider = providers.firstOrNull { it != android.location.LocationManager.PASSIVE_PROVIDER }
-                    if (provider == null) {
+                    // Reihenfolge: fused und Netzwerk zuerst (klappt auch drinnen), GPS zuletzt.
+                    val order = listOf("fused", "network", "gps").filter { providers.contains(it) }.take(2)
+                    if (order.isEmpty()) {
                         reply(last)
                         return@setMethodCallHandler
                     }
-                    var done = false
-                    val cancel = android.os.CancellationSignal()
                     val handler = android.os.Handler(mainLooper)
-                    val timeout = Runnable {
-                        if (!done) {
-                            done = true
-                            cancel.cancel()
+                    fun attempt(i: Int) {
+                        if (i >= order.size) {
                             reply(last)
+                            return
+                        }
+                        var done = false
+                        val cancel = android.os.CancellationSignal()
+                        val timeout = Runnable {
+                            if (!done) {
+                                done = true
+                                cancel.cancel()
+                                attempt(i + 1)
+                            }
+                        }
+                        handler.postDelayed(timeout, 6000)
+                        lm.getCurrentLocation(order[i], cancel, mainExecutor) { loc ->
+                            if (!done) {
+                                done = true
+                                handler.removeCallbacks(timeout)
+                                if (loc != null) reply(loc) else attempt(i + 1)
+                            }
                         }
                     }
-                    handler.postDelayed(timeout, 10000)
-                    lm.getCurrentLocation(provider, cancel, mainExecutor) { loc ->
-                        if (!done) {
-                            done = true
-                            handler.removeCallbacks(timeout)
-                            reply(loc ?: last)
-                        }
-                    }
+                    attempt(0)
                 } catch (e: Throwable) {
                     result.success(null)
                 }

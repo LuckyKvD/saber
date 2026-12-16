@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.7.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.7.1-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.7.2 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.7.2-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1432,3 +1432,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Schilder (Schalter „Schilder“ in den Einstellungen, nur zwischen 7 und 21 Uhr): „Pause“ einmal täglich zwischen 12 und 13 Uhr (15 Sekunden), „Hopp Hopp“ etwa alle 90 bis 150 Minuten (10 Sekunden), „Trink was“ alle 15 Minuten (10 Sekunden). Mit Schild wird der Drache fast doppelt so groß gezeichnet, damit man die Schrift lesen kann. Ein Schild kommt erst, wenn er gerade nichts anderes tut; ein verscheuchtes Schild zählt als gezeigt.
 - Läuft ein Film oder Live-TV im Vollbild, ist der Drache ausgeblendet; danach kommt er nach ein paar Sekunden wieder. Im kleinen Mini-Fenster darf er bleiben (Änderung in 1.7.1); im System-Bild-in-Bild ist er ausgeblendet.
 - Die Zeiten laufen nach der Uhr des Geräts. War Feder lange nicht im Vordergrund, erscheinen fällige Schilder beim nächsten Mal nacheinander.
+
+## Version 1.7.2: Wetter hing an altem Ort fest
+
+- Fehler: Fand die Ortung nichts Neues (z. B. GPS drinnen), lieferte sie die letzte bekannte Position, auch wenn sie Stunden alt und kilometerweit weg war. Das Wetter blieb dann am alten Ort stehen.
+- Reparatur: Ortung versucht zuerst „fused“ und Netzwerk (klappt auch drinnen), je 6 Sekunden. Für das Wetter werden nur Positionen bis 30 Minuten Alter akzeptiert; sonst bleibt der gespeicherte Ort. Im Protokoll steht pro Abruf Alter, Genauigkeit und Abstand zum gespeicherten Ort.
+- Das Tagebuch nimmt weiter auch ältere Positionen (wie bisher).
