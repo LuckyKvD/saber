@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:saber/data/nextcloud/nc_http_overrides.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
@@ -81,7 +82,7 @@ abstract class UpdateManager {
     // download the latest version.dart
     final http.Response response;
     try {
-      response = await http.get(versionUrl);
+      response = await http.get(versionUrl).timeout(NcHttpOverrides.responseTimeout);
     } catch (e) {
       throw SocketException('Failed to download version.dart, ${e.toString()}');
     }
@@ -137,7 +138,7 @@ abstract class UpdateManager {
     if (apiResponse == null) {
       final http.Response response;
       try {
-        response = await http.get(apiUrl);
+        response = await http.get(apiUrl).timeout(NcHttpOverrides.responseTimeout);
       } catch (e) {
         throw const SocketException('Failed to fetch latest release');
       }
@@ -211,7 +212,7 @@ abstract class UpdateManager {
 
     final http.Response response;
     try {
-      response = await http.get(Uri.parse(url));
+      response = await http.get(Uri.parse(url)).timeout(NcHttpOverrides.responseTimeout);
     } catch (e, st) {
       log.severe('Failed to download changelog: $e', e, st);
       return null;

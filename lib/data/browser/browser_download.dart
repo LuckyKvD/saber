@@ -1,3 +1,4 @@
+import 'package:saber/data/data_saver.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -82,6 +83,8 @@ abstract class BrowserDownload {
     http.Client? client,
     Directory? tempDir,
   }) async {
+    final hold = DataSaver.blockMessage('Der Download');
+    if (hold != null) throw BrowserDownloadException(hold);
     final c = client ?? http.Client();
     try {
       final req = http.Request('GET', url)..headers.addAll(headers);
@@ -110,11 +113,13 @@ abstract class BrowserDownload {
       final sink = file.openWrite();
       var got = 0;
       try {
-        await for (final chunk in r.stream) {
+        await for (final chunk in r.stream.timeout(const Duration(seconds: 45))) {
           sink.add(chunk);
           got += chunk.length;
           onProgress?.call(got, r.contentLength);
         }
+      } on TimeoutException {
+        throw const BrowserDownloadException('Das Netz ist zu langsam oder hängt. Bitte später noch einmal versuchen.');
       } finally {
         await sink.close();
       }

@@ -1,0 +1,44 @@
+import 'package:flutter/foundation.dart';
+import 'package:saber/data/net_status.dart';
+import 'package:saber/data/prefs.dart';
+
+/// Datensparmodus: Solange die Verbindung Mobilfunk oder Roaming ist, bleiben die großen Dinge
+/// (Filme und Live-TV, Speichern aus der Mediathek, Browser-Downloads, Modell-Downloads) zurück,
+/// bis WLAN da ist oder der Modus für eine Stunde ausgesetzt wird. Kleines (Mail-Kopfzeilen,
+/// Kalender, Aufgaben, Wetter) läuft weiter. Ein Netz-Sperrschalter ist das ausdrücklich nicht.
+abstract class DataSaver {
+  const DataSaver._();
+
+  /// Für Tests austauschbar.
+  static DateTime Function() clock = DateTime.now;
+
+  static DateTime? _allowUntil;
+
+  /// Zählt hoch, wenn die Aussetzung sich ändert (für die Anzeige).
+  static final changed = ValueNotifier<int>(0);
+
+  /// Reine Entscheidung: gespart wird nur bei eingeschaltetem Modus und Mobilfunk oder Roaming.
+  static bool decide({required bool on, required String kind}) => on && (kind == 'cell' || kind == 'roaming');
+
+  static bool get tempAllowed => _allowUntil != null && clock().isBefore(_allowUntil!);
+
+  /// `true`, wenn große Zugriffe gerade zurückgehalten werden.
+  static bool get active => !tempAllowed && decide(on: stows.dataSaver.value, kind: NetStatus.kind.value);
+
+  /// Hinweistext für [what] (zum Beispiel „Der Film“), oder `null`, wenn es erlaubt ist.
+  static String? blockMessage(String what) => active
+      ? '$what wartet auf WLAN, denn der Datensparmodus ist an. '
+            'In den Einstellungen unter „Netzwerk“ lässt er sich für eine Stunde aussetzen.'
+      : null;
+
+  /// Setzt den Modus für eine begrenzte Zeit aus.
+  static void allowFor(Duration d) {
+    _allowUntil = clock().add(d);
+    changed.value++;
+  }
+
+  static void reset() {
+    _allowUntil = null;
+    changed.value++;
+  }
+}

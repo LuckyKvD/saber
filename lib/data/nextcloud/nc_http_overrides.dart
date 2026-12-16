@@ -6,6 +6,15 @@ import 'package:saber/data/prefs.dart';
 class NcHttpOverrides extends HttpOverrides {
   static String? temporarilyExemptHost;
 
+  /// Grenze für den Verbindungsaufbau aller Netzzugriffe, die nicht ihren eigenen Client mitbringen.
+  static const connectionTimeout = Duration(seconds: 20);
+
+  /// Grenze für die Antwort einfacher Abfragen (Update-Prüfung, Änderungsliste).
+  static const responseTimeout = Duration(seconds: 25);
+
+  /// Grenze für Pausen mitten in einem großen Download.
+  static const stallTimeout = Duration(seconds: 45);
+
   /// Temporarily accept a self-signed certificate from [uri]
   /// (if [stows.allowInsecureConnections] is true),
   /// before you set Prefs.url.
@@ -18,7 +27,9 @@ class NcHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     return super.createHttpClient(context)
-      ..badCertificateCallback = badCertificateCallback;
+      ..badCertificateCallback = badCertificateCallback
+      // Ohne Zeitgrenze hängt der Verbindungsaufbau bei schlechtem oder fehlendem Netz minutenlang.
+      ..connectionTimeout = connectionTimeout;
   }
 
 

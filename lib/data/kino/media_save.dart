@@ -1,3 +1,4 @@
+import 'package:saber/data/data_saver.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -118,6 +119,8 @@ class MediaSave extends ChangeNotifier {
   /// Startet das Speichern; Rückgabe: Fehlertext oder null.
   Future<String?> save(MediathekItem item, MediaSavePlan plan) async {
     await load();
+    final hold = DataSaver.blockMessage('Das Speichern');
+    if (hold != null) return hold;
     final root = KinoLibrary.instance.rootUri;
     if (root == null) return 'Erst in „Kino“ einen Bibliotheksordner wählen.';
     final url = urlFor(item);
@@ -134,6 +137,8 @@ class MediaSave extends ChangeNotifier {
   Future<String?> resume(String id) async {
     final e = entryFor(id);
     if (e == null) return null;
+    final hold = DataSaver.blockMessage('Das Speichern');
+    if (hold != null) return hold;
     if (KinoLibrary.instance.rootUri == null) return 'Bibliotheksordner fehlt.';
     return _start(e);
   }

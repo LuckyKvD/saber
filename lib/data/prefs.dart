@@ -987,6 +987,13 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Datensparmodus: große Downloads und Filme warten im Mobilfunk auf WLAN.
+  final dataSaver = PlainStow(
+    'dataSaver',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Hintergrundläufe dürfen auch im Roaming laufen.
   final syncRoaming = PlainStow(
     'syncRoaming',

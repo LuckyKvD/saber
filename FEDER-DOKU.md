@@ -1450,3 +1450,17 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Suchfeld ganz oben in den Einstellungen. Es sucht in allen sichtbaren Texten der Einträge (Titel, Beschreibung, Werte) und im Abschnittsnamen; alle Suchwörter müssen vorkommen. Umlaute werden vereinfacht („groesse“ findet „Größe“). Passt der Abschnittsname, erscheint der ganze Abschnitt. Die Texte werden beim Suchen aus der Seite gelesen, neue Einstellungen sind also automatisch suchbar. Nicht gefunden werden Texte, die erst in Auswahlfenstern stehen.
 - Abschnitt „Netzwerk“ ganz oben: die beiden Schalter für Hintergrundläufe (mobile Daten, Roaming) sind jetzt dort leichter zu finden. Mobile Daten und Roaming für ganz Feder gehören in die Android-Einstellungen.
 - Eine globale Netzsperre in Feder (1.8.0) wurde wieder entfernt: Nutzen gering gegenüber den Systemeinstellungen, und sie stand im Verdacht, den Start zu stören.
+
+## Version 1.9.0: Datensparmodus und Zeitgrenzen im Netz
+
+**Datensparmodus (Einstellungen, Abschnitt „Netzwerk“):**
+- Ein Schalter. Ist er an und die Verbindung Mobilfunk oder Roaming, warten große Dinge auf WLAN: Filme und Live-TV beim Start, Speichern aus der Mediathek (auch Fortsetzen), Browser-Downloads und das Laden der Sprachmodelle. Kleines läuft weiter: Mail-Kopfzeilen, Kalender, Aufgaben, Wetter.
+- Statt zu laden zeigt Feder einen Hinweis. Mit „1 Stunde erlauben“ (nur solange Feder läuft) lässt sich der Modus aussetzen.
+- Das ist keine Sperre: Er schränkt nur die genannten Dinge ein. Mobile Daten und Roaming für ganz Feder gehören in die Android-Einstellungen (Apps, Feder, Mobile Daten).
+- Die zwei Schalter für Hintergrundläufe stehen jetzt ebenfalls im Abschnitt „Netzwerk“.
+- Nicht erfasst (Fakt): der Abgleich der Bildersammlung mit Nextcloud, Update-Downloads und alles, was Android-Bausteine selbst laden. Die Verbindungsart wird alle 5 Sekunden erkannt, im Moment des Wechsels kann also kurz noch das alte gelten.
+
+**Zeitgrenzen im Netz:**
+- Jede Verbindung, die Feder aufbaut, hat jetzt eine Grenze von 20 Sekunden für den Aufbau (zentral in der HTTP-Verbindung). Die Update-Prüfung wartet höchstens 25 Sekunden auf eine Antwort. Browser-Downloads und das Laden der Sprachmodelle brechen ab, wenn 45 Sekunden gar nichts mehr ankommt, mit einer Meldung statt eines endlosen Wartens.
+- Der Start von Feder wartet nicht auf das Netz (geprüft im Code, nur lokale Dinge). 
+- Unsicher: Nicht jeder Nextcloud-Zugriff hat eine Grenze für das Warten auf die Antwort; der Verbindungsaufbau hat eine (10 Sekunden).

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:saber/data/data_saver.dart';
+import 'package:saber/data/nextcloud/nc_http_overrides.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Modellgrößen der Offline-Spracherkennung (Whisper, MIT-Lizenz; Modelle quantisiert, q5_1).
@@ -59,18 +61,20 @@ abstract class WhisperModels {
     bool Function()? cancelled,
     http.Client? client,
   }) async {
+    final hold = DataSaver.blockMessage('Das Laden des Modells');
+    if (hold != null) throw StateError(hold);
     final c = client ?? http.Client();
     final d = await _dir();
     final part = File('${d.path}/${fileOf(s)}.part');
     final target = File('${d.path}/${fileOf(s)}');
     IOSink? sink;
     try {
-      final resp = await c.send(http.Request('GET', Uri.parse(urlOf(s))));
+      final resp = await c.send(http.Request('GET', Uri.parse(urlOf(s)))).timeout(NcHttpOverrides.responseTimeout);
       if (resp.statusCode != 200) throw StateError('Download nicht möglich (Serverantwort ${resp.statusCode}).');
       final total = resp.contentLength ?? 0;
       var got = 0;
       sink = part.openWrite();
-      await for (final chunk in resp.stream) {
+      await for (final chunk in resp.stream.timeout(NcHttpOverrides.stallTimeout)) {
         if (cancelled?.call() ?? false) throw StateError('Abgebrochen.');
         sink.add(chunk);
         got += chunk.length;
@@ -84,6 +88,8 @@ abstract class WhisperModels {
       await part.rename(target.path);
     } on SocketException {
       throw StateError('Keine Verbindung zum Server. Bitte Internet prüfen und erneut laden.');
+    } on TimeoutException {
+      throw StateError('Das Netz ist zu langsam oder hängt. Bitte später noch einmal versuchen.');
     } finally {
       try {
         await sink?.close();

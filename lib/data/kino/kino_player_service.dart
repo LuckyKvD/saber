@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:saber/data/data_saver.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -99,6 +101,14 @@ class KinoPlayerService extends ChangeNotifier {
     _finishing = false;
     notifyListeners();
     await old?.dispose();
+    if (f.uri.startsWith('http')) {
+      final why = DataSaver.blockMessage('Dieser Beitrag');
+      if (why != null) {
+        error = why;
+        notifyListeners();
+        return;
+      }
+    }
     final c = f.uri.startsWith('http') ? VideoPlayerController.networkUrl(Uri.parse(f.uri)) : VideoPlayerController.contentUri(Uri.parse(f.uri));
     try {
       await c.initialize();
