@@ -2,9 +2,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/data_saver.dart';
+import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/nextcloud/nc_http_overrides.dart';
 
 void main() {
+  setUpAll(FlavorConfig.setupFromEnvironment);
+
   test('Datensparmodus: nur bei eingeschaltetem Modus und Mobilfunk oder Roaming', () {
     expect(DataSaver.decide(on: true, kind: 'cell'), isTrue);
     expect(DataSaver.decide(on: true, kind: 'roaming'), isTrue);

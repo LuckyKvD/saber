@@ -23,7 +23,13 @@ abstract class DataSaver {
   static bool get tempAllowed => _allowUntil != null && clock().isBefore(_allowUntil!);
 
   /// `true`, wenn große Zugriffe gerade zurückgehalten werden.
-  static bool get active => !tempAllowed && decide(on: stows.dataSaver.value, kind: NetStatus.kind.value);
+  static bool get active {
+    if (tempAllowed) return false;
+    // Zuerst die Verbindungsart: im WLAN (und in Tests) wird die Einstellung gar nicht erst gelesen.
+    final kind = NetStatus.kind.value;
+    if (kind != 'cell' && kind != 'roaming') return false;
+    return decide(on: stows.dataSaver.value, kind: kind);
+  }
 
   /// Hinweistext für [what] (zum Beispiel „Der Film“), oder `null`, wenn es erlaubt ist.
   static String? blockMessage(String what) => active
