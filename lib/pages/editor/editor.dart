@@ -79,6 +79,7 @@ import 'package:saber/data/diary.dart';
 import 'package:saber/data/file_manager/decrypted_file_image.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/components/voice/dictation_dialog.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/voice_notes.dart';
 import 'package:saber/data/nextcloud/own_versions.dart';
@@ -1594,7 +1595,7 @@ class EditorState extends State<Editor> {
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DiaryVideoPlayerPage(file: m.file!)));
     } else {
       final note = m.voice!.note;
-      await showVoiceSheet(context, noteName: note.isEmpty ? null : note);
+      await showVoiceSheet(context, noteName: note.isEmpty ? null : note, onInsertText: _insertTranscript);
     }
     await _reloadDiaryMedia();
   }
@@ -1610,7 +1611,7 @@ class EditorState extends State<Editor> {
 
   /// Sprachaufnahme zu diesem Tagebucheintrag.
   Future<void> _recordDiaryAudio() async {
-    await showVoiceSheet(context, noteName: p.basename(coreInfo.filePath));
+    await showVoiceSheet(context, noteName: p.basename(coreInfo.filePath), onInsertText: _insertTranscript);
     await _reloadDiaryMedia();
   }
 
@@ -4162,7 +4163,7 @@ class EditorState extends State<Editor> {
           gestureLocks: _gestureLocks(),
           // Im Tagebuch steht die Sprachaufnahme als Knopf oben in der Leiste, nicht im ⋮-Menü.
           onVoice: VoiceNotes.supported && !Diary.isDiaryPath(coreInfo.filePath)
-              ? () => showVoiceSheet(context, noteName: p.basename(coreInfo.filePath))
+              ? () => showVoiceSheet(context, noteName: p.basename(coreInfo.filePath), onInsertText: _insertTranscript)
               : null,
           pickPhoto: _pickPhotos,
           toggleWritingPad: _toggleWritingPad,
@@ -4309,6 +4310,13 @@ class EditorState extends State<Editor> {
                       icon: const Icon(Icons.mic),
                       tooltip: 'Sprachaufnahme',
                       onPressed: _recordDiaryAudio,
+                    ),
+                  if (Diary.isDiaryPath(coreInfo.filePath) && !coreInfo.readOnly && VoiceNotes.supported)
+                    IconButton(
+                      key: const Key('diary-editor-dictate'),
+                      icon: const Icon(Icons.keyboard_voice_outlined),
+                      tooltip: 'Diktieren (Text unten, in Schreibschrift)',
+                      onPressed: _dictateIntoNote,
                     ),
                   IconButton(
                     icon: const AdaptiveIcon(
@@ -4746,6 +4754,44 @@ class EditorState extends State<Editor> {
   }
 
   /// Neues Textfeld auf der aktuellen Seite.
+  /// Hängt [text] als verschiebbares Textfeld unten an die aktuelle Seite. Im Tagebuch (und nur dort)
+  /// in Schreibschrift. Nichts davon passiert von selbst: Es wird nur auf Wunsch aufgerufen.
+  void _insertTranscript(String text) {
+    final clean = text.trim();
+    if (coreInfo.readOnly || coreInfo.pages.isEmpty || clean.isEmpty) return;
+    final handwriting = Diary.isDiaryPath(coreInfo.filePath);
+    final pageIndex = currentPageIndex.clamp(0, coreInfo.pages.length - 1).toInt();
+    final page = coreInfo.pages[pageIndex];
+    final fontSize = handwriting ? 22.0 : 18.0;
+    final w = page.size.width * 0.84;
+    // grobe Höhe aus der Textlänge (ca. 28 Zeichen je Zeile bei Schreibschrift 22, 36 bei 18)
+    final perLine = (w / (fontSize * 0.55)).floor().clamp(10, 200);
+    final lines = clean.split('\n').fold<int>(0, (a, l) => a + (l.length / perLine).ceil().clamp(1, 1000));
+    final h = (lines * fontSize * 1.5 + 48).clamp(100.0, page.size.height * 0.7).toDouble();
+    final n = page.textBoxes.length;
+    final left = (page.size.width * 0.08).clamp(0.0, page.size.width - w).toDouble();
+    final top = (page.size.height - h - 60.0 - 30.0 * (n % 4)).clamp(0.0, page.size.height - h).toDouble();
+    final box = FreeTextBox(rect: Rect.fromLTWH(left, top, w, h), whiteBackground: false);
+    box.quill.controller.document.insert(0, clean);
+    box.quill.controller.formatText(0, clean.length, flutter_quill.Attribute.fromKeyValue('size', fontSize.toInt().toString()));
+    if (handwriting) {
+      box.quill.controller.formatText(0, clean.length, flutter_quill.Attribute.fromKeyValue('font', 'Neucha'));
+    }
+    setState(() {
+      page.textBoxes.add(box);
+      listenToQuillChanges(box.quill, pageIndex, isTextBox: true);
+      history.recordChange(HistoricTextBoxAdd(pageIndex: pageIndex, box: box));
+    });
+    autosaveAfterDelay();
+  }
+
+  /// Diktat: sprechen, automatisch abschreiben, Text als Textfeld unten anhängen.
+  Future<void> _dictateIntoNote() async {
+    final text = await dictateText(context, title: 'Diktieren');
+    if (text == null || text.isEmpty || !mounted) return;
+    _insertTranscript(text);
+  }
+
   void _addTextBox() {
     if (coreInfo.readOnly || coreInfo.pages.isEmpty) return;
     final pageIndex = currentPageIndex

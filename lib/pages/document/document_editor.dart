@@ -6,6 +6,8 @@ import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/scroll_actions.dart';
+import 'package:saber/components/voice/dictation_dialog.dart';
+import 'package:saber/data/voice_notes.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:saber/data/doc_export.dart';
@@ -428,6 +430,21 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     }
   }
 
+  /// Diktat: sprechen, automatisch abschreiben, Text an der Schreibmarke einfügen
+  /// (eine Markierung wird dabei ersetzt).
+  Future<void> _dictate() async {
+    final c = _controller;
+    if (c == null) return;
+    final sel = c.selection;
+    final text = await dictateText(context, title: 'Diktieren');
+    if (text == null || text.isEmpty || !mounted) return;
+    final start = sel.start.clamp(0, c.document.length - 1);
+    final end = sel.end.clamp(start, c.document.length - 1);
+    c.replaceText(start, end - start, text, TextSelection.collapsed(offset: start + text.length));
+    _rev++;
+    _markDirty();
+  }
+
   Future<void> _ai() async {
     final c = _controller;
     if (c == null) return;
@@ -691,6 +708,13 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               onPressed: c == null ? null : () => _ink.setActive(!_ink.active),
             ),
           ),
+          if (VoiceNotes.supported)
+            IconButton(
+              key: const Key('doc-dictate'),
+              tooltip: 'Diktieren (Text wird automatisch abgeschrieben)',
+              icon: const Icon(Icons.keyboard_voice_outlined),
+              onPressed: c == null ? null : _dictate,
+            ),
           IconButton(
             tooltip: 'Bild einfügen',
             icon: const Icon(Icons.add_photo_alternate_outlined),

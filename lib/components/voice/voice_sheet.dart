@@ -15,21 +15,25 @@ import 'package:saber/pages/calendar/note_reminders_page.dart';
 /// Mit [noteName] gehören neue Aufnahmen zu dieser Notiz und nur ihre werden gelistet;
 /// ohne ist es die Schnellaufnahme und die Liste zeigt alle.
 /// Die Aufnahme beginnt nie von selbst: erst der Knopf „Aufnahme starten“ startet sie.
-Future<void> showVoiceSheet(BuildContext context, {String? noteName}) {
+Future<void> showVoiceSheet(BuildContext context, {String? noteName, void Function(String text)? onInsertText}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     // Auf Tablets nicht über die ganze Breite.
     constraints: const BoxConstraints(maxWidth: 440),
-    builder: (_) => VoiceSheet(noteName: noteName),
+    builder: (_) => VoiceSheet(noteName: noteName, onInsertText: onInsertText),
   );
 }
 
 class VoiceSheet extends StatefulWidget {
-  const VoiceSheet({super.key, this.noteName});
+  const VoiceSheet({super.key, this.noteName, this.onInsertText});
 
   final String? noteName;
+
+  /// Gesetzt, wenn das Fenster aus einer offenen Notiz kommt: Die Abschrift kann dann (nur auf Wunsch)
+  /// als Textfeld an die Notiz gehängt werden.
+  final void Function(String text)? onInsertText;
 
   @override
   State<VoiceSheet> createState() => _VoiceSheetState();
@@ -312,6 +316,16 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
         content: SingleChildScrollView(child: SelectableText(shown, key: const Key('voice-transcript-text'), contextMenuBuilder: federContextMenu)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Neu abschreiben')),
+          if (widget.onInsertText != null)
+            FilledButton(
+              key: const Key('voice-transcript-attach'),
+              onPressed: () {
+                widget.onInsertText!(shown);
+                Navigator.pop(c, false);
+                _say('Als Textfeld an die Notiz gehängt.');
+              },
+              child: const Text('An Notiz hängen'),
+            ),
           TextButton(
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: shown));
@@ -324,6 +338,19 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
       ),
     );
     if (again2 == true) unawaited(_transcript(v, again: true));
+  }
+
+  /// Hängt die Abschrift (nur auf Wunsch) als Textfeld an die Notiz; schreibt bei Bedarf zuerst ab.
+  Future<void> _attach(VoiceNote v) async {
+    if (_recording) return;
+    final text = await VoiceNotes.transcriptOf(v);
+    if (text == null) {
+      // Erst abschreiben; im Ergebnisfenster entscheidest du dann mit „An Notiz hängen“.
+      await _transcript(v);
+      return;
+    }
+    widget.onInsertText?.call(text);
+    _say('Als Textfeld an die Notiz gehängt.');
   }
 
   Future<void> _archive(VoiceNote v) async {
@@ -570,6 +597,8 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
               switch (c) {
                 case 'transcript':
                   unawaited(_transcript(v));
+                case 'attach':
+                  unawaited(_attach(v));
                 case 'rename':
                   unawaited(_rename(v));
                 case 'move':
@@ -592,6 +621,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
                   child: Text(ResumeReminders.instance.isOff(ResumeReminders.voiceKey(v)) ? 'Tägliche Erinnerung (19:00) einschalten' : 'Tägliche Erinnerung (19:00) abschalten'),
                 ),
               if (Speech.supported) PopupMenuItem(value: 'transcript', child: Text(VoiceNotes.hasTranscript(v) ? 'Abschrift anzeigen' : 'Abschreiben')),
+              if (Speech.supported && widget.onInsertText != null) const PopupMenuItem(value: 'attach', child: Text('Abschrift an die Notiz hängen')),
               const PopupMenuItem(value: 'rename', child: Text('Umbenennen')),
               const PopupMenuItem(value: 'move', child: Text('Verschieben …')),
               if (v.folder != VoiceNotes.archiveFolder) const PopupMenuItem(value: 'archive', child: Text('Archivieren')),

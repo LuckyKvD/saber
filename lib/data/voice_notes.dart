@@ -413,28 +413,73 @@ abstract class VoiceNotes {
     return h > 0 ? '$h:${_two(m)}:${_two(s)}' : '$m:${_two(s)}';
   }
 
+  /// Schreibt eine Audiodatei (Pfad, unverschlüsselt) mit der eingestellten Erkennung ab.
+  static Future<String> transcribePath(String tmp, {void Function(int done, int total)? onProgress}) async {
+    final engine = stows.speechEngine.value;
+    final size = WhisperModels.sizeOfEngine(engine);
+    final String text;
+    if (size != null) {
+      final model = await WhisperModels.pathIfReady(size);
+      if (model == null) throw StateError('Das Sprachmodell „${WhisperModels.label(size)}“ ist nicht geladen. Bitte in den Einstellungen unter Spracherkennung laden.');
+      text = await Speech.transcribeWhisper(tmp, model, onProgress: onProgress);
+    } else {
+      text = await Speech.transcribe(tmp, onProgress: onProgress);
+    }
+    if (text.trim().isEmpty) throw StateError('Es wurde keine Sprache erkannt.');
+    return text;
+  }
+
   static Future<String> transcribe(VoiceNote v, {void Function(int done, int total)? onProgress}) async {
     if (!supported) throw StateError('Abschreiben gibt es nur auf Android.');
     final bytes = await FileManager.readBytes(FileManager.getFile(v.path));
     final tmp = '${(await getTemporaryDirectory()).path}/feder-abschrift$extension';
     await File(tmp).writeAsBytes(bytes, flush: true);
     try {
-      final engine = stows.speechEngine.value;
-      final size = WhisperModels.sizeOfEngine(engine);
-      final String text;
-      if (size != null) {
-        final model = await WhisperModels.pathIfReady(size);
-        if (model == null) throw StateError('Das Sprachmodell „${WhisperModels.label(size)}“ ist nicht geladen. Bitte in den Einstellungen unter Spracherkennung laden.');
-        text = await Speech.transcribeWhisper(tmp, model, onProgress: onProgress);
-      } else {
-        text = await Speech.transcribe(tmp, onProgress: onProgress);
-      }
-      if (text.trim().isEmpty) throw StateError('Es wurde keine Sprache erkannt.');
+      final text = await transcribePath(tmp, onProgress: onProgress);
       await saveTranscript(v, text);
       return text;
     } finally {
       await _deleteQuietly(tmp);
     }
+  }
+
+  // ------------------------------------------------------------- Diktat
+
+  static bool _dictating = false;
+
+  /// Diktat: Aufnahme nur im Zwischenspeicher (wird nicht unter `/Sprachnotizen` abgelegt).
+  /// Gibt `null` bei Erfolg zurück, sonst eine Meldung für den Nutzer.
+  static Future<String?> startDictation() async {
+    final err = await start();
+    if (err == null) _dictating = true;
+    return err;
+  }
+
+  /// Beendet das Diktat und schreibt es ab. Der Text kommt zurück; die Aufnahme wird gelöscht.
+  static Future<String> finishDictation({void Function(int done, int total)? onProgress}) async {
+    final tmp = _tmpRecording;
+    if (!_dictating || tmp == null) throw StateError('Es läuft kein Diktat.');
+    _dictating = false;
+    _tmpRecording = null;
+    _startedAt = null;
+    _recordingFor = null;
+    try {
+      try {
+        await _ch.invokeMethod<int>('stop');
+      } on PlatformException {
+        throw StateError('Die Aufnahme war zu kurz.');
+      }
+      if (!File(tmp).existsSync() || File(tmp).lengthSync() == 0) throw StateError('Die Aufnahme war leer.');
+      return await transcribePath(tmp, onProgress: onProgress);
+    } finally {
+      await _deleteQuietly(tmp);
+    }
+  }
+
+  /// Verwirft ein laufendes Diktat.
+  static Future<void> cancelDictation() async {
+    _dictating = false;
+    await cancel();
   }
 
   static Future<void> _deleteQuietly(String path) async {

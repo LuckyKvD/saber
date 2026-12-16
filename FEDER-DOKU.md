@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.1.1 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.1.1-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.2.0 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.2.0-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1364,3 +1364,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Datums- und Zeitwahl in schwebenden Fenstern öffnet im Fenster, nicht dahinter.
 - Backgammon: Bei zwei Würfeln darf der Stein beide Reihenfolgen laufen. Schebulon: Behaltene Würfel lassen sich frei anordnen.
 - Excel-Hyperlinks (extern und innerhalb der Mappe) werden gelesen, bearbeitet und geschrieben.
+
+## Diktat und Abschrift in Dokumenten, Tagebuch und Notizen (1.2.0)
+
+- **Versionsregel:** Neue Funktion → zweite Zahl hoch (dritte auf 0). Kleine Reparatur → dritte Zahl hoch. Gesetzt wird sie in `.github/workflows/feder-android.yml` (`--build-name` und Text `FEDER_BUILD`).
+- **Dokumente:** Mikrofon-Knopf in der Leiste. Aufnahme starten, sprechen, Stopp: Der Text wird automatisch abgeschrieben (Wartefenster mit Fortschritt und Abbrechen) und an der Schreibmarke eingefügt (eine Markierung wird ersetzt). Die Aufnahme startet nie von selbst und wird nicht als Sprachnotiz abgelegt.
+- **Tagebuch:** Knopf „Diktieren“: der Text erscheint als verschiebbares Textfeld unten auf der Seite, in Schreibschrift (nur im Tagebuch).
+- **Notizen und Tagebuch, Aufnahmen:** Im Sprachfenster einer offenen Notiz gibt es zu jeder Aufnahme „Abschrift an die Notiz hängen“ (und im Abschrift-Fenster „An Notiz hängen“). Das passiert nur auf Wunsch, nie automatisch. Im Tagebuch wird das Textfeld in Schreibschrift gesetzt, in normalen Notizen in der Standardschrift. Das Textfeld ist frei verschiebbar.
+- Es gilt die in den Einstellungen gewählte Erkennung (Android-Dienst oder Whisper offline).
