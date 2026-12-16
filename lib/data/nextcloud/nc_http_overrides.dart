@@ -19,8 +19,7 @@ class NcHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
     return super.createHttpClient(context)
-      ..badCertificateCallback = badCertificateCallback
-      ..connectionFactory = connect;
+      ..badCertificateCallback = badCertificateCallback;
   }
 
   /// Baut die Verbindung auf, außer die Netz-Einstellung sperrt die aktuelle Verbindung
