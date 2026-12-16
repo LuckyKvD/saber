@@ -184,17 +184,33 @@ abstract class Diary {
   /// Fragt (falls nötig) die Berechtigung und liefert den aktuellen Ort,
   /// oder `null`. Der Ort kommt vom Betriebssystem, es werden keine
   /// Online-Dienste befragt.
+  /// Warum die letzte Ortung nichts geliefert hat (für die Anzeige im Wetter).
+  static String locationStatus = '';
+
+  /// Berechtigung für den Standort dauerhaft verweigert (nur noch über die System-Einstellungen).
+  static bool locationBlocked = false;
+
   static Future<DiaryLocation?> captureLocation({int? maxAgeMinutes}) async {
+    locationStatus = '';
+    locationBlocked = false;
     try {
       final status = await Permission.locationWhenInUse.request();
-      if (!status.isGranted) return null;
+      if (!status.isGranted) {
+        locationBlocked = status.isPermanentlyDenied || status.isDenied;
+        locationStatus = 'Feder hat keine Standort-Berechtigung';
+        return null;
+      }
       final raw = await _channel
           .invokeMethod<Map<Object?, Object?>>('get', maxAgeMinutes == null ? null : {'maxAgeMin': maxAgeMinutes})
           .timeout(const Duration(seconds: 15));
-      if (raw == null) return null;
+      if (raw == null) {
+        locationStatus = 'Android lieferte keine aktuelle Position';
+        return null;
+      }
       return DiaryLocation.fromJson(raw.cast<String, dynamic>());
     } catch (e) {
       _log.warning('Ort nicht ermittelbar: $e');
+      locationStatus = 'Fehler bei der Ortung';
       return null;
     }
   }

@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:saber/data/diary.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/weather/weather_service.dart';
 
@@ -27,6 +29,12 @@ void showWeatherSheet(BuildContext context) {
                 ] else if (w.lastError != null) ...[
                   const SizedBox(height: 8),
                   Text('Kein Wetter: ${w.lastError}', key: const Key('weather-error'), style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+                ],
+                if (w.locNote.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(w.locNote, key: const Key('weather-locnote'), style: const TextStyle(fontSize: 12)),
+                  if (Diary.locationBlocked)
+                    TextButton(key: const Key('weather-location-settings'), onPressed: openAppSettings, child: const Text('Standort-Berechtigung in den Android-Einstellungen öffnen')),
                 ],
                 const SizedBox(height: 8),
                 const Text(Weather.attribution, style: TextStyle(fontSize: 12)),

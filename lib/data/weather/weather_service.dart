@@ -190,6 +190,9 @@ class Weather extends ChangeNotifier {
 
   /// Dauer der einzelnen Schritte des letzten Abrufs (zur Fehlersuche).
   String timings = '';
+
+  /// Kurzer Hinweis zur letzten Ortung (sichtbar in der Wetterkarte, zur Fehlersuche).
+  String locNote = '';
   final _sw = Stopwatch();
   final _marks = <String>[];
 
@@ -239,11 +242,25 @@ class Weather extends ChangeNotifier {
     }
     if (nlat != null && nlon != null) {
       final moved = lat == null || lon == null || _km(lat, lon, nlat, nlon) > 3;
-      if (moved || place.isEmpty) {
+      // Der Ortsname gehört zu den Koordinaten, für die er ermittelt wurde. Scheitert die Namenssuche,
+      // bleibt der Name leer (statt eines alten Namens von einem anderen Ort).
+      final nameAt = _savedNameAt();
+      final nameStale = place.isEmpty || nameAt == null || _km(nameAt.$1, nameAt.$2, nlat, nlon) > 3;
+      var nameLat = nameAt?.$1, nameLon = nameAt?.$2;
+      if (nameStale) {
         _step('Ortsname');
-        place = await _placeName(nlat, nlon) ?? place;
+        final n = await _placeName(nlat, nlon);
+        place = n ?? '';
+        if (n != null) {
+          nameLat = nlat;
+          nameLon = nlon;
+        } else {
+          nameLat = null;
+          nameLon = null;
+          _log.warning('Wetter: Ortsname nicht ermittelbar, Anzeige „Aktueller Standort“');
+        }
       }
-      stows.weatherHome.value = jsonEncode({'lat': nlat, 'lon': nlon, 'p': place});
+      stows.weatherHome.value = jsonEncode({'lat': nlat, 'lon': nlon, 'p': place, 'nl': nameLat, 'no': nameLon});
       if (moved) {
         _step('Wetterabruf (neuer Ort)');
         final f = await _forecast(nlat, nlon, _homeTtl);
@@ -252,11 +269,28 @@ class Weather extends ChangeNotifier {
           lastError = null;
         }
       }
-    } else if (lat == null || lon == null) {
-      lastError = 'Kein Standort verfügbar.';
+      locNote = 'Position vor ${loc!.ageMinutes ?? 0} min, ±${loc.accuracy?.round() ?? '?'} m'
+          '${lat == null || lon == null ? '' : ', ${_km(lat, lon, nlat, nlon).toStringAsFixed(1)} km vom zuvor gespeicherten Ort'}';
+    } else {
+      locNote = 'Keine aktuelle Position (${Diary.locationStatus.isEmpty ? 'unbekannter Grund' : Diary.locationStatus}). '
+          'Angezeigt wird der zuletzt gespeicherte Ort${place.isEmpty ? '' : ' ($place)'}.';
+      if (lat == null || lon == null) lastError = 'Kein Standort verfügbar.';
     }
     _step('');
     if (home == null) lastError ??= 'Wetter nicht abrufbar.';
+  }
+
+  /// Koordinaten, für die der gespeicherte Ortsname ermittelt wurde.
+  (double, double)? _savedNameAt() {
+    try {
+      final raw = stows.weatherHome.value;
+      if (raw.isEmpty) return null;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final a = (j['nl'] as num?)?.toDouble(), b = (j['no'] as num?)?.toDouble();
+      return a == null || b == null ? null : (a, b);
+    } on Object {
+      return null;
+    }
   }
 
   (double, double, String)? _savedHome() {

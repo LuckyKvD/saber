@@ -1232,7 +1232,7 @@ Rubrik „Kalender“ in der Navigation. Alles läuft innerhalb von Feder gegen 
 
 ## Versionierung
 
-- Angezeigt wird „Feder 1.7.2 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.7.2-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
+- Angezeigt wird „Feder 1.7.3 – Beta · Build N (Commit)“. Der Text kommt aus der Workflow-Variable `FEDER_BUILD` (`--dart-define`), Versionsname `--build-name=1.7.3-beta`, interne Build-Nummer = 200000 + Lauf-Nummer; die angezeigte Nummer ist die Lauf-Nummer minus 746 (Neustart der Zählung bei Version 1.1.1).
 - Die interne Saber-Version (`lib/data/version.dart`, `pubspec.yaml`) bleibt unverändert, damit der Dateiformat-Stand von Saber nicht berührt wird.
 
 ## Wähltastatur, Favoriten, Auswahlräder, Kalender-Wischen (Build 544)
@@ -1438,3 +1438,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Fehler: Fand die Ortung nichts Neues (z. B. GPS drinnen), lieferte sie die letzte bekannte Position, auch wenn sie Stunden alt und kilometerweit weg war. Das Wetter blieb dann am alten Ort stehen.
 - Reparatur: Ortung versucht zuerst „fused“ und Netzwerk (klappt auch drinnen), je 6 Sekunden. Für das Wetter werden nur Positionen bis 30 Minuten Alter akzeptiert; sonst bleibt der gespeicherte Ort. Im Protokoll steht pro Abruf Alter, Genauigkeit und Abstand zum gespeicherten Ort.
 - Das Tagebuch nimmt weiter auch ältere Positionen (wie bisher).
+
+## Version 1.7.3: Wetter zeigt nie mehr einen alten Ortsnamen
+
+- Fehler: Scheiterte die Namenssuche für den neuen Standort (Android-Geocoder), blieb der alte Ortsname stehen und wurde zum neuen Standort gespeichert. Danach wurde er nie mehr erneuert.
+- Reparatur: Der Name wird zusammen mit den Koordinaten gespeichert, für die er ermittelt wurde, und neu gesucht, sobald man mehr als 3 km davon entfernt ist. Scheitert die Suche, steht „Aktueller Standort“ statt eines alten Namens. Alte gespeicherte Namen werden einmal neu ermittelt.
+- Neu in der Wetterkarte: Eine kleine Zeile zeigt, wie die letzte Ortung ausging (Alter und Genauigkeit der Position, Abstand zum vorher gespeicherten Ort) oder warum keine Position kam (z. B. Berechtigung fehlt, Android liefert nichts). Fehlt die Berechtigung, gibt es einen Knopf zu den Android-Einstellungen.
