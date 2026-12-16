@@ -139,8 +139,12 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
     _setStatus();
   }
 
-  /// Läuft gerade ein Film oder Live-TV (Vollbild oder Mini-Fenster), ist der Drache ausgeblendet.
-  bool get _watching => KinoPlayerService.instance.active;
+  /// Läuft gerade ein Film oder Live-TV im Vollbild (oder im System-Bild-in-Bild), ist der Drache
+  /// ausgeblendet. Im kleinen Mini-Fenster darf er bleiben.
+  bool get _watching {
+    final k = KinoPlayerService.instance;
+    return k.active && (!k.mini || k.inPip);
+  }
 
   void _onTick(Timer _) {
     if (_watching) {
