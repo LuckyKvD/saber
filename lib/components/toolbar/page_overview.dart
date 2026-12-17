@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/page_jump.dart';
 import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/components/canvas/canvas_preview.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
@@ -190,6 +191,81 @@ class _PageOverviewState extends State<PageOverview> {
     );
   }
 
+  /// Feder: Raster baut nur die sichtbaren Kacheln (bei Hunderten Seiten sonst Absturz).
+  Widget _grid(int columns, double spacing, double tileWidth) {
+    var maxRatio = 0.0; // größtes Höhe/Breite-Verhältnis aller Seiten
+    for (final p in widget.coreInfo.pages) {
+      final r = p.size.height / p.size.width;
+      if (r > maxRatio) maxRatio = r;
+    }
+    final extent = tileWidth * maxRatio + 28; // Platz für die Seitenzahl darunter
+    final current = (widget.currentPageIndex ?? 0).clamp(0, _count - 1);
+    _controller ??= ScrollController(
+      initialScrollOffset: (current ~/ columns) * (extent + spacing),
+    );
+    return Scrollbar(
+      controller: _controller,
+      child: GridView.builder(
+        controller: _controller,
+        padding: EdgeInsets.all(spacing),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisSpacing: spacing,
+          crossAxisSpacing: spacing,
+          mainAxisExtent: extent,
+        ),
+        itemCount: _count,
+        itemBuilder: (context, i) => Align(
+          alignment: Alignment.topCenter,
+          child: _cell(i, tileWidth),
+        ),
+      ),
+    );
+  }
+
+  Widget _cell(int i, double tileWidth) {
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (d) => !_selecting && d.data != i,
+      onAcceptWithDetails: (d) => _reorder(d.data, i),
+      builder: (context, candidates, _) {
+        final tile = GestureDetector(
+          onTap: () {
+            if (_selecting) {
+              setState(() {
+                if (!_selected.remove(i)) _selected.add(i);
+              });
+            } else {
+              widget.scrollToPage(i);
+              Navigator.of(context).pop();
+            }
+          },
+          child: Opacity(
+            opacity: candidates.isNotEmpty ? 0.5 : 1,
+            child: _thumb(i, tileWidth),
+          ),
+        );
+        if (_selecting) return tile;
+        return LongPressDraggable<int>(
+          data: i,
+          feedback: Material(
+            color: Colors.transparent,
+            child: _thumb(i, tileWidth * 0.8, dragging: true),
+          ),
+          childWhenDragging: Opacity(opacity: 0.3, child: _thumb(i, tileWidth)),
+          child: tile,
+        );
+      },
+    );
+  }
+
+  ScrollController? _controller;
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
@@ -205,6 +281,17 @@ class _PageOverviewState extends State<PageOverview> {
               : 'Seiten ($_count)',
         ),
         actions: [ScrollActions(children: [
+          if (!_selecting)
+            IconButton(
+              tooltip: 'Zu Seite springen',
+              icon: const Icon(Icons.pageview_outlined),
+              onPressed: () async {
+                final i = await askPageJump(context, total: _count, current: widget.currentPageIndex ?? 0);
+                if (i == null || !context.mounted) return;
+                widget.scrollToPage(i);
+                Navigator.of(context).pop();
+              },
+            ),
           if (!_selecting)
             IconButton(
               tooltip: 'Inhaltsverzeichnis',
@@ -228,51 +315,7 @@ class _PageOverviewState extends State<PageOverview> {
           ),
         ])],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(spacing),
-        child: Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (var i = 0; i < _count; i++)
-              DragTarget<int>(
-                onWillAcceptWithDetails: (d) => !_selecting && d.data != i,
-                onAcceptWithDetails: (d) => _reorder(d.data, i),
-                builder: (context, candidates, _) {
-                  final tile = GestureDetector(
-                    onTap: () {
-                      if (_selecting) {
-                        setState(() {
-                          if (!_selected.remove(i)) _selected.add(i);
-                        });
-                      } else {
-                        widget.scrollToPage(i);
-                        Navigator.of(context).pop();
-                      }
-                    },
-                    child: Opacity(
-                      opacity: candidates.isNotEmpty ? 0.5 : 1,
-                      child: _thumb(i, tileWidth),
-                    ),
-                  );
-                  if (_selecting) return tile;
-                  return LongPressDraggable<int>(
-                    data: i,
-                    feedback: Material(
-                      color: Colors.transparent,
-                      child: _thumb(i, tileWidth * 0.8, dragging: true),
-                    ),
-                    childWhenDragging: Opacity(
-                      opacity: 0.3,
-                      child: _thumb(i, tileWidth),
-                    ),
-                    child: tile,
-                  );
-                },
-              ),
-          ],
-        ),
-      ),
+      body: _grid(columns, spacing, tileWidth),
       bottomNavigationBar: _selecting
           ? SafeArea(
               child: Padding(

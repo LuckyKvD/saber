@@ -1506,3 +1506,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Bei mehr als 50 neuen Seiten gibt es keinen Rückgängig-Eintrag pro Seite mehr (spart Speicher). Das Einfügen lässt sich dann nicht mit einem Schritt rückgängig machen.
 - Im Protokoll steht pro Import: Seitenzahl, Dauer und Speicherverbrauch davor und danach. Damit lässt sich auf dem Gerät messen, ab wann es zäh wird.
 - Unsicher: Die Wirkung ist ungemessen. Das Notizbuch hält weiterhin alle angelegten Seiten im Speicher; der Bereich begrenzt nur, wie viele es sind. Ein Notizbuch, das Seiten erst beim Blättern anlegt (Stufe 2), würde das Dateiformat ändern und ist nicht gebaut.
+
+## Version 1.13.1: Seitenübersicht bei vielen Seiten, Sprung zur Seitenzahl
+
+- Fakt: Die Seitenübersicht hat bisher alle Seiten auf einmal gebaut, jede mit einer eigenen Vorschau samt PDF-Seite. Bei einer Notiz mit 480 Seiten führte das zu langem Laden und zum Absturz.
+- Neu: Das Raster baut nur die sichtbaren Kacheln. Beim Öffnen springt es zur aktuellen Seite.
+- Neu: „Zu Seite springen" (Seitenzahl eingeben) in der Kopfleiste des Notizbuchs und in der Seitenübersicht.
+- Unsicher: Auch sichtbare Kacheln rendern die PDF-Seite noch in voller Seitengröße. Ob das beim schnellen Scrollen genug entlastet, ist auf dem Gerät zu messen.

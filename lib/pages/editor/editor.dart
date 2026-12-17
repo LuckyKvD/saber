@@ -1,3 +1,4 @@
+import 'package:saber/components/page_jump.dart';
 import 'package:saber/components/pdf_import_range.dart';
 import 'package:saber/components/pdf_print.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -4418,6 +4419,18 @@ class EditorState extends State<Editor> {
                         : () => context.push(
                             RoutePaths.searchIn(coreInfo.filePath),
                           ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.pageview_outlined),
+                    tooltip: 'Zu Seite springen',
+                    onPressed: () async {
+                      final i = await askPageJump(
+                        context,
+                        total: coreInfo.pages.length,
+                        current: currentPageIndex,
+                      );
+                      if (i != null) scrollToPageIndex(i);
+                    },
                   ),
                   IconButton(
                     icon: const Icon(Icons.bookmarks_outlined),
