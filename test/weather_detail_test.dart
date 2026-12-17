@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/weather/weather_detail.dart';
+import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/weather/weather_service.dart';
 
 WxForecast forecast() {
@@ -17,6 +18,8 @@ WxForecast forecast() {
 }
 
 void main() {
+  setUpAll(FlavorConfig.setupFromEnvironment);
+
   testWidgets('14 Tage eines gemerkten Orts: Name dieses Orts, kein Standort-Aktualisieren', (tester) async {
     Weather.instance.place = 'Standortstadt';
     addTearDown(() => Weather.instance.place = '');
