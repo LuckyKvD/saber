@@ -1497,3 +1497,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Das Wechsel-Widget lässt sich auf der Startseite jetzt auf eine Zeile verkleinern (vorher mindestens zwei). Die gezeigten Widgets kennen die Ein-Zeilen-Ansicht schon („tiny“).
 - Braucht ein gezeigtes Widget (zum Beispiel ein Android-Widget) mehr Platz als eine Zeile, wird es abgeschnitten statt überzulaufen.
 - Unsicher: Wie gut jedes einzelne Widget in einer Zeile aussieht, ist auf dem Gerät ungetestet.
+
+## Version 1.13.0: Große PDFs im Notizbuch
+
+- Fakt: Beim Einfügen eines PDFs wird jede PDF-Seite eine eigene Notizseite, alle Seiten liegen im Arbeitsspeicher, und bisher bekam jede Seite einen eigenen Rückgängig-Eintrag. Bei Tausenden Seiten macht das das Notizbuch langsam.
+- Neu: Hat das PDF mehr als 200 Seiten, fragt Feder nach dem Seitenbereich (Vorschlag 1 bis 200). Weitere Seiten lassen sich danach mit demselben PDF und dem nächsten Bereich anhängen.
+- Ab mehr als 30 neuen Seiten zeigt ein Fenster den Fortschritt, die Oberfläche bleibt dabei bedienbar.
+- Bei mehr als 50 neuen Seiten gibt es keinen Rückgängig-Eintrag pro Seite mehr (spart Speicher). Das Einfügen lässt sich dann nicht mit einem Schritt rückgängig machen.
+- Im Protokoll steht pro Import: Seitenzahl, Dauer und Speicherverbrauch davor und danach. Damit lässt sich auf dem Gerät messen, ab wann es zäh wird.
+- Unsicher: Die Wirkung ist ungemessen. Das Notizbuch hält weiterhin alle angelegten Seiten im Speicher; der Bereich begrenzt nur, wie viele es sind. Ein Notizbuch, das Seiten erst beim Blättern anlegt (Stufe 2), würde das Dateiformat ändern und ist nicht gebaut.

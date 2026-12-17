@@ -1,3 +1,4 @@
+import 'package:saber/components/pdf_import_range.dart';
 import 'package:saber/components/pdf_print.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
@@ -3706,45 +3707,107 @@ class EditorState extends State<Editor> {
 
   Future<bool> importPdfFromFilePath(String path) async {
     final pdfDocument = await coreInfo.assetCache.pdfDocumentCache.load(path);
+    final total = pdfDocument.pages.length;
 
+    // Feder: Bei sehr großen PDFs erst nach dem Seitenbereich fragen (jede Seite wird eine Notizseite).
+    PdfImportRange? range = PdfImportRange.clamp(total, 1, total);
+    if (range == null) return false;
+    if (total > PdfImportRange.askAbove) {
+      if (!mounted) {
+        range = PdfImportRange.suggest(total); // ohne Fenster: nur die ersten Seiten
+      } else {
+        range = await askPdfImportRange(context, total);
+        if (range == null) return false;
+      }
+    }
+
+    final r = range;
+    final watch = Stopwatch()..start();
+    final rssBefore = ProcessInfo.currentRss;
+    final progress = ValueNotifier<int>(0);
+    final showProgress = r.count > 30 && mounted;
+    if (showProgress) {
+      unawaited(
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (c) => PopScope(
+            canPop: false,
+            child: AlertDialog(
+              title: const Text('Seiten werden angelegt'),
+              content: ValueListenableBuilder<int>(
+                valueListenable: progress,
+                builder: (c, v, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    LinearProgressIndicator(value: v / r.count),
+                    const SizedBox(height: 8),
+                    Text('$v von ${r.count}'),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    final recordHistory = r.count <= PdfImportRange.undoUpTo;
     final emptyPage = coreInfo.pages.removeLast();
     assert(emptyPage.isEmpty);
 
-    for (final pdfPage in pdfDocument.pages) {
-      assert(pdfPage.pageNumber >= 1, 'pdfrx page numbers start at 1');
+    try {
+      for (var n = r.from; n <= r.to; n++) {
+        final pdfPage = pdfDocument.pages[n - 1];
+        assert(pdfPage.pageNumber >= 1, 'pdfrx page numbers start at 1');
 
-      // resize to [defaultWidth] to keep pen sizes consistent
-      final pageSize = Size(
-        EditorPage.defaultWidth,
-        EditorPage.defaultWidth * pdfPage.height / pdfPage.width,
-      );
+        // resize to [defaultWidth] to keep pen sizes consistent
+        final pageSize = Size(
+          EditorPage.defaultWidth,
+          EditorPage.defaultWidth * pdfPage.height / pdfPage.width,
+        );
 
-      final page = EditorPage(
-        size: pageSize,
-        backgroundImage: PdfEditorImage(
-          id: coreInfo.nextImageId++,
-          pdfBytes: null,
-          pdfFile: File(path),
-          pdfPage: pdfPage.pageNumber - 1,
-          pageIndex: coreInfo.pages.length,
-          pageSize: pageSize,
-          naturalSize: pdfPage.size,
-          onMoveImage: onMoveImage,
-          onDeleteImage: onDeleteImage,
-          onMiscChange: autosaveAfterDelay,
-          onLoad: () => setState(() {}),
-          assetCache: coreInfo.assetCache,
-        ),
-      );
-      coreInfo.pages.add(page);
-      // TODO(adil192): Group multiple pages into one atomic change
-      history.recordChange(
-        HistoricPageInsert(pageIndex: coreInfo.pages.length - 1, page: page),
-      );
+        final page = EditorPage(
+          size: pageSize,
+          backgroundImage: PdfEditorImage(
+            id: coreInfo.nextImageId++,
+            pdfBytes: null,
+            pdfFile: File(path),
+            pdfPage: pdfPage.pageNumber - 1,
+            pageIndex: coreInfo.pages.length,
+            pageSize: pageSize,
+            naturalSize: pdfPage.size,
+            onMoveImage: onMoveImage,
+            onDeleteImage: onDeleteImage,
+            onMiscChange: autosaveAfterDelay,
+            onLoad: () => setState(() {}),
+            assetCache: coreInfo.assetCache,
+          ),
+        );
+        coreInfo.pages.add(page);
+        if (recordHistory) {
+          history.recordChange(
+            HistoricPageInsert(pageIndex: coreInfo.pages.length - 1, page: page),
+          );
+        }
+        if (showProgress && (n - r.from) % 25 == 0) {
+          progress.value = n - r.from + 1;
+          await Future<void>.delayed(Duration.zero); // Oberfläche zwischendurch bedienen lassen
+        }
+      }
+    } finally {
+      coreInfo.pages.add(emptyPage);
+      if (showProgress && mounted) Navigator.of(context, rootNavigator: true).pop();
+      progress.dispose();
     }
-
-    coreInfo.pages.add(emptyPage);
     if (mounted) setState(() {});
+
+    log.info(
+      'PDF-Import: ${r.count} von $total Seiten in ${watch.elapsedMilliseconds} ms, '
+      'Speicher ${(rssBefore / 1048576).round()} -> ${(ProcessInfo.currentRss / 1048576).round()} MB, '
+      'Rückgängig ${recordHistory ? "ja" : "nein (zu viele Seiten)"}',
+    );
 
     autosaveAfterDelay();
 
