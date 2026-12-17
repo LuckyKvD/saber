@@ -1534,3 +1534,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Neu: Der Tischrechner öffnet wie E-Mail, Kalender, To-Do und Kontakte als schwebendes Fenster (verschiebbar, in der Größe änderbar, auf eine Blase verkleinerbar). Es gibt einen fünften Fenster-Knopf mit Rechner-Symbol; er erscheint wie die anderen über den Plus-Knopf der Knopfleiste.
 - Der Rechner im Fenster ist derselbe wie auf der Rechner-Seite (gleicher Papierstreifen und Speicher). Gespeicherte Knopf-Lagen bleiben erhalten, der neue Knopf bekommt eine Standardlage unter den anderen.
 - Unsicher: Auf kleinen Bildschirmen ist das Fenster knapp; die Mindestgröße der Fenster gilt auch für den Rechner.
+
+## Version 1.16.0: Animationsfiguren aus ZIP-Paketen
+
+- Neu: Neben dem eingebauten Drachen gibt es vier Plätze für zusätzliche Animationsfiguren. Sie stecken nicht im Programm, sondern werden als ZIP eingelesen (Einstellungen → Kleiner Drache → Figur → „ZIP laden“). Gewählt wird per Auswahlknopf; Ersetzen und Löschen im Menü am Platz.
+- Ablage: Ordner `/_Animationen` (verschlüsselt, mit Nextcloud abgeglichen wie die Bildersammlung). Es liegt immer nur die gewählte Figur im Arbeitsspeicher; Bögen werden auf höchstens 1260 Pixel Breite verkleinert geladen.
+- Paketformat: Bildbögen mit 3 × 2 Bildern (png, webp oder jpg): `gehen` (Pflicht), `blick`, `feuer`, `flucht`, `gaehnen`, `schlafen`, `sitzen`, `pause`, `hopp`, `trink` (englische Namen `walk`, `look`, `fire`, `flee`, `yawn`, `sleep`, `sit`, `hop`, `drink` gehen auch). Optional `figur.json` mit `name`, `blick` („links“ oder „rechts“, Blickrichtung des Gehbilds) und `huepfen` (true: Figur hüpft beim Gehen leicht). Das Seitenverhältnis wird aus dem Bogen „gehen“ berechnet.
+- Fehlt ein Bogen, bleibt das Verhalten aus: ohne `feuer` kein Feuer, ohne `gaehnen` und `schlafen` kein Einschlafen, ohne `pause`/`hopp`/`trink` das jeweilige Schild nicht, ohne `blick` bleibt die Figur im Gehbild stehen, ohne `flucht` läuft sie beim Verscheuchen schnell im Gehbild weg, ohne `sitzen` bleibt sie im ersten Gehbild stehen.
+- Das Verhalten (Auftritte, Wartezeiten, Schilder, Berührung) ist unverändert.

@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/dragon/dragon_brain.dart';
+import 'package:saber/data/animation_packs.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/prefs.dart';
 
@@ -59,25 +60,95 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
     stows.dragon.addListener(_update);
     stows.dragonSize.addListener(_applySize);
     stows.dragonSigns.addListener(_applySize);
+    stows.dragonFigure.addListener(_figureChanged);
+    AnimationPacks.instance.addListener(_figureChanged);
     _applySize();
     DragonOverlay.summon.addListener(_summon);
     if (_allowed) unawaited(_loadImages());
     _update();
   }
 
+  var _loadGen = 0;
+  var _loading = true;
+
+  /// Lädt die Bögen der gewählten Figur (0 = eingebauter Drache, 1 bis 4 = zugeladenes Paket).
+  /// Nur die aktive Figur liegt im Speicher; Bögen werden auf höchstens [_maxSheetWidth] Pixel Breite verkleinert.
   Future<void> _loadImages() async {
+    final gen = ++_loadGen;
+    _loading = true;
+    final loaded = <DragonSheet, ui.Image>{};
+    var slot = stows.dragonFigure.value;
     try {
-      for (final e in _assets.entries) {
-        final data = await rootBundle.load(e.value);
-        final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-        final frame = await codec.getNextFrame();
-        if (!mounted) return;
-        _images[e.key] = frame.image;
+      await AnimationPacks.instance.load();
+      var pack = slot == 0 ? null : AnimationPacks.instance.pack(slot);
+      if (pack == null) slot = 0;
+      if (pack == null) {
+        for (final e in _assets.entries) {
+          final data = await rootBundle.load(e.value);
+          loaded[e.key] = await _decode(data.buffer.asUint8List());
+          if (gen != _loadGen || !mounted) return _drop(loaded);
+        }
+        _brain
+          ..sheets = {...DragonBrain.defaultSheets}
+          ..baseFacesLeft = true
+          ..bob = false;
+      } else {
+        for (final sheet in pack.sheets) {
+          final bytes = await AnimationPacks.instance.readSheet(slot, sheet);
+          if (bytes == null || bytes.isEmpty) continue;
+          try {
+            loaded[sheet] = await _decode(bytes);
+          } catch (_) {
+            // Dieser Bogen ist kein lesbares Bild: überspringen.
+          }
+          if (gen != _loadGen || !mounted) return _drop(loaded);
+        }
+        if (!loaded.containsKey(DragonSheet.walk)) throw 'Bogen „gehen“ nicht lesbar';
+        _brain
+          ..sheets = {...loaded.keys}
+          ..baseFacesLeft = pack.facesLeft
+          ..bob = pack.bob;
       }
+      final w = loaded[DragonSheet.walk]!;
+      _brain.aspect = (w.width / 3) / (w.height / 2);
+      for (final i in _images.values) {
+        i.dispose();
+      }
+      _images
+        ..clear()
+        ..addAll(loaded);
+      _repaint.value++;
     } catch (e) {
+      _drop(loaded);
       DragonOverlay.status.value = 'Bilder nicht geladen: $e';
     }
+    _loading = false;
     _setStatus();
+  }
+
+  static const _maxSheetWidth = 1260;
+
+  Future<ui.Image> _decode(Uint8List bytes) async {
+    final codec = await ui.instantiateImageCodec(bytes);
+    var frame = await codec.getNextFrame();
+    if (frame.image.width > _maxSheetWidth) {
+      final big = frame.image;
+      final th = (big.height * _maxSheetWidth / big.width).round();
+      big.dispose();
+      final c2 = await ui.instantiateImageCodec(bytes, targetWidth: _maxSheetWidth, targetHeight: th);
+      frame = await c2.getNextFrame();
+    }
+    return frame.image;
+  }
+
+  void _drop(Map<DragonSheet, ui.Image> m) {
+    for (final i in m.values) {
+      i.dispose();
+    }
+  }
+
+  void _figureChanged() {
+    if (_allowed) unawaited(_loadImages());
   }
 
   @override
@@ -112,7 +183,7 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
         ? 'Aus (Testumgebung)'
         : !stows.dragon.value
         ? 'Ausgeschaltet'
-        : _images.length < _assets.length
+        : _loading
         ? 'Lädt Bilder …'
         : _watching
         ? 'Ausgeblendet (Film läuft)'
@@ -175,6 +246,8 @@ class _DragonOverlayState extends State<DragonOverlay> with WidgetsBindingObserv
     stows.dragon.removeListener(_update);
     stows.dragonSize.removeListener(_applySize);
     stows.dragonSigns.removeListener(_applySize);
+    stows.dragonFigure.removeListener(_figureChanged);
+    AnimationPacks.instance.removeListener(_figureChanged);
     DragonOverlay.summon.removeListener(_summon);
     _timer?.cancel();
     _repaint.dispose();
@@ -271,7 +344,7 @@ class DragonPainter extends CustomPainter {
     final src = Rect.fromLTWH((f.frame % 3) * cellW, (f.frame ~/ 3) * cellH, cellW, cellH);
     final r = brain.drawRect;
     canvas.save();
-    if (brain.flips && brain.facing > 0) {
+    if (brain.flips && (brain.facing > 0) == brain.baseFacesLeft) {
       canvas.translate(r.center.dx, 0);
       canvas.scale(-1, 1);
       canvas.translate(-r.center.dx, 0);

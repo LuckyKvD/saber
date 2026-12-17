@@ -38,7 +38,20 @@ enum DragonPhase {
 }
 
 /// Die Bildbögen (je 3 mal 2 Bilder).
-enum DragonSheet { walk, look, fire, flee, yawn, sleep, pause, hopp, drink }
+enum DragonSheet {
+  walk,
+  look,
+  fire,
+  flee,
+  yawn,
+  sleep,
+  pause,
+  hopp,
+  drink,
+
+  /// Optional: Bogen zum Sitzen (der eingebaute Drache hat keinen und steht dann im Gehbild).
+  sit,
+}
 
 /// Welches Schild der Drache hochhält.
 enum DragonSign { pause, hopp, drink }
@@ -59,6 +72,32 @@ class DragonBrain {
 
   final math.Random _rng;
   final DateTime Function() _now;
+
+  /// Bogen, die die gewählte Figur hat. Fehlende Bogen schalten Verhalten ab: ohne `fire` kein Feuer,
+  /// ohne `yawn` und `sleep` kein Gähnen und Schlafen, ohne Schild-Bogen kein Schild.
+  Set<DragonSheet> sheets = {...defaultSheets};
+
+  /// Die Bogen des eingebauten Drachen.
+  static const defaultSheets = {
+    DragonSheet.walk,
+    DragonSheet.look,
+    DragonSheet.fire,
+    DragonSheet.flee,
+    DragonSheet.yawn,
+    DragonSheet.sleep,
+    DragonSheet.pause,
+    DragonSheet.hopp,
+    DragonSheet.drink,
+  };
+
+  /// Schaut das Gehbild nach links (Drache) oder nach rechts (zum Beispiel eine Gruppe)?
+  bool baseFacesLeft = true;
+
+  /// Hüpft beim Gehen leicht auf und ab (für Figuren ohne Gehbilder).
+  bool bob = false;
+
+  bool get canFire => sheets.contains(DragonSheet.fire);
+  bool get canSleep => sheets.contains(DragonSheet.yawn) && sheets.contains(DragonSheet.sleep);
   final double firstWait;
 
   /// Schilder ein oder aus.
@@ -71,8 +110,9 @@ class DragonBrain {
   /// Höhe des Drachen auf dem Bildschirm (ohne Schildvergrößerung).
   double get height => unit * 5;
 
-  /// Seitenverhältnis einer Zelle der Bildbögen.
-  static const aspect = 300 / 254;
+  /// Seitenverhältnis einer Zelle der Bildbögen (Breite durch Höhe).
+  double aspect = defaultAspect;
+  static const defaultAspect = 300 / 254;
 
   DragonPhase phase = DragonPhase.away;
   DragonSign? sign;
@@ -112,7 +152,8 @@ class DragonBrain {
     final cy = pos.dy.clamp(math.min(h / 2, area.height / 2), math.max(h / 2, area.height - h / 2)).toDouble();
     // Beim Hereinlaufen/Hinauslaufen darf er über den Rand.
     final x = walking ? pos.dx : cx;
-    final y = walking ? pos.dy : cy;
+    final hop = walking && bob ? math.sin(clock * 14).abs() * unit * 0.6 : 0.0;
+    final y = (walking ? pos.dy : cy) - hop;
     return Rect.fromCenter(center: Offset(x, y), width: w, height: h);
   }
 
@@ -192,9 +233,9 @@ class DragonBrain {
     final t = _now();
     if (t.hour < 7 || t.hour >= 21) return null;
     final day = t.year * 10000 + t.month * 100 + t.day;
-    if (t.hour == 12 && _pauseDay != day) return DragonSign.pause;
-    if (!t.isBefore(_nextHopp)) return DragonSign.hopp;
-    if (!t.isBefore(_nextDrink)) return DragonSign.drink;
+    if (t.hour == 12 && _pauseDay != day && sheets.contains(DragonSheet.pause)) return DragonSign.pause;
+    if (!t.isBefore(_nextHopp) && sheets.contains(DragonSheet.hopp)) return DragonSign.hopp;
+    if (!t.isBefore(_nextDrink) && sheets.contains(DragonSheet.drink)) return DragonSign.drink;
     return null;
   }
 
@@ -230,7 +271,7 @@ class DragonBrain {
         phaseLeft -= dt;
         if (phaseLeft <= 0 && !_trySign()) {
           final r = _rng.nextDouble();
-          if (r < 0.45) {
+          if (r < 0.45 && canFire) {
             _go(DragonPhase.fire, fireDuration);
           } else if (r < 0.7) {
             _go(DragonPhase.sit, _rand(1.5, 3));
@@ -246,7 +287,7 @@ class DragonBrain {
         phaseLeft -= dt;
         if (phaseLeft <= 0 && !_trySign()) {
           final r = _rng.nextDouble();
-          if (r < 0.12) {
+          if (r < 0.12 && canSleep) {
             _go(DragonPhase.yawn, yawnDuration);
           } else if (r < 0.55) {
             _leaveTarget();
@@ -311,6 +352,7 @@ class DragonBrain {
         final t = (elapsed / phaseTotal).clamp(0.0, 0.999);
         return (sheet: DragonSheet.fire, frame: (t * 6).floor());
       case DragonPhase.look:
+        if (!sheets.contains(DragonSheet.look)) return (sheet: DragonSheet.walk, frame: 0);
         return (sheet: DragonSheet.look, frame: _lookSeq[(elapsed / 0.4).floor() % _lookSeq.length]);
       case DragonPhase.yawn:
         return (sheet: DragonSheet.yawn, frame: _yawnSeq[(elapsed / 0.4).floor().clamp(0, _yawnSeq.length - 1)]);
@@ -326,10 +368,13 @@ class DragonBrain {
         };
         return (sheet: sheet, frame: (clock / 0.5).floor() % 6);
       case DragonPhase.sit:
+        if (sheets.contains(DragonSheet.sit)) return (sheet: DragonSheet.sit, frame: (clock / 0.9).floor() % 6);
+        return (sheet: DragonSheet.walk, frame: 0);
       case DragonPhase.away:
         return (sheet: DragonSheet.walk, frame: 0);
       case DragonPhase.leave:
-        if (_scared) return (sheet: DragonSheet.flee, frame: (clock * 10).floor() % 6);
+        if (_scared && sheets.contains(DragonSheet.flee)) return (sheet: DragonSheet.flee, frame: (clock * 10).floor() % 6);
+        if (_scared) return (sheet: DragonSheet.walk, frame: (clock * 12).floor() % 6);
         return (sheet: DragonSheet.walk, frame: (clock * 7).floor() % 6);
       case DragonPhase.walkIn:
       case DragonPhase.walkTo:
