@@ -47,6 +47,7 @@ import 'package:saber/components/import/saber_import_tile.dart';
 import 'package:saber/data/backup.dart';
 import 'package:saber/components/settings/gesamtsicherung_tile.dart';
 import 'package:saber/components/settings/launcher_tile.dart';
+import 'package:saber/components/settings/phone_role_tile.dart';
 import 'package:saber/components/settings/default_targets_tile.dart';
 import 'package:saber/components/settings/password_change_page.dart';
 import 'package:saber/components/settings/recovery_key_renew_page.dart';
@@ -461,6 +462,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const DragonSettingsTile(),
                 SettingsSubtitle(subtitle: 'Startbildschirm'),
                 const LauncherTile(),
+                const PhoneRoleTile(),
                 SettingsSubtitle(subtitle: 'Konto und Synchronisierung'),
                 const NextcloudProfile(),
                 SettingsButton(

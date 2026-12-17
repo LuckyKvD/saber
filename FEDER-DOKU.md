@@ -1542,3 +1542,13 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Paketformat: Bildbögen mit 3 × 2 Bildern (png, webp oder jpg): `gehen` (Pflicht), `blick`, `feuer`, `flucht`, `gaehnen`, `schlafen`, `sitzen`, `pause`, `hopp`, `trink` (englische Namen `walk`, `look`, `fire`, `flee`, `yawn`, `sleep`, `sit`, `hop`, `drink` gehen auch). Optional `figur.json` mit `name`, `blick` („links“ oder „rechts“, Blickrichtung des Gehbilds) und `huepfen` (true: Figur hüpft beim Gehen leicht). Das Seitenverhältnis wird aus dem Bogen „gehen“ berechnet.
 - Fehlt ein Bogen, bleibt das Verhalten aus: ohne `feuer` kein Feuer, ohne `gaehnen` und `schlafen` kein Einschlafen, ohne `pause`/`hopp`/`trink` das jeweilige Schild nicht, ohne `blick` bleibt die Figur im Gehbild stehen, ohne `flucht` läuft sie beim Verscheuchen schnell im Gehbild weg, ohne `sitzen` bleibt sie im ersten Gehbild stehen.
 - Das Verhalten (Auftritte, Wartezeiten, Schilder, Berührung) ist unverändert.
+
+## Version 1.17.0: Feder als Telefon-App (eingehende Anrufe, eigener Anrufbildschirm)
+
+- Neu: Einstellungen → Startbildschirm → „Feder als Telefon-App“. Ein Tipp, Android fragt nach der Bestätigung (Rolle „Telefon“). Danach laufen Anrufe über Feder statt über die Telefon-App des Herstellers. „Telefon-App zurückgeben“ öffnet Androids Standard-Apps, dort lässt sich die alte Telefon-App wieder festlegen.
+- Der Anrufbildschirm ist nativ (Kotlin, ohne Flutter) und läuft in einem eigenen Prozess. Er ist sofort da, auch wenn Feder nicht läuft, und ein Absturz von Feder beendet kein Gespräch.
+- Eingehender Anruf: Benachrichtigung mit Vollbild-Anzeige (auch über dem Sperrbildschirm) und den Tasten Annehmen/Ablehnen. Klingelton und Vibration kommen vom System. Name aus den Kontakten, sonst die Nummer; bei mehreren SIM-Karten steht die SIM dabei.
+- Im Gespräch: Stumm, Halten/Fortsetzen, Auflegen sowie die Audio-Wege, die das Telefon gerade anbietet (Hörer, Lautsprecher, Bluetooth, Kabel-Headset). Der Näherungssensor schaltet den Bildschirm beim Ohr-Halten aus (nur über den Hörer).
+- Fragt Android bei einem ausgehenden Anruf nach der SIM, zeigt der Bildschirm die SIM-Karten zur Auswahl.
+- Noch nicht in dieser Version: Wähltöne während des Gesprächs, Nummer aus „Wählen“-Links in die Wähltastatur übernehmen, Anrufliste, Mailbox-Taste.
+- Unsicher (nur am Gerät prüfbar): ob Android den Bildschirm bei gesperrtem Gerät ohne die Vollbild-Berechtigung zeigt, ob Android Auto und die Bluetooth-Freisprecheinrichtung im Auto unverändert funktionieren, ob Samsung-Zusätze (z. B. Anrufaufzeichnung) fehlen.

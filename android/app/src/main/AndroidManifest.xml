@@ -25,6 +25,7 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Feder-Meldungen: Erinnerungen (auch nach Neustart) und News -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -259,6 +260,50 @@
             </intent-filter>
         </activity>
 
+        <!-- Feder als Telefon-App: Anrufdienst, Anrufbildschirm und Tasten der Benachrichtigung laufen im eigenen Prozess ":call",
+             damit ein Absturz von Feder ein laufendes Gespräch nicht mitreißt. -->
+        <service
+            android:name=".FederInCallService"
+            android:process=":call"
+            android:exported="true"
+            android:permission="android.permission.BIND_INCALL_SERVICE">
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
+            <intent-filter>
+                <action android:name="android.telecom.InCallService" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".InCallActivity"
+            android:process=":call"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <receiver
+            android:name=".CallActionReceiver"
+            android:process=":call"
+            android:exported="false" />
+        <activity
+            android:name=".DialRouterActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tel" />
+            </intent-filter>
+        </activity>
         <!-- Feder-Post: Sofort-Abruf (flutter_foreground_task; Name nicht ändern) -->
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"

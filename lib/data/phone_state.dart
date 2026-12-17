@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 
 enum CallState { idle, ringing, active }
 
+/// Antwort auf die Anfrage „Feder als Telefon-App festlegen“.
+enum PhoneRoleResult { held, asked, unavailable, error }
+
 /// Anrufstatus des Telefons (Android: TelephonyCallback). Feder zeigt damit eine Leiste mit
 /// Annehmen/Auflegen. Berechtigungen (READ_PHONE_STATE, ANSWER_PHONE_CALLS) werden erst beim
 /// ersten Öffnen der Wähltastatur abgefragt; vorher hört Feder nur zu, wenn sie schon erteilt sind.
@@ -73,6 +76,41 @@ class PhoneState extends ChangeNotifier {
   Future<bool> hangup() async {
     try {
       return await _ch.invokeMethod<bool>('hangup') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Ist Feder die Standard-Telefon-App (Rolle „Telefon“)? Dann zeigt Feder Anrufe mit eigenem Bildschirm.
+  Future<bool> roleHeld() async {
+    if (kIsWeb || !Platform.isAndroid) return false;
+    try {
+      return await _ch.invokeMethod<bool>('roleHeld') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Bittet Android um die Rolle „Telefon“. Android zeigt dazu selbst eine Bestätigung.
+  Future<PhoneRoleResult> requestRole() async {
+    if (kIsWeb || !Platform.isAndroid) return PhoneRoleResult.unavailable;
+    try {
+      return switch (await _ch.invokeMethod<String>('requestRole')) {
+        'held' => PhoneRoleResult.held,
+        'asked' => PhoneRoleResult.asked,
+        'unavailable' => PhoneRoleResult.unavailable,
+        _ => PhoneRoleResult.error,
+      };
+    } on Object {
+      return PhoneRoleResult.error;
+    }
+  }
+
+  /// Öffnet Androids Seite „Standard-Apps“, dort lässt sich die Telefon-App zurückgeben.
+  Future<bool> openDefaultApps() async {
+    if (kIsWeb || !Platform.isAndroid) return false;
+    try {
+      return await _ch.invokeMethod<bool>('openDefaultApps') ?? false;
     } on Object {
       return false;
     }

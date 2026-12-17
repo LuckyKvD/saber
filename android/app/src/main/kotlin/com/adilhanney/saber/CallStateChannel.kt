@@ -2,9 +2,12 @@ package com.adilhanney.saber
 
 import android.Manifest
 import android.app.Activity
+import android.app.role.RoleManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import android.telecom.TelecomManager
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyCallback
@@ -20,6 +23,7 @@ import io.flutter.plugin.common.MethodChannel
 class CallStateChannel(private val activity: Activity) {
     companion object {
         const val PERMISSION_CODE = 4714
+        const val ROLE_CODE = 4717
         private val PERMS = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS)
     }
 
@@ -59,6 +63,44 @@ class CallStateChannel(private val activity: Activity) {
             listening = true
         } catch (_: Throwable) {
         }
+    }
+
+
+    /** Hat Feder die Rolle „Telefon“ (Standard-Telefon-App)? */
+    private fun roleHeld(): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            activity.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)
+        } else {
+            (activity.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == activity.packageName
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Fragt Android, ob Feder die Telefon-App werden darf. Antwort: held, asked, unavailable oder error. */
+    private fun requestRole(): String = try {
+        if (roleHeld()) {
+            "held"
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rm = activity.getSystemService(RoleManager::class.java)
+            if (!rm.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+                "unavailable"
+            } else {
+                @Suppress("DEPRECATION")
+                activity.startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_DIALER), ROLE_CODE)
+                "asked"
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(
+                Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER)
+                    .putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, activity.packageName),
+                ROLE_CODE,
+            )
+            "asked"
+        }
+    } catch (_: Throwable) {
+        "error"
     }
 
     fun onPermission(grantResults: IntArray) {
@@ -114,6 +156,16 @@ class CallStateChannel(private val activity: Activity) {
                         if (granted() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                             (activity.getSystemService(Context.TELECOM_SERVICE) as TelecomManager).endCall()
                         } else false
+                    } catch (_: Throwable) {
+                        false
+                    },
+                )
+                "roleHeld" -> result.success(roleHeld())
+                "requestRole" -> result.success(requestRole())
+                "openDefaultApps" -> result.success(
+                    try {
+                        activity.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                        true
                     } catch (_: Throwable) {
                         false
                     },
