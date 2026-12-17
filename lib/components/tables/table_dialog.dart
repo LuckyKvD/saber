@@ -16,7 +16,7 @@ class TableSpec {
 }
 
 Future<TableSpec?> showTableDialog(BuildContext context) {
-  return showDialog<TableSpec>(
+  return showDialog<TableSpec>(useRootNavigator: false, 
     context: context,
     builder: (_) => const _TableDialog(),
   );

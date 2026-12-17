@@ -206,7 +206,7 @@ class _MailReadPageState extends State<MailReadPage> {
       return true;
     }
     if (!mounted) return true;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Link öffnen?'),
@@ -281,7 +281,7 @@ class _MailReadPageState extends State<MailReadPage> {
   }
 
   Future<void> _attachment(MailAttachment a) async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(

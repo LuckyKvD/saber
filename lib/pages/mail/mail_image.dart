@@ -170,7 +170,7 @@ EditedImage? _finalJob(List<Object?> a) {
 
 /// Bildquelle wählen (Galerie, Kamera, Google Fotos, Ente, Dateien) wie überall in Feder.
 Future<Uint8List?> pickMailImageBytes(BuildContext context) async {
-  final source = await showModalBottomSheet<PhotoSource>(
+  final source = await showModalBottomSheet<PhotoSource>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(

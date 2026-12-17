@@ -49,7 +49,7 @@ Future<MailFolder?> pickMailFolder(
   List<String> top = const [],
   bool allowOtherAccount = false,
 }) {
-  return showModalBottomSheet<MailFolder>(
+  return showModalBottomSheet<MailFolder>(useRootNavigator: false, 
     context: context,
     isScrollControlled: true,
     builder: (ctx) => _FolderPicker(folders: folders, exclude: exclude, title: title, selected: selected, top: top, allowOtherAccount: allowOtherAccount),
@@ -80,7 +80,7 @@ Future<MailFolder?> pickMailFolderAnywhere(
   }
   final a = accounts.length == 1
       ? accounts.first
-      : await showDialog<MailAccount>(
+      : await showDialog<MailAccount>(useRootNavigator: false, 
           context: context,
           builder: (ctx) => SimpleDialog(
             title: const Text('Postfach wählen'),
@@ -337,7 +337,7 @@ Future<PlannedMailAction?> planMailAction(BuildContext context, MailAction actio
 }
 
 Future<bool> _confirmDelete(BuildContext context) async =>
-    await showDialog<bool>(
+    await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Endgültig löschen?'),
@@ -351,7 +351,7 @@ Future<bool> _confirmDelete(BuildContext context) async =>
     false;
 
 /// Einstellung der Wischgesten.
-Future<void> showSwipeSettings(BuildContext context) => showDialog<void>(
+Future<void> showSwipeSettings(BuildContext context) => showDialog<void>(useRootNavigator: false, 
   context: context,
   builder: (ctx) => StatefulBuilder(
     builder: (ctx, setState) {
@@ -403,7 +403,7 @@ Future<void> showMailFetchSettings(BuildContext context) async {
     }
   } catch (_) {}
   if (!context.mounted) return;
-  await showDialog<void>(
+  await showDialog<void>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
@@ -513,7 +513,7 @@ Future<void> showMailCacheSettings(BuildContext context) async {
   var size = await cache.size();
   if (!context.mounted) return;
   String mb(int b) => '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
-  await showDialog<void>(
+  await showDialog<void>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
@@ -577,7 +577,7 @@ Future<void> showMailCacheSettings(BuildContext context) async {
 /// Rückfrage beim Markieren als Spam: `true` = mit Absenderregel, `false` = nur diese Mails, `null` = abbrechen.
 Future<bool?> askSpamRule(BuildContext context, Set<String> addrs) {
   final who = addrs.isEmpty ? 'diesen Absendern' : addrs.length == 1 ? addrs.first : '${addrs.length} Absendern';
-  return showDialog<bool>(
+  return showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => AlertDialog(
       key: const Key('spam-rule-dialog'),

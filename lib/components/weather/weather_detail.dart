@@ -8,14 +8,20 @@ import 'package:saber/data/weather/weather_service.dart';
 /// Öffnet das schwebende Wetter-Fenster (alle gemerkten Orte); ohne Fensterebene wie bisher das große Fenster.
 Future<void> showWeatherDetail(BuildContext context) async {
   if (FederPip.open(PipKind.weather)) return;
-  await showDialog<void>(context: context, builder: (_) => const WeatherDetail());
+  await showDialog<void>(useRootNavigator: false, context: context, builder: (_) => const WeatherDetail());
 }
 
 class WeatherDetail extends StatefulWidget {
-  const WeatherDetail({super.key, this.forecast});
+  const WeatherDetail({super.key, this.forecast, this.title, this.onRefresh});
 
-  /// Für Tests: feste Vorhersage statt der geladenen.
+  /// Vorhersage eines bestimmten Orts (gemerkter Ort, Tests); ohne Angabe die des Standorts.
   final WxForecast? forecast;
+
+  /// Ortsname in der Kopfzeile (bei [forecast] der Name dieses Orts).
+  final String? title;
+
+  /// Aktualisieren für einen bestimmten Ort; bei fester [forecast] ohne diesen Rückruf fehlt der Knopf.
+  final VoidCallback? onRefresh;
 
   @override
   State<WeatherDetail> createState() => _WeatherDetailState();
@@ -76,13 +82,14 @@ class _WeatherDetailState extends State<WeatherDetail> {
               padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
               child: Row(
                 children: [
-                  Expanded(child: Text(w.place.isEmpty ? 'Wetter' : w.place, style: theme.textTheme.titleLarge, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  IconButton(
-                    key: const Key('weather-refresh'),
-                    tooltip: 'Aktualisieren',
-                    icon: const Icon(Icons.refresh),
-                    onPressed: w.loading ? null : () => w.refreshHome(force: true),
-                  ),
+                  Expanded(child: Text(widget.title ?? (w.place.isEmpty ? 'Wetter' : w.place), style: theme.textTheme.titleLarge, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  if (widget.forecast == null || widget.onRefresh != null)
+                    IconButton(
+                      key: const Key('weather-refresh'),
+                      tooltip: 'Aktualisieren',
+                      icon: const Icon(Icons.refresh),
+                      onPressed: widget.forecast != null ? widget.onRefresh : (w.loading ? null : () => w.refreshHome(force: true)),
+                    ),
                   IconButton(key: const Key('weather-close'), tooltip: 'Schließen', icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).pop()),
                 ],
               ),
@@ -152,7 +159,7 @@ class _WeatherDetailState extends State<WeatherDetail> {
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text('${d.maxText} / ${d.minText}', style: theme.textTheme.bodyMedium),
+                              Text('${d.maxText} / ${d.minText}', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
                               const SizedBox(width: 8),
                               Icon(Icons.water_drop_outlined, size: 13, color: theme.colorScheme.primary),
                               Text('${d.rain}%', style: theme.textTheme.bodySmall),

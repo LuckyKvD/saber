@@ -387,7 +387,7 @@ class _DashMailCardState extends State<DashMailCard> {
 Future<Map<String, dynamic>?> _mailSettings(BuildContext context, DashHost host, DashItem item) async {
   var anzahl = _int(item.settings, 'anzahl', 8);
   var ungelesen = item.settings['ungelesen'] == true;
-  return showDialog<Map<String, dynamic>>(
+  return showDialog<Map<String, dynamic>>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(
@@ -784,7 +784,7 @@ Future<Map<String, dynamic>?> _wechselSettings(BuildContext context, DashHost ho
   final removed = <int>[];
   final added = <int>[];
   var sek = rotatorSeconds(item.settings);
-  return showDialog<Map<String, dynamic>>(
+  return showDialog<Map<String, dynamic>>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(

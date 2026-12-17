@@ -12,7 +12,7 @@ Future<bool> captureTaskByVoice(
   required List<DavCollection> lists,
   String? preferredListUrl,
 }) async {
-  final text = await showModalBottomSheet<String>(
+  final text = await showModalBottomSheet<String>(useRootNavigator: false, 
     context: context,
     isDismissible: false,
     enableDrag: false,
@@ -25,7 +25,7 @@ Future<bool> captureTaskByVoice(
 /// Termin per Sprache: zuhören, Titel sowie Datum und Uhrzeit erkennen. Den Termin-Editor öffnet der Aufrufer
 /// (er muss vorher den Kalenderspeicher laden). `null` bei Abbruch.
 Future<({String title, DateTime? day})?> listenForEvent(BuildContext context) async {
-  final text = await showModalBottomSheet<String>(
+  final text = await showModalBottomSheet<String>(useRootNavigator: false, 
     context: context,
     isDismissible: false,
     enableDrag: false,

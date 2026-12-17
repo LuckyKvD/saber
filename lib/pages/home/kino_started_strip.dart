@@ -32,7 +32,7 @@ class KinoStartedTile extends StatelessWidget {
 
   void _menu(BuildContext context, KinoStarted s) {
     final e = s.entry;
-    showModalBottomSheet<void>(
+    showModalBottomSheet<void>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(

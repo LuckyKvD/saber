@@ -23,7 +23,7 @@ Future<void> showGameStats(BuildContext context) {
     'Beste Zeit: ${r.bestSeconds == null ? '–' : GameStats.formatSeconds(r.bestSeconds!)}',
     'Wenigste Züge: ${r.bestMoves ?? '–'}',
   ];
-  return showDialog<void>(
+  return showDialog<void>(useRootNavigator: false, 
     context: context,
     builder: (c) => AlertDialog(
       key: const Key('game-stats-dialog'),
@@ -74,7 +74,7 @@ Future<void> showGameStats(BuildContext context) {
 }
 
 Future<void> _confirmReset(BuildContext context) async {
-  final ok = await showDialog<bool>(
+  final ok = await showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (c) => AlertDialog(
       title: const Text('Bestenliste zurücksetzen?'),

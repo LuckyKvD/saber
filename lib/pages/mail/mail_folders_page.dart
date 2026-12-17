@@ -43,7 +43,7 @@ class _MailFoldersPageState extends State<MailFoldersPage> {
 
   Future<String?> _askName(String title, {String initial = ''}) {
     final c = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
@@ -57,7 +57,7 @@ class _MailFoldersPageState extends State<MailFoldersPage> {
   }
 
   Future<void> _create() async {
-    final parent = await showModalBottomSheet<String>(
+    final parent = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -89,7 +89,7 @@ class _MailFoldersPageState extends State<MailFoldersPage> {
   }
 
   Future<void> _delete(MailFolder f) async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Ordner löschen?'),

@@ -79,7 +79,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
 
   Future<String?> _ask(String title, {String initial = ''}) async {
     final c = TextEditingController(text: initial);
-    final r = await showDialog<String>(
+    final r = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
@@ -94,7 +94,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
   }
 
   Future<bool> _confirm(String title, String text, {String ok = 'Löschen'}) async =>
-      await showDialog<bool>(
+      await showDialog<bool>(useRootNavigator: false, 
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(title),
@@ -119,7 +119,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
     }
 
     walk(_cache.tree, 1);
-    return showDialog<int>(
+    return showDialog<int>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SimpleDialog(
         title: Text(title),
@@ -152,7 +152,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
     final desc = TextEditingController(text: b?.description ?? '');
     final tags = TextEditingController(text: b?.tags.join(', ') ?? '');
     var folder = b != null ? (b.folders.isEmpty ? -1 : b.folders.first) : _cur;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(

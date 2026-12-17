@@ -23,7 +23,7 @@ class SaberImportButton extends HookWidget {
 /// Öffnet den Import. Ohne eingerichtete Verschlüsselung erklärt ein Hinweis, was fehlt.
 Future<void> showSaberImportDialog(BuildContext context) {
   if (stows.key.value.isEmpty) {
-    return showDialog<void>(
+    return showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Import aus Saber'),
@@ -36,7 +36,7 @@ Future<void> showSaberImportDialog(BuildContext context) {
       ),
     );
   }
-  return showDialog<void>(
+  return showDialog<void>(useRootNavigator: false, 
     context: context,
     barrierDismissible: false,
     builder: (_) => const _ImportDialog(),

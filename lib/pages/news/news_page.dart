@@ -132,7 +132,7 @@ class _NewsPageState extends State<NewsPage> {
   }
 
   Future<void> _deleteFeed(NewsFeed f) async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Feed löschen?'),
@@ -170,7 +170,7 @@ class _NewsPageState extends State<NewsPage> {
   }
 
   Future<String?> _askName(String title, String label, {String initial = ''}) {
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (_) => _NameDialog(title: title, label: label, initial: initial),
     );
@@ -198,7 +198,7 @@ class _NewsPageState extends State<NewsPage> {
   }
 
   Future<void> _deleteFolder(NewsFolder f, int feedCount) async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Ordner löschen?'),
@@ -232,7 +232,7 @@ class _NewsPageState extends State<NewsPage> {
 
   Future<void> _moveFeed(NewsFeed f) async {
     // -1 = ohne Ordner (null lässt sich im Dialog nicht von „abgebrochen“ unterscheiden).
-    final pick = await showDialog<int>(
+    final pick = await showDialog<int>(useRootNavigator: false, 
       context: context,
       builder: (c) => SimpleDialog(
         title: Text('„${f.title}“ verschieben nach'),
@@ -533,7 +533,7 @@ class _AddFeedDialogState extends State<_AddFeedDialog> {
 }
 
 Future<bool> _confirmMarkAll(BuildContext context, String name, {int? unread}) async {
-  final r = await showDialog<bool>(
+  final r = await showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (c) => AlertDialog(
       title: const Text('Alle als gelesen markieren?'),
@@ -903,7 +903,7 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
     }
     final delta = newsDelta(text, heading: whole ? _item.title : null, source: _source);
     final docs = _docs.listDocs();
-    final pick = await showDialog<String>(
+    final pick = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SimpleDialog(
         title: Text(whole ? 'Ganzen Artikel übernehmen in' : 'Markierten Text übernehmen in'),
@@ -927,7 +927,7 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
       String path;
       if (pick.isEmpty) {
         final base = _item.title.trim().replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-        final name = await showDialog<String>(
+        final name = await showDialog<String>(useRootNavigator: false, 
           context: context,
           builder: (_) => _NameDialog(
             title: 'Name des Dokuments',

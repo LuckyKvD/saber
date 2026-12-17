@@ -576,7 +576,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final picked = stows.dashFavContacts.value.toSet();
     var wantNew = false;
     (ContactAction, DavContact)? wantAct;
-    final res = await showDialog<Set<String>>(
+    final res = await showDialog<Set<String>>(useRootNavigator: false, 
       context: context,
       builder: (c) {
         final sel = {...picked};
@@ -711,7 +711,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       await Phone.call(c.phones.first.number);
       return;
     }
-    final n = await showModalBottomSheet<DavPhone>(
+    final n = await showModalBottomSheet<DavPhone>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -763,7 +763,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (!mounted) return;
     final selCal = stows.dashCalendars.value.toSet();
     final selList = stows.dashTaskLists.value.toSet();
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
@@ -1008,7 +1008,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       for (final e in _monthEvents)
         if (e.start.isBefore(next) && (e.end.isAfter(d) || e.start == d)) e,
     ];
-    final picked = await showModalBottomSheet<DavEvent?>(
+    final picked = await showModalBottomSheet<DavEvent?>(useRootNavigator: false, 
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
@@ -1419,7 +1419,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
 
   /// Langes Drücken auf einen Kontakt: bearbeiten oder löschen (kein ⋮ in der schmalen Karte).
   Future<void> _contactSheet(DavContact c) async {
-    final a = await showModalBottomSheet<ContactAction>(
+    final a = await showModalBottomSheet<ContactAction>(useRootNavigator: false, 
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(

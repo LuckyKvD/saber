@@ -42,7 +42,7 @@ class MessagePopup {
         final m = _queue.removeAt(0);
         final ctx = kinoNavigatorKey.currentState?.overlay?.context;
         if (ctx == null || !ctx.mounted) return;
-        final open = await showDialog<bool>(
+        final open = await showDialog<bool>(useRootNavigator: false, 
           context: ctx,
           barrierDismissible: false,
           builder: (_) => MessageDialog(alert: m),

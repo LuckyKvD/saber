@@ -14,7 +14,7 @@ String newDocImageId() => 'i${DateTime.now().microsecondsSinceEpoch.toRadixStrin
 /// und liefert es als [DocImage] (zunächst „im Text“). Gibt null zurück, wenn
 /// abgebrochen wurde oder das Bild nicht lesbar ist.
 Future<DocImage?> pickDocImage(BuildContext context, {required double maxWidthPt}) async {
-  final source = await showModalBottomSheet<PhotoSource>(
+  final source = await showModalBottomSheet<PhotoSource>(useRootNavigator: false, 
     context: context,
     builder: (context) => SafeArea(
       child: Column(

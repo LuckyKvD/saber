@@ -83,7 +83,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
 
   Future<void> _bookMenu(PdfBook b) async {
     final fav = lib.isFavorite(b);
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: Column(
@@ -116,7 +116,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
     if (choice == 'info' && mounted) {
       final mb = b.size / (1024 * 1024);
       final d = b.modified > 0 ? DateTime.fromMillisecondsSinceEpoch(b.modified) : null;
-      await showDialog<void>(
+      await showDialog<void>(useRootNavigator: false, 
         context: context,
         builder: (c) => AlertDialog(
           title: Text(b.title),
@@ -132,7 +132,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
   }
 
   Future<void> _rootsDialog() async {
-    await showDialog<void>(
+    await showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(

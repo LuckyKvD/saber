@@ -55,7 +55,7 @@ class _GameAppsSectionState extends State<GameAppsSection> {
   }
 
   Future<void> _add() async {
-    final chosen = await showDialog<Set<String>>(context: context, builder: (_) => _GameAppPicker(already: _packages.toSet()));
+    final chosen = await showDialog<Set<String>>(useRootNavigator: false, context: context, builder: (_) => _GameAppPicker(already: _packages.toSet()));
     if (chosen == null || chosen.isEmpty) return;
     _save(GameApps.add(_packages, chosen));
   }

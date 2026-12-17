@@ -89,7 +89,7 @@ class _DiaryMapPageState extends State<DiaryMapPage> {
   }
 
   void _showDay(DateTime day) {
-    showModalBottomSheet<void>(
+    showModalBottomSheet<void>(useRootNavigator: false, 
       context: context,
       builder: (sheetContext) => SafeArea(
         child: ListTile(

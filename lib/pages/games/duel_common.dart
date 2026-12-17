@@ -27,7 +27,7 @@ Future<bool?> showDuelEnd(BuildContext context, {required String game, required 
   if (outcome == DuelOutcome.win) {
     return showWinCelebration(context, title: 'Gewonnen!', badge: rec.streak >= 2 ? '${rec.streak} Siege in Folge!' : null, lines: [reason, summary], againKey: againKey);
   }
-  return showDialog<bool>(
+  return showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (c) => AlertDialog(
       title: Text(outcome == DuelOutcome.loss ? 'Verloren' : 'Remis'),
@@ -65,7 +65,7 @@ Future<NewDuel?> showNewDuelDialog(BuildContext context, {required String title,
   final name = TextEditingController(text: duelDefaultName(title));
   final p1 = TextEditingController(text: whiteLabel);
   final p2 = TextEditingController(text: blackLabel);
-  return showDialog<NewDuel>(
+  return showDialog<NewDuel>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setS) => AlertDialog(
@@ -140,7 +140,7 @@ String duelModeText(SavedGame g) => g.mode == 'ai' ? 'gegen den Computer (${duel
 
 /// Liste der gemerkten Partien zum Wiederaufrufen oder Löschen.
 Future<SavedGame?> showSavedGamesDialog(BuildContext context, String game, {String? currentId}) {
-  return showDialog<SavedGame>(
+  return showDialog<SavedGame>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setS) {
@@ -186,7 +186,7 @@ Future<SavedGame?> showSavedGamesDialog(BuildContext context, String game, {Stri
 /// Ende einer Partie zwischen Menschen (keine Bestenliste). true = neues Spiel.
 Future<bool?> showHumanEnd(BuildContext context, {required String title, required String reason, required Key againKey, bool celebrate = false}) {
   if (celebrate) return showWinCelebration(context, title: title, lines: [reason], againKey: againKey);
-  return showDialog<bool>(
+  return showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (c) => AlertDialog(
       title: Text(title),

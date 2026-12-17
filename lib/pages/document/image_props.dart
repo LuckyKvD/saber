@@ -18,7 +18,7 @@ Future<bool> showImageProps(BuildContext context, DocImage meta) async {
   var mode = meta.mode;
   var hrel = meta.hrel;
   var vrel = meta.vrel;
-  final ok = await showDialog<bool>(
+  final ok = await showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(

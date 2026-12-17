@@ -144,7 +144,7 @@ abstract class FederDock {
   /// Mikrofon-Knopf: alles, was man schnell erfassen will, an einer Stelle.
   static Future<void> openCapture(BuildContext context) async {
     final voice = Speech.supported;
-    final pick = await showModalBottomSheet<String>(
+    final pick = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       showDragHandle: true,
       isScrollControlled: true,

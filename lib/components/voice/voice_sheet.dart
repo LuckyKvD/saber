@@ -16,7 +16,7 @@ import 'package:saber/pages/calendar/note_reminders_page.dart';
 /// ohne ist es die Schnellaufnahme und die Liste zeigt alle.
 /// Die Aufnahme beginnt nie von selbst: erst der Knopf „Aufnahme starten“ startet sie.
 Future<void> showVoiceSheet(BuildContext context, {String? noteName, void Function(String text)? onInsertText}) {
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<void>(useRootNavigator: false, 
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -363,7 +363,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
 
   Future<void> _move(VoiceNote v) async {
     final targets = <String>['', ...VoiceNotes.allFolders()]..remove(v.folder);
-    final dest = await showModalBottomSheet<String>(
+    final dest = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: ListView(

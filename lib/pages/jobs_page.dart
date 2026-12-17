@@ -86,7 +86,7 @@ class _JobsPageState extends State<JobsPage> {
   }
 
   Future<void> _discardAll() async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Alle verwerfen?'),

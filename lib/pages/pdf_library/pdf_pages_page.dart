@@ -322,7 +322,7 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
       return;
     }
     if (widget.book.size > 400 * 1048576) {
-      await showDialog<void>(
+      await showDialog<void>(useRootNavigator: false, 
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Datei zu groß'),
@@ -334,7 +334,7 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
     }
     final kept = _items.where((e) => !e.blank).map((e) => e.src).toSet();
     final removed = _doc.pages.length - kept.length;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('PDF neu schreiben?'),
@@ -406,7 +406,7 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
     } on Object catch (e) {
       PdfPerfLog.add('Neu schreiben fehlgeschlagen: $e');
       if (mounted) {
-        await showDialog<void>(
+        await showDialog<void>(useRootNavigator: false, 
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('Neu schreiben nicht möglich'),
@@ -430,7 +430,7 @@ class _PdfPagesPageState extends State<PdfPagesPage> {
       canPop: !_changed,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final r = await showDialog<bool>(
+        final r = await showDialog<bool>(useRootNavigator: false, 
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('Änderungen verwerfen?'),

@@ -105,7 +105,7 @@ class SettingsColor extends HookWidget {
         final previousColor = color;
         pref.value = _lastKnownColor; // enable accent color
 
-        final bool? confirmChange = await showDialog(
+        final bool? confirmChange = await showDialog(useRootNavigator: false, 
           context: context,
           builder: buildDialog,
         );

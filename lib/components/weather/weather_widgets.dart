@@ -5,7 +5,7 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/weather/weather_service.dart';
 
 void showWeatherSheet(BuildContext context) {
-  showModalBottomSheet<void>(
+  showModalBottomSheet<void>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => SafeArea(
       child: ListenableBuilder(

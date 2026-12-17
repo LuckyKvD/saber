@@ -16,7 +16,7 @@ Future<bool> saveBookmarkDialog(
     );
     return false;
   }
-  final ok = await showDialog<bool>(
+  final ok = await showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (_) => _BookmarkDialog(url: url, title: title, description: description),
   );

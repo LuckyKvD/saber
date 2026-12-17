@@ -246,7 +246,7 @@ class _CalcPageState extends State<CalcPage> {
 
   Future<String?> _askName(String title, String initial) {
     final ctl = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
@@ -284,7 +284,7 @@ class _CalcPageState extends State<CalcPage> {
       _snack(sheets ? 'Es gibt noch keine Tabelle.' : 'Es gibt noch kein Dokument.');
       return null;
     }
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SimpleDialog(
         title: Text(sheets ? 'Tabelle wählen' : 'Dokument wählen'),
@@ -301,7 +301,7 @@ class _CalcPageState extends State<CalcPage> {
       _snack('Der Streifen ist noch leer.');
       return;
     }
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
@@ -370,7 +370,7 @@ class _CalcPageState extends State<CalcPage> {
 
   Future<void> _clearTape() async {
     if (c.tape.isEmpty) return;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Streifen leeren?'),

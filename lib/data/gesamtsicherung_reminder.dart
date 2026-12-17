@@ -42,7 +42,7 @@ abstract final class GesamtsicherungReminder {
     stows.gesamtRemindAsked.value = now.toIso8601String();
     final last = DateTime.tryParse(stows.gesamtLast.value);
     final text = last == null ? 'Es gibt noch keine Gesamtsicherung.' : 'Die letzte Gesamtsicherung ist ${now.difference(last).inDays} Tage alt.';
-    final go = await showDialog<bool>(
+    final go = await showDialog<bool>(useRootNavigator: false, 
       context: ctx,
       builder: (c) => AlertDialog(
         key: const Key('gesamt-reminder'),

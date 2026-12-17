@@ -135,7 +135,7 @@ class _MediathekTabState extends State<_MediathekTab> {
   }
 
   Future<void> _pickChannel() async {
-    final c = await showModalBottomSheet<String>(
+    final c = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: ListView(
@@ -152,7 +152,7 @@ class _MediathekTabState extends State<_MediathekTab> {
   }
 
   Future<void> _pickMinutes() async {
-    final m = await showModalBottomSheet<int>(
+    final m = await showModalBottomSheet<int>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -318,7 +318,7 @@ class _MediathekTabState extends State<_MediathekTab> {
           // ohne Liste: nur Vorschläge
         }
         if (!mounted) return;
-        final plan = await showDialog<MediaSavePlan>(context: context, builder: (_) => SaveDialog(item: i, dirs: dirs));
+        final plan = await showDialog<MediaSavePlan>(useRootNavigator: false, context: context, builder: (_) => SaveDialog(item: i, dirs: dirs));
         err = plan == null ? null : await saver.save(i, plan);
       }
     } else if (e.active) {
@@ -513,7 +513,7 @@ class _LivePanelState extends State<LivePanel> {
   Future<void> _edit([LiveChannel? old]) async {
     final name = TextEditingController(text: old?.name ?? '');
     final url = TextEditingController(text: old?.url ?? '');
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(old == null ? 'Sender hinzufügen' : 'Sender bearbeiten'),
@@ -541,7 +541,7 @@ class _LivePanelState extends State<LivePanel> {
   }
 
   Future<void> _delete(LiveChannel c) async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Sender löschen?'),
@@ -556,7 +556,7 @@ class _LivePanelState extends State<LivePanel> {
   }
 
   Future<void> _reset() async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Startliste wiederherstellen?'),
@@ -570,7 +570,7 @@ class _LivePanelState extends State<LivePanel> {
     if (ok == true) setState(LiveTv.reset);
   }
 
-  Future<void> _showInfo(LiveChannel c, NowShow n) => showDialog<void>(
+  Future<void> _showInfo(LiveChannel c, NowShow n) => showDialog<void>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(n.title),

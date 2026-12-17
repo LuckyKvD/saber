@@ -91,7 +91,7 @@ class _PageOverviewState extends State<PageOverview> {
   Future<void> _deleteSelected() async {
     final pages = _selected.toList()..sort((a, b) => b - a);
     if (pages.isEmpty) return;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (context) => AlertDialog(
         title: Text('${pages.length} Seite(n) löschen?'),

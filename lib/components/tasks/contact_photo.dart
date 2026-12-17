@@ -41,7 +41,7 @@ Future<Uint8List?> pickContactPhoto(BuildContext context) async => (await pickCo
 /// Wie [pickContactPhoto], liefert aber zusätzlich das Original, damit das Foto später
 /// ohne Qualitätsverlust neu eingepasst werden kann. Nach der Auswahl öffnet sich der Einpass-Dialog.
 Future<({Uint8List photo, Uint8List original})?> pickContactPhotoWithSource(BuildContext context) async {
-  final source = await showModalBottomSheet<PhotoSource>(
+  final source = await showModalBottomSheet<PhotoSource>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(

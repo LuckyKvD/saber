@@ -11,7 +11,7 @@ const _suitLabels = ['Kreuz (grün)', 'Pik (blau)', 'Karo (orange)', 'Herz (rot)
 /// Kartenstil wählen (gezeichnet oder Bildkarten), Rückseite wählen und einen Kartensatz als ZIP einlesen.
 Future<void> showCardStyleDialog(BuildContext context) {
   unawaited(CardImages.instance.load());
-  return showDialog<void>(context: context, builder: (_) => const _CardStyleDialog());
+  return showDialog<void>(useRootNavigator: false, context: context, builder: (_) => const _CardStyleDialog());
 }
 
 class _CardStyleDialog extends StatefulWidget {
@@ -47,7 +47,7 @@ class _CardStyleDialogState extends State<_CardStyleDialog> {
   }
 
   Future<void> _remove() async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Kartensatz löschen?'),

@@ -38,7 +38,7 @@ Future<NewLudo?> showNewLudoDialog(BuildContext context) {
   final game = TextEditingController(text: duelDefaultName('Ludo'));
   var table = false;
   var level = stows.duelLevel.value.clamp(1, 3).toInt();
-  return showDialog<NewLudo>(
+  return showDialog<NewLudo>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setS) {

@@ -22,7 +22,7 @@ class ServerCleanupTile extends HookWidget {
         'Löscht leere Löschmarken auf der Nextcloud (entstehen beim '
         'Verschieben, Umbenennen und Löschen). Deine Notizen bleiben.',
       ),
-      onTap: () => showDialog<void>(
+      onTap: () => showDialog<void>(useRootNavigator: false, 
         context: context,
         barrierDismissible: false,
         builder: (_) => const _CleanupDialog(),

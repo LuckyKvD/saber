@@ -60,7 +60,7 @@ class _FavoritesStripState extends State<FavoritesStrip> {
     final b = _pdfBook(f);
     if (b == null) return;
     final off = ResumeReminders.instance.isOff('p:${b.key}');
-    showModalBottomSheet<void>(
+    showModalBottomSheet<void>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(

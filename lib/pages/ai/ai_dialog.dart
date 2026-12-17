@@ -38,7 +38,7 @@ Future<AiOutcome?> showAiTaskDialog(
   String? formulaContext,
   Future<String> Function({required String system, required String user})? complete,
 }) {
-  return showDialog<AiOutcome>(
+  return showDialog<AiOutcome>(useRootNavigator: false, 
     context: context,
     barrierDismissible: false,
     builder: (_) => _AiDialog(

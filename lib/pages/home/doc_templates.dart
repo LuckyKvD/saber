@@ -48,7 +48,7 @@ class _DocTemplatesPageState extends State<DocTemplatesPage> {
 
   Future<String?> _askText(String title, String initial) {
     final controller = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
@@ -76,7 +76,7 @@ class _DocTemplatesPageState extends State<DocTemplatesPage> {
   }
 
   Future<void> _menu(String name) async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: Column(
@@ -116,7 +116,7 @@ class _DocTemplatesPageState extends State<DocTemplatesPage> {
         }
         await Documents.move(path, '${Documents.templatesDir}/$n');
       case 'delete':
-        final ok = await showDialog<bool>(
+        final ok = await showDialog<bool>(useRootNavigator: false, 
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('Vorlage löschen?'),

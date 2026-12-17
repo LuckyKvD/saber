@@ -24,7 +24,7 @@ class MoveNoteButton extends StatelessWidget {
       padding: .zero,
       tooltip: t.home.moveNote.moveNote,
       onPressed: () {
-        showDialog(
+        showDialog(useRootNavigator: false, 
           context: context,
           builder: (BuildContext context) {
             return _MoveNoteDialog(

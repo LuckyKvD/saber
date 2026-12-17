@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
 
 /// Galerie aller Widget-Typen mit Vorschau. Antippen wählt den Typ.
-Future<DashWidgetType?> showDashGallery(BuildContext context) => showModalBottomSheet<DashWidgetType>(
+Future<DashWidgetType?> showDashGallery(BuildContext context) => showModalBottomSheet<DashWidgetType>(useRootNavigator: false, 
   context: context,
   isScrollControlled: true,
   showDragHandle: true,

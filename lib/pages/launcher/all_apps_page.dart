@@ -100,7 +100,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
 
   void _menu(LauncherApp a) {
     unawaited(
-      showModalBottomSheet<void>(
+      showModalBottomSheet<void>(useRootNavigator: false, 
         context: context,
         builder: (ctx) => SafeArea(
           child: Column(
@@ -235,7 +235,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
     final current = AppFolders.folderOf(folders, a.package);
     const newFolder = '\u0000neu';
     const leave = '\u0000raus';
-    final pick = await showModalBottomSheet<String>(
+    final pick = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: ListView(
@@ -266,7 +266,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
 
   Future<String?> _askName({required String title, required String initial}) {
     final c = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
@@ -305,7 +305,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
   Future<List<String>?> _pickApps({required String title, required Set<String> exclude}) {
     final seen = <String>{};
     final all = [for (final a in LauncherApi.apps.value) if (!exclude.contains(a.package) && seen.add(a.package)) a];
-    return showDialog<List<String>>(
+    return showDialog<List<String>>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => _AppPickerDialog(title: title, apps: all),
     );
@@ -323,7 +323,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
 
   void _openFolder(AppFolder f) {
     unawaited(
-      showDialog<void>(
+      showDialog<void>(useRootNavigator: false, 
         context: context,
         builder: (ctx) => _FolderDialog(
           folderId: f.id,

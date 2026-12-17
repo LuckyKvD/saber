@@ -97,7 +97,7 @@ Future<void> showCondManager(
   required VoidCallback before,
   required VoidCallback after,
 }) {
-  return showDialog<void>(
+  return showDialog<void>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setState) {
@@ -204,7 +204,7 @@ Future<CondRule?> showCondRuleEditor(
   };
   if (op.isEmpty) op = defaultOp(type);
 
-  return showDialog<CondRule>(
+  return showDialog<CondRule>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setState) {

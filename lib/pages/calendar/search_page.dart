@@ -42,7 +42,7 @@ class _CalendarSearchPageState extends State<CalendarSearchPage> {
   /// Schnellwahl für Zeiträume (z. B. Januar bis Februar).
   Future<void> _monthRange() async {
     final now = DateTime.now();
-    final r = await showDateRangePicker(
+    final r = await showDateRangePicker(useRootNavigator: false, 
       context: context,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),

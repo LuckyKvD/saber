@@ -186,7 +186,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
 
   Future<String?> _askTitle(String title, String initial) {
     final c = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
@@ -266,7 +266,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Erst die Änderungen speichern oder verwerfen.')));
         return;
       }
-      final ok = await showDialog<bool>(
+      final ok = await showDialog<bool>(useRootNavigator: false, 
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Lesezeichen löschen?'),
@@ -813,7 +813,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
       return true;
     } on PdfSaveException catch (e) {
       if (mounted) {
-        await showDialog<void>(
+        await showDialog<void>(useRootNavigator: false, 
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('Speichern nicht möglich'),
@@ -881,7 +881,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
     await _load();
     if (!mounted) return;
     if (error != null) {
-      await showDialog<void>(
+      await showDialog<void>(useRootNavigator: false, 
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Neu schreiben nicht möglich'),
@@ -904,7 +904,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
   }
 
   Future<void> _askLeave() async {
-    final r = await showDialog<String>(
+    final r = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Ungespeicherte Anmerkungen'),

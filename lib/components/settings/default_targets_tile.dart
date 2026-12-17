@@ -17,7 +17,7 @@ class DefaultTargetsTile extends StatelessWidget {
       title: 'Standardkalender und Standardaufgabenliste',
       subtitle: 'Hier landen neue Termine und Aufgaben, wenn du beim Anlegen nichts anderes wählst.',
       icon: Icons.event_available_outlined,
-      onPressed: () => unawaited(showDialog<void>(context: context, builder: (_) => const _DefaultTargetsDialog())),
+      onPressed: () => unawaited(showDialog<void>(useRootNavigator: false, context: context, builder: (_) => const _DefaultTargetsDialog())),
     );
   }
 }

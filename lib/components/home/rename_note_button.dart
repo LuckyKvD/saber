@@ -26,7 +26,7 @@ class RenameNoteButton extends StatelessWidget {
       padding: .zero,
       tooltip: t.home.renameNote.renameNote,
       onPressed: () {
-        showDialog(
+        showDialog(useRootNavigator: false, 
           context: context,
           builder: (BuildContext context) {
             return _RenameNoteDialog(

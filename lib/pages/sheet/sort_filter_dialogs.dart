@@ -18,7 +18,7 @@ Future<FilterChoice?> showFilterDialog(
   required Set<String> hidden,
 }) {
   final hide = {...hidden};
-  return showDialog<FilterChoice>(
+  return showDialog<FilterChoice>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setState) => AlertDialog(
@@ -94,7 +94,7 @@ Future<SortChoice?> showSortDialog(
   var key = columns.first.$1;
   var asc = true;
   var hdr = header;
-  return showDialog<SortChoice>(
+  return showDialog<SortChoice>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setState) => AlertDialog(

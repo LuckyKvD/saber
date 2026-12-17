@@ -53,7 +53,7 @@ class _KinoDetailPageState extends State<KinoDetailPage> {
     final c = TextEditingController(text: e.title);
     List<TmdbHit> hits = const [];
     String? err;
-    final picked = await showDialog<TmdbHit>(
+    final picked = await showDialog<TmdbHit>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(

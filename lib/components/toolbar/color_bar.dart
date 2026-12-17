@@ -276,7 +276,7 @@ class _ColorBarState extends State<ColorBar> {
 
   /// Feder: Fenster mit allen Farben (angeheftet, zuletzt, Vorgaben, frei wählbar).
   Future<void> _openPalette(BuildContext context) {
-    return showDialog<void>(
+    return showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) {
@@ -358,7 +358,7 @@ class _ColorBarState extends State<ColorBar> {
   }
 
   void openColorPicker(BuildContext context) async {
-    final bool? confirmChange = await showDialog(
+    final bool? confirmChange = await showDialog(useRootNavigator: false, 
       context: context,
       builder: (BuildContext context) => _colorPickerDialog(context),
     );

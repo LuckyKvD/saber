@@ -19,7 +19,7 @@ List<String> allSheetPaths([String dir = Sheets.root]) {
 
 /// „Tabelle einfügen“: leere Tabelle oder Bereich aus einer Feder-Tabelle.
 Future<void> chooseAndInsertTable(BuildContext context, QuillController c, FederDoc doc) async {
-  final choice = await showModalBottomSheet<String>(
+  final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(
@@ -54,7 +54,7 @@ Future<void> insertFromSheet(BuildContext context, QuillController c, FederDoc d
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Es gibt noch keine Feder-Tabelle.')));
     return;
   }
-  final path = await showDialog<String>(
+  final path = await showDialog<String>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => SimpleDialog(
       title: const Text('Tabelle wählen'),

@@ -60,7 +60,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
 
   Future<String?> _askText(String title, String initial) {
     final controller = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
@@ -82,7 +82,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
   /// Fragt bei vorhandenen Vorlagen, ob leer oder aus einer Vorlage.
   Future<void> _newDocChooser() async {
     final templates = Documents.list(Documents.templatesDir).docs;
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
@@ -169,7 +169,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
       await Documents.save(path, result.doc);
       if (!mounted) return;
       if (result.notes.isNotEmpty) {
-        await showDialog<void>(
+        await showDialog<void>(useRootNavigator: false, 
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('Import abgeschlossen'),
@@ -204,7 +204,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
   /// Zielordner wählen (Ordner antippen = hinein, dann „Hierher verschieben“).
   Future<String?> _pickFolder() {
     var cur = Documents.root;
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) {
@@ -246,7 +246,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
 
   Future<void> _docMenu(String name) async {
     final path = '$dir/$name';
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: Column(
@@ -301,7 +301,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
         await Documents.move(path, '$dir/$newName');
         Favorites.instance.moved(path, '$dir/$newName');
       case 'delete':
-        final ok = await showDialog<bool>(
+        final ok = await showDialog<bool>(useRootNavigator: false, 
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('Dokument löschen?'),
@@ -324,7 +324,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
   }
 
   Future<void> _folderMenu(String name) async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: Column(

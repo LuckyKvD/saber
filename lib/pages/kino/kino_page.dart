@@ -70,7 +70,7 @@ class _KinoPageState extends State<KinoPage> {
 
   Future<void> _askKey() async {
     final c = TextEditingController(text: lib.tmdbKey);
-    final v = await showDialog<String>(
+    final v = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('TMDB-Schlüssel'),
@@ -94,9 +94,9 @@ class _KinoPageState extends State<KinoPage> {
     await lib.makeFrames();
   }
 
-  Future<void> _traktDialog() => showDialog<void>(context: context, builder: (_) => const TraktDialog());
+  Future<void> _traktDialog() => showDialog<void>(useRootNavigator: false, context: context, builder: (_) => const TraktDialog());
 
-  void _about() => showDialog<void>(
+  void _about() => showDialog<void>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Feder-Kino'),
@@ -278,7 +278,7 @@ class _KinoPageState extends State<KinoPage> {
   Future<void> _pickGenre() async {
     final counts = lib.genreCounts(lib.entries);
     final none = lib.entries.where((e) => lib.genresOf(e).isEmpty).length;
-    final res = await showModalBottomSheet<String>(
+    final res = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
@@ -302,7 +302,7 @@ class _KinoPageState extends State<KinoPage> {
   Future<void> _pickCountry() async {
     final counts = lib.countryCounts(lib.entries);
     final none = lib.entries.where((e) => lib.countriesOf(e).isEmpty).length;
-    final res = await showModalBottomSheet<String>(
+    final res = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(

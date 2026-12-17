@@ -46,7 +46,7 @@ class _AnimationFiguresTileState extends State<AnimationFiguresTile> {
   }
 
   Future<void> _remove(int slot) async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Figur löschen?'),

@@ -63,7 +63,7 @@ class ShelfTabs extends StatelessWidget {
   }
 
   Future<void> _showMenu(BuildContext context, String folder) async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (context) => SafeArea(
         child: Column(
@@ -96,7 +96,7 @@ class ShelfTabs extends StatelessWidget {
     );
     if (!context.mounted) return;
     if (choice == 'rename') {
-      await showDialog(
+      await showDialog(useRootNavigator: false, 
         context: context,
         builder: (context) => RenameFolderDialog(
           folderName: folder,
@@ -112,7 +112,7 @@ class ShelfTabs extends StatelessWidget {
       );
       if (target != null) await moveFolder(folder, target);
     } else if (choice == 'delete') {
-      await showDialog(
+      await showDialog(useRootNavigator: false, 
         context: context,
         builder: (context) => DeleteFolderDialog(
           folderName: folder,
@@ -124,7 +124,7 @@ class ShelfTabs extends StatelessWidget {
   }
 
   Future<void> _newShelf(BuildContext context) {
-    return showDialog(
+    return showDialog(useRootNavigator: false, 
       context: context,
       builder: (context) =>
           NewFolderDialog(createFolder: createFolder, doesFolderExist: _exists),
@@ -132,7 +132,7 @@ class ShelfTabs extends StatelessWidget {
   }
 
   Future<void> _showAll(BuildContext context) async {
-    await showModalBottomSheet<void>(
+    await showModalBottomSheet<void>(useRootNavigator: false, 
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(

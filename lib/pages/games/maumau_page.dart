@@ -140,7 +140,7 @@ class _MauMauPageState extends State<MauMauPage> with WidgetsBindingObserver {
 
   Future<void> _askName() async {
     final ctrl = TextEditingController(text: stows.maumauName.value);
-    final name = await showDialog<String>(
+    final name = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Dein Name bei Mau-Mau'),
@@ -206,7 +206,7 @@ class _MauMauPageState extends State<MauMauPage> with WidgetsBindingObserver {
     });
   }
 
-  Future<Suit?> _askSuit() => showDialog<Suit>(
+  Future<Suit?> _askSuit() => showDialog<Suit>(useRootNavigator: false, 
     context: context,
     builder: (c) => SimpleDialog(
       title: const Text('Welche Farbe wünschst du dir?'),
@@ -291,7 +291,7 @@ class _MauMauPageState extends State<MauMauPage> with WidgetsBindingObserver {
             key: const Key('maumau-rules-btn'),
             tooltip: 'Regeln',
             icon: const Icon(Icons.help_outline),
-            onPressed: () => showDialog<void>(
+            onPressed: () => showDialog<void>(useRootNavigator: false, 
               context: context,
               builder: (c) => AlertDialog(
                 content: const SingleChildScrollView(child: _Rules()),

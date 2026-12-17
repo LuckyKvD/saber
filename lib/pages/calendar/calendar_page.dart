@@ -126,7 +126,7 @@ class _CalendarPageState extends State<CalendarPage> {
   Future<void> _showTask(CalOccurrence o) async {
     final t = _tasksByHref[o.event.href];
     if (t == null) return;
-    final action = await showModalBottomSheet<String>(
+    final action = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       showDragHandle: true,
       builder: (c) => SafeArea(
@@ -315,7 +315,7 @@ class _CalendarPageState extends State<CalendarPage> {
     }
     final cal = repo.calendar(e.calendarUrl);
     final readOnly = cal?.readOnly ?? false;
-    final action = await showModalBottomSheet<String>(
+    final action = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -440,7 +440,7 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   Future<void> _filter() async {
-    await showModalBottomSheet<void>(
+    await showModalBottomSheet<void>(useRootNavigator: false, 
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -1235,7 +1235,7 @@ class _JumpDateDialogState extends State<_JumpDateDialog> {
   }
 
   Future<void> _pick() async {
-    final d = await showDatePicker(
+    final d = await showDatePicker(useRootNavigator: false, 
       context: context,
       initialDate: CalFormat.parseDate(_c.text) ?? widget.initial,
       firstDate: DateTime(1900),

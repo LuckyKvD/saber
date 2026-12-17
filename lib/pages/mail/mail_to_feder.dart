@@ -208,7 +208,7 @@ Future<void> convertAttachmentToFeder(BuildContext context, MailContent c, MailA
   final messenger = ScaffoldMessenger.of(context);
   final router = GoRouter.of(context);
   void say(String t) => messenger.showSnackBar(SnackBar(content: Text(t)));
-  final choice = await showModalBottomSheet<FederTarget>(
+  final choice = await showModalBottomSheet<FederTarget>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(

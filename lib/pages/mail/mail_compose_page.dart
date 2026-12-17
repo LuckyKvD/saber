@@ -88,7 +88,7 @@ Future<void> openMailCompose(BuildContext context, {required List<MailAccount> a
   final status = ValueNotifier<String>('Wird gesendet …');
   final cancelled = Completer<void>();
   final sheet = nav.context.mounted
-      ? showModalBottomSheet<void>(
+      ? showModalBottomSheet<void>(useRootNavigator: false, 
           context: nav.context,
           isDismissible: false,
           enableDrag: false,
@@ -272,7 +272,7 @@ class _MailComposePageState extends State<MailComposePage> {
 
   Future<bool> _confirmLeave() async {
     if (!_dirty) return true;
-    final r = await showDialog<String>(
+    final r = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Mail nicht gesendet'),
@@ -595,7 +595,7 @@ Future<Set<int>?> askAttachments(BuildContext context, MailContent c, ComposeKin
   if (c.attachments.isEmpty) return <int>{};
   final fwd = kind == ComposeKind.weiterleiten;
   final on = <int>{if (fwd) for (var i = 0; i < c.attachments.length; i++) i};
-  return showDialog<Set<int>>(
+  return showDialog<Set<int>>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) => AlertDialog(

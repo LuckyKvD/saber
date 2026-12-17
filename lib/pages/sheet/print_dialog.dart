@@ -24,7 +24,7 @@ Future<PrintChoice?> showPrintDialog(
   final percent = TextEditingController(text: '${o.percent}');
   final header = TextEditingController(text: o.header);
   final footer = TextEditingController(text: o.footer);
-  return showDialog<PrintChoice>(
+  return showDialog<PrintChoice>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setState) {

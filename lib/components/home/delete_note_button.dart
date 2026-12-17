@@ -21,7 +21,7 @@ class DeleteNoteButton extends StatelessWidget {
       padding: EdgeInsets.zero,
       tooltip: t.home.deleteNote,
       onPressed: () async {
-        await showDialog(
+        await showDialog(useRootNavigator: false, 
           context: context,
           builder: (context) => _DeleteNoteDialog(
             filesToDelete: filesToDelete,

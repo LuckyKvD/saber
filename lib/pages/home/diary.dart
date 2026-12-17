@@ -142,7 +142,7 @@ class _DiaryPageState extends State<DiaryPage> {
     final list = _entriesOf(day);
     if (list.isEmpty) return _openNew(day);
     if (list.length == 1) return _openEntry(list.first);
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (sheetContext) => SafeArea(
         child: Column(
@@ -187,7 +187,7 @@ class _DiaryPageState extends State<DiaryPage> {
   }
 
   Future<void> _entryMenu(String path) async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (sheetContext) => SafeArea(
         child: Column(
@@ -294,7 +294,7 @@ class _DiaryPageState extends State<DiaryPage> {
           parsed?.rest ?? '',
         );
       case 'delete':
-        final ok = await showDialog<bool>(
+        final ok = await showDialog<bool>(useRootNavigator: false, 
           context: context,
           builder: (dialogContext) => AlertDialog(
             title: const Text('Eintrag löschen?'),
@@ -368,7 +368,7 @@ class _DiaryPageState extends State<DiaryPage> {
 
   Future<String?> _askText(String title, String initial) {
     final controller = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(title),
@@ -407,7 +407,7 @@ class _DiaryPageState extends State<DiaryPage> {
 
   Future<void> _export() async {
     if (_exporting) return;
-    final scope = await showModalBottomSheet<DiaryExportScope>(
+    final scope = await showModalBottomSheet<DiaryExportScope>(useRootNavigator: false, 
       context: context,
       builder: (sheetContext) => SafeArea(
         child: Column(
@@ -454,7 +454,7 @@ class _DiaryPageState extends State<DiaryPage> {
       final today = DateTime(now.year, now.month, now.day);
       final first = days.isEmpty || days.first.isAfter(today) ? today : DateTime(days.first.year, days.first.month, days.first.day);
       final last = days.isEmpty || days.last.isBefore(today) ? today : DateTime(days.last.year, days.last.month, days.last.day);
-      range = await showDateRangePicker(
+      range = await showDateRangePicker(useRootNavigator: false, 
         context: context,
         firstDate: first,
         lastDate: last,

@@ -34,7 +34,7 @@ class _MailRulesPageState extends State<MailRulesPage> {
     var field = RuleField.from;
     final text = TextEditingController();
     MailFolder? target;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(

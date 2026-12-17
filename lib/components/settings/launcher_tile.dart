@@ -56,7 +56,7 @@ class _LauncherTileState extends State<LauncherTile> with WidgetsBindingObserver
   Future<void> _showExitReasons() async {
     final l = await LauncherApi.exitReasons();
     if (!mounted) return;
-    await showDialog<void>(
+    await showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Letzte Beendigungen von Feder'),

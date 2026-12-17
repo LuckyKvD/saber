@@ -22,7 +22,7 @@ class RenameFolderButton extends StatelessWidget {
       padding: .zero,
       tooltip: t.home.renameFolder.renameFolder,
       onPressed: () {
-        showDialog(
+        showDialog(useRootNavigator: false, 
           context: context,
           builder: (BuildContext context) {
             return RenameFolderDialog(

@@ -251,7 +251,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final hs = await SpellCheck.engine;
     final sugg = hs.suggest(issue.word, max: 6);
     if (!mounted) return;
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(

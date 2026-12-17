@@ -39,7 +39,7 @@ abstract class UpdateManager {
 
     if (!context.mounted) return;
     _hasShownUpdateDialog = true;
-    return await showDialog(
+    return await showDialog(useRootNavigator: false, 
       context: context,
       builder: (context) => const UpdateDialog(),
     );

@@ -9,7 +9,7 @@ Future<void> callNumbers(BuildContext context, List<String> numbers) async {
     await Phone.call(numbers.first);
     return;
   }
-  final pick = await showModalBottomSheet<String>(
+  final pick = await showModalBottomSheet<String>(useRootNavigator: false, 
     context: context,
     builder: (c) => SafeArea(
       child: Column(

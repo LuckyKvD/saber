@@ -28,7 +28,7 @@ class CoverNoteButton extends StatelessWidget {
       padding: EdgeInsets.zero,
       tooltip: 'Einband',
       onPressed: () async {
-        await showDialog<void>(
+        await showDialog<void>(useRootNavigator: false, 
           context: context,
           builder: (context) => _CoverDialog(filePath: existingPath),
         );
@@ -207,7 +207,7 @@ class _NewNotebookDialogState extends State<_NewNotebookDialog> {
 
 /// Fragt Titel, Einband und Seitenvorlage ab und oeffnet das neue Notizbuch.
 Future<void> startNewNotebook(BuildContext context, String? path) async {
-  final result = await showDialog<_NewNotebook>(
+  final result = await showDialog<_NewNotebook>(useRootNavigator: false, 
     context: context,
     builder: (context) => const _NewNotebookDialog(),
   );

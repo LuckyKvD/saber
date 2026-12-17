@@ -136,7 +136,7 @@ Future<Map<String, dynamic>?> _kinoSettings(BuildContext context, DashHost host,
   if (!context.mounted) return null;
   final lib = DashKinoDeps.library();
   if (lib.rootUri == null) {
-    await showDialog<void>(
+    await showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Kino'),
@@ -149,7 +149,7 @@ Future<Map<String, dynamic>?> _kinoSettings(BuildContext context, DashHost host,
   final entries = [...lib.entries]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
   var chosen = item.settings['film'] as String?;
   var filter = '';
-  return showDialog<Map<String, dynamic>>(
+  return showDialog<Map<String, dynamic>>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) {

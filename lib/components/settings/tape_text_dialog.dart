@@ -6,7 +6,7 @@ import 'package:saber/data/prefs.dart';
 /// Feder: Dialog für die Texte der Textbänder 1–5.
 /// Die Texte liegen nur in den Einstellungen dieses Geräts, nicht im Code.
 Future<void> showTapeTextDialog(BuildContext context) {
-  return showDialog<void>(
+  return showDialog<void>(useRootNavigator: false, 
     context: context,
     builder: (context) => const _TapeTextDialog(),
   );

@@ -7,7 +7,7 @@ import 'package:saber/data/documents.dart';
 /// Dialog „Hintergrund entfernen“ mit Vorschau. Ersetzt bei OK die Bilddaten
 /// von [meta] (als PNG mit Transparenz) und gibt true zurück.
 Future<bool> showBackgroundRemoval(BuildContext context, DocImage meta) async {
-  final result = await showDialog<PreparedImage>(
+  final result = await showDialog<PreparedImage>(useRootNavigator: false, 
     context: context,
     builder: (c) => _BgDialog(meta: meta),
   );

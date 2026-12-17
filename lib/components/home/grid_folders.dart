@@ -119,7 +119,7 @@ class _GridFolderState extends State<_GridFolder> {
           if (expanded.value) return;
           switch (widget.cardType) {
             case .newFolder:
-              showDialog(
+              showDialog(useRootNavigator: false, 
                 context: context,
                 builder: (context) => NewFolderDialog(
                   createFolder: widget.createFolder,

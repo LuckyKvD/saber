@@ -21,7 +21,7 @@ class DeleteFolderButton extends StatelessWidget {
       padding: .zero,
       tooltip: t.home.deleteFolder.deleteFolder,
       onPressed: () async {
-        await showDialog(
+        await showDialog(useRootNavigator: false, 
           context: context,
           builder: (context) => DeleteFolderDialog(
             folderName: folderName,

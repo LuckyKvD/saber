@@ -17,7 +17,7 @@ Future<ValidationResult?> showValidationDialog(
   required int c2,
   required int r2,
 }) {
-  return showDialog<ValidationResult>(
+  return showDialog<ValidationResult>(useRootNavigator: false, 
     context: context,
     builder: (c) => _ValidationDialog(current: current, c1: c1, r1: r1, c2: c2, r2: r2),
   );

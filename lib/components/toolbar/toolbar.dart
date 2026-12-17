@@ -594,7 +594,7 @@ class _ToolbarState extends State<Toolbar> {
 
   Future<void> _showGuideMenu() async {
     final protractor = Guides.protractor;
-    final kind = await showDialog<GuideKind>(
+    final kind = await showDialog<GuideKind>(useRootNavigator: false, 
       context: context,
       builder: (context) => SimpleDialog(
         title: const Text('Zeichenhilfen'),

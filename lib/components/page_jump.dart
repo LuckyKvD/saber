@@ -16,7 +16,7 @@ abstract final class PageJump {
 Future<int?> askPageJump(BuildContext context, {required int total, required int current}) {
   final controller = TextEditingController(text: '${current + 1}');
   controller.selection = TextSelection(baseOffset: 0, extentOffset: controller.text.length);
-  return showDialog<int>(
+  return showDialog<int>(useRootNavigator: false, 
     context: context,
     builder: (c) {
       void submit() => Navigator.pop(c, PageJump.parse(controller.text, total));

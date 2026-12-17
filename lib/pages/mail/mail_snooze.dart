@@ -25,7 +25,7 @@ String formatSnooze(DateTime d) {
 /// Zeitpunkt wählen. `null` = abgebrochen.
 Future<DateTime?> pickSnoozeTime(BuildContext context) async {
   final now = DateTime.now();
-  final picked = await showModalBottomSheet<DateTime>(
+  final picked = await showModalBottomSheet<DateTime>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(
@@ -77,7 +77,7 @@ Future<bool> snoozeMails(BuildContext context, MailDb db, List<MailHeader> list)
 /// Übersicht der zurückgestellten Mails, einzeln zurückholbar. `true`, wenn sich etwas geändert hat.
 Future<bool> showSnoozedList(BuildContext context, MailDb db) async {
   var changed = false;
-  await showDialog<void>(
+  await showDialog<void>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) {

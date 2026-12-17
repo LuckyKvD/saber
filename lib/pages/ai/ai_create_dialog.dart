@@ -60,7 +60,7 @@ Future<String?> showAiWriteDialog(
   BuildContext context, {
   Future<String> Function({required String system, required String user})? complete,
 }) {
-  return showDialog<String>(
+  return showDialog<String>(useRootNavigator: false, 
     context: context,
     barrierDismissible: false,
     builder: (_) => _AiWriteDialog(complete: complete),
@@ -225,7 +225,7 @@ Future<AiTableChoice?> showAiTableDialog(
   String selection = '',
   Future<String> Function({required String system, required String user})? complete,
 }) {
-  return showDialog<AiTableChoice>(
+  return showDialog<AiTableChoice>(useRootNavigator: false, 
     context: context,
     barrierDismissible: false,
     builder: (_) => _AiTableDialog(insertLabel: insertLabel, selection: selection, complete: complete),

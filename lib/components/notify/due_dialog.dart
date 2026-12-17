@@ -28,7 +28,7 @@ Duration untilTomorrowMorning(DateTime now) {
 /// Fenster in der Mitte des Bildschirms: Termin oder Aufgabe ist fällig.
 /// Nur über die Schaltflächen zu schließen, damit nichts versehentlich verschwindet.
 Future<DueChoice?> showDueDialog(BuildContext context, DueItem item, {DateTime? now}) {
-  return showDialog<DueChoice>(
+  return showDialog<DueChoice>(useRootNavigator: false, 
     context: context,
     barrierDismissible: false,
     builder: (_) => DueDialog(item: item, now: now ?? DateTime.now()),

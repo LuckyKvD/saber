@@ -308,7 +308,7 @@ class _MailHomeState extends State<MailHome> {
     if (_unified && (_accounts?.length ?? 0) > 1) {
       // Im Sammeleingang erst das Konto wählen, dann dessen Ordner.
       final accs = _accounts!;
-      final choice = await showModalBottomSheet<MailAccount?>(
+      final choice = await showModalBottomSheet<MailAccount?>(useRootNavigator: false, 
         context: context,
         builder: (ctx) => SafeArea(
           child: Column(
@@ -345,7 +345,7 @@ class _MailHomeState extends State<MailHome> {
     final all = _accounts ?? const <MailAccount>[];
     var target = current;
     if (all.length > 1) {
-      target = await showDialog<MailAccount>(
+      target = await showDialog<MailAccount>(useRootNavigator: false, 
         context: context,
         builder: (ctx) => SimpleDialog(
           title: const Text('Welches Konto bearbeiten?'),
@@ -438,7 +438,7 @@ class _MailHomeState extends State<MailHome> {
     if (acc == null || db == null || f == null || _busy) return;
     final current = db.folderMonths(acc.id, f.path) ?? acc.months;
     final ctrl = TextEditingController(text: current <= 0 ? '' : '$current');
-    final months = await showDialog<int>(
+    final months = await showDialog<int>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Zeitraum für „${f.name}“'),
@@ -510,7 +510,7 @@ class _MailHomeState extends State<MailHome> {
   Future<void> _loadOlder() async {
     final acc = _acc, db = _db, f = _folder;
     if (acc == null || db == null || f == null || _busy) return;
-    final add = await showModalBottomSheet<int>(
+    final add = await showModalBottomSheet<int>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -569,7 +569,7 @@ class _MailHomeState extends State<MailHome> {
   Future<void> _emptyTrash() async {
     final acc = _acc, db = _db, f = _folder;
     if (acc == null || db == null || f == null) return;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Papierkorb leeren?'),
@@ -595,7 +595,7 @@ class _MailHomeState extends State<MailHome> {
 
   Future<void> _sortAccounts() async {
     final list = [...?_accounts];
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
@@ -747,7 +747,7 @@ class _MailHomeState extends State<MailHome> {
     final db = _db;
     if (db == null) return;
     final list = db.drafts();
-    final picked = await showModalBottomSheet<ComposeDraft>(
+    final picked = await showModalBottomSheet<ComposeDraft>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SafeArea(
         child: list.isEmpty
@@ -781,7 +781,7 @@ class _MailHomeState extends State<MailHome> {
     final db = _db;
     if (db == null) return;
     String two(int n) => n.toString().padLeft(2, '0');
-    await showModalBottomSheet<void>(
+    await showModalBottomSheet<void>(useRootNavigator: false, 
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
@@ -1081,7 +1081,7 @@ class _MailHomeState extends State<MailHome> {
   Future<void> _chooseSort() async {
     var key = MailSortKey.parse(stows.mailSort.value);
     var asc = stows.mailSortAsc.value;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
@@ -1302,7 +1302,7 @@ class _MailHomeState extends State<MailHome> {
         break;
     }
     if (forever) {
-      final ok = await showDialog<bool>(
+      final ok = await showDialog<bool>(useRootNavigator: false, 
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text('${list.length} Mails endgültig löschen?'),

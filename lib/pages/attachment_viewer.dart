@@ -68,7 +68,7 @@ Future<void> openAttachmentBytes(BuildContext context, String name, Uint8List by
 Future<void> _importAndOpen(BuildContext context, String path, String name, {required bool word, Uint8List? data}) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final router = GoRouter.of(context);
-  final ok = await showDialog<bool>(
+  final ok = await showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (c) => AlertDialog(
       title: Text(word ? 'In Feder öffnen' : 'In Feder öffnen'),

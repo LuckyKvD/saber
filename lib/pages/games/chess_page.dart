@@ -261,7 +261,7 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
     if (options.isEmpty) return;
     var m = options.first;
     if (options.length > 1) {
-      final promo = await showDialog<int>(
+      final promo = await showDialog<int>(useRootNavigator: false, 
         context: context,
         builder: (c) => SimpleDialog(
           title: const Text('Wozu soll der Bauer werden?'),
@@ -333,7 +333,7 @@ class _ChessPageState extends State<ChessPage> with WidgetsBindingObserver {
   }
 
   Future<void> _draw() async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Remis vereinbaren?'),

@@ -39,7 +39,7 @@ Future<NewSchebulon?> showNewSchebulonDialog(BuildContext context) {
   final names = [TextEditingController(text: 'Spieler 1'), TextEditingController(text: fresh()), TextEditingController(text: 'Spieler 3'), TextEditingController(text: 'Spieler 4')];
   final game = TextEditingController(text: duelDefaultName('Schebulon'));
   var level = stows.duelLevel.value.clamp(1, 3).toInt();
-  return showDialog<NewSchebulon>(
+  return showDialog<NewSchebulon>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setS) {

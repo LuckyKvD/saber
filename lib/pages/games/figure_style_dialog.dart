@@ -9,7 +9,7 @@ import 'package:saber/data/prefs.dart';
 /// Figurenstil wählen (gezeichnet oder Bildfiguren) und einen Figurensatz als ZIP einlesen.
 Future<void> showFigureStyleDialog(BuildContext context) {
   unawaited(FigureImages.instance.load());
-  return showDialog<void>(context: context, builder: (_) => const _FigureStyleDialog());
+  return showDialog<void>(useRootNavigator: false, context: context, builder: (_) => const _FigureStyleDialog());
 }
 
 class _FigureStyleDialog extends StatefulWidget {
@@ -45,7 +45,7 @@ class _FigureStyleDialogState extends State<_FigureStyleDialog> {
   }
 
   Future<void> _remove() async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Figurensatz löschen?'),

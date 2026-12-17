@@ -11,7 +11,7 @@ Future<String?> pickFolder(
   required String title,
   required String excludePath,
 }) {
-  return showDialog<String>(
+  return showDialog<String>(useRootNavigator: false, 
     context: context,
     builder: (context) =>
         _PickFolderDialog(title: title, excludePath: excludePath),

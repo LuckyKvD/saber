@@ -180,7 +180,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       'Links': TextEditingController(text: m.left.toString()),
       'Rechts': TextEditingController(text: m.right.toString()),
     };
-    final ok = await showDialog<String>(
+    final ok = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Seite einrichten'),
@@ -314,7 +314,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
 
   /// Exportierte Dateien sind nicht verschlüsselt: vorher bestätigen lassen.
   Future<bool> _confirmPlain(String kind) async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         icon: const Icon(Icons.lock_open),
@@ -334,7 +334,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
 
   Future<void> _saveAsTemplate() async {
     final controller = TextEditingController(text: _title);
-    final name = await showDialog<String>(
+    final name = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Als Vorlage speichern'),
@@ -371,7 +371,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       if (what == 'template') return _saveAsTemplate();
       var withInk = true;
       if (what == 'pdf' && _doc.hasInk) {
-        final choice = await showDialog<bool>(
+        final choice = await showDialog<bool>(useRootNavigator: false, 
           context: context,
           builder: (c) => AlertDialog(
             icon: const Icon(Icons.draw_outlined),
@@ -494,7 +494,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
         ? 'Keine Fehler (${text.length} Zeichen, ${sw.elapsedMilliseconds} ms, '
               '${hs.wordCount} Wörter im Wörterbuch).'
         : '${issues.length} Fehler (${sw.elapsedMilliseconds} ms):\n\n${lines.join('\n')}';
-    await showDialog<void>(
+    await showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Rechtschreibung (Hunspell, Deutsch)'),
@@ -549,7 +549,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
 
   Future<String?> _askText(String title, String label, {String initial = '', int lines = 1}) {
     final ctl = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
@@ -616,7 +616,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     final c = _controller;
     if (c == null) return;
     final foot = key == docFootnoteEmbed;
-    await showDialog<void>(
+    await showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (dc) => StatefulBuilder(
         builder: (dc, set) {

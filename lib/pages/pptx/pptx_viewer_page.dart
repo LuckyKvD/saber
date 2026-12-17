@@ -227,7 +227,7 @@ class _PptxViewerPageState extends State<PptxViewerPage> {
 
   void _showNotes() {
     final s = widget.deck.slides[_page];
-    showModalBottomSheet<void>(
+    showModalBottomSheet<void>(useRootNavigator: false, 
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
@@ -240,7 +240,7 @@ class _PptxViewerPageState extends State<PptxViewerPage> {
   }
 
   void _showOverview() {
-    showModalBottomSheet<void>(
+    showModalBottomSheet<void>(useRootNavigator: false, 
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
@@ -266,7 +266,7 @@ class _PptxViewerPageState extends State<PptxViewerPage> {
   }
 
   void _showHints() {
-    showDialog<void>(
+    showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Nicht dargestellt'),

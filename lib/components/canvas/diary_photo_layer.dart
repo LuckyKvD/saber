@@ -76,7 +76,7 @@ class _DiaryPhotoLayerState extends State<DiaryPhotoLayer> {
   }
 
   Future<void> _confirmDelete(EditorImage image) async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Foto löschen?'),
@@ -95,7 +95,7 @@ class _DiaryPhotoLayerState extends State<DiaryPhotoLayer> {
 
   Future<void> _confirmDeleteMedia(DiaryMedia m) async {
     final what = m.isVideo ? 'Video' : 'Sprachnotiz';
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('$what löschen?'),

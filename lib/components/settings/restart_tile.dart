@@ -7,7 +7,7 @@ class RestartSettingsTile extends StatelessWidget {
 
   static Future<void> run(BuildContext context) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Feder neu starten?'),
@@ -30,7 +30,7 @@ class RestartSettingsTile extends StatelessWidget {
     final failed = await AppRestart.saveAll();
     if (!context.mounted) return;
     if (failed.isNotEmpty) {
-      final force = await showDialog<bool>(
+      final force = await showDialog<bool>(useRootNavigator: false, 
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Nicht alles gespeichert'),

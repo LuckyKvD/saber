@@ -236,8 +236,11 @@ class _PipHostState extends State<PipHost> {
                   Expanded(
                     child: MediaQuery(
                       data: inner,
-                      child: Navigator(
-                        onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (c) => FederPip._content(c, kind)),
+                      // Eigener ScaffoldMessenger: Hinweise („Gespeichert“ …) erscheinen im Fenster, nicht dahinter.
+                      child: ScaffoldMessenger(
+                        child: Navigator(
+                          onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (c) => FederPip._content(c, kind)),
+                        ),
                       ),
                     ),
                   ),

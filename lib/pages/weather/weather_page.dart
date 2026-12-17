@@ -54,7 +54,7 @@ class _WeatherPageState extends State<WeatherPage> {
   }
 
   Future<void> _add() async {
-    final p = await showDialog<WxPlace>(context: context, builder: (_) => const _AddPlaceDialog());
+    final p = await showDialog<WxPlace>(useRootNavigator: false, context: context, builder: (_) => const _AddPlaceDialog());
     if (p == null || !mounted) return;
     if (WxPlaces.add(p)) {
       setState(() => _places = WxPlaces.load());
@@ -147,7 +147,7 @@ class _PlaceCard extends StatelessWidget {
                 if (f != null)
                   TextButton(
                     key: const Key('weather-14'),
-                    onPressed: () => showDialog<void>(context: context, builder: (_) => WeatherDetail(forecast: f)),
+                    onPressed: () => showDialog<void>(useRootNavigator: false, context: context, builder: (_) => WeatherDetail(forecast: f, title: title)),
                     child: const Text('14 Tage'),
                   ),
                 if (onRemove != null)
@@ -248,7 +248,7 @@ class _PlaceCard extends StatelessWidget {
             children: [
               Text(_weekdays[day.day.weekday - 1], style: TextStyle(fontSize: 12, color: cs.outline)),
               Text(day.emoji, style: const TextStyle(fontSize: 20)),
-              Text('${day.minText} / ${day.maxText}', style: const TextStyle(fontSize: 12)),
+              Text('${day.maxText} / ${day.minText}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
               Text('${day.rain} %', style: TextStyle(fontSize: 11, color: cs.primary)),
             ],
           ),

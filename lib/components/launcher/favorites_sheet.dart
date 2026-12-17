@@ -5,7 +5,7 @@ import 'package:saber/data/launcher/launcher_api.dart';
 
 /// Schnellauswahl am Apps-Button: die Favoriten zum Antippen und „Alle Apps“.
 /// Gibt true zurück, wenn „Alle Apps“ gewählt wurde.
-Future<bool?> showFavoritesSheet(BuildContext context) => showModalBottomSheet<bool>(
+Future<bool?> showFavoritesSheet(BuildContext context) => showModalBottomSheet<bool>(useRootNavigator: false, 
   context: context,
   showDragHandle: true,
   isScrollControlled: true,

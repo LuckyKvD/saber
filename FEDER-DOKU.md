@@ -1579,3 +1579,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Neu: Kommt eine Warnung für den Standort, erscheint zusätzlich ein Fenster in der Mitte über allen Apps (mit OK, schließt sich nach 10 Minuten). Nur für den Standort, nicht für gemerkte Orte. Braucht „Über anderen Apps einblenden“ (wie die Mini-Leiste).
 - „Nicht stören“: Bei aktivem Nicht-stören (jede Stufe) erscheint das Fenster nicht; die Meldung in der Leiste kommt, wird von Android aber stumm gehalten, weil der Kanal keine Ausnahme bei „Nicht stören“ hat.
 - Unsicher: ob Android das Fenster aus dem Hintergrundlauf immer zulässt (Hersteller-Akkusparmodi); das Fenster hängt am Prozess „:call“ und verschwindet, wenn Android ihn beendet.
+
+## Version 1.20.1: Dialoge und Hinweise bleiben im schwebenden Fenster, 14 Tage je Ort
+
+- Behoben: „14 Tage“ in einer Ortskarte zeigt jetzt den gewählten Ort (Name und Vorhersage dieses Orts), nicht mehr den Standort.
+- Behoben: Dialoge, Auswahlblätter, Datums- und Zeitwahl, die aus einem schwebenden Fenster starten (neuer Ort, Papierstreifen leeren, Mail, Kalender, To-Do, Kontakte …), öffnen im selben Fenster statt dahinter. Technisch: alle Aufrufe nutzen den nächsten Navigator statt des Wurzel-Navigators; außerhalb der Fenster ändert sich nichts. Hinweise („Gespeichert“ …) erscheinen ebenfalls im Fenster (eigener Meldungsbereich je Fenster).
+- Geändert: Tageswerte (höchste/niedrigste Temperatur) in der 14-Tage-Liste und in der Ortskarte sind größer und fett.
+- Unsicher: Dialoge, die mit dem Kontext einer Seite außerhalb des Fensters gestartet werden, bleiben dort; Systemfenster (Dateiauswahl, Berechtigungen) liegen naturgemäß über allem.

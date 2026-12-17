@@ -23,7 +23,7 @@ class const SentryConsentDialog({super.key}) extends StatelessWidget {
   }
 
   static Future<void> show(BuildContext context) {
-    return showDialog(
+    return showDialog(useRootNavigator: false, 
       context: context,
       builder: (context) => const SentryConsentDialog(),
     );

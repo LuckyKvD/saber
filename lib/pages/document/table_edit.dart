@@ -265,7 +265,7 @@ Future<void> askAndInsertTable(BuildContext context, QuillController c, FederDoc
   var rows = 3, cols = 3;
   var header = true;
   var asObject = true;
-  final ok = await showDialog<bool>(
+  final ok = await showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) => AlertDialog(

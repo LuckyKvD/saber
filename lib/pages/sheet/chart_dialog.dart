@@ -33,7 +33,7 @@ Future<SheetChart?> showChartEditor(BuildContext context, SheetChart initial, {r
         ? cellName(initial.c1, initial.r1)
         : '${cellName(initial.c1, initial.r1)}:${cellName(initial.c2, initial.r2)}',
   );
-  return showDialog<SheetChart>(
+  return showDialog<SheetChart>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setState) => AlertDialog(

@@ -17,7 +17,7 @@ Future<void> showSheetSpell(
 }) async {
   await UserDictionary.load();
   if (!context.mounted) return;
-  await showDialog<void>(
+  await showDialog<void>(useRootNavigator: false, 
     context: context,
     builder: (c) => _SpellDialog(wb: wb, si: si, range: range, beforeChange: beforeChange, changed: changed),
   );

@@ -1422,7 +1422,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   }
 
   Future<int?> _pickColor(String title) {
-    return showDialog<int>(
+    return showDialog<int>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
@@ -1471,7 +1471,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   void _setFmt(NumFmt? f) => _restyle((s) => s.withFmt(f));
 
   Future<void> _currencyMenu() async {
-    final code = await showModalBottomSheet<String>(
+    final code = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: ListView(
@@ -1509,7 +1509,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   Future<double?> _askNumber(String title, double initial, double min, double max) {
     var v = initial.clamp(min, max);
-    return showDialog<double>(
+    return showDialog<double>(useRootNavigator: false, 
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
@@ -1611,7 +1611,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   Future<String?> _askText(String title, String initial) {
     final controller = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
@@ -1629,7 +1629,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   Future<void> _sheetMenu(int i) async {
     final wb = _wb!;
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: Column(
@@ -1685,7 +1685,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         wb.moveSheet(i, i + 1);
         _si = i + 1;
       case 'delete':
-        final ok = await showDialog<bool>(
+        final ok = await showDialog<bool>(useRootNavigator: false, 
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('Blatt löschen?'),
@@ -1709,7 +1709,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   }
 
   Future<void> _insertFunction() async {
-    final name = await showModalBottomSheet<String>(
+    final name = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       isScrollControlled: true,
       builder: (c) => DraggableScrollableSheet(
@@ -1850,7 +1850,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   /// Untermenü als Auswahlblatt; wählt der Nutzer einen Eintrag, läuft er wie ein Menüpunkt.
   Future<void> _subMenu(String title, List<(String, IconData, String)> items) async {
-    final v = await showModalBottomSheet<String>(
+    final v = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
@@ -2262,7 +2262,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   Future<int?> _askCount(String title, int initial) {
     final ctl = TextEditingController(text: '$initial');
-    return showDialog<int>(
+    return showDialog<int>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
@@ -2434,7 +2434,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   /// Fragt ein Kennwort ab (obscured). `null` = abgebrochen.
   Future<String?> _askPassword(String title, {String? hint, String? error}) {
     final ctl = TextEditingController();
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
@@ -2574,7 +2574,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     _commit();
     final wb = _wb!;
     final r = _rng;
-    final go = await showDialog<String>(
+    final go = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setSt) {
@@ -2623,7 +2623,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     if (go == null || !mounted) return;
     if (go == '\u0000new') {
       final ctl = TextEditingController();
-      final name = await showDialog<String>(
+      final name = await showDialog<String>(useRootNavigator: false, 
         context: context,
         builder: (c) => StatefulBuilder(
           builder: (c, setSt) {
@@ -2821,7 +2821,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final fq = TextEditingController();
     final fr = TextEditingController();
     var info = '';
-    await showDialog<void>(
+    await showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
@@ -2935,7 +2935,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final wb = _wb!;
     final cur = wb.linkAt(_si, _ac, _ar);
     final ctl = TextEditingController(text: cur ?? '');
-    final res = await showDialog<String>(
+    final res = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: Text('Hyperlink für ${cellName(_ac, _ar)}'),
@@ -3058,7 +3058,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       _snack('Die Liste ist leer.');
       return;
     }
-    final pick = await showDialog<String>(
+    final pick = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SimpleDialog(
         title: Text('Auswahl für ${cellName(_ac, _ar)}'),
@@ -3086,7 +3086,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     _commit();
     final sh = _wb!.sheets[_si];
     final r = _rng;
-    final v = await showDialog<String>(
+    final v = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SimpleDialog(
         title: const Text('Fenster fixieren'),
@@ -3250,7 +3250,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   Future<void> _exportXlsx({bool ods = false}) async {
     _commit();
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         icon: const Icon(Icons.lock_open),

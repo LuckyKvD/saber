@@ -24,7 +24,7 @@ class TranslateSettingsTile extends StatelessWidget {
                     ? 'Kein DeepL-Schlüssel – Übersetzung läuft über die KI.'
                     : 'Nicht eingerichtet. Antippen, um einen DeepL-Schlüssel einzutragen.',
           ),
-          onTap: () => showDialog<void>(context: context, builder: (_) => const _TranslateDialog()),
+          onTap: () => showDialog<void>(useRootNavigator: false, context: context, builder: (_) => const _TranslateDialog()),
         );
       },
     );
@@ -164,7 +164,7 @@ class _TranslateDialogState extends State<_TranslateDialog> {
 
 /// Wahl der Suchmaschine für die Adressleiste des Feder-Browsers.
 Future<void> chooseSearchEngine(BuildContext context) async {
-  final r = await showDialog<String>(
+  final r = await showDialog<String>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => SimpleDialog(
       title: const Text('Suchmaschine'),

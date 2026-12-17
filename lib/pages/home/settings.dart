@@ -76,7 +76,7 @@ class const SettingsPage({super.key}) extends StatefulWidget {
     required String prefTitle,
   }) async {
     if (pref.value == pref.defaultValue) return null;
-    return await showDialog(
+    return await showDialog(useRootNavigator: false, 
       context: context,
       builder: (context) => AdaptiveAlertDialog(
         title: Text(t.settings.reset.title),
@@ -171,7 +171,7 @@ class _SettingsPageState extends State<SettingsPage> {
   ];
 
   Future<void> _chooseDownloadTarget() async {
-    final r = await showDialog<String>(
+    final r = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('Browser-Downloads speichern'),
@@ -221,7 +221,7 @@ class _SettingsPageState extends State<SettingsPage> {
   String _lockIntervalLabel(int v) => _lockIntervals[v] ?? _lockIntervals[0]!;
 
   Future<void> _chooseLockInterval() async {
-    final r = await showDialog<int>(
+    final r = await showDialog<int>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('Wie oft soll die Sperre fragen?'),
@@ -1038,7 +1038,7 @@ Future<void> _restoreBackup(BuildContext context) async {
     );
     return;
   }
-  final mode = await showDialog<String>(
+  final mode = await showDialog<String>(useRootNavigator: false, 
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: const Text('Sicherung einspielen'),

@@ -22,7 +22,7 @@ class AiSettingsTile extends StatelessWidget {
                 ? '${p.label}, Modell ${p.model}. Text wird nur auf Knopfdruck gesendet.'
                 : 'Nicht eingerichtet. Antippen, um einen Anbieter und Schlüssel einzutragen.',
           ),
-          onTap: () => showDialog<void>(context: context, builder: (_) => const _AiSettingsDialog()),
+          onTap: () => showDialog<void>(useRootNavigator: false, context: context, builder: (_) => const _AiSettingsDialog()),
         );
       },
     );

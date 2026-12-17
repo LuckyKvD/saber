@@ -498,7 +498,7 @@ class _CanvasImageState extends State<CanvasImage> {
   }
 
   void showModal() {
-    showDialog(
+    showDialog(useRootNavigator: false, 
       context: context,
       builder: (context) {
         return AdaptiveAlertDialog(

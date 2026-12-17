@@ -67,7 +67,7 @@ class _WallpaperState extends State<Wallpaper> {
 
 /// Auswahl: Bild hochladen, entfernen, Deckkraft.
 Future<void> showWallpaperSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<void>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setS) {

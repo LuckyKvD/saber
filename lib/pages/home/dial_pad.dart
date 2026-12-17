@@ -46,7 +46,7 @@ Future<void> showDialPad(
   Future<Object?> Function(DavContact contact)? onDeleteContact,
   ValueListenable<List<DavContact>>? liveContacts,
 }) {
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<void>(useRootNavigator: false, 
     context: context,
     isScrollControlled: true,
     showDragHandle: true,

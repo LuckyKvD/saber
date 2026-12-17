@@ -54,7 +54,7 @@ class _SheetsPageState extends State<SheetsPage> {
 
   Future<String?> _askText(String title, String initial) {
     final controller = TextEditingController(text: initial);
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: Text(title),
@@ -72,7 +72,7 @@ class _SheetsPageState extends State<SheetsPage> {
 
   /// „Neue Tabelle“: leer anlegen oder eine Excel-Datei importieren.
   Future<void> _newSheetChooser() async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: Column(
@@ -141,7 +141,7 @@ class _SheetsPageState extends State<SheetsPage> {
       final path = Sheets.uniquePath(dir, name);
       await Sheets.save(path, result.workbook);
       if (!mounted) return;
-      await showDialog<void>(
+      await showDialog<void>(useRootNavigator: false, 
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Import abgeschlossen'),
@@ -177,7 +177,7 @@ class _SheetsPageState extends State<SheetsPage> {
 
   Future<String?> _pickFolder() {
     var cur = Sheets.root;
-    return showDialog<String>(
+    return showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) {
@@ -220,7 +220,7 @@ class _SheetsPageState extends State<SheetsPage> {
 
   Future<void> _fileMenu(String name) async {
     final path = '$dir/$name';
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: Column(
@@ -274,7 +274,7 @@ class _SheetsPageState extends State<SheetsPage> {
         await Sheets.move(path, '$dir/$newName');
         Favorites.instance.moved(path, '$dir/$newName');
       case 'delete':
-        final ok = await showDialog<bool>(
+        final ok = await showDialog<bool>(useRootNavigator: false, 
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('Tabelle löschen?'),
@@ -291,7 +291,7 @@ class _SheetsPageState extends State<SheetsPage> {
   }
 
   Future<void> _folderMenu(String name) async {
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: Column(

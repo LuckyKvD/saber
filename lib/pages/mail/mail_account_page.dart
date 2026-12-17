@@ -117,7 +117,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
   Future<void> _delete() async {
     final a = widget.account;
     if (a == null) return;
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Konto entfernen?'),

@@ -16,7 +16,7 @@ Future<String?> pickPdfBook(BuildContext context, {String? excludeKey}) async {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Es gibt kein weiteres PDF in der Lesestube.')));
     return null;
   }
-  return showDialog<String>(
+  return showDialog<String>(useRootNavigator: false, 
     context: context,
     builder: (ctx) {
       var q = '';

@@ -10,7 +10,7 @@ String _date(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year}';
 String _time(DateTime d) => '${_two(d.hour)}:${_two(d.minute)}';
 
 /// Fragt bei Serien, ob nur dieser Termin oder die ganze Serie gemeint ist.
-Future<DavScope?> _askScope(BuildContext context, String verb) => showDialog<DavScope>(
+Future<DavScope?> _askScope(BuildContext context, String verb) => showDialog<DavScope>(useRootNavigator: false, 
   context: context,
   builder: (c) => AlertDialog(
     icon: const Icon(Icons.repeat),
@@ -45,7 +45,7 @@ Future<bool> showEventEditor(
   String? error;
   var busy = false;
 
-  final result = await showDialog<bool>(
+  final result = await showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) {
@@ -145,7 +145,7 @@ Future<bool> showEventEditor(
         }
 
         Future<void> remove() async {
-          final sure = await showDialog<bool>(
+          final sure = await showDialog<bool>(useRootNavigator: false, 
             context: c,
             builder: (d) => AlertDialog(
               title: const Text('Termin löschen?'),

@@ -380,7 +380,7 @@ Future<Map<String, dynamic>?> _favoritenSettings(BuildContext context, DashHost 
   final byKey = {for (final f in all) f.key: f};
   final order = [for (final k in saved) if (byKey.containsKey(k)) k, for (final f in all) if (!saved.contains(f.key)) f.key];
   final checked = saved.isEmpty ? {for (final f in all) f.key} : {for (final k in saved) if (byKey.containsKey(k)) k};
-  final res = await showDialog<List<String>>(
+  final res = await showDialog<List<String>>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(
@@ -523,7 +523,7 @@ Future<Map<String, dynamic>?> _termineSettings(BuildContext context, DashHost ho
   if (!context.mounted) return null;
   var tage = _int(item.settings, 'tage', 3);
   final sel = {..._strings(item.settings['kal'])};
-  final res = await showDialog<Map<String, dynamic>>(
+  final res = await showDialog<Map<String, dynamic>>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(
@@ -708,7 +708,7 @@ Future<Map<String, dynamic>?> _aufgabenSettings(BuildContext context, DashHost h
   if (!context.mounted) return null;
   var list = item.settings['liste'] is String ? item.settings['liste'] as String : '';
   var done = item.settings['erledigt'] == true;
-  final res = await showDialog<Map<String, dynamic>>(
+  final res = await showDialog<Map<String, dynamic>>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(
@@ -1256,7 +1256,7 @@ Future<Map<String, dynamic>?> _newsSettings(BuildContext context, DashHost host,
   var anzahl = _int(item.settings, 'anzahl', 10);
   var ungelesen = item.settings['ungelesen'] != false;
   final sel = {..._strings(item.settings['feeds'])};
-  return showDialog<Map<String, dynamic>>(
+  return showDialog<Map<String, dynamic>>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(
@@ -1324,7 +1324,7 @@ Future<Map<String, dynamic>?> _tabelleSettings(BuildContext context, DashHost ho
 Future<Map<String, dynamic>?> _pickFile(BuildContext context, String title, List<String> all, String? current, String? range) {
   var chosen = current;
   final ctl = TextEditingController(text: range ?? '');
-  return showDialog<Map<String, dynamic>>(
+  return showDialog<Map<String, dynamic>>(useRootNavigator: false, 
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(

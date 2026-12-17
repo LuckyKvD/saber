@@ -8,7 +8,7 @@ import 'package:stow_codecs/stow_codecs.dart';
 
 class const HomeLayoutButton({super.key}) extends HookWidget {
   void _openDialog(BuildContext context) async {
-    final selection = await showDialog<HomeLayout>(
+    final selection = await showDialog<HomeLayout>(useRootNavigator: false, 
       context: context,
       builder: (context) => _HomeLayoutDialog(selected: stows.homeLayout.value),
     );

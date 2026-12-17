@@ -11,7 +11,7 @@ Future<String?> pickNotebook(
   required String title,
   String? excludePath,
 }) {
-  return showDialog<String>(
+  return showDialog<String>(useRootNavigator: false, 
     context: context,
     builder: (context) =>
         _PickNotebookDialog(title: title, excludePath: excludePath),

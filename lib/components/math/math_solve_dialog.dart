@@ -11,7 +11,7 @@ Future<String?> showMathSolveDialog(
   required List<String> candidates,
   String? problem,
 }) {
-  return showDialog<String>(
+  return showDialog<String>(useRootNavigator: false, 
     context: context,
     builder: (context) =>
         _MathDialog(candidates: candidates, problem: problem),

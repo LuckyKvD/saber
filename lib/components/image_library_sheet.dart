@@ -6,7 +6,7 @@ import 'package:saber/data/image_library.dart';
 /// ([manage]: Tippen öffnet Umbenennen und Löschen). Abbrechen liefert null.
 Future<int?> showImageLibrary(BuildContext context, {bool manage = false, int? current}) {
   ImageLibrary.instance.load();
-  return showModalBottomSheet<int>(
+  return showModalBottomSheet<int>(useRootNavigator: false, 
     context: context,
     isScrollControlled: true,
     builder: (ctx) => FractionallySizedBox(heightFactor: 0.7, child: ImageLibrarySheet(manage: manage, current: current)),
@@ -35,7 +35,7 @@ class _ImageLibrarySheetState extends State<ImageLibrarySheet> {
   }
 
   Future<void> _menu(LibImage im) async {
-    final v = await showModalBottomSheet<String>(
+    final v = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SafeArea(
         child: Column(
@@ -50,7 +50,7 @@ class _ImageLibrarySheetState extends State<ImageLibrarySheet> {
     if (!mounted || v == null) return;
     if (v == 'rename') {
       final ctrl = TextEditingController(text: im.name);
-      final name = await showDialog<String>(
+      final name = await showDialog<String>(useRootNavigator: false, 
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Bild umbenennen'),
@@ -63,7 +63,7 @@ class _ImageLibrarySheetState extends State<ImageLibrarySheet> {
       );
       if (name != null && name.trim().isNotEmpty) await ImageLibrary.instance.rename(im.id, name);
     } else {
-      final ok = await showDialog<bool>(
+      final ok = await showDialog<bool>(useRootNavigator: false, 
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Bild löschen?'),

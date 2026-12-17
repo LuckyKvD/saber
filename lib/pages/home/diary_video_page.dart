@@ -25,7 +25,7 @@ class _DiaryVideosPageState extends State<DiaryVideosPage> {
   }
 
   Future<void> _delete(File f) async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Video löschen?'),

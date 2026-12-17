@@ -305,7 +305,7 @@ class _DamePageState extends State<DamePage> with WidgetsBindingObserver {
   }
 
   Future<void> _draw() async {
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Remis vereinbaren?'),

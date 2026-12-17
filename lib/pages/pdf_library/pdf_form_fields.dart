@@ -112,7 +112,7 @@ class PdfFormChoice extends StatelessWidget {
       onTap: field.readOnly || field.options.isEmpty
           ? null
           : () async {
-              final r = await showDialog<int>(
+              final r = await showDialog<int>(useRootNavigator: false, 
                 context: context,
                 builder: (c) => SimpleDialog(
                   title: Text(field.name.isEmpty ? 'Auswahl' : field.name),

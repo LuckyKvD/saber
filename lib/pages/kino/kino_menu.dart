@@ -13,7 +13,7 @@ Future<void> showKinoEntryMenu(BuildContext context, KinoEntry e) {
     if (e.isSeries) (KinoCat.serie, 'Serien') else (KinoCat.film, 'Filme'),
     (KinoCat.eigene, 'Eigene Filme'),
   ];
-  return showModalBottomSheet<void>(
+  return showModalBottomSheet<void>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(
@@ -134,7 +134,7 @@ class KinoStars extends StatelessWidget {
 Future<void> rateKinoEntry(BuildContext context, KinoEntry e) {
   final lib = KinoLibrary.instance;
   var v = lib.myRating[e.key] ?? 0;
-  return showDialog<void>(
+  return showDialog<void>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) => AlertDialog(
@@ -166,7 +166,7 @@ Future<void> rateKinoEntry(BuildContext context, KinoEntry e) {
 Future<void> editKinoGenres(BuildContext context, KinoEntry e) async {
   final lib = KinoLibrary.instance;
   final c = TextEditingController(text: lib.genresOf(e).join(', '));
-  final v = await showDialog<String>(
+  final v = await showDialog<String>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Genres ändern'),
@@ -191,7 +191,7 @@ Future<void> editKinoGenres(BuildContext context, KinoEntry e) async {
 Future<void> renameKinoEntry(BuildContext context, KinoEntry e) async {
   final lib = KinoLibrary.instance;
   final c = TextEditingController(text: lib.customTitle[e.key] ?? lib.titleOf(e));
-  final v = await showDialog<String>(
+  final v = await showDialog<String>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Titel ändern'),

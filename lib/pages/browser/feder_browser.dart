@@ -282,7 +282,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
 
   Future<void> _togglePrivate() async {
     if (!_private) {
-      final ok = await showDialog<bool>(
+      final ok = await showDialog<bool>(useRootNavigator: false, 
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Privat-Modus einschalten?'),
@@ -726,7 +726,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       );
       if (!mounted) return;
       setState(() => _status = null);
-      await showModalBottomSheet<void>(
+      await showModalBottomSheet<void>(useRootNavigator: false, 
         context: context,
         isScrollControlled: true,
         builder: (ctx) => DraggableScrollableSheet(

@@ -27,7 +27,7 @@ typedef AttachResult = ({List<ComposeAttachment> attachments, ({String text, Str
 
 /// Auswahl: Datei vom Gerät, Feder-Notiz/Dokument/Tabelle, PDF aus der Lesestube, News-Artikel.
 Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb db}) async {
-  final choice = await showModalBottomSheet<String>(
+  final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => SafeArea(
       child: Column(
@@ -120,7 +120,7 @@ Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb 
 String _base(String path) => path.substring(path.lastIndexOf('/') + 1);
 
 /// true = zweite Möglichkeit, false = erste, null = abgebrochen.
-Future<bool?> _askFormat(BuildContext context, String first, String second) => showModalBottomSheet<bool>(
+Future<bool?> _askFormat(BuildContext context, String first, String second) => showModalBottomSheet<bool>(useRootNavigator: false, 
   context: context,
   builder: (ctx) => SafeArea(
     child: Column(
@@ -143,7 +143,7 @@ Future<String?> _pickFederFile(BuildContext context, String title, String ext) a
 
 /// Auswahlliste mit Suche.
 Future<T?> _pickFromList<T>(BuildContext context, String title, List<T> items, String Function(T) label, String Function(T) sub) {
-  return showModalBottomSheet<T>(
+  return showModalBottomSheet<T>(useRootNavigator: false, 
     context: context,
     isScrollControlled: true,
     builder: (ctx) {

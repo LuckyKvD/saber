@@ -8,7 +8,7 @@ import 'package:stow_codecs/stow_codecs.dart';
 
 class const BrowseSortButton({super.key}) extends HookWidget {
   void _openDialog(BuildContext context) async {
-    final selection = await showDialog<SortMetric>(
+    final selection = await showDialog<SortMetric>(useRootNavigator: false, 
       context: context,
       builder: (context) => _SortDialog(selected: stows.browseSortMetric.value),
     );

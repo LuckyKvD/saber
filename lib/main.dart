@@ -682,7 +682,7 @@ class const App({super.key}) extends StatefulWidget {
       // Feder: Von außen geteilte PDFs (WhatsApp, Mail-Apps …) erst fragen: Lesestube oder Notiz.
       final ctx = kinoNavigatorKey.currentContext;
       if (ctx != null) {
-        final what = await showDialog<String>(
+        final what = await showDialog<String>(useRootNavigator: false, 
           context: ctx,
           builder: (d) => SimpleDialog(
             title: Text(p.basename(filePath), maxLines: 2, overflow: TextOverflow.ellipsis),

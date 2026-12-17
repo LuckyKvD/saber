@@ -37,7 +37,7 @@ Future<PdfImportRange?> askPdfImportRange(BuildContext context, int total) {
   final s = PdfImportRange.suggest(total);
   final from = TextEditingController(text: '${s.from}');
   final to = TextEditingController(text: '${s.to}');
-  return showDialog<PdfImportRange>(
+  return showDialog<PdfImportRange>(useRootNavigator: false, 
     context: context,
     builder: (c) => AlertDialog(
       title: const Text('Großes PDF'),

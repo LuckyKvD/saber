@@ -255,7 +255,7 @@ class ExternalFiles with WidgetsBindingObserver {
       // Von außen geöffnete PDFs (z. B. WhatsApp) stehen sonst in keinem Lesestube-Ordner: erst fragen.
       final dctx = kinoNavigatorKey.currentContext;
       if (dctx != null) {
-        final what = await showDialog<String>(
+        final what = await showDialog<String>(useRootNavigator: false, 
           context: dctx,
           builder: (d) => SimpleDialog(
             title: Text(info.name, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -290,7 +290,7 @@ class ExternalFiles with WidgetsBindingObserver {
   Future<ExternalChoice?> _askChoice(BuildContext ctx, ExternalFileInfo info, List<String> notes) {
     final shown = notes.take(8).toList();
     final more = notes.length - shown.length;
-    return showDialog<ExternalChoice>(
+    return showDialog<ExternalChoice>(useRootNavigator: false, 
       context: ctx,
       barrierDismissible: false,
       builder: (c) => AlertDialog(

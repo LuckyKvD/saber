@@ -291,7 +291,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
             9540: '1 Woche vorher um 09:00 Uhr',
           }
         : _alarmPresets;
-    final picked = await showModalBottomSheet<int>(
+    final picked = await showModalBottomSheet<int>(useRootNavigator: false, 
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
