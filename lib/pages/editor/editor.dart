@@ -1,4 +1,5 @@
 import 'package:saber/components/page_jump.dart';
+import 'package:saber/data/app_restart.dart';
 import 'package:saber/components/pdf_import_range.dart';
 import 'package:saber/components/pdf_print.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -558,6 +559,7 @@ class EditorState extends State<Editor> {
   @override
   void initState() {
     NavGuard.add(_navGuard);
+    AppRestart.addSaver(_saveBeforeRestart);
     DynamicMaterialApp.addFullscreenListener(_setState);
     Pen.onHoldShapeDetected = _setState;
     writingPadController.addListener(_onWritingPadChanged);
@@ -1792,6 +1794,17 @@ class EditorState extends State<Editor> {
     return f.whenComplete(() {
       if (identical(_inFlightSave, f)) _inFlightSave = null;
     });
+  }
+
+  /// Vor einem Neustart von Feder: speichern (null = ok, sonst der Name der Notiz).
+  Future<String?> _saveBeforeRestart() async {
+    if (coreInfo.readOnly) return null;
+    try {
+      await saveToFile();
+      return savingState.value == .saved ? null : coreInfo.filePath.split('/').last;
+    } catch (_) {
+      return coreInfo.filePath.split('/').last;
+    }
   }
 
   /// Vor einem Wechsel über die obere Leiste: erst speichern (false = Speichern misslungen).
@@ -5394,6 +5407,7 @@ class EditorState extends State<Editor> {
 
   @override
   void dispose() {
+    AppRestart.removeSaver(_saveBeforeRestart);
     unawaited(_cleanUpAsync());
 
     DynamicMaterialApp.removeFullscreenListener(_setState);

@@ -1513,3 +1513,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Neu: Das Raster baut nur die sichtbaren Kacheln. Beim Öffnen springt es zur aktuellen Seite.
 - Neu: „Zu Seite springen" (Seitenzahl eingeben) in der Kopfleiste des Notizbuchs und in der Seitenübersicht.
 - Unsicher: Auch sichtbare Kacheln rendern die PDF-Seite noch in voller Seitengröße. Ob das beim schnellen Scrollen genug entlastet, ist auf dem Gerät zu messen.
+
+## Version 1.14.0: Feder neu starten (erster Punkt in den Einstellungen)
+
+- Neu: „Feder neu starten" ganz oben in den Einstellungen, mit Nachfrage. Feder speichert zuerst alle offenen Notizen (je höchstens 15 Sekunden). Klappt das bei einer Notiz nicht, nennt Feder sie und fragt, ob trotzdem neu gestartet werden soll.
+- Danach beendet sich Feder. Als Startbildschirm startet Android Feder sofort neu; als Reserve plant Feder zusätzlich einen Start über den Wecker.
+- Der Neustart zählt nicht zur Bremse des Wächters. Im Protokoll steht beim nächsten Start „Neustart über die Einstellungen".
+- Unsicher: Gespeichert werden offene Notizen im Editor. Andere Daten (Mail, Aufgaben, Einstellungen) liegen schon beim Ändern auf dem Gerät. Der Reserve-Start über den Wecker ist auf neueren Android-Versionen möglicherweise gesperrt; ohne Wirkung auf den Neustart als Startbildschirm.

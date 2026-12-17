@@ -33,6 +33,7 @@ import 'package:saber/components/settings/settings_selection.dart';
 import 'package:saber/components/settings/settings_sentry.dart';
 import 'package:saber/components/settings/network_tile.dart';
 import 'package:saber/components/settings/settings_search.dart';
+import 'package:saber/components/settings/restart_tile.dart';
 import 'package:saber/components/settings/watchdog_tile.dart';
 import 'package:saber/components/settings/settings_subtitle.dart';
 import 'package:saber/components/settings/settings_switch.dart';
@@ -308,6 +309,7 @@ class _SettingsPageState extends State<SettingsPage> {
             sliver: SliverToBoxAdapter(
               child: SettingsSearchBody(
                 children: [
+                const RestartSettingsTile(),
                 SettingsSubtitle(subtitle: 'Netzwerk'),
                 const NetworkSettingsTile(),
                 SettingsSubtitle(subtitle: 'Sicherheit'),

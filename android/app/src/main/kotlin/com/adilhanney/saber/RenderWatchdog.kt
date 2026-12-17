@@ -81,6 +81,28 @@ class RenderWatchdog(private val activity: Activity) {
                         )
                         prefs.edit().remove("last_restart").apply()
                     }
+                    "restart" -> {
+                        // Geordneter Neustart (Dart hat vorher gespeichert). Zählt nicht zur Wächter-Bremse.
+                        prefs.edit().putLong("last_restart", System.currentTimeMillis())
+                            .putString("last_reason", "Neustart über die Einstellungen").commit()
+                        enabled = false
+                        result.success(null)
+                        try {
+                            // Als Reserve, falls Feder nicht der Startbildschirm ist: Start über einen Wecker.
+                            val launch = activity.packageManager.getLaunchIntentForPackage(activity.packageName)
+                            if (launch != null) {
+                                launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                val pi = android.app.PendingIntent.getActivity(
+                                    activity, 4711, launch,
+                                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+                                )
+                                val am = activity.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+                                am.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 700, pi)
+                            }
+                        } catch (_: Exception) {
+                        }
+                        handler.postDelayed({ Process.killProcess(Process.myPid()) }, 400)
+                    }
                     else -> result.notImplemented()
                 }
             }
