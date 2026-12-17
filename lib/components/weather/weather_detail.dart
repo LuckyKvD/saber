@@ -1,10 +1,15 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/pip_windows.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/weather/weather_service.dart';
 
 /// Großes Wetterfenster: jetzt, die nächsten 24 Stunden und bis zu 14 Tage; ein Tag klappt in Stunden auf.
 /// Schließen mit dem X oben rechts.
-Future<void> showWeatherDetail(BuildContext context) => showDialog<void>(context: context, builder: (_) => const WeatherDetail());
+/// Öffnet das schwebende Wetter-Fenster (alle gemerkten Orte); ohne Fensterebene wie bisher das große Fenster.
+Future<void> showWeatherDetail(BuildContext context) async {
+  if (FederPip.open(PipKind.weather)) return;
+  await showDialog<void>(context: context, builder: (_) => const WeatherDetail());
+}
 
 class WeatherDetail extends StatefulWidget {
   const WeatherDetail({super.key, this.forecast});

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/components/weather/weather_warn_widgets.dart';
 import 'package:saber/data/weather/weather_places.dart';
 import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/data/weather/weather_warnings.dart';
@@ -94,5 +95,37 @@ void main() {
     expect(t.key, '49.91,7.89');
     expect(homeTarget(''), isNull);
     expect(homeTarget('{"lat":"x"}'), isNull);
+  });
+
+  test('Fenster in der Mitte: nur die Zeilen des Standorts', () {
+    final p = planWarnings(now, [item('a', 'Ort A', frost: -1), item('h', 'Hier', rain: 70)], {}, homeKey: 'h');
+    expect(p.lines, hasLength(2));
+    expect(p.homeLines, ['Hier: Regen 70 % gegen 17 Uhr']);
+    expect(p.homeTitle, 'Regenwarnung');
+    final none = planWarnings(now, [item('a', 'Ort A', frost: -1)], {}, homeKey: 'h');
+    expect(none.any, isTrue);
+    expect(none.homeLines, isEmpty);
+    expect(none.homeTitle, isNull);
+  });
+
+  test('Warnsymbole und Texte für Übersicht und Erinnerungen', () {
+    final w = WxWarn(frostLow: -1.4, frostAt: DateTime(2026, 12, 18, 4), rainPct: 60, rainAt: DateTime(2026, 12, 17, 17));
+    expect(warnSymbols(w), '❄️ ☔');
+    expect(warnTexts(w), ['Frost -1° gegen 4 Uhr', 'Regen 60 % gegen 17 Uhr']);
+    expect(warnSymbols(const WxWarn(rainPct: 50)), '☔');
+  });
+
+  test('currentHomeWarn: ohne Vorhersage null, mit Frost ein Ergebnis', () {
+    Weather.instance.home = null;
+    expect(currentHomeWarn(), isNull);
+    final n = DateTime.now();
+    final start = DateTime(n.year, n.month, n.day, n.hour);
+    Weather.instance.home = fc(start, List.filled(30, 0.5), List.filled(30, 0));
+    addTearDown(() => Weather.instance.home = null);
+    final w = currentHomeWarn(n);
+    expect(w, isNotNull);
+    expect(w!.frost, isTrue);
+    Weather.instance.home = fc(start, List.filled(30, 9.0), List.filled(30, 0));
+    expect(currentHomeWarn(n), isNull);
   });
 }

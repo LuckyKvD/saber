@@ -1,6 +1,8 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/weather/weather_warn_widgets.dart';
+import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/pages/calendar/attendee_status.dart';
 import 'package:saber/data/feder_link.dart';
 import 'package:saber/components/weather/weather_widgets.dart';
@@ -724,7 +726,15 @@ class _CalendarPageState extends State<CalendarPage> {
           IconButton(
             visualDensity: compact,
             tooltip: 'Notiz-Erinnerungen',
-            icon: const Icon(Icons.notifications_active_outlined),
+            icon: ListenableBuilder(
+              listenable: Weather.instance,
+              builder: (_, _) => Badge(
+                key: const Key('cal-bell-badge'),
+                smallSize: 9,
+                isLabelVisible: currentHomeWarn() != null,
+                child: const Icon(Icons.notifications_active_outlined),
+              ),
+            ),
             onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const NoteRemindersPage())),
           ),
           IconButton(key: const Key('open-combo'), visualDensity: compact, tooltip: 'Termine und To-Dos anzeigen', icon: const Icon(Icons.tune), onPressed: _comboSheet),

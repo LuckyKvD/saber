@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -69,7 +70,6 @@ class InCallActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(PhoneUi.background)
             setPadding(dp(20), dp(24), dp(20), dp(28))
             fitsSystemWindows = true
         }
@@ -91,7 +91,20 @@ class InCallActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         root.addView(controls)
-        setContentView(root)
+        // Eigenes Hintergrundbild (Einstellungen): zart über die ganze Fläche, hinter allen Elementen.
+        val container = FrameLayout(this).apply { setBackgroundColor(PhoneUi.background) }
+        PhoneBackground.load(this)?.let { bmp ->
+            container.addView(
+                ImageView(this).apply {
+                    setImageBitmap(bmp)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    alpha = PhoneBackground.ALPHA
+                },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            )
+        }
+        container.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(container)
         render()
     }
 

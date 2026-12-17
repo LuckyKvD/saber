@@ -56,6 +56,7 @@ dependencies:
   flutter_secure_storage: ^11.0.0
 
   url_launcher: ^6.1.8
+  android_intent_plus: ^6.0.0  # Feder: Warnfenster aus dem Hintergrundlauf an den Android-Empfänger schicken (BSD-3)
 
   flutter_epub_viewer: ^2.2.1  # EPUB-Leser der Lesestube (epub.js in WebView; Lizenz BSD-3/MIT, mit GPL-3.0 vereinbar)
   webview_flutter: ^4.10.0

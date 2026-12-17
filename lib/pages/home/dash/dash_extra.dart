@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/weather/weather_warn_widgets.dart';
 import 'package:saber/data/agenda_widget.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
@@ -468,9 +469,10 @@ class _DashWetterCardState extends State<DashWetterCard> {
         final today = dashDay(now);
         final days = [for (var i = 1; i <= 3; i++) f.day(DateTime(today.year, today.month, today.day + i))].whereType<WxDay>().toList();
         final cur = f.now;
+        final warn = currentHomeWarn();
         final theme = Theme.of(context);
         final small = widget.size.compact;
-        if (widget.size.tiny) return _tiny(context, theme, now, cur, days, f.day(today));
+        if (widget.size.tiny) return _tiny(context, theme, now, cur, days, f.day(today), warn == null ? '' : warnSymbols(warn));
         final head = Row(
           children: [
             Text(cur.emoji, style: TextStyle(fontSize: small ? 30 : 52)),
@@ -512,7 +514,13 @@ class _DashWetterCardState extends State<DashWetterCard> {
           key: const Key('dash-wetter'),
           icon: icon,
           title: title,
-          trailing: IconButton(tooltip: 'Aktualisieren', visualDensity: VisualDensity.compact, icon: const Icon(Icons.refresh, size: 20), onPressed: w.loading ? null : () => w.refreshHome(force: true)),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (warn != null) Text(warnSymbols(warn), key: const Key('wetter-warn'), style: const TextStyle(fontSize: 18)),
+              IconButton(tooltip: 'Aktualisieren', visualDensity: VisualDensity.compact, icon: const Icon(Icons.refresh, size: 20), onPressed: w.loading ? null : () => w.refreshHome(force: true)),
+            ],
+          ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
             child: small
@@ -532,7 +540,7 @@ class _DashWetterCardState extends State<DashWetterCard> {
   }
 
   /// Eine Zeile hoch (wie das Akku-Widget): heute und die nächsten drei Tage ganz klein; Antippen öffnet das große Fenster.
-  Widget _tiny(BuildContext context, ThemeData theme, DateTime now, WxPoint cur, List<WxDay> days, WxDay? today) {
+  Widget _tiny(BuildContext context, ThemeData theme, DateTime now, WxPoint cur, List<WxDay> days, WxDay? today, String warnText) {
     const tiny = TextStyle(fontSize: 10, height: 1.1);
     Widget cell(Widget child) => Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: child));
     return Card(
@@ -555,6 +563,7 @@ class _DashWetterCardState extends State<DashWetterCard> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(cur.emoji, style: const TextStyle(fontSize: 26)),
+                      if (warnText.isNotEmpty) Text(warnText, key: const Key('wetter-warn'), style: const TextStyle(fontSize: 14)),
                       const SizedBox(width: 4),
                       Column(
                         mainAxisSize: MainAxisSize.min,

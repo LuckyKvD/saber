@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/weather/weather_warn_widgets.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/launcher/message_alert.dart';
 import 'package:saber/data/mail/mail_db.dart';
@@ -439,6 +440,7 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
       appBar: AppBar(title: const Text('Erinnerungen')),
       body: Column(
         children: [
+          const WeatherWarnBanner(),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

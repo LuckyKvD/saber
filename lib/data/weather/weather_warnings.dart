@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:android_intent_plus/android_intent.dart';
 import 'package:logging/logging.dart';
 import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/notify/notice_platform.dart';
@@ -71,10 +72,14 @@ typedef WarnItem = ({String key, String name, WxWarn warn});
 
 /// Was gemeldet wird und der neue Merkzettel (damit nicht ständig dasselbe gemeldet wird).
 class WarnPlan {
-  const WarnPlan({this.title, this.lines = const [], this.state = const {}});
+  const WarnPlan({this.title, this.lines = const [], this.homeTitle, this.homeLines = const [], this.state = const {}});
 
   final String? title;
   final List<String> lines;
+
+  /// Nur die Zeilen für den Standort (für das Fenster in der Mitte) mit passender Überschrift.
+  final String? homeTitle;
+  final List<String> homeLines;
   final Map<String, Object?> state;
 
   bool get any => title != null;
@@ -87,35 +92,42 @@ String _day(DateTime d) => '${d.year}-${d.month}-${d.day}';
 /// Entscheidet, was gemeldet wird. Regeln: nachts (22 bis 7 Uhr) nie; Frost höchstens einmal je Tag und Ort
 /// und erst ab 14 Uhr (dann ist die kommende Nacht gemeint); Regen je Ort höchstens alle 6 Stunden.
 /// Alle Orte zusammen ergeben eine Meldung.
-WarnPlan planWarnings(DateTime now, List<WarnItem> items, Map<String, Object?> state) {
+WarnPlan planWarnings(DateTime now, List<WarnItem> items, Map<String, Object?> state, {String? homeKey}) {
   if (now.hour < 7 || now.hour >= 22) return WarnPlan(state: state);
   final next = {...state};
   final lines = <String>[];
-  var anyFrost = false, anyRain = false;
+  final homeLines = <String>[];
+  var anyFrost = false, anyRain = false, homeFrost = false, homeRain = false;
   for (final it in items) {
     final st = <String, Object?>{...?(state[it.key] as Map?)?.cast<String, Object?>()};
     final parts = <String>[];
+    var f = false, r = false;
     if (it.warn.frost && now.hour >= 14 && st['f'] != _day(now)) {
       parts.add('Frost ${it.warn.frostLow!.round()}° gegen ${_hh(it.warn.frostAt)}');
       st['f'] = _day(now);
-      anyFrost = true;
+      anyFrost = f = true;
     }
     if (it.warn.rain) {
       final last = (st['r'] as num?)?.toInt();
       if (last == null || now.millisecondsSinceEpoch - last >= const Duration(hours: 6).inMilliseconds) {
         parts.add('Regen ${it.warn.rainPct} % gegen ${_hh(it.warn.rainAt)}');
         st['r'] = now.millisecondsSinceEpoch;
-        anyRain = true;
+        anyRain = r = true;
       }
     }
     if (parts.isNotEmpty) {
       lines.add('${it.name}: ${parts.join(', ')}');
+      if (it.key == homeKey) {
+        homeLines.add('${it.name}: ${parts.join(', ')}');
+        homeFrost = f;
+        homeRain = r;
+      }
       next[it.key] = st;
     }
   }
   if (lines.isEmpty) return WarnPlan(state: state);
-  final title = anyFrost && anyRain ? 'Frost- und Regenwarnung' : (anyFrost ? 'Frostwarnung' : 'Regenwarnung');
-  return WarnPlan(title: title, lines: lines, state: next);
+  String name(bool fr, bool re) => fr && re ? 'Frost- und Regenwarnung' : (fr ? 'Frostwarnung' : 'Regenwarnung');
+  return WarnPlan(title: name(anyFrost, anyRain), lines: lines, homeTitle: homeLines.isEmpty ? null : name(homeFrost, homeRain), homeLines: homeLines, state: next);
 }
 
 /// Hintergrundlauf: Vorhersagen aller gemerkten Orte (und des letzten Standorts) prüfen und warnen.
@@ -148,7 +160,7 @@ Future<bool> runWeatherBackground() async {
     } on Object {
       state = {};
     }
-    final plan = planWarnings(DateTime.now(), items, state);
+    final plan = planWarnings(DateTime.now(), items, state, homeKey: home?.key);
     if (!plan.any) return true;
     stows.weatherWarned.value = jsonEncode(plan.state);
     final platform = Notices.instance.platform;
@@ -163,10 +175,26 @@ Future<bool> runWeatherBackground() async {
         payload: const {'k': 'w'},
       ),
     );
+    if (plan.homeLines.isNotEmpty) await _showCenterWindow(plan.homeTitle!, plan.homeLines);
     return true;
   } on Object catch (e, st) {
     _log.warning('Wetterwarnung im Hintergrund fehlgeschlagen: $e', e, st);
     return false;
+  }
+}
+
+/// Fenster in der Mitte über allen Apps (nur Standort). Der Android-Empfänger prüft selbst
+/// „Nicht stören“ und die Freigabe „Über anderen Apps einblenden“ und tut sonst nichts.
+Future<void> _showCenterWindow(String title, List<String> lines) async {
+  try {
+    await AndroidIntent(
+      action: 'com.adilhanney.saber.WEATHER_ALERT',
+      package: 'de.luckykvd.feder',
+      componentName: 'com.adilhanney.saber.WeatherAlertReceiver',
+      arguments: {'title': title, 'lines': lines},
+    ).sendBroadcast();
+  } on Object catch (e) {
+    _log.warning('Warnfenster nicht gesendet: $e');
   }
 }
 

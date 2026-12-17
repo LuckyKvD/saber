@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/weather/weather_detail.dart';
+import 'package:saber/components/weather/weather_warn_widgets.dart';
 import 'package:saber/data/weather/weather_places.dart';
 import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/data/weather/weather_warnings.dart';
@@ -141,6 +143,13 @@ class _PlaceCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (f != null && _warnOf(f, now) != null) Text(warnSymbols(_warnOf(f, now)!), key: const Key('weather-card-warn'), style: const TextStyle(fontSize: 20)),
+                if (f != null)
+                  TextButton(
+                    key: const Key('weather-14'),
+                    onPressed: () => showDialog<void>(context: context, builder: (_) => WeatherDetail(forecast: f)),
+                    child: const Text('14 Tage'),
+                  ),
                 if (onRemove != null)
                   IconButton(tooltip: 'Ort entfernen', icon: const Icon(Icons.delete_outline), onPressed: onRemove),
               ],
@@ -160,6 +169,11 @@ class _PlaceCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  static WxWarn? _warnOf(WxForecast f, DateTime now) {
+    final w = assessWarn(f, now);
+    return w.frost || w.rain ? w : null;
   }
 
   Widget _now(WxForecast f, DateTime now) {
