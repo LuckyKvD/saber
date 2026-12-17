@@ -1528,3 +1528,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Neu: Feder prüft im Vordergrund alle 3 Sekunden. Steht ein Rand unten zweimal hintereinander ohne Eingabefeld mit Fokus, fordert Feder die Fensterränder neu an (wie nach einer Drehung), höchstens drei Versuche. Läuft mit dem Schalter des Wächters.
 - Neu: Nach jeder Rückkehr in den Vordergrund schreibt Feder die gemessenen Maße ins Protokoll (sofort und nach 1,5 s). Beim nächsten Fehler lässt sich daran ablesen, ob die Vermutung stimmt.
 - Unsicher: Hilft die Neuanforderung nicht, bleibt der Fehler; das Protokoll zeigt dann, was Android gemeldet hat.
+
+## Version 1.15.0: Rechner als schwebendes Fenster
+
+- Neu: Der Tischrechner öffnet wie E-Mail, Kalender, To-Do und Kontakte als schwebendes Fenster (verschiebbar, in der Größe änderbar, auf eine Blase verkleinerbar). Es gibt einen fünften Fenster-Knopf mit Rechner-Symbol; er erscheint wie die anderen über den Plus-Knopf der Knopfleiste.
+- Der Rechner im Fenster ist derselbe wie auf der Rechner-Seite (gleicher Papierstreifen und Speicher). Gespeicherte Knopf-Lagen bleiben erhalten, der neue Knopf bekommt eine Standardlage unter den anderen.
+- Unsicher: Auf kleinen Bildschirmen ist das Fenster knapp; die Mindestgröße der Fenster gilt auch für den Rechner.

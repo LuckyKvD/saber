@@ -4,6 +4,7 @@ import 'package:saber/components/dock/button_scale.dart';
 import 'package:saber/components/mail_pip.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/mail/mail_badge.dart';
+import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/calendar/calendar_page.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
 import 'package:saber/pages/tasks/tasks_page.dart';
@@ -13,7 +14,8 @@ enum PipKind {
   mail('E-Mail', Icons.mail_outline),
   calendar('Kalender', Icons.calendar_month_outlined),
   tasks('To-Do', Icons.checklist),
-  contacts('Kontakte', Icons.contacts_outlined);
+  contacts('Kontakte', Icons.contacts_outlined),
+  calc('Rechner', Icons.calculate_outlined);
 
   const PipKind(this.title, this.icon);
 
@@ -24,7 +26,7 @@ enum PipKind {
   String get prefix => '${name}pip';
 }
 
-/// Schwebende Fenster: Mail, Kalender, To-Do und Kontakte, auch alle gleichzeitig.
+/// Schwebende Fenster: Mail, Kalender, To-Do, Kontakte und Rechner, auch alle gleichzeitig.
 /// Jedes Fenster ist verschiebbar, in der Größe änderbar und auf eine kleine Blase verkleinerbar.
 /// Ein angetipptes Fenster kommt nach vorn.
 abstract class FederPip {
@@ -106,6 +108,7 @@ abstract class FederPip {
       PipKind.calendar => const CalendarPage(),
       PipKind.tasks => const TasksPage(),
       PipKind.contacts => const ContactsHost(),
+      PipKind.calc => const CalcPage(),
     };
   }
 }

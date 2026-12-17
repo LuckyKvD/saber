@@ -40,7 +40,7 @@ abstract class DockActions {
 /// Knopfleiste am rechten Rand über der ganzen App (Apps, Kamera, Sprache, Wählen, Plus).
 /// Eingefahren ist nur ein kleiner Griff zu sehen; Tippen oder Ziehen fährt sie aus und ein.
 /// Mit der Nadel bleibt sie ausgefahren (getrennt für die Startseite und für alle anderen Bereiche).
-/// Der Plus-Knopf schaltet vier frei setzbare Knöpfe für die schwebenden Fenster
+/// Der Plus-Knopf schaltet fünf frei setzbare Knöpfe für die schwebenden Fenster
 /// (E-Mail, Kalender, To-Do, Kontakte) ein und aus.
 abstract class FederDock {
   static OverlayEntry? _entry;
@@ -247,7 +247,7 @@ abstract class FederDock {
     return out;
   }
 
-  /// Verschiebt alle vier Knöpfe um [delta] (Pixel), solange keiner den Bildschirm verlässt.
+  /// Verschiebt alle Knöpfe um [delta] (Pixel), solange keiner den Bildschirm verlässt.
   static void moveAllBubbles(Offset delta, Size screen) {
     final maxX = (screen.width - button).clamp(1.0, double.infinity);
     final maxY = (screen.height - button).clamp(1.0, double.infinity);
@@ -509,7 +509,7 @@ class _DockHostState extends State<DockHost> {
     );
   }
 
-  /// Plus: schaltet die vier Fenster-Knöpfe ein und aus.
+  /// Plus: schaltet die Fenster-Knöpfe ein und aus.
   Widget _plus(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final on = stows.dockBubbles.value;
@@ -562,12 +562,12 @@ class _DockHostState extends State<DockHost> {
           final np = pos + d.delta;
           FederDock.setBubblePosition(k, Offset(maxX == 0 ? 0 : np.dx / maxX, maxY == 0 ? 0 : np.dy / maxY));
         },
-        // Lang drücken: alle vier zusammen ziehen oder wieder einzeln.
+        // Lang drücken: alle zusammen ziehen oder wieder einzeln.
         onLongPress: () {
           HapticFeedback.mediumImpact();
           stows.dockBubbleGroup.value = !stows.dockBubbleGroup.value;
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(content: Text(stows.dockBubbleGroup.value ? 'Alle vier Knöpfe wandern jetzt zusammen.' : 'Jeder Knopf wandert einzeln.'), duration: const Duration(seconds: 2)),
+            SnackBar(content: Text(stows.dockBubbleGroup.value ? 'Alle Knöpfe wandern jetzt zusammen.' : 'Jeder Knopf wandert einzeln.'), duration: const Duration(seconds: 2)),
           );
         },
         // Der Tooltip fängt sonst das lange Drücken selbst ab (Gruppenmodus käme nie an).
