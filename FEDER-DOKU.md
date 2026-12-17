@@ -1520,3 +1520,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Danach beendet sich Feder. Als Startbildschirm startet Android Feder sofort neu; als Reserve plant Feder zusätzlich einen Start über den Wecker.
 - Der Neustart zählt nicht zur Bremse des Wächters. Im Protokoll steht beim nächsten Start „Neustart über die Einstellungen".
 - Unsicher: Gespeichert werden offene Notizen im Editor. Andere Daten (Mail, Aufgaben, Einstellungen) liegen schon beim Ändern auf dem Gerät. Der Reserve-Start über den Wecker ist auf neueren Android-Versionen möglicherweise gesperrt; ohne Wirkung auf den Neustart als Startbildschirm.
+
+## Version 1.14.1: Halber Bildschirm nach Rückkehr aus einer anderen App
+
+- Beobachtung: Nach dem Öffnen einer anderen App und der Home-Taste zeigte Feder den Inhalt nur zu etwa drei Vierteln der Höhe; eine Drehung ins Querformat und zurück behob es.
+- Vermutung: Android meldet Feder nach der Rückkehr einen veralteten Rand unten, die Tastatur ist es nicht. Nicht bewiesen.
+- Neu: Feder prüft im Vordergrund alle 3 Sekunden. Steht ein Rand unten zweimal hintereinander ohne Eingabefeld mit Fokus, fordert Feder die Fensterränder neu an (wie nach einer Drehung), höchstens drei Versuche. Läuft mit dem Schalter des Wächters.
+- Neu: Nach jeder Rückkehr in den Vordergrund schreibt Feder die gemessenen Maße ins Protokoll (sofort und nach 1,5 s). Beim nächsten Fehler lässt sich daran ablesen, ob die Vermutung stimmt.
+- Unsicher: Hilft die Neuanforderung nicht, bleibt der Fehler; das Protokoll zeigt dann, was Android gemeldet hat.

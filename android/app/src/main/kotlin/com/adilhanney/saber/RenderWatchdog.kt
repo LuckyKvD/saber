@@ -81,6 +81,15 @@ class RenderWatchdog(private val activity: Activity) {
                         )
                         prefs.edit().remove("last_restart").apply()
                     }
+                    "refreshInsets" -> {
+                        // Wie nach einer Drehung: Fensterränder neu berechnen lassen.
+                        activity.runOnUiThread {
+                            val v = activity.window.decorView
+                            v.requestApplyInsets()
+                            v.requestLayout()
+                        }
+                        result.success(null)
+                    }
                     "restart" -> {
                         // Geordneter Neustart (Dart hat vorher gespeichert). Zählt nicht zur Wächter-Bremse.
                         prefs.edit().putLong("last_restart", System.currentTimeMillis())

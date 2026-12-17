@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/viewport_guard.dart';
 
 /// Gegenstück zum Wächter in Kotlin (`RenderWatchdog`): erzwingt alle paar Sekunden ein Bild und meldet,
 /// dass es gezeichnet wurde. Bleibt die Meldung im Vordergrund lange aus, beendet der Wächter den Prozess
@@ -33,6 +34,7 @@ abstract class Watchdog {
     unawaited(_logLastRestart());
     _timer = Timer.periodic(interval, (_) => _beat());
     _beat();
+    unawaited(ViewportGuard.start());
   }
 
   static void _beat() {
