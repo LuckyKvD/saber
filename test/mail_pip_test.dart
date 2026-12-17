@@ -85,7 +85,7 @@ void pipTests() {
     }
   });
 
-  testWidgets('Alle vier Fenster gleichzeitig, Blasen klein, Antippen holt nach vorn', (tester) async {
+  testWidgets('Alle Fenster gleichzeitig, Blasen klein, Antippen holt nach vorn', (tester) async {
     await tester.binding.setSurfaceSize(const Size(900, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     FederPip.testBuilders = {for (final k in PipKind.values) k: (_) => Center(child: Text('Inhalt ${k.name}', key: Key('content-${k.name}')))};
@@ -100,10 +100,10 @@ void pipTests() {
       expect(find.byKey(Key('${k.prefix}-window')), findsOneWidget);
       expect(find.byKey(Key('content-${k.name}')), findsOneWidget);
     }
-    expect(FederPip.openKinds.length, 4);
+    expect(FederPip.openKinds.length, PipKind.values.length);
 
     // Kalender nach vorn holen: Ein Antippen reicht, sein Inhalt bleibt erhalten.
-    expect(FederPip.openKinds.last, PipKind.contacts);
+    expect(FederPip.openKinds.last, PipKind.calc);
     await tester.tapAt(tester.getTopLeft(find.byKey(const Key('calendarpip-title'))) + const Offset(10, 20));
     await tester.pump();
     expect(FederPip.openKinds.last, PipKind.calendar, reason: 'Reihenfolge ${FederPip.openKinds}, Titel ${tester.getRect(find.byKey(const Key('calendarpip-title')))}');
