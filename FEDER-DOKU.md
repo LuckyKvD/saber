@@ -1586,3 +1586,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Behoben: Dialoge, Auswahlblätter, Datums- und Zeitwahl, die aus einem schwebenden Fenster starten (neuer Ort, Papierstreifen leeren, Mail, Kalender, To-Do, Kontakte …), öffnen im selben Fenster statt dahinter. Technisch: alle Aufrufe nutzen den nächsten Navigator statt des Wurzel-Navigators; außerhalb der Fenster ändert sich nichts. Hinweise („Gespeichert“ …) erscheinen ebenfalls im Fenster (eigener Meldungsbereich je Fenster).
 - Geändert: Tageswerte (höchste/niedrigste Temperatur) in der 14-Tage-Liste und in der Ortskarte sind größer und fett.
 - Unsicher: Dialoge, die mit dem Kontext einer Seite außerhalb des Fensters gestartet werden, bleiben dort; Systemfenster (Dateiauswahl, Berechtigungen) liegen naturgemäß über allem.
+
+## Version 1.21.0: Logo mit Telefon
+
+- Neu: Das Feder-Logo (goldene Feder auf Marineblau) trägt unten rechts ein kleines Abzeichen mit Telefonhörer (goldener Ring, Hörer aus Material Icons, Apache-2.0). Damit ist Feder als Telefon-App auch für Dritte erkennbar, z. B. in Android Auto. Gilt für das Startbild-Symbol (Vordergrund, einfarbige Variante für Android-13-Themensymbole, altes Launcher-Bild) und die Vorlage `assets/icon/icon.svg`.
+- Unsicher: Android Auto und manche Launcher zwischenspeichern Symbole; nach dem Update kann es einen Neustart des Telefons oder des Launchers brauchen, bis das neue Symbol erscheint. Die anderen Icon-Dateien unter `assets/icon` (iOS, macOS, Linux, Web) sind unverändert.
