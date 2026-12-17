@@ -147,7 +147,27 @@ object PhoneCalls {
             updateNotification(ctx)
         } catch (_: Throwable) {
         }
+        try {
+            MiniBar.update(ctx)
+        } catch (_: Throwable) {
+        }
         for (l in listeners.toList()) l()
+    }
+
+    /** Lautsprecher an/aus: zurück geht es auf Bluetooth, wenn vorhanden, sonst auf Hörer oder Kabel-Headset. */
+    @Suppress("DEPRECATION")
+    fun toggleSpeaker() {
+        val a = audio() ?: return
+        val s = service ?: return
+        try {
+            if (a.route == CallAudioState.ROUTE_SPEAKER) {
+                val bt = (a.supportedRouteMask and CallAudioState.ROUTE_BLUETOOTH) != 0
+                s.setAudioRoute(if (bt) CallAudioState.ROUTE_BLUETOOTH else CallAudioState.ROUTE_WIRED_OR_EARPIECE)
+            } else {
+                s.setAudioRoute(CallAudioState.ROUTE_SPEAKER)
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     fun openUi(ctx: Context) {

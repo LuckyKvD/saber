@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
+import 'package:saber/data/call_list.dart';
+import 'package:saber/data/call_log.dart';
+import 'package:saber/data/phone.dart';
 import 'package:saber/data/phone_state.dart';
 
 /// Nur Ziffern und Wählzeichen einer Nummer (für den Vergleich).
@@ -71,6 +76,13 @@ class _DialPadState extends State<_DialPad> {
   var _number = '';
   var _searchMode = false;
   var _favMode = false;
+  var _logMode = false;
+  var _logMissedOnly = false;
+  var _logDenied = false;
+  List<CallEntry>? _log;
+  Map<String, String> _nameIndex = const {};
+  List<PhoneSim> _sims = const [];
+  String? _sim = Phone.savedSim();
   final _search = TextEditingController();
   final _phone = PhoneState.instance;
   late List<DavContact> _contacts = widget.contacts;
@@ -92,6 +104,44 @@ class _DialPadState extends State<_DialPad> {
     _phone.addListener(_phoneChanged);
     _phone.start(ask: true);
     _liveChanged();
+    unawaited(_loadSims());
+  }
+
+  Future<void> _loadSims() async {
+    final l = await Phone.sims();
+    if (!mounted) return;
+    setState(() {
+      _sims = l;
+      // Eine gemerkte SIM, die es nicht mehr gibt, zählt nicht.
+      if (_sim != null && !l.any((x) => x.id == _sim)) _sim = null;
+    });
+  }
+
+  void _pickSim(String? id) {
+    setState(() => _sim = id);
+    Phone.saveSim(id);
+  }
+
+  Future<void> _openLog() async {
+    setState(() => _logMode = true);
+    var ok = await CallLogReader.hasPermission();
+    if (!ok) ok = await CallLogReader.request();
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _logDenied = true);
+      return;
+    }
+    try {
+      final l = await CallLogReader.recent(limit: 300);
+      if (!mounted) return;
+      setState(() {
+        _logDenied = false;
+        _nameIndex = buildNameIndex([for (final c in _contacts) (name: c.name, numbers: [for (final p in c.phones) p.number])]);
+        _log = l;
+      });
+    } on Object {
+      if (mounted) setState(() => _log = const []);
+    }
   }
 
   void _liveChanged() {
@@ -177,7 +227,7 @@ class _DialPadState extends State<_DialPad> {
         height: height,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: _favMode ? _favView() : (_searchMode ? _searchView(cs) : _padView(cs)),
+          child: _logMode ? _logView() : (_favMode ? _favView() : (_searchMode ? _searchView(cs) : _padView(cs))),
         ),
       ),
     );
@@ -228,6 +278,7 @@ class _DialPadState extends State<_DialPad> {
         _row(const [('7', 'PQRS'), ('8', 'TUV'), ('9', 'WXYZ')]),
         _row(const [('*', null), ('0', '+'), ('#', null)]),
         const SizedBox(height: 6),
+        if (_sims.length >= 2) _simChips(),
         Row(
           children: [
             Expanded(
@@ -241,10 +292,108 @@ class _DialPadState extends State<_DialPad> {
             ),
             const SizedBox(width: 6),
             Expanded(
+              flex: 2,
+              child: _iconButton(const Key('dial-log'), Icons.history, 'Anrufliste', _openLog),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              flex: 2,
+              child: _iconButton(const Key('dial-voicemail'), Icons.voicemail, 'Mailbox anrufen', () => Phone.voicemail(sim: _sim)),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
               flex: 4,
               child: _callButton(),
             ),
           ],
+        ),
+      ],
+    );
+  }
+
+  /// Auswahl der SIM für Anrufe aus Feder (nur bei zwei oder mehr SIM-Karten).
+  Widget _simChips() => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          const Padding(padding: EdgeInsets.only(right: 8), child: Icon(Icons.sim_card_outlined, size: 18)),
+          ChoiceChip(key: const Key('dial-sim-default'), label: const Text('Standard'), selected: _sim == null, onSelected: (_) => _pickSim(null)),
+          for (final s in _sims) ...[
+            const SizedBox(width: 6),
+            ChoiceChip(key: Key('dial-sim-${s.id}'), label: Text(s.label), selected: _sim == s.id, onSelected: (_) => _pickSim(s.id)),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  /// Kleiner Knopf nur mit Symbol (Beschreibung als Tooltip).
+  Widget _iconButton(Key key, IconData icon, String tooltip, VoidCallback onPressed) => Tooltip(
+    message: tooltip,
+    child: OutlinedButton(
+      key: key,
+      style: OutlinedButton.styleFrom(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(0, 44),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      onPressed: onPressed,
+      child: Icon(icon, size: 20),
+    ),
+  );
+
+  /// Anrufliste: letzte Anrufe mit Rückruf per Tipp.
+  Widget _logView() {
+    final all = _log;
+    final shown = all == null ? const <CallEntry>[] : filterCalls(all, missedOnly: _logMissedOnly);
+    final now = DateTime.now();
+    return Column(
+      children: [
+        Row(
+          children: [
+            IconButton(
+              key: const Key('dial-log-back'),
+              tooltip: 'Zurück zur Tastatur',
+              icon: const Icon(Icons.dialpad),
+              onPressed: () => setState(() => _logMode = false),
+            ),
+            const Expanded(child: Text('Anrufliste', style: TextStyle(fontSize: 20))),
+            FilterChip(
+              key: const Key('dial-log-missed'),
+              label: const Text('Verpasst'),
+              selected: _logMissedOnly,
+              onSelected: (v) => setState(() => _logMissedOnly = v),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Expanded(
+          child: _logDenied
+              ? const Center(child: Text('Ohne die Berechtigung „Anrufliste“ kann Feder die Anrufe nicht zeigen. Erlaube sie in den App-Einstellungen von Feder.', textAlign: TextAlign.center))
+              : all == null
+              ? const Center(child: CircularProgressIndicator())
+              : shown.isEmpty
+              ? Center(child: Text(_logMissedOnly ? 'Keine verpassten Anrufe.' : 'Die Anrufliste ist leer.'))
+              : ListView.builder(
+                  key: const Key('dial-log-list'),
+                  itemCount: shown.length,
+                  itemBuilder: (context, i) {
+                    final e = shown[i];
+                    final cs = Theme.of(context).colorScheme;
+                    final color = e.missed ? cs.error : cs.onSurfaceVariant;
+                    final parts = [callTimeLabel(e.date, now), callDurationLabel(e.duration), if (e.sim != null) e.sim!];
+                    return ListTile(
+                      dense: true,
+                      leading: Icon(e.missed ? Icons.call_missed : (e.outgoing ? Icons.call_made : Icons.call_received), color: color),
+                      title: Text(callEntryTitle(e, _nameIndex), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: e.missed ? cs.error : null)),
+                      subtitle: Text(parts.join('  ·  '), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: const Icon(Icons.call),
+                      onTap: e.number.isEmpty ? null : () => widget.onCallNumber(e.number),
+                    );
+                  },
+                ),
         ),
       ],
     );

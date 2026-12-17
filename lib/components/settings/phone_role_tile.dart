@@ -20,6 +20,7 @@ class PhoneRoleTile extends StatefulWidget {
 class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserver {
   final _phone = PhoneState.instance;
   bool? _held;
+  bool? _overlay;
   String? _message;
 
   static bool get _supported => !kIsWeb && Platform.isAndroid;
@@ -44,13 +45,22 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
 
   Future<void> _load() async {
     final h = await _phone.roleHeld();
-    if (mounted) setState(() => _held = h);
+    final o = await _phone.overlayAllowed();
+    if (mounted) {
+      setState(() {
+        _held = h;
+        _overlay = o;
+      });
+    }
+    unawaited(_phone.loadNative());
   }
 
   Future<void> _request() async {
     // Ohne diese Rechte sieht Feder weder den Namen noch die SIM, und die Benachrichtigung bleibt aus.
     await _phone.start(ask: true);
     await Permission.notification.request();
+    // Für den Gerätenamen (Auto, Headset) in der Anrufansicht; ohne die Freigabe steht nur „Bluetooth“.
+    await Permission.bluetoothConnect.request();
     final r = await _phone.requestRole();
     if (!mounted) return;
     setState(() {
@@ -86,6 +96,17 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Text(_message!, key: const Key('phone-role-message')),
           ),
+        SettingsButton(
+          key: const Key('phone-overlay-set'),
+          title: 'Mini-Leiste über anderen Apps',
+          subtitle: _overlay == null
+              ? ''
+              : _overlay!
+              ? 'Aktiv. Im Gespräch bleibt eine schmale Leiste (Stumm, Lautsprecher, Auflegen) über Feder und anderen Apps. Ziehen verschiebt sie, Tippen öffnet den Anrufbildschirm.'
+              : 'Aus. Ein Tipp öffnet Androids Seite „Über anderen Apps einblenden“. Dort Feder erlauben. Falls Android es sperrt: erst unter „Feder-App-Info“ ⋮ „Eingeschränkte Einstellungen zulassen“.',
+          icon: Icons.picture_in_picture_alt_outlined,
+          onPressed: _phone.openOverlaySettings,
+        ),
         SettingsButton(
           key: const Key('phone-role-open-settings'),
           title: 'Telefon-App zurückgeben',

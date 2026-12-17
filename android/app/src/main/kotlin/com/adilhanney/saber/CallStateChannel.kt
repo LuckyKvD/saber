@@ -160,6 +160,23 @@ class CallStateChannel(private val activity: Activity) {
                         false
                     },
                 )
+                "overlayAllowed" -> result.success(
+                    try {
+                        Settings.canDrawOverlays(activity)
+                    } catch (_: Throwable) {
+                        false
+                    },
+                )
+                "openOverlaySettings" -> result.success(
+                    try {
+                        activity.startActivity(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + activity.packageName)),
+                        )
+                        true
+                    } catch (_: Throwable) {
+                        false
+                    },
+                )
                 "roleHeld" -> result.success(roleHeld())
                 "requestRole" -> result.success(requestRole())
                 "openDefaultApps" -> result.success(

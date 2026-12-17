@@ -19,6 +19,7 @@ class FederInCallService : InCallService() {
         PhoneCalls.service = null
         PhoneCalls.releaseProximity()
         PhoneCalls.sync()
+        MiniBar.remove(this)
         super.onDestroy()
     }
 

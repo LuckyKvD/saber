@@ -2,7 +2,6 @@ package com.adilhanney.saber
 
 import android.app.Activity
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -13,10 +12,12 @@ import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -25,11 +26,19 @@ import android.widget.TextView
  * ein Absturz der App reißt das Gespräch nicht mit. Läuft im Prozess ":call".
  */
 class InCallActivity : Activity() {
+    companion object {
+        /** Wahr, solange der Anrufbildschirm sichtbar ist (dann braucht es keine Mini-Leiste). */
+        @Volatile
+        var visible = false
+    }
+
     private lateinit var tvState: TextView
     private lateinit var tvName: TextView
     private lateinit var tvNumber: TextView
     private lateinit var tvSim: TextView
-    private lateinit var tvMore: TextView
+    private lateinit var tvBt: TextView
+    private lateinit var tvTyped: TextView
+    private lateinit var avatarHolder: FrameLayout
     private lateinit var controls: LinearLayout
 
     private val handler = Handler(Looper.getMainLooper())
@@ -41,8 +50,11 @@ class InCallActivity : Activity() {
         }
     }
     private var signature = ""
+    private var lastName = ""
+    private var keypad = false
+    private val typed = StringBuilder()
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int) = PhoneUi.dp(this, v)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,17 +69,22 @@ class InCallActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(Color.rgb(16, 20, 24))
-            setPadding(dp(20), dp(24), dp(20), dp(24))
+            setBackgroundColor(PhoneUi.background)
+            setPadding(dp(20), dp(24), dp(20), dp(28))
             fitsSystemWindows = true
         }
         root.addView(spacer())
-        tvState = text(18f, Color.rgb(160, 170, 180), false)
-        tvName = text(34f, Color.WHITE, true)
-        tvNumber = text(20f, Color.rgb(200, 205, 210), false)
-        tvSim = text(16f, Color.rgb(160, 170, 180), false)
-        tvMore = text(16f, Color.rgb(240, 190, 90), false)
-        for (v in listOf(tvState, tvName, tvNumber, tvSim, tvMore)) root.addView(v)
+        avatarHolder = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(104), dp(104)).also { it.gravity = Gravity.CENTER_HORIZONTAL }
+        }
+        root.addView(avatarHolder)
+        tvName = text(32f, Color.WHITE, true).also { it.maxLines = 2 }
+        tvNumber = text(18f, Color.rgb(200, 205, 210), false)
+        tvState = text(18f, PhoneUi.textSoft, false)
+        tvSim = text(15f, PhoneUi.textSoft, false)
+        tvBt = text(15f, Color.rgb(120, 175, 255), false)
+        tvTyped = text(26f, Color.WHITE, false)
+        for (v in listOf(tvName, tvNumber, tvState, tvSim, tvBt, tvTyped)) root.addView(v)
         root.addView(spacer())
         controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -79,9 +96,7 @@ class InCallActivity : Activity() {
     }
 
     private fun spacer() = View(this).apply {
-        layoutParams = LinearLayout.LayoutParams(0, 0, 1f).also {
-            it.width = ViewGroup.LayoutParams.MATCH_PARENT
-        }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
     }
 
     private fun text(size: Float, color: Int, bold: Boolean) = TextView(this).apply {
@@ -97,41 +112,65 @@ class InCallActivity : Activity() {
     override fun onStart() {
         super.onStart()
         PhoneCalls.listen(onChange)
+        visible = true
+        PhoneCalls.sync()
         handler.post(tick)
     }
 
     override fun onStop() {
         PhoneCalls.unlisten(onChange)
         handler.removeCallbacks(tick)
+        visible = false
+        PhoneCalls.sync()
         super.onStop()
     }
 
     private fun row() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also {
+            it.topMargin = dp(10)
+        }
     }
 
-    private fun button(label: String, color: Int, onClick: () -> Unit) = Button(this).apply {
+    /** Runder Knopf mit Beschriftung darunter. */
+    private fun action(label: String, res: Int, color: Int, sizeDp: Int = 64, onClick: () -> Unit): LinearLayout {
+        val circle = PhoneUi.iconCircle(this, res, color, sizeDp, sizeDp * 5 / 11)
+        circle.setOnClickListener { onClick() }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(circle)
+            addView(
+                TextView(this@InCallActivity).apply {
+                    text = label
+                    textSize = 13f
+                    setTextColor(PhoneUi.textSoft)
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).also {
+                        it.topMargin = dp(4)
+                    }
+                },
+            )
+        }
+    }
+
+    private fun pill(label: String, color: Int, onClick: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
-        textSize = 18f
+        textSize = 17f
         setTextColor(Color.WHITE)
-        minHeight = dp(72)
-        minimumHeight = dp(72)
-        background = GradientDrawable().apply {
+        minHeight = dp(64)
+        minimumHeight = dp(64)
+        background = android.graphics.drawable.GradientDrawable().apply {
             setColor(color)
-            cornerRadius = dp(16).toFloat()
+            cornerRadius = dp(32).toFloat()
         }
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).also {
-            it.setMargins(dp(6), dp(6), dp(6), dp(6))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).also {
+            it.setMargins(dp(8), dp(6), dp(8), dp(6))
         }
         setOnClickListener { onClick() }
     }
-
-    private val grey = Color.rgb(60, 68, 76)
-    private val blue = Color.rgb(30, 100, 190)
-    private val green = Color.rgb(30, 150, 70)
-    private val red = Color.rgb(200, 45, 45)
 
     private fun accounts(): List<PhoneAccountHandle> = try {
         getSystemService(TelecomManager::class.java).callCapablePhoneAccounts
@@ -145,6 +184,20 @@ class InCallActivity : Activity() {
         "SIM"
     }
 
+    /** Name des Bluetooth-Geräts (Auto, Headset), wenn der Ton gerade darüber läuft. Leer = unbekannt. */
+    private fun bluetoothName(audio: CallAudioState?): String? {
+        if (audio == null || audio.route != CallAudioState.ROUTE_BLUETOOTH) return null
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                val n = audio.activeBluetoothDevice?.name
+                if (!n.isNullOrBlank()) return n
+            } catch (_: Throwable) {
+                // ohne Bluetooth-Berechtigung kein Name
+            }
+        }
+        return ""
+    }
+
     private fun render() {
         val call = PhoneCalls.primary()
         if (call == null) {
@@ -153,61 +206,128 @@ class InCallActivity : Activity() {
         }
         val st = PhoneCalls.stateOf(call)
         val audio = PhoneCalls.audio()
-        tvState.text = (PhoneCalls.stateText(call) + "  " + PhoneCalls.duration(call)).trim()
-        tvName.text = PhoneCalls.displayName(this, call)
+        val name = PhoneCalls.displayName(this, call)
+        if (name != lastName) {
+            lastName = name
+            avatarHolder.removeAllViews()
+            avatarHolder.addView(PhoneUi.avatar(this, name, 104))
+        }
+        tvName.text = name
         val num = PhoneCalls.number(call)
-        tvNumber.text = if (num != null && num != tvName.text.toString()) num else ""
+        tvNumber.text = if (num != null && num != name) num else ""
         tvNumber.visibility = if (tvNumber.text.isEmpty()) View.GONE else View.VISIBLE
+        tvState.text = (PhoneCalls.stateText(call) + "  " + PhoneCalls.duration(call)).trim()
         tvSim.text = PhoneCalls.simLabel(this, call)?.let { "SIM: $it" } ?: ""
         tvSim.visibility = if (tvSim.text.isEmpty()) View.GONE else View.VISIBLE
-        val others = PhoneCalls.calls.size - 1
-        tvMore.text = if (others > 0) "Weitere Anrufe: $others" else ""
-        tvMore.visibility = if (others > 0) View.VISIBLE else View.GONE
+        val bt = bluetoothName(audio)
+        tvBt.text = if (bt == null) "" else if (bt.isEmpty()) "Bluetooth" else "Bluetooth: $bt"
+        tvBt.visibility = if (bt == null) View.GONE else View.VISIBLE
+        tvTyped.text = typed.toString()
+        tvTyped.visibility = if (keypad && typed.isNotEmpty()) View.VISIBLE else View.GONE
 
-        val sig = "$st|${audio?.isMuted}|${audio?.route}|${audio?.supportedRouteMask}|${PhoneCalls.calls.size}|${call.details?.callCapabilities}"
+        val others = PhoneCalls.calls.size - 1
+        val sig = "$st|${audio?.isMuted}|${audio?.route}|${audio?.supportedRouteMask}|$others|${call.details?.callCapabilities}|$keypad"
         if (sig == signature) return
         signature = sig
-        buildControls(call, st, audio)
+        buildControls(call, st, audio, others)
     }
 
-    private fun buildControls(call: Call, st: Int, audio: CallAudioState?) {
+    private fun buildControls(call: Call, st: Int, audio: CallAudioState?, others: Int) {
         controls.removeAllViews()
-        when (st) {
-            Call.STATE_RINGING -> {
+        if (others > 0) {
+            controls.addView(
+                TextView(this).apply {
+                    text = "Weitere Anrufe: $others"
+                    textSize = 15f
+                    setTextColor(Color.rgb(240, 190, 90))
+                    gravity = Gravity.CENTER
+                },
+            )
+        }
+        when {
+            st == Call.STATE_RINGING -> {
                 val r = row()
-                r.addView(button("Ablehnen", red) { safe { call.reject(false, null) } })
-                r.addView(button("Annehmen", green) { safe { call.answer(VideoProfile.STATE_AUDIO_ONLY) } })
+                r.addView(action("Ablehnen", R.drawable.ic_phone_call_end, PhoneUi.red, 76) { safe { call.reject(false, null) } })
+                r.addView(action("Annehmen", R.drawable.ic_phone_call, PhoneUi.green, 76) { safe { call.answer(VideoProfile.STATE_AUDIO_ONLY) } })
                 controls.addView(r)
             }
-            Call.STATE_SELECT_PHONE_ACCOUNT -> {
-                for (h in accounts()) {
+            st == Call.STATE_SELECT_PHONE_ACCOUNT -> {
+                for (h in accounts()) controls.addView(pill("Mit " + accountLabel(h) + " anrufen", PhoneUi.blue) { safe { call.phoneAccountSelected(h, false) } })
+                controls.addView(pill("Abbrechen", PhoneUi.red) { safe { call.disconnect() } })
+            }
+            keypad -> {
+                for (keys in listOf("123", "456", "789", "*0#")) {
                     val r = row()
-                    r.addView(button("Mit " + accountLabel(h) + " anrufen", blue) { safe { call.phoneAccountSelected(h, false) } })
+                    for (ch in keys) r.addView(key(ch, call))
                     controls.addView(r)
                 }
-                val r = row()
-                r.addView(button("Abbrechen", red) { safe { call.disconnect() } })
-                controls.addView(r)
+                controls.addView(pill("Zurück", PhoneUi.grey) {
+                    keypad = false
+                    signature = ""
+                    render()
+                })
+                controls.addView(hangupRow(call))
             }
             else -> {
                 val a = row()
                 val muted = audio?.isMuted == true
-                a.addView(button(if (muted) "Stumm: an" else "Stumm", if (muted) blue else grey) {
+                a.addView(action(if (muted) "Stumm: an" else "Stumm", if (muted) R.drawable.ic_phone_mic_off else R.drawable.ic_phone_mic, if (muted) PhoneUi.blue else PhoneUi.grey) {
                     safe { PhoneCalls.service?.setMuted(!muted) }
+                })
+                a.addView(action("Tasten", R.drawable.ic_phone_dialpad, PhoneUi.grey) {
+                    keypad = true
+                    signature = ""
+                    render()
                 })
                 val d = call.details
                 if (d != null && (d.can(Call.Details.CAPABILITY_HOLD) || d.can(Call.Details.CAPABILITY_SUPPORT_HOLD))) {
                     val held = st == Call.STATE_HOLDING
-                    a.addView(button(if (held) "Fortsetzen" else "Halten", if (held) blue else grey) {
+                    a.addView(action(if (held) "Fortsetzen" else "Halten", if (held) R.drawable.ic_phone_play else R.drawable.ic_phone_pause, if (held) PhoneUi.blue else PhoneUi.grey) {
                         safe { if (held) call.unhold() else call.hold() }
                     })
                 }
                 controls.addView(a)
                 routeRow(audio)?.let { controls.addView(it) }
-                val e = row()
-                e.addView(button("Auflegen", red) { safe { call.disconnect() } })
-                controls.addView(e)
+                controls.addView(hangupRow(call))
             }
+        }
+    }
+
+    private fun hangupRow(call: Call): LinearLayout {
+        val r = row()
+        r.addView(action("Auflegen", R.drawable.ic_phone_call_end, PhoneUi.red, 72) { safe { call.disconnect() } })
+        return r
+    }
+
+    /** Eine Wähltaste: Ton läuft, solange der Finger auf der Taste liegt. */
+    private fun key(ch: Char, call: Call): LinearLayout {
+        val circle = PhoneUi.iconCircle(this, R.drawable.ic_phone_dialpad, PhoneUi.grey, 64, 1)
+        circle.removeAllViews()
+        circle.addView(
+            TextView(this).apply {
+                text = ch.toString()
+                textSize = 26f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            },
+        )
+        circle.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    safe { call.playDtmfTone(ch) }
+                    typed.append(ch)
+                    tvTyped.text = typed.toString()
+                    tvTyped.visibility = View.VISIBLE
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> safe { call.stopDtmfTone() }
+            }
+            true
+        }
+        return LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(circle)
         }
     }
 
@@ -216,15 +336,15 @@ class InCallActivity : Activity() {
         if (audio == null) return null
         val mask = audio.supportedRouteMask
         val routes = listOf(
-            CallAudioState.ROUTE_EARPIECE to "Hörer",
-            CallAudioState.ROUTE_SPEAKER to "Lautsprecher",
-            CallAudioState.ROUTE_BLUETOOTH to "Bluetooth",
-            CallAudioState.ROUTE_WIRED_HEADSET to "Headset",
+            Triple(CallAudioState.ROUTE_EARPIECE, "Hörer", R.drawable.ic_phone_earpiece),
+            Triple(CallAudioState.ROUTE_SPEAKER, "Lautsprecher", R.drawable.ic_phone_volume_up),
+            Triple(CallAudioState.ROUTE_BLUETOOTH, "Bluetooth", R.drawable.ic_phone_bluetooth),
+            Triple(CallAudioState.ROUTE_WIRED_HEADSET, "Headset", R.drawable.ic_phone_headset),
         ).filter { (mask and it.first) != 0 }
         if (routes.size < 2) return null
         val r = row()
-        for ((route, label) in routes) {
-            r.addView(button(label, if (audio.route == route) blue else grey) {
+        for ((route, label, icon) in routes) {
+            r.addView(action(label, icon, if (audio.route == route) PhoneUi.blue else PhoneUi.grey) {
                 @Suppress("DEPRECATION")
                 safe { PhoneCalls.service?.setAudioRoute(route) }
             })

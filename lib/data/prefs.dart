@@ -389,6 +389,9 @@ class Stows {
 
   /// Welche Animationsfigur läuft: 0 = eingebauter Drache, 1 bis 4 = zugeladenes Paket.
   final dragonFigure = PlainStow('dragonFigure', 0);
+
+  /// SIM-Karte für Anrufe aus Feder (Kennung von Android); leer = Standard des Telefons.
+  final dialSim = PlainStow('dialSim', '');
   /// Tagebuch: Papierbild für alle Einträge; gilt, bis man es entfernt (0 = keins).
   final diaryPaperImage = PlainStow('diaryPaperImage', 0);
   final diaryPaperOpacity = PlainStow('diaryPaperOpacity', 0.18);

@@ -1552,3 +1552,13 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Fragt Android bei einem ausgehenden Anruf nach der SIM, zeigt der Bildschirm die SIM-Karten zur Auswahl.
 - Noch nicht in dieser Version: Wähltöne während des Gesprächs, Nummer aus „Wählen“-Links in die Wähltastatur übernehmen, Anrufliste, Mailbox-Taste.
 - Unsicher (nur am Gerät prüfbar): ob Android den Bildschirm bei gesperrtem Gerät ohne die Vollbild-Berechtigung zeigt, ob Android Auto und die Bluetooth-Freisprecheinrichtung im Auto unverändert funktionieren, ob Samsung-Zusätze (z. B. Anrufaufzeichnung) fehlen.
+
+## Version 1.18.0: Telefon ausgebaut (Anrufbildschirm, Mini-Leiste, Anrufliste, SIM, Mailbox)
+
+- Neu: Anrufbildschirm überarbeitet. Kreis mit Anfangsbuchstaben, runde Symbol-Knöpfe mit Beschriftung (Stumm, Tasten, Halten, Hörer, Lautsprecher, Bluetooth, Headset), rotes rundes Auflegen, grünes Annehmen. Beim Bluetooth-Weg steht der Gerätename dabei (braucht die Bluetooth-Freigabe, sonst nur „Bluetooth“). Symbole: Material Icons (Apache-2.0).
+- Neu: Wähltöne im Gespräch (Knopf „Tasten“, Ton solange die Taste gedrückt ist).
+- Neu: Mini-Leiste über allen Apps (auch über Feder): Name, Zeit, Stumm, Lautsprecher, Auflegen. Ziehen verschiebt sie, Tippen öffnet den Anrufbildschirm. Sie erscheint nur im Gespräch (nicht beim Klingeln) und wenn der große Bildschirm nicht vorn steht. Braucht die Freigabe „Über anderen Apps einblenden“ (Einstellungen → Startbildschirm → „Mini-Leiste über anderen Apps“). Mit Mini-Leiste zeigt Feders eigene Anrufleiste nur noch klingelnde Anrufe.
+- Neu: Wähltastatur mit Anrufliste (Symbol Uhr): letzte Anrufe mit Name (aus dem Anrufprotokoll, sonst aus den Feder-Kontakten, sonst Nummer), Zeit, Dauer und SIM; Filter „Verpasst“; Tippen ruft zurück.
+- Neu: SIM-Wahl für Anrufe aus Feder: bei zwei SIM-Karten Auswahl „Standard / SIM-Name“ über dem Anrufen-Knopf; die Wahl wird gemerkt. „Standard“ heißt: Telefon entscheidet.
+- Neu: Mailbox-Knopf in der Wähltastatur: ruft die Mailbox der gewählten SIM an (Anbieter-Mailbox, kein Abspielen in Feder).
+- Unsicher (nur am Gerät prüfbar): ob die SIM-Namen in der Anrufliste bei allen Anrufen erscheinen (hängt vom Anrufprotokoll ab), ob Android die Mini-Leiste als eingeschränkte Einstellung meldet, ob die Mailbox-Nummer der SIM hinterlegt ist, ob Samsung verpasste Anrufe selbst meldet.

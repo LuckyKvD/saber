@@ -52,6 +52,8 @@ class MainActivity: FlutterFragmentActivity() {
     // Feder-Telefon: direkt anrufen (CALL_PHONE); ohne Berechtigung übernimmt Dart den Wähler.
     private var dialPermResult: MethodChannel.Result? = null
     private var dialPending: String? = null
+    private var dialPendingSim: String? = null
+    private var dialPendingVoicemail = false
 
     private fun hasCallPhone() =
         checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
@@ -245,15 +247,33 @@ class MainActivity: FlutterFragmentActivity() {
                     "status" -> result.success(hasCallPhone())
                     "call" -> {
                         val number = call.argument<String>("number")
+                        val sim = call.argument<String>("sim")
                         if (number.isNullOrBlank()) {
                             result.error("args", "Nummer fehlt", null)
                         } else if (hasCallPhone()) {
-                            result.success(placeCall(number))
+                            result.success(if (sim.isNullOrBlank()) placeCall(number) else PhoneSims.call(this, number, sim))
                         } else if (dialPermResult != null) {
                             result.error("busy", "Anfrage läuft bereits", null)
                         } else {
                             dialPermResult = result
                             dialPending = number
+                            dialPendingSim = sim
+                            dialPendingVoicemail = false
+                            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 4713)
+                        }
+                    }
+                    "sims" -> result.success(PhoneSims.list(this))
+                    "voicemail" -> {
+                        val sim = call.argument<String>("sim")
+                        if (hasCallPhone()) {
+                            result.success(PhoneSims.voicemail(this, sim))
+                        } else if (dialPermResult != null) {
+                            result.error("busy", "Anfrage läuft bereits", null)
+                        } else {
+                            dialPermResult = result
+                            dialPending = null
+                            dialPendingSim = sim
+                            dialPendingVoicemail = true
                             requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 4713)
                         }
                     }
@@ -290,6 +310,7 @@ class MainActivity: FlutterFragmentActivity() {
                                     arrayOf(
                                         CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME,
                                         CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION,
+                                        CallLog.Calls.PHONE_ACCOUNT_ID,
                                     ),
                                     null, null, CallLog.Calls.DATE + " DESC",
                                 )?.use { c ->
@@ -300,6 +321,7 @@ class MainActivity: FlutterFragmentActivity() {
                                             "type" to c.getInt(2),
                                             "date" to c.getLong(3),
                                             "duration" to c.getLong(4),
+                                            "sim" to PhoneSims.labelForId(this@MainActivity, c.getString(5)),
                                         ))
                                     }
                                 }
@@ -323,9 +345,19 @@ class MainActivity: FlutterFragmentActivity() {
         if (requestCode == 4713) {
             val ok = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             val n = dialPending
-            dialPermResult?.success(ok && n != null && placeCall(n))
+            val sim = dialPendingSim
+            val placed = when {
+                !ok -> false
+                dialPendingVoicemail -> PhoneSims.voicemail(this, sim)
+                n == null -> false
+                sim.isNullOrBlank() -> placeCall(n)
+                else -> PhoneSims.call(this, n, sim)
+            }
+            dialPermResult?.success(placed)
             dialPermResult = null
             dialPending = null
+            dialPendingSim = null
+            dialPendingVoicemail = false
         }
         if (requestCode == 4711) {
             callPermResult?.success(grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED)

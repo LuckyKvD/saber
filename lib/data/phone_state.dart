@@ -23,6 +23,10 @@ class PhoneState extends ChangeNotifier {
   var _started = false;
   var granted = false;
 
+  /// Feder ist Telefon-App und die Mini-Leiste über anderen Apps ist erlaubt: dann übernimmt Android-seitig
+  /// die native Oberfläche das Gespräch, und Feders eigene Leiste zeigt nur noch klingelnde Anrufe.
+  var nativeUi = false;
+
   static CallState fromNative(int? s) => switch (s) {
     1 => CallState.ringing,
     2 => CallState.active,
@@ -39,6 +43,7 @@ class PhoneState extends ChangeNotifier {
   /// [ask] = true fragt fehlende Berechtigungen ab.
   Future<bool> start({bool ask = false}) async {
     if (kIsWeb || !Platform.isAndroid) return false;
+    unawaited(loadNative());
     if (!_started) {
       _started = true;
       _ch.setMethodCallHandler((call) async {
@@ -57,7 +62,9 @@ class PhoneState extends ChangeNotifier {
   /// Fragt den aktuellen Zustand direkt beim Telefon ab (statt sich auf Meldungen zu verlassen):
   /// beendet eine Leiste, die nach dem Gespräch stehen geblieben ist.
   Future<void> refresh() async {
-    if (kIsWeb || !Platform.isAndroid || !granted) return;
+    if (kIsWeb || !Platform.isAndroid) return;
+    unawaited(loadNative());
+    if (!granted) return;
     try {
       apply(fromNative(await _ch.invokeMethod<int>('state')));
     } on Object {
@@ -76,6 +83,35 @@ class PhoneState extends ChangeNotifier {
   Future<bool> hangup() async {
     try {
       return await _ch.invokeMethod<bool>('hangup') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Prüft Rolle und Mini-Leiste und merkt sich das Ergebnis in [nativeUi].
+  Future<void> loadNative() async {
+    final v = await roleHeld() && await overlayAllowed();
+    if (v != nativeUi) {
+      nativeUi = v;
+      notifyListeners();
+    }
+  }
+
+  /// Darf Feder über anderen Apps einblenden (Mini-Leiste)?
+  Future<bool> overlayAllowed() async {
+    if (kIsWeb || !Platform.isAndroid) return false;
+    try {
+      return await _ch.invokeMethod<bool>('overlayAllowed') ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Öffnet Androids Seite „Über anderen Apps einblenden“ für Feder.
+  Future<bool> openOverlaySettings() async {
+    if (kIsWeb || !Platform.isAndroid) return false;
+    try {
+      return await _ch.invokeMethod<bool>('openOverlaySettings') ?? false;
     } on Object {
       return false;
     }

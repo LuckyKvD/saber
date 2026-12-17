@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 
 /// Ein Eintrag der Anrufliste.
 class CallEntry {
-  const CallEntry({required this.number, this.name, required this.type, required this.date, required this.duration});
+  const CallEntry({required this.number, this.name, required this.type, required this.date, required this.duration, this.sim});
 
   final String number;
   final String? name;
@@ -12,6 +12,24 @@ class CallEntry {
   final int type;
   final DateTime date;
   final int duration;
+
+  /// Name der SIM-Karte, über die der Anruf lief (null, wenn unbekannt).
+  final String? sim;
+
+  static CallEntry fromMap(Map<Object?, Object?> r) => CallEntry(
+    number: (r['number'] as String?) ?? '',
+    name: r['name'] as String?,
+    type: (r['type'] as num?)?.toInt() ?? 0,
+    date: DateTime.fromMillisecondsSinceEpoch((r['date'] as num?)?.toInt() ?? 0),
+    duration: (r['duration'] as num?)?.toInt() ?? 0,
+    sim: _clean(r['sim']),
+  );
+
+  static String? _clean(Object? v) {
+    if (v is! String) return null;
+    final t = v.trim();
+    return t.isEmpty ? null : t;
+  }
 
   bool get missed => type == 3 || type == 5;
   bool get outgoing => type == 2;
@@ -44,15 +62,6 @@ abstract class CallLogReader {
 
   static Future<List<CallEntry>> recent({int limit = 20}) async {
     final raw = await _channel.invokeMethod<List<Object?>>('recent', {'limit': limit}) ?? const [];
-    return [
-      for (final r in raw)
-        CallEntry(
-          number: ((r as Map)['number'] as String?) ?? '',
-          name: r['name'] as String?,
-          type: (r['type'] as num).toInt(),
-          date: DateTime.fromMillisecondsSinceEpoch((r['date'] as num).toInt()),
-          duration: (r['duration'] as num).toInt(),
-        ),
-    ];
+    return [for (final r in raw) if (r is Map) CallEntry.fromMap(r)];
   }
 }

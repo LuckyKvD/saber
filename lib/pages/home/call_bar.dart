@@ -59,7 +59,8 @@ class _CallBarOverlayState extends State<CallBarOverlay> with WidgetsBindingObse
       textDirection: TextDirection.ltr,
       children: [
         Positioned.fill(child: widget.child),
-        if (svc.state != CallState.idle)
+        // Mit Mini-Leiste zeigt Feder nur noch klingelnde Anrufe selbst; das Gespräch zeigt die Mini-Leiste.
+        if (svc.state != CallState.idle && !(svc.nativeUi && svc.state == CallState.active))
           Positioned(
             left: 8,
             right: 8,
