@@ -143,6 +143,7 @@ class LocalNoticePlatform implements NoticePlatform {
         NoticeChannel.calendar => AndroidNotificationCategory.reminder,
         NoticeChannel.mail => AndroidNotificationCategory.email,
         NoticeChannel.news => AndroidNotificationCategory.social,
+        NoticeChannel.weather => AndroidNotificationCategory.status,
       },
       // Mails: auf dem gesperrten Bildschirm nur „neue E-Mail“, ohne Absender/Betreff.
       visibility: r.channel == NoticeChannel.mail ? NotificationVisibility.private : null,
