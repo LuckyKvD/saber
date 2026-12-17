@@ -112,7 +112,7 @@ void main() {
     expect(FederDock.pinned, isTrue);
   });
 
-  testWidgets('Plus zeigt vier Fenster-Knöpfe; Antippen öffnet das Fenster, Ziehen verschiebt den Knopf', (tester) async {
+  testWidgets('Plus zeigt alle Fenster-Knöpfe; Antippen öffnet das Fenster, Ziehen verschiebt den Knopf', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.byKey(const Key('dock-handle')));
     await tester.pumpAndSettle();
@@ -142,7 +142,7 @@ void main() {
     expect(after.dx, lessThan(before.dx - 20));
     expect(stows.dockBubblePos.value, isNotEmpty);
 
-    // Lang drücken: alle vier wandern zusammen.
+    // Lang drücken: alle wandern zusammen.
     await tester.longPress(find.byKey(const Key('dock-bubble-mail')));
     await tester.pump();
     expect(stows.dockBubbleGroup.value, isTrue);
@@ -153,8 +153,10 @@ void main() {
     final m1 = tester.getTopLeft(find.byKey(const Key('dock-bubble-mail')));
     final c1 = tester.getTopLeft(find.byKey(const Key('dock-bubble-contacts')));
     expect(m1.dx, lessThan(m0.dx - 10));
-    expect(c1.dx - c0.dx, closeTo(m1.dx - m0.dx, 1));
-    expect(c1.dy - c0.dy, closeTo(m1.dy - m0.dy, 1));
+    expect(c1.dx, lessThan(c0.dx - 10));
+    // Beim Loslassen rasten alle auf eigene Gitterzellen ein: keine zwei an derselben Stelle.
+    final spots = {for (final k in PipKind.values) tester.getTopLeft(find.byKey(Key('dock-bubble-${k.name}')))};
+    expect(spots.length, PipKind.values.length);
     stows.dockBubbleGroup.value = false;
 
     // Plus schaltet sie wieder aus.

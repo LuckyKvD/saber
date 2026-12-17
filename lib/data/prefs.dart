@@ -972,6 +972,27 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Gemerkte Wetter-Orte (JSON-Liste, höchstens 5) für das Wetter-Fenster und die Warnungen.
+  final weatherPlaces = PlainStow(
+    'weatherPlaces',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Frost- und Regenwarnung für die gemerkten Orte und den letzten Standort (Meldung im Hintergrund).
+  final weatherWarn = PlainStow(
+    'weatherWarn',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Merkzettel der Wetterwarnungen (JSON): wann je Ort zuletzt gewarnt wurde.
+  final weatherWarned = PlainStow(
+    'weatherWarned',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Ortsname aus Terminen -> Koordinaten (JSON), damit nicht jedes Mal gesucht wird.
   final weatherGeo = PlainStow(
     'weatherGeo',

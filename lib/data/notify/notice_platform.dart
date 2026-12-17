@@ -10,7 +10,8 @@ import 'package:timezone/timezone.dart' as tz;
 enum NoticeChannel {
   calendar('feder_termine', 'Termine und Aufgaben', 'Erinnerungen an Termine und fällige Aufgaben'),
   news('feder_news', 'News', 'Neue Artikel aus der Lesestube'),
-  mail('feder_mail', 'E-Mail', 'Neue E-Mails in den Posteingängen');
+  mail('feder_mail', 'E-Mail', 'Neue E-Mails in den Posteingängen'),
+  weather('feder_wetter', 'Wetterwarnungen', 'Frost und Regen für gemerkte Orte');
 
   const NoticeChannel(this.id, this.label, this.description);
   final String id, label, description;

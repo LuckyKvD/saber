@@ -209,11 +209,13 @@ object MiniBar {
 
     private fun refresh(ctx: Context, call: Call) {
         val name = PhoneCalls.displayName(ctx, call)
-        if (name != lastName) {
-            lastName = name
+        val photo = PhoneCalls.number(call)?.let { PhoneCalls.photo(ctx, it) }
+        val avatarKey = name + (if (photo != null) "#foto" else "")
+        if (avatarKey != lastName) {
+            lastName = avatarKey
             avatarHolder?.let {
                 it.removeAllViews()
-                it.addView(PhoneUi.avatar(ctx, name, 44))
+                it.addView(PhoneUi.avatar(ctx, name, 44, photo))
             }
         }
         tvName?.text = name

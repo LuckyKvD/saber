@@ -6,8 +6,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.ContactsContract
 import android.telecom.Call
@@ -85,6 +89,52 @@ object PhoneCalls {
         }
         names[number] = found
         return found
+    }
+
+    private val photos = HashMap<String, Bitmap?>()
+    private val photoLoading = HashSet<String>()
+
+    /**
+     * Kontaktfoto zur Nummer aus dem Android-Kontaktspeicher (dorthin spielt die Kontakt-Synchronisation
+     * auch die Fotos, falls sie sie überträgt). Gibt sofort den Zwischenspeicher zurück; beim ersten
+     * Mal wird im Hintergrund geladen und danach [sync] aufgerufen. Null = (noch) kein Foto.
+     */
+    fun photo(ctx: Context, number: String): Bitmap? {
+        synchronized(photos) {
+            if (photos.containsKey(number)) return photos[number]
+            if (!photoLoading.add(number)) return null
+        }
+        val app = ctx.applicationContext
+        Thread {
+            var bmp: Bitmap? = null
+            try {
+                val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+                var photoUri: String? = null
+                app.contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.PHOTO_URI), null, null, null)?.use {
+                    if (it.moveToFirst()) photoUri = it.getString(0)
+                }
+                val pu = photoUri
+                if (pu != null) bmp = decodeSmall(app, Uri.parse(pu))
+            } catch (_: Throwable) {
+            }
+            synchronized(photos) {
+                photos[number] = bmp
+                photoLoading.remove(number)
+            }
+            if (bmp != null) Handler(Looper.getMainLooper()).post { sync() }
+        }.start()
+        return null
+    }
+
+    /** Lädt ein Bild höchstens etwa 400 Pixel groß (Speicher schonen). */
+    private fun decodeSmall(ctx: Context, uri: Uri): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (longest / (sample * 2) >= 400) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
     }
 
     @Suppress("DEPRECATION")

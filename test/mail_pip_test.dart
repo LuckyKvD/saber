@@ -103,7 +103,7 @@ void pipTests() {
     expect(FederPip.openKinds.length, PipKind.values.length);
 
     // Kalender nach vorn holen: Ein Antippen reicht, sein Inhalt bleibt erhalten.
-    expect(FederPip.openKinds.last, PipKind.calc);
+    expect(FederPip.openKinds.last, PipKind.weather);
     await tester.tapAt(tester.getTopLeft(find.byKey(const Key('calendarpip-title'))) + const Offset(10, 20));
     await tester.pump();
     expect(FederPip.openKinds.last, PipKind.calendar, reason: 'Reihenfolge ${FederPip.openKinds}, Titel ${tester.getRect(find.byKey(const Key('calendarpip-title')))}');

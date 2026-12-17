@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:saber/data/diary.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/weather/weather_places.dart';
 
 /// Wetter für einen Zeitpunkt: WMO-Code, Temperatur in °C, Regenwahrscheinlichkeit in %.
 class WxPoint {
@@ -367,6 +368,34 @@ class Weather extends ChangeNotifier {
 
   /// Koordinaten zu einem Ortsnamen (Open-Meteo-Ortssuche); null, wenn nichts gefunden oder kein Netz.
   Future<(double, double)?> geocode(String name) => _geocode(name);
+
+  /// Vorhersage für einen gemerkten Ort oder den Standort (Koordinaten werden auf ~1 km gerundet).
+  Future<WxForecast?> forecastFor(double lat, double lon, {Duration ttl = _homeTtl}) => _forecast(lat, lon, ttl);
+
+  /// Ortssuche für das Wetter-Fenster: bis zu 6 Treffer zu einem Namen (Open-Meteo-Ortssuche).
+  /// Gesendet wird nur der eingetippte Ortsname.
+  Future<List<WxPlace>> searchPlaces(String query) async {
+    final q = query.trim();
+    if (q.length < 2) return const [];
+    try {
+      final uri = Uri.https('geocoding-api.open-meteo.com', '/v1/search', {'name': q, 'count': '6', 'language': 'de', 'format': 'json'});
+      final r = await http.get(uri).timeout(const Duration(seconds: 10));
+      if (r.statusCode != 200) return const [];
+      final list = ((jsonDecode(r.body) as Map)['results'] as List?) ?? const [];
+      final out = <WxPlace>[];
+      for (final m in list) {
+        if (m is! Map) continue;
+        final la = m['latitude'], lo = m['longitude'], n = m['name'];
+        if (la is! num || lo is! num || n is! String) continue;
+        final detail = [m['admin1'], m['country']].whereType<String>().where((s) => s.isNotEmpty).join(', ');
+        out.add(WxPlace(name: n, detail: detail, lat: double.parse(la.toStringAsFixed(2)), lon: double.parse(lo.toStringAsFixed(2))));
+      }
+      return out;
+    } on Object catch (e) {
+      _log.warning('Ortssuche fehlgeschlagen: $e');
+      return const [];
+    }
+  }
 
   /// Ortsname zu Koordinaten (Android-Geocoder auf dem Gerät).
   Future<String?> placeNameOf(double lat, double lon) => _placeName(lat, lon);

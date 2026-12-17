@@ -1,0 +1,187 @@
+import 'dart:convert';
+
+import 'package:logging/logging.dart';
+import 'package:saber/data/notify/notice_background.dart';
+import 'package:saber/data/notify/notice_platform.dart';
+import 'package:saber/data/notify/notices.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/data/weather/weather_places.dart';
+import 'package:saber/data/weather/weather_service.dart';
+
+final _log = Logger('WeatherWarnings');
+
+/// Name des Hintergrundauftrags für die Wetterwarnungen.
+const weatherTaskName = 'feder-weather';
+
+/// Feste Id der Sammelmeldung (Mail hat 2).
+const weatherNoticeId = 3;
+
+/// Frost ab dieser Lufttemperatur (2 m Höhe): knapp über 0 °C kann am Boden schon Frost sein.
+const frostLimit = 2.0;
+
+/// Regen ab dieser Regenwahrscheinlichkeit in den nächsten drei Stunden.
+const rainLimit = 40;
+
+/// Ergebnis der Prüfung einer Vorhersage.
+class WxWarn {
+  const WxWarn({this.frostLow, this.frostAt, this.rainPct, this.rainAt});
+
+  /// Tiefste Temperatur der nächsten 24 Stunden, wenn sie höchstens [frostLimit] beträgt.
+  final double? frostLow;
+  final DateTime? frostAt;
+
+  /// Höchste Regenwahrscheinlichkeit der nächsten drei Stunden, wenn sie mindestens [rainLimit] beträgt.
+  final int? rainPct;
+  final DateTime? rainAt;
+
+  bool get frost => frostLow != null;
+  bool get rain => rainPct != null;
+}
+
+/// Prüft die Vorhersage ab der vollen Stunde von [now]: Frost in den nächsten 24 Stunden,
+/// Regen in den nächsten 3 Stunden (die Stunde von [now] und drei weitere).
+WxWarn assessWarn(WxForecast f, DateTime now) {
+  final start = DateTime(now.year, now.month, now.day, now.hour);
+  double? low;
+  DateTime? lowAt;
+  int? rainMax;
+  DateTime? rainAt;
+  for (var i = 0; i < f.times.length; i++) {
+    final t = f.times[i];
+    final h = t.difference(start).inHours;
+    if (t.isBefore(start) || h > 24) continue;
+    if (h < 24 && (low == null || f.temps[i] < low)) {
+      low = f.temps[i];
+      lowAt = t;
+    }
+    if (h <= 3 && i < f.rain.length && (rainMax == null || f.rain[i] > rainMax)) {
+      rainMax = f.rain[i];
+      rainAt = t;
+    }
+  }
+  return WxWarn(
+    frostLow: low != null && low <= frostLimit ? low : null,
+    frostAt: low != null && low <= frostLimit ? lowAt : null,
+    rainPct: rainMax != null && rainMax >= rainLimit ? rainMax : null,
+    rainAt: rainMax != null && rainMax >= rainLimit ? rainAt : null,
+  );
+}
+
+typedef WarnItem = ({String key, String name, WxWarn warn});
+
+/// Was gemeldet wird und der neue Merkzettel (damit nicht ständig dasselbe gemeldet wird).
+class WarnPlan {
+  const WarnPlan({this.title, this.lines = const [], this.state = const {}});
+
+  final String? title;
+  final List<String> lines;
+  final Map<String, Object?> state;
+
+  bool get any => title != null;
+}
+
+String _hh(DateTime? t) => t == null ? '' : '${t.hour} Uhr';
+
+String _day(DateTime d) => '${d.year}-${d.month}-${d.day}';
+
+/// Entscheidet, was gemeldet wird. Regeln: nachts (22 bis 7 Uhr) nie; Frost höchstens einmal je Tag und Ort
+/// und erst ab 14 Uhr (dann ist die kommende Nacht gemeint); Regen je Ort höchstens alle 6 Stunden.
+/// Alle Orte zusammen ergeben eine Meldung.
+WarnPlan planWarnings(DateTime now, List<WarnItem> items, Map<String, Object?> state) {
+  if (now.hour < 7 || now.hour >= 22) return WarnPlan(state: state);
+  final next = {...state};
+  final lines = <String>[];
+  var anyFrost = false, anyRain = false;
+  for (final it in items) {
+    final st = <String, Object?>{...?(state[it.key] as Map?)?.cast<String, Object?>()};
+    final parts = <String>[];
+    if (it.warn.frost && now.hour >= 14 && st['f'] != _day(now)) {
+      parts.add('Frost ${it.warn.frostLow!.round()}° gegen ${_hh(it.warn.frostAt)}');
+      st['f'] = _day(now);
+      anyFrost = true;
+    }
+    if (it.warn.rain) {
+      final last = (st['r'] as num?)?.toInt();
+      if (last == null || now.millisecondsSinceEpoch - last >= const Duration(hours: 6).inMilliseconds) {
+        parts.add('Regen ${it.warn.rainPct} % gegen ${_hh(it.warn.rainAt)}');
+        st['r'] = now.millisecondsSinceEpoch;
+        anyRain = true;
+      }
+    }
+    if (parts.isNotEmpty) {
+      lines.add('${it.name}: ${parts.join(', ')}');
+      next[it.key] = st;
+    }
+  }
+  if (lines.isEmpty) return WarnPlan(state: state);
+  final title = anyFrost && anyRain ? 'Frost- und Regenwarnung' : (anyFrost ? 'Frostwarnung' : 'Regenwarnung');
+  return WarnPlan(title: title, lines: lines, state: next);
+}
+
+/// Hintergrundlauf: Vorhersagen aller gemerkten Orte (und des letzten Standorts) prüfen und warnen.
+/// `false` = WorkManager soll später erneut versuchen.
+Future<bool> runWeatherBackground() async {
+  try {
+    await prepareNoticeIsolate();
+    await Future.wait([
+      stows.weatherPlaces.waitUntilRead(),
+      stows.weatherWarn.waitUntilRead(),
+      stows.weatherWarned.waitUntilRead(),
+      stows.weatherHome.waitUntilRead(),
+    ]);
+    if (!Weather.supported || !stows.weatherWarn.value) return true;
+    final targets = <({String key, String name, double lat, double lon})>[
+      for (final p in WxPlaces.load()) (key: p.key, name: p.name, lat: p.lat, lon: p.lon),
+    ];
+    final home = homeTarget(stows.weatherHome.value);
+    if (home != null && !targets.any((t) => t.key == home.key)) targets.add(home);
+    if (targets.isEmpty) return true;
+    final items = <WarnItem>[];
+    for (final t in targets) {
+      final f = await Weather.instance.forecastFor(t.lat, t.lon, ttl: const Duration(minutes: 30));
+      if (f != null) items.add((key: t.key, name: t.name, warn: assessWarn(f, DateTime.now())));
+    }
+    Map<String, Object?> state;
+    try {
+      final raw = stows.weatherWarned.value;
+      state = raw.isEmpty ? {} : (jsonDecode(raw) as Map).cast<String, Object?>();
+    } on Object {
+      state = {};
+    }
+    final plan = planWarnings(DateTime.now(), items, state);
+    if (!plan.any) return true;
+    stows.weatherWarned.value = jsonEncode(plan.state);
+    final platform = Notices.instance.platform;
+    await platform.init();
+    await platform.show(
+      NoticeRequest(
+        id: weatherNoticeId,
+        title: plan.title!,
+        body: plan.lines.first,
+        lines: plan.lines,
+        channel: NoticeChannel.weather,
+        payload: const {'k': 'w'},
+      ),
+    );
+    return true;
+  } on Object catch (e, st) {
+    _log.warning('Wetterwarnung im Hintergrund fehlgeschlagen: $e', e, st);
+    return false;
+  }
+}
+
+/// Der letzte Standort aus den Einstellungen (JSON mit lat, lon, p) als Warn-Ziel.
+({String key, String name, double lat, double lon})? homeTarget(String raw) {
+  if (raw.isEmpty) return null;
+  try {
+    final m = jsonDecode(raw);
+    if (m is! Map) return null;
+    final la = m['lat'], lo = m['lon'];
+    if (la is! num || lo is! num) return null;
+    final p = m['p'];
+    final name = p is String && p.trim().isNotEmpty ? p.trim() : 'Standort';
+    return (key: '${la.toDouble().toStringAsFixed(2)},${lo.toDouble().toStringAsFixed(2)}', name: name, lat: la.toDouble(), lon: lo.toDouble());
+  } on Object {
+    return null;
+  }
+}

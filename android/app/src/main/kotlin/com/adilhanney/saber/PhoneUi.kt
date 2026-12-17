@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -48,14 +49,28 @@ object PhoneUi {
     }
 
     /** Kreis mit Anfangsbuchstaben des Namens; bei Nummern und Notruf ein Personen-Symbol. */
-    fun avatar(ctx: Context, name: String, sizeDp: Int): FrameLayout {
+    fun avatar(ctx: Context, name: String, sizeDp: Int, photo: android.graphics.Bitmap? = null): FrameLayout {
         val hue = (abs(name.hashCode()) % 360).toFloat()
         val color = Color.HSVToColor(floatArrayOf(hue, 0.45f, 0.55f))
         val first = name.trim().firstOrNull()
         return FrameLayout(ctx).apply {
             background = oval(color)
             layoutParams = LinearLayout.LayoutParams(dp(ctx, sizeDp), dp(ctx, sizeDp))
-            if (first != null && first.isLetter()) {
+            if (photo != null) {
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) {
+                        outline.setOval(0, 0, view.width, view.height)
+                    }
+                }
+                clipToOutline = true
+                addView(
+                    ImageView(ctx).apply {
+                        setImageBitmap(photo)
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    },
+                )
+            } else if (first != null && first.isLetter()) {
                 addView(
                     TextView(ctx).apply {
                         text = first.uppercaseChar().toString()

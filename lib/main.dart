@@ -9,6 +9,7 @@ import 'package:saber/data/widget_sync.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/agenda_widget.dart';
 import 'package:saber/data/mail/mail_background.dart';
+import 'package:saber/data/weather/weather_warnings.dart';
 import 'package:saber/data/mail/mail_push.dart';
 import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/pages/organizer/organizer_page.dart';
@@ -364,6 +365,7 @@ void setupBackgroundSync() {
   Workmanager().initialize(doBackgroundSync);
   setupNoticeTask();
   setupMailTask();
+  setupWeatherTask();
 
   const uniqueName = 'background-sync';
   Future<void> apply() async {
@@ -436,6 +438,39 @@ void setupNoticeTask() {
   }
 }
 
+/// Wetterwarnungen (Frost, Regen): alle 3 Stunden die gemerkten Orte prüfen, solange die Warnung an ist
+/// und es mindestens einen Ort gibt (gemerkt oder letzter Standort).
+void setupWeatherTask() {
+  if (!Platform.isAndroid) return;
+  Future<void> apply({bool replace = false}) async {
+    await Future.wait([
+      stows.weatherWarn.waitUntilRead(),
+      stows.weatherPlaces.waitUntilRead(),
+      stows.weatherHome.waitUntilRead(),
+      stows.syncMobileData.waitUntilRead(),
+      stows.syncRoaming.waitUntilRead(),
+    ]);
+    final hasPlaces = stows.weatherPlaces.value.length > 2 || stows.weatherHome.value.isNotEmpty;
+    if (!stows.weatherWarn.value || !hasPlaces) {
+      await Workmanager().cancelByUniqueName(weatherTaskName);
+      return;
+    }
+    if (replace) await Workmanager().cancelByUniqueName(weatherTaskName);
+    await Workmanager().registerPeriodicTask(
+      weatherTaskName,
+      weatherTaskName,
+      frequency: const Duration(hours: 3),
+      existingWorkPolicy: replace ? ExistingPeriodicWorkPolicy.replace : ExistingPeriodicWorkPolicy.keep,
+      constraints: Constraints(networkType: SyncOptions.network(mobile: stows.syncMobileData.value, roaming: stows.syncRoaming.value)),
+    );
+  }
+
+  unawaited(apply());
+  for (final s in [stows.weatherWarn, stows.weatherPlaces, stows.syncMobileData, stows.syncRoaming]) {
+    s.addListener(() => unawaited(apply(replace: true)));
+  }
+}
+
 /// Feder-Post: Abruf der Posteingänge im Hintergrund (Android: mindestens 15 Minuten).
 void setupMailTask() {
   if (!Platform.isAndroid) return;
@@ -479,6 +514,7 @@ void doBackgroundSync() {
     Stows.markAsOnMainIsolate();
     if (task == noticeTaskName) return runNoticeBackground();
     if (task == mailTaskName) return runMailBackground();
+    if (task == weatherTaskName) return runWeatherBackground();
     final doneHref = widgetDoneHref(task);
     if (doneHref != null) return runWidgetDone(doneHref);
     FlavorConfig.setupFromEnvironment();

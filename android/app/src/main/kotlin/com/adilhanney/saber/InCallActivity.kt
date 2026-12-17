@@ -207,13 +207,15 @@ class InCallActivity : Activity() {
         val st = PhoneCalls.stateOf(call)
         val audio = PhoneCalls.audio()
         val name = PhoneCalls.displayName(this, call)
-        if (name != lastName) {
-            lastName = name
+        val num = PhoneCalls.number(call)
+        val photo = num?.let { PhoneCalls.photo(this, it) }
+        val avatarKey = name + (if (photo != null) "#foto" else "")
+        if (avatarKey != lastName) {
+            lastName = avatarKey
             avatarHolder.removeAllViews()
-            avatarHolder.addView(PhoneUi.avatar(this, name, 104))
+            avatarHolder.addView(PhoneUi.avatar(this, name, 104, photo))
         }
         tvName.text = name
-        val num = PhoneCalls.number(call)
         tvNumber.text = if (num != null && num != name) num else ""
         tvNumber.visibility = if (tvNumber.text.isEmpty()) View.GONE else View.VISIBLE
         tvState.text = (PhoneCalls.stateText(call) + "  " + PhoneCalls.duration(call)).trim()

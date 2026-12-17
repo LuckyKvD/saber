@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/dock/bubble_grid.dart';
 import 'package:saber/components/dock/button_scale.dart';
 import 'package:saber/components/launcher/favorites_sheet.dart';
 import 'package:saber/components/tasks/new_contact_dialog.dart';
@@ -260,6 +261,12 @@ abstract class FederDock {
     stows.dockBubblePos.value = jsonEncode({
       for (final e in all.entries) e.key.name: [e.value.dx + dx / maxX, e.value.dy + dy / maxY],
     });
+  }
+
+  /// Rastet alle Knöpfe in das Gitter ein ([first] zuerst, damit er seine Wunschzelle bekommt).
+  static void snapBubbles(Size screen, {PipKind? first}) {
+    final snapped = BubbleGrid(screen, button).snap<PipKind>(bubblePositions(), first: first);
+    stows.dockBubblePos.value = jsonEncode({for (final e in snapped.entries) e.key.name: [e.value.dx, e.value.dy]});
   }
 
   static void setBubblePosition(PipKind k, Offset frac) {
@@ -562,6 +569,8 @@ class _DockHostState extends State<DockHost> {
           final np = pos + d.delta;
           FederDock.setBubblePosition(k, Offset(maxX == 0 ? 0 : np.dx / maxX, maxY == 0 ? 0 : np.dy / maxY));
         },
+        // Loslassen: auf die nächste freie Gitterzelle einrasten (einzeln wie in der Gruppe).
+        onPanEnd: (_) => FederDock.snapBubbles(screen, first: k),
         // Lang drücken: alle zusammen ziehen oder wieder einzeln.
         onLongPress: () {
           HapticFeedback.mediumImpact();
