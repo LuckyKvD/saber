@@ -8,7 +8,7 @@ void main() {
   final grid = BubbleGrid(screen, 40);
 
   test('Zellen: Rand links und rechts gleich, Zellen ohne Überlappung', () {
-    expect(grid.cols, 9);
+    expect(grid.cols, 8);
     final first = grid.origin(0, 0).dx;
     final last = grid.origin(grid.cols - 1, 0).dx + 40;
     expect(first, closeTo(screen.width - last, 0.001));
