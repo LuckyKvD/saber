@@ -164,7 +164,7 @@ class InCallActivity : Activity() {
         tvMore.text = if (others > 0) "Weitere Anrufe: $others" else ""
         tvMore.visibility = if (others > 0) View.VISIBLE else View.GONE
 
-        val sig = "$st|${audio?.isMuted}|${audio?.route}|${audio?.supportedRouteMask}|${PhoneCalls.calls.size}|${call.details?.capabilities}"
+        val sig = "$st|${audio?.isMuted}|${audio?.route}|${audio?.supportedRouteMask}|${PhoneCalls.calls.size}|${call.details?.callCapabilities}"
         if (sig == signature) return
         signature = sig
         buildControls(call, st, audio)

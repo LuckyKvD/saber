@@ -87,11 +87,18 @@ object PhoneCalls {
         return found
     }
 
+    @Suppress("DEPRECATION")
+    private fun isEmergency(number: String): Boolean = try {
+        android.telephony.PhoneNumberUtils.isEmergencyNumber(number)
+    } catch (_: Throwable) {
+        false
+    }
+
     /** Anzeigename: Kontaktname, sonst vom Netz gemeldeter Name, sonst die Nummer. */
     fun displayName(ctx: Context, c: Call): String {
         val d = c.details
-        if (d != null && d.hasProperty(Call.Details.PROPERTY_EMERGENCY_CALL)) return "Notruf"
         val num = number(c)
+        if (num != null && isEmergency(num)) return "Notruf"
         val contact = if (num != null) contactName(ctx, num) else null
         return contact
             ?: d?.callerDisplayName?.takeIf { it.isNotBlank() }
