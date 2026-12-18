@@ -1613,3 +1613,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Geändert: Die Datei, aus der das Mail-Widget liest (Absender, Betreff, Zeit, Mail-Kennung der neuesten Mails), liegt nur noch verschlüsselt im privaten App-Speicher (AES-256-GCM, Schlüssel im Android-Schlüsselspeicher). Dart gibt die Daten an Android weiter, das verschlüsselt und schreibt. Eine alte Klartext-Datei wird nicht mehr gelesen und gelöscht.
 - Nachteil (Fakt): Im Hintergrund-Lauf der App gibt es den Kanal zu Android nicht. Dort wird nichts mehr geschrieben; das Widget zeigt den Stand vom letzten Öffnen der App, bis sie wieder offen war.
 - Geprüft (Fakt): Mail-Datenbank (inkl. Entwürfe), Mail-Zwischenspeicher und Konto-Zugangsdaten sind verschlüsselt. Anhänge liegen nur kurz als Datei im Cache, solange sie extern geöffnet werden.
+
+## Version 1.23.0: Nummer aus der Anrufliste kopieren und teilen
+
+- Neu: In der Anrufliste (Wähltastatur → Anrufliste) öffnet langes Drücken auf einen Eintrag ein Blatt mit der Nummer (markierbar), „Nummer kopieren“ und „Nummer teilen“ (Mail, Messenger …). Antippen ruft weiter an.
+- Unsicher: Ohne Gerät nicht mit einem Widget-Test abgedeckt, weil die Anrufliste über Android geladen wird; die Prüfung stellt nur sicher, dass der Code übersetzt und die übrigen Tests laufen.

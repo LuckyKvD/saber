@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:share_plus/share_plus.dart';
+
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
@@ -391,11 +394,51 @@ class _DialPadState extends State<_DialPad> {
                       subtitle: Text(parts.join('  ·  '), maxLines: 1, overflow: TextOverflow.ellipsis),
                       trailing: const Icon(Icons.call),
                       onTap: e.number.isEmpty ? null : () => widget.onCallNumber(e.number),
+                      onLongPress: e.number.isEmpty ? null : () => _numberActions(e),
                     );
                   },
                 ),
         ),
       ],
+    );
+  }
+
+  /// Lange drücken auf einen Eintrag der Anrufliste: Nummer sehen, kopieren oder teilen (Mail, WhatsApp …).
+  Future<void> _numberActions(CallEntry e) async {
+    await showModalBottomSheet<void>(
+      useRootNavigator: false,
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(callEntryTitle(e, _nameIndex)),
+              subtitle: SelectableText(e.number, key: const Key('dial-log-number')),
+            ),
+            ListTile(
+              key: const Key('dial-log-copy'),
+              leading: const Icon(Icons.copy),
+              title: const Text('Nummer kopieren'),
+              onTap: () async {
+                await Clipboard.setData(ClipboardData(text: e.number));
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nummer kopiert.')));
+              },
+            ),
+            ListTile(
+              key: const Key('dial-log-share'),
+              leading: const Icon(Icons.share),
+              title: const Text('Nummer teilen'),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                await SharePlus.instance.share(ShareParams(text: e.number));
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 
