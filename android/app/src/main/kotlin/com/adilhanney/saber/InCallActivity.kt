@@ -240,31 +240,33 @@ class InCallActivity : Activity() {
         tvTyped.text = typed.toString()
         tvTyped.visibility = if (keypad && typed.isNotEmpty()) View.VISIBLE else View.GONE
 
-        val others = PhoneCalls.calls.size - 1
-        val sig = "$st|${audio?.isMuted}|${audio?.route}|${audio?.supportedRouteMask}|$others|${call.details?.callCapabilities}|$keypad"
+        val others = PhoneCalls.calls.filter {
+            it !== call && PhoneCalls.stateOf(it) != Call.STATE_DISCONNECTED && PhoneCalls.stateOf(it) != Call.STATE_DISCONNECTING
+        }
+        val otherSig = others.joinToString(",") { "${System.identityHashCode(it)}:${PhoneCalls.stateOf(it)}:${PhoneCalls.displayName(this, it)}" }
+        val sig = "$st|${audio?.isMuted}|${audio?.route}|${audio?.supportedRouteMask}|$otherSig|${call.details?.callCapabilities}|$keypad"
         if (sig == signature) return
         signature = sig
         buildControls(call, st, audio, others)
     }
 
-    private fun buildControls(call: Call, st: Int, audio: CallAudioState?, others: Int) {
+    private fun buildControls(call: Call, st: Int, audio: CallAudioState?, others: List<Call>) {
         controls.removeAllViews()
-        if (others > 0) {
-            controls.addView(
-                TextView(this).apply {
-                    text = "Weitere Anrufe: $others"
-                    textSize = 15f
-                    setTextColor(Color.rgb(240, 190, 90))
-                    gravity = Gravity.CENTER
-                },
-            )
-        }
+        // Zweiter Anruf: Er muss sichtbar sein und sich beenden, halten oder zurückholen lassen (nie verstecken).
+        for (o in others) addOtherCall(call, st, o)
         when {
             st == Call.STATE_RINGING -> {
                 val r = row()
                 r.addView(action("Ablehnen", R.drawable.ic_phone_call_end, PhoneUi.red, 76) { safe { call.reject(false, null) } })
-                r.addView(action("Annehmen", R.drawable.ic_phone_call, PhoneUi.green, 76) { safe { call.answer(VideoProfile.STATE_AUDIO_ONLY) } })
+                r.addView(action(if (others.isEmpty()) "Annehmen" else "Halten + annehmen", R.drawable.ic_phone_call, PhoneUi.green, 76) { safe { call.answer(VideoProfile.STATE_AUDIO_ONLY) } })
                 controls.addView(r)
+                if (others.isNotEmpty()) {
+                    // Laufendes Gespräch beenden und den neuen Anruf annehmen.
+                    controls.addView(pill("Auflegen + annehmen", PhoneUi.blue) {
+                        for (o in others) safe { o.disconnect() }
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ safe { call.answer(VideoProfile.STATE_AUDIO_ONLY) } }, 700)
+                    })
+                }
             }
             st == Call.STATE_SELECT_PHONE_ACCOUNT -> {
                 for (h in accounts()) controls.addView(pill("Mit " + accountLabel(h) + " anrufen", PhoneUi.blue) { safe { call.phoneAccountSelected(h, false) } })
@@ -306,6 +308,42 @@ class InCallActivity : Activity() {
                 controls.addView(hangupRow(call))
             }
         }
+    }
+
+    /** Karte für einen weiteren Anruf: Name und Zustand, dazu Wechseln, Auflegen, Zusammenführen. */
+    private fun addOtherCall(call: Call, st: Int, o: Call) {
+        val os = PhoneCalls.stateOf(o)
+        val label = when (os) {
+            Call.STATE_HOLDING -> "wartet"
+            Call.STATE_RINGING -> "klingelt"
+            Call.STATE_ACTIVE -> "läuft"
+            else -> "wird verbunden"
+        }
+        controls.addView(
+            TextView(this).apply {
+                text = "Zweiter Anruf: ${PhoneCalls.displayName(this@InCallActivity, o)} ($label)"
+                textSize = 16f
+                setTextColor(Color.rgb(240, 190, 90))
+                gravity = Gravity.CENTER
+                setPadding(0, PhoneUi.dp(this@InCallActivity, 6), 0, PhoneUi.dp(this@InCallActivity, 2))
+            },
+        )
+        if (st == Call.STATE_RINGING) return
+        val r = row()
+        if (os == Call.STATE_HOLDING || os == Call.STATE_ACTIVE) {
+            r.addView(action("Wechseln", R.drawable.ic_phone_play, PhoneUi.blue, 60) {
+                safe {
+                    if (st == Call.STATE_ACTIVE) call.hold()
+                    if (os == Call.STATE_HOLDING) o.unhold()
+                }
+            })
+        }
+        val d = call.details
+        if (d != null && d.can(Call.Details.CAPABILITY_MERGE_CONFERENCE) && os == Call.STATE_HOLDING) {
+            r.addView(action("Zusammen", R.drawable.ic_phone_call, PhoneUi.grey, 60) { safe { call.conference(o) } })
+        }
+        r.addView(action("Auflegen", R.drawable.ic_phone_call_end, PhoneUi.red, 60) { safe { o.disconnect() } })
+        controls.addView(r)
     }
 
     private fun hangupRow(call: Call): LinearLayout {

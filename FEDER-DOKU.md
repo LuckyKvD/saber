@@ -1618,3 +1618,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Neu: In der Anrufliste (Wähltastatur → Anrufliste) öffnet langes Drücken auf einen Eintrag ein Blatt mit der Nummer (markierbar), „Nummer kopieren“ und „Nummer teilen“ (Mail, Messenger …). Antippen ruft weiter an.
 - Unsicher: Ohne Gerät nicht mit einem Widget-Test abgedeckt, weil die Anrufliste über Android geladen wird; die Prüfung stellt nur sicher, dass der Code übersetzt und die übrigen Tests laufen.
+
+## Version 1.23.1: Zweiter Anruf sichtbar und bedienbar
+
+- Behoben: Bei zwei gleichzeitigen Anrufen zeigte die Anrufoberfläche nur „Weitere Anrufe: 1“, ohne Name und ohne Bedienung. Jetzt steht für jeden weiteren Anruf eine Zeile „Zweiter Anruf: Name (wartet/klingelt/läuft)“.
+- Neu: Läuft ein Gespräch und ein weiterer Anruf wartet oder läuft, gibt es „Wechseln“ (aktuelles halten, anderes fortsetzen), „Auflegen“ (nur diesen Anruf) und, wenn das Netz es erlaubt, „Zusammen“ (Konferenz).
+- Neu: Klingelt ein zweiter Anruf, stehen „Ablehnen“, „Halten + annehmen“ (das laufende Gespräch wird gehalten) und „Auflegen + annehmen“ (das laufende Gespräch wird beendet) bereit.
+- Unsicher: Nicht am echten Gerät mit Netz getestet. „Wechseln“ und „Zusammen“ hängen davon ab, was Anbieter und SIM erlauben; ohne Halten-Fähigkeit des Netzes fehlen die Tasten. Die kleine Leiste (Mini-Leiste) zeigt den zweiten Anruf noch nicht.
