@@ -18,7 +18,7 @@ class HealthRationaleActivity : Activity() {
         }
         box.addView(TextView(this).apply {
             textSize = 16f
-            text = "Feder liest aus Health Connect nur deine Schritte, um sie im Schrittewidget anzuzeigen. " +
+            text = "Feder liest aus Health Connect nur Schritte, Blutdruck, Puls und Blutsauerstoff, um sie in den Widgets anzuzeigen. " +
                 "Die Zahlen bleiben auf diesem Gerät, werden nicht ins Netz gesendet und nicht an Dritte weitergegeben. " +
                 "Du kannst den Zugriff jederzeit in den Health-Connect-Einstellungen entziehen."
         })

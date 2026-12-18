@@ -37,6 +37,7 @@ import 'package:saber/pages/home/dashboard_edit.dart' show taskPriorityBucket;
 import 'package:saber/pages/home/dashboard_month.dart';
 import 'package:saber/pages/home/favorites_strip.dart';
 import 'package:saber/pages/news/news_page.dart';
+import 'package:saber/pages/home/dash/dash_health.dart';
 import 'package:saber/pages/news/news_thumb.dart';
 
 bool _registered = false;
@@ -50,6 +51,7 @@ void registerDashWidgets() {
   registerDashNoteReminders();
   registerDashExtra();
   registerDashAndroidWidget();
+  registerDashHealth();
   DashRegistry.register(
     const DashWidgetType(
       id: DashTypes.zuletzt,

@@ -3,6 +3,9 @@ package com.adilhanney.saber
 import android.content.Context
 import android.os.Build
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.records.BloodPressureRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateRequest
@@ -22,6 +25,9 @@ import java.time.ZoneId
 object HealthSteps {
     const val PREFS = "feder_steps"
     const val PERM_STEPS = "android.permission.health.READ_STEPS"
+    const val PERM_PRESSURE = "android.permission.health.READ_BLOOD_PRESSURE"
+    const val PERM_HEART = "android.permission.health.READ_HEART_RATE"
+    const val PERM_OXYGEN = "android.permission.health.READ_OXYGEN_SATURATION"
     const val PERM_BACKGROUND = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
     const val DEFAULT_GOAL = 10000
 
@@ -67,7 +73,8 @@ object HealthSteps {
 
     /** Berechtigungen, um die Feder fragt: Schritte, ab Android 14 zusätzlich Lesen im Hintergrund (fürs Widget). */
     fun wantedPermissions(): Set<String> =
-        if (Build.VERSION.SDK_INT >= 34) setOf(PERM_STEPS, PERM_BACKGROUND) else setOf(PERM_STEPS)
+        if (Build.VERSION.SDK_INT >= 34) setOf(PERM_STEPS, PERM_PRESSURE, PERM_HEART, PERM_OXYGEN, PERM_BACKGROUND)
+        else setOf(PERM_STEPS, PERM_PRESSURE, PERM_HEART, PERM_OXYGEN)
 
     suspend fun granted(ctx: Context): Set<String> {
         val c = client(ctx) ?: return emptySet()
@@ -151,6 +158,60 @@ object HealthSteps {
             prefs(app).edit().putString("state", "err").apply()
             Snapshot(sdk, true, false, emptyList(), 0, "err")
         }
+    }
+
+    /**
+     * Weitere Werte für das Gesundheits-Widget der Startseite: letzter Blutdruck und letzter Blutsauerstoff
+     * (letzte 7 Tage) und durchschnittlicher Puls von heute. Nur, was erlaubt und vorhanden ist; sonst fehlt der Schlüssel.
+     * Nichts wird gespeichert oder protokolliert.
+     */
+    suspend fun vitals(ctx: Context): Map<String, Any?> {
+        val c = client(ctx.applicationContext) ?: return emptyMap()
+        val out = HashMap<String, Any?>()
+        try {
+            val perms = c.permissionController.getGrantedPermissions()
+            val zone = ZoneId.systemDefault()
+            val today = LocalDate.now(zone)
+            val start = today.atStartOfDay(zone).toInstant()
+            val now = Instant.now()
+            val weekStart = today.minusDays(6).atStartOfDay(zone).toInstant()
+            if (PERM_PRESSURE in perms) {
+                try {
+                    val r = c.readRecords(
+                        ReadRecordsRequest(BloodPressureRecord::class, TimeRangeFilter.between(weekStart, now), ascendingOrder = false, pageSize = 1)
+                    ).records.firstOrNull()
+                    if (r != null) {
+                        out["sys"] = Math.round(r.systolic.inMillimetersOfMercury).toInt()
+                        out["dia"] = Math.round(r.diastolic.inMillimetersOfMercury).toInt()
+                        out["bpAt"] = r.time.toEpochMilli()
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+            if (PERM_OXYGEN in perms) {
+                try {
+                    val r = c.readRecords(
+                        ReadRecordsRequest(OxygenSaturationRecord::class, TimeRangeFilter.between(weekStart, now), ascendingOrder = false, pageSize = 1)
+                    ).records.firstOrNull()
+                    if (r != null) {
+                        out["spo2"] = r.percentage.value
+                        out["spo2At"] = r.time.toEpochMilli()
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+            if (PERM_HEART in perms) {
+                try {
+                    val avg = c.aggregate(
+                        AggregateRequest(setOf(HeartRateRecord.BPM_AVG), TimeRangeFilter.between(start, now))
+                    )[HeartRateRecord.BPM_AVG]
+                    if (avg != null) out["pulse"] = avg
+                } catch (_: Throwable) {
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return out
     }
 
     fun combine(values: List<Long>, mode: String): Long {

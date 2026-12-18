@@ -24,6 +24,7 @@ abstract final class DashTypes {
   static const wetter = 'wetter';
   static const wechsel = 'wechsel';
   static const androidWidget = 'android_widget';
+  static const gesundheit = 'gesundheit';
 }
 
 /// Standard-Layouts, wenn für Gerät, Ausrichtung und Spaltenzahl noch nichts gespeichert ist.

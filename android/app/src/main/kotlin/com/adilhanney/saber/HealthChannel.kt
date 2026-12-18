@@ -66,7 +66,9 @@ class HealthChannel(private val activity: ComponentActivity) {
         )
         StepsWidget.renderAll(activity)
         StepsWidget.schedule(activity)
+        val vit: Map<String, Any?> = if (read) runBlocking { HealthSteps.vitals(activity) } else emptyMap()
         return mapOf(
+            "vitals" to vit,
             "sdk" to s.sdk,
             "granted" to s.granted,
             "background" to s.background,

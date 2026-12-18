@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/dash/dash_defaults.dart';
+import 'package:saber/data/health_steps.dart';
+import 'package:saber/pages/home/dash/dash_health.dart';
+import 'package:saber/pages/home/dash/dash_host.dart';
+import 'package:saber/pages/home/dash/dash_registry.dart';
+import 'package:saber/pages/home/dash/dash_widgets.dart';
+
+StepsStatus _status({bool granted = true, String state = 'ok', int total = 7532, Map<String, Object?> vitals = const {}}) => StepsStatus.fromMap({
+  'sdk': 3,
+  'granted': granted,
+  'state': state,
+  'total': total,
+  'goal': 10000,
+  'mode': 'max',
+  'selected': <String>[],
+  'sources': <Object>[],
+  'vitals': vitals,
+});
+
+Future<void> _show(WidgetTester tester, StepsStatus? s, {bool editing = false}) async {
+  final old = dashHealthLoad;
+  addTearDown(() => dashHealthLoad = old);
+  dashHealthLoad = () async => s;
+  await tester.pumpWidget(
+    MaterialApp(home: Scaffold(body: SizedBox(width: 400, height: 56, child: DashHealthCard(size: const DashSize(4, 1), editing: editing)))),
+  );
+  await tester.pump();
+  await tester.pump();
+}
+
+void main() {
+  test('Gesundheits-Widget ist angemeldet und passt in die kleinste Höhe', () {
+    registerDashWidgets();
+    final t = DashRegistry.byId(DashTypes.gesundheit)!;
+    expect(t.minH, 1);
+    expect(t.defH, greaterThanOrEqualTo(t.minH));
+  });
+
+  test('Anzeige: Zahlen mit Punkt, Zeit heute oder Wochentag', () {
+    expect(dashHealthSteps(7532), '7.532');
+    expect(dashHealthSteps(12), '12');
+    expect(dashHealthSteps(1234567), '1.234.567');
+    final now = DateTime(2026, 12, 18, 12);
+    expect(dashHealthWhen(DateTime(2026, 12, 18, 8, 5), now), '08:05');
+    expect(dashHealthWhen(DateTime(2026, 12, 15, 8, 5), now), 'Di');
+  });
+
+  testWidgets('zeigt Schritte, Blutdruck, Puls und Sauerstoff', (tester) async {
+    await _show(tester, _status(vitals: {'sys': 122, 'dia': 79, 'bpAt': DateTime.now().millisecondsSinceEpoch, 'pulse': 68, 'spo2': 97.0, 'spo2At': DateTime.now().millisecondsSinceEpoch}));
+    expect(find.byKey(const Key('gesundheit-schritte')), findsOneWidget);
+    expect(find.byKey(const Key('gesundheit-blutdruck')), findsOneWidget);
+    expect(find.byKey(const Key('gesundheit-puls')), findsOneWidget);
+    expect(find.byKey(const Key('gesundheit-sauerstoff')), findsOneWidget);
+    expect(find.text('122/79'), findsOneWidget);
+    expect(find.text('7.532'), findsOneWidget);
+  });
+
+  testWidgets('fehlende Werte erscheinen nicht', (tester) async {
+    await _show(tester, _status(vitals: {'pulse': 70}));
+    expect(find.byKey(const Key('gesundheit-schritte')), findsOneWidget);
+    expect(find.byKey(const Key('gesundheit-puls')), findsOneWidget);
+    expect(find.byKey(const Key('gesundheit-blutdruck')), findsNothing);
+    expect(find.byKey(const Key('gesundheit-sauerstoff')), findsNothing);
+  });
+
+  testWidgets('ohne Schritte-Erlaubnis zeigt es trotzdem die anderen Werte', (tester) async {
+    await _show(tester, _status(granted: true, state: 'perm', vitals: {'sys': 120, 'dia': 80}));
+    expect(find.byKey(const Key('gesundheit-schritte')), findsNothing);
+    expect(find.byKey(const Key('gesundheit-blutdruck')), findsOneWidget);
+  });
+
+  testWidgets('ohne Zugriff: Hinweis zum Erlauben; ohne Health Connect und ohne Werte: nichts', (tester) async {
+    await _show(tester, _status(granted: false, state: 'perm'));
+    expect(find.byKey(const Key('gesundheit-erlauben')), findsOneWidget);
+    await _show(tester, StepsStatus.fromMap({'sdk': 1}));
+    expect(find.byKey(const Key('dash-gesundheit')), findsNothing);
+    expect(find.byKey(const Key('gesundheit-erlauben')), findsNothing);
+  });
+
+  testWidgets('leer: nur beim Bearbeiten ein Hinweis', (tester) async {
+    await _show(tester, _status(state: 'err'));
+    expect(find.byKey(const Key('dash-gesundheit-hinweis')), findsNothing);
+    await _show(tester, _status(state: 'err'), editing: true);
+    expect(find.byKey(const Key('dash-gesundheit-hinweis')), findsOneWidget);
+  });
+}

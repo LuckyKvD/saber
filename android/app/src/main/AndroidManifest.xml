@@ -4,6 +4,9 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Feder: Schrittewidget liest die Tagesschritte aus Health Connect (nur lesen), ab Android 14 auch im Hintergrund -->
     <uses-permission android:name="android.permission.health.READ_STEPS"/>
+    <uses-permission android:name="android.permission.health.READ_BLOOD_PRESSURE"/>
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE"/>
+    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION"/>
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"/>
     <!-- Launcher: Deinstallieren-Dialog des Systems öffnen (Android 9+ verlangt diese Berechtigung) -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>

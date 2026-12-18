@@ -1665,3 +1665,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Datenschutz: nur Schritte, nur lesen, kein Netz, nichts in Protokollen. Zahlen und Einstellungen liegen in den privaten App-Einstellungen dieses Geräts.
 - Grenzen: Health Connect liegt pro Gerät. Das Widget zeigt Schritte nur auf dem Gerät, auf dem die Uhren-App in Health Connect schreibt. Ein Abgleich zwischen Geräten (verschlüsselt über Nextcloud) ist nicht gebaut.
 - Unsicher: Lesen im Hintergrund und die Paketnamen der Quellen sind nur im Code, nicht am Gerät geprüft.
+
+## Version 1.28.0: Gesundheits-Widget auf der Feder-Startseite
+
+- Neuer Startseiten-Widget-Typ „Gesundheit“ (Widget hinzufügen, wie die anderen Feder-Widgets; nicht das Android-Widget aus 1.27.0): in einer Zeile Schritte mit Balken zum Ziel, letzter Blutdruck (letzte 7 Tage, mit Uhrzeit oder Wochentag), durchschnittlicher Puls von heute und letzter Blutsauerstoff (letzte 7 Tage). Läuft in der kleinsten Größe (eine Zeile) und wächst mit.
+- Fehlt ein Wert in Health Connect oder ist er nicht erlaubt, erscheint er nicht. Gibt es Health Connect nicht oder gar keinen Wert, bleibt das Widget leer (nur beim Bearbeiten steht ein Hinweis). Fehlt noch die Erlaubnis, steht ein Hinweis; Tippen fragt sie an.
+- Neue Berechtigungen (nur lesen): Blutdruck, Herzfrequenz, Sauerstoffsättigung. Beim ersten Mal fragt Health Connect erneut.
+- Datenschutz: die Werte werden bei jedem Öffnen und alle 5 Minuten frisch aus Health Connect gelesen und nur im Arbeitsspeicher gehalten; keine Datei, kein Netz, keine Protokolle.
+- Schritte-Quellen und Ziel stellst du wie bisher unter Einstellungen → Startbildschirm → Schritte-Widget ein. Blutdruck, Puls und Sauerstoff nehmen alle Quellen (Health Connect ordnet doppelte Daten selbst).
+- Unsicher: nicht am Gerät gesehen. Ob Hilo und die Uhr Werte in Health Connect ablegen, zeigt Health Connect unter den jeweiligen Datentypen.

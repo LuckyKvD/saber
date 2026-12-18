@@ -23,6 +23,12 @@ class StepsStatus {
     required this.mode,
     required this.selected,
     required this.sources,
+    this.systolic,
+    this.diastolic,
+    this.bpAt,
+    this.pulse,
+    this.spo2,
+    this.spo2At,
   });
 
   /// Health Connect ist bereit (SDK_AVAILABLE = 3).
@@ -42,6 +48,16 @@ class StepsStatus {
   final Set<String> selected;
   final List<StepsSource> sources;
 
+  /// Weitere Werte (nur wenn erlaubt und in Health Connect vorhanden): letzter Blutdruck und Blutsauerstoff
+  /// der letzten 7 Tage, durchschnittlicher Puls von heute.
+  final int? systolic, diastolic;
+  final DateTime? bpAt;
+  final int? pulse;
+  final double? spo2;
+  final DateTime? spo2At;
+
+  bool get hasBloodPressure => systolic != null && diastolic != null;
+
   bool get available => sdk == sdkAvailable;
 
   factory StepsStatus.fromMap(Map<Object?, Object?> m) {
@@ -60,7 +76,16 @@ class StepsStatus {
       }
     }
     final sel = m['selected'];
+    final v = m['vitals'] is Map ? m['vitals'] as Map : const {};
+    int? oi(Object? x) => x is num ? x.round() : null;
+    DateTime? ot(Object? x) => x is num ? DateTime.fromMillisecondsSinceEpoch(x.toInt()) : null;
     return StepsStatus(
+      systolic: oi(v['sys']),
+      diastolic: oi(v['dia']),
+      bpAt: ot(v['bpAt']),
+      pulse: oi(v['pulse']),
+      spo2: v['spo2'] is num ? (v['spo2'] as num).toDouble() : null,
+      spo2At: ot(v['spo2At']),
       sdk: i(m['sdk'], 0),
       granted: m['granted'] == true,
       background: m['background'] == true,
