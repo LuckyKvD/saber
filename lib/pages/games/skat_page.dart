@@ -564,10 +564,8 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
         ),
       ),
     );
+    // Kein dispose: Der Dialog blendet noch aus und baut die Felder dabei neu auf.
     final texts = [for (final t in ctrls) t.text.trim()];
-    for (final t in ctrls) {
-      t.dispose();
-    }
     if (ok != true || !mounted) return;
     setState(() {
       for (var i = 0; i < 3; i++) {
