@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="steps_bg">#F2F4F6FA</color>
+    <color name="steps_text">#FF1C2430</color>
+    <color name="steps_text_dim">#FF5A6676</color>
+    <color name="steps_track">#FFD3DAE6</color>
+    <color name="steps_fill">#FF3B6EA8</color>
+</resources>

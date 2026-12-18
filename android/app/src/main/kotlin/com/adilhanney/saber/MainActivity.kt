@@ -41,6 +41,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val watchdog by lazy { RenderWatchdog(this) }
     private val widgetHost by lazy { WidgetHosting(this) }
     private val extFile by lazy { ExternalFileChannel(this) }
+    private val health by lazy { HealthChannel(this) }
 
     // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
     private var calcPool: android.media.SoundPool? = null
@@ -407,6 +408,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerScreenChannel(flutterEngine)
         registerSoundChannel(flutterEngine)
         extFile.register(flutterEngine)
+        health.register(flutterEngine)
         registerFrameChannel(flutterEngine)
         registerPipChannel(flutterEngine)
         voice.register(flutterEngine)

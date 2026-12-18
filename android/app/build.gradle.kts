@@ -97,6 +97,9 @@ dependencies {
     implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
     // Feder: Widget-Haken beauftragt das Erledigen im Hintergrund (gleiche Bibliothek wie das Workmanager-Plugin)
     implementation("androidx.work:work-runtime:2.10.0")
+    // Feder: Schritte-Widget liest die Tagesschritte aus Health Connect (nur lesen, nur auf diesem Gerät)
+    implementation("androidx.health.connect:connect-client:1.1.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
 
 val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 3)

@@ -48,6 +48,7 @@ import 'package:saber/data/backup.dart';
 import 'package:saber/components/settings/gesamtsicherung_tile.dart';
 import 'package:saber/components/settings/launcher_tile.dart';
 import 'package:saber/components/settings/phone_images_tile.dart';
+import 'package:saber/components/settings/steps_tile.dart';
 import 'package:saber/components/settings/phone_role_tile.dart';
 import 'package:saber/components/settings/default_targets_tile.dart';
 import 'package:saber/components/settings/password_change_page.dart';
@@ -463,6 +464,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const DragonSettingsTile(),
                 const PhoneImagesTile(),
                 SettingsSubtitle(subtitle: 'Startbildschirm'),
+                const StepsTile(),
                 const LauncherTile(),
                 const PhoneRoleTile(),
                 SettingsSubtitle(subtitle: 'Konto und Synchronisierung'),
