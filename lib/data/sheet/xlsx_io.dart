@@ -227,6 +227,8 @@ class _XlsxReader {
   final Map<String, List<int>> files;
   final notes = <String>[];
   var _fallbacks = 0;
+  var _chartsRead = 0;
+  var _chartsSkipped = 0;
   var _merged = 0;
   var _condSkipped = 0;
   var _protected = 0;
@@ -472,6 +474,7 @@ class _XlsxReader {
       }
       _readSheet(sh, doc.rootElement);
       _readLinks(sh, doc.rootElement, path!);
+      _readCharts(sh, name, doc.rootElement, path);
     }
     if (wb.sheets.isEmpty) wb.sheets.add(Sheet('Tabelle1'));
     _names.forEach((k, v) {
@@ -494,9 +497,14 @@ class _XlsxReader {
         '(oder Bezüge auf andere Dateien); dort steht der zuletzt berechnete Wert.',
       );
     }
-    final charts = files.keys.where((k) => RegExp(r'^xl/charts/chart\d+\.xml$').hasMatch(k)).length;
-    if (charts > 0) {
-      notes.add('$charts Diagramm${charts == 1 ? '' : 'e'} aus der Excel-Datei konnten nicht übernommen werden (in Feder neu anlegen).');
+    if (_chartsRead > 0) {
+      notes.add('$_chartsRead Diagramm${_chartsRead == 1 ? '' : 'e'} aus der Excel-Datei übernommen (bleiben mit den Zellen verbunden).');
+    }
+    if (_chartsSkipped > 0) {
+      notes.add(
+        '$_chartsSkipped Diagramm${_chartsSkipped == 1 ? '' : 'e'} konnten nicht übernommen werden '
+        '(Streu-/Netz-/Kombidiagramme, Daten von anderen Blättern oder aus verstreuten Zellen; in Feder neu anlegen).',
+      );
     }
     if (_merged > 0) notes.add('$_merged verbundene Bereiche konnten nicht übernommen werden.');
     if (_linksSkipped > 0) notes.add('$_linksSkipped Hyperlinks mit unbekanntem oder unerlaubtem Ziel wurden nicht übernommen.');
@@ -863,6 +871,258 @@ class _XlsxReader {
         return [for (final rg in ranges) make(rg, 'blank', op: 'notblank')];
     }
     return null;
+  }
+
+  /// Löst einen Verweis aus einer Beziehungsdatei relativ zum Teil [base] auf.
+  String _resolvePart(String base, String target) {
+    if (target.startsWith('/')) return target.substring(1);
+    final parts = base.split('/')..removeLast();
+    for (final seg in target.split('/')) {
+      if (seg == '..') {
+        if (parts.isNotEmpty) parts.removeLast();
+      } else if (seg != '.' && seg.isNotEmpty) {
+        parts.add(seg);
+      }
+    }
+    return parts.join('/');
+  }
+
+  Map<String, String> _relsOf(String part) {
+    final slash = part.lastIndexOf('/');
+    final relDoc = _docUtf8('${part.substring(0, slash + 1)}_rels/${part.substring(slash + 1)}.rels');
+    final out = <String, String>{};
+    if (relDoc == null) return out;
+    for (final r in _all(relDoc, 'Relationship')) {
+      final id = _a(r, 'Id'), t = _a(r, 'Target');
+      if (id != null && t != null) out[id] = _resolvePart(part, t);
+    }
+    return out;
+  }
+
+  /// Diagramme eines Blatts (Säulen, Balken, Linie, Fläche, Kreis) mit Daten aus demselben Blatt.
+  void _readCharts(Sheet sh, String origName, XmlElement root, String sheetPath) {
+    final dr = _c(root, 'drawing');
+    final rid = _a(dr, 'id');
+    if (dr == null || rid == null) return;
+    final drawingPath = _relsOf(sheetPath)[rid];
+    if (drawingPath == null) return;
+    final doc = _docUtf8(drawingPath);
+    if (doc == null) return;
+    final drels = _relsOf(drawingPath);
+    double colX(int c) {
+      var x = 0.0;
+      for (var i = 0; i < c; i++) {
+        x += sh.colWidths[i] ?? 96.0;
+      }
+      return x;
+    }
+
+    double rowY(int r) {
+      var y = 0.0;
+      for (var i = 0; i < r; i++) {
+        y += sh.rowHeights[i] ?? 30.0;
+      }
+      return y;
+    }
+
+    double emu(String? v) => (double.tryParse(v ?? '') ?? 0) / 9525 * 1.5;
+    (double, double)? corner(XmlElement? e) {
+      if (e == null) return null;
+      final c = int.tryParse(_c(e, 'col')?.innerText.trim() ?? '');
+      final r = int.tryParse(_c(e, 'row')?.innerText.trim() ?? '');
+      if (c == null || r == null) return null;
+      return (colX(c) + emu(_c(e, 'colOff')?.innerText.trim()), rowY(r) + emu(_c(e, 'rowOff')?.innerText.trim()));
+    }
+
+    for (final anchor in doc.rootElement.childElements) {
+      final kind = anchor.name.local;
+      if (kind != 'twoCellAnchor' && kind != 'oneCellAnchor' && kind != 'absoluteAnchor') continue;
+      final frame = _all(anchor, 'graphicFrame').firstOrNull;
+      if (frame == null) continue;
+      final cref = _all(frame, 'chart').firstOrNull;
+      final crid = _a(cref, 'id');
+      final cpath = crid == null ? null : drels[crid];
+      final cdoc = cpath == null ? null : _docUtf8(cpath);
+      if (cdoc == null) {
+        _chartsSkipped++;
+        continue;
+      }
+      double x = 24, y = 24, w = 360, h = 240;
+      if (kind == 'absoluteAnchor') {
+        final pos = _c(anchor, 'pos');
+        x = emu(_a(pos, 'x'));
+        y = emu(_a(pos, 'y'));
+        final ext = _c(anchor, 'ext');
+        w = emu(_a(ext, 'cx'));
+        h = emu(_a(ext, 'cy'));
+      } else {
+        final from = corner(_c(anchor, 'from'));
+        if (from == null) {
+          _chartsSkipped++;
+          continue;
+        }
+        x = from.$1;
+        y = from.$2;
+        if (kind == 'oneCellAnchor') {
+          final ext = _c(anchor, 'ext');
+          w = emu(_a(ext, 'cx'));
+          h = emu(_a(ext, 'cy'));
+        } else {
+          final to = corner(_c(anchor, 'to'));
+          if (to != null) {
+            w = to.$1 - x;
+            h = to.$2 - y;
+          }
+        }
+      }
+      final ch = _parseChart(cdoc.rootElement, origName);
+      if (ch == null) {
+        _chartsSkipped++;
+        continue;
+      }
+      ch
+        ..x = x
+        ..y = y
+        ..w = w.clamp(80, 4000).toDouble()
+        ..h = h.clamp(60, 4000).toDouble();
+      sh.charts.add(ch);
+      _chartsRead++;
+    }
+  }
+
+  /// Verweis wie `'Blatt 1'!$A$1:$B$5`; null bei fremdem Blatt oder Unsinn.
+  ({int c1, int r1, int c2, int r2})? _chartRef(String? f, String sheetName) {
+    if (f == null) return null;
+    final t = f.trim();
+    final bang = t.lastIndexOf('!');
+    if (bang < 0) return null;
+    var sn = t.substring(0, bang);
+    if (sn.startsWith("'") && sn.endsWith("'") && sn.length >= 2) {
+      sn = sn.substring(1, sn.length - 1).replaceAll("''", "'");
+    }
+    if (sn != sheetName) return null;
+    final parts = t.substring(bang + 1).split(':');
+    if (parts.isEmpty || parts.length > 2) return null;
+    final a = parseCellRef(parts.first);
+    final b = parseCellRef(parts.last);
+    if (a == null || b == null) return null;
+    return (
+      c1: math.min(a.col, b.col),
+      r1: math.min(a.row, b.row),
+      c2: math.max(a.col, b.col),
+      r2: math.max(a.row, b.row),
+    );
+  }
+
+  SheetChart? _parseChart(XmlElement root, String sheetName) {
+    final chart = _c(root, 'chart');
+    final plot = _c(chart, 'plotArea');
+    if (chart == null || plot == null) return null;
+    String? type;
+    XmlElement? group;
+    for (final e in plot.childElements) {
+      switch (e.name.local) {
+        case 'barChart' || 'bar3DChart':
+          type = _a(_c(e, 'barDir'), 'val') == 'bar' ? 'bar' : 'column';
+        case 'lineChart' || 'line3DChart' || 'areaChart' || 'area3DChart':
+          type = 'line';
+        case 'pieChart' || 'pie3DChart' || 'doughnutChart':
+          type = 'pie';
+        default:
+          continue;
+      }
+      group = e;
+      break;
+    }
+    if (group == null || type == null) return null;
+    final sers = _cs(group, 'ser').toList();
+    if (sers.isEmpty || sers.length > 24) return null;
+    final vals = <({int c1, int r1, int c2, int r2})>[];
+    final txs = <({int c1, int r1, int c2, int r2})?>[];
+    ({int c1, int r1, int c2, int r2})? cat;
+    for (final ser in sers) {
+      final v = _chartRef(_c(_c(_c(ser, 'val'), 'numRef'), 'f')?.innerText, sheetName);
+      if (v == null) return null;
+      vals.add(v);
+      final tx = _c(_c(_c(ser, 'tx'), 'strRef'), 'f');
+      txs.add(tx == null ? null : _chartRef(tx.innerText, sheetName));
+      final cc = _c(ser, 'cat');
+      final cf = _c(_c(cc, 'strRef'), 'f') ?? _c(_c(cc, 'numRef'), 'f');
+      final cr = cf == null ? null : _chartRef(cf.innerText, sheetName);
+      if (cf != null && cr == null) return null;
+      if (cr != null) {
+        if (cat != null && (cat.c1 != cr.c1 || cat.r1 != cr.r1 || cat.c2 != cr.c2 || cat.r2 != cr.r2)) return null;
+        cat = cr;
+      }
+    }
+    final first = vals.first;
+    final colMode = first.c1 == first.c2;
+    final rowMode = !colMode && first.r1 == first.r2;
+    if (!colMode && !rowMode) return null;
+    var header = false, labels = false;
+    int c1, r1, c2, r2;
+    if (colMode) {
+      for (var i = 0; i < vals.length; i++) {
+        if (vals[i].c1 != vals[i].c2 || vals[i].r1 != first.r1 || vals[i].r2 != first.r2) return null;
+        if (vals[i].c1 != first.c1 + i) return null;
+      }
+      final last = vals.last;
+      if (cat != null) {
+        if (cat.c1 != cat.c2 || cat.c1 != first.c1 - 1 || cat.r1 != first.r1 || cat.r2 != first.r2) return null;
+        labels = true;
+      }
+      if (txs.every((t) => t != null)) {
+        for (var i = 0; i < vals.length; i++) {
+          final t = txs[i]!;
+          if (t.c1 != vals[i].c1 || t.c2 != t.c1 || t.r1 != first.r1 - 1 || t.r2 != t.r1) return null;
+        }
+        header = true;
+      }
+      c1 = labels ? first.c1 - 1 : first.c1;
+      c2 = last.c1;
+      r1 = header ? first.r1 - 1 : first.r1;
+      r2 = first.r2;
+    } else {
+      for (var i = 0; i < vals.length; i++) {
+        if (vals[i].r1 != vals[i].r2 || vals[i].c1 != first.c1 || vals[i].c2 != first.c2) return null;
+        if (vals[i].r1 != first.r1 + i) return null;
+      }
+      final last = vals.last;
+      if (cat != null) {
+        if (cat.r1 != cat.r2 || cat.r1 != first.r1 - 1 || cat.c1 != first.c1 || cat.c2 != first.c2) return null;
+        header = true;
+      }
+      if (txs.every((t) => t != null)) {
+        for (var i = 0; i < vals.length; i++) {
+          final t = txs[i]!;
+          if (t.r1 != vals[i].r1 || t.r2 != t.r1 || t.c1 != first.c1 - 1 || t.c2 != t.c1) return null;
+        }
+        labels = true;
+      }
+      c1 = labels ? first.c1 - 1 : first.c1;
+      c2 = first.c2;
+      r1 = header ? first.r1 - 1 : first.r1;
+      r2 = last.r1;
+    }
+    if (c2 >= maxSheetCols || r2 >= maxSheetRows) return null;
+    var title = '';
+    if (_a(_c(chart, 'autoTitleDeleted'), 'val') != '1') {
+      final tt = _c(chart, 'title');
+      if (tt != null) title = _all(tt, 't').map((e) => e.innerText).join().trim();
+    }
+    final lg = _c(chart, 'legend');
+    return SheetChart(
+      type: type,
+      c1: c1,
+      r1: r1,
+      c2: c2,
+      r2: r2,
+      title: title,
+      header: header,
+      labels: labels,
+      byRows: rowMode,
+      legend: lg != null && !_on(_c(lg, 'delete')),
+    );
   }
 
   /// Manuelle Seitenumbrüche: Excel nennt die Zeile/Spalte (1-basiert), nach der umgebrochen wird;

@@ -22,9 +22,11 @@ import 'package:saber/data/sheets.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_spell.dart';
 import 'package:saber/data/spell_check.dart';
+import 'package:saber/data/ai/ai_rework.dart';
 import 'package:saber/data/ai/ai_tasks.dart';
 import 'package:saber/pages/ai/ai_create_dialog.dart';
 import 'package:saber/pages/ai/ai_dialog.dart';
+import 'package:saber/pages/ai/ai_rework_dialog.dart';
 import 'package:saber/pages/sheet/validation_dialog.dart';
 import 'package:saber/data/sheet/sheet_validation.dart';
 import 'package:saber/pages/sheet/chart_dialog.dart';
@@ -1810,6 +1812,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'spell', child: Text('Rechtschreibung prüfen …')),
                 PopupMenuItem(value: 'ai', child: Text('KI: Auswahl prüfen …')),
                 PopupMenuItem(value: 'ai-new', child: Text('KI: Tabelle erstellen …')),
+                PopupMenuItem(value: 'ai-rework', child: Text('KI: Tabelle umarbeiten …')),
                 PopupMenuDivider(),
                 PopupMenuItem(value: 'm-clear', child: Text('Löschen …')),
                 PopupMenuItem(value: 'm-size', child: Text('Spaltenbreite / Zeilenhöhe …')),
@@ -1965,6 +1968,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _aiSheet();
       case 'ai-new':
         unawaited(_aiCreateSheet());
+      case 'ai-rework':
+        unawaited(_aiReworkSheet());
       case 'names':
         _namesDialog();
       case 'lock':
@@ -2158,6 +2163,81 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     );
     if (choice == null || !mounted) return;
     _applyAiTable(choice, r.c1, r.r1);
+  }
+
+  /// KI arbeitet die Auswahl (bei einer einzelnen Zelle: das ganze Blatt) um. Nach Vorschau und
+  /// Bestätigung als neues Blatt oder anstelle der Auswahl (rückgängig machbar).
+  Future<void> _aiReworkSheet() async {
+    _commit();
+    final wb = _wb!;
+    final sel = _rng;
+    final whole = sel.r1 == sel.r2 && sel.c1 == sel.c2;
+    final c1 = whole ? 0 : sel.c1, r1 = whole ? 0 : sel.r1;
+    final c2 = whole ? wb.maxCol(_si) : sel.c2, r2 = whole ? wb.maxRow(_si) : sel.r2;
+    final h = r2 - r1 + 1, w = c2 - c1 + 1;
+    if (h < 1 || w < 1 || wb.sheets[_si].cells.isEmpty) {
+      _snack('Das Blatt ist leer. Zum Anlegen einer neuen Tabelle nimm „KI: Tabelle erstellen“.');
+      return;
+    }
+    if (h > 300 || w > 26 || h * w > AiRework.maxSheetCells) {
+      _snack('Zu groß für die KI (höchstens 300 Zeilen, 26 Spalten, ${AiRework.maxSheetCells} Zellen). Markiere einen Teil.');
+      return;
+    }
+    final rows = [
+      for (var row = r1; row <= r2; row++)
+        [for (var c = c1; c <= c2; c++) wb.rawAt(_si, c, row).replaceAll('\t', ' ').replaceAll('\n', ' ')],
+    ];
+    final choice = await showAiReworkSheetDialog(
+      context,
+      workbookJson: wb.toJsonString(),
+      sheetIndex: _si,
+      col: c1,
+      row: r1,
+      rows: rows,
+      wholeSheet: whole,
+      canReplace: !wb.sheets[_si].protected,
+    );
+    if (choice == null || !mounted) return;
+    _applyAiRework(choice, c1, r1, h, w);
+  }
+
+  void _applyAiRework(AiReworkSheetChoice choice, int col, int row, int oldH, int oldW) {
+    final wb = _wb!;
+    final rows = choice.rows;
+    final newW = rows.isEmpty ? 0 : rows.first.length;
+    var replace = choice.replace;
+    if (replace) {
+      var ok = !wb.sheets[_si].protected && col + newW <= maxSheetCols && row + rows.length <= maxSheetRows;
+      for (var r = 0; r < rows.length && ok; r++) {
+        for (var c = 0; c < newW && ok; c++) {
+          final outside = r >= oldH || c >= oldW;
+          if (outside && (wb.rawAt(_si, col + c, row + r).isNotEmpty || wb.isSpill(_si, col + c, row + r))) ok = false;
+        }
+      }
+      if (!ok) {
+        replace = false;
+        _snack('Die neue Tabelle braucht Platz, der nicht frei ist (oder das Blatt ist geschützt). Sie steht in einem neuen Blatt.');
+      }
+    }
+    _pushUndo();
+    if (replace) {
+      final n = AiRework.apply(wb, _si, col, row, oldH, oldW, rows).length;
+      _touch();
+      setState(() {
+        _fitSize();
+        _syncField();
+      });
+      _snack('$n Zelle${n == 1 ? '' : 'n'} geändert. Rückgängig über den Pfeil oben.');
+      return;
+    }
+    final si = wb.addSheet(wb.uniqueSheetName('KI-Überarbeitung'));
+    for (var r = 0; r < rows.length; r++) {
+      for (var c = 0; c < newW; c++) {
+        if (rows[r][c].isNotEmpty) wb.setInput(si, col + c, row + r, rows[r][c]);
+      }
+    }
+    _touch();
+    _selectSheet(si);
   }
 
   void _applyAiTable(AiTableChoice choice, int col, int row) {

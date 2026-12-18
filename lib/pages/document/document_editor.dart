@@ -25,9 +25,11 @@ import 'package:saber/pages/document/doc_toolbar.dart';
 import 'package:saber/pages/document/hf_editor.dart';
 import 'package:saber/pages/document/paged_editor.dart';
 import 'package:saber/data/spell_check.dart';
+import 'package:saber/data/ai/ai_rework.dart';
 import 'package:saber/data/ai/ai_tasks.dart';
 import 'package:saber/pages/ai/ai_create_dialog.dart';
 import 'package:saber/pages/ai/ai_dialog.dart';
+import 'package:saber/pages/ai/ai_rework_dialog.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// Editor für Feder-Textdokumente (A4-Blatt, Ränder, Export als PDF/Word).
@@ -451,7 +453,31 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     final sel = c.selection;
     final len = sel.end - sel.start;
     if (len <= 0) {
-      // Nichts markiert: die KI schreibt einen neuen Text an die Schreibmarke.
+      // Nichts markiert: neuen Text schreiben oder das ganze Dokument überarbeiten.
+      final what = await showDialog<String>(
+        useRootNavigator: false,
+        context: context,
+        builder: (d) => SimpleDialog(
+          title: const Text('KI'),
+          children: [
+            SimpleDialogOption(
+              key: const Key('ai-doc-choose-write'),
+              onPressed: () => Navigator.of(d).pop('write'),
+              child: const Text('Neuen Text schreiben (an der Schreibmarke einfügen)'),
+            ),
+            SimpleDialogOption(
+              key: const Key('ai-doc-choose-rework'),
+              onPressed: () => Navigator.of(d).pop('rework'),
+              child: const Text('Ganzes Dokument überarbeiten'),
+            ),
+          ],
+        ),
+      );
+      if (what == null || !mounted) return;
+      if (what == 'rework') {
+        await _aiRework(c);
+        return;
+      }
       final text = await showAiWriteDialog(context);
       if (text == null || text.trim().isEmpty || !mounted) return;
       final at = sel.baseOffset.clamp(0, c.document.length - 1);
@@ -470,6 +496,26 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     c.replaceText(sel.start, len, result, TextSelection(baseOffset: sel.start, extentOffset: sel.start + result.length));
     _rev++;
     _markDirty();
+  }
+
+  /// KI überarbeitet das ganze Dokument absatzweise; ein Schritt, rückgängig machbar.
+  Future<void> _aiRework(QuillController c) async {
+    final paras = AiRework.paragraphsOf(c.document.toPlainText());
+    if (paras.every((p) => p.trim().isEmpty)) {
+      _snack('Das Dokument ist leer.');
+      return;
+    }
+    final edits = await showAiReworkDocDialog(context, paragraphs: paras);
+    if (edits == null || edits.isEmpty || !mounted) return;
+    // Das Dokument könnte sich während des Wartens geändert haben.
+    if (AiRework.paragraphsOf(c.document.toPlainText()).join('\n') != paras.join('\n')) {
+      _snack('Das Dokument wurde währenddessen geändert. Es wurde nichts übernommen.');
+      return;
+    }
+    c.compose(AiRework.docDelta(paras, edits), c.selection, ChangeSource.local);
+    _rev++;
+    _markDirty();
+    _snack('${edits.count} Änderung${edits.count == 1 ? '' : 'en'} übernommen. Rückgängig mit dem Pfeil oben.');
   }
 
   Future<void> _checkSpelling() async {
@@ -732,7 +778,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                   },
           ),
           IconButton(
-            tooltip: 'KI: markierten Text bearbeiten, ohne Markierung neuen Text schreiben',
+            tooltip: 'KI: markierten Text bearbeiten; ohne Markierung neuen Text schreiben oder das ganze Dokument überarbeiten',
             icon: const Icon(Icons.auto_awesome),
             onPressed: c == null ? null : _ai,
           ),

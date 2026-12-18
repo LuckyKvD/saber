@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
@@ -24,6 +25,7 @@ String d(Workbook w, int si, String ref) {
 }
 
 void main() {
+  chartTests();
   test('Export und Import ergeben dieselbe Tabelle', () {
     final w = Workbook();
     w.clock = () => DateTime(2026, 11, 29);
@@ -349,5 +351,107 @@ void main() {
     expect(rs[3].rank, 3);
     expect(rs[3].percent, true);
     expect(rs[0].fmt, f);
+  });
+}
+
+String _chartXml(String kind, String body, {String? extra}) =>
+    '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" '
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart>'
+    '<c:title><c:tx><c:rich><a:p><a:r><a:t>Mein Titel</a:t></a:r></a:p></c:rich></c:tx></c:title>'
+    '<c:plotArea><c:$kind>${extra ?? ''}$body</c:$kind></c:plotArea>'
+    '${kind == 'pieChart' ? '<c:legend><c:legendPos val="r"/></c:legend>' : ''}</c:chart></c:chartSpace>';
+
+String _ser(String idx, String? tx, String cat, String val) =>
+    '<c:ser><c:idx val="$idx"/>${tx == null ? '' : '<c:tx><c:strRef><c:f>$tx</c:f></c:strRef></c:tx>'}'
+    '<c:cat><c:strRef><c:f>$cat</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>$val</c:f></c:numRef></c:val></c:ser>';
+
+Uint8List _chartBook(String chart, {String sheetName = 'Zahlen'}) => zip({
+  '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+  'xl/workbook.xml':
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+      '<sheets><sheet name="$sheetName" sheetId="1" r:id="rId1"/></sheets></workbook>',
+  'xl/_rels/workbook.xml.rels':
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      '<Relationship Id="rId1" Type="x/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+  'xl/worksheets/sheet1.xml':
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+      '<cols><col min="1" max="1" width="20" customWidth="1"/></cols><sheetData>'
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>Posten</t></is></c><c r="B1" t="inlineStr"><is><t>Wert</t></is></c></row>'
+      '<row r="2"><c r="A2" t="inlineStr"><is><t>a</t></is></c><c r="B2"><v>3</v></c></row>'
+      '<row r="3"><c r="A3" t="inlineStr"><is><t>b</t></is></c><c r="B3"><v>5</v></c></row>'
+      '</sheetData><drawing r:id="rId1"/></worksheet>',
+  'xl/worksheets/_rels/sheet1.xml.rels':
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      '<Relationship Id="rId1" Type="x/drawing" Target="../drawings/drawing1.xml"/></Relationships>',
+  'xl/drawings/drawing1.xml':
+      '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+      'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+      '<xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
+      '<xdr:ext cx="3810000" cy="1905000"/><xdr:graphicFrame><xdr:graphic><a:graphicData xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+      '<c:chart r:id="rId1"/></a:graphicData></xdr:graphic></xdr:graphicFrame></xdr:oneCellAnchor></xdr:wsDr>',
+  'xl/drawings/_rels/drawing1.xml.rels':
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      '<Relationship Id="rId1" Type="x/chart" Target="../charts/chart1.xml"/></Relationships>',
+  'xl/charts/chart1.xml': chart,
+});
+
+void chartTests() {
+  test('Excel-Diagramm (Balken, Rubriken ohne Kopfzeile) wird übernommen', () {
+    final r = XlsxImport.parse(
+      _chartBook(
+        _chartXml(
+          'barChart',
+          _ser('0', null, 'Zahlen!\$A\$2:\$A\$3', 'Zahlen!\$B\$2:\$B\$3'),
+          extra: '<c:barDir val="bar"/>',
+        ),
+      ),
+    );
+    final ch = r.workbook.sheets.first.charts;
+    expect(ch, hasLength(1));
+    expect(ch.first.type, 'bar');
+    expect([ch.first.c1, ch.first.r1, ch.first.c2, ch.first.r2], [0, 1, 1, 2]);
+    expect(ch.first.header, isFalse);
+    expect(ch.first.labels, isTrue);
+    expect(ch.first.legend, isFalse);
+    expect(ch.first.title, 'Mein Titel');
+    // Spalte A ist 20 Zeichen breit: (20*7+5)*1.5 = 217,5 -> 218; Startzeile 5 = 4 * 30.
+    expect(ch.first.x, 218);
+    expect(ch.first.y, 120);
+    expect(ch.first.w, 600);
+    expect(ch.first.h, 300);
+    expect(r.notes.any((n) => n.contains('Diagramm') && n.contains('übernommen')), isTrue);
+  });
+
+  test('Excel-Diagramm mit Kopfzeile, Name mit Leerzeichen, Kreis mit Legende', () {
+    final r = XlsxImport.parse(
+      _chartBook(
+        _chartXml('pieChart', _ser('0', "'Meine Zahlen'!\$B\$1", "'Meine Zahlen'!\$A\$2:\$A\$3", "'Meine Zahlen'!\$B\$2:\$B\$3")),
+        sheetName: 'Meine Zahlen',
+      ),
+    );
+    final c = r.workbook.sheets.first.charts.single;
+    expect(c.type, 'pie');
+    expect([c.c1, c.r1, c.c2, c.r2], [0, 0, 1, 2]);
+    expect(c.header, isTrue);
+    expect(c.legend, isTrue);
+    final data = buildChartData(r.workbook, 0, c);
+    expect(data.cats, ['a', 'b']);
+    expect(data.series.single, [3.0, 5.0]);
+  });
+
+  test('Diagramm mit Daten von einem anderen Blatt wird gemeldet statt übernommen', () {
+    final r = XlsxImport.parse(
+      _chartBook(
+        _chartXml(
+          'lineChart',
+          _ser('0', null, 'Anderes!\$A\$2:\$A\$3', 'Anderes!\$B\$2:\$B\$3'),
+        ),
+      ),
+    );
+    expect(r.workbook.sheets.first.charts, isEmpty);
+    expect(r.notes.any((n) => n.contains('konnten nicht übernommen')), isTrue);
   });
 }
