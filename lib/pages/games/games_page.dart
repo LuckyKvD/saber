@@ -10,6 +10,7 @@ import 'package:saber/pages/games/game_apps_section.dart';
 import 'package:saber/pages/games/ludo_page.dart';
 import 'package:saber/pages/games/maumau_page.dart';
 import 'package:saber/pages/games/schebulon_page.dart';
+import 'package:saber/pages/games/skat_page.dart';
 import 'package:saber/pages/games/solitaer_page.dart';
 import 'package:saber/pages/games/win_celebration.dart';
 
@@ -53,6 +54,13 @@ class _GamesPageState extends State<GamesPage> {
             title: const Text('Mau-Mau'),
             subtitle: const Text('Du gegen drei Computerspieler'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MauMauPage())),
+          ),
+          ListTile(
+            key: const Key('game-skat'),
+            leading: const Icon(Icons.diamond_outlined),
+            title: const Text('Skat'),
+            subtitle: const Text('Dreiertisch nach Turnierregeln, du gegen zwei Computerspieler'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SkatPage())),
           ),
           ListTile(
             key: const Key('game-schach'),

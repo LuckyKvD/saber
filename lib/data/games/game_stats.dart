@@ -68,6 +68,80 @@ class WlRecord {
   }
 }
 
+/// Ein Skatspiel aus Sicht des Menschen (für die Spielliste der Bestenliste).
+class SkatEntry {
+  SkatEntry({required this.kind, required this.value, required this.role, required this.won, required this.points});
+
+  /// Spielart (Index in `SkatKind`), -1 = eingepasst.
+  final int kind;
+  final int value;
+
+  /// 0 = Alleinspieler, 1 = Gegenspieler, 2 = eingepasst.
+  final int role;
+
+  /// Ob der Mensch das Spiel gewonnen hat (als Gegenspieler: Alleinspieler verloren).
+  final bool won;
+  final int points;
+
+  Map<String, dynamic> toMap() => {'k': kind, 'v': value, 'r': role, 'w': won, 'p': points};
+
+  static SkatEntry? fromMap(Object? o) {
+    if (o is! Map) return null;
+    final k = o['k'], v = o['v'], r = o['r'], w = o['w'], p = o['p'];
+    if (k is! int || v is! int || r is! int || w is! bool || p is! int) return null;
+    return SkatEntry(kind: k, value: v, role: r, won: w, points: p);
+  }
+}
+
+/// Skat aus Sicht des Menschen am Dreiertisch.
+class SkatRecord {
+  int declared = 0;
+  int declaredWon = 0;
+  int defended = 0;
+  int defendedWon = 0;
+  int passedOut = 0;
+  int points = 0;
+  int? bestValue;
+  int? bestSeries;
+  final List<SkatEntry> history = [];
+
+  int get games => declared + defended + passedOut;
+
+  Map<String, dynamic> toMap() => {
+    'd': declared,
+    'dw': declaredWon,
+    'g': defended,
+    'gw': defendedWon,
+    'x': passedOut,
+    'p': points,
+    if (bestValue != null) 'bv': bestValue,
+    if (bestSeries != null) 'bs': bestSeries,
+    'h': [for (final e in history) e.toMap()],
+  };
+
+  static SkatRecord fromMap(Object? o) {
+    final r = SkatRecord();
+    if (o is Map) {
+      r.declared = _int(o['d']) ?? 0;
+      r.declaredWon = _int(o['dw']) ?? 0;
+      r.defended = _int(o['g']) ?? 0;
+      r.defendedWon = _int(o['gw']) ?? 0;
+      r.passedOut = _int(o['x']) ?? 0;
+      r.points = o['p'] is int ? o['p'] as int : 0;
+      r.bestValue = _int(o['bv']);
+      r.bestSeries = o['bs'] is int ? o['bs'] as int : null;
+      final h = o['h'];
+      if (h is List) {
+        for (final e in h) {
+          final x = SkatEntry.fromMap(e);
+          if (x != null) r.history.add(x);
+        }
+      }
+    }
+    return r;
+  }
+}
+
 int? _int(Object? o) => o is num && o >= 0 ? o.toInt() : null;
 
 /// Ergebnis eines gewonnenen Solitärs: welche Bestwerte neu sind.
@@ -79,6 +153,7 @@ class GameStats {
   final SolRecord sol1 = SolRecord();
   final SolRecord sol3 = SolRecord();
   MauRecord mau = MauRecord();
+  SkatRecord skat = SkatRecord();
   final Map<String, WlRecord> duels = {};
 
   WlRecord duel(String key) => duels.putIfAbsent(key, WlRecord.new);
@@ -160,6 +235,7 @@ class GameStats {
         _copy(SolRecord.fromMap(m['s1']), g.sol1);
         _copy(SolRecord.fromMap(m['s3']), g.sol3);
         g.mau = MauRecord.fromMap(m['mau']);
+        g.skat = SkatRecord.fromMap(m['sk']);
         final d = m['d'];
         if (d is Map) {
           for (final e in d.entries) {
@@ -180,7 +256,7 @@ class GameStats {
     to.bestMoves = from.bestMoves;
   }
 
-  String toJson() => jsonEncode({'s1': sol1.toMap(), 's3': sol3.toMap(), 'mau': mau.toMap(), 'd': {for (final e in duels.entries) e.key: e.value.toMap()}});
+  String toJson() => jsonEncode({'s1': sol1.toMap(), 's3': sol3.toMap(), 'mau': mau.toMap(), 'sk': skat.toMap(), 'd': {for (final e in duels.entries) e.key: e.value.toMap()}});
 
   /// Ein Solitär wurde begonnen (erster Zug).
   void solStarted(int draw) => solFor(draw).played++;
@@ -193,6 +269,32 @@ class GameStats {
     if (t) r.bestSeconds = seconds;
     if (m) r.bestMoves = moves;
     return (newBestTime: t, newBestMoves: m);
+  }
+
+  /// Ein Skatspiel ist zu Ende. [role] 0 = Alleinspieler, 1 = Gegenspieler, 2 = eingepasst.
+  void skatDone({required int kind, required int value, required int role, required bool won, required int points}) {
+    final r = skat;
+    switch (role) {
+      case 0:
+        r.declared++;
+        if (won) r.declaredWon++;
+        if (won && (r.bestValue == null || value > r.bestValue!)) r.bestValue = value;
+      case 1:
+        r.defended++;
+        if (won) r.defendedWon++;
+      default:
+        r.passedOut++;
+    }
+    r.points += points;
+    r.history.add(SkatEntry(kind: kind, value: value, role: role, won: won, points: points));
+    while (r.history.length > 40) {
+      r.history.removeAt(0);
+    }
+  }
+
+  /// Merkt den Punktestand einer abgeschlossenen Serie als Bestwert.
+  void skatSeriesDone(int points) {
+    if (skat.bestSeries == null || points > skat.bestSeries!) skat.bestSeries = points;
   }
 
   void mauStarted() => mau.played++;

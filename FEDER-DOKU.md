@@ -1684,3 +1684,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Datenschutz: Text bzw. Zellinhalt verlässt das Gerät erst nach „Senden“ an den gewählten Anbieter; der Dialog sagt das vorher.
 - Unsicher: ob die KI Nummern und Tabulatoren immer sauber einhält (Absatznummern, Spaltenzahl) und ob Formelverschiebungen bei eingefügten Zeilen immer stimmen. Deshalb Vorschau und Prüfung. Nicht am Gerät mit echtem Schlüssel getestet.
 - Tests: `test/ai_rework_test.dart`, Diagramm-Fälle in `test/xlsx_test.dart`.
+
+## Version 1.30.0: Skat
+
+- **Fakt (Code):** Neues Spiel „Skat“ in der Spieleübersicht (`lib/pages/games/skat_page.dart`). Dreiertisch, du gegen zwei Computerspieler, Wertung nach der Internationalen Skatordnung (Turnierregeln).
+- **Fakt (Code):** Regeln und Abrechnung in `lib/data/games/skat.dart` (Reizwerte, Spitzen, Bedienpflicht, Stichgewinner, Spielwert, Überreizen, Schneider/Schwarz, Null; Gewinn +50 + Spielwert, Verlust −50 − 2 × Spielwert, Gegenspieler je +40 bei verlorenem Spiel; eingepasst zählt als Spiel ohne Punkte). Computerspieler in `lib/data/games/skat_ai.dart` (Faustregeln, keine Suche).
+- **Fakt:** Die Spielliste läuft über mehrere Spiele, der Geber wechselt. Stand und laufendes Spiel werden gemerkt (`skatSave`, nur dieses Gerät).
+- **Fakt:** Bestenliste zeigt Spiele, Siege als Alleinspieler und Gegenspieler, Punkte, bestes gewonnenes Spiel, beste Serie und die letzten Spiele mit Spielart, Wert und Punkten.
+- **Nicht enthalten (bewusst):** Ouvert, Ramsch, Kontra/Re, Bockrunden, Vierertisch. Der Computer spielt nie Hand.
+- **Unsicher:** Spielstärke des Computers (einfache Faustregeln) ist nur in Simulationen geprüft (gültige Spiele, 120 Augen), nicht auf Stärke.

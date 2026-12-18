@@ -359,6 +359,8 @@ class Stows {
   /// Laufende Solitär- und Mau-Mau-Partie (JSON); leer = keine. Wird beim Unterbrechen gesichert.
   final solitaerSave = PlainStow('solitaerSave', '', volatile: !_isOnMainIsolate);
   final maumauSave = PlainStow('maumauSave', '', volatile: !_isOnMainIsolate);
+  /// Laufendes Skatspiel samt Spielliste (JSON); leer = keins.
+  final skatSave = PlainStow('skatSave', '', volatile: !_isOnMainIsolate);
   /// Deckkraft des eigenen Hintergrundbilds der Startseite (0 bis 1).
   /// Nummer des Hintergrundbilds der Startseite aus der Bildersammlung (0 = keins).
   final wallpaperImage = PlainStow('wallpaperImage', 0, volatile: !_isOnMainIsolate);
