@@ -73,7 +73,8 @@ void main() {
       if (find.text('Du bist dran.').evaluate().isNotEmpty) {
         final cards = find.byWidgetPredicate((w) => w.key.toString().contains('skat-card-')).evaluate().map((e) => e.widget.key!).toList();
         for (final k in cards) {
-          await t.tap(find.byKey(k), warnIfMissed: false);
+          // Karten überlappen: nur der linke Teil jeder Karte ist antippbar.
+          await t.tapAt(t.getTopLeft(find.byKey(k)) + const Offset(10, 30));
           await t.pump();
           if (find.text('Du bist dran.').evaluate().isEmpty) break;
         }
