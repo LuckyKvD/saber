@@ -132,6 +132,8 @@ void main() {
       await t.pumpWidget(const MaterialApp(home: GamesPage()));
       await t.pumpAndSettle();
       expect(find.textContaining('Noch nichts hier'), findsOneWidget);
+      await t.ensureVisible(find.byKey(const Key('game-apps-add')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('game-apps-add')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('game-pick-b.game')));
@@ -143,6 +145,8 @@ void main() {
       expect(GameApps.parse(stows.gameApps.value).toSet(), {'a.emu', 'b.game'});
       expect(find.byKey(const Key('game-app-a.emu')), findsOneWidget);
 
+      await t.ensureVisible(find.byKey(const Key('game-apps-arrange')));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('game-apps-arrange')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('game-apps-reorder')), findsOneWidget);

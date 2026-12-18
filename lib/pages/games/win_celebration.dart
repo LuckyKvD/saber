@@ -41,6 +41,13 @@ Future<void> showGameStats(BuildContext context) {
               'Längste Siegesserie: ${g.mau.bestStreak}',
               'Schnellster Sieg: ${g.mau.fewestTurns == null ? '–' : '${g.mau.fewestTurns} Züge'}',
             ]),
+            block('Skat (Dreiertisch, Turnierwertung)', [
+              'Gespielt: ${g.skat.games} Spiele · als Alleinspieler ${g.skat.declaredWon} von ${g.skat.declared} gewonnen',
+              'Als Gegenspieler: ${g.skat.defendedWon} von ${g.skat.defended} Spielen gewonnen · eingepasst: ${g.skat.passedOut}',
+              'Punkte gesamt: ${g.skat.points} · bestes gewonnenes Spiel: ${g.skat.bestValue ?? '–'} · beste Serie: ${g.skat.bestSeries ?? '–'}',
+              if (g.skat.history.isNotEmpty) 'Letzte Spiele (neuestes zuerst):',
+              for (final e in g.skat.history.reversed.take(15)) _skatLine(e),
+            ]),
             for (final game in const [('schach', 'Schach'), ('dame', 'Dame')])
               block(game.$2, [
                 for (var l = 1; l <= 3; l++)
@@ -71,6 +78,15 @@ Future<void> showGameStats(BuildContext context) {
       actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Schließen')), TextButton(key: const Key('game-stats-reset'), onPressed: () => _confirmReset(c), child: const Text('Zurücksetzen'))],
     ),
   );
+}
+
+String _skatLine(SkatEntry e) {
+  if (e.role == 2) return '• eingepasst';
+  final kinds = ['Kreuz', 'Pik', 'Herz', 'Karo', 'Grand', 'Null'];
+  final k = e.kind >= 0 && e.kind < kinds.length ? kinds[e.kind] : '?';
+  final role = e.role == 0 ? 'allein' : 'Gegner';
+  final p = e.points > 0 ? '+${e.points}' : '${e.points}';
+  return '• $k ${e.value} · $role · ${e.won ? 'gewonnen' : 'verloren'} · $p Punkte';
 }
 
 Future<void> _confirmReset(BuildContext context) async {

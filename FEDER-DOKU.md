@@ -1690,3 +1690,13 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Fakt:** Entfernt wurden die Ordner `ios`, `macos`, `windows`, `linux`, `flatpak`, `snap` und `installers` sowie die zwei Tests `i18n_platform_files_test` und `version_test`, die nur diese Dateien prüften. Feder wird nur für Android gebaut.
 - **Fakt:** Unverändert bleiben `android`, `lib`, `test`, die Workflows `feder-*.yml`, `patches` (vom Android-Build gebraucht), `LICENSE.md` und die Saber-Urhebervermerke (GPL-3.0).
 - **Bewusst nicht angefasst:** Plattformabfragen in `lib` und die Paket-Einträge in `pubspec.yaml` (z. B. `platform_linux`), weil sie als Abhängigkeiten anderer Pakete gebraucht werden können.
+
+## Version 1.30.0: Skat
+
+- **Fakt (Code):** Neues Spiel „Skat“ in der Spieleübersicht (`lib/pages/games/skat_page.dart`). Dreiertisch, du gegen zwei Computerspieler, Wertung nach der Internationalen Skatordnung (Turnierregeln).
+- **Fakt (Code):** Regeln und Abrechnung in `lib/data/games/skat.dart` (Reizwerte, Spitzen, Bedienpflicht, Stichgewinner, Spielwert, Überreizen, Schneider/Schwarz, Null; Gewinn +50 + Spielwert, Verlust −50 − 2 × Spielwert, Gegenspieler je +40 bei verlorenem Spiel; eingepasst zählt als Spiel ohne Punkte). Computerspieler in `lib/data/games/skat_ai.dart` (Faustregeln, keine Suche).
+- **Fakt:** Die Spielliste läuft über mehrere Spiele, der Geber wechselt. Stand und laufendes Spiel werden gemerkt (`skatSave`, nur dieses Gerät).
+- **Fakt:** Bestenliste zeigt Spiele, Siege als Alleinspieler und Gegenspieler, Punkte, bestes gewonnenes Spiel, beste Serie und die letzten Spiele mit Spielart, Wert und Punkten.
+- **Nicht enthalten (bewusst):** Ouvert, Ramsch, Kontra/Re, Bockrunden, Vierertisch. Der Computer spielt nie Hand.
+- **Unsicher:** Spielstärke des Computers (einfache Faustregeln) ist nur in Simulationen geprüft (gültige Spiele, 120 Augen), nicht auf Stärke.
+- **Fakt (Code):** Spieleübersicht als Kachelraster (2 bis 4 Spalten je nach Breite) mit eigenem, selbst gezeichnetem Symbol und eigener Farbe je Spiel (`lib/pages/games/game_icons.dart`: Karten-Kaskade, Fächer, Skat mit verdecktem Skat, Bauer, Damebrett, Ludo-Kreuz, Würfel, Backgammon-Brett). Schlüssel `game-<name>` bleiben gleich.
