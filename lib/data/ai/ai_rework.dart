@@ -153,7 +153,13 @@ class AiRework {
           if (len > 0) d.delete(len);
           pos = start + len;
         }
-        if (inserts.isNotEmpty) {
+        if (inserts.isNotEmpty && isLast) {
+          // Hinter dem Schlussumbruch darf nichts stehen: vor ihm einen Umbruch plus Text einfügen.
+          retainTo(start + len);
+          for (final t in inserts) {
+            d.insert('\n$t');
+          }
+        } else if (inserts.isNotEmpty) {
           retainTo(start + len + 1);
           for (final t in inserts) {
             d.insert('$t\n');
