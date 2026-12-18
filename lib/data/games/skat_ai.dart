@@ -363,7 +363,7 @@ class SkatAi {
   /// Verteilt die für [p] unbekannten Karten zufällig auf die Mitspieler (Fehlfarben werden beachtet).
   static SkatGame _sampleWorld(SkatGame g, int p, Random rnd) {
     final w = g.copy();
-    final k = g.kind!;
+    final k = g.kind ?? SkatKind.grand;
     final known = <PlayingCard>{...g.hands[p], ...g.played};
     if (p == g.declarer) known.addAll(g.discarded);
     if (g.ouvert && g.declarer >= 0) known.addAll(g.hands[g.declarer]);
@@ -450,6 +450,71 @@ class SkatAi {
       }
     }
     return best ?? heur;
+  }
+
+  // ---------------------------------------------------------------- Ouvert, Kontra, Re
+
+  /// Spielt mehrere Verteilungen mit offenen Karten durch: Ouvert nur, wenn es in jeder Probe klappt
+  /// (Farbe und Grand: alle zehn Stiche, Null: kein Stich).
+  static bool _sureOuvert(SkatGame g, SkatKind k, SkatAiConfig cfg, Random rnd) {
+    final seat = g.declarer;
+    final n = max(12, cfg.bid * 2);
+    for (var i = 0; i < n; i++) {
+      final w = _sampleWorld(g, seat, rnd);
+      if (!w.announce(k, ouvert: true)) return false;
+      if (w.kontraOpen) w.closeKontra();
+      _rollout(w);
+      if (!w.over) return false;
+      final t = w.tricksWon[seat];
+      if (k == SkatKind.nullGame ? t != 0 : t != 10) return false;
+    }
+    return true;
+  }
+
+  /// Ob der Computer als Alleinspieler offen spielt. Nur mit erdrückender Hand und nur, wenn die Rechnung
+  /// in jeder Probe aufgeht; ohne Rechnen ([SkatAiConfig.fast]) nie.
+  static bool wantsOuvert(SkatGame g, SkatKind k, {SkatAiConfig cfg = SkatAiConfig.fast, Random? rnd}) {
+    if (cfg.bid <= 0 || g.declarer < 0 || g.phase != SkatPhase.announce) return false;
+    if (!g.canAnnounce(k, ouvert: true)) return false;
+    final hand = g.hands[g.declarer];
+    if (k == SkatKind.nullGame) {
+      // Nur lauter niedrige Karten (Sieben bis Zehn).
+      if (hand.any((c) => c.rank != 7 && c.rank != 8 && c.rank != 9 && c.rank != 10)) return false;
+    } else {
+      if (!g.hand) return false;
+      final sp = Skat.spitzen(g.spitzenCards, k);
+      // Grand: alle vier Buben. Farbe: alle vier Buben und der Trumpf-Ass.
+      if (sp.count < (k == SkatKind.grand ? 4 : 5)) return false;
+    }
+    return _sureOuvert(g, k, cfg, rnd ?? Random());
+  }
+
+  /// Anteil der Probespiele, die der Alleinspieler gewinnt (aus Sicht von [p]).
+  static double _declarerWinRate(SkatGame g, int p, SkatAiConfig cfg, Random rnd) {
+    final n = max(8, cfg.play);
+    var wins = 0, done = 0;
+    for (var i = 0; i < n; i++) {
+      final w = _sampleWorld(g, p, rnd);
+      if (w.kontraOpen) w.closeKontra();
+      _rollout(w);
+      final r = w.result;
+      if (r == null) continue;
+      done++;
+      if (r.won) wins++;
+    }
+    return done == 0 ? 0.5 : wins / done;
+  }
+
+  /// Gegenspieler [p] sagt Kontra, wenn der Alleinspieler in den Probespielen fast nie gewinnt.
+  static bool wantsKontra(SkatGame g, int p, {SkatAiConfig cfg = SkatAiConfig.fast, Random? rnd}) {
+    if (cfg.play <= 0 || g.declarer < 0 || p == g.declarer) return false;
+    return _declarerWinRate(g, p, cfg, rnd ?? Random()) <= 0.12;
+  }
+
+  /// Der Alleinspieler antwortet mit Re, wenn er in den Probespielen fast immer gewinnt.
+  static bool wantsRe(SkatGame g, {SkatAiConfig cfg = SkatAiConfig.fast, Random? rnd}) {
+    if (cfg.play <= 0 || g.declarer < 0) return false;
+    return _declarerWinRate(g, g.declarer, cfg, rnd ?? Random()) >= 0.92;
   }
 
   // ---------------------------------------------------------------- Rechnen beim Reizen

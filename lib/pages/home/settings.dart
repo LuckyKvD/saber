@@ -315,6 +315,16 @@ class _SettingsPageState extends State<SettingsPage> {
                 const RestartSettingsTile(),
                 SettingsSubtitle(subtitle: 'Netzwerk'),
                 const NetworkSettingsTile(),
+                SettingsSubtitle(subtitle: 'Startseite'),
+                SettingsSwitch(
+                  title: 'Gesundheitswerte in der Kopfzeile',
+                  subtitle:
+                      'Schritte, Puls (Durchschnitt heute), Blutdruck und Blutsauerstoff klein unter dem Datum. '
+                      'Die Werte kommen aus Health Connect und bleiben auf diesem Gerät. '
+                      'Fehlende Werte erscheinen nicht.',
+                  icon: Icons.favorite_border,
+                  pref: stows.homeHealthStrip,
+                ),
                 SettingsSubtitle(subtitle: 'Sicherheit'),
                 SettingsSwitch(
                   title: 'App-Sperre',

@@ -22,6 +22,10 @@ void main() {
     stows.skatSave.value = '';
     stows.gameStats.value = '';
     stows.maumauName.value = 'Testerin';
+    stows.skatPlayers.value = '';
+    stows.skatKontra.value = false;
+    stows.skatBock.value = false;
+    stows.skatRamsch.value = false;
   });
 
   testWidgets('Skat: zwei Gegner, zehn Karten, Status und Spielliste', (t) async {
@@ -100,5 +104,84 @@ void main() {
     final s = GameStats.parse(stows.gameStats.value).skat;
     expect(s.games, 1);
     await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('Skat: mit Kontra und Re fragt das Spiel vor der ersten Karte', (t) async {
+    phone(t);
+    stows.skatKontra.value = true;
+    await t.pumpWidget(const MaterialApp(home: SkatPage(seed: 11, aiDelay: Duration.zero)));
+    var done = false, sawWindow = false, sawGame = false, sawKontra = false;
+    for (var i = 0; i < 1500 && !done; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+      if (has('skat-game-info')) {
+        sawGame = true;
+        if (t.widget<Text>(find.byKey(const Key('skat-game-info'))).data!.contains('Kontra')) sawKontra = true;
+      }
+      if (has('skat-result') || has('skat-again') || has('skat-next')) {
+        done = true;
+        break;
+      }
+      if (has('skat-kontra')) {
+        sawWindow = true;
+        await t.tap(find.byKey(const Key('skat-kontra')));
+        continue;
+      }
+      if (has('skat-re-pass')) {
+        await t.tap(find.byKey(const Key('skat-re-pass')));
+        continue;
+      }
+      if (has('skat-kontra-pass')) {
+        await t.tap(find.byKey(const Key('skat-kontra-pass')));
+        continue;
+      }
+      if (has('skat-forced-pass')) {
+        await t.tap(find.byKey(const Key('skat-forced-pass')));
+        continue;
+      }
+      if (has('skat-pass')) {
+        await t.tap(find.byKey(const Key('skat-pass')));
+        continue;
+      }
+      if (has('skat-take')) {
+        await t.tap(find.byKey(const Key('skat-take')));
+        continue;
+      }
+      if (find.text('Du bist dran.').evaluate().isNotEmpty) {
+        final cards = find.byWidgetPredicate((w) => w.key.toString().contains('skat-card-')).evaluate().map((e) => e.widget.key!).toList();
+        for (final k in cards) {
+          if (find.byKey(k).evaluate().isEmpty) continue;
+          await t.tapAt(t.getTopLeft(find.byKey(k)) + const Offset(10, 30));
+          await t.pump();
+          if (find.text('Du bist dran.').evaluate().isEmpty) break;
+        }
+      }
+    }
+    expect(done, isTrue, reason: 'Das Spiel kam nicht zu Ende');
+    if (sawGame) {
+      expect(sawWindow, isTrue, reason: 'Das Kontra-Fenster fehlte');
+      expect(sawKontra, isTrue, reason: 'Kontra stand nicht in der Spielinfo');
+    }
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('Skat: Spieler festlegen, Namen und Bilder-Kreise', (t) async {
+    phone(t);
+    await t.pumpWidget(const MaterialApp(home: SkatPage(seed: 5, aiDelay: Duration.zero)));
+    await t.pump();
+    await t.tap(find.byKey(const Key('skat-menu')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Spieler festlegen …'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('skat-players')), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      expect(find.byKey(Key('skat-player-img-$i')), findsOneWidget);
+    }
+    await t.enterText(find.byKey(const Key('skat-player-name-0')), 'Max');
+    await t.enterText(find.byKey(const Key('skat-player-name-1')), 'Oma');
+    await t.tap(find.byKey(const Key('skat-players-ok')));
+    await t.pumpAndSettle();
+    expect(stows.skatPlayers.value, contains('Max'));
+    expect(stows.skatPlayers.value, contains('Oma'));
+    expect(find.textContaining('Max'), findsWidgets);
   });
 }

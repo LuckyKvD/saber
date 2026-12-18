@@ -62,6 +62,7 @@ import 'package:saber/pages/home/dash/dash_registry.dart';
 import 'package:saber/pages/home/dash/dash_util.dart';
 import 'package:saber/pages/home/dash/dash_widgets.dart';
 import 'package:saber/pages/home/dashboard_edit.dart';
+import 'package:saber/pages/home/health_strip.dart';
 import 'package:saber/pages/home/contact_sync_page.dart';
 import 'package:saber/pages/home/contacts_page.dart';
 import 'package:saber/pages/home/dial_pad.dart';
@@ -124,6 +125,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   @override
   void initState() {
     super.initState();
+    HealthStripModel.start();
     MediaPopup.hide();
     FederDock.dashboard(true);
     DockActions.dial = _openDialPad;
@@ -171,6 +173,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     WidgetsBinding.instance.removeObserver(this);
     AgendaWidget.dashboardPoke = null;
     _contactsLive.dispose();
+    HealthStripModel.stop();
     MediaPopup.unhide();
     super.dispose();
   }
@@ -1237,7 +1240,12 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   @override
   Widget build(BuildContext context) => Wallpaper(child: Builder(builder: _buildScaffold));
 
-  Widget _buildScaffold(BuildContext context) {
+  Widget _buildScaffold(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([stows.homeHealthStrip, HealthStripModel.status]),
+    builder: (context, _) => _scaffold(context, stows.homeHealthStrip.value && HealthStripModel.hasData(HealthStripModel.status.value)),
+  );
+
+  Widget _scaffold(BuildContext context, bool health) {
     final now = DateTime.now();
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     final narrow = MediaQuery.sizeOf(context).width < 600;
@@ -1245,7 +1253,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         // Schmale Kopfzeile: Datum klein, Ort und Wetter in derselben Zeile.
-        toolbarHeight: 44,
+        // Ein Tick höher als früher (44); mit den Gesundheitswerten unter dem Datum eine Zeile mehr.
+        toolbarHeight: 48 + (health && !_editing ? 20 : 0),
         titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
         title: _editing
             ? const Text('Startseite bearbeiten')
@@ -1269,19 +1278,27 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                       alignment: Alignment.centerLeft,
                       child: WeatherPlaceLine(compact: true),
                     ),
+                  if (health) const HealthStrip(),
                 ],
               )
-            : Row(
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
-                  const NetIcon(size: 16),
-                  if (WeatherPlaceLine.visible())
-                    const Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.only(left: 8),
-                        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: WeatherPlaceLine(compact: true)),
-                      ),
-                    ),
+                  Row(
+                    children: [
+                      Text('${_wd[now.weekday - 1]}, ${now.day}. ${_mon[now.month - 1]} ${now.year}'),
+                      const NetIcon(size: 16),
+                      if (WeatherPlaceLine.visible())
+                        const Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(left: 8),
+                            child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerRight, child: WeatherPlaceLine(compact: true)),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (health) const HealthStrip(),
                 ],
               ),
         actions: _editing

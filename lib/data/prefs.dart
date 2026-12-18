@@ -365,6 +365,12 @@ class Stows {
   final skatPlayers = PlainStow('skatPlayers', '', volatile: !_isOnMainIsolate);
   /// Skat: Wenn alle passen, wird Ramsch gespielt statt einzupassen.
   final skatRamsch = PlainStow('skatRamsch', false, volatile: !_isOnMainIsolate);
+  /// Skat: Kontra und Re vor der ersten Karte (Vereinsregel).
+  final skatKontra = PlainStow('skatKontra', false, volatile: !_isOnMainIsolate);
+  /// Skat: Bockrunden (Spielwert verdoppelt nach Kontra/Re, Ramsch oder Einpassen).
+  final skatBock = PlainStow('skatBock', false, volatile: !_isOnMainIsolate);
+  /// Startseite: Gesundheitswerte (Schritte, Puls, Blutdruck, Blutsauerstoff) klein unter dem Datum.
+  final homeHealthStrip = PlainStow('homeHealthStrip', true, volatile: !_isOnMainIsolate);
   /// Deckkraft des eigenen Hintergrundbilds der Startseite (0 bis 1).
   /// Nummer des Hintergrundbilds der Startseite aus der Bildersammlung (0 = keins).
   final wallpaperImage = PlainStow('wallpaperImage', 0, volatile: !_isOnMainIsolate);

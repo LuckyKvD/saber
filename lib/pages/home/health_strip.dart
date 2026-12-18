@@ -1,0 +1,94 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/health_steps.dart';
+import 'package:saber/pages/home/dash/dash_health.dart';
+
+/// Stand der Gesundheitswerte für die Kopfzeile der Startseite (aus Health Connect, nur auf diesem Gerät).
+/// Lädt alle fünf Minuten neu, solange die Startseite offen ist. Nur Android.
+abstract final class HealthStripModel {
+  static final status = ValueNotifier<StepsStatus?>(null);
+  static Timer? _timer;
+  static var _users = 0;
+
+  static Future<void> refresh() async {
+    final s = await dashHealthLoad();
+    status.value = s;
+  }
+
+  static void start() {
+    if (!Platform.isAndroid) return;
+    if (_users++ == 0) {
+      unawaited(refresh());
+      _timer = Timer.periodic(const Duration(minutes: 5), (_) => unawaited(refresh()));
+    }
+  }
+
+  static void stop() {
+    if (!Platform.isAndroid || _users == 0) return;
+    if (--_users == 0) {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  /// Gibt es etwas anzuzeigen? Ohne Health Connect oder ohne Werte bleibt die Zeile weg.
+  static bool hasData(StepsStatus? s) {
+    if (s == null || !s.available) return false;
+    return (s.state == 'ok' && s.granted) || s.hasBloodPressure || s.pulse != null || s.spo2 != null;
+  }
+}
+
+/// Kleine Zeile unter dem Datum: Schritte, Puls (Durchschnitt heute), Blutdruck und Blutsauerstoff.
+/// Fehlende Werte erscheinen nicht.
+class HealthStrip extends StatelessWidget {
+  const HealthStrip({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<StepsStatus?>(
+      valueListenable: HealthStripModel.status,
+      builder: (context, s, _) {
+        if (!HealthStripModel.hasData(s)) return const SizedBox.shrink();
+        final theme = Theme.of(context);
+        final color = theme.colorScheme.primary;
+        final style = TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface);
+        Widget item(Key key, IconData icon, String text) => Row(
+          key: key,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 3),
+            Text(text, style: style),
+          ],
+        );
+        final items = <Widget>[];
+        if (s!.state == 'ok' && s.granted) items.add(item(const Key('hs-steps'), Icons.directions_walk, dashHealthSteps(s.total)));
+        if (s.pulse != null) items.add(item(const Key('hs-puls'), Icons.favorite_border, '${s.pulse}'));
+        if (s.hasBloodPressure) items.add(item(const Key('hs-bp'), Icons.speed, '${s.systolic}/${s.diastolic}'));
+        if (s.spo2 != null) {
+          final v = s.spo2!;
+          items.add(item(const Key('hs-spo2'), Icons.air, v == v.roundToDouble() ? '${v.round()} %' : '${v.toStringAsFixed(1).replaceAll('.', ',')} %'));
+        }
+        return Padding(
+          key: const Key('home-health-strip'),
+          padding: const EdgeInsets.only(top: 2),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < items.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 12),
+                  items[i],
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

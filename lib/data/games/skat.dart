@@ -168,6 +168,7 @@ class SkatResult {
     required this.kind,
     required this.hand,
     this.ouvert = false,
+    this.factor = 1,
     required this.schneiderAnn,
     required this.schwarzAnn,
     required this.bid,
@@ -189,6 +190,9 @@ class SkatResult {
 
   /// Alleinspieler spielt mit offenen Karten.
   final bool ouvert;
+
+  /// Kontra (2), Re (4) und Bockrunde (2) multiplizieren den Spielwert bei der Abrechnung.
+  final int factor;
   final int bid;
   final bool withTop;
   final int spitzen;
@@ -210,6 +214,7 @@ class SkatResult {
     required SkatKind kind,
     required bool hand,
     bool ouvert = false,
+    int factor = 1,
     required bool schneiderAnn,
     required bool schwarzAnn,
     required int bid,
@@ -231,6 +236,7 @@ class SkatResult {
         kind: kind,
         hand: hand,
         ouvert: ouvert,
+        factor: factor,
         schneiderAnn: false,
         schwarzAnn: false,
         bid: bid,
@@ -242,7 +248,7 @@ class SkatResult {
         overbid: over,
         multiplier: 1,
         value: value,
-        declarerScore: won ? 50 + value : -50 - 2 * value,
+        declarerScore: won ? 50 + value * factor : -50 - 2 * value * factor,
         opponentScore: won ? 0 : 40,
         notes: notes,
       );
@@ -304,6 +310,7 @@ class SkatResult {
       kind: kind,
       hand: hand,
       ouvert: ouvert,
+      factor: factor,
       schneiderAnn: schneiderAnn,
       schwarzAnn: schwarzAnn,
       bid: bid,
@@ -315,7 +322,7 @@ class SkatResult {
       overbid: over,
       multiplier: mult,
       value: value,
-      declarerScore: won ? 50 + value : -50 - 2 * value,
+      declarerScore: won ? 50 + value * factor : -50 - 2 * value * factor,
       opponentScore: won ? 0 : 40,
       notes: notes,
     );
@@ -325,6 +332,7 @@ class SkatResult {
     'k': kind.index,
     'h': hand,
     'ou': ouvert,
+    'f': factor,
     'sa': schneiderAnn,
     'wa': schwarzAnn,
     'b': bid,
@@ -348,6 +356,7 @@ class SkatResult {
         kind: SkatKind.values[j['k'] as int],
         hand: j['h'] as bool,
         ouvert: j['ou'] == true,
+        factor: (j['f'] as int?) ?? 1,
         schneiderAnn: j['sa'] as bool,
         schwarzAnn: j['wa'] as bool,
         bid: j['b'] as int,
@@ -389,6 +398,23 @@ class SkatGame {
 
   /// Wenn alle passen: Ramsch statt Einpassen.
   bool ramschEnabled = false;
+
+  /// Kontra/Re-Fenster nach der Ansage (Vereinsregel, nicht Teil der ISkO).
+  bool kontraEnabled = false;
+
+  /// Bockrunden zählen: Kontra/Re oder Ramsch/Einpassen lösen sie aus (siehe [SkatSeries]).
+  bool bockEnabled = false;
+
+  /// Dieses Spiel ist ein Bockspiel (Spielwert verdoppelt).
+  bool bock = false;
+
+  /// Das Kontra/Re-Fenster ist offen (vor der ersten Karte).
+  bool kontraOpen = false;
+
+  /// 0 = keins, 1 = Kontra, 2 = Re.
+  int kontra = 0;
+  int kontraBy = -1;
+  final List<int> _kontraQueue = [];
   late List<List<PlayingCard>> hands;
   late List<PlayingCard> skat;
 
@@ -476,7 +502,7 @@ class SkatGame {
       case SkatPhase.skatChoice || SkatPhase.discard || SkatPhase.announce:
         return declarer;
       case SkatPhase.play:
-        return current;
+        return kontraOpen && _kontraQueue.isNotEmpty ? _kontraQueue.first : current;
       case SkatPhase.finished:
         return declarer;
     }
@@ -632,15 +658,70 @@ class SkatGame {
     current = forehand;
     trick = [];
     trickPlayers = [];
-    playStart = toJson(light: true);
+    if (kontraEnabled) {
+      kontra = 0;
+      kontraBy = -1;
+      kontraOpen = true;
+      _kontraQueue
+        ..clear()
+        ..add((declarer + 1) % 3)
+        ..add((declarer + 2) % 3);
+    } else {
+      playStart = toJson(light: true);
+    }
     return true;
+  }
+
+  // ---- Kontra und Re
+
+  /// Wer gerade Kontra oder Re sagen darf (null: Fenster zu).
+  int? get kontraActor => kontraOpen && _kontraQueue.isNotEmpty ? _kontraQueue.first : null;
+
+  /// Der Alleinspieler darf auf ein Kontra mit Re antworten.
+  bool get declarerMayRe => kontraOpen && kontra == 1 && _kontraQueue.isNotEmpty && _kontraQueue.first == declarer;
+
+  /// Faktor aus Kontra (2), Re (4) und Bockspiel (2).
+  int get factor => (kontra == 0 ? 1 : (kontra == 1 ? 2 : 4)) * (bock ? 2 : 1);
+
+  /// Der Gegenspieler am Zug sagt Kontra. Danach darf der Alleinspieler Re sagen.
+  void sayKontra() {
+    final p = kontraActor;
+    if (p == null || kontra != 0 || p == declarer) return;
+    kontra = 1;
+    kontraBy = p;
+    _say('${names[p]}: Kontra!');
+    _kontraQueue
+      ..clear()
+      ..add(declarer);
+  }
+
+  /// Der Alleinspieler antwortet auf Kontra mit Re.
+  void sayRe() {
+    if (!declarerMayRe) return;
+    kontra = 2;
+    _say('${names[declarer]}: Re!');
+    closeKontra();
+  }
+
+  /// Wer am Zug ist, sagt nichts.
+  void kontraDecline() {
+    if (_kontraQueue.isEmpty) return;
+    _kontraQueue.removeAt(0);
+    if (_kontraQueue.isEmpty) closeKontra();
+  }
+
+  /// Fenster schließen; ab hier gilt der Stand als Beginn des Kartenspiels (Trainer).
+  void closeKontra() {
+    kontraOpen = false;
+    _kontraQueue.clear();
+    playStart = toJson(light: true);
   }
 
   List<PlayingCard> legalCards(int p) => Skat.legal(hands[p], trick, kind!);
 
   /// Spielt [card] für Spieler [p]. false, wenn nicht erlaubt.
   bool play(int p, PlayingCard card) {
-    if (phase != SkatPhase.play || p != current) return false;
+    if (phase != SkatPhase.play || p != current || kontraOpen) return false;
     if (!legalCards(p).contains(card)) return false;
     if (trick.isNotEmpty && Skat.group(card, kind!) != Skat.group(trick.first, kind!)) {
       voids.add(p * 10 + Skat.group(trick.first, kind!));
@@ -678,14 +759,15 @@ class SkatGame {
     // Der Skat zählt für den Gewinner des letzten Stichs.
     ramschAugen[lastTrickWinner] += skat.fold<int>(0, (a, c) => a + Skat.augen(c));
     final through = tricksWon.indexWhere((t) => t == 10);
+    final f = bock ? 2 : 1;
     if (through >= 0) {
-      ramschScores[through] = 120;
-      _say('Durchmarsch: ${names[through]} +120');
+      ramschScores[through] = 120 * f;
+      _say('Durchmarsch: ${names[through]} +${120 * f}');
       return;
     }
     final most = ramschAugen.reduce(max);
     for (var i = 0; i < 3; i++) {
-      if (ramschAugen[i] == most) ramschScores[i] = -most;
+      if (ramschAugen[i] == most) ramschScores[i] = -most * f;
     }
     _say('Ramsch beendet');
   }
@@ -702,6 +784,7 @@ class SkatGame {
       kind: k,
       hand: hand,
       ouvert: ouvert,
+      factor: factor,
       schneiderAnn: schneiderAnn,
       schwarzAnn: schwarzAnn,
       bid: bid,
@@ -709,7 +792,8 @@ class SkatGame {
       declarerAugen: augenWon[declarer] + skatAugen,
       declarerTricks: tricksWon[declarer],
     );
-    // Beim Nullspiel zählen Augen nicht; das Ergebnis kennt nur die Stiche.
+    if (kontra > 0) result!.notes.add(kontra == 1 ? 'Kontra von ${names[kontraBy]}: Spielwert ×2' : 'Kontra und Re: Spielwert ×4');
+    if (bock) result!.notes.add('Bockspiel: Spielwert ×2');
     _say('Spiel beendet');
   }
 
@@ -754,6 +838,13 @@ class SkatGame {
       'de': declarer,
       'ha': hand,
       'ou': ouvert,
+      'ke': kontraEnabled,
+      'be': bockEnabled,
+      'bo': bock,
+      'ko': kontra,
+      'kb': kontraBy,
+      'kq': List.of(_kontraQueue),
+      'kopen': kontraOpen,
       'ra': ramsch,
       're': ramschEnabled,
       'rs': List.of(ramschScores),
@@ -803,6 +894,13 @@ class SkatGame {
       g.declarer = j['de'] as int;
       g.hand = j['ha'] as bool;
       g.ouvert = j['ou'] == true;
+      g.kontraEnabled = j['ke'] == true;
+      g.bockEnabled = j['be'] == true;
+      g.bock = j['bo'] == true;
+      g.kontra = (j['ko'] as int?) ?? 0;
+      g.kontraBy = (j['kb'] as int?) ?? -1;
+      g.kontraOpen = j['kopen'] == true;
+      if (j['kq'] is List) g._kontraQueue.addAll(ints(j['kq']));
       g.ramsch = j['ra'] == true;
       g.ramschEnabled = j['re'] == true;
       if (j['rs'] is List) g.ramschScores.setAll(0, ints(j['rs']));
@@ -894,7 +992,13 @@ class SkatSeries {
   final List<SkatLine> lines = [];
   int dealer;
 
+  /// Noch offene Bockspiele (Spielwert verdoppelt).
+  int bockLeft = 0;
+
   int get games => lines.length;
+
+  /// Löst das Spiel Bockspiele aus? Kontra/Re, Ramsch oder Einpassen (nur wenn Bock eingeschaltet war).
+  static bool triggersBock(SkatGame g) => g.bockEnabled && (g.kontra > 0 || g.ramsch || g.passedOut);
 
   /// Trägt ein beendetes Spiel ein und lässt den Nächsten geben.
   void add(SkatGame g) {
@@ -915,9 +1019,12 @@ class SkatSeries {
       ),
     );
     dealer = (g.dealer + 1) % 3;
+    if (g.bock && bockLeft > 0) bockLeft--;
+    // Drei Bockspiele = eine Runde am Dreiertisch.
+    if (triggersBock(g)) bockLeft += 3;
   }
 
-  Map<String, dynamic> toJson() => {'p': points, 'd': dealer, 'l': [for (final l in lines) l.toJson()]};
+  Map<String, dynamic> toJson() => {'p': points, 'd': dealer, 'l': [for (final l in lines) l.toJson()], if (bockLeft > 0) 'bk': bockLeft};
 
   static SkatSeries fromJson(Object? o) {
     final s = SkatSeries();
@@ -928,6 +1035,7 @@ class SkatSeries {
         s.points.setAll(0, p);
       }
       s.dealer = ((j['d'] as int?) ?? 0).clamp(0, 2);
+      s.bockLeft = ((j['bk'] as int?) ?? 0).clamp(0, 99);
       for (final e in (j['l'] as List)) {
         final l = SkatLine.fromJson(e);
         if (l != null) s.lines.add(l);

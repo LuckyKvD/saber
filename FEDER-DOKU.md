@@ -1711,3 +1711,15 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Unsicher:** Die Bewertung ist eine Schätzung aus Probespielen (je Karte 48), bei knappen Unterschieden kann sie schwanken. Die Erklärungen sind Regeln des Programms, keine Spielanalyse eines Menschen.
 - **Fakt (Code):** Die Symbole der Spieleübersicht sind halb so groß. Die Bestenliste zählt Ramsch getrennt.
 - Tests: `test/skat_trainer_test.dart` (Ouvert, Ramsch, Verlauf und Kopie, KI mit Probespielen, Trainer).
+
+## Version 1.32.0: Skat mit Kontra/Re, Bockrunden, Ouvert für den Computer; Gesundheitszeile auf der Startseite
+
+- **Fakt (Code):** **Kontra und Re** (Menü → „Kontra und Re“, standardmäßig aus): Nach der Ansage, vor der ersten Karte, darf jeder Gegenspieler Kontra sagen, danach der Alleinspieler Re. Kontra verdoppelt, Re vervierfacht den Spielwert bei der Abrechnung (Gewinn +50 + Spielwert × Faktor, Verlust −50 − 2 × Spielwert × Faktor, Gegenspieler weiter +40). Das ist eine Vereinsregel, nicht Teil der ISkO.
+- **Fakt (Code):** **Bockrunden** (Menü → „Bockrunden“, standardmäßig aus): Ein Spiel mit Kontra/Re, ein Ramsch oder ein Einpassen löst drei Bockspiele aus (eine Runde am Dreiertisch), in denen der Spielwert (Ramsch: die Punkte) doppelt zählt. Das Stapeln mehrerer Auslöser ist erlaubt. Die Spielliste zeigt „Bock ×2 (noch n)“. Auch dies ist eine Vereinsregel.
+- **Fakt (Code):** **Computer spielt Ouvert**, aber nur mit erdrückender Hand und nur, wenn die Rechnung in jeder Probe aufgeht: Farbe mit allen vier Buben und dem Trumpf-Ass sowie Grand mit allen vier Buben (jeweils nur aus der Hand), Null nur mit lauter Karten von Sieben bis Zehn. Seine Karten liegen dann offen oben auf dem Tisch. Das kommt selten vor.
+- **Fakt (Code):** **Computer sagt Kontra/Re** nach Probespielen: Kontra, wenn der Alleinspieler fast nie gewinnt, Re, wenn er fast immer gewinnt. Mit den schnellen Faustregeln (Tests) nie.
+- **Unsicher:** Wie gut diese Entscheidungen sind, ist nicht gemessen. Die Probespiele spielen die Gegner nach einfachen Regeln, das schätzt eher zu optimistisch für den Alleinspieler ein.
+- **Fakt (Code):** Die Bilder der Spieler sind größer (Gegner 56, du 44, im Dialog 64).
+- **Fakt (Code):** **Startseite:** Die Kopfzeile ist etwas höher (48 statt 44). Unter dem Datum stehen klein Schritte, Puls (Durchschnitt heute), Blutdruck und Blutsauerstoff aus Health Connect (`lib/pages/home/health_strip.dart`, gleiche Quelle wie das Gesundheits-Widget). Fehlende Werte erscheinen nicht; ohne Health Connect oder ohne Werte bleibt die Zeile weg. Aktualisierung alle fünf Minuten, solange die Startseite offen ist. Schalter: Einstellungen → Startseite → „Gesundheitswerte in der Kopfzeile“ (standardmäßig an). Die Werte bleiben auf dem Gerät.
+- **Nicht gebaut:** Vierertisch (von dir gestrichen).
+- Tests: `test/skat_kontra_test.dart`, `test/health_strip_test.dart`, Ergänzungen in `test/skat_ui_test.dart`.

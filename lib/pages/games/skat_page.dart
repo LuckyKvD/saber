@@ -177,7 +177,10 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
   }
 
   void _deal() {
-    _g = SkatGame.deal(_dealRnd, List.of(_names), dealer: _series.dealer, ramschEnabled: stows.skatRamsch.value);
+    _g = SkatGame.deal(_dealRnd, List.of(_names), dealer: _series.dealer, ramschEnabled: stows.skatRamsch.value)
+      ..kontraEnabled = stows.skatKontra.value
+      ..bockEnabled = stows.skatBock.value
+      ..bock = stows.skatBock.value && _series.bockLeft > 0;
     _ended = false;
     _aiKind = null;
     _sel.clear();
@@ -246,8 +249,24 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
         _aiKind = pick.kind;
         g.discard(pick.discard);
       case SkatPhase.announce:
-        g.announce(_kindForAi(g));
+        final k = _kindForAi(g);
+        final ou = SkatAi.wantsOuvert(g, k, cfg: _cfg, rnd: _rnd);
+        if (!g.announce(k, ouvert: ou)) g.announce(k);
       case SkatPhase.play:
+        if (g.kontraOpen) {
+          if (g.declarerMayRe) {
+            if (SkatAi.wantsRe(g, cfg: _cfg, rnd: _rnd)) {
+              g.sayRe();
+            } else {
+              g.kontraDecline();
+            }
+          } else if (SkatAi.wantsKontra(g, a, cfg: _cfg, rnd: _rnd)) {
+            g.sayKontra();
+          } else {
+            g.kontraDecline();
+          }
+          break;
+        }
         final c = SkatAi.chooseCardAt(g, a, cfg: _cfg, rnd: _rnd);
         g.play(a, c);
         GameSound.play('card');
@@ -316,7 +335,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       lines.add('Niemand wollte spielen. Das Spiel zählt, aber ohne Punkte.');
     } else {
       final decl = g.names[g.declarer];
-      final kindText = '${r!.kind.label}${r.hand ? ' Hand' : ''}';
+      final kindText = '${r!.kind.label}${r.ouvert ? ' ouvert' : ''}${r.hand ? ' Hand' : ''}';
       if (role == 0) {
         title = r.won ? 'Du gewinnst: $kindText' : 'Verloren: $kindText';
       } else {
@@ -325,7 +344,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       lines
         ..add(r.kind == SkatKind.nullGame ? 'Stiche des Alleinspielers: ${r.declarerTricks}' : 'Augen des Alleinspielers: ${r.declarerAugen}')
         ..addAll(r.notes)
-        ..add('Spielwert ${r.value}${r.won ? '' : ' (verloren)'} · Alleinspieler ${r.declarerScore > 0 ? '+' : ''}${r.declarerScore}${r.opponentScore > 0 ? ' · Gegenspieler je +${r.opponentScore}' : ''}')
+        ..add('Spielwert ${r.value}${r.factor > 1 ? ' ×${r.factor}' : ''}${r.won ? '' : ' (verloren)'} · Alleinspieler ${r.declarerScore > 0 ? '+' : ''}${r.declarerScore}${r.opponentScore > 0 ? ' · Gegenspieler je +${r.opponentScore}' : ''}')
         ..add(g.tookSkat ? 'Gedrückt: ${g.discarded.join(' ')}' : 'Skat: ${g.skat.join(' ')}');
     }
     lines.add('Du: ${pts > 0 ? '+' : ''}$pts Punkte');
@@ -414,6 +433,21 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     _after();
   }
 
+  void _kontra() {
+    setState(_g.sayKontra);
+    _after();
+  }
+
+  void _kontraPass() {
+    setState(_g.kontraDecline);
+    _after();
+  }
+
+  void _re() {
+    setState(_g.sayRe);
+    _after();
+  }
+
   void _take() {
     setState(_g.takeSkat);
   }
@@ -451,7 +485,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       });
       return;
     }
-    if (_g.phase != SkatPhase.play || _g.current != 0) return;
+    if (_g.phase != SkatPhase.play || _g.current != 0 || _g.kontraOpen) return;
     if (!_g.legalCards(0).contains(c)) return;
     setState(() {
       _g.play(0, c);
@@ -504,7 +538,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                             final id = await showImageLibrary(c, current: imgs[i]);
                             if (id != null) setD(() => imgs[i] = id);
                           },
-                          child: _avatarFor(imgs[i], 46),
+                          child: _avatarFor(imgs[i], 64),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -570,6 +604,10 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       case SkatPhase.announce:
         return g.declarer == 0 ? 'Sag dein Spiel an${g.hand ? ' (Schneider, Schwarz oder Ouvert nur bei Hand)' : ' (Null ouvert geht auch ohne Hand)'}.' : '${n[g.declarer]} sagt an …';
       case SkatPhase.play:
+        if (g.kontraOpen) {
+          if (g.actor == 0) return g.declarerMayRe ? '${n[g.kontraBy]} sagt Kontra! Sagst du Re?' : 'Kontra sagen oder weiterspielen?';
+          return g.declarerMayRe ? '${n[g.actor]} überlegt: Re? …' : '${n[g.actor]} überlegt: Kontra? …';
+        }
         return g.current == 0 ? 'Du bist dran.' : '${n[g.current]} spielt …';
       case SkatPhase.finished:
         return g.passedOut ? 'Eingepasst.' : 'Spiel beendet.';
@@ -584,6 +622,31 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
         if (ga != gb) return gb.compareTo(ga);
         return Skat.power(b, k).compareTo(Skat.power(a, k));
       });
+  }
+
+  /// Offene Karten des Alleinspielers bei Ouvert (klein, überlappend).
+  Widget _openHand(List<PlayingCard> cards) {
+    final sorted = _sorted(cards);
+    final n = sorted.length;
+    if (n == 0) return const SizedBox.shrink();
+    const w = 26.0;
+    return Padding(
+      key: const Key('skat-open-hand'),
+      padding: const EdgeInsets.only(top: 4),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          height: w * 1.4 + 4,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < n; i++)
+                Align(alignment: Alignment.centerLeft, widthFactor: i == n - 1 ? 1.0 : 0.45, child: CardFace(sorted[i], width: w)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _opponent(int p) {
@@ -605,7 +668,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _avatarFor(_imgs[p], 34),
+                _avatarFor(_imgs[p], 56),
                 const SizedBox(width: 6),
                 Flexible(child: Text(g.names[p], textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12))),
               ],
@@ -620,6 +683,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                 Text('× ${g.hands[p].length}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
               ],
             ),
+            if (g.ouvert && g.declarer == p && g.phase == SkatPhase.play) _openHand(g.hands[p]),
             if (isDecl) const Text('Alleinspieler', style: TextStyle(color: Colors.amber, fontSize: 12, fontWeight: FontWeight.bold)),
             if (g.phase == SkatPhase.play || g.over) Text('Stiche: ${g.tricksWon[p]}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
           ],
@@ -728,7 +792,19 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                 ),
               );
           }
-        case SkatPhase.play || SkatPhase.finished:
+        case SkatPhase.play:
+          if (g.kontraOpen) {
+            if (g.declarerMayRe) {
+              children
+                ..add(FilledButton(key: const Key('skat-re'), onPressed: _re, child: const Text('Re!')))
+                ..add(OutlinedButton(key: const Key('skat-re-pass'), onPressed: _kontraPass, style: _light, child: const Text('Weiter')));
+            } else {
+              children
+                ..add(FilledButton(key: const Key('skat-kontra'), onPressed: _kontra, child: const Text('Kontra!')))
+                ..add(OutlinedButton(key: const Key('skat-kontra-pass'), onPressed: _kontraPass, style: _light, child: const Text('Weiter')));
+            }
+          }
+        case SkatPhase.finished:
           break;
       }
     }
@@ -764,6 +840,16 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                     await _editPlayers();
                   } else if (v == 'trainer') {
                     _openTrainer();
+                  } else if (v == 'kontra') {
+                    final on = !stows.skatKontra.value;
+                    stows.skatKontra.value = on;
+                    setState(() {
+                      if (_g.phase.index <= SkatPhase.announce.index) _g.kontraEnabled = on;
+                    });
+                  } else if (v == 'bock') {
+                    final on = !stows.skatBock.value;
+                    stows.skatBock.value = on;
+                    setState(() => _g.bockEnabled = on);
                   } else if (v == 'ramsch') {
                     final on = !stows.skatRamsch.value;
                     stows.skatRamsch.value = on;
@@ -775,6 +861,8 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                   const PopupMenuItem(value: 'players', child: Text('Spieler festlegen …')),
                   const PopupMenuItem(value: 'series', child: Text('Neue Serie …')),
                   PopupMenuItem(value: 'trainer', enabled: _last != null || (_g.over && !_g.passedOut), child: const Text('Stiche & Trainer (letztes Spiel)')),
+                  CheckedPopupMenuItem(value: 'kontra', checked: stows.skatKontra.value, child: const Text('Kontra und Re')),
+                  CheckedPopupMenuItem(value: 'bock', checked: stows.skatBock.value, child: const Text('Bockrunden')),
                   CheckedPopupMenuItem(value: 'ramsch', checked: stows.skatRamsch.value, child: const Text('Ramsch statt Einpassen')),
                   const PopupMenuItem(value: 'back', child: Text('Kartenrücken wählen …')),
                   const PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
@@ -803,7 +891,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(8)),
                 child: Text(
-                  'Spiel ${_series.games + (g.over ? 0 : 1)} · ${[for (var i = 0; i < 3; i++) '${i == 0 ? 'Du' : g.names[i].split(' ').first} ${_series.points[i]}'].join(' · ')}',
+                  'Spiel ${_series.games + (g.over ? 0 : 1)} · ${[for (var i = 0; i < 3; i++) '${i == 0 ? 'Du' : g.names[i].split(' ').first} ${_series.points[i]}'].join(' · ')}${stows.skatBock.value && _series.bockLeft > 0 ? ' · Bock ×2 (noch ${_series.bockLeft})' : ''}',
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -823,7 +911,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                             child: Text(
                               g.ramsch
                                   ? 'Ramsch: Wer die meisten Augen bekommt, verliert sie'
-                                  : '${g.kind!.label}${g.ouvert ? ' ouvert' : ''}${g.hand ? ' Hand' : ''}${g.ouvert ? '' : g.schwarzAnn ? ', Schwarz angesagt' : g.schneiderAnn ? ', Schneider angesagt' : ''} · Alleinspieler: ${g.names[g.declarer]}',
+                                  : '${g.kind!.label}${g.ouvert ? ' ouvert' : ''}${g.hand ? ' Hand' : ''}${g.ouvert ? '' : g.schwarzAnn ? ', Schwarz angesagt' : g.schneiderAnn ? ', Schneider angesagt' : ''}${g.kontra == 1 ? ' · Kontra' : g.kontra == 2 ? ' · Kontra und Re' : ''}${g.bock ? ' · Bock' : ''} · Alleinspieler: ${g.names[g.declarer]}',
                               key: const Key('skat-game-info'),
                               style: const TextStyle(color: Colors.amber, fontSize: 12),
                               textAlign: TextAlign.center,
@@ -851,7 +939,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _avatarFor(_imgs[0], 24),
+                  _avatarFor(_imgs[0], 44),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
@@ -900,7 +988,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     final selected = _sel.contains(c);
     var dim = false;
     if (g.phase == SkatPhase.play && g.current == 0) dim = !g.legalCards(0).contains(c);
-    final lift = selected ? -14.0 : (g.phase == SkatPhase.play && g.current == 0 && !dim ? -8.0 : 0.0);
+    final lift = selected ? -14.0 : (g.phase == SkatPhase.play && g.current == 0 && !dim && !g.kontraOpen ? -8.0 : 0.0);
     return Opacity(
       opacity: dim ? 0.5 : 1,
       child: Transform.translate(
