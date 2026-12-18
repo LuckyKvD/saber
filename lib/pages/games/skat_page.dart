@@ -60,7 +60,8 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     if (!resumed || _ended) {
       _deal();
     }
-    if (resumed && !_ended) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_runAi()));
+    // Der Computer fängt an, wenn er dran ist (neues oder fortgesetztes Spiel).
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_runAi()));
   }
 
   @override
