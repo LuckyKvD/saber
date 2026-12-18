@@ -1601,3 +1601,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Behoben (Newsletter): Mails, die ihren ganzen Inhalt in einen Container mit `float` und `width:0` stecken (Beispiel: Benachrichtigungsmails sozialer Netzwerke), wurden zu einem schmalen Streifen mit einem Buchstaben je Zeile. `float` und `width:0` werden jetzt aus Inline-Stilen entfernt.
 - Unsicher: Das Newsletter-Ergebnis ist am Testbeispiel nachgebaut, am echten Gerät noch nicht gesehen. Die stündliche Erinnerung kann durch Akkusparmodi der Hersteller verspätet kommen, weil ungefähre Alarme gebündelt werden dürfen.
 - Datenschutz (Stand des Codes): Der Anrufteil nutzt kein Netz. Fehlerberichte an einen Server sind in Feder fest abgeschaltet, App-Backup ist ausgeschaltet. Das Gespräch selbst läuft über das Telefonsystem von Android, nicht durch Feder.
+
+## Version 1.22.1: Liste verpasster Anrufe verschlüsselt
+
+- Geändert: Die Liste der verpassten Anrufe (Nummer und Zeit) wird mit AES-256-GCM verschlüsselt abgelegt. Der Schlüssel liegt im Android-Schlüsselspeicher und verlässt ihn nicht. Er ist unabhängig vom Master-Schlüssel der Notizen, weil der Anrufteil ohne entsperrte Feder arbeiten muss. Eine alte, unverschlüsselte Liste aus 1.22.0 wird beim ersten Lesen verschlüsselt übernommen und der Klartext gelöscht. Lässt sich nicht verschlüsseln, wird nichts gespeichert.
+- Grenze (Fakt): Die vollständige Anrufliste (wer angerufen hat, wen du angerufen hast) führt Android selbst im System-Anrufprotokoll; Feder liest sie nur und kann sie nicht verschlüsseln. Feder legt davon keine Kopie ab.
+- Unsicher: Deinstallation oder gelöschter Schlüsselspeicher macht die Liste unlesbar (sie gilt dann als leer).

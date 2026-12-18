@@ -50,7 +50,22 @@ object MissedCalls {
     fun remindersOn(ctx: Context): Boolean = !File(ctx.filesDir, OFF_FILE).exists()
 
     fun entries(ctx: Context): List<Entry> = try {
-        val a = JSONArray(prefs(ctx).getString("list", "[]"))
+        val p = prefs(ctx)
+        val enc = p.getString("enc", null)
+        val json = if (enc != null) {
+            SecureText.decrypt(enc) ?: "[]"
+        } else {
+            // Alte, unverschlüsselte Liste (bis 1.22.0): einmal lesen, verschlüsselt neu ablegen, Klartext löschen.
+            val old = p.getString("list", null)
+            if (old != null) {
+                try {
+                    p.edit().putString("enc", SecureText.encrypt(old)).remove("list").commit()
+                } catch (_: Throwable) {
+                }
+            }
+            old ?: "[]"
+        }
+        val a = JSONArray(json)
         (0 until a.length()).map { val o = a.getJSONObject(it); Entry(o.optString("n"), o.optLong("t")) }
     } catch (_: Throwable) {
         emptyList()
@@ -59,7 +74,13 @@ object MissedCalls {
     private fun save(ctx: Context, list: List<Entry>) {
         val a = JSONArray()
         for (e in list) a.put(JSONObject().put("n", e.number).put("t", e.time))
-        prefs(ctx).edit().putString("list", a.toString()).commit()
+        // Nie im Klartext ablegen: schlägt die Verschlüsselung fehl, wird nichts gespeichert.
+        val enc = try {
+            SecureText.encrypt(a.toString())
+        } catch (_: Throwable) {
+            return
+        }
+        prefs(ctx).edit().putString("enc", enc).remove("list").commit()
     }
 
     /** Letzte neun Ziffern: gleiche Nummer, egal ob mit +49, 0049 oder 0 geschrieben. */
