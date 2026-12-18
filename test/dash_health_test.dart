@@ -71,17 +71,23 @@ void main() {
     expect(find.byKey(const Key('gesundheit-blutdruck')), findsOneWidget);
   });
 
-  testWidgets('ohne Zugriff: Hinweis zum Erlauben; ohne Health Connect und ohne Werte: nichts', (tester) async {
+  testWidgets('ohne Zugriff: Hinweis zum Erlauben', (tester) async {
     await _show(tester, _status(granted: false, state: 'perm'));
     expect(find.byKey(const Key('gesundheit-erlauben')), findsOneWidget);
+  });
+
+  testWidgets('ohne Health Connect: nichts', (tester) async {
     await _show(tester, StepsStatus.fromMap({'sdk': 1}));
     expect(find.byKey(const Key('dash-gesundheit')), findsNothing);
     expect(find.byKey(const Key('gesundheit-erlauben')), findsNothing);
   });
 
-  testWidgets('leer: nur beim Bearbeiten ein Hinweis', (tester) async {
+  testWidgets('leer: ohne Bearbeiten nichts', (tester) async {
     await _show(tester, _status(state: 'err'));
     expect(find.byKey(const Key('dash-gesundheit-hinweis')), findsNothing);
+  });
+
+  testWidgets('leer: beim Bearbeiten ein Hinweis', (tester) async {
     await _show(tester, _status(state: 'err'), editing: true);
     expect(find.byKey(const Key('dash-gesundheit-hinweis')), findsOneWidget);
   });
