@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:saber/components/settings/settings_button.dart';
+import 'package:saber/data/missed_reminder.dart';
 import 'package:saber/data/phone_background.dart';
 import 'package:saber/data/phone_state.dart';
 
@@ -24,6 +25,7 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
   bool? _held;
   bool? _overlay;
   bool _hasBg = false;
+  bool _missedOn = true;
   String? _message;
 
   static bool get _supported => !kIsWeb && Platform.isAndroid;
@@ -50,11 +52,13 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
     final h = await _phone.roleHeld();
     final o = await _phone.overlayAllowed();
     final bg = await PhoneBackground.exists();
+    final mo = await MissedReminder.enabled();
     if (mounted) {
       setState(() {
         _held = h;
         _overlay = o;
         _hasBg = bg;
+        _missedOn = mo;
       });
     }
     unawaited(_phone.loadNative());
@@ -133,6 +137,19 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
               : 'Aus. Ein Tipp öffnet Androids Seite „Über anderen Apps einblenden“. Dort Feder erlauben. Falls Android es sperrt: erst unter „Feder-App-Info“ ⋮ „Eingeschränkte Einstellungen zulassen“.',
           icon: Icons.picture_in_picture_alt_outlined,
           onPressed: _phone.openOverlaySettings,
+        ),
+        SwitchListTile(
+          key: const Key('phone-missed-reminder'),
+          secondary: const Icon(Icons.phone_missed_outlined),
+          title: const Text('Verpasste Anrufe: jede Stunde erinnern'),
+          subtitle: const Text(
+            'Nach einem verpassten Anruf meldet Feder sich jede Stunde mit einem Fenster (Anrufen, Löschen, Verschieben um 3 Stunden), bis der Eintrag gelöscht oder zurückgerufen ist. Bei „Nicht stören“ kommt kein Fenster. Die Daten bleiben auf diesem Gerät. Ohne den Schalter gibt es nur die einmalige Meldung.',
+          ),
+          value: _missedOn,
+          onChanged: (v) async {
+            await MissedReminder.set(on: v);
+            if (mounted) setState(() => _missedOn = v);
+          },
         ),
         SettingsButton(
           key: const Key('phone-bg-set'),

@@ -265,6 +265,14 @@
         <!-- Feder als Telefon-App: Anrufdienst, Anrufbildschirm und Tasten der Benachrichtigung laufen im eigenen Prozess ":call",
              damit ein Absturz von Feder ein laufendes Gespräch nicht mitreißt. -->
         <receiver
+            android:name=".MissedCallReceiver"
+            android:process=":call"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".WeatherAlertReceiver"
             android:process=":call"
             android:exported="false" />

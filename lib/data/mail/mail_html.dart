@@ -30,6 +30,16 @@ bool _safeHref(String url) {
   return u.startsWith('http:') || u.startsWith('https:') || u.startsWith('mailto:') || u.startsWith('tel:') || u.startsWith('#');
 }
 
+/// Entfernt `float` (und die dazu gehörende Breite 0). Manche Absender (z. B. TikTok) hüllen die ganze Mail in
+/// `float:left;width:0`: Browser lassen den Inhalt überstehen, die Anzeige dagegen drückt ihn auf Breite 0 zusammen
+/// (Text Buchstabe für Buchstabe untereinander, Überschrift und Knopf unsichtbar).
+String _dropFloat(String style) {
+  if (!RegExp(r'(^|;)\s*float\s*:', caseSensitive: false).hasMatch(style)) return style;
+  var v = style.replaceAllMapped(RegExp(r'(^|;)\s*float\s*:[^;]*', caseSensitive: false), (m) => m[1]!);
+  v = v.replaceAllMapped(RegExp(r'(^|;)\s*width\s*:\s*0(px|%)?\s*(?=;|$)', caseSensitive: false), (m) => m[1]!);
+  return v;
+}
+
 /// Bereinigt HTML aus einer Mail mit einer Positivliste:
 /// - Skripte, Formulare, eingebettete Fremdinhalte, Ereignis-Attribute fliegen raus.
 /// - Links nur http(s), mailto, tel, Anker.
@@ -61,7 +71,7 @@ CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, 
             blocked = true;
             v = v.replaceAll(RegExp(r'url\s*\([^)]*\)', caseSensitive: false), 'none');
           }
-          child.attributes[entry.key] = v;
+          child.attributes[entry.key] = _dropFloat(v);
         }
       }
       if (tag == 'img') {

@@ -75,6 +75,13 @@ object PhoneCalls {
         null
     }
 
+    /** Gespräch kam zustande oder wurde selbst gewählt (Rückruf): dann ist ein verpasster Anruf erledigt. */
+    fun wasAnswered(c: Call): Boolean {
+        val d = c.details ?: return false
+        return d.connectTimeMillis > 0L ||
+            (android.os.Build.VERSION.SDK_INT >= 29 && d.callDirection == Call.Details.DIRECTION_OUTGOING)
+    }
+
     fun number(c: Call): String? = c.details?.handle?.schemeSpecificPart?.takeIf { it.isNotBlank() }
 
     fun contactName(ctx: Context, number: String): String? {
