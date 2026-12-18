@@ -53,6 +53,25 @@ void main() {
     expect(packs.all, isEmpty);
   });
 
+  test('Telefon-Bogen: Namen „anruf“, „telefon“, „call“; ohne eigenen Bogen dient „gehen“', () async {
+    expect(AnimationPacks.sheetFromEntry('anruf.png'), 'anruf');
+    expect(AnimationPacks.sheetFromEntry('Telefon.jpg'), 'anruf');
+    expect(AnimationPacks.sheetFromEntry('call.webp'), 'anruf');
+    await packs.importZip(_zip({'gehen.png': [1, 2, 3]}), 1);
+    expect(await packs.readPhoneSheet(1), [1, 2, 3]);
+    await packs.importZip(_zip({'gehen.png': [1, 2, 3], 'anruf.png': [9, 9]}), 2);
+    expect(await packs.readPhoneSheet(2), [9, 9]);
+    expect(packs.pack(2)?.sheets, contains(DragonSheet.walk));
+  });
+
+  test('Telefon-Bogen allein im ZIP: wird auch als Gehbild abgelegt, Löschen entfernt beide', () async {
+    await packs.importZip(_zip({'anruf.png': [7, 7, 7]}), 3);
+    expect(packs.pack(3), isNotNull);
+    expect(store.files.keys, containsAll(['s3_anruf.img', 's3_gehen.img']));
+    await packs.remove(3);
+    expect(store.files.keys.where((k) => k.startsWith('s3_')), isEmpty);
+  });
+
   test('Import: Kein ZIP wird abgelehnt', () async {
     await expectLater(packs.importZip(Uint8List.fromList([1, 2, 3]), 1), throwsFormatException);
   });

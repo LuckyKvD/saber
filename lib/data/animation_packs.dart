@@ -80,7 +80,13 @@ class AnimationPacks extends ChangeNotifier {
     'trink': DragonSheet.drink,
   };
 
+  /// Zusätzlicher Bogen für den Anrufbildschirm (nicht Teil des Drachen-Verhaltens): 3 × 2 Bilder wie die anderen.
+  static const phoneKey = 'anruf';
+
   static const _aliases = <String, String>{
+    'call': phoneKey,
+    'phone': phoneKey,
+    'telefon': phoneKey,
     'walk': 'gehen',
     'look': 'blick',
     'fire': 'feuer',
@@ -170,13 +176,21 @@ class AnimationPacks extends ChangeNotifier {
     return _store.read(_file(slot, key));
   }
 
+  /// Bogen für den Anrufbildschirm: „anruf“, sonst „gehen“. Null, wenn der Platz leer ist.
+  Future<Uint8List?> readPhoneSheet(int slot) async {
+    await load();
+    final own = await _store.read(_file(slot, phoneKey));
+    if (own != null && own.isNotEmpty) return own;
+    return _store.read(_file(slot, 'gehen'));
+  }
+
   /// Dateiname im ZIP → Bogenname oder null.
   static String? sheetFromEntry(String path) {
     final file = path.split('/').last.split(r'\').last.toLowerCase();
     final m = RegExp(r'^([a-z0-9_]+)\.(webp|png|jpg|jpeg)$').firstMatch(file);
     if (m == null) return null;
     final stem = _aliases[m.group(1)!] ?? m.group(1)!;
-    return sheetFiles.containsKey(stem) ? stem : null;
+    return sheetFiles.containsKey(stem) || stem == phoneKey ? stem : null;
   }
 
   /// Liest ein ZIP in Platz [slot] ein und ersetzt dessen bisherigen Inhalt. [fallbackName] (z. B. Dateiname) dient als Name.
@@ -210,11 +224,13 @@ class AnimationPacks extends ChangeNotifier {
       }
       found[n] = data;
     }
+    // Nur ein Telefon-Bogen im ZIP: er dient auch als Gehbild, damit das Paket vollständig ist.
+    if (!found.containsKey('gehen') && found.containsKey(phoneKey)) found['gehen'] = found[phoneKey]!;
     if (!found.containsKey('gehen')) {
       throw FormatException('Im ZIP fehlt der Bogen „gehen“ (z. B. gehen.png). Gefunden: ${found.isEmpty ? 'keine Bögen' : found.keys.join(', ')}.');
     }
     await load();
-    for (final k in [...sheetFiles.keys, 'meta']) {
+    for (final k in [...sheetFiles.keys, phoneKey, 'meta']) {
       final f = _file(slot, k);
       if ((await _store.list()).contains(f)) await _store.delete(f);
     }
@@ -240,7 +256,7 @@ class AnimationPacks extends ChangeNotifier {
   Future<void> remove(int slot) async {
     await load();
     final files = (await _store.list()).toSet();
-    for (final k in [...sheetFiles.keys, 'meta']) {
+    for (final k in [...sheetFiles.keys, phoneKey, 'meta']) {
       final f = _file(slot, k);
       if (files.contains(f)) await _store.delete(f);
     }

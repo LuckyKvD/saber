@@ -31,6 +31,7 @@ object MiniBar {
     private var tvInfo: TextView? = null
     private var muteCircle: FrameLayout? = null
     private var speakerCircle: FrameLayout? = null
+    private var swapCircle: FrameLayout? = null
     private var lastName = ""
     private var avatarHolder: FrameLayout? = null
     private var appContext: Context? = null
@@ -73,6 +74,7 @@ object MiniBar {
         tvInfo = null
         muteCircle = null
         speakerCircle = null
+        swapCircle = null
         avatarHolder = null
         lastName = ""
     }
@@ -129,7 +131,20 @@ object MiniBar {
         val mute = PhoneUi.iconCircle(app, R.drawable.ic_phone_mic, PhoneUi.grey, 44, 22)
         val speaker = PhoneUi.iconCircle(app, R.drawable.ic_phone_volume_up, PhoneUi.grey, 44, 22)
         val hangup = PhoneUi.iconCircle(app, R.drawable.ic_phone_call_end, PhoneUi.red, 44, 22)
-        for (c in listOf(mute, speaker, hangup)) {
+        // Nur sichtbar, solange ein zweiter Anruf da ist: wechselt zwischen den Gesprächen (halten und fortsetzen).
+        val swap = PhoneUi.iconCircle(app, R.drawable.ic_phone_play, PhoneUi.blue, 44, 22).apply { visibility = View.GONE }
+        swap.setOnClickListener {
+            try {
+                val cur = PhoneCalls.primary()
+                val other = PhoneCalls.top().firstOrNull { it !== cur && PhoneCalls.stateOf(it) != Call.STATE_DISCONNECTED && PhoneCalls.stateOf(it) != Call.STATE_DISCONNECTING }
+                if (cur != null && other != null) {
+                    if (PhoneCalls.stateOf(cur) == Call.STATE_ACTIVE) cur.hold()
+                    if (PhoneCalls.stateOf(other) == Call.STATE_HOLDING) other.unhold()
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        for (c in listOf(swap, mute, speaker, hangup)) {
             (c.layoutParams as LinearLayout.LayoutParams).leftMargin = PhoneUi.dp(app, 6)
         }
         mute.setOnClickListener {
@@ -183,6 +198,7 @@ object MiniBar {
 
         bar.addView(holder)
         bar.addView(texts)
+        bar.addView(swap)
         bar.addView(mute)
         bar.addView(speaker)
         bar.addView(hangup)
@@ -202,6 +218,7 @@ object MiniBar {
         tvInfo = info
         muteCircle = mute
         speakerCircle = speaker
+        swapCircle = swap
         avatarHolder = holder
         handler.postDelayed(tick, 1000)
         return true
@@ -220,7 +237,12 @@ object MiniBar {
         }
         tvName?.text = name
         val audio = PhoneCalls.audio()
-        val info = (PhoneCalls.stateText(call) + "  " + PhoneCalls.duration(call)).trim()
+        val others = PhoneCalls.top().filter {
+            it !== call && PhoneCalls.stateOf(it) != Call.STATE_DISCONNECTED && PhoneCalls.stateOf(it) != Call.STATE_DISCONNECTING
+        }
+        swapCircle?.visibility = if (others.isEmpty()) View.GONE else View.VISIBLE
+        var info = (PhoneCalls.stateText(call) + "  " + PhoneCalls.duration(call)).trim()
+        if (others.isNotEmpty()) info += " · 2. Anruf: " + PhoneCalls.displayName(ctx, others.first())
         tvInfo?.text = if (audio?.route == CallAudioState.ROUTE_BLUETOOTH) "$info · Bluetooth" else info
         muteCircle?.let {
             val muted = audio?.isMuted == true

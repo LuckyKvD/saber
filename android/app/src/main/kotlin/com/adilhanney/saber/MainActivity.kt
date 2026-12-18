@@ -684,11 +684,6 @@ class MainActivity: FlutterFragmentActivity() {
                     (call.arguments as? String)?.let { AgendaData.confirmDone(applicationContext, it) }
                     result.success(null)
                 }
-                "setMail" -> {
-                    (call.arguments as? String)?.let { AgendaData.saveMail(applicationContext, it) }
-                    AgendaData.refreshAll(applicationContext)
-                    result.success(null)
-                }
                 "refreshMail" -> {
                     AgendaData.refreshAll(applicationContext)
                     result.success(null)

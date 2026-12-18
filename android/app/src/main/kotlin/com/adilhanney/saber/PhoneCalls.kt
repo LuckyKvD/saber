@@ -41,6 +41,7 @@ object PhoneCalls {
     val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) = sync()
         override fun onDetailsChanged(call: Call, details: Call.Details) = sync()
+        override fun onChildrenChanged(call: Call, children: MutableList<Call>) = sync()
     }
 
     fun attach(ctx: Context) {
@@ -58,8 +59,11 @@ object PhoneCalls {
     @Suppress("DEPRECATION")
     fun stateOf(c: Call): Int = c.state
 
+    /** Nur Anrufe der obersten Ebene: Teilnehmer einer Konferenz stehen unter ihrem Konferenz-Anruf. */
+    fun top(): List<Call> = calls.filter { it.parent == null }
+
     /** Der Anruf, der gerade im Vordergrund stehen soll: klingelnder zuerst, dann laufender, dann gehaltener. */
-    fun primary(): Call? =
+    fun primary(): Call? = top().let { calls ->
         calls.firstOrNull { stateOf(it) == Call.STATE_RINGING }
             ?: calls.firstOrNull {
                 val s = stateOf(it)
@@ -67,6 +71,7 @@ object PhoneCalls {
             }
             ?: calls.firstOrNull { stateOf(it) == Call.STATE_HOLDING }
             ?: calls.firstOrNull()
+    }
 
     @Suppress("DEPRECATION")
     fun audio(): CallAudioState? = try {
@@ -154,6 +159,7 @@ object PhoneCalls {
     /** Anzeigename: Kontaktname, sonst vom Netz gemeldeter Name, sonst die Nummer. */
     fun displayName(ctx: Context, c: Call): String {
         val d = c.details
+        if (c.children.isNotEmpty()) return "Konferenz (${c.children.size})"
         val num = number(c)
         if (num != null && isEmergency(num)) return "Notruf"
         val contact = if (num != null) contactName(ctx, num) else null

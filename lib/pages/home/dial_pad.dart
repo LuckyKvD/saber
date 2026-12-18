@@ -392,7 +392,20 @@ class _DialPadState extends State<_DialPad> {
                       leading: Icon(e.missed ? Icons.call_missed : (e.outgoing ? Icons.call_made : Icons.call_received), color: color),
                       title: Text(callEntryTitle(e, _nameIndex), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: e.missed ? cs.error : null)),
                       subtitle: Text(parts.join('  ·  '), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      trailing: const Icon(Icons.call),
+                      trailing: _isUnknown(e)
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  key: const Key('dial-log-assign'),
+                                  tooltip: 'Kontakt zuordnen oder anlegen',
+                                  icon: const Icon(Icons.person_add_alt_1),
+                                  onPressed: () => _assignNumber(e.number),
+                                ),
+                                const Icon(Icons.call),
+                              ],
+                            )
+                          : const Icon(Icons.call),
                       onTap: e.number.isEmpty ? null : () => widget.onCallNumber(e.number),
                       onLongPress: e.number.isEmpty ? null : () => _numberActions(e),
                     );
@@ -400,6 +413,98 @@ class _DialPadState extends State<_DialPad> {
                 ),
         ),
       ],
+    );
+  }
+
+  /// Die Nummer gehört zu keinem Kontakt: Der Eintrag zeigt dann nur die Nummer.
+  bool _isUnknown(CallEntry e) => e.number.isNotEmpty && callEntryTitle(e, _nameIndex) == e.number;
+
+  /// Nummer einem vorhandenen Kontakt zufügen (der Kontakt öffnet mit der neuen Nummer zum Bestätigen)
+  /// oder einen neuen Kontakt mit dieser Nummer anlegen.
+  Future<void> _assignNumber(String number) async {
+    final choice = await showModalBottomSheet<String>(
+      useRootNavigator: false,
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: const Text('Nummer zuordnen'), subtitle: SelectableText(number)),
+            if (widget.onSaveNumber != null)
+              ListTile(
+                key: const Key('dial-log-new-contact'),
+                leading: const Icon(Icons.person_add),
+                title: const Text('Neuer Kontakt'),
+                onTap: () => Navigator.of(ctx).pop('new'),
+              ),
+            if (widget.onEditContact != null)
+              ListTile(
+                key: const Key('dial-log-existing-contact'),
+                leading: const Icon(Icons.person_search),
+                title: const Text('Zu vorhandenem Kontakt hinzufügen'),
+                onTap: () => Navigator.of(ctx).pop('existing'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'new') {
+      _take(await widget.onSaveNumber!(number));
+      return;
+    }
+    final c = await _pickContact();
+    if (c == null || !mounted) return;
+    final merged = c.copyWith(phones: [...c.phones, DavPhone('Mobil', number)]);
+    _take(await widget.onEditContact!(merged));
+  }
+
+  Future<DavContact?> _pickContact() {
+    final all = [..._contacts]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return showModalBottomSheet<DavContact>(
+      useRootNavigator: false,
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) {
+        var q = '';
+        return StatefulBuilder(
+          builder: (ctx, setS) {
+            final shown = q.isEmpty ? all : [for (final c in all) if (c.name.toLowerCase().contains(q)) c];
+            return SafeArea(
+              child: SizedBox(
+                height: MediaQuery.of(ctx).size.height * 0.7,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: TextField(
+                        key: const Key('dial-log-pick-search'),
+                        autofocus: true,
+                        decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Kontakt suchen'),
+                        onChanged: (v) => setS(() => q = v.trim().toLowerCase()),
+                      ),
+                    ),
+                    Expanded(
+                      child: shown.isEmpty
+                          ? const Center(child: Text('Kein Kontakt gefunden.'))
+                          : ListView.builder(
+                              itemCount: shown.length,
+                              itemBuilder: (_, i) => ListTile(
+                                dense: true,
+                                title: Text(shown[i].name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                onTap: () => Navigator.of(ctx).pop(shown[i]),
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -417,6 +522,17 @@ class _DialPadState extends State<_DialPad> {
               title: Text(callEntryTitle(e, _nameIndex)),
               subtitle: SelectableText(e.number, key: const Key('dial-log-number')),
             ),
+            if (_isUnknown(e))
+              ListTile(
+                key: const Key('dial-log-assign-sheet'),
+                leading: const Icon(Icons.person_add_alt_1),
+                title: const Text('Kontakt zuordnen oder anlegen'),
+                subtitle: const Text('Die Nummer gehört noch zu keinem Kontakt.'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  unawaited(_assignNumber(e.number));
+                },
+              ),
             ListTile(
               key: const Key('dial-log-copy'),
               leading: const Icon(Icons.copy),

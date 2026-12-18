@@ -40,6 +40,7 @@ class InCallActivity : Activity() {
     private lateinit var tvBt: TextView
     private lateinit var tvTyped: TextView
     private lateinit var avatarHolder: FrameLayout
+    private var figure: PhoneFigureLayer? = null
     private lateinit var controls: LinearLayout
 
     private val handler = Handler(Looper.getMainLooper())
@@ -104,6 +105,8 @@ class InCallActivity : Activity() {
             )
         }
         container.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        // Männchen (nur wenn eine Animationsfigur gewählt ist): liegt über allem, lässt Berührungen durch.
+        figure = PhoneFigureLayer(this, container)
         setContentView(container)
         render()
     }
@@ -128,6 +131,12 @@ class InCallActivity : Activity() {
         visible = true
         PhoneCalls.sync()
         handler.post(tick)
+    }
+
+    override fun onDestroy() {
+        figure?.stop()
+        figure = null
+        super.onDestroy()
     }
 
     override fun onStop() {
@@ -218,6 +227,7 @@ class InCallActivity : Activity() {
             return
         }
         val st = PhoneCalls.stateOf(call)
+        figure?.update(ringing = st == Call.STATE_RINGING, talking = st == Call.STATE_ACTIVE)
         val audio = PhoneCalls.audio()
         val name = PhoneCalls.displayName(this, call)
         val num = PhoneCalls.number(call)
@@ -240,7 +250,7 @@ class InCallActivity : Activity() {
         tvTyped.text = typed.toString()
         tvTyped.visibility = if (keypad && typed.isNotEmpty()) View.VISIBLE else View.GONE
 
-        val others = PhoneCalls.calls.filter {
+        val others = PhoneCalls.top().filter {
             it !== call && PhoneCalls.stateOf(it) != Call.STATE_DISCONNECTED && PhoneCalls.stateOf(it) != Call.STATE_DISCONNECTING
         }
         val otherSig = others.joinToString(",") { "${System.identityHashCode(it)}:${PhoneCalls.stateOf(it)}:${PhoneCalls.displayName(this, it)}" }
@@ -338,9 +348,17 @@ class InCallActivity : Activity() {
                 }
             })
         }
-        val d = call.details
-        if (d != null && d.can(Call.Details.CAPABILITY_MERGE_CONFERENCE) && os == Call.STATE_HOLDING) {
-            r.addView(action("Zusammen", R.drawable.ic_phone_call, PhoneUi.grey, 60) { safe { call.conference(o) } })
+        if (os == Call.STATE_HOLDING && st == Call.STATE_ACTIVE) {
+            // Konferenz: beide Anrufe zusammenschalten. Ob es geht, entscheidet das Netz; sonst kommt ein Hinweis.
+            r.addView(action("Konferenz", R.drawable.ic_phone_call, PhoneUi.green, 60) {
+                safe {
+                    val ok = call.details?.can(Call.Details.CAPABILITY_MERGE_CONFERENCE) == true ||
+                        o.details?.can(Call.Details.CAPABILITY_MERGE_CONFERENCE) == true ||
+                        call.conferenceableCalls.contains(o)
+                    call.conference(o)
+                    if (!ok) android.widget.Toast.makeText(this, "Dein Netz oder die SIM meldet keine Konferenz. Falls nichts passiert, ist sie dort nicht freigeschaltet.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            })
         }
         r.addView(action("Auflegen", R.drawable.ic_phone_call_end, PhoneUi.red, 60) { safe { o.disconnect() } })
         controls.addView(r)

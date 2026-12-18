@@ -98,13 +98,12 @@ abstract final class MailWidgetFeed {
         ),
       );
       if (body == _last && out.existsSync()) return;
-      // Die Daten gehen verschlüsselt über Android in die Datei (Schlüsselspeicher), nie im Klartext von hier.
+      await out.writeAsString(body, flush: true);
+      _last = body;
       try {
-        await _channel.invokeMethod<void>('setMail', body);
-        _last = body;
+        await _channel.invokeMethod<void>('refreshMail');
       } on MissingPluginException {
-        // Hintergrund-Isolate haben diesen Kanal nicht: dort wird nichts geschrieben, das Widget zeigt den
-        // Stand vom letzten Lauf der App, bis sie wieder offen war.
+        // Hintergrund-Isolate haben diesen Kanal nicht; Android liest die Datei beim nächsten Update.
       }
     } on Object catch (e) {
       _log.warning('Mail-Widget konnte nicht aktualisiert werden: $e');
