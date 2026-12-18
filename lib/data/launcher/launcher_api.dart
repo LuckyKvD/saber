@@ -403,12 +403,6 @@ abstract class LauncherApi {
   /// Play-Store-Seite der App.
   static Future<void> playStore(LauncherApp a) => _channel.invokeMethod<void>('playStore', {'package': a.package});
 
-  /// Startet die App in einem Fenster (Freiform). Gibt null zurück, wenn Android den Start mit Fenstermodus angenommen hat
-  /// (ob das Gerät ihn dann auch zeigt, entscheidet das System), sonst den Fehlertext; die App startet dann normal.
-  static Future<String?> launchFreeform(LauncherApp a) async {
-    return _channel.invokeMethod<String>('launchFreeform', {'package': a.package, 'class': a.cls, 'profile': a.profile});
-  }
-
   static Future<void> appInfo(LauncherApp a) =>
       _channel.invokeMethod<void>('appInfo', {'package': a.package, 'class': a.cls, 'profile': a.profile});
 

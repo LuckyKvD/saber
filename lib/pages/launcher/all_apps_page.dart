@@ -131,15 +131,6 @@ class _AllAppsPageState extends State<AllAppsPage> {
                 },
               ),
               ListTile(
-                key: const Key('app-freeform'),
-                leading: const Icon(Icons.web_asset),
-                title: const Text('Freiform-Fenster'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  unawaited(_freeform(a));
-                },
-              ),
-              ListTile(
                 key: const Key('app-playstore'),
                 leading: const Icon(Icons.shop_outlined),
                 title: const Text('Play Store'),
@@ -202,16 +193,6 @@ class _AllAppsPageState extends State<AllAppsPage> {
         ),
       ),
     );
-  }
-
-  Future<void> _freeform(LauncherApp a) async {
-    final err = await LauncherApi.launchFreeform(a);
-    if (err != null && mounted) {
-      final text = err == 'NOFEATURE'
-          ? 'Falls kein Fenster erschien: Dein Tablet hat Freiform-Fenster nicht eingeschaltet. Entwickleroptionen → „Freiform-Fenster aktivieren“ (bzw. „Desktop-Modus erzwingen“) einschalten und neu starten.'
-          : 'Fenstermodus nicht möglich ($err). Die App wurde normal gestartet.';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(seconds: 12), content: Text(text)));
-    }
   }
 
   Future<void> _changeIcon(LauncherApp a) async {
