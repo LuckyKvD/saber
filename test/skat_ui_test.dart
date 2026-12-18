@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/games/game_icons.dart';
+import 'package:saber/pages/games/games_page.dart';
 import 'package:saber/pages/games/skat_page.dart';
 
 void phone(WidgetTester t) {
@@ -36,6 +38,16 @@ void main() {
       if (e.widget.key.toString().contains('skat-card-')) cards++;
     }
     expect(cards, 10);
+  });
+
+  testWidgets('Spieleübersicht: acht Kacheln mit eigenem Symbol je Spiel', (t) async {
+    phone(t);
+    await t.pumpWidget(const MaterialApp(home: GamesPage()));
+    await t.pump();
+    for (final k in ['solitaer', 'maumau', 'skat', 'schach', 'dame', 'ludo', 'schebulon', 'backgammon']) {
+      expect(find.byKey(Key('game-$k')), findsOneWidget, reason: k);
+    }
+    expect(find.byType(GameIcon), findsNWidgets(GameIconKind.values.length));
   });
 
   testWidgets('Skat: Regeln per Fragezeichen', (t) async {

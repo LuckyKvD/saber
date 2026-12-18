@@ -1693,3 +1693,4 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Fakt:** Bestenliste zeigt Spiele, Siege als Alleinspieler und Gegenspieler, Punkte, bestes gewonnenes Spiel, beste Serie und die letzten Spiele mit Spielart, Wert und Punkten.
 - **Nicht enthalten (bewusst):** Ouvert, Ramsch, Kontra/Re, Bockrunden, Vierertisch. Der Computer spielt nie Hand.
 - **Unsicher:** Spielstärke des Computers (einfache Faustregeln) ist nur in Simulationen geprüft (gültige Spiele, 120 Augen), nicht auf Stärke.
+- **Fakt (Code):** Spieleübersicht als Kachelraster (2 bis 4 Spalten je nach Breite) mit eigenem, selbst gezeichnetem Symbol und eigener Farbe je Spiel (`lib/pages/games/game_icons.dart`: Karten-Kaskade, Fächer, Skat mit verdecktem Skat, Bauer, Damebrett, Ludo-Kreuz, Würfel, Backgammon-Brett). Schlüssel `game-<name>` bleiben gleich.

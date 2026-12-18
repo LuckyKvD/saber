@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/data/prefs.dart';
@@ -6,6 +8,7 @@ import 'package:saber/pages/games/card_style_dialog.dart';
 import 'package:saber/pages/games/chess_page.dart';
 import 'package:saber/pages/games/dame_page.dart';
 import 'package:saber/pages/games/figure_style_dialog.dart';
+import 'package:saber/pages/games/game_icons.dart';
 import 'package:saber/pages/games/game_apps_section.dart';
 import 'package:saber/pages/games/ludo_page.dart';
 import 'package:saber/pages/games/maumau_page.dart';
@@ -39,66 +42,74 @@ class _GamesPageState extends State<GamesPage> {
           ),
           IconButton(key: const Key('games-stats'), tooltip: 'Bestenliste', icon: const Icon(Icons.emoji_events_outlined), onPressed: () => showGameStats(context))])],
       ),
-      body: ListView(
-        children: [
-          ListTile(
-            key: const Key('game-solitaer'),
-            leading: const Icon(Icons.style),
-            title: const Text('Solitär'),
-            subtitle: const Text('Klondike, 1 oder 3 Karten ziehen'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SolitaerPage())),
-          ),
-          ListTile(
-            key: const Key('game-maumau'),
-            leading: const Icon(Icons.groups),
-            title: const Text('Mau-Mau'),
-            subtitle: const Text('Du gegen drei Computerspieler'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MauMauPage())),
-          ),
-          ListTile(
-            key: const Key('game-skat'),
-            leading: const Icon(Icons.diamond_outlined),
-            title: const Text('Skat'),
-            subtitle: const Text('Dreiertisch nach Turnierregeln, du gegen zwei Computerspieler'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SkatPage())),
-          ),
-          ListTile(
-            key: const Key('game-schach'),
-            leading: const Icon(Icons.grid_on),
-            title: const Text('Schach'),
-            subtitle: const Text('Gegen den Computer, drei Stufen'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ChessPage())),
-          ),
-          ListTile(
-            key: const Key('game-dame'),
-            leading: const Icon(Icons.circle_outlined),
-            title: const Text('Dame'),
-            subtitle: const Text('Deutsche Dame mit Schlagzwang, drei Stufen'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DamePage())),
-          ),
-          ListTile(
-            key: const Key('game-ludo'),
-            leading: const Icon(Icons.casino),
-            title: const Text('Ludo'),
-            subtitle: const Text('Würfelspiel für 1 bis 4 Menschen und Computer'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const LudoPage())),
-          ),
-          ListTile(
-            key: const Key('game-schebulon'),
-            leading: const Icon(Icons.casino_outlined),
-            title: const Text('Schebulon'),
-            subtitle: const Text('Würfelblock für 1 bis 4 Spieler und Computer'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SchebulonPage())),
-          ),
-          ListTile(
-            key: const Key('game-backgammon'),
-            leading: const Icon(Icons.view_week_outlined),
-            title: const Text('Backgammon'),
-            subtitle: const Text('Gegen den Computer (drei Stufen) oder zu zweit'),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BackgammonPage())),
-          ),
-          const GameAppsSection(),
-        ],
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final cols = box.maxWidth >= 1000 ? 4 : (box.maxWidth >= 600 ? 3 : 2);
+          const gap = 12.0;
+          final tileW = (box.maxWidth - gap * (cols + 1)) / cols;
+          Widget tile(String key, GameIconKind icon, String title, String sub, Color c1, Color c2, Widget Function() page) {
+            return SizedBox(
+              width: tileW,
+              child: Material(
+                key: Key('game-$key'),
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(18),
+                clipBehavior: Clip.antiAlias,
+                child: Ink(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [c1, c2]),
+                  ),
+                  child: InkWell(
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page())),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x22000000)),
+                            child: GameIcon(icon, size: min(86.0, tileW * 0.52)),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 2),
+                          Text(sub, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.2)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(gap),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    tile('solitaer', GameIconKind.solitaer, 'Solitär', 'Klondike, 1 oder 3 Karten ziehen', const Color(0xFF2E7D32), const Color(0xFF1B5E20), () => const SolitaerPage()),
+                    tile('maumau', GameIconKind.maumau, 'Mau-Mau', 'Du gegen drei Computerspieler', const Color(0xFF00897B), const Color(0xFF00574B), () => const MauMauPage()),
+                    tile('skat', GameIconKind.skat, 'Skat', 'Dreiertisch nach Turnierregeln, du gegen zwei Computerspieler', const Color(0xFF1565C0), const Color(0xFF0D3C7A), () => const SkatPage()),
+                    tile('schach', GameIconKind.schach, 'Schach', 'Gegen den Computer, drei Stufen', const Color(0xFF455A64), const Color(0xFF263238), () => const ChessPage()),
+                    tile('dame', GameIconKind.dame, 'Dame', 'Deutsche Dame mit Schlagzwang, drei Stufen', const Color(0xFF8D6E63), const Color(0xFF4E342E), () => const DamePage()),
+                    tile('ludo', GameIconKind.ludo, 'Ludo', 'Würfelspiel für 1 bis 4 Menschen und Computer', const Color(0xFFE53935), const Color(0xFF8E1B1B), () => const LudoPage()),
+                    tile('schebulon', GameIconKind.schebulon, 'Schebulon', 'Würfelblock für 1 bis 4 Spieler und Computer', const Color(0xFF8E24AA), const Color(0xFF52146A), () => const SchebulonPage()),
+                    tile('backgammon', GameIconKind.backgammon, 'Backgammon', 'Gegen den Computer (drei Stufen) oder zu zweit', const Color(0xFFEF6C00), const Color(0xFF8F3D00), () => const BackgammonPage()),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const GameAppsSection(),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
