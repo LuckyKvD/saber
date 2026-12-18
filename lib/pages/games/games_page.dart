@@ -70,7 +70,7 @@ class _GamesPageState extends State<GamesPage> {
                           Container(
                             padding: const EdgeInsets.all(6),
                             decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x22000000)),
-                            child: GameIcon(icon, size: min(86.0, tileW * 0.52)),
+                            child: GameIcon(icon, size: min(43.0, tileW * 0.26)),
                           ),
                           const SizedBox(height: 8),
                           Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),

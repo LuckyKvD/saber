@@ -25,7 +25,7 @@ enum SkatKind {
 class Skat {
   Skat._();
 
-  static const nullValue = 23, nullHandValue = 35;
+  static const nullValue = 23, nullHandValue = 35, nullOuvertValue = 46, nullOuvertHandValue = 59;
 
   /// Alle 32 Karten: Ass, 10, König, Dame, Bube, 9, 8, 7.
   static final deck = PlayingCard.deck(ranks: [1, 7, 8, 9, 10, 11, 12, 13]);
@@ -156,7 +156,7 @@ class Skat {
   }
 
   /// Wert eines Nullspiels.
-  static int nullBase(bool hand) => hand ? nullHandValue : nullValue;
+  static int nullBase(bool hand, {bool ouvert = false}) => ouvert ? (hand ? nullOuvertHandValue : nullOuvertValue) : (hand ? nullHandValue : nullValue);
 
   /// Kleinstes Vielfaches von [base], das mindestens [bid] ist.
   static int ceilMultiple(int bid, int base) => ((bid + base - 1) ~/ base) * base;
@@ -167,6 +167,7 @@ class SkatResult {
   SkatResult({
     required this.kind,
     required this.hand,
+    this.ouvert = false,
     required this.schneiderAnn,
     required this.schwarzAnn,
     required this.bid,
@@ -185,6 +186,9 @@ class SkatResult {
 
   final SkatKind kind;
   final bool hand, schneiderAnn, schwarzAnn;
+
+  /// Alleinspieler spielt mit offenen Karten.
+  final bool ouvert;
   final int bid;
   final bool withTop;
   final int spitzen;
@@ -205,6 +209,7 @@ class SkatResult {
   static SkatResult evaluate({
     required SkatKind kind,
     required bool hand,
+    bool ouvert = false,
     required bool schneiderAnn,
     required bool schwarzAnn,
     required int bid,
@@ -214,17 +219,18 @@ class SkatResult {
   }) {
     final notes = <String>[];
     if (kind == SkatKind.nullGame) {
-      final v = Skat.nullBase(hand);
+      final v = Skat.nullBase(hand, ouvert: ouvert);
       final won = declarerTricks == 0 && v >= bid;
       var value = v;
       final over = v < bid;
       if (over) value = Skat.ceilMultiple(bid, 9);
-      notes.add(hand ? 'Null Hand ($v)' : 'Null ($v)');
+      notes.add('Null${ouvert ? ' ouvert' : ''}${hand ? ' Hand' : ''} ($v)');
       if (over) notes.add('Überreizt: gereizt bis $bid');
       if (declarerTricks > 0) notes.add('Der Alleinspieler hat $declarerTricks Stich${declarerTricks == 1 ? '' : 'e'}');
       return SkatResult(
         kind: kind,
         hand: hand,
+        ouvert: ouvert,
         schneiderAnn: false,
         schwarzAnn: false,
         bid: bid,
@@ -282,6 +288,10 @@ class SkatResult {
       mult++;
       notes.add('Schwarz angesagt +1');
     }
+    if (ouvert) {
+      mult++;
+      notes.add('Ouvert +1');
+    }
     var value = kind.base * mult;
     var over = false;
     if (value < bid) {
@@ -293,6 +303,7 @@ class SkatResult {
     return SkatResult(
       kind: kind,
       hand: hand,
+      ouvert: ouvert,
       schneiderAnn: schneiderAnn,
       schwarzAnn: schwarzAnn,
       bid: bid,
@@ -313,6 +324,7 @@ class SkatResult {
   Map<String, dynamic> toJson() => {
     'k': kind.index,
     'h': hand,
+    'ou': ouvert,
     'sa': schneiderAnn,
     'wa': schwarzAnn,
     'b': bid,
@@ -335,6 +347,7 @@ class SkatResult {
       return SkatResult(
         kind: SkatKind.values[j['k'] as int],
         hand: j['h'] as bool,
+        ouvert: j['ou'] == true,
         schneiderAnn: j['sa'] as bool,
         schwarzAnn: j['wa'] as bool,
         bid: j['b'] as int,
@@ -361,7 +374,7 @@ enum SkatPhase { bidding, skatChoice, discard, announce, play, finished }
 /// Ein Skatspiel am Dreiertisch. Spieler 0 ist der Mensch; die Reihenfolge geht im Uhrzeigersinn
 /// (Spieler + 1 sitzt links). Geber = [dealer], Vorhand = links vom Geber, Mittelhand = danach, Hinterhand = Geber.
 class SkatGame {
-  SkatGame.deal(Random rnd, this.names, {required this.dealer}) {
+  SkatGame.deal(Random rnd, this.names, {required this.dealer, this.ramschEnabled = false}) {
     assert(names.length == 3);
     final cards = PlayingCard.shuffled(Skat.deck, rnd);
     hands = [cards.sublist(0, 10), cards.sublist(10, 20), cards.sublist(20, 30)];
@@ -373,6 +386,9 @@ class SkatGame {
 
   final List<String> names;
   final int dealer;
+
+  /// Wenn alle passen: Ramsch statt Einpassen.
+  bool ramschEnabled = false;
   late List<List<PlayingCard>> hands;
   late List<PlayingCard> skat;
 
@@ -404,6 +420,21 @@ class SkatGame {
   // ---- Spiel
   int declarer = -1;
   bool hand = false;
+  bool ouvert = false;
+
+  /// Ramsch läuft (kein Alleinspieler, [declarer] ist -1).
+  bool ramsch = false;
+  final List<int> ramschScores = [0, 0, 0];
+  final List<int> ramschAugen = [0, 0, 0];
+
+  /// Bekannte Fehlfarben: Spieler * 10 + Gruppe (siehe [Skat.group]).
+  final Set<int> voids = {};
+
+  /// Alle Karten des Spiels in Reihenfolge: [Spieler, Farbe, Rang].
+  final List<List<int>> moves = [];
+
+  /// Stand unmittelbar vor der ersten Karte (für den Trainer).
+  Map<String, dynamic>? playStart;
   bool tookSkat = false;
   List<PlayingCard> discarded = [];
   SkatKind? kind;
@@ -500,6 +531,10 @@ class SkatGame {
       return;
     }
     if (bid == 0) {
+      if (ramschEnabled) {
+        _startRamsch();
+        return;
+      }
       // Nur der Vorhand hat nicht gereizt: er darf mit 18 spielen oder einpassen.
       forced = true;
       return;
@@ -523,6 +558,19 @@ class SkatGame {
     passedOut = true;
     _say('Eingepasst');
     phase = SkatPhase.finished;
+  }
+
+  void _startRamsch() {
+    ramsch = true;
+    kind = SkatKind.grand;
+    declarer = -1;
+    phase = SkatPhase.play;
+    leader = forehand;
+    current = forehand;
+    trick = [];
+    trickPlayers = [];
+    _say('Alle haben gepasst: Ramsch');
+    playStart = toJson(light: true);
   }
 
   void _setDeclarer(int d) {
@@ -562,25 +610,29 @@ class SkatGame {
   }
 
   /// Ob [k] bei diesem Stand als Ansage erlaubt ist (Null nur, wenn der Nullwert den Reizwert deckt).
-  bool canAnnounce(SkatKind k) {
+  bool canAnnounce(SkatKind k, {bool ouvert = false}) {
     if (phase != SkatPhase.announce) return false;
-    if (k == SkatKind.nullGame) return Skat.nullBase(hand) >= bid;
+    if (k == SkatKind.nullGame) return Skat.nullBase(hand, ouvert: ouvert) >= bid;
+    if (ouvert && !hand) return false;
     return true;
   }
 
   /// Spielansage. Schneider und Schwarz sagt man nur bei Hand an (Schwarz schließt Schneider ein).
-  bool announce(SkatKind k, {bool schneider = false, bool schwarz = false}) {
-    if (!canAnnounce(k)) return false;
+  bool announce(SkatKind k, {bool schneider = false, bool schwarz = false, bool ouvert = false}) {
+    if (!canAnnounce(k, ouvert: ouvert)) return false;
     if ((schneider || schwarz) && (!hand || k == SkatKind.nullGame)) return false;
     kind = k;
-    schwarzAnn = schwarz;
-    schneiderAnn = schneider || schwarz;
-    _say('${names[declarer]} spielt ${k.label}${hand ? ' Hand' : ''}${schwarz ? ', Schwarz angesagt' : schneider ? ', Schneider angesagt' : ''}');
+    this.ouvert = ouvert;
+    // Ouvert (Farbe, Grand) zählt als Schwarz angesagt.
+    schwarzAnn = (schwarz || ouvert) && k != SkatKind.nullGame;
+    schneiderAnn = (schneider || schwarz || ouvert) && k != SkatKind.nullGame;
+    _say('${names[declarer]} spielt ${k.label}${ouvert ? ' ouvert' : ''}${hand ? ' Hand' : ''}${schwarzAnn && !ouvert ? ', Schwarz angesagt' : schneiderAnn && !ouvert ? ', Schneider angesagt' : ''}');
     phase = SkatPhase.play;
     leader = forehand;
     current = forehand;
     trick = [];
     trickPlayers = [];
+    playStart = toJson(light: true);
     return true;
   }
 
@@ -590,6 +642,10 @@ class SkatGame {
   bool play(int p, PlayingCard card) {
     if (phase != SkatPhase.play || p != current) return false;
     if (!legalCards(p).contains(card)) return false;
+    if (trick.isNotEmpty && Skat.group(card, kind!) != Skat.group(trick.first, kind!)) {
+      voids.add(p * 10 + Skat.group(trick.first, kind!));
+    }
+    moves.add([p, card.suit.index, card.rank]);
     hands[p].remove(card);
     trick.add(card);
     trickPlayers.add(p);
@@ -614,13 +670,38 @@ class SkatGame {
     return true;
   }
 
+  void _finishRamsch() {
+    phase = SkatPhase.finished;
+    for (var i = 0; i < 3; i++) {
+      ramschAugen[i] = augenWon[i];
+    }
+    // Der Skat zählt für den Gewinner des letzten Stichs.
+    ramschAugen[lastTrickWinner] += skat.fold<int>(0, (a, c) => a + Skat.augen(c));
+    final through = tricksWon.indexWhere((t) => t == 10);
+    if (through >= 0) {
+      ramschScores[through] = 120;
+      _say('Durchmarsch: ${names[through]} +120');
+      return;
+    }
+    final most = ramschAugen.reduce(max);
+    for (var i = 0; i < 3; i++) {
+      if (ramschAugen[i] == most) ramschScores[i] = -most;
+    }
+    _say('Ramsch beendet');
+  }
+
   void _finish() {
+    if (ramsch) {
+      _finishRamsch();
+      return;
+    }
     phase = SkatPhase.finished;
     final k = kind!;
     final skatAugen = (tookSkat ? discarded : skat).fold<int>(0, (a, c) => a + Skat.augen(c));
     result = SkatResult.evaluate(
       kind: k,
       hand: hand,
+      ouvert: ouvert,
       schneiderAnn: schneiderAnn,
       schwarzAnn: schwarzAnn,
       bid: bid,
@@ -634,8 +715,12 @@ class SkatGame {
 
   bool get over => phase == SkatPhase.finished;
 
+  /// Schnelle Kopie (ohne Verlauf), z. B. für Probespiele der KI.
+  SkatGame copy() => SkatGame.fromJson(toJson(light: true), check: false)!;
+
   /// Punkte dieses Spiels je Spieler (Wertungspunkte der Serie).
   List<int> scores() {
+    if (ramsch) return List.of(ramschScores);
     final s = [0, 0, 0];
     final r = result;
     if (r == null || declarer < 0) return s;
@@ -647,9 +732,12 @@ class SkatGame {
 
   // ------------------------------------------------------------- Speichern
 
-  Map<String, dynamic> toJson() {
+  /// [light]: ohne Spielverlauf und Trainer-Stand (für schnelle Kopien).
+  Map<String, dynamic> toJson({bool light = false}) {
     List<List<int>> cards(Iterable<PlayingCard> l) => [for (final c in l) [c.suit.index, c.rank]];
     return {
+      if (!light) 'mv': moves,
+      if (!light && playStart != null) 'ps': playStart,
       'n': names,
       'd': dealer,
       'h': [for (final h in hands) cards(h)],
@@ -665,6 +753,12 @@ class SkatGame {
       'po': passedOut,
       'de': declarer,
       'ha': hand,
+      'ou': ouvert,
+      'ra': ramsch,
+      're': ramschEnabled,
+      'rs': ramschScores,
+      'rg': ramschAugen,
+      'vd': voids.toList(),
       'ts': tookSkat,
       'di': cards(discarded),
       'ki': kind?.index,
@@ -686,7 +780,7 @@ class SkatGame {
     };
   }
 
-  static SkatGame? fromJson(Map<String, dynamic> j) {
+  static SkatGame? fromJson(Map<String, dynamic> j, {bool check = true}) {
     try {
       PlayingCard card(Object? e) => PlayingCard(Suit.values[(e as List)[0] as int], e[1] as int);
       List<PlayingCard> cards(Object? o) => [for (final e in (o as List)) card(e)];
@@ -708,6 +802,12 @@ class SkatGame {
       g.passedOut = j['po'] as bool;
       g.declarer = j['de'] as int;
       g.hand = j['ha'] as bool;
+      g.ouvert = j['ou'] == true;
+      g.ramsch = j['ra'] == true;
+      g.ramschEnabled = j['re'] == true;
+      if (j['rs'] is List) g.ramschScores.setAll(0, ints(j['rs']));
+      if (j['rg'] is List) g.ramschAugen.setAll(0, ints(j['rg']));
+      if (j['vd'] is List) g.voids.addAll(ints(j['vd']));
       g.tookSkat = j['ts'] as bool;
       g.discarded = cards(j['di']);
       final ki = j['ki'] as int?;
@@ -722,6 +822,12 @@ class SkatGame {
       g.lastTrick = cards(j['lt']);
       g.lastTrickPlayers = ints(j['ltp']);
       g.lastTrickWinner = j['ltw'] as int;
+      if (j['mv'] is List) {
+        for (final m in (j['mv'] as List)) {
+          g.moves.add(ints(m));
+        }
+      }
+      if (j['ps'] is Map) g.playStart = Map<String, dynamic>.from(j['ps'] as Map);
       g.tricksWon.setAll(0, ints(j['tw']));
       g.augenWon.setAll(0, ints(j['aw']));
       g.played.addAll(cards(j['pl']));
@@ -736,8 +842,8 @@ class SkatGame {
       ];
       // Aufgenommene Skatkarten stecken in der Hand oder den Gedrückten; die gespielten Karten
       // des laufenden Stichs stehen schon in played.
-      if (all.length != 32 || all.toSet().length != 32) return null;
-      if (g.phase == SkatPhase.finished && !g.passedOut && g.result == null) return null;
+      if (check && (all.length != 32 || all.toSet().length != 32)) return null;
+      if (check && g.phase == SkatPhase.finished && !g.passedOut && !g.ramsch && g.result == null) return null;
       return g;
     } on Object {
       return null;
@@ -747,7 +853,7 @@ class SkatGame {
 
 /// Eine abgeschlossene Zeile der Spielliste.
 class SkatLine {
-  SkatLine({required this.declarer, required this.kindIndex, required this.value, required this.won, required this.points, this.passedOut = false});
+  SkatLine({required this.declarer, required this.kindIndex, required this.value, required this.won, required this.points, this.passedOut = false, this.ramsch = false});
 
   /// Alleinspieler (-1 bei eingepasst).
   final int declarer;
@@ -756,10 +862,11 @@ class SkatLine {
   final bool won;
   final List<int> points;
   final bool passedOut;
+  final bool ramsch;
 
-  SkatKind? get kind => kindIndex < 0 ? null : SkatKind.values[kindIndex];
+  SkatKind? get kind => kindIndex < 0 || kindIndex >= SkatKind.values.length ? null : SkatKind.values[kindIndex];
 
-  Map<String, dynamic> toJson() => {'d': declarer, 'k': kindIndex, 'v': value, 'w': won, 'p': points, if (passedOut) 'x': true};
+  Map<String, dynamic> toJson() => {'d': declarer, 'k': kindIndex, 'v': value, 'w': won, 'p': points, if (passedOut) 'x': true, if (ramsch) 'rm': true};
 
   static SkatLine? fromJson(Object? o) {
     try {
@@ -771,6 +878,7 @@ class SkatLine {
         won: j['w'] as bool,
         points: [for (final e in (j['p'] as List)) e as int],
         passedOut: j['x'] == true,
+        ramsch: j['rm'] == true,
       );
     } on Object {
       return null;
@@ -797,12 +905,13 @@ class SkatSeries {
     final r = g.result;
     lines.add(
       SkatLine(
-        declarer: g.passedOut ? -1 : g.declarer,
-        kindIndex: g.kind?.index ?? -1,
+        declarer: g.passedOut || g.ramsch ? -1 : g.declarer,
+        kindIndex: g.ramsch ? 6 : (g.kind?.index ?? -1),
         value: r?.value ?? 0,
         won: r?.won ?? false,
         points: s,
         passedOut: g.passedOut,
+        ramsch: g.ramsch,
       ),
     );
     dealer = (g.dealer + 1) % 3;

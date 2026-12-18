@@ -43,7 +43,7 @@ Future<void> showGameStats(BuildContext context) {
             ]),
             block('Skat (Dreiertisch, Turnierwertung)', [
               'Gespielt: ${g.skat.games} Spiele · als Alleinspieler ${g.skat.declaredWon} von ${g.skat.declared} gewonnen',
-              'Als Gegenspieler: ${g.skat.defendedWon} von ${g.skat.defended} Spielen gewonnen · eingepasst: ${g.skat.passedOut}',
+              'Als Gegenspieler: ${g.skat.defendedWon} von ${g.skat.defended} Spielen gewonnen · eingepasst: ${g.skat.passedOut} · Ramsch: ${g.skat.ramsch}',
               'Punkte gesamt: ${g.skat.points} · bestes gewonnenes Spiel: ${g.skat.bestValue ?? '–'} · beste Serie: ${g.skat.bestSeries ?? '–'}',
               if (g.skat.history.isNotEmpty) 'Letzte Spiele (neuestes zuerst):',
               for (final e in g.skat.history.reversed.take(15)) _skatLine(e),
@@ -82,6 +82,7 @@ Future<void> showGameStats(BuildContext context) {
 
 String _skatLine(SkatEntry e) {
   if (e.role == 2) return '• eingepasst';
+  if (e.role == 3) return '• Ramsch · ${e.points > 0 ? '+' : ''}${e.points} Punkte';
   final kinds = ['Kreuz', 'Pik', 'Herz', 'Karo', 'Grand', 'Null'];
   final k = e.kind >= 0 && e.kind < kinds.length ? kinds[e.kind] : '?';
   final role = e.role == 0 ? 'allein' : 'Gegner';

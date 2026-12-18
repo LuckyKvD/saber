@@ -8,20 +8,28 @@ import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/data/games/cards.dart';
 import 'package:saber/data/games/game_sound.dart';
 import 'package:saber/data/games/game_stats.dart';
+import 'package:saber/data/image_library.dart';
 import 'package:saber/data/games/skat.dart';
 import 'package:saber/data/games/skat_ai.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/card_widgets.dart';
 import 'package:saber/pages/games/game_rules.dart';
 import 'package:saber/pages/games/maumau_page.dart';
+import 'package:saber/pages/games/skat_trainer_page.dart';
 import 'package:saber/pages/games/win_celebration.dart';
 
 /// Skat am Dreiertisch nach der Internationalen Skatordnung (Turnierwertung): du gegen zwei Computerspieler.
 class SkatPage extends StatefulWidget {
-  const SkatPage({super.key, this.seed, this.aiDelay = const Duration(milliseconds: 1400)});
+  const SkatPage({super.key, this.seed, this.aiDelay = const Duration(milliseconds: 1400), this.ai, this.trainerSamples = 48});
 
   /// Feste Mischung (Tests).
   final int? seed;
+
+  /// Rechentiefe der Computerspieler. Ohne Angabe: stark im echten Spiel, nur Faustregeln mit fester Mischung (Tests).
+  final SkatAiConfig? ai;
+
+  /// Probespiele je Karte im Trainer.
+  final int trainerSamples;
 
   /// Wartezeit zwischen Handlungen der Computerspieler.
   final Duration aiDelay;
@@ -34,6 +42,8 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
   late SkatGame _g;
   var _series = SkatSeries();
   late List<String> _names;
+  var _imgs = <int>[0, 0, 0];
+  SkatGame? _last;
   final _rnd = Random();
   late Random _dealRnd;
   var _running = false;
@@ -43,11 +53,37 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
   final Set<PlayingCard> _sel = {};
   var _schneider = false;
   var _schwarz = false;
+  var _ouvert = false;
   Timer? _saveTimer;
+
+  SkatAiConfig get _cfg => widget.ai ?? (widget.seed != null ? SkatAiConfig.fast : SkatAiConfig.strong);
 
   String get _myName {
     final n = stows.maumauName.value.trim();
     return n.isEmpty ? 'Du' : n;
+  }
+
+  /// Namen und Bilder aus den Einstellungen. false, wenn der Spieler sie noch nie festgelegt hat.
+  bool _loadPlayers() {
+    try {
+      final raw = stows.skatPlayers.value;
+      if (raw.isEmpty) return false;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final n = j['n'], i = j['i'];
+      if (n is! List || n.length != 3) return false;
+      for (var k = 0; k < 3; k++) {
+        final t = n[k].toString().trim();
+        if (t.isNotEmpty) _names[k] = t;
+      }
+      if (i is List && i.length == 3) _imgs = [for (final e in i) e is int ? e : 0];
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  void _savePlayers() {
+    stows.skatPlayers.value = jsonEncode({'n': _names, 'i': _imgs});
   }
 
   @override
@@ -55,10 +91,22 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _dealRnd = widget.seed == null ? _rnd : Random(widget.seed);
+    _names = [_myName, '', ''];
+    final havePlayers = _loadPlayers();
+    _fillNames();
     final resumed = widget.seed == null && _restore();
-    if (!resumed) _newNames();
+    if (havePlayers) {
+      for (var i = 0; i < 3; i++) {
+        if (resumed && !_ended) _g.names[i] = _names[i];
+      }
+    }
     if (!resumed || _ended) {
       _deal();
+    }
+    if (!havePlayers && widget.seed == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_editPlayers(first: true));
+      });
     }
     // Der Computer fängt an, wenn er dran ist (neues oder fortgesetztes Spiel).
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_runAi()));
@@ -87,7 +135,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
 
   void _persist() {
     if (widget.seed != null) return;
-    stows.skatSave.value = jsonEncode({'s': _series.toJson(), 'n': _names, if (!_g.over) 'g': _g.toJson()});
+    stows.skatSave.value = jsonEncode({'s': _series.toJson(), 'n': _names, if (!_g.over) 'g': _g.toJson(), if (_last != null) 'l': _last!.toJson()});
   }
 
   bool _restore() {
@@ -96,19 +144,19 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       if (raw.isEmpty) return false;
       final j = jsonDecode(raw) as Map<String, dynamic>;
       _series = SkatSeries.fromJson(j['s']);
-      final n = j['n'];
-      if (n is List && n.length == 3) {
-        _names = [for (final e in n) e.toString()];
-      } else {
-        _newNames();
-      }
-      _names[0] = _myName;
+      final lj = j['l'];
+      if (lj is Map) _last = SkatGame.fromJson(Map<String, dynamic>.from(lj), check: false);
       final gj = j['g'];
       if (gj is Map) {
         final g = SkatGame.fromJson(Map<String, dynamic>.from(gj));
         if (g != null && !g.over) {
           _g = g;
-          _names[0] = g.names[0];
+          // Ohne festgelegte Spieler gelten die Namen des laufenden Spiels.
+          if (stows.skatPlayers.value.isEmpty) {
+            for (var i = 0; i < 3; i++) {
+              _names[i] = g.names[i];
+            }
+          }
           _ended = false;
           return true;
         }
@@ -120,19 +168,22 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     }
   }
 
-  void _newNames() {
+  /// Leere Namen der Mitspieler mit Fantasienamen füllen.
+  void _fillNames() {
     final pool = List.of(maumauFantasyNames)..shuffle(_dealRnd);
-    _names = [_myName, pool[0], pool[1]];
+    for (var i = 1; i < 3; i++) {
+      if (_names[i].trim().isEmpty) _names[i] = pool[i - 1];
+    }
   }
 
   void _deal() {
-    _names[0] = _myName;
-    _g = SkatGame.deal(_dealRnd, List.of(_names), dealer: _series.dealer);
+    _g = SkatGame.deal(_dealRnd, List.of(_names), dealer: _series.dealer, ramschEnabled: stows.skatRamsch.value);
     _ended = false;
     _aiKind = null;
     _sel.clear();
     _schneider = false;
     _schwarz = false;
+    _ouvert = false;
   }
 
   void _nextGame() {
@@ -160,7 +211,6 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     }
     setState(() {
       _series = SkatSeries();
-      _newNames();
       _deal();
     });
     unawaited(_runAi());
@@ -170,6 +220,10 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
 
   SkatKind _kindForAi(SkatGame g) {
     if (_aiKind != null && g.canAnnounce(_aiKind!)) return _aiKind!;
+    if (g.hand && _cfg.bid > 0) {
+      final k = SkatAi.chooseHandGame(g, cfg: _cfg, rnd: _rnd);
+      if (g.canAnnounce(k)) return k;
+    }
     final cards = [...g.hands[g.declarer], ...g.discarded];
     final k = SkatAi.chooseGame(cards, g.bid).kind;
     if (g.canAnnounce(k)) return k;
@@ -179,17 +233,22 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
   void _aiStep(SkatGame g, int a) {
     switch (g.phase) {
       case SkatPhase.bidding:
-        SkatAi.bidStep(g, g.hands[a]);
+        final mb = SkatAi.maxBidAt(g.hands[a], seat: a, dealer: g.dealer, cfg: _cfg, rnd: _rnd);
+        SkatAi.bidStep(g, g.hands[a], maxBidValue: mb);
       case SkatPhase.skatChoice:
-        g.takeSkat();
+        if (SkatAi.wantsHand(g, cfg: _cfg, rnd: _rnd)) {
+          g.playHand();
+        } else {
+          g.takeSkat();
+        }
       case SkatPhase.discard:
-        final pick = SkatAi.chooseGame(g.hands[a], g.bid);
+        final pick = SkatAi.chooseGameMc(g, cfg: _cfg, rnd: _rnd);
         _aiKind = pick.kind;
         g.discard(pick.discard);
       case SkatPhase.announce:
         g.announce(_kindForAi(g));
       case SkatPhase.play:
-        final c = SkatAi.chooseCard(g, a);
+        final c = SkatAi.chooseCardAt(g, a, cfg: _cfg, rnd: _rnd);
         g.play(a, c);
         GameSound.play('card');
       case SkatPhase.finished:
@@ -226,12 +285,13 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     _ended = true;
     final g = _g;
     _series.add(g);
-    final role = g.passedOut ? 2 : (g.declarer == 0 ? 0 : 1);
+    final role = g.ramsch ? 3 : (g.passedOut ? 2 : (g.declarer == 0 ? 0 : 1));
     final r = g.result;
-    final won = role == 0 ? (r?.won ?? false) : (role == 1 ? !(r?.won ?? true) : false);
     final pts = g.scores()[0];
+    final won = role == 0 ? (r?.won ?? false) : (role == 1 ? !(r?.won ?? true) : (role == 3 ? pts >= 0 : false));
+    if (!g.passedOut && g.playStart != null) _last = g;
     final stats = GameStats.parse(stows.gameStats.value)
-      ..skatDone(kind: g.kind?.index ?? -1, value: r?.value ?? 0, role: role, won: won, points: pts);
+      ..skatDone(kind: g.ramsch ? 6 : (g.kind?.index ?? -1), value: r?.value ?? 0, role: role, won: won, points: pts);
     stows.gameStats.value = stats.toJson();
     _persist();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -244,7 +304,14 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     final r = g.result;
     final lines = <String>[];
     String title;
-    if (g.passedOut) {
+    if (g.ramsch) {
+      final through = g.tricksWon.indexOf(10);
+      title = through >= 0 ? 'Durchmarsch: ${g.names[through]}' : 'Ramsch beendet';
+      for (var i = 0; i < 3; i++) {
+        lines.add('${g.names[i]}: ${g.ramschAugen[i]} Augen · ${g.ramschScores[i] > 0 ? '+' : ''}${g.ramschScores[i]} Punkte');
+      }
+      lines.add('Der Skat (${g.skat.join(' ')}) zählt für den letzten Stich.');
+    } else if (g.passedOut) {
       title = 'Eingepasst';
       lines.add('Niemand wollte spielen. Das Spiel zählt, aber ohne Punkte.');
     } else {
@@ -266,7 +333,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       for (var i = 0; i < 3; i++) '${g.names[i]}: ${_series.points[i]}',
     ];
     final big = (role == 0 && (r?.won ?? false)) || (role == 1 && !(r?.won ?? true));
-    if (big && !g.passedOut) {
+    if (big && !g.passedOut && !g.ramsch) {
       final again = await showWinCelebration(
         context,
         title: title,
@@ -276,7 +343,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       if (again == true && mounted) _nextGame();
       return;
     }
-    final again = await showDialog<bool>(
+    final answer = await showDialog<String>(
       useRootNavigator: false,
       context: context,
       builder: (c) => AlertDialog(
@@ -295,12 +362,24 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
           ),
         ),
         actions: [
-          TextButton(key: const Key('skat-result-close'), onPressed: () => Navigator.pop(c, false), child: const Text('Schließen')),
-          FilledButton(key: const Key('skat-result-next'), onPressed: () => Navigator.pop(c, true), child: const Text('Nächstes Spiel')),
+          TextButton(key: const Key('skat-result-close'), onPressed: () => Navigator.pop(c, 'close'), child: const Text('Schließen')),
+          if (!g.passedOut) TextButton(key: const Key('skat-result-trainer'), onPressed: () => Navigator.pop(c, 'trainer'), child: const Text('Stiche & Trainer')),
+          FilledButton(key: const Key('skat-result-next'), onPressed: () => Navigator.pop(c, 'next'), child: const Text('Nächstes Spiel')),
         ],
       ),
     );
-    if (again == true && mounted) _nextGame();
+    if (!mounted) return;
+    if (answer == 'next') {
+      _nextGame();
+    } else if (answer == 'trainer') {
+      _openTrainer();
+    }
+  }
+
+  void _openTrainer() {
+    final g = _last ?? (_g.over && !_g.passedOut ? _g : null);
+    if (g == null) return;
+    unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SkatTrainerPage(game: g, samples: widget.trainerSamples))));
   }
 
   // ---------------------------------------------------------------- Menschliche Handlungen
@@ -344,6 +423,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       _g.playHand();
       _schneider = false;
       _schwarz = false;
+      _ouvert = false;
     });
   }
 
@@ -357,7 +437,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
 
   void _announce(SkatKind k) {
     setState(() {
-      _g.announce(k, schneider: _schneider || _schwarz, schwarz: _schwarz);
+      _g.announce(k, schneider: _schneider || _schwarz, schwarz: _schwarz, ouvert: _ouvert);
       GameSound.play('card');
     });
     _after();
@@ -378,6 +458,91 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       GameSound.play('card');
     });
     _after();
+  }
+
+  // ---------------------------------------------------------------- Spieler
+
+  Widget _avatarFor(int id, double size) {
+    return ListenableBuilder(
+      listenable: ImageLibrary.instance,
+      builder: (context, _) {
+        final prov = ImageLibrary.instance.provider(id, width: (size * 3).round());
+        return CircleAvatar(
+          radius: size / 2,
+          backgroundColor: Colors.white24,
+          backgroundImage: prov,
+          child: prov == null ? Icon(Icons.person, size: size * 0.6, color: Colors.white70) : null,
+        );
+      },
+    );
+  }
+
+  /// Namen und Bilder der drei Spieler festlegen. Der Mensch ist immer Spieler 1 (der Mann).
+  Future<void> _editPlayers({bool first = false}) async {
+    final ctrls = [for (final n in _names) TextEditingController(text: n)];
+    final imgs = List.of(_imgs);
+    final ok = await showDialog<bool>(
+      useRootNavigator: false,
+      context: context,
+      barrierDismissible: !first,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setD) => AlertDialog(
+          key: const Key('skat-players'),
+          title: const Text('Spieler festlegen'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < 3; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        GestureDetector(
+                          key: Key('skat-player-img-$i'),
+                          onTap: () async {
+                            final id = await showImageLibrary(c, current: imgs[i]);
+                            if (id != null) setD(() => imgs[i] = id);
+                          },
+                          child: _avatarFor(imgs[i], 46),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            key: Key('skat-player-name-$i'),
+                            controller: ctrls[i],
+                            maxLength: 20,
+                            decoration: InputDecoration(labelText: i == 0 ? 'Du (der Mann am Tisch)' : 'Mitspieler $i', counterText: ''),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 6),
+                const Text('Tippe auf ein Bild, um es aus deiner Bildersammlung zu wählen.', style: TextStyle(fontSize: 12)),
+              ],
+            ),
+          ),
+          actions: [
+            if (!first) TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
+            FilledButton(key: const Key('skat-players-ok'), onPressed: () => Navigator.pop(c, true), child: const Text('Fertig')),
+          ],
+        ),
+      ),
+    );
+    final texts = [for (final t in ctrls) t.text.trim()];
+    for (final t in ctrls) {
+      t.dispose();
+    }
+    if (ok != true || !mounted) return;
+    setState(() {
+      for (var i = 0; i < 3; i++) {
+        _names[i] = texts[i].isEmpty ? (i == 0 ? 'Du' : 'Spieler ${i + 1}') : texts[i];
+        _g.names[i] = _names[i];
+      }
+      _imgs = imgs;
+    });
+    _savePlayers();
   }
 
   // ---------------------------------------------------------------- Anzeige
@@ -403,7 +568,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       case SkatPhase.discard:
         return g.declarer == 0 ? 'Tippe zwei Karten zum Drücken an (blau = Skat).' : '${n[g.declarer]} drückt …';
       case SkatPhase.announce:
-        return g.declarer == 0 ? 'Sag dein Spiel an${g.hand ? ' (Schneider oder Schwarz nur bei Hand)' : ''}.' : '${n[g.declarer]} sagt an …';
+        return g.declarer == 0 ? 'Sag dein Spiel an${g.hand ? ' (Schneider, Schwarz oder Ouvert nur bei Hand)' : ' (Null ouvert geht auch ohne Hand)'}.' : '${n[g.declarer]} sagt an …';
       case SkatPhase.play:
         return g.current == 0 ? 'Du bist dran.' : '${n[g.current]} spielt …';
       case SkatPhase.finished:
@@ -437,7 +602,14 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
         ),
         child: Column(
           children: [
-            Text(g.names[p], textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _avatarFor(_imgs[p], 34),
+                const SizedBox(width: 6),
+                Flexible(child: Text(g.names[p], textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12))),
+              ],
+            ),
             Text('${_seat(p)}${g.dealer == p ? ' · Geber' : ''}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
             const SizedBox(height: 2),
             Row(
@@ -493,6 +665,9 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     final children = <Widget>[];
     if (g.over) {
       children.add(FilledButton(key: const Key('skat-next'), onPressed: _nextGame, child: const Text('Nächstes Spiel')));
+      if (!g.passedOut && g.playStart != null) {
+        children.add(OutlinedButton(key: const Key('skat-trainer-btn'), onPressed: _openTrainer, style: _light, child: const Text('Stiche & Trainer')));
+      }
     } else if (g.actor == 0) {
       switch (g.phase) {
         case SkatPhase.bidding:
@@ -517,9 +692,17 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
           children.add(FilledButton(key: const Key('skat-discard'), onPressed: _sel.length == 2 ? _discard : null, child: Text('Drücken (${_sel.length}/2)')));
         case SkatPhase.announce:
           for (final k in SkatKind.values) {
-            final ok = g.canAnnounce(k);
+            final ok = g.canAnnounce(k, ouvert: _ouvert);
             children.add(FilledButton.tonal(key: Key('skat-kind-${k.name}'), onPressed: ok ? () => _announce(k) : null, child: Text(k.label)));
           }
+          children.add(
+            FilterChip(
+              key: const Key('skat-ouvert'),
+              label: const Text('Ouvert'),
+              selected: _ouvert,
+              onSelected: (v) => setState(() => _ouvert = v),
+            ),
+          );
           if (g.hand) {
             children
               ..add(
@@ -577,12 +760,24 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                   } else if (v == 'back') {
                     final id = await showImageLibrary(context, current: stows.cardBackImage.value);
                     if (id != null) stows.cardBackImage.value = id;
+                  } else if (v == 'players') {
+                    await _editPlayers();
+                  } else if (v == 'trainer') {
+                    _openTrainer();
+                  } else if (v == 'ramsch') {
+                    final on = !stows.skatRamsch.value;
+                    stows.skatRamsch.value = on;
+                    // Gilt sofort, solange noch gereizt wird; sonst ab dem nächsten Spiel.
+                    setState(() => _g.ramschEnabled = on);
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'series', child: Text('Neue Serie …')),
-                  PopupMenuItem(value: 'back', child: Text('Kartenrücken wählen …')),
-                  PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'players', child: Text('Spieler festlegen …')),
+                  const PopupMenuItem(value: 'series', child: Text('Neue Serie …')),
+                  PopupMenuItem(value: 'trainer', enabled: _last != null || (_g.over && !_g.passedOut), child: const Text('Stiche & Trainer (letztes Spiel)')),
+                  CheckedPopupMenuItem(value: 'ramsch', checked: stows.skatRamsch.value, child: const Text('Ramsch statt Einpassen')),
+                  const PopupMenuItem(value: 'back', child: Text('Kartenrücken wählen …')),
+                  const PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
                 ],
               ),
             ],
@@ -626,7 +821,9 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
-                              '${g.kind!.label}${g.hand ? ' Hand' : ''}${g.schwarzAnn ? ', Schwarz angesagt' : g.schneiderAnn ? ', Schneider angesagt' : ''} · Alleinspieler: ${g.names[g.declarer]}',
+                              g.ramsch
+                                  ? 'Ramsch: Wer die meisten Augen bekommt, verliert sie'
+                                  : '${g.kind!.label}${g.ouvert ? ' ouvert' : ''}${g.hand ? ' Hand' : ''}${g.ouvert ? '' : g.schwarzAnn ? ', Schwarz angesagt' : g.schneiderAnn ? ', Schneider angesagt' : ''} · Alleinspieler: ${g.names[g.declarer]}',
                               key: const Key('skat-game-info'),
                               style: const TextStyle(color: Colors.amber, fontSize: 12),
                               textAlign: TextAlign.center,
@@ -651,7 +848,21 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              Text('${g.names[0]} · ${_seat(0)}${g.dealer == 0 ? ' · Geber' : ''}${g.declarer == 0 && g.phase != SkatPhase.bidding ? ' · Alleinspieler' : ''}${g.phase == SkatPhase.play || g.over ? ' · Stiche: ${g.tricksWon[0]}' : ''}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _avatarFor(_imgs[0], 24),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      '${g.names[0]} · ${_seat(0)}${g.dealer == 0 ? ' · Geber' : ''}${g.declarer == 0 && g.phase != SkatPhase.bidding ? ' · Alleinspieler' : ''}${g.phase == SkatPhase.play || g.over ? ' · Stiche: ${g.tricksWon[0]}' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
               SizedBox(
                 height: hw * 1.4 + 28,
                 child: Center(

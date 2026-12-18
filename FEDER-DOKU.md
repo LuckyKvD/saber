@@ -1700,3 +1700,14 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Nicht enthalten (bewusst):** Ouvert, Ramsch, Kontra/Re, Bockrunden, Vierertisch. Der Computer spielt nie Hand.
 - **Unsicher:** Spielstärke des Computers (einfache Faustregeln) ist nur in Simulationen geprüft (gültige Spiele, 120 Augen), nicht auf Stärke.
 - **Fakt (Code):** Spieleübersicht als Kachelraster (2 bis 4 Spalten je nach Breite) mit eigenem, selbst gezeichnetem Symbol und eigener Farbe je Spiel (`lib/pages/games/game_icons.dart`: Karten-Kaskade, Fächer, Skat mit verdecktem Skat, Bauer, Damebrett, Ludo-Kreuz, Würfel, Backgammon-Brett). Schlüssel `game-<name>` bleiben gleich.
+
+## Version 1.31.0: Skat ausgebaut, Spielernamen und Bilder, Trainer
+
+- **Fakt (Code):** Neue Spielarten: **Ouvert** (Farbe und Grand nur mit Hand, zählt als Schwarz angesagt und eine Stufe mehr; Null ouvert 46, mit Hand 59, auch nach dem Drücken) und **Ramsch** (Menü → „Ramsch statt Einpassen“, standardmäßig aus). Ramsch einfach gehalten: Grand-Regeln, der Skat zählt für den letzten Stich, wer die meisten Augen hat, bekommt sie als Minuspunkte, Durchmarsch +120. Kein Schieben, keine Jungfrau, kein Kontra/Re, keine Bockrunden. Der Computer spielt nie Ouvert.
+- **Fakt (Code):** Stärkerer Computer (`skat_ai.dart`): Beim Kartenspielen rechnet er pro Karte Probespiele (zufällig verteilte, unbekannte Karten, bekannte Fehlfarben werden beachtet), beim Reizen, Hand-Entscheid und Spielwahl ebenfalls. Die Faustregeln bleiben als Grundlage und für Tests (`SkatAiConfig.fast`).
+- **Unsicher:** Wie stark der Computer wirklich spielt, ist nicht gemessen, nur dass die Spiele gültig zu Ende laufen. Auf älteren Geräten kann das Rechnen den Zug des Computers etwas verzögern.
+- **Fakt (Code):** Spieler festlegen (Menü → „Spieler festlegen …“, beim ersten Öffnen automatisch): Namen und Bilder aus der Bildersammlung für alle drei Plätze; der Mensch ist immer Platz 1. Gespeichert wird nur lokal (`skatPlayers`: Namen und Bildnummern). Bilder gehören in die Bildersammlung, nicht in den Code.
+- **Fakt (Code):** Trainer (`skat_trainer.dart`, `skat_trainer_page.dart`): Nach dem Spiel „Stiche & Trainer“. Zeigt alle zehn Stiche mit Karten, Gewinner und Augen. Zu jeder eigenen Karte rechnet der Computer nach, welche erlaubte Karte im Schnitt die meisten Wertungspunkte bringt, und bewertet (Beste Karte, Gut, Ungenau, Fehler) mit kurzer Erklärung. Dazu Hinweise zu Spielwert, Überreizen und Drücken.
+- **Unsicher:** Die Bewertung ist eine Schätzung aus Probespielen (je Karte 48), bei knappen Unterschieden kann sie schwanken. Die Erklärungen sind Regeln des Programms, keine Spielanalyse eines Menschen.
+- **Fakt (Code):** Die Symbole der Spieleübersicht sind halb so groß. Die Bestenliste zählt Ramsch getrennt.
+- Tests: `test/skat_trainer_test.dart` (Ouvert, Ramsch, Verlauf und Kopie, KI mit Probespielen, Trainer).

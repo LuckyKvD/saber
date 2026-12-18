@@ -76,7 +76,7 @@ class SkatEntry {
   final int kind;
   final int value;
 
-  /// 0 = Alleinspieler, 1 = Gegenspieler, 2 = eingepasst.
+  /// 0 = Alleinspieler, 1 = Gegenspieler, 2 = eingepasst, 3 = Ramsch.
   final int role;
 
   /// Ob der Mensch das Spiel gewonnen hat (als Gegenspieler: Alleinspieler verloren).
@@ -100,12 +100,13 @@ class SkatRecord {
   int defended = 0;
   int defendedWon = 0;
   int passedOut = 0;
+  int ramsch = 0;
   int points = 0;
   int? bestValue;
   int? bestSeries;
   final List<SkatEntry> history = [];
 
-  int get games => declared + defended + passedOut;
+  int get games => declared + defended + passedOut + ramsch;
 
   Map<String, dynamic> toMap() => {
     'd': declared,
@@ -113,6 +114,7 @@ class SkatRecord {
     'g': defended,
     'gw': defendedWon,
     'x': passedOut,
+    'rm': ramsch,
     'p': points,
     if (bestValue != null) 'bv': bestValue,
     if (bestSeries != null) 'bs': bestSeries,
@@ -127,6 +129,7 @@ class SkatRecord {
       r.defended = _int(o['g']) ?? 0;
       r.defendedWon = _int(o['gw']) ?? 0;
       r.passedOut = _int(o['x']) ?? 0;
+      r.ramsch = _int(o['rm']) ?? 0;
       r.points = o['p'] is int ? o['p'] as int : 0;
       r.bestValue = _int(o['bv']);
       r.bestSeries = o['bs'] is int ? o['bs'] as int : null;
@@ -271,7 +274,7 @@ class GameStats {
     return (newBestTime: t, newBestMoves: m);
   }
 
-  /// Ein Skatspiel ist zu Ende. [role] 0 = Alleinspieler, 1 = Gegenspieler, 2 = eingepasst.
+  /// Ein Skatspiel ist zu Ende. [role] 0 = Alleinspieler, 1 = Gegenspieler, 2 = eingepasst, 3 = Ramsch.
   void skatDone({required int kind, required int value, required int role, required bool won, required int points}) {
     final r = skat;
     switch (role) {
@@ -282,6 +285,8 @@ class GameStats {
       case 1:
         r.defended++;
         if (won) r.defendedWon++;
+      case 3:
+        r.ramsch++;
       default:
         r.passedOut++;
     }

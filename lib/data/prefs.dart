@@ -361,6 +361,10 @@ class Stows {
   final maumauSave = PlainStow('maumauSave', '', volatile: !_isOnMainIsolate);
   /// Laufendes Skatspiel samt Spielliste (JSON); leer = keins.
   final skatSave = PlainStow('skatSave', '', volatile: !_isOnMainIsolate);
+  /// Skat: Namen und Bilder der drei Spieler (JSON {n: [Namen], i: [Bildnummern]}); leer = noch nicht festgelegt.
+  final skatPlayers = PlainStow('skatPlayers', '', volatile: !_isOnMainIsolate);
+  /// Skat: Wenn alle passen, wird Ramsch gespielt statt einzupassen.
+  final skatRamsch = PlainStow('skatRamsch', false, volatile: !_isOnMainIsolate);
   /// Deckkraft des eigenen Hintergrundbilds der Startseite (0 bis 1).
   /// Nummer des Hintergrundbilds der Startseite aus der Bildersammlung (0 = keins).
   final wallpaperImage = PlainStow('wallpaperImage', 0, volatile: !_isOnMainIsolate);
