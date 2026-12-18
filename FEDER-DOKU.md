@@ -1684,3 +1684,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Datenschutz: Text bzw. Zellinhalt verlässt das Gerät erst nach „Senden“ an den gewählten Anbieter; der Dialog sagt das vorher.
 - Unsicher: ob die KI Nummern und Tabulatoren immer sauber einhält (Absatznummern, Spaltenzahl) und ob Formelverschiebungen bei eingefügten Zeilen immer stimmen. Deshalb Vorschau und Prüfung. Nicht am Gerät mit echtem Schlüssel getestet.
 - Tests: `test/ai_rework_test.dart`, Diagramm-Fälle in `test/xlsx_test.dart`.
+
+## Aufräumen: Plattformen ohne Android entfernt
+
+- **Fakt:** Entfernt wurden die Ordner `ios`, `macos`, `windows`, `linux`, `flatpak`, `snap` und `installers` sowie die zwei Tests `i18n_platform_files_test` und `version_test`, die nur diese Dateien prüften. Feder wird nur für Android gebaut.
+- **Fakt:** Unverändert bleiben `android`, `lib`, `test`, die Workflows `feder-*.yml`, `patches` (vom Android-Build gebraucht), `LICENSE.md` und die Saber-Urhebervermerke (GPL-3.0).
+- **Bewusst nicht angefasst:** Plattformabfragen in `lib` und die Paket-Einträge in `pubspec.yaml` (z. B. `platform_linux`), weil sie als Abhängigkeiten anderer Pakete gebraucht werden können.
