@@ -1607,3 +1607,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Geändert: Die Liste der verpassten Anrufe (Nummer und Zeit) wird mit AES-256-GCM verschlüsselt abgelegt. Der Schlüssel liegt im Android-Schlüsselspeicher und verlässt ihn nicht. Er ist unabhängig vom Master-Schlüssel der Notizen, weil der Anrufteil ohne entsperrte Feder arbeiten muss. Eine alte, unverschlüsselte Liste aus 1.22.0 wird beim ersten Lesen verschlüsselt übernommen und der Klartext gelöscht. Lässt sich nicht verschlüsseln, wird nichts gespeichert.
 - Grenze (Fakt): Die vollständige Anrufliste (wer angerufen hat, wen du angerufen hast) führt Android selbst im System-Anrufprotokoll; Feder liest sie nur und kann sie nicht verschlüsseln. Feder legt davon keine Kopie ab.
 - Unsicher: Deinstallation oder gelöschter Schlüsselspeicher macht die Liste unlesbar (sie gilt dann als leer).
+
+## Version 1.22.2: Mail-Widget-Datei verschlüsselt
+
+- Geändert: Die Datei, aus der das Mail-Widget liest (Absender, Betreff, Zeit, Mail-Kennung der neuesten Mails), liegt nur noch verschlüsselt im privaten App-Speicher (AES-256-GCM, Schlüssel im Android-Schlüsselspeicher). Dart gibt die Daten an Android weiter, das verschlüsselt und schreibt. Eine alte Klartext-Datei wird nicht mehr gelesen und gelöscht.
+- Nachteil (Fakt): Im Hintergrund-Lauf der App gibt es den Kanal zu Android nicht. Dort wird nichts mehr geschrieben; das Widget zeigt den Stand vom letzten Öffnen der App, bis sie wieder offen war.
+- Geprüft (Fakt): Mail-Datenbank (inkl. Entwürfe), Mail-Zwischenspeicher und Konto-Zugangsdaten sind verschlüsselt. Anhänge liegen nur kurz als Datei im Cache, solange sie extern geöffnet werden.

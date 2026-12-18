@@ -139,10 +139,27 @@ object AgendaData {
     /// ein Mail-Widget auf dem Startbildschirm liegt). Aufbau: {"unread": n, "items": [...]}.
     fun mailRoot(context: Context): JSONObject =
         try {
-            JSONObject(File(context.filesDir, MAIL_FILE).readText())
+            val f = File(context.filesDir, MAIL_FILE)
+            val text = f.readText()
+            if (text.startsWith("{")) {
+                // Alte Klartext-Datei (bis 1.22.0): nicht mehr verwenden, sofort löschen.
+                f.delete()
+                JSONObject()
+            } else {
+                JSONObject(SecureText.decrypt(text) ?: "{}")
+            }
         } catch (e: Throwable) {
             JSONObject()
         }
+
+    /** Schreibt die Mail-Daten für das Widget verschlüsselt (Schlüsselspeicher); nie im Klartext. */
+    fun saveMail(context: Context, json: String) {
+        try {
+            File(context.filesDir, MAIL_FILE).writeText(SecureText.encrypt(json))
+        } catch (e: Throwable) {
+            // lieber keine Daten im Widget als Klartext auf der Platte
+        }
+    }
 
     fun mailEnabled(context: Context) {
         try {
