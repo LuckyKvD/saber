@@ -1660,6 +1660,7 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Neues Widget „Feder Schritte“: eine schmale Zeile (kleinste Höhe, eine Zelle) mit den Schritten von heute, einem Balken und dem Ziel. Die Balkenlänge ist die Zahl der Schritte im Verhältnis zum Ziel. Tippen liest sofort neu.
 - Einstellungen → Startbildschirm → Schritte-Widget: Zugriff auf Health Connect erlauben, Schrittziel, Quellen (die Apps, die Schritte in Health Connect schreiben) und Zählweise (höchster Wert, Durchschnitt, Summe, niedrigster Wert). Ohne Quellenauswahl zählen alle gefundenen Quellen; empfohlen ist „Höchster Wert“, damit dieselben Schritte aus zwei Apps nicht doppelt zählen.
+- Die Mindestversion von Android steigt auf 8.0 (API 26), weil die Health-Connect-Bibliothek das verlangt.
 - Technik: `HealthSteps.kt` liest je Quelle `StepsRecord.COUNT_TOTAL` von Mitternacht bis jetzt (Aggregation mit Filter auf die Quell-App). `StepsWidget.kt` zeichnet das Widget und liest alle 30 Minuten per WorkManager. Berechtigungen: `READ_STEPS`, ab Android 14 `READ_HEALTH_DATA_IN_BACKGROUND`. Health Connect verlangt eine Erklärungsseite: `HealthRationaleActivity`.
 - Datenschutz: nur Schritte, nur lesen, kein Netz, nichts in Protokollen. Zahlen und Einstellungen liegen in den privaten App-Einstellungen dieses Geräts.
 - Grenzen: Health Connect liegt pro Gerät. Das Widget zeigt Schritte nur auf dem Gerät, auf dem die Uhren-App in Health Connect schreibt. Ein Abgleich zwischen Geräten (verschlüsselt über Nextcloud) ist nicht gebaut.

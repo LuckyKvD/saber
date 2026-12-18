@@ -72,11 +72,5 @@ else
   echo "not found"
 fi
 
-# restore minSdk since only sentry_flutter needs newer than flutter's default
-echo -n "Reducing minSdk: "
-if grep -q "minSdk = 26" "android/app/build.gradle.kts"; then
-  echo "found"
-  sed -i 's/minSdk = 26/minSdk = flutter.minSdkVersion/' android/app/build.gradle.kts
-else
-  echo "already done"
-fi
+# Feder: minSdk bleibt bei 26, weil die Health-Connect-Bibliothek (Schritte-Widget) Android 8 verlangt.
+echo "Keeping minSdk 26 (Health Connect needs it)"
