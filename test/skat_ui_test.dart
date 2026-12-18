@@ -45,7 +45,7 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     await t.tap(find.byKey(const Key('skat-rules-btn')));
     await t.pumpAndSettle();
-    expect(find.textContaining('Wertung (Turnier)'), findsOneWidget);
+    expect(find.text('Reihenfolge'), findsOneWidget);
   });
 
   testWidgets('Skat: ein ganzes Spiel, der Mensch passt immer bzw. spielt die erste erlaubte Karte', (t) async {
@@ -79,7 +79,10 @@ void main() {
         }
       }
     }
-    expect(done, isTrue, reason: 'Das Spiel kam nicht zu Ende');
+    final status = find.byKey(const Key('skat-status')).evaluate().isEmpty ? '?' : t.widget<Text>(find.byKey(const Key('skat-status'))).data;
+    final log = find.byKey(const Key('skat-log')).evaluate().isEmpty ? '?' : t.widget<Text>(find.byKey(const Key('skat-log'))).data;
+    final info = find.byKey(const Key('skat-game-info')).evaluate().isEmpty ? '-' : t.widget<Text>(find.byKey(const Key('skat-game-info'))).data;
+    expect(done, isTrue, reason: 'Das Spiel kam nicht zu Ende. Status: $status | Log: $log | Info: $info');
     final s = GameStats.parse(stows.gameStats.value).skat;
     expect(s.games, 1);
     await t.pump(const Duration(seconds: 7));
