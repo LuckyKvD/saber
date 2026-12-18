@@ -105,7 +105,7 @@ class InCallActivity : Activity() {
             )
         }
         container.addView(root, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        // Männchen (nur wenn eine Animationsfigur gewählt ist): liegt über allem, lässt Berührungen durch.
+        // Telefon-Männchen (nur wenn Bilder geladen sind): liegt über allem, lässt Berührungen durch.
         figure = PhoneFigureLayer(this, container)
         setContentView(container)
         render()
@@ -143,6 +143,7 @@ class InCallActivity : Activity() {
         PhoneCalls.unlisten(onChange)
         handler.removeCallbacks(tick)
         visible = false
+        figure?.update(ringing = false, talking = false)
         PhoneCalls.sync()
         super.onStop()
     }

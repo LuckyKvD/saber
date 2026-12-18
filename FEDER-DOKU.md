@@ -1648,3 +1648,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Neu: Schieberegler „Größe des Männchens“ (20 bis 80 % der Bildschirmhöhe, Standard 42), wirkt beim nächsten Anruf.
 - Geändert: Einstellungen: Der Abschnitt heißt „Bildersammlung“ und enthält Bildersammlung, Animationsfiguren (Drache) und die neue Kachel „Telefon-Männchen und Hintergrundbild“ (das Hintergrundbild für Anrufe ist von „Telefon“ dorthin gezogen). Die übrigen Telefon-Einstellungen bleiben unter „Startbildschirm“.
 - Unsicher: Aussehen, Tempo und Szenenablauf nicht am Gerät gesehen. Beim Verschieben der Einstellungen ändern sich die Tasten-Schlüssel `phone-bg-set` und `phone-bg-remove` nicht.
+
+## Version 1.26.0: Telefon-Männchen streift über den ganzen Bildschirm, auch über der Telefonleiste
+
+- Im Anrufbildschirm läuft das Männchen nicht mehr unten entlang, sondern in Etappen zu zufälligen Zielen im ganzen Bild (Pausen von 1,5 bis 4 s dazwischen). Es verlässt den Bildschirm nie und bleibt das ganze Gespräch sichtbar. Klingeln: wippt oben mittig. Jede zweite Pause spielt die Szene.
+- Pause = Bild 6 des Bogens „anruf“ (ist es leer, Laufbild 2). Berührungen gehen durch die Figur hindurch.
+- Neu: `PhoneFigureOverlay` zeigt die Figur in einem nicht berührbaren Vollbild-Fenster über allen Apps, solange die Telefonleiste zu sehen ist. Größe: halbe Einstellung, mindestens 16 % der Höhe. Läuft nur, solange das Gespräch aktiv ist (nicht gehalten). Braucht „Über anderen Apps einblenden“ und geladene Bilder.
+- Unsicher: Tempo, Größe und Aussehen sind nur im Code gebaut, nicht am Gerät gesehen.

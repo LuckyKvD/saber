@@ -16,29 +16,34 @@ import android.widget.ImageView
 import java.io.File
 
 /**
- * Das Telefon-Männchen auf dem Anrufbildschirm: eine eigene Figur nur fürs Telefonieren, unabhängig von Drache und
- * Animationsfiguren. Die Bilder stecken nicht in der App: Feder legt die Bögen (3 × 2 Bilder, aus der verschlüsselten
+ * Das Telefon-Männchen: eine eigene Figur nur fürs Telefonieren, unabhängig von Drache und Animationsfiguren.
+ * Die Bilder stecken nicht in der App: Feder legt die Bögen (3 × 2 Bilder, aus der verschlüsselten
  * Nextcloud-Ablage) als Dateien ab; ohne Figur passiert hier nichts.
- * Bogen „anruf“: Bild 1 = Anruf kommt, Bilder 2 bis 5 = telefoniert (Laufzyklus), Bild 6 = Ruhe.
- * Bogen „szene“ (optional): sechs Bilder, die der Reihe nach gespielt werden, wenn das Männchen mitten im Lauf anhält.
- * Klingelt es, wippt die Figur unten in der Mitte. Im Gespräch läuft sie groß über den Bildschirm (Größe per
- * Schieberegler in den Einstellungen), wartet etwa 40 Sekunden und läuft zurück; jeder zweite Lauf hat die Szene.
- * Berührungen gehen durch sie hindurch.
+ * Bogen „anruf“: Bild 1 = Anruf kommt, Bilder 2 bis 5 = läuft/telefoniert (Laufzyklus), Bild 6 = steht (Ruhe).
+ * Bogen „szene“ (optional): sechs Bilder, die der Reihe nach gespielt werden, wenn das Männchen stehen bleibt.
+ * Klingelt es, wippt die Figur oben mittig im Bild. Im Gespräch streift sie in Etappen über den ganzen Bildschirm
+ * (zufällige Ziele, dazwischen kurze Pausen), verlässt ihn aber nie; jede zweite Pause spielt die Szene.
+ * Größe: Schieberegler in den Einstellungen (Prozent der Bildschirmhöhe); mit scale < 1 (Leiste über anderen Apps)
+ * kleiner, aber nie winzig. Berührungen gehen durch die Figur hindurch.
  */
-class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout) {
+class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout, private val scale: Float = 1f) {
     private val handler = Handler(Looper.getMainLooper())
+    private val rnd = java.util.Random()
     private var frames: List<Bitmap>? = null
     private var scene: List<Bitmap>? = null
+    private var restIndex = 1
     private var inScene = false
-    private var crossings = 0
+    private var stops = 0
     private var percent = 42
     private var loaded = false
     private var image: ImageView? = null
     private var mode = 0 // 0 aus, 1 klingelt, 2 Gespräch
-    private var walking = false
-    private var rightward = true
+    private var moving = false
     private var animator: ValueAnimator? = null
     private var step = 0
+    private var posX = 0f
+    private var posY = 0f
+    private var bob = 0f
 
     private val cycle = object : Runnable {
         override fun run() {
@@ -46,14 +51,19 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
             val img = image ?: return
             if (mode == 0 || inScene) return
             step++
-            val idx = if (mode == 1) 0 else 1 + step % 4
+            val idx = when {
+                mode == 1 -> 0
+                moving -> 1 + step % 4
+                else -> restIndex
+            }
             img.setImageBitmap(f[idx.coerceAtMost(f.size - 1)])
-            img.translationY = if (step % 2 == 0) 0f else -PhoneUi.dp(ctx, 5).toFloat()
+            bob = if (mode == 1 || moving) (if (step % 2 == 0) 0f else -PhoneUi.dp(ctx, 5).toFloat()) else 0f
+            applyPos()
             handler.postDelayed(this, if (mode == 1) 450L else 330L)
         }
     }
 
-    private val nextWalk = Runnable { startWalk() }
+    private val nextWalk = Runnable { nextTarget() }
     private val sceneSteps = ArrayList<Runnable>()
 
     fun update(ringing: Boolean, talking: Boolean) {
@@ -70,8 +80,20 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
             return
         }
         applySize()
+        val (w, h) = size()
+        val img = image ?: return
+        img.scaleX = 1f
+        if (m == 1) {
+            posX = (areaW() - w) / 2f
+            posY = (areaH() - h) * 0.3f
+        } else {
+            posX = rnd.nextFloat() * maxOf(0f, areaW() - w.toFloat())
+            posY = rnd.nextFloat() * maxOf(0f, areaH() - h.toFloat())
+            handler.postDelayed(nextWalk, 1200)
+        }
+        applyPos()
+        img.visibility = View.VISIBLE
         handler.post(cycle)
-        if (m == 1) placeCentered() else startWalk()
     }
 
     fun stop() {
@@ -93,15 +115,26 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
         sceneSteps.clear()
         animator?.cancel()
         animator = null
-        walking = false
+        moving = false
         inScene = false
     }
 
+    private fun areaW(): Int = if (parent.width > 0) parent.width else ctx.resources.displayMetrics.widthPixels
+
+    private fun areaH(): Int = if (parent.height > 0) parent.height else ctx.resources.displayMetrics.heightPixels
+
+    /** Figurgröße: Prozent der Höhe (mit scale < 1 kleiner, aber mindestens 16 %), nie größer als der Bildschirm. */
     private fun size(): Pair<Int, Int> {
-        val m = ctx.resources.displayMetrics
         val f = frames!![0]
-        val h = (m.heightPixels * percent / 100f).toInt()
-        return Pair((h * f.width.toFloat() / f.height).toInt(), h)
+        var p = percent * scale
+        if (scale < 1f) p = maxOf(p, 16f)
+        var h = maxOf((areaH() * p / 100f).toInt(), PhoneUi.dp(ctx, 60))
+        var w = (h * f.width.toFloat() / f.height).toInt()
+        if (w > areaW()) {
+            w = areaW()
+            h = (w * f.height.toFloat() / f.width).toInt()
+        }
+        return Pair(w, h)
     }
 
     /** Größe aus der Einstellung (Prozent der Bildschirmhöhe, 20 bis 80), Standard 42. */
@@ -113,54 +146,50 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
         }
         val img = image ?: return
         val (w, h) = size()
-        img.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.BOTTOM or Gravity.START)
+        img.layoutParams = FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.START)
     }
 
-    private fun placeCentered() {
+    /** Setzt die Figur an ihre Stelle; sie bleibt immer ganz im sichtbaren Bereich. */
+    private fun applyPos() {
         val img = image ?: return
-        val (w, _) = size()
-        img.scaleX = 1f
-        img.translationX = (ctx.resources.displayMetrics.widthPixels - w) / 2f
-        img.visibility = View.VISIBLE
+        val (w, h) = size()
+        posX = posX.coerceIn(0f, maxOf(0f, areaW() - w.toFloat()))
+        posY = posY.coerceIn(0f, maxOf(0f, areaH() - h.toFloat()))
+        img.translationX = posX
+        img.translationY = posY + bob
     }
 
-    private fun startWalk() {
+    /** Wählt ein zufälliges Ziel im Bild (nicht zu nah) und läuft dorthin. */
+    private fun nextTarget() {
         val img = image ?: return
-        if (mode != 2 || walking) return
-        walking = true
-        crossings++
-        val (w, _) = size()
-        val sw = ctx.resources.displayMetrics.widthPixels.toFloat()
-        rightward = !rightward
-        img.scaleX = if (rightward) 1f else -1f
-        img.visibility = View.VISIBLE
-        val from = if (rightward) -w.toFloat() else sw
-        val to = if (rightward) sw else -w.toFloat()
-        val withScene = scene != null && crossings % 2 == 0
-        if (!withScene) {
-            walk(from, to, 12000) { finishCrossing() }
-        } else {
-            val mid = from + (to - from) * 0.5f
-            walk(from, mid, 6000) {
-                playScene {
-                    walk(mid, to, 6000) { finishCrossing() }
-                }
-            }
-        }
-    }
-
-    private fun finishCrossing() {
-        walking = false
-        image?.visibility = View.GONE
-        if (mode == 2) handler.postDelayed(nextWalk, 40_000)
-    }
-
-    private fun walk(from: Float, to: Float, ms: Long, done: () -> Unit) {
-        val img = image ?: return
-        animator = ValueAnimator.ofFloat(from, to).apply {
+        if (mode != 2 || moving) return
+        val (w, h) = size()
+        val maxX = maxOf(0f, areaW() - w.toFloat())
+        val maxY = maxOf(0f, areaH() - h.toFloat())
+        val minDist = minOf(areaW(), areaH()) * 0.25f
+        var tx = posX
+        var ty = posY
+        var tries = 0
+        do {
+            tx = rnd.nextFloat() * maxX
+            ty = rnd.nextFloat() * maxY
+            tries++
+        } while (tries < 8 && Math.hypot((tx - posX).toDouble(), (ty - posY).toDouble()) < minDist)
+        val dist = Math.hypot((tx - posX).toDouble(), (ty - posY).toDouble()).toFloat()
+        if (Math.abs(tx - posX) > 4f) img.scaleX = if (tx > posX) 1f else -1f
+        val ms = (dist / (areaW() * 0.13f) * 1000f).toLong().coerceIn(2500L, 9000L)
+        val x0 = posX
+        val y0 = posY
+        moving = true
+        animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = ms
             interpolator = LinearInterpolator()
-            addUpdateListener { img.translationX = it.animatedValue as Float }
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                posX = x0 + (tx - x0) * t
+                posY = y0 + (ty - y0) * t
+                applyPos()
+            }
             addListener(object : AnimatorListenerAdapter() {
                 private var cancelled = false
                 override fun onAnimationCancel(a: Animator) {
@@ -168,11 +197,19 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
                 }
 
                 override fun onAnimationEnd(a: Animator) {
-                    if (!cancelled && mode == 2) done()
+                    if (cancelled || mode != 2) return
+                    moving = false
+                    stops++
+                    if (scene != null && stops % 2 == 0) playScene { rest() } else rest()
                 }
             })
             start()
         }
+    }
+
+    /** Kurze Pause im Stehen, dann das nächste Ziel. */
+    private fun rest() {
+        if (mode == 2) handler.postDelayed(nextWalk, 1500L + rnd.nextInt(2500))
     }
 
     /** Das Männchen steht und spielt die sechs Bilder des Bogens „szene“ nacheinander. */
@@ -184,7 +221,8 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
             return
         }
         inScene = true
-        img.translationY = 0f
+        bob = 0f
+        applyPos()
         var t = 0L
         for (i in sc.indices) {
             val r = Runnable {
@@ -223,13 +261,15 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
             }
             frames = norm(a)
             scene = b?.let { norm(it) }
+            // Bild 6 = Ruhe; ist es leer (Bogen mit weniger Bildern), steht die Figur im Laufbild 2.
+            restIndex = if (frames!!.size > 5 && !isBlank(frames!![5])) 5 else 1
             val img = ImageView(ctx).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 isClickable = false
                 visibility = View.GONE
             }
             val (w, h) = size()
-            parent.addView(img, FrameLayout.LayoutParams(w, h, Gravity.BOTTOM or Gravity.START))
+            parent.addView(img, FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.START))
             image = img
             return true
         } catch (_: Throwable) {
@@ -237,6 +277,12 @@ class PhoneFigureLayer(private val ctx: Context, private val parent: FrameLayout
             scene = null
             return false
         }
+    }
+
+    private fun isBlank(b: Bitmap): Boolean {
+        val px = IntArray(b.width * b.height)
+        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return px.none { (it ushr 24) > 20 }
     }
 
     /** Liest einen Bogen (3 × 2 Bilder), macht weiße Hintergründe durchsichtig und schneidet jedes Bild zu. */

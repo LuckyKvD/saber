@@ -57,12 +57,21 @@ object MiniBar {
             return
         }
         appContext = ctx.applicationContext
-        if (root == null && !create(ctx)) return
+        if (root == null) {
+            // Figur zuerst, damit die Leiste darüber liegt.
+            PhoneFigureOverlay.show(ctx)
+            if (!create(ctx)) {
+                PhoneFigureOverlay.hide(ctx)
+                return
+            }
+        }
         refresh(ctx, call)
+        PhoneFigureOverlay.update(call)
     }
 
     fun remove(ctx: Context) {
         handler.removeCallbacks(tick)
+        PhoneFigureOverlay.hide(ctx)
         val v = root ?: return
         try {
             ctx.getSystemService(WindowManager::class.java).removeView(v)
