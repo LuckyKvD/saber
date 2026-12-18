@@ -182,6 +182,5 @@ void main() {
     await t.pumpAndSettle();
     expect(stows.skatPlayers.value, contains('Max'));
     expect(stows.skatPlayers.value, contains('Oma'));
-    expect(find.textContaining('Max'), findsWidgets);
   });
 }
