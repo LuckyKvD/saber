@@ -312,8 +312,8 @@ void startSyncAfterLoaded() async {
   await stows.key.waitUntilRead();
   // Bildersammlung (Rücken, Bänder, Kartenrücken, Hintergrund) früh laden.
   unawaited(ImageLibrary.instance.load());
-  // Gewählte Animationsfigur für den Anrufbildschirm bereitstellen.
-  unawaited(PhoneFigure.start());
+  // Telefon-Männchen (eigene Figur, unabhängig von den Animationsfiguren) für den Anrufbildschirm bereitstellen.
+  unawaited(PhoneFigure.instance.load());
 
   stows.username.removeListener(startSyncAfterLoaded);
   stows.key.removeListener(startSyncAfterLoaded);

@@ -47,6 +47,7 @@ import 'package:saber/components/import/saber_import_tile.dart';
 import 'package:saber/data/backup.dart';
 import 'package:saber/components/settings/gesamtsicherung_tile.dart';
 import 'package:saber/components/settings/launcher_tile.dart';
+import 'package:saber/components/settings/phone_images_tile.dart';
 import 'package:saber/components/settings/phone_role_tile.dart';
 import 'package:saber/components/settings/default_targets_tile.dart';
 import 'package:saber/components/settings/password_change_page.dart';
@@ -450,7 +451,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   icon: Icons.move_to_inbox,
                   onPressed: () => showSaberImportDialog(context),
                 ),
-                SettingsSubtitle(subtitle: 'Bilder und Hintergründe'),
+                SettingsSubtitle(subtitle: 'Bildersammlung'),
                 SettingsButton(
                   key: const Key('settings-image-library'),
                   title: 'Bildersammlung',
@@ -460,6 +461,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const SpeechSettingsTile(),
                 const DragonSettingsTile(),
+                const PhoneImagesTile(),
                 SettingsSubtitle(subtitle: 'Startbildschirm'),
                 const LauncherTile(),
                 const PhoneRoleTile(),

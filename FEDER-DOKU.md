@@ -1638,3 +1638,13 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Zurückgenommen: Die Mail-Widget-Datei (1.22.2) wird wieder unverschlüsselt geschrieben, damit sich das Widget auch im Hintergrund aktualisiert. Sie enthält Absender, Betreff, Zeit und Mail-Kennung der neuesten Mails (keine Mailtexte).
 - Entfernt: „Freiform-Fenster“ im App-Menü des Launchers.
 - Unsicher: Das Aussehen (Größe, Abstände, Bild 6 als Ruhebild) und das Verhalten bei Anrufen habe ich nicht am Gerät gesehen. Die Figur kann die Tasten unten verdecken (sie ist nicht klickbar, die Tasten bleiben bedienbar). Die Konferenz und das Halten hängen am Netz.
+
+## Version 1.25.0: Telefon-Männchen als eigene Figur, Bildersammlung in den Einstellungen
+
+- Geändert (ersetzt die Figurenwahl aus 1.24.0): Das Telefon-Männchen ist eine eigene Figur nur fürs Telefonieren, unabhängig von Drache, Familie und der Wahl der Animationsfiguren. Der Bogen `anruf` gehört nicht mehr zu den Animationspaketen. Es erscheint nur auf dem Anrufbildschirm, solange telefoniert wird oder es klingelt.
+- Ablage: eigener Ordner `/_Telefon`, verschlüsselt und mit Nextcloud abgeglichen (wie `/_Animationen`). Einlesen per ZIP in Einstellungen → Bildersammlung → „Telefon-Männchen“. Die Bilder stecken nicht in der App. Für den Anrufbildschirm (Kotlin, eigener Prozess) legt Feder die Bögen entschlüsselt in den App-Dateien ab, wie das Hintergrundbild.
+- Format: Bogen `anruf` (Pflicht; auch `telefon`, `call`, `phone`): Bild 1 = Anruf kommt, Bilder 2 bis 5 = telefoniert, Bild 6 = Ruhe. Bogen `szene` (optional; auch `scene`, `drama`): sechs Bilder, die der Reihe nach gespielt werden (z. B. Kopf fassen, Telefon werfen, drauftreten, lachen, Daumen hoch). Beide Bögen 3 × 2 Bilder.
+- Ablauf: Klingeln = wippen unten in der Mitte. Im Gespräch läuft das Männchen groß über den Bildschirm, wartet etwa 40 Sekunden, läuft zurück. Jeder zweite Lauf bleibt in der Mitte stehen und spielt die Szene (sechs Bilder zu je gut einer Sekunde), dann läuft es weiter. Ohne Bogen `szene` läuft es nur.
+- Neu: Schieberegler „Größe des Männchens“ (20 bis 80 % der Bildschirmhöhe, Standard 42), wirkt beim nächsten Anruf.
+- Geändert: Einstellungen: Der Abschnitt heißt „Bildersammlung“ und enthält Bildersammlung, Animationsfiguren (Drache) und die neue Kachel „Telefon-Männchen und Hintergrundbild“ (das Hintergrundbild für Anrufe ist von „Telefon“ dorthin gezogen). Die übrigen Telefon-Einstellungen bleiben unter „Startbildschirm“.
+- Unsicher: Aussehen, Tempo und Szenenablauf nicht am Gerät gesehen. Beim Verschieben der Einstellungen ändern sich die Tasten-Schlüssel `phone-bg-set` und `phone-bg-remove` nicht.

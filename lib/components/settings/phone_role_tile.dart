@@ -1,13 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:saber/components/settings/settings_button.dart';
 import 'package:saber/data/missed_reminder.dart';
-import 'package:saber/data/phone_background.dart';
 import 'package:saber/data/phone_state.dart';
 
 /// Einstellungen: Feder als Standard-Telefon-App. Dann laufen Anrufe über Feders eigenen
@@ -24,7 +22,6 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
   final _phone = PhoneState.instance;
   bool? _held;
   bool? _overlay;
-  bool _hasBg = false;
   bool _missedOn = true;
   String? _message;
 
@@ -51,39 +48,15 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
   Future<void> _load() async {
     final h = await _phone.roleHeld();
     final o = await _phone.overlayAllowed();
-    final bg = await PhoneBackground.exists();
     final mo = await MissedReminder.enabled();
     if (mounted) {
       setState(() {
         _held = h;
         _overlay = o;
-        _hasBg = bg;
         _missedOn = mo;
       });
     }
     unawaited(_phone.loadNative());
-  }
-
-  Future<void> _pickBackground() async {
-    String msg;
-    try {
-      final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif']);
-      if (file == null) return;
-      final ok = await PhoneBackground.saveFrom(await file.readAsBytes());
-      msg = ok ? 'Hintergrundbild gespeichert. Es erscheint beim nächsten Anruf.' : 'Das Bild konnte nicht gelesen werden.';
-    } on Object {
-      msg = 'Das Bild konnte nicht übernommen werden.';
-    }
-    if (!mounted) return;
-    setState(() => _message = msg);
-    await _load();
-  }
-
-  Future<void> _removeBackground() async {
-    await PhoneBackground.remove();
-    if (!mounted) return;
-    setState(() => _message = 'Hintergrundbild entfernt.');
-    await _load();
   }
 
   Future<void> _request() async {
@@ -151,23 +124,6 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
             if (mounted) setState(() => _missedOn = v);
           },
         ),
-        SettingsButton(
-          key: const Key('phone-bg-set'),
-          title: 'Hintergrundbild für Anrufe',
-          subtitle: _hasBg
-              ? 'Gesetzt. Es liegt zart über der ganzen Fläche des Anrufbildschirms. Tippen wählt ein anderes Bild.'
-              : 'Ein eigenes Bild wählen. Es liegt zart über der ganzen Fläche des Anrufbildschirms. Das Bild bleibt nur auf diesem Gerät (kleiner kopiert).',
-          icon: Icons.wallpaper_outlined,
-          onPressed: _pickBackground,
-        ),
-        if (_hasBg)
-          SettingsButton(
-            key: const Key('phone-bg-remove'),
-            title: 'Hintergrundbild entfernen',
-            subtitle: 'Der Anrufbildschirm ist danach wieder einfarbig dunkel.',
-            icon: Icons.hide_image_outlined,
-            onPressed: _removeBackground,
-          ),
         SettingsButton(
           key: const Key('phone-role-open-settings'),
           title: 'Telefon-App zurückgeben',
