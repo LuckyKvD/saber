@@ -1,3 +1,4 @@
+# Plattformordner entfernt, nur Android
 name: Feder Prüfung (ohne APK)
 run-name: Feder Prüfung (1.29.0 Beta) · Lauf ${{ github.run_number }}
 
