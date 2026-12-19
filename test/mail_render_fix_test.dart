@@ -186,6 +186,18 @@ void main() {
       expect(h, contains('color:#111'));
       expect(h, contains('display:none'));
     });
+
+    test('Kopfleiste mit Symbolen nebeneinander bleibt in tief verschachtelten Mails eine Zeile', () {
+      const sp = '<td width="15" style="display:block;width:15px;">&nbsp;&nbsp;&nbsp;</td><td style="width:4px;"></td>';
+      final head = '<table width="100%"><tr><td height="15" colspan="3">&nbsp;</td></tr>'
+          '<tr><td width="32"><a href="https://example.com/a"><img width="32" height="32" src="$_png"></a></td>$sp'
+          '<td width="32"><a href="https://example.com/b"><img width="37" height="37" src="$_png"></a></td>$sp'
+          '<td width="32"><a href="https://example.com/c"><img width="37" height="37" src="$_png"></a></td></tr>'
+          '<tr><td colspan="100">&nbsp;</td></tr></table>';
+      final h = sanitizeMailHtml('<table><tr><td><table><tr><td><table><tr><td><table><tr><td>$head<p>Karte</p></td></tr></table></td></tr></table></td></tr></table></td></tr></table>').html;
+      expect(RegExp(r'<tr[^>]*>(?:(?!</tr>)[\s\S])*<img(?:(?!</tr>)[\s\S])*<img(?:(?!</tr>)[\s\S])*<img').hasMatch(h), isTrue, reason: h);
+      expect(h, contains('Karte'));
+    });
   });
 
 }

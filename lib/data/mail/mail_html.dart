@@ -474,7 +474,23 @@ void _unwrapDeepTables(Element root) {
 
   // Kompakte Raster (Wochentage mit Ringen, Zahlenreihen) bleiben Tabellen: untereinander gestapelt
   // würden Bild und Beschriftung auseinanderfallen.
+  // Zelle mit Inhalt (Bild, Link, Text), im Gegensatz zu reinen Abstandszellen (`&nbsp;`, leer).
+  bool hasContent(Element c) => c.querySelector('img, svg') != null || c.text.replaceAll(RegExp(r'[\s\u00a0]+'), '').isNotEmpty;
+
   bool compactGrid(Element t, List<Element> rows) {
+    // Kopfleisten mit Logo und Symbolen nebeneinander (Benachrichtigungs-Mails): keine Unter-Tabellen, kurze Zellen,
+    // mindestens eine Zeile mit zwei Inhaltszellen. Die Abstandszellen dazwischen zählen nicht, die Zeilen dürfen
+    // unterschiedlich viele Zellen haben (Abstandszeile mit `colspan`).
+    if (t.querySelector('table') == null) {
+      var wide = false;
+      var short = true;
+      for (final r in rows) {
+        final cells = r.children.where((c) => c.localName == 'td' || c.localName == 'th').toList();
+        if (cells.where(hasContent).length >= 2) wide = true;
+        if (cells.any((c) => c.text.replaceAll(RegExp(r'\s+'), ' ').trim().length > 30)) short = false;
+      }
+      if (wide && short) return true;
+    }
     // Verschachtelte Tabellen nur, wenn die Zellen Prozentspalten sind (Statusleisten wie „Bestellt – Versendet –
     // In Zustellung – Zugestellt“): Sonst stünden die Schritte untereinander statt nebeneinander.
     if (t.querySelector('table') != null) {

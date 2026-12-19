@@ -1789,3 +1789,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Benachrichtigungs-Mails (z. B. von sozialen Netzwerken) setzen `display:block` an Tabellenzellen, auch an reine Abstandszellen. Im Browser bleiben das Zellen einer Zeile, die Anzeige stellte sie untereinander und die Kopfleiste mit Logo und Symbolen zerfiel in eine Spalte mit großen Lücken.
 - Der Mail-Aufbereiter ignoriert `display` an `td`/`th` jetzt allgemein (`display:none` bleibt).
 - Test mit einer nachgebauten Zeile (erfundene Werte).
+
+## Version 1.34.5: Kopfleisten in tief verschachtelten Mails, Spielkacheln noch kleiner
+
+- Der Mail-Aufbereiter löste tief verschachtelte Tabellen in untereinander stehende Blöcke auf, auch eine Kopfleiste mit Logo und Symbolen nebeneinander. Reine Abstandszellen (`&nbsp;`) und eine Abstandszeile mit `colspan` verhinderten die Ausnahme für kompakte Raster. Jetzt bleibt eine Tabelle ohne Unter-Tabellen mit kurzen Zellen und mindestens einer Zeile mit zwei Inhaltszellen eine Tabelle; Abstandszellen zählen dabei nicht.
+- Spielkacheln: Höhe 88 statt 112, Icon 18, Schrift etwas kleiner.
+- Test: Kopfleiste mit drei Symbolen in vierfach verschachtelter Mail bleibt eine Zeile (erfundene Werte).

@@ -50,7 +50,7 @@ class _GamesPageState extends State<GamesPage> {
           Widget tile(String key, GameIconKind icon, String title, String sub, Color c1, Color c2, Widget Function() page) {
             return SizedBox(
               width: tileW,
-              height: 112,
+              height: 88,
               child: Material(
                 key: Key('game-$key'),
                 color: Colors.transparent,
@@ -64,19 +64,19 @@ class _GamesPageState extends State<GamesPage> {
                   child: InkWell(
                     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page())),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Container(
                             padding: const EdgeInsets.all(4),
                             decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x22000000)),
-                            child: GameIcon(icon, size: 22),
+                            child: GameIcon(icon, size: 18),
                           ),
-                          const SizedBox(height: 4),
-                          Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
                           const SizedBox(height: 2),
-                          Text(sub, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.15)),
+                          Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 2),
+                          Text(sub, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.15)),
                         ],
                       ),
                     ),
