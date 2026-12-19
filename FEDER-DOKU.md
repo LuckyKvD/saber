@@ -1723,3 +1723,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Fakt (Code):** **Startseite:** Die Kopfzeile ist etwas höher (48 statt 44). Unter dem Datum stehen klein Schritte, Puls (Durchschnitt heute), Blutdruck und Blutsauerstoff aus Health Connect (`lib/pages/home/health_strip.dart`, gleiche Quelle wie das Gesundheits-Widget). Fehlende Werte erscheinen nicht; ohne Health Connect oder ohne Werte bleibt die Zeile weg. Aktualisierung alle fünf Minuten, solange die Startseite offen ist. Schalter: Einstellungen → Startseite → „Gesundheitswerte in der Kopfzeile“ (standardmäßig an). Die Werte bleiben auf dem Gerät.
 - **Nicht gebaut:** Vierertisch (von dir gestrichen).
 - Tests: `test/skat_kontra_test.dart`, `test/health_strip_test.dart`, Ergänzungen in `test/skat_ui_test.dart`.
+
+## Version 1.32.1: Mail-Anzeige (dunkle Newsletter, Statusleisten, Logos)
+
+- **Fakt (Bibliothekscode gelesen):** Die HTML-Anzeige wertet das alte Attribut `bgcolor` nicht aus, nur CSS. Dunkle Newsletter (weiße Schrift, Farbe nur über `bgcolor` an Body, Tabellen und Zellen) erschienen deshalb mit unsichtbarer Schrift auf hellem Grund.
+- **Fix:** `bgcolor` wird bei allen Elementen in `background-color` umgewandelt (nur gültige Farbwerte). Die Farbe des Mail-Körpers geht auf einen Umschlag, weil der Körper selbst nicht ausgegeben wird.
+- **Fix:** Beim Umwandeln tief verschachtelter Tabellen in Blöcke bleiben feste Breiten (`width="18"`) erhalten; Kreise und Ikonen wurden sonst zu Balken. Statusleisten mit Prozentspalten (vier Schritte zu je 25 %) bleiben nebeneinander.
+- **Fix:** Bilder mit nur einer Höhe (Logos) verlieren die Höhenangabe und behalten so ihr Seitenverhältnis; alle Bilder bekommen `max-width:100%`.
+- **Unsicher:** Das Rendering selbst lässt sich ohne Gerät nur über die Widget-Tests prüfen; wie die echten Mails aussehen, muss auf dem Tablet geprüft werden.
+- Tests: `test/mail_render_fix_test.dart`.

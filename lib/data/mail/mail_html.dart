@@ -40,6 +40,62 @@ String _dropFloat(String style) {
   return v;
 }
 
+
+final _colorValue = RegExp(r'^(#?[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*[\d.]+\s*)?\))$');
+
+/// Farbwert für CSS: Hexwerte ohne `#` (`fed300`) bekommen eins, Namen und `rgb(…)` bleiben; alles andere fällt weg.
+String? _colorCss(String raw) {
+  final v = raw.replaceAll(RegExp(r'!important', caseSensitive: false), '').trim();
+  if (v.isEmpty || !_colorValue.hasMatch(v)) return null;
+  final bare = RegExp(r'^[0-9a-fA-F]{3,8}$').hasMatch(v) && RegExp(r'\d').hasMatch(v);
+  return bare ? '#$v' : v;
+}
+
+/// Wandelt das alte Attribut `bgcolor` in CSS um. Die Anzeige wertet nur CSS aus; ohne das verschwinden die
+/// Hintergründe, und weiße Schrift (dunkle Newsletter) steht unsichtbar auf dem hellen App-Grund.
+String? _bgCss(Element e) {
+  final c = _colorCss(e.attributes['bgcolor'] ?? '');
+  return c == null ? null : 'background-color:$c';
+}
+
+String _addStyle(String style, String add) {
+  if (style.trim().isEmpty) return add;
+  return '${style.trimRight()}${style.trimRight().endsWith(';') ? '' : ';'}$add';
+}
+
+bool _hasCss(String style, String prop) => RegExp('(^|;)\\s*$prop\\s*:', caseSensitive: false).hasMatch(style);
+
+String _stripCss(String style, List<String> props) {
+  var v = style;
+  for (final p in props) {
+    v = v.replaceAllMapped(RegExp('(^|;)\\s*$p\\s*:[^;]*', caseSensitive: false), (m) => m[1]!);
+  }
+  return v.replaceAll(RegExp(r';{2,}'), ';').replaceAll(RegExp(r'^\s*;'), '');
+}
+
+/// Feste Pixelbreite aus dem Attribut `width` (nur Zahl oder `NNpx`, keine Prozent).
+int? _pxAttr(Element e, String name) {
+  final m = RegExp(r'^\s*(\d{1,4})\s*(px)?\s*$', caseSensitive: false).firstMatch(e.attributes[name] ?? '');
+  final v = m == null ? null : int.tryParse(m[1]!);
+  return v != null && v > 0 ? v : null;
+}
+
+/// Bilder mit nur einer Höhe (Logos: `height="36"` ohne Breite) zog die Anzeige auf die volle Spaltenbreite und
+/// stauchte sie dabei. Ohne Höhenangabe behalten sie ihr Seitenverhältnis.
+void _fixImages(Element root) {
+  for (final img in root.querySelectorAll('img')) {
+    final style = img.attributes['style'] ?? '';
+    final hasW = img.attributes.containsKey('width') || _hasCss(style, 'width');
+    final hasH = img.attributes.containsKey('height') || _hasCss(style, 'height') || _hasCss(style, 'max-height');
+    if (hasH && !hasW) {
+      img.attributes.remove('height');
+      img.attributes['style'] = _addStyle(_stripCss(style, ['height', 'max-height']), 'max-width:100%');
+    } else if (!_hasCss(style, 'max-width')) {
+      img.attributes['style'] = _addStyle(style, 'max-width:100%');
+    }
+  }
+}
+
 /// Bereinigt HTML aus einer Mail mit einer Positivliste:
 /// - Skripte, Formulare, eingebettete Fremdinhalte, Ereignis-Attribute fliegen raus.
 /// - Links nur http(s), mailto, tel, Anker.
@@ -48,6 +104,16 @@ String _dropFloat(String style) {
 CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, String> cidImages = const {}}) {
   final doc = html_parser.parse(input);
   var blocked = false;
+  // Hintergrund der Mail (`<body bgcolor>` oder `<body style="background…">`): Der Körper selbst wird nicht
+  // ausgegeben, also wandert die Farbe auf einen Umschlag.
+  String? pageBg;
+  final bodyEl = doc.body;
+  if (bodyEl != null) {
+    final bs = bodyEl.attributes['style'] ?? '';
+    final m = RegExp(r'(^|;)\s*background(-color)?\s*:\s*([^;]+)', caseSensitive: false).firstMatch(bs);
+    final c = m == null ? null : _colorCss(m[3]!);
+    pageBg = c != null ? 'background-color:$c' : _bgCss(bodyEl);
+  }
 
   void clean(Element e) {
     for (final child in e.children.toList()) {
@@ -73,6 +139,10 @@ CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, 
           }
           child.attributes[entry.key] = _dropFloat(v);
         }
+      }
+      final bg = _bgCss(child);
+      if (bg != null && !_hasCss(child.attributes['style'] ?? '', 'background(-color)?')) {
+        child.attributes['style'] = _addStyle(child.attributes['style'] ?? '', bg);
       }
       if (tag == 'img') {
         final src = child.attributes['src'] ?? '';
@@ -112,9 +182,11 @@ CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, 
   // <style>-Blöcke wertet die Anzeige nicht aus; sie fliegen mit raus (auch externe Verweise darin).
   final body = doc.body ?? doc.documentElement!;
   clean(body);
+  _fixImages(body);
   _widenTables(body);
   _unwrapDeepTables(body);
-  return CleanHtml(body.innerHtml, blockedRemote: blocked);
+  final out = body.innerHtml;
+  return CleanHtml(pageBg == null ? out : '<div style="$pageBg">$out</div>', blockedRemote: blocked);
 }
 
 /// Äußere Layout-Tabellen ohne Breitenangabe bekommen 100 %. Ohne das schrumpft die
@@ -182,7 +254,15 @@ void _unwrapDeepTables(Element root) {
   // Kompakte Raster (Wochentage mit Ringen, Zahlenreihen) bleiben Tabellen: untereinander gestapelt
   // würden Bild und Beschriftung auseinanderfallen.
   bool compactGrid(Element t, List<Element> rows) {
-    if (t.querySelector('table') != null) return false;
+    // Verschachtelte Tabellen nur, wenn die Zellen Prozentspalten sind (Statusleisten wie „Bestellt – Versendet –
+    // In Zustellung – Zugestellt“): Sonst stünden die Schritte untereinander statt nebeneinander.
+    if (t.querySelector('table') != null) {
+      final pct = rows.every((r) {
+        final cs = r.children.where((c) => c.localName == 'td' || c.localName == 'th').toList();
+        return cs.length >= 2 && cs.every((c) => RegExp(r'^\s*\d{1,3}\s*%\s*$').hasMatch(c.attributes['width'] ?? ''));
+      });
+      if (!pct) return false;
+    }
     int? n;
     for (final r in rows) {
       final cells = r.children.where((c) => c.localName == 'td' || c.localName == 'th').toList();
@@ -202,8 +282,16 @@ void _unwrapDeepTables(Element root) {
     final cellsPerRow = [for (final r in rows) r.children.where((c) => c.localName == 'td' || c.localName == 'th').toList()];
 
     final div = Element.tag('div');
-    final tStyle = t.attributes['style'];
-    if (tStyle != null) div.attributes['style'] = minHeight(tStyle);
+    var tStyle = t.attributes['style'] ?? '';
+    // Schmale Tabellen (Kreise, Ikonen, Knöpfe: `width="18"`) behalten ihre Breite; sonst zieht der Block auf
+    // die ganze Zeile und aus dem Kreis wird ein Balken.
+    final tw = _pxAttr(t, 'width');
+    if (tw != null && !_hasCss(tStyle, 'width')) {
+      tStyle = _addStyle(tStyle, 'width:${tw}px;max-width:100%');
+      final al = t.attributes['align']?.toLowerCase();
+      if (al == 'center') tStyle = _addStyle(tStyle, 'margin-left:auto;margin-right:auto');
+    }
+    if (tStyle.isNotEmpty) div.attributes['style'] = minHeight(tStyle);
     if (t.attributes['class'] != null) div.attributes['class'] = t.attributes['class']!;
     for (var i = 0; i < rows.length; i++) {
       final cells = cellsPerRow[i];
@@ -223,6 +311,8 @@ void _unwrapDeepTables(Element root) {
         if (bg != null && !style.contains('background')) style = addStyle(style, 'background-color:$bg');
         final h = int.tryParse(cell.attributes['height'] ?? '');
         if (h != null && h > 0 && !style.contains('height')) style = addStyle(style, 'min-height:${h}px');
+        final cw = _pxAttr(cell, 'width');
+        if (cw != null && !_hasCss(style, 'width')) style = addStyle(style, 'width:${cw}px;max-width:100%');
         if (style.isNotEmpty) cellDiv.attributes['style'] = style;
         if (cell.attributes['class'] != null) cellDiv.attributes['class'] = cell.attributes['class']!;
         for (final n in cell.nodes.toList()) {
