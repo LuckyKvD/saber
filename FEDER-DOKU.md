@@ -1822,3 +1822,15 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Die Tasten für Apps, Telefon (Wähltasten und Favoriten) und Sprache öffnen ihr Blatt nur noch einmal. Noch einmal drücken schließt es wieder. Auch schnelles Doppeltippen während des Ladens öffnet nur eines (`DockToggle`).
 - Pyrojet: Bild und Schiff laufen schneller (Bildlauf 52 statt 32, Schiff 115 statt 85). Unter jedem Ziel liegt ein ebenes Stück Boden, sodass nun alle Ziele erscheinen; dadurch gibt es viel mehr Tanks, und spätestens nach etwa 600 Pixeln steht einer da. Ein Tank füllt 40 statt 35 auf.
 - Tests: Tankabstände, ebener Boden unter allen Zielen, Dock-Blatt öffnet und schließt.
+
+## Version 1.37.0: Pyrojet Schritt 3 – 12 Abschnitte, Schwierigkeitsgrade, neue Gegner, Sieg, HD-Darstellung
+
+- 12 statt 6 Abschnitte: Gebirge, Höhle, Meteorfeld, Hochhäuser, Labyrinth, Raffinerie, Eisfeld, Vulkan, Schlucht, Megastadt, Tiefes Labyrinth, Festung. Beim Eintritt wird der Name kurz eingeblendet.
+- In den Städten stehen Hochhäuser, über denen es eng wird; in den niedrigen Lücken dazwischen sitzen Raketen, Geschütze und Tanks.
+- Das Spiel wird mit jedem Abschnitt und jeder Runde schneller; Gegnerdichte, Schussfolge und Raketentempo steigen mit.
+- Vier Schwierigkeitsgrade (Leicht, Normal, Schwer, Extrem): mehr Gegner, weniger Tanks, höheres Tempo und höherer Verbrauch. Auswahl im Start- und Endbild und im Menü, wird gemerkt. Ein Test prüft für jede Stufe, dass der Treibstoff zwischen zwei Tanks reicht.
+- Neue Gegner: Räuber (schießt gezielt), Jäger (verfolgt das Schiff in der Höhe), Meteor (3 Treffer), Mine; Feuerbälle lassen sich jetzt abschießen. Am Boden: Geschütz (schießt gezielt) und Flammenauslass (brennt im Takt, nicht zerstörbar).
+- Sieg: Fällt die Basis der Festung, erscheint „SIEG!“ mit Punktestand und Rekord. „Weiterspielen“ startet die nächste, schnellere Runde mit Punkten und Leben, „Neuer Flug“ beginnt von vorn. Bestenliste zeigt „x von 12“.
+- Rüttler: beim Absturz lang und mit voller Stärke, kräftig bei eigenen Treffern, leicht beim Aufschlag von Bomben.
+- Darstellung: Pixel-Stil (neues Schiff, eigene Bilder je Gegner) oder „Hochauflösend (HD-Retro)“ mit Verläufen, Leuchten und Vektorformen; Umschalter im Menü.
+- Tests: Abschnitte und Tempo, Stufen, Hochhaus-Abschnitt, neue Gegner, Geschütz, Flammenauslass, Sieg und Weiterspielen, Pixelbilder, Seite mit Stufenwahl und HD.

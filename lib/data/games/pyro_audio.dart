@@ -22,14 +22,23 @@ class PyroAudio {
     'die': 'pyro_die',
     'extra': 'pyro_extra',
     'clear': 'pyro_clear',
+    'hit': 'pyro_bang',
+    'thud': 'pyro_bang',
+    'eshot': 'pyro_laser',
   };
+
+  /// Lautstärkefaktor je Ereignis (Standard 1).
+  static const soundScale = {'bang': 0.8, 'hit': 0.5, 'thud': 0.5, 'eshot': 0.35};
 
   /// Rüttler je Ereignis: (Dauer in ms, Stärke 1 bis 255).
   static const rumbles = {
-    'bang': (40, 110),
-    'fuelbang': (140, 200),
-    'die': (550, 255),
+    'bang': (90, 200),
+    'hit': (50, 150),
+    'thud': (30, 80),
+    'fuelbang': (180, 230),
+    'die': (1400, 255),
     'clear': (900, 255),
+    'won': (1200, 255),
     'extra': (80, 150),
   };
 

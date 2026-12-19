@@ -39,20 +39,71 @@ void main() {
       final g = PyGame();
       for (var c = 0; c < g.totalCols; c++) {
         final room = PyConst.h - PyConst.hud - g.floorAt(c) - g.ceilAt(c);
-        expect(room, greaterThanOrEqualTo(60), reason: 'Spalte $c');
+        expect(room, greaterThanOrEqualTo(PyConst.minRoom[c ~/ PyConst.sectionCols]), reason: 'Spalte $c');
       }
     });
 
-    test('Tanks stehen dicht genug, damit der Treibstoff reicht', () {
-      final g = PyGame();
-      final xs = [for (final t in g.targets) if (t.kind == PyTargetKind.fuel) t.x]..sort();
-      expect(xs.length, greaterThan(25));
-      for (var i = 1; i < xs.length; i++) {
-        expect(xs[i] - xs[i - 1], lessThan(620), reason: 'Lücke bei Tank $i');
+    test('Tanks stehen auf jeder Stufe dicht genug, damit der Treibstoff reicht', () {
+      for (final d in PyDifficulty.values) {
+        final g = PyGame(difficulty: d);
+        final xs = [for (final t in g.targets) if (t.kind == PyTargetKind.fuel) t.x]..sort();
+        expect(xs.length, greaterThan(20), reason: d.label);
+        var prev = 0.0;
+        for (final x in xs) {
+          // Verbrauch auf der Strecke zum nächsten Tank, mit Tempo und Verbrauch an dieser Stelle.
+          g.scroll = prev;
+          final used = (x - prev) / g.speed * g.burn;
+          expect(used, lessThan(60), reason: '${d.label}: Tank bei $x');
+          prev = x;
+        }
       }
-      // Reichweite eines vollen Tanks bei Grundverbrauch: Strecke in Pixeln.
-      final reach = 100 / g.burn * PyConst.scrollSpeed;
-      expect(reach, greaterThan(1000));
+    });
+
+    test('Höhere Stufen: mehr Gegner, weniger Tanks, schneller', () {
+      final games = [for (final d in PyDifficulty.values) PyGame(difficulty: d)];
+      int tanks(PyGame g) => g.targets.where((t) => t.kind == PyTargetKind.fuel).length;
+      for (var i = 1; i < games.length; i++) {
+        expect(games[i].plannedEnemies, greaterThan(games[i - 1].plannedEnemies));
+        expect(games[i].speed, greaterThan(games[i - 1].speed));
+      }
+      expect(tanks(games.last), lessThan(tanks(games.first)));
+    });
+
+    test('Das Spiel wird von Abschnitt zu Abschnitt schneller', () {
+      final g = PyGame();
+      var last = 0.0;
+      for (var s = 0; s < PyConst.sections; s++) {
+        g.scroll = s * PyConst.sectionCols * PyConst.col + 10.0;
+        expect(g.section, s);
+        expect(g.speed, greaterThan(last));
+        last = g.speed;
+      }
+      expect(last, greaterThan(PyConst.scrollSpeed * 1.4));
+    });
+
+    test('Zwölf Abschnitte mit Namen', () {
+      expect(PyConst.sections, 12);
+      expect(PyConst.sectionNames.length, 12);
+      expect(PyConst.minRoom.length, 12);
+      final g = PyGame();
+      g.scroll = 3 * PyConst.sectionCols * PyConst.col + 10.0;
+      expect(g.sectionName, 'Hochhäuser');
+    });
+
+    test('Hochhaus-Abschnitt: oben wird es eng, in den Lücken stehen Ziele', () {
+      final g = PyGame();
+      var tight = 0;
+      final start = 3 * PyConst.sectionCols;
+      for (var c = start; c < start + PyConst.sectionCols; c++) {
+        if (PyConst.h - PyConst.hud - g.floorAt(c) - g.ceilAt(c) < 60) tight++;
+      }
+      expect(tight, greaterThan(30));
+      final inCity = g.targets.where((t) => t.x ~/ PyConst.col >= start && t.x ~/ PyConst.col < start + PyConst.sectionCols);
+      expect(inCity, isNotEmpty);
+      for (final t in inCity) {
+        // Ziele stehen in den niedrigen Lücken, nicht auf den Türmen.
+        expect(g.floorAt(t.x ~/ PyConst.col), lessThan(60));
+      }
     });
 
     test('Jedes Ziel steht auf ebenem Boden', () {
@@ -204,20 +255,145 @@ void main() {
       expect(g.score, before + 100);
     });
 
-    test('Feuerball ist unzerstörbar und tötet bei Berührung', () {
+    test('Feuerball lässt sich abschießen und tötet bei Berührung', () {
       final g = PyGame()..start();
       place(g, 1000);
       final f = PyEnemy(PyEnemyKind.fireball, 200, g.shipY, 0);
       g.enemies.add(f);
+      final before = g.score;
       g.shots.add(PyShot(205, g.shipY + 3));
       g.step(1 / 60, PyInput());
-      expect(f.alive, isTrue);
+      expect(f.alive, isFalse);
+      expect(g.score, before + 50);
+      expect(g.takeEvents(), contains('bang'));
       g.enemies.add(PyEnemy(PyEnemyKind.fireball, g.shipX + 5, g.shipY, 0));
       g.step(1 / 60, PyInput());
       expect(g.phase, PyPhase.dying);
     });
 
-    test('Feuerbälle erscheinen im Meteoritenfeld und melden sich', () {
+    test('Meteor hält drei Treffer aus', () {
+      final g = PyGame()..start();
+      place(g, 1000);
+      final m = PyEnemy(PyEnemyKind.meteor, 200, g.shipY - 6, 0);
+      g.enemies.add(m);
+      for (var i = 0; i < 3; i++) {
+        expect(m.alive, isTrue, reason: 'Treffer $i');
+        g.shots.add(PyShot(205, m.y + 12));
+        g.step(1 / 60, PyInput());
+      }
+      expect(m.alive, isFalse);
+      expect(g.score, 200);
+    });
+
+    test('Jäger verfolgt das Schiff in der Höhe', () {
+      final g = PyGame()..start();
+      place(g, 1000);
+      g.shipY = 120;
+      final h = PyEnemy(PyEnemyKind.hunter, 300, 40, -20);
+      g.enemies.add(h);
+      final y0 = h.y;
+      g.fuel = 100;
+      for (var i = 0; i < 30; i++) {
+        g.shipY = 120;
+        g.step(1 / 60, PyInput());
+      }
+      expect(h.y, greaterThan(y0 + 10));
+    });
+
+    test('Räuber schießt gezielt auf das Schiff', () {
+      final g = PyGame()..start();
+      place(g, 1000);
+      final r = PyEnemy(PyEnemyKind.raider, 280, 60, 0);
+      g.enemies.add(r);
+      var shot = false;
+      for (var i = 0; i < 150 && !shot; i++) {
+        g.step(1 / 60, PyInput());
+        shot = g.enemyShots.isNotEmpty || g.events.contains('eshot');
+      }
+      expect(shot, isTrue);
+    });
+
+    test('Geschütz schießt, ist abschießbar und gibt 200 Punkte', () {
+      final g = PyGame()..start();
+      final t = g.targets.firstWhere((t) => t.kind == PyTargetKind.turret);
+      g.scroll = t.x - 200;
+      g.shipX = 20;
+      g.shipY = 60;
+      final c = (t.x / PyConst.col).floor();
+      var fired = false;
+      for (var i = 0; i < 200 && !fired; i++) {
+        g.phase = PyPhase.playing;
+        g.fuel = 100;
+        g.shipY = 60;
+        g.scroll = t.x - 200;
+        g.step(1 / 60, PyInput());
+        fired = g.events.contains('eshot');
+      }
+      expect(fired, isTrue);
+      g.takeEvents();
+      g.phase = PyPhase.playing;
+      g.scroll = t.x - 200;
+      g.enemyShots.clear();
+      g.shots.add(PyShot(t.x - g.scroll + 3, g.groundY(c) - 5));
+      final before = g.score;
+      g.step(1 / 60, PyInput());
+      expect(t.alive, isFalse);
+      expect(g.score, before + 200);
+    });
+
+    test('Flammenauslass brennt zeitweise und ist unzerstörbar', () {
+      final g = PyGame()..start();
+      final t = g.targets.firstWhere((t) => t.kind == PyTargetKind.vent);
+      expect(t.shootable, isFalse);
+      final c = (t.x / PyConst.col).floor();
+      g.scroll = t.x - 55;
+      g.shipX = 50;
+      g.shots.add(PyShot(t.x - g.scroll + 3, g.groundY(c) - 3));
+      g.step(1 / 60, PyInput());
+      expect(t.alive, isTrue);
+      var died = false;
+      for (var i = 0; i < 260 && !died; i++) {
+        g.fuel = 100;
+        g.shipY = g.groundY(c) - 22;
+        g.scroll = t.x - 55;
+        g.enemies.clear();
+        g.enemyShots.clear();
+        g.step(1 / 60, PyInput());
+        died = g.phase == PyPhase.dying;
+      }
+      expect(died, isTrue);
+    });
+
+    test('Sieg über die Festung-Basis, Weiterspielen mit Punktestand in schnellerer Runde', () {
+      final g = PyGame()..start();
+      final t = g.targets.firstWhere((t) => t.kind == PyTargetKind.base);
+      g.scroll = t.x - 150;
+      g.score = 1000;
+      final c = (t.x / PyConst.col).floor();
+      g.shots.add(PyShot(t.x - g.scroll + 2, g.groundY(c) - 5));
+      final speed0 = g.speed;
+      g.step(1 / 60, PyInput());
+      expect(g.phase, PyPhase.won);
+      expect(g.takeEvents(), contains('won'));
+      expect(g.score, 1000 + 800 + 500 * 3);
+      final score = g.score;
+      g.continueRun();
+      expect(g.phase, PyPhase.playing);
+      expect(g.round, 1);
+      expect(g.score, score);
+      expect(g.lives, 3);
+      expect(g.scroll, 0);
+      expect(g.targets.every((t) => t.alive), isTrue);
+      expect(g.speed, greaterThan(speed0));
+    });
+
+    test('Nach dem Sieg ist weiterspielen nur dann möglich, wenn gewonnen wurde', () {
+      final g = PyGame()..start();
+      g.continueRun();
+      expect(g.round, 0);
+    });
+
+    test('Feuerbälle erscheinen im Meteorfeld und melden sich', () {
       final g = PyGame()..start();
       place(g, 2 * PyConst.sectionCols * PyConst.col + 100.0);
       g.step(1 / 60, PyInput());
@@ -261,6 +437,33 @@ void main() {
     });
   });
 
+  test('Alle Pixelbilder haben in jeder Zeile gleich viele Zeichen', () {
+    const all = {
+      'ship': pyShip,
+      'rocket': pyRocket,
+      'fuel': pyFuel,
+      'secret': pySecret,
+      'base': pyBase,
+      'turret': pyTurret,
+      'vent': pyVent,
+      'ufo': pyUfo,
+      'raider': pyRaider,
+      'hunter': pyHunter,
+      'fire': pyFire,
+      'meteor': pyMeteor,
+      'mine': pyMine,
+    };
+    all.forEach((name, s) {
+      final w = s.rows.first.length;
+      for (final r in s.rows) {
+        expect(r.length, w, reason: name);
+        for (final ch in r.split('')) {
+          if (ch != ' ') expect(s.colors.containsKey(ch), isTrue, reason: '$name: Farbe für "$ch"');
+        }
+      }
+    });
+  });
+
   test('Bestenliste: Pyrojet-Werte bleiben im JSON erhalten', () {
     final s = GameStats()..pyroDone(score: 4200, section: 2, bases: 1);
     final back = GameStats.parse(s.toJson());
@@ -287,6 +490,30 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('PAUSE'), findsOneWidget);
     expect(GameStats.parse(stows.gameStats.value).pyro.played, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Seite: Schwierigkeit wählen und HD-Darstellung zeichnet ohne Fehler', (tester) async {
+    stows.gameStats.value = '';
+    stows.pyroDiff.value = 1;
+    stows.pyroHd.value = true;
+    addTearDown(() {
+      stows.pyroHd.value = false;
+      stows.pyroDiff.value = 1;
+    });
+    tester.view.physicalSize = const Size(412, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: PyrojetPage()));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('pyro-diff')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pyro-diff-3')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(stows.pyroDiff.value, 3);
+    await tester.tap(find.byKey(const Key('pyro-field')));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const Key('pyro-diff')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

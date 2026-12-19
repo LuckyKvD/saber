@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/games/pyro_audio.dart';
 import 'package:saber/data/games/pyrojet.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/games/pyrojet_hd.dart';
 import 'package:saber/pages/games/win_celebration.dart';
 
 /// Farben des C64 (Colodore).
@@ -41,13 +42,13 @@ class PySprite {
 }
 
 const pyShip = PySprite([
-  '      ww        ',
-  '    ccwwcc      ',
-  '  bbbbbbbbbbbbc ',
-  'bbbbbbbbbbbbbbbc',
-  ' rrbbbbbbbbbbc  ',
-  '   rr  bbbb     ',
-], {'w': C64.white, 'c': C64.cyan, 'b': C64.lightBlue, 'r': C64.lightRed});
+  '         ww      ',
+  '     d   wwcc    ',
+  '   ddbbbbbbbbbc  ',
+  ' dbbbbbbbbbbbbbbw',
+  '   ddbbbbbbbbbc  ',
+  '     rr  bbbb    ',
+], {'w': C64.white, 'c': C64.cyan, 'b': C64.lightBlue, 'd': C64.blue, 'r': C64.lightRed});
 
 const pyRocket = PySprite([
   '  w  ',
@@ -89,6 +90,19 @@ const pyBase = PySprite([
   'ggggggggggggggggg ',
 ], {'r': C64.red, 'g': C64.grey, 'G': C64.darkGrey});
 
+const pyTurret = PySprite([
+  '    ww ',
+  '   ww  ',
+  ' ggggg ',
+  'ggrrggg',
+  'GGGGGGG',
+], {'w': C64.lightGrey, 'g': C64.grey, 'G': C64.darkGrey, 'r': C64.lightRed});
+
+const pyVent = PySprite([
+  ' oyyyo ',
+  'GGGGGGG',
+], {'o': C64.orange, 'y': C64.yellow, 'G': C64.darkGrey});
+
 const pyUfo = PySprite([
   '   cccc   ',
   ' cccwwccc ',
@@ -96,13 +110,49 @@ const pyUfo = PySprite([
   ' g r  r g ',
 ], {'c': C64.cyan, 'w': C64.white, 'g': C64.lightGrey, 'r': C64.lightRed});
 
+const pyRaider = PySprite([
+  'pp      pp',
+  'ppppppppp ',
+  ' ggrggggg ',
+  '  gggggg r',
+], {'p': C64.purple, 'g': C64.lightGreen, 'r': C64.red});
+
+const pyHunter = PySprite([
+  'r       r ',
+  'rrr   rrro',
+  'rooyyyyyow',
+  'rrr   rrro',
+  'r       r ',
+], {'r': C64.red, 'o': C64.orange, 'y': C64.yellow, 'w': C64.white});
+
 const pyFire = PySprite([
   '  oyyyy ',
   'oyywwwyy',
   ' oyyyyy ',
 ], {'o': C64.red, 'y': C64.yellow, 'w': C64.white});
 
-/// Zeichnet das Spiel in der festen Auflösung 320 × 200.
+const pyMeteor = PySprite([
+  '   bbbbbb   ',
+  ' bbbdbbbbbb ',
+  'bbbbbbbbdbbb',
+  'bdbbbbbbbbbb',
+  'bbbbbdbbbbbb',
+  'bbbbbbbbbdbb',
+  ' bbdbbbbbbb ',
+  '   bbbbbb   ',
+], {'b': C64.orange, 'd': C64.brown});
+
+const pyMine = PySprite([
+  '   g   ',
+  ' g ggg ',
+  ' ggrgg ',
+  'ggrrrgg',
+  ' ggrgg ',
+  ' g ggg ',
+  '   g   ',
+], {'g': C64.grey, 'r': C64.red});
+
+/// Zeichnet das Spiel im Pixel-Stil in der festen Auflösung 320 × 200.
 class PyPainter extends CustomPainter {
   PyPainter(this.g, this.tick, this.scan);
 
@@ -110,7 +160,9 @@ class PyPainter extends CustomPainter {
   final int tick;
   final bool scan;
 
-  static const _skyByFloor = [C64.black, C64.black, C64.black, C64.black, C64.black, C64.black];
+  static const _ground = [C64.green, C64.orange, C64.darkGrey, C64.blue, C64.grey, C64.orange, C64.lightBlue, C64.red, C64.brown, C64.purple, C64.darkGrey, C64.grey];
+  static const _top = [C64.lightGreen, C64.brown, C64.grey, C64.lightBlue, C64.lightGrey, C64.yellow, C64.white, C64.yellow, C64.orange, C64.lightBlue, C64.grey, C64.lightGrey];
+  static const _rock = [C64.brown, C64.brown, C64.darkGrey, C64.darkGrey, C64.darkGrey, C64.grey, C64.lightBlue, C64.darkGrey, C64.brown, C64.darkGrey, C64.darkGrey, C64.darkGrey];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -119,7 +171,7 @@ class PyPainter extends CustomPainter {
     canvas.scale(sc, sc);
     canvas.clipRect(const Rect.fromLTWH(0, 0, PyConst.w, PyConst.h));
     final p = Paint()..isAntiAlias = false;
-    p.color = _skyByFloor[g.section];
+    p.color = C64.black;
     canvas.drawRect(const Rect.fromLTWH(0, 0, PyConst.w, PyConst.h), p);
 
     // Sterne
@@ -135,9 +187,9 @@ class PyPainter extends CustomPainter {
     final off = g.scroll - c0 * PyConst.col;
     const cols = PyConst.w ~/ PyConst.col + 2;
     final sec = g.section;
-    final ground = [C64.green, C64.orange, C64.darkGrey, C64.lightBlue, C64.grey, C64.red][sec];
-    final top = [C64.lightGreen, C64.brown, C64.grey, C64.blue, C64.lightGrey, C64.lightRed][sec];
-    final rock = [C64.brown, C64.brown, C64.darkGrey, C64.darkGrey, C64.darkGrey, C64.darkGrey][sec];
+    final ground = _ground[sec];
+    final top = _top[sec];
+    final rock = _rock[sec];
     for (var i = 0; i < cols; i++) {
       final c = c0 + i;
       final x = i * PyConst.col - off;
@@ -166,8 +218,22 @@ class PyPainter extends CustomPainter {
         PyTargetKind.fuel => pyFuel,
         PyTargetKind.secret => pySecret,
         PyTargetKind.base => pyBase,
+        PyTargetKind.turret => pyTurret,
+        PyTargetKind.vent => pyVent,
       };
       _sprite(canvas, p, spr, tx, ty - t.rise, scale: spr == pyBase ? 3 : (t.width / spr.rows.first.length));
+      if (t.kind == PyTargetKind.vent) {
+        if (g.ventOn(t)) {
+          for (var k = 0; k < 4; k++) {
+            p.color = k.isEven ? C64.yellow : C64.orange;
+            final hgt = PyGame.ventFlame * (1 - k * 0.14) - (tick % 4) * 2;
+            canvas.drawRect(Rect.fromLTWH(tx + 3 + k, ty - hgt, t.width - 6 - k * 2, hgt), p);
+          }
+        } else if (g.ventWarn(t) && tick % 4 < 2) {
+          p.color = C64.red;
+          canvas.drawRect(Rect.fromLTWH(tx + 5, ty - 8, 5, 8), p);
+        }
+      }
       if (t.launched && t.kind == PyTargetKind.rocket) {
         p.color = tick % 4 < 2 ? C64.yellow : C64.orange;
         canvas.drawRect(Rect.fromLTWH(tx + 5, ty - t.rise + t.height, 5, 6), p);
@@ -176,15 +242,34 @@ class PyPainter extends CustomPainter {
 
     for (final e in g.enemies) {
       if (!e.alive) continue;
-      if (e.kind == PyEnemyKind.ufo) {
-        _sprite(canvas, p, pyUfo, e.x, e.y, scale: 2.7);
-      } else {
-        // Schweif
-        p.color = C64.red;
-        canvas.drawRect(Rect.fromLTWH(e.x + 22, e.y + 2, 26, 5), p);
-        p.color = C64.orange;
-        canvas.drawRect(Rect.fromLTWH(e.x + 22, e.y + 3, 18, 3), p);
-        _sprite(canvas, p, pyFire, e.x, e.y, scale: 3);
+      switch (e.kind) {
+        case PyEnemyKind.ufo:
+          _sprite(canvas, p, pyUfo, e.x, e.y, scale: 2.7);
+        case PyEnemyKind.raider:
+          _sprite(canvas, p, pyRaider, e.x, e.y, scale: 2.7);
+        case PyEnemyKind.hunter:
+          p.color = tick % 4 < 2 ? C64.yellow : C64.orange;
+          canvas.drawRect(Rect.fromLTWH(e.x + 27, e.y + 5, 8, 3), p);
+          _sprite(canvas, p, pyHunter, e.x, e.y, scale: 2.7);
+        case PyEnemyKind.fireball:
+          p.color = C64.red;
+          canvas.drawRect(Rect.fromLTWH(e.x + 22, e.y + 2, 26, 5), p);
+          p.color = C64.orange;
+          canvas.drawRect(Rect.fromLTWH(e.x + 22, e.y + 3, 18, 3), p);
+          _sprite(canvas, p, pyFire, e.x, e.y, scale: 3);
+        case PyEnemyKind.meteor:
+          _sprite(canvas, p, pyMeteor, e.x, e.y, scale: 3);
+          if (e.hp < 3) {
+            p.color = C64.black;
+            canvas.drawRect(Rect.fromLTWH(e.x + 10, e.y + 6, 2, 14), p);
+            if (e.hp < 2) canvas.drawRect(Rect.fromLTWH(e.x + 10, e.y + 12, 16, 2), p);
+          }
+        case PyEnemyKind.mine:
+          _sprite(canvas, p, pyMine, e.x, e.y, scale: 2.6);
+          if (tick % 20 < 10) {
+            p.color = C64.yellow;
+            canvas.drawRect(Rect.fromLTWH(e.x + 7, e.y + 7, 4, 4), p);
+          }
       }
     }
 
@@ -194,6 +279,10 @@ class PyPainter extends CustomPainter {
       canvas.drawRect(Rect.fromLTWH(s.x, s.y - 1, 14, 2), p);
       canvas.drawRect(Rect.fromLTWH(s.x + 6, s.y - 2, 8, 4), Paint()..isAntiAlias = false..color = C64.white);
     }
+    p.color = C64.lightRed;
+    for (final s in g.enemyShots) {
+      canvas.drawRect(Rect.fromCenter(center: Offset(s.x, s.y), width: 4, height: 4), p);
+    }
     p.color = C64.white;
     for (final b in g.bombs) {
       canvas.drawCircle(Offset(b.x, b.y), 3, p);
@@ -201,12 +290,12 @@ class PyPainter extends CustomPainter {
 
     // Schiff
     if (g.phase != PyPhase.dying && g.phase != PyPhase.over) {
-      _sprite(canvas, p, pyShip, g.shipX - 2, g.shipY - 2, scale: 2.2);
+      _sprite(canvas, p, pyShip, g.shipX, g.shipY, scale: 2);
       if (g.fuel > 0) {
         p.color = tick % 4 < 2 ? C64.yellow : C64.orange;
-        canvas.drawRect(Rect.fromLTWH(g.shipX - 9, g.shipY + 4, 8, 4), p);
+        canvas.drawRect(Rect.fromLTWH(g.shipX - 8, g.shipY + 4, 8, 4), p);
         p.color = C64.red;
-        canvas.drawRect(Rect.fromLTWH(g.shipX - 14, g.shipY + 5, 5, 2), p);
+        canvas.drawRect(Rect.fromLTWH(g.shipX - 13, g.shipY + 5, 5, 2), p);
       }
     }
 
@@ -235,6 +324,7 @@ class PyPainter extends CustomPainter {
     }
 
     _hud(canvas, p);
+    pyBanner(canvas, g, retro: true);
 
     if (scan) {
       final sp = Paint()..color = const Color(0x33000000);
@@ -260,19 +350,16 @@ class PyPainter extends CustomPainter {
   void _hud(Canvas canvas, Paint p) {
     p.color = C64.black;
     canvas.drawRect(const Rect.fromLTWH(0, 0, PyConst.w, PyConst.hud), p);
-    _text(canvas, 'PUNKTE ${g.score.toString().padLeft(6, '0')}', 4, 4, C64.white);
-    _text(canvas, 'REKORD ${g.best.toString().padLeft(6, '0')}', 118, 4, C64.lightGrey);
-    _text(canvas, 'x${g.lives}', 244, 4, C64.cyan);
-    _text(canvas, '${g.section + 1}/6', 280, 4, C64.yellow);
-    // Treibstoff
-    final low = g.fuel < 25;
-    p.color = C64.darkGrey;
-    canvas.drawRect(const Rect.fromLTWH(4, 12, 100, 2), p);
-    p.color = low && tick % 6 < 3 ? C64.red : C64.lightGreen;
-    canvas.drawRect(Rect.fromLTWH(4, 12, g.fuel.clamp(0, 100).toDouble(), 2), p);
+    pyHud(canvas, g, tick);
   }
 
-  void _text(Canvas canvas, String s, double x, double y, Color c) {
+  @override
+  bool shouldRepaint(PyPainter old) => true;
+}
+
+/// Anzeige oben (Punkte, Rekord, Leben, Abschnitt, Treibstoff): in beiden Darstellungen gleich.
+void pyHud(Canvas canvas, PyGame g, int tick) {
+  void text(String s, double x, double y, Color c) {
     final tp = TextPainter(
       text: TextSpan(text: s, style: TextStyle(color: c, fontSize: 8, fontFamily: 'monospace', fontWeight: FontWeight.bold, height: 1)),
       textDirection: TextDirection.ltr,
@@ -280,8 +367,30 @@ class PyPainter extends CustomPainter {
     tp.paint(canvas, Offset(x, y));
   }
 
-  @override
-  bool shouldRepaint(PyPainter old) => true;
+  final p = Paint()..isAntiAlias = false;
+  text('PUNKTE ${g.score.toString().padLeft(6, '0')}', 4, 3, C64.white);
+  text('REKORD ${g.best.toString().padLeft(6, '0')}', 112, 3, C64.lightGrey);
+  text('x${g.lives}', 232, 3, C64.cyan);
+  text('${g.round > 0 ? 'R${g.round + 1} ' : ''}${g.section + 1}/${PyConst.sections}', 262, 3, C64.yellow);
+  final low = g.fuel < 25;
+  p.color = C64.darkGrey;
+  canvas.drawRect(const Rect.fromLTWH(4, 12, 100, 2), p);
+  p.color = low && tick % 6 < 3 ? C64.red : C64.lightGreen;
+  canvas.drawRect(Rect.fromLTWH(4, 12, g.fuel.clamp(0, 100).toDouble(), 2), p);
+}
+
+/// Blendet kurz den Namen des Abschnitts ein.
+void pyBanner(Canvas canvas, PyGame g, {required bool retro}) {
+  if (g.banner <= 0 || g.phase != PyPhase.playing) return;
+  final a = g.banner > 0.5 ? 1.0 : g.banner / 0.5;
+  final tp = TextPainter(
+    text: TextSpan(
+      text: '${g.section + 1}  ${g.sectionName.toUpperCase()}',
+      style: TextStyle(color: C64.white.withValues(alpha: a), fontSize: 13, fontFamily: 'monospace', fontWeight: FontWeight.bold, height: 1, letterSpacing: retro ? 0 : 2),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  tp.paint(canvas, Offset((PyConst.w - tp.width) / 2, PyConst.hud + 8));
 }
 
 class PyrojetPage extends StatefulWidget {
@@ -292,7 +401,7 @@ class PyrojetPage extends StatefulWidget {
 }
 
 class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStateMixin {
-  late final PyGame _g;
+  late PyGame _g;
   final _in = PyInput();
   final _touch = PyInput();
   final _keys = <LogicalKeyboardKey>{};
@@ -302,17 +411,32 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
   int _tick = 0;
   bool _paused = false;
   bool _counted = false;
+  int _basesCounted = 0;
   bool _scan = false;
   double _ufoAcc = 0;
 
   @override
   void initState() {
     super.initState();
-    _g = PyGame(seed: 7, classic: stows.pyroClassic.value);
-    _g.best = GameStats.parse(stows.gameStats.value).pyro.bestScore;
+    _g = _newGame();
     _ticker = createTicker(_onTick)..start();
     PyroAudio.preload();
     PyroAudio.musicStart();
+  }
+
+  PyGame _newGame() {
+    final g = PyGame(seed: 7, classic: stows.pyroClassic.value, difficulty: PyDifficulty.values[stows.pyroDiff.value.clamp(0, PyDifficulty.values.length - 1)]);
+    g.best = GameStats.parse(stows.gameStats.value).pyro.bestScore;
+    return g;
+  }
+
+  void _setDiff(int d) {
+    if (_g.phase != PyPhase.ready && _g.phase != PyPhase.over) return;
+    stows.pyroDiff.value = d;
+    _g = _newGame();
+    _counted = false;
+    _basesCounted = 0;
+    setState(() {});
   }
 
   @override
@@ -331,7 +455,7 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
       _g.step(dt, _in);
       for (final ev in _g.takeEvents()) {
         final snd = PyroAudio.sounds[ev];
-        if (snd != null) PyroAudio.sfx(snd, scale: ev == 'bang' ? 0.8 : 1);
+        if (snd != null) PyroAudio.sfx(snd, scale: PyroAudio.soundScale[ev] ?? 1);
         PyroAudio.rumble(ev);
       }
       _ufoAcc -= dt;
@@ -340,9 +464,10 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
         _ufoAcc = 0.5;
       }
       _tick++;
-      if (_g.phase == PyPhase.over && !_counted) {
+      if ((_g.phase == PyPhase.over || _g.phase == PyPhase.won) && !_counted) {
         _counted = true;
-        final s = GameStats.parse(stows.gameStats.value)..pyroDone(score: _g.score, section: _g.bestSection, bases: _g.basesDown);
+        final s = GameStats.parse(stows.gameStats.value)..pyroDone(score: _g.score, section: _g.bestSection, bases: _g.basesDown - _basesCounted);
+        _basesCounted = _g.basesDown;
         stows.gameStats.value = s.toJson();
       }
     }
@@ -363,6 +488,16 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
     final k = e.logicalKey;
     if (e is KeyDownEvent) {
       _keys.add(k);
+      if (_g.phase == PyPhase.won) {
+        if (k == LogicalKeyboardKey.gameButtonA || k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.gameButtonStart) {
+          _continue();
+          return KeyEventResult.handled;
+        }
+        if (k == LogicalKeyboardKey.gameButtonB || k == LogicalKeyboardKey.keyN) {
+          _newFlight();
+          return KeyEventResult.handled;
+        }
+      }
       if (_g.phase == PyPhase.ready || _g.phase == PyPhase.over) {
         if (k == LogicalKeyboardKey.gameButtonA || k == LogicalKeyboardKey.gameButtonB || k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.gameButtonStart) {
           _begin();
@@ -379,10 +514,29 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
     return KeyEventResult.ignored;
   }
 
+  void _continue() {
+    if (_g.phase != PyPhase.won) return;
+    _g.continueRun();
+    _counted = false;
+    setState(() {});
+  }
+
+  void _newFlight() {
+    _g.reset();
+    _counted = false;
+    _basesCounted = 0;
+    _g.start();
+    final s = GameStats.parse(stows.gameStats.value);
+    s.pyro.played++;
+    stows.gameStats.value = s.toJson();
+    setState(() {});
+  }
+
   void _begin() {
     if (_g.phase == PyPhase.over) {
       _g.reset();
       _counted = false;
+      _basesCounted = 0;
     }
     if (_g.phase == PyPhase.ready) {
       _g.start();
@@ -560,6 +714,8 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
                 if (v == 'modern') _setClassic(false);
                 if (v == 'touch') stows.pyroTouch.value = !stows.pyroTouch.value;
                 if (v == 'scan') _scan = !_scan;
+                if (v == 'hd') stows.pyroHd.value = !stows.pyroHd.value;
+                if (v.startsWith('diff')) _setDiff(int.parse(v.substring(4)));
                 if (v == 'stats') await showGameStats(context);
                 if (v == 'sound') await _soundSheet();
                 setState(() {});
@@ -568,7 +724,10 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
                 PopupMenuItem(value: 'classic', child: Text('${_g.classic ? '✓ ' : ''}Eine Taste: Laser und Bombe')),
                 PopupMenuItem(value: 'modern', child: Text('${_g.classic ? '' : '✓ '}Zwei Tasten: A Laser, B Bombe')),
                 PopupMenuItem(value: 'touch', child: Text('${stows.pyroTouch.value ? '✓ ' : ''}Touch-Tasten zeigen')),
-                PopupMenuItem(value: 'scan', child: Text('${_scan ? '✓ ' : ''}Zeilenraster')),
+                PopupMenuItem(value: 'hd', child: Text('${stows.pyroHd.value ? '✓ ' : ''}Hochauflösend (HD-Retro)')),
+                if (!stows.pyroHd.value) PopupMenuItem(value: 'scan', child: Text('${_scan ? '✓ ' : ''}Zeilenraster')),
+                for (final d in PyDifficulty.values)
+                  PopupMenuItem(value: 'diff${d.index}', enabled: _g.phase == PyPhase.ready || _g.phase == PyPhase.over, child: Text('${_g.difficulty == d ? '✓ ' : ''}Schwierigkeit: ${d.label}')),
                 const PopupMenuItem(value: 'sound', child: Text('Ton, Musik und Rüttler …')),
                 const PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
               ],
@@ -609,16 +768,17 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
       child: Stack(
         fit: StackFit.expand,
         children: [
-          CustomPaint(painter: PyPainter(_g, _tick, _scan)),
-          if (_g.phase == PyPhase.ready) _msg('PYROJET', 'Tippen oder Taste A zum Start'),
-          if (_g.phase == PyPhase.over) _msg('FLUG BEENDET', '${_g.score} Punkte · tippen für neuen Flug'),
+          CustomPaint(painter: stows.pyroHd.value ? PyHdPainter(_g, _tick) : PyPainter(_g, _tick, _scan)),
+          if (_g.phase == PyPhase.ready) _msg('PYROJET', 'Tippen oder Taste A zum Start', diff: true),
+          if (_g.phase == PyPhase.over) _msg('FLUG BEENDET', '${_g.score} Punkte · Abschnitt ${_g.bestSection + 1} von ${PyConst.sections}\ntippen für neuen Flug', diff: true),
+          if (_g.phase == PyPhase.won) _won(),
           if (_paused) _msg('PAUSE', 'Start-Taste oder Pause-Knopf'),
         ],
       ),
     );
   }
 
-  Widget _msg(String a, String b) => Center(
+  Widget _msg(String a, String b, {bool diff = false}) => Center(
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       color: const Color(0xCC000000),
@@ -626,7 +786,51 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(a, style: const TextStyle(color: C64.yellow, fontSize: 22, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
-          Text(b, style: const TextStyle(color: C64.white, fontSize: 12, fontFamily: 'monospace')),
+          Text(b, textAlign: TextAlign.center, style: const TextStyle(color: C64.white, fontSize: 12, fontFamily: 'monospace')),
+          if (diff) ...[const SizedBox(height: 6), _diffChips()],
+        ],
+      ),
+    ),
+  );
+
+  Widget _diffChips() => Wrap(
+    key: const Key('pyro-diff'),
+    spacing: 4,
+    children: [
+      for (final d in PyDifficulty.values)
+        GestureDetector(
+          key: Key('pyro-diff-${d.index}'),
+          onTap: () => _setDiff(d.index),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(color: _g.difficulty == d ? C64.yellow : C64.darkGrey, borderRadius: BorderRadius.circular(4)),
+            child: Text(d.label, style: TextStyle(color: _g.difficulty == d ? C64.black : C64.white, fontSize: 11, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
+          ),
+        ),
+    ],
+  );
+
+  Widget _won() => Center(
+    child: Container(
+      key: const Key('pyro-won'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      color: const Color(0xDD000000),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('SIEG!', style: TextStyle(color: C64.yellow, fontSize: 24, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
+          Text('${_g.score} Punkte', style: const TextStyle(color: C64.white, fontSize: 14, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
+          Text('Rekord ${_g.best} · ${_g.difficulty.label}', style: const TextStyle(color: C64.lightGrey, fontSize: 11, fontFamily: 'monospace')),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FilledButton(key: const Key('pyro-continue'), onPressed: _continue, child: const Text('Weiterspielen')),
+              const SizedBox(width: 8),
+              OutlinedButton(key: const Key('pyro-newflight'), onPressed: _newFlight, child: const Text('Neuer Flug')),
+            ],
+          ),
+          const Text('Weiter: schneller, mehr Gegner', style: TextStyle(color: C64.lightGrey, fontSize: 10, fontFamily: 'monospace')),
         ],
       ),
     ),
@@ -644,10 +848,12 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
                 const SizedBox(height: 2),
                 LinearProgressIndicator(value: (_g.fuel / 100).clamp(0, 1), minHeight: 10, color: _g.fuel < 25 ? C64.red : C64.lightGreen, backgroundColor: C64.darkGrey),
                 const SizedBox(height: 6),
-                Text('ABSCHNITT ${_g.section + 1} VON 6', style: _mono(C64.yellow)),
+                Text('ABSCHNITT ${_g.section + 1} VON ${PyConst.sections} · ${_g.sectionName.toUpperCase()}', style: _mono(C64.yellow)),
                 const SizedBox(height: 2),
                 LinearProgressIndicator(value: ((_g.scroll / PyConst.col) / _g.totalCols).clamp(0, 1), minHeight: 6, color: C64.cyan, backgroundColor: C64.darkGrey),
                 const SizedBox(height: 6),
+                Text('${_g.difficulty.label.toUpperCase()}${_g.round > 0 ? ' · RUNDE ${_g.round + 1}' : ''}', style: _mono(C64.cyan)),
+                const SizedBox(height: 2),
                 Text('REKORD ${_g.best} · weitester Abschnitt ${best.bestSection == 0 ? '–' : best.bestSection}', style: _mono(C64.lightGrey)),
               ],
             ),

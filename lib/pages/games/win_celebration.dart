@@ -38,7 +38,7 @@ Future<void> showGameStats(BuildContext context) {
             block('Pyrojet', [
               'Flüge: ${g.pyro.played}',
               'Beste Punktzahl: ${g.pyro.bestScore}',
-              'Weitester Abschnitt: ${g.pyro.bestSection == 0 ? '–' : g.pyro.bestSection} von 6',
+              'Weitester Abschnitt: ${g.pyro.bestSection == 0 ? '–' : g.pyro.bestSection} von 12',
               'Basen zerstört: ${g.pyro.bases}',
             ]),
             block('Mau-Mau', [

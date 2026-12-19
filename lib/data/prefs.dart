@@ -361,6 +361,9 @@ class Stows {
   final pyroSfx = PlainStow('pyroSfx', true, volatile: !_isOnMainIsolate);
   final pyroSfxVol = PlainStow('pyroSfxVol', 0.8, volatile: !_isOnMainIsolate);
   final pyroRumble = PlainStow('pyroRumble', true, volatile: !_isOnMainIsolate);
+  /// Pyrojet: Schwierigkeitsgrad (0 leicht bis 3 extrem) und Darstellung (true = hochauflösend).
+  final pyroDiff = PlainStow('pyroDiff', 1, volatile: !_isOnMainIsolate);
+  final pyroHd = PlainStow('pyroHd', false, volatile: !_isOnMainIsolate);
   /// Pyrojet: eigene Musikdatei (leer = mitgelieferte Schleife).
   final pyroMusicPath = PlainStow('pyroMusicPath', '', volatile: !_isOnMainIsolate);
 
