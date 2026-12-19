@@ -1792,6 +1792,6 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 ## Version 1.34.5: Kopfleisten in tief verschachtelten Mails, Spielkacheln noch kleiner
 
-- Der Mail-Aufbereiter löste tief verschachtelte Tabellen in untereinander stehende Blöcke auf, auch eine Kopfleiste mit Logo und Symbolen nebeneinander. Reine Abstandszellen (`&nbsp;`) und eine Abstandszeile mit `colspan` verhinderten die Ausnahme für kompakte Raster. Jetzt bleibt eine Tabelle ohne Unter-Tabellen mit kurzen Zellen und mindestens einer Zeile mit zwei Inhaltszellen eine Tabelle; Abstandszellen zählen dabei nicht.
-- Spielkacheln: Höhe 88 statt 112, Icon 18, Schrift etwas kleiner.
+- Der Mail-Aufbereiter löste tief verschachtelte Tabellen in untereinander stehende Blöcke auf, auch eine Kopfleiste mit Logo und Symbolen nebeneinander. Reine Abstandszellen (`&nbsp;`) und eine Abstandszeile mit `colspan` verhinderten die Ausnahme für kompakte Raster. Jetzt bleibt eine Tabelle ohne Unter-Tabellen mit kurzen Zellen und mindestens einer Zeile mit zwei Bildzellen eine Tabelle; Abstandszellen zählen dabei nicht.
+- Spielkacheln: Höhe 90 statt 112, Icon 18, Schrift etwas kleiner.
 - Test: Kopfleiste mit drei Symbolen in vierfach verschachtelter Mail bleibt eine Zeile (erfundene Werte).

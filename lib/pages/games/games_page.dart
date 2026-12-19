@@ -50,7 +50,7 @@ class _GamesPageState extends State<GamesPage> {
           Widget tile(String key, GameIconKind icon, String title, String sub, Color c1, Color c2, Widget Function() page) {
             return SizedBox(
               width: tileW,
-              height: 88,
+              height: 90,
               child: Material(
                 key: Key('game-$key'),
                 color: Colors.transparent,
@@ -64,12 +64,12 @@ class _GamesPageState extends State<GamesPage> {
                   child: InkWell(
                     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page())),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(4),
+                            padding: const EdgeInsets.all(3),
                             decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x22000000)),
                             child: GameIcon(icon, size: 18),
                           ),
