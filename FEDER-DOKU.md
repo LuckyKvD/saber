@@ -1783,3 +1783,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Alle Kacheln sind gleich hoch (112) und das Icon nur noch halb so groß (22 statt bis zu 43). Die Untertitel sind kürzer und auf zwei Zeilen begrenzt; vorher machte eine dritte Zeile (Sperrstein, Skat) die Kachel höher als die anderen.
 - Das Sperrstein-Icon ist wieder in voller Größe gezeichnet, weil es nun wie alle anderen im gleichen Kreis steht.
+
+## Version 1.34.4: Mails mit `display:block` an Tabellenzellen
+
+- Benachrichtigungs-Mails (z. B. von sozialen Netzwerken) setzen `display:block` an Tabellenzellen, auch an reine Abstandszellen. Im Browser bleiben das Zellen einer Zeile, die Anzeige stellte sie untereinander und die Kopfleiste mit Logo und Symbolen zerfiel in eine Spalte mit großen Lücken.
+- Der Mail-Aufbereiter ignoriert `display` an `td`/`th` jetzt allgemein (`display:none` bleibt).
+- Test mit einer nachgebauten Zeile (erfundene Werte).

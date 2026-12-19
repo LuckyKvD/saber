@@ -176,6 +176,16 @@ void main() {
       expect(h, contains('padding:9px'));
       expect(h, contains('text-align:right'));
     });
+
+    test('Zellen mit display:block bleiben Zellen, display:none bleibt', () {
+      final h = sanitizeMailHtml(
+        '<table><tr><td width="32" style="display:block;width:32px;color:#111">A</td><td style="display:block">B</td><td style="display:none">C</td></tr></table>',
+      ).html;
+      expect(RegExp(r'<td[^>]*display:\s*block').hasMatch(h), isFalse);
+      expect(h, contains('width:32px'));
+      expect(h, contains('color:#111'));
+      expect(h, contains('display:none'));
+    });
   });
 
 }

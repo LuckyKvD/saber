@@ -271,6 +271,17 @@ void _hideInvisible(Element root) {
   }
 }
 
+/// Tabellenzellen mit `display:block` (Facebook, andere Benachrichtigungen): Im Browser bleiben sie Zellen einer Zeile,
+/// die Anzeige machte daraus untereinander stehende Blöcke. `display` wird an Zellen deshalb ignoriert (außer `none`).
+void _cellDisplay(Element root) {
+  for (final e in root.querySelectorAll('td[style], th[style]')) {
+    final st = e.attributes['style']!;
+    if (!_hasCss(st, 'display')) continue;
+    if (RegExp(r'(^|;)\s*display\s*:\s*none', caseSensitive: false).hasMatch(st)) continue;
+    e.attributes['style'] = _stripCss(st, ['display']);
+  }
+}
+
 /// `text-transform` kennt die Anzeige nicht (Beschriftungen wie „SPIELE“): die Texte werden gleich umgesetzt.
 void _textTransform(Element root) {
   String conv(String t, String how) {
@@ -390,6 +401,7 @@ CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, 
   final body = doc.body ?? doc.documentElement!;
   clean(body);
   _hideInvisible(body);
+  _cellDisplay(body);
   _textTransform(body);
   _fixImages(body);
   _widenTables(body);
