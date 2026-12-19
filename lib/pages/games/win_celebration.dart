@@ -64,6 +64,13 @@ Future<void> showGameStats(BuildContext context) {
               if (g.ludoPlayers().isEmpty) 'Noch keine Partie.',
               for (final e in g.ludoPlayers().take(10)) '${e.key}: ${e.value.won} Siege aus ${e.value.played} Partien · Serie ${e.value.bestStreak}',
             ]),
+            block('Sperrstein gegen den Computer', [
+              for (var l = 1; l <= 3; l++) '${const ['Leicht', 'Mittel', 'Schwer'][l - 1]}: ${g.duel('sperr$l').won} Siege · ${g.duel('sperr$l').lost} Niederlagen (Serie ${g.duel('sperr$l').bestStreak})',
+            ]),
+            block('Sperrstein: Spieler', [
+              if (g.sperrPlayers().isEmpty) 'Noch keine Partie.',
+              for (final e in g.sperrPlayers().take(10)) '${e.key}: ${e.value.won} Siege aus ${e.value.played} Partien · Serie ${e.value.bestStreak}',
+            ]),
             block('Schebulon gegen den Computer', [
               for (var l = 1; l <= 3; l++) '${const ['Leicht', 'Mittel', 'Schwer'][l - 1]}: ${g.duel('schebulon$l').won} Siege · ${g.duel('schebulon$l').lost} Niederlagen (Serie ${g.duel('schebulon$l').bestStreak})',
             ]),

@@ -4,7 +4,7 @@ import 'package:flutter/painting.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Welches Spiel das Symbol zeigt.
-enum GameIconKind { solitaer, maumau, skat, schach, dame, ludo, schebulon, backgammon }
+enum GameIconKind { solitaer, maumau, skat, schach, dame, ludo, schebulon, backgammon, sperrstein }
 
 /// Selbst gezeichnetes Symbol je Spiel (eigene Formen, keine fremden Bilder).
 class GameIcon extends StatelessWidget {
@@ -46,6 +46,8 @@ class GameIconPainter extends CustomPainter {
         _dice(canvas);
       case GameIconKind.backgammon:
         _backgammon(canvas);
+      case GameIconKind.sperrstein:
+        _sperrstein(canvas);
     }
     canvas.restore();
   }
@@ -183,6 +185,43 @@ class GameIconPainter extends CustomPainter {
     }
     star.close();
     c.drawPath(star, Paint()..color = const Color(0xFFFFB300));
+  }
+
+  void _sperrstein(Canvas c) {
+    // Drei Bahnen mit Querwegen, oben das Ziel, auf einem Weg ein Sperrstein, unten eine Figur.
+    final road = Paint()
+      ..color = const Color(0xFFFFF6DF)
+      ..strokeWidth = 7
+      ..strokeCap = StrokeCap.round;
+    c.drawLine(const Offset(16, 78), const Offset(84, 78), road);
+    c.drawLine(const Offset(16, 52), const Offset(84, 52), road);
+    c.drawLine(const Offset(16, 28), const Offset(84, 28), road);
+    c.drawLine(const Offset(30, 78), const Offset(30, 52), road);
+    c.drawLine(const Offset(70, 52), const Offset(70, 28), road);
+    c.drawLine(const Offset(50, 28), const Offset(50, 12), road);
+    for (final p in const [Offset(30, 78), Offset(70, 78), Offset(30, 52), Offset(50, 52), Offset(70, 52), Offset(30, 28), Offset(50, 28), Offset(70, 28)]) {
+      c.drawCircle(p, 4.5, Paint()..color = const Color(0xFFFFF6DF));
+      c.drawCircle(p, 4.5, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.2..color = Colors.black45);
+    }
+    // Ziel
+    c.drawCircle(const Offset(50, 12), 8, Paint()..color = const Color(0xFFFFD54F));
+    c.drawCircle(const Offset(50, 12), 8, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.5..color = Colors.black54);
+    // Sperrstein
+    final stone = RRect.fromRectAndRadius(const Rect.fromLTWH(61, 36, 18, 26), const Radius.circular(5));
+    c.drawShadow(Path()..addRRect(stone), Colors.black, 2, false);
+    c.drawRRect(stone, Paint()..color = Colors.white);
+    c.save();
+    c.clipRRect(stone);
+    final red = Paint()..color = const Color(0xFFD32F2F);
+    for (var i = 0; i < 4; i++) {
+      final x = 58.0 + i * 9;
+      c.drawPath(Path()..moveTo(x, 62)..lineTo(x + 4.5, 62)..lineTo(x + 17, 36)..lineTo(x + 12.5, 36)..close(), red);
+    }
+    c.restore();
+    c.drawRRect(stone, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.4..color = const Color(0xFF5D1010));
+    // Figur
+    c.drawCircle(const Offset(30, 78), 7, Paint()..color = const Color(0xFFFDD835));
+    c.drawCircle(const Offset(30, 78), 7, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.5..color = Colors.black87);
   }
 
   void _die(Canvas c, Rect r, double angle, List<Offset> pips) {

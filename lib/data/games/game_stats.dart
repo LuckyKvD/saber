@@ -193,6 +193,29 @@ class GameStats {
     }
   }
 
+  /// Eine Sperrstein-Partie ist zu Ende. [humans] = Namen der menschlichen Spieler, [winner] = Name des Siegers (oder null, wenn der Computer gewann),
+  /// [level] = Computerstufe, falls Computer mitspielten.
+  void sperrDone({required List<String> humans, required String? winner, int? level}) {
+    for (final n in humans) {
+      duelDone('sperrP:$n', n == winner);
+    }
+    if (level != null) duelDone('sperr$level', winner != null);
+    final names = duels.keys.where((k) => k.startsWith('sperrP:')).toList()..sort((a, b) => duels[b]!.played.compareTo(duels[a]!.played));
+    for (final k in names.skip(30)) {
+      duels.remove(k);
+    }
+  }
+
+  /// Menschliche Sperrstein-Spieler, beste zuerst (Siege, dann Quote).
+  List<MapEntry<String, WlRecord>> sperrPlayers() {
+    final l = [for (final e in duels.entries) if (e.key.startsWith('sperrP:')) MapEntry(e.key.substring(7), e.value)];
+    l.sort((a, b) {
+      final c = b.value.won.compareTo(a.value.won);
+      return c != 0 ? c : a.value.played.compareTo(b.value.played);
+    });
+    return l;
+  }
+
   /// Eine Schebulon-Partie ist zu Ende. [humans] = Namen der menschlichen Spieler, [winners] = Namen der Sieger,
   /// [level] = Computerstufe, falls Computer mitspielten (dann zählt ein Sieg eines Menschen als Sieg gegen den Computer).
   void schebulonDone({required List<String> humans, required List<String> winners, int? level}) {

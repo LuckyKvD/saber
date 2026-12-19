@@ -86,10 +86,10 @@ class _FigureStyleDialogState extends State<_FigureStyleDialog> {
                   onSelectionChanged: (s) => stows.figureStyle.value = s.first,
                 ),
                 const SizedBox(height: 10),
-                if (!f.any && f.hands == 0 && f.boards == 0)
+                if (!f.any && f.hands == 0 && f.boards == 0 && f.sperr == 0)
                   const Text('Noch kein Figurensatz eingelesen. Wähle dafür das ZIP mit den Figuren (Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp, bg_w_1.webp).', key: Key('figure-status'))
                 else
-                  Text('Ludo: ${state(f.hasLudo, f.ludo, FigureImages.ludoCount)}\nSchach: ${state(f.hasSchach, f.schach, FigureImages.schachCount)}\nDame: ${state(f.hasDame, f.dame, FigureImages.dameCount)}\nBackgammon: ${state(f.hasBg, f.backgammon, FigureImages.bgCount)}\nHände: ${state(f.hasHands, f.hands, 4)}\nBretter: ${f.boards} von 4', key: const Key('figure-status')),
+                  Text('Ludo: ${state(f.hasLudo, f.ludo, FigureImages.ludoCount)}\nSchach: ${state(f.hasSchach, f.schach, FigureImages.schachCount)}\nDame: ${state(f.hasDame, f.dame, FigureImages.dameCount)}\nBackgammon: ${state(f.hasBg, f.backgammon, FigureImages.bgCount)}\nHände: ${state(f.hasHands, f.hands, 4)}\nBretter: ${f.boards} von 4\nSperrstein: ${f.sperr > 0 ? 'vorhanden' : 'fehlt (optional)'}', key: const Key('figure-status')),
                 const SizedBox(height: 12),
                 const Text('Tempo der Computerzüge'),
                 const SizedBox(height: 6),
@@ -126,7 +126,7 @@ class _FigureStyleDialogState extends State<_FigureStyleDialog> {
             ),
           ),
           actions: [
-            if (f.ludo + f.schach + f.dame + f.backgammon + f.hands + f.boards > 0) TextButton(key: const Key('figure-remove'), onPressed: _busy ? null : _remove, child: const Text('Satz löschen')),
+            if (f.ludo + f.schach + f.dame + f.backgammon + f.hands + f.boards + f.sperr > 0) TextButton(key: const Key('figure-remove'), onPressed: _busy ? null : _remove, child: const Text('Satz löschen')),
             TextButton(key: const Key('figure-import'), onPressed: _busy ? null : _import, child: const Text('ZIP einlesen …')),
             FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Fertig')),
           ],

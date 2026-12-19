@@ -161,7 +161,7 @@ Future<SavedGame?> showSavedGamesDialog(BuildContext context, String game, {Stri
                           dense: true,
                           selected: g.id == currentId,
                           title: Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: Text('${duelModeText(g)} · ${(g.game == 'ludo' || g.game == 'schebulon') ? '' : '${g.moves.length} Züge · '}${g.result ?? 'läuft'}'),
+                          subtitle: Text('${duelModeText(g)} · ${(g.game == 'ludo' || g.game == 'schebulon' || g.game == 'sperrstein') ? '' : '${g.moves.length} Züge · '}${g.result ?? 'läuft'}'),
                           onTap: () => Navigator.pop(c, g),
                           trailing: IconButton(
                             key: Key('saved-del-${g.id}'),

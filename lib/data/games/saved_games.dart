@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:saber/data/prefs.dart';
 
 /// Eine gemerkte Partie. Schach und Dame speichern die Züge (und werden daraus wieder aufgebaut),
-/// Ludo speichert den kompletten Stand in [extra].
+/// Ludo und Sperrstein speichern den kompletten Stand in [extra].
 class SavedGame {
   SavedGame({
     required this.id,
@@ -23,7 +23,7 @@ class SavedGame {
 
   final String id;
 
-  /// `schach`, `dame`, `backgammon`, `ludo` oder `schebulon`.
+  /// `schach`, `dame`, `backgammon`, `ludo`, `schebulon` oder `sperrstein`.
   final String game;
   String name;
 

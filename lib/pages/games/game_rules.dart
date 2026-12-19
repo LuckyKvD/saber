@@ -72,6 +72,17 @@ const gameRules = <String, List<(String, String)>>{
     ('Eigene Figuren', 'Zwei eigene Figuren dürfen nicht auf demselben Feld stehen. Die Startfelder musst du freimachen, wenn du eine neue Figur setzen willst.'),
     ('Ziellinie', 'Hast du das Brett umrundet, biegst du auf die Zielgerade deiner Farbe ab. Ins Ziel kommst du nur mit der genauen Augenzahl.'),
   ],
+  'sperrstein': [
+    ('Ziel', 'Bringe als Erster eine einzige deiner vier Figuren ins Ziel (goldener Stern oben). Die anderen drei helfen dir unterwegs oder halten die Gegner auf.'),
+    ('Start', 'Alle Figuren warten im Haus der eigenen Farbe. Das Haus zählt als ein Schritt vor dem Startfeld in der untersten Reihe: Mit jeder Zahl darfst du eine Figur einsetzen und die übrigen Schritte gleich weiterziehen.'),
+    ('Ziehen', 'Würfle und ziehe eine Figur genau so viele Felder weit, wie der Würfel zeigt. Du darfst die Richtung an jeder Kreuzung wählen, aber kein Feld in einem Zug zweimal betreten. Tippe erst die leuchtende Figur an, dann das Zielfeld. Es gibt keinen zweiten Wurf nach einer 6.'),
+    ('Überspringen', 'Figuren, eigene und fremde, darfst du überspringen. Auf einer eigenen Figur darfst du nicht landen.'),
+    ('Schlagen', 'Landest du auf einer fremden Figur, muss sie zurück ins Haus.'),
+    ('Sperrsteine', 'Sperrsteine darfst du nicht überspringen. Du darfst nur genau auf ihnen landen. Dann nimmst du den Stein mit und setzt ihn auf ein beliebiges freies Feld, nur nicht in die unterste Reihe und nicht auf das Ziel. Setze ihn dorthin, wo er einen Gegner am meisten bremst.'),
+    ('Ins Ziel', 'Das Ziel erreichst du nur mit der genau passenden Augenzahl. Vor dem Ziel liegt ein Tor. Steht dort ein Sperrstein, musst du genau auf ihm landen, um ihn wegzunehmen.'),
+    ('Kein Zug', 'Gibt es mit der gewürfelten Zahl keinen Zug, ist der Nächste dran.'),
+    ('Am Tisch', 'Liegt das Tablet zwischen den Spielern, dreht sich das Brett mit Würfel und Hinweis zum Spieler am Zug. Zu zweit sitzt ihr gegenüber, zu dritt und viert rundum. Bei Computerzügen dreht es sich nicht.'),
+  ],
 };
 
 /// Regelblatt als eigene Seite.

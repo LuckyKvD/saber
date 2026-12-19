@@ -48,7 +48,7 @@ void main() {
     phone(t);
     await t.pumpWidget(const MaterialApp(home: GamesPage()));
     await t.pump();
-    for (final k in ['solitaer', 'maumau', 'skat', 'schach', 'dame', 'ludo', 'schebulon', 'backgammon']) {
+    for (final k in ['solitaer', 'maumau', 'skat', 'schach', 'dame', 'ludo', 'schebulon', 'backgammon', 'sperrstein']) {
       expect(find.byKey(Key('game-$k')), findsOneWidget, reason: k);
     }
     expect(find.byType(GameIcon), findsNWidgets(GameIconKind.values.length));

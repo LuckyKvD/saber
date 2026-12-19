@@ -12,7 +12,7 @@ typedef FigureImport = ({int ludo, int schach, int dame, int backgammon, int ski
 
 /// Bildfiguren für Ludo, Schach, Dame und Backgammon: Einzelbilder aus einem ZIP, abgelegt in `/_Figuren` (Nextcloud-Abgleich wie bei den Karten).
 ///
-/// Namen: `ludo_<rot|gelb|gruen|blau>_<1-4>`, `schach_<w|s>_<k|d|t|l|s|b>`, `dame_<w|s>_<1|2|3|dame>`, `bg_<w|s>_<1-6>`.
+/// Namen: `sperr_stein` (Sperrstein), `ludo_<rot|gelb|gruen|blau>_<1-4>`, `schach_<w|s>_<k|d|t|l|s|b>`, `dame_<w|s>_<1|2|3|dame>`, `bg_<w|s>_<1-6>`.
 class FigureImages extends ChangeNotifier {
   FigureImages({CardStore store = const FileManagerCardStore(folder)}) : _store = store;
 
@@ -24,7 +24,7 @@ class FigureImages extends ChangeNotifier {
   static const ludoColors = ['rot', 'gelb', 'gruen', 'blau'];
   static const chessTypes = ['k', 'd', 't', 'l', 's', 'b'];
 
-  static final _name = RegExp(r'^(?:ludo_(?:rot|gelb|gruen|blau)_[1-4]|schach_[ws]_[kdtlsb]|dame_[ws]_(?:[123]|dame)|bg_[ws]_[1-6]|hand_(?:oben|rechts|links|unten)|brett_(?:ludo|backgammon|schach|dame))$');
+  static final _name = RegExp(r'^(?:ludo_(?:rot|gelb|gruen|blau)_[1-4]|schach_[ws]_[kdtlsb]|dame_[ws]_(?:[123]|dame)|bg_[ws]_[1-6]|hand_(?:oben|rechts|links|unten)|brett_(?:ludo|backgammon|schach|dame)|sperr_stein)$');
 
   /// Anzahl der Figuren je Spiel, wenn der Satz vollständig ist.
   static const ludoCount = 16;
@@ -106,6 +106,7 @@ class FigureImages extends ChangeNotifier {
   int get backgammon => _count('bg_');
   int get hands => _count('hand_');
   int get boards => _count('brett_');
+  int get sperr => _count('sperr_');
 
   /// Liegt dieses Bild (z. B. `brett_ludo`) vor?
   bool hasFile(String name) => _files.contains(name);
@@ -174,13 +175,13 @@ class FigureImages extends ChangeNotifier {
       found[n] = data;
     }
     int cnt(String p) => found.keys.where((n) => n.startsWith(p)).length;
-    final l = cnt('ludo_'), s = cnt('schach_'), d = cnt('dame_'), g = cnt('bg_'), h = cnt('hand_'), bo = cnt('brett_');
-    if (l < ludoCount && s < schachCount && d < dameCount && g < bgCount && h < 4 && bo < 1) {
+    final l = cnt('ludo_'), s = cnt('schach_'), d = cnt('dame_'), g = cnt('bg_'), h = cnt('hand_'), bo = cnt('brett_'), sp = cnt('sperr_');
+    if (l < ludoCount && s < schachCount && d < dameCount && g < bgCount && h < 4 && bo < 1 && sp < 1) {
       throw FormatException('Im ZIP ist kein vollständiger Satz: Ludo $l von $ludoCount, Schach $s von $schachCount, Dame $d von $dameCount, Backgammon $g von $bgCount, Hände $h von 4, Bretter $bo von 4. Erwartet werden Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp oder bg_w_1.webp.');
     }
     await load();
     // Mehrere ZIPs nacheinander ergänzen sich: nur vollständige Gruppen aus diesem ZIP ersetzen die gleichnamigen Bilder, alles andere bleibt.
-    final ok = {'ludo_': l >= ludoCount, 'schach_': s >= schachCount, 'dame_': d >= dameCount, 'bg_': g >= bgCount, 'hand_': h >= 4, 'brett_': bo >= 1};
+    final ok = {'ludo_': l >= ludoCount, 'schach_': s >= schachCount, 'dame_': d >= dameCount, 'bg_': g >= bgCount, 'hand_': h >= 4, 'brett_': bo >= 1, 'sperr_': sp >= 1};
     for (final e in found.entries) {
       if (ok.entries.any((g) => g.value && e.key.startsWith(g.key))) {
         await _store.write('${e.key}$_suffix', e.value);

@@ -15,6 +15,7 @@ import 'package:saber/pages/games/maumau_page.dart';
 import 'package:saber/pages/games/schebulon_page.dart';
 import 'package:saber/pages/games/skat_page.dart';
 import 'package:saber/pages/games/solitaer_page.dart';
+import 'package:saber/pages/games/sperrstein_page.dart';
 import 'package:saber/pages/games/win_celebration.dart';
 
 /// Auswahl der Spiele gegen den Computer bzw. allein.
@@ -100,6 +101,7 @@ class _GamesPageState extends State<GamesPage> {
                     tile('schach', GameIconKind.schach, 'Schach', 'Gegen den Computer, drei Stufen', const Color(0xFF455A64), const Color(0xFF263238), () => const ChessPage()),
                     tile('dame', GameIconKind.dame, 'Dame', 'Deutsche Dame mit Schlagzwang, drei Stufen', const Color(0xFF8D6E63), const Color(0xFF4E342E), () => const DamePage()),
                     tile('ludo', GameIconKind.ludo, 'Ludo', 'Würfelspiel für 1 bis 4 Menschen und Computer', const Color(0xFFE53935), const Color(0xFF8E1B1B), () => const LudoPage()),
+                    tile('sperrstein', GameIconKind.sperrstein, 'Sperrstein', 'Brettspiel für 1 bis 4: Sperrsteine setzen, als Erster ins Ziel', const Color(0xFFC2185B), const Color(0xFF7B1250), () => const SperrsteinPage()),
                     tile('schebulon', GameIconKind.schebulon, 'Schebulon', 'Würfelblock für 1 bis 4 Spieler und Computer', const Color(0xFF8E24AA), const Color(0xFF52146A), () => const SchebulonPage()),
                     tile('backgammon', GameIconKind.backgammon, 'Backgammon', 'Gegen den Computer (drei Stufen) oder zu zweit', const Color(0xFFEF6C00), const Color(0xFF8F3D00), () => const BackgammonPage()),
                   ],
