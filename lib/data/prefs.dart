@@ -355,6 +355,14 @@ class Stows {
   final pyroClassic = PlainStow('pyroClassic', true, volatile: !_isOnMainIsolate);
   /// Pyrojet: Touch-Tasten einblenden.
   final pyroTouch = PlainStow('pyroTouch', true, volatile: !_isOnMainIsolate);
+  /// Pyrojet: Musik, Effekte, Controller-Rüttler und ihre Lautstärken.
+  final pyroMusic = PlainStow('pyroMusic', true, volatile: !_isOnMainIsolate);
+  final pyroMusicVol = PlainStow('pyroMusicVol', 0.5, volatile: !_isOnMainIsolate);
+  final pyroSfx = PlainStow('pyroSfx', true, volatile: !_isOnMainIsolate);
+  final pyroSfxVol = PlainStow('pyroSfxVol', 0.8, volatile: !_isOnMainIsolate);
+  final pyroRumble = PlainStow('pyroRumble', true, volatile: !_isOnMainIsolate);
+  /// Pyrojet: eigene Musikdatei (leer = mitgelieferte Schleife).
+  final pyroMusicPath = PlainStow('pyroMusicPath', '', volatile: !_isOnMainIsolate);
 
   /// Stufe des Computergegners bei Schach und Dame (1 leicht, 2 mittel, 3 schwer).
   final duelLevel = PlainStow('duelLevel', 2, volatile: !_isOnMainIsolate);

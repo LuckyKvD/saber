@@ -1806,3 +1806,13 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Bestwerte in der Bestenliste (Flüge, beste Punktzahl, weitester Abschnitt, Basen).
 - Spiele-Übersicht jetzt immer zwei Spalten (2 × 5), Kacheln 84 hoch, Icons 14.
 - Noch offen: Gegner (UFOs, Feuerbälle, startende Raketen), Ton, Feinschliff des Controllers.
+
+## Version 1.36.0: Pyrojet, Schritt 2 (Gegner, Ton, Musik, Rüttler)
+
+- Schiff, Ziele und Explosionen größer; Explosionen sind runde Kugeln mit Ring und Funken statt Vierecken.
+- Neue Gegner: UFO-Wellen (Sinusflug, abschießbar), unzerstörbare Feuerbälle von rechts, manche Raketen starten, wenn das Schiff nah kommt. Mit jeder Runde werden sie schneller.
+- Töne: Laser, Bombe, Explosion, Tankexplosion (dumpf, danach Zwei-Ton-Signal), Feuerball, UFO-Warble (solange ein UFO im Bild ist), Warnton bei wenig Treibstoff, Absturz, Extraleben, Basis/Stage-Clear. Sie werden mit `tools/pyro_sounds.py` selbst berechnet (Rechteck, Dreieck, Rauschen) und liegen als WAV in `assets/sounds/`.
+- Musik: eine mitgelieferte, selbst berechnete Chiptune-Schleife; im Menü „Ton, Musik und Rüttler …“ lässt sich eine eigene Audio- oder Videodatei wählen (wird kopiert und in Schleife gespielt). Eigene Musik liegt nur auf dem Gerät, nicht im Repo.
+- Rüttler: Android-Seite spricht die Vibration des verbundenen Controllers an (Absturz, Explosionen, Basis). Ob ein Controller das annimmt, hängt vom Gerät ab.
+- Einstellungen: Musik, Geräusche (je mit Lautstärke) und Rüttler lassen sich getrennt aus- und einschalten.
+- Tests: UFO-Welle, Abschuss, Feuerball, Raketenstart, Tank-Ereignis, Warnton.

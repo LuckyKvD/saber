@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Feder: Schrittewidget liest die Tagesschritte aus Health Connect (nur lesen), ab Android 14 auch im Hintergrund -->
     <uses-permission android:name="android.permission.health.READ_STEPS"/>

@@ -1,7 +1,13 @@
+import 'dart:io';
+import 'dart:math';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/games/game_stats.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/games/pyro_audio.dart';
 import 'package:saber/data/games/pyrojet.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/win_celebration.dart';
@@ -35,11 +41,12 @@ class PySprite {
 }
 
 const pyShip = PySprite([
-  '    ww      ',
-  '  ccwwcc    ',
-  'bbbbbbbbbbc ',
-  ' bbbbbbbbbbc',
-  '  rr bbbb   ',
+  '      ww        ',
+  '    ccwwcc      ',
+  '  bbbbbbbbbbbbc ',
+  'bbbbbbbbbbbbbbbc',
+  ' rrbbbbbbbbbbc  ',
+  '   rr  bbbb     ',
 ], {'w': C64.white, 'c': C64.cyan, 'b': C64.lightBlue, 'r': C64.lightRed});
 
 const pyRocket = PySprite([
@@ -54,11 +61,11 @@ const pyRocket = PySprite([
 
 const pyFuel = PySprite([
   'yyyyyyyyyy',
-  'yooooooooy',
-  'yo F U  oy',
-  'yooooooooy',
+  'yo yyyy oy',
+  'yo yy   oy',
+  'yo y    oy',
   'yyyyyyyyyy',
-], {'y': C64.yellow, 'o': C64.orange, 'F': C64.yellow, 'U': C64.yellow});
+], {'y': C64.yellow, 'o': C64.orange});
 
 const pySecret = PySprite([
   ' pppppppp ',
@@ -81,6 +88,19 @@ const pyBase = PySprite([
   'gGgggggGgggggGggg ',
   'ggggggggggggggggg ',
 ], {'r': C64.red, 'g': C64.grey, 'G': C64.darkGrey});
+
+const pyUfo = PySprite([
+  '   cccc   ',
+  ' cccwwccc ',
+  'gggggggggg',
+  ' g r  r g ',
+], {'c': C64.cyan, 'w': C64.white, 'g': C64.lightGrey, 'r': C64.lightRed});
+
+const pyFire = PySprite([
+  '  oyyyy ',
+  'oyywwwyy',
+  ' oyyyyy ',
+], {'o': C64.red, 'y': C64.yellow, 'w': C64.white});
 
 /// Zeichnet das Spiel in der festen Auflösung 320 × 200.
 class PyPainter extends CustomPainter {
@@ -147,35 +167,71 @@ class PyPainter extends CustomPainter {
         PyTargetKind.secret => pySecret,
         PyTargetKind.base => pyBase,
       };
-      _sprite(canvas, p, spr, tx, ty);
+      _sprite(canvas, p, spr, tx, ty - t.rise, scale: spr == pyBase ? 3 : (t.width / spr.rows.first.length));
+      if (t.launched && t.kind == PyTargetKind.rocket) {
+        p.color = tick % 4 < 2 ? C64.yellow : C64.orange;
+        canvas.drawRect(Rect.fromLTWH(tx + 5, ty - t.rise + t.height, 5, 6), p);
+      }
+    }
+
+    for (final e in g.enemies) {
+      if (!e.alive) continue;
+      if (e.kind == PyEnemyKind.ufo) {
+        _sprite(canvas, p, pyUfo, e.x, e.y, scale: 2.7);
+      } else {
+        // Schweif
+        p.color = C64.red;
+        canvas.drawRect(Rect.fromLTWH(e.x + 22, e.y + 2, 26, 5), p);
+        p.color = C64.orange;
+        canvas.drawRect(Rect.fromLTWH(e.x + 22, e.y + 3, 18, 3), p);
+        _sprite(canvas, p, pyFire, e.x, e.y, scale: 3);
+      }
     }
 
     // Schüsse und Bomben
     p.color = C64.yellow;
     for (final s in g.shots) {
-      canvas.drawRect(Rect.fromLTWH(s.x, s.y, 8, 1), p);
+      canvas.drawRect(Rect.fromLTWH(s.x, s.y - 1, 14, 2), p);
+      canvas.drawRect(Rect.fromLTWH(s.x + 6, s.y - 2, 8, 4), Paint()..isAntiAlias = false..color = C64.white);
     }
     p.color = C64.white;
     for (final b in g.bombs) {
-      canvas.drawRect(Rect.fromLTWH(b.x, b.y, 3, 3), p);
+      canvas.drawCircle(Offset(b.x, b.y), 3, p);
     }
 
     // Schiff
     if (g.phase != PyPhase.dying && g.phase != PyPhase.over) {
-      _sprite(canvas, p, pyShip, g.shipX, g.shipY - 1);
-      if (g.fuel > 0 && tick % 4 < 2) {
-        p.color = C64.yellow;
-        canvas.drawRect(Rect.fromLTWH(g.shipX - 3, g.shipY + 2, 3, 2), p);
+      _sprite(canvas, p, pyShip, g.shipX - 2, g.shipY - 2, scale: 2.2);
+      if (g.fuel > 0) {
+        p.color = tick % 4 < 2 ? C64.yellow : C64.orange;
+        canvas.drawRect(Rect.fromLTWH(g.shipX - 9, g.shipY + 4, 8, 4), p);
+        p.color = C64.red;
+        canvas.drawRect(Rect.fromLTWH(g.shipX - 14, g.shipY + 5, 5, 2), p);
       }
     }
 
-    // Explosionen
+    // Explosionen: wachsende Kugeln mit Ring und Funken
     for (final b in g.bangs) {
-      final r = (b.big ? 20.0 : 9.0) * (b.age / 0.6).clamp(0.2, 1.0);
-      p.color = b.age < 0.2 ? C64.white : (b.age < 0.4 ? C64.yellow : C64.red);
-      canvas.drawRect(Rect.fromCenter(center: Offset(b.x, b.y), width: r * 2, height: r * 2), p);
-      p.color = C64.orange;
-      canvas.drawRect(Rect.fromCenter(center: Offset(b.x, b.y), width: r, height: r), p);
+      final k = (b.age / 0.6).clamp(0.0, 1.0);
+      final maxR = b.big ? 34.0 : 17.0;
+      final r = maxR * sqrt(k).clamp(0.15, 1.0);
+      final c = Offset(b.x, b.y);
+      p.color = k < 0.5 ? C64.red : C64.darkGrey;
+      canvas.drawCircle(c, r, p);
+      p.color = k < 0.65 ? C64.orange : C64.red;
+      canvas.drawCircle(c, r * 0.8, p);
+      p.color = k < 0.45 ? C64.yellow : C64.orange;
+      canvas.drawCircle(c, r * 0.58, p);
+      if (k < 0.3) {
+        p.color = C64.white;
+        canvas.drawCircle(c, r * 0.35, p);
+      }
+      p.color = k < 0.5 ? C64.yellow : C64.lightRed;
+      for (var i = 0; i < 8; i++) {
+        final ang = i * pi / 4 + (b.x * 0.37);
+        final d = r * (1.15 + 0.5 * k);
+        canvas.drawRect(Rect.fromCenter(center: c + Offset(cos(ang) * d, sin(ang) * d), width: 3 - k * 2, height: 3 - k * 2), p);
+      }
     }
 
     _hud(canvas, p);
@@ -189,14 +245,14 @@ class PyPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _sprite(Canvas canvas, Paint p, PySprite s, double x, double y) {
+  void _sprite(Canvas canvas, Paint p, PySprite s, double x, double y, {double scale = 1}) {
     for (var r = 0; r < s.rows.length; r++) {
       final row = s.rows[r];
       for (var c = 0; c < row.length; c++) {
         final col = s.colors[row[c]];
         if (col == null) continue;
         p.color = col;
-        canvas.drawRect(Rect.fromLTWH(x + c, y + r, 1, 1), p);
+        canvas.drawRect(Rect.fromLTWH(x + c * scale, y + r * scale, scale + 0.5, scale + 0.5), p);
       }
     }
   }
@@ -247,6 +303,7 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
   bool _paused = false;
   bool _counted = false;
   bool _scan = false;
+  double _ufoAcc = 0;
 
   @override
   void initState() {
@@ -254,11 +311,14 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
     _g = PyGame(seed: 7, classic: stows.pyroClassic.value);
     _g.best = GameStats.parse(stows.gameStats.value).pyro.bestScore;
     _ticker = createTicker(_onTick)..start();
+    PyroAudio.preload();
+    PyroAudio.musicStart();
   }
 
   @override
   void dispose() {
     _ticker.dispose();
+    PyroAudio.musicStop();
     _focus.dispose();
     super.dispose();
   }
@@ -269,7 +329,16 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
     if (!_paused) {
       _applyKeys();
       _g.step(dt, _in);
-      _g.takeEvents();
+      for (final ev in _g.takeEvents()) {
+        final snd = PyroAudio.sounds[ev];
+        if (snd != null) PyroAudio.sfx(snd, scale: ev == 'bang' ? 0.8 : 1);
+        PyroAudio.rumble(ev);
+      }
+      _ufoAcc -= dt;
+      if (_ufoAcc <= 0 && _g.ufosOnScreen && _g.phase == PyPhase.playing) {
+        PyroAudio.sfx('pyro_ufo', scale: 0.45);
+        _ufoAcc = 0.5;
+      }
       _tick++;
       if (_g.phase == PyPhase.over && !_counted) {
         _counted = true;
@@ -301,7 +370,7 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
         }
       }
       if (k == LogicalKeyboardKey.gameButtonStart || k == LogicalKeyboardKey.gameButtonSelect || k == LogicalKeyboardKey.keyP) {
-        setState(() => _paused = !_paused);
+        _togglePause();
         return KeyEventResult.handled;
       }
     } else if (e is KeyUpEvent) {
@@ -323,10 +392,152 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
     }
   }
 
+  void _togglePause() {
+    setState(() => _paused = !_paused);
+    if (_paused) {
+      PyroAudio.musicPause();
+    } else {
+      PyroAudio.musicResume();
+    }
+  }
+
   void _setClassic(bool v) {
     stows.pyroClassic.value = v;
     _g.classic = v;
     setState(() {});
+  }
+
+  Future<void> _pickMusic(void Function(void Function()) set) async {
+    try {
+      final picked = await FilePicker.pickFiles(type: FileType.any);
+      final f = picked == null || picked.isEmpty ? null : picked.first;
+      final src = f?.path;
+      if (f == null || src == null) return;
+      final dir = await getApplicationSupportDirectory();
+      final dot = src.lastIndexOf('.');
+      final ext = dot > src.lastIndexOf('/') && dot >= 0 ? src.substring(dot) : '.mp3';
+      final old = stows.pyroMusicPath.value;
+      if (old.isNotEmpty) {
+        try {
+          await File(old).delete();
+        } catch (_) {}
+      }
+      final dst = '${dir.path}/pyrojet_musik$ext';
+      await File(src).copy(dst);
+      stows.pyroMusicPath.value = dst;
+      set(() {});
+      await PyroAudio.musicStart();
+    } catch (_) {
+      // Auswahl abgebrochen oder Datei nicht lesbar: alte Musik bleibt
+    }
+  }
+
+  Future<void> _soundSheet() async {
+    final pad = await PyroAudio.controllerPresent();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: false,
+      isScrollControlled: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Ton, Musik und Rüttler', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                SwitchListTile(
+                  key: const Key('pyro-set-music'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Musik'),
+                  value: stows.pyroMusic.value,
+                  onChanged: (v) {
+                    stows.pyroMusic.value = v;
+                    set(() {});
+                    if (v) {
+                      PyroAudio.musicStart();
+                    } else {
+                      PyroAudio.musicStop();
+                    }
+                  },
+                ),
+                Slider(
+                  key: const Key('pyro-vol-music'),
+                  value: stows.pyroMusicVol.value.clamp(0.0, 1.0),
+                  onChanged: stows.pyroMusic.value
+                      ? (v) {
+                          stows.pyroMusicVol.value = v;
+                          set(() {});
+                          PyroAudio.musicVolume();
+                        }
+                      : null,
+                ),
+                Row(
+                  children: [
+                    Expanded(child: Text(stows.pyroMusicPath.value.isEmpty ? 'Mitgelieferte Schleife' : 'Eigene Musik: ${stows.pyroMusicPath.value.split('/').last}', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    TextButton(key: const Key('pyro-music-pick'), onPressed: () => _pickMusic(set), child: const Text('Datei wählen …')),
+                    if (stows.pyroMusicPath.value.isNotEmpty)
+                      TextButton(
+                        key: const Key('pyro-music-default'),
+                        onPressed: () async {
+                          final old = stows.pyroMusicPath.value;
+                          stows.pyroMusicPath.value = '';
+                          try {
+                            await File(old).delete();
+                          } catch (_) {}
+                          set(() {});
+                          await PyroAudio.musicStart();
+                        },
+                        child: const Text('Standard'),
+                      ),
+                  ],
+                ),
+                const Divider(),
+                SwitchListTile(
+                  key: const Key('pyro-set-sfx'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Geräusche'),
+                  value: stows.pyroSfx.value,
+                  onChanged: (v) {
+                    stows.pyroSfx.value = v;
+                    set(() {});
+                  },
+                ),
+                Slider(
+                  key: const Key('pyro-vol-sfx'),
+                  value: stows.pyroSfxVol.value.clamp(0.0, 1.0),
+                  onChanged: stows.pyroSfx.value
+                      ? (v) {
+                          stows.pyroSfxVol.value = v;
+                          set(() {});
+                        }
+                      : null,
+                  onChangeEnd: (_) => PyroAudio.sfx('pyro_bang'),
+                ),
+                const Divider(),
+                SwitchListTile(
+                  key: const Key('pyro-set-rumble'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Controller rüttelt'),
+                  subtitle: Text(pad ? 'Controller erkannt' : 'Kein Controller erkannt'),
+                  value: stows.pyroRumble.value,
+                  onChanged: (v) {
+                    stows.pyroRumble.value = v;
+                    set(() {});
+                  },
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(key: const Key('pyro-rumble-test'), onPressed: () => PyroAudio.rumbleNow(300, 255), child: const Text('Rüttler testen')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -341,7 +552,7 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
         appBar: AppBar(
           title: const Text('Pyrojet'),
           actions: [
-            IconButton(key: const Key('pyro-pause'), tooltip: _paused ? 'Weiter' : 'Pause', icon: Icon(_paused ? Icons.play_arrow : Icons.pause), onPressed: () => setState(() => _paused = !_paused)),
+            IconButton(key: const Key('pyro-pause'), tooltip: _paused ? 'Weiter' : 'Pause', icon: Icon(_paused ? Icons.play_arrow : Icons.pause), onPressed: _togglePause),
             PopupMenuButton<String>(
               key: const Key('pyro-menu'),
               onSelected: (v) async {
@@ -350,6 +561,7 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
                 if (v == 'touch') stows.pyroTouch.value = !stows.pyroTouch.value;
                 if (v == 'scan') _scan = !_scan;
                 if (v == 'stats') await showGameStats(context);
+                if (v == 'sound') await _soundSheet();
                 setState(() {});
               },
               itemBuilder: (_) => [
@@ -357,6 +569,7 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
                 PopupMenuItem(value: 'modern', child: Text('${_g.classic ? '' : '✓ '}Zwei Tasten: A Laser, B Bombe')),
                 PopupMenuItem(value: 'touch', child: Text('${stows.pyroTouch.value ? '✓ ' : ''}Touch-Tasten zeigen')),
                 PopupMenuItem(value: 'scan', child: Text('${_scan ? '✓ ' : ''}Zeilenraster')),
+                const PopupMenuItem(value: 'sound', child: Text('Ton, Musik und Rüttler …')),
                 const PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
               ],
             ),

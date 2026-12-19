@@ -91,7 +91,7 @@ class MainActivity: FlutterFragmentActivity() {
                     var pool = soundPool
                     if (pool == null) {
                         pool = android.media.SoundPool.Builder()
-                            .setMaxStreams(4)
+                            .setMaxStreams(8)
                             .setAudioAttributes(
                                 android.media.AudioAttributes.Builder()
                                     .setUsage(android.media.AudioAttributes.USAGE_GAME)
@@ -103,7 +103,7 @@ class MainActivity: FlutterFragmentActivity() {
                     }
                     if (soundIds.isEmpty()) {
                         // Alle Töne auf einmal vorladen, damit schon der zweite Zug klingt.
-                        for (n in listOf("card", "piece", "dice", "win")) {
+                        for (n in listOf("card", "piece", "dice", "win", "pyro_laser", "pyro_bomb", "pyro_bang", "pyro_fuelbang", "pyro_fireball", "pyro_ufo", "pyro_low", "pyro_die", "pyro_extra", "pyro_clear")) {
                             try {
                                 val file = File(cacheDir, "feder_snd_$n.wav")
                                 if (!file.exists()) {
@@ -126,6 +126,125 @@ class MainActivity: FlutterFragmentActivity() {
                     result.success(false)
                 }
             }
+    }
+
+    // Pyrojet: Hintergrundmusik (Schleife) und Controller-Rüttler
+    private var musicPlayer: android.media.MediaPlayer? = null
+    private var musicWanted = false
+
+    private fun registerPyroChannels(engine: FlutterEngine) {
+        MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/gamemusic")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "start" -> {
+                            val path = call.argument<String>("path")
+                            val volume = (call.argument<Double>("volume") ?: 0.5).toFloat()
+                            musicPlayer?.release()
+                            musicPlayer = null
+                            val file: File = if (path != null && File(path).exists()) {
+                                File(path)
+                            } else {
+                                val f = File(cacheDir, "feder_pyro_music.wav")
+                                if (!f.exists()) {
+                                    val key = io.flutter.FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/sounds/pyro_music.wav")
+                                    assets.open(key).use { input -> FileOutputStream(f).use { input.copyTo(it) } }
+                                }
+                                f
+                            }
+                            val mp = android.media.MediaPlayer()
+                            mp.setAudioAttributes(
+                                android.media.AudioAttributes.Builder()
+                                    .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                                    .build(),
+                            )
+                            mp.setDataSource(file.absolutePath)
+                            mp.isLooping = true
+                            mp.setVolume(volume, volume)
+                            mp.prepare()
+                            mp.start()
+                            musicPlayer = mp
+                            musicWanted = true
+                            result.success(true)
+                        }
+                        "volume" -> {
+                            val volume = (call.argument<Double>("volume") ?: 0.5).toFloat()
+                            musicPlayer?.setVolume(volume, volume)
+                            result.success(true)
+                        }
+                        "pause" -> {
+                            musicWanted = false
+                            if (musicPlayer?.isPlaying == true) musicPlayer?.pause()
+                            result.success(true)
+                        }
+                        "resume" -> {
+                            musicWanted = true
+                            if (musicPlayer?.isPlaying == false) musicPlayer?.start()
+                            result.success(true)
+                        }
+                        "stop" -> {
+                            musicWanted = false
+                            musicPlayer?.release()
+                            musicPlayer = null
+                            result.success(true)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    musicPlayer?.release()
+                    musicPlayer = null
+                    result.success(false)
+                }
+            }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/rumble")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "has" -> result.success(controllerDevices().isNotEmpty())
+                        "rumble" -> {
+                            val ms = (call.argument<Int>("ms") ?: 100).toLong().coerceIn(10, 2000)
+                            val amp = (call.argument<Int>("amp") ?: 200).coerceIn(1, 255)
+                            var done = false
+                            for (dev in controllerDevices()) {
+                                try {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        val vm = dev.vibratorManager
+                                        if (vm.vibratorIds.isNotEmpty()) {
+                                            vm.vibrate(android.os.CombinedVibration.createParallel(android.os.VibrationEffect.createOneShot(ms, amp)))
+                                            done = true
+                                            continue
+                                        }
+                                    }
+                                    @Suppress("DEPRECATION")
+                                    val v = dev.vibrator
+                                    if (v.hasVibrator()) {
+                                        v.vibrate(android.os.VibrationEffect.createOneShot(ms, amp))
+                                        done = true
+                                    }
+                                } catch (e: Exception) {
+                                }
+                            }
+                            result.success(done)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+            }
+    }
+
+    private fun controllerDevices(): List<android.view.InputDevice> {
+        val l = ArrayList<android.view.InputDevice>()
+        for (id in android.view.InputDevice.getDeviceIds()) {
+            val d = android.view.InputDevice.getDevice(id) ?: continue
+            val src = d.sources
+            if ((src and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
+                (src and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK
+            ) l.add(d)
+        }
+        return l
     }
 
     private fun registerScreenChannel(engine: FlutterEngine) {
@@ -407,6 +526,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerPhoneChannel(flutterEngine)
         registerScreenChannel(flutterEngine)
         registerSoundChannel(flutterEngine)
+        registerPyroChannels(flutterEngine)
         extFile.register(flutterEngine)
         health.register(flutterEngine)
         registerFrameChannel(flutterEngine)
@@ -740,9 +860,11 @@ class MainActivity: FlutterFragmentActivity() {
         super.onResume()
         watchdog.onResume()
         launcher.reapplyHide()
+        if (musicWanted && musicPlayer?.isPlaying == false) musicPlayer?.start()
     }
 
     override fun onPause() {
+        if (musicPlayer?.isPlaying == true) musicPlayer?.pause()
         watchdog.onPause()
         super.onPause()
     }
@@ -758,6 +880,8 @@ class MainActivity: FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        musicPlayer?.release()
+        musicPlayer = null
         watchdog.dispose()
         launcher.dispose()
         widgetHost.dispose()

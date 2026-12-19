@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +15,20 @@ void run(PyGame g, double seconds, {PyInput? inp}) {
   for (var t = 0.0; t < seconds; t += 1 / 60) {
     g.step(1 / 60, i);
   }
+}
+
+/// Setzt das Bild an eine Stelle und das Schiff in die Mitte des freien Raums.
+void place(PyGame g, double scroll) {
+  g.scroll = scroll;
+  var top = 0.0;
+  var bottom = PyConst.h;
+  final c0 = (scroll / PyConst.col).floor();
+  for (var c = c0; c < c0 + 14; c++) {
+    if (g.ceilingY(c) > top) top = g.ceilingY(c);
+    if (g.groundY(c) < bottom) bottom = g.groundY(c);
+  }
+  g.shipX = 40;
+  g.shipY = (top + bottom) / 2 - PyConst.shipH / 2;
 }
 
 void main() {
@@ -145,6 +161,71 @@ void main() {
       g.step(1 / 60, PyInput());
       expect(g.lives, 4);
       expect(g.basesDown, 1);
+    });
+
+    test('UFO-Welle erscheint am rechten Rand, UFOs lassen sich abschießen', () {
+      final g = PyGame()..start();
+      place(g, 1500);
+      g.fuel = 100;
+      g.step(1 / 60, PyInput());
+      expect(g.takeEvents(), contains('ufo'));
+      expect(g.enemies.where((e) => e.kind == PyEnemyKind.ufo), isNotEmpty);
+      final e = PyEnemy(PyEnemyKind.ufo, 200, 100, 0);
+      g.enemies.add(e);
+      final before = g.score;
+      // Das UFO schwingt; die Höhe nach dem nächsten Schritt ist berechenbar.
+      final y = (100 + 26 * sin(2.6 / 60 + 200 / 40)).clamp(PyConst.hud + 8, PyConst.h - 40);
+      g.shots.add(PyShot(205, y + 4));
+      g.step(1 / 60, PyInput());
+      expect(e.alive, isFalse);
+      expect(g.score, before + 100);
+    });
+
+    test('Feuerball ist unzerstörbar und tötet bei Berührung', () {
+      final g = PyGame()..start();
+      place(g, 1000);
+      final f = PyEnemy(PyEnemyKind.fireball, 200, g.shipY, 0);
+      g.enemies.add(f);
+      g.shots.add(PyShot(205, g.shipY + 3));
+      g.step(1 / 60, PyInput());
+      expect(f.alive, isTrue);
+      g.enemies.add(PyEnemy(PyEnemyKind.fireball, g.shipX + 5, g.shipY, 0));
+      g.step(1 / 60, PyInput());
+      expect(g.phase, PyPhase.dying);
+    });
+
+    test('Feuerbälle erscheinen im Meteoritenfeld und melden sich', () {
+      final g = PyGame()..start();
+      place(g, 2 * PyConst.sectionCols * PyConst.col + 100.0);
+      g.step(1 / 60, PyInput());
+      expect(g.takeEvents(), contains('fireball'));
+    });
+
+    test('Manche Raketen starten, wenn das Schiff nah kommt', () {
+      final g = PyGame()..start();
+      final t = g.targets.firstWhere((t) => t.kind == PyTargetKind.rocket && t.mobile);
+      place(g, t.x - g.shipX - 90);
+      g.step(1 / 60, PyInput());
+      expect(t.launched, isTrue);
+      final before = t.rise;
+      run(g, 0.5);
+      expect(t.rise, greaterThan(before));
+    });
+
+    test('Treibstofftank meldet eigene Explosion, Warnton bei wenig Treibstoff', () {
+      final g = PyGame()..start();
+      place(g, 800);
+      g.fuel = 20;
+      g.step(1 / 60, PyInput());
+      expect(g.takeEvents(), contains('low'));
+      final t = g.targets.firstWhere((t) => t.kind == PyTargetKind.fuel);
+      g.scroll = t.x - 200;
+      final c = (t.x / PyConst.col).floor();
+      g.shots.add(PyShot(t.x - g.scroll + 3, g.groundY(c) - 5));
+      g.step(1 / 60, PyInput());
+      final ev = g.takeEvents();
+      expect(ev, contains('fuelbang'));
+      expect(ev, isNot(contains('bang')));
     });
 
     test('Nach dem Ende der Karte beginnt die nächste Runde', () {
