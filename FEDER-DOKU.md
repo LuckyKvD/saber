@@ -1804,4 +1804,5 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Steuerung: Touch-Tasten, Tastatur und Controller-Tasten (Steuerkreuz, A, B, Start). Modus „eine Taste“ oder „zwei Tasten“ im Menü.
 - Hoch- und Querformat; der Spielstand bleibt beim Drehen erhalten.
 - Bestwerte in der Bestenliste (Flüge, beste Punktzahl, weitester Abschnitt, Basen).
+- Spiele-Übersicht jetzt immer zwei Spalten (2 × 5), Kacheln 84 hoch, Icons 14.
 - Noch offen: Gegner (UFOs, Feuerbälle, startende Raketen), Ton, Feinschliff des Controllers.

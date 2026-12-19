@@ -45,13 +45,13 @@ class _GamesPageState extends State<GamesPage> {
       ),
       body: LayoutBuilder(
         builder: (context, box) {
-          final cols = box.maxWidth >= 1000 ? 4 : (box.maxWidth >= 600 ? 3 : 2);
+          const cols = 2;
           const gap = 12.0;
           final tileW = (box.maxWidth - gap * (cols + 1)) / cols;
           Widget tile(String key, GameIconKind icon, String title, String sub, Color c1, Color c2, Widget Function() page) {
             return SizedBox(
               width: tileW,
-              height: 90,
+              height: 84,
               child: Material(
                 key: Key('game-$key'),
                 color: Colors.transparent,
@@ -72,7 +72,7 @@ class _GamesPageState extends State<GamesPage> {
                           Container(
                             padding: const EdgeInsets.all(3),
                             decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x22000000)),
-                            child: GameIcon(icon, size: 18),
+                            child: GameIcon(icon, size: 14),
                           ),
                           const SizedBox(height: 2),
                           Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
