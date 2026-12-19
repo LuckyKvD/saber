@@ -1820,5 +1820,5 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Version 1.36.1: Knopfleiste öffnet jedes Blatt nur einmal, Pyrojet schneller und mit mehr Tanks
 
 - Die Tasten für Apps, Telefon (Wähltasten und Favoriten) und Sprache öffnen ihr Blatt nur noch einmal. Noch einmal drücken schließt es wieder. Auch schnelles Doppeltippen während des Ladens öffnet nur eines (`DockToggle`).
-- Pyrojet: Bild und Schiff laufen schneller (Bildlauf 52 statt 32, Schiff 115 statt 85). Unter jedem Ziel liegt ein ebenes Stück Boden, sodass nun alle Ziele erscheinen; dadurch gibt es viel mehr Tanks, und höchstens alle 360 Pixel steht einer da. Ein Tank füllt 40 statt 35 auf.
+- Pyrojet: Bild und Schiff laufen schneller (Bildlauf 52 statt 32, Schiff 115 statt 85). Unter jedem Ziel liegt ein ebenes Stück Boden, sodass nun alle Ziele erscheinen; dadurch gibt es viel mehr Tanks, und spätestens nach etwa 600 Pixeln steht einer da. Ein Tank füllt 40 statt 35 auf.
 - Tests: Tankabstände, ebener Boden unter allen Zielen, Dock-Blatt öffnet und schließt.

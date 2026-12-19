@@ -277,13 +277,14 @@ class PyGame {
     for (var s = 0; s < PyConst.sections; s++) {
       final base = s * PyConst.sectionCols;
       var c = base + 26;
+      sinceFuel += 40; // Der Abschnittswechsel lässt eine Lücke.
       // Im letzten Abschnitt bleibt vor der Hauptbasis Platz.
       final end = s == PyConst.sections - 1 ? n - 80 : base + PyConst.sectionCols - 14;
       while (c < end) {
         final roll = r.nextInt(10);
         var kind = roll < 5 ? PyTargetKind.fuel : (roll < 8 ? PyTargetKind.rocket : PyTargetKind.secret);
-        // Mindestens alle 90 Spalten (360 Pixel) steht ein Tank.
-        if (sinceFuel >= 90) kind = PyTargetKind.fuel;
+        // Spätestens nach etwa 70 Spalten (280 Pixel) steht ein Tank.
+        if (sinceFuel >= 70) kind = PyTargetKind.fuel;
         // Unter jedes Ziel kommt ein ebenes Stück Boden, damit es nie in der Luft steht.
         final level = floorAt(c + 4);
         for (var k = 0; k < 11; k++) {
