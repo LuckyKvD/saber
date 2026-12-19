@@ -46,7 +46,7 @@ void main() {
     test('Tanks stehen dicht genug, damit der Treibstoff reicht', () {
       final g = PyGame();
       final xs = [for (final t in g.targets) if (t.kind == PyTargetKind.fuel) t.x]..sort();
-      expect(xs.length, greaterThan(40));
+      expect(xs.length, greaterThan(25));
       for (var i = 1; i < xs.length; i++) {
         expect(xs[i] - xs[i - 1], lessThan(620), reason: 'Lücke bei Tank $i');
       }

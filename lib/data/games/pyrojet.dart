@@ -277,7 +277,9 @@ class PyGame {
     for (var s = 0; s < PyConst.sections; s++) {
       final base = s * PyConst.sectionCols;
       var c = base + 26;
-      while (c < base + PyConst.sectionCols - 14) {
+      // Im letzten Abschnitt bleibt vor der Hauptbasis Platz.
+      final end = s == PyConst.sections - 1 ? n - 80 : base + PyConst.sectionCols - 14;
+      while (c < end) {
         final roll = r.nextInt(10);
         var kind = roll < 5 ? PyTargetKind.fuel : (roll < 8 ? PyTargetKind.rocket : PyTargetKind.secret);
         // Mindestens alle 90 Spalten (360 Pixel) steht ein Tank.
