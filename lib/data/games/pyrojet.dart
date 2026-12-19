@@ -398,7 +398,7 @@ class PyGame {
           final rr = Random(_seed + block * 31 + s);
           final dip = block % 4 == 3;
           final cap = free - PyConst.minRoom[s];
-          f = dip ? 26 + rr.nextInt(22).toDouble() : (cap - (s == 9 ? 28 : 50) + rr.nextInt(s == 9 ? 29 : 51)).toDouble();
+          f = dip ? 26 + rr.nextInt(22).toDouble() : (cap - (s == 9 ? 20 : 34) + rr.nextInt(s == 9 ? 21 : 35)).toDouble();
         case 4: // Labyrinth
           f = 30 + 22 * sin(x / 11) + 8 * sin(x / 4.3);
           d = 36 + 22 * sin(x / 13 + 1.7) + 6 * sin(x / 5.5);

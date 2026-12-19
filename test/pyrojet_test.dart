@@ -307,6 +307,10 @@ void main() {
       g.enemies.add(r);
       var shot = false;
       for (var i = 0; i < 150 && !shot; i++) {
+        g.phase = PyPhase.playing;
+        g.fuel = 100;
+        g.shipY = 100;
+        g.enemies.removeWhere((e) => e != r);
         g.step(1 / 60, PyInput());
         shot = g.enemyShots.isNotEmpty || g.events.contains('eshot');
       }
@@ -334,6 +338,7 @@ void main() {
       g.phase = PyPhase.playing;
       g.scroll = t.x - 200;
       g.enemyShots.clear();
+      g.enemies.clear();
       g.shots.add(PyShot(t.x - g.scroll + 3, g.groundY(c) - 5));
       final before = g.score;
       g.step(1 / 60, PyInput());
