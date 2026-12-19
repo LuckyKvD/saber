@@ -1753,3 +1753,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Bilder:** Die Figuren sind die Ludo-Steine (gleicher Figurensatz). Der Sperrstein kommt als `sperr_stein.png|webp|jpg` im Figuren-ZIP (Figuren-Dialog → ZIP einlesen); ein ZIP nur mit diesem Bild genügt. Ohne Bild zeichnet die App einen rot-weiß gestreiften Stein selbst.
 - **Statistik:** „Sperrstein gegen den Computer“ und „Sperrstein: Spieler“ in der Bestenliste; Partien werden wie bei Ludo gemerkt und können fortgesetzt werden.
 - Tests: `test/sperrstein_test.dart` (Brett, Regeln, Speichern, Computer spielt vier Partien je Stufenmix zu Ende, Statistik, Bildimport), `test/sperrstein_ui_test.dart` (Ziehen, Sperrstein setzen, Drehung zum Spieler, Neues-Spiel-Dialog, Regeln).
+
+## Version 1.33.1: Sperrstein größer, mit eigenem Start
+
+- Das Brett wird in fester Größe gebaut und nur skaliert und gedreht. Die Größe richtet sich nach der Drehung: quer oder hochkant bekommt es jeweils den größten Platz, den der Bildschirm hergibt (am Tisch ohne das frühere Quadrat, daher deutlich größer).
+- Die Namen stehen oben in den Häusern, der Würfel liegt in der Lücke zwischen den Häusern auf dem Brett. Die Hinweiszeile am Tisch ist nur noch eine Reihe hoch.
+- Ohne laufende Partie fragt Sperrstein beim Öffnen zuerst nach den Mitspielern. Vor „Starten“ läuft nichts und es wird nichts gespeichert; „Abbrechen“ führt zurück zur Spieleübersicht.
+- Tests: Startdialog, Abbrechen, Fortsetzen eines Spielstands.

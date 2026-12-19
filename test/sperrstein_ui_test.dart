@@ -35,9 +35,53 @@ void main() {
   setUpAll(FlavorConfig.setupFromEnvironment);
   setUp(() => stows.savedGames.value = '');
 
+  testWidgets('Sperrstein: ohne Spielstand fragt der Startdialog zuerst, nichts läuft von selbst', (t) async {
+    tester(t);
+    await t.pumpWidget(MaterialApp(home: page()));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('new-sperr-dialog')), findsOneWidget);
+    expect(SavedGames.last('sperrstein'), isNull, reason: 'vor dem Start wird nichts gespeichert');
+    await t.tap(find.byKey(const Key('new-sperr-ok')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('new-sperr-dialog')), findsNothing);
+    expect(find.byKey(const Key('sperr-status')), findsOneWidget);
+    expect(find.byKey(const Key('sperr-piece-0-0')), findsOneWidget);
+    expect(find.byKey(const Key('sperr-piece-3-3')), findsOneWidget);
+  });
+
+  testWidgets('Sperrstein: Abbrechen im Startdialog verlässt die Seite ohne Spielstand', (t) async {
+    tester(t);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) => Scaffold(body: TextButton(onPressed: () => Navigator.push(c, MaterialPageRoute<void>(builder: (_) => page())), child: const Text('auf'))),
+        ),
+      ),
+    );
+    await t.tap(find.text('auf'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('new-sperr-dialog')), findsOneWidget);
+    await t.tap(find.text('Abbrechen'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('sperr-status')), findsNothing);
+    expect(find.text('auf'), findsOneWidget);
+    expect(SavedGames.last('sperrstein'), isNull);
+  });
+
+  testWidgets('Sperrstein: Spielstand wird ohne Dialog fortgesetzt', (t) async {
+    tester(t);
+    saveGame(game([0, 1], 0), [true, false, false, false]);
+    await t.pumpWidget(MaterialApp(home: page()));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('new-sperr-dialog')), findsNothing);
+    expect(find.byKey(const Key('sperr-piece-0-0')), findsOneWidget);
+  });
+
   testWidgets('Sperrstein: neues Spiel zeigt alle vier Farben mit Figuren im Haus', (t) async {
     tester(t);
     await t.pumpWidget(MaterialApp(home: page()));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('new-sperr-ok')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('sperr-status')), findsOneWidget);
     expect(find.byKey(const Key('sperr-piece-0-0')), findsOneWidget);
@@ -133,6 +177,7 @@ void main() {
 
   testWidgets('Sperrstein: Neues Spiel mit drei Sitzen und Regeln im Menü', (t) async {
     tester(t);
+    saveGame(game([0, 1, 2, 3], 0), [true, false, false, false]);
     await t.pumpWidget(MaterialApp(home: page()));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('sperr-menu')));

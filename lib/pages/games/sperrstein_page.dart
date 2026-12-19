@@ -20,14 +20,24 @@ import 'package:saber/pages/games/win_celebration.dart';
 const _seatColors = [Color(0xFFE53935), Color(0xFF1E88E5), Color(0xFFFDD835), Color(0xFF43A047)];
 const _seatNames = ['Rot', 'Blau', 'Gelb', 'Grün'];
 
-/// Höhe des Spielfelds in Feldbreiten: 13 Reihen Brett, darunter die Häuser und die Namen.
-const _boardRows = 15.9;
+/// Höhe des Spielfelds in Feldbreiten: 13 Reihen Brett, darunter die Häuser (mit Namen) und der Würfel.
+const _boardRows = 15.4;
+
+/// Feldbreite, in der das Brett gebaut wird. Auf den Bildschirm wird es nur skaliert und gedreht,
+/// damit Figuren beim Drehen und Größerwerden nicht hinterherrutschen.
+const _c0 = 84.0;
+
+/// Höhe der Hinweiszeile unter dem Brett im Tisch-Modus (in Feldbreiten).
+const _bandRows = 1.0;
 
 /// Linke Kante der Häuser (je 2 Felder breit) in Feldbreiten.
 const _yardX = [0.0, 2.2, 6.8, 9.0];
 
 /// Obere Kante der Häuser in Feldbreiten.
-const _yardTop = 13.2;
+const _yardTop = 13.15;
+
+/// Höhe eines Hauses in Feldbreiten: oben der Name, darunter 2 × 2 Plätze.
+const _yardHeight = 2.25;
 
 /// Einstellung eines Sitzes im Dialog: 0 aus, 1 Mensch, 2 Computer.
 class NewSperrstein {
@@ -186,14 +196,17 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
   /// Drehung des Bretts in Vierteldrehungen im Uhrzeigersinn (läuft weiter, damit die Animation kurz bleibt).
   var _viewQ = 0;
 
+  /// Erst nach „Starten“ im Dialog läuft eine Partie. Bis dahin steht nur ein Platzhalter-Brett im Hintergrund.
+  var _started = false;
+
   bool get _humanTurn => _human[_g.turn];
-  bool get _canRoll => !_g.over && !_g.placing && !_rolling && _g.roll == null && _humanTurn;
-  bool get _canPick => !_g.over && !_g.placing && !_rolling && _g.roll != null && _g.options.isNotEmpty && _humanTurn;
-  bool get _canPlace => !_g.over && _g.placing && _humanTurn;
+  bool get _canRoll => _started && !_g.over && !_g.placing && !_rolling && _g.roll == null && _humanTurn;
+  bool get _canPick => _started && !_g.over && !_g.placing && !_rolling && _g.roll != null && _g.options.isNotEmpty && _humanTurn;
+  bool get _canPlace => _started && !_g.over && _g.placing && _humanTurn;
   int get _humans => _g.seats.where((s) => _human[s]).length;
 
   /// Brett dreht sich zum Spieler am Zug: nur am Tisch mit mindestens zwei Menschen.
-  bool get _rotates => _sg.mode == 'table' && _humans >= 2;
+  bool get _rotates => _started && _sg.mode == 'table' && _humans >= 2;
 
   /// Vierteldrehungen, mit denen die Unterkante des Bretts zum Platz von [seat] zeigt: 0 unten, 1 links, 2 oben, 3 rechts.
   int _sideOf(int seat) {
@@ -220,10 +233,29 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final last = widget.resumeLast ? SavedGames.last('sperrstein') : null;
-    if (last == null || !_load(last)) {
+    if (last != null && !last.finished && _load(last)) {
+      _started = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_advance()));
+    } else {
       _fresh(NewSperrstein(cfg: [1, 2, 2, 2], names: ['Spieler 1', ComputerNames.ludoName(1), ComputerNames.ludoName(2), ComputerNames.ludoName(3)], table: false, name: duelDefaultName('Sperrstein')));
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_askStart()));
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_advance()));
+  }
+
+  /// Beim Öffnen ohne laufende Partie: erst fragen, wer mitspielt. Abbrechen führt zurück zur Spieleübersicht.
+  Future<void> _askStart() async {
+    if (!mounted) return;
+    final o = await showNewSperrsteinDialog(context);
+    if (!mounted) return;
+    if (o == null) {
+      await Navigator.of(context).maybePop();
+      return;
+    }
+    setState(() {
+      _fresh(o);
+      _started = true;
+    });
+    unawaited(_advance());
   }
 
   @override
@@ -278,12 +310,14 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
   }
 
   void _save() {
+    if (!_started) return;
     _store();
     SavedGames.upsert(_sg);
   }
 
   /// Läuft, bis ein Mensch etwas tun muss oder die Partie zu Ende ist.
   Future<void> _advance() async {
+    if (!_started) return;
     final token = ++_token;
     bool alive() => !_disposed && token == _token && mounted;
     while (alive() && !_g.over) {
@@ -412,7 +446,10 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
     final o = await showNewSperrsteinDialog(context);
     if (o == null || !mounted) return;
     if (!_g.over) _save();
-    setState(() => _fresh(o));
+    setState(() {
+      _fresh(o);
+      _started = true;
+    });
     unawaited(_advance());
   }
 
@@ -421,13 +458,14 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
     if (g == null || !mounted) return;
     _save();
     if (_load(g)) {
-      setState(() {});
+      setState(() => _started = true);
       unawaited(_advance());
     }
   }
 
   String _status() {
     final name = _g.names[_g.turn];
+    if (!_started) return 'Wähle, wer mitspielt.';
     if (_g.over) return _g.note;
     if (_canPlace) return '$name: Setze den Sperrstein auf ein freies Feld.';
     if (_canRoll) return '$name: Tippe auf den Würfel.';
@@ -478,59 +516,64 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
           padding: const EdgeInsets.all(10),
           child: Text(status, key: const Key('sperr-status'), textAlign: TextAlign.center, style: _statusStyle),
         ),
-        Expanded(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final c = min(box.maxWidth / SperrBoard.cols, box.maxHeight / _boardRows);
-                  return SizedBox(width: c * SperrBoard.cols, height: c * _boardRows, child: _board(c));
-                },
-              ),
-            ),
-          ),
-        ),
+        Expanded(child: LayoutBuilder(builder: (context, box) => _stage(box.biggest, table: false, status: status))),
       ],
     );
   }
 
-  /// Das Brett samt Hinweiszeile dreht sich in einem Quadrat zum Spieler am Zug.
-  Widget _rotatingBody(String status) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final side = min(box.maxWidth, box.maxHeight) - 12;
-        const bandRows = 1.5;
-        final c = side / (_boardRows + bandRows);
-        return Center(
-          child: SizedBox(
-            width: side,
-            height: side,
+  Widget _rotatingBody(String status) => LayoutBuilder(builder: (context, box) => _stage(box.biggest, table: true, status: status));
+
+  /// Das Brett wird in fester Größe gebaut und nur gedreht und skaliert, so groß, wie der Platz es zulässt.
+  /// Im Querformat liegt es von selbst quer; am Tisch dreht es sich zum Spieler am Zug.
+  Widget _stage(Size area, {required bool table, required String status}) {
+    final landscape = area.width > area.height * 1.15;
+    final q = table ? _viewQ : (landscape ? 1 : 0);
+    final odd = q.isOdd;
+    final band = table ? _bandRows : 0.0;
+    // Platz, den das gedrehte Brett auf dem Bildschirm braucht, in Feldbreiten.
+    final fw = odd ? _boardRows + band : SperrBoard.cols.toDouble();
+    final fh = odd ? SperrBoard.cols.toDouble() : _boardRows + band;
+    final c = max(1.0, min((area.width - 8) / fw, (area.height - 8) / fh));
+    final scale = c / _c0;
+    return Center(
+      child: SizedBox(
+        width: area.width,
+        height: area.height,
+        child: OverflowBox(
+          minWidth: 0,
+          minHeight: 0,
+          maxWidth: double.infinity,
+          maxHeight: double.infinity,
+          child: AnimatedScale(
+            scale: scale,
+            duration: GameTempo.ms(600),
+            curve: Curves.easeInOut,
             child: AnimatedRotation(
-              key: const Key('sperr-rotation'),
-              turns: _viewQ / 4,
+              key: table ? const Key('sperr-rotation') : null,
+              turns: q / 4,
               duration: GameTempo.ms(600),
               curve: Curves.easeInOut,
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(width: c * SperrBoard.cols, height: c * _boardRows, child: _board(c)),
-                  SizedBox(
-                    width: side,
-                    height: c * (bandRows - 0.05),
-                    child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(status, key: const Key('sperr-status'), textAlign: TextAlign.center, style: _statusStyle),
+                  SizedBox(width: _c0 * SperrBoard.cols, height: _c0 * _boardRows, child: _board(_c0, names: !(odd && !table))),
+                  if (table)
+                    SizedBox(
+                      width: _c0 * SperrBoard.cols,
+                      height: _c0 * band,
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(status, key: const Key('sperr-status'), textAlign: TextAlign.center, style: _statusStyle.copyWith(fontSize: _c0 * 0.4)),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -539,9 +582,9 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
     return Offset((x + 0.5) * c, (12 - y + 0.5) * c);
   }
 
-  Offset _slotCenter(int seat, int i, double c) => Offset((_yardX[seat] + (i % 2) + 0.5) * c, (_yardTop + (i ~/ 2) + 0.5) * c);
+  Offset _slotCenter(int seat, int i, double c) => Offset((_yardX[seat] + 0.55 + (i % 2) * 0.9) * c, (_yardTop + 0.9 + (i ~/ 2) * 0.9) * c);
 
-  Widget _board(double c) {
+  Widget _board(double c, {bool names = true}) {
     final children = <Widget>[
       Positioned.fill(child: CustomPaint(painter: _BoardPainter(_g.seats, _g.turn, _g.over))),
     ];
@@ -644,7 +687,7 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
         left: 4.3 * c,
         top: _yardTop * c,
         width: 2.4 * c,
-        height: 2.0 * c,
+        height: _yardHeight * c,
         child: GestureDetector(
           key: const Key('sperr-die'),
           behavior: HitTestBehavior.opaque,
@@ -659,32 +702,34 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
         ),
       ),
     );
-    // Namen unter den Häusern
-    for (final s in _g.seats) {
-      final turn = s == _g.turn && !_g.over;
-      children.add(
-        Positioned(
-          left: _yardX[s] * c,
-          top: (_yardTop + 2.05) * c,
-          width: 2.0 * c,
-          height: 0.65 * c,
-          child: Center(
-            child: Text(
-              _g.names[s],
-              key: Key('sperr-name-label-$s'),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Colors.black,
-                fontWeight: turn ? FontWeight.w900 : FontWeight.w600,
-                fontSize: max(10, c * 0.34),
-                shadows: const [Shadow(color: Colors.white, blurRadius: 4), Shadow(color: Colors.white, offset: Offset(1, 1)), Shadow(color: Colors.white, offset: Offset(-1, -1))],
+    // Namen oben im Haus (beim quer liegenden Brett im Querformat weggelassen, sie stünden auf der Seite)
+    if (names) {
+      for (final s in _g.seats) {
+        final turn = s == _g.turn && !_g.over;
+        children.add(
+          Positioned(
+            left: _yardX[s] * c,
+            top: _yardTop * c,
+            width: 2.0 * c,
+            height: 0.45 * c,
+            child: Center(
+              child: Text(
+                _g.names[s],
+                key: Key('sperr-name-label-$s'),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.black,
+                  fontWeight: turn ? FontWeight.w900 : FontWeight.w600,
+                  fontSize: c * 0.32,
+                  shadows: const [Shadow(color: Colors.white, blurRadius: 4), Shadow(color: Colors.white, offset: Offset(1, 1)), Shadow(color: Colors.white, offset: Offset(-1, -1))],
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
+      }
     }
     return Stack(clipBehavior: Clip.none, children: children);
   }
@@ -781,12 +826,12 @@ class _BoardPainter extends CustomPainter {
       final base = on ? _seatColors[s] : Colors.grey;
       final x0 = _yardX[s] * c;
       canvas.drawLine(Offset(x0 + c, _yardTop * c), ctr(b.start[s]), Paint()..color = base.withValues(alpha: on ? 0.8 : 0.3)..strokeWidth = c * 0.12..strokeCap = StrokeCap.round);
-      final rect = RRect.fromRectAndRadius(Rect.fromLTWH(x0 + c * 0.05, _yardTop * c, c * 1.9, c * 2.0), Radius.circular(c * 0.3));
+      final rect = RRect.fromRectAndRadius(Rect.fromLTWH(x0 + c * 0.05, _yardTop * c, c * 1.9, c * _yardHeight), Radius.circular(c * 0.3));
       canvas.drawRRect(rect, Paint()..color = base.withValues(alpha: on ? 0.55 : 0.25));
       if (on && s == turn && !over) canvas.drawRRect(rect, Paint()..style = PaintingStyle.stroke..strokeWidth = c * 0.1..color = Colors.white);
       for (var i = 0; i < 4; i++) {
-        final p = Offset(x0 + ((i % 2) + 0.5) * c, (_yardTop + (i ~/ 2) + 0.5) * c);
-        canvas.drawCircle(p, c * 0.36, Paint()..color = Colors.black.withValues(alpha: 0.25));
+        final p = Offset(x0 + (0.55 + (i % 2) * 0.9) * c, (_yardTop + 0.9 + (i ~/ 2) * 0.9) * c);
+        canvas.drawCircle(p, c * 0.34, Paint()..color = Colors.black.withValues(alpha: 0.25));
       }
     }
     // Felder
