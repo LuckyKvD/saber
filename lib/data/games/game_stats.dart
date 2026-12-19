@@ -93,6 +93,27 @@ class SkatEntry {
   }
 }
 
+/// Pyrojet: Flüge, beste Punktzahl, weitester Abschnitt (1 bis 6) und gefallene Basen.
+class PyRecord {
+  int played = 0;
+  int bestScore = 0;
+  int bestSection = 0;
+  int bases = 0;
+
+  Map<String, dynamic> toMap() => {'p': played, 'b': bestScore, 's': bestSection, 'c': bases};
+
+  static PyRecord fromMap(Object? o) {
+    final r = PyRecord();
+    if (o is Map) {
+      r.played = _int(o['p']) ?? 0;
+      r.bestScore = _int(o['b']) ?? 0;
+      r.bestSection = _int(o['s']) ?? 0;
+      r.bases = _int(o['c']) ?? 0;
+    }
+    return r;
+  }
+}
+
 /// Skat aus Sicht des Menschen am Dreiertisch.
 class SkatRecord {
   int declared = 0;
@@ -157,6 +178,7 @@ class GameStats {
   final SolRecord sol3 = SolRecord();
   MauRecord mau = MauRecord();
   SkatRecord skat = SkatRecord();
+  PyRecord pyro = PyRecord();
   final Map<String, WlRecord> duels = {};
 
   WlRecord duel(String key) => duels.putIfAbsent(key, WlRecord.new);
@@ -262,6 +284,7 @@ class GameStats {
         _copy(SolRecord.fromMap(m['s3']), g.sol3);
         g.mau = MauRecord.fromMap(m['mau']);
         g.skat = SkatRecord.fromMap(m['sk']);
+        g.pyro = PyRecord.fromMap(m['py']);
         final d = m['d'];
         if (d is Map) {
           for (final e in d.entries) {
@@ -282,7 +305,14 @@ class GameStats {
     to.bestMoves = from.bestMoves;
   }
 
-  String toJson() => jsonEncode({'s1': sol1.toMap(), 's3': sol3.toMap(), 'mau': mau.toMap(), 'sk': skat.toMap(), 'd': {for (final e in duels.entries) e.key: e.value.toMap()}});
+  String toJson() => jsonEncode({'s1': sol1.toMap(), 's3': sol3.toMap(), 'mau': mau.toMap(), 'sk': skat.toMap(), 'py': pyro.toMap(), 'd': {for (final e in duels.entries) e.key: e.value.toMap()}});
+
+  /// Ein Pyrojet-Flug ist zu Ende.
+  void pyroDone({required int score, required int section, required int bases}) {
+    if (score > pyro.bestScore) pyro.bestScore = score;
+    if (section + 1 > pyro.bestSection) pyro.bestSection = section + 1;
+    pyro.bases += bases;
+  }
 
   /// Ein Solitär wurde begonnen (erster Zug).
   void solStarted(int draw) => solFor(draw).played++;

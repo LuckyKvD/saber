@@ -4,7 +4,7 @@ import 'package:flutter/painting.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Welches Spiel das Symbol zeigt.
-enum GameIconKind { solitaer, maumau, skat, schach, dame, ludo, schebulon, backgammon, sperrstein }
+enum GameIconKind { solitaer, maumau, skat, schach, dame, ludo, schebulon, backgammon, sperrstein, pyrojet }
 
 /// Selbst gezeichnetes Symbol je Spiel (eigene Formen, keine fremden Bilder).
 class GameIcon extends StatelessWidget {
@@ -48,6 +48,8 @@ class GameIconPainter extends CustomPainter {
         _backgammon(canvas);
       case GameIconKind.sperrstein:
         _sperrstein(canvas);
+      case GameIconKind.pyrojet:
+        _pyrojet(canvas);
     }
     canvas.restore();
   }
@@ -185,6 +187,34 @@ class GameIconPainter extends CustomPainter {
     }
     star.close();
     c.drawPath(star, Paint()..color = const Color(0xFFFFB300));
+  }
+
+  void _pyrojet(Canvas c) {
+    // Gebirge unten, darüber ein Flugzeug mit Flamme und ein Laserstrahl.
+    final hill = Path()
+      ..moveTo(6, 88)
+      ..lineTo(6, 70)
+      ..lineTo(24, 54)
+      ..lineTo(38, 68)
+      ..lineTo(56, 46)
+      ..lineTo(74, 66)
+      ..lineTo(94, 52)
+      ..lineTo(94, 88)
+      ..close();
+    c.drawPath(hill, Paint()..color = const Color(0xFF56AC4D));
+    c.drawPath(hill, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = const Color(0xFFA9FF9F));
+    final body = Path()
+      ..moveTo(26, 34)
+      ..lineTo(66, 30)
+      ..lineTo(80, 36)
+      ..lineTo(66, 44)
+      ..lineTo(26, 42)
+      ..close();
+    c.drawPath(body, Paint()..color = const Color(0xFF706DEB));
+    c.drawRect(const Rect.fromLTWH(48, 24, 12, 8), Paint()..color = const Color(0xFF75CEC8));
+    c.drawRect(const Rect.fromLTWH(10, 36, 14, 4), Paint()..color = const Color(0xFFEDF171));
+    c.drawRect(const Rect.fromLTWH(82, 34, 14, 3), Paint()..color = const Color(0xFFFFFFFF));
+    c.drawCircle(const Offset(60, 60), 3, Paint()..color = const Color(0xFFFFFFFF));
   }
 
   void _sperrstein(Canvas c) {

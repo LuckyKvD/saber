@@ -35,6 +35,12 @@ Future<void> showGameStats(BuildContext context) {
           children: [
             block('Solitär, 1 Karte ziehen', sol(g.sol1)),
             block('Solitär, 3 Karten ziehen', sol(g.sol3)),
+            block('Pyrojet', [
+              'Flüge: ${g.pyro.played}',
+              'Beste Punktzahl: ${g.pyro.bestScore}',
+              'Weitester Abschnitt: ${g.pyro.bestSection == 0 ? '–' : g.pyro.bestSection} von 6',
+              'Basen zerstört: ${g.pyro.bases}',
+            ]),
             block('Mau-Mau', [
               'Gewonnen: ${g.mau.won} von ${g.mau.played} gestarteten Spielen',
               'Aktuelle Siegesserie: ${g.mau.streak}',

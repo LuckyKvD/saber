@@ -1795,3 +1795,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Der Mail-Aufbereiter löste tief verschachtelte Tabellen in untereinander stehende Blöcke auf, auch eine Kopfleiste mit Logo und Symbolen nebeneinander. Reine Abstandszellen (`&nbsp;`) und eine Abstandszeile mit `colspan` verhinderten die Ausnahme für kompakte Raster. Jetzt bleibt eine Tabelle ohne Unter-Tabellen mit kurzen Zellen und mindestens einer Zeile mit zwei Bildzellen eine Tabelle; Abstandszellen zählen dabei nicht.
 - Spielkacheln: Höhe 90 statt 112, Icon 18, Schrift etwas kleiner.
 - Test: Kopfleiste mit drei Symbolen in vierfach verschachtelter Mail bleibt eine Zeile (erfundene Werte).
+## Version 1.35.0: Pyrojet, Schritt 1
+
+- Neues Spiel „Pyrojet“ in der Spiele-Übersicht: ein Flugspiel mit Zwangs-Scrolling von links nach rechts in fester Pixelauflösung (320 × 200, 16 Farben des C64).
+- Spielkern ohne Oberfläche in `lib/data/games/pyrojet.dart`, Seite und Zeichnung in `lib/pages/games/pyrojet_page.dart`. Sprites sind Zeichen-Matrizen im Code, es gibt keine Bilddateien.
+- In diesem Schritt: Gelände der sechs Abschnitte, Laser, Bomben (höchstens zwei), Treibstoff, ruhende Ziele (Rakete, Tank, Geheimbasis, Hauptbasis), drei Leben, Extraleben ab 10 000 Punkten, Runden mit höherem Verbrauch.
+- Steuerung: Touch-Tasten, Tastatur und Controller-Tasten (Steuerkreuz, A, B, Start). Modus „eine Taste“ oder „zwei Tasten“ im Menü.
+- Hoch- und Querformat; der Spielstand bleibt beim Drehen erhalten.
+- Bestwerte in der Bestenliste (Flüge, beste Punktzahl, weitester Abschnitt, Basen).
+- Noch offen: Gegner (UFOs, Feuerbälle, startende Raketen), Ton, Feinschliff des Controllers.
