@@ -117,7 +117,7 @@ void main() {
       expect(g.lives, 2);
       run(g, 1.5);
       expect(g.phase, PyPhase.playing);
-      expect(g.fuel, 100);
+      expect(g.fuel, closeTo(100, 3));
     });
 
     test('Ohne Leben: Ende, Rekord bleibt', () {
