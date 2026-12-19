@@ -1760,3 +1760,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Die Namen stehen oben in den Häusern, der Würfel liegt in der Lücke zwischen den Häusern auf dem Brett. Die Hinweiszeile am Tisch ist nur noch eine Reihe hoch.
 - Ohne laufende Partie fragt Sperrstein beim Öffnen zuerst nach den Mitspielern. Vor „Starten“ läuft nichts und es wird nichts gespeichert; „Abbrechen“ führt zurück zur Spieleübersicht.
 - Tests: Startdialog, Abbrechen, Fortsetzen eines Spielstands.
+
+## Version 1.34.0: Schnellnotiz-Fenster und Figuren-Schalter
+
+- Neues schwebendes Fenster „Schnellnotiz“ (wie E-Mail, Kalender, To-Do …): zeigt dieselbe feste Notiz wie das Widget und der Reiter „Schnellnotiz“ im Notizregal. Die Taste dafür lässt sich wie die anderen frei setzen; das Plus in der Knopfleiste schaltet sie ein und aus.
+- Neuer Knopf in der Knopfleiste: Tippen schaltet die laufenden Figuren (Drache oder zugeladene Figur) ein oder aus, lang drücken öffnet ihre Einstellungen (Figur, Größe).
+- Tests: Figuren-Knopf, Fenster „Schnellnotiz“.

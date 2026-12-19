@@ -45,6 +45,7 @@ void main() {
     stows.dockBubblePos.value = '';
     stows.dockBubbleGroup.value = false;
     stows.dockLeft.value = false;
+    stows.dragon.value = true;
     Weather.instance.home = null;
   });
 
@@ -57,6 +58,35 @@ void main() {
     expect(FederDock.install(), isTrue);
     await tester.pump();
   }
+
+  testWidgets('Knopfleiste: Figuren-Knopf schaltet die laufenden Figuren ein und aus', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byKey(const Key('dock-handle')));
+    await tester.pumpAndSettle();
+    expect(stows.dragon.value, isTrue);
+    await tester.tap(find.byKey(const Key('dock-figures')));
+    await tester.pump();
+    expect(stows.dragon.value, isFalse);
+    await tester.tap(find.byKey(const Key('dock-figures')));
+    await tester.pump();
+    expect(stows.dragon.value, isTrue);
+  });
+
+  testWidgets('Schwebende Taste „Schnellnotiz“ öffnet das Notiz-Fenster', (tester) async {
+    await pumpApp(tester);
+    expect(PipKind.note.prefix, 'notepip');
+    expect(PipKind.note.title, 'Schnellnotiz');
+    stows.dockBubbles.value = true;
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('dock-bubble-note')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(const Key('notepip-window')), findsOneWidget);
+    expect(find.text('Inhalt note'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('notepip-close')));
+    await tester.pump();
+    expect(FederPip.isOpen(PipKind.note), isFalse);
+  });
 
   testWidgets('Knopfleiste: Griff lang drücken und über die Mitte ziehen legt sie an den linken Rand', (tester) async {
     await pumpApp(tester);

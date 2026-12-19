@@ -10,6 +10,7 @@ import 'package:saber/components/tasks/new_contact_dialog.dart';
 import 'package:saber/components/tasks/task_editor.dart';
 import 'package:saber/components/tasks/voice_task_sheet.dart';
 import 'package:saber/components/pip_windows.dart';
+import 'package:saber/components/settings/dragon_settings_tile.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/default_targets.dart';
@@ -295,6 +296,7 @@ class _DockHostState extends State<DockHost> {
     stows.dockBubblePos,
     stows.dockBubbleGroup,
     stows.dockLeft,
+    stows.dragon,
     ...[for (final k in PipKind.values) FederPip.notifier(k)],
     MailBadge.unread,
   ]);
@@ -307,7 +309,7 @@ class _DockHostState extends State<DockHost> {
         final screen = MediaQuery.sizeOf(context);
         FederDock.s = federButtonScale(screen);
         final open = FederDock._open.value || FederDock.pinned;
-        const items = 6; // Nadel + fünf Knöpfe
+        const items = 7; // Nadel + sechs Knöpfe
         final panelH = items * FederDock.cell + 8;
         final top = (stows.dockY.value * screen.height).clamp(8.0, (screen.height - panelH - 8).clamp(8.0, double.infinity)).toDouble();
         return Stack(
@@ -412,6 +414,7 @@ class _DockHostState extends State<DockHost> {
           _btn(context, const Key('dock-camera'), Icons.photo_camera_outlined, 'Kamera starten', FederDock.openCamera),
           _mic(context),
           _btn(context, const Key('dock-dial'), Icons.dialpad, 'Telefon: Nummer wählen', FederDock.openDial),
+          _figures(context),
           _plus(context),
         ],
       ),
@@ -510,6 +513,41 @@ class _DockHostState extends State<DockHost> {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Figuren (Drache, Familie, …): Tippen schaltet alle laufenden Figuren ein oder aus, lang drücken öffnet die Einstellungen.
+  Widget _figures(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final on = stows.dragon.value;
+    return Semantics(
+      label: on ? 'Laufende Figuren ausschalten (lang drücken: Einstellungen)' : 'Laufende Figuren einschalten (lang drücken: Einstellungen)',
+      button: true,
+      child: GestureDetector(
+        key: const Key('dock-figures'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => stows.dragon.value = !stows.dragon.value,
+        onLongPress: () {
+          if (!FederDock.pinned) FederDock._open.value = false;
+          unawaited(
+            showModalBottomSheet<void>(
+              useRootNavigator: false,
+              context: context,
+              showDragHandle: true,
+              isScrollControlled: true,
+              constraints: const BoxConstraints(maxWidth: 420),
+              builder: (c) => const SafeArea(child: SingleChildScrollView(child: DragonSettingsTile())),
+            ),
+          );
+        },
+        child: SizedBox(
+          width: FederDock.cell,
+          height: FederDock.cell,
+          child: Center(
+            child: _round(context, Icon(on ? Icons.pets : Icons.pets_outlined, size: 18 * FederDock.s, color: on ? scheme.onPrimary : scheme.onPrimaryContainer), color: on ? scheme.primary : null),
           ),
         ),
       ),
