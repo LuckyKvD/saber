@@ -207,7 +207,7 @@ class PyGame {
       _floor[c] = f.round().clamp(8, 90);
       _ceil[c] = d.round().clamp(0, 80);
       // Mindestens 64 Pixel Flugraum, sonst kommt kein Schiff durch.
-      final room = PyConst.h - PyConst.hud - _floor[c] - _ceil[c];
+      final room = (PyConst.h - PyConst.hud).toInt() - _floor[c] - _ceil[c];
       if (room < 64) _ceil[c] = max(0, _ceil[c] - (64 - room));
     }
     _targets = [];
