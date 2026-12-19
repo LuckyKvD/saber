@@ -24,7 +24,7 @@ class FigureImages extends ChangeNotifier {
   static const ludoColors = ['rot', 'gelb', 'gruen', 'blau'];
   static const chessTypes = ['k', 'd', 't', 'l', 's', 'b'];
 
-  static final _name = RegExp(r'^(?:ludo_(?:rot|gelb|gruen|blau)_[1-4]|schach_[ws]_[kdtlsb]|dame_[ws]_(?:[123]|dame)|bg_[ws]_[1-6]|hand_(?:oben|rechts|links|unten)|brett_(?:ludo|backgammon|schach|dame)|sperr_stein)$');
+  static final _name = RegExp(r'^(?:ludo_(?:rot|gelb|gruen|blau)_[1-4]|schach_[ws]_[kdtlsb]|dame_[ws]_(?:[123]|dame)|bg_[ws]_[1-6]|hand_(?:oben|rechts|links|unten)|brett_(?:ludo|backgammon|schach|dame|sperrstein)|sperr_stein)$');
 
   /// Anzahl der Figuren je Spiel, wenn der Satz vollständig ist.
   static const ludoCount = 16;
@@ -177,7 +177,7 @@ class FigureImages extends ChangeNotifier {
     int cnt(String p) => found.keys.where((n) => n.startsWith(p)).length;
     final l = cnt('ludo_'), s = cnt('schach_'), d = cnt('dame_'), g = cnt('bg_'), h = cnt('hand_'), bo = cnt('brett_'), sp = cnt('sperr_');
     if (l < ludoCount && s < schachCount && d < dameCount && g < bgCount && h < 4 && bo < 1 && sp < 1) {
-      throw FormatException('Im ZIP ist kein vollständiger Satz: Ludo $l von $ludoCount, Schach $s von $schachCount, Dame $d von $dameCount, Backgammon $g von $bgCount, Hände $h von 4, Bretter $bo von 4. Erwartet werden Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp oder bg_w_1.webp.');
+      throw FormatException('Im ZIP ist kein vollständiger Satz: Ludo $l von $ludoCount, Schach $s von $schachCount, Dame $d von $dameCount, Backgammon $g von $bgCount, Hände $h von 4, Bretter $bo von 5. Erwartet werden Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp oder bg_w_1.webp.');
     }
     await load();
     // Mehrere ZIPs nacheinander ergänzen sich: nur vollständige Gruppen aus diesem ZIP ersetzen die gleichnamigen Bilder, alles andere bleibt.

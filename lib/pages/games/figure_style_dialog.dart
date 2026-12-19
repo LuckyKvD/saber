@@ -89,7 +89,7 @@ class _FigureStyleDialogState extends State<_FigureStyleDialog> {
                 if (!f.any && f.hands == 0 && f.boards == 0 && f.sperr == 0)
                   const Text('Noch kein Figurensatz eingelesen. Wähle dafür das ZIP mit den Figuren (Dateien wie ludo_rot_1.webp, schach_w_k.webp, dame_s_dame.webp, bg_w_1.webp).', key: Key('figure-status'))
                 else
-                  Text('Ludo: ${state(f.hasLudo, f.ludo, FigureImages.ludoCount)}\nSchach: ${state(f.hasSchach, f.schach, FigureImages.schachCount)}\nDame: ${state(f.hasDame, f.dame, FigureImages.dameCount)}\nBackgammon: ${state(f.hasBg, f.backgammon, FigureImages.bgCount)}\nHände: ${state(f.hasHands, f.hands, 4)}\nBretter: ${f.boards} von 4\nSperrstein: ${f.sperr > 0 ? 'vorhanden' : 'fehlt (optional)'}', key: const Key('figure-status')),
+                  Text('Ludo: ${state(f.hasLudo, f.ludo, FigureImages.ludoCount)}\nSchach: ${state(f.hasSchach, f.schach, FigureImages.schachCount)}\nDame: ${state(f.hasDame, f.dame, FigureImages.dameCount)}\nBackgammon: ${state(f.hasBg, f.backgammon, FigureImages.bgCount)}\nHände: ${state(f.hasHands, f.hands, 4)}\nBretter: ${f.boards} von 5\nSperrstein: ${f.sperr > 0 ? 'vorhanden' : 'fehlt (optional)'}', key: const Key('figure-status')),
                 const SizedBox(height: 12),
                 const Text('Tempo der Computerzüge'),
                 const SizedBox(height: 6),
@@ -108,7 +108,7 @@ class _FigureStyleDialogState extends State<_FigureStyleDialog> {
                   key: const Key('board-style'),
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Bildbretter statt Standardbrett'),
-                  subtitle: Text(f.boards > 0 ? 'Ludo, Backgammon, Schach und Dame mit den eingelesenen Brettbildern. Aus = schlichtes Standardbrett.' : 'Dafür das ZIP mit den Brettbildern einlesen. Das Standardbrett bleibt immer verfügbar.'),
+                  subtitle: Text(f.boards > 0 ? 'Ludo, Backgammon, Schach, Dame und Sperrstein mit den eingelesenen Brettbildern. Aus = schlichtes Standardbrett.' : 'Dafür das ZIP mit den Brettbildern einlesen. Das Standardbrett bleibt immer verfügbar.'),
                   value: stows.boardStyle.value == 1,
                   onChanged: (v) => stows.boardStyle.value = v ? 1 : 0,
                 ),

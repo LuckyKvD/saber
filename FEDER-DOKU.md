@@ -1766,3 +1766,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Neues schwebendes Fenster „Schnellnotiz“ (wie E-Mail, Kalender, To-Do …): zeigt dieselbe feste Notiz wie das Widget und der Reiter „Schnellnotiz“ im Notizregal. Die Taste dafür lässt sich wie die anderen frei setzen; das Plus in der Knopfleiste schaltet sie ein und aus.
 - Neuer Knopf in der Knopfleiste: Tippen schaltet die laufenden Figuren (Drache oder zugeladene Figur) ein oder aus, lang drücken öffnet ihre Einstellungen (Figur, Größe).
 - Tests: Figuren-Knopf, Fenster „Schnellnotiz“.
+
+## Version 1.34.1: Sperrstein mit Brettbild
+
+- Sperrstein nimmt wie die anderen Spiele ein Brettbild aus dem Figuren-ZIP: Datei `brett_sperrstein.webp` (Seitenverhältnis 11 : 15,4, hochkant). Der Schalter „Bildbretter statt Standardbrett“ gilt auch hier; Bretter zählen jetzt „von 5“.
+- Mit Bild bekommen die Wege einen dunklen Rand und eine hellere Füllung, die Häuser sind kräftiger, damit alles auf dem Stein gut zu erkennen ist. Ohne Bild bleibt das Standardbrett unverändert.
+- Test: ZIP mit `brett_sperrstein.webp` wird als Brett erkannt.

@@ -585,8 +585,10 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
   Offset _slotCenter(int seat, int i, double c) => Offset((_yardX[seat] + 0.55 + (i % 2) * 0.9) * c, (_yardTop + 0.9 + (i ~/ 2) * 0.9) * c);
 
   Widget _board(double c, {bool names = true}) {
+    final skin = BoardSkin.usable('brett_sperrstein');
     final children = <Widget>[
-      Positioned.fill(child: CustomPaint(painter: _BoardPainter(_g.seats, _g.turn, _g.over))),
+      if (skin) Positioned.fill(child: ClipRRect(borderRadius: BorderRadius.circular(c * 0.4), child: const BoardSkin(name: 'brett_sperrstein'))),
+      Positioned.fill(child: CustomPaint(painter: _BoardPainter(_g.seats, _g.turn, _g.over, skin: skin))),
     ];
     // Sperrsteine
     for (final n in _g.barriers) {
@@ -794,8 +796,10 @@ class _StonePainter extends CustomPainter {
 }
 
 class _BoardPainter extends CustomPainter {
-  _BoardPainter(this.active, this.turn, this.over);
+  _BoardPainter(this.active, this.turn, this.over, {this.skin = false});
 
+  /// Mit Brettbild: kein Grundton, dafür hellere Wege mit dunklem Rand, damit sie auf dem Stein gut zu sehen sind.
+  final bool skin;
   final List<int> active;
   final int turn;
   final bool over;
@@ -809,12 +813,21 @@ class _BoardPainter extends CustomPainter {
       return Offset((x + 0.5) * c, (12 - y + 0.5) * c);
     }
 
-    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(c * 0.4)), Paint()..color = const Color(0xFFD9BE8A));
+    if (!skin) canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(c * 0.4)), Paint()..color = const Color(0xFFD9BE8A));
     // Wege
     final road = Paint()
-      ..color = const Color(0xFF9C7B4A)
-      ..strokeWidth = c * 0.16
+      ..color = skin ? const Color(0xFFE9D7A8) : const Color(0xFF9C7B4A)
+      ..strokeWidth = c * (skin ? 0.2 : 0.16)
       ..strokeCap = StrokeCap.round;
+    final casing = Paint()
+      ..color = Colors.black.withValues(alpha: 0.7)
+      ..strokeWidth = c * 0.3
+      ..strokeCap = StrokeCap.round;
+    for (var n = 0; n < b.adj.length; n++) {
+      for (final m in b.adj[n]) {
+        if (m > n && skin) canvas.drawLine(ctr(n), ctr(m), casing);
+      }
+    }
     for (var n = 0; n < b.adj.length; n++) {
       for (final m in b.adj[n]) {
         if (m > n) canvas.drawLine(ctr(n), ctr(m), road);
@@ -827,7 +840,7 @@ class _BoardPainter extends CustomPainter {
       final x0 = _yardX[s] * c;
       canvas.drawLine(Offset(x0 + c, _yardTop * c), ctr(b.start[s]), Paint()..color = base.withValues(alpha: on ? 0.8 : 0.3)..strokeWidth = c * 0.12..strokeCap = StrokeCap.round);
       final rect = RRect.fromRectAndRadius(Rect.fromLTWH(x0 + c * 0.05, _yardTop * c, c * 1.9, c * _yardHeight), Radius.circular(c * 0.3));
-      canvas.drawRRect(rect, Paint()..color = base.withValues(alpha: on ? 0.55 : 0.25));
+      canvas.drawRRect(rect, Paint()..color = base.withValues(alpha: on ? (skin ? 0.8 : 0.55) : 0.3));
       if (on && s == turn && !over) canvas.drawRRect(rect, Paint()..style = PaintingStyle.stroke..strokeWidth = c * 0.1..color = Colors.white);
       for (var i = 0; i < 4; i++) {
         final p = Offset(x0 + (0.55 + (i % 2) * 0.9) * c, (_yardTop + 0.9 + (i ~/ 2) * 0.9) * c);
@@ -866,5 +879,5 @@ class _BoardPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BoardPainter old) => old.active.length != active.length || old.turn != turn || old.over != over;
+  bool shouldRepaint(_BoardPainter old) => old.active.length != active.length || old.turn != turn || old.over != over || old.skin != skin;
 }

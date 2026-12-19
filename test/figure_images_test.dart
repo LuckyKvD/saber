@@ -210,6 +210,13 @@ void main() {
     expect(r.skipped, 0);
   });
 
+  test('Sperrstein-Brettbild wird als Brett erkannt', () async {
+    final r = await FigureImages.instance.importZip(zipOf(['brett_sperrstein.webp']));
+    expect(FigureImages.instance.hasFile('brett_sperrstein'), isTrue);
+    expect(FigureImages.instance.boards, greaterThanOrEqualTo(1));
+    expect(r.skipped, 0);
+  });
+
   testWidgets('Backgammon zeigt das Bildbrett nur, wenn eingeschaltet und eingelesen', (t) async {
     tester(t);
     await t.runAsync(() => FigureImages.instance.importZip(zipOf(['brett_backgammon.webp'])));
