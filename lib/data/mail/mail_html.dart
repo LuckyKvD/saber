@@ -84,6 +84,19 @@ int? _pxAttr(Element e, String name) {
 /// stauchte sie dabei. Ohne Höhenangabe behalten sie ihr Seitenverhältnis.
 void _fixImages(Element root) {
   for (final img in root.querySelectorAll('img')) {
+    // `width="100%"` oder `height="auto"` als Attribut versteht die Anzeige nicht (sie hängt „px“ an): Prozentwerte
+    // wandern ins CSS, `NNpx` wird zur Zahl, `auto` entfällt.
+    for (final a in ['width', 'height']) {
+      final v = img.attributes[a]?.trim();
+      if (v == null || RegExp(r'^\d+(\.\d+)?$').hasMatch(v)) continue;
+      img.attributes.remove(a);
+      final px = RegExp(r'^(\d+(\.\d+)?)\s*px$', caseSensitive: false).firstMatch(v);
+      if (px != null) {
+        img.attributes[a] = px[1]!;
+      } else if (RegExp(r'^\d{1,3}%$').hasMatch(v) && !_hasCss(img.attributes['style'] ?? '', a)) {
+        img.attributes['style'] = _addStyle(img.attributes['style'] ?? '', '$a:$v');
+      }
+    }
     final style = img.attributes['style'] ?? '';
     final hasW = img.attributes.containsKey('width') || _hasCss(style, 'width');
     final hasH = img.attributes.containsKey('height') || _hasCss(style, 'height') || _hasCss(style, 'max-height');
@@ -96,19 +109,212 @@ void _fixImages(Element root) {
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Allgemeine Angleichung an das, was die Anzeige kann (Quelle: Funktionsliste der Anzeige-Bibliothek). Ziel: nicht
+// jede Mail einzeln reparieren, sondern die Muster, die Mail-Werkzeuge immer wieder erzeugen, einmal umsetzen.
+// ---------------------------------------------------------------------------------------------------------------
+
+/// CSS-Eigenschaften, die aus `<style>`-Regeln übernommen werden (alles, was die Anzeige versteht, plus ein paar
+/// harmlose). Herstellerzeug wie `mso-…` bleibt draußen.
+const _inlineProps = {
+  'color', 'background', 'background-color',
+  'font', 'font-family', 'font-size', 'font-style', 'font-weight', 'line-height', 'text-align', 'text-decoration',
+  'text-transform', 'text-overflow', 'white-space', 'vertical-align', 'direction', 'display', 'visibility', 'overflow',
+  'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
+  'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+  'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+  'border', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-color', 'border-style', 'border-width',
+  'border-radius', 'border-collapse', 'border-spacing', 'box-shadow', 'text-shadow',
+};
+
+class _CssRule {
+  _CssRule(this.selector, this.spec, this.order, this.decls);
+  final String selector;
+  final int spec;
+  final int order;
+  final List<(String, String, bool)> decls;
+}
+
+int _specificity(String sel) {
+  final ids = '#'.allMatches(sel).length;
+  final classes = '.'.allMatches(sel).length;
+  final tags = RegExp(r'(^|[\s>+~])[a-zA-Z][\w-]*').allMatches(sel).length;
+  return ids * 10000 + classes * 100 + tags;
+}
+
+List<(String, String, bool)> _parseDecls(String body) {
+  final out = <(String, String, bool)>[];
+  var depth = 0;
+  var start = 0;
+  void take(String part) {
+    final i = part.indexOf(':');
+    if (i <= 0) return;
+    final prop = part.substring(0, i).trim().toLowerCase();
+    var value = part.substring(i + 1).trim();
+    final important = RegExp(r'!\s*important\s*$', caseSensitive: false).hasMatch(value);
+    value = value.replaceAll(RegExp(r'!\s*important\s*$', caseSensitive: false), '').trim();
+    if (value.isNotEmpty) out.add((prop, value, important));
+  }
+
+  for (var i = 0; i < body.length; i++) {
+    final ch = body[i];
+    if (ch == '(') depth++;
+    if (ch == ')' && depth > 0) depth--;
+    if (ch == ';' && depth == 0) {
+      take(body.substring(start, i));
+      start = i + 1;
+    }
+  }
+  take(body.substring(start));
+  return out;
+}
+
+/// Liest die einfachen Regeln aus den `<style>`-Blöcken (ohne `@media` & Co., ohne Pseudoklassen und
+/// Attributwähler) und schreibt sie als `style` an die passenden Elemente. Eigene `style`-Angaben der Elemente
+/// gewinnen, außer die Regel ist `!important`. Wer nur auf Klassen und Tags baut (Mailchimp, Substack, Newsletter-
+/// Baukästen), sieht sonst Standardschrift, fehlende Abstände und Farben.
+void _inlineStyleSheets(Document doc) {
+  final styles = doc.querySelectorAll('style');
+  if (styles.isEmpty) return;
+  final rules = <_CssRule>[];
+  var order = 0;
+  for (final st in styles) {
+    var css = st.text.replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
+    css = css.replaceAll(RegExp(r'<!--|-->'), '').replaceAll(RegExp(r'@(import|charset)[^;]*;', caseSensitive: false), '');
+    var i = 0;
+    while (i < css.length) {
+      final open = css.indexOf('{', i);
+      if (open < 0) break;
+      final head = css.substring(i, open).trim();
+      var depth = 1;
+      var j = open + 1;
+      while (j < css.length && depth > 0) {
+        if (css[j] == '{') depth++;
+        if (css[j] == '}') depth--;
+        j++;
+      }
+      final body = css.substring(open + 1, j > open + 1 ? j - 1 : open + 1);
+      i = j;
+      if (head.isEmpty || head.startsWith('@')) continue;
+      final decls = [for (final d in _parseDecls(body)) if (_inlineProps.contains(d.$1) && !d.$2.contains('var(')) d];
+      if (decls.isEmpty) continue;
+      for (final raw in head.split(',')) {
+        final sel = raw.trim();
+        if (sel.isEmpty || sel.contains(':') || sel.contains('[') || sel.contains('@') || sel.contains('\\')) continue;
+        rules.add(_CssRule(sel, _specificity(sel), order++, decls));
+      }
+    }
+  }
+  if (rules.isEmpty) return;
+  rules.sort((a, b) => a.spec != b.spec ? a.spec.compareTo(b.spec) : a.order.compareTo(b.order));
+
+  final collected = <Element, Map<String, (String, bool)>>{};
+  for (final r in rules) {
+    List<Element> hits;
+    try {
+      hits = doc.querySelectorAll(r.selector);
+    } catch (_) {
+      continue;
+    }
+    for (final el in hits) {
+      final m = collected.putIfAbsent(el, () => {});
+      for (final d in r.decls) {
+        final old = m[d.$1];
+        if (old != null && old.$2 && !d.$3) continue;
+        m[d.$1] = (d.$2, d.$3);
+      }
+    }
+  }
+  collected.forEach((el, m) {
+    var inline = el.attributes['style'] ?? '';
+    final add = StringBuffer();
+    m.forEach((prop, v) {
+      if (_hasCss(inline, prop) && !v.$2) return;
+      if (_hasCss(inline, prop)) inline = _stripCss(inline, [prop]);
+      add.write('$prop:${v.$1};');
+    });
+    if (add.isEmpty) return;
+    el.attributes['style'] = '$add${inline.trim()}';
+  });
+}
+
+/// VML/Office-Reste (`<v:roundrect>`, `<o:p>`): VML fliegt raus, Office-Hüllen werden aufgelöst. Die Anzeige
+/// würde sonst deren Inhalt als Text oder gar nichts ausgeben.
+void _dropNamespaced(Element root) {
+  for (final e in root.querySelectorAll('*').reversed.toList()) {
+    final n = e.localName ?? '';
+    if (!n.contains(':')) continue;
+    if (n.startsWith('v:') || n.startsWith('w:') || n.startsWith('m:')) {
+      e.remove();
+    } else {
+      final parent = e.parentNode;
+      if (parent == null) continue;
+      for (final c in e.nodes.toList()) {
+        c.remove();
+        parent.insertBefore(c, e);
+      }
+      e.remove();
+    }
+  }
+}
+
+/// Versteckte Vorschautexte (`max-height:0;overflow:hidden`, `visibility:hidden`) ohne
+/// `display:none` kämen sichtbar durch, weil die Anzeige `overflow` nicht beschneidet.
+void _hideInvisible(Element root) {
+  for (final e in root.querySelectorAll('[style]')) {
+    final st = e.attributes['style']!;
+    if (_hasCss(st, 'display') && RegExp(r'(^|;)\s*display\s*:\s*none', caseSensitive: false).hasMatch(st)) continue;
+    final zero = RegExp(r'(^|;)\s*(max-)?height\s*:\s*0(px|pt|em|%)?\s*(;|$)', caseSensitive: false).hasMatch(st);
+    final clipped = RegExp(r'(^|;)\s*overflow\s*:\s*hidden', caseSensitive: false).hasMatch(st);
+    final inv = RegExp(r'(^|;)\s*visibility\s*:\s*hidden', caseSensitive: false).hasMatch(st);
+    if ((zero && clipped) || inv) e.attributes['style'] = _addStyle(st, 'display:none');
+  }
+}
+
+/// `text-transform` kennt die Anzeige nicht (Beschriftungen wie „SPIELE“): die Texte werden gleich umgesetzt.
+void _textTransform(Element root) {
+  String conv(String t, String how) {
+    switch (how) {
+      case 'uppercase':
+        return t.toUpperCase();
+      case 'lowercase':
+        return t.toLowerCase();
+      default:
+        return t.replaceAllMapped(RegExp(r'(^|\s)(\S)'), (m) => '${m[1]}${m[2]!.toUpperCase()}');
+    }
+  }
+
+  void walk(Node n, String how) {
+    for (final c in n.nodes.toList()) {
+      if (c is Text) {
+        c.data = conv(c.data, how);
+      } else if (c is Element) {
+        walk(c, how);
+      }
+    }
+  }
+
+  for (final e in root.querySelectorAll('[style]')) {
+    final m = RegExp(r'(^|;)\s*text-transform\s*:\s*(uppercase|lowercase|capitalize)', caseSensitive: false).firstMatch(e.attributes['style']!);
+    if (m != null) walk(e, m[2]!.toLowerCase());
+  }
+}
+
 /// Bereinigt HTML aus einer Mail mit einer Positivliste:
 /// - Skripte, Formulare, eingebettete Fremdinhalte, Ereignis-Attribute fliegen raus.
 /// - Links nur http(s), mailto, tel, Anker.
 /// - Externe Bilder und CSS-`url()` nur mit [allowRemote]; `cid:`-Bilder werden aus
 ///   [cidImages] (Content-ID → data:-URI) ersetzt.
-CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, String> cidImages = const {}}) {
+CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, String> cidImages = const {}, bool pageBackground = false}) {
   final doc = html_parser.parse(input);
   var blocked = false;
+  _inlineStyleSheets(doc);
+  _dropNamespaced(doc.body ?? doc.documentElement!);
   // Hintergrund der Mail (`<body bgcolor>` oder `<body style="background…">`): Der Körper selbst wird nicht
   // ausgegeben, also wandert die Farbe auf einen Umschlag.
   String? pageBg;
   final bodyEl = doc.body;
-  if (bodyEl != null) {
+  if (pageBackground && bodyEl != null) {
     final bs = bodyEl.attributes['style'] ?? '';
     final m = RegExp(r'(^|;)\s*background(-color)?\s*:\s*([^;]+)', caseSensitive: false).firstMatch(bs);
     final c = m == null ? null : _colorCss(m[3]!);
@@ -179,9 +385,12 @@ CleanHtml sanitizeMailHtml(String input, {bool allowRemote = false, Map<String, 
     }
   }
 
-  // <style>-Blöcke wertet die Anzeige nicht aus; sie fliegen mit raus (auch externe Verweise darin).
+  // <style>-Blöcke wertet die Anzeige nicht aus: Ihre einfachen Regeln stehen schon als `style` an den Elementen
+  // (_inlineStyleSheets), die Blöcke selbst fliegen mit raus (auch externe Verweise darin).
   final body = doc.body ?? doc.documentElement!;
   clean(body);
+  _hideInvisible(body);
+  _textTransform(body);
   _fixImages(body);
   _widenTables(body);
   _unwrapDeepTables(body);
@@ -293,6 +502,7 @@ void _unwrapDeepTables(Element root) {
     }
     if (tStyle.isNotEmpty) div.attributes['style'] = minHeight(tStyle);
     if (t.attributes['class'] != null) div.attributes['class'] = t.attributes['class']!;
+    final cellPad = _pxAttr(t, 'cellpadding');
     for (var i = 0; i < rows.length; i++) {
       final cells = cellsPerRow[i];
       if (cells.isEmpty) continue;
@@ -305,7 +515,8 @@ void _unwrapDeepTables(Element root) {
       for (final cell in cells) {
         final cellDiv = Element.tag('div');
         var style = minHeight(cell.attributes['style'] ?? '');
-        final align = cell.attributes['align']?.toLowerCase();
+        final align = (cell.attributes['align'] ?? rows[i].attributes['align'])?.toLowerCase();
+        if (cellPad != null && !_hasCss(style, 'padding') && !_hasCss(style, 'padding-top')) style = addStyle(style, 'padding:${cellPad}px');
         if (align == 'center' || align == 'right' || align == 'left') style = addStyle(style, 'text-align:$align');
         final bg = cell.attributes['bgcolor'];
         if (bg != null && !style.contains('background')) style = addStyle(style, 'background-color:$bg');

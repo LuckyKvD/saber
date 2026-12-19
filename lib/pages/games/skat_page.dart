@@ -496,6 +496,12 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
 
   // ---------------------------------------------------------------- Spieler
 
+  /// Spielerbilder in doppelter Größe; auf niedrigen Bildschirmen (Handy quer) begrenzt, damit der Tisch Platz behält.
+  double _bigAvatar(double base, double heightShare) {
+    final h = MediaQuery.sizeOf(context).height;
+    return (h * heightShare).clamp(base, base * 2).toDouble();
+  }
+
   Widget _avatarFor(int id, double size) {
     return ListenableBuilder(
       listenable: ImageLibrary.instance,
@@ -538,7 +544,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                             final id = await showImageLibrary(c, current: imgs[i]);
                             if (id != null) setD(() => imgs[i] = id);
                           },
-                          child: _avatarFor(imgs[i], 64),
+                          child: _avatarFor(imgs[i], 128),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -663,14 +669,9 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
         ),
         child: Column(
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _avatarFor(_imgs[p], 56),
-                const SizedBox(width: 6),
-                Flexible(child: Text(g.names[p], textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12))),
-              ],
-            ),
+            _avatarFor(_imgs[p], _bigAvatar(56, 0.14)),
+            const SizedBox(height: 4),
+            Text(g.names[p], textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12)),
             Text('${_seat(p)}${g.dealer == p ? ' · Geber' : ''}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
             const SizedBox(height: 2),
             Row(
@@ -937,7 +938,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _avatarFor(_imgs[0], 44),
+                  _avatarFor(_imgs[0], _bigAvatar(44, 0.11)),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(

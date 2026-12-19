@@ -1732,3 +1732,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Fix:** Bilder mit nur einer Höhe (Logos) verlieren die Höhenangabe und behalten so ihr Seitenverhältnis; alle Bilder bekommen `max-width:100%`.
 - **Unsicher:** Das Rendering selbst lässt sich ohne Gerät nur über die Widget-Tests prüfen; wie die echten Mails aussehen, muss auf dem Tablet geprüft werden.
 - Tests: `test/mail_render_fix_test.dart`.
+
+## Version 1.32.2: Mail-Anzeige allgemein angeglichen, Skat-Spielerbilder doppelt so groß
+
+- **Fakt (Bibliothekscode gelesen):** Die Anzeige kennt `bgcolor` an Tabellen, Zeilen und Zellen, aber nicht am Mail-Körper und nicht an Blöcken; sie kennt kein `position`, `float` (ausgenommen), `text-transform`, `letter-spacing`, `word-break`, kein `overflow`-Beschneiden und versteht `width="100%"` an Bildern nicht (hängt „px“ an).
+- **Neu in `mail_html.dart` (einmal für alle Mails):** (1) einfache Regeln aus `<style>` (Klassen, Tags, IDs, Nachfahren; ohne `@media`, Pseudoklassen, Attributwähler, `var()`) werden als `style` an die Elemente geschrieben, eigener `style` gewinnt, `!important` überstimmt; (2) `text-transform` wird auf die Texte angewendet; (3) versteckte Vorschautexte (`max-height:0;overflow:hidden`, `visibility:hidden`) bekommen `display:none`; (4) VML (`<v:…>`) entfällt, Office-Hüllen (`<o:p>`) lösen sich auf; (5) Bildattribute `width="100%"`, `NNpx`, `auto` werden zu etwas, das die Anzeige versteht; (6) `cellpadding` und `align` an Zeilen überleben das Umwandeln in Blöcke; (7) der Hintergrund des Mail-Körpers wird beim Anzeigen (nicht beim Antwort-Zitat) übernommen.
+- **Bekannte Grenzen:** `@media`-Regeln (Spaltenbreiten für breite Bildschirme, Handyanpassungen) werden nicht ausgewertet; Dunkelmodus-Regeln der Absender ebenfalls nicht. Schriften aus dem Netz fehlen. Was die Anzeige sonst nicht kann, bleibt Näherung. Ein Browser-Engine-Leser (WebView ohne JavaScript) wäre die vollständige Lösung; das ist eine Grundsatzentscheidung und liegt als Vorschlag bei dir.
+- **Skat:** Spielerbilder doppelt so groß (Gegner 112, eigenes Bild 88, Einstellungsdialog 128); auf niedrigen Bildschirmen begrenzt (nach Bildschirmhöhe), die Gegner stehen mit Bild über dem Namen.
+- Tests: `test/mail_render_fix_test.dart` (erweitert).

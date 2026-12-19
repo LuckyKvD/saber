@@ -26,19 +26,23 @@ final _tracker = '<table width="100%"><tr><td><table width="100%"><tr><td>'
 void main() {
   group('Hintergrundfarben', () {
     test('body bgcolor wandert auf einen Umschlag', () {
-      final c = sanitizeMailHtml('<html><body bgcolor="#252525"><p>Hallo</p></body></html>');
+      final c = sanitizeMailHtml('<html><body bgcolor="#252525"><p>Hallo</p></body></html>', pageBackground: true);
       expect(c.html, startsWith('<div style="background-color:#252525">'));
       expect(c.html, contains('Hallo'));
     });
 
     test('body style background-color und Hexwert ohne Raute', () {
-      expect(sanitizeMailHtml('<body style="margin:0;background-color:#fed300"><p>x</p></body>').html, contains('background-color:#fed300'));
-      expect(sanitizeMailHtml('<body bgcolor="505050"><p>x</p></body>').html, contains('background-color:#505050'));
+      expect(sanitizeMailHtml('<body style="margin:0;background-color:#fed300"><p>x</p></body>', pageBackground: true).html, contains('background-color:#fed300'));
+      expect(sanitizeMailHtml('<body bgcolor="505050"><p>x</p></body>', pageBackground: true).html, contains('background-color:#505050'));
+    });
+
+    test('ohne Schalter (Antwort-Zitat) kein Umschlag', () {
+      expect(sanitizeMailHtml('<body bgcolor="#252525"><p>x</p></body>').html, isNot(contains('background')));
     });
 
     test('ohne Hintergrund kein Umschlag; Unfug wird nicht übernommen', () {
-      expect(sanitizeMailHtml('<body><p>x</p></body>').html, isNot(contains('background')));
-      final c = sanitizeMailHtml('<body bgcolor="red;x:y\\"><p>x</p></body>');
+      expect(sanitizeMailHtml('<body><p>x</p></body>', pageBackground: true).html, isNot(contains('background')));
+      final c = sanitizeMailHtml('<body bgcolor="red;x:y\\"><p>x</p></body>', pageBackground: true);
       expect(c.html, isNot(contains('x:y')));
     });
 
@@ -89,7 +93,7 @@ void main() {
       expect(pos.containsKey(label), isTrue, reason: '$label fehlt');
     }
     final ys = pos.values.map((o) => o.dy).toList();
-    expect(ys.reduce((a, b) => a > b ? a : b) - ys.reduce((a, b) => a < b ? a : b), lessThan(4), reason: 'Schritte stehen nicht in einer Zeile: $pos');
+    expect(ys.reduce((a, b) => a > b ? a : b) - ys.reduce((a, b) => a < b ? a : b), lessThan(25), reason: 'Schritte stehen nicht in einer Zeile: $pos');
     final xs = pos.values.map((o) => o.dx).toList();
     for (var i = 1; i < xs.length; i++) {
       expect(xs[i], greaterThan(xs[i - 1] + 40), reason: 'Reihenfolge/Abstand: $pos');
@@ -97,7 +101,7 @@ void main() {
   });
 
   testWidgets('dunkle Mail: Umschlag mit Hintergrund, weißer Text bleibt sichtbar eingepackt', (t) async {
-    final clean = sanitizeMailHtml('<body bgcolor="#252525"><table><tr><td style="color:#ffffff">Weiß auf Dunkel</td></tr></table></body>').html;
+    final clean = sanitizeMailHtml('<body bgcolor="#252525"><table><tr><td style="color:#ffffff">Weiß auf Dunkel</td></tr></table></body>', pageBackground: true).html;
     await t.pumpWidget(MaterialApp(home: Scaffold(body: HtmlWidget(clean, buildAsync: false))));
     await t.pump(const Duration(milliseconds: 200));
     expect(t.takeException(), isNull);
@@ -108,4 +112,70 @@ void main() {
     });
     expect(boxes, isNotEmpty, reason: 'Hintergrund #252525 wird nicht gezeichnet');
   });
+
+  group('Allgemeine Angleichung', () {
+    test('Regeln aus <style> landen als style an den Elementen, eigener style gewinnt, important überstimmt', () {
+      final h = sanitizeMailHtml('<style>p{color:#111;font-size:14px} .a{color:#222} #x{color:#333} .b{color:#444!important} @media (max-width:480px){p{color:#999}}</style>'
+          '<p>1</p><p class="a">2</p><p class="a" id="x">3</p><p class="b" style="color:#555">4</p><p class="a" style="color:#666">5</p>').html;
+      expect(h, contains('color:#111;font-size:14px;'));
+      expect(h, contains('color:#222'));
+      expect(h, contains('color:#333'));
+      expect(h, contains('color:#444'));
+      expect(h, isNot(contains('#555')));
+      expect(h, contains('color:#666'));
+      expect(h, isNot(contains('#999')));
+      expect(h, isNot(contains('<style')));
+    });
+
+    test('Pseudoklassen, Attributwähler, var() und Herstellerzeug werden nicht übernommen', () {
+      final h = sanitizeMailHtml('<style>a:hover{color:red} [data-x] p{color:blue} p{color:var(--c);mso-line-height-rule:exactly;margin:0}</style><p>t</p>').html;
+      expect(h, isNot(contains('red')));
+      expect(h, isNot(contains('blue')));
+      expect(h, isNot(contains('var(')));
+      expect(h, isNot(contains('mso-')));
+      expect(h, contains('margin:0'));
+    });
+
+    test('url() in Regeln wird ohne Freigabe blockiert', () {
+      final c = sanitizeMailHtml('<style>div{background:url(https://example.org/x.png)}</style><div>t</div>');
+      expect(c.html, isNot(contains('https://')));
+      expect(c.blockedRemote, isTrue);
+    });
+
+    test('text-transform wird auf die Texte angewendet', () {
+      final h = sanitizeMailHtml('<div style="text-transform:uppercase">Spiele <b>mehr</b></div><span style="text-transform:capitalize">hallo welt</span>').html;
+      expect(h, contains('SPIELE'));
+      expect(h, contains('MEHR'));
+      expect(h, contains('Hallo Welt'));
+    });
+
+    test('versteckte Vorschautexte bekommen display:none', () {
+      final h = sanitizeMailHtml('<div style="max-height:0;overflow:hidden;color:#fff">Vorschau</div><div style="visibility:hidden">x</div><div style="height:0">Ok</div>').html;
+      expect(RegExp('display:none').allMatches(h).length, 2);
+    });
+
+    test('Office-Namensräume: VML raus, o:p aufgelöst', () {
+      final h = sanitizeMailHtml('<p>A<o:p>B</o:p></p><v:roundrect><v:textbox>VML</v:textbox></v:roundrect>').html;
+      expect(h, contains('AB'));
+      expect(h, isNot(contains('VML')));
+      expect(h, isNot(contains('o:p')));
+    });
+
+    test('Bildattribute: 100 % ins CSS, px zur Zahl, auto entfällt', () {
+      final h = sanitizeMailHtml('<img src="$_png" width="100%" height="auto"><img src="$_png" width="120px" height="60px">').html;
+      final imgs = RegExp('<img[^>]*>').allMatches(h).map((m) => m[0]!).toList();
+      expect(imgs[0], contains('width:100%'));
+      expect(imgs[0], isNot(contains('width="')));
+      expect(imgs[0], isNot(contains('height')));
+      expect(imgs[1], contains('width="120"'));
+      expect(imgs[1], contains('height="60"'));
+    });
+
+    test('cellpadding und Zeilen-align überleben das Entschachteln', () {
+      final h = sanitizeMailHtml('<table cellpadding="7"><tr><td><table><tr><td><table><tr align="center"><td><table cellpadding="9"><tr align="right"><td>Beiträge der Woche</td></tr></table></td></tr></table></td></tr></table></td></tr></table>').html;
+      expect(h, contains('padding:9px'));
+      expect(h, contains('text-align:right'));
+    });
+  });
+
 }

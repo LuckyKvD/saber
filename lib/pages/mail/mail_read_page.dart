@@ -79,7 +79,7 @@ class _MailReadPageState extends State<MailReadPage> {
     setState(() => _translating = true);
     try {
       if (_htmlMode) {
-        final clean = sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages);
+        final clean = sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages, pageBackground: true);
         // Nur die Textstellen gehen zum Übersetzer, das HTML-Gerüst bleibt wie es ist.
         _trHtml = await translateHtmlTexts(clean.html, (t) => Translator.translateAll(t));
       } else {
@@ -241,7 +241,7 @@ class _MailReadPageState extends State<MailReadPage> {
     final h = widget.header;
     String esc(String x) => x.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     final body = c.html != null
-        ? sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages).html
+        ? sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages, pageBackground: true).html
         : '<pre style="white-space:pre-wrap;font-family:inherit">${esc(c.text)}</pre>';
     final from = h.fromName.isEmpty ? h.fromAddr : '${h.fromName} <${h.fromAddr}>';
     final doc = '<html><head><meta charset="utf-8"><style>body{font-family:sans-serif;font-size:11pt}'
@@ -376,7 +376,7 @@ class _MailReadPageState extends State<MailReadPage> {
     final c = _content;
     final small = Theme.of(context).textTheme.bodySmall;
     final hasHtml = c?.html != null;
-    final clean = c != null && hasHtml ? sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages) : null;
+    final clean = c != null && hasHtml ? sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages, pageBackground: true) : null;
     return Scaffold(
       appBar: AppBar(
         title: Text(h.subject.isEmpty ? '(kein Betreff)' : h.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
