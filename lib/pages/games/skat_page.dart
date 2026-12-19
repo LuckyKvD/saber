@@ -497,9 +497,9 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
   // ---------------------------------------------------------------- Spieler
 
   /// Spielerbilder in doppelter Größe; auf niedrigen Bildschirmen (Handy quer) begrenzt, damit der Tisch Platz behält.
-  double _bigAvatar(double base, double heightShare) {
+  double _bigAvatar(double base) {
     final h = MediaQuery.sizeOf(context).height;
-    return (h * heightShare).clamp(base, base * 2).toDouble();
+    return base * (1 + ((h - 700) / 160).clamp(0.0, 1.0));
   }
 
   Widget _avatarFor(int id, double size) {
@@ -669,7 +669,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
         ),
         child: Column(
           children: [
-            _avatarFor(_imgs[p], _bigAvatar(56, 0.14)),
+            _avatarFor(_imgs[p], _bigAvatar(56)),
             const SizedBox(height: 4),
             Text(g.names[p], textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12)),
             Text('${_seat(p)}${g.dealer == p ? ' · Geber' : ''}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
@@ -929,16 +929,17 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           child: Text(_status, key: const Key('skat-status'), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                         ),
-                        Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: _controls()),
                       ],
                     ),
                   ),
                 ),
               ),
+              // Die Knöpfe stehen fest unter dem Tisch: Der Tisch scrollt, die Bedienung bleibt erreichbar.
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: _controls()),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _avatarFor(_imgs[0], _bigAvatar(44, 0.11)),
+                  _avatarFor(_imgs[0], _bigAvatar(44)),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
