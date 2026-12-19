@@ -53,7 +53,7 @@ void main() {
           // Verbrauch auf der Strecke zum nächsten Tank, mit Tempo und Verbrauch an dieser Stelle.
           g.scroll = prev;
           final used = (x - prev) / g.speed * g.burn;
-          expect(used, lessThan(60), reason: '${d.label}: Tank bei $x');
+          expect(used, lessThan(70), reason: '${d.label}: Tank bei $x');
           prev = x;
         }
       }
@@ -75,7 +75,7 @@ void main() {
       for (var s = 0; s < PyConst.sections; s++) {
         g.scroll = s * PyConst.sectionCols * PyConst.col + 10.0;
         expect(g.section, s);
-        expect(g.speed, greaterThan(last));
+        if (s != 4 && s != 10) expect(g.speed, greaterThan(last));
         last = g.speed;
       }
       expect(last, greaterThan(PyConst.scrollSpeed * 1.4));
@@ -95,14 +95,14 @@ void main() {
       var tight = 0;
       final start = 3 * PyConst.sectionCols;
       for (var c = start; c < start + PyConst.sectionCols; c++) {
-        if (PyConst.h - PyConst.hud - g.floorAt(c) - g.ceilAt(c) < 60) tight++;
+        if (PyConst.h - PyConst.hud - g.floorAt(c) - g.ceilAt(c) < 80) tight++;
       }
       expect(tight, greaterThan(30));
       final inCity = g.targets.where((t) => t.x ~/ PyConst.col >= start && t.x ~/ PyConst.col < start + PyConst.sectionCols);
       expect(inCity, isNotEmpty);
       for (final t in inCity) {
         // Ziele stehen in den niedrigen Lücken, nicht auf den Türmen.
-        expect(g.floorAt(t.x ~/ PyConst.col), lessThan(60));
+        expect(g.floorAt(t.x ~/ PyConst.col), lessThan(90));
       }
     });
 
@@ -392,6 +392,115 @@ void main() {
       expect(g.speed, greaterThan(speed0));
     });
 
+    test('Labyrinth: Tore oben und unten im Wechsel, langsameres Tempo, dazwischen Tanks', () {
+      final g = PyGame();
+      final start = 4 * PyConst.sectionCols;
+      var high = 0;
+      var low = 0;
+      for (var c = start; c < start + PyConst.sectionCols; c++) {
+        if (g.ceilAt(c) >= 100) low++;
+        if (g.floorAt(c) >= 100) high++;
+        expect(PyConst.h - PyConst.hud - g.floorAt(c) - g.ceilAt(c), greaterThanOrEqualTo(PyConst.minRoom[4]));
+      }
+      expect(high, greaterThan(20));
+      expect(low, greaterThan(20));
+      g.scroll = 3 * PyConst.sectionCols * PyConst.col + 10.0;
+      final s3 = g.speed;
+      g.scroll = start * PyConst.col + 10.0;
+      expect(g.speed, lessThan(s3));
+      final tanks = g.targets.where((t) => t.kind == PyTargetKind.fuel && t.x ~/ PyConst.col >= start && t.x ~/ PyConst.col < start + PyConst.sectionCols);
+      expect(tanks, isNotEmpty);
+    });
+
+    test('Satellit abschießen gibt ein Power-Up', () {
+      final g = PyGame()..start();
+      place(g, 1000);
+      final sat = PyEnemy(PyEnemyKind.satellite, 200, g.shipY, 0)..power = 1;
+      g.enemies.add(sat);
+      g.shots.add(PyShot(205, sat.y + 5));
+      g.step(1 / 60, PyInput());
+      expect(sat.alive, isFalse);
+      expect(g.missiles, 8);
+      expect(g.takeEvents(), contains('power'));
+      final life = PyEnemy(PyEnemyKind.satellite, 200, g.shipY, 0)..power = 4;
+      g.enemies.add(life);
+      g.shots.add(PyShot(205, life.y + 5));
+      final lives = g.lives;
+      g.step(1 / 60, PyInput());
+      expect(g.lives, lives + 1);
+    });
+
+    test('Satelliten sind harmlos beim Berühren', () {
+      final g = PyGame()..start();
+      place(g, 1000);
+      g.enemies.add(PyEnemy(PyEnemyKind.satellite, g.shipX, g.shipY - 2, 0));
+      g.step(1 / 60, PyInput());
+      expect(g.phase, PyPhase.playing);
+    });
+
+    test('Streuschuss feuert drei Schüsse', () {
+      final g = PyGame()..start();
+      place(g, 1000);
+      g.spreadT = 10;
+      g.shots.clear();
+      g.step(1 / 60, PyInput()..fire = true);
+      expect(g.shots.length, 3);
+      expect(g.shots.map((s) => s.vy).toSet().length, 3);
+    });
+
+    test('Raketen: Vorrat sinkt, Rakete steuert auf ein Ziel zu', () {
+      final g = PyGame()..start();
+      place(g, 1000);
+      g.missiles = 2;
+      g.shots.clear();
+      final f = PyEnemy(PyEnemyKind.fireball, 300, g.shipY - 30, 0);
+      g.enemies.add(f);
+      g.step(1 / 60, PyInput()..fire = true);
+      expect(g.missiles, 1);
+      final m = g.shots.firstWhere((s) => s.homing);
+      for (var i = 0; i < 20; i++) {
+        g.step(1 / 60, PyInput());
+      }
+      expect(m.vy, lessThan(0));
+    });
+
+    test('Flächenbombe erwischt auch Gegner in der Nähe', () {
+      final g = PyGame()..start();
+      place(g, 1000);
+      g.areaBombs = 1;
+      g.step(1 / 60, PyInput()..fire = true);
+      expect(g.areaBombs, 0);
+      expect(g.bombs.first.area, isTrue);
+      g.bombs.clear();
+      final a = PyEnemy(PyEnemyKind.fireball, 200, 100, 0);
+      final b = PyEnemy(PyEnemyKind.raider, 230, 95, 0);
+      g.enemies.addAll([a, b]);
+      g.bombs.add(PyBomb(205, 104, 0, area: true));
+      g.step(1 / 60, PyInput());
+      expect(a.alive, isFalse);
+      expect(b.alive, isFalse);
+      expect(g.takeEvents(), contains('blast'));
+    });
+
+    test('Steilbomben fallen gerade nach unten', () {
+      final g = PyGame()..start();
+      place(g, 1000);
+      g.dropT = 10;
+      g.step(1 / 60, PyInput()..fire = true);
+      expect(g.bombs.first.vx, 0);
+    });
+
+    test('Beim Absturz gehen die Power-Ups verloren', () {
+      final g = PyGame()..start();
+      g.spreadT = 10;
+      g.missiles = 5;
+      g.shipY = 190;
+      g.step(1 / 60, PyInput());
+      expect(g.phase, PyPhase.dying);
+      expect(g.spreadT, 0);
+      expect(g.missiles, 0);
+    });
+
     test('Nach dem Sieg ist weiterspielen nur dann möglich, wenn gewonnen wurde', () {
       final g = PyGame()..start();
       g.continueRun();
@@ -457,6 +566,7 @@ void main() {
       'fire': pyFire,
       'meteor': pyMeteor,
       'mine': pyMine,
+      'satellite': pySat,
     };
     all.forEach((name, s) {
       final w = s.rows.first.length;

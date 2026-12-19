@@ -1834,3 +1834,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Rüttler: beim Absturz lang und mit voller Stärke, kräftig bei eigenen Treffern, leicht beim Aufschlag von Bomben.
 - Darstellung: Pixel-Stil (neues Schiff, eigene Bilder je Gegner) oder „Hochauflösend (HD-Retro)“ mit Verläufen, Leuchten und Vektorformen; Umschalter im Menü.
 - Tests: Abschnitte und Tempo, Stufen, Hochhaus-Abschnitt, neue Gegner, Geschütz, Flammenauslass, Sieg und Weiterspielen, Pixelbilder, Seite mit Stufenwahl und HD.
+
+## Version 1.38.0: Pyrojet – Power-Ups, Labyrinth als Geschicklichkeits-Abschnitt, Korrekturen
+
+- Satelliten (harmlos, fliegen langsam) tragen Power-Ups; wer sie abschießt, bekommt: Streuschuss (20 s, drei Schüsse im Fächer), Raketen (8 Stück, steuern auf das nächste Ziel), Flächenbomben (3 Stück, reißen im Umkreis alles mit), Steilbomben (25 s, fallen gerade nach unten) oder ein Extraleben. Die aktiven Waffen stehen oben in der Anzeige. Beim Absturz gehen sie verloren, beim Weiterspielen nach dem Sieg bleiben sie.
+- Hochhaus-Abschnitte: die Lücken sind flacher und doppelt so breit, der Flugraum über den Türmen ist größer; Ziele stehen in den Lücken und sind mit Bomben erreichbar. Normale Bomben fallen steiler.
+- Labyrinth (Abschnitt 5): offene Stücke mit Zielen und Tanks, dazwischen Tore, die abwechselnd oben und unten liegen. Das Spiel läuft dort langsamer (80 %, im Tiefen Labyrinth 85 %), Gegner sind seltener.
+- Mindest-Flugraum in den engen Abschnitten erhöht, damit alle Abschnitte schaffbar sind.
+- „GAME OVER“ statt „Flug beendet“; Bild und Schiff etwas schneller (Bildlauf 62, Schiff 122).
+- Tests: Power-Ups (alle fünf), Satelliten harmlos, Labyrinth-Tore, Verlust beim Absturz.

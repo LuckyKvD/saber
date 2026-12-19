@@ -142,6 +142,17 @@ const pyMeteor = PySprite([
   '   bbbbbb   ',
 ], {'b': C64.orange, 'd': C64.brown});
 
+const pySat = PySprite([
+  'bb  w  bb',
+  'bbbgwgbbb',
+  'bbbggggbb',
+  'bb  g  bb',
+], {'b': C64.lightBlue, 'g': C64.lightGrey, 'w': C64.white});
+
+/// Farben der Power-Ups: Streuschuss, Raketen, Flächenbomben, Steilbomben, Extraleben.
+const pyPowerColors = [C64.cyan, C64.orange, C64.lightRed, C64.lightGreen, C64.white];
+const pyPowerLetters = ['S', 'R', 'F', 'D', '+'];
+
 const pyMine = PySprite([
   '   g   ',
   ' g ggg ',
@@ -264,6 +275,11 @@ class PyPainter extends CustomPainter {
             canvas.drawRect(Rect.fromLTWH(e.x + 10, e.y + 6, 2, 14), p);
             if (e.hp < 2) canvas.drawRect(Rect.fromLTWH(e.x + 10, e.y + 12, 16, 2), p);
           }
+        case PyEnemyKind.satellite:
+          _sprite(canvas, p, pySat, e.x, e.y, scale: 3);
+          p.color = tick % 16 < 8 ? pyPowerColors[e.power] : C64.darkGrey;
+          canvas.drawRect(Rect.fromLTWH(e.x + 11, e.y + 2, 5, 5), p);
+          pyLetter(canvas, pyPowerLetters[e.power], e.x + 11.5, e.y + 12.5, pyPowerColors[e.power]);
         case PyEnemyKind.mine:
           _sprite(canvas, p, pyMine, e.x, e.y, scale: 2.6);
           if (tick % 20 < 10) {
@@ -276,6 +292,15 @@ class PyPainter extends CustomPainter {
     // Schüsse und Bomben
     p.color = C64.yellow;
     for (final s in g.shots) {
+      if (s.homing) {
+        p.color = tick % 4 < 2 ? C64.yellow : C64.orange;
+        canvas.drawRect(Rect.fromLTWH(s.x - 6, s.y - 1, 6, 2), p);
+        p.color = C64.orange;
+        canvas.drawRect(Rect.fromLTWH(s.x, s.y - 2, 9, 4), p);
+        p.color = C64.white;
+        canvas.drawRect(Rect.fromLTWH(s.x + 9, s.y - 1, 3, 2), p);
+        continue;
+      }
       canvas.drawRect(Rect.fromLTWH(s.x, s.y - 1, 14, 2), p);
       canvas.drawRect(Rect.fromLTWH(s.x + 6, s.y - 2, 8, 4), Paint()..isAntiAlias = false..color = C64.white);
     }
@@ -283,9 +308,9 @@ class PyPainter extends CustomPainter {
     for (final s in g.enemyShots) {
       canvas.drawRect(Rect.fromCenter(center: Offset(s.x, s.y), width: 4, height: 4), p);
     }
-    p.color = C64.white;
     for (final b in g.bombs) {
-      canvas.drawCircle(Offset(b.x, b.y), 3, p);
+      p.color = b.area ? C64.lightRed : C64.white;
+      canvas.drawCircle(Offset(b.x, b.y), b.area ? 4.5 : 3, p);
     }
 
     // Schiff
@@ -359,9 +384,9 @@ class PyPainter extends CustomPainter {
 
 /// Anzeige oben (Punkte, Rekord, Leben, Abschnitt, Treibstoff): in beiden Darstellungen gleich.
 void pyHud(Canvas canvas, PyGame g, int tick) {
-  void text(String s, double x, double y, Color c) {
+  void text(String s, double x, double y, Color c, {double size = 8}) {
     final tp = TextPainter(
-      text: TextSpan(text: s, style: TextStyle(color: c, fontSize: 8, fontFamily: 'monospace', fontWeight: FontWeight.bold, height: 1)),
+      text: TextSpan(text: s, style: TextStyle(color: c, fontSize: size, fontFamily: 'monospace', fontWeight: FontWeight.bold, height: 1)),
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(canvas, Offset(x, y));
@@ -372,6 +397,7 @@ void pyHud(Canvas canvas, PyGame g, int tick) {
   text('REKORD ${g.best.toString().padLeft(6, '0')}', 112, 3, C64.lightGrey);
   text('x${g.lives}', 232, 3, C64.cyan);
   text('${g.round > 0 ? 'R${g.round + 1} ' : ''}${g.section + 1}/${PyConst.sections}', 262, 3, C64.yellow);
+  if (g.powerText.isNotEmpty) text(g.powerText, 112, 11.5, C64.cyan, size: 6);
   final low = g.fuel < 25;
   p.color = C64.darkGrey;
   canvas.drawRect(const Rect.fromLTWH(4, 12, 100, 2), p);
@@ -379,9 +405,27 @@ void pyHud(Canvas canvas, PyGame g, int tick) {
   canvas.drawRect(Rect.fromLTWH(4, 12, g.fuel.clamp(0, 100).toDouble(), 2), p);
 }
 
+/// Kleiner Buchstabe als Kennzeichen eines Power-Ups.
+void pyLetter(Canvas canvas, String ch, double x, double y, Color c) {
+  final tp = TextPainter(
+    text: TextSpan(text: ch, style: TextStyle(color: c, fontSize: 7, fontFamily: 'monospace', fontWeight: FontWeight.bold, height: 1)),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  tp.paint(canvas, Offset(x, y));
+}
+
 /// Blendet kurz den Namen des Abschnitts ein.
 void pyBanner(Canvas canvas, PyGame g, {required bool retro}) {
-  if (g.banner <= 0 || g.phase != PyPhase.playing) return;
+  if (g.phase != PyPhase.playing) return;
+  if (g.powerBanner > 0) {
+    final a = g.powerBanner > 0.5 ? 1.0 : g.powerBanner / 0.5;
+    final tp = TextPainter(
+      text: TextSpan(text: 'POWER-UP: ${PyGame.powerNames[g.powerKind]}', style: TextStyle(color: pyPowerColors[g.powerKind].withValues(alpha: a), fontSize: 10, fontFamily: 'monospace', fontWeight: FontWeight.bold, height: 1)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset((PyConst.w - tp.width) / 2, PyConst.hud + 26));
+  }
+  if (g.banner <= 0) return;
   final a = g.banner > 0.5 ? 1.0 : g.banner / 0.5;
   final tp = TextPainter(
     text: TextSpan(
@@ -770,7 +814,7 @@ class _PyrojetPageState extends State<PyrojetPage> with SingleTickerProviderStat
         children: [
           CustomPaint(painter: stows.pyroHd.value ? PyHdPainter(_g, _tick) : PyPainter(_g, _tick, _scan)),
           if (_g.phase == PyPhase.ready) _msg('PYROJET', 'Tippen oder Taste A zum Start', diff: true),
-          if (_g.phase == PyPhase.over) _msg('FLUG BEENDET', '${_g.score} Punkte · Abschnitt ${_g.bestSection + 1} von ${PyConst.sections}\ntippen für neuen Flug', diff: true),
+          if (_g.phase == PyPhase.over) _msg('GAME OVER', '${_g.score} Punkte · Abschnitt ${_g.bestSection + 1} von ${PyConst.sections}\ntippen für neuen Flug', diff: true),
           if (_g.phase == PyPhase.won) _won(),
           if (_paused) _msg('PAUSE', 'Start-Taste oder Pause-Knopf'),
         ],

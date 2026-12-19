@@ -19,8 +19,8 @@ class PyConst {
   static const int sectionCols = 300;
   static const int sections = 12;
 
-  static const double scrollSpeed = 58;
-  static const double shipSpeed = 115;
+  static const double scrollSpeed = 62;
+  static const double shipSpeed = 122;
   static const double shipW = 34;
   static const double shipH = 13;
   static const double laserSpeed = 250;
@@ -29,7 +29,10 @@ class PyConst {
   static const int extraLifeEvery = 10000;
 
   /// Mindestens so viel Flugraum (Höhe) lassen die Abschnitte frei, sonst käme kein Schiff durch.
-  static const minRoom = [100, 76, 90, 46, 48, 62, 60, 66, 58, 44, 42, 62];
+  static const minRoom = [100, 76, 90, 60, 56, 66, 62, 68, 60, 56, 54, 66];
+
+  /// Tempo-Faktor je Abschnitt: in den Labyrinthen läuft das Spiel langsamer, damit Geschick reicht.
+  static const sectionSpeed = [1.0, 1.0, 1.0, 1.0, 0.8, 1.0, 1.0, 1.0, 1.0, 1.0, 0.85, 1.0];
 
   static const sectionNames = [
     'Gebirge',
@@ -73,7 +76,7 @@ enum PyDifficulty {
 
 enum PyTargetKind { rocket, fuel, secret, base, turret, vent }
 
-enum PyEnemyKind { ufo, raider, hunter, fireball, meteor, mine }
+enum PyEnemyKind { ufo, raider, hunter, fireball, meteor, mine, satellite }
 
 class PyTarget {
   PyTarget(this.kind, this.x, this.bonus);
@@ -131,6 +134,9 @@ class PyEnemy {
   bool alive = true;
   double reload = 1.0;
 
+  /// Nur Satelliten: welches Power-Up sie tragen (siehe [PyGame.powerNames]).
+  int power = 0;
+
   /// Minen stehen in der Welt und ziehen mit dem Bildlauf vorbei.
   bool get anchored => kind == PyEnemyKind.mine;
 
@@ -141,6 +147,7 @@ class PyEnemy {
     PyEnemyKind.fireball => 24,
     PyEnemyKind.meteor => 36,
     PyEnemyKind.mine => 18,
+    PyEnemyKind.satellite => 27,
   };
   double get height => switch (kind) {
     PyEnemyKind.ufo => 12,
@@ -149,6 +156,7 @@ class PyEnemy {
     PyEnemyKind.fireball => 9,
     PyEnemyKind.meteor => 24,
     PyEnemyKind.mine => 18,
+    PyEnemyKind.satellite => 12,
   };
 
   int get points => switch (kind) {
@@ -158,6 +166,7 @@ class PyEnemy {
     PyEnemyKind.fireball => 50,
     PyEnemyKind.meteor => 200,
     PyEnemyKind.mine => 80,
+    PyEnemyKind.satellite => 50,
   };
 }
 
@@ -171,7 +180,8 @@ class PyEShot {
 }
 
 class _Spawn {
-  _Spawn(this.x, this.kind, this.y, this.count);
+  _Spawn(this.x, this.kind, this.y, this.count, [this.power = 0]);
+  final int power;
   final double x;
   final PyEnemyKind kind;
   final double y;
@@ -179,13 +189,24 @@ class _Spawn {
 }
 
 class PyShot {
-  PyShot(this.x, this.y);
+  PyShot(this.x, this.y, {this.vx = PyConst.laserSpeed, this.vy = 0, this.dmg = 1, this.homing = false});
   double x;
   double y;
+  double vx;
+  double vy;
+
+  /// Schaden gegen Gegner mit mehreren Treffern (Rakete: 2).
+  final int dmg;
+
+  /// Raketen steuern auf das nächste Ziel vor ihnen zu.
+  final bool homing;
 }
 
 class PyBomb {
-  PyBomb(this.x, this.y, this.vx);
+  PyBomb(this.x, this.y, this.vx, {this.area = false});
+
+  /// Flächenbombe: reißt beim Aufschlag alles im Umkreis mit.
+  final bool area;
   double x;
   double y;
   double vx;
@@ -235,7 +256,7 @@ class PyGame {
   final List<PyEShot> enemyShots = [];
 
   /// Zahl der geplanten Gegner-Auftritte im ganzen Level (für Tests und Balance).
-  int get plannedEnemies => _spawns.fold(0, (a, e) => a + e.count);
+  int get plannedEnemies => _spawns.where((e) => e.kind != PyEnemyKind.satellite).fold(0, (a, e) => a + e.count);
 
   int get totalCols => PyConst.sectionCols * PyConst.sections;
   double get levelLength => totalCols * PyConst.col.toDouble();
@@ -253,6 +274,50 @@ class PyGame {
   int bestSection = 0;
   int basesDown = 0;
   int _lastSection = -1;
+
+  /// Power-Ups: Streuschuss und Steilbomben laufen über die Zeit, Raketen und Flächenbomben über Vorrat.
+  double spreadT = 0;
+  double dropT = 0;
+  int missiles = 0;
+  int areaBombs = 0;
+  double powerBanner = 0;
+  int powerKind = 0;
+
+  static const powerNames = ['STREUSCHUSS', 'RAKETEN', 'FLÄCHENBOMBEN', 'STEILBOMBEN', 'EXTRALEBEN'];
+
+  /// Kurztext der aktiven Waffen für die Anzeige.
+  String get powerText => [
+    if (spreadT > 0) 'STREU ${spreadT.ceil()}',
+    if (missiles > 0) 'RAKETE $missiles',
+    if (areaBombs > 0) 'FLÄCHE $areaBombs',
+    if (dropT > 0) 'STEIL ${dropT.ceil()}',
+  ].join(' ');
+
+  void _resetPowers() {
+    spreadT = 0;
+    dropT = 0;
+    missiles = 0;
+    areaBombs = 0;
+    powerBanner = 0;
+  }
+
+  void _award(int p) {
+    powerKind = p;
+    powerBanner = 2.0;
+    switch (p) {
+      case 0:
+        spreadT = 20;
+      case 1:
+        missiles = min(12, missiles + 8);
+      case 2:
+        areaBombs = min(6, areaBombs + 3);
+      case 3:
+        dropT = 25;
+      default:
+        lives++;
+    }
+    events.add(p == 4 ? 'extra' : 'power');
+  }
 
   /// Restzeit der Einblendung des Abschnittsnamens.
   double banner = 0;
@@ -280,7 +345,7 @@ class PyGame {
   int get stage => round * PyConst.sections + section;
 
   /// Aktuelle Bildlaufgeschwindigkeit: wird mit jedem Abschnitt schneller.
-  double get speed => PyConst.scrollSpeed * difficulty.speed * min(2.1, 1 + 0.05 * stage);
+  double get speed => PyConst.scrollSpeed * difficulty.speed * PyConst.sectionSpeed[section] * min(2.1, 1 + 0.05 * stage);
 
   /// Treibstoffverbrauch je Sekunde.
   double get burn => 2.6 * difficulty.burn * (1 + 0.02 * stage);
@@ -299,6 +364,7 @@ class PyGame {
     _lastSection = -1;
     _extraNext = PyConst.extraLifeEvery.toDouble();
     _checkpoint = 0;
+    _resetPowers();
     for (final t in _targets) {
       t.alive = true;
       t.launched = false;
@@ -396,12 +462,21 @@ class PyGame {
         case 3 || 9: // Städte: Hochhäuser, nach je drei Türmen eine niedrige Lücke
           final block = c ~/ 11;
           final rr = Random(_seed + block * 31 + s);
-          final dip = block % 4 == 3;
+          final dip = block % 4 >= 2;
           final cap = free - PyConst.minRoom[s];
-          f = dip ? 26 + rr.nextInt(22).toDouble() : (cap - (s == 9 ? 20 : 34) + rr.nextInt(s == 9 ? 21 : 35)).toDouble();
-        case 4: // Labyrinth
-          f = 30 + 22 * sin(x / 11) + 8 * sin(x / 4.3);
-          d = 36 + 22 * sin(x / 13 + 1.7) + 6 * sin(x / 5.5);
+          f = dip ? (s == 9 ? 64 : 62) + rr.nextInt(s == 9 ? 14 : 16).toDouble() : (cap - (s == 9 ? 20 : 34) + rr.nextInt(s == 9 ? 21 : 35)).toDouble();
+        case 4: // Labyrinth: offene Stücke mit Zielen, dazwischen Tore, die abwechselnd oben und unten liegen
+          final cell = (c - s * PyConst.sectionCols) ~/ 36;
+          final off = (c - s * PyConst.sectionCols) % 36;
+          if (off < 24) {
+            f = 24;
+            d = 10;
+          } else {
+            final rr = Random(_seed + cell * 53 + 4);
+            final topOff = cell.isEven ? 4 + rr.nextInt(14) : 100 + rr.nextInt(20);
+            d = topOff.toDouble();
+            f = (free - topOff - PyConst.minRoom[s]).toDouble();
+          }
         case 5: // Raffinerie: Stufen am Boden, Rohre an der Decke
           f = 26.0 + 14 * ((c ~/ 14) % 3) + 4 * sin(x / 6);
           d = 18.0 + 16 * (((c + 7) ~/ 18) % 3);
@@ -426,7 +501,7 @@ class PyGame {
       }
       final room = PyConst.minRoom[s];
       var fl = f.round().clamp(8, free - room).toInt();
-      var ce = d.round().clamp(0, 90).toInt();
+      var ce = d.round().clamp(0, 130).toInt();
       final gap = free - fl - ce;
       if (gap < room) ce = max(0, ce - (room - gap));
       if (free - fl - ce < room) fl = free - room - ce;
@@ -443,10 +518,11 @@ class PyGame {
       // Im letzten Abschnitt bleibt vor der Hauptbasis Platz.
       final end = s == PyConst.sections - 1 ? n - 80 : base + PyConst.sectionCols - 14;
       var c = base + 26;
+      if (s == 4) c = base + 3;
       if (_isCity(s)) {
         // In den Städten stehen die Ziele in den niedrigen Lücken zwischen den Hochhäusern.
         c = ((base + 26) ~/ 11) * 11;
-        while ((c ~/ 11) % 4 != 3) {
+        while ((c ~/ 11) % 4 != 2) {
           c += 11;
         }
       }
@@ -465,7 +541,7 @@ class PyGame {
         final tg = PyTarget(kind, (c + 1) * PyConst.col.toDouble(), (1 + r.nextInt(3)) * 100);
         tg.mobile = kind == PyTargetKind.rocket && r.nextInt(3) != 0;
         _targets.add(tg);
-        final step = _isCity(s) ? 44 : ((18 + r.nextInt(14)) / sqrt(enemyK)).round().clamp(13, 60).toInt();
+        final step = _isCity(s) ? 44 : s == 4 ? 36 : ((18 + r.nextInt(14)) / sqrt(enemyK)).round().clamp(13, 60).toInt();
         sinceFuel = kind == PyTargetKind.fuel ? 0 : sinceFuel + step;
         c += step;
       }
@@ -495,7 +571,7 @@ class PyGame {
     ];
     for (var s = 0; s < PyConst.sections; s++) {
       final base = s * PyConst.sectionCols;
-      final gap = max(11, ((46 - 2.6 * s) / enemyK).round());
+      final gap = max(11, ((46 - 2.6 * s) * (s == 4 ? 1.6 : 1.0) / enemyK).round());
       var c = base + 36;
       while (c < base + PyConst.sectionCols - 20) {
         final w = weights[s];
@@ -517,6 +593,26 @@ class PyGame {
         };
         _spawns.add(_Spawn(c * PyConst.col.toDouble(), kind, y, count));
         c += gap + r.nextInt(max(4, gap ~/ 2));
+      }
+    }
+    // Satelliten mit Power-Ups: harmlos, langsam, je Abschnitt ein paar.
+    const powerWeights = [3, 3, 2, 3, 1];
+    for (var s = 0; s < PyConst.sections; s++) {
+      final base = s * PyConst.sectionCols;
+      var c = base + 60 + r.nextInt(30);
+      while (c < base + PyConst.sectionCols - 40) {
+        var roll = r.nextInt(12);
+        var k = 0;
+        while (roll >= powerWeights[k]) {
+          roll -= powerWeights[k];
+          k++;
+        }
+        final cc = c + 80;
+        final top = ceilingY(cc) + 8;
+        final bottom = groundY(cc) - 34;
+        final y = bottom > top + 16 ? top + r.nextDouble() * (bottom - top) : (top + bottom) / 2;
+        _spawns.add(_Spawn(c * PyConst.col.toDouble(), PyEnemyKind.satellite, y, 1, k));
+        c += 85 + r.nextInt(40);
       }
     }
     _spawns.sort((a, b) => a.x.compareTo(b.x));
@@ -561,6 +657,9 @@ class PyGame {
 
     _clock += dt;
     if (banner > 0) banner = max(0, banner - dt);
+    if (powerBanner > 0) powerBanner = max(0, powerBanner - dt);
+    if (spreadT > 0) spreadT = max(0, spreadT - dt);
+    if (dropT > 0) dropT = max(0, dropT - dt);
     final sp = speed;
     scroll += sp * dt;
     if (scroll >= levelLength) {
@@ -614,18 +713,33 @@ class PyGame {
     final wantLaser = inp.fire;
     final wantBomb = classic ? inp.fire : inp.bomb;
     if (powered && wantLaser && !_fireHeld) {
-      shots.add(PyShot(shipX + PyConst.shipW, shipY + PyConst.shipH / 2));
+      final sx = shipX + PyConst.shipW;
+      final sy = shipY + PyConst.shipH / 2;
+      shots.add(PyShot(sx, sy));
+      if (spreadT > 0) {
+        shots.add(PyShot(sx, sy, vy: -60));
+        shots.add(PyShot(sx, sy, vy: 60));
+      }
       events.add('shoot');
+      if (missiles > 0 && shots.where((s) => s.homing).length < 2) {
+        missiles--;
+        shots.add(PyShot(shipX + 14, sy, vx: 170, dmg: 2, homing: true));
+        events.add('missile');
+      }
     }
     if (powered && wantBomb && !_bombHeld && bombs.length < PyConst.maxBombs) {
-      bombs.add(PyBomb(shipX + 12, shipY + PyConst.shipH, sp + 30));
+      final area = areaBombs > 0;
+      if (area) areaBombs--;
+      bombs.add(PyBomb(shipX + 12, shipY + PyConst.shipH, dropT > 0 ? 0 : sp * 0.8 + 10, area: area));
       events.add('bomb');
     }
     _fireHeld = wantLaser;
     _bombHeld = wantBomb;
 
     for (final s in shots) {
-      s.x += PyConst.laserSpeed * dt;
+      if (s.homing) _steer(s, dt);
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
     }
     for (final b in bombs) {
       b.vy += PyConst.gravity * dt;
@@ -636,7 +750,7 @@ class PyGame {
     _enemies(dt, sp);
     _hits();
     _terrainHits();
-    shots.removeWhere((s) => s.x > PyConst.w);
+    shots.removeWhere((s) => s.x > PyConst.w || s.y < PyConst.hud - 6 || s.y > PyConst.h);
     bombs.removeWhere((b) => b.y > PyConst.h + 8 || b.x > PyConst.w + 8);
 
     // Schiff gegen Gelände, Gegner und Geschosse
@@ -672,6 +786,8 @@ class PyGame {
           events.add('fireball');
         case PyEnemyKind.mine:
           enemies.add(PyEnemy(PyEnemyKind.mine, PyConst.w + 10, s.y, 0));
+        case PyEnemyKind.satellite:
+          enemies.add(PyEnemy(PyEnemyKind.satellite, PyConst.w + 14, s.y, -42)..power = s.power);
       }
     }
     final shipCy = shipY + PyConst.shipH / 2;
@@ -700,6 +816,9 @@ class PyGame {
             final v = 55 + 5.0 * min(stage, 20);
             e.y += dy.clamp(-v * dt, v * dt).toDouble();
           }
+        case PyEnemyKind.satellite:
+          e.x += e.vx * dt;
+          e.y = (e.baseY + 14 * sin(e.age * 1.6)).clamp(PyConst.hud + 8, PyConst.h - 40);
         case PyEnemyKind.fireball:
         case PyEnemyKind.meteor:
           e.x += e.vx * dt;
@@ -774,7 +893,7 @@ class PyGame {
       }
     }
     for (final e in enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.kind == PyEnemyKind.satellite) continue;
       if (shipX + PyConst.shipW > e.x + 2 && shipX < e.x + e.width - 2 && shipY + PyConst.shipH > e.y + 1 && shipY < e.y + e.height - 1) {
         return true;
       }
@@ -790,71 +909,111 @@ class PyGame {
     final gone = <PyBomb>[];
     for (final b in bombs) {
       if (_solid(b.x, b.y)) {
-        bangs.add(PyBang(b.x, b.y));
-        events.add('thud');
+        if (b.area) {
+          _explode(b.x, b.y);
+        } else {
+          bangs.add(PyBang(b.x, b.y));
+          events.add('thud');
+        }
         gone.add(b);
       }
     }
     bombs.removeWhere(gone.contains);
   }
 
-  void _hits() {
+  /// Nimmt das erste Geschoss im Bereich weg und liefert seinen Schaden (0 = keines).
+  int _take(bool Function(double x, double y) inside) {
+    for (var i = 0; i < shots.length; i++) {
+      if (inside(shots[i].x, shots[i].y)) return shots.removeAt(i).dmg;
+    }
+    for (var i = 0; i < bombs.length; i++) {
+      if (inside(bombs[i].x, bombs[i].y)) {
+        final b = bombs.removeAt(i);
+        if (b.area) {
+          _explode(b.x, b.y);
+          return 0;
+        }
+        return 1;
+      }
+    }
+    return 0;
+  }
+
+  void _hurt(PyEnemy e, int dmg) {
+    e.hp -= dmg;
+    if (e.hp <= 0) {
+      e.alive = false;
+      bangs.add(PyBang(e.x + e.width / 2, e.y + e.height / 2, big: e.kind == PyEnemyKind.meteor));
+      events.add('bang');
+      _add(e.points);
+      if (e.kind == PyEnemyKind.satellite) _award(e.power);
+    } else {
+      events.add('hit');
+    }
+  }
+
+  /// Flächenbombe: alles im Umkreis nimmt Schaden, Bodenziele fallen.
+  void _explode(double x, double y) {
+    const r = 42.0;
+    bangs.add(PyBang(x, y, big: true));
+    events.add('blast');
     for (final e in enemies) {
       if (!e.alive) continue;
-      bool inside(double x, double y) => x >= e.x && x <= e.x + e.width && y >= e.y && y <= e.y + e.height;
-      var hit = false;
-      shots.removeWhere((s) {
-        if (!hit && inside(s.x, s.y)) {
-          hit = true;
-          return true;
-        }
-        return false;
-      });
-      if (!hit) {
-        bombs.removeWhere((b) {
-          if (!hit && inside(b.x, b.y)) {
-            hit = true;
-            return true;
-          }
-          return false;
-        });
-      }
-      if (hit) {
-        e.hp--;
-        if (e.hp <= 0) {
-          e.alive = false;
-          bangs.add(PyBang(e.x + e.width / 2, e.y + e.height / 2, big: e.kind == PyEnemyKind.meteor));
-          events.add('bang');
-          _add(e.points);
-        } else {
-          events.add('hit');
-        }
-      }
+      final dx = e.x + e.width / 2 - x;
+      final dy = e.y + e.height / 2 - y;
+      if (sqrt(dx * dx + dy * dy) <= r + e.width / 2) _hurt(e, 3);
     }
     for (final t in _targets) {
       if (!t.alive || !t.shootable) continue;
       final tx = screenX(t.x);
       if (tx > PyConst.w || tx + t.width < 0) continue;
       final ty = groundY(_colAt(tx)) - t.height - t.rise;
-      bool hitBy(double x, double y) => x >= tx && x <= tx + t.width && y >= ty && y <= ty + t.height;
-      var hit = false;
-      shots.removeWhere((s) {
-        if (!hit && hitBy(s.x, s.y)) {
-          hit = true;
-          return true;
-        }
-        return false;
-      });
-      if (!hit) {
-        bombs.removeWhere((b) {
-          if (!hit && hitBy(b.x, b.y)) {
-            hit = true;
-            return true;
-          }
-          return false;
-        });
+      final dx = tx + t.width / 2 - x;
+      final dy = ty + t.height / 2 - y;
+      if (sqrt(dx * dx + dy * dy) <= r + t.width / 2) _destroy(t, tx, ty);
+    }
+  }
+
+  /// Raketen steuern auf das nächste Ziel vor ihnen zu (Gegner oder Bodenziel).
+  void _steer(PyShot s, double dt) {
+    double? ty;
+    var best = 1e9;
+    for (final e in enemies) {
+      if (!e.alive || e.kind == PyEnemyKind.satellite || e.x < s.x) continue;
+      if (e.x - s.x < best) {
+        best = e.x - s.x;
+        ty = e.y + e.height / 2;
       }
-      if (hit) _destroy(t, tx, ty);
+    }
+    for (final t in _targets) {
+      if (!t.alive || !t.shootable) continue;
+      final tx = screenX(t.x);
+      if (tx < s.x || tx > PyConst.w) continue;
+      if (tx - s.x < best) {
+        best = tx - s.x;
+        ty = groundY(_colAt(tx)) - t.height / 2 - t.rise;
+      }
+    }
+    s.vx = min(270.0, s.vx + 220 * dt);
+    if (ty != null) {
+      final want = ((ty - s.y) * 6).clamp(-150.0, 150.0).toDouble();
+      s.vy += (want - s.vy).clamp(-500 * dt, 500 * dt).toDouble();
+    }
+  }
+
+  void _hits() {
+    for (final e in enemies) {
+      if (!e.alive) continue;
+      final dmg = _take((x, y) => x >= e.x && x <= e.x + e.width && y >= e.y && y <= e.y + e.height);
+      if (dmg > 0 && e.alive) _hurt(e, dmg);
+    }
+    for (final t in _targets) {
+      if (!t.alive || !t.shootable) continue;
+      final tx = screenX(t.x);
+      if (tx > PyConst.w || tx + t.width < 0) continue;
+      final ty = groundY(_colAt(tx)) - t.height - t.rise;
+      final dmg = _take((x, y) => x >= tx && x <= tx + t.width && y >= ty && y <= ty + t.height);
+      if (dmg > 0 && t.alive) _destroy(t, tx, ty);
     }
   }
 
@@ -904,6 +1063,7 @@ class PyGame {
   void _die() {
     bangs.add(PyBang(shipX + PyConst.shipW / 2, shipY + PyConst.shipH / 2, big: true));
     events.add('die');
+    _resetPowers();
     lives--;
     phase = PyPhase.dying;
     _dyingFor = 0;

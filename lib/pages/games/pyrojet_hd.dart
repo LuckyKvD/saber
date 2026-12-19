@@ -166,6 +166,19 @@ class PyHdPainter extends CustomPainter {
 
     // Schüsse
     for (final s in g.shots) {
+      if (s.homing) {
+        _flame(canvas, Offset(s.x - 1, s.y), 3.5, 11 + (tick % 3) * 2.0, left: true);
+        final body = Path()
+          ..moveTo(s.x + 11, s.y)
+          ..lineTo(s.x + 6, s.y - 2.4)
+          ..lineTo(s.x - 1, s.y - 2.4)
+          ..lineTo(s.x - 1, s.y + 2.4)
+          ..lineTo(s.x + 6, s.y + 2.4)
+          ..close();
+        canvas.drawPath(body, Paint()..color = const Color(0xFFE8ECF4));
+        canvas.drawPath(Path()..moveTo(s.x + 11, s.y)..lineTo(s.x + 6, s.y - 2.4)..lineTo(s.x + 6, s.y + 2.4)..close(), Paint()..color = const Color(0xFFE8452C));
+        continue;
+      }
       final r = Rect.fromLTWH(s.x - 4, s.y - 1.4, 18, 2.8);
       canvas.drawRRect(
         RRect.fromRectAndRadius(r.inflate(2.2), const Radius.circular(3)),
@@ -184,8 +197,9 @@ class PyHdPainter extends CustomPainter {
     }
     for (final b in g.bombs) {
       final c = Offset(b.x, b.y);
-      canvas.drawCircle(c, 4.5, Paint()..color = const Color(0x33FFFFFF));
-      canvas.drawCircle(c, 3, Paint()..shader = const RadialGradient(colors: [Color(0xFFFFFFFF), Color(0xFF7A8294)]).createShader(Rect.fromCircle(center: c, radius: 3)));
+      final rr = b.area ? 4.8 : 3.0;
+      canvas.drawCircle(c, rr + 1.5, Paint()..color = b.area ? const Color(0x44FF4040) : const Color(0x33FFFFFF));
+      canvas.drawCircle(c, rr, Paint()..shader = RadialGradient(colors: [const Color(0xFFFFFFFF), b.area ? const Color(0xFFC03030) : const Color(0xFF7A8294)]).createShader(Rect.fromCircle(center: c, radius: rr)));
     }
 
     // Schiff
@@ -207,6 +221,18 @@ class PyHdPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset((PyConst.w - tp.width) / 2, PyConst.hud + 8));
+    }
+    if (g.powerBanner > 0 && g.phase == PyPhase.playing) {
+      const cols = [Color(0xFF52E0FF), Color(0xFFFF9A3A), Color(0xFFFF6A6A), Color(0xFF7CFF8A), Color(0xFFFFFFFF)];
+      final a = g.powerBanner > 0.5 ? 1.0 : g.powerBanner / 0.5;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: 'POWER-UP: ${PyGame.powerNames[g.powerKind]}',
+          style: TextStyle(color: cols[g.powerKind].withValues(alpha: a), fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1.5, shadows: const [Shadow(color: Color(0xFF000000), blurRadius: 4)]),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset((PyConst.w - tp.width) / 2, PyConst.hud + 26));
     }
     canvas.restore();
   }
@@ -438,6 +464,24 @@ class PyHdPainter extends CustomPainter {
         canvas.drawCircle(c + const Offset(6, -4), 2.2, Paint()..color = const Color(0x55000000));
         if (e.hp < 3) canvas.drawLine(c + const Offset(-2, -10), c + const Offset(3, 8), Paint()..color = const Color(0xFFFF9A3A)..strokeWidth = 1.2);
         if (e.hp < 2) canvas.drawLine(c + const Offset(-12, 1), c + const Offset(10, 4), Paint()..color = const Color(0xFFFF9A3A)..strokeWidth = 1.2);
+      case PyEnemyKind.satellite:
+        const cols = [Color(0xFF52E0FF), Color(0xFFFF9A3A), Color(0xFFFF6A6A), Color(0xFF7CFF8A), Color(0xFFFFFFFF)];
+        const letters = ['S', 'R', 'F', 'D', '+'];
+        final col = cols[e.power];
+        final c = Offset(x + w / 2, y + h / 2);
+        final glow = 0.25 + 0.2 * sin(tick * 0.2);
+        canvas.drawCircle(c, 13, Paint()..color = col.withValues(alpha: glow));
+        for (final sx in [x, x + w - 9]) {
+          final r = Rect.fromLTWH(sx, y + 2, 9, h - 4);
+          canvas.drawRect(r, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF4A78FF), Color(0xFF16205A)]).createShader(r));
+          canvas.drawLine(Offset(sx + 4.5, y + 2), Offset(sx + 4.5, y + h - 2), Paint()..color = const Color(0x66FFFFFF)..strokeWidth = 0.6);
+        }
+        canvas.drawLine(Offset(x + 9, y + h / 2), Offset(x + w - 9, y + h / 2), Paint()..color = const Color(0xFFB0B8C8)..strokeWidth = 1.4);
+        canvas.drawCircle(c, 5.5, Paint()..shader = const RadialGradient(center: Alignment(-0.4, -0.4), colors: [Color(0xFFF4F8FF), Color(0xFF6A7390)]).createShader(Rect.fromCircle(center: c, radius: 5.5)));
+        final tp = TextPainter(text: TextSpan(text: letters[e.power], style: TextStyle(color: col == const Color(0xFFFFFFFF) ? const Color(0xFFD02020) : col, fontSize: 7, fontWeight: FontWeight.w900, height: 1)), textDirection: TextDirection.ltr)..layout();
+        tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+        canvas.drawLine(c + const Offset(0, -5), c + const Offset(0, -10), Paint()..color = const Color(0xFFB0B8C8)..strokeWidth = 1);
+        canvas.drawCircle(c + const Offset(0, -10), 1.3, Paint()..color = tick % 16 < 8 ? col : const Color(0xFF404858));
       case PyEnemyKind.mine:
         final c = Offset(x + w / 2, y + h / 2);
         for (var i = 0; i < 8; i++) {
@@ -491,6 +535,10 @@ class PyHdPainter extends CustomPainter {
     text('REKORD ${g.best.toString().padLeft(6, '0')}', 112, const Color(0xFFB8BEC8));
     text('x${g.lives}', 232, const Color(0xFF52E0FF));
     text('${g.round > 0 ? 'R${g.round + 1} ' : ''}${g.section + 1}/${PyConst.sections}', 262, const Color(0xFFFFE066));
+    if (g.powerText.isNotEmpty) {
+      final tp = TextPainter(text: TextSpan(text: g.powerText, style: const TextStyle(color: Color(0xFF52E0FF), fontSize: 6, fontWeight: FontWeight.w800, height: 1)), textDirection: TextDirection.ltr)..layout();
+      tp.paint(canvas, const Offset(112, 11));
+    }
     final bar = RRect.fromRectAndRadius(const Rect.fromLTWH(4, 11.5, 100, 3), const Radius.circular(1.5));
     canvas.drawRRect(bar, Paint()..color = const Color(0xFF30343C));
     final low = g.fuel < 25;

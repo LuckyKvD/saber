@@ -25,10 +25,13 @@ class PyroAudio {
     'hit': 'pyro_bang',
     'thud': 'pyro_bang',
     'eshot': 'pyro_laser',
+    'missile': 'pyro_bomb',
+    'power': 'pyro_extra',
+    'blast': 'pyro_bang',
   };
 
   /// Lautstärkefaktor je Ereignis (Standard 1).
-  static const soundScale = {'bang': 0.8, 'hit': 0.5, 'thud': 0.5, 'eshot': 0.35};
+  static const soundScale = {'bang': 0.8, 'hit': 0.5, 'thud': 0.5, 'eshot': 0.35, 'missile': 0.8};
 
   /// Rüttler je Ereignis: (Dauer in ms, Stärke 1 bis 255).
   static const rumbles = {
@@ -40,6 +43,8 @@ class PyroAudio {
     'clear': (900, 255),
     'won': (1200, 255),
     'extra': (80, 150),
+    'power': (120, 180),
+    'blast': (220, 235),
   };
 
   static void sfx(String name, {double scale = 1}) {
