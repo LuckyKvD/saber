@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:saber/components/dock/feder_dock.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:share_plus/share_plus.dart';
 
@@ -53,7 +54,10 @@ Future<void> showDialPad(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _DialPad(contacts: contacts, favorites: favorites, onCallNumber: onCallNumber, onCallContact: onCallContact, onSaveNumber: onSaveNumber, onNewContact: onNewContact, onEditContact: onEditContact, onDeleteContact: onDeleteContact, liveContacts: liveContacts),
+    builder: (c) {
+      DockToggle.mark('dial', c);
+      return _DialPad(contacts: contacts, favorites: favorites, onCallNumber: onCallNumber, onCallContact: onCallContact, onSaveNumber: onSaveNumber, onNewContact: onNewContact, onEditContact: onEditContact, onDeleteContact: onDeleteContact, liveContacts: liveContacts);
+    },
   );
 }
 

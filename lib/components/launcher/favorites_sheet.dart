@@ -1,3 +1,4 @@
+import 'package:saber/components/dock/feder_dock.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/launcher/app_badge.dart';
 import 'package:saber/data/launcher/favorites.dart';
@@ -9,7 +10,10 @@ Future<bool?> showFavoritesSheet(BuildContext context) => showModalBottomSheet<b
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
-  builder: (ctx) => const SafeArea(child: FavoritesSheet()),
+  builder: (ctx) {
+    DockToggle.mark('apps', ctx);
+    return const SafeArea(child: FavoritesSheet());
+  },
 );
 
 class FavoritesSheet extends StatelessWidget {

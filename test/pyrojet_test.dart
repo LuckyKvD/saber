@@ -43,6 +43,29 @@ void main() {
       }
     });
 
+    test('Tanks stehen dicht genug, damit der Treibstoff reicht', () {
+      final g = PyGame();
+      final xs = [for (final t in g.targets) if (t.kind == PyTargetKind.fuel) t.x]..sort();
+      expect(xs.length, greaterThan(40));
+      for (var i = 1; i < xs.length; i++) {
+        expect(xs[i] - xs[i - 1], lessThan(620), reason: 'Lücke bei Tank $i');
+      }
+      // Reichweite eines vollen Tanks bei Grundverbrauch: Strecke in Pixeln.
+      final reach = 100 / g.burn * PyConst.scrollSpeed;
+      expect(reach, greaterThan(1000));
+    });
+
+    test('Jedes Ziel steht auf ebenem Boden', () {
+      final g = PyGame();
+      for (final t in g.targets) {
+        final c = (t.x / PyConst.col).floor();
+        final w = (t.width / PyConst.col).ceil();
+        for (var k = 1; k < w; k++) {
+          expect(g.floorAt(c + k), g.floorAt(c), reason: 'Ziel bei Spalte $c');
+        }
+      }
+    });
+
     test('Das Bild scrollt von allein, auch ohne Eingabe', () {
       final g = PyGame()..start();
       g.shipY = 60;

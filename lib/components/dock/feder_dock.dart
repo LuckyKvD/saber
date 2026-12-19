@@ -30,6 +30,44 @@ import 'package:saber/pages/organizer/contacts_host.dart';
 
 /// Aktionen, die die Startseite mit ihrem Stand (Kontakte, Aktualisierung) besser kann.
 /// Fehlt sie, nimmt die Leiste ihre eigene Fassung.
+/// Jede Taste der Knopfleiste (Apps, Telefon, Sprache) öffnet ihr Blatt nur einmal:
+/// Noch einmal drücken schließt es wieder, statt ein zweites darüber zu öffnen.
+abstract class DockToggle {
+  static final _routes = <String, Route<dynamic>>{};
+  static final _opening = <String>{};
+
+  /// Das Blatt meldet sich aus seinem `builder` an (`DockToggle.mark('dial', context)`).
+  static void mark(String key, BuildContext context) {
+    final r = ModalRoute.of(context);
+    if (r == null || _routes[key] == r) return;
+    _routes[key] = r;
+    unawaited(r.popped.whenComplete(() {
+      if (_routes[key] == r) _routes.remove(key);
+    }));
+  }
+
+  static bool isOpen(String key) => _routes.containsKey(key) || _opening.contains(key);
+
+  /// Schließt das offene Blatt. `false`, wenn keins offen ist.
+  static bool close(String key) {
+    final r = _routes.remove(key);
+    if (r == null) return false;
+    r.navigator?.removeRoute(r);
+    return true;
+  }
+
+  /// Öffnet über [open], außer das Blatt ist schon offen: dann wird es geschlossen.
+  static Future<void> toggle(String key, Future<void> Function() open) async {
+    if (close(key) || _opening.contains(key)) return;
+    _opening.add(key);
+    try {
+      await open();
+    } finally {
+      _opening.remove(key);
+    }
+  }
+}
+
 abstract class DockActions {
   static Future<void> Function()? dial;
   static Future<void> Function()? event;
@@ -100,17 +138,27 @@ abstract class FederDock {
 
   static BuildContext? get _ctx => kinoNavigatorKey.currentState?.overlay?.context;
 
-  static Future<void> openApps(BuildContext context) async {
+  static Future<void> openApps(BuildContext context) => DockToggle.toggle('apps', () => _openApps(context));
+
+  static Widget _allApps(BuildContext c) {
+    DockToggle.mark('apps', c);
+    return const AllAppsPage();
+  }
+
+  static Future<void> _openApps(BuildContext context) async {
     final nav = Navigator.of(context);
     if (LauncherFavorites.favoriteApps(LauncherApi.apps.value, LauncherApi.favorites.value).isEmpty) {
-      unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => const AllAppsPage())));
+      unawaited(nav.push(MaterialPageRoute<void>(builder: _allApps)));
       return;
     }
     final all = await showFavoritesSheet(context);
-    if (all == true) unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => const AllAppsPage())));
+    if (all == true) unawaited(nav.push(MaterialPageRoute<void>(builder: _allApps)));
   }
 
-  static void openAllApps(BuildContext context) => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AllAppsPage())));
+  static void openAllApps(BuildContext context) {
+    if (DockToggle.close('apps')) return;
+    unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: _allApps)));
+  }
 
   static Future<void> openCamera(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -119,7 +167,9 @@ abstract class FederDock {
     }
   }
 
-  static Future<void> openDial(BuildContext context) async {
+  static Future<void> openDial(BuildContext context) => DockToggle.toggle('dial', () => _openDial(context));
+
+  static Future<void> _openDial(BuildContext context) async {
     final d = DockActions.dial;
     if (d != null) return d();
     if (ContactsHost.cache.isEmpty) {
@@ -143,14 +193,18 @@ abstract class FederDock {
   static void _snack(BuildContext context, String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
   /// Mikrofon-Knopf: alles, was man schnell erfassen will, an einer Stelle.
-  static Future<void> openCapture(BuildContext context) async {
+  static Future<void> openCapture(BuildContext context) => DockToggle.toggle('capture', () => _openCapture(context));
+
+  static Future<void> _openCapture(BuildContext context) async {
     final voice = Speech.supported;
     final pick = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       constraints: const BoxConstraints(maxWidth: 420),
-      builder: (c) => SafeArea(
+      builder: (c) {
+        DockToggle.mark('capture', c);
+        return SafeArea(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -164,7 +218,8 @@ abstract class FederDock {
             ],
           ),
         ),
-      ),
+      );
+      },
     );
     if (pick == null || !context.mounted) return;
     switch (pick) {

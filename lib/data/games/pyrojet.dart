@@ -19,12 +19,12 @@ class PyConst {
   static const int sectionCols = 360;
   static const int sections = 6;
 
-  static const double scrollSpeed = 32;
-  static const double shipSpeed = 85;
+  static const double scrollSpeed = 52;
+  static const double shipSpeed = 115;
   static const double shipW = 34;
   static const double shipH = 13;
-  static const double laserSpeed = 190;
-  static const double gravity = 130;
+  static const double laserSpeed = 250;
+  static const double gravity = 170;
   static const int maxBombs = 2;
   static const int extraLifeEvery = 10000;
 }
@@ -273,24 +273,29 @@ class PyGame {
       if (room < 64) _ceil[c] = max(0, _ceil[c] - (64 - room));
     }
     _targets = [];
+    var sinceFuel = 0;
     for (var s = 0; s < PyConst.sections; s++) {
       final base = s * PyConst.sectionCols;
       var c = base + 26;
-      while (c < base + PyConst.sectionCols - 12) {
+      while (c < base + PyConst.sectionCols - 14) {
         final roll = r.nextInt(10);
-        final kind = roll < 4 ? PyTargetKind.fuel : (roll < 8 ? PyTargetKind.rocket : PyTargetKind.secret);
-        // Nur auf ebenem Boden, sonst steht das Ziel in der Luft.
-        final fl = floorAt(c);
-        var flat = true;
-        for (var k = 1; k <= 8; k++) {
-          if ((floorAt(c + k) - fl).abs() > 3) flat = false;
+        var kind = roll < 5 ? PyTargetKind.fuel : (roll < 8 ? PyTargetKind.rocket : PyTargetKind.secret);
+        // Mindestens alle 90 Spalten (360 Pixel) steht ein Tank.
+        if (sinceFuel >= 90) kind = PyTargetKind.fuel;
+        // Unter jedes Ziel kommt ein ebenes Stück Boden, damit es nie in der Luft steht.
+        final level = floorAt(c + 4);
+        for (var k = 0; k < 11; k++) {
+          final i = c + k;
+          _floor[i] = level;
+          final room = (PyConst.h - PyConst.hud).toInt() - level - _ceil[i];
+          if (room < 64) _ceil[i] = max(0, _ceil[i] - (64 - room));
         }
-        if (flat) {
-          final tg = PyTarget(kind, c * PyConst.col.toDouble(), (1 + r.nextInt(3)) * 100);
-          tg.mobile = kind == PyTargetKind.rocket && r.nextInt(3) != 0;
-          _targets.add(tg);
-        }
-        c += 22 + r.nextInt(16);
+        final tg = PyTarget(kind, (c + 1) * PyConst.col.toDouble(), (1 + r.nextInt(3)) * 100);
+        tg.mobile = kind == PyTargetKind.rocket && r.nextInt(3) != 0;
+        _targets.add(tg);
+        final step = 20 + r.nextInt(14);
+        sinceFuel = kind == PyTargetKind.fuel ? 0 : sinceFuel + step;
+        c += step;
       }
     }
     // Hauptbasis am Ende des letzten Abschnitts, auf ebenem Boden.
@@ -429,11 +434,11 @@ class PyGame {
       final sp = _spawns[_spawnIdx++];
       if (sp.kind == PyEnemyKind.ufo) {
         for (var i = 0; i < sp.count; i++) {
-          enemies.add(PyEnemy(PyEnemyKind.ufo, PyConst.w + 14 + i * 34.0, sp.y, -(55 + 6 * round) * _speedUp));
+          enemies.add(PyEnemy(PyEnemyKind.ufo, PyConst.w + 14 + i * 34.0, sp.y, -(85 + 8 * round) * _speedUp));
         }
         events.add('ufo');
       } else {
-        enemies.add(PyEnemy(PyEnemyKind.fireball, PyConst.w + 10, sp.y, -(175 + 10 * round) * _speedUp));
+        enemies.add(PyEnemy(PyEnemyKind.fireball, PyConst.w + 10, sp.y, -(230 + 12 * round) * _speedUp));
         events.add('fireball');
       }
     }
@@ -449,7 +454,7 @@ class PyGame {
     for (final t in _targets) {
       if (!t.alive || t.kind != PyTargetKind.rocket || !t.mobile) continue;
       final tx = screenX(t.x);
-      if (!t.launched && tx > shipX && tx - shipX < 120) t.launched = true;
+      if (!t.launched && tx > shipX && tx - shipX < 150) t.launched = true;
       if (t.launched) {
         t.rise += (85 + 8 * round) * dt;
         if (t.rise > PyConst.h) t.alive = false;
@@ -566,7 +571,7 @@ class PyGame {
         _add(50);
       case PyTargetKind.fuel:
         _add(150);
-        fuel = min(100, fuel + 35);
+        fuel = min(100, fuel + 40);
         events.add('fuelbang');
       case PyTargetKind.secret:
         _add(t.bonus);
