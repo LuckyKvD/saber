@@ -68,6 +68,17 @@ void main() {
     expect(SavedGames.last('sperrstein'), isNull);
   });
 
+  testWidgets('Sperrstein: nach einer beendeten Partie wird die unterbrochene aus der Liste wieder geöffnet', (t) async {
+    tester(t);
+    final open = game([0, 1], 1);
+    SavedGames.upsert(SavedGame(id: 'offen', game: 'sperrstein', name: 'Familie', mode: 'normal', extra: {'g': open.toJson(), 'h': [true, true, false, false]}));
+    SavedGames.upsert(SavedGame(id: 'fertig', game: 'sperrstein', name: 'Allein', result: 'Anna gewinnt', extra: {'g': game([0, 1], 0).toJson(), 'h': [true, false, false, false]}));
+    await t.pumpWidget(MaterialApp(home: page()));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('new-sperr-dialog')), findsNothing);
+    expect(find.text('Ben: Tippe auf den Würfel.'), findsOneWidget);
+  });
+
   testWidgets('Sperrstein: Spielstand wird ohne Dialog fortgesetzt', (t) async {
     tester(t);
     saveGame(game([0, 1], 0), [true, false, false, false]);

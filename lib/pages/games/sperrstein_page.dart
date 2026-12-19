@@ -232,14 +232,23 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final last = widget.resumeLast ? SavedGames.last('sperrstein') : null;
-    if (last != null && !last.finished && _load(last)) {
+    final last = widget.resumeLast ? _resumable() : null;
+    if (last != null && _load(last)) {
       _started = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_advance()));
     } else {
       _fresh(NewSperrstein(cfg: [1, 2, 2, 2], names: ['Spieler 1', ComputerNames.ludoName(1), ComputerNames.ludoName(2), ComputerNames.ludoName(3)], table: false, name: duelDefaultName('Sperrstein')));
       WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_askStart()));
     }
+  }
+
+  /// Die zuletzt offene Partie, sonst die zuletzt gespielte unfertige aus der Liste
+  /// (so bleibt eine unterbrochene Familienpartie erreichbar, auch wenn danach eine andere zu Ende gespielt wurde).
+  SavedGame? _resumable() {
+    final last = SavedGames.last('sperrstein');
+    if (last != null && !last.finished) return last;
+    final open = SavedGames.all(game: 'sperrstein').where((g) => !g.finished).toList()..sort((a, b) => b.updated.compareTo(a.updated));
+    return open.isEmpty ? null : open.first;
   }
 
   /// Beim Öffnen ohne laufende Partie: erst fragen, wer mitspielt. Abbrechen führt zurück zur Spieleübersicht.

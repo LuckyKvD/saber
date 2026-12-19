@@ -1772,3 +1772,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Sperrstein nimmt wie die anderen Spiele ein Brettbild aus dem Figuren-ZIP: Datei `brett_sperrstein.webp` (Seitenverhältnis 11 : 15,4, hochkant). Der Schalter „Bildbretter statt Standardbrett“ gilt auch hier; Bretter zählen jetzt „von 5“.
 - Mit Bild bekommen die Wege einen dunklen Rand und eine hellere Füllung, die Häuser sind kräftiger, damit alles auf dem Stein gut zu erkennen ist. Ohne Bild bleibt das Standardbrett unverändert.
 - Test: ZIP mit `brett_sperrstein.webp` wird als Brett erkannt.
+
+## Version 1.34.2: Sperrstein findet unterbrochene Partien wieder, Icon kleiner
+
+- Beim Öffnen von Sperrstein wird die zuletzt offene Partie fortgesetzt. Ist die zu Ende gespielt, öffnet sich die zuletzt gespielte unfertige Partie aus der Liste. Nur ohne jede unfertige Partie kommt der Startdialog. Vorher war eine unterbrochene Partie in diesem Fall nur über „Gespeicherte Spiele“ erreichbar, das Menü gab es aber hinter dem Startdialog nicht.
+- Das Sperrstein-Icon in der Spieleübersicht ist etwas kleiner gezeichnet.
+- Test: nach einer beendeten Partie öffnet sich die unterbrochene.

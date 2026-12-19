@@ -188,6 +188,11 @@ class GameIconPainter extends CustomPainter {
   }
 
   void _sperrstein(Canvas c) {
+    // Etwas kleiner als die übrigen Zeichen, weil helle Wege und Ziel sonst größer wirken.
+    c.save();
+    c.translate(50, 52);
+    c.scale(0.84);
+    c.translate(-50, -52);
     // Drei Bahnen mit Querwegen, oben das Ziel, auf einem Weg ein Sperrstein, unten eine Figur.
     final road = Paint()
       ..color = const Color(0xFFFFF6DF)
@@ -222,6 +227,7 @@ class GameIconPainter extends CustomPainter {
     // Figur
     c.drawCircle(const Offset(30, 78), 7, Paint()..color = const Color(0xFFFDD835));
     c.drawCircle(const Offset(30, 78), 7, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.5..color = Colors.black87);
+    c.restore();
   }
 
   void _die(Canvas c, Rect r, double angle, List<Offset> pips) {
