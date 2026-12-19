@@ -454,6 +454,9 @@ void main() {
       final g = PyGame()..start();
       place(g, 1000);
       g.missiles = 2;
+      for (final t in g.targets) {
+        t.alive = false;
+      }
       g.shots.clear();
       final f = PyEnemy(PyEnemyKind.fireball, 110, g.shipY - 30, 0);
       g.enemies.add(f);
