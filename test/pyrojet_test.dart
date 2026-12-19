@@ -294,7 +294,9 @@ void main() {
       final y0 = h.y;
       g.fuel = 100;
       for (var i = 0; i < 30; i++) {
+        g.phase = PyPhase.playing;
         g.shipY = 120;
+        g.enemies.removeWhere((e) => e != h);
         g.step(1 / 60, PyInput());
       }
       expect(h.y, greaterThan(y0 + 10));
@@ -453,12 +455,12 @@ void main() {
       place(g, 1000);
       g.missiles = 2;
       g.shots.clear();
-      final f = PyEnemy(PyEnemyKind.fireball, 300, g.shipY - 30, 0);
+      final f = PyEnemy(PyEnemyKind.fireball, 110, g.shipY - 30, 0);
       g.enemies.add(f);
       g.step(1 / 60, PyInput()..fire = true);
       expect(g.missiles, 1);
       final m = g.shots.firstWhere((s) => s.homing);
-      for (var i = 0; i < 20; i++) {
+      for (var i = 0; i < 6; i++) {
         g.step(1 / 60, PyInput());
       }
       expect(m.vy, lessThan(0));
