@@ -1,4 +1,3 @@
-import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/scroll_actions.dart';
@@ -51,6 +50,7 @@ class _GamesPageState extends State<GamesPage> {
           Widget tile(String key, GameIconKind icon, String title, String sub, Color c1, Color c2, Widget Function() page) {
             return SizedBox(
               width: tileW,
+              height: 112,
               child: Material(
                 key: Key('game-$key'),
                 color: Colors.transparent,
@@ -64,19 +64,19 @@ class _GamesPageState extends State<GamesPage> {
                   child: InkWell(
                     onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page())),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(6),
+                            padding: const EdgeInsets.all(4),
                             decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x22000000)),
-                            child: GameIcon(icon, size: min(43.0, tileW * 0.26)),
+                            child: GameIcon(icon, size: 22),
                           ),
-                          const SizedBox(height: 8),
-                          Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 4),
+                          Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
                           const SizedBox(height: 2),
-                          Text(sub, textAlign: TextAlign.center, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.2)),
+                          Text(sub, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12, height: 1.15)),
                         ],
                       ),
                     ),
@@ -97,13 +97,13 @@ class _GamesPageState extends State<GamesPage> {
                   children: [
                     tile('solitaer', GameIconKind.solitaer, 'Solitär', 'Klondike, 1 oder 3 Karten ziehen', const Color(0xFF2E7D32), const Color(0xFF1B5E20), () => const SolitaerPage()),
                     tile('maumau', GameIconKind.maumau, 'Mau-Mau', 'Du gegen drei Computerspieler', const Color(0xFF00897B), const Color(0xFF00574B), () => const MauMauPage()),
-                    tile('skat', GameIconKind.skat, 'Skat', 'Dreiertisch nach Turnierregeln, du gegen zwei Computerspieler', const Color(0xFF1565C0), const Color(0xFF0D3C7A), () => const SkatPage()),
+                    tile('skat', GameIconKind.skat, 'Skat', 'Dreiertisch nach Turnierregeln', const Color(0xFF1565C0), const Color(0xFF0D3C7A), () => const SkatPage()),
                     tile('schach', GameIconKind.schach, 'Schach', 'Gegen den Computer, drei Stufen', const Color(0xFF455A64), const Color(0xFF263238), () => const ChessPage()),
-                    tile('dame', GameIconKind.dame, 'Dame', 'Deutsche Dame mit Schlagzwang, drei Stufen', const Color(0xFF8D6E63), const Color(0xFF4E342E), () => const DamePage()),
-                    tile('ludo', GameIconKind.ludo, 'Ludo', 'Würfelspiel für 1 bis 4 Menschen und Computer', const Color(0xFFE53935), const Color(0xFF8E1B1B), () => const LudoPage()),
-                    tile('sperrstein', GameIconKind.sperrstein, 'Sperrstein', 'Brettspiel für 1 bis 4: Sperrsteine setzen, als Erster ins Ziel', const Color(0xFFC2185B), const Color(0xFF7B1250), () => const SperrsteinPage()),
-                    tile('schebulon', GameIconKind.schebulon, 'Schebulon', 'Würfelblock für 1 bis 4 Spieler und Computer', const Color(0xFF8E24AA), const Color(0xFF52146A), () => const SchebulonPage()),
-                    tile('backgammon', GameIconKind.backgammon, 'Backgammon', 'Gegen den Computer (drei Stufen) oder zu zweit', const Color(0xFFEF6C00), const Color(0xFF8F3D00), () => const BackgammonPage()),
+                    tile('dame', GameIconKind.dame, 'Dame', 'Deutsche Dame, drei Stufen', const Color(0xFF8D6E63), const Color(0xFF4E342E), () => const DamePage()),
+                    tile('ludo', GameIconKind.ludo, 'Ludo', 'Würfelspiel für 1 bis 4', const Color(0xFFE53935), const Color(0xFF8E1B1B), () => const LudoPage()),
+                    tile('sperrstein', GameIconKind.sperrstein, 'Sperrstein', 'Brettspiel für 1 bis 4, als Erster ins Ziel', const Color(0xFFC2185B), const Color(0xFF7B1250), () => const SperrsteinPage()),
+                    tile('schebulon', GameIconKind.schebulon, 'Schebulon', 'Würfelblock für 1 bis 4', const Color(0xFF8E24AA), const Color(0xFF52146A), () => const SchebulonPage()),
+                    tile('backgammon', GameIconKind.backgammon, 'Backgammon', 'Gegen den Computer oder zu zweit', const Color(0xFFEF6C00), const Color(0xFF8F3D00), () => const BackgammonPage()),
                   ],
                 ),
                 const SizedBox(height: 8),

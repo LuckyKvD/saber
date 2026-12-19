@@ -1778,3 +1778,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Beim Öffnen von Sperrstein wird die zuletzt offene Partie fortgesetzt. Ist die zu Ende gespielt, öffnet sich die zuletzt gespielte unfertige Partie aus der Liste. Nur ohne jede unfertige Partie kommt der Startdialog. Vorher war eine unterbrochene Partie in diesem Fall nur über „Gespeicherte Spiele“ erreichbar, das Menü gab es aber hinter dem Startdialog nicht.
 - Das Sperrstein-Icon in der Spieleübersicht ist etwas kleiner gezeichnet.
 - Test: nach einer beendeten Partie öffnet sich die unterbrochene.
+
+## Version 1.34.3: Spieleübersicht kompakter
+
+- Alle Kacheln sind gleich hoch (112) und das Icon nur noch halb so groß (22 statt bis zu 43). Die Untertitel sind kürzer und auf zwei Zeilen begrenzt; vorher machte eine dritte Zeile (Sperrstein, Skat) die Kachel höher als die anderen.
+- Das Sperrstein-Icon ist wieder in voller Größe gezeichnet, weil es nun wie alle anderen im gleichen Kreis steht.

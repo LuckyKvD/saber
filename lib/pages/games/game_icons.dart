@@ -191,7 +191,7 @@ class GameIconPainter extends CustomPainter {
     // Etwas kleiner als die übrigen Zeichen, weil helle Wege und Ziel sonst größer wirken.
     c.save();
     c.translate(50, 52);
-    c.scale(0.84);
+    c.scale(0.96);
     c.translate(-50, -52);
     // Drei Bahnen mit Querwegen, oben das Ziel, auf einem Weg ein Sperrstein, unten eine Figur.
     final road = Paint()
