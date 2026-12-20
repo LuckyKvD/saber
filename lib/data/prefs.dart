@@ -1118,6 +1118,8 @@ class Stows {
 
   /// Zeitpunkt (ms) und Ergebnis des letzten Abgleichs.
   final ablageLastSync = PlainStow('ablageLastSync', 0, volatile: !_isOnMainIsolate);
+  /// Fehlertexte des letzten Abgleichs (eine Zeile je Fehler).
+  final ablageLastErrors = PlainStow('ablageLastErrors', '', volatile: !_isOnMainIsolate);
   final ablageLastSyncText = PlainStow('ablageLastSyncText', '', volatile: !_isOnMainIsolate);
 
   /// Kalender: 0 = nur Termine, 1 = Termine und Aufgaben mit Datum, 2 = nur Aufgaben.

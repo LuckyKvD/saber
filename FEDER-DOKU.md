@@ -1938,3 +1938,7 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Version 1.47.1 – Ablage-Abgleich: Zeitgrenzen
 
 - Fehler in 1.47.0: Antwortete der Server nicht, blieb „Verbinde mit dem Server …“ unbegrenzt stehen. Jetzt gibt es Zeitgrenzen (60 s für Anfragen, 20 s für die Nutzerkennung, 5–10 Minuten für Datenstücke) und eine Fehlermeldung mit dem betroffenen Schritt. Neue Statuszeile „Lese die Dateiliste vom Server …“.
+
+## Version 1.47.2 – Ablage-Abgleich: Fehlertexte sichtbar
+
+- Die Fehler des letzten Abgleichs (bis 50, mit Dateiname und Grund) erscheinen unter „Fehler des letzten Abgleichs“ im Abgleich-Abschnitt und lassen sich markieren und kopieren. Dateinamen sind Zufallsnamen, keine Klartextnamen.

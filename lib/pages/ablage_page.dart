@@ -328,6 +328,19 @@ class _AblagePageState extends State<AblagePage> {
                       )
                     : null,
               ),
+              if (!running && stows.ablageLastErrors.value.isNotEmpty)
+                ExpansionTile(
+                  key: const Key('ablage-sync-errors'),
+                  leading: const Icon(Icons.error_outline),
+                  title: const Text('Fehler des letzten Abgleichs'),
+                  subtitle: const Text('Lange drücken zum Kopieren'),
+                  children: [
+                    ListTile(
+                      dense: true,
+                      title: SelectableText(stows.ablageLastErrors.value, style: const TextStyle(fontSize: 12)),
+                    ),
+                  ],
+                ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Wrap(

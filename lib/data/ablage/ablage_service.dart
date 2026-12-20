@@ -97,6 +97,7 @@ abstract class AblageService {
       lastResult = res;
       stows.ablageLastSync.value = DateTime.now().millisecondsSinceEpoch;
       stows.ablageLastSyncText.value = res.summary();
+      stows.ablageLastErrors.value = res.errors.take(50).join('\n');
       if (res.waiting != null) {
         _wait(res.waiting!);
       } else {
