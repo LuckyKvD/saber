@@ -6,7 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/favorites.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/odf/odf_common.dart';
 import 'package:saber/data/odf/ods_io.dart';
@@ -243,6 +245,12 @@ class _SheetsPageState extends State<SheetsPage> {
               onTap: () => Navigator.of(c).pop('move'),
             ),
             ListTile(
+              key: const Key('to-ablage'),
+              leading: const Icon(Icons.folder_copy_outlined),
+              title: const Text('In die Ablage verschieben'),
+              onTap: () => Navigator.of(c).pop('ablage'),
+            ),
+            ListTile(
               leading: const Icon(Icons.delete_forever),
               title: const Text('Löschen'),
               onTap: () => Navigator.of(c).pop('delete'),
@@ -255,6 +263,8 @@ class _SheetsPageState extends State<SheetsPage> {
     switch (choice) {
       case 'fav':
         await Favorites.instance.toggle(path);
+      case 'ablage':
+        await moveFederFileToAblage(context, kind: FederKind.sheet, path: path);
       case 'move':
         final target = await _pickFolder();
         if (target == null || !mounted) return;

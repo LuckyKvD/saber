@@ -15,6 +15,22 @@ class SafSource implements AblageSource {
   Future<Uint8List> read(int offset, int length) async => (await SafBackend.invoke('ablRead', {'uri': uri, 'offset': offset, 'length': length})) as Uint8List;
 }
 
+/// Quelle aus dem Speicher (kleine Dateien, z. B. Feder-Dokumente).
+class BytesSource implements AblageSource {
+  BytesSource(this.bytes);
+  final Uint8List bytes;
+
+  @override
+  int get size => bytes.length;
+
+  @override
+  Future<Uint8List> read(int offset, int length) async {
+    if (offset >= bytes.length) return Uint8List(0);
+    final end = offset + length > bytes.length ? bytes.length : offset + length;
+    return Uint8List.sublistView(bytes, offset, end);
+  }
+}
+
 /// Quelle über eine gewöhnliche Datei (Tests).
 class FileSource implements AblageSource {
   FileSource(this.file) : size = file.lengthSync();

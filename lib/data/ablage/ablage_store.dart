@@ -30,6 +30,7 @@ class AblageDoc {
     this.device = '',
     this.conflictCopy = false,
     this.added = 0,
+    this.prev = const [],
   }) : blob = blob ?? id;
 
   /// 32 Hex-Zeichen: Kennung des Dokuments (bleibt bei Umbenennen, Verschieben, Löschen gleich).
@@ -63,6 +64,9 @@ class AblageDoc {
   /// Zeitpunkt, an dem das Dokument in die Ablage kam (bleibt bei Umbenennen und Verschieben gleich); 0 = älteres Meta ohne Angabe.
   final int added;
 
+  /// Kennungen früherer Inhaltsdateien dieses Dokuments (nach dem Bearbeiten); bleiben bis zum endgültigen Löschen erhalten.
+  final List<String> prev;
+
   /// „Abgelegt am“: [added], sonst die Zeit der ersten bekannten Fassung.
   int get addedAt => added != 0 ? added : created;
 
@@ -88,6 +92,7 @@ class AblageDoc {
     device: device,
     conflictCopy: conflictCopy ?? this.conflictCopy,
     added: added,
+    prev: prev,
   );
 
   Map<String, Object?> toJson() => {
@@ -104,6 +109,7 @@ class AblageDoc {
     if (deleted != 0) 'del': deleted,
     if (device.isNotEmpty) 'dev': device,
     if (added != 0) 'added': added,
+    if (prev.isNotEmpty) 'prev': prev,
   };
 
   static AblageDoc fromJson(Map<String, dynamic> j, {String tag = ''}) => AblageDoc(
@@ -120,6 +126,7 @@ class AblageDoc {
     deleted: (j['del'] as num?)?.toInt() ?? 0,
     device: (j['dev'] as String?) ?? '',
     added: (j['added'] as num?)?.toInt() ?? 0,
+    prev: [for (final x in (j['prev'] as List<dynamic>?) ?? const []) x as String],
   );
 
   /// Gleicher sichtbarer Zustand (Name, Ort, Inhalt, gelöscht)?
@@ -320,7 +327,7 @@ class AblageStore {
         return c != 0 ? c : a.tag.compareTo(b.tag);
       });
       final win = valid.last;
-      referenced.add(win.blob);
+      referenced..add(win.blob)..addAll(win.prev);
       final present = contents.contains(win.blob);
       if (!present && win.deleted == 0) {
         if (cloudOnlyOk) {
@@ -334,7 +341,7 @@ class AblageStore {
       (win.deleted != 0 ? trashed : docs).add(win);
       for (final lose in valid.take(valid.length - 1)) {
         if (lose.sameState(win) || lose.deleted != 0) continue;
-        referenced.add(lose.blob);
+        referenced..add(lose.blob)..addAll(lose.prev);
         docs.add(lose.copyWith(name: conflictName(lose), conflictCopy: true));
       }
     }
@@ -443,6 +450,61 @@ class AblageStore {
     required int modified,
     void Function(int done, int total)? onProgress,
     bool Function()? cancelled,
+  }) => _writeContentAndMeta(
+    source: source,
+    onProgress: onProgress,
+    cancelled: cancelled,
+    build: (blobId, total, digest) => AblageDoc(
+      id: blobId,
+      rev: 1,
+      tag: hex(randomBytes(4)),
+      name: name,
+      folder: folder,
+      size: total,
+      modified: modified,
+      sha256: digest,
+      created: _clock().millisecondsSinceEpoch,
+      device: device,
+      added: _clock().millisecondsSinceEpoch,
+    ),
+  );
+
+  /// Ersetzt den Inhalt eines Dokuments (z. B. nach dem Bearbeiten): neue Inhaltsdatei mit neuer Kennung, geprüft,
+  /// dann eine neue Meta-Fassung desselben Dokuments. Die bisherige Fassung bleibt als „frühere Fassung“ erhalten
+  /// (Meta-Feld `prev`) und wird erst mit dem Dokument endgültig gelöscht.
+  Future<AblageDoc> replaceContent(
+    AblageDoc d,
+    AblageSource source, {
+    required int modified,
+    void Function(int done, int total)? onProgress,
+    bool Function()? cancelled,
+  }) => _writeContentAndMeta(
+    source: source,
+    onProgress: onProgress,
+    cancelled: cancelled,
+    build: (blobId, total, digest) => AblageDoc(
+      id: d.id,
+      rev: d.rev + 1,
+      tag: hex(randomBytes(4)),
+      name: d.name,
+      folder: d.folder,
+      size: total,
+      modified: modified,
+      sha256: digest,
+      created: _clock().millisecondsSinceEpoch,
+      blob: blobId,
+      deleted: d.deleted,
+      device: device,
+      added: d.addedAt,
+      prev: [...d.prev, d.blob],
+    ),
+  );
+
+  Future<AblageDoc> _writeContentAndMeta({
+    required AblageSource source,
+    required AblageDoc Function(String blobId, int total, String digest) build,
+    void Function(int done, int total)? onProgress,
+    bool Function()? cancelled,
   }) async {
     final id = hex(randomBytes(16));
     final file = '$id.fab';
@@ -474,19 +536,7 @@ class AblageStore {
       if (written != AblageCrypto.sealedLength(total)) {
         throw AblageException('Größe der verschlüsselten Datei stimmt nicht ($written statt ${AblageCrypto.sealedLength(total)} Byte).');
       }
-      final doc = AblageDoc(
-        id: id,
-        rev: 1,
-        tag: hex(randomBytes(4)),
-        name: name,
-        folder: folder,
-        size: total,
-        modified: modified,
-        sha256: digest,
-        created: _clock().millisecondsSinceEpoch,
-        device: device,
-        added: _clock().millisecondsSinceEpoch,
-      );
+      final doc = build(id, total, digest);
       // Zurücklesen und prüfen, bevor das Dokument gilt.
       final back = await measure(doc);
       if (back.size != total || back.sha256 != digest) throw const AblageException('Prüfung nach dem Schreiben fehlgeschlagen (Inhalt weicht ab).');
@@ -517,6 +567,7 @@ class AblageStore {
       deleted: deleted ?? d.deleted,
       device: device,
       added: d.addedAt,
+      prev: d.prev,
     );
     await _writeMeta(next);
     return readMetaFile(next.metaFile);

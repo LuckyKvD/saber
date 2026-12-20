@@ -1993,3 +1993,16 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **„Nur bei Bedarf laden“:** Liegt der Inhalt nur auf dem Server (Wolken-Symbol), lädt Feder ihn beim Öffnen unter den Netzregeln (Mobilfunk, Roaming, Datensparmodus) nach, geprüft und mit Fortschritt; läuft gerade ein Abgleich, kommt eine Meldung, es in einer Minute noch einmal zu versuchen.
 - **Noch nicht in 1.48.0:** `.fdoc`/`.ftab` aus der Ablage öffnen und bearbeiten, Dokumente/Tabellen/PDFs aus Feder in die Ablage legen und zurück, Word-/Excel-Kopie beim Ablegen, Gesamtsicherung mit Ablage (alles 1.48.1).
 - **Unsicher:** Wie schnell die Ansicht bei sehr vielen Dateien auf dem Tab Active 5 bleibt (die Liste baut nur die sichtbaren Zeilen auf); ob jede Dateiauswahl-App Mehrfachwahl anbietet; ob alle Apps beim Teilen die Dateien als Datei (nicht als Text) liefern.
+
+## Version 1.48.1 – Dokumente und Tabellen in der Ablage (Phase 4, Teil 2)
+
+- **In die Ablage verschieben:** Im Menü eines Feder-Dokuments und einer Feder-Tabelle gibt es „In die Ablage verschieben“. Zielordner wählen (auch neu anlegen), bestätigen. Das Dokument wird unverändert (`.fdoc` / `.ftab`, keine Umwandlung) verschlüsselt abgelegt, dabei sofort wieder entschlüsselt und mit der Prüfsumme verglichen. Erst danach wird die lokale Datei gelöscht. Schlägt etwas fehl, bleibt das Original unverändert.
+- **Word/Excel-Kopie:** Schalter in Einstellungen → Ablage („Beim Ablegen Word/Excel-Kopie dazulegen“, Standard aus). Wenn an, liegt neben dem Feder-Dokument eine `.docx` bzw. `.xlsx`. Die Kopie ist nur Zugabe; scheitert sie, ist das Original trotzdem sicher abgelegt.
+- **Bearbeiten aus der Ablage:** Tippen auf ein `.fdoc` / `.ftab` in der Ablage legt eine geprüfte Arbeitskopie in Feder an (Ordner „Aus der Ablage“ im jeweiligen Bereich) und öffnet den Editor. Nach dem Schließen:
+  - keine Änderung → Arbeitskopie wird verworfen, die Ablage bleibt, wie sie war;
+  - geändert → neue Fassung (gleiches Dokument, neue Version); die vorherige Fassung bleibt als verschlüsselte Datei erhalten (Liste `prev` im Meta) und wird erst beim endgültigen Löschen des Dokuments entfernt;
+  - auf einem anderen Gerät wurde inzwischen auch geändert → die eigene Fassung wird als eigene Datei „Name (Bearbeitung TT.MM.JJJJ)“ abgelegt, nichts wird überschrieben;
+  - Dokument in der Ablage nicht mehr vorhanden → Fassung kommt in den Eingang.
+- **Absturz oder Neustart während der Bearbeitung:** Ein kleiner Merkzettel (nur Pfade und Kennungen, kein Inhalt) merkt offene Bearbeitungen. Beim nächsten Öffnen der Ablage werden Änderungen automatisch zurückgeschrieben. Schlägt das fehl, bleibt die Arbeitskopie in Feder stehen.
+- **Bekannte Grenzen:** Arbeitskopien liegen kurz im normalen Feder-Bereich und werden dort wie jede Feder-Datei mit Nextcloud abgeglichen; nach dem Zurückschreiben werden sie gelöscht. Eine Ansicht für frühere Fassungen gibt es noch nicht (sie sind nur gesichert). Die Ablage ist noch nicht Teil der Gesamtsicherung; dafür kommt in Phase 5 die unverschlüsselte Kopie auf SD/USB.
+- **Tests:** `test/ablage_feder_test.dart` (Ablegen, Namensschutz, Bearbeiten mit und ohne Änderung, mehrere Fassungen, Konflikt mit anderem Gerät, gelöschtes Dokument, Fehler beim Zurückschreiben, Merkzettel).

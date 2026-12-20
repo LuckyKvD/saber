@@ -290,7 +290,7 @@ class _AblagePageState extends State<AblagePage> {
                 child: const Column(
                   children: [
                     RadioListTile<bool>(key: Key('ablage-keep-all'), value: true, title: Text('Alles lokal vorhalten'), subtitle: Text('Alle Dokumente liegen auf diesem Gerät (belegt Platz).')),
-                    RadioListTile<bool>(key: Key('ablage-on-demand'), value: false, title: Text('Nur bei Bedarf laden'), subtitle: Text('Nur die Liste liegt hier; Inhalte kommen erst beim Öffnen (ab Version 1.48).')),
+                    RadioListTile<bool>(key: Key('ablage-on-demand'), value: false, title: Text('Nur bei Bedarf laden'), subtitle: Text('Nur die Liste liegt hier; Inhalte kommen erst beim Öffnen.')),
                   ],
                 ),
               ),
@@ -400,6 +400,15 @@ class _AblagePageState extends State<AblagePage> {
               ),
               trailing: TextButton(key: const Key('ablage-pick'), onPressed: _busy ? null : _pickLocation, child: Text(hasLoc ? 'Ändern' : 'Wählen')),
             ),
+            if (hasLoc)
+              SwitchListTile(
+                key: const Key('ablage-office-copy'),
+                secondary: const Icon(Icons.file_copy_outlined),
+                title: const Text('Beim Ablegen Word/Excel-Kopie dazulegen'),
+                subtitle: const Text('Feder-Dokumente und -Tabellen kommen immer unverändert in die Ablage. Mit diesem Schalter liegt zusätzlich eine .docx- bzw. .xlsx-Kopie daneben (Standard: aus).'),
+                value: stows.ablageOfficeCopy.value,
+                onChanged: (v) => setState(() => stows.ablageOfficeCopy.value = v),
+              ),
             if (hasLoc) _syncSection(),
             if (_busy) ListTile(leading: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)), title: Text(_status)),
             if (_error != null) ListTile(key: const Key('ablage-error'), leading: const Icon(Icons.error_outline), title: Text(_error!)),

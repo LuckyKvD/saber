@@ -11,7 +11,9 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/favorites.dart';
 import 'package:saber/data/odf/odf_common.dart';
 import 'package:saber/data/odf/odt_io.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/pages/home/doc_templates.dart';
 
 /// Feder-Dokumente: Liste der Textdokumente mit Ordnern.
@@ -269,6 +271,12 @@ class _DocumentsPageState extends State<DocumentsPage> {
               onTap: () => Navigator.of(c).pop('move'),
             ),
             ListTile(
+              key: const Key('to-ablage'),
+              leading: const Icon(Icons.folder_copy_outlined),
+              title: const Text('In die Ablage verschieben'),
+              onTap: () => Navigator.of(c).pop('ablage'),
+            ),
+            ListTile(
               leading: const Icon(Icons.delete_forever),
               title: const Text('Löschen'),
               onTap: () => Navigator.of(c).pop('delete'),
@@ -281,6 +289,8 @@ class _DocumentsPageState extends State<DocumentsPage> {
     switch (choice) {
       case 'fav':
         await Favorites.instance.toggle(path);
+      case 'ablage':
+        await moveFederFileToAblage(context, kind: FederKind.doc, path: path);
       case 'move':
         final target = await _pickFolder();
         if (target == null || !mounted) return;

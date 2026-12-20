@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_crypto.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_remote.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/ablage_sync.dart';
@@ -200,6 +201,14 @@ abstract class AblageService {
   static Future<Directory> openCache() async {
     final d = await getTemporaryDirectory();
     return Directory('${d.path}/ablage_open')..createSync(recursive: true);
+  }
+
+  static AblageEdits? _edits;
+
+  /// Merkzettel der laufenden Bearbeitungen von Ablage-Dokumenten in Feder.
+  static Future<AblageEdits> edits() async {
+    final d = await getApplicationSupportDirectory();
+    return _edits ??= AblageEdits(File('${d.path}/ablage_edits.json'));
   }
 
   static void _wait(String text) {

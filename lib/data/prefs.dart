@@ -1110,6 +1110,9 @@ class Stows {
   /// true = „Alles lokal vorhalten“, false = „Nur bei Bedarf laden“.
   final ablageKeepLocal = PlainStow('ablageKeepLocal', true, volatile: !_isOnMainIsolate);
 
+  /// Beim Ablegen eines Feder-Dokuments oder einer -Tabelle zusätzlich eine Kopie als Word/Excel in die Ablage legen.
+  final ablageOfficeCopy = PlainStow('ablageOfficeCopy', false, volatile: !_isOnMainIsolate);
+
   /// Name dieses Geräts in der Ablage (erscheint in Konflikt-Kopien). Leer = automatisch.
   final ablageDevice = PlainStow('ablageDevice', '', volatile: !_isOnMainIsolate);
 

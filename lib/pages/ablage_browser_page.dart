@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
@@ -13,6 +14,8 @@ import 'package:saber/data/ablage/ablage_share.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/net/net_blocked.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/routes.dart';
+import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/pages/ablage_page.dart';
 import 'package:saber/pages/attachment_viewer.dart';
 
@@ -49,6 +52,9 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     AblageService.running.addListener(_onSync);
     unawaited(_load());
     unawaited(_purgeCache());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(resolveAblageEdits(context));
+    });
   }
 
   @override
@@ -483,10 +489,52 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     );
   }
 
+  Future<void> _editFeder(AblageDoc d) async {
+    final scan = _scan;
+    final sheet = AblageBrowse.extOf(d.name) == 'ftab';
+    if (scan != null && !scan.isLocal(d)) {
+      var cancel = false;
+      final msg = ValueNotifier<String>('Lade „${d.name}“ vom Server …');
+      unawaited(
+        showDialog<void>(
+          useRootNavigator: false,
+          barrierDismissible: false,
+          context: context,
+          builder: (x) => AlertDialog(
+            content: ValueListenableBuilder<String>(
+              valueListenable: msg,
+              builder: (_, v, _) => Row(children: [const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 16), Expanded(child: Text(v))]),
+            ),
+            actions: [TextButton(onPressed: () => cancel = true, child: const Text('Abbrechen'))],
+          ),
+        ),
+      );
+      String? fail;
+      try {
+        await AblageService.fetchContent(d, cancelled: () => cancel, onProgress: (a, t) => msg.value = 'Lade „${d.name}“ vom Server … ${_size(a)} von ${_size(t)}');
+      } on NetBlockedException catch (e) {
+        fail = e.message;
+      } on Object catch (e) {
+        fail = cancel ? null : '$e';
+      } finally {
+        if (mounted) Navigator.of(context).pop();
+        msg.dispose();
+      }
+      if (fail != null) _snack(fail);
+      if (fail != null || cancel || !mounted) return;
+    }
+    await editAblageDoc(
+      context,
+      d,
+      openEditor: (path) => context.push(sheet ? RoutePaths.sheetPath(path) : RoutePaths.docPath(path)),
+    );
+    if (mounted) unawaited(_load(quiet: true));
+  }
+
   Future<void> _open(AblageDoc d) async {
     final ext = AblageBrowse.extOf(d.name);
     if (ext == 'fdoc' || ext == 'ftab') {
-      _snack('Feder-Dokumente und -Tabellen aus der Ablage kommen in Version 1.48.1 (Öffnen und Bearbeiten in Feder).');
+      await _editFeder(d);
       return;
     }
     final scan = _scan;
