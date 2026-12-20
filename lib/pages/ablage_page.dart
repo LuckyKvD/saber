@@ -324,16 +324,27 @@ class _AblagePageState extends State<AblagePage> {
                 subtitle: Text(AblageService.deviceName),
                 onTap: _deviceName,
               ),
-              ListTile(
-                key: const Key('ablage-sync-state'),
-                leading: running ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.history),
-                title: Text(running ? AblageService.status.value : when()),
-                subtitle: running
-                    ? ValueListenableBuilder<(int, int)?>(
-                        valueListenable: AblageService.progress,
-                        builder: (context, p, _) => LinearProgressIndicator(value: p == null || p.$2 == 0 ? null : p.$1 / p.$2),
-                      )
-                    : null,
+              ListenableBuilder(
+                listenable: Listenable.merge([AblageService.status, AblageService.progress]),
+                builder: (context, _) {
+                  final p = AblageService.progress.value;
+                  String mb(int b) => b >= 1024 * 1024 * 1024 ? '${(b / 1024 / 1024 / 1024).toStringAsFixed(2)} GB' : '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
+                  return ListTile(
+                    key: const Key('ablage-sync-state'),
+                    leading: running ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.history),
+                    title: Text(running ? (AblageService.status.value.isEmpty ? 'Gleiche ab …' : AblageService.status.value) : when()),
+                    subtitle: running
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const SizedBox(height: 6),
+                              LinearProgressIndicator(value: p == null || p.$2 == 0 ? null : (p.$1 / p.$2).clamp(0.0, 1.0)),
+                              if (p != null && p.$2 > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${mb(p.$1)} von ${mb(p.$2)} (${(p.$1 * 100 ~/ p.$2).clamp(0, 100)} %)')),
+                            ],
+                          )
+                        : null,
+                  );
+                },
               ),
               if (!running && stows.ablageLastErrors.value.isNotEmpty)
                 ExpansionTile(

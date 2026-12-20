@@ -173,6 +173,8 @@ class AblageSync {
         }
       }
       final all = [...uploadBlob, ...uploadMeta];
+      final upTotal = all.fold<int>(0, (a, n) => a + (lNames[n] ?? 0));
+      var upDone = 0;
       for (var i = 0; i < all.length; i++) {
         if (stop()) {
           res.cancelled = true;
@@ -182,8 +184,11 @@ class AblageSync {
         if (AblageStore.isMetaName(n) && skipBlob.contains(metaBlob[n])) continue;
         onStatus?.call('Lade hoch (${i + 1} von ${all.length}) …');
         try {
-          await remote.upload(n, lNames[n]!, (o, l) => _local.read(n, o, l), cancelled: cancelled, onProgress: onProgress);
+          final base = upDone;
+          await remote.upload(n, lNames[n]!, (o, l) => _local.read(n, o, l), cancelled: cancelled, onProgress: (d, t) => onProgress?.call(base + d, upTotal));
           rNames[n] = lNames[n]!;
+          upDone += lNames[n]!;
+          onProgress?.call(upDone, upTotal);
           res.uploaded++;
         } on NetBlockedException {
           rethrow;
@@ -203,6 +208,8 @@ class AblageSync {
         ...remoteOnly.where(AblageStore.isMetaName),
       ];
       final failedIds = <String>{};
+      final dlTotal = dl.fold<int>(0, (a, n) => a + rNames[n]!);
+      var dlDone = 0;
       for (var i = 0; i < dl.length; i++) {
         if (stop()) {
           res.cancelled = true;
@@ -212,8 +219,11 @@ class AblageSync {
         if (AblageStore.isMetaName(n) && failedIds.contains(n.substring(0, 32))) continue;
         onStatus?.call('Lade herunter (${i + 1} von ${dl.length}) …');
         try {
-          await _download(n, rNames[n]!, cancelled: cancelled, onProgress: onProgress);
+          final base = dlDone;
+          await _download(n, rNames[n]!, cancelled: cancelled, onProgress: (d, t) => onProgress?.call(base + d, dlTotal));
           lNames[n] = rNames[n]!;
+          dlDone += rNames[n]!;
+          onProgress?.call(dlDone, dlTotal);
           res.downloaded++;
         } on NetBlockedException {
           rethrow;
@@ -276,6 +286,7 @@ class AblageSync {
       final first = await remote.read(name, 0, size < _step ? size : _step);
       await _local.create(part, first);
       have = first.length;
+      onProgress?.call(have, size);
     }
     while (have < size) {
       if (cancelled?.call() ?? false) throw const AblageException('Abgebrochen.');

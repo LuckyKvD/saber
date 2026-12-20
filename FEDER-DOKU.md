@@ -1959,3 +1959,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Version 1.47.5 – Ablage: eindeutiger Gerätename
 
 - Fehler: Der Standard-Gerätename wurde aus dem Namen des Speicherordners abgeleitet; heißt der Ordner auf zwei Geräten gleich, bekamen beide denselben Namen. Jetzt wird beim ersten Bedarf ein Zufallsname erzeugt und gespeichert (änderbar). Bereits geschriebene Dokumente behalten den alten Namen im Meta; das betrifft nur die Beschriftung von Konflikt-Kopien.
+
+## Version 1.47.6 – Ablage-Abgleich: Fortschrittsanzeige
+
+- Fehler: Der Text „Lade herunter (x von y)“ und der Balken wurden nicht aktualisiert; der Balken zählte nur innerhalb einer Datei und meldete bei kleinen Dateien nichts.
+- Jetzt: Dateizähler („x von y“), Gesamtfortschritt in MB und Prozent und ein Balken über den ganzen Lauf, getrennt für Hochladen und Herunterladen. Die Anzeige aktualisiert sich bei jedem Schritt.
