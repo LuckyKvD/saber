@@ -282,6 +282,14 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
 
+            <!-- Feder: „Teilen mit Feder“ nimmt jede Datei an (landet im Ablage-Ordner „Eingang“) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+
             <!-- Feder: Word-, Excel- und OpenDocument-Dateien sowie PDFs aus Dateimanagern öffnen (nur Typ, kein Pfadmuster:
                  viele Dateimanager liefern Adressen ohne Dateiendung) -->
             <intent-filter>

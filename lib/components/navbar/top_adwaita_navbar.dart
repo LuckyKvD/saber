@@ -26,7 +26,7 @@ class const TopAdwaitaNavbar({
     final screenSize = MediaQuery.sizeOf(context);
     final topInset = MediaQuery.paddingOf(context).top;
     // Genug Platz für alle Namen? Sonst nur beim gewählten Reiter.
-    // Dokumente, Tabellen und Rechner stehen gemeinsam unter „Office“, dazu kommt „Lesezeichen“.
+    // Dokumente, Tabellen, Ablage und Rechner stehen gemeinsam unter „Office“, dazu kommt „Lesezeichen“.
     final officeIdx = [for (var i = 0; i < routes.length; i++) if (officeLabels.contains(routes[i].destination.label)) i];
     final settingsIdx = routes.length - 1;
     final items = <_Item>[];

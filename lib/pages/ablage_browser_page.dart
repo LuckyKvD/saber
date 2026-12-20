@@ -1,0 +1,869 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_file/open_file.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/ablage/ablage_browse.dart';
+import 'package:saber/data/ablage/ablage_import.dart';
+import 'package:saber/data/ablage/ablage_open.dart';
+import 'package:saber/data/ablage/ablage_service.dart';
+import 'package:saber/data/ablage/ablage_share.dart';
+import 'package:saber/data/ablage/ablage_store.dart';
+import 'package:saber/data/net/net_blocked.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/ablage_page.dart';
+import 'package:saber/pages/attachment_viewer.dart';
+
+/// Die Ablage als Dateimanager (Office → Ablage): Ordner, Sortieren, Suchen, Auswählen, Verschieben, Öffnen.
+class AblageBrowserPage extends StatefulWidget {
+  const AblageBrowserPage({super.key});
+
+  @override
+  State<AblageBrowserPage> createState() => _AblageBrowserPageState();
+}
+
+class _AblageBrowserPageState extends State<AblageBrowserPage> {
+  // Bleibt beim Wechsel zwischen den Office-Reitern erhalten.
+  static var _lastFolder = '';
+  static var _lastSort = AblageSort.name;
+  static var _lastAsc = true;
+
+  AblageScan? _scan;
+  String? _error;
+  var _busy = false;
+  var _folder = _lastFolder;
+  var _sort = _lastSort;
+  var _asc = _lastAsc;
+  var _searching = false;
+  var _query = '';
+  final _selected = <String>{};
+  final _searchCtl = TextEditingController();
+
+  bool get _selecting => _selected.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    AblageService.running.addListener(_onSync);
+    unawaited(_load());
+    unawaited(_purgeCache());
+  }
+
+  @override
+  void dispose() {
+    AblageService.running.removeListener(_onSync);
+    _searchCtl.dispose();
+    super.dispose();
+  }
+
+  void _onSync() {
+    if (!AblageService.running.value && mounted) unawaited(_load(quiet: true));
+  }
+
+  Future<void> _purgeCache() async {
+    try {
+      AblageOpen.purge(await AblageService.openCache());
+    } on Object {
+      // Aufräumen ist nur Kosmetik
+    }
+  }
+
+  Future<void> _load({bool quiet = false}) async {
+    if (!AblageService.unlocked || !AblageService.hasLocation) {
+      if (mounted) setState(() => _scan = null);
+      return;
+    }
+    if (!quiet && mounted) {
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+    }
+    try {
+      final store = await AblageService.open();
+      final scan = await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value);
+      if (!mounted) return;
+      setState(() {
+        _scan = scan;
+        _error = null;
+        final folders = AblageBrowse.allFolders(scan.docs);
+        while (_folder.isNotEmpty && !folders.contains(_folder)) {
+          _folder = AblageBrowse.parentOf(_folder);
+        }
+        _lastFolder = _folder;
+        final keys = {for (final d in scan.docs) d.metaFile};
+        _selected.removeWhere((k) => !keys.contains(k));
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted && _busy) setState(() => _busy = false);
+    }
+  }
+
+  void _snack(String m) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  static String _size(int b) => b >= 1024 * 1024 * 1024
+      ? '${(b / 1024 / 1024 / 1024).toStringAsFixed(2)} GB'
+      : b >= 1024 * 1024
+      ? '${(b / 1024 / 1024).toStringAsFixed(1)} MB'
+      : b >= 1024
+      ? '${(b / 1024).toStringAsFixed(0)} KB'
+      : '$b B';
+
+  static String _date(int ms) {
+    if (ms <= 0) return '';
+    final t = DateTime.fromMillisecondsSinceEpoch(ms);
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(t.day)}.${two(t.month)}.${t.year}';
+  }
+
+  static IconData _icon(String name) => switch (AblageBrowse.typeLabel(name)) {
+    'PDF' => Icons.picture_as_pdf_outlined,
+    'Bild' => Icons.image_outlined,
+    'Textdokument' || 'Feder-Dokument' => Icons.description_outlined,
+    'Tabelle' || 'Feder-Tabelle' => Icons.table_chart_outlined,
+    'Präsentation' => Icons.slideshow_outlined,
+    'Audio' => Icons.audiotrack_outlined,
+    'Video' => Icons.movie_outlined,
+    'Archiv' => Icons.folder_zip_outlined,
+    'Text' => Icons.article_outlined,
+    'Notiz' => Icons.edit_note,
+    'E-Book' => Icons.menu_book_outlined,
+    _ => Icons.insert_drive_file_outlined,
+  };
+
+  // ---- Navigation ------------------------------------------------------------------------------
+
+  void _enter(String folder) {
+    setState(() {
+      _folder = folder;
+      _lastFolder = folder;
+      _selected.clear();
+      _searching = false;
+      _query = '';
+      _searchCtl.clear();
+    });
+  }
+
+  /// Zurück: erst Auswahl, dann Suche, dann eine Ordnerebene. Gibt `true` zurück, wenn etwas geschlossen wurde.
+  bool _back() {
+    if (_selecting) {
+      setState(_selected.clear);
+      return true;
+    }
+    if (_searching) {
+      setState(() {
+        _searching = false;
+        _query = '';
+        _searchCtl.clear();
+      });
+      return true;
+    }
+    if (_folder.isNotEmpty) {
+      _enter(AblageBrowse.parentOf(_folder));
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _openSetup() async {
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const AblagePage()));
+    if (mounted) await _load();
+  }
+
+  // ---- Dialoge ---------------------------------------------------------------------------------
+
+  Future<String?> _askText(String title, String initial, {String? hint}) {
+    final c = TextEditingController(text: initial);
+    return showDialog<String>(
+      useRootNavigator: false,
+      context: context,
+      builder: (x) => AlertDialog(
+        title: Text(title),
+        content: TextField(controller: c, autofocus: true, decoration: InputDecoration(hintText: hint), onSubmitted: (v) => Navigator.pop(x, v.trim())),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(x), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(x, c.text.trim()), child: const Text('OK')),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> _confirm(String title, String text, String ok) async {
+    final r = await showDialog<bool>(
+      useRootNavigator: false,
+      context: context,
+      builder: (x) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(x, true), child: Text(ok)),
+        ],
+      ),
+    );
+    return r ?? false;
+  }
+
+  /// Zielordner wählen: durch die Ordner gehen, oder einen neuen anlegen. [exclude] sind Ordner, die nicht in Frage kommen.
+  Future<String?> _pickFolder({required String start, bool Function(String path)? allowed}) {
+    final docs = _scan?.docs ?? const <AblageDoc>[];
+    final extra = <String>{};
+    var cur = start;
+    return showDialog<String>(
+      useRootNavigator: false,
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          final all = {...AblageBrowse.allFolders(docs), ...extra};
+          final inner = AblageBrowse.list([for (final f in all) AblageDoc(id: '', rev: 0, name: '', folder: f, size: 0, modified: 0, sha256: '', created: 0)], cur).folders;
+          final ok = allowed?.call(cur) ?? true;
+          return AlertDialog(
+            title: Text(cur.isEmpty ? 'Ablage' : cur, maxLines: 2, overflow: TextOverflow.ellipsis),
+            content: SizedBox(
+              width: 360,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  if (cur.isNotEmpty)
+                    ListTile(leading: const Icon(Icons.arrow_upward), title: const Text('Eine Ebene höher'), onTap: () => set(() => cur = AblageBrowse.parentOf(cur))),
+                  for (final f in inner) ListTile(leading: const Icon(Icons.folder_outlined), title: Text(f.name), onTap: () => set(() => cur = f.path)),
+                  ListTile(
+                    key: const Key('ablage-new-folder'),
+                    leading: const Icon(Icons.create_new_folder_outlined),
+                    title: const Text('Neuer Ordner hier …'),
+                    onTap: () async {
+                      final n = AblageBrowse.cleanFolderName(await _askText('Neuer Ordner', '') ?? '');
+                      if (n == null) return;
+                      final path = AblageBrowse.join(cur, n);
+                      extra.add(path);
+                      set(() => cur = path);
+                    },
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+              TextButton(onPressed: ok ? () => Navigator.of(c).pop(cur) : null, child: Text(cur.isEmpty ? 'In die Ablage' : 'Hierher')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  // ---- Aktionen --------------------------------------------------------------------------------
+
+  Future<T?> _working<T>(String text, Future<T> Function(ValueNotifier<String> msg) job) async {
+    final msg = ValueNotifier<String>(text);
+    unawaited(
+      showDialog<void>(
+        useRootNavigator: false,
+        barrierDismissible: false,
+        context: context,
+        builder: (x) => AlertDialog(
+          content: ValueListenableBuilder<String>(
+            valueListenable: msg,
+            builder: (_, v, _) => Row(children: [const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 16), Expanded(child: Text(v))]),
+          ),
+        ),
+      ),
+    );
+    try {
+      return await job(msg);
+    } finally {
+      if (mounted) Navigator.of(context).pop();
+      msg.dispose();
+    }
+  }
+
+  Future<void> _rename(AblageDoc d) async {
+    final raw = await _askText('Umbenennen', d.name);
+    final name = raw == null ? null : AblageBrowse.cleanFileName(raw);
+    if (name == null || name == d.name) return;
+    if ((_scan?.docs ?? const []).any((x) => x.folder == d.folder && x.name.toLowerCase() == name.toLowerCase() && x.id != d.id)) {
+      _snack('Im Ordner gibt es schon „$name“.');
+      return;
+    }
+    try {
+      final store = await AblageService.open();
+      await store.rename(d, name);
+      AblageAuto.requestSoon();
+      await _load(quiet: true);
+    } on Object catch (e) {
+      _snack('Umbenennen hat nicht geklappt: $e');
+    }
+  }
+
+  Future<void> _moveDocs(List<AblageDoc> docs) async {
+    if (docs.isEmpty) return;
+    final target = await _pickFolder(start: docs.length == 1 ? docs.first.folder : _folder);
+    if (target == null || !mounted) return;
+    final existing = _scan?.docs ?? const <AblageDoc>[];
+    final taken = [for (final x in existing) if (x.folder == target) x.name];
+    var moved = 0;
+    try {
+      final store = await AblageService.open();
+      await _working('Verschiebe …', (msg) async {
+        for (final d in docs) {
+          if (d.folder == target) continue;
+          msg.value = 'Verschiebe ${++moved} von ${docs.length} …';
+          final name = AblageBrowse.uniqueName(taken, d.name);
+          taken.add(name);
+          var cur = d;
+          if (name != d.name) cur = await store.rename(cur, name);
+          await store.move(cur, target);
+        }
+      });
+      AblageAuto.requestSoon();
+      setState(_selected.clear);
+      await _load(quiet: true);
+      _snack(target.isEmpty ? 'Verschoben in die Ablage.' : 'Verschoben nach „$target“.');
+    } on Object catch (e) {
+      _snack('Verschieben hat nicht geklappt: $e');
+      await _load(quiet: true);
+    }
+  }
+
+  Future<void> _trashDocs(List<AblageDoc> docs, {String? what}) async {
+    if (docs.isEmpty) return;
+    final days = stows.ablageTrashDays.value;
+    final text = docs.length == 1 && what == null
+        ? '„${docs.first.name}“ liegt $days Tage im Papierkorb und lässt sich zurückholen.'
+        : '${what ?? '${docs.length} Dateien'} (${docs.length} Dateien) liegen $days Tage im Papierkorb und lassen sich zurückholen.';
+    if (!await _confirm('In den Papierkorb?', text, 'In den Papierkorb')) return;
+    try {
+      final store = await AblageService.open();
+      var n = 0;
+      await _working('Lege in den Papierkorb …', (msg) async {
+        for (final d in docs) {
+          msg.value = 'Papierkorb: ${++n} von ${docs.length} …';
+          await store.trash(d);
+        }
+      });
+      AblageAuto.requestSoon();
+      setState(_selected.clear);
+      await _load(quiet: true);
+      _snack('${docs.length == 1 ? 'Eine Datei' : '${docs.length} Dateien'} im Papierkorb.');
+    } on Object catch (e) {
+      _snack('Das hat nicht geklappt: $e');
+      await _load(quiet: true);
+    }
+  }
+
+  Future<void> _renameFolder(AblageFolderEntry f) async {
+    final raw = await _askText('Ordner umbenennen', f.name);
+    final name = raw == null ? null : AblageBrowse.cleanFolderName(raw);
+    if (name == null || name == f.name) return;
+    final to = AblageBrowse.join(AblageBrowse.parentOf(f.path), name);
+    await _rebaseFolder(f.path, to, 'Benenne um');
+  }
+
+  Future<void> _moveFolder(AblageFolderEntry f) async {
+    final target = await _pickFolder(start: AblageBrowse.parentOf(f.path), allowed: (t) => AblageBrowse.canMoveFolder(f.path, t));
+    if (target == null || !mounted) return;
+    await _rebaseFolder(f.path, AblageBrowse.join(target, f.name), 'Verschiebe');
+  }
+
+  /// Ändert den Ordnerpfad aller Dokumente darin (jedes Dokument bekommt eine neue Meta-Fassung).
+  Future<void> _rebaseFolder(String from, String to, String verb) async {
+    final docs = AblageBrowse.docsUnder(_scan?.docs ?? const [], from);
+    if (docs.isEmpty || from == to) return;
+    try {
+      final store = await AblageService.open();
+      var n = 0;
+      await _working('$verb …', (msg) async {
+        for (final d in docs) {
+          msg.value = '$verb: ${++n} von ${docs.length} …';
+          await store.move(d, AblageBrowse.rebase(d.folder, from, to));
+        }
+      });
+      AblageAuto.requestSoon();
+      if (_folder == from || _folder.startsWith('$from/')) _enter(AblageBrowse.rebase(_folder, from, to));
+      await _load(quiet: true);
+    } on Object catch (e) {
+      _snack('Das hat nicht geklappt: $e');
+      await _load(quiet: true);
+    }
+  }
+
+  Future<void> _folderMenu(AblageFolderEntry f) async {
+    if (_folder.isEmpty && f.name == AblageBrowse.inbox) {
+      _snack('„Eingang“ ist der feste Ordner für Dateien, die du mit Feder teilst.');
+      return;
+    }
+    final c = await showModalBottomSheet<String>(
+      useRootNavigator: false,
+      context: context,
+      builder: (x) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(f.name, style: Theme.of(x).textTheme.titleMedium), subtitle: Text('${f.count} Dateien')),
+            ListTile(leading: const Icon(Icons.edit), title: const Text('Umbenennen'), onTap: () => Navigator.pop(x, 'rename')),
+            ListTile(leading: const Icon(Icons.drive_file_move_outlined), title: const Text('Verschieben'), onTap: () => Navigator.pop(x, 'move')),
+            ListTile(leading: const Icon(Icons.delete_outline), title: const Text('In den Papierkorb'), onTap: () => Navigator.pop(x, 'trash')),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || c == null) return;
+    switch (c) {
+      case 'rename':
+        await _renameFolder(f);
+      case 'move':
+        await _moveFolder(f);
+      case 'trash':
+        await _trashDocs(AblageBrowse.docsUnder(_scan?.docs ?? const [], f.path), what: 'Ordner „${f.name}“');
+    }
+  }
+
+  Future<void> _docMenu(AblageDoc d) async {
+    final c = await showModalBottomSheet<String>(
+      useRootNavigator: false,
+      context: context,
+      builder: (x) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(d.name, style: Theme.of(x).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis)),
+            ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Öffnen'), onTap: () => Navigator.pop(x, 'open')),
+            if (!d.conflictCopy) ...[
+              ListTile(leading: const Icon(Icons.edit), title: const Text('Umbenennen'), onTap: () => Navigator.pop(x, 'rename')),
+              ListTile(leading: const Icon(Icons.drive_file_move_outlined), title: const Text('Verschieben'), onTap: () => Navigator.pop(x, 'move')),
+              ListTile(leading: const Icon(Icons.delete_outline), title: const Text('In den Papierkorb'), onTap: () => Navigator.pop(x, 'trash')),
+            ],
+            ListTile(leading: const Icon(Icons.info_outline), title: const Text('Eigenschaften'), onTap: () => Navigator.pop(x, 'info')),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || c == null) return;
+    switch (c) {
+      case 'open':
+        await _open(d);
+      case 'rename':
+        await _rename(d);
+      case 'move':
+        await _moveDocs([d]);
+      case 'trash':
+        await _trashDocs([d]);
+      case 'info':
+        await _info(d);
+    }
+  }
+
+  Future<void> _info(AblageDoc d) {
+    final local = _scan?.isLocal(d) ?? true;
+    return showDialog<void>(
+      useRootNavigator: false,
+      context: context,
+      builder: (x) => AlertDialog(
+        title: Text(d.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+        content: Text(
+          [
+            'Ordner: ${d.folder.isEmpty ? 'Ablage (oberste Ebene)' : d.folder}',
+            'Typ: ${AblageBrowse.typeLabel(d.name)}',
+            'Größe: ${_size(d.size)}',
+            if (d.modified > 0) 'Geändert (Original): ${_date(d.modified)}',
+            'Abgelegt am: ${_date(d.addedAt)}',
+            if (d.device.isNotEmpty) 'Zuletzt geändert auf: ${d.device}',
+            local ? 'Inhalt liegt auf diesem Gerät.' : 'Inhalt liegt nur auf dem Server und wird beim Öffnen geladen.',
+            if (d.conflictCopy) 'Konflikt-Kopie: auf zwei Geräten gleichzeitig geändert, beide Fassungen sind erhalten.',
+          ].join('\n'),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(x), child: const Text('Schließen'))],
+      ),
+    );
+  }
+
+  Future<void> _open(AblageDoc d) async {
+    final ext = AblageBrowse.extOf(d.name);
+    if (ext == 'fdoc' || ext == 'ftab') {
+      _snack('Feder-Dokumente und -Tabellen aus der Ablage kommen in Version 1.48.1 (Öffnen und Bearbeiten in Feder).');
+      return;
+    }
+    final scan = _scan;
+    var cancel = false;
+    final msg = ValueNotifier<String>('Öffne „${d.name}“ …');
+    unawaited(
+      showDialog<void>(
+        useRootNavigator: false,
+        barrierDismissible: false,
+        context: context,
+        builder: (x) => AlertDialog(
+          content: ValueListenableBuilder<String>(
+            valueListenable: msg,
+            builder: (_, v, _) => Row(children: [const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 16), Expanded(child: Text(v))]),
+          ),
+          actions: [TextButton(onPressed: () => cancel = true, child: const Text('Abbrechen'))],
+        ),
+      ),
+    );
+    File? file;
+    String? fail;
+    try {
+      if (scan != null && !scan.isLocal(d)) {
+        msg.value = 'Lade „${d.name}“ vom Server …';
+        await AblageService.fetchContent(d, cancelled: () => cancel, onProgress: (a, t) => msg.value = 'Lade „${d.name}“ vom Server … ${_size(a)} von ${_size(t)}');
+        unawaited(_load(quiet: true));
+      }
+      msg.value = 'Entschlüssele und prüfe …';
+      final store = await AblageService.open();
+      file = await AblageOpen.materialize(
+        store,
+        d,
+        await AblageService.openCache(),
+        cancelled: () => cancel,
+        onProgress: (a, t) => msg.value = 'Entschlüssele und prüfe … ${_size(a)} von ${_size(t)}',
+      );
+    } on NetBlockedException catch (e) {
+      fail = e.message;
+    } on Object catch (e) {
+      fail = cancel ? null : '$e';
+    } finally {
+      if (mounted) Navigator.of(context).pop();
+      msg.dispose();
+    }
+    if (!mounted) return;
+    if (fail != null) {
+      _snack(fail);
+      return;
+    }
+    if (file == null) return;
+    final opened = file;
+    Future<void> external() async {
+      final r = await OpenFile.open(opened.path);
+      if (r.type != ResultType.done) _snack(r.message.isEmpty ? 'Keine App zum Öffnen gefunden.' : r.message);
+    }
+
+    final type = attachmentTypeOf(d.name);
+    if (type != AttachmentType.other && d.size <= 64 * 1024 * 1024) {
+      await openAttachmentBytes(context, d.name, await opened.readAsBytes(), openExternal: external);
+    } else {
+      await external();
+    }
+  }
+
+  Future<void> _addFiles() async {
+    final folder = _folder;
+    try {
+      final picked = await FilePicker.pickFiles(type: FileType.any);
+      if (picked == null || picked.isEmpty || !mounted) return;
+      final paths = [for (final f in picked) if (f.path != null) f.path!];
+      if (paths.isEmpty) return;
+      final tmp = (await getTemporaryDirectory()).path;
+      final store = await AblageService.open();
+      final existing = _scan?.docs ?? const <AblageDoc>[];
+      var cancel = false;
+      final msg = ValueNotifier<String>('Lege ab …');
+      unawaited(
+        showDialog<void>(
+          useRootNavigator: false,
+          barrierDismissible: false,
+          context: context,
+          builder: (x) => AlertDialog(
+            title: const Text('Dateien hinzufügen'),
+            content: ValueListenableBuilder<String>(valueListenable: msg, builder: (_, v, _) => Text(v)),
+            actions: [TextButton(onPressed: () => cancel = true, child: const Text('Abbrechen'))],
+          ),
+        ),
+      );
+      ImportReport? report;
+      String? fail;
+      try {
+        report = await AblageShare.addFiles(
+          store,
+          paths,
+          folder: folder,
+          existing: existing,
+          deleteTemp: (p) => p.startsWith(tmp),
+          cancelled: () => cancel,
+          onProgress: (i, n, path, done, size) => msg.value = 'Datei ${i + 1} von $n\n${path.split('/').last}\n${_size(done)} von ${_size(size)}',
+        );
+      } on Object catch (e) {
+        fail = '$e';
+      } finally {
+        if (mounted) Navigator.of(context).pop();
+        msg.dispose();
+      }
+      AblageAuto.requestSoon();
+      await _load(quiet: true);
+      if (fail != null) {
+        _snack('Das hat nicht geklappt: $fail');
+      } else if (report != null) {
+        final ok = report.entries.where((e) => e.status == ImportStatus.ok).length;
+        final bad = report.entries.where((e) => e.status == ImportStatus.failed).toList();
+        _snack(
+          bad.isEmpty
+              ? (report.cancelled ? '$ok abgelegt, Rest abgebrochen.' : (ok == 1 ? 'Eine Datei geprüft abgelegt.' : '$ok Dateien geprüft abgelegt.'))
+              : '$ok abgelegt, ${bad.length} fehlgeschlagen: ${bad.first.error}',
+        );
+      }
+    } on Object catch (e) {
+      _snack('Auswahl hat nicht geklappt: $e');
+    }
+  }
+
+  Future<void> _trashPage() async {
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => AblageTrashPage(scan: _scan!)));
+    if (mounted) await _load(quiet: true);
+  }
+
+  // ---- Aufbau ----------------------------------------------------------------------------------
+
+  Widget _info2(IconData icon, String title, String text, {Widget? action}) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 48),
+          const SizedBox(height: 12),
+          Text(title, style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          Text(text, textAlign: TextAlign.center),
+          if (action != null) ...[const SizedBox(height: 16), action],
+        ],
+      ),
+    ),
+  );
+
+  Widget _crumbs() {
+    final parts = _folder.isEmpty ? <String>[] : _folder.split('/');
+    final chips = <Widget>[
+      InkWell(onTap: _folder.isEmpty ? null : () => _enter(''), child: const Padding(padding: EdgeInsets.all(6), child: Text('Ablage'))),
+    ];
+    for (var i = 0; i < parts.length; i++) {
+      final path = parts.sublist(0, i + 1).join('/');
+      chips
+        ..add(const Icon(Icons.chevron_right, size: 16))
+        ..add(InkWell(onTap: path == _folder ? null : () => _enter(path), child: Padding(padding: const EdgeInsets.all(6), child: Text(parts[i]))));
+    }
+    return SingleChildScrollView(scrollDirection: Axis.horizontal, reverse: true, child: Row(children: chips));
+  }
+
+  PreferredSizeWidget? _bar(AblageScan? scan) {
+    if (_selecting && scan != null) {
+      final docs = [for (final d in scan.docs) if (_selected.contains(d.metaFile)) d];
+      return AppBar(
+        leading: IconButton(tooltip: 'Auswahl beenden', icon: const Icon(Icons.close), onPressed: () => setState(_selected.clear)),
+        title: Text('${_selected.length} ausgewählt'),
+        actions: [
+          IconButton(
+            tooltip: 'Alle in diesem Ordner',
+            icon: const Icon(Icons.select_all),
+            onPressed: () {
+              final l = AblageBrowse.list(scan.docs, _folder, query: _query);
+              setState(() => _selected.addAll([for (final d in l.files) d.metaFile]));
+            },
+          ),
+          IconButton(key: const Key('ablage-sel-move'), tooltip: 'Verschieben', icon: const Icon(Icons.drive_file_move_outlined), onPressed: () => _moveDocs([for (final d in docs) if (!d.conflictCopy) d])),
+          IconButton(key: const Key('ablage-sel-trash'), tooltip: 'In den Papierkorb', icon: const Icon(Icons.delete_outline), onPressed: () => _trashDocs([for (final d in docs) if (!d.conflictCopy) d])),
+        ],
+      );
+    }
+    if (_searching) {
+      return AppBar(
+        leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: _back),
+        title: TextField(
+          key: const Key('ablage-search'),
+          controller: _searchCtl,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'In der ganzen Ablage suchen', border: InputBorder.none),
+          onChanged: (v) => setState(() => _query = v),
+        ),
+      );
+    }
+    return AppBar(
+      automaticallyImplyLeading: false,
+      leading: _folder.isEmpty ? null : IconButton(tooltip: 'Eine Ebene höher', icon: const Icon(Icons.arrow_back), onPressed: _back),
+      title: Text(_folder.isEmpty ? 'Ablage' : _folder.split('/').last),
+      actions: [
+        IconButton(key: const Key('ablage-search-btn'), tooltip: 'Suchen', icon: const Icon(Icons.search), onPressed: scan == null ? null : () => setState(() => _searching = true)),
+        PopupMenuButton<Object>(
+          key: const Key('ablage-sort-menu'),
+          tooltip: 'Sortieren',
+          icon: const Icon(Icons.sort),
+          onSelected: (v) {
+            setState(() {
+              if (v is AblageSort) {
+                if (_sort == v) {
+                  _asc = !_asc;
+                } else {
+                  _sort = v;
+                  _asc = v == AblageSort.name || v == AblageSort.type;
+                }
+              } else {
+                _asc = !_asc;
+              }
+              _lastSort = _sort;
+              _lastAsc = _asc;
+            });
+          },
+          itemBuilder: (_) => [
+            for (final s in AblageSort.values)
+              CheckedPopupMenuItem<Object>(
+                value: s,
+                checked: _sort == s,
+                child: Text(s.label),
+              ),
+            const PopupMenuDivider(),
+            PopupMenuItem<Object>(value: 'dir', child: Text(_asc ? 'Aufsteigend (zum Umdrehen tippen)' : 'Absteigend (zum Umdrehen tippen)')),
+          ],
+        ),
+        PopupMenuButton<String>(
+          key: const Key('ablage-more'),
+          onSelected: (v) async {
+            switch (v) {
+              case 'setup':
+                await _openSetup();
+              case 'trash':
+                await _trashPage();
+              case 'reload':
+                await _load();
+              case 'sync':
+                await AblageService.syncNow();
+            }
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'trash', child: Text('Papierkorb')),
+            if (stows.ablageSync.value) const PopupMenuItem(value: 'sync', child: Text('Jetzt abgleichen')),
+            const PopupMenuItem(value: 'reload', child: Text('Neu einlesen')),
+            const PopupMenuItem(value: 'setup', child: Text('Speicherort, Abgleich, Prüfung …')),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AblageService.unlocked) {
+      return _info2(Icons.lock_outline, 'Verschlüsselung nicht aktiv', 'Die Ablage braucht den Feder-Schlüssel. Bitte erst die Verschlüsselung einrichten und entsperren.');
+    }
+    if (!AblageService.hasLocation) {
+      return _info2(
+        Icons.folder_open,
+        'Noch kein Speicherort gewählt',
+        'Wähle einen Ordner, am besten auf der SD-Karte. Dort liegen die Dateien verschlüsselt.',
+        action: FilledButton(key: const Key('ablage-setup'), onPressed: _openSetup, child: const Text('Ablage einrichten')),
+      );
+    }
+    final scan = _scan;
+    final listing = scan == null ? null : AblageBrowse.list(scan.docs, _folder, sort: _sort, ascending: _asc, query: _query);
+    return PopScope(
+      canPop: _folder.isEmpty && !_selecting && !_searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: Scaffold(
+        appBar: _bar(scan),
+        floatingActionButton: scan == null || _selecting
+            ? null
+            : FloatingActionButton.extended(key: const Key('ablage-add'), onPressed: _addFiles, icon: const Icon(Icons.note_add_outlined), label: const Text('Dateien hinzufügen')),
+        body: Column(
+          children: [
+            ListenableBuilder(
+              listenable: Listenable.merge([AblageService.running, AblageService.status, AblageService.progress]),
+              builder: (_, _) {
+                if (!AblageService.running.value) return const SizedBox.shrink();
+                final p = AblageService.progress.value;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    LinearProgressIndicator(value: p != null && p.$2 > 0 ? p.$1 / p.$2 : null),
+                    Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text(AblageService.status.value.isEmpty ? 'Abgleich läuft …' : AblageService.status.value, style: Theme.of(context).textTheme.bodySmall)),
+                  ],
+                );
+              },
+            ),
+            if (!_searching && !_selecting) Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: _crumbs()),
+            if (_busy) const LinearProgressIndicator(),
+            if (_error != null)
+              ListTile(key: const Key('ablage-error'), leading: const Icon(Icons.error_outline), title: Text(_error!), trailing: TextButton(onPressed: _load, child: const Text('Nochmal'))),
+            Expanded(
+              child: listing == null
+                  ? (_busy || _error != null ? const SizedBox.shrink() : const Center(child: CircularProgressIndicator()))
+                  : _list(listing, scan!),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _list(AblageListing l, AblageScan scan) {
+    if (l.folders.isEmpty && l.files.isEmpty) {
+      return _info2(
+        _query.isEmpty ? Icons.inbox_outlined : Icons.search_off,
+        _query.isEmpty ? 'Hier ist nichts.' : 'Keine Treffer.',
+        _query.isEmpty ? 'Mit „Dateien hinzufügen“ legst du Dateien hier ab.' : 'Gesucht wird in allen Namen und Ordnern.',
+      );
+    }
+    final showAdded = _sort == AblageSort.added;
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 96),
+      itemCount: l.folders.length + l.files.length,
+      itemBuilder: (context, i) {
+        if (i < l.folders.length) {
+          final f = l.folders[i];
+          final isInbox = _folder.isEmpty && f.name == AblageBrowse.inbox;
+          return ListTile(
+            key: Key('ablage-folder-${f.path}'),
+            leading: Icon(isInbox ? Icons.inbox_outlined : Icons.folder_outlined, color: Theme.of(context).colorScheme.primary),
+            title: Text(f.name),
+            subtitle: Text(
+              isInbox && f.count == 0
+                  ? 'leer · hierher kommt, was du mit Feder teilst'
+                  : '${f.count} ${f.count == 1 ? 'Datei' : 'Dateien'}${isInbox ? ' · Eingang: später in die richtigen Ordner verschieben' : ''}',
+            ),
+            onTap: _selecting ? null : () => _enter(f.path),
+            onLongPress: _selecting ? null : () => _folderMenu(f),
+          );
+        }
+        final d = l.files[i - l.folders.length];
+        final sel = _selected.contains(d.metaFile);
+        final local = scan.isLocal(d);
+        return ListTile(
+          key: Key('ablage-file-${d.metaFile}'),
+          selected: sel,
+          leading: _selecting
+              ? Checkbox(value: sel, onChanged: (_) => _toggle(d))
+              : Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(_icon(d.name)),
+                    if (!local) const Positioned(right: -6, bottom: -4, child: Icon(Icons.cloud_outlined, size: 14)),
+                  ],
+                ),
+          title: Text(d.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            [
+              if (_query.isNotEmpty && d.folder.isNotEmpty) d.folder,
+              AblageBrowse.typeLabel(d.name),
+              _size(d.size),
+              if (showAdded) 'abgelegt ${_date(d.addedAt)}' else if (d.modified > 0) _date(d.modified),
+              if (d.conflictCopy) 'Konflikt-Kopie',
+            ].join(' · '),
+          ),
+          trailing: _selecting ? null : IconButton(icon: const Icon(Icons.more_vert), tooltip: 'Menü', onPressed: () => _docMenu(d)),
+          onTap: _selecting ? () => _toggle(d) : () => _open(d),
+          onLongPress: () => _toggle(d),
+        );
+      },
+    );
+  }
+
+  void _toggle(AblageDoc d) {
+    setState(() {
+      if (!_selected.remove(d.metaFile)) _selected.add(d.metaFile);
+    });
+  }
+}

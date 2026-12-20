@@ -3,12 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/routes.dart';
 
 /// Unterpunkte von „Office“: genauso als einzelne Schaltflächen unter der Leiste wie beim Organizer.
-const officeLabels = ['Dokumente', 'Tabellen', 'Rechner'];
+const officeLabels = ['Dokumente', 'Tabellen', 'Ablage', 'Rechner'];
 
 /// Zuletzt geöffneter Office-Bereich dieser Sitzung (der Reiter „Office“ springt dorthin).
 String lastOfficeLabel = officeLabels.first;
 
-/// Zeile mit Dokumente, Tabellen, Rechner über dem jeweiligen Bereich.
+/// Zeile mit Dokumente, Tabellen, Ablage, Rechner über dem jeweiligen Bereich.
 class OfficeTabs extends StatelessWidget {
   const OfficeTabs({super.key, required this.current, required this.child, this.onGo});
 
@@ -22,6 +22,7 @@ class OfficeTabs extends StatelessWidget {
   static const _icons = {
     'Dokumente': Icons.description_outlined,
     'Tabellen': Icons.table_chart_outlined,
+    'Ablage': Icons.folder_copy_outlined,
     'Rechner': Icons.calculate_outlined,
   };
 

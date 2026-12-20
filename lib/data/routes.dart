@@ -140,6 +140,16 @@ abstract class HomeRoutes {
       ),
     ),
     HomeRoute._(
+      _homeFunction({'subpage': HomePage.ablageSubpage}),
+      destination: const NavigationDestination(
+        label: 'Ablage',
+        icon: AdaptiveIcon(
+          icon: Icons.folder_copy,
+          cupertinoIcon: CupertinoIcons.folder_fill,
+        ),
+      ),
+    ),
+    HomeRoute._(
       _homeFunction({'subpage': HomePage.calendarSubpage}),
       destination: const NavigationDestination(
         label: 'Organizer',

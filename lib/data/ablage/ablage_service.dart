@@ -170,6 +170,38 @@ abstract class AblageService {
     }
   }
 
+  /// Lädt den Inhalt eines Dokuments, der nur auf dem Server liegt („Nur bei Bedarf laden“). Hält sich an die Netzregeln
+  /// (wird sonst als wartender Auftrag mit „Einmal jetzt erlauben“ angeboten) und läuft nie gleichzeitig mit einem Abgleich.
+  static Future<void> fetchContent(AblageDoc doc, {void Function(int done, int total)? onProgress, bool Function()? cancelled}) async {
+    if (!unlocked || !hasLocation) throw const AblageException('Die Ablage ist nicht eingerichtet.');
+    await NetPolicy.require('Das Laden von „${doc.name}“', bytes: doc.size);
+    if (running.value || !await _acquire()) {
+      throw const AblageException('Ein Abgleich läuft gerade. Bitte in einer Minute noch einmal öffnen.');
+    }
+    try {
+      final store = await open();
+      final sync = AblageSync(
+        store: store,
+        remote: NcRemote(),
+        state: FileSyncState(await _stateFile()),
+        keepAllLocal: stows.ablageKeepLocal.value,
+        trashDays: stows.ablageTrashDays.value,
+      );
+      await sync.fetchContent(doc, onProgress: (d, t) {
+        _heartbeat();
+        onProgress?.call(d, t);
+      }, cancelled: cancelled);
+    } finally {
+      await _release();
+    }
+  }
+
+  /// Ordner für entschlüsselte Zwischendateien beim Öffnen (privat, wird regelmäßig geleert).
+  static Future<Directory> openCache() async {
+    final d = await getTemporaryDirectory();
+    return Directory('${d.path}/ablage_open')..createSync(recursive: true);
+  }
+
   static void _wait(String text) {
     final d = NetPolicy.darfJetztUebertragen(bytes: null, background: false);
     stows.ablageLastSyncText.value = 'wartet: $text';

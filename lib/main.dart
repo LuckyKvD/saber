@@ -28,6 +28,8 @@ import 'package:args/args.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_sharing_intent/flutter_sharing_intent.dart';
+import 'package:saber/data/ablage/ablage_share.dart';
+import 'package:saber/pages/ablage_share_ui.dart';
 import 'package:flutter_sharing_intent/model/sharing_file.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
@@ -699,6 +701,28 @@ class const App({super.key}) extends StatefulWidget {
   /// Feder: Seite per Adresse öffnen (für Dateien, die von außen geöffnet werden).
   static void pushLocation(String location) => _router.push(location);
 
+  /// Springt zur Ablage (Office → Ablage).
+  static void showAblage() => _router.go(pathToFunction(RoutePaths.home)({'subpage': HomePage.ablageSubpage}));
+
+  /// Alles, was von außen geteilt wird: Notizen und PDFs gehen wie bisher ihren Weg,
+  /// alles andere (Bilder, Word, Excel, Archive …) landet im Ablage-Ordner „Eingang“.
+  static void handleShared(List<SharedFile> files) {
+    final other = <String>[];
+    for (final f in files) {
+      final v = f.value;
+      if (v == null) continue;
+      final media = f.type == SharedMediaType.FILE || f.type == SharedMediaType.IMAGE || f.type == SharedMediaType.VIDEO;
+      if (!media) continue;
+      if (f.type == SharedMediaType.FILE && AblageShare.isHandledElsewhere(v)) {
+        openFile(f);
+      } else {
+        other.add(v);
+      }
+    }
+    final ctx = kinoNavigatorKey.currentContext;
+    if (other.isNotEmpty && ctx != null) unawaited(receiveSharedFiles(ctx, other, show: showAblage));
+  }
+
   static void openFile(SharedFile file) async {
     final filePath = file.value;
     if (file.type != SharedMediaType.FILE || filePath == null) return;
@@ -734,10 +758,16 @@ class const App({super.key}) extends StatefulWidget {
             children: [
               ListTile(key: const Key('shared-pdf-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen'), subtitle: const Text('Ordner wählen, PDF bleibt unverändert'), onTap: () => Navigator.pop(d, 'library')),
               ListTile(key: const Key('shared-pdf-note'), leading: const Icon(Icons.edit_note), title: const Text('Als Notiz bearbeiten'), subtitle: const Text('Zum Schreiben und Unterschreiben'), onTap: () => Navigator.pop(d, 'note')),
+              ListTile(key: const Key('shared-pdf-ablage'), leading: const Icon(Icons.folder_copy_outlined), title: const Text('In die Ablage (Eingang)'), subtitle: const Text('Verschlüsselt ablegen, später einsortieren'), onTap: () => Navigator.pop(d, 'ablage')),
             ],
           ),
         );
         if (what == null) return;
+        if (what == 'ablage') {
+          final c3 = kinoNavigatorKey.currentContext;
+          if (c3 != null && c3.mounted) await receiveSharedFiles(c3, [filePath], show: showAblage);
+          return;
+        }
         if (what == 'library') {
           final bytes = await File(filePath).readAsBytes();
           final c2 = kinoNavigatorKey.currentContext;
@@ -809,18 +839,12 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       FlutterSharingIntent.instance.getInitialSharing().then((
         List<SharedFile> files,
       ) {
-        for (final file in files) {
-          App.openFile(file);
-        }
+        App.handleShared(files);
       });
 
       // for files opened while the app is open
       final stream = FlutterSharingIntent.instance.getMediaStream();
-      _intentDataStreamSubscription = stream.listen((List<SharedFile> files) {
-        for (final file in files) {
-          App.openFile(file);
-        }
-      });
+      _intentDataStreamSubscription = stream.listen(App.handleShared);
     }
   }
 

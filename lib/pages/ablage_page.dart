@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
@@ -8,6 +9,7 @@ import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/ablage_sync.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/routes.dart';
 
 /// Feder-Ablage: verschlüsselte Dokumentenablage im gewählten Ordner (Phase 2: Speicherort, Import, Prüfung).
 class AblagePage extends StatefulWidget {
@@ -235,31 +237,6 @@ class _AblagePageState extends State<AblagePage> {
     }
   }
 
-  Future<void> _rename(AblageDoc d) async {
-    final c = TextEditingController(text: d.name);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (x) => AlertDialog(
-        title: const Text('Umbenennen'),
-        content: TextField(controller: c, autofocus: true),
-        actions: [TextButton(onPressed: () => Navigator.pop(x), child: const Text('Abbrechen')), FilledButton(onPressed: () => Navigator.pop(x, c.text.trim()), child: const Text('OK'))],
-      ),
-    );
-    if (name == null || name.isEmpty || name.contains('/') || name == d.name) return;
-    final store = await AblageService.open();
-    await store.rename(d, name);
-    AblageAuto.requestSoon();
-    await _load();
-  }
-
-  Future<void> _trash(AblageDoc d) async {
-    final store = await AblageService.open();
-    await store.trash(d);
-    AblageAuto.requestSoon();
-    _snack('„${d.name}“ liegt jetzt im Papierkorb (${stows.ablageTrashDays.value} Tage).');
-    await _load();
-  }
-
   Future<void> _deviceName() async {
     final c = TextEditingController(text: stows.ablageDevice.value.isEmpty ? AblageService.deviceName : stows.ablageDevice.value);
     final n = await showDialog<String>(
@@ -456,21 +433,16 @@ class _AblagePageState extends State<AblagePage> {
                   children: [for (final b in scan.broken) ListTile(dense: true, title: Text(b, style: const TextStyle(fontSize: 12)))],
                 ),
               const Divider(),
-              for (final d in scan.docs)
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.insert_drive_file_outlined),
-                  title: Text(d.path, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(d.conflictCopy ? '${_size(d.size)} · Konflikt-Kopie – beide Fassungen sind erhalten' : _size(d.size)),
-                  trailing: d.conflictCopy
-                      ? null
-                      : PopupMenuButton<String>(
-                          key: Key('ablage-doc-menu-${d.id}'),
-                          onSelected: (v) => v == 'rename' ? _rename(d) : _trash(d),
-                          itemBuilder: (c) => const [PopupMenuItem(value: 'rename', child: Text('Umbenennen')), PopupMenuItem(value: 'trash', child: Text('In den Papierkorb'))],
-                        ),
-                ),
-              if (scan.docs.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Noch nichts in der Ablage.', textAlign: TextAlign.center)),
+              ListTile(
+                key: const Key('ablage-open-browser'),
+                leading: const Icon(Icons.folder_open),
+                title: const Text('Dateien ansehen und ordnen'),
+                subtitle: const Text('Die Ablage steht jetzt unter Office → Ablage (Ordner, Sortieren, Suchen, Öffnen).'),
+                onTap: () {
+                  final path = HomeRoutes.routes.firstWhere((r) => r.destination.label == 'Ablage').path;
+                  context.go(path);
+                },
+              ),
             ],
           ],
         ],

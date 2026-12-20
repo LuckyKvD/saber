@@ -306,6 +306,18 @@ class AblageSync {
     await _local.rename(part, name);
   }
 
+  /// Lädt den Inhalt eines einzelnen Dokuments vom Server („Nur bei Bedarf laden“), geprüft und unter seinem Namen.
+  /// Ist er schon da, passiert nichts.
+  Future<void> fetchContent(AblageDoc doc, {bool Function()? cancelled, void Function(int done, int total)? onProgress}) async {
+    final name = '${doc.blob}.fab';
+    if ((await _local.list()).any((f) => f.name == name)) return;
+    await remote.ensure();
+    final list = await remote.list();
+    final hit = list.where((f) => f.name == name).firstOrNull;
+    if (hit == null) throw const AblageException('Der Inhalt liegt nicht auf dem Server.');
+    await _download(name, hit.size, cancelled: cancelled, onProgress: onProgress);
+  }
+
   Future<void> _verifyPart(String part, String finalName) async {
     // Prüfen unter dem .part-Namen: Kopf, jeder Block, ID im Kopf gleich ID im Dateinamen
     final id = finalName.substring(0, 32);

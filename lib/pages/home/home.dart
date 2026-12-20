@@ -11,6 +11,7 @@ import 'package:saber/components/settings/update_manager.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/pages/kino/kino_page.dart';
+import 'package:saber/pages/ablage_browser_page.dart';
 import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/games/games_page.dart';
 import 'package:saber/pages/organizer/organizer_page.dart';
@@ -38,6 +39,7 @@ class HomePage extends StatefulWidget {
   static const diarySubpage = 'diary';
   static const documentsSubpage = 'documents';
   static const sheetsSubpage = 'sheets';
+  static const ablageSubpage = 'ablage';
   static const calendarSubpage = 'calendar';
   static const remindersSubpage = 'reminders';
   static const pdfSubpage = 'pdf';
@@ -54,6 +56,7 @@ class HomePage extends StatefulWidget {
     diarySubpage,
     documentsSubpage,
     sheetsSubpage,
+    ablageSubpage,
     calendarSubpage,
     remindersSubpage,
     pdfSubpage,
@@ -102,6 +105,7 @@ class _HomePageState extends State<HomePage> {
           HomePage.diarySubpage => const DiaryPage(),
           HomePage.documentsSubpage => const OfficeTabs(current: 'Dokumente', child: DocumentsPage()),
           HomePage.sheetsSubpage => const OfficeTabs(current: 'Tabellen', child: SheetsPage()),
+          HomePage.ablageSubpage => const OfficeTabs(current: 'Ablage', child: AblageBrowserPage()),
           HomePage.calendarSubpage => const OrganizerPage(),
           HomePage.remindersSubpage => const NoteRemindersPage(),
           HomePage.pdfSubpage => const PdfLibraryPage(),

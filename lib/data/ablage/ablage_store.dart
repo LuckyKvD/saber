@@ -29,6 +29,7 @@ class AblageDoc {
     this.deleted = 0,
     this.device = '',
     this.conflictCopy = false,
+    this.added = 0,
   }) : blob = blob ?? id;
 
   /// 32 Hex-Zeichen: Kennung des Dokuments (bleibt bei Umbenennen, Verschieben, Löschen gleich).
@@ -59,6 +60,12 @@ class AblageDoc {
   /// Gerätename, das diese Fassung geschrieben hat.
   final String device;
 
+  /// Zeitpunkt, an dem das Dokument in die Ablage kam (bleibt bei Umbenennen und Verschieben gleich); 0 = älteres Meta ohne Angabe.
+  final int added;
+
+  /// „Abgelegt am“: [added], sonst die Zeit der ersten bekannten Fassung.
+  int get addedAt => added != 0 ? added : created;
+
   /// Nur Anzeige: Fassung, die bei gleichzeitiger Änderung auf zwei Geräten unterlegen war.
   final bool conflictCopy;
 
@@ -80,6 +87,7 @@ class AblageDoc {
     deleted: deleted ?? this.deleted,
     device: device,
     conflictCopy: conflictCopy ?? this.conflictCopy,
+    added: added,
   );
 
   Map<String, Object?> toJson() => {
@@ -95,6 +103,7 @@ class AblageDoc {
     if (blob != id) 'blob': blob,
     if (deleted != 0) 'del': deleted,
     if (device.isNotEmpty) 'dev': device,
+    if (added != 0) 'added': added,
   };
 
   static AblageDoc fromJson(Map<String, dynamic> j, {String tag = ''}) => AblageDoc(
@@ -110,6 +119,7 @@ class AblageDoc {
     blob: j['blob'] as String?,
     deleted: (j['del'] as num?)?.toInt() ?? 0,
     device: (j['dev'] as String?) ?? '',
+    added: (j['added'] as num?)?.toInt() ?? 0,
   );
 
   /// Gleicher sichtbarer Zustand (Name, Ort, Inhalt, gelöscht)?
@@ -118,7 +128,7 @@ class AblageDoc {
 
 /// Befund eines Durchlaufs durch den Ablage-Ordner.
 class AblageScan {
-  const AblageScan({required this.docs, required this.trashed, required this.orphans, required this.broken, required this.unknown, this.cloudOnly = 0});
+  const AblageScan({required this.docs, required this.trashed, required this.orphans, required this.broken, required this.unknown, this.cloudOnly = 0, this.missingBlobs = const {}});
 
   /// Vollständige Dokumente (neueste Meta-Fassung je ID), dazu Konflikt-Kopien.
   final List<AblageDoc> docs;
@@ -137,6 +147,12 @@ class AblageScan {
 
   /// Dokumente, deren Inhalt nur auf dem Server liegt („Nur bei Bedarf laden“).
   final int cloudOnly;
+
+  /// Kennungen (`blob`) der Inhalte, die nur auf dem Server liegen.
+  final Set<String> missingBlobs;
+
+  /// Liegt der Inhalt von [d] auf diesem Gerät?
+  bool isLocal(AblageDoc d) => !missingBlobs.contains(d.blob);
 }
 
 String hex(Uint8List b) => b.map((e) => e.toRadixString(16).padLeft(2, '0')).join();
@@ -285,6 +301,7 @@ class AblageStore {
     final broken = <String>[];
     final referenced = <String>{};
     var cloudOnly = 0;
+    final missing = <String>{};
     for (final e in metas.entries) {
       final top = e.value.map((x) => x.rev).reduce(max);
       final valid = <AblageDoc>[];
@@ -308,6 +325,7 @@ class AblageStore {
       if (!present && win.deleted == 0) {
         if (cloudOnlyOk) {
           cloudOnly++;
+          missing.add(win.blob);
         } else {
           broken.add('${win.blob}.fab fehlt (${win.name})');
           continue;
@@ -324,7 +342,7 @@ class AblageStore {
     int byPath(AblageDoc a, AblageDoc b) => a.path.toLowerCase().compareTo(b.path.toLowerCase());
     docs.sort(byPath);
     trashed.sort((a, b) => b.deleted.compareTo(a.deleted));
-    return AblageScan(docs: docs, trashed: trashed, orphans: orphans, broken: broken, unknown: unknown, cloudOnly: cloudOnly);
+    return AblageScan(docs: docs, trashed: trashed, orphans: orphans, broken: broken, unknown: unknown, cloudOnly: cloudOnly, missingBlobs: missing);
   }
 
   /// „name (Konflikt Gerät TT.MM.JJJJ).ext“
@@ -467,6 +485,7 @@ class AblageStore {
         sha256: digest,
         created: _clock().millisecondsSinceEpoch,
         device: device,
+        added: _clock().millisecondsSinceEpoch,
       );
       // Zurücklesen und prüfen, bevor das Dokument gilt.
       final back = await measure(doc);
@@ -497,6 +516,7 @@ class AblageStore {
       blob: d.blob,
       deleted: deleted ?? d.deleted,
       device: device,
+      added: d.addedAt,
     );
     await _writeMeta(next);
     return readMetaFile(next.metaFile);

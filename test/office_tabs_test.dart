@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/navbar/office_tabs.dart';
 
 void main() {
-  testWidgets('Office: drei einzelne Schaltflächen, Wechsel per Tipp, Auswahl wird gemerkt', (tester) async {
+  testWidgets('Office: vier einzelne Schaltflächen (Dokumente, Tabellen, Ablage, Rechner), Wechsel per Tipp, Auswahl wird gemerkt', (tester) async {
     final went = <String>[];
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
@@ -14,6 +14,7 @@ void main() {
     for (final l in officeLabels) {
       expect(find.byKey(Key('office-tab-$l')), findsOneWidget);
     }
+    expect(officeLabels, ['Dokumente', 'Tabellen', 'Ablage', 'Rechner']);
     expect(lastOfficeLabel, 'Tabellen');
     expect(tester.widget<ChoiceChip>(find.byKey(const Key('office-tab-Tabellen'))).selected, isTrue);
     expect(tester.widget<ChoiceChip>(find.byKey(const Key('office-tab-Rechner'))).selected, isFalse);
