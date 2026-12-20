@@ -143,4 +143,44 @@ void main() {
     final d = (await AblageFeder.put(store, name: 'A.pdf', bytes: _t('p'), folder: '', existing: const [])).native;
     await expectLater(AblageFeder.startEdit(store, d, files, edits), throwsA(isA<AblageException>()));
   });
+
+  group('Konflikt lösen', () {
+    Future<(AblageDoc, AblageDoc)> conflict() async {
+      final d = (await AblageFeder.put(store, name: 'K.fdoc', bytes: _t('basis'), folder: 'Dokumente', existing: const [])).native;
+      // zwei Geräte ändern gleichzeitig (gleiche Ausgangs-Fassung)
+      await store.replaceContent(d, BytesSource(_t('gerät-a')), modified: 1);
+      await store.replaceContent(d, BytesSource(_t('gerät-b')), modified: 2);
+      final all = await docs();
+      return (all.firstWhere((x) => !x.conflictCopy), all.firstWhere((x) => x.conflictCopy));
+    }
+
+    test('Hauptfassung übernehmen: Konflikt weg, andere Fassung bleibt als frühere Fassung', () async {
+      final (win, copy) = await conflict();
+      final r = await store.resolveConflict(win, [copy]);
+      final all = await docs();
+      expect(all.length, 1);
+      expect(all.single.name, 'K.fdoc');
+      expect(r.rev, greaterThan(copy.rev));
+      expect(await store.readAll(all.single), await store.readAll(win));
+      expect(all.single.prev, contains(copy.blob));
+      expect((await store.scan()).orphans, isEmpty);
+      expect(File('${tmp.path}/Feder-Ablage/${copy.blob}.fab').existsSync(), isTrue);
+    });
+
+    test('Konflikt-Kopie übernehmen: bekommt den ursprünglichen Namen, Hauptfassung wird frühere Fassung', () async {
+      final (win, copy) = await conflict();
+      await store.resolveConflict(copy, [win]);
+      final all = await docs();
+      expect(all.length, 1);
+      expect(all.single.name, 'K.fdoc');
+      expect(await store.readAll(all.single), await store.readAll(copy));
+      expect(all.single.prev, contains(win.blob));
+    });
+
+    test('Fremdes Dokument wird abgelehnt', () async {
+      final a = (await AblageFeder.put(store, name: 'A.fdoc', bytes: _t('a'), folder: '', existing: const [])).native;
+      final b = (await AblageFeder.put(store, name: 'B.fdoc', bytes: _t('b'), folder: '', existing: await docs())).native;
+      await expectLater(store.resolveConflict(a, [b]), throwsA(isA<AblageException>()));
+    });
+  });
 }

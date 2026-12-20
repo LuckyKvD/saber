@@ -9,6 +9,8 @@ import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
@@ -21,6 +23,16 @@ void _snack(BuildContext c, String m) {
 /// Verschiebt ein Feder-Dokument oder eine -Tabelle in die Ablage.
 /// Ablauf: Ziel wählen → in die Ablage schreiben und dort zurücklesen und prüfen → erst dann lokal löschen.
 /// Gibt `true` zurück, wenn das Original in Feder gelöscht wurde.
+/// Mittelfenster für Dinge, die man nicht übersehen darf (Fehler, Konflikte). Erfolg bleibt eine kurze Meldung unten.
+Future<void> _problem(BuildContext c, String title, String text) async {
+  if (!c.mounted) return;
+  await showDialog<void>(
+    useRootNavigator: false,
+    context: c,
+    builder: (x) => AlertDialog(title: Text(title), content: Text(text), actions: [TextButton(onPressed: () => Navigator.pop(x), child: const Text('OK'))]),
+  );
+}
+
 Future<bool> moveFederFileToAblage(BuildContext context, {required FederKind kind, required String path}) async {
   // [path] ohne Endung, z. B. /Dokumente/Ordner/Name
   if (!AblageService.unlocked || !AblageService.hasLocation) {
@@ -109,7 +121,11 @@ Future<bool> moveFederFileToAblage(BuildContext context, {required FederKind kin
     msg.dispose();
   }
   if (fail != null) {
-    _snack(context, deleted ? 'Abgelegt, aber lokal nicht gelöscht: $fail' : 'Nicht verschoben, die Datei ist unverändert: $fail');
+    await _problem(
+      context,
+      deleted ? 'Abgelegt, aber nicht gelöscht' : 'Nicht verschoben',
+      deleted ? 'Die Datei liegt sicher in der Ablage, die lokale Datei konnte aber nicht gelöscht werden: $fail' : 'Die Datei ist unverändert in Feder geblieben. Grund: $fail',
+    );
     return deleted;
   }
   AblageAuto.requestSoon();
@@ -132,7 +148,7 @@ Future<void> editAblageDoc(
   try {
     edit = await AblageFeder.startEdit(store, d, files, edits);
   } on Object catch (e) {
-    _snack(context, '$e');
+    await _problem(context, 'Nicht geöffnet', '$e');
     return;
   }
   final path = edit.workPath.substring(0, edit.workPath.length - edit.kind.extension.length);
@@ -149,16 +165,21 @@ Future<void> finishAblageEdit(BuildContext context, AblageEdit edit, {bool quiet
     final r = await AblageFeder.finishEdit(store, edit, const FileManagerFederFiles(), edits, docs);
     if (r.outcome != EditOutcome.unchanged && r.outcome != EditOutcome.workCopyMissing) AblageAuto.requestSoon();
     if (!context.mounted || quiet && r.outcome == EditOutcome.unchanged) return;
-    _snack(context, switch (r.outcome) {
-      EditOutcome.unchanged => 'Keine Änderung, die Ablage bleibt wie sie war.',
-      EditOutcome.saved => '„${edit.name}“ ist als neue Fassung in der Ablage gespeichert (die alte bleibt erhalten).',
-      EditOutcome.savedAsCopy => 'Auf einem anderen Gerät wurde inzwischen auch geändert. Deine Fassung liegt als eigene Datei „${r.doc?.name}“ in der Ablage, beide sind erhalten.',
-      EditOutcome.savedAsNew => 'Das Dokument gab es in der Ablage nicht mehr. Deine Fassung liegt als „${r.doc?.name}“ im Eingang.',
-      EditOutcome.workCopyMissing => 'Die Arbeitskopie war nicht mehr vorhanden.',
-    });
+    switch (r.outcome) {
+      case EditOutcome.unchanged:
+        _snack(context, 'Keine Änderung, die Ablage bleibt wie sie war.');
+      case EditOutcome.saved:
+        _snack(context, '„${edit.name}“ ist als neue Fassung in der Ablage gespeichert (die alte bleibt erhalten).');
+      case EditOutcome.savedAsCopy:
+        await _problem(context, 'Zwei Fassungen', 'Auf einem anderen Gerät wurde dieses Dokument inzwischen auch geändert. Deine Fassung liegt als eigene Datei „${r.doc?.name}“ in der Ablage. Beide sind erhalten.');
+      case EditOutcome.savedAsNew:
+        await _problem(context, 'Dokument war nicht mehr da', 'Das Dokument gab es in der Ablage nicht mehr. Deine Fassung liegt als „${r.doc?.name}“ im Eingang.');
+      case EditOutcome.workCopyMissing:
+        await _problem(context, 'Arbeitskopie fehlt', 'Die Arbeitskopie war nicht mehr vorhanden. In der Ablage wurde nichts verändert.');
+    }
   } on Object catch (e) {
     // Arbeitskopie und Merkzettel bleiben erhalten; beim nächsten Öffnen der Ablage wird es erneut versucht.
-    if (context.mounted && !quiet) _snack(context, 'Noch nicht zurückgeschrieben (Arbeitskopie bleibt in Feder erhalten): $e');
+    if (context.mounted && !quiet) await _problem(context, 'Noch nicht zurückgeschrieben', 'Deine Arbeitskopie bleibt in Feder erhalten, nichts ist verloren. Beim nächsten Öffnen der Ablage wird es erneut versucht. Grund: $e');
   }
 }
 
@@ -169,4 +190,61 @@ Future<void> resolveAblageEdits(BuildContext context) async {
     if (!context.mounted) return;
     await finishAblageEdit(context, e, quiet: true);
   }
+}
+
+/// Legt eine Kopie eines Buchs aus der Lesestube (PDF oder EPUB) in die Ablage. Das Original in der Lesestube bleibt unverändert,
+/// Lesestand und Favoriten bleiben dort erhalten (Verschieben gibt es bewusst noch nicht: das Original liegt in einem fremden Ordner).
+Future<void> copyBookToAblage(BuildContext context, PdfBook b) async {
+  const maxBytes = 200 * 1024 * 1024;
+  if (!AblageService.unlocked || !AblageService.hasLocation) {
+    _snack(context, 'Die Ablage ist noch nicht eingerichtet (Einstellungen → Ablage).');
+    return;
+  }
+  if (b.size > maxBytes) {
+    await _problem(context, 'Zu groß für die Kopie', '„${b.fileName}“ ist größer als 200 MB. Solche Dateien kopiere ich vorerst nicht in die Ablage, weil sie sonst im Speicher landen.');
+    return;
+  }
+  AblageStore store;
+  List<AblageDoc> docs;
+  try {
+    store = await AblageService.open();
+    docs = (await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value)).docs;
+  } on Object catch (e) {
+    await _problem(context, 'Ablage nicht lesbar', '$e');
+    return;
+  }
+  if (!context.mounted) return;
+  final folder = await pickAblageFolder(context, docs, start: 'Lesestube', confirm: 'Hierher kopieren');
+  if (folder == null || !context.mounted) return;
+  final msg = ValueNotifier<String>('Kopiere „${b.fileName}“ …');
+  unawaited(
+    showDialog<void>(
+      useRootNavigator: false,
+      barrierDismissible: false,
+      context: context,
+      builder: (x) => AlertDialog(
+        content: ValueListenableBuilder<String>(
+          valueListenable: msg,
+          builder: (_, v, _) => Row(children: [const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 16), Expanded(child: Text(v))]),
+        ),
+      ),
+    ),
+  );
+  String? fail;
+  try {
+    final bytes = await PdfLabNative.read(b.uri);
+    if (bytes.isEmpty) throw const AblageException('Die Datei ist leer oder nicht lesbar.');
+    await AblageFeder.put(store, name: b.fileName, bytes: bytes, folder: folder, existing: docs, modified: b.modified > 0 ? b.modified : null);
+  } on Object catch (e) {
+    fail = '$e';
+  } finally {
+    if (context.mounted) Navigator.of(context).pop();
+    msg.dispose();
+  }
+  if (fail != null) {
+    await _problem(context, 'Nicht kopiert', 'Die Datei in der Lesestube ist unverändert. Grund: $fail');
+    return;
+  }
+  AblageAuto.requestSoon();
+  _snack(context, 'Kopie von „${b.fileName}“ liegt in der Ablage.');
 }

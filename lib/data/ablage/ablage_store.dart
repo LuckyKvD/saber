@@ -573,6 +573,40 @@ class AblageStore {
     return readMetaFile(next.metaFile);
   }
 
+  /// Löst einen Konflikt: [keep] wird die gültige Fassung, alle [others] (gleiche Kennung, andere Inhalte) wandern in die
+  /// früheren Fassungen und gehen nicht verloren. Name und Ordner kommen von der regulären (nicht umbenannten) Fassung,
+  /// die Konflikt-Kopie trägt nur einen Anzeigenamen.
+  Future<AblageDoc> resolveConflict(AblageDoc keep, List<AblageDoc> others) async {
+    final all = [keep, ...others];
+    if (others.isEmpty || all.any((d) => d.id != keep.id)) {
+      throw const AblageException('Das ist kein Konflikt dieses Dokuments.');
+    }
+    final base = all.firstWhere((d) => !d.conflictCopy, orElse: () => keep);
+    final prev = <String>[...keep.prev];
+    for (final o in others) {
+      for (final b in [...o.prev, o.blob]) {
+        if (b != keep.blob && !prev.contains(b)) prev.add(b);
+      }
+    }
+    final next = AblageDoc(
+      id: keep.id,
+      rev: all.map((d) => d.rev).reduce((a, b) => a > b ? a : b) + 1,
+      tag: hex(randomBytes(4)),
+      name: base.name,
+      folder: base.folder,
+      size: keep.size,
+      modified: keep.modified,
+      sha256: keep.sha256,
+      created: _clock().millisecondsSinceEpoch,
+      blob: keep.blob,
+      device: device,
+      added: keep.addedAt,
+      prev: prev,
+    );
+    await _writeMeta(next);
+    return readMetaFile(next.metaFile);
+  }
+
   Future<AblageDoc> rename(AblageDoc d, String name) => _newRev(d, name: name);
 
   Future<AblageDoc> move(AblageDoc d, String folder) => _newRev(d, folder: folder);

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -7,7 +9,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
+import 'package:saber/data/documents.dart';
+import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/ablage/ablage_open.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/ablage/ablage_share.dart';
@@ -358,7 +363,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       await _load(quiet: true);
       _snack('${docs.length == 1 ? 'Eine Datei' : '${docs.length} Dateien'} im Papierkorb.');
     } on Object catch (e) {
-      _snack('Das hat nicht geklappt: $e');
+      await _problem('Das hat nicht geklappt', '$e');
       await _load(quiet: true);
     }
   }
@@ -394,7 +399,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       if (_folder == from || _folder.startsWith('$from/')) _enter(AblageBrowse.rebase(_folder, from, to));
       await _load(quiet: true);
     } on Object catch (e) {
-      _snack('Das hat nicht geklappt: $e');
+      await _problem('Das hat nicht geklappt', '$e');
       await _load(quiet: true);
     }
   }
@@ -430,6 +435,36 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     }
   }
 
+  /// Die anderen Fassungen desselben Dokuments, wenn es im Konflikt steht.
+  List<AblageDoc> _conflictsOf(AblageDoc d) {
+    final all = _scan?.docs ?? const <AblageDoc>[];
+    if (!d.conflictCopy && !all.any((x) => x.id == d.id && x.conflictCopy)) return const [];
+    return [for (final x in all) if (x.id == d.id && x.metaFile != d.metaFile) x];
+  }
+
+  Future<void> _resolve(AblageDoc d) async {
+    final others = _conflictsOf(d);
+    if (others.isEmpty) return;
+    final ok = await _confirm(
+      'Konflikt lösen?',
+      'Die gewählte Fassung (${d.conflictCopy ? 'Konflikt-Kopie' : 'Hauptfassung'}) wird die gültige. Die andere${others.length > 1 ? 'n' : ''} bleibt als frühere Fassung erhalten und wird nicht sofort gelöscht.',
+      'Übernehmen',
+    );
+    if (!ok) return;
+    try {
+      final store = await AblageService.open();
+      await _working('Löse Konflikt …', (msg) async {
+        await store.resolveConflict(d, others);
+      });
+      AblageAuto.requestSoon();
+      await _load(quiet: true);
+      _snack('Konflikt gelöst. Die andere Fassung ist als frühere Fassung gesichert.');
+    } on Object catch (e) {
+      await _problem('Das hat nicht geklappt', '$e');
+      await _load(quiet: true);
+    }
+  }
+
   Future<void> _docMenu(AblageDoc d) async {
     final c = await showModalBottomSheet<String>(
       useRootNavigator: false,
@@ -440,6 +475,14 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
           children: [
             ListTile(title: Text(d.name, style: Theme.of(x).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis)),
             ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Öffnen'), onTap: () => Navigator.pop(x, 'open')),
+            if (_conflictsOf(d).isNotEmpty)
+              ListTile(
+                key: const Key('ablage-resolve'),
+                leading: const Icon(Icons.call_merge),
+                title: const Text('Diese Fassung übernehmen'),
+                subtitle: const Text('Die andere Fassung kommt in die früheren Fassungen.'),
+                onTap: () => Navigator.pop(x, 'resolve'),
+              ),
             if (!d.conflictCopy) ...[
               ListTile(leading: const Icon(Icons.edit), title: const Text('Umbenennen'), onTap: () => Navigator.pop(x, 'rename')),
               ListTile(leading: const Icon(Icons.drive_file_move_outlined), title: const Text('Verschieben'), onTap: () => Navigator.pop(x, 'move')),
@@ -454,6 +497,8 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     switch (c) {
       case 'open':
         await _open(d);
+      case 'resolve':
+        await _resolve(d);
       case 'rename':
         await _rename(d);
       case 'move':
@@ -597,6 +642,63 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     } else {
       await external();
     }
+  }
+
+  Future<void> _addMenu() async {
+    final c = await showModalBottomSheet<String>(
+      useRootNavigator: false,
+      context: context,
+      builder: (x) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(_folder.isEmpty ? 'Hinzufügen zu: Ablage' : 'Hinzufügen zu: $_folder', style: Theme.of(x).textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            ListTile(key: const Key('ablage-add-extern'), leading: const Icon(Icons.upload_file), title: const Text('Externe Dateien hinzufügen'), onTap: () => Navigator.pop(x, 'files')),
+            ListTile(key: const Key('ablage-add-doc'), leading: const Icon(Icons.description_outlined), title: const Text('Neues Dokument'), onTap: () => Navigator.pop(x, 'doc')),
+            ListTile(key: const Key('ablage-add-sheet'), leading: const Icon(Icons.table_chart_outlined), title: const Text('Neue Tabelle'), onTap: () => Navigator.pop(x, 'sheet')),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || c == null) return;
+    switch (c) {
+      case 'files':
+        await _addFiles();
+      case 'doc':
+        await _newFeder(FederKind.doc);
+      case 'sheet':
+        await _newFeder(FederKind.sheet);
+    }
+  }
+
+  /// Neues leeres Feder-Dokument bzw. neue Tabelle direkt im aktuellen Ablage-Ordner anlegen und öffnen.
+  Future<void> _newFeder(FederKind kind) async {
+    final raw = await _askText(kind == FederKind.doc ? 'Neues Dokument' : 'Neue Tabelle', kind == FederKind.doc ? 'Neues Dokument' : 'Neue Tabelle');
+    final base = raw == null ? null : AblageBrowse.cleanFileName(raw);
+    if (base == null) return;
+    final name = base.toLowerCase().endsWith(kind.extension) ? base : '$base${kind.extension}';
+    try {
+      final store = await AblageService.open();
+      final bytes = Uint8List.fromList(utf8.encode(kind == FederKind.doc ? FederDoc().toJsonString() : Workbook().toJsonString()));
+      final r = await AblageFeder.put(store, name: name, bytes: bytes, folder: _folder, existing: _scan?.docs ?? const []);
+      AblageAuto.requestSoon();
+      await _load(quiet: true);
+      if (!mounted) return;
+      final d = _scan?.docs.where((x) => x.metaFile == r.native.metaFile).firstOrNull ?? r.native;
+      await _editFeder(d);
+    } on Object catch (e) {
+      await _problem('Nicht angelegt', 'Das neue ${kind == FederKind.doc ? 'Dokument' : 'Tabelle'} konnte nicht angelegt werden: $e');
+    }
+  }
+
+  /// Mittelfenster für Dinge, die man nicht übersehen darf (Fehler, Konflikte).
+  Future<void> _problem(String title, String text) {
+    if (!mounted) return Future.value();
+    return showDialog<void>(
+      useRootNavigator: false,
+      context: context,
+      builder: (x) => AlertDialog(title: Text(title), content: Text(text), actions: [TextButton(onPressed: () => Navigator.pop(x), child: const Text('OK'))]),
+    );
   }
 
   Future<void> _addFiles() async {
@@ -815,7 +917,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
         appBar: _bar(scan),
         floatingActionButton: scan == null || _selecting
             ? null
-            : FloatingActionButton.extended(key: const Key('ablage-add'), onPressed: _addFiles, icon: const Icon(Icons.note_add_outlined), label: const Text('Dateien hinzufügen')),
+            : FloatingActionButton.extended(key: const Key('ablage-add'), onPressed: _addMenu, icon: const Icon(Icons.note_add_outlined), label: const Text('Hinzufügen')),
         body: Column(
           children: [
             ListenableBuilder(

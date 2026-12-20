@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
 import 'package:saber/data/notify/resume_reminders.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
@@ -103,6 +104,12 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
                 onTap: () => Navigator.of(c).pop('remind'),
               ),
             ListTile(
+              key: const Key('pdf-to-ablage'),
+              leading: const Icon(Icons.folder_copy_outlined),
+              title: const Text('Kopie in die Ablage'),
+              onTap: () => Navigator.of(c).pop('ablage'),
+            ),
+            ListTile(
               leading: const Icon(Icons.info_outline),
               title: const Text('Info'),
               onTap: () => Navigator.of(c).pop('info'),
@@ -111,6 +118,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
         ),
       ),
     );
+    if (choice == 'ablage' && mounted) await copyBookToAblage(context, b);
     if (choice == 'fav') await lib.toggleFavorite(b);
     if (choice == 'remind') await ResumeReminders.instance.setOff('p:${b.key}', !ResumeReminders.instance.isOff('p:${b.key}'));
     if (choice == 'info' && mounted) {

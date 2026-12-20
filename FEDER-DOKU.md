@@ -2006,3 +2006,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Absturz oder Neustart während der Bearbeitung:** Ein kleiner Merkzettel (nur Pfade und Kennungen, kein Inhalt) merkt offene Bearbeitungen. Beim nächsten Öffnen der Ablage werden Änderungen automatisch zurückgeschrieben. Schlägt das fehl, bleibt die Arbeitskopie in Feder stehen.
 - **Bekannte Grenzen:** Arbeitskopien liegen kurz im normalen Feder-Bereich und werden dort wie jede Feder-Datei mit Nextcloud abgeglichen; nach dem Zurückschreiben werden sie gelöscht. Eine Ansicht für frühere Fassungen gibt es noch nicht (sie sind nur gesichert). Die Ablage ist noch nicht Teil der Gesamtsicherung; dafür kommt in Phase 5 die unverschlüsselte Kopie auf SD/USB.
 - **Tests:** `test/ablage_feder_test.dart` (Ablegen, Namensschutz, Bearbeiten mit und ohne Änderung, mehrere Fassungen, Konflikt mit anderem Gerät, gelöschtes Dokument, Fehler beim Zurückschreiben, Merkzettel).
+
+## Version 1.48.2 – Neu anlegen, Konflikte lösen, Meldungen (Phase 4, Teil 3)
+
+- **Hinzufügen mit Vorfrage:** Der Knopf in der Ablage heißt jetzt „Hinzufügen“ und fragt: externe Dateien, neues Dokument oder neue Tabelle. Neues Dokument bzw. neue Tabelle wird direkt im Ordner angelegt, in dem man gerade steht, und öffnet den Editor (Arbeitskopie wie bei 1.48.1).
+- **Konflikt lösen:** Im Menü eines Konflikt-Dokuments (Hauptfassung oder Konflikt-Kopie) gibt es „Diese Fassung übernehmen“. Die gewählte Fassung wird die gültige und trägt den ursprünglichen Namen. Die andere Fassung wird nicht gelöscht, sondern kommt in die früheren Fassungen.
+- **Meldungen:** Fehler und Fälle mit Folgen (Zwei Fassungen, Dokument war nicht mehr da, nicht zurückgeschrieben, nicht verschoben, nicht kopiert) erscheinen jetzt in einem Fenster in der Mitte. Erfolg bleibt eine kurze Meldung unten.
+- **Lesestube → Ablage:** Im Menü eines Buchs (PDF/EPUB) gibt es „Kopie in die Ablage“ (bis 200 MB). Das Original, der Lesestand und die Favoriten bleiben unberührt. Verschieben gibt es bewusst noch nicht: Das Original liegt in einem fremden Ordner, und der Lesestand hängt am Pfad.
+- **Noch offen:** Aufräumregel für frühere Fassungen (braucht eine Entscheidung zum Löschen im Abgleich).
+- **Tests:** `test/ablage_feder_test.dart` um Konflikt-Lösung erweitert.
