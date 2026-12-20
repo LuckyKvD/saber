@@ -1912,3 +1912,13 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Testseite „Netz simulieren“** (Einstellungen → Netzwerk): ändert nur, was die Prüfung sieht; greift nie aufs Netz zu; Hinweis im Verbindungs-Symbol; schaltet sich nach 30 Minuten und beim Neustart ab.
 - **Angeschlossen:** Mail (IMAP/SMTP, große Mails), Browser-Download, Film-Wiedergabe (Kino), Speichern aus der Mediathek (auch der native Dienst), Sprachmodell-Download, alle WorkManager-Läufe (Meldungen, Mail, Wetter, Sync, Widget-Haken).
 - **Noch nicht angeschlossen (Fakt aus dem Code):** Nextcloud-WebDAV (Aufgaben/Kalender/Kontakte), Wetter, KI, Übersetzung, News, Update-Prüfung – sie laufen über viele eigene HTTP-Aufrufe; WebView des Browsers.
+
+## Version 1.46.0 – Ablage: Speicherort, Verschlüsselung, Import (Phase 2)
+
+- **Einstieg:** Einstellungen → „Ablage“ (noch kein eigener Reiter in der Navigationsleiste).
+- **Speicherort:** per Android-Ordnerwahl, gilt je Gerät; Feder legt darin den Unterordner „Feder-Ablage“ an. Nicht der App-Ordner `Android/data`.
+- **Aufbau (Fakt aus dem Code):** Je Dokument eine Inhaltsdatei `<ID>.fab` und eine Meta-Datei `<ID>.<Fassung>.fam`, beide verschlüsselt, Zufallsnamen, flach, nie überschrieben. Die Meta-Datei (Name, Ordner, Größe, Zeit, SHA-256) wird zuletzt geschrieben; erst damit gilt das Dokument als angelegt. Kein Gesamtindex.
+- **Verschlüsselung:** eigener abgeleiteter Schlüssel (`feder-ablage-v1`), XChaCha20-Poly1305 in Blöcken zu 1 MiB; Kopf, Blockzähler und „letzter Block“ gehen in die Authentifizierung ein. Vertauschte, fehlende, abgeschnittene oder fremde Blöcke und ein falscher Schlüssel fallen beim Entschlüsseln auf. Ein Vergleichswert aus einer unabhängigen Implementierung (libsodium) ist im Test hinterlegt.
+- **Import:** Quellordner wählen → Übersicht → jede Datei wird verschlüsselt, zurückgelesen, entschlüsselt und mit der Prüfsumme der Quelle verglichen → Bericht. Quellen bleiben unverändert; Löschen nur nach Bericht und Eingabe von „LÖSCHEN“, nur für geprüft kopierte Dateien. Erneuter Import überspringt Vorhandenes (Pfad, Größe, Zeit).
+- **„Alles prüfen“:** entschlüsselt jedes Dokument und vergleicht Größe und SHA-256. Unvollständige Reste (Inhalt ohne Meta) lassen sich löschen.
+- **Grenzen:** Ansehen/Öffnen, Nextcloud-Abgleich, Papierkorb, Dauerdienst folgen in den nächsten Phasen. Anhängen an SAF-Dateien (Modus „wa“) ist nicht bei jedem Speicheranbieter gleich zuverlässig; die Rücklesung fängt Abweichungen ab (Unsicher, ob alle Anbieter es können).

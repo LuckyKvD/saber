@@ -241,7 +241,7 @@ object PdfLab {
                 pfd.use { FileOutputStream(it.fileDescriptor).use { fo -> fo.channel.truncate(size) } }
                 stat(ctx, uri)
             }
-            else -> throw UnsupportedOperationException(method)
+            else -> if (method.startsWith("abl")) AblageSaf.handle(ctx, method, uri, call) else throw UnsupportedOperationException(method)
         }
     }
 }

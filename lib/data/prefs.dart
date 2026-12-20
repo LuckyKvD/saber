@@ -1091,6 +1091,19 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Ablage: vom Nutzer gewählter Ordner (Android-Ordneradresse) dieses Geräts und sein Anzeigename.
+  final ablageTree = PlainStow(
+    'ablageTree',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
+  final ablageTreeName = PlainStow(
+    'ablageTreeName',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Kalender: 0 = nur Termine, 1 = Termine und Aufgaben mit Datum, 2 = nur Aufgaben.
   final calendarMode = PlainStow(
     'calendarMode',

@@ -1,3 +1,4 @@
+import 'package:saber/pages/ablage_page.dart';
 import 'package:saber/components/settings/dragon_settings_tile.dart';
 import 'dart:async';
 import 'dart:io';
@@ -485,6 +486,13 @@ class _SettingsPageState extends State<SettingsPage> {
                   subtitle: 'Was noch auf Netz wartet (Aufgaben, Kontakte, Mails): ansehen, übertragen oder verwerfen.',
                   icon: Icons.pending_actions_outlined,
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const JobsPage())),
+                ),
+                SettingsButton(
+                  key: const Key('settings-ablage'),
+                  title: 'Ablage',
+                  subtitle: 'Verschlüsselte Dokumentenablage: Speicherort wählen, Ordner importieren, prüfen.',
+                  icon: Icons.enhanced_encryption_outlined,
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AblagePage())),
                 ),
                 const DefaultTargetsTile(),
                 const SyncDetailTile(),
