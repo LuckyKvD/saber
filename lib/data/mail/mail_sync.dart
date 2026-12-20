@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:enough_mail/enough_mail.dart' hide MailAccount;
+import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_badge.dart';
 import 'package:saber/data/mail/mail_widget_feed.dart';
@@ -78,6 +79,7 @@ class MailSync {
   Future<ImapClient> connectImap() => _connect();
 
   Future<ImapClient> _connect() async {
+    NetPolicy.guard('Der Mailabruf');
     final c = ImapClient(defaultResponseTimeout: _timeout, defaultWriteTimeout: _timeout);
     final secure = account.imapSecurity == MailSecurity.sslTls;
     await c.connectToServer(account.imapHost, account.imapPort, isSecure: secure, timeout: _timeout);
@@ -774,6 +776,7 @@ class MailSync {
       } catch (_) {}
     }
     if (m == null || !h.seen) {
+      if (m == null) NetPolicy.guard('Diese Mail', bytes: h.size);
       final c = await _connect();
       try {
         await c.selectMailboxByPath(h.path);

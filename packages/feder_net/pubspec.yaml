@@ -1,0 +1,23 @@
+name: feder_net
+description: Feder-Netzauskunft für Hintergrund und Vordergrund (Verbindungsart, getaktet, Roaming, Land des Mobilfunknetzes).
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: de.luckykvd.feder_net
+        pluginClass: FederNetPlugin

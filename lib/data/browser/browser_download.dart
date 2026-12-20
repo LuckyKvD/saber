@@ -1,3 +1,4 @@
+import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/data_saver.dart';
 import 'dart:async';
 import 'dart:io';
@@ -85,6 +86,8 @@ abstract class BrowserDownload {
   }) async {
     final hold = DataSaver.blockMessage('Der Download');
     if (hold != null) throw BrowserDownloadException(hold);
+    final net = await NetPolicy.gate('Der Download');
+    if (net != null) throw BrowserDownloadException(net);
     final c = client ?? http.Client();
     try {
       final req = http.Request('GET', url)..headers.addAll(headers);

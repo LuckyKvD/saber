@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:saber/data/net/net_blocked.dart';
 
 /// Unterscheidet „Netz ist weg oder langsam“ von echten Fehlern. Beim Netzproblem zeigt Feder keine rote
 /// Fehlermeldung, sondern einen ruhigen Hinweis, behält den letzten Stand und versucht es später von selbst.
@@ -25,6 +26,7 @@ abstract class NetErrors {
   static void markOnline() => _failedAt = null;
 
   static bool isOffline(Object e) {
+    if (e is NetBlockedException) return true; // gesperrt = wartet, kein roter Fehler
     if (e is TimeoutException || e is SocketException || e is http.ClientException || e is HandshakeException || e is TlsException) return true;
     // Umgehüllte Fehler (Nextcloud-Bibliothek, Mail-Bibliothek) tragen die Ursache nur im Text.
     final s = e.toString().toLowerCase();

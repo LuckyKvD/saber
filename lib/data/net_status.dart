@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:feder_net/feder_net.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
@@ -8,6 +9,7 @@ import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/offline/offline_queue.dart';
 
@@ -27,6 +29,12 @@ abstract class NetStatus {
   /// `wifi`, `cell`, `roaming`, `other`, `none` oder `unknown` (noch nicht geprüft).
   static final kind = ValueNotifier<String>('unknown');
 
+  /// Getaktete Verbindung (Handy-Hotspot, als „Mobile Daten“ eingestuftes WLAN).
+  static final metered = ValueNotifier<bool>(false);
+
+  /// Ländercode des Mobilfunknetzes der Daten-SIM (klein); leer = unbekannt.
+  static final country = ValueNotifier<String>('');
+
   static Timer? _timer;
 
   static void start() {
@@ -39,9 +47,20 @@ abstract class NetStatus {
   static Future<void> check() async {
     var online = true;
     try {
-      final t = await _channel.invokeMethod<String>('netType') ?? 'other';
+      final info = await FederNet.info();
+      final countryBefore = country.value;
+      final String t;
+      if (info != null) {
+        t = info.type;
+        metered.value = info.metered;
+        country.value = info.country;
+      } else {
+        t = await _channel.invokeMethod<String>('netType') ?? 'other';
+      }
+      final changed = kind.value != t || (info != null && countryBefore != info.country);
       kind.value = t;
       online = t != 'none';
+      if (changed && NetJobs.list.value.isNotEmpty) unawaited(NetJobs.retryAllowed());
     } on Object {
       online = true;
     }

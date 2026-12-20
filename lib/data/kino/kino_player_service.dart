@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/data_saver.dart';
 
 import 'package:flutter/foundation.dart';
@@ -102,7 +103,7 @@ class KinoPlayerService extends ChangeNotifier {
     notifyListeners();
     await old?.dispose();
     if (f.uri.startsWith('http')) {
-      final why = DataSaver.blockMessage('Dieser Beitrag');
+      final why = DataSaver.blockMessage('Dieser Beitrag') ?? await NetPolicy.gate('Dieser Beitrag');
       if (why != null) {
         error = why;
         notifyListeners();

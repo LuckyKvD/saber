@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/data_saver.dart';
 import 'package:saber/data/nextcloud/nc_http_overrides.dart';
 import 'package:path_provider/path_provider.dart';
@@ -63,6 +64,8 @@ abstract class WhisperModels {
   }) async {
     final hold = DataSaver.blockMessage('Das Laden des Modells');
     if (hold != null) throw StateError(hold);
+    final net = await NetPolicy.gate('Das Laden des Modells');
+    if (net != null) throw StateError(net);
     final c = client ?? http.Client();
     final d = await _dir();
     final part = File('${d.path}/${fileOf(s)}.part');

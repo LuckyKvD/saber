@@ -1,3 +1,4 @@
+import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/watchdog.dart';
 import 'package:saber/data/attachments.dart';
 import 'package:saber/pages/attachment_viewer.dart';
@@ -207,6 +208,7 @@ Future<void> appRunner(List<String> args) async {
   );
 
   HttpOverrides.global = NcHttpOverrides();
+  NetPolicy.askContext = () => kinoNavigatorKey.currentContext;
   runApp(SentryWidget(child: TranslationProvider(child: const App())));
   startSyncAfterLoaded();
   setupBackgroundSync();
@@ -517,6 +519,9 @@ void doBackgroundSync() {
     // Markierung wären alle Einstellungen „volatile“ (nichts gelesen, alles Standard):
     // keine Konten, kein Server, kein Schlüssel.
     Stows.markAsOnMainIsolate();
+    // Zentrale Netzprüfung: im Roaming außerhalb der Länderliste und bei gesperrtem Mobilfunk wartet der Lauf
+    // auf das nächste Mal (Hintergrund fragt nie nach). Der Widget-Haken wird später erneut versucht.
+    if (!await NetPolicy.backgroundOk()) return widgetDoneHref(task) == null;
     if (task == noticeTaskName) return runNoticeBackground();
     if (task == mailTaskName) return runMailBackground();
     if (task == weatherTaskName) return runWeatherBackground();

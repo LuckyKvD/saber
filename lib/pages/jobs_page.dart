@@ -8,6 +8,7 @@ import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/net_errors.dart';
+import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/net_status.dart';
 import 'package:saber/data/offline/offline_queue.dart';
 
@@ -32,6 +33,7 @@ class _JobsPageState extends State<JobsPage> {
     super.initState();
     OfflineQueue.instance.changed.addListener(_load);
     NetStatus.offline.addListener(_rebuild);
+    NetJobs.list.addListener(_rebuild);
     unawaited(_load());
   }
 
@@ -39,6 +41,7 @@ class _JobsPageState extends State<JobsPage> {
   void dispose() {
     OfflineQueue.instance.changed.removeListener(_load);
     NetStatus.offline.removeListener(_rebuild);
+    NetJobs.list.removeListener(_rebuild);
     super.dispose();
   }
 
@@ -121,7 +124,8 @@ class _JobsPageState extends State<JobsPage> {
   @override
   Widget build(BuildContext context) {
     final offline = NetStatus.offline.value;
-    final total = _ops.length + _mails.length + _cal.length;
+    final waiting = NetJobs.list.value;
+    final total = _ops.length + _mails.length + _cal.length + waiting.length;
     String two(int n) => n.toString().padLeft(2, '0');
     return Scaffold(
       appBar: AppBar(title: const Text('Wartende Aufgaben')),
@@ -145,6 +149,21 @@ class _JobsPageState extends State<JobsPage> {
               ),
             ),
           if (total == 0) const Padding(padding: EdgeInsets.all(32), child: Text('Nichts wartet. Alles ist übertragen.', textAlign: TextAlign.center)),
+          for (final j in waiting)
+            ListTile(
+              key: Key('job-net-${j.id}'),
+              leading: const Icon(Icons.cloud_queue),
+              title: Text(j.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(j.wait?.label ?? 'wartet'),
+              trailing: TextButton(
+                key: Key('job-net-once-${j.id}'),
+                onPressed: () async {
+                  await NetJobs.allowOnce(j.id);
+                  await _load();
+                },
+                child: const Text('Einmal jetzt erlauben'),
+              ),
+            ),
           for (final o in _cal)
             ListTile(
               key: Key('job-cal-${o.id}'),

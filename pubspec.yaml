@@ -127,6 +127,9 @@ dependencies:
   onyxsdk_pen:
     path: packages/onyxsdk_pen
 
+  feder_net:
+    path: packages/feder_net  # Netzauskunft (Hotspot, Roaming, Land), auch im Hintergrund
+
   screenshot: ^3.0.0
 
   path_drawing: ^1.0.1

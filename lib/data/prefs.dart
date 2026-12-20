@@ -10,6 +10,7 @@ import 'package:saber/components/home/sort_button.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/data/codecs/base64_codec.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/net/net_countries.dart';
 import 'package:saber/data/quota.dart';
 import 'package:saber/data/sentry/sentry_consent.dart';
 import 'package:saber/data/tools/highlighter.dart';
@@ -1066,6 +1067,27 @@ class Stows {
   final syncRoaming = PlainStow(
     'syncRoaming',
     false,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Roaming nur in Ländern der Liste [roamingCountries]; sonst wartet alles auf WLAN oder eine Freigabe.
+  final roamingEuOnly = PlainStow(
+    'roamingEuOnly',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Ländercodes (klein, durch Komma getrennt), in denen Roaming erlaubt ist.
+  final roamingCountries = PlainStow(
+    'roamingCountries',
+    NetCountries.defaultText,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Ab dieser Größe (MB) gilt eine Übertragung als „groß“ (Datensparmodus).
+  final bigFileLimitMb = PlainStow(
+    'bigFileLimitMb',
+    50,
     volatile: !_isOnMainIsolate,
   );
 

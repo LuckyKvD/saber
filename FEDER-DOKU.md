@@ -1901,3 +1901,14 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Die KI schreibt nur noch eine kurze Einschätzung (zwei bis fünf Sätze) obendrauf. Fällt sie aus oder ist keine KI eingerichtet, gibt es die Übersicht trotzdem, mit Hinweis.
 - Gespeichert: Das jeweils letzte Briefing von Tag, Woche und Monat liegt unter „Erinnerungen“ (Glocke) im Abschnitt „Briefings“ und lässt sich dort wieder öffnen. Es liegt nur lokal in den Einstellungen des Geräts. Tippen auf die Briefing-Meldung in der Statusleiste öffnet die Erinnerungen.
 - Gemini: Das Antwortlimit der Anfrage liegt mindestens bei 4096 Zeichen-Token, weil das Modell seine Denkphase mitzählt; zu knappe Grenzen führten zu leeren Antworten. Leere Antworten nennen jetzt den Grund (Sicherheitsfilter, Limit, Abbruch), soweit der Anbieter ihn liefert.
+
+## Version 1.45.0 – Netz-Prüfstelle und Roaming nur in EU/EWR
+
+- **Zentrale Prüfstelle** (`lib/data/net/net_policy.dart`): eine reine Entscheidungsfunktion (`NetPolicy.decide`) und die Abfrage `darfJetztUebertragen`. Eingaben: Verbindungsart, getaktet (Hotspot), Land der Daten-SIM, Schalter, Größe, Vorder-/Hintergrund, Einmal-Freigabe.
+- **Neue Auskunft vom System** (lokales Plugin `packages/feder_net`, läuft auch in WorkManager-Läufen): Art (WLAN/Mobilfunk/Roaming), getaktet, Ländercode des Mobilfunknetzes der Daten-SIM.
+- **Schalter „Roaming nur in EU/EWR“** (Standard an) mit bearbeitbarer Länderliste (Standard: EU, Island, Liechtenstein, Norwegen, Schweiz, Vereinigtes Königreich). Außerhalb der Liste (oder bei unbekanntem Land) wartet alles; im Vordergrund fragt Feder nach und gibt auf Wunsch 15 Minuten frei, im Hintergrund wird nie nachgefragt.
+- **Grenze für große Dateien** (Standard 50 MB) für den Datensparmodus; Hotspot/getaktetes WLAN zählt wie Mobilfunk.
+- **Wartende Übertragungen** erscheinen unter „Wartende Aufgaben“ mit Status und „Einmal jetzt erlauben“.
+- **Testseite „Netz simulieren“** (Einstellungen → Netzwerk): ändert nur, was die Prüfung sieht; greift nie aufs Netz zu; Hinweis im Verbindungs-Symbol; schaltet sich nach 30 Minuten und beim Neustart ab.
+- **Angeschlossen:** Mail (IMAP/SMTP, große Mails), Browser-Download, Film-Wiedergabe (Kino), Speichern aus der Mediathek (auch der native Dienst), Sprachmodell-Download, alle WorkManager-Läufe (Meldungen, Mail, Wetter, Sync, Widget-Haken).
+- **Noch nicht angeschlossen (Fakt aus dem Code):** Nextcloud-WebDAV (Aufgaben/Kalender/Kontakte), Wetter, KI, Übersetzung, News, Update-Prüfung – sie laufen über viele eigene HTTP-Aufrufe; WebView des Browsers.

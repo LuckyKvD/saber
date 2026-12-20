@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:saber/data/net_status.dart';
+import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Datensparmodus: Solange die Verbindung Mobilfunk oder Roaming ist, bleiben die großen Dinge
@@ -26,9 +26,11 @@ abstract class DataSaver {
   static bool get active {
     if (tempAllowed) return false;
     // Zuerst die Verbindungsart: im WLAN (und in Tests) wird die Einstellung gar nicht erst gelesen.
-    final kind = NetStatus.kind.value;
-    if (kind != 'cell' && kind != 'roaming') return false;
-    return decide(on: stows.dataSaver.value, kind: kind);
+    final (kind, metered, _) = NetPolicy.observed();
+    // Getaktetes WLAN (Hotspot) zählt wie Mobilfunk.
+    final k = kind == 'wifi' && metered ? 'cell' : kind;
+    if (k != 'cell' && k != 'roaming') return false;
+    return decide(on: stows.dataSaver.value, kind: k);
   }
 
   /// Hinweistext für [what] (zum Beispiel „Der Film“), oder `null`, wenn es erlaubt ist.
@@ -40,6 +42,7 @@ abstract class DataSaver {
   /// Setzt den Modus für eine begrenzte Zeit aus.
   static void allowFor(Duration d) {
     _allowUntil = clock().add(d);
+    NetPolicy.saverPaused = () => tempAllowed;
     changed.value++;
   }
 
