@@ -1027,6 +1027,13 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Zuletzt erzeugte Briefings (JSON, je Zeitraum eines).
+  final briefingSaved = PlainStow(
+    'briefingSaved',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
   /// Hintergrund-Sync der Notizen: Abstand in Minuten (1440 = einmal am Tag).
   final syncIntervalMin = PlainStow(
     'syncIntervalMin',

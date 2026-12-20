@@ -56,6 +56,24 @@ void main() {
     );
   });
 
+  test('Leere Antwort nennt den Grund, soweit der Anbieter ihn liefert', () {
+    String msg(AiProvider p, Map<String, Object?> j) {
+      try {
+        AiClient.parseResponse(p, jsonEncode(j));
+      } on AiException catch (e) {
+        return e.toString();
+      }
+      return '';
+    }
+
+    expect(msg(AiProvider.gemini, {'promptFeedback': {'blockReason': 'SAFETY'}}), contains('Sicherheitsfilter'));
+    expect(
+      msg(AiProvider.gemini, {'candidates': [{'finishReason': 'MAX_TOKENS', 'content': {'role': 'model'}}]}),
+      contains('Antwortlimit'),
+    );
+    expect(msg(AiProvider.claude, {'content': [], 'stop_reason': 'refusal'}), contains('abgelehnt'));
+  });
+
   test('Anbieter-IDs', () {
     expect(AiProvider.byId('claude'), AiProvider.claude);
     expect(AiProvider.byId('unbekannt'), AiProvider.mistral);

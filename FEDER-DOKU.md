@@ -1894,3 +1894,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Termine für Woche und Monat nur, soweit sie in Feder geladen sind (nächste 7 Tage und der angezeigte Monat); die Wettervorhersage reicht etwa 14 Tage.
 - Der Stern-Knopf im Widget „Tagesübersicht“ entfällt (das Briefing liegt nur noch in der Kopfzeile).
 - Neuer Meldungskanal „Briefing“ (leise, ohne Ton).
+
+## 1.44.0 – Briefing gegliedert, gespeichert unter Erinnerungen
+
+- Die Übersicht baut Feder selbst und zeigt sie gegliedert: Wetter mit Symbol (Jetzt und Heute, bei Woche und Monat je Tag), Termine, Aufgaben (überfällige rot), verpasste Anrufe, Mails (Anzahl und Betreffzeilen), Angefangenes mit 🎬 und 📖. Jeder Abschnitt ist eine Tabelle mit Zeit, Text und Zusatz (Ort, Temperatur, Fortschritt).
+- Die KI schreibt nur noch eine kurze Einschätzung (zwei bis fünf Sätze) obendrauf. Fällt sie aus oder ist keine KI eingerichtet, gibt es die Übersicht trotzdem, mit Hinweis.
+- Gespeichert: Das jeweils letzte Briefing von Tag, Woche und Monat liegt unter „Erinnerungen“ (Glocke) im Abschnitt „Briefings“ und lässt sich dort wieder öffnen. Es liegt nur lokal in den Einstellungen des Geräts. Tippen auf die Briefing-Meldung in der Statusleiste öffnet die Erinnerungen.
+- Gemini: Das Antwortlimit der Anfrage liegt mindestens bei 4096 Zeichen-Token, weil das Modell seine Denkphase mitzählt; zu knappe Grenzen führten zu leeren Antworten. Leere Antworten nennen jetzt den Grund (Sicherheitsfilter, Limit, Abbruch), soweit der Anbieter ihn liefert.

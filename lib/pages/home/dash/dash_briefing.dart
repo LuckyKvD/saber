@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ai/ai_briefing.dart';
+import 'package:saber/data/ai/ai_client.dart';
+import 'package:saber/data/call_log.dart';
 import 'package:saber/data/notify/notice_platform.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/notify/resume_reminders.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -24,8 +27,8 @@ String _wd(DateTime d) => const ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][d.wee
 String _date(DateTime d) => '${_wd(d)} ${_two(d.day)}.${_two(d.month)}.';
 String _time(DateTime d) => '${_two(d.hour)}:${_two(d.minute)}';
 
-/// Sammelt die Angaben für das Briefing. Alles Lokale; die Ergebnisse sind Textzeilen.
-/// [forecast], [place], [resume] und [loadMail] sind für Tests austauschbar.
+/// Sammelt die Angaben für das Briefing und baut daraus die gegliederte Übersicht.
+/// [forecast], [place], [resume], [loadMail] und [eventWeather] sind für Tests austauschbar.
 Future<BriefingInput> collectBriefing(
   DashHost host,
   BriefingRange range, {
@@ -70,27 +73,54 @@ Future<BriefingInput> collectBriefing(
     return '${t.title}${at.isEmpty ? '' : ' ($at)'}';
   }
 
+  final eventRows = [
+    for (final e in events)
+      BriefingRow(
+        day ? (e.allDay ? 'ganztägig' : _time(e.start)) : '${_date(e.start)}${e.allDay ? '' : ' ${_time(e.start)}'}',
+        e.title,
+        trail: (e.location ?? '').trim(),
+      ),
+  ];
+  final taskRows = [
+    for (final t in tasks)
+      BriefingRow(
+        t.due!.isBefore(today) ? _date(t.due!) : (day ? (t.dueHasTime ? _time(t.due!) : 'heute') : '${_date(t.due!)}${t.dueHasTime ? ' ${_time(t.due!)}' : ''}'),
+        t.title,
+        trail: t.due!.isBefore(today) ? 'überfällig' : '',
+        warn: t.due!.isBefore(today),
+      ),
+  ];
+
   // Wetter
   final f = forecast ?? Weather.instance.home;
   final weather = <String>[];
+  final weatherRows = <BriefingRow>[];
   if (f == null) {
     notes.add('Kein Wetter verfügbar.');
   } else {
     final p = place ?? Weather.instance.place;
     if (p.isNotEmpty) weather.add('Ort: $p');
     String dayLine(WxDay w) => '${_date(w.day)}: ${WxIcons.label(w.code)}, ${w.minText} bis ${w.maxText}, Regen ${w.rain} %';
+    BriefingRow dayRow(WxDay w, String lead) => BriefingRow('${w.emoji} $lead', WxIcons.label(w.code), trail: '${w.minText} bis ${w.maxText} · 💧 ${w.rain} %');
     if (day) {
       weather.add('Jetzt ${f.now.tempText}, ${WxIcons.label(f.now.code)}');
+      weatherRows.add(BriefingRow('${f.now.emoji} Jetzt', WxIcons.label(f.now.code), trail: f.now.tempText));
       final w = f.day(today);
-      if (w != null) weather.add(dayLine(w));
+      if (w != null) {
+        weather.add(dayLine(w));
+        weatherRows.add(dayRow(w, 'Heute'));
+      }
     } else {
       final count = range == BriefingRange.week ? 7 : 14;
       for (var i = 0; i < count; i++) {
         final w = f.day(DateTime(today.year, today.month, today.day + i));
-        if (w != null) weather.add(dayLine(w));
+        if (w == null) continue;
+        weather.add(dayLine(w));
+        weatherRows.add(dayRow(w, i == 0 ? 'Heute' : _date(w.day)));
       }
       if (range == BriefingRange.month) notes.add('Wettervorhersage gibt es nur für etwa die nächsten 14 Tage.');
     }
+    if (weatherRows.isNotEmpty && p.isNotEmpty) weatherRows.insert(0, BriefingRow('📍', p));
   }
 
   // Wetter am Ort von Terminen (nur Termine mit Ortsangabe, höchstens acht).
@@ -102,13 +132,16 @@ Future<BriefingInput> collectBriefing(
     asked++;
     try {
       final w = await ew(loc, e.start, e.allDay);
-      if (w != null) weather.add('Am Terminort $loc (${e.title}, ${_date(e.start)}${e.allDay ? '' : ' ${_time(e.start)}'}): ${w.tempText}, ${WxIcons.label(w.code)}, Regen ${w.rain} %');
+      if (w != null) {
+        weather.add('Am Terminort $loc (${e.title}, ${_date(e.start)}${e.allDay ? '' : ' ${_time(e.start)}'}): ${w.tempText}, ${WxIcons.label(w.code)}, Regen ${w.rain} %');
+        weatherRows.add(BriefingRow('${w.emoji} ${_date(e.start)}', '$loc · ${e.title}', trail: '${w.tempText} · 💧 ${w.rain} %'));
+      }
     } on Object {
       // ohne Ortswetter weiter
     }
   }
 
-  // Mails
+  // Mails (nur Betreff, kein Absender)
   var unread = 0;
   final mailLines = <String>[];
   try {
@@ -126,35 +159,56 @@ Future<BriefingInput> collectBriefing(
   } on Object {
     notes.add('Mails konnten nicht gelesen werden.');
   }
+  final mailRows = [
+    if (unread > 0) BriefingRow('$unread', unread == 1 ? 'ungelesene Mail' : 'ungelesene Mails'),
+    for (final l in mailLines.take(AiBriefing.maxMailLines)) BriefingRow('•', l),
+    if (unread > mailLines.length && mailLines.isNotEmpty) BriefingRow('', '… und ${unread - mailLines.length} weitere'),
+  ];
 
   // Angefangene Filme, Serien und Lesestücke
-  final started = [
+  final items = [
     for (final r in resume ?? ResumeReminders.collect())
-      if (r.extra['kind'] == 'kino' || r.extra['kind'] == 'pdf') r.body.isEmpty ? r.title : '${r.title} (${r.body})',
+      if (r.extra['kind'] == 'kino' || r.extra['kind'] == 'pdf') r,
   ];
+  final started = [for (final r in items) r.body.isEmpty ? r.title : '${r.title} (${r.body})'];
+  final startedRows = [
+    for (final r in items)
+      BriefingRow(r.extra['kind'] == 'kino' ? '🎬' : '📖', r.title.replaceFirst(RegExp('^Weiter(schauen|lesen): '), ''), trail: r.body),
+  ];
+
+  final calls = host.callsAllowed
+      ? [
+          for (final c in host.calls)
+            if (c.missed && !c.date.isBefore(DateTime(today.year, today.month, today.day - (day ? 2 : range.days)))) c,
+        ]
+      : <CallEntry>[];
 
   return BriefingInput(
     range: range,
     today: today,
     events: [for (final e in events) eventLine(e)],
     tasks: [for (final t in tasks) taskLine(t)],
-    missedCalls: host.callsAllowed
-        ? [
-            for (final c in host.calls)
-              if (c.missed && !c.date.isBefore(DateTime(today.year, today.month, today.day - (day ? 2 : range.days)))) '${_date(c.date)} ${_time(c.date)} ${c.label}',
-          ]
-        : const [],
+    missedCalls: [for (final c in calls) '${_date(c.date)} ${_time(c.date)} ${c.label}'],
     weather: weather,
     unreadMails: unread,
     unreadMailLines: mailLines,
     started: started,
     notes: notes,
+    sections: [
+      BriefingSection('🌤️', 'Wetter', weatherRows, empty: f == null ? 'Kein Wetter verfügbar' : ''),
+      BriefingSection('📅', 'Termine', eventRows, empty: 'Keine Termine'),
+      BriefingSection('✅', 'Aufgaben', taskRows, empty: 'Keine fälligen Aufgaben'),
+      if (host.callsAllowed) BriefingSection('📞', 'Verpasste Anrufe', [for (final c in calls) BriefingRow('${_date(c.date)} ${_time(c.date)}', c.label, warn: true)], empty: 'Keine verpassten Anrufe'),
+      BriefingSection('✉️', 'Mails', mailRows, empty: 'Keine ungelesenen Mails'),
+      BriefingSection('🎬', 'Weiterschauen und Weiterlesen', startedRows, empty: 'Nichts angefangen'),
+    ],
   );
 }
 
-/// Briefing aufrufen (Knopf in der Kopfzeile der Startseite): Zeitraum wählen, KI fragen, Fenster zeigen
-/// und den Text als ausklappbare Meldung bis zum nächsten Briefing stehen lassen.
-/// Nur nach Tipp auf den Knopf; es läuft nichts von selbst.
+/// Briefing aufrufen (Knopf in der Kopfzeile der Startseite): Zeitraum wählen, Übersicht bauen (lokal),
+/// dazu optional eine kurze KI-Einschätzung, anzeigen, unter „Erinnerungen“ speichern und als
+/// ausklappbare Meldung stehen lassen, bis das nächste Briefing abgerufen wird.
+/// Nur nach Tipp auf den Knopf; es läuft nichts von selbst. Ohne KI (oder bei KI-Fehler) gibt es die Übersicht trotzdem.
 Future<void> showBriefing(
   BuildContext context,
   DashHost host, {
@@ -173,8 +227,9 @@ Future<void> showBriefing(
       key: const Key('briefing-choose'),
       title: const Text('Briefing'),
       content: const Text(
-        'Zusammenfassung aus Wetter, Terminen, Aufgaben, verpassten Anrufen, ungelesenen Mails sowie angefangenen Filmen und Lesestücken. '
-        'Dafür gehen Betreff ungelesener Mails (ohne Absender), Termin- und Aufgabentitel samt Ort sowie Titel angefangener Filme und Bücher an den KI-Anbieter.',
+        'Übersicht aus Wetter, Terminen, Aufgaben, verpassten Anrufen, ungelesenen Mails sowie angefangenen Filmen und Lesestücken. '
+        'Die Übersicht entsteht in Feder. Ist eine KI eingerichtet, schreibt sie noch eine kurze Einschätzung dazu; dafür gehen '
+        'Betreffzeilen ungelesener Mails (ohne Absender), Termin- und Aufgabentitel samt Ort sowie Titel angefangener Filme und Bücher an den Anbieter.',
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
@@ -185,24 +240,35 @@ Future<void> showBriefing(
   if (range == null || !context.mounted) return;
   final input = await collectBriefing(host, range, now: now, loadMail: loadMail, forecast: forecast, place: place, resume: resume, eventWeather: eventWeather);
   if (!context.mounted) return;
-  final text = await aiAsk(context, title: range.title, system: AiBriefing.system(range), user: AiBriefing.request(input), maxTokens: 1500, complete: complete);
-  if (text == null || text.isEmpty || !context.mounted) return;
-  unawaited(_postNotice(range, text, platform));
-  await showDialog<void>(
-    context: context,
-    builder: (d) => AlertDialog(
-      key: const Key('briefing-result'),
-      title: Text(range.title),
-      content: SingleChildScrollView(child: SelectableText(text)),
-      actions: [
-        TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: text)), child: const Text('Kopieren')),
-        FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Schließen')),
-      ],
-    ),
+  final wantsAi = complete != null || AiClient.configured;
+  String summary = '';
+  var aiFailed = false;
+  if (wantsAi) {
+    final text = await aiAsk(context, title: range.title, system: AiBriefing.system(range), user: AiBriefing.request(input), maxTokens: 3000, complete: complete);
+    if (text == null) {
+      aiFailed = true;
+    } else {
+      summary = text.trim();
+    }
+  }
+  if (!context.mounted) return;
+  final b = SavedBriefing(
+    range: range,
+    time: now ?? DateTime.now(),
+    sections: input.sections,
+    summary: summary,
+    notes: [...input.notes, if (aiFailed) 'Die KI-Einschätzung fehlt (KI-Fehler, siehe Meldung).'],
   );
+  try {
+    stows.briefingSaved.value = BriefingStore.encodeWith(stows.briefingSaved.value, b);
+  } on Object {
+    // Speichern ist Zugabe; die Anzeige geht vor.
+  }
+  unawaited(_postNotice(b, platform));
+  await showSavedBriefing(context, b);
 }
 
-Future<void> _postNotice(BriefingRange range, String text, NoticePlatform? platform) async {
+Future<void> _postNotice(SavedBriefing b, NoticePlatform? platform) async {
   try {
     final p = platform ?? Notices.instance.platform;
     await p.init();
@@ -210,8 +276,8 @@ Future<void> _postNotice(BriefingRange range, String text, NoticePlatform? platf
     await p.show(
       NoticeRequest(
         id: briefingNoticeId,
-        title: range.title,
-        body: text,
+        title: b.range.title,
+        body: b.plain,
         channel: NoticeChannel.briefing,
         payload: const {'k': 'b'},
         quiet: true,
@@ -219,6 +285,74 @@ Future<void> _postNotice(BriefingRange range, String text, NoticePlatform? platf
       ),
     );
   } on Object {
-    // Ohne Meldungserlaubnis bleibt nur das Fenster.
+    // Ohne Meldungserlaubnis bleibt das Fenster, gespeichert ist es trotzdem.
+  }
+}
+
+/// Zeigt ein (auch gespeichertes) Briefing.
+Future<void> showSavedBriefing(BuildContext context, SavedBriefing b) => showDialog<void>(
+  context: context,
+  builder: (d) => AlertDialog(
+    key: const Key('briefing-result'),
+    title: Text('${b.range.title} · ${_date(b.time)} ${_time(b.time)}'),
+    contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+    content: SizedBox(width: 480, child: SingleChildScrollView(child: BriefingView(b))),
+    actions: [
+      TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: b.plain)), child: const Text('Kopieren')),
+      FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Schließen')),
+    ],
+  ),
+);
+
+/// Gegliederte Anzeige: Einschätzung oben, darunter je Abschnitt eine Tabelle.
+class BriefingView extends StatelessWidget {
+  const BriefingView(this.b, {super.key});
+  final SavedBriefing b;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (b.summary.isNotEmpty)
+          Container(
+            key: const Key('briefing-summary'),
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: cs.primaryContainer.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(12)),
+            child: Text(b.summary, style: t.bodyMedium),
+          ),
+        for (final s in b.sections)
+          if (s.rows.isNotEmpty || s.empty.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: Text('${s.icon}  ${s.title}', style: t.titleSmall?.copyWith(color: cs.primary, fontWeight: FontWeight.bold)),
+            ),
+            if (s.rows.isEmpty)
+              Text(s.empty, style: t.bodyMedium?.copyWith(color: cs.outline))
+            else
+              Table(
+                columnWidths: const {0: IntrinsicColumnWidth(), 1: FlexColumnWidth(), 2: IntrinsicColumnWidth()},
+                defaultVerticalAlignment: TableCellVerticalAlignment.top,
+                children: [
+                  for (final r in s.rows)
+                    TableRow(
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)))),
+                      children: [
+                        Padding(padding: const EdgeInsets.fromLTRB(0, 5, 10, 5), child: Text(r.lead, style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: r.warn ? cs.error : null))),
+                        Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Text(r.text, style: t.bodyMedium?.copyWith(color: r.warn ? cs.error : null))),
+                        Padding(padding: const EdgeInsets.fromLTRB(10, 5, 0, 5), child: Text(r.trail, textAlign: TextAlign.end, style: t.bodySmall?.copyWith(color: r.warn ? cs.error : cs.outline))),
+                      ],
+                    ),
+                ],
+              ),
+          ],
+        for (final n in b.notes)
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text('Hinweis: $n', style: t.bodySmall?.copyWith(color: cs.outline))),
+      ],
+    );
   }
 }

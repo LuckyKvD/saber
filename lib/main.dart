@@ -231,6 +231,8 @@ Future<void> startNotices() async {
       if (payload['k'] == 'm') {
         OrganizerPage.open(OrganizerTab.mail);
         App._router.go(pathToFunction(RoutePaths.home)({'subpage': HomePage.calendarSubpage}));
+      } else if (payload['k'] == 'b') {
+        App._router.go(pathToFunction(RoutePaths.home)({'subpage': HomePage.remindersSubpage}));
       } else if (payload['k'] == 'n') {
         kinoNavigatorKey.currentState?.push(MaterialPageRoute<void>(builder: (_) => const NewsPage()));
       } else if (payload['k'] == 'w') {

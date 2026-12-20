@@ -142,7 +142,8 @@ class AiClient {
                       ],
                     },
                   ],
-                  'generationConfig': {'maxOutputTokens': maxTokens},
+                  // Gemini zählt die Denkphase zum Limit: knappe Grenzen führen zu leeren Antworten.
+                  'generationConfig': {'maxOutputTokens': maxTokens < 4096 ? 4096 : maxTokens},
                 }),
               )
               .timeout(_timeout);
@@ -188,10 +189,32 @@ class AiClient {
         final parts = _first(j['candidates'])?['content']?['parts'];
         if (parts is List) text = parts.map((e) => e is Map ? (e['text'] ?? '') : '').join();
     }
-    if (text == null || text.trim().isEmpty) {
-      throw const AiException('Der Anbieter hat keinen Text geliefert (evtl. vom Sicherheitsfilter blockiert).');
-    }
+    if (text == null || text.trim().isEmpty) throw AiException(_emptyReason(p, j));
     return text.trim();
+  }
+
+  /// Warum der Anbieter keinen Text geliefert hat, soweit seine Antwort es verrät.
+  static String _emptyReason(AiProvider p, Object? j) {
+    const base = 'Der Anbieter hat keinen Text geliefert';
+    if (j is! Map) return base;
+    switch (p) {
+      case AiProvider.gemini:
+        final block = (j['promptFeedback'] is Map) ? (j['promptFeedback'] as Map)['blockReason'] : null;
+        if (block != null) return '$base: Der Sicherheitsfilter des Anbieters hat die Anfrage abgelehnt ($block).';
+        final fin = _first(j['candidates'])?['finishReason'];
+        if (fin == 'MAX_TOKENS') return '$base: Das Antwortlimit war aufgebraucht, bevor Text entstand (Denkphase des Modells).';
+        if (fin is String && fin != 'STOP') return '$base: Abbruch durch den Anbieter ($fin).';
+        return '$base (leere Antwort).';
+      case AiProvider.claude:
+        final r = j['stop_reason'];
+        if (r == 'refusal') return '$base: Das Modell hat die Antwort abgelehnt.';
+        if (r == 'max_tokens') return '$base: Das Antwortlimit war aufgebraucht.';
+        return '$base (leere Antwort).';
+      case AiProvider.mistral:
+        final r = _first(j['choices'])?['finish_reason'];
+        if (r == 'length') return '$base: Das Antwortlimit war aufgebraucht.';
+        return '$base (leere Antwort).';
+    }
   }
 
   static String _httpMessage(AiProvider p, int code, String body) {

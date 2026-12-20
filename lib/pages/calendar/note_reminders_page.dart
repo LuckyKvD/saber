@@ -5,7 +5,10 @@ import 'dart:async';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/weather/weather_warn_widgets.dart';
+import 'package:saber/data/ai/ai_briefing.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/home/dash/dash_briefing.dart';
 import 'package:saber/data/launcher/message_alert.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/notify/notices.dart';
@@ -341,10 +344,16 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
     _loadMail();
   }
 
+  List<SavedBriefing> get _briefings => BriefingStore.decode(stows.briefingSaved.value);
+
   @override
   void initState() {
     super.initState();
     _loadMail();
+    stows.briefingSaved.waitUntilRead().then((_) {
+      if (mounted) setState(() {});
+    });
+    stows.briefingSaved.addListener(_changed);
     unawaited(_loadMessages());
     LauncherApi.badges.addListener(_onBadges);
     LauncherApi.messageApps.addListener(_onBadges);
@@ -371,6 +380,7 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
   void dispose() {
     LauncherApi.badges.removeListener(_onBadges);
     LauncherApi.messageApps.removeListener(_onBadges);
+    stows.briefingSaved.removeListener(_changed);
     reminders.removeListener(_changed);
     ResumeReminders.instance.removeListener(_changed);
     super.dispose();
@@ -431,6 +441,28 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
     ];
   }
 
+  /// Die zuletzt erzeugten Briefings (Tag, Woche, Monat); Antippen öffnet sie wieder.
+  List<Widget> _briefingTiles(BuildContext context) {
+    final list = _briefings;
+    if (list.isEmpty) return const [];
+    String two(int n) => n.toString().padLeft(2, '0');
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Text('Briefings', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary)),
+      ),
+      for (final b in list)
+        ListTile(
+          key: Key('rem-briefing-${b.range.name}'),
+          leading: Icon(Icons.auto_awesome, color: Theme.of(context).colorScheme.primary),
+          title: Text(b.range.title),
+          subtitle: Text('erstellt ${two(b.time.day)}.${two(b.time.month)}. um ${two(b.time.hour)}:${two(b.time.minute)}'),
+          onTap: () => unawaited(showSavedBriefing(context, b)),
+        ),
+      const Divider(height: 1),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     _loadResume();
@@ -460,7 +492,7 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
             ),
           ),
           Expanded(
-            child: items.isEmpty && _messages.isEmpty
+            child: items.isEmpty && _messages.isEmpty && _briefings.isEmpty
                 ? const Center(
                     child: Padding(
                       padding: EdgeInsets.all(24),
@@ -472,6 +504,7 @@ class _NoteRemindersPageState extends State<NoteRemindersPage> {
                   )
                 : ListView(
                     children: [
+                      if (_filter == null) ..._briefingTiles(context),
                       if (_filter == null) ..._messageTiles(context),
                       for (final it in items)
                         ListTile(

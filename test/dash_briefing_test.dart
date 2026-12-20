@@ -60,6 +60,14 @@ void main() {
     expect(day.weather.join('\n'), contains('Am Terminort Raum 2'));
     expect(day.started.length, 2, reason: 'Filme und Bücher, keine Schnellaufnahmen');
     expect(day.notes.join(), contains('Kein Wetter'));
+    final titles = [for (final x in day.sections) x.title];
+    expect(titles, containsAll(['Wetter', 'Termine', 'Aufgaben', 'Mails']));
+    final mails = day.sections.firstWhere((x) => x.title == 'Mails').rows;
+    expect(mails.first.lead, '3');
+    expect(mails.map((r) => r.text).join(), contains('Rechnung Dezember'));
+    final wx = day.sections.firstWhere((x) => x.title == 'Wetter').rows;
+    expect(wx.single.text, contains('Raum 2'), reason: 'Terminort-Wetter als Zeile');
+    expect(wx.single.lead, contains('☀️'));
 
     final week = await collectBriefing(host, BriefingRange.week, now: DateTime(2026, 12, 20, 9), loadMail: _mail, resume: _resume);
     expect(week.events.join('\n'), contains('Zahnarzt'));
@@ -120,14 +128,18 @@ void main() {
     expect(seen.single, contains('Beispielfilm'));
     expect(seen.single, contains('Beispielbuch'));
     expect(find.byKey(const Key('briefing-result')), findsOneWidget);
+    expect(find.byKey(const Key('briefing-summary')), findsOneWidget);
     expect(find.textContaining('Ruhiger Tag.'), findsWidgets);
+    expect(find.textContaining('Termine'), findsWidgets);
+    expect(find.textContaining('Zahnarzt'), findsWidgets);
     final n = platform.shown[briefingNoticeId]!;
     expect(n.channel, NoticeChannel.briefing);
     expect(n.persistent, isTrue);
-    expect(n.body, 'Ruhiger Tag.');
+    expect(n.body, startsWith('Ruhiger Tag.'));
+    expect(n.body, contains('Zahnarzt'));
   });
 
-  testWidgets('Briefing: KI-Fehler gibt kein Ergebnisfenster und keine Meldung', (tester) async {
+  testWidgets('Briefing: bei KI-Fehler gibt es die Übersicht trotzdem, mit Hinweis', (tester) async {
     final host = FakeHost(now: DateTime(2026, 12, 20, 9));
     final platform = _Platform();
     await tester.pumpWidget(app(host, seen: [], platform: platform, fail: () async => throw Exception('Netz weg')));
@@ -135,8 +147,37 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('briefing-day')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('KI-Fehler'), findsOneWidget);
-    expect(find.byKey(const Key('briefing-result')), findsNothing);
-    expect(platform.shown, isEmpty);
+    expect(find.byKey(const Key('briefing-result')), findsOneWidget);
+    expect(find.byKey(const Key('briefing-summary')), findsNothing);
+    expect(find.textContaining('KI-Einschätzung fehlt'), findsOneWidget);
+    expect(find.textContaining('Besprechung Vorstand'), findsWidgets);
+    expect(platform.shown[briefingNoticeId], isNotNull);
+  });
+
+  test('Gespeicherte Briefings: Rundlauf und je Zeitraum nur das neueste', () {
+    SavedBriefing mk(BriefingRange r, int min, String sum) => SavedBriefing(
+      range: r,
+      time: DateTime(2026, 12, 20, 9, min),
+      summary: sum,
+      notes: const ['Hinweis'],
+      sections: const [
+        BriefingSection('📅', 'Termine', [BriefingRow('09:00', 'Besprechung', trail: 'Raum 2', warn: true)], empty: 'Keine Termine'),
+        BriefingSection('✅', 'Aufgaben', [], empty: 'Keine fälligen Aufgaben'),
+      ],
+    );
+    var raw = BriefingStore.encodeWith('', mk(BriefingRange.day, 1, 'a'));
+    raw = BriefingStore.encodeWith(raw, mk(BriefingRange.week, 2, 'b'));
+    raw = BriefingStore.encodeWith(raw, mk(BriefingRange.day, 3, 'c'));
+    final list = BriefingStore.decode(raw);
+    expect(list.length, 2);
+    expect(list.first.range, BriefingRange.day, reason: 'neuestes zuerst');
+    expect(list.first.summary, 'c');
+    final d = list.first;
+    expect(d.sections.first.rows.single.warn, isTrue);
+    expect(d.sections.first.rows.single.trail, 'Raum 2');
+    expect(d.sections.last.empty, 'Keine fälligen Aufgaben');
+    expect(d.plain, contains('📅 Termine'));
+    expect(d.plain, contains('Besprechung'));
+    expect(BriefingStore.decode('kaputt'), isEmpty);
   });
 }
