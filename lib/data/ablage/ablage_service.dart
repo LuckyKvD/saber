@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_crypto.dart';
@@ -14,6 +15,7 @@ import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/net/net_blocked.dart';
 import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
 
 /// Verbindet Einstellungen und Schlüssel mit der Ablage.
 abstract class AblageService {
@@ -55,6 +57,41 @@ abstract class AblageService {
 
   static void cancel() => _cancel = true;
 
+  static File? _lockFile;
+  static DateTime _touched = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Sperre über alle Isolate (Vordergrund und Hintergrund-Job): nur ein Abgleich zur Zeit.
+  /// Sie veraltet nach 5 Minuten ohne Lebenszeichen (beendete App); ein laufender Abgleich erneuert sie.
+  static Future<bool> _acquire() async {
+    final d = await getApplicationSupportDirectory();
+    final f = File('${d.path}/ablage_sync.lock');
+    if (f.existsSync() && DateTime.now().difference(f.lastModifiedSync()) < const Duration(minutes: 5)) return false;
+    await f.writeAsString('${DateTime.now().millisecondsSinceEpoch}');
+    _lockFile = f;
+    _touched = DateTime.now();
+    return true;
+  }
+
+  static void _heartbeat() {
+    final f = _lockFile;
+    if (f == null || DateTime.now().difference(_touched) < const Duration(seconds: 30)) return;
+    _touched = DateTime.now();
+    try {
+      f.setLastModifiedSync(DateTime.now());
+    } on Object {
+      // egal
+    }
+  }
+
+  static Future<void> _release() async {
+    try {
+      await _lockFile?.delete();
+    } on Object {
+      // egal
+    }
+    _lockFile = null;
+  }
+
   static Future<File> _stateFile() async {
     final d = await getApplicationSupportDirectory();
     return File('${d.path}/ablage_sync_seen.json');
@@ -63,6 +100,7 @@ abstract class AblageService {
   static Future<AblageSyncResult?> syncNow({bool confirmDeletes = false, bool background = false}) async {
     if (running.value) return null;
     if (!unlocked || !hasLocation) return null;
+    if (!await _acquire()) return null;
     running.value = true;
     _cancel = false;
     NetPolicy.activeJob = _allowOnceNext ? jobId : null;
@@ -89,6 +127,7 @@ abstract class AblageService {
         confirmDeletes: confirmDeletes,
         cancelled: () => _cancel,
         onStatus: (t) {
+          _heartbeat();
           status.value = t;
           // Der Vordergrunddienst startet erst, wenn wirklich übertragen wird (kein Aufblitzen bei leeren Läufen).
           if (!service && t.startsWith('Lade ')) {
@@ -96,7 +135,10 @@ abstract class AblageService {
             PlatformServiceBridge.start('Ablage wird abgeglichen').catchError((Object _) {});
           }
         },
-        onProgress: (d, t) => progress.value = (d, t),
+        onProgress: (d, t) {
+          _heartbeat();
+          progress.value = (d, t);
+        },
       );
       lastResult = res;
       stows.ablageLastSync.value = DateTime.now().millisecondsSinceEpoch;
@@ -119,6 +161,7 @@ abstract class AblageService {
           // egal
         }
       }
+      await _release();
       NetPolicy.activeJob = null;
       progress.value = null;
       status.value = '';
@@ -151,12 +194,13 @@ abstract class AblageService {
 abstract class PlatformServiceBridge {
   const PlatformServiceBridge._();
 
+  // Der Ablage-Kanal verlangt bei jedem Aufruf eine Ordneradresse (auch wenn sie hier unbenutzt bleibt).
   static Future<void> start(String text) async {
-    await SafBackend.invoke('ablSvcStart', {'text': text});
+    await SafBackend.invoke('ablSvcStart', {'uri': stows.ablageTree.value, 'text': text});
   }
 
   static Future<void> stop() async {
-    await SafBackend.invoke('ablSvcStop', const {});
+    await SafBackend.invoke('ablSvcStop', {'uri': stows.ablageTree.value});
   }
 }
 
@@ -194,4 +238,30 @@ abstract class AblageAuto {
       // automatisch und leise: Fehler stehen im Abgleich-Abschnitt
     }
   }
+}
+
+/// Ablage-Abgleich im Hintergrund (WorkManager, mindestens alle 15 Minuten, nur wenn der Schalter an ist).
+Future<bool> runAblageBackground() async {
+  await Future.wait([
+    stows.ablageSync.waitUntilRead(),
+    stows.ablageTree.waitUntilRead(),
+    stows.ablageKeepLocal.waitUntilRead(),
+    stows.ablageTrashDays.waitUntilRead(),
+    stows.ablageDevice.waitUntilRead(),
+    stows.ablageTreeName.waitUntilRead(),
+    stows.key.waitUntilRead(),
+    NextcloudDav.waitReady(),
+  ]);
+  if (!stows.ablageSync.value || !AblageService.hasLocation || !AblageService.unlocked) return true;
+  // Im Hintergrund-Motor gibt es nur den Zusatzkanal der Ablage.
+  const ch = MethodChannel('de.luckykvd.feder/ablagebg');
+  SafBackend.invoke = (m, a) => ch.invokeMethod<Object?>(m, a);
+  // Ein Hintergrundlauf darf etwa 10 Minuten dauern; Feder hört vorher sauber auf und macht beim nächsten Mal weiter.
+  final stop = Timer(const Duration(minutes: 8), AblageService.cancel);
+  try {
+    await AblageService.syncNow(background: true);
+  } finally {
+    stop.cancel();
+  }
+  return true;
 }

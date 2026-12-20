@@ -21,6 +21,14 @@ class FederNetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
         channel = MethodChannel(binding.binaryMessenger, "de.luckykvd.feder/netinfo").also { it.setMethodCallHandler(this) }
+        // Ablage-Ordnerzugang für Hintergrundläufe: die App hängt ihren Kanal an jeden Motor (Reflexion, das Plugin kennt die App nicht).
+        try {
+            Class.forName("com.adilhanney.saber.AblageBg")
+                .getMethod("attach", io.flutter.plugin.common.BinaryMessenger::class.java, Context::class.java)
+                .invoke(null, binding.binaryMessenger, binding.applicationContext)
+        } catch (e: Throwable) {
+            // ohne App-Klasse (Tests) einfach nicht anhängen
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {

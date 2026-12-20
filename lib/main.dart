@@ -373,6 +373,7 @@ void setupBackgroundSync() {
   Workmanager().initialize(doBackgroundSync);
   setupNoticeTask();
   setupMailTask();
+  setupAblageTask();
   setupWeatherTask();
 
   const uniqueName = 'background-sync';
@@ -479,6 +480,38 @@ void setupWeatherTask() {
   }
 }
 
+const ablageTaskName = 'feder-ablage-sync';
+
+/// Ablage-Abgleich mit Nextcloud im Hintergrund (Android: frühestens alle 15 Minuten), solange der Schalter an ist.
+void setupAblageTask() {
+  if (!Platform.isAndroid) return;
+  Future<void> apply({bool replace = false}) async {
+    await Future.wait([
+      stows.ablageSync.waitUntilRead(),
+      stows.ablageTree.waitUntilRead(),
+      stows.syncMobileData.waitUntilRead(),
+      stows.syncRoaming.waitUntilRead(),
+    ]);
+    if (!stows.ablageSync.value || stows.ablageTree.value.isEmpty) {
+      await Workmanager().cancelByUniqueName(ablageTaskName);
+      return;
+    }
+    if (replace) await Workmanager().cancelByUniqueName(ablageTaskName);
+    await Workmanager().registerPeriodicTask(
+      ablageTaskName,
+      ablageTaskName,
+      frequency: const Duration(minutes: 15),
+      existingWorkPolicy: replace ? ExistingPeriodicWorkPolicy.replace : ExistingPeriodicWorkPolicy.keep,
+      constraints: Constraints(networkType: SyncOptions.network(mobile: stows.syncMobileData.value, roaming: stows.syncRoaming.value)),
+    );
+  }
+
+  unawaited(apply());
+  for (final s in [stows.ablageSync, stows.ablageTree, stows.syncMobileData, stows.syncRoaming]) {
+    s.addListener(() => unawaited(apply(replace: true)));
+  }
+}
+
 /// Feder-Post: Abruf der Posteingänge im Hintergrund (Android: mindestens 15 Minuten).
 void setupMailTask() {
   if (!Platform.isAndroid) return;
@@ -525,6 +558,7 @@ void doBackgroundSync() {
     if (!await NetPolicy.backgroundOk()) return widgetDoneHref(task) == null;
     if (task == noticeTaskName) return runNoticeBackground();
     if (task == mailTaskName) return runMailBackground();
+    if (task == ablageTaskName) return runAblageBackground();
     if (task == weatherTaskName) return runWeatherBackground();
     final doneHref = widgetDoneHref(task);
     if (doneHref != null) return runWidgetDone(doneHref);

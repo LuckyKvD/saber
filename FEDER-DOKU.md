@@ -1964,3 +1964,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Fehler: Der Text „Lade herunter (x von y)“ und der Balken wurden nicht aktualisiert; der Balken zählte nur innerhalb einer Datei und meldete bei kleinen Dateien nichts.
 - Jetzt: Dateizähler („x von y“), Gesamtfortschritt in MB und Prozent und ein Balken über den ganzen Lauf, getrennt für Hochladen und Herunterladen. Die Anzeige aktualisiert sich bei jedem Schritt.
+
+## Version 1.47.7 – Ablage-Abgleich im Hintergrund
+
+- **Hintergrund-Job:** Ist „Mit Nextcloud abgleichen“ an, plant Feder einen WorkManager-Job (frühestens alle 15 Minuten, Android entscheidet nach Akku und Energiesparregeln). Er nutzt dieselben Netzregeln wie ein Hintergrundlauf (Mobilfunk, Roaming, EU/EWR, Datensparmodus) und fragt nie nach.
+- **Ordnerzugriff im Hintergrund:** Der Hintergrund-Motor hat die Kanäle der Hauptaktivität nicht. Das Plugin `feder_net` hängt deshalb bei jedem Flutter-Motor den Zusatzkanal `de.luckykvd.feder/ablagebg` der App an (Reflexion auf `AblageBg`, nur Ablage-Methoden, nur App-Kontext).
+- **Laufzeit:** Ein Hintergrundlauf hört nach 8 Minuten sauber auf (Android erlaubt etwa 10); der nächste setzt fort.
+- **Sperre:** Eine Sperrdatei verhindert, dass Vordergrund und Hintergrund gleichzeitig abgleichen. Sie veraltet nach 5 Minuten ohne Lebenszeichen; ein laufender Abgleich erneuert sie.
+- **Reparatur:** Dem Aufruf, der die Benachrichtigung „Feder-Ablage“ startet, fehlte die Ordneradresse, die der Kanal bei jedem Aufruf verlangt; die Benachrichtigung kam dadurch nie. Behoben.
+- **Unsicher:** Ob Android aus dem Hintergrund-Lauf die Benachrichtigung zulässt (ab Android 12 für Dienste im Hintergrund eingeschränkt); ohne sie läuft der Abgleich trotzdem. Ob der Hintergrund-Motor den Schlüssel liest, ist nur für Mail und Nextcloud belegt, nicht für die Ablage.
