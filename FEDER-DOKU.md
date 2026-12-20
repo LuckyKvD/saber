@@ -1876,3 +1876,7 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
   - Termine und Aufgaben finden: Vorschlagsliste. „Anlegen“ öffnet den Termin- bzw. Aufgaben-Editor mit Vorgaben (Titel, Zeit, Ort, Frist); gespeichert wird nur dort.
 - Startseite, Widget „Tagesübersicht“: Stern-Knopf für das Tagesbriefing aus heutigen Terminen, fälligen Aufgaben und verpassten Anrufen.
 - An die KI gehen nur der jeweilige Mailtext (höchstens 12 000 Zeichen) bzw. die Briefing-Zeilen. Anbieter und Schlüssel stehen unter Einstellungen → KI.
+
+## Version 1.42.1: Agenda-Widget mit Kalenderfarben
+
+- Das Agenda-Widget zeigt bei Terminen einen Farbstreifen in der Farbe des Kalenders und bei Aufgaben das Kästchen in der Farbe der Aufgabenliste (wie bisher im Aufgaben-Widget).

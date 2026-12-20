@@ -191,14 +191,14 @@ Widget _agenda(BuildContext context, DashHost host, DashItem item, DashSize size
           dense: true,
           visualDensity: VisualDensity.compact,
           leading: SizedBox(
-            width: 64,
+            width: 72,
             child: Row(
               children: [
                 InkResponse(
                   key: Key('agenda-task-check-${t.uid ?? t.title}'),
                   onTap: () => host.completeTask(t),
                   radius: 18,
-                  child: const Icon(Icons.check_box_outline_blank, size: 20),
+                  child: Icon(Icons.check_box_outline_blank, size: 20, color: t.shownColor == null ? null : Color(t.shownColor!)),
                 ),
                 if (t.dueHasTime) Padding(padding: const EdgeInsets.only(left: 4), child: Text('${dashTwo(t.due!.hour)}:${dashTwo(t.due!.minute)}', style: const TextStyle(fontSize: 12))),
               ],
@@ -214,7 +214,16 @@ Widget _agenda(BuildContext context, DashHost host, DashItem item, DashSize size
         ListTile(
           dense: true,
           visualDensity: VisualDensity.compact,
-          leading: SizedBox(width: 64, child: Text(ev.allDay ? 'ganztägig' : '${dashTwo(ev.start.hour)}:${dashTwo(ev.start.minute)}')),
+          leading: SizedBox(
+            width: 72,
+            child: Row(
+              children: [
+                if (ev.shownColor != null)
+                  Container(key: Key('agenda-event-color-${ev.title}'), width: 4, height: 28, margin: const EdgeInsets.only(right: 6), decoration: BoxDecoration(color: Color(ev.shownColor!), borderRadius: BorderRadius.circular(2))),
+                Flexible(child: Text(ev.allDay ? 'ganztägig' : '${dashTwo(ev.start.hour)}:${dashTwo(ev.start.minute)}', maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
+          ),
           title: Text(ev.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: (ev.location ?? '').isEmpty ? null : Text(ev.location!, maxLines: 1, overflow: TextOverflow.ellipsis),
           onTap: () => host.editEvent(ev),

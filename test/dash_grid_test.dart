@@ -257,6 +257,20 @@ void main() {
       });
     }
 
+    testWidgets('Agenda zeigt die Farbe des Kalenders bei Terminen', (tester) async {
+      final layout = DashLayout(cols: 12, items: [const DashItem(id: 'agenda-1', type: 'agenda', x: 0, y: 0, w: 6, h: 10)]);
+      final host = FakeHost();
+      final today = DateTime.now();
+      final d = DateTime(today.year, today.month, today.day);
+      host.events = [
+        DavEvent(title: 'Mit Farbe', start: d.add(const Duration(hours: 23)), end: d.add(const Duration(hours: 23, minutes: 30)), allDay: false, calendar: 'Privat', calendarColor: 0xFF00AA00),
+        DavEvent(title: 'Ohne Farbe', start: d.add(const Duration(hours: 23, minutes: 31)), end: d.add(const Duration(hours: 23, minutes: 50)), allDay: false, calendar: 'Arbeit'),
+      ];
+      await pump(tester, layout: layout, host: host);
+      expect(find.byKey(const Key('agenda-event-color-Mit Farbe')), findsOneWidget);
+      expect(find.byKey(const Key('agenda-event-color-Ohne Farbe')), findsNothing);
+    });
+
     testWidgets('Groß: volle Liste mit Tagesüberschriften', (tester) async {
       final layout = DashLayout(cols: 12, items: [const DashItem(id: 'termine-1', type: 'termine', x: 0, y: 0, w: 6, h: 8)]);
       await pump(tester, layout: layout);
