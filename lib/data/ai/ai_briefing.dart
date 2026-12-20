@@ -51,9 +51,9 @@ class AiBriefing {
     return 'Du schreibst ein Briefing auf Deutsch für $span aus den gelieferten Angaben: Wetter, Termine, Aufgaben, '
         'verpasste Anrufe, ungelesene Mails, angefangene Filme und Serien sowie angefangene Lesestücke. '
         'Antworte ohne Einleitung und ohne Markdown-Zeichen. Aufbau: ein Satz zur Lage, dann die Abschnitte '
-        '„Wetter:“, „Termine:“, „Aufgaben:“ (überfällige zuerst), „Mails:“ (Anzahl, dann das Wichtigste), '
+        '„Wetter:“, „Termine:“, „Aufgaben:“ (überfällige zuerst), „Mails:“ (Anzahl, dann das Wichtigste nach Betreff; Absender sind nicht bekannt), '
         '„Weiterschauen und Weiterlesen:“. Lass einen Abschnitt weg, wenn dazu nichts geliefert wurde. $extra '
-        'Nenne nur, was geliefert wurde; erfinde nichts, auch keine Wetterwerte. Höchstens zwanzig Zeilen.';
+        'Zeilen „Am Terminort“ sind Wetter am Ort eines Termins. Nenne nur, was geliefert wurde; erfinde nichts, auch keine Wetterwerte. Höchstens zwanzig Zeilen.';
   }
 
   static String _two(int n) => n.toString().padLeft(2, '0');

@@ -15,6 +15,8 @@ import 'package:saber/pages/mail/mail_ai.dart';
 /// Nummer der Briefing-Meldung: ein neues Briefing ersetzt das vorige.
 const briefingNoticeId = 7340;
 
+typedef BriefingEventWeather = Future<WxPoint?> Function(String location, DateTime when, bool allDay);
+
 typedef BriefingMailLoader = Future<DashMailData> Function(int n, bool unreadOnly);
 
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -32,6 +34,7 @@ Future<BriefingInput> collectBriefing(
   WxForecast? forecast,
   String? place,
   List<ResumeItem>? resume,
+  BriefingEventWeather? eventWeather,
 }) async {
   final n = now ?? DateTime.now();
   final today = DateTime(n.year, n.month, n.day);
@@ -90,6 +93,21 @@ Future<BriefingInput> collectBriefing(
     }
   }
 
+  // Wetter am Ort von Terminen (nur Termine mit Ortsangabe, höchstens acht).
+  final ew = eventWeather ?? (l, w, a) => Weather.instance.forEvent(l, w, allDay: a);
+  var asked = 0;
+  for (final e in events) {
+    final loc = (e.location ?? '').trim();
+    if (loc.isEmpty || asked >= 8) continue;
+    asked++;
+    try {
+      final w = await ew(loc, e.start, e.allDay);
+      if (w != null) weather.add('Am Terminort $loc (${e.title}, ${_date(e.start)}${e.allDay ? '' : ' ${_time(e.start)}'}): ${w.tempText}, ${WxIcons.label(w.code)}, Regen ${w.rain} %');
+    } on Object {
+      // ohne Ortswetter weiter
+    }
+  }
+
   // Mails
   var unread = 0;
   final mailLines = <String>[];
@@ -102,7 +120,7 @@ Future<BriefingInput> collectBriefing(
     } else {
       unread = m.unread;
       for (final h in m.items) {
-        mailLines.add('${h.fromLabel}: ${h.subject.isEmpty ? '(kein Betreff)' : h.subject}');
+        mailLines.add(h.subject.isEmpty ? '(kein Betreff)' : h.subject);
       }
     }
   } on Object {
@@ -146,6 +164,7 @@ Future<void> showBriefing(
   WxForecast? forecast,
   String? place,
   List<ResumeItem>? resume,
+  BriefingEventWeather? eventWeather,
   DateTime? now,
 }) async {
   final range = await showDialog<BriefingRange>(
@@ -155,7 +174,7 @@ Future<void> showBriefing(
       title: const Text('Briefing'),
       content: const Text(
         'Zusammenfassung aus Wetter, Terminen, Aufgaben, verpassten Anrufen, ungelesenen Mails sowie angefangenen Filmen und Lesestücken. '
-        'Dafür gehen Absender und Betreff ungelesener Mails, Termin- und Aufgabentitel sowie Titel angefangener Filme und Bücher an den KI-Anbieter.',
+        'Dafür gehen Betreff ungelesener Mails (ohne Absender), Termin- und Aufgabentitel samt Ort sowie Titel angefangener Filme und Bücher an den KI-Anbieter.',
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
@@ -164,7 +183,7 @@ Future<void> showBriefing(
     ),
   );
   if (range == null || !context.mounted) return;
-  final input = await collectBriefing(host, range, now: now, loadMail: loadMail, forecast: forecast, place: place, resume: resume);
+  final input = await collectBriefing(host, range, now: now, loadMail: loadMail, forecast: forecast, place: place, resume: resume, eventWeather: eventWeather);
   if (!context.mounted) return;
   final text = await aiAsk(context, title: range.title, system: AiBriefing.system(range), user: AiBriefing.request(input), maxTokens: 1500, complete: complete);
   if (text == null || text.isEmpty || !context.mounted) return;

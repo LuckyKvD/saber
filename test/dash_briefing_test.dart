@@ -4,6 +4,7 @@ import 'package:saber/data/ai/ai_briefing.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/notify/notice_platform.dart';
 import 'package:saber/data/notify/resume_reminders.dart';
+import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/pages/home/dash/dash_briefing.dart';
 import 'package:saber/pages/home/dash/dash_extra.dart' show DashMailData;
 
@@ -44,16 +45,19 @@ final _resume = [
   const ResumeItem(key: 'v:1', title: 'Schnellaufnahme', body: '', extra: {'kind': 'voice'}, recent: 3, hour: 19),
 ];
 
+Future<WxPoint?> _ew(String l, DateTime w, bool a) async => const WxPoint(code: 0, temp: 4, rain: 10);
+
 void main() {
   test('Briefing sammelt Termine, Aufgaben, Anrufe, Mails und Angefangenes je Zeitraum', () async {
     final host = FakeHost(now: DateTime(2026, 12, 20, 9));
-    final day = await collectBriefing(host, BriefingRange.day, now: DateTime(2026, 12, 20, 9), loadMail: _mail, resume: _resume);
+    final day = await collectBriefing(host, BriefingRange.day, now: DateTime(2026, 12, 20, 9), loadMail: _mail, resume: _resume, eventWeather: _ew);
     expect(day.events.join('\n'), contains('Besprechung Vorstand'));
     expect(day.events.join('\n'), isNot(contains('Zahnarzt')));
     expect(day.tasks.join('\n'), contains('Protokoll schreiben'));
     expect(day.tasks.join('\n'), isNot(contains('Irgendwann')));
     expect(day.unreadMails, 3);
-    expect(day.unreadMailLines.single, contains('Rechnung Dezember'));
+    expect(day.unreadMailLines.single, 'Rechnung Dezember', reason: 'ohne Absender');
+    expect(day.weather.join('\n'), contains('Am Terminort Raum 2'));
     expect(day.started.length, 2, reason: 'Filme und Bücher, keine Schnellaufnahmen');
     expect(day.notes.join(), contains('Kein Wetter'));
 
@@ -83,6 +87,7 @@ void main() {
             now: DateTime(2026, 12, 20, 9),
             loadMail: _mail,
             resume: _resume,
+            eventWeather: _ew,
             platform: platform,
             complete: ({required system, required user, maxTokens = 0}) async {
               seen.add(user);
@@ -110,6 +115,8 @@ void main() {
     expect(seen.length, 1);
     expect(seen.single, contains('Zahnarzt'));
     expect(seen.single, contains('Rechnung Dezember'));
+    expect(seen.single, isNot(contains('Frau Muster')));
+    expect(seen.single, isNot(contains('example.org')));
     expect(seen.single, contains('Beispielfilm'));
     expect(seen.single, contains('Beispielbuch'));
     expect(find.byKey(const Key('briefing-result')), findsOneWidget);
