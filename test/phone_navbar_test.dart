@@ -33,7 +33,7 @@ void main() {
         expect(r.width, greaterThanOrEqualTo(22), reason: 'Reiter $i breit genug zum Tippen');
       }
       await tester.tap(buttons.at(9));
-      expect(tapped, 10); // Einstellungen (Rechner und Dokumente stehen unter „Office“)
+      expect(tapped, 11); // Einstellungen (Dokumente, Tabellen, Ablage und Rechner stehen unter „Office“)
     });
   }
 }
