@@ -40,7 +40,8 @@ abstract class AblageService {
     if (!unlocked) throw const AblageException('Feder ist nicht entsperrt (Verschlüsselung nicht aktiv).');
     if (!hasLocation) throw const AblageException('Es ist noch kein Speicherort gewählt.');
     final key = await AblageCrypto.deriveKey(FederSession.masterKey);
-    return AblageStore(SafBackend(stows.ablageTree.value), Uint8List.fromList(key), device: deviceName);
+    final dir = await getApplicationSupportDirectory();
+    return AblageStore(SafBackend(stows.ablageTree.value), Uint8List.fromList(key), device: deviceName, indexFile: File('${dir.path}/ablage_index.fai'));
   }
 
   // ---- Abgleich --------------------------------------------------------------------------------

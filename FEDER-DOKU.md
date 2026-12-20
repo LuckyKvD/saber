@@ -1973,3 +1973,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Sperre:** Eine Sperrdatei verhindert, dass Vordergrund und Hintergrund gleichzeitig abgleichen. Sie veraltet nach 5 Minuten ohne Lebenszeichen; ein laufender Abgleich erneuert sie.
 - **Reparatur:** Dem Aufruf, der die Benachrichtigung „Feder-Ablage“ startet, fehlte die Ordneradresse, die der Kanal bei jedem Aufruf verlangt; die Benachrichtigung kam dadurch nie. Behoben.
 - **Unsicher:** Ob Android aus dem Hintergrund-Lauf die Benachrichtigung zulässt (ab Android 12 für Dienste im Hintergrund eingeschränkt); ohne sie läuft der Abgleich trotzdem. Ob der Hintergrund-Motor den Schlüssel liest, ist nur für Mail und Nextcloud belegt, nicht für die Ablage.
+
+## Version 1.47.8 – Ablage: schnelles Einlesen
+
+- Fehler: Beim Öffnen der Ablage wurde jede Beschreibungsdatei (`.fam`) einzeln vom Speicher gelesen, mit zwei Zugriffen je Datei (Größe, Inhalt), nacheinander und bei jedem Öffnen und nach jeder Aktion neu. Mit mehreren hundert Dokumenten dauerte das auf langsamem Speicher sehr lange.
+- Jetzt: Beschreibungsdateien ändern sich nie (jede Änderung ist eine neue Datei), deshalb merkt sich Feder gelesene Dateien in einem lokalen Merkzettel (`ablage_index.fai`). Er ist mit dem Ablage-Schlüssel verschlüsselt (wie die Beschreibungsdateien selbst), enthält also keine Klartext-Namen, und lässt sich bei Fehlern gefahrlos neu aufbauen. Gelesen werden nur noch neue Dateien der jeweils jüngsten Fassung, sechs gleichzeitig, mit der Größe aus der Ordnerliste.
+- Der Inhalt der Dokumente wird dabei nie angefasst; Prüfungen beim Öffnen, Hochladen und Laden bleiben unverändert.

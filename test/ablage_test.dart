@@ -209,6 +209,38 @@ void main() {
       expect(r.cancelled, isTrue);
       expect((await store.scan()).orphans, isEmpty);
     });
+    test('Merkzettel: zweites Einlesen liest keine Meta-Datei mehr; neuer Start mit Merkzettel auch nicht; falscher Schlüssel baut neu auf', () async {
+      final idx = File('${tmp.path}/index.fai');
+      final f = src('a.bin', _bytes(10));
+      final b1 = _CountingBackend(backend);
+      final s1 = AblageStore(b1, _key(), useIsolate: false, indexFile: idx);
+      for (var i = 0; i < 4; i++) {
+        await s1.add(name: 'd$i.bin', folder: '', source: FileSource(f), modified: i);
+      }
+      b1.reads = 0;
+      final first = await s1.scan();
+      expect(first.docs.length, 4);
+      expect(b1.reads, greaterThan(0));
+      b1.reads = 0;
+      expect((await s1.scan()).docs.length, 4);
+      expect(b1.reads, 0);
+      // neuer Start (leerer Speicher), Merkzettel auf der Platte
+      final b2 = _CountingBackend(backend);
+      final s2 = AblageStore(b2, _key(), useIsolate: false, indexFile: idx);
+      expect((await s2.scan()).docs.length, 4);
+      expect(b2.reads, 0);
+      // Klartext-Namen stehen nicht im Merkzettel
+      expect(utf8.decode(idx.readAsBytesSync(), allowMalformed: true).contains('d0.bin'), isFalse);
+      // anderer Schlüssel: Merkzettel unbrauchbar, Meta-Dateien nicht lesbar -> kein Absturz, nichts erfunden
+      final s3 = AblageStore(_CountingBackend(backend), _key(5), useIsolate: false, indexFile: idx);
+      final r3 = await s3.scan();
+      expect(r3.docs, isEmpty);
+      expect(r3.broken, isNotEmpty);
+      // Umbenennen: neue Fassung wird gelesen, alte Datei fliegt aus dem Merkzettel
+      final d = (await s1.scan()).docs.first;
+      await s1.rename(d, 'neu.bin');
+      expect((await s1.scan()).docs.map((x) => x.name), contains('neu.bin'));
+    });
   });
 }
 
@@ -219,4 +251,27 @@ class _ShortSource implements AblageSource {
   final int have;
   @override
   Future<Uint8List> read(int offset, int length) async => Uint8List(offset >= have ? 0 : (have - offset).clamp(0, length));
+}
+
+class _CountingBackend implements AblageBackend {
+  _CountingBackend(this.inner);
+  final AblageBackend inner;
+  int reads = 0;
+  @override
+  Future<List<AblageFile>> list() => inner.list();
+  @override
+  Future<Uint8List> read(String name, int offset, int length) {
+    reads++;
+    return inner.read(name, offset, length);
+  }
+  @override
+  Future<void> create(String name, Uint8List first) => inner.create(name, first);
+  @override
+  Future<void> append(String name, Uint8List more) => inner.append(name, more);
+  @override
+  Future<int> size(String name) => inner.size(name);
+  @override
+  Future<void> delete(String name) => inner.delete(name);
+  @override
+  Future<void> rename(String from, String to) => inner.rename(from, to);
 }

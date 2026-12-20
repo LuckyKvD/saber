@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -157,13 +158,19 @@ class AblageException implements Exception {
 /// Schreiben zwei Geräte gleichzeitig dieselbe Fassung, bleiben beide Dateien erhalten (verschiedene `tag`);
 /// die Anzeige zeigt dann die jüngere als Dokument und die andere als „Konflikt“-Kopie – ganz ohne Absprache.
 class AblageStore {
-  AblageStore(this.backend, this.key, {Random? random, this.useIsolate = true, this.device = 'Gerät', DateTime Function()? clock})
+  AblageStore(this.backend, this.key, {Random? random, this.useIsolate = true, this.device = 'Gerät', DateTime Function()? clock, this.indexFile})
     : _rnd = random ?? Random.secure(),
       _clock = clock ?? DateTime.now;
 
   final AblageBackend backend;
   final Uint8List key;
   final bool useIsolate;
+
+  /// Verschlüsselter Merkzettel der schon gelesenen Meta-Dateien (nur lokal, nur mit dem Ablage-Schlüssel lesbar).
+  /// Meta-Dateien ändern sich nie (neue Fassung = neue Datei), darum gilt ein Eintrag für immer.
+  final File? indexFile;
+  Map<String, AblageDoc>? _index;
+  static final _indexId = Uint8List(16);
 
   /// Name dieses Geräts (erscheint in Konflikt-Kopien).
   final String device;
@@ -188,8 +195,77 @@ class AblageStore {
   // ---- Lesen ---------------------------------------------------------------------------------
 
   /// Liest die Ablage. [cloudOnlyOk]: fehlende Inhaltsdateien sind erlaubt („Nur bei Bedarf laden“).
+  Future<Map<String, AblageDoc>> _loadIndex() async {
+    final cached = _index;
+    if (cached != null) return cached;
+    final out = <String, AblageDoc>{};
+    final f = indexFile;
+    if (f != null && f.existsSync()) {
+      try {
+        final plain = await AblageCrypto.openAll(key, await f.readAsBytes(), expectKind: AblageCrypto.kindMeta, expectId: _indexId);
+        final j = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
+        for (final e in j.entries) {
+          final m = _meta.firstMatch(e.key);
+          if (m == null) continue;
+          out[e.key] = AblageDoc.fromJson(e.value as Map<String, dynamic>, tag: m.group(3) ?? '');
+        }
+      } on Object {
+        out.clear(); // beschädigt oder anderer Schlüssel: neu aufbauen, nichts geht verloren
+      }
+    }
+    return _index = out;
+  }
+
+  Future<void> _saveIndex(Map<String, AblageDoc> idx) async {
+    final f = indexFile;
+    if (f == null) return;
+    try {
+      final plain = Uint8List.fromList(utf8.encode(jsonEncode({for (final e in idx.entries) e.key: e.value.toJson()})));
+      final blob = await AblageCrypto.sealAll(key, kind: AblageCrypto.kindMeta, blobId: _indexId, noncePrefix: randomBytes(16), plain: plain);
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsBytes(blob, flush: true);
+      await tmp.rename(f.path);
+    } on Object {
+      // Merkzettel ist nur Beschleunigung
+    }
+  }
+
   Future<AblageScan> scan({bool cloudOnlyOk = false}) async {
     final files = await backend.list();
+    final idx = await _loadIndex();
+    final sizes = {for (final f in files) f.name: f.size};
+    // Nur neue, noch nie gelesene Meta-Dateien der jüngsten Fassung werden gelesen; mehrere gleichzeitig.
+    final topRev = <String, int>{};
+    for (final f in files) {
+      final m = _meta.firstMatch(f.name);
+      if (m == null) continue;
+      final r = int.parse(m.group(2)!);
+      final id = m.group(1)!;
+      if (r > (topRev[id] ?? -1)) topRev[id] = r;
+    }
+    final want = [
+      for (final f in files)
+        if (_meta.firstMatch(f.name) case final m? when int.parse(m.group(2)!) == topRev[m.group(1)!] && !idx.containsKey(f.name)) f.name,
+    ];
+    final failed = <String, String>{};
+    var changed = false;
+    for (var i = 0; i < want.length; i += 6) {
+      await Future.wait([
+        for (final n in want.skip(i).take(6))
+          () async {
+            try {
+              idx[n] = await readMetaFile(n, size: sizes[n]);
+              changed = true;
+            } on Object catch (x) {
+              failed[n] = '$x';
+            }
+          }(),
+      ]);
+    }
+    final live = sizes.keys.toSet();
+    final before = idx.length;
+    idx.removeWhere((k, _) => !live.contains(k));
+    if (changed || idx.length != before) await _saveIndex(idx);
     final contents = <String>{};
     final metas = <String, List<({int rev, String tag, String file})>>{};
     final unknown = <String>[];
@@ -213,10 +289,11 @@ class AblageStore {
       final top = e.value.map((x) => x.rev).reduce(max);
       final valid = <AblageDoc>[];
       for (final m in e.value.where((x) => x.rev == top)) {
-        try {
-          valid.add(await readMetaFile(m.file));
-        } on Object catch (x) {
-          broken.add('${m.file}: $x');
+        final hit = idx[m.file];
+        if (hit != null) {
+          valid.add(hit);
+        } else {
+          broken.add('${m.file}: ${failed[m.file] ?? 'nicht lesbar'}');
         }
       }
       if (valid.isEmpty) continue;
@@ -259,12 +336,12 @@ class AblageStore {
     return dot > 0 ? '${d.name.substring(0, dot)}$mark${d.name.substring(dot)}' : '${d.name}$mark';
   }
 
-  Future<AblageDoc> readMetaFile(String file) async {
+  Future<AblageDoc> readMetaFile(String file, {int? size}) async {
     final m = _meta.firstMatch(file);
     if (m == null) throw const FormatException('Keine Meta-Datei.');
     final id = m.group(1)!;
-    final size = await backend.size(file);
-    final blob = await backend.read(file, 0, size);
+    final len = (size != null && size >= 0) ? size : await backend.size(file);
+    final blob = await backend.read(file, 0, len);
     final plain = await AblageCrypto.openAll(key, blob, expectKind: AblageCrypto.kindMeta, expectId: unhex(id));
     final doc = AblageDoc.fromJson(jsonDecode(utf8.decode(plain)) as Map<String, dynamic>, tag: m.group(3) ?? '');
     if (doc.id != id || doc.rev != int.parse(m.group(2)!)) throw const FormatException('Meta passt nicht zum Dateinamen.');
