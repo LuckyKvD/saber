@@ -1843,3 +1843,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Mindest-Flugraum in den engen Abschnitten erhöht, damit alle Abschnitte schaffbar sind.
 - „GAME OVER“ statt „Flug beendet“; Bild und Schiff etwas schneller (Bildlauf 62, Schiff 122).
 - Tests: Power-Ups (alle fünf), Satelliten harmlos, Labyrinth-Tore, Verlust beim Absturz.
+
+## Version 1.39.0: Pyrojet-Korrekturen, Mail: Übersetzen-Symbol mit KI-Nachfrage
+
+- Pyrojet: Power-Up-Satelliten je Stufe unterschiedlich oft (Leicht mehr, Normal wie bisher, Schwer und Extrem seltener).
+- Pyrojet: Gegner, die im Gelände stecken, sind unsichtbar und wirkungslos (kein Treffer, kein Schuss, keine Kollision); sie explodieren nicht mehr im Fels.
+- Pyrojet: Nach einem Absturz startet das Schiff in der Mitte des freien Raums vor ihm und ist knapp zwei Sekunden geschützt (blinkt), damit man nicht sofort wieder an einer Wand stirbt.
+- Mail: Oben in der Lese-Ansicht gibt es ein Übersetzen-Symbol. Übersetzt wird nur beim Drücken (nie von allein, außer die Automatik ist ausdrücklich eingeschaltet). Ist das DeepL-Kontingent aufgebraucht, fragt Feder, ob diese Mail stattdessen mit der KI übersetzt werden soll; erst nach „Mit KI übersetzen“ geht der Text an die KI. Ein zweiter Druck blendet zwischen Original und Übersetzung um.
+- Tests: Power-Up-Häufigkeit, Gegner im Fels, Neustart im freien Raum, DeepL-Kontingent-Ausnahme.

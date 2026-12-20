@@ -506,6 +506,52 @@ void main() {
       expect(g.missiles, 0);
     });
 
+    test('Power-Ups kommen auf Leicht öfter, auf Schwer und Extrem seltener', () {
+      final n = [for (final d in PyDifficulty.values) PyGame(difficulty: d).plannedPowerUps];
+      for (var i = 1; i < n.length; i++) {
+        expect(n[i], lessThan(n[i - 1]), reason: PyDifficulty.values[i].label);
+      }
+    });
+
+    test('Gegner im Fels sind unsichtbar und wirkungslos', () {
+      final g = PyGame()..start();
+      place(g, 1000);
+      final gy = g.groundY(((g.scroll + 100) / PyConst.col).floor());
+      final e = PyEnemy(PyEnemyKind.fireball, 100, gy + 20, 0);
+      g.enemies.add(e);
+      expect(g.buried(e), isTrue);
+      g.shots.add(PyShot(105, gy + 24));
+      final before = g.score;
+      g.step(1 / 60, PyInput());
+      expect(e.alive, isTrue);
+      expect(g.score, before);
+      // Auch gegen das Schiff wirkt er nicht.
+      final f = PyEnemy(PyEnemyKind.fireball, g.shipX, gy + 20, 0);
+      g.enemies.add(f);
+      g.shipY = 30;
+      g.step(1 / 60, PyInput());
+      expect(g.phase, PyPhase.playing);
+    });
+
+    test('Nach dem Absturz startet das Schiff im freien Raum und ist kurz geschützt', () {
+      final g = PyGame()..start();
+      place(g, 6100);
+      g.step(1 / 60, PyInput());
+      expect(g.phase, PyPhase.playing);
+      g.shipY = 190;
+      g.step(1 / 60, PyInput());
+      expect(g.phase, PyPhase.dying);
+      run(g, 1.5);
+      expect(g.phase, PyPhase.playing);
+      expect(g.invuln, greaterThan(0));
+      final c = ((g.scroll + g.shipX) / PyConst.col).floor();
+      expect(g.shipY, greaterThan(g.ceilingY(c)));
+      expect(g.shipY + PyConst.shipH, lessThan(g.groundY(c)));
+      run(g, 1.0);
+      expect(g.phase, PyPhase.playing);
+      expect(g.lives, 2);
+    });
+
     test('Nach dem Sieg ist weiterspielen nur dann möglich, wenn gewonnen wurde', () {
       final g = PyGame()..start();
       g.continueRun();

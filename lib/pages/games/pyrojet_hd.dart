@@ -160,7 +160,7 @@ class PyHdPainter extends CustomPainter {
     }
 
     for (final e in g.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || g.buried(e)) continue;
       _enemy(canvas, e);
     }
 
@@ -203,7 +203,7 @@ class PyHdPainter extends CustomPainter {
     }
 
     // Schiff
-    if (g.phase != PyPhase.dying && g.phase != PyPhase.over) _ship(canvas);
+    if (g.phase != PyPhase.dying && g.phase != PyPhase.over && (g.invuln <= 0 || tick % 6 < 3)) _ship(canvas);
 
     // Explosionen
     for (final b in g.bangs) {

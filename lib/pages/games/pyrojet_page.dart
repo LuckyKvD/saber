@@ -252,7 +252,7 @@ class PyPainter extends CustomPainter {
     }
 
     for (final e in g.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || g.buried(e)) continue;
       switch (e.kind) {
         case PyEnemyKind.ufo:
           _sprite(canvas, p, pyUfo, e.x, e.y, scale: 2.7);
@@ -314,7 +314,7 @@ class PyPainter extends CustomPainter {
     }
 
     // Schiff
-    if (g.phase != PyPhase.dying && g.phase != PyPhase.over) {
+    if (g.phase != PyPhase.dying && g.phase != PyPhase.over && (g.invuln <= 0 || tick % 6 < 3)) {
       _sprite(canvas, p, pyShip, g.shipX, g.shipY, scale: 2);
       if (g.fuel > 0) {
         p.color = tick % 4 < 2 ? C64.yellow : C64.orange;

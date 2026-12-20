@@ -13,6 +13,11 @@ class TranslateException implements Exception {
   String toString() => message;
 }
 
+/// DeepL-Kontingent aufgebraucht (456): die Oberfläche kann dann anbieten, per KI zu übersetzen.
+class TranslateQuotaException extends TranslateException {
+  const TranslateQuotaException() : super('DeepL: Zeichenkontingent aufgebraucht (456).');
+}
+
 /// Übersetzt Text nach Deutsch (oder in eine andere Zielsprache).
 /// Bevorzugt DeepL (falls ein Schlüssel hinterlegt ist), sonst die KI.
 /// Wird nur auf Befehl bzw. bei eingeschalteter Automatik aufgerufen.
@@ -133,7 +138,7 @@ class Translator {
       );
     }
     if (status == 456) {
-      throw const TranslateException('DeepL: Zeichenkontingent aufgebraucht (456).');
+      throw const TranslateQuotaException();
     }
     if (status == 429) {
       throw const TranslateException('DeepL: zu viele Anfragen (429). Bitte kurz warten.');

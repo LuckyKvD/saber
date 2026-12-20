@@ -18,6 +18,7 @@ import 'package:saber/data/mail/mail_rules.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/translate/html_translate.dart';
 import 'package:saber/data/translate/translator.dart';
 import 'package:saber/components/pdf_print.dart';
@@ -61,7 +62,8 @@ class _MailReadPageState extends State<MailReadPage> {
   bool get _htmlMode => _showHtml && _content?.html != null;
   bool get _haveTranslation => _htmlMode ? _trHtml != null : _trText != null;
 
-  Future<void> _translate({bool auto = false}) async {
+  /// [ai] = ausdrücklich per KI übersetzen (nach Nachfrage, wenn das DeepL-Kontingent erschöpft ist).
+  Future<void> _translate({bool auto = false, bool ai = false}) async {
     final c = _content;
     if (c == null || _translating) return;
     if (_haveTranslation) {
@@ -77,21 +79,45 @@ class _MailReadPageState extends State<MailReadPage> {
       return;
     }
     setState(() => _translating = true);
+    var retryAi = false;
     try {
       if (_htmlMode) {
         final clean = sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages, pageBackground: true);
         // Nur die Textstellen gehen zum Übersetzer, das HTML-Gerüst bleibt wie es ist.
-        _trHtml = await translateHtmlTexts(clean.html, (t) => Translator.translateAll(t));
+        _trHtml = await translateHtmlTexts(clean.html, (t) => Translator.translateAll(t, forceAi: ai));
       } else {
-        _trText = await Translator.translate(c.text);
+        _trText = (await Translator.translateAll([c.text], forceAi: ai)).first;
       }
       if (mounted) setState(() => _showTranslated = true);
+    } on TranslateQuotaException catch (e) {
+      // Nie automatisch auf die KI wechseln: erst nachfragen, und nur auf Knopfdruck.
+      if (!auto && mounted) {
+        if (!AiClient.configured) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${e.message} Keine KI eingerichtet (Einstellungen → KI).')));
+        } else if (await _askAiFallback() == true) {
+          retryAi = true;
+        }
+      }
     } on TranslateException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _translating = false);
     }
+    if (retryAi && mounted) await _translate(ai: true);
   }
+
+  Future<bool?> _askAiFallback() => showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      key: const Key('mail-translate-ai-ask'),
+      title: const Text('DeepL-Kontingent aufgebraucht'),
+      content: const Text('Diese Mail stattdessen mit der KI übersetzen? Der Mailtext geht dann an den KI-Anbieter.'),
+      actions: [
+        TextButton(key: const Key('mail-translate-ai-no'), onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
+        FilledButton(key: const Key('mail-translate-ai-yes'), onPressed: () => Navigator.pop(c, true), child: const Text('Mit KI übersetzen')),
+      ],
+    ),
+  );
 
   Future<void> _plan(MailAction a) async {
     final sync = widget.sync;
@@ -381,6 +407,14 @@ class _MailReadPageState extends State<MailReadPage> {
       appBar: AppBar(
         title: Text(h.subject.isEmpty ? '(kein Betreff)' : h.subject, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [ScrollActions(children: [
+          IconButton(
+            key: const Key('mail-read-translate'),
+            tooltip: !_haveTranslation ? 'Übersetzen (${Translator.providerLabel})' : (_showTranslated ? 'Original zeigen' : 'Übersetzung zeigen'),
+            icon: _translating
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : Icon(Icons.translate, color: _showTranslated ? Theme.of(context).colorScheme.primary : null),
+            onPressed: c == null || _translating ? null : _translate,
+          ),
           IconButton(
             key: const Key('mail-reply'),
             tooltip: 'Antworten',

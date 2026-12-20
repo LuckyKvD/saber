@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/translate/html_translate.dart';
+import 'package:saber/data/translate/translator.dart';
 
 void main() {
   test('nur Textstellen werden übersetzt, Gerüst und Leerraum bleiben', () async {
@@ -25,5 +26,11 @@ void main() {
   test('ohne Text bleibt das HTML erhalten', () async {
     final out = await translateHtmlTexts('<div><img src="data:image/png;base64,AAAA"></div>', (t) async => fail('nicht aufrufen'));
     expect(out, contains('base64,AAAA'));
+  });
+
+  test('DeepL-Kontingent erschöpft (456) liefert die eigene Ausnahme, damit die KI angeboten werden kann', () {
+    expect(() => Translator.parseDeepl(456, '', 1), throwsA(isA<TranslateQuotaException>()));
+    expect(() => Translator.parseDeepl(429, '', 1), throwsA(isA<TranslateException>().having((e) => e is TranslateQuotaException, 'Kontingent', false)));
+    expect(Translator.parseDeepl(200, '{"translations":[{"text":"Hallo"}]}', 1), ['Hallo']);
   });
 }

@@ -52,12 +52,15 @@ class PyConst {
 
 /// Schwierigkeitsgrad: mehr Gegner, weniger Tanks, schnellerer Flug.
 enum PyDifficulty {
-  easy('Leicht', 0.6, 60, 0.5, 0.88, 0.85, 50),
-  normal('Normal', 1.0, 85, 0.4, 1.0, 1.0, 40),
-  hard('Schwer', 1.5, 120, 0.3, 1.1, 1.1, 40),
-  extreme('Extrem', 2.2, 170, 0.2, 1.2, 1.2, 40);
+  easy('Leicht', 0.6, 60, 0.5, 0.88, 0.85, 50, 1.6),
+  normal('Normal', 1.0, 85, 0.4, 1.0, 1.0, 40, 1.0),
+  hard('Schwer', 1.5, 120, 0.3, 1.1, 1.1, 40, 0.65),
+  extreme('Extrem', 2.2, 170, 0.2, 1.2, 1.2, 40, 0.45);
 
-  const PyDifficulty(this.label, this.enemies, this.fuelGap, this.fuelChance, this.speed, this.burn, this.tankGain);
+  const PyDifficulty(this.label, this.enemies, this.fuelGap, this.fuelChance, this.speed, this.burn, this.tankGain, this.powers);
+
+  /// Häufigkeit der Power-Up-Satelliten (Normal = 1).
+  final double powers;
 
   final String label;
 
@@ -255,6 +258,12 @@ class PyGame {
   final List<PyEnemy> enemies = [];
   final List<PyEShot> enemyShots = [];
 
+  /// Zahl der Power-Up-Satelliten im ganzen Level.
+  int get plannedPowerUps => _spawns.where((e) => e.kind == PyEnemyKind.satellite).length;
+
+  /// Steckt der Gegner im Gelände? Dann ist er unsichtbar und wirkungslos (er fliegt „hinter“ dem Fels).
+  bool buried(PyEnemy e) => _solid(e.x + e.width / 2, e.y + e.height / 2);
+
   /// Zahl der geplanten Gegner-Auftritte im ganzen Level (für Tests und Balance).
   int get plannedEnemies => _spawns.where((e) => e.kind != PyEnemyKind.satellite).fold(0, (a, e) => a + e.count);
 
@@ -282,6 +291,9 @@ class PyGame {
   int areaBombs = 0;
   double powerBanner = 0;
   int powerKind = 0;
+
+  /// Kurzer Schutz nach dem Wiedereinstieg, damit man nicht sofort vor einer Wand stirbt.
+  double invuln = 0;
 
   static const powerNames = ['STREUSCHUSS', 'RAKETEN', 'FLÄCHENBOMBEN', 'STEILBOMBEN', 'EXTRALEBEN'];
 
@@ -392,6 +404,19 @@ class PyGame {
     phase = PyPhase.playing;
   }
 
+  /// Höhe in der Mitte des freien Raums vor dem Schiff.
+  double _safeY() {
+    var lo = PyConst.hud + 2.0;
+    var hi = PyConst.h - PyConst.shipH - 2;
+    final c0 = _colAt(shipX);
+    final c1 = _colAt(shipX + PyConst.shipW + 90);
+    for (var c = c0; c <= c1; c++) {
+      lo = max(lo, ceilingY(c) + 3);
+      hi = min(hi, groundY(c) - PyConst.shipH - 3);
+    }
+    return hi > lo ? (lo + hi) / 2 : 90;
+  }
+
   void _respawn() {
     shots.clear();
     bombs.clear();
@@ -400,7 +425,8 @@ class PyGame {
     enemyShots.clear();
     fuel = 100;
     shipX = 60;
-    shipY = 90;
+    shipY = _safeY();
+    invuln = 0;
     _dyingFor = 0;
     _fireHeld = false;
     _bombHeld = false;
@@ -599,7 +625,7 @@ class PyGame {
     const powerWeights = [3, 3, 2, 3, 1];
     for (var s = 0; s < PyConst.sections; s++) {
       final base = s * PyConst.sectionCols;
-      var c = base + 60 + r.nextInt(30);
+      var c = base + 60 + (r.nextInt(30) / difficulty.powers).round();
       while (c < base + PyConst.sectionCols - 40) {
         var roll = r.nextInt(12);
         var k = 0;
@@ -612,7 +638,7 @@ class PyGame {
         final bottom = groundY(cc) - 34;
         final y = bottom > top + 16 ? top + r.nextDouble() * (bottom - top) : (top + bottom) / 2;
         _spawns.add(_Spawn(c * PyConst.col.toDouble(), PyEnemyKind.satellite, y, 1, k));
-        c += 85 + r.nextInt(40);
+        c += ((85 + r.nextInt(40)) / difficulty.powers).round();
       }
     }
     _spawns.sort((a, b) => a.x.compareTo(b.x));
@@ -649,6 +675,7 @@ class PyGame {
         } else {
           scroll = _checkpoint;
           _respawn();
+          invuln = 1.8;
           phase = PyPhase.playing;
         }
       }
@@ -658,6 +685,7 @@ class PyGame {
     _clock += dt;
     if (banner > 0) banner = max(0, banner - dt);
     if (powerBanner > 0) powerBanner = max(0, powerBanner - dt);
+    if (invuln > 0) invuln = max(0, invuln - dt);
     if (spreadT > 0) spreadT = max(0, spreadT - dt);
     if (dropT > 0) dropT = max(0, dropT - dt);
     final sp = speed;
@@ -754,7 +782,7 @@ class PyGame {
     bombs.removeWhere((b) => b.y > PyConst.h + 8 || b.x > PyConst.w + 8);
 
     // Schiff gegen Gelände, Gegner und Geschosse
-    if (_shipCrashed()) _die();
+    if (invuln <= 0 && _shipCrashed()) _die();
   }
 
   void _enemies(double dt, double sp) {
@@ -804,7 +832,7 @@ class PyGame {
           e.x += e.vx * dt;
           e.y = (e.baseY + 12 * sin(e.age * 2.0)).clamp(PyConst.hud + 8, PyConst.h - 40);
           e.reload -= dt;
-          if (e.reload <= 0 && e.x < PyConst.w - 30 && e.x > shipX + 50) {
+          if (e.reload <= 0 && e.x < PyConst.w - 30 && e.x > shipX + 50 && !buried(e)) {
             e.reload = max(0.8, 1.9 - 0.08 * stage);
             _aimedShot(e.x + 4, e.y + e.height / 2, 95 + 4.0 * min(stage, 20));
           }
@@ -893,7 +921,7 @@ class PyGame {
       }
     }
     for (final e in enemies) {
-      if (!e.alive || e.kind == PyEnemyKind.satellite) continue;
+      if (!e.alive || e.kind == PyEnemyKind.satellite || buried(e)) continue;
       if (shipX + PyConst.shipW > e.x + 2 && shipX < e.x + e.width - 2 && shipY + PyConst.shipH > e.y + 1 && shipY < e.y + e.height - 1) {
         return true;
       }
@@ -958,7 +986,7 @@ class PyGame {
     bangs.add(PyBang(x, y, big: true));
     events.add('blast');
     for (final e in enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || buried(e)) continue;
       final dx = e.x + e.width / 2 - x;
       final dy = e.y + e.height / 2 - y;
       if (sqrt(dx * dx + dy * dy) <= r + e.width / 2) _hurt(e, 3);
@@ -979,7 +1007,7 @@ class PyGame {
     double? ty;
     var best = 1e9;
     for (final e in enemies) {
-      if (!e.alive || e.kind == PyEnemyKind.satellite || e.x < s.x) continue;
+      if (!e.alive || e.kind == PyEnemyKind.satellite || e.x < s.x || buried(e)) continue;
       if (e.x - s.x < best) {
         best = e.x - s.x;
         ty = e.y + e.height / 2;
@@ -1003,7 +1031,7 @@ class PyGame {
 
   void _hits() {
     for (final e in enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || buried(e)) continue;
       final dmg = _take((x, y) => x >= e.x && x <= e.x + e.width && y >= e.y && y <= e.y + e.height);
       if (dmg > 0 && e.alive) _hurt(e, dmg);
     }
