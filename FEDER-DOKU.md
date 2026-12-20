@@ -1949,3 +1949,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Netz: wie ein Hintergrundlauf (Mobilfunk- und Roaming-Schalter, Datensparmodus, EU/EWR-Regel). Gesperrt → still überspringen, kein Dialog.
 - Der Vordergrunddienst (Benachrichtigung) startet erst, wenn wirklich hoch- oder heruntergeladen wird.
 - Grenze (Fakt): Bei geschlossener App läuft kein Abgleich. Die Hintergrund-Jobs von Android haben keinen Zugriff auf den gewählten Ordner (der Ordnerzugriff hängt am Hauptteil der App); das wäre ein eigener Umbau.
+
+## Version 1.47.4 – Ablage-Abgleich: Teile-Upload, Fehleranzeige
+
+- Fehler in 1.47.0–1.47.3: Der Teile-Upload wertete die Serverantwort 200 (Teil überschrieben, z. B. nach einem abgebrochenen Lauf) als Fehler. Jetzt zählen 200, 201 und 204 als Erfolg.
+- Bei Fehlern ohne Übertragung steht „Nichts übertragen · N Fehler“ statt „Alles auf dem neuesten Stand“.
+- Die Fehlertexte lassen sich über „Fehler kopieren“ in die Zwischenablage legen (kein Markieren mehr, dadurch kein verdeckendes Auswahlmenü).

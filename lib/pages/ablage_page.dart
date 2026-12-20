@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
@@ -339,11 +340,22 @@ class _AblagePageState extends State<AblagePage> {
                   key: const Key('ablage-sync-errors'),
                   leading: const Icon(Icons.error_outline),
                   title: const Text('Fehler des letzten Abgleichs'),
-                  subtitle: const Text('Lange drücken zum Kopieren'),
                   children: [
-                    ListTile(
-                      dense: true,
-                      title: SelectableText(stows.ablageLastErrors.value, style: const TextStyle(fontSize: 12)),
+                    ListTile(dense: true, title: Text(stows.ablageLastErrors.value, style: const TextStyle(fontSize: 12))),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: TextButton.icon(
+                          key: const Key('ablage-errors-copy'),
+                          onPressed: () async {
+                            await Clipboard.setData(ClipboardData(text: stows.ablageLastErrors.value));
+                            _snack('Fehlertexte kopiert.');
+                          },
+                          icon: const Icon(Icons.copy),
+                          label: const Text('Fehler kopieren'),
+                        ),
+                      ),
                     ),
                   ],
                 ),

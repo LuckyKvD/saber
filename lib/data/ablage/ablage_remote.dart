@@ -131,7 +131,7 @@ class NcRemote implements AblageRemote {
       final data = size == 0 ? Uint8List(0) : await reader(0, size);
       if (data.length != size) throw const AblageException('Lokale Datei kürzer als erwartet.');
       final r = await _send('PUT', url, headers: {'If-None-Match': '*', 'Content-Type': 'application/octet-stream'}, body: data, timeout: const Duration(minutes: 10));
-      if (r.statusCode != 201 && r.statusCode != 204) throw AblageException('Upload fehlgeschlagen (Status ${r.statusCode}).');
+      if (r.statusCode != 200 && r.statusCode != 201 && r.statusCode != 204) throw AblageException('Upload fehlgeschlagen (Status ${r.statusCode}).');
       onProgress?.call(size, size);
       return;
     }
@@ -165,11 +165,11 @@ class NcRemote implements AblageRemote {
       final part = await reader(from, len);
       if (part.length != len) throw const AblageException('Lokale Datei kürzer als erwartet.');
       r = await _send('PUT', NextcloudDav.davUri('$base/${(i + 1).toString().padLeft(5, '0')}'), headers: {...dest, 'Content-Type': 'application/octet-stream'}, body: part, timeout: const Duration(minutes: 10));
-      if (r.statusCode != 201 && r.statusCode != 204) throw AblageException('Teil ${i + 1} von $chunks fehlgeschlagen (Status ${r.statusCode}).');
+      if (r.statusCode != 200 && r.statusCode != 201 && r.statusCode != 204) throw AblageException('Teil ${i + 1} von $chunks fehlgeschlagen (Status ${r.statusCode}).');
       onProgress?.call(from + len, size);
     }
     r = await _send('MOVE', NextcloudDav.davUri('$base/.file'), headers: {...dest, 'Overwrite': 'F'});
-    if (r.statusCode != 201 && r.statusCode != 204) throw AblageException('Zusammensetzen auf dem Server fehlgeschlagen (Status ${r.statusCode}).');
+    if (r.statusCode != 200 && r.statusCode != 201 && r.statusCode != 204) throw AblageException('Zusammensetzen auf dem Server fehlgeschlagen (Status ${r.statusCode}).');
   }
 
   @override

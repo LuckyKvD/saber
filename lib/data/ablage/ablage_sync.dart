@@ -69,7 +69,7 @@ class AblageSyncResult {
       if (removedLocal > 0) '$removedLocal gelöscht (auf dem Server endgültig entfernt)',
       if (purgedRemote > 0) '$purgedRemote Papierkorb-Dateien endgültig gelöscht',
     ];
-    final base = parts.isEmpty ? 'Alles auf dem neuesten Stand.' : parts.join(', ');
+    final base = parts.isEmpty ? (errors.isEmpty && !cancelled && waiting == null ? 'Alles auf dem neuesten Stand.' : 'Nichts übertragen') : parts.join(', ');
     if (waiting != null) return '$base · wartet: $waiting';
     if (cancelled) return '$base · abgebrochen';
     if (errors.isNotEmpty) return '$base · ${errors.length} Fehler';
