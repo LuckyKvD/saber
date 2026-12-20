@@ -109,6 +109,11 @@ class AblageSync {
     try {
       onStatus?.call('Verbinde mit dem Server …');
       await remote.ensure();
+      if (stop()) {
+        res.cancelled = true;
+        return res;
+      }
+      onStatus?.call('Lese die Dateiliste vom Server …');
       final remoteList = await remote.list();
       final rNames = {for (final f in remoteList) f.name: f.size};
       var local = await _local.list();

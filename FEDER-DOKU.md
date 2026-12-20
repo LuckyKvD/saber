@@ -1934,3 +1934,7 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Große Dateien:** ab 16 MiB in Teilen (Nextcloud-Teile-Upload, 8 MiB je Teil, Wiederaufnahme nach Abbruch); darunter ein einzelner PUT ohne Überschreiben.
 - **Netz:** jede Übertragung geht durch die zentrale Netz-Prüfstelle. Gesperrt → Eintrag unter „Aufträge“ mit „Einmal jetzt erlauben“. Während des Laufs hält ein Vordergrunddienst (Typ Datensynchronisierung) Feder am Leben.
 - **Grenzen (Unsicher):** Teile-Upload, Bereichsabruf und PROPFIND-Auswertung sind nur gegen simulierte Antworten getestet, nicht gegen einen echten Nextcloud-Server. Einbindung in die Gesamtsicherung folgt noch. Ein automatischer Abgleich im Hintergrund ist nicht eingebaut; der Abgleich startet von Hand.
+
+## Version 1.47.1 – Ablage-Abgleich: Zeitgrenzen
+
+- Fehler in 1.47.0: Antwortete der Server nicht, blieb „Verbinde mit dem Server …“ unbegrenzt stehen. Jetzt gibt es Zeitgrenzen (60 s für Anfragen, 20 s für die Nutzerkennung, 5–10 Minuten für Datenstücke) und eine Fehlermeldung mit dem betroffenen Schritt. Neue Statuszeile „Lese die Dateiliste vom Server …“.
