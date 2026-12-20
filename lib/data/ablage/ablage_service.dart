@@ -23,12 +23,14 @@ abstract class AblageService {
 
   static bool get hasLocation => stows.ablageTree.value.isNotEmpty;
 
-  /// Name dieses Geräts; ohne eigene Eingabe ein fester Zufallsname, damit Konflikt-Kopien unterscheidbar sind.
+  /// Name dieses Geräts. Ohne eigene Eingabe wird einmal ein Zufallsname erzeugt und gespeichert,
+  /// damit zwei Geräte nie denselben Namen bekommen (Konflikt-Kopien bleiben unterscheidbar).
   static String get deviceName {
     final n = stows.ablageDevice.value.trim();
     if (n.isNotEmpty) return n;
-    final h = stows.ablageTreeName.value.hashCode.abs() % 0xffff;
-    return 'Gerät-${h.toRadixString(16).padLeft(4, '0')}';
+    final fresh = suggestName();
+    stows.ablageDevice.value = fresh;
+    return fresh;
   }
 
   /// Öffnet die Ablage; wirft [AblageException], wenn kein Ordner gewählt ist oder Feder gesperrt ist.

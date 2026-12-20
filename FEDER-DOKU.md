@@ -1955,3 +1955,7 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Fehler in 1.47.0–1.47.3: Der Teile-Upload wertete die Serverantwort 200 (Teil überschrieben, z. B. nach einem abgebrochenen Lauf) als Fehler. Jetzt zählen 200, 201 und 204 als Erfolg.
 - Bei Fehlern ohne Übertragung steht „Nichts übertragen · N Fehler“ statt „Alles auf dem neuesten Stand“.
 - Die Fehlertexte lassen sich über „Fehler kopieren“ in die Zwischenablage legen (kein Markieren mehr, dadurch kein verdeckendes Auswahlmenü).
+
+## Version 1.47.5 – Ablage: eindeutiger Gerätename
+
+- Fehler: Der Standard-Gerätename wurde aus dem Namen des Speicherordners abgeleitet; heißt der Ordner auf zwei Geräten gleich, bekamen beide denselben Namen. Jetzt wird beim ersten Bedarf ein Zufallsname erzeugt und gespeichert (änderbar). Bereits geschriebene Dokumente behalten den alten Namen im Meta; das betrifft nur die Beschriftung von Konflikt-Kopien.
