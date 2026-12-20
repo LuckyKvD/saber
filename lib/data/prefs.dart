@@ -1104,6 +1104,22 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Ablage-Abgleich mit Nextcloud (pro Gerät).
+  final ablageSync = PlainStow('ablageSync', false, volatile: !_isOnMainIsolate);
+
+  /// true = „Alles lokal vorhalten“, false = „Nur bei Bedarf laden“.
+  final ablageKeepLocal = PlainStow('ablageKeepLocal', true, volatile: !_isOnMainIsolate);
+
+  /// Name dieses Geräts in der Ablage (erscheint in Konflikt-Kopien). Leer = automatisch.
+  final ablageDevice = PlainStow('ablageDevice', '', volatile: !_isOnMainIsolate);
+
+  /// Tage, die gelöschte Ablage-Dokumente im Papierkorb bleiben.
+  final ablageTrashDays = PlainStow('ablageTrashDays', 30, volatile: !_isOnMainIsolate);
+
+  /// Zeitpunkt (ms) und Ergebnis des letzten Abgleichs.
+  final ablageLastSync = PlainStow('ablageLastSync', 0, volatile: !_isOnMainIsolate);
+  final ablageLastSyncText = PlainStow('ablageLastSyncText', '', volatile: !_isOnMainIsolate);
+
   /// Kalender: 0 = nur Termine, 1 = Termine und Aufgaben mit Datum, 2 = nur Aufgaben.
   final calendarMode = PlainStow(
     'calendarMode',

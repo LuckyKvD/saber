@@ -1,9 +1,17 @@
+import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_crypto.dart';
+import 'package:saber/data/ablage/ablage_remote.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
+import 'package:saber/data/ablage/ablage_sync.dart';
 import 'package:saber/data/crypto/feder_session.dart';
+import 'package:saber/data/net/net_blocked.dart';
+import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Verbindet Einstellungen und Schlüssel mit der Ablage.
@@ -14,11 +22,135 @@ abstract class AblageService {
 
   static bool get hasLocation => stows.ablageTree.value.isNotEmpty;
 
+  /// Name dieses Geräts; ohne eigene Eingabe ein fester Zufallsname, damit Konflikt-Kopien unterscheidbar sind.
+  static String get deviceName {
+    final n = stows.ablageDevice.value.trim();
+    if (n.isNotEmpty) return n;
+    final h = stows.ablageTreeName.value.hashCode.abs() % 0xffff;
+    return 'Gerät-${h.toRadixString(16).padLeft(4, '0')}';
+  }
+
   /// Öffnet die Ablage; wirft [AblageException], wenn kein Ordner gewählt ist oder Feder gesperrt ist.
   static Future<AblageStore> open() async {
     if (!unlocked) throw const AblageException('Feder ist nicht entsperrt (Verschlüsselung nicht aktiv).');
     if (!hasLocation) throw const AblageException('Es ist noch kein Speicherort gewählt.');
     final key = await AblageCrypto.deriveKey(FederSession.masterKey);
-    return AblageStore(SafBackend(stows.ablageTree.value), Uint8List.fromList(key));
+    return AblageStore(SafBackend(stows.ablageTree.value), Uint8List.fromList(key), device: deviceName);
+  }
+
+  // ---- Abgleich --------------------------------------------------------------------------------
+
+  static const jobId = 'ablage-sync';
+  static final running = ValueNotifier<bool>(false);
+  static final status = ValueNotifier<String>('');
+  static final progress = ValueNotifier<(int, int)?>(null);
+  static bool _cancel = false;
+  static bool _allowOnceNext = false;
+
+  /// Das ausstehende Ergebnis eines gestoppten Abgleichs (z. B. „bitte bestätigen“).
+  static AblageSyncResult? lastResult;
+
+  static void cancel() => _cancel = true;
+
+  static Future<File> _stateFile() async {
+    final d = await getApplicationSupportDirectory();
+    return File('${d.path}/ablage_sync_seen.json');
+  }
+
+  static Future<AblageSyncResult?> syncNow({bool confirmDeletes = false, bool background = false}) async {
+    if (running.value) return null;
+    if (!unlocked || !hasLocation) return null;
+    running.value = true;
+    _cancel = false;
+    NetPolicy.activeJob = _allowOnceNext ? jobId : null;
+    _allowOnceNext = false;
+    AblageSyncResult? res;
+    var service = false;
+    try {
+      if (!background) {
+        final why = await NetPolicy.gate('Der Ablage-Abgleich', jobId: NetPolicy.activeJob);
+        if (why != null) {
+          _wait(why);
+          return null;
+        }
+      }
+      final store = await open();
+      try {
+        await PlatformServiceBridge.start('Ablage wird abgeglichen');
+        service = true;
+      } on Object {
+        // ohne Dienst weiter (nur Vordergrund)
+      }
+      final sync = AblageSync(
+        store: store,
+        remote: NcRemote(),
+        state: FileSyncState(await _stateFile()),
+        keepAllLocal: stows.ablageKeepLocal.value,
+        trashDays: stows.ablageTrashDays.value,
+      );
+      res = await sync.run(
+        confirmDeletes: confirmDeletes,
+        cancelled: () => _cancel,
+        onStatus: (t) => status.value = t,
+        onProgress: (d, t) => progress.value = (d, t),
+      );
+      lastResult = res;
+      stows.ablageLastSync.value = DateTime.now().millisecondsSinceEpoch;
+      stows.ablageLastSyncText.value = res.summary();
+      if (res.waiting != null) {
+        _wait(res.waiting!);
+      } else {
+        NetJobs.remove(jobId);
+      }
+      return res;
+    } on NetBlockedException catch (e) {
+      _wait(e.message);
+      return null;
+    } finally {
+      if (service) {
+        try {
+          await PlatformServiceBridge.stop();
+        } on Object {
+          // egal
+        }
+      }
+      NetPolicy.activeJob = null;
+      progress.value = null;
+      status.value = '';
+      running.value = false;
+    }
+  }
+
+  static void _wait(String text) {
+    final d = NetPolicy.darfJetztUebertragen(bytes: null, background: false);
+    stows.ablageLastSyncText.value = 'wartet: $text';
+    NetJobs.add(
+      NetJob(
+        id: jobId,
+        title: 'Ablage-Abgleich',
+        wait: d.wait,
+        retry: () async {
+          _allowOnceNext = NetPolicy.isAllowedOnce(jobId);
+          await syncNow();
+          NetPolicy.finished(jobId);
+        },
+      ),
+    );
+  }
+
+  /// Zufälliger Gerätename für die Anzeige (nur als Vorschlag).
+  static String suggestName() => 'Gerät-${Random().nextInt(0xffff).toRadixString(16).padLeft(4, '0')}';
+}
+
+/// Start und Stopp des Vordergrunddienstes (Android).
+abstract class PlatformServiceBridge {
+  const PlatformServiceBridge._();
+
+  static Future<void> start(String text) async {
+    await SafBackend.invoke('ablSvcStart', {'text': text});
+  }
+
+  static Future<void> stop() async {
+    await SafBackend.invoke('ablSvcStop', const {});
   }
 }

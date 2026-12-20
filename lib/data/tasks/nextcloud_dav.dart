@@ -1615,6 +1615,9 @@ abstract class NextcloudDav {
     }
   }
 
+  /// Anmelde-Kopfzeile für eigene DAV-Anfragen (Ablage).
+  static String get davAuthHeader => _authHeader;
+
   /// Absolute Adresse zu einem Pfad/Verweis des Servers.
   static Uri davResolve(String hrefOrPath) => _base.resolve(hrefOrPath);
 

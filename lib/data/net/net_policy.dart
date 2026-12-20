@@ -115,6 +115,9 @@ abstract class NetPolicy {
     changed.value++;
   }
 
+  /// Auftrag, der gerade läuft; [guard] berücksichtigt dafür „Einmal jetzt erlauben“.
+  static String? activeJob;
+
   static bool isAllowedOnce(String jobId) => _once.contains(jobId);
 
   static void finished(String jobId) => _once.remove(jobId);
@@ -235,8 +238,8 @@ abstract class NetPolicy {
   }
 
   /// Stille Prüfung für automatische Läufe im Vordergrund (Mail, Sync): fragt nicht nach, wirft bei Sperre.
-  static void guard(String what, {int? bytes}) {
-    final m = message(darfJetztUebertragen(bytes: bytes ?? 0, background: false), what);
+  static void guard(String what, {int? bytes, String? jobId}) {
+    final m = message(darfJetztUebertragen(bytes: bytes ?? 0, background: false, jobId: jobId ?? activeJob), what);
     if (m != null) throw NetBlockedException(m);
   }
 

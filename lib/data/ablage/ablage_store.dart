@@ -23,11 +23,21 @@ class AblageDoc {
     required this.modified,
     required this.sha256,
     required this.created,
-  });
+    this.tag = '',
+    String? blob,
+    this.deleted = 0,
+    this.device = '',
+    this.conflictCopy = false,
+  }) : blob = blob ?? id;
 
-  /// 32 Hex-Zeichen, zugleich Name der Inhaltsdatei (`<id>.fab`).
+  /// 32 Hex-Zeichen: Kennung des Dokuments (bleibt bei Umbenennen, Verschieben, Löschen gleich).
   final String id;
+
+  /// Fassung der Meta-Datei; jede Änderung schreibt eine neue, höhere Fassung.
   final int rev;
+
+  /// 8 Hex-Zeichen, damit zwei Geräte nie dieselbe Meta-Datei mit verschiedenem Inhalt schreiben. Leer bei Fassungen aus Phase 2.
+  final String tag;
   final String name;
 
   /// Ordnerpfad mit `/`, leer = oberste Ebene.
@@ -35,30 +45,85 @@ class AblageDoc {
   final int size;
   final int modified;
   final String sha256;
+
+  /// Zeitpunkt, an dem diese Meta-Fassung geschrieben wurde.
   final int created;
+
+  /// Kennung der Inhaltsdatei (`<blob>.fab`); bisher gleich [id].
+  final String blob;
+
+  /// Zeitpunkt des Löschens (Papierkorb); 0 = nicht gelöscht.
+  final int deleted;
+
+  /// Gerätename, das diese Fassung geschrieben hat.
+  final String device;
+
+  /// Nur Anzeige: Fassung, die bei gleichzeitiger Änderung auf zwei Geräten unterlegen war.
+  final bool conflictCopy;
 
   String get path => folder.isEmpty ? name : '$folder/$name';
 
-  Map<String, Object?> toJson() => {'v': 1, 'id': id, 'rev': rev, 'name': name, 'folder': folder, 'size': size, 'mod': modified, 'sha256': sha256, 'created': created};
+  String get metaFile => tag.isEmpty ? '$id.$rev.fam' : '$id.$rev.$tag.fam';
 
-  static AblageDoc fromJson(Map<String, dynamic> j) => AblageDoc(
+  AblageDoc copyWith({String? name, String? folder, int? deleted, bool? conflictCopy}) => AblageDoc(
+    id: id,
+    rev: rev,
+    tag: tag,
+    name: name ?? this.name,
+    folder: folder ?? this.folder,
+    size: size,
+    modified: modified,
+    sha256: sha256,
+    created: created,
+    blob: blob,
+    deleted: deleted ?? this.deleted,
+    device: device,
+    conflictCopy: conflictCopy ?? this.conflictCopy,
+  );
+
+  Map<String, Object?> toJson() => {
+    'v': 1,
+    'id': id,
+    'rev': rev,
+    'name': name,
+    'folder': folder,
+    'size': size,
+    'mod': modified,
+    'sha256': sha256,
+    'created': created,
+    if (blob != id) 'blob': blob,
+    if (deleted != 0) 'del': deleted,
+    if (device.isNotEmpty) 'dev': device,
+  };
+
+  static AblageDoc fromJson(Map<String, dynamic> j, {String tag = ''}) => AblageDoc(
     id: j['id'] as String,
     rev: (j['rev'] as num).toInt(),
+    tag: tag,
     name: j['name'] as String,
     folder: (j['folder'] as String?) ?? '',
     size: (j['size'] as num).toInt(),
     modified: (j['mod'] as num?)?.toInt() ?? 0,
     sha256: j['sha256'] as String,
     created: (j['created'] as num?)?.toInt() ?? 0,
+    blob: j['blob'] as String?,
+    deleted: (j['del'] as num?)?.toInt() ?? 0,
+    device: (j['dev'] as String?) ?? '',
   );
+
+  /// Gleicher sichtbarer Zustand (Name, Ort, Inhalt, gelöscht)?
+  bool sameState(AblageDoc o) => name == o.name && folder == o.folder && blob == o.blob && (deleted != 0) == (o.deleted != 0);
 }
 
 /// Befund eines Durchlaufs durch den Ablage-Ordner.
 class AblageScan {
-  const AblageScan({required this.docs, required this.orphans, required this.broken, required this.unknown});
+  const AblageScan({required this.docs, required this.trashed, required this.orphans, required this.broken, required this.unknown, this.cloudOnly = 0});
 
-  /// Vollständige Dokumente (neueste Meta-Fassung je ID).
+  /// Vollständige Dokumente (neueste Meta-Fassung je ID), dazu Konflikt-Kopien.
   final List<AblageDoc> docs;
+
+  /// Gelöschte Dokumente (Papierkorb).
+  final List<AblageDoc> trashed;
 
   /// Inhaltsdateien ohne Meta (abgebrochener Import).
   final List<String> orphans;
@@ -68,6 +133,9 @@ class AblageScan {
 
   /// Dateien, die nicht zur Ablage gehören.
   final List<String> unknown;
+
+  /// Dokumente, deren Inhalt nur auf dem Server liegt („Nur bei Bedarf laden“).
+  final int cloudOnly;
 }
 
 String hex(Uint8List b) => b.map((e) => e.toRadixString(16).padLeft(2, '0')).join();
@@ -83,18 +151,31 @@ class AblageException implements Exception {
   String toString() => message;
 }
 
-/// Die verschlüsselte Ablage in einem Ordner. Unveränderliche Dateien: Inhalt `<id>.fab`, Meta `<id>.<rev>.fam`.
+/// Die verschlüsselte Ablage in einem Ordner. Unveränderliche Dateien: Inhalt `<blob>.fab`, Meta `<id>.<rev>.<tag>.fam`.
 /// Die Meta-Datei wird zuletzt geschrieben; erst damit gilt ein Dokument als angelegt.
+/// Umbenennen, Verschieben, Löschen und Wiederherstellen sind neue Meta-Fassungen (höhere `rev`).
+/// Schreiben zwei Geräte gleichzeitig dieselbe Fassung, bleiben beide Dateien erhalten (verschiedene `tag`);
+/// die Anzeige zeigt dann die jüngere als Dokument und die andere als „Konflikt“-Kopie – ganz ohne Absprache.
 class AblageStore {
-  AblageStore(this.backend, this.key, {Random? random, this.useIsolate = true}) : _rnd = random ?? Random.secure();
+  AblageStore(this.backend, this.key, {Random? random, this.useIsolate = true, this.device = 'Gerät', DateTime Function()? clock})
+    : _rnd = random ?? Random.secure(),
+      _clock = clock ?? DateTime.now;
 
   final AblageBackend backend;
   final Uint8List key;
   final bool useIsolate;
+
+  /// Name dieses Geräts (erscheint in Konflikt-Kopien).
+  final String device;
   final Random _rnd;
+  final DateTime Function() _clock;
 
   static final _content = RegExp(r'^([0-9a-f]{32})\.fab$');
-  static final _meta = RegExp(r'^([0-9a-f]{32})\.(\d+)\.fam$');
+  static final _meta = RegExp(r'^([0-9a-f]{32})\.(\d+)(?:\.([0-9a-f]{8}))?\.fam$');
+
+  static bool isContentName(String n) => _content.hasMatch(n);
+  static bool isMetaName(String n) => _meta.hasMatch(n);
+  static bool isAblageName(String n) => isContentName(n) || isMetaName(n);
 
   Uint8List randomBytes(int n) => Uint8List.fromList([for (var i = 0; i < n; i++) _rnd.nextInt(256)]);
 
@@ -106,10 +187,11 @@ class AblageStore {
 
   // ---- Lesen ---------------------------------------------------------------------------------
 
-  Future<AblageScan> scan() async {
+  /// Liest die Ablage. [cloudOnlyOk]: fehlende Inhaltsdateien sind erlaubt („Nur bei Bedarf laden“).
+  Future<AblageScan> scan({bool cloudOnlyOk = false}) async {
     final files = await backend.list();
     final contents = <String>{};
-    final metas = <String, List<int>>{};
+    final metas = <String, List<({int rev, String tag, String file})>>{};
     final unknown = <String>[];
     for (final f in files) {
       final c = _content.firstMatch(f.name);
@@ -117,47 +199,85 @@ class AblageStore {
       if (c != null) {
         contents.add(c.group(1)!);
       } else if (m != null) {
-        (metas[m.group(1)!] ??= []).add(int.parse(m.group(2)!));
-      } else {
+        (metas[m.group(1)!] ??= []).add((rev: int.parse(m.group(2)!), tag: m.group(3) ?? '', file: f.name));
+      } else if (!f.name.endsWith('.part')) {
         unknown.add(f.name);
       }
     }
     final docs = <AblageDoc>[];
+    final trashed = <AblageDoc>[];
     final broken = <String>[];
+    final referenced = <String>{};
+    var cloudOnly = 0;
     for (final e in metas.entries) {
-      final revs = e.value..sort();
-      if (!contents.contains(e.key)) {
-        broken.add('${e.key}.fab fehlt');
-        continue;
+      final top = e.value.map((x) => x.rev).reduce(max);
+      final valid = <AblageDoc>[];
+      for (final m in e.value.where((x) => x.rev == top)) {
+        try {
+          valid.add(await readMetaFile(m.file));
+        } on Object catch (x) {
+          broken.add('${m.file}: $x');
+        }
       }
-      try {
-        docs.add(await readMeta(e.key, revs.last));
-      } on Object catch (x) {
-        broken.add('${e.key}.${revs.last}.fam: $x');
+      if (valid.isEmpty) continue;
+      // Jüngste Fassung gewinnt; bei Gleichstand der größere Tag (auf allen Geräten dieselbe Wahl).
+      valid.sort((a, b) {
+        final c = a.created.compareTo(b.created);
+        return c != 0 ? c : a.tag.compareTo(b.tag);
+      });
+      final win = valid.last;
+      referenced.add(win.blob);
+      final present = contents.contains(win.blob);
+      if (!present && win.deleted == 0) {
+        if (cloudOnlyOk) {
+          cloudOnly++;
+        } else {
+          broken.add('${win.blob}.fab fehlt (${win.name})');
+          continue;
+        }
+      }
+      (win.deleted != 0 ? trashed : docs).add(win);
+      for (final lose in valid.take(valid.length - 1)) {
+        if (lose.sameState(win) || lose.deleted != 0) continue;
+        referenced.add(lose.blob);
+        docs.add(lose.copyWith(name: conflictName(lose), conflictCopy: true));
       }
     }
-    final orphans = [for (final c in contents) if (!metas.containsKey(c)) '$c.fab'];
-    docs.sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
-    return AblageScan(docs: docs, orphans: orphans, broken: broken, unknown: unknown);
+    final orphans = [for (final c in contents) if (!referenced.contains(c) && !metas.containsKey(c)) '$c.fab'];
+    int byPath(AblageDoc a, AblageDoc b) => a.path.toLowerCase().compareTo(b.path.toLowerCase());
+    docs.sort(byPath);
+    trashed.sort((a, b) => b.deleted.compareTo(a.deleted));
+    return AblageScan(docs: docs, trashed: trashed, orphans: orphans, broken: broken, unknown: unknown, cloudOnly: cloudOnly);
   }
 
-  Future<AblageDoc> readMeta(String id, int rev) async {
-    final name = '$id.$rev.fam';
-    final size = await backend.size(name);
-    final blob = await backend.read(name, 0, size);
+  /// „name (Konflikt Gerät TT.MM.JJJJ).ext“
+  static String conflictName(AblageDoc d) {
+    final t = DateTime.fromMillisecondsSinceEpoch(d.created);
+    String two(int v) => v.toString().padLeft(2, '0');
+    final mark = ' (Konflikt ${d.device.isEmpty ? 'Gerät' : d.device} ${two(t.day)}.${two(t.month)}.${t.year})';
+    final dot = d.name.lastIndexOf('.');
+    return dot > 0 ? '${d.name.substring(0, dot)}$mark${d.name.substring(dot)}' : '${d.name}$mark';
+  }
+
+  Future<AblageDoc> readMetaFile(String file) async {
+    final m = _meta.firstMatch(file);
+    if (m == null) throw const FormatException('Keine Meta-Datei.');
+    final id = m.group(1)!;
+    final size = await backend.size(file);
+    final blob = await backend.read(file, 0, size);
     final plain = await AblageCrypto.openAll(key, blob, expectKind: AblageCrypto.kindMeta, expectId: unhex(id));
-    final doc = AblageDoc.fromJson(jsonDecode(utf8.decode(plain)) as Map<String, dynamic>);
-    if (doc.id != id || doc.rev != rev) throw const FormatException('Meta passt nicht zum Dateinamen.');
+    final doc = AblageDoc.fromJson(jsonDecode(utf8.decode(plain)) as Map<String, dynamic>, tag: m.group(3) ?? '');
+    if (doc.id != id || doc.rev != int.parse(m.group(2)!)) throw const FormatException('Meta passt nicht zum Dateinamen.');
     return doc;
   }
 
   /// Liest den ganzen Inhalt (Block für Block geprüft) und gibt ihn als Strom von Stücken weiter.
   Stream<Uint8List> readContent(AblageDoc doc) async* {
-    final name = '${doc.id}.fab';
+    final name = '${doc.blob}.fab';
     final total = await backend.size(name);
     final h = await backend.read(name, 0, AblageCrypto.headerLength);
     final p = AblageCrypto.parseHeader(h);
-    if (p.kind != AblageCrypto.kindContent || hex(p.blobId) != doc.id) throw const FormatException('Inhaltsdatei gehört nicht zu diesem Dokument.');
+    if (p.kind != AblageCrypto.kindContent || hex(p.blobId) != doc.blob) throw const FormatException('Inhaltsdatei gehört nicht zu diesem Dokument.');
     final n = AblageCrypto.blockCount(total, block: p.block);
     final per = p.block + AblageCrypto.macLength;
     for (var i = 0; i < n; i++) {
@@ -167,6 +287,32 @@ class AblageStore {
       if (sealed.length != len) throw const FormatException('Inhaltsdatei abgeschnitten.');
       yield await _open(h, i, i == n - 1, sealed);
     }
+  }
+
+  /// Prüft eine Datei der Ablage vollständig (jeder Block, Kopf, Länge), ohne ein Meta zu brauchen.
+  /// Gibt die Klartextlänge zurück; wirft [FormatException].
+  Future<int> verifyBlob(String file, {int? expectPlainLength}) async {
+    final c = _content.firstMatch(file);
+    final m = _meta.firstMatch(file);
+    if (c == null && m == null) throw const FormatException('Keine Ablage-Datei.');
+    final id = (c ?? m!).group(1)!;
+    final total = await backend.size(file);
+    final h = await backend.read(file, 0, AblageCrypto.headerLength);
+    final p = AblageCrypto.parseHeader(h);
+    if (hex(p.blobId) != id) throw const FormatException('Datei gehört zu einer anderen ID.');
+    if (p.kind != (c != null ? AblageCrypto.kindContent : AblageCrypto.kindMeta)) throw const FormatException('Falsche Art von Ablage-Datei.');
+    final n = AblageCrypto.blockCount(total, block: p.block);
+    final per = p.block + AblageCrypto.macLength;
+    var plain = 0;
+    for (var i = 0; i < n; i++) {
+      final from = AblageCrypto.headerLength + i * per;
+      final len = i == n - 1 ? total - from : per;
+      final sealed = await backend.read(file, from, len);
+      if (sealed.length != len) throw const FormatException('Datei abgeschnitten.');
+      plain += (await _open(h, i, i == n - 1, sealed)).length;
+    }
+    if (expectPlainLength != null && plain != expectPlainLength) throw const FormatException('Länge stimmt nicht mit dem Meta überein.');
+    return plain;
   }
 
   /// Entschlüsselt alles und liefert Größe und SHA-256 (ohne den Inhalt im Speicher zu halten).
@@ -233,14 +379,23 @@ class AblageStore {
       if (written != AblageCrypto.sealedLength(total)) {
         throw AblageException('Größe der verschlüsselten Datei stimmt nicht ($written statt ${AblageCrypto.sealedLength(total)} Byte).');
       }
-      final now = DateTime.now().millisecondsSinceEpoch;
-      var doc = AblageDoc(id: id, rev: 1, name: name, folder: folder, size: total, modified: modified, sha256: digest, created: now);
+      final doc = AblageDoc(
+        id: id,
+        rev: 1,
+        tag: hex(randomBytes(4)),
+        name: name,
+        folder: folder,
+        size: total,
+        modified: modified,
+        sha256: digest,
+        created: _clock().millisecondsSinceEpoch,
+        device: device,
+      );
       // Zurücklesen und prüfen, bevor das Dokument gilt.
       final back = await measure(doc);
       if (back.size != total || back.sha256 != digest) throw const AblageException('Prüfung nach dem Schreiben fehlgeschlagen (Inhalt weicht ab).');
       await _writeMeta(doc);
-      doc = await readMeta(id, 1);
-      return doc;
+      return await readMetaFile(doc.metaFile);
     } on AblageException {
       if (created) await _tryDelete(file);
       rethrow;
@@ -250,10 +405,39 @@ class AblageStore {
     }
   }
 
+  /// Schreibt eine neue Meta-Fassung (höhere `rev`, frischer Tag) – Umbenennen, Verschieben, Löschen, Wiederherstellen.
+  Future<AblageDoc> _newRev(AblageDoc d, {String? name, String? folder, int? deleted}) async {
+    final next = AblageDoc(
+      id: d.id,
+      rev: d.rev + 1,
+      tag: hex(randomBytes(4)),
+      name: name ?? d.name,
+      folder: folder ?? d.folder,
+      size: d.size,
+      modified: d.modified,
+      sha256: d.sha256,
+      created: _clock().millisecondsSinceEpoch,
+      blob: d.blob,
+      deleted: deleted ?? d.deleted,
+      device: device,
+    );
+    await _writeMeta(next);
+    return readMetaFile(next.metaFile);
+  }
+
+  Future<AblageDoc> rename(AblageDoc d, String name) => _newRev(d, name: name);
+
+  Future<AblageDoc> move(AblageDoc d, String folder) => _newRev(d, folder: folder);
+
+  /// In den Papierkorb (Meta-Fassung mit Löschzeit). Der Inhalt bleibt, bis der Papierkorb ihn endgültig löscht.
+  Future<AblageDoc> trash(AblageDoc d) => _newRev(d, deleted: _clock().millisecondsSinceEpoch);
+
+  Future<AblageDoc> restore(AblageDoc d) => _newRev(d, deleted: 0);
+
   Future<void> _writeMeta(AblageDoc doc) async {
     final plain = Uint8List.fromList(utf8.encode(jsonEncode(doc.toJson())));
     final blob = await AblageCrypto.sealAll(key, kind: AblageCrypto.kindMeta, blobId: unhex(doc.id), noncePrefix: randomBytes(16), plain: plain);
-    await backend.create('${doc.id}.${doc.rev}.fam', blob);
+    await backend.create(doc.metaFile, blob);
   }
 
   Future<void> _tryDelete(String name) async {
@@ -262,6 +446,46 @@ class AblageStore {
     } on Object {
       // Rest bleibt als „verwaist“ sichtbar und lässt sich in der Ablage aufräumen
     }
+  }
+
+  /// Alle Dateien (Metas aller Fassungen, Inhaltsdateien), die zu einem Dokument gehören.
+  Future<List<String>> filesOf(String id) async {
+    final names = <String>{};
+    for (final f in await backend.list()) {
+      final m = _meta.firstMatch(f.name);
+      if (m != null && m.group(1) == id) {
+        names.add(f.name);
+        try {
+          names.add('${(await readMetaFile(f.name)).blob}.fab');
+        } on Object {
+          // nicht lesbare Meta: nur sie selbst
+        }
+      }
+    }
+    names.add('$id.fab');
+    return names.toList();
+  }
+
+  /// Löscht Papierkorb-Einträge endgültig, die länger als [days] Tage gelöscht sind. Gibt die gelöschten Dateinamen zurück.
+  Future<List<String>> purgeExpired(AblageScan scan, {required int days}) async {
+    final limit = _clock().subtract(Duration(days: days)).millisecondsSinceEpoch;
+    final gone = <String>[];
+    for (final d in scan.trashed) {
+      if (d.deleted > limit) continue;
+      gone.addAll(await purgeNow(d));
+    }
+    return gone;
+  }
+
+  /// Löscht ein Dokument endgültig (nur aus dem Papierkorb aufrufen).
+  Future<List<String>> purgeNow(AblageDoc d) async {
+    final files = await filesOf(d.id);
+    // Metas zuerst: bricht es ab, bleibt höchstens ein Inhalt ohne Meta, nie ein Meta ohne Inhalt.
+    files.sort((a, b) => (isMetaName(a) ? 0 : 1).compareTo(isMetaName(b) ? 0 : 1));
+    for (final f in files) {
+      await backend.delete(f);
+    }
+    return files;
   }
 
   /// Löscht verwaiste Inhaltsdateien (Reste abgebrochener Importe). Gibt die Anzahl zurück.

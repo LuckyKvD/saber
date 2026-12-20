@@ -158,7 +158,7 @@ void main() {
 
     test('Orphan (Inhalt ohne Meta) und Meta ohne Inhalt werden gemeldet; Reste lassen sich löschen', () async {
       final doc = await store.add(name: 'a.txt', folder: '', source: FileSource(src('a.txt', _bytes(50))), modified: 1);
-      File('${backend.dir.path}/${doc.id}.1.fam').deleteSync();
+      File('${backend.dir.path}/${doc.metaFile}').deleteSync();
       var scan = await store.scan();
       expect(scan.orphans, ['${doc.id}.fab']);
       expect(await store.removeOrphans(scan), 1);

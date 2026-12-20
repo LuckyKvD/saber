@@ -102,6 +102,29 @@ object AblageSaf {
                 }
             }
         }
+        // Datei im Ablage-Unterordner umbenennen (für fertig geladene Dateien: erst „.part“, dann Zielname).
+        "ablRename" -> {
+            val sub = call.argument<String>("sub") ?: ""
+            val from = call.argument<String>("from") ?: throw IllegalArgumentException("from fehlt")
+            val to = call.argument<String>("to") ?: throw IllegalArgumentException("to fehlt")
+            val id = dirId(ctx, uri, sub, true)!!
+            val kids = children(ctx, uri, id)
+            if (kids.any { it.name == to }) throw IllegalStateException("exists:$to")
+            val src = kids.firstOrNull { it.name == from } ?: throw IllegalStateException("missing:$from")
+            val out = DocumentsContract.renameDocument(ctx.contentResolver, docUri(uri, src.id), to)
+                ?: throw IllegalStateException("Umbenennen nicht möglich")
+            val got = PdfLab.stat(ctx, out)
+            if (got["name"] != to) throw IllegalStateException("name:${got["name"]}")
+            got
+        }
+        "ablSvcStart" -> {
+            AblageSyncService.start(ctx, call.argument<String>("text") ?: "Ablage wird abgeglichen")
+            true
+        }
+        "ablSvcStop" -> {
+            AblageSyncService.stop(ctx)
+            true
+        }
         "ablDelete" -> {
             DocumentsContract.deleteDocument(ctx.contentResolver, uri)
             true

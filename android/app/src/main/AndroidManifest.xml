@@ -314,6 +314,10 @@
             android:process=":call"
             android:exported="false" />
         <service
+            android:name=".AblageSyncService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
             android:name=".FederInCallService"
             android:process=":call"
             android:exported="true"

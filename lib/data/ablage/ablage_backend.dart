@@ -26,6 +26,9 @@ abstract class AblageBackend {
   Future<int> size(String name);
 
   Future<void> delete(String name);
+
+  /// Benennt um; gibt es den Zielnamen schon, ist das ein Fehler.
+  Future<void> rename(String from, String to);
 }
 
 /// Gewöhnlicher Ordner (Tests und Entwicklung).
@@ -73,6 +76,12 @@ class DirBackend implements AblageBackend {
   Future<void> delete(String name) async {
     final f = _f(name);
     if (f.existsSync()) await f.delete();
+  }
+
+  @override
+  Future<void> rename(String from, String to) async {
+    if (_f(to).existsSync()) throw StateError('exists:$to');
+    await _f(from).rename(_f(to).path);
   }
 }
 
@@ -143,5 +152,12 @@ class SafBackend implements AblageBackend {
     if (u == null) return;
     await invoke('ablDelete', {'uri': u});
     _uris.remove(name);
+  }
+
+  @override
+  Future<void> rename(String from, String to) async {
+    await invoke('ablRename', {'uri': tree, 'sub': sub, 'from': from, 'to': to});
+    _uris.remove(from);
+    _uris.remove(to);
   }
 }

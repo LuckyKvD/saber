@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
+import 'package:saber/data/ablage/ablage_sync.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/prefs.dart';
 
@@ -39,7 +40,7 @@ class _AblagePageState extends State<AblagePage> {
     });
     try {
       final store = await AblageService.open();
-      final scan = await store.scan();
+      final scan = await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value);
       if (mounted) setState(() => _scan = scan);
     } on Object catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -165,8 +166,10 @@ class _AblagePageState extends State<AblagePage> {
     var checked = 0;
     try {
       final store = await AblageService.open();
+      final have = {for (final f in await store.backend.list()) f.name};
       for (final d in scan.docs) {
         if (cancel) break;
+        if (!have.contains('${d.blob}.fab')) continue; // „Nur bei Bedarf laden“: noch nicht auf diesem Gerät
         progress.value = 'Prüfe ${checked + 1} von ${scan.docs.length}\n${d.path}';
         try {
           final m = await store.measure(d);
@@ -201,8 +204,154 @@ class _AblagePageState extends State<AblagePage> {
     await _load();
   }
 
+  Future<void> _sync({bool confirm = false}) async {
+    final r = await AblageService.syncNow(confirmDeletes: confirm);
+    if (!mounted) return;
+    await _load();
+    if (r == null) {
+      _snack(stows.ablageLastSyncText.value.isEmpty ? 'Abgleich nicht gestartet.' : stows.ablageLastSyncText.value);
+    } else if (r.needsConfirm > 0) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          key: const Key('ablage-sync-confirm'),
+          title: const Text('Viele Dateien fehlen auf dem Server'),
+          content: Text(
+            '${r.needsConfirm} Dateien, die beim letzten Abgleich auf dem Server waren, sind dort jetzt weg. '
+            'Das passiert normal, wenn der Papierkorb auf einem anderen Gerät aufgeräumt wurde – es kann aber auch bedeuten, dass der Server-Ordner versehentlich geleert wurde. '
+            'Wenn du sie hier löschst, ist die Kopie auf diesem Gerät weg. Nichts löschen, wenn du unsicher bist.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Nichts löschen')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Hier auch löschen')),
+          ],
+        ),
+      );
+      if (go == true) await _sync(confirm: true);
+    } else {
+      _snack(r.summary());
+    }
+  }
+
+  Future<void> _rename(AblageDoc d) async {
+    final c = TextEditingController(text: d.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (x) => AlertDialog(
+        title: const Text('Umbenennen'),
+        content: TextField(controller: c, autofocus: true),
+        actions: [TextButton(onPressed: () => Navigator.pop(x), child: const Text('Abbrechen')), FilledButton(onPressed: () => Navigator.pop(x, c.text.trim()), child: const Text('OK'))],
+      ),
+    );
+    if (name == null || name.isEmpty || name.contains('/') || name == d.name) return;
+    final store = await AblageService.open();
+    await store.rename(d, name);
+    await _load();
+  }
+
+  Future<void> _trash(AblageDoc d) async {
+    final store = await AblageService.open();
+    await store.trash(d);
+    _snack('„${d.name}“ liegt jetzt im Papierkorb (${stows.ablageTrashDays.value} Tage).');
+    await _load();
+  }
+
+  Future<void> _deviceName() async {
+    final c = TextEditingController(text: stows.ablageDevice.value.isEmpty ? AblageService.deviceName : stows.ablageDevice.value);
+    final n = await showDialog<String>(
+      context: context,
+      builder: (x) => AlertDialog(
+        title: const Text('Name dieses Geräts'),
+        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(helperText: 'Erscheint in Konflikt-Kopien, z. B. „Tablet“ oder „Handy“.')),
+        actions: [TextButton(onPressed: () => Navigator.pop(x), child: const Text('Abbrechen')), FilledButton(onPressed: () => Navigator.pop(x, c.text.trim()), child: const Text('OK'))],
+      ),
+    );
+    if (n != null) {
+      stows.ablageDevice.value = n;
+      if (mounted) setState(() {});
+    }
+  }
+
   void _snack(String m) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  Widget _syncSection() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: AblageService.running,
+      builder: (context, running, _) {
+        String when() {
+          final t = stows.ablageLastSync.value;
+          if (t == 0) return 'Noch nie abgeglichen.';
+          final d = DateTime.fromMillisecondsSinceEpoch(t);
+          String two(int v) => v.toString().padLeft(2, '0');
+          return 'Zuletzt ${two(d.day)}.${two(d.month)}.${d.year} ${two(d.hour)}:${two(d.minute)} – ${stows.ablageLastSyncText.value}';
+        }
+
+        return Column(
+          children: [
+            const Divider(),
+            SwitchListTile(
+              key: const Key('ablage-sync-switch'),
+              secondary: const Icon(Icons.cloud_sync_outlined),
+              title: const Text('Mit Nextcloud abgleichen'),
+              subtitle: const Text('Nur verschlüsselte Dateien mit Zufallsnamen im Server-Ordner „Feder-Ablage“. Namen, Ordner und Inhalt sieht der Server nicht.'),
+              value: stows.ablageSync.value,
+              onChanged: (v) => setState(() => stows.ablageSync.value = v),
+            ),
+            if (stows.ablageSync.value) ...[
+              RadioGroup<bool>(
+                groupValue: stows.ablageKeepLocal.value,
+                onChanged: (v) => setState(() => stows.ablageKeepLocal.value = v ?? true),
+                child: const Column(
+                  children: [
+                    RadioListTile<bool>(key: Key('ablage-keep-all'), value: true, title: Text('Alles lokal vorhalten'), subtitle: Text('Alle Dokumente liegen auf diesem Gerät (belegt Platz).')),
+                    RadioListTile<bool>(key: Key('ablage-on-demand'), value: false, title: Text('Nur bei Bedarf laden'), subtitle: Text('Nur die Liste liegt hier; Inhalte kommen erst beim Öffnen (ab Version 1.48).')),
+                  ],
+                ),
+              ),
+              ListTile(
+                key: const Key('ablage-device'),
+                leading: const Icon(Icons.devices_outlined),
+                title: const Text('Name dieses Geräts'),
+                subtitle: Text(AblageService.deviceName),
+                onTap: _deviceName,
+              ),
+              ListTile(
+                key: const Key('ablage-sync-state'),
+                leading: running ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.history),
+                title: Text(running ? AblageService.status.value : when()),
+                subtitle: running
+                    ? ValueListenableBuilder<(int, int)?>(
+                        valueListenable: AblageService.progress,
+                        builder: (context, p, _) => LinearProgressIndicator(value: p == null || p.$2 == 0 ? null : p.$1 / p.$2),
+                      )
+                    : null,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    if (!running) FilledButton.icon(key: const Key('ablage-sync-now'), onPressed: _busy ? null : _sync, icon: const Icon(Icons.sync), label: const Text('Jetzt abgleichen')),
+                    if (running) OutlinedButton(key: const Key('ablage-sync-cancel'), onPressed: AblageService.cancel, child: const Text('Abbrechen')),
+                    OutlinedButton.icon(
+                      key: const Key('ablage-trash-open'),
+                      onPressed: () async {
+                        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AblageTrashPage(scan: _scan)));
+                        await _load();
+                      },
+                      icon: const Icon(Icons.delete_outline),
+                      label: Text('Papierkorb${_scan == null || _scan!.trashed.isEmpty ? '' : ' (${_scan!.trashed.length})'}'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -232,6 +381,7 @@ class _AblagePageState extends State<AblagePage> {
               ),
               trailing: TextButton(key: const Key('ablage-pick'), onPressed: _busy ? null : _pickLocation, child: Text(hasLoc ? 'Ändern' : 'Wählen')),
             ),
+            if (hasLoc) _syncSection(),
             if (_busy) ListTile(leading: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)), title: Text(_status)),
             if (_error != null) ListTile(key: const Key('ablage-error'), leading: const Icon(Icons.error_outline), title: Text(_error!)),
             if (hasLoc && scan != null) ...[
@@ -269,7 +419,14 @@ class _AblagePageState extends State<AblagePage> {
                   dense: true,
                   leading: const Icon(Icons.insert_drive_file_outlined),
                   title: Text(d.path, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(_size(d.size)),
+                  subtitle: Text(d.conflictCopy ? '${_size(d.size)} · Konflikt-Kopie – beide Fassungen sind erhalten' : _size(d.size)),
+                  trailing: d.conflictCopy
+                      ? null
+                      : PopupMenuButton<String>(
+                          key: Key('ablage-doc-menu-${d.id}'),
+                          onSelected: (v) => v == 'rename' ? _rename(d) : _trash(d),
+                          itemBuilder: (c) => const [PopupMenuItem(value: 'rename', child: Text('Umbenennen')), PopupMenuItem(value: 'trash', child: Text('In den Papierkorb'))],
+                        ),
                 ),
               if (scan.docs.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Noch nichts in der Ablage.', textAlign: TextAlign.center)),
             ],
@@ -380,6 +537,76 @@ class _AblageReportPageState extends State<AblageReportPage> {
                 ImportStatus.failed => 'Fehler: ${e.error}',
               }),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Papierkorb der Ablage: wiederherstellen oder endgültig löschen. Nach der eingestellten Zeit löscht der Abgleich selbst.
+class AblageTrashPage extends StatefulWidget {
+  const AblageTrashPage({super.key, required this.scan});
+  final AblageScan? scan;
+
+  @override
+  State<AblageTrashPage> createState() => _AblageTrashPageState();
+}
+
+class _AblageTrashPageState extends State<AblageTrashPage> {
+  late List<AblageDoc> _items = [...?widget.scan?.trashed];
+
+  String _date(int ms) {
+    final d = DateTime.fromMillisecondsSinceEpoch(ms);
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(d.day)}.${two(d.month)}.${d.year}';
+  }
+
+  Future<void> _restore(AblageDoc d) async {
+    final store = await AblageService.open();
+    await store.restore(d);
+    setState(() => _items = [for (final x in _items) if (x.id != d.id) x]);
+  }
+
+  Future<void> _purge(AblageDoc d) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Endgültig löschen?'),
+        content: Text('„${d.name}“ wird auf diesem Gerät gelöscht; beim nächsten Abgleich auch auf dem Server. Das lässt sich nicht rückgängig machen.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Löschen'))],
+      ),
+    );
+    if (ok != true) return;
+    final store = await AblageService.open();
+    await store.purgeNow(d);
+    setState(() => _items = [for (final x in _items) if (x.id != d.id) x]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Ablage-Papierkorb')),
+      body: ListView(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text('Gelöschte Dokumente bleiben ${stows.ablageTrashDays.value} Tage hier. Danach löscht der Abgleich sie endgültig (auch auf dem Server).'),
+          ),
+          for (final d in _items)
+            ListTile(
+              key: Key('ablage-trash-${d.id}'),
+              leading: const Icon(Icons.insert_drive_file_outlined),
+              title: Text(d.path, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text('gelöscht am ${_date(d.deleted)}'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(tooltip: 'Wiederherstellen', icon: const Icon(Icons.restore), onPressed: () => _restore(d)),
+                  IconButton(tooltip: 'Endgültig löschen', icon: const Icon(Icons.delete_forever_outlined), onPressed: () => _purge(d)),
+                ],
+              ),
+            ),
+          if (_items.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Der Papierkorb ist leer.', textAlign: TextAlign.center)),
         ],
       ),
     );
