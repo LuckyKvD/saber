@@ -1884,3 +1884,13 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Version 1.42.2: Korrektur Agenda-Zeile
 
 - Die Zeitangabe bei Aufgaben im Agenda-Widget hat jetzt genug Platz (kein Überlauf); Tests auf das neue Antippen angepasst.
+
+## 1.43.0 – Briefing in der Kopfzeile der Startseite
+
+- Neuer Stern-Knopf in der Kopfzeile der Startseite (neben Stift, Aktualisieren und Menü). Antippen öffnet die Wahl **Tag, Woche oder Monat**.
+- Das Briefing fasst zusammen: Wetter (aus dem lokalen Wetterstand), Termine, Aufgaben (überfällige zuerst), verpasste Anrufe, ungelesene Mails (Anzahl, Absender und Betreff der neuesten) sowie angefangene Filme, Serien und Lesestücke.
+- Ablauf: erst ein Fenster mit dem Text (mit „Kopieren“), danach liegt derselbe Text als ausklappbare Meldung in der Statusleiste. Sie bleibt, bis ein neues Briefing abgerufen wird, und wird dann ersetzt. Sie aktualisiert sich nie selbst.
+- Nur auf Tastendruck; es läuft nichts automatisch. Vor dem Senden steht im Fenster, welche Angaben an den KI-Anbieter gehen.
+- Termine für Woche und Monat nur, soweit sie in Feder geladen sind (nächste 7 Tage und der angezeigte Monat); die Wettervorhersage reicht etwa 14 Tage.
+- Der Stern-Knopf im Widget „Tagesübersicht“ entfällt (das Briefing liegt nur noch in der Kopfzeile).
+- Neuer Meldungskanal „Briefing“ (leise, ohne Ton).

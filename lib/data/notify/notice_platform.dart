@@ -11,7 +11,8 @@ enum NoticeChannel {
   calendar('feder_termine', 'Termine und Aufgaben', 'Erinnerungen an Termine und fällige Aufgaben'),
   news('feder_news', 'News', 'Neue Artikel aus der Lesestube'),
   mail('feder_mail', 'E-Mail', 'Neue E-Mails in den Posteingängen'),
-  weather('feder_wetter', 'Wetterwarnungen', 'Frost und Regen für gemerkte Orte');
+  weather('feder_wetter', 'Wetterwarnungen', 'Frost und Regen für gemerkte Orte'),
+  briefing('feder_briefing', 'Briefing', 'Tages-, Wochen- und Monatsbriefing, das du selbst abrufst');
 
   const NoticeChannel(this.id, this.label, this.description);
   final String id, label, description;
@@ -38,6 +39,7 @@ class NoticeRequest {
     this.lines = const [],
     this.group,
     this.quiet = false,
+    this.persistent = false,
   });
 
   final int id;
@@ -52,6 +54,9 @@ class NoticeRequest {
 
   /// Aktualisiert eine bestehende Meldung ohne erneuten Ton.
   final bool quiet;
+
+  /// Bleibt nach dem Antippen stehen (nur Wischen entfernt sie).
+  final bool persistent;
 }
 
 /// Antippen einer Meldung oder einer ihrer Schaltflächen.
@@ -137,18 +142,20 @@ class LocalNoticePlatform implements NoticePlatform {
       r.channel.id,
       r.channel.label,
       channelDescription: r.channel.description,
-      importance: r.channel == NoticeChannel.calendar ? Importance.high : Importance.defaultImportance,
+      importance: r.channel == NoticeChannel.calendar ? Importance.high : (r.channel == NoticeChannel.briefing ? Importance.low : Importance.defaultImportance),
       priority: r.channel == NoticeChannel.calendar ? Priority.high : Priority.defaultPriority,
       category: switch (r.channel) {
         NoticeChannel.calendar => AndroidNotificationCategory.reminder,
         NoticeChannel.mail => AndroidNotificationCategory.email,
         NoticeChannel.news => AndroidNotificationCategory.social,
         NoticeChannel.weather => AndroidNotificationCategory.status,
+        NoticeChannel.briefing => AndroidNotificationCategory.status,
       },
       // Mails: auf dem gesperrten Bildschirm nur „neue E-Mail“, ohne Absender/Betreff.
       visibility: r.channel == NoticeChannel.mail ? NotificationVisibility.private : null,
       groupKey: r.group,
       onlyAlertOnce: r.quiet,
+      autoCancel: !r.persistent,
       styleInformation: r.lines.isEmpty
           ? BigTextStyleInformation(r.body)
           : InboxStyleInformation(r.lines, contentTitle: r.title, summaryText: r.body),

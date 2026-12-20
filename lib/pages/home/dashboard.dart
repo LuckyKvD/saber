@@ -55,6 +55,7 @@ import 'package:saber/data/dash/dash_ops.dart';
 import 'package:saber/data/dash/dash_store.dart';
 import 'package:saber/pages/home/dash/dash_gallery.dart';
 import 'package:saber/pages/home/dash/dash_grid.dart';
+import 'package:saber/pages/home/dash/dash_briefing.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/data/launcher/widget_host_api.dart';
 import 'package:saber/pages/home/dash/dash_android_widget.dart';
@@ -1314,6 +1315,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 TextButton(key: const Key('dash-done'), onPressed: () => _setEditing(false), child: const Text('Fertig')),
               ])]
             : [
+                IconButton(key: const Key('dash-briefing-btn'), tooltip: 'Briefing (Tag, Woche, Monat)', icon: const Icon(Icons.auto_awesome), onPressed: () => showBriefing(context, this)),
                 IconButton(key: const Key('dash-edit-btn'), tooltip: 'Startseite bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => _setEditing(true)),
                 if (_loading)
                   const Padding(

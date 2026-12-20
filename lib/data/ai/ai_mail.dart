@@ -60,13 +60,6 @@ class AiMail {
       'heutigen Datums in ein Datum um. Nenne nur, was in der Mail steht; erfinde nichts. Fehlt die Uhrzeit, '
       'schreibe nur das Datum. Gibt es nichts, liefere leere Listen.';
 
-  static const briefingSystem =
-      'Du schreibst ein kurzes Tagesbriefing auf Deutsch aus den gelieferten Terminen, Aufgaben und '
-      'verpassten Anrufen. Antworte ohne Einleitung und ohne Markdown-Zeichen. Aufbau: ein Satz zur Lage '
-      'des Tages, dann „Termine:“ in zeitlicher Reihenfolge, dann „Aufgaben:“ mit überfälligen zuerst, '
-      'dann bei Bedarf „Verpasste Anrufe:“. Nenne nur, was geliefert wurde; erfinde nichts. Ist nichts '
-      'geliefert, sage in einem Satz, dass nichts ansteht. Höchstens zwölf Zeilen.';
-
   static String _iso(DateTime d) => '${d.year}-${_two(d.month)}-${_two(d.day)}';
   static String _two(int n) => n.toString().padLeft(2, '0');
   static String _weekday(DateTime d) => const ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][d.weekday - 1];
@@ -82,12 +75,6 @@ class AiMail {
   }
 
   static String extractRequest(String mailText) => 'E-Mail:\n\n${clip(mailText)}';
-
-  /// Tagesbriefing aus Terminen und Aufgaben (jeweils fertige Textzeilen).
-  static String briefingRequest({required DateTime today, required List<String> events, required List<String> tasks, required List<String> missedCalls}) {
-    String block(String h, List<String> l) => '$h\n${l.isEmpty ? '(keine)' : l.map((e) => '- $e').join('\n')}';
-    return 'Heute: ${_weekday(today)}, ${_iso(today)}\n\n${block('Termine:', events)}\n\n${block('Aufgaben:', tasks)}\n\n${block('Verpasste Anrufe:', missedCalls)}';
-  }
 
   /// Liest die JSON-Antwort der KI; ungültige Einträge werden übersprungen. Wirft nichts.
   static AiMailFindings parseFindings(String answer) {

@@ -37,16 +37,12 @@ void main() {
     expect(f.events.single.end, isNull);
   });
 
-  test('Aufträge: Kürzung, Wunsch, Briefing', () {
+  test('Aufträge: Kürzung, Wunsch, Terminsuche', () {
     final long = 'x' * (AiMail.maxChars + 500);
     expect(AiMail.summaryRequest(long).length, lessThan(AiMail.maxChars + 100));
     expect(AiMail.summaryRequest(long), contains('gekürzt'));
     expect(AiMail.replyRequest('Hallo', ' bitte Termin absagen '), contains('Auftrag für die Antwort: bitte Termin absagen'));
     expect(AiMail.replyRequest('Hallo', ''), contains('passende, höfliche Antwort'));
-    final b = AiMail.briefingRequest(today: DateTime(2027, 1, 4), events: ['09:00 Besprechung'], tasks: [], missedCalls: []);
-    expect(b, contains('Montag, 2027-01-04'));
-    expect(b, contains('- 09:00 Besprechung'));
-    expect(b, contains('Aufgaben:\n(keine)'));
     expect(AiMail.extractSystem(DateTime(2027, 1, 4)), contains('2027-01-04'));
   });
 
