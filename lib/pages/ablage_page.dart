@@ -136,6 +136,7 @@ class _AblagePageState extends State<AblagePage> {
     }
     if (!mounted) return;
     Navigator.of(context, rootNavigator: true).pop();
+    AblageAuto.requestSoon();
     await _load();
     if (!mounted) return;
     if (report == null) {
@@ -246,12 +247,14 @@ class _AblagePageState extends State<AblagePage> {
     if (name == null || name.isEmpty || name.contains('/') || name == d.name) return;
     final store = await AblageService.open();
     await store.rename(d, name);
+    AblageAuto.requestSoon();
     await _load();
   }
 
   Future<void> _trash(AblageDoc d) async {
     final store = await AblageService.open();
     await store.trash(d);
+    AblageAuto.requestSoon();
     _snack('„${d.name}“ liegt jetzt im Papierkorb (${stows.ablageTrashDays.value} Tage).');
     await _load();
   }
@@ -295,9 +298,12 @@ class _AblagePageState extends State<AblagePage> {
               key: const Key('ablage-sync-switch'),
               secondary: const Icon(Icons.cloud_sync_outlined),
               title: const Text('Mit Nextcloud abgleichen'),
-              subtitle: const Text('Nur verschlüsselte Dateien mit Zufallsnamen im Server-Ordner „Feder-Ablage“. Namen, Ordner und Inhalt sieht der Server nicht.'),
+              subtitle: const Text('Läuft von selbst (Start, Rückkehr in die App, nach Änderungen, alle 5 Minuten). Nur verschlüsselte Dateien mit Zufallsnamen im Server-Ordner „Feder-Ablage“.'),
               value: stows.ablageSync.value,
-              onChanged: (v) => setState(() => stows.ablageSync.value = v),
+              onChanged: (v) {
+                setState(() => stows.ablageSync.value = v);
+                if (v) AblageAuto.requestSoon();
+              },
             ),
             if (stows.ablageSync.value) ...[
               RadioGroup<bool>(
@@ -577,6 +583,7 @@ class _AblageTrashPageState extends State<AblageTrashPage> {
   Future<void> _restore(AblageDoc d) async {
     final store = await AblageService.open();
     await store.restore(d);
+    AblageAuto.requestSoon();
     setState(() => _items = [for (final x in _items) if (x.id != d.id) x]);
   }
 
@@ -592,6 +599,7 @@ class _AblageTrashPageState extends State<AblageTrashPage> {
     if (ok != true) return;
     final store = await AblageService.open();
     await store.purgeNow(d);
+    AblageAuto.requestSoon();
     setState(() => _items = [for (final x in _items) if (x.id != d.id) x]);
   }
 

@@ -1,3 +1,4 @@
+import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/watchdog.dart';
 import 'package:saber/data/attachments.dart';
@@ -732,6 +733,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     // Feder: beim Zurückkehren in die App den Suchindex leise aktualisieren.
     if (state == AppLifecycleState.resumed) {
       SearchIndex.scheduleBackgroundRefresh(delay: const Duration(seconds: 90));
+      unawaited(AblageAuto.tick());
     }
   }
 
@@ -744,6 +746,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     Future<void>.delayed(const Duration(seconds: 4), () {
       MailService.instance.start();
       unawaited(MailPush.setup());
+      AblageAuto.start();
     });
     // Feder: Schnellnotiz-Widget startet die feste Notiz.
     WidgetsBinding.instance.addPostFrameCallback((_) {

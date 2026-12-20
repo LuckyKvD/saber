@@ -1942,3 +1942,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Version 1.47.2 – Ablage-Abgleich: Fehlertexte sichtbar
 
 - Die Fehler des letzten Abgleichs (bis 50, mit Dateiname und Grund) erscheinen unter „Fehler des letzten Abgleichs“ im Abgleich-Abschnitt und lassen sich markieren und kopieren. Dateinamen sind Zufallsnamen, keine Klartextnamen.
+
+## Version 1.47.3 – Ablage: automatischer Abgleich
+
+- Ist „Mit Nextcloud abgleichen“ an, gleicht Feder von selbst ab: 20 Sekunden nach dem Start, bei Rückkehr in die App, 20 Sekunden nach einer eigenen Änderung (Import, Umbenennen, Löschen, Wiederherstellen) und alle 5 Minuten, solange die App läuft. Mindestabstand 4 Minuten (außer nach Änderungen). Läuft ein Abgleich schon, startet keiner zweiten.
+- Netz: wie ein Hintergrundlauf (Mobilfunk- und Roaming-Schalter, Datensparmodus, EU/EWR-Regel). Gesperrt → still überspringen, kein Dialog.
+- Der Vordergrunddienst (Benachrichtigung) startet erst, wenn wirklich hoch- oder heruntergeladen wird.
+- Grenze (Fakt): Bei geschlossener App läuft kein Abgleich. Die Hintergrund-Jobs von Android haben keinen Zugriff auf den gewählten Ordner (der Ordnerzugriff hängt am Hauptteil der App); das wäre ein eigener Umbau.

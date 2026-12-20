@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -75,12 +76,6 @@ abstract class AblageService {
         }
       }
       final store = await open();
-      try {
-        await PlatformServiceBridge.start('Ablage wird abgeglichen');
-        service = true;
-      } on Object {
-        // ohne Dienst weiter (nur Vordergrund)
-      }
       final sync = AblageSync(
         store: store,
         remote: NcRemote(),
@@ -91,7 +86,14 @@ abstract class AblageService {
       res = await sync.run(
         confirmDeletes: confirmDeletes,
         cancelled: () => _cancel,
-        onStatus: (t) => status.value = t,
+        onStatus: (t) {
+          status.value = t;
+          // Der Vordergrunddienst startet erst, wenn wirklich übertragen wird (kein Aufblitzen bei leeren Läufen).
+          if (!service && t.startsWith('Lade ')) {
+            service = true;
+            PlatformServiceBridge.start('Ablage wird abgeglichen').catchError((Object _) {});
+          }
+        },
         onProgress: (d, t) => progress.value = (d, t),
       );
       lastResult = res;
@@ -153,5 +155,41 @@ abstract class PlatformServiceBridge {
 
   static Future<void> stop() async {
     await SafBackend.invoke('ablSvcStop', const {});
+  }
+}
+
+/// Automatischer Abgleich: nach dem Start, bei Rückkehr in die App, nach eigenen Änderungen und alle 5 Minuten,
+/// solange die App läuft. Hält sich an die Netz-Prüfstelle (Hintergrund-Regeln), fragt nie nach und zeigt keine Fehlerfenster.
+abstract class AblageAuto {
+  const AblageAuto._();
+
+  static Timer? _timer;
+  static Timer? _soon;
+  static DateTime? _last;
+  static const gap = Duration(minutes: 4);
+
+  static void start() {
+    _timer ??= Timer.periodic(const Duration(minutes: 5), (_) => unawaited(tick()));
+    Timer(const Duration(seconds: 20), () => unawaited(tick()));
+  }
+
+  /// Nach einer eigenen Änderung (Import, Umbenennen, Löschen …): bald abgleichen, mehrere Änderungen zusammen.
+  static void requestSoon() {
+    if (!stows.ablageSync.value) return;
+    _soon?.cancel();
+    _soon = Timer(const Duration(seconds: 20), () => unawaited(tick(force: true)));
+  }
+
+  static Future<void> tick({bool force = false}) async {
+    try {
+      if (!stows.ablageSync.value || !AblageService.unlocked || !AblageService.hasLocation || AblageService.running.value) return;
+      final now = DateTime.now();
+      if (!force && _last != null && now.difference(_last!) < gap) return;
+      if (!await NetPolicy.backgroundOk()) return;
+      _last = now;
+      await AblageService.syncNow(background: true);
+    } on Object {
+      // automatisch und leise: Fehler stehen im Abgleich-Abschnitt
+    }
   }
 }
