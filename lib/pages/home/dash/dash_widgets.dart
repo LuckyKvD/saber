@@ -1,3 +1,4 @@
+import 'package:saber/pages/home/dash/dash_briefing.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:io';
@@ -1052,7 +1053,18 @@ Widget _tag(BuildContext context, DashHost host, DashItem item, DashSize size) {
   final calls = host.callsAllowed ? host.calls.take(3).toList() : const <CallEntry>[];
   final missed = calls.where((c) => c.missed).length;
 
-  Widget card(Widget body) => DashCard(icon: Icons.today, title: 'Heute · ${dashWeekdays[now.weekday - 1]}, ${now.day}. ${dashMonths[now.month - 1]}', child: body);
+  Widget card(Widget body) => DashCard(
+    icon: Icons.today,
+    title: 'Heute · ${dashWeekdays[now.weekday - 1]}, ${now.day}. ${dashMonths[now.month - 1]}',
+    trailing: IconButton(
+      key: const Key('dash-briefing'),
+      tooltip: 'Tagesbriefing (KI, nur auf Tastendruck)',
+      visualDensity: VisualDensity.compact,
+      icon: const Icon(Icons.auto_awesome, size: 20),
+      onPressed: () => showDayBriefing(context, host),
+    ),
+    child: body,
+  );
 
   if (!host.nextcloudChosen && !host.callsAllowed) {
     return card(ListTile(leading: const Icon(Icons.add_circle_outline), title: const Text('Kalender und Aufgabenlisten wählen'), onTap: host.chooseSources));

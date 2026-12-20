@@ -26,17 +26,19 @@ Future<bool> showFullTaskEditor(
   String? initialText,
   String? initialDesc,
   List<String>? initialLinks,
+  DateTime? initialDue,
+  bool initialDueHasTime = false,
 }) async {
   final r = await showDialog<bool>(useRootNavigator: false, 
     context: context,
     barrierDismissible: false,
-    builder: (_) => TaskEditor(task: task, lists: lists, preferredListUrl: preferredListUrl, parentUid: parentUid, initialText: initialText, initialDesc: initialDesc, initialLinks: initialLinks),
+    builder: (_) => TaskEditor(task: task, lists: lists, preferredListUrl: preferredListUrl, parentUid: parentUid, initialText: initialText, initialDesc: initialDesc, initialLinks: initialLinks, initialDue: initialDue, initialDueHasTime: initialDueHasTime),
   );
   return r == true;
 }
 
 class TaskEditor extends StatefulWidget {
-  const TaskEditor({super.key, this.task, required this.lists, this.preferredListUrl, this.parentUid, this.initialText, this.initialDesc, this.initialLinks});
+  const TaskEditor({super.key, this.task, required this.lists, this.preferredListUrl, this.parentUid, this.initialText, this.initialDesc, this.initialLinks, this.initialDue, this.initialDueHasTime = false});
 
   final DavTask? task;
   final List<DavCollection> lists;
@@ -47,6 +49,10 @@ class TaskEditor extends StatefulWidget {
   /// Vorgabe für Beschreibung und Feder-Verknüpfungen einer neuen Aufgabe (z. B. aus einer Mail).
   final String? initialDesc;
   final List<String>? initialLinks;
+
+  /// Vorgabe für die Fälligkeit einer neuen Aufgabe (z. B. aus einem KI-Vorschlag).
+  final DateTime? initialDue;
+  final bool initialDueHasTime;
 
   @override
   State<TaskEditor> createState() => _TaskEditorState();
@@ -105,7 +111,13 @@ class _TaskEditorState extends State<TaskEditor> {
     _titleFocus.addListener(() {
       if (!_titleFocus.hasFocus) setState(_recognize);
     });
-    if (t == null && widget.initialText != null) _recognize();
+    if (t == null && widget.initialDue != null) {
+      _due = widget.initialDue;
+      _dueTime = widget.initialDueHasTime;
+      _dueTouched = true;
+    } else if (t == null && widget.initialText != null) {
+      _recognize();
+    }
     _loadSubs();
   }
 

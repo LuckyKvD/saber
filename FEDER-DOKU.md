@@ -1866,3 +1866,13 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Die Anzeige nennt den Schritt: Sprache wird erkannt, Sprachpaket wird geladen (einmalig), Übersetze auf dem Gerät.
 - Lädt das Sprachpaket nach vier Minuten nicht fertig, bricht Feder mit einer Meldung ab (statt endlos zu drehen).
 - Startseite: in den Listen „Heute“ und „Agenda“ öffnet das Antippen einer Aufgabe die Aufgabe. Erledigt wird sie nur über das Häkchen davor.
+
+## Version 1.42.0: KI-Funktionen für Mails und Tagesbriefing (nur auf Tastendruck)
+
+- Alle KI-Funktionen laufen ausschließlich nach Tipp auf einen Knopf. Nichts startet von selbst, nichts wird ungefragt gesendet oder angelegt.
+- Mail lesen: neues KI-Menü (Stern) neben dem Übersetzen-Symbol.
+  - Zusammenfassen: Kernsatz, Stichpunkte, Fristen und offene Fragen.
+  - Antwort entwerfen: optional ein Wunsch in einem Satz; der Entwurf öffnet das Schreibfenster, gesendet wird erst, wenn du es tust. Fehlende Angaben stehen als [Platzhalter].
+  - Termine und Aufgaben finden: Vorschlagsliste. „Anlegen“ öffnet den Termin- bzw. Aufgaben-Editor mit Vorgaben (Titel, Zeit, Ort, Frist); gespeichert wird nur dort.
+- Startseite, Widget „Tagesübersicht“: Stern-Knopf für das Tagesbriefing aus heutigen Terminen, fälligen Aufgaben und verpassten Anrufen.
+- An die KI gehen nur der jeweilige Mailtext (höchstens 12 000 Zeichen) bzw. die Briefing-Zeilen. Anbieter und Schlüssel stehen unter Einstellungen → KI.

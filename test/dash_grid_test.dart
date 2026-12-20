@@ -242,18 +242,20 @@ void main() {
       expect(find.text('1 verpasst'), findsOneWidget);
     });
 
-    testWidgets('Heute-Liste: Antippen der Aufgabe öffnet sie, nur der Haken erledigt sie', (tester) async {
-      final layout = DashLayout(cols: 12, items: [const DashItem(id: 'termine-1', type: 'termine', x: 0, y: 0, w: 6, h: 8)]);
-      final host = FakeHost();
-      await pump(tester, layout: layout, host: host);
-      await tester.tap(find.text('Protokoll schreiben'));
-      await tester.pump();
-      expect(host.calls_, contains('editTask:Protokoll schreiben'));
-      expect(host.calls_.where((c) => c.startsWith('complete:')), isEmpty);
-      await tester.tap(find.byKey(const Key('agenda-task-check-Protokoll schreiben')));
-      await tester.pump();
-      expect(host.calls_, contains('complete:Protokoll schreiben'));
-    });
+    for (final type in ['tagesuebersicht', 'agenda']) {
+      testWidgets('$type: Antippen der Aufgabe öffnet sie, nur der Haken erledigt sie', (tester) async {
+        final layout = DashLayout(cols: 12, items: [DashItem(id: '$type-1', type: type, x: 0, y: 0, w: 6, h: 10)]);
+        final host = FakeHost();
+        await pump(tester, layout: layout, host: host);
+        await tester.tap(find.text('Protokoll schreiben'));
+        await tester.pump();
+        expect(host.calls_, contains('editTask:Protokoll schreiben'));
+        expect(host.calls_.where((c) => c.startsWith('complete:')), isEmpty);
+        await tester.tap(find.byKey(const Key('agenda-task-check-Protokoll schreiben')));
+        await tester.pump();
+        expect(host.calls_, contains('complete:Protokoll schreiben'));
+      });
+    }
 
     testWidgets('Groß: volle Liste mit Tagesüberschriften', (tester) async {
       final layout = DashLayout(cols: 12, items: [const DashItem(id: 'termine-1', type: 'termine', x: 0, y: 0, w: 6, h: 8)]);

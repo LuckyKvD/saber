@@ -20,11 +20,16 @@ import 'package:saber/pages/calendar/cal_format.dart';
 
 /// Termin anlegen oder ändern.
 class EventEditorPage extends StatefulWidget {
-  const EventEditorPage({super.key, this.event, this.day, this.occurrence, this.instanceOnly = false, this.initialTitle, this.calendarUrl, this.initialDesc, this.initialLinks});
+  const EventEditorPage({super.key, this.event, this.day, this.occurrence, this.instanceOnly = false, this.initialTitle, this.calendarUrl, this.initialDesc, this.initialLinks, this.initialEnd, this.initialLocation, this.initialAllDay = false});
 
   /// Vorgabe für Beschreibung und Feder-Verknüpfungen eines neuen Termins (z. B. aus einer Mail).
   final String? initialDesc;
   final List<String>? initialLinks;
+
+  /// Vorgaben für Ende, Ort und Ganztägigkeit eines neuen Termins (z. B. aus einem KI-Vorschlag).
+  final DateTime? initialEnd;
+  final String? initialLocation;
+  final bool initialAllDay;
 
   /// Vorgabe für den Titel eines neuen Termins.
   final String? initialTitle;
@@ -114,12 +119,19 @@ class _EventEditorPageState extends State<EventEditorPage> {
       final now = DateTime.now();
       final h = CalFormat.sameDay(d, now) ? (now.hour + 1).clamp(0, 22).toInt() : 9;
       _title = TextEditingController(text: widget.initialTitle ?? '');
-      _location = TextEditingController();
+      _location = TextEditingController(text: widget.initialLocation ?? '');
       _desc = TextEditingController(text: widget.initialDesc ?? '');
       _links = [...?widget.initialLinks];
       _allDay = false;
       _start = (d.hour != 0 || d.minute != 0) ? DateTime(d.year, d.month, d.day, d.hour, d.minute) : DateTime(d.year, d.month, d.day, h);
       _end = _start.add(const Duration(hours: 1));
+      if (widget.initialAllDay) {
+        _allDay = true;
+        _start = DateTime(d.year, d.month, d.day);
+        _end = widget.initialEnd != null && !widget.initialEnd!.isBefore(_start) ? DateTime(widget.initialEnd!.year, widget.initialEnd!.month, widget.initialEnd!.day) : _start;
+      } else if (widget.initialEnd != null && widget.initialEnd!.isAfter(_start)) {
+        _end = widget.initialEnd!;
+      }
       _cal = writable.isEmpty ? null : (writable.where((c) => DefaultTargets.calendar() != null || widget.calendarUrl != null ? DefaultTargets.sameUrl(c.url, widget.calendarUrl ?? DefaultTargets.calendar()!) : false).firstOrNull ?? writable.first);
       final def = CalAlarmDefaults.of(_cal?.url ?? '');
       _alarms = def >= 0 ? [def] : [];

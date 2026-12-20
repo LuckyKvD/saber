@@ -26,6 +26,7 @@ import 'package:saber/components/pdf_print.dart';
 import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
+import 'package:saber/pages/mail/mail_ai.dart';
 import 'package:saber/pages/mail/mail_snooze.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
 import 'package:saber/pages/mail/mail_to_feder.dart';
@@ -437,6 +438,31 @@ class _MailReadPageState extends State<MailReadPage> {
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                 : Icon(Icons.translate, color: _showTranslated ? Theme.of(context).colorScheme.primary : null),
             onPressed: c == null || _translating ? null : _translate,
+          ),
+          PopupMenuButton<String>(
+            key: const Key('mail-read-ai'),
+            tooltip: 'KI (nur auf Tastendruck)',
+            icon: const Icon(Icons.auto_awesome),
+            enabled: c != null,
+            onSelected: (v) async {
+              final mail = _content;
+              if (mail == null) return;
+              switch (v) {
+                case 'sum':
+                  await showMailSummary(context, mail);
+                case 'reply':
+                  final accounts = await MailAccounts.load();
+                  if (!mounted) return;
+                  await draftMailReply(context, mail, account: widget.sync.account, accounts: accounts, db: widget.sync.db);
+                case 'find':
+                  await findMailItems(context, mail);
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(key: Key('mail-ai-sum'), value: 'sum', child: Text('Zusammenfassen')),
+              PopupMenuItem(key: Key('mail-ai-reply'), value: 'reply', child: Text('Antwort entwerfen')),
+              PopupMenuItem(key: Key('mail-ai-find'), value: 'find', child: Text('Termine und Aufgaben finden')),
+            ],
           ),
           IconButton(
             key: const Key('mail-reply'),
