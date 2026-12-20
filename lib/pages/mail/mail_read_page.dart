@@ -81,6 +81,15 @@ class _MailReadPageState extends State<MailReadPage> {
     }
     setState(() => _translating = true);
     String? retry;
+    var failed = false;
+    void showStatus() {
+      final st = MlTranslate.status.value;
+      if (st == null || !mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(duration: const Duration(minutes: 5), content: Text(MlTranslate.statusText(st))));
+    }
+    MlTranslate.status.addListener(showStatus);
     try {
       if (_htmlMode) {
         final clean = sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages, pageBackground: true);
@@ -96,9 +105,18 @@ class _MailReadPageState extends State<MailReadPage> {
         retry = await _askFallback();
       }
     } on TranslateException catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      failed = true;
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(e.message)));
+      }
     } finally {
-      if (mounted) setState(() => _translating = false);
+      MlTranslate.status.removeListener(showStatus);
+      if (mounted) {
+        if (!failed) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        setState(() => _translating = false);
+      }
     }
     if (retry != null && mounted) await _translate(ai: retry == 'ai', ml: retry == 'ml');
   }

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:saber/data/translate/translator.dart';
 
@@ -9,6 +10,28 @@ class MlTranslate {
   MlTranslate._();
 
   static const _channel = MethodChannel('de.luckykvd.feder/mltranslate');
+
+  /// Aktueller Schritt für die Anzeige (null = nichts läuft): 'detect', 'download', 'translate'.
+  static final status = ValueNotifier<String?>(null);
+
+  static bool _listening = false;
+
+  /// Klartext zum Schritt.
+  static String statusText(String? s) => switch (s) {
+        'detect' => 'Sprache wird erkannt …',
+        'download' => 'Sprachpaket wird geladen (einmalig, braucht Internet) …',
+        'translate' => 'Übersetze auf dem Gerät …',
+        _ => 'Übersetze auf dem Gerät …',
+      };
+
+  static void _listen() {
+    if (_listening) return;
+    _listening = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'state' && call.arguments is String) status.value = call.arguments as String;
+      return null;
+    });
+  }
 
   /// Nur unter Android vorhanden.
   static bool get available => Platform.isAndroid;
@@ -44,6 +67,8 @@ class MlTranslate {
     if (texts.isEmpty) return const [];
     if (!available) throw const TranslateException('Übersetzen auf dem Gerät gibt es nur unter Android.');
     final (lines, counts) = split(texts);
+    _listen();
+    status.value = 'detect';
     try {
       final r = await _channel.invokeListMethod<String>('translate', {'texts': lines, 'target': code(target)});
       if (r == null || r.length != lines.length) {
@@ -54,6 +79,8 @@ class MlTranslate {
       throw TranslateException(e.message ?? 'Übersetzen auf dem Gerät fehlgeschlagen.');
     } on MissingPluginException {
       throw const TranslateException('Übersetzen auf dem Gerät ist hier nicht verfügbar.');
+    } finally {
+      status.value = null;
     }
   }
 }

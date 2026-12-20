@@ -194,13 +194,18 @@ Widget _agenda(BuildContext context, DashHost host, DashItem item, DashSize size
             width: 64,
             child: Row(
               children: [
-                const Icon(Icons.check_box_outline_blank, size: 20),
+                InkResponse(
+                  key: Key('agenda-task-check-${t.uid ?? t.title}'),
+                  onTap: () => host.completeTask(t),
+                  radius: 18,
+                  child: const Icon(Icons.check_box_outline_blank, size: 20),
+                ),
                 if (t.dueHasTime) Padding(padding: const EdgeInsets.only(left: 4), child: Text('${dashTwo(t.due!.hour)}:${dashTwo(t.due!.minute)}', style: const TextStyle(fontSize: 12))),
               ],
             ),
           ),
           title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          onTap: () => host.completeTask(t),
+          onTap: () => host.editTask(t),
         ),
       );
     } else {

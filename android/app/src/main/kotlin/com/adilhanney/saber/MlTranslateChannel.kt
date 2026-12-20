@@ -6,6 +6,11 @@ import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
 import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.translate.TranslateRemoteModel
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.atomic.AtomicBoolean
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -15,9 +20,18 @@ import io.flutter.plugin.common.MethodChannel
  * Die Ausgangssprache wird aus dem Text erkannt.
  */
 class MlTranslateChannel(@Suppress("unused") private val activity: Activity) {
+    private var channel: MethodChannel? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Meldet dem Dart-Teil, in welchem Schritt die Übersetzung gerade ist (für die Anzeige). */
+    private fun state(s: String) {
+        main.post { channel?.invokeMethod("state", s) }
+    }
+
     fun register(engine: FlutterEngine) {
-        MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/mltranslate")
-            .setMethodCallHandler { call, result ->
+        val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/mltranslate")
+        channel = ch
+        ch.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "translate" -> {
                         val texts = call.argument<List<String>>("texts") ?: emptyList()
@@ -35,6 +49,7 @@ class MlTranslateChannel(@Suppress("unused") private val activity: Activity) {
             result.error("lang", "Die Zielsprache kann das Gerät nicht übersetzen.", null)
             return
         }
+        state("detect")
         val sample = texts.joinToString(" ").take(1500)
         val identifier = LanguageIdentification.getClient()
         identifier.identifyLanguage(sample)
@@ -56,6 +71,19 @@ class MlTranslateChannel(@Suppress("unused") private val activity: Activity) {
     }
 
     private fun run(texts: List<String>, src: String, tgt: String, result: MethodChannel.Result) {
+        val replied = AtomicBoolean(false)
+        fun ok(v: Any?) { if (replied.compareAndSet(false, true)) result.success(v) }
+        fun fail(code: String, msg: String) { if (replied.compareAndSet(false, true)) result.error(code, msg, null) }
+        val manager = RemoteModelManager.getInstance()
+        manager.isModelDownloaded(TranslateRemoteModel.Builder(src).build()).addOnSuccessListener { haveSrc ->
+            manager.isModelDownloaded(TranslateRemoteModel.Builder(tgt).build()).addOnSuccessListener { haveTgt ->
+                state(if (haveSrc && haveTgt) "translate" else "download")
+            }
+        }
+        // Hängt der Download (kein Netz, kein Zugriff auf den Modell-Server), nach vier Minuten abbrechen.
+        main.postDelayed({
+            fail("timeout", "Das Sprachpaket wurde nach vier Minuten nicht fertig geladen. Netz prüfen und noch einmal versuchen.")
+        }, 240_000)
         val translator = Translation.getClient(
             TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(tgt).build(),
         )
@@ -67,7 +95,7 @@ class MlTranslateChannel(@Suppress("unused") private val activity: Activity) {
                     while (i < texts.size && texts[i].isBlank()) i++
                     if (i >= texts.size) {
                         translator.close()
-                        result.success(out)
+                        ok(out)
                         return
                     }
                     val at = i
@@ -78,18 +106,15 @@ class MlTranslateChannel(@Suppress("unused") private val activity: Activity) {
                         }
                         .addOnFailureListener {
                             translator.close()
-                            result.error("tr", "Übersetzen fehlgeschlagen: ${it.message}", null)
+                            fail("tr", "Übersetzen fehlgeschlagen: ${it.message}")
                         }
                 }
+                state("translate")
                 next(0)
             }
             .addOnFailureListener {
                 translator.close()
-                result.error(
-                    "model",
-                    "Das Sprachpaket konnte nicht geladen werden (einmalig Internet nötig): ${it.message}",
-                    null,
-                )
+                fail("model", "Das Sprachpaket konnte nicht geladen werden (einmalig Internet nötig): ${it.message}")
             }
     }
 }

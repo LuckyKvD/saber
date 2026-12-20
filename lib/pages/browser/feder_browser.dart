@@ -18,6 +18,7 @@ import 'package:saber/data/bookmarks/bookmarks_cache.dart';
 import 'package:saber/data/browser/chrome_hosts.dart';
 import 'package:saber/data/browser/link_router.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/translate/ml_translate.dart';
 import 'package:saber/data/translate/translator.dart';
 import 'package:saber/components/settings/translate_settings_tile.dart' show chooseSearchEngine;
 import 'package:saber/pages/browser/bookmark_dialog.dart';
@@ -651,34 +652,39 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     }
   }
 
-  /// [ai] = true: ausdrücklich die KI statt DeepL.
-  Future<void> _translatePage({bool ai = false}) async {
+  /// [ai] = true: ausdrücklich die KI statt DeepL. [ml] = true: auf dem Gerät (ML Kit).
+  Future<void> _translatePage({bool ai = false, bool ml = false}) async {
     if (_translating) return;
-    if (ai ? !AiClient.configured : !Translator.available) {
-      _msg(ai ? 'Keine KI eingerichtet (Einstellungen → KI).' : 'Kein Übersetzer eingerichtet (Einstellungen → Übersetzer).');
+    if (ml ? !MlTranslate.available : (ai ? !AiClient.configured : !Translator.available)) {
+      _msg(ml ? 'Übersetzen auf dem Gerät gibt es nur unter Android.' : (ai ? 'Keine KI eingerichtet (Einstellungen → KI).' : 'Kein Übersetzer eingerichtet (Einstellungen → Übersetzer).'));
       return;
     }
     setState(() => _translating = true);
     _msg('Lese Seitentext …');
+    void showStatus() {
+      final st = MlTranslate.status.value;
+      if (st != null) _msg(MlTranslate.statusText(st));
+    }
+    if (ml) MlTranslate.status.addListener(showStatus);
     try {
       // KI: nur der Bereich um den Bildschirm (sonst Minuten), DeepL: die ganze Seite.
       final raw = BrowserInput.unwrapJs(
-        await _c.runJavaScriptReturningResult(BrowserInput.extractJs(max: ai ? 220 : 700, nearOnly: ai)),
+        await _c.runJavaScriptReturningResult(BrowserInput.extractJs(max: ai || ml ? 220 : 700, nearOnly: ai || ml)),
       );
       if (raw is! List || raw.isEmpty) {
         _msg('Kein Text zum Übersetzen gefunden.');
         return;
       }
       final texts = [for (final e in raw) e.toString()];
-      final who = ai ? 'KI' : Translator.providerLabel;
+      final who = ml ? 'Gerät' : (ai ? 'KI' : Translator.providerLabel);
       // Gruppenweise übersetzen und sofort einsetzen: man sieht Fortschritt, auch bei langsamer KI.
-      final step = ai ? 40 : texts.length;
+      final step = ai || ml ? 40 : texts.length;
       final map = <String, String>{};
       var done = 0;
       for (var i = 0; i < texts.length; i += step) {
         final group = texts.sublist(i, (i + step).clamp(0, texts.length));
         _msg('Übersetze mit $who … ${i + group.length}/${texts.length} Stellen');
-        final tr = await Translator.translateAll(group, forceAi: ai);
+        final tr = await Translator.translateAll(group, forceAi: ai, forceMl: ml);
         for (var k = 0; k < group.length && k < tr.length; k++) {
           map[group[k]] = tr[k].trim();
         }
@@ -695,6 +701,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     } catch (e) {
       _msg('Übersetzen fehlgeschlagen: $e');
     } finally {
+      MlTranslate.status.removeListener(showStatus);
       if (mounted) setState(() => _translating = false);
     }
   }
@@ -844,6 +851,8 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                     unawaited(_translatePage());
                   case 'ai':
                     unawaited(_translatePage(ai: true));
+                  case 'ml':
+                    unawaited(_translatePage(ml: true));
                 }
               },
               itemBuilder: (_) => [
@@ -854,6 +863,11 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
                   child: Text(Translator.deeplConfigured ? 'Seite übersetzen (DeepL)' : 'Seite übersetzen (DeepL: kein Schlüssel)'),
                 ),
                 const PopupMenuItem(value: 'ai', child: Text('Seite übersetzen (KI)')),
+                PopupMenuItem(
+                  value: 'ml',
+                  enabled: MlTranslate.available,
+                  child: const Text('Seite übersetzen (auf dem Gerät)'),
+                ),
               ],
             ),
             PopupMenuButton<String>(

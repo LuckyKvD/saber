@@ -1859,3 +1859,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Ist das DeepL-Kontingent erschöpft, fragt die Mail-Ansicht: „Auf dem Gerät“ oder „Mit KI“. Nie automatisch.
 - Ist weder DeepL noch KI eingerichtet, übersetzt das Übersetzen-Symbol auf dem Gerät.
 - Die Qualität ist laut Anbieter für einfache Übersetzungen gedacht; ML Kit ist wie die Handschrift-Erkennung eine Google-Komponente (nicht quelloffen).
+
+## Version 1.41.0: Übersetzen auf dem Gerät im Browser, Fortschrittsanzeige, Aufgaben-Antippen
+
+- Browser: im KI-Menü gibt es „Seite übersetzen (auf dem Gerät)“. Es übersetzt den Bereich um den Bildschirm.
+- Die Anzeige nennt den Schritt: Sprache wird erkannt, Sprachpaket wird geladen (einmalig), Übersetze auf dem Gerät.
+- Lädt das Sprachpaket nach vier Minuten nicht fertig, bricht Feder mit einer Meldung ab (statt endlos zu drehen).
+- Startseite: in den Listen „Heute“ und „Agenda“ öffnet das Antippen einer Aufgabe die Aufgabe. Erledigt wird sie nur über das Häkchen davor.

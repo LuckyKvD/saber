@@ -1084,10 +1084,15 @@ Widget _tag(BuildContext context, DashHost host, DashItem item, DashSize size) {
       ListTile(
         dense: true,
         visualDensity: VisualDensity.compact,
-        leading: const Icon(Icons.check_box_outline_blank, size: 20),
+        leading: InkResponse(
+          key: Key('agenda-task-check-${t.uid ?? t.title}'),
+          onTap: () => host.completeTask(t),
+          radius: 18,
+          child: const Icon(Icons.check_box_outline_blank, size: 20),
+        ),
         title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: t.due!.isBefore(today) ? const Text('überfällig') : null,
-        onTap: () => host.completeTask(t),
+        onTap: () => host.editTask(t),
       ),
     if (host.callsAllowed) ...[
       head('Anrufe'),
