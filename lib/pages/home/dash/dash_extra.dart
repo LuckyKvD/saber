@@ -191,7 +191,7 @@ Widget _agenda(BuildContext context, DashHost host, DashItem item, DashSize size
           dense: true,
           visualDensity: VisualDensity.compact,
           leading: SizedBox(
-            width: 72,
+            width: 104,
             child: Row(
               children: [
                 InkResponse(
@@ -200,7 +200,7 @@ Widget _agenda(BuildContext context, DashHost host, DashItem item, DashSize size
                   radius: 18,
                   child: Icon(Icons.check_box_outline_blank, size: 20, color: t.shownColor == null ? null : Color(t.shownColor!)),
                 ),
-                if (t.dueHasTime) Padding(padding: const EdgeInsets.only(left: 4), child: Text('${dashTwo(t.due!.hour)}:${dashTwo(t.due!.minute)}', style: const TextStyle(fontSize: 12))),
+                if (t.dueHasTime) Flexible(child: Padding(padding: const EdgeInsets.only(left: 4), child: Text('${dashTwo(t.due!.hour)}:${dashTwo(t.due!.minute)}', style: const TextStyle(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis))),
               ],
             ),
           ),

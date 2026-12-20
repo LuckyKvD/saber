@@ -68,6 +68,9 @@ void main() {
       expect(find.text('Zahnarzt'), findsNothing, reason: 'morgen, nicht heute');
       expect(find.text('Müll rausbringen'), findsNothing, reason: 'erst morgen fällig');
       await t.tap(find.text('Protokoll schreiben'));
+      expect(h.calls_, contains('editTask:Protokoll schreiben'));
+      expect(h.calls_.where((c) => c.startsWith('complete:')), isEmpty, reason: 'Antippen erledigt nicht');
+      await t.tap(find.byKey(const Key('agenda-task-check-Protokoll schreiben')));
       expect(h.calls_, contains('complete:Protokoll schreiben'));
     });
 

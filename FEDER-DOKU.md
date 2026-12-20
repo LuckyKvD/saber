@@ -1880,3 +1880,7 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Version 1.42.1: Agenda-Widget mit Kalenderfarben
 
 - Das Agenda-Widget zeigt bei Terminen einen Farbstreifen in der Farbe des Kalenders und bei Aufgaben das Kästchen in der Farbe der Aufgabenliste (wie bisher im Aufgaben-Widget).
+
+## Version 1.42.2: Korrektur Agenda-Zeile
+
+- Die Zeitangabe bei Aufgaben im Agenda-Widget hat jetzt genug Platz (kein Überlauf); Tests auf das neue Antippen angepasst.
