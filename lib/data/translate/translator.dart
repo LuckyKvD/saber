@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/translate/ml_translate.dart';
 
 /// Fehler beim Übersetzen, Meldung wird direkt angezeigt.
 class TranslateException implements Exception {
@@ -44,10 +45,10 @@ class Translator {
 
   static bool get deeplConfigured => stows.deeplKey.value.trim().isNotEmpty;
 
-  static bool get available => deeplConfigured || AiClient.configured;
+  static bool get available => deeplConfigured || AiClient.configured || MlTranslate.available;
 
   /// Anbieter-Name für die Anzeige.
-  static String get providerLabel => deeplConfigured ? 'DeepL' : 'KI';
+  static String get providerLabel => deeplConfigured ? 'DeepL' : (AiClient.configured ? 'KI' : 'Gerät');
 
   /// Server abhängig vom Schlüssel: `:fx` = kostenloser Tarif.
   static Uri deeplUri(String key) => Uri.parse(
@@ -71,12 +72,15 @@ class Translator {
     http.Client? client,
     String? deeplKeyOverride,
     bool forceAi = false,
+    bool forceMl = false,
   }) async {
     if (texts.isEmpty) return const [];
     final tgt = target ?? Translator.target;
+    if (forceMl) return MlTranslate.translateAll(texts, tgt);
     final key = forceAi ? '' : (deeplKeyOverride ?? stows.deeplKey.value).trim();
     if (key.isNotEmpty) return _deepl(texts, key, tgt, html, client);
     if (!AiClient.configured) {
+      if (!forceAi && MlTranslate.available) return MlTranslate.translateAll(texts, tgt);
       throw const TranslateException(
         'Kein Übersetzer eingerichtet. In den Einstellungen einen DeepL-Schlüssel oder eine KI hinterlegen.',
       );

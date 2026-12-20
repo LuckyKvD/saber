@@ -1851,3 +1851,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Pyrojet: Nach einem Absturz startet das Schiff in der Mitte des freien Raums vor ihm und ist knapp zwei Sekunden geschützt (blinkt), damit man nicht sofort wieder an einer Wand stirbt.
 - Mail: Oben in der Lese-Ansicht gibt es ein Übersetzen-Symbol. Übersetzt wird nur beim Drücken (nie von allein, außer die Automatik ist ausdrücklich eingeschaltet). Ist das DeepL-Kontingent aufgebraucht, fragt Feder, ob diese Mail stattdessen mit der KI übersetzt werden soll; erst nach „Mit KI übersetzen“ geht der Text an die KI. Ein zweiter Druck blendet zwischen Original und Übersetzung um.
 - Tests: Power-Up-Häufigkeit, Gegner im Fels, Neustart im freien Raum, DeepL-Kontingent-Ausnahme.
+
+## Version 1.40.0: Mail übersetzen auf dem Gerät
+
+- Dritter Übersetzer neben DeepL und KI: ML Kit übersetzt auf dem Gerät (kein Schlüssel, kein Kontingent, der Text bleibt auf dem Gerät).
+- Nur das Sprachpaket wird einmalig je Sprache aus dem Internet geladen. Die Ausgangssprache wird aus dem Text erkannt.
+- Ist das DeepL-Kontingent erschöpft, fragt die Mail-Ansicht: „Auf dem Gerät“ oder „Mit KI“. Nie automatisch.
+- Ist weder DeepL noch KI eingerichtet, übersetzt das Übersetzen-Symbol auf dem Gerät.
+- Die Qualität ist laut Anbieter für einfache Übersetzungen gedacht; ML Kit ist wie die Handschrift-Erkennung eine Google-Komponente (nicht quelloffen).

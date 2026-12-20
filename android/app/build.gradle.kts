@@ -95,6 +95,9 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     // Feder: Handschrift-Erkennung auf dem Gerät (Aufgaben aus Notizen)
     implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
+    // Feder: Übersetzen auf dem Gerät (Sprachpakete werden einmalig geladen) und Spracherkennung
+    implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.google.mlkit:language-id:17.0.6")
     // Feder: Widget-Haken beauftragt das Erledigen im Hintergrund (gleiche Bibliothek wie das Workmanager-Plugin)
     implementation("androidx.work:work-runtime:2.10.0")
     // Feder: Schritte-Widget liest die Tagesschritte aus Health Connect (nur lesen, nur auf diesem Gerät)

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/translate/html_translate.dart';
+import 'package:saber/data/translate/ml_translate.dart';
 import 'package:saber/data/translate/translator.dart';
 
 void main() {
@@ -32,5 +33,15 @@ void main() {
     expect(() => Translator.parseDeepl(456, '', 1), throwsA(isA<TranslateQuotaException>()));
     expect(() => Translator.parseDeepl(429, '', 1), throwsA(isA<TranslateException>().having((e) => e is TranslateQuotaException, 'Kontingent', false)));
     expect(Translator.parseDeepl(200, '{"translations":[{"text":"Hallo"}]}', 1), ['Hallo']);
+  });
+
+  test('ML Kit: Sprachcode, Zeilen teilen und wieder zusammensetzen', () {
+    expect(MlTranslate.code('EN-GB'), 'en');
+    expect(MlTranslate.code('DE'), 'de');
+    expect(MlTranslate.code('PT-PT'), 'pt');
+    final (lines, counts) = MlTranslate.split(['a\nb', '', 'c']);
+    expect(lines, ['a', 'b', '', 'c']);
+    expect(counts, [2, 1, 1]);
+    expect(MlTranslate.join(['A', 'B', '', 'C'], counts), ['A\nB', '', 'C']);
   });
 }

@@ -34,6 +34,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val calls by lazy { CallStateChannel(this) }
     private val speech by lazy { SpeechChannel(this) }
     private val battery by lazy { BatteryChannel(this) }
+    private val mlTranslate by lazy { MlTranslateChannel(this) }
     private val mediaSave by lazy { MediaSaveChannel(this) }
     private val calMirror by lazy { CalendarMirror(this) }
     private val contactsBridge by lazy { ContactsBridge(this) }
@@ -535,6 +536,7 @@ class MainActivity: FlutterFragmentActivity() {
         calls.register(flutterEngine)
         speech.register(flutterEngine)
         battery.register(flutterEngine)
+        mlTranslate.register(flutterEngine)
         mediaSave.register(flutterEngine)
         launcher.register(flutterEngine)
         watchdog.register(flutterEngine)

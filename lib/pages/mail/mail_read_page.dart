@@ -20,6 +20,7 @@ import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/translate/html_translate.dart';
+import 'package:saber/data/translate/ml_translate.dart';
 import 'package:saber/data/translate/translator.dart';
 import 'package:saber/components/pdf_print.dart';
 import 'package:saber/pages/attachment_viewer.dart';
@@ -62,8 +63,8 @@ class _MailReadPageState extends State<MailReadPage> {
   bool get _htmlMode => _showHtml && _content?.html != null;
   bool get _haveTranslation => _htmlMode ? _trHtml != null : _trText != null;
 
-  /// [ai] = ausdrücklich per KI übersetzen (nach Nachfrage, wenn das DeepL-Kontingent erschöpft ist).
-  Future<void> _translate({bool auto = false, bool ai = false}) async {
+  /// [ai] / [ml] = ausdrücklich per KI bzw. auf dem Gerät übersetzen (nach Nachfrage, wenn das DeepL-Kontingent erschöpft ist).
+  Future<void> _translate({bool auto = false, bool ai = false, bool ml = false}) async {
     final c = _content;
     if (c == null || _translating) return;
     if (_haveTranslation) {
@@ -79,42 +80,46 @@ class _MailReadPageState extends State<MailReadPage> {
       return;
     }
     setState(() => _translating = true);
-    var retryAi = false;
+    String? retry;
     try {
       if (_htmlMode) {
         final clean = sanitizeMailHtml(c.html!, allowRemote: _allowRemote, cidImages: c.cidImages, pageBackground: true);
         // Nur die Textstellen gehen zum Übersetzer, das HTML-Gerüst bleibt wie es ist.
-        _trHtml = await translateHtmlTexts(clean.html, (t) => Translator.translateAll(t, forceAi: ai));
+        _trHtml = await translateHtmlTexts(clean.html, (t) => Translator.translateAll(t, forceAi: ai, forceMl: ml));
       } else {
-        _trText = (await Translator.translateAll([c.text], forceAi: ai)).first;
+        _trText = (await Translator.translateAll([c.text], forceAi: ai, forceMl: ml)).first;
       }
       if (mounted) setState(() => _showTranslated = true);
-    } on TranslateQuotaException catch (e) {
+    } on TranslateQuotaException {
       // Nie automatisch auf die KI wechseln: erst nachfragen, und nur auf Knopfdruck.
       if (!auto && mounted) {
-        if (!AiClient.configured) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${e.message} Keine KI eingerichtet (Einstellungen → KI).')));
-        } else if (await _askAiFallback() == true) {
-          retryAi = true;
-        }
+        retry = await _askFallback();
       }
     } on TranslateException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _translating = false);
     }
-    if (retryAi && mounted) await _translate(ai: true);
+    if (retry != null && mounted) await _translate(ai: retry == 'ai', ml: retry == 'ml');
   }
 
-  Future<bool?> _askAiFallback() => showDialog<bool>(
+  /// Fragt, wie weiter übersetzt werden soll: 'ml' (auf dem Gerät), 'ai' (KI) oder null (abbrechen).
+  Future<String?> _askFallback() => showDialog<String>(
     context: context,
     builder: (c) => AlertDialog(
       key: const Key('mail-translate-ai-ask'),
       title: const Text('DeepL-Kontingent aufgebraucht'),
-      content: const Text('Diese Mail stattdessen mit der KI übersetzen? Der Mailtext geht dann an den KI-Anbieter.'),
+      content: Text(
+        'Diese Mail stattdessen übersetzen:\n\n'
+        '• Auf dem Gerät: der Text bleibt auf dem Gerät, die Qualität ist einfacher.\n'
+        '${AiClient.configured ? '• Mit KI: bessere Qualität, der Mailtext geht an den KI-Anbieter.' : '• Mit KI: nicht eingerichtet (Einstellungen → KI).'}',
+      ),
       actions: [
-        TextButton(key: const Key('mail-translate-ai-no'), onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
-        FilledButton(key: const Key('mail-translate-ai-yes'), onPressed: () => Navigator.pop(c, true), child: const Text('Mit KI übersetzen')),
+        TextButton(key: const Key('mail-translate-ai-no'), onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
+        if (AiClient.configured)
+          TextButton(key: const Key('mail-translate-ai-yes'), onPressed: () => Navigator.pop(c, 'ai'), child: const Text('Mit KI')),
+        if (MlTranslate.available)
+          FilledButton(key: const Key('mail-translate-ml-yes'), onPressed: () => Navigator.pop(c, 'ml'), child: const Text('Auf dem Gerät')),
       ],
     ),
   );
