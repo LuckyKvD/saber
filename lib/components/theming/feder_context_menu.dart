@@ -69,11 +69,13 @@ class _FederToolbarHostState extends State<_FederToolbarHost> {
     final fitsAbove = !_forceBelow && widget.above.dy - federToolbarHeight - 8 >= minTop;
     final padTop = max(8.0, minTop - origin.dy);
     final local = Offset(8, padTop) + origin;
+    // Nie über die Untergrenze: sonst läge die Leiste außerhalb ihres Rahmens (nicht antippbar) bzw. hinter der Funktionsleiste.
+    final belowAt = Offset(widget.below.dx, max(widget.below.dy, minTop));
     SchedulerBinding.instance.addPostFrameCallback((_) => _verify());
     return Padding(
       padding: EdgeInsets.fromLTRB(8, padTop, 8, 8),
       child: CustomSingleChildLayout(
-        delegate: TextSelectionToolbarLayoutDelegate(anchorAbove: widget.above - local, anchorBelow: widget.below - local, fitsAbove: fitsAbove),
+        delegate: TextSelectionToolbarLayoutDelegate(anchorAbove: widget.above - local, anchorBelow: belowAt - local, fitsAbove: fitsAbove),
         child: KeyedSubtree(key: _barKey, child: FederCompactToolbar(items: widget.items)),
       ),
     );
