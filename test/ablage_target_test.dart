@@ -212,4 +212,37 @@ void main() {
       expect(const AblageTarget(id: '1', tree: 't', name: 'n', encrypted: false).sub, AblageTarget.plainSub);
     });
   });
+
+  group('Papierkorb und Zurückholen', () {
+    test('endgültig gelöschtes Dokument kommt per Zurückholen wieder, Papierkorb-Dokument fehlt nicht', () async {
+      final s = _store(dirOf('a'));
+      final weg = await _add(s, 'weg.txt', _bytes(500));
+      final papier = await _add(s, 'papier.txt', _bytes(300, 4));
+      final be = DirBackend(targetDir);
+      await AblageTargets.backupEncrypted(s, be);
+      final t = await s.trash(papier);
+      await s.purgeNow(weg);
+      expect((await s.scan()).docs, isEmpty);
+      final r = await AblageTargets.restoreEncrypted(s, be);
+      expect(r.errors, isEmpty);
+      expect(r.done, greaterThan(0));
+      final scan = await s.scan();
+      expect(scan.docs.map((d) => d.name), ['weg.txt']);
+      expect(await s.readAll(scan.docs.single), _bytes(500));
+      expect(scan.trashed.map((d) => d.id), [papier.id]);
+      expect(t.deleted, greaterThan(0));
+    });
+
+    test('nur Papierkorb: Zurückholen findet nichts zu tun', () async {
+      final s = _store(dirOf('a'));
+      final d = await _add(s, 'x.txt', _bytes(40));
+      final be = DirBackend(targetDir);
+      await AblageTargets.backupEncrypted(s, be);
+      await s.trash(d);
+      await AblageTargets.backupEncrypted(s, be);
+      final r = await AblageTargets.restoreEncrypted(s, be);
+      expect(r.done, 0);
+      expect(r.errors, isEmpty);
+    });
+  });
 }

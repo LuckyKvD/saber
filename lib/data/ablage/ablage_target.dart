@@ -111,6 +111,9 @@ class TargetReport {
   int done = 0;
   int skipped = 0;
   int cloudOnly = 0;
+
+  /// Dokumente, die in der Ablage im Papierkorb liegen (also nicht fehlen).
+  int trashed = 0;
   final List<String> errors = [];
   bool cancelled = false;
 

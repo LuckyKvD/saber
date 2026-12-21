@@ -621,10 +621,65 @@ class _AblageTrashPageState extends State<AblageTrashPage> {
     setState(() => _items = [for (final x in _items) if (x.id != d.id) x]);
   }
 
+  bool _emptying = false;
+
+  Future<void> _emptyAll() async {
+    final n = _items.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (c) => AlertDialog(
+        key: const Key('ablage-trash-empty-dialog'),
+        title: const Text('Papierkorb leeren?'),
+        content: Text('$n Dokumente werden endgültig gelöscht, auf diesem Gerät sofort, auf dem Server beim nächsten Abgleich. Das lässt sich nicht rückgängig machen. Nur eine vorher angelegte Sicherung auf SD/USB kann sie zurückbringen.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
+          FilledButton(key: const Key('ablage-trash-empty-go'), onPressed: () => Navigator.pop(c, true), child: Text('$n löschen')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _emptying = true);
+    final failed = <String>[];
+    try {
+      final store = await AblageService.open();
+      for (final d in List.of(_items)) {
+        try {
+          await store.purgeNow(d);
+          if (mounted) setState(() => _items = [for (final x in _items) if (x.id != d.id) x]);
+        } on Object catch (e) {
+          failed.add('${d.name}: $e');
+        }
+      }
+      AblageAuto.requestSoon();
+    } on Object catch (e) {
+      failed.add('$e');
+    }
+    if (!mounted) return;
+    setState(() => _emptying = false);
+    if (failed.isNotEmpty) {
+      await showDialog<void>(
+        context: context,
+        useRootNavigator: false,
+        builder: (c) => AlertDialog(
+          title: const Text('Nicht alles gelöscht'),
+          content: Text(failed.take(8).join('\n')),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Ablage-Papierkorb')),
+      appBar: AppBar(
+        title: const Text('Ablage-Papierkorb'),
+        actions: [
+          if (_emptying) const Padding(padding: EdgeInsets.all(16), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+          if (!_emptying && _items.isNotEmpty) TextButton.icon(key: const Key('ablage-trash-empty'), onPressed: _emptyAll, icon: const Icon(Icons.delete_sweep_outlined), label: const Text('Alles leeren')),
+        ],
+      ),
       body: ListView(
         children: [
           Padding(

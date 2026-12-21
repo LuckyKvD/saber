@@ -130,6 +130,10 @@ class _AblageTargetsPageState extends State<AblageTargetsPage> {
       if (fail != null) fail else rep!.summary(restore ? 'zurückgeholt' : 'gesichert'),
       if (rep != null && rep.errors.isNotEmpty) ...rep.errors.take(8),
       if (rep != null && rep.errors.length > 8) '… und ${rep.errors.length - 8} weitere',
+      if (rep != null && rep.trashed > 0)
+        restore
+            ? '${rep.trashed} Dokumente liegen noch im Ablage-Papierkorb und fehlen deshalb nicht. Zurück in die Liste: Ablage → Papierkorb → „Wiederherstellen“. Was dort endgültig gelöscht wurde, holt „Zurückholen“ vom Ziel.'
+            : '${rep.trashed} Dokumente im Papierkorb sind bei der Klartext-Sicherung nicht dabei (verschlüsselt schon).',
       if (rep != null && rep.cloudOnly > 0) 'Tipp: Stelle „Alles lokal vorhalten“ ein und gleiche ab, dann sind auch diese Dateien dabei.',
     ];
     await _info(fail == null && rep!.ok ? 'Fertig' : 'Bitte prüfen', lines.join('\n'));

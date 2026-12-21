@@ -2045,3 +2045,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Sicherung und Zurückholen **löschen nie etwas**, weder auf dem Ziel noch hier. Was in Feder gelöscht wird, bleibt auf dem Ziel liegen. Dokumente, deren Inhalt nur auf dem Server liegt, werden bei der Klartext-Sicherung übersprungen und gemeldet.
 - Technik: `AblageSync` hat die Betriebsart `backupOnly` / `restoreOnly` (ohne Löschen, ohne Papierkorb-Lauf, ohne Merkliste); `BackendRemote` macht einen Ordner zum Gegenüber. Der Android-Teil kann jetzt verschachtelte Unterordner.
 - Laufen sperrt sich mit dem Nextcloud-Abgleich (nie gleichzeitig). Tests: `test/ablage_target_test.dart`.
+
+## Version 1.49.1 – Papierkorb leeren, Hinweis beim Zurückholen
+
+- Im Ablage-Papierkorb gibt es oben „Alles leeren“ (mit Rückfrage und Anzahl). Gelöscht wird einzeln und mit Fehlerliste, nichts bleibt halb liegen.
+- „Zurückholen“ und die Klartext-Sicherung sagen jetzt, wie viele Dokumente im Papierkorb liegen und wo man sie wiederherstellt (Ablage → Papierkorb → „Wiederherstellen“).
+- Tests: Sichern, endgültig löschen, Zurückholen; nur Papierkorb → nichts zu tun.

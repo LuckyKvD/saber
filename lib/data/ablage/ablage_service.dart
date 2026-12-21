@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
+import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_crypto.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_remote.dart';
@@ -87,6 +88,12 @@ abstract class AblageService {
           onProgress: onProgress,
           cancelled: cancelled,
         );
+      }
+      try {
+        final sc = await store.scan(cloudOnlyOk: true);
+        r.trashed = sc.trashed.where((d) => !AblageBrowse.isMarker(d)).length;
+      } on Object {
+        // Hinweis ist nur eine Zugabe
       }
       updateTarget(t.copyWith(lastRun: DateTime.now().millisecondsSinceEpoch, lastText: r.summary(restore ? 'zurückgeholt' : 'gesichert')));
       return r;
