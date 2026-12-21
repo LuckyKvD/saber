@@ -332,11 +332,16 @@ class _SolitaerPageState extends State<SolitaerPage> with WidgetsBindingObserver
       body: LayoutBuilder(
         builder: (context, box) {
           const gap = 6.0;
-          final w = (box.maxWidth - gap * 8) / 7;
+          final w = solitaerCardWidth(box.maxWidth, box.maxHeight);
           final h = w * 1.4;
+          final tableW = w * 7 + gap * 8;
           return SingleChildScrollView(
             padding: const EdgeInsets.all(gap),
-            child: Column(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: tableW - gap * 2,
+                child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
@@ -394,6 +399,8 @@ class _SolitaerPageState extends State<SolitaerPage> with WidgetsBindingObserver
                 ),
                 SizedBox(height: h),
               ],
+            ),
+              ),
             ),
           );
         },
@@ -463,4 +470,13 @@ class _SolitaerPageState extends State<SolitaerPage> with WidgetsBindingObserver
       ),
     );
   }
+}
+
+/// Kartenbreite: im Hochformat bestimmt die Breite (7 Spalten), im Querformat begrenzt die Höhe,
+/// damit Ablage-Reihe und der Anfang der Spalten ohne Scrollen auf den Bildschirm passen.
+double solitaerCardWidth(double maxWidth, double maxHeight, {double gap = 6}) {
+  final byWidth = (maxWidth - gap * 8) / 7;
+  if (!maxHeight.isFinite || maxHeight <= 0) return byWidth;
+  final byHeight = maxHeight * 0.24 / 1.4;
+  return byWidth < byHeight ? byWidth : byHeight;
 }

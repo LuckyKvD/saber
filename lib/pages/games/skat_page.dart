@@ -653,6 +653,9 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     );
   }
 
+  /// Niedriger Bildschirm (Querformat auf dem Handy oder Tab Active): kleinere Bilder, damit der Tisch Platz behält.
+  bool _low = false;
+
   Widget _opponent(int p) {
     final g = _g;
     final active = !g.over && g.actor == p;
@@ -669,7 +672,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
         ),
         child: Column(
           children: [
-            _avatarFor(_imgs[p], _bigAvatar(56)),
+            _avatarFor(_imgs[p], _low ? 34 : _bigAvatar(56)),
             const SizedBox(height: 4),
             Text(g.names[p], textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12)),
             Text('${_seat(p)}${g.dealer == p ? ' · Geber' : ''}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
@@ -874,10 +877,12 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       body: LayoutBuilder(
         builder: (context, box) {
           final phone = box.maxWidth < 520;
-          final cw = min(phone ? 62.0 : 96.0, (box.maxWidth - 40) / 4);
+          _low = box.maxHeight < 560;
+          // Die Höhe begrenzt die Karten (Querformat): Stichfeld höchstens gut ein Viertel, die Hand knapp ein Drittel der Höhe.
+          final cw = skatClampCard(min(phone ? 62.0 : 96.0, (box.maxWidth - 40) / 4), box.maxHeight * 0.26 / 1.4);
           const f = 0.5;
           final n = myHand.length;
-          final hw = min(phone ? 78.0 : 110.0, (box.maxWidth - 24) / (f * (n - 1) + 1));
+          final hw = skatClampCard(min(phone ? 78.0 : 110.0, (box.maxWidth - 24) / (f * (n - 1) + 1)), (box.maxHeight * 0.32 - 28) / 1.4);
           return Column(
             children: [
               Padding(
@@ -939,7 +944,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _avatarFor(_imgs[0], _bigAvatar(44)),
+                  _avatarFor(_imgs[0], _low ? 28 : _bigAvatar(44)),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
@@ -997,4 +1002,11 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+/// Begrenzt eine Kartenbreite nach oben auf [limit], nie unter 36 (sonst unlesbar) und nie über den Ausgangswert.
+double skatClampCard(double wanted, double limit) {
+  if (!limit.isFinite) return wanted;
+  final v = wanted < limit ? wanted : limit;
+  return v < 36 ? (wanted < 36 ? wanted : 36) : v;
 }

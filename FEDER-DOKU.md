@@ -2051,3 +2051,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Im Ablage-Papierkorb gibt es oben „Alles leeren“ (mit Rückfrage und Anzahl). Gelöscht wird einzeln und mit Fehlerliste, nichts bleibt halb liegen.
 - „Zurückholen“ und die Klartext-Sicherung sagen jetzt, wie viele Dokumente im Papierkorb liegen und wo man sie wiederherstellt (Ablage → Papierkorb → „Wiederherstellen“).
 - Tests: Sichern, endgültig löschen, Zurückholen; nur Papierkorb → nichts zu tun.
+
+## Version 1.49.2 – Solitär und Skat im Querformat
+
+- Solitär: Die Kartenbreite richtet sich im Querformat nach der Höhe, nicht nur nach der Breite. Ablagereihe und Anfang der Spalten passen auf den Bildschirm; der Tisch steht mittig. Im Hochformat ändert sich nichts.
+- Skat: Stichkarten und Hand werden nach der Höhe begrenzt (nie unter 36 Pixel Breite), auf niedrigen Bildschirmen sind die Spielerbilder kleiner.
+- Tests: `test/games_landscape_test.dart`.
