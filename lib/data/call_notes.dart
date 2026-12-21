@@ -54,7 +54,7 @@ class CallNoteLink {
   }
 }
 
-/// Feder: Notizen zu Telefongesprächen. Alle Notizen stehen im Notizbuch [notebook], pro Gespräch eine Seite
+/// Feder: Notizen zu Telefongesprächen (Version 1.55.0). Alle Notizen stehen im Notizbuch [notebook], pro Gespräch eine Seite
 /// mit Kopfzeile („Anruf von …“) und einem Lesezeichen. Die Verbindung Anruf → Seite liegt in einer eigenen
 /// Datei je Gerät (`/_Anrufe/anrufe.<Gerät>.json`, lokal verschlüsselt, läuft durch den normalen Abgleich).
 /// Das Notizformat selbst bleibt unverändert.
