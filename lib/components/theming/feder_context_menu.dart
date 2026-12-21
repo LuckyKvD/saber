@@ -22,7 +22,7 @@ Widget federToolbar(
   return TextFieldTapRegion(child: _FederToolbarHost(items: items, above: above, below: below));
 }
 
-/// Setzt die Leiste in das Overlay, in dem sie wirklich liegt, und hält sie unterhalb der obersten Funktionsleiste von Feder.
+/// Setzt die Leiste in das Overlay, in dem sie wirklich liegt (Version 1.55.1), und hält sie unterhalb der obersten Funktionsleiste von Feder.
 ///
 /// Wo die Funktionsleiste endet, ist nicht überall bekannt (Overlay beginnt je nach Aufbau ganz oben oder erst darunter,
 /// die gemeldete Unterkante kann fehlen). Darum gilt hier dreifach: die gemeldete Unterkante, der Anfang des Overlays und
