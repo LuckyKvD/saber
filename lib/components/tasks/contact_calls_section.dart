@@ -36,7 +36,7 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
   }
 
   static Future<ContactCallData> _loadDevice(List<String> tails) async {
-    final links = await CallNotes.allLinks();
+    final links = await CallNotes.existingOnly(await CallNotes.allLinks());
     final allowed = await CallLogReader.hasPermission();
     await CallJournal.capture();
     final log = await CallJournal.forTails(tails);
@@ -76,7 +76,13 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
       subtitle: Text(sub),
       trailing: note == null ? null : const Icon(Icons.edit_note, semanticLabel: 'Notiz öffnen'),
       // Die Seite legt sich über den Dialog; „Zurück“ führt wieder in den Kontakt, Eingaben bleiben erhalten.
-      onTap: note == null ? null : () => CallNotes.openNote(context, note),
+      onTap: note == null
+          ? null
+          : () async {
+              await CallNotes.openNote(context, note);
+              // Nach der Rückkehr neu prüfen: die Notiz kann gerade gelöscht worden sein.
+              if (mounted) await _reload();
+            },
     );
   }
 

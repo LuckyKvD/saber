@@ -2176,3 +2176,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Der Abschnitt „Telefonate“ im Kontakt zeigt das Journal aller Geräte; „Weitere zeigen“ holt je 50 dazu.
 - Ein Tipp auf eine Notiz sucht die Seite am Lesezeichen, auch wenn Seiten verschoben wurden.
 - Löschen in der Android-Anrufliste löscht nichts im Journal. Eine Löschfunktion für das Journal gibt es noch nicht.
+
+## Version 1.57.2 – Gelöschte Anrufnotizen
+
+- Wurde eine Notizseite (oder das ganze Notizbuch) gelöscht, zeigt der Kontakt dort kein Notiz-Symbol mehr; der Anruf selbst bleibt stehen.
+- Ein Tipp auf eine inzwischen gelöschte Notiz springt nicht mehr ins Leere, sondern meldet „Diese Notiz wurde gelöscht.“

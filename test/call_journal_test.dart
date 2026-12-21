@@ -25,6 +25,17 @@ void main() {
     expect(out.length, 1);
   });
 
+  test('Gelöschte Notizseiten werden nicht mehr angeboten, verschobene gefunden', () {
+    CallNoteLink link(DateTime d, String mark) => CallNoteLink(tail: '710000001', start: d.millisecondsSinceEpoch, page: 0, bookmark: mark);
+    final later = t.add(const Duration(days: 1));
+    final last = t.add(const Duration(days: 2));
+    final out = CallNotes.resolve(
+      [link(t, 'weg'), link(later, 'da'), link(last, 'umbenannt')],
+      [(bookmark: null, text: ''), (bookmark: 'da', text: ''), (bookmark: 'neu', text: 'Anruf von X · ${CallNotes.dateLabel(last)}')],
+    );
+    expect([for (final l in out) l.page], [1, 2]);
+  });
+
   test('Notiz-Sprung folgt dem Lesezeichen', () {
     expect(CallNotes.takeJump(CallNotes.notebook, ['a', 'b']), isNull);
   });

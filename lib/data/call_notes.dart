@@ -7,10 +7,12 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:saber/data/call_list.dart' show numberTail;
 import 'package:saber/data/call_log.dart';
+import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
 import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/editor/editor.dart';
 
 /// Nummer, Name und Beginn eines Gesprächs.
 class CallInfo {
@@ -111,7 +113,7 @@ abstract class CallNotes {
   /// Verbindung für einen Eintrag der Anrufliste (sofort, aus dem Speicher).
   static CallNoteLink? linkFor(CallEntry e) {
     for (final l in _links) {
-      if (sameCall(l, e.number, e.date)) return l;
+      if (!_gone.contains(l.start) && sameCall(l, e.number, e.date)) return l;
     }
     return null;
   }
@@ -121,6 +123,63 @@ abstract class CallNotes {
       if (sameCall(l, c.number, c.start)) return l;
     }
     return null;
+  }
+
+  // ------------------------------------------------------- Gibt es die Seite noch?
+
+  /// Verbindungen (Beginn des Gesprächs), deren Seite gelöscht wurde.
+  static final _gone = <int>{};
+  static StreamSubscription<FileOperation>? _watch;
+  static Timer? _watchTimer;
+
+  /// Behält nur Verbindungen, zu denen es noch eine Seite gibt, und setzt deren heutige Seitenzahl ein.
+  /// Eine Seite gilt als vorhanden, wenn ihr Lesezeichen passt oder ihre Kopfzeile Datum und Uhrzeit des Gesprächs trägt.
+  static List<CallNoteLink> resolve(List<CallNoteLink> links, List<({String? bookmark, String text})> pages) {
+    final out = <CallNoteLink>[];
+    for (final l in links) {
+      var i = l.bookmark.isEmpty ? -1 : pages.indexWhere((p) => p.bookmark == l.bookmark);
+      if (i < 0) {
+        final date = dateLabel(DateTime.fromMillisecondsSinceEpoch(l.start));
+        i = pages.indexWhere((p) => p.text.contains(date));
+      }
+      if (i >= 0) out.add(CallNoteLink(tail: l.tail, start: l.start, page: i, bookmark: pages[i].bookmark ?? ''));
+    }
+    return out;
+  }
+
+  /// Seiten des Notizbuchs; leer, wenn es gelöscht wurde; `null`, wenn es sich nicht lesen lässt.
+  static Future<List<({String? bookmark, String text})>?> _readPages() async {
+    try {
+      if (!FileManager.doesFileExist('$notebook${Editor.extension}')) return const [];
+      final info = await EditorCoreInfo.loadFromFilePath(notebook);
+      if (info.readOnly && info.pages.isEmpty) return null;
+      return [
+        for (final p in info.pages)
+          (bookmark: p.bookmark, text: [for (final b in p.textBoxes) b.quill.controller.document.toPlainText()].join(' ')),
+      ];
+    } on Object catch (e) {
+      _log.warning('Anrufnotizen nicht prüfbar: $e');
+      return null;
+    }
+  }
+
+  @visibleForTesting
+  static Future<List<({String? bookmark, String text})>?> Function()? pagesReader;
+
+  /// Nur die Verbindungen, deren Notiz es noch gibt. Gelöscht wird dabei nichts (die Seite kann noch
+  /// per Abgleich unterwegs sein); sie werden nur nicht angezeigt.
+  static Future<List<CallNoteLink>> existingOnly(List<CallNoteLink> links) async {
+    if (links.isEmpty) return links;
+    final pages = await (pagesReader ?? _readPages)();
+    if (pages == null) return links;
+    final out = resolve(links, pages);
+    final alive = {for (final l in out) l.start};
+    var changed = false;
+    for (final l in links) {
+      changed = (alive.contains(l.start) ? _gone.remove(l.start) : _gone.add(l.start)) || changed;
+    }
+    if (changed) changes.value++;
+    return out;
   }
 
   // ----------------------------------------------------------------- Datei
@@ -153,6 +212,12 @@ abstract class CallNotes {
       if (l == null) return;
       _links = l;
       changes.value++;
+      _watch ??= FileManager.fileWriteStream.stream.listen((op) {
+        if (!op.filePath.startsWith('$notebook${Editor.extension}')) return;
+        _watchTimer?.cancel();
+        _watchTimer = Timer(const Duration(seconds: 3), () => unawaited(existingOnly(_links)));
+      });
+      await existingOnly(_links);
     } on Object catch (e) {
       _log.warning('Anruf-Notizen nicht lesbar: $e');
     }
@@ -252,15 +317,22 @@ abstract class CallNotes {
   static void open(BuildContext context, CallEntry e) {
     final l = linkFor(e);
     if (l == null) return;
-    openNote(context, l);
+    unawaited(openNote(context, l));
   }
 
   static String? _jump;
 
-  /// Wie [open]; der Editor sucht die Seite am Lesezeichen (auch nach dem Verschieben von Seiten).
-  static void openNote(BuildContext context, CallNoteLink l) {
-    _jump = l.bookmark.isEmpty ? null : l.bookmark;
-    GoRouter.of(context).push(RoutePaths.editFilePathPage(notebook, l.page));
+  /// Wie [open]. Gibt es die Seite nicht mehr, bleibt Feder stehen und sagt das. Kehrt zurück, wenn das Notizbuch wieder zu ist.
+  static Future<void> openNote(BuildContext context, CallNoteLink link) async {
+    final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final found = await existingOnly([link]);
+    if (found.isEmpty) {
+      messenger?.showSnackBar(const SnackBar(content: Text('Diese Notiz wurde gelöscht.')));
+      return;
+    }
+    _jump = found.first.bookmark.isEmpty ? null : found.first.bookmark;
+    await router.push(RoutePaths.editFilePathPage(notebook, found.first.page));
   }
 
   /// Seite, zu der der gerade geöffnete Editor springen soll: die mit dem Lesezeichen der
@@ -282,6 +354,8 @@ abstract class CallNotes {
     _links = [];
     _pending = null;
     _jump = null;
+    _gone.clear();
+    pagesReader = null;
     _liveOwner = null;
     _livePath = null;
     _live = null;
