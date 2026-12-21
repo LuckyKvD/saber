@@ -21,6 +21,7 @@ import 'package:saber/pages/document/sheet_table_dialog.dart';
 import 'package:saber/pages/document/table_edit.dart';
 import 'package:saber/pages/document/doc_image_picker.dart';
 import 'package:saber/pages/document/doc_ink.dart';
+import 'package:saber/pages/document/doc_find_bar.dart';
 import 'package:saber/pages/document/doc_toolbar.dart';
 import 'package:saber/pages/document/hf_editor.dart';
 import 'package:saber/pages/document/paged_editor.dart';
@@ -61,6 +62,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
 
   /// Controller der Tabellenzelle, in der gerade geschrieben wird (für die Werkzeugleiste).
   final _cellCtl = ValueNotifier<QuillController?>(null);
+  var _finding = false;
 
   String get _title => widget.path.split('/').last;
 
@@ -741,6 +743,13 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             ),
           ),
           IconButton(
+            key: const Key('doc-find-btn'),
+            tooltip: 'Suchen und Ersetzen',
+            isSelected: _finding,
+            icon: const Icon(Icons.search),
+            onPressed: c == null ? null : () => setState(() => _finding = !_finding),
+          ),
+          IconButton(
             tooltip: 'Seite einrichten (Ränder, Kopf- und Fußzeile)',
             icon: const Icon(Icons.tune),
             onPressed: c == null ? null : _pageSetup,
@@ -827,6 +836,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                           ),
                         ),
                 ),
+                if (_finding) DocFindBar(key: ValueKey(c), controller: c, onClose: () => setState(() => _finding = false), onEdited: _markDirty),
                 const Divider(height: 1),
                 Expanded(child: _sheet(c)),
               ],

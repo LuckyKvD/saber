@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/data/text_find.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -1784,6 +1785,13 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           ),
           if (wb != null)
             IconButton(
+              key: const Key('sheet-find-btn'),
+              tooltip: 'Suchen und Ersetzen',
+              icon: const Icon(Icons.search),
+              onPressed: _findReplace,
+            ),
+          if (wb != null)
+            IconButton(
               key: const Key('sheet-ai-btn'),
               tooltip: 'KI',
               icon: const Icon(Icons.auto_awesome),
@@ -2845,9 +2853,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   bool _hit(String text, String q) {
     if (q.isEmpty) return false;
-    final a = _fCase ? text : text.toLowerCase();
-    final b = _fCase ? q : q.toLowerCase();
-    return _fWhole ? a == b : a.contains(b);
+    return _fWhole ? TextFind.same(text, q, matchCase: _fCase) : TextFind.find(text, q, matchCase: _fCase).isNotEmpty;
   }
 
   /// Text, in dem gesucht wird: Eingabe (bei Formeln der Formeltext) oder angezeigtes Ergebnis.
@@ -2892,7 +2898,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final raw = _wb!.sheets[si].cells[key]!.raw;
     if (_fValues && raw.startsWith('=')) return null;
     if (_fWhole) return to;
-    return raw.replaceAllMapped(RegExp(RegExp.escape(q), caseSensitive: _fCase), (_) => to);
+    return TextFind.replaceAll(raw, q, to, matchCase: _fCase);
   }
 
   Future<void> _findReplace() async {
@@ -2910,7 +2916,17 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(contextMenuBuilder: federContextMenu, controller: fq, autofocus: true, decoration: const InputDecoration(labelText: 'Suchen')),
+                TextField(
+                  contextMenuBuilder: federContextMenu,
+                  key: const Key('sheet-find-field'),
+                  controller: fq,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'Suchen'),
+                  onChanged: (v) {
+                    final n = v.isEmpty ? 0 : _hits(v).length;
+                    set(() => info = v.isEmpty ? '' : (n == 0 ? 'Nichts gefunden.' : '$n Zelle(n) mit Treffer${_fAll ? ' (alle Blätter)' : ' (dieses Blatt)'}'));
+                  },
+                ),
                 TextField(contextMenuBuilder: federContextMenu, controller: fr, decoration: const InputDecoration(labelText: 'Ersetzen durch')),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,

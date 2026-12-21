@@ -1,7 +1,9 @@
 import 'package:logging/logging.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/mail/mail_account.dart';
+import 'package:saber/data/mail/mail_cache.dart';
 import 'package:saber/data/mail/mail_compose.dart';
+import 'package:saber/data/search/mail_text_index.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/data/mail/mail_sync.dart';
@@ -52,6 +54,13 @@ Future<bool> runMailBackground() async {
       await db.sendDue(accounts); // zeitversetzt geplante Mails
     } on Object catch (e) {
       _log.warning('Geplanter Versand fehlgeschlagen: $e');
+    }
+    try {
+      // Suchindex über den Text der schon gespeicherten Mails weiterführen (rein lokal, ohne Netz).
+      final idx = await MailTextIndex.open();
+      await idx.update(db, await MailCache.instance(), budget: const Duration(seconds: 40), maxNew: 3000);
+    } on Object catch (e) {
+      _log.warning('Mailtext-Index: $e');
     }
     if (stows.mailFetchMin.value <= 0) return true;
     final fresh = <MailHeader>[];

@@ -179,12 +179,15 @@ abstract class GlobalSources {
 
 /// Wo die Gesamtsuche ihre Daten herholt. Alles kommt aus lokalen Zwischenspeichern; das Netz wird nie angefasst.
 class GlobalData {
-  const GlobalData({this.tasks, this.contacts, this.mails, this.events, this.ablage});
+  const GlobalData({this.tasks, this.contacts, this.mails, this.events, this.ablage, this.mailText});
 
   final Future<List<DavTask>> Function()? tasks;
   final Future<List<DavContact>> Function()? contacts;
   final Future<List<MailHeader>> Function()? mails;
   final List<CalOccurrence> Function(bool Function(CalEvent e) hit)? events;
+
+  /// Suche im Mailtext (verschlüsselter Index über zwischengespeicherte Mails): Treffer als fertige [GlobalHit].
+  final Future<List<GlobalHit>> Function(String query, {bool fuzzy})? mailText;
 
   /// Suche in der Ablage (verschlüsselter Index): Treffer als fertige [GlobalHit].
   final Future<List<GlobalHit>> Function(String query, {bool fuzzy})? ablage;
@@ -208,6 +211,13 @@ class GlobalSearch {
 
   static const _enough = 8;
 
+  /// Gleichheit von Treffern: Mails nach Konto/Ordner/UID, alles andere nach Art, Titel und Zusatzzeile.
+  static String _key(GlobalHit h) {
+    final r = h.ref;
+    if (h.kind == GlobalKind.mail && r is MailHeader) return 'mail|${r.acc}|${r.path}|${r.uid}';
+    return '${h.kind.name}|${h.title}|${h.subtitle}';
+  }
+
   Future<List<GlobalHit>> run(String query, {int perKind = 50}) async {
     final m = GlobalMatcher(query);
     if (m.isEmpty) return const [];
@@ -215,9 +225,17 @@ class GlobalSearch {
     if (hits.length < _enough && m.canFuzzy) {
       final exact = hits;
       final more = await _pass(m, query, fuzzy: true);
-      final seen = {for (final h in exact) '${h.kind.name}|${h.title}|${h.subtitle}'};
-      hits = [...exact, for (final h in more) if (!seen.contains('${h.kind.name}|${h.title}|${h.subtitle}')) h];
+      final seen = {for (final h in exact) _key(h)};
+      hits = [...exact, for (final h in more) if (!seen.contains(_key(h))) h];
     }
+    // Dieselbe Mail aus Kopfzeile und Text nur einmal zeigen (der Treffer mit Textausschnitt gewinnt).
+    final byKey = <String, GlobalHit>{};
+    for (final h in hits) {
+      final k = _key(h);
+      final old = byKey[k];
+      if (old == null || (old.snippet.isEmpty && h.snippet.isNotEmpty)) byKey[k] = h;
+    }
+    hits = byKey.values.toList();
     final out = <GlobalHit>[];
     for (final k in GlobalKind.values) {
       final l = hits.where((h) => h.kind == k).toList()..sort((a, b) => a.fuzzy != b.fuzzy ? (a.fuzzy ? 1 : -1) : b.score.compareTo(a.score));
@@ -251,6 +269,10 @@ class GlobalSearch {
     await guarded(() async {
       final f = data.mails;
       if (f != null) out.addAll(GlobalSources.mails(m, _mails ??= await f(), fuzzy: fuzzy));
+    });
+    await guarded(() async {
+      final a = data.mailText;
+      if (a != null) out.addAll(await a(query, fuzzy: fuzzy));
     });
     await guarded(() async {
       final f = data.events;

@@ -2111,4 +2111,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Textauswahl-Leiste** (Aus­schneiden/Kopieren): Die oberste Leiste meldet ihre Unterkante; die Auswahl-Leiste sitzt darunter (gilt auch für die Ubuntu-/Adwaita-Leiste).
 - Aufräumregel „Alte Fassungen“ (60 Tage) und Inhaltssuche der Ablage aus 1.50.x sind in diesem Stand enthalten.
 - Noch nicht enthalten: Suche im Mailtext, KI-Suche, Auslagerung des Index auf die SD-Karte.
-- Prüfung und Build dieses Stands laufen gemeinsam als ein Lauf auf dem Zweig post-82.
+- 
+
+## Version 1.52.0 – Suche in Dokumenten und Tabellen, Mailtext-Suche, KI-Suche, Index auf SD-Karte
+
+- **Dokumente:** Lupe in der Kopfzeile öffnet eine Suchleiste: Trefferzähler („2/5“), vor/zurück, Groß-/Kleinschreibung, Ersetzen und „Alle“. Treffer werden im Text markiert. Gesucht wird im Haupttext; Text in eingebetteten Tabellenzellen gehört nicht dazu.
+- **Tabellen:** Lupe in der Kopfzeile (das Menü „Suchen und Ersetzen“ gab es schon). Der Dialog zählt die Treffer beim Tippen. Gesucht und ersetzt wird jetzt auch ohne Rücksicht auf Umlaut-Schreibweisen (ä = ae, ß = ss), außer bei „Groß-/Kleinschreibung beachten“.
+- **Mailtext-Suche:** Ein lokaler, verschlüsselter Index über den Text der Mails, die schon im Mail-Zwischenspeicher liegen (keine Anhänge, nichts vom Server). Er wächst beim Öffnen der Gesamtsuche und im regelmäßigen Mail-Hintergrundlauf. Mails, die nie geöffnet oder vorgeladen wurden, sind nur über die Kopfzeile auffindbar.
+- **KI-Suche (Knopf in der Gesamtsuche):** Feder wählt aus deiner Frage lokal Suchwörter und bis zu 12 Treffer, zeigt dir Titel und Ausschnitte mit Häkchen und sendet erst nach „Senden“ nur die angehakten Ausschnitte (höchstens ca. 6000 Zeichen) an den eingestellten KI-Anbieter. Nie der ganze Bestand, nie ohne Knopfdruck.
+- **Index auslagern:** In der Gesamtsuche unter „Suchindex“ lässt sich der (verschlüsselte) Index in den App-Ordner der SD-Karte verschieben und zurückholen. Es wird erst kopiert und die Größe geprüft, dann umgestellt, dann das Original gelöscht; bei Fehlern bleibt alles am alten Ort. Ein frei gewählter Ordner ist unter Android für normale Dateizugriffe nicht möglich.

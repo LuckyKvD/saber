@@ -13,6 +13,7 @@ import 'package:saber/data/ablage/ablage_crypto.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_remote.dart';
 import 'package:saber/data/ablage/ablage_search.dart';
+import 'package:saber/data/search/index_location.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/ablage_sync.dart';
 import 'package:saber/data/ablage/ablage_target.dart';
@@ -234,12 +235,15 @@ abstract class AblageService {
   static AblageSearchIndex? _searchIdx;
   static Uint8List? _searchKey;
 
-  /// Der lokale, verschlüsselte Suchindex (eine Instanz je Schlüssel).
+  static String? _searchDir;
+
+  /// Der lokale, verschlüsselte Suchindex (eine Instanz je Schlüssel und Ordner).
   static Future<AblageSearchIndex> searchIndex(AblageStore store) async {
     final k = _searchKey;
-    if (_searchIdx == null || k == null || !listEquals(k, store.key)) {
-      final dir = await getApplicationSupportDirectory();
+    final dir = await IndexLocation.dir();
+    if (_searchIdx == null || k == null || !listEquals(k, store.key) || _searchDir != dir.path) {
       _searchKey = Uint8List.fromList(store.key);
+      _searchDir = dir.path;
       _searchIdx = AblageSearchIndex(File('${dir.path}/ablage_search.fai'), store.key);
     }
     return _searchIdx!;

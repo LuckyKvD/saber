@@ -8,7 +8,12 @@ import 'package:saber/data/calendar/cal_repo.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/ai/ai_client.dart';
+import 'package:saber/data/mail/mail_cache.dart';
+import 'package:saber/data/search/ai_search.dart';
 import 'package:saber/data/search/global_search.dart';
+import 'package:saber/data/search/index_location.dart';
+import 'package:saber/data/search/mail_text_index.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/pages/ablage_browser_page.dart';
@@ -40,6 +45,38 @@ Future<List<GlobalHit>> ablageHits(String query, {bool fuzzy = false}) async {
   ];
 }
 
+Map<String, MailHeader> _hdrByKey = const {};
+DateTime? _hdrAt;
+
+/// Mailtext-Suche für die Gesamtsuche (Index über zwischengespeicherte Mails).
+Future<List<GlobalHit>> mailTextHits(String query, {bool fuzzy = false}) async {
+  final idx = await MailTextIndex.open();
+  final hits = await idx.search(query, fuzzy: fuzzy);
+  if (hits.isEmpty) return const [];
+  if (_hdrAt == null || DateTime.now().difference(_hdrAt!).inSeconds > 60) {
+    final db = await MailDb.instance();
+    _hdrByKey = {for (final h in db.allHeaders()) '${h.acc}|${h.path}|${h.uid}': h};
+    _hdrAt = DateTime.now();
+  }
+  final byKey = _hdrByKey;
+  final out = <GlobalHit>[];
+  for (final t in hits) {
+    final h = byKey['${t.acc}|${t.path}|${t.uid}'];
+    if (h == null) continue;
+    final d = h.date;
+    out.add(GlobalHit(
+      kind: GlobalKind.mail,
+      title: h.subject.isEmpty ? '(kein Betreff)' : h.subject,
+      subtitle: '${h.fromLabel} · ${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}',
+      snippet: t.snippet,
+      score: t.score,
+      fuzzy: t.fuzzy,
+      ref: h,
+    ));
+  }
+  return out;
+}
+
 class GlobalSearchPage extends StatefulWidget {
   const GlobalSearchPage({super.key, this.search});
 
@@ -61,6 +98,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
           mails: () async => (await MailDb.instance()).allHeaders(),
           events: CalRepo.instance.searchMatching,
           ablage: ablageHits,
+          mailText: mailTextHits,
         ),
       );
   Timer? _timer;
@@ -75,6 +113,23 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
     super.initState();
     // Die Ablage hält ihren Index aktuell, sobald sie geöffnet wird; hier nur anstoßen, falls sie noch nie offen war.
     if (widget.search == null && AblageService.unlocked && AblageService.hasLocation) unawaited(_refreshAblage());
+    if (widget.search == null) unawaited(_refreshMail());
+  }
+
+  var _mailIndexed = 0;
+  var _closed = false;
+
+  Future<void> _refreshMail() async {
+    try {
+      final idx = await MailTextIndex.open();
+      final db = await MailDb.instance();
+      final cache = await MailCache.instance();
+      await idx.update(db, cache, budget: const Duration(seconds: 25), cancelled: () => _closed);
+      _mailIndexed = await idx.size();
+      if (mounted) setState(() {});
+    } on Object {
+      // Ohne Mailtext-Index bleibt die Suche über die Kopfzeilen.
+    }
   }
 
   Future<void> _refreshAblage() async {
@@ -89,6 +144,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
 
   @override
   void dispose() {
+    _closed = true;
     _timer?.cancel();
     _c.dispose();
     super.dispose();
@@ -141,6 +197,125 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
       case GlobalKind.kontakt:
         await _details(h);
     }
+  }
+
+  Future<void> _aiSearch() async {
+    if (!AiClient.configured) {
+      _snack('Für die KI-Suche fehlt ein Schlüssel (Einstellungen → KI).');
+      return;
+    }
+    final q = _c.text.trim();
+    setState(() => _busy = true);
+    List<GlobalHit> cands;
+    try {
+      cands = await AiSearch.candidates(_search, q);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+    if (cands.isEmpty) {
+      _snack('Zu dieser Frage habe ich lokal nichts gefunden, das ich senden könnte.');
+      return;
+    }
+    final chosen = {for (var i = 0; i < cands.length; i++) i};
+    final send = await showDialog<bool>(
+      useRootNavigator: false,
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          final picked = [for (final i in chosen.toList()..sort()) cands[i]];
+          final chars = AiSearch.prompt(q, picked).length;
+          return AlertDialog(
+            title: const Text('An die KI senden?'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Anbieter: ${AiClient.provider.label}. Gesendet werden nur die angehakten Ausschnitte und deine Frage (ca. $chars Zeichen), nicht der ganze Bestand.'),
+                  const SizedBox(height: 8),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (var i = 0; i < cands.length; i++)
+                          CheckboxListTile(
+                            key: Key('global-ai-cand-$i'),
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: chosen.contains(i),
+                            onChanged: (v) => set(() => v == true ? chosen.add(i) : chosen.remove(i)),
+                            title: Text('${cands[i].kind.label}: ${cands[i].title}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(AiSearch.excerptOf(cands[i]), maxLines: 3, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+              FilledButton(key: const Key('global-ai-send'), onPressed: chosen.isEmpty ? null : () => Navigator.pop(ctx, true), child: const Text('Senden')),
+            ],
+          );
+        },
+      ),
+    );
+    if (send != true || !mounted) return;
+    final picked = [for (final i in chosen.toList()..sort()) cands[i]];
+    setState(() => _busy = true);
+    String answer;
+    try {
+      answer = await AiSearch.ask(q, picked);
+    } on Object catch (e) {
+      answer = 'Die KI hat nicht geantwortet: $e';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      useRootNavigator: false,
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Antwort der KI'),
+        content: SingleChildScrollView(child: SelectableText(contextMenuBuilder: federContextMenu, answer)),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Schließen'))],
+      ),
+    );
+  }
+
+  Future<void> _indexDialog() async {
+    final onSd = await IndexLocation.onSd();
+    final sd = await IndexLocation.sd();
+    final bytes = await IndexLocation.bytes();
+    if (!mounted) return;
+    final mb = bytes / (1024 * 1024);
+    final target = !onSd && sd != null;
+    final back = onSd;
+    final go = await showDialog<bool>(
+      useRootNavigator: false,
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Suchindex'),
+        content: Text(
+          'Größe: ${mb.toStringAsFixed(mb < 10 ? 1 : 0)} MB, Ort: ${onSd ? 'SD-Karte' : 'interner Speicher'}.\n'
+          'Mails im Textindex: $_mailIndexed (nur Mails, die schon im Mail-Zwischenspeicher liegen, ohne Anhänge).\n'
+          'Der Index ist verschlüsselt und wird nie hochgeladen.${sd == null && !onSd ? '\nEine SD-Karte ist nicht eingelegt.' : ''}',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Schließen')),
+          if (target) FilledButton(key: const Key('global-index-to-sd'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Auf SD-Karte auslagern')),
+          if (back) FilledButton(key: const Key('global-index-to-internal'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Zurück in den internen Speicher')),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    setState(() => _busy = true);
+    final err = await IndexLocation.moveTo(sdCard: target);
+    if (mounted) setState(() => _busy = false);
+    _snack(err == null ? (target ? 'Index liegt jetzt auf der SD-Karte.' : 'Index liegt wieder im internen Speicher.') : 'Nicht verschoben, alles bleibt am alten Ort: $err');
   }
 
   Future<void> _openMail(MailHeader h) async {
@@ -216,6 +391,13 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
           onSubmitted: (q) => unawaited(_run(q)),
         ),
         actions: [
+          IconButton(
+            key: const Key('global-ai-btn'),
+            tooltip: 'KI-Suche (fragt erst nach, was gesendet würde)',
+            icon: const Icon(Icons.auto_awesome),
+            onPressed: _c.text.trim().isEmpty ? null : () => unawaited(_aiSearch()),
+          ),
+          IconButton(key: const Key('global-index-btn'), tooltip: 'Suchindex', icon: const Icon(Icons.storage_outlined), onPressed: () => unawaited(_indexDialog())),
           if (_c.text.isNotEmpty)
             IconButton(
               tooltip: 'Leeren',
