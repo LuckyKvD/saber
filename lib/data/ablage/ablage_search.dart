@@ -96,7 +96,7 @@ abstract class AblageTextExtractor {
           for (final e in o.entries) {
             final k = '${e.key}';
             // Bilder, Zeichnungen und Formatierungen enthalten keinen lesbaren Text
-            if (k == 'attributes' || k == 'src' || k == 'img' || k == 'images' || k == 'strokes') continue;
+            if (const {'attributes', 'src', 'img', 'image', 'images', 'video', 'strokes', 'draw', 'sketch'}.contains(k)) continue;
             walk(e.value);
           }
         }
@@ -146,6 +146,7 @@ abstract class AblageTextExtractor {
 
   static String _zipXml(Uint8List bytes, bool Function(String name) want, {required String block, Map<String, String> attrs = const {}}) {
     final arc = ZipDecoder().decodeBytes(bytes);
+    if (arc.files.isEmpty) throw const FormatException('Kein gültiges Archiv');
     final names = [for (final f in arc.files) if (f.isFile && want(f.name)) f]..sort((a, b) => a.name.compareTo(b.name));
     final b = StringBuffer();
     for (final f in names) {
