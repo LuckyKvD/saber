@@ -292,6 +292,30 @@ class CalRepo extends ChangeNotifier {
   // ----------------------------------------------------------- Suche
 
   /// Termine, deren Titel, Ort oder Notizen den Suchtext enthalten (alle Kalender, auch ausgeblendete nicht).
+  /// Alle Termine (bei Serien das nächste Vorkommen), bei denen [hit] für irgendein Vorkommen wahr ist. Bevorstehende zuerst.
+  List<CalOccurrence> searchMatching(bool Function(CalEvent e) hit, {int limit = 200}) {
+    _index();
+    final now = _clock();
+    final out = <CalOccurrence>[];
+    for (final g in _groups.values) {
+      if (state.hidden.contains(g.first.calendarUrl)) continue;
+      final m = g.firstWhere((e) => e.rid == null, orElse: () => g.first);
+      if (!g.any(hit)) continue;
+      if (m.isSeries) {
+        final next = Recurrence.expand(g, now, DateTime(now.year + 2, now.month, now.day));
+        out.add(next.isNotEmpty ? next.first : CalOccurrence(m, m.start, m.end));
+      } else {
+        out.add(CalOccurrence(m, m.start, m.end));
+      }
+    }
+    out.sort((a, b) {
+      final fa = !a.start.isBefore(now), fb = !b.start.isBefore(now);
+      if (fa != fb) return fa ? -1 : 1;
+      return fa ? a.start.compareTo(b.start) : b.start.compareTo(a.start);
+    });
+    return out.length > limit ? out.sublist(0, limit) : out;
+  }
+
   List<CalOccurrence> search(String query, {int limit = 200, DateTime? from, DateTime? to}) {
     final q = query.trim().toLowerCase();
     if (from != null && to != null) return _searchRange(q, from, to, limit);

@@ -8,6 +8,7 @@ import 'package:saber/components/navbar/office_tabs.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
+import 'package:saber/pages/search/global_search_page.dart';
 
 const _navy = Color(0xFF0B1A33);
 const _gold = Color(0xFFE3B84B);
@@ -20,6 +21,8 @@ class const TopAdwaitaNavbar({
   final VoidCallback? onOpenBrowser,
   /// Der Feder-Browser ist gerade offen: Reiter „Browser“ markieren.
   final bool browserActive = false,
+  /// Gesamtsuche öffnen (ohne Vorgabe über den Navigator des Kontexts).
+  final VoidCallback? onOpenSearch,
 }) extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
@@ -78,6 +81,17 @@ class const TopAdwaitaNavbar({
                   ),
                   // Immer sichtbar: Stand des Nextcloud-Abgleichs (Tippen = jetzt abgleichen).
                   const SizedBox(width: 3),
+                  Builder(
+                    builder: (ctx) => IconButton(
+                      key: const Key('nav-global-search'),
+                      tooltip: 'Suchen',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                      icon: const Icon(Icons.search, size: 20, color: Color(0xFFD9DFEA)),
+                      onPressed: () => onOpenSearch != null ? onOpenSearch!() : unawaited(Navigator.maybeOf(ctx)?.push(globalSearchRoute()) ?? Future<void>.value()),
+                    ),
+                  ),
                   const NavSyncCloud(),
                 ],
               ),

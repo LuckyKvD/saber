@@ -9,6 +9,7 @@ import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
+import 'package:saber/pages/search/global_search_page.dart';
 import 'package:saber/pages/home/home.dart';
 
 /// Feder: Seiten mit ungespeicherten Änderungen melden sich hier an. Vor einem
@@ -224,6 +225,18 @@ class _GlobalNavState extends State<GlobalNav> {
     unawaited(nav.push(federBrowserRoute()));
   }
 
+  void _openSearch() {
+    final nav = widget.router.routerDelegate.navigatorKey.currentState;
+    if (nav == null) return;
+    // Schon offen: nicht noch eine Suche darüberlegen.
+    var open = false;
+    nav.popUntil((r) {
+      if (r.settings.name == globalSearchRouteName) open = true;
+      return true;
+    });
+    if (!open) unawaited(nav.push(globalSearchRoute()));
+  }
+
   Future<void> _go(String route) async {
     final ok = await NavGuard.confirmLeave();
     if (!mounted) return;
@@ -271,6 +284,7 @@ class _GlobalNavState extends State<GlobalNav> {
                 browserActive: browserOpen,
                 onSelect: (i) => unawaited(_go(routes[i].path)),
                 onOpenBrowser: _openBrowser,
+                onOpenSearch: _openSearch,
               )
             else
               const SizedBox.shrink(),
@@ -333,6 +347,7 @@ class _BarHost extends StatefulWidget {
     required this.index,
     required this.onSelect,
     required this.onOpenBrowser,
+    required this.onOpenSearch,
     this.browserActive = false,
   });
 
@@ -340,6 +355,7 @@ class _BarHost extends StatefulWidget {
   final int index;
   final ValueChanged<int> onSelect;
   final VoidCallback onOpenBrowser;
+  final VoidCallback onOpenSearch;
   final bool browserActive;
 
   @override
@@ -354,6 +370,7 @@ class _BarHostState extends State<_BarHost> {
         selectedIndex: widget.index,
         onDestinationSelected: widget.onSelect,
         onOpenBrowser: widget.onOpenBrowser,
+        onOpenSearch: widget.onOpenSearch,
         browserActive: widget.browserActive,
       ),
     ),

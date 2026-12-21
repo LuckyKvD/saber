@@ -195,6 +195,9 @@ class OfflineQueue {
 
   Future<T?> cacheGet<T>(String key) async => (await _load()).cache[key] as T?;
 
+  /// Schlüssel des Zwischenspeichers, die mit [prefix] beginnen.
+  Future<List<String>> cacheKeys(String prefix) async => [for (final k in (await _load()).cache.keys) if (k.startsWith(prefix)) k];
+
   Future<void> cachePut(String key, Object? value) => _serial(() async {
     final s = await _load();
     s.cache[key] = value;

@@ -483,6 +483,12 @@ class MailDb {
     return [for (final r in rows) _row(r)];
   }
 
+  /// Alle geladenen Kopfzeilen (alle Konten), neueste zuerst, für die lokale Gesamtsuche.
+  List<MailHeader> allHeaders({int limit = 200000}) {
+    final rows = db.select('SELECT * FROM msgs ORDER BY date DESC LIMIT ?', [limit]);
+    return [for (final r in rows) _row(r)];
+  }
+
   int count(String acc, String path, {MailFilter filter = MailFilter.all}) =>
       db.select('SELECT count(*) AS n FROM msgs WHERE acc = ? AND path = ?${_filterSql(filter)}', [acc, path]).first['n'] as int;
 

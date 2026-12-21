@@ -187,8 +187,11 @@ abstract class AblageTextExtractor {
 
 /// Ein Treffer der Volltextsuche.
 class AblageSearchHit {
-  const AblageSearchHit({required this.docId, required this.score, required this.snippet, required this.inName, this.fuzzy = false});
+  const AblageSearchHit({required this.docId, required this.score, required this.snippet, required this.inName, this.fuzzy = false, this.name = ''});
   final String docId;
+
+  /// Pfad des Dokuments in der Ablage (Ordner/Name).
+  final String name;
   final int score;
 
   /// Ausschnitt um die erste Fundstelle im Inhalt (leer bei reinem Namenstreffer).
@@ -474,7 +477,7 @@ class AblageSearchIndex {
       }
       if (!ok) continue;
       found.add(x.key);
-      out.add(AblageSearchHit(docId: x.key, score: score, snippet: _snippet(en, terms), inName: nameHit));
+      out.add(AblageSearchHit(docId: x.key, score: score, snippet: _snippet(en, terms), inName: nameHit, name: en.name));
     }
     out.sort((a, b) => b.score.compareTo(a.score));
     if (fuzzy && out.length < 8 && terms.any((t) => allowedTypos(t.length) > 0)) {
@@ -513,7 +516,7 @@ class AblageSearchIndex {
           words.add(best);
           if (en.foldName.contains(best)) nameHit = true;
         }
-        if (ok) more.add(AblageSearchHit(docId: x.key, score: score, snippet: _snippet(en, words), inName: nameHit, fuzzy: true));
+        if (ok) more.add(AblageSearchHit(docId: x.key, score: score, snippet: _snippet(en, words), inName: nameHit, fuzzy: true, name: en.name));
       }
       more.sort((a, b) => b.score.compareTo(a.score));
       out.addAll(more);

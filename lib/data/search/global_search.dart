@@ -1,0 +1,292 @@
+import 'dart:math';
+
+import 'package:saber/data/ablage/ablage_search.dart';
+import 'package:saber/data/calendar/cal_model.dart';
+import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/offline/offline_queue.dart';
+import 'package:saber/data/tasks/dav_contacts.dart';
+import 'package:saber/data/tasks/nextcloud_dav.dart';
+
+/// Woher ein Treffer der Gesamtsuche kommt.
+enum GlobalKind {
+  ablage('Ablage'),
+  termin('Termine'),
+  aufgabe('Aufgaben'),
+  kontakt('Kontakte'),
+  mail('Mail');
+
+  const GlobalKind(this.label);
+  final String label;
+}
+
+/// Ein Treffer der Gesamtsuche.
+class GlobalHit {
+  const GlobalHit({required this.kind, required this.title, required this.subtitle, required this.score, this.fuzzy = false, this.ref, this.snippet = ''});
+  final GlobalKind kind;
+  final String title;
+  final String subtitle;
+
+  /// Ausschnitt aus dem Inhalt (nur Ablage), sonst leer.
+  final String snippet;
+  final int score;
+
+  /// Gefunden trotz Tippfehler.
+  final bool fuzzy;
+
+  /// Das Ding selbst (Termin, Aufgabe, Kontakt, Kopfzeile, Dokument-ID) zum Öffnen.
+  final Object? ref;
+}
+
+/// Vergleicht Suchwörter mit Feldern: Groß-/Kleinschreibung, Akzente und Umlaut-Schreibweisen sind egal (wie in der Ablage),
+/// alle Wörter müssen vorkommen. In der zweiten Runde ([fuzzy]) sind Tippfehler erlaubt.
+class GlobalMatcher {
+  GlobalMatcher(String query) : terms = [for (final t in AblageSearchIndex.fold(query).split(RegExp(r'\s+'))) if (t.isNotEmpty) t];
+
+  final List<String> terms;
+
+  bool get isEmpty => terms.isEmpty;
+
+  /// Hat die zweite Runde überhaupt etwas zu tun (ein Wort mit mindestens 5 Buchstaben)?
+  bool get canFuzzy => terms.any((t) => AblageSearchIndex.allowedTypos(t.length) > 0);
+
+  /// Punkte oder `null`, wenn nicht alle Wörter vorkommen. [primary] sind die wichtigen Felder (Titel, Name, Betreff).
+  ({int score, bool fuzzy})? match(List<String> primary, List<String> secondary, {bool fuzzy = false}) {
+    if (terms.isEmpty) return null;
+    final p = [for (final f in primary) AblageSearchIndex.fold(f)];
+    final s = [for (final f in secondary) AblageSearchIndex.fold(f)];
+    var score = 0;
+    var typo = false;
+    List<String>? tokens;
+    for (final t in terms) {
+      if (p.any((f) => f.contains(t))) {
+        score += 50;
+      } else if (s.any((f) => f.contains(t))) {
+        score += 10;
+      } else if (fuzzy && AblageSearchIndex.allowedTypos(t.length) > 0) {
+        tokens ??= [
+          for (final f in [...p, ...s]) ...f.split(AblageSearchIndex.splitter).where((w) => w.length >= 3),
+        ];
+        final max = AblageSearchIndex.allowedTypos(t.length);
+        var ok = false;
+        for (final w in tokens) {
+          if (AblageSearchIndex.distance(t, w, max) <= max) {
+            ok = true;
+            break;
+          }
+        }
+        if (!ok) return null;
+        score += 5;
+        typo = true;
+      } else {
+        return null;
+      }
+    }
+    return (score: score, fuzzy: typo);
+  }
+}
+
+String _two(int v) => v.toString().padLeft(2, '0');
+String _date(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year}';
+String _time(DateTime d) => '${_two(d.hour)}:${_two(d.minute)}';
+
+/// Reine Suchfunktionen je Quelle (ohne Netz, ohne Oberfläche, gut testbar).
+abstract class GlobalSources {
+  const GlobalSources._();
+
+  static List<GlobalHit> tasks(GlobalMatcher m, Iterable<DavTask> tasks, {bool fuzzy = false}) {
+    final out = <GlobalHit>[];
+    for (final t in tasks) {
+      final r = m.match([t.title], [t.description ?? '', t.list ?? '', ...t.tags], fuzzy: fuzzy);
+      if (r == null) continue;
+      final due = t.due;
+      out.add(GlobalHit(
+        kind: GlobalKind.aufgabe,
+        title: t.title,
+        subtitle: [if (t.list != null && t.list!.isNotEmpty) t.list!, if (due != null) 'fällig ${_date(due)}'].join(' · '),
+        score: r.score,
+        fuzzy: r.fuzzy,
+        ref: t,
+      ));
+    }
+    return out;
+  }
+
+  static List<GlobalHit> contacts(GlobalMatcher m, Iterable<DavContact> contacts, {bool fuzzy = false}) {
+    final out = <GlobalHit>[];
+    for (final c in contacts) {
+      final r = m.match(
+        [c.name],
+        [
+          ...c.emails,
+          for (final p in c.phones) p.number,
+          ...c.categories,
+          for (final a in c.addresses) ...a.skip(1),
+          ...c.urls,
+        ],
+        fuzzy: fuzzy,
+      );
+      if (r == null) continue;
+      out.add(GlobalHit(
+        kind: GlobalKind.kontakt,
+        title: c.name,
+        subtitle: [if (c.phones.isNotEmpty) c.phones.first.number, if (c.emails.isNotEmpty) c.emails.first].join(' · '),
+        score: r.score,
+        fuzzy: r.fuzzy,
+        ref: c,
+      ));
+    }
+    return out;
+  }
+
+  static List<GlobalHit> mails(GlobalMatcher m, Iterable<MailHeader> headers, {bool fuzzy = false, int limit = 400}) {
+    final out = <GlobalHit>[];
+    for (final h in headers) {
+      final r = m.match([h.subject, h.fromName, h.fromAddr], [h.to], fuzzy: fuzzy);
+      if (r == null) continue;
+      out.add(GlobalHit(
+        kind: GlobalKind.mail,
+        title: h.subject.isEmpty ? '(kein Betreff)' : h.subject,
+        subtitle: '${h.fromLabel} · ${_date(h.date)}',
+        score: r.score,
+        fuzzy: r.fuzzy,
+        ref: h,
+      ));
+      if (out.length >= limit) break; // Kopfzeilen kommen neueste zuerst
+    }
+    return out;
+  }
+
+  /// Termine: [find] ruft die Suche des Kalenders mit einer Prüffunktion auf (z. B. `repo.searchMatching`).
+  static List<GlobalHit> events(GlobalMatcher m, List<CalOccurrence> Function(bool Function(CalEvent e) hit) find, {bool fuzzy = false}) {
+    final out = <GlobalHit>[];
+    var rank = 0;
+    for (final o in find((e) => m.match([e.title], [e.location ?? '', e.description ?? ''], fuzzy: fuzzy) != null)) {
+      final e = o.event;
+      final r = m.match([e.title], [e.location ?? '', e.description ?? ''], fuzzy: fuzzy);
+      out.add(GlobalHit(
+        kind: GlobalKind.termin,
+        title: e.title.isEmpty ? '(ohne Titel)' : e.title,
+        subtitle: o.allDay ? _date(o.start) : '${_date(o.start)} ${_time(o.start)}',
+        // Die Reihenfolge des Kalenders (bevorstehende zuerst) bleibt bei gleichen Punkten erhalten.
+        score: (r?.score ?? 0) * 1000 - min(rank++, 999),
+        fuzzy: r?.fuzzy ?? false,
+        ref: o,
+      ));
+    }
+    return out;
+  }
+}
+
+/// Wo die Gesamtsuche ihre Daten herholt. Alles kommt aus lokalen Zwischenspeichern; das Netz wird nie angefasst.
+class GlobalData {
+  const GlobalData({this.tasks, this.contacts, this.mails, this.events, this.ablage});
+
+  final Future<List<DavTask>> Function()? tasks;
+  final Future<List<DavContact>> Function()? contacts;
+  final Future<List<MailHeader>> Function()? mails;
+  final List<CalOccurrence> Function(bool Function(CalEvent e) hit)? events;
+
+  /// Suche in der Ablage (verschlüsselter Index): Treffer als fertige [GlobalHit].
+  final Future<List<GlobalHit>> Function(String query, {bool fuzzy})? ablage;
+}
+
+/// Führt die Suche über alle Quellen aus. Erst genau; findet das zu wenig, kommt eine zweite Runde mit Tippfehlern.
+class GlobalSearch {
+  GlobalSearch(this.data);
+  final GlobalData data;
+
+  List<DavTask>? _tasks;
+  List<DavContact>? _contacts;
+  List<MailHeader>? _mails;
+
+  /// Gelesene Daten verwerfen (z. B. nach einem Abgleich).
+  void reset() {
+    _tasks = null;
+    _contacts = null;
+    _mails = null;
+  }
+
+  static const _enough = 8;
+
+  Future<List<GlobalHit>> run(String query, {int perKind = 50}) async {
+    final m = GlobalMatcher(query);
+    if (m.isEmpty) return const [];
+    var hits = await _pass(m, query, fuzzy: false);
+    if (hits.length < _enough && m.canFuzzy) {
+      final exact = hits;
+      final more = await _pass(m, query, fuzzy: true);
+      final seen = {for (final h in exact) '${h.kind.name}|${h.title}|${h.subtitle}'};
+      hits = [...exact, for (final h in more) if (!seen.contains('${h.kind.name}|${h.title}|${h.subtitle}')) h];
+    }
+    final out = <GlobalHit>[];
+    for (final k in GlobalKind.values) {
+      final l = hits.where((h) => h.kind == k).toList()..sort((a, b) => a.fuzzy != b.fuzzy ? (a.fuzzy ? 1 : -1) : b.score.compareTo(a.score));
+      out.addAll(l.take(perKind));
+    }
+    return out;
+  }
+
+  Future<List<GlobalHit>> _pass(GlobalMatcher m, String query, {required bool fuzzy}) async {
+    final out = <GlobalHit>[];
+    Future<void> guarded(Future<void> Function() f) async {
+      try {
+        await f();
+      } on Object {
+        // Eine Quelle, die gerade nicht lesbar ist, darf die anderen nicht stoppen.
+      }
+    }
+
+    await guarded(() async {
+      final a = data.ablage;
+      if (a != null) out.addAll(await a(query, fuzzy: fuzzy));
+    });
+    await guarded(() async {
+      final f = data.tasks;
+      if (f != null) out.addAll(GlobalSources.tasks(m, _tasks ??= await f(), fuzzy: fuzzy));
+    });
+    await guarded(() async {
+      final f = data.contacts;
+      if (f != null) out.addAll(GlobalSources.contacts(m, _contacts ??= await f(), fuzzy: fuzzy));
+    });
+    await guarded(() async {
+      final f = data.mails;
+      if (f != null) out.addAll(GlobalSources.mails(m, _mails ??= await f(), fuzzy: fuzzy));
+    });
+    await guarded(() async {
+      final f = data.events;
+      if (f != null) out.addAll(GlobalSources.events(m, f, fuzzy: fuzzy));
+    });
+    return out;
+  }
+}
+
+/// Liest offene Aufgaben aus dem lokalen Zwischenspeicher (alle Listen, die schon einmal geladen wurden).
+Future<List<DavTask>> cachedTasks() async {
+  final q = OfflineQueue.instance;
+  final out = <DavTask>[];
+  for (final k in await q.cacheKeys('tasks.open.')) {
+    final l = await q.cacheGet<List<dynamic>>(k);
+    if (l == null) continue;
+    for (final m in l) {
+      if (m is! Map) continue;
+      try {
+        out.add(DavTask.fromJson(Map<String, dynamic>.from(m)));
+      } on Object {
+        // beschädigter Eintrag
+      }
+    }
+  }
+  return out;
+}
+
+/// Liest Kontakte aus dem lokalen Zwischenspeicher (alle Adressbücher, die schon einmal geladen wurden).
+Future<List<DavContact>> cachedContacts() async {
+  final q = NextcloudDav.contactCache;
+  final out = <DavContact>[];
+  for (final k in await q.cacheKeys('cards.')) {
+    final m = await q.cacheGet<Map<String, dynamic>>(k);
+    if (m == null) continue;
+    out.addAll(DavContacts.fromCards({for (final e in m.entries) e.key: '${e.value}'}));
+  }
+  return out;
+}

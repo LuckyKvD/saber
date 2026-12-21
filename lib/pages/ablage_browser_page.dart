@@ -37,7 +37,10 @@ import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Die Ablage als Dateimanager (Office → Ablage): Ordner, Sortieren, Suchen, Auswählen, Verschieben, Öffnen.
 class AblageBrowserPage extends StatefulWidget {
-  const AblageBrowserPage({super.key});
+  const AblageBrowserPage({super.key, this.initialQuery = ''});
+
+  /// Öffnet die Ablage gleich mit diesem Suchtext (aus der Gesamtsuche).
+  final String initialQuery;
 
   @override
   State<AblageBrowserPage> createState() => _AblageBrowserPageState();
@@ -69,6 +72,12 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialQuery.trim().isNotEmpty) {
+      _searching = true;
+      _query = widget.initialQuery;
+      _searchCtl.text = widget.initialQuery;
+      unawaited(_runSearch(widget.initialQuery));
+    }
     AblageService.running.addListener(_onSync);
     unawaited(_load());
     unawaited(_purgeCache());
