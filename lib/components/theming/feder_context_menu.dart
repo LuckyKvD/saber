@@ -4,7 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Einheitliches Kontextmenü für Textauswahl in ganz Feder.
+/// Einheitliches Kontextmenü für Textauswahl in ganz Feder (Leiste liegt im Overlay unter der Kopfzeile).
 ///
 /// Feder zeigt immer die Ubuntu-Ansicht (Plattform „Linux"). Flutter wählt
 /// dafür das Desktop-Menü: eine lange senkrechte Liste, die am markierten
