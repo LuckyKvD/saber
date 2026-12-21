@@ -57,10 +57,14 @@ class NoteCover {
     'Stern',
     'Besprechung',
     'Eigenes Bild',
+    'Telefon',
   ];
 
   /// Nummer des Motivs „Eigenes Bild“ (das Bild liegt nur auf dem Gerät).
   static const customMotif = 7;
+
+  /// Nummer des Motivs „Telefon“ (Telefonhörer, Einband des Notizbuchs „Anrufnotizen“). Steht hinten, damit gespeicherte Einbände ihre Nummern behalten.
+  static const phoneMotif = 8;
 
   /// Fertige Einbaende zur schnellen Auswahl.
   static const presets = <(String, NoteCover)>[
@@ -75,6 +79,7 @@ class NoteCover {
     ('Schiefer', NoteCover(color: 0xFF4A5560, material: 3, motif: 2)),
     ('Senf', NoteCover(color: 0xFF9A7414, material: 1, motif: 3)),
     ('Besprechung', NoteCover(color: 0xFF0F5560, material: 1, motif: 6)),
+    ('Anrufnotizen', NoteCover(color: 0xFF1F4D3A, material: 1, motif: 8)),
   ];
 
   static const gold = Color(0xFFE3B84B);

@@ -344,6 +344,43 @@ class CoverMotifPainter extends CustomPainter {
         }
         star.close();
         _emboss(canvas, star, color);
+      case 8: // Telefonhörer: gebogener Griff mit Hör- und Sprechmuschel, schräg gestellt
+        void handset(Canvas cv, Paint p) {
+          final r = s * 0.62;
+          final center = Offset(0, -r * 0.3);
+          const a0 = math.pi * 0.16;
+          const sweep = math.pi * 0.68;
+          cv.drawArc(
+            Rect.fromCircle(center: center, radius: r),
+            a0,
+            sweep,
+            false,
+            p
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = s * 0.26
+              ..strokeCap = StrokeCap.butt,
+          );
+          p.style = PaintingStyle.fill;
+          for (final a in [a0, a0 + sweep]) {
+            cv.save();
+            cv.translate(center.dx + r * math.cos(a), center.dy + r * math.sin(a));
+            cv.rotate(a + math.pi / 2);
+            cv.drawRRect(
+              RRect.fromRectAndRadius(Rect.fromLTWH(-s * 0.2, -s * 0.13, s * 0.4, s * 0.52), Radius.circular(s * 0.1)),
+              p,
+            );
+            cv.restore();
+          }
+        }
+        canvas.save();
+        canvas.translate(c.dx, c.dy);
+        canvas.rotate(-math.pi / 4);
+        canvas.save();
+        canvas.translate(1.2, 1.4);
+        handset(canvas, Paint()..color = const Color(0x59000000));
+        canvas.restore();
+        handset(canvas, Paint()..color = color);
+        canvas.restore();
     }
   }
 

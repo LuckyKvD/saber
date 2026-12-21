@@ -5,10 +5,17 @@ import 'package:saber/data/note_cover.dart';
 import 'package:saber/data/phone.dart';
 
 void main() {
-  test('Motiv „Besprechung“ bleibt Motiv 6, „Eigenes Bild“ ist das letzte', () {
+  test('Motiv „Besprechung“ bleibt Motiv 6, „Eigenes Bild“ Motiv 7, „Telefon“ kommt dahinter', () {
     expect(NoteCover.motifNames[6], 'Besprechung');
-    expect(NoteCover.motifNames.last, 'Eigenes Bild');
-    expect(NoteCover.motifNames.length, 8);
+    expect(NoteCover.motifNames[NoteCover.customMotif], 'Eigenes Bild');
+    expect(NoteCover.motifNames[NoteCover.phoneMotif], 'Telefon');
+    expect(NoteCover.motifNames.last, 'Telefon');
+    expect(NoteCover.motifNames.length, 9);
+  });
+
+  test('Fertiger Einband „Anrufnotizen“ nutzt den Telefonhörer', () {
+    final p = NoteCover.presets.firstWhere((e) => e.$1 == 'Anrufnotizen');
+    expect(p.$2.motif, NoteCover.phoneMotif);
   });
 
   testWidgets('Buchrücken zeichnet jedes Motiv (normal und kompakt) ohne Fehler', (tester) async {

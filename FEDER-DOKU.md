@@ -2148,3 +2148,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Zusätzlich misst die Leiste nach dem Zeichnen ihre eigene Lage. Sitzt sie trotzdem oberhalb der Untergrenze, wird sie sofort unter die Markierung gesetzt.
 - Neuer Test mit dem Aufbau vom Tablet (Overlay beginnt ganz oben, Funktionsleiste liegt darüber, keine gemeldete Unterkante).
 - Offen: Warum die Funktionsleiste ihre Unterkante auf dem Tablet nicht meldet, ist nicht geklärt; die Untergrenze macht die Anzeige davon unabhängig.
+
+## Version 1.56.0 – Telefonhörer als Einband-Motiv, Einband für „Anrufnotizen“
+
+- Neues Einband-Motiv „Telefon“ (Telefonhörer, geprägt wie die anderen Motive). Es steht hinten in der Liste (Nummer 8), damit bereits gespeicherte Einbände ihre Motive behalten. Wählbar im Einband-Dialog jedes Notizbuchs.
+- Neuer fertiger Einband „Anrufnotizen“ (Waldgrün, glatt, Telefonhörer).
+- Das Notizbuch „Anrufnotizen“ bekommt beim ersten Mal, wenn ein Gespräch dort eine Seite anlegt, automatisch diesen Einband. Hat es schon einen Einband (z. B. von dir geändert), bleibt er unverändert.
+- Grenze: Das Aussehen des Hörers ist nur gerechnet und in einem Test gezeichnet, nicht angesehen. Wenn die Form nicht gefällt, ändere ich sie nach einem Bild von dir.

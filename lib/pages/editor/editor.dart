@@ -44,6 +44,7 @@ import 'package:saber/components/tasks/create_task_dialog.dart';
 import 'package:saber/data/tasks/ink_recognition.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/data/call_notes.dart';
+import 'package:saber/data/note_cover.dart';
 import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/tools/extra_pens.dart';
 import 'package:saber/components/canvas/image/image_clip.dart';
@@ -5322,12 +5323,23 @@ class EditorState extends State<Editor> {
       page.bookmark = bookmark;
       listenToQuillChanges(box.quill, index, isTextBox: true);
       createPage(index);
+      unawaited(_ensureCallCover());
       unawaited(CallNotes.record(info, index, bookmark));
       autosaveAfterDelay();
     }
     coreInfo.initialPageIndex = index;
     _jumpToY(index, null);
     setState(() {});
+  }
+
+  /// Feder: Das Notizbuch „Anrufnotizen“ bekommt beim ersten Mal den Einband mit Telefonhörer. Einen später gewählten Einband lässt Feder in Ruhe.
+  Future<void> _ensureCallCover() async {
+    try {
+      if (FileManager.doesFileExist('${CallNotes.notebook}${Editor.extension}.c')) return;
+      await const NoteCover(color: 0xFF1F4D3A, material: 1, motif: NoteCover.phoneMotif).save(CallNotes.notebook);
+    } on Object {
+      // Einband ist nur Zierde; ohne ihn bleibt die Standardfarbe.
+    }
   }
 
   void insertPageAfter(int pageIndex) => setState(() {
