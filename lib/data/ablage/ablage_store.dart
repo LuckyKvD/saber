@@ -670,6 +670,47 @@ class AblageStore {
     return files;
   }
 
+  /// Aufbewahrung alter Fassungen eines Dokuments, bevor Feder zum Aufräumen anbietet.
+  static const oldVersionDays = 60;
+
+  /// Alte Inhaltsdateien (frühere Fassungen), die seit mehr als [days] Tagen ersetzt sind. Nur Dokumente, die nicht im
+  /// Papierkorb liegen. Nie dabei: Inhalte, die ein Dokument oder eine Konflikt-Kopie heute benutzt. Der Zeitpunkt des
+  /// Ersetzens kommt aus den älteren Meta-Fassungen (frühestes `created`, in dessen `prev` die Datei steht); ist der nicht
+  /// lesbar, bleibt die Datei erhalten.
+  Future<List<AblageOldVersion>> oldVersions(AblageScan scan, {int days = oldVersionDays}) async {
+    final limit = _clock().subtract(Duration(days: days)).millisecondsSinceEpoch;
+    final files = await backend.list();
+    final sizes = {for (final f in files) f.name: f.size};
+    final inUse = <String>{for (final d in [...scan.docs, ...scan.trashed]) d.blob};
+    final out = <AblageOldVersion>[];
+    final seen = <String>{};
+    for (final d in scan.docs) {
+      if (d.conflictCopy || d.prev.isEmpty) continue;
+      final cand = [for (final b in d.prev) if (!inUse.contains(b) && sizes.containsKey('$b.fab') && seen.add(b)) b];
+      if (cand.isEmpty) continue;
+      final since = <String, int>{};
+      for (final f in files) {
+        final m = _meta.firstMatch(f.name);
+        if (m == null || m.group(1) != d.id) continue;
+        try {
+          final x = await readMetaFile(f.name, size: f.size);
+          for (final b in x.prev) {
+            if (cand.contains(b) && (since[b] == null || x.created < since[b]!)) since[b] = x.created;
+          }
+        } on Object {
+          // nicht lesbar: Zeitpunkt bleibt unbekannt, Datei bleibt
+        }
+      }
+      for (final b in cand) {
+        final t = since[b];
+        if (t == null || t > limit) continue;
+        out.add(AblageOldVersion(docId: d.id, docName: d.path, file: '$b.fab', size: sizes['$b.fab']!, replacedAt: t));
+      }
+    }
+    out.sort((a, b) => a.replacedAt.compareTo(b.replacedAt));
+    return out;
+  }
+
   /// Löscht verwaiste Inhaltsdateien (Reste abgebrochener Importe). Gibt die Anzahl zurück.
   Future<int> removeOrphans(AblageScan scan) async {
     var n = 0;
@@ -688,4 +729,20 @@ class AccumulatorSink<T> implements Sink<T> {
   void add(T data) => events.add(data);
   @override
   void close() {}
+}
+
+/// Eine frühere Fassung eines Dokuments, die zum Aufräumen ansteht.
+class AblageOldVersion {
+  const AblageOldVersion({required this.docId, required this.docName, required this.file, required this.size, required this.replacedAt});
+  final String docId;
+  final String docName;
+
+  /// Name der Inhaltsdatei (`<blob>.fab`).
+  final String file;
+
+  /// Größe der verschlüsselten Datei.
+  final int size;
+
+  /// Zeitpunkt, an dem eine neuere Fassung sie ersetzt hat.
+  final int replacedAt;
 }

@@ -2075,3 +2075,17 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Die Leiste rechnet ihre Position jetzt relativ zum Overlay, in dem sie liegt. Vorher saß sie in Seiten unterhalb der oberen Navigationsleiste (z. B. Mail-Suche) verschoben, teils darüber, teils verdeckt.
 - Passt sie nicht über die Markierung, erscheint sie darunter.
 - Test: `test/context_menu_test.dart` (eingebetteter Navigator unter einer 90 hohen Leiste).
+
+## Version 1.50.0 – Ablage: Suche in Inhalten, Aufräumen alter Fassungen
+
+**Suche in den Inhalten (verschlüsselter Index)**
+- Die Suchzeile in der Ablage findet jetzt auch Wörter im Inhalt: Feder-Dokumente und -Tabellen, Word (docx), Excel (xlsx), PowerPoint (pptx), OpenDocument (odt, ods, odp), Text, CSV, HTML und PDF mit Textebene. Bilder und gescannte PDF ohne Textebene werden nur über den Namen gefunden (keine Texterkennung).
+- Alle Wörter müssen vorkommen (UND). Groß-/Kleinschreibung und Umlaute sind egal (ä = a, ß = s; „ae“ und „ä“ sind nicht gleich). Treffer im Namen zählen mehr; unter dem Namen steht ein Ausschnitt um die Fundstelle.
+- Der Index liegt nur auf dem Gerät (`ablage_search.fai`), ist mit dem Ablage-Schlüssel verschlüsselt und wird nie hochgeladen oder gesichert. Ist er beschädigt oder gehört zu einem anderen Schlüssel, wird er neu aufgebaut. Er wird im Hintergrund aktualisiert, wenn die Ablage geöffnet wird; gelesen werden nur Dokumente, deren Inhalt auf dem Gerät liegt, und nur neue oder geänderte.
+- Grenzen: 600.000 Zeichen und 80 MB je Datei.
+
+**Alte Fassungen aufräumen (60 Tage)**
+- Ablage-Einstellungen → „Alte Fassungen aufräumen“: zeigt, wie viele frühere Fassungen seit mehr als 60 Tagen ersetzt sind, und löscht sie erst nach Bestätigung.
+- Die Zeit des Ersetzens kommt aus den älteren Meta-Dateien; ist sie nicht lesbar, bleibt die Fassung. Aktuelle Inhalte, Konflikt-Kopien und der Papierkorb (bleibt bei 30 Tagen) sind nie betroffen.
+- Gelöscht wird zuerst auf dem Server, dann auf dem Gerät, und der Abgleichstand wird angepasst, damit nichts wieder heruntergeladen wird. Schlägt es auf dem Server fehl, bleibt die lokale Datei. Andere Geräte entfernen die Datei beim nächsten Abgleich selbst. Ist der Server nicht erreichbar und wurde schon einmal abgeglichen, wird nichts gelöscht.
+- Tests: `test/ablage_search_test.dart`.

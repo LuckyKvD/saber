@@ -272,6 +272,39 @@ class AblageSync {
     }
   }
 
+  /// Löscht frühere Fassungen (Inhaltsdateien) auf dem Server und hier. Zuerst der Server: Fehlt die Datei nur hier,
+  /// würde der nächste Abgleich sie neu laden. Schlägt das Löschen auf dem Server fehl, bleibt die lokale Datei.
+  /// Andere Geräte entfernen die Datei beim nächsten Abgleich selbst (sie kennt der Server nicht mehr).
+  Future<({int removed, List<String> errors})> removeOldVersions(List<String> files, {bool Function()? cancelled}) async {
+    final errors = <String>[];
+    var removed = 0;
+    await remote.ensure();
+    final rNames = {for (final f in await remote.list()) f.name};
+    final seen = await state.load();
+    try {
+      for (final n in files) {
+        if (cancelled?.call() ?? false) break;
+        if (!AblageStore.isContentName(n)) continue;
+        try {
+          if (rNames.contains(n)) {
+            await remote.delete(n);
+            rNames.remove(n);
+          }
+          seen.remove(n);
+          await _local.delete(n);
+          removed++;
+        } on NetBlockedException {
+          rethrow;
+        } on Object catch (e) {
+          errors.add('$n: $e');
+        }
+      }
+    } finally {
+      await state.save(seen);
+    }
+    return (removed: removed, errors: errors);
+  }
+
   /// Lädt eine Datei unter „.part“, prüft sie vollständig und benennt sie erst dann um.
   /// Eine angefangene Datei wird fortgesetzt; eine falsche oder nicht prüfbare wird verworfen.
   Future<void> _download(String name, int size, {bool Function()? cancelled, void Function(int, int)? onProgress}) async {

@@ -69,6 +69,54 @@ class _AblagePageState extends State<AblagePage> {
       ? '${(b / 1024 / 1024).toStringAsFixed(1)} MB'
       : '${(b / 1024).toStringAsFixed(1)} KB';
 
+  Future<void> _cleanOld() async {
+    setState(() {
+      _busy = true;
+      _status = 'Suche alte Fassungen …';
+    });
+    List<AblageOldVersion> items;
+    try {
+      items = await AblageService.oldVersions();
+    } on Object catch (e) {
+      if (mounted) setState(() => _busy = false);
+      _snack('Konnte nicht prüfen: $e');
+      return;
+    }
+    if (mounted) setState(() => _busy = false);
+    if (!mounted) return;
+    if (items.isEmpty) {
+      _snack('Keine alten Fassungen, die älter als ${AblageStore.oldVersionDays} Tage sind.');
+      return;
+    }
+    final total = items.fold<int>(0, (a, i) => a + i.size);
+    final docs = {for (final i in items) i.docId}.length;
+    final ok = await showDialog<bool>(
+      useRootNavigator: false,
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('ablage-old-dialog'),
+        title: const Text('Alte Fassungen löschen?'),
+        content: Text(
+          '${items.length} alte Fassungen von $docs Dokumenten (zusammen ${_size(total)}) sind seit mehr als ${AblageStore.oldVersionDays} Tagen ersetzt.\n\n'
+          'Sie werden endgültig gelöscht, auf dem Server und auf allen Geräten, sobald diese abgleichen. Die aktuellen Dokumente und der Papierkorb bleiben unberührt.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+          FilledButton(key: const Key('ablage-old-confirm'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Endgültig löschen')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _status = 'Lösche alte Fassungen …';
+    });
+    final text = await AblageService.cleanOldVersions(items);
+    if (mounted) setState(() => _busy = false);
+    _snack(text);
+    await _load();
+  }
+
   Future<void> _import() async {
     final src = await PdfLabNative.pickTree();
     if (src == null) return;
@@ -424,6 +472,14 @@ class _AblagePageState extends State<AblagePage> {
                   await Navigator.of(context).push<void>(MaterialPageRoute(builder: (c) => const AblageTargetsPage()));
                   if (mounted) setState(() {});
                 },
+              ),
+            if (hasLoc)
+              ListTile(
+                key: const Key('ablage-old-versions'),
+                leading: const Icon(Icons.history),
+                title: const Text('Alte Fassungen aufräumen'),
+                subtitle: const Text('Früher gespeicherte Fassungen, die seit mehr als ${AblageStore.oldVersionDays} Tagen ersetzt sind. Gelöscht wird erst nach deiner Bestätigung.'),
+                onTap: _busy ? null : _cleanOld,
               ),
             if (_busy) ListTile(leading: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)), title: Text(_status)),
             if (_error != null) ListTile(key: const Key('ablage-error'), leading: const Icon(Icons.error_outline), title: Text(_error!)),

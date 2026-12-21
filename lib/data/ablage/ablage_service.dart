@@ -6,11 +6,13 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:path_provider/path_provider.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_crypto.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_remote.dart';
+import 'package:saber/data/ablage/ablage_search.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/ablage_sync.dart';
 import 'package:saber/data/ablage/ablage_target.dart';
@@ -225,6 +227,87 @@ abstract class AblageService {
       NetPolicy.activeJob = null;
       progress.value = null;
       status.value = '';
+      running.value = false;
+    }
+  }
+
+  static AblageSearchIndex? _searchIdx;
+  static Uint8List? _searchKey;
+
+  /// Der lokale, verschlüsselte Suchindex (eine Instanz je Schlüssel).
+  static Future<AblageSearchIndex> searchIndex(AblageStore store) async {
+    final k = _searchKey;
+    if (_searchIdx == null || k == null || !listEquals(k, store.key)) {
+      final dir = await getApplicationSupportDirectory();
+      _searchKey = Uint8List.fromList(store.key);
+      _searchIdx = AblageSearchIndex(File('${dir.path}/ablage_search.fai'), store.key);
+    }
+    return _searchIdx!;
+  }
+
+  /// Text aus einer PDF (nur eingebetteter Text; gescannte Seiten ohne Textebene liefern nichts).
+  static Future<String> pdfText(Uint8List bytes) async {
+    final doc = await PdfDocument.openData(bytes);
+    try {
+      final b = StringBuffer();
+      for (final page in doc.pages) {
+        final t = await page.loadText();
+        final s = t?.fullText.trim() ?? '';
+        if (s.isNotEmpty) b.writeln(s);
+        if (b.length > AblageTextExtractor.maxChars) break;
+      }
+      return b.toString();
+    } finally {
+      await doc.dispose();
+    }
+  }
+
+  /// Liest neue und geänderte Dokumente in den Suchindex (nur lokal, ohne Netz).
+  static Future<AblageIndexReport> updateSearchIndex(AblageStore store, AblageScan scan, {void Function(int done, int total)? onProgress, bool Function()? cancelled}) async {
+    final idx = await searchIndex(store);
+    return idx.update(store, scan, pdf: pdfText, onProgress: onProgress, cancelled: cancelled);
+  }
+
+  /// Alte Fassungen, die zum Aufräumen anstehen (nur lokal gelesen, ohne Netz).
+  static Future<List<AblageOldVersion>> oldVersions() async {
+    final store = await open();
+    final scan = await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value);
+    return store.oldVersions(scan);
+  }
+
+  /// Löscht die gegebenen alten Fassungen endgültig, auf dem Server und hier. Gibt einen Text für die Anzeige zurück.
+  /// Nur nach ausdrücklicher Bestätigung aufrufen. Ohne erreichbaren Server wird nichts gelöscht, sobald schon einmal
+  /// abgeglichen wurde (sonst lüde der nächste Abgleich die Dateien wieder herunter).
+  static Future<String> cleanOldVersions(List<AblageOldVersion> items) async {
+    if (!unlocked || !hasLocation) return 'Die Ablage ist nicht eingerichtet.';
+    if (running.value || !await _acquire()) return 'Ein Abgleich läuft gerade. Bitte in einer Minute noch einmal versuchen.';
+    running.value = true;
+    try {
+      final store = await open();
+      final state = FileSyncState(await _stateFile());
+      final files = [for (final i in items) i.file];
+      if (NextcloudDav.notReadyReason() != null) {
+        if ((await state.load()).isNotEmpty) {
+          return 'Der Server ist gerade nicht erreichbar. Gelöscht wurde nichts (sonst kämen die Dateien beim nächsten Abgleich zurück).';
+        }
+        var n = 0;
+        for (final f in files) {
+          await store.backend.delete(f);
+          n++;
+        }
+        return '$n alte Fassungen gelöscht.';
+      }
+      final why = await NetPolicy.gate('Das Aufräumen alter Fassungen');
+      if (why != null) return 'Gelöscht wurde nichts: $why';
+      final sync = AblageSync(store: store, remote: NcRemote(), state: state, keepAllLocal: stows.ablageKeepLocal.value, trashDays: stows.ablageTrashDays.value);
+      final r = await sync.removeOldVersions(files, cancelled: () => _cancel);
+      return '${r.removed} alte Fassungen gelöscht${r.errors.isEmpty ? '.' : ', ${r.errors.length} Fehler: ${r.errors.first}'}';
+    } on NetBlockedException catch (e) {
+      return 'Gelöscht wurde nichts: ${e.message}';
+    } on Object catch (e) {
+      return 'Aufräumen abgebrochen: $e';
+    } finally {
+      await _release();
       running.value = false;
     }
   }

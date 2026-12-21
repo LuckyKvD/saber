@@ -20,6 +20,7 @@ import 'package:saber/data/odf/ods_io.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/ablage/ablage_open.dart';
+import 'package:saber/data/ablage/ablage_search.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/ablage/ablage_share.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
@@ -56,6 +57,10 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
   var _asc = _lastAsc;
   var _searching = false;
   var _query = '';
+  Map<String, AblageSearchHit> _hits = {};
+  Timer? _searchTimer;
+  var _indexNote = '';
+  var _indexing = false;
   final _selected = <String>{};
   final _searchCtl = TextEditingController();
 
@@ -75,6 +80,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
   @override
   void dispose() {
     AblageService.running.removeListener(_onSync);
+    _searchTimer?.cancel();
     _searchCtl.dispose();
     super.dispose();
   }
@@ -117,6 +123,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
         final keys = {for (final d in scan.docs) d.metaFile};
         _selected.removeWhere((k) => !keys.contains(k));
       });
+      unawaited(_updateIndex(store, scan));
     } on Object catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {
@@ -599,6 +606,63 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     if (mounted) unawaited(_load(quiet: true));
   }
 
+  /// Liest neue und geänderte Dokumente in den lokalen Suchindex (im Hintergrund, nur auf diesem Gerät).
+  Future<void> _updateIndex(AblageStore store, AblageScan scan) async {
+    if (_indexing) return;
+    _indexing = true;
+    try {
+      if (mounted) setState(() => _indexNote = 'Suchindex wird aktualisiert …');
+      final r = await AblageService.updateSearchIndex(
+        store,
+        scan,
+        onProgress: (d, t) {
+          if (mounted && d % 10 == 0) setState(() => _indexNote = 'Suchindex: $d von $t …');
+        },
+        cancelled: () => !mounted,
+      );
+      if (mounted) {
+        setState(() => _indexNote = 'Suchindex: ${r.summary()}');
+        if (_query.isNotEmpty) unawaited(_runSearch(_query));
+      }
+    } on Object catch (e) {
+      if (mounted) setState(() => _indexNote = 'Suchindex nicht aktualisiert: $e');
+    } finally {
+      _indexing = false;
+    }
+  }
+
+  void _onQuery(String v) {
+    setState(() => _query = v);
+    _searchTimer?.cancel();
+    if (v.trim().isEmpty) {
+      setState(() => _hits = {});
+      return;
+    }
+    _searchTimer = Timer(const Duration(milliseconds: 250), () => unawaited(_runSearch(v)));
+  }
+
+  Future<void> _runSearch(String q) async {
+    try {
+      final store = await AblageService.open();
+      final idx = await AblageService.searchIndex(store);
+      final hits = await idx.search(q);
+      if (mounted && q == _query) setState(() => _hits = {for (final h in hits) h.docId: h});
+    } on Object {
+      // ohne Index bleibt die Namenssuche
+    }
+  }
+
+  /// Dateien zur Suche: Namenstreffer plus Inhaltstreffer, die besten zuerst.
+  List<AblageDoc> _searchFiles(AblageScan scan, AblageListing byName) {
+    if (_query.trim().isEmpty || _hits.isEmpty) return byName.files;
+    final byKey = {for (final d in byName.files) d.metaFile: d};
+    for (final d in scan.docs) {
+      if (!d.conflictCopy && _hits.containsKey(d.id) && !AblageBrowse.isMarker(d)) byKey[d.metaFile] = d;
+    }
+    final l = byKey.values.toList()..sort((a, b) => (_hits[b.id]?.score ?? 0).compareTo(_hits[a.id]?.score ?? 0));
+    return l;
+  }
+
   Future<void> _open(AblageDoc d) async {
     final ext = AblageBrowse.extOf(d.name);
     if (ext == 'fdoc' || ext == 'ftab') {
@@ -1004,8 +1068,8 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
           key: const Key('ablage-search'),
           controller: _searchCtl,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'In der ganzen Ablage suchen', border: InputBorder.none),
-          onChanged: (v) => setState(() => _query = v),
+          decoration: const InputDecoration(hintText: 'In Namen und Inhalten suchen', border: InputBorder.none),
+          onChanged: _onQuery,
         ),
       );
     }
@@ -1109,7 +1173,10 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       );
     }
     final scan = _scan;
-    final listing = scan == null ? null : AblageBrowse.list(scan.docs, _folder, sort: _sort, ascending: _asc, query: _query);
+    var listing = scan == null ? null : AblageBrowse.list(scan.docs, _folder, sort: _sort, ascending: _asc, query: _query);
+    if (scan != null && listing != null && _query.trim().isNotEmpty) {
+      listing = AblageListing(folders: const [], files: _searchFiles(scan, listing));
+    }
     return PopScope(
       canPop: _folder.isEmpty && !_selecting && !_searching,
       onPopInvokedWithResult: (didPop, _) {
@@ -1138,6 +1205,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
             ),
             if (!_searching && !_selecting) Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: _crumbs()),
             if (_busy) const LinearProgressIndicator(),
+            if (_searching && _indexNote.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 2, 16, 4), child: Text(_indexNote, key: const Key('ablage-index-note'), style: Theme.of(context).textTheme.bodySmall)),
             if (_error != null)
               ListTile(key: const Key('ablage-error'), leading: const Icon(Icons.error_outline), title: Text(_error!), trailing: TextButton(onPressed: _load, child: const Text('Nochmal'))),
             Expanded(
@@ -1151,12 +1219,33 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     );
   }
 
+  Widget _subtitle(AblageDoc d, bool showAdded) {
+    final info = Text(
+      [
+        if (_query.isNotEmpty && d.folder.isNotEmpty) d.folder,
+        AblageBrowse.typeLabel(d.name),
+        _size(d.size),
+        if (showAdded) 'abgelegt ${_date(d.addedAt)}' else if (d.modified > 0) _date(d.modified),
+        if (d.conflictCopy) 'Konflikt-Kopie',
+      ].join(' · '),
+    );
+    final snip = _query.isEmpty ? '' : (_hits[d.id]?.snippet ?? '');
+    if (snip.isEmpty) return info;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        info,
+        Text(snip, key: Key('ablage-snippet-${d.metaFile}'), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+
   Widget _list(AblageListing l, AblageScan scan) {
     if (l.folders.isEmpty && l.files.isEmpty) {
       return _info2(
         _query.isEmpty ? Icons.inbox_outlined : Icons.search_off,
         _query.isEmpty ? 'Hier ist nichts.' : 'Keine Treffer.',
-        _query.isEmpty ? 'Mit „Dateien hinzufügen“ legst du Dateien hier ab.' : 'Gesucht wird in allen Namen und Ordnern.',
+        _query.isEmpty ? 'Mit „Dateien hinzufügen“ legst du Dateien hier ab.' : 'Gesucht wird in Namen und Inhalten. Bilder und gescannte PDF ohne Textebene findest du nur über den Namen.',
       );
     }
     final showAdded = _sort == AblageSort.added;
@@ -1197,15 +1286,8 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
                   ],
                 ),
           title: Text(d.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            [
-              if (_query.isNotEmpty && d.folder.isNotEmpty) d.folder,
-              AblageBrowse.typeLabel(d.name),
-              _size(d.size),
-              if (showAdded) 'abgelegt ${_date(d.addedAt)}' else if (d.modified > 0) _date(d.modified),
-              if (d.conflictCopy) 'Konflikt-Kopie',
-            ].join(' · '),
-          ),
+          subtitle: _subtitle(d, showAdded),
+          isThreeLine: _query.isNotEmpty && (_hits[d.id]?.snippet.isNotEmpty ?? false),
           trailing: _selecting ? null : IconButton(icon: const Icon(Icons.more_vert), tooltip: 'Menü', onPressed: () => _docMenu(d)),
           onTap: _selecting ? () => _toggle(d) : () => _open(d),
           onLongPress: () => _toggle(d),
