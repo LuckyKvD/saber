@@ -81,6 +81,8 @@ class const TopAdwaitaNavbar({
                   ),
                   // Immer sichtbar: Stand des Nextcloud-Abgleichs (Tippen = jetzt abgleichen).
                   const SizedBox(width: 3),
+                  // Auf ganz schmalen Handys (unter 380 dp) fehlt der Platz für die Lupe; die Reiter gehen vor.
+                  if (screenSize.width >= 380)
                   Builder(
                     builder: (ctx) => IconButton(
                       key: const Key('nav-global-search'),

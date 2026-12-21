@@ -77,6 +77,9 @@ abstract class PdfLabNative {
     return b!;
   }
 
+  /// Löscht die Datei. `false`, wenn der Ordner das nicht erlaubt (die Datei bleibt dann unverändert).
+  static Future<bool> deleteDoc(String uri) async => await _ch.invokeMethod<bool>('deleteDoc', {'uri': uri}) ?? false;
+
   /// [mode]: `wt` (kürzen + schreiben), `rwt` oder `w`.
   static Future<PdfLabFile> write(
     String uri,

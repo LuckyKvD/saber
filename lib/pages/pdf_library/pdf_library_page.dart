@@ -110,6 +110,12 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
               onTap: () => Navigator.of(c).pop('ablage'),
             ),
             ListTile(
+              key: const Key('pdf-move-ablage'),
+              leading: const Icon(Icons.drive_file_move_outlined),
+              title: const Text('In die Ablage verschieben'),
+              onTap: () => Navigator.of(c).pop('move'),
+            ),
+            ListTile(
               leading: const Icon(Icons.info_outline),
               title: const Text('Info'),
               onTap: () => Navigator.of(c).pop('info'),
@@ -119,6 +125,7 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
       ),
     );
     if (choice == 'ablage' && mounted) await copyBookToAblage(context, b);
+    if (choice == 'move' && mounted) await copyBookToAblage(context, b, move: true);
     if (choice == 'fav') await lib.toggleFavorite(b);
     if (choice == 'remind') await ResumeReminders.instance.setOff('p:${b.key}', !ResumeReminders.instance.isOff('p:${b.key}'));
     if (choice == 'info' && mounted) {

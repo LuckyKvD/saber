@@ -227,6 +227,13 @@ object PdfLab {
                 out.use { it.write(bytes); it.flush() }
                 stat(ctx, uri)
             }
+            // Eine Datei löschen (nur nach geprüfter Kopie in die Ablage). Liefert false, wenn der Ordner das nicht erlaubt.
+            "deleteDoc" -> try {
+                if (DocumentsContract.isDocumentUri(ctx, uri)) DocumentsContract.deleteDocument(ctx.contentResolver, uri)
+                else ctx.contentResolver.delete(uri, null, null) > 0
+            } catch (e: Exception) {
+                false
+            }
             // Dateideskriptor zum synchronen Bereichslesen (pread) aus Dart. Muss mit closeFd freigegeben werden.
             "openFd" -> {
                 val pfd = ctx.contentResolver.openFileDescriptor(uri, "r")

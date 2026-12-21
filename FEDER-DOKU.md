@@ -2101,3 +2101,13 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Die oberste Funktionsleiste misst ihre Unterkante nach jedem Bauen selbst (`FederHeaderReporter`), in beiden Einbauweisen (Ubuntu-/Adwaita-Ansicht und schwebende Leiste). Vorher kam der Wert nur aus einer der beiden; in der anderen galt ein zu kleiner Ersatzwert, und die Leiste lag hinter der Funktionsleiste.
 - Test: `test/context_menu_test.dart`.
+
+## Version 1.51.0 – Gesamtsuche, Lesestube „Verschieben“, Leiste unter der Kopfzeile
+
+- **Gesamtsuche (Stufe 1):** Lupe in der obersten Leiste (bei Bildschirmen unter 380 dp Breite ausgeblendet, dort fehlt der Platz). Sucht gleichzeitig in der Ablage (Namen und Inhalte über den verschlüsselten Index), in Terminen, offenen Aufgaben, Kontakten und den Kopfzeilen der Mail (Betreff, Absender, Empfänger). Ergebnisse stehen gruppiert nach Quelle. Umlaut-Schreibweisen (ä = ae), Groß-/Kleinschreibung und kleine Tippfehler (ab 5 Buchstaben je Wort) sind egal; Tippfehler-Treffer kommen erst, wenn die genaue Suche zu wenig findet, und sind als „ähnlich“ markiert.
+- Gelesen wird nur, was schon lokal liegt (Zwischenspeicher von Aufgaben und Kontakten, Kalender-Speicher, Mail-Datenbank, Ablage-Index). Das Netz wird nicht berührt; eine nicht lesbare Quelle stoppt die anderen nicht.
+- Antippen: Ablage → Ablage mit dem Suchtext, Mail → Lesefenster, Termin/Aufgabe/Kontakt → Einzelheiten zum Lesen.
+- **Lesestube → „In die Ablage verschieben“:** kopiert in die gewählte Ablage-Mappe, liest die Kopie zurück und vergleicht sie Byte für Byte; erst danach wird das Original gelöscht. Erlaubt der Ordner das Löschen nicht, bleibt das Original liegen und du bekommst den Hinweis.
+- **Textauswahl-Leiste** (Aus­schneiden/Kopieren): Die oberste Leiste meldet ihre Unterkante; die Auswahl-Leiste sitzt darunter (gilt auch für die Ubuntu-/Adwaita-Leiste).
+- Aufräumregel „Alte Fassungen“ (60 Tage) und Inhaltssuche der Ablage aus 1.50.x sind in diesem Stand enthalten.
+- Noch nicht enthalten: Suche im Mailtext, KI-Suche, Auslagerung des Index auf die SD-Karte.

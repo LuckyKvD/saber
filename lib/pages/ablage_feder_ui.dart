@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_feder_files.dart';
@@ -193,8 +194,9 @@ Future<void> resolveAblageEdits(BuildContext context) async {
 }
 
 /// Legt eine Kopie eines Buchs aus der Lesestube (PDF oder EPUB) in die Ablage. Das Original in der Lesestube bleibt unverändert,
-/// Lesestand und Favoriten bleiben dort erhalten (Verschieben gibt es bewusst noch nicht: das Original liegt in einem fremden Ordner).
-Future<void> copyBookToAblage(BuildContext context, PdfBook b) async {
+/// Lesestand und Favoriten bleiben dort erhalten. Mit [move] wird das Original erst gelöscht, nachdem die Kopie in der Ablage
+/// wieder gelesen und Byte für Byte mit dem Original verglichen wurde; erlaubt der Ordner das Löschen nicht, bleibt es liegen.
+Future<void> copyBookToAblage(BuildContext context, PdfBook b, {bool move = false}) async {
   const maxBytes = 200 * 1024 * 1024;
   if (!AblageService.unlocked || !AblageService.hasLocation) {
     _snack(context, 'Die Ablage ist noch nicht eingerichtet (Einstellungen → Ablage).');
@@ -214,9 +216,9 @@ Future<void> copyBookToAblage(BuildContext context, PdfBook b) async {
     return;
   }
   if (!context.mounted) return;
-  final folder = await pickAblageFolder(context, docs, start: 'Lesestube', confirm: 'Hierher kopieren');
+  final folder = await pickAblageFolder(context, docs, start: 'Lesestube', confirm: move ? 'Hierher verschieben' : 'Hierher kopieren');
   if (folder == null || !context.mounted) return;
-  final msg = ValueNotifier<String>('Kopiere „${b.fileName}“ …');
+  final msg = ValueNotifier<String>(move ? 'Verschiebe „${b.fileName}“ …' : 'Kopiere „${b.fileName}“ …');
   unawaited(
     showDialog<void>(
       useRootNavigator: false,
@@ -231,10 +233,18 @@ Future<void> copyBookToAblage(BuildContext context, PdfBook b) async {
     ),
   );
   String? fail;
+  var originalGone = false;
   try {
     final bytes = await PdfLabNative.read(b.uri);
     if (bytes.isEmpty) throw const AblageException('Die Datei ist leer oder nicht lesbar.');
-    await AblageFeder.put(store, name: b.fileName, bytes: bytes, folder: folder, existing: docs, modified: b.modified > 0 ? b.modified : null);
+    final put = await AblageFeder.put(store, name: b.fileName, bytes: bytes, folder: folder, existing: docs, modified: b.modified > 0 ? b.modified : null);
+    if (move) {
+      msg.value = 'Prüfe die Kopie …';
+      final back = await store.readAll(put.native);
+      if (!listEquals(back, bytes)) throw const AblageException('Die Kopie in der Ablage stimmt nicht mit dem Original überein. Das Original bleibt.');
+      msg.value = 'Lösche das Original …';
+      originalGone = await PdfLabNative.deleteDoc(b.uri);
+    }
   } on Object catch (e) {
     fail = '$e';
   } finally {
@@ -242,9 +252,21 @@ Future<void> copyBookToAblage(BuildContext context, PdfBook b) async {
     msg.dispose();
   }
   if (fail != null) {
-    await _problem(context, 'Nicht kopiert', 'Die Datei in der Lesestube ist unverändert. Grund: $fail');
+    await _problem(context, move ? 'Nicht verschoben' : 'Nicht kopiert', 'Die Datei in der Lesestube ist unverändert. Grund: $fail');
     return;
   }
   AblageAuto.requestSoon();
-  _snack(context, 'Kopie von „${b.fileName}“ liegt in der Ablage.');
+  if (move && originalGone) {
+    try {
+      await PdfLibrary.instance.removeFavoriteKey(b.key);
+      await PdfLibrary.instance.rescan();
+    } on Object {
+      // Die Lesestube räumt sich beim nächsten Durchsuchen selbst auf.
+    }
+    _snack(context, '„${b.fileName}“ liegt jetzt in der Ablage und nicht mehr in der Lesestube.');
+  } else if (move) {
+    _snack(context, 'Kopie liegt in der Ablage. Das Original ließ sich nicht löschen (der Ordner erlaubt es nicht) und bleibt in der Lesestube.');
+  } else {
+    _snack(context, 'Kopie von „${b.fileName}“ liegt in der Ablage.');
+  }
 }
