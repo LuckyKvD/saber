@@ -9,6 +9,9 @@ import 'package:saber/data/net/net_blocked.dart';
 
 /// Merkt sich, welche Dateien der Server beim letzten Abgleich hatte. Daran erkennt Feder, ob eine Datei,
 /// die auf dem Server fehlt, dort endgültig gelöscht wurde (war schon da) oder noch nie hochgeladen wurde.
+/// Richtung eines Abgleichs. Sicherung und Wiederherstellung löschen nie etwas, weder hier noch auf der Gegenseite.
+enum AblageSyncMode { twoWay, backupOnly, restoreOnly }
+
 abstract class AblageSyncState {
   Future<Set<String>> load();
   Future<void> save(Set<String> seen);
@@ -82,7 +85,7 @@ class AblageSyncResult {
 /// wie beim Laden), damit kein Gerät ein Dokument ohne Inhalt sieht. Eine fertige Datei wird erst nach vollständiger
 /// Prüfung (jeder Block authentifiziert) unter ihrem Namen sichtbar.
 class AblageSync {
-  AblageSync({required this.store, required this.remote, required this.state, required this.keepAllLocal, this.trashDays = 30, DateTime Function()? clock})
+  AblageSync({required this.store, required this.remote, required this.state, required this.keepAllLocal, this.trashDays = 30, this.mode = AblageSyncMode.twoWay, DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
 
   final AblageStore store;
@@ -92,6 +95,7 @@ class AblageSync {
   /// „Alles lokal vorhalten“: auch Inhalte laden; sonst nur die kleinen Meta-Dateien.
   final bool keepAllLocal;
   final int trashDays;
+  final AblageSyncMode mode;
   final DateTime Function() _clock;
 
   AblageBackend get _local => store.backend;
@@ -123,10 +127,10 @@ class AblageSync {
       }
       local = [for (final f in local) if (AblageStore.isAblageName(f.name)) f];
       final lNames = {for (final f in local) f.name: f.size};
-      final seen = await state.load();
+      final seen = mode == AblageSyncMode.twoWay ? await state.load() : <String>{};
 
       // 1. Auf dem Server endgültig gelöschte Dateien (waren da, sind jetzt weg).
-      var gone = [for (final n in lNames.keys) if (seen.contains(n) && !rNames.containsKey(n)) n];
+      var gone = [for (final n in lNames.keys) if (seen.contains(n) && !rNames.containsKey(n)) n]; // leer außer im Abgleich mit Server
       // Fehlt auf dem Server nur der Inhalt, die Meta-Datei aber nicht, ist er dort verloren gegangen – nicht gelöscht worden.
       // Dann behalten wir die lokale Kopie und laden sie neu hoch.
       final liveIds = {for (final n in lNames.keys) if (AblageStore.isMetaName(n) && !gone.contains(n)) n.substring(0, 32)};
@@ -142,7 +146,7 @@ class AblageSync {
       }
 
       // 2. Hochladen: neue lokale Dateien, Inhalt vor Meta.
-      final newLocal = [for (final n in lNames.keys) if (!seen.contains(n) && !rNames.containsKey(n)) n];
+      final newLocal = mode == AblageSyncMode.restoreOnly ? <String>[] : [for (final n in lNames.keys) if (!seen.contains(n) && !rNames.containsKey(n)) n];
       final uploadMeta = <String>[];
       final uploadBlob = <String>[...reupload];
       final skipBlob = <String>{};
@@ -172,7 +176,7 @@ class AblageSync {
           res.errors.add('$n: $e');
         }
       }
-      final all = [...uploadBlob, ...uploadMeta];
+      final all = mode == AblageSyncMode.restoreOnly ? <String>[] : [...uploadBlob, ...uploadMeta];
       final upTotal = all.fold<int>(0, (a, n) => a + (lNames[n] ?? 0));
       var upDone = 0;
       for (var i = 0; i < all.length; i++) {
@@ -204,8 +208,8 @@ class AblageSync {
       // 3. Herunterladen: Dateien, die der Server hat und wir nicht. Inhalte (falls gewünscht) vor Metas.
       final remoteOnly = [for (final n in rNames.keys) if (!lNames.containsKey(n) && !gone.contains(n) && AblageStore.isAblageName(n)) n];
       final dl = <String>[
-        if (keepAllLocal) ...remoteOnly.where(AblageStore.isContentName),
-        ...remoteOnly.where(AblageStore.isMetaName),
+        if (mode != AblageSyncMode.backupOnly && keepAllLocal) ...remoteOnly.where(AblageStore.isContentName),
+        if (mode != AblageSyncMode.backupOnly) ...remoteOnly.where(AblageStore.isMetaName),
       ];
       final failedIds = <String>{};
       final dlTotal = dl.fold<int>(0, (a, n) => a + rNames[n]!);
@@ -240,6 +244,7 @@ class AblageSync {
       }
 
       // 5. Papierkorb: abgelaufene Einträge endgültig löschen (lokal und auf dem Server).
+      if (mode != AblageSyncMode.twoWay) return res;
       onStatus?.call('Räume den Papierkorb auf …');
       final scan = await store.scan(cloudOnlyOk: !keepAllLocal);
       final purged = await store.purgeExpired(scan, days: trashDays);

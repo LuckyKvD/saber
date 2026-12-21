@@ -1104,6 +1104,9 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Ablage: lokale Sicherungsziele (SD, USB, Ordner), als JSON-Liste (pro Gerät).
+  final ablageTargets = PlainStow('ablageTargets', '', volatile: !_isOnMainIsolate);
+
   /// Ablage-Abgleich mit Nextcloud (pro Gerät).
   final ablageSync = PlainStow('ablageSync', false, volatile: !_isOnMainIsolate);
 

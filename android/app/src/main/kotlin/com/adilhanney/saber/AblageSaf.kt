@@ -38,16 +38,22 @@ object AblageSaf {
         return out
     }
 
-    /** Unterordner [sub] des gewählten Ordners suchen, sonst (wenn [create]) anlegen. */
+    /** Unterordner [sub] (auch verschachtelt, getrennt durch „/“) des gewählten Ordners suchen, sonst (wenn [create]) anlegen. */
     private fun dirId(ctx: Context, tree: Uri, sub: String, create: Boolean): String? {
-        val rootId = DocumentsContract.getTreeDocumentId(tree)
-        if (sub.isEmpty()) return rootId
-        children(ctx, tree, rootId).firstOrNull { it.mime == DIR && it.name == sub }?.let { return it.id }
-        if (!create) return null
-        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
-        val made = DocumentsContract.createDocument(ctx.contentResolver, parent, DIR, sub)
-            ?: throw IllegalStateException("Ordner nicht anlegbar")
-        return DocumentsContract.getDocumentId(made)
+        var cur = DocumentsContract.getTreeDocumentId(tree)
+        for (part in sub.split("/").filter { it.isNotEmpty() }) {
+            val hit = children(ctx, tree, cur).firstOrNull { it.mime == DIR && it.name == part }
+            if (hit != null) {
+                cur = hit.id
+                continue
+            }
+            if (!create) return null
+            val parent = DocumentsContract.buildDocumentUriUsingTree(tree, cur)
+            val made = DocumentsContract.createDocument(ctx.contentResolver, parent, DIR, part)
+                ?: throw IllegalStateException("Ordner nicht anlegbar")
+            cur = DocumentsContract.getDocumentId(made)
+        }
+        return cur
     }
 
     private fun docUri(tree: Uri, id: String) = DocumentsContract.buildDocumentUriUsingTree(tree, id)

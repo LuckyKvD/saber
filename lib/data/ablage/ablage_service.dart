@@ -12,6 +12,7 @@ import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_remote.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/ablage_sync.dart';
+import 'package:saber/data/ablage/ablage_target.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/net/net_blocked.dart';
 import 'package:saber/data/net/net_policy.dart';
@@ -43,6 +44,56 @@ abstract class AblageService {
     final key = await AblageCrypto.deriveKey(FederSession.masterKey);
     final dir = await getApplicationSupportDirectory();
     return AblageStore(SafBackend(stows.ablageTree.value), Uint8List.fromList(key), device: deviceName, indexFile: File('${dir.path}/ablage_index.fai'));
+  }
+
+  // ---- Lokale Sicherungsziele ------------------------------------------------------------------
+
+  static List<AblageTarget> targets() => AblageTarget.parseList(stows.ablageTargets.value);
+
+  static void saveTargets(List<AblageTarget> l) => stows.ablageTargets.value = AblageTarget.encodeList(l);
+
+  static void updateTarget(AblageTarget t) => saveTargets([for (final o in targets()) o.id == t.id ? t : o]);
+
+  /// Sichert die Ablage auf das Ziel ([restore] false) oder holt sie von dort zurück ([restore] true, nur verschlüsselte Ziele).
+  /// Läuft nie gleichzeitig mit dem Nextcloud-Abgleich. Löscht nichts.
+  static Future<TargetReport> runTarget(
+    AblageTarget t, {
+    bool restore = false,
+    void Function(String text)? onStatus,
+    void Function(int done, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    if (t.tree == stows.ablageTree.value) throw const AblageException('Das Ziel darf nicht der Ablage-Ordner selbst sein.');
+    if (restore && !t.encrypted) throw const AblageException('Aus einem Klartext-Ziel liest du mit „Ordner importieren“ zurück.');
+    if (!await _acquire()) throw const AblageException('Es läuft gerade ein Abgleich. Bitte kurz warten.');
+    running.value = true;
+    try {
+      final store = await open();
+      final TargetReport r;
+      if (t.encrypted) {
+        final be = SafBackend(t.tree, sub: AblageTarget.encryptedSub);
+        r = restore
+            ? await AblageTargets.restoreEncrypted(store, be, onStatus: onStatus, onProgress: onProgress, cancelled: cancelled)
+            : await AblageTargets.backupEncrypted(store, be, onStatus: onStatus, onProgress: onProgress, cancelled: cancelled);
+      } else {
+        onStatus?.call('Lese die Ablage …');
+        final scan = await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value);
+        final root = AblageTarget.plainSub;
+        r = await AblageTargets.backupPlain(
+          store,
+          scan,
+          (folder) => SafBackend(t.tree, sub: folder.isEmpty ? root : '$root/$folder'),
+          onStatus: onStatus,
+          onProgress: onProgress,
+          cancelled: cancelled,
+        );
+      }
+      updateTarget(t.copyWith(lastRun: DateTime.now().millisecondsSinceEpoch, lastText: r.summary(restore ? 'zurückgeholt' : 'gesichert')));
+      return r;
+    } finally {
+      running.value = false;
+      await _release();
+    }
   }
 
   // ---- Abgleich --------------------------------------------------------------------------------

@@ -10,6 +10,7 @@ import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/ablage_sync.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/ablage_targets_page.dart';
 import 'package:saber/data/routes.dart';
 
 /// Feder-Ablage: verschlüsselte Dokumentenablage im gewählten Ordner (Phase 2: Speicherort, Import, Prüfung).
@@ -411,6 +412,18 @@ class _AblagePageState extends State<AblagePage> {
                 onChanged: (v) => setState(() => stows.ablageOfficeCopy.value = v),
               ),
             if (hasLoc) _syncSection(),
+            if (hasLoc)
+              ListTile(
+                key: const Key('ablage-targets'),
+                leading: const Icon(Icons.usb),
+                title: const Text('Sicherung auf SD / USB'),
+                subtitle: Text('${AblageService.targets().length} Ziele · verschlüsselt oder unverschlüsselt, mit Zurückholen'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  await Navigator.of(context).push<void>(MaterialPageRoute(builder: (c) => const AblageTargetsPage()));
+                  if (mounted) setState(() {});
+                },
+              ),
             if (_busy) ListTile(leading: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)), title: Text(_status)),
             if (_error != null) ListTile(key: const Key('ablage-error'), leading: const Icon(Icons.error_outline), title: Text(_error!)),
             if (hasLoc && scan != null) ...[

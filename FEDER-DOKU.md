@@ -2036,3 +2036,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Im Organizer gibt es hinter den Bereichen ein Symbol „Reihenfolge ändern“. Dort lassen sich eMail, Kalender, To-Do, Kontakte und Rechner per Ziehen beliebig anordnen; „Zurücksetzen“ stellt die Standardreihenfolge her. Die Einstellung gilt für dieses Gerät.
 - Test: `test/organizer_test.dart` (Reihenfolge aus gespeichertem Text).
+
+## Version 1.49.0 – Ablage: Sicherung auf SD / USB und Zurückholen
+
+- Auf der Ablage-Seite gibt es „Sicherung auf SD / USB“. Dort legst du Ziele an (SD-Karte, USB-Stick, Ordner im Gerät) und wählst **je Ziel**:
+  - **Verschlüsselt:** Die schon verschlüsselten Ablage-Dateien werden 1:1 in den Unterordner „Feder-Ablage-Sicherung“ kopiert. Große Dateien in Stücken, fertig erst nach Größenprüfung und Umbenennen (angefangene `.part`-Dateien zählen nicht). „Zurückholen“ lädt, was hier fehlt; jede Datei wird vollständig geprüft (Schlüssel, Blöcke, ID), falsche oder beschädigte Dateien werden abgewiesen.
+  - **Unverschlüsselt:** Jede Datei liegt mit echtem Namen im echten Ordner unter „Feder-Ablage-Klartext“ (bewusste Entscheidung, um auch ohne Feder an die Dateien zu kommen; deutliche Warnung beim Anlegen). Gleich große Dateien werden übersprungen, geänderte erst ersetzt, wenn die neue vollständig geschrieben ist. Zurückholen: „Ordner importieren“ und den Klartext-Ordner wählen.
+- Sicherung und Zurückholen **löschen nie etwas**, weder auf dem Ziel noch hier. Was in Feder gelöscht wird, bleibt auf dem Ziel liegen. Dokumente, deren Inhalt nur auf dem Server liegt, werden bei der Klartext-Sicherung übersprungen und gemeldet.
+- Technik: `AblageSync` hat die Betriebsart `backupOnly` / `restoreOnly` (ohne Löschen, ohne Papierkorb-Lauf, ohne Merkliste); `BackendRemote` macht einen Ordner zum Gegenüber. Der Android-Teil kann jetzt verschachtelte Unterordner.
+- Laufen sperrt sich mit dem Nextcloud-Abgleich (nie gleichzeitig). Tests: `test/ablage_target_test.dart`.
