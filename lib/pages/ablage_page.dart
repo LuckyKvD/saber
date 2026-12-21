@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
+import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/ablage_sync.dart';
@@ -416,7 +417,7 @@ class _AblagePageState extends State<AblagePage> {
               ListTile(
                 key: const Key('ablage-summary'),
                 leading: const Icon(Icons.folder_zip_outlined),
-                title: Text('${scan.docs.length} Dokumente, ${_size(scan.docs.fold<int>(0, (a, d) => a + d.size))}'),
+                title: Text('${scan.docs.where((d) => !AblageBrowse.isMarker(d)).length} Dokumente, ${_size(scan.docs.fold<int>(0, (a, d) => a + d.size))}'),
                 subtitle: Text(
                   [
                     if (scan.orphans.isNotEmpty) '${scan.orphans.length} unvollständige Reste',
@@ -576,7 +577,7 @@ class AblageTrashPage extends StatefulWidget {
 }
 
 class _AblageTrashPageState extends State<AblageTrashPage> {
-  late List<AblageDoc> _items = [...?widget.scan?.trashed];
+  late List<AblageDoc> _items = [for (final d in widget.scan?.trashed ?? const <AblageDoc>[]) if (!AblageBrowse.isMarker(d)) d];
 
   String _date(int ms) {
     final d = DateTime.fromMillisecondsSinceEpoch(ms);

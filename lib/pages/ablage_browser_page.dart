@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:crypto/crypto.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
@@ -11,7 +12,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
+import 'package:saber/data/doc_export.dart';
+import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/data/odf/odt_io.dart';
+import 'package:saber/data/odf/ods_io.dart';
+import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/ablage/ablage_open.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
@@ -345,9 +351,10 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
   Future<void> _trashDocs(List<AblageDoc> docs, {String? what}) async {
     if (docs.isEmpty) return;
     final days = stows.ablageTrashDays.value;
+    final real = docs.where((d) => !AblageBrowse.isMarker(d)).length;
     final text = docs.length == 1 && what == null
         ? '„${docs.first.name}“ liegt $days Tage im Papierkorb und lässt sich zurückholen.'
-        : '${what ?? '${docs.length} Dateien'} (${docs.length} Dateien) liegen $days Tage im Papierkorb und lassen sich zurückholen.';
+        : '${what ?? '$real Dateien'} ($real ${real == 1 ? 'Datei' : 'Dateien'}) ${real == 1 ? 'liegt' : 'liegen'} $days Tage im Papierkorb und lassen sich zurückholen.';
     if (!await _confirm('In den Papierkorb?', text, 'In den Papierkorb')) return;
     try {
       final store = await AblageService.open();
@@ -483,6 +490,12 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
                 subtitle: const Text('Die andere Fassung kommt in die früheren Fassungen.'),
                 onTap: () => Navigator.pop(x, 'resolve'),
               ),
+            if (!d.conflictCopy && FederKind.ofName(d.name) != null) ...[
+              ListTile(key: const Key('ablage-export-office'), leading: const Icon(Icons.file_present_outlined), title: Text(FederKind.ofName(d.name) == FederKind.doc ? 'Als Word-Kopie ablegen' : 'Als Excel-Kopie ablegen'), onTap: () => Navigator.pop(x, 'office')),
+              ListTile(key: const Key('ablage-export-odf'), leading: const Icon(Icons.file_present_outlined), title: Text(FederKind.ofName(d.name) == FederKind.doc ? 'Als OpenOffice-Kopie (.odt) ablegen' : 'Als OpenOffice-Kopie (.ods) ablegen'), onTap: () => Navigator.pop(x, 'odf')),
+            ],
+            if (!d.conflictCopy && _importable.contains(AblageBrowse.extOf(d.name)))
+              ListTile(key: const Key('ablage-import-feder'), leading: const Icon(Icons.transform), title: const Text('In Feder-Format umwandeln (Kopie)'), subtitle: const Text('Das Original bleibt unverändert daneben.'), onTap: () => Navigator.pop(x, 'import')),
             if (!d.conflictCopy) ...[
               ListTile(leading: const Icon(Icons.edit), title: const Text('Umbenennen'), onTap: () => Navigator.pop(x, 'rename')),
               ListTile(leading: const Icon(Icons.drive_file_move_outlined), title: const Text('Verschieben'), onTap: () => Navigator.pop(x, 'move')),
@@ -499,6 +512,12 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
         await _open(d);
       case 'resolve':
         await _resolve(d);
+      case 'office':
+        await _exportCopy(d, odf: false);
+      case 'odf':
+        await _exportCopy(d, odf: true);
+      case 'import':
+        await _importCopy(d);
       case 'rename':
         await _rename(d);
       case 'move':
@@ -644,6 +663,129 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     }
   }
 
+  /// Entschlüsselter, geprüfter Inhalt (lädt bei Bedarf vom Server).
+  Future<Uint8List?> _bytesOf(AblageDoc d) {
+    final scan = _scan;
+    return _working<Uint8List>('Lese „${d.name}“ …', (msg) async {
+      if (scan != null && !scan.isLocal(d)) {
+        msg.value = 'Lade „${d.name}“ vom Server …';
+        await AblageService.fetchContent(d);
+      }
+      final store = await AblageService.open();
+      final b = await store.readAll(d);
+      if (b.length != d.size || sha256.convert(b).toString() != d.sha256) {
+        throw const AblageException('Der entschlüsselte Inhalt passt nicht zur Prüfsumme.');
+      }
+      return b;
+    });
+  }
+
+  static const _importable = {'docx', 'odt', 'xlsx', 'ods'};
+
+  /// Legt aus einem Feder-Dokument/einer -Tabelle eine Word-/Excel- bzw. OpenDocument-Kopie daneben (das Original bleibt).
+  Future<void> _exportCopy(AblageDoc d, {required bool odf}) async {
+    final kind = FederKind.ofName(d.name);
+    if (kind == null) return;
+    try {
+      final bytes = await _bytesOf(d);
+      if (bytes == null || !mounted) return;
+      final Uint8List out;
+      final String ext;
+      if (kind == FederKind.doc) {
+        final doc = FederDoc.fromJsonString(utf8.decode(bytes));
+        out = odf ? OdtExport.build(doc) : DocxExport.bytes(doc);
+        ext = odf ? '.odt' : '.docx';
+      } else {
+        final wb = Workbook.fromJsonString(utf8.decode(bytes));
+        out = odf ? OdsExport.build(wb) : XlsxExport.build(wb);
+        ext = odf ? '.ods' : '.xlsx';
+      }
+      final store = await AblageService.open();
+      final base = d.name.substring(0, d.name.length - kind.extension.length);
+      final r = await AblageFeder.put(store, name: '$base$ext', bytes: out, folder: d.folder, existing: _scan?.docs ?? const [], modified: DateTime.now().millisecondsSinceEpoch);
+      AblageAuto.requestSoon();
+      await _load(quiet: true);
+      _snack('Kopie „${r.native.name}“ liegt daneben. Das Original ist unverändert.');
+    } on Object catch (e) {
+      await _problem('Nicht umgewandelt', '$e');
+    }
+  }
+
+  /// Wandelt eine Word-/Excel-/OpenDocument-Datei in ein Feder-Dokument bzw. eine -Tabelle um (als Kopie daneben).
+  Future<void> _importCopy(AblageDoc d) async {
+    final ext = AblageBrowse.extOf(d.name);
+    try {
+      final bytes = await _bytesOf(d);
+      if (bytes == null || !mounted) return;
+      final List<String> notes;
+      final Uint8List out;
+      final String newExt;
+      switch (ext) {
+        case 'docx':
+          final r = DocxImport.parse(bytes);
+          out = Uint8List.fromList(utf8.encode(r.doc.toJsonString()));
+          notes = r.notes;
+          newExt = FederKind.doc.extension;
+        case 'odt':
+          final r = OdtImport.parse(bytes);
+          out = Uint8List.fromList(utf8.encode(r.doc.toJsonString()));
+          notes = r.notes;
+          newExt = FederKind.doc.extension;
+        case 'xlsx':
+          final r = XlsxImport.parse(bytes);
+          out = Uint8List.fromList(utf8.encode(r.workbook.toJsonString()));
+          notes = r.notes;
+          newExt = FederKind.sheet.extension;
+        default:
+          final r = OdsImport.parse(bytes);
+          out = Uint8List.fromList(utf8.encode(r.workbook.toJsonString()));
+          notes = r.notes;
+          newExt = FederKind.sheet.extension;
+      }
+      final store = await AblageService.open();
+      final base = d.name.substring(0, d.name.lastIndexOf('.'));
+      final r = await AblageFeder.put(store, name: '$base$newExt', bytes: out, folder: d.folder, existing: _scan?.docs ?? const [], modified: DateTime.now().millisecondsSinceEpoch);
+      AblageAuto.requestSoon();
+      await _load(quiet: true);
+      if (notes.isNotEmpty) {
+        await _problem('Umgewandelt, mit Hinweisen', '„${r.native.name}“ liegt neben dem Original. Nicht alles ließ sich übernehmen:\n\n${notes.take(8).join('\n')}${notes.length > 8 ? '\n… und ${notes.length - 8} weitere' : ''}');
+      } else {
+        _snack('„${r.native.name}“ liegt neben dem Original. Das Original ist unverändert.');
+      }
+    } on Object catch (e) {
+      await _problem('Nicht umgewandelt', '$e');
+    }
+  }
+
+  Future<void> _syncNow() async {
+    try {
+      await AblageService.syncNow();
+    } on Object catch (e) {
+      await _problem('Abgleich nicht möglich', '$e');
+    }
+  }
+
+  /// Legt einen leeren Ordner im aktuellen Ordner an (über eine unsichtbare Markierungsdatei, damit er den Abgleich übersteht).
+  Future<void> _newFolder() async {
+    final raw = await _askText('Neuer Ordner', '');
+    final name = raw == null ? null : AblageBrowse.cleanFolderName(raw);
+    if (name == null) return;
+    final path = AblageBrowse.join(_folder, name);
+    if (AblageBrowse.allFolders(_scan?.docs ?? const []).contains(path)) {
+      _snack('Den Ordner „$name“ gibt es hier schon.');
+      return;
+    }
+    try {
+      final store = await AblageService.open();
+      await store.add(name: AblageBrowse.folderMarker, folder: path, source: BytesSource(Uint8List(0)), modified: DateTime.now().millisecondsSinceEpoch);
+      AblageAuto.requestSoon();
+      await _load(quiet: true);
+      _snack('Ordner „$name“ angelegt.');
+    } on Object catch (e) {
+      await _problem('Ordner nicht angelegt', '$e');
+    }
+  }
+
   Future<void> _addMenu() async {
     final c = await showModalBottomSheet<String>(
       useRootNavigator: false,
@@ -653,6 +795,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(title: Text(_folder.isEmpty ? 'Hinzufügen zu: Ablage' : 'Hinzufügen zu: $_folder', style: Theme.of(x).textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            ListTile(key: const Key('ablage-add-folder'), leading: const Icon(Icons.create_new_folder_outlined), title: const Text('Neuer Ordner'), onTap: () => Navigator.pop(x, 'folder')),
             ListTile(key: const Key('ablage-add-extern'), leading: const Icon(Icons.upload_file), title: const Text('Externe Dateien hinzufügen'), onTap: () => Navigator.pop(x, 'files')),
             ListTile(key: const Key('ablage-add-doc'), leading: const Icon(Icons.description_outlined), title: const Text('Neues Dokument'), onTap: () => Navigator.pop(x, 'doc')),
             ListTile(key: const Key('ablage-add-sheet'), leading: const Icon(Icons.table_chart_outlined), title: const Text('Neue Tabelle'), onTap: () => Navigator.pop(x, 'sheet')),
@@ -662,6 +805,8 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     );
     if (!mounted || c == null) return;
     switch (c) {
+      case 'folder':
+        await _newFolder();
       case 'files':
         await _addFiles();
       case 'doc':
@@ -673,13 +818,37 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
 
   /// Neues leeres Feder-Dokument bzw. neue Tabelle direkt im aktuellen Ablage-Ordner anlegen und öffnen.
   Future<void> _newFeder(FederKind kind) async {
+    // Vorlagen: dieselben wie unter „Dokumente“ (Ordner „Vorlagen“); leer bleibt die erste Wahl.
+    String? template;
+    if (kind == FederKind.doc) {
+      final names = Documents.list(Documents.templatesDir).docs;
+      if (names.isNotEmpty) {
+        final pick = await showModalBottomSheet<String>(
+          useRootNavigator: false,
+          context: context,
+          builder: (x) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                const ListTile(title: Text('Neues Dokument aus …')),
+                ListTile(key: const Key('ablage-tpl-empty'), leading: const Icon(Icons.insert_drive_file_outlined), title: const Text('Leerem Dokument'), onTap: () => Navigator.pop(x, '')),
+                for (final n in names) ListTile(key: Key('ablage-tpl-$n'), leading: const Icon(Icons.article_outlined), title: Text(n), onTap: () => Navigator.pop(x, n)),
+              ],
+            ),
+          ),
+        );
+        if (pick == null || !mounted) return;
+        if (pick.isNotEmpty) template = pick;
+      }
+    }
     final raw = await _askText(kind == FederKind.doc ? 'Neues Dokument' : 'Neue Tabelle', kind == FederKind.doc ? 'Neues Dokument' : 'Neue Tabelle');
     final base = raw == null ? null : AblageBrowse.cleanFileName(raw);
     if (base == null) return;
     final name = base.toLowerCase().endsWith(kind.extension) ? base : '$base${kind.extension}';
     try {
       final store = await AblageService.open();
-      final bytes = Uint8List.fromList(utf8.encode(kind == FederKind.doc ? FederDoc().toJsonString() : Workbook().toJsonString()));
+      final FederDoc fresh = template == null ? FederDoc() : (await Documents.load('${Documents.templatesDir}/$template')).instantiate();
+      final bytes = Uint8List.fromList(utf8.encode(kind == FederKind.doc ? fresh.toJsonString() : Workbook().toJsonString()));
       final r = await AblageFeder.put(store, name: name, bytes: bytes, folder: _folder, existing: _scan?.docs ?? const []);
       AblageAuto.requestSoon();
       await _load(quiet: true);
@@ -837,6 +1006,19 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       title: Text(_folder.isEmpty ? 'Ablage' : _folder.split('/').last),
       actions: [
         IconButton(key: const Key('ablage-search-btn'), tooltip: 'Suchen', icon: const Icon(Icons.search), onPressed: scan == null ? null : () => setState(() => _searching = true)),
+        IconButton(
+          key: const Key('ablage-new-folder-btn'),
+          tooltip: 'Neuer Ordner',
+          icon: const Icon(Icons.create_new_folder_outlined),
+          onPressed: _newFolder,
+        ),
+        if (stows.ablageSync.value)
+          ValueListenableBuilder<bool>(
+            valueListenable: AblageService.running,
+            builder: (_, running, _) => running
+                ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
+                : IconButton(key: const Key('ablage-sync-btn'), tooltip: 'Jetzt mit Nextcloud abgleichen', icon: const Icon(Icons.sync), onPressed: _syncNow),
+          ),
         PopupMenuButton<Object>(
           key: const Key('ablage-sort-menu'),
           tooltip: 'Sortieren',
@@ -974,6 +1156,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
                   ? 'leer · hierher kommt, was du mit Feder teilst'
                   : '${f.count} ${f.count == 1 ? 'Datei' : 'Dateien'}${isInbox ? ' · Eingang: später in die richtigen Ordner verschieben' : ''}',
             ),
+            trailing: _selecting || isInbox ? null : IconButton(key: Key('ablage-folder-menu-${f.path}'), icon: const Icon(Icons.more_vert), tooltip: 'Ordner-Menü', onPressed: () => _folderMenu(f)),
             onTap: _selecting ? null : () => _enter(f.path),
             onLongPress: _selecting ? null : () => _folderMenu(f),
           );

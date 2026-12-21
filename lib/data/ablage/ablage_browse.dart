@@ -41,6 +41,11 @@ abstract class AblageBrowse {
   /// Fester Ordner für alles, was von außen kommt („Teilen mit Feder“).
   static const inbox = 'Eingang';
 
+  /// Leere Datei, die einen sonst leeren Ordner am Leben hält (Ordner existieren in der Ablage nur über ihre Dateien).
+  /// Sie wird nie angezeigt und nicht mitgezählt.
+  static const folderMarker = '.feder-ordner';
+  static bool isMarker(AblageDoc d) => d.name == folderMarker;
+
   /// Dateiendung in Kleinbuchstaben ohne Punkt; leer, wenn keine.
   static String extOf(String name) {
     final i = name.lastIndexOf('.');
@@ -158,7 +163,7 @@ abstract class AblageBrowse {
   }) {
     final q = query.trim().toLowerCase();
     if (q.isNotEmpty) {
-      final hits = docs.where((d) => d.path.toLowerCase().contains(q));
+      final hits = docs.where((d) => !isMarker(d) && d.path.toLowerCase().contains(q));
       return AblageListing(folders: const [], files: sortFiles(hits, sort, ascending: ascending));
     }
     final counts = <String, int>{};
@@ -167,13 +172,13 @@ abstract class AblageBrowse {
     final prefix = folder.isEmpty ? '' : '$folder/';
     for (final d in docs) {
       if (d.folder == folder) {
-        files.add(d);
+        if (!isMarker(d)) files.add(d);
       } else if (prefix.isEmpty ? d.folder.isNotEmpty : d.folder.startsWith(prefix)) {
         final rest = d.folder.substring(prefix.length);
         final first = rest.contains('/') ? rest.substring(0, rest.indexOf('/')) : rest;
-        counts[first] = (counts[first] ?? 0) + 1;
+        counts[first] = (counts[first] ?? 0) + (isMarker(d) ? 0 : 1);
         final t = _stamp(d);
-        if (t > (latest[first] ?? 0)) latest[first] = t;
+        if (!isMarker(d) && t > (latest[first] ?? 0)) latest[first] = t;
       }
     }
     if (folder.isEmpty) counts.putIfAbsent(inbox, () => 0);

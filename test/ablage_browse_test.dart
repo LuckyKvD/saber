@@ -135,4 +135,30 @@ void main() {
       expect(AblageBrowse.canMoveFolder('A/B', ''), isTrue);
     });
   });
+
+  group('Ordner-Markierung', () {
+    AblageDoc d(String name, String folder) => AblageDoc(id: name + folder, rev: 1, name: name, folder: folder, size: 1, modified: 0, sha256: '', created: 5);
+
+    test('Leerer Ordner wird gezeigt, die Markierung nie, und sie zählt nicht', () {
+      final docs = [d(AblageBrowse.folderMarker, 'Neu'), d('a.pdf', 'Alt'), d(AblageBrowse.folderMarker, 'Alt')];
+      final top = AblageBrowse.list(docs, '');
+      expect([for (final f in top.folders) f.name], containsAll(['Neu', 'Alt']));
+      expect(top.folders.firstWhere((f) => f.name == 'Neu').count, 0);
+      expect(top.folders.firstWhere((f) => f.name == 'Alt').count, 1);
+      expect(AblageBrowse.list(docs, 'Neu').files, isEmpty);
+      expect(AblageBrowse.list(docs, 'Alt').files.map((f) => f.name), ['a.pdf']);
+      expect(AblageBrowse.list(docs, '', query: 'ordner').files, isEmpty);
+    });
+
+    test('Verschachtelter leerer Ordner und Ordnerliste', () {
+      final docs = [d(AblageBrowse.folderMarker, 'A/B')];
+      expect(AblageBrowse.allFolders(docs), containsAll(['A', 'A/B']));
+      expect(AblageBrowse.list(docs, 'A').folders.single.name, 'B');
+    });
+
+    test('Beim Verschieben des Ordners zieht die Markierung mit', () {
+      final docs = [d(AblageBrowse.folderMarker, 'A')];
+      expect(AblageBrowse.docsUnder(docs, 'A'), hasLength(1));
+    });
+  });
 }

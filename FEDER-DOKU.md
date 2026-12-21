@@ -2015,3 +2015,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Lesestube → Ablage:** Im Menü eines Buchs (PDF/EPUB) gibt es „Kopie in die Ablage“ (bis 200 MB). Das Original, der Lesestand und die Favoriten bleiben unberührt. Verschieben gibt es bewusst noch nicht: Das Original liegt in einem fremden Ordner, und der Lesestand hängt am Pfad.
 - **Noch offen:** Aufräumregel für frühere Fassungen (braucht eine Entscheidung zum Löschen im Abgleich).
 - **Tests:** `test/ablage_feder_test.dart` um Konflikt-Lösung erweitert.
+
+## Version 1.48.3 – Ordner, Abgleich-Knopf, Umwandeln, Vorlagen (Phase 4, Teil 4)
+
+- **Ordner-Verwaltung sichtbar:** Oben gibt es „Neuer Ordner“ (auch im Hinzufügen-Menü). Jeder Ordner hat ein Drei-Punkte-Menü (Umbenennen, Verschieben, In den Papierkorb); das Lang-Drücken geht weiter.
+- **Leere Ordner bleiben bestehen:** Ein neuer Ordner enthält eine unsichtbare leere Markierungsdatei `.feder-ordner`. Sie wird nie angezeigt, nicht mitgezählt und in der Suche und im Papierkorb ausgeblendet, zieht aber beim Umbenennen, Verschieben und Löschen des Ordners mit und wird wie jede andere Datei abgeglichen. Es ändert sich nichts am Format.
+- **Abgleich-Knopf:** In der Kopfzeile der Ablage steht ein Knopf „Jetzt mit Nextcloud abgleichen“ (nur wenn der Abgleich eingeschaltet ist), während des Abgleichs ein Fortschrittsring.
+- **Umwandeln über das Menü einer Datei:** Feder-Dokument/-Tabelle → „Als Word-/Excel-Kopie ablegen“ und „Als OpenOffice-Kopie ablegen“. Word, Excel, ODT, ODS → „In Feder-Format umwandeln (Kopie)“. Es entsteht immer eine Kopie daneben, das Original bleibt. Hinweise des Imports (nicht übernommene Teile) werden angezeigt.
+- **Vorlagen:** „Neues Dokument“ in der Ablage bietet die Dokument-Vorlagen aus „Dokumente“ an (Ordner „Vorlagen“) oder ein leeres Dokument.
+- **Tests:** `test/ablage_browse_test.dart` (Ordner-Markierung).
