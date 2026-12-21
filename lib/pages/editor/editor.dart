@@ -702,7 +702,8 @@ class EditorState extends State<Editor> {
       }
     }
 
-    final jump = widget.initialPage;
+    // Feder: Anrufnotiz – die Seite am Lesezeichen suchen, falls Seiten verschoben wurden.
+    final jump = CallNotes.takeJump(coreInfo.filePath, [for (final p in coreInfo.pages) p.bookmark]) ?? widget.initialPage;
     if (jump != null && jump >= 0 && jump < coreInfo.pages.length) {
       coreInfo.initialPageIndex = jump;
       _jumpToY(jump, widget.initialY);

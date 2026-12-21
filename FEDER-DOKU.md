@@ -2168,3 +2168,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Zugeordnet wird über die letzten neun Ziffern der Rufnummer. Anrufe ohne Nummer und Nummern unter fünf Ziffern bleiben außen vor.
 - Die Anrufliste kommt nur vom jeweiligen Gerät. Anrufnotizen anderer Geräte erscheinen trotzdem, sobald sie abgeglichen sind.
 - Notizen, deren Anruf nicht mehr in der Anrufliste steht, bleiben als eigene Zeile sichtbar.
+
+## Version 1.57.1 – Anrufjournal auf allen Geräten
+
+- Feder hält jeden Anruf mit Nummer selbst fest (Zeit, Richtung, Dauer; keine Tonaufnahme, keine Namen) und gleicht das verschlüsselt zwischen den Geräten ab. Keine Obergrenze.
+- Je Gerät und Monat eine Datei unter `/_Anrufe/`. Beim ersten Start wird die vorhandene Android-Anrufliste übernommen, danach bei jedem Start und bei jeder Rückkehr in die App.
+- Der Abschnitt „Telefonate“ im Kontakt zeigt das Journal aller Geräte; „Weitere zeigen“ holt je 50 dazu.
+- Ein Tipp auf eine Notiz sucht die Seite am Lesezeichen, auch wenn Seiten verschoben wurden.
+- Löschen in der Android-Anrufliste löscht nichts im Journal. Eine Löschfunktion für das Journal gibt es noch nicht.

@@ -65,9 +65,9 @@ abstract class CallLogReader {
     return [for (final r in raw) if (r is Map) CallEntry.fromMap(r)];
   }
 
-  /// Nur Anrufe, deren Nummer auf eines der [tails] (nur Ziffern) endet.
-  static Future<List<CallEntry>> forTails(List<String> tails, {int limit = 200}) async {
-    final raw = await _channel.invokeMethod<List<Object?>>('recent', {'limit': limit, 'tails': tails}) ?? const [];
+  /// Alle Anrufe seit [millis] (für das Anrufjournal).
+  static Future<List<CallEntry>> since(int millis) async {
+    final raw = await _channel.invokeMethod<List<Object?>>('recent', {'limit': 1000000, 'since': millis}) ?? const [];
     return [for (final r in raw) if (r is Map) CallEntry.fromMap(r)];
   }
 }

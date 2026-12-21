@@ -58,6 +58,7 @@ import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/pages/kino/kino_detail_page.dart';
 import 'package:saber/pages/news/news_page.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/call_journal.dart';
 import 'package:saber/data/call_notes.dart';
 import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/routes.dart';
@@ -799,6 +800,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       SearchIndex.scheduleBackgroundRefresh(delay: const Duration(seconds: 90));
       unawaited(AblageAuto.tick());
+      // Feder: neue Anrufe ins Anrufjournal übernehmen.
+      unawaited(CallJournal.capture());
     }
   }
 
@@ -827,6 +830,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         unawaited(LauncherApi.markReady());
         unawaited(Watchdog.start());
         unawaited(CallNotes.load());
+        unawaited(CallJournal.capture());
         QuickNote.onCallNote = () => CallNotes.start(
           (path) => App._router.push(RoutePaths.editFilePath(path)),
         );

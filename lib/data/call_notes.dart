@@ -252,7 +252,26 @@ abstract class CallNotes {
   static void open(BuildContext context, CallEntry e) {
     final l = linkFor(e);
     if (l == null) return;
-    context.push(RoutePaths.editFilePathPage(notebook, l.page));
+    openNote(context, l);
+  }
+
+  static String? _jump;
+
+  /// Wie [open]; der Editor sucht die Seite am Lesezeichen (auch nach dem Verschieben von Seiten).
+  static void openNote(BuildContext context, CallNoteLink l) {
+    _jump = l.bookmark.isEmpty ? null : l.bookmark;
+    GoRouter.of(context).push(RoutePaths.editFilePathPage(notebook, l.page));
+  }
+
+  /// Seite, zu der der gerade geöffnete Editor springen soll: die mit dem Lesezeichen der
+  /// angetippten Notiz, sonst `null` (dann gilt die gespeicherte Seitenzahl).
+  static int? takeJump(String path, List<String?> bookmarks) {
+    if (path != notebook) return null;
+    final mark = _jump;
+    _jump = null;
+    if (mark == null) return null;
+    final i = bookmarks.indexOf(mark);
+    return i < 0 ? null : i;
   }
 
   @visibleForTesting
@@ -262,6 +281,7 @@ abstract class CallNotes {
   static void resetForTest() {
     _links = [];
     _pending = null;
+    _jump = null;
     _liveOwner = null;
     _livePath = null;
     _live = null;

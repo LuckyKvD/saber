@@ -1,9 +1,8 @@
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/call_journal.dart';
 import 'package:saber/data/call_log.dart';
 import 'package:saber/data/call_notes.dart';
 import 'package:saber/data/contact_calls.dart';
-import 'package:saber/data/routes.dart';
 
 /// Was der Abschnitt „Telefonate“ zeigt.
 typedef ContactCallData = ({bool allowed, List<CallEntry> log, List<CallNoteLink> links});
@@ -19,13 +18,16 @@ class ContactCallsSection extends StatefulWidget {
 
   static const shortCount = 3;
 
+  /// So viele kommen je Tipp auf „Weitere“ dazu (die Liste selbst hat keine Obergrenze).
+  static const step = 50;
+
   @override
   State<ContactCallsSection> createState() => _ContactCallsSectionState();
 }
 
 class _ContactCallsSectionState extends State<ContactCallsSection> {
   ContactCallData? _data;
-  var _all = false;
+  var _count = ContactCallsSection.shortCount;
 
   @override
   void initState() {
@@ -35,15 +37,9 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
 
   static Future<ContactCallData> _loadDevice(List<String> tails) async {
     final links = await CallNotes.allLinks();
-    var allowed = await CallLogReader.hasPermission();
-    var log = const <CallEntry>[];
-    if (allowed) {
-      try {
-        log = await CallLogReader.forTails(tails);
-      } on Object {
-        allowed = false;
-      }
-    }
+    final allowed = await CallLogReader.hasPermission();
+    await CallJournal.capture();
+    final log = await CallJournal.forTails(tails);
     return (allowed: allowed, log: log, links: links);
   }
 
@@ -80,7 +76,7 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
       subtitle: Text(sub),
       trailing: note == null ? null : const Icon(Icons.edit_note, semanticLabel: 'Notiz öffnen'),
       // Die Seite legt sich über den Dialog; „Zurück“ führt wieder in den Kontakt, Eingaben bleiben erhalten.
-      onTap: note == null ? null : () => GoRouter.of(context).push(RoutePaths.editFilePathPage(CallNotes.notebook, note.page)),
+      onTap: note == null ? null : () => CallNotes.openNote(context, note),
     );
   }
 
@@ -90,7 +86,8 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
     if (d == null) return const SizedBox.shrink();
     final calls = ContactCalls.merge(widget.numbers, d.log, d.links);
     final notes = calls.where((c) => c.note != null).length;
-    final shown = _all ? calls : calls.take(ContactCallsSection.shortCount).toList();
+    final shown = calls.take(_count).toList();
+    final rest = calls.length - shown.length;
     return Column(
       key: const Key('contact-calls'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -100,14 +97,24 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
           notes == 0 ? 'Telefonate (${calls.length})' : 'Telefonate (${calls.length}) · $notes mit Notiz',
           style: Theme.of(context).textTheme.titleSmall,
         ),
-        if (calls.isEmpty && d.allowed) const Text('Keine Telefonate auf diesem Gerät gefunden.'),
+        if (calls.isEmpty) const Text('Noch keine Telefonate festgehalten.'),
         for (final c in shown) _row(c),
-        if (calls.length > ContactCallsSection.shortCount)
-          TextButton(
-            key: const Key('contact-calls-all'),
-            onPressed: () => setState(() => _all = !_all),
-            child: Text(_all ? 'Weniger zeigen' : 'Alle ${calls.length} zeigen'),
-          ),
+        Wrap(
+          children: [
+            if (rest > 0)
+              TextButton(
+                key: const Key('contact-calls-more'),
+                onPressed: () => setState(() => _count += ContactCallsSection.step),
+                child: Text('Weitere zeigen ($rest)'),
+              ),
+            if (_count > ContactCallsSection.shortCount && calls.length > ContactCallsSection.shortCount)
+              TextButton(
+                key: const Key('contact-calls-less'),
+                onPressed: () => setState(() => _count = ContactCallsSection.shortCount),
+                child: const Text('Weniger zeigen'),
+              ),
+          ],
+        ),
         if (!d.allowed)
           TextButton.icon(
             key: const Key('contact-calls-allow'),

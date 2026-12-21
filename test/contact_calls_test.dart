@@ -51,7 +51,7 @@ void main() {
     expect(find.text('Telefonate (5) · 1 mit Notiz'), findsOneWidget);
     expect(find.byType(ListTile), findsNWidgets(3));
     expect(find.byIcon(Icons.edit_note), findsOneWidget);
-    await tester.tap(find.byKey(const Key('contact-calls-all')));
+    await tester.tap(find.byKey(const Key('contact-calls-more')));
     await tester.pumpAndSettle();
     expect(find.byType(ListTile), findsNWidgets(5));
     expect(tester.takeException(), isNull);
