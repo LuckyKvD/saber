@@ -1,0 +1,59 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/tasks/contact_calls_section.dart';
+import 'package:saber/data/call_log.dart';
+import 'package:saber/data/call_notes.dart';
+import 'package:saber/data/contact_calls.dart';
+
+void main() {
+  final t = DateTime(2026, 3, 10, 9, 30);
+  CallEntry call(String number, DateTime date, {int type = 1}) => CallEntry(number: number, type: type, date: date, duration: 75);
+  CallNoteLink link(String tail, DateTime date, int page) =>
+      CallNoteLink(tail: tail, start: date.millisecondsSinceEpoch, page: page, bookmark: 'x');
+
+  test('Anrufe und Notizen werden über Nummer und Zeit verbunden', () {
+    final old = t.subtract(const Duration(days: 90));
+    final out = ContactCalls.merge(
+      ['+49 171 0000001'],
+      [call('01710000001', t), call('01710000002', t), call('0049 171 0000001', t.subtract(const Duration(days: 1)), type: 2)],
+      [link('710000001', t.add(const Duration(minutes: 1)), 4), link('710000001', old, 1), link('710000002', t, 9)],
+    );
+    expect(out.length, 3);
+    expect(out[0].note?.page, 4);
+    expect(out[1].note, isNull);
+    expect(out[2].entry, isNull, reason: 'Notiz ohne Eintrag in der Anrufliste bleibt sichtbar');
+    expect(out[2].note?.page, 1);
+  });
+
+  test('Zu kurze Nummern ordnen nichts zu', () {
+    expect(ContactCalls.tailsOf(['110', '']), isEmpty);
+    expect(ContactCalls.merge(['110'], [call('110', t)], const []), isEmpty);
+  });
+
+  testWidgets('Abschnitt zeigt drei Telefonate und klappt auf', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ContactCallsSection(
+              numbers: const ['01710000001'],
+              load: (_) async => (
+                allowed: true,
+                log: [for (var i = 0; i < 5; i++) call('01710000001', t.subtract(Duration(days: i)))],
+                links: [link('710000001', t, 2)],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Telefonate (5) · 1 mit Notiz'), findsOneWidget);
+    expect(find.byType(ListTile), findsNWidgets(3));
+    expect(find.byIcon(Icons.edit_note), findsOneWidget);
+    await tester.tap(find.byKey(const Key('contact-calls-all')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ListTile), findsNWidgets(5));
+    expect(tester.takeException(), isNull);
+  });
+}

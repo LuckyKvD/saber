@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -155,6 +156,28 @@ abstract class CallNotes {
     } on Object catch (e) {
       _log.warning('Anruf-Notizen nicht lesbar: $e');
     }
+  }
+
+  /// Verbindungen aller Geräte: die eigenen und die per Abgleich gekommenen Dateien der anderen.
+  static Future<List<CallNoteLink>> allLinks() async {
+    final out = [..._links];
+    try {
+      final dir = Directory('${FileManager.documentsDirectory}/$dirName');
+      if (!dir.existsSync()) return out;
+      await for (final f in dir.list()) {
+        final name = f.path.split(RegExp(r'[/\\]')).last;
+        if (f is! File || !name.startsWith('anrufe.') || !name.endsWith('.json')) continue;
+        if ('/$dirName/$name' == _ownFile) continue;
+        final bytes = await FileManager.readFile('/$dirName/$name');
+        if (bytes == null || bytes.isEmpty) continue;
+        for (final l in tryParse(utf8.decode(bytes)) ?? const <CallNoteLink>[]) {
+          if (!out.any((x) => x.tail == l.tail && (x.start - l.start).abs() <= matchWindow.inMilliseconds)) out.add(l);
+        }
+      }
+    } on Object catch (e) {
+      _log.warning('Anruf-Notizen anderer Geräte nicht lesbar: $e');
+    }
+    return out;
   }
 
   static Future<void> record(CallInfo c, int page, String bookmark) async {

@@ -425,6 +425,8 @@ class MainActivity: FlutterFragmentActivity() {
                             result.error("denied", "Keine Berechtigung", null)
                         } else {
                             val limit = call.argument<Int>("limit") ?: 20
+                            // Optional: nur Nummern mit diesen Enden (Telefonate eines Kontakts).
+                            val tails = call.argument<List<String>>("tails")
                             try {
                                 val out = ArrayList<Map<String, Any?>>()
                                 contentResolver.query(
@@ -437,6 +439,10 @@ class MainActivity: FlutterFragmentActivity() {
                                     null, null, CallLog.Calls.DATE + " DESC",
                                 )?.use { c ->
                                     while (c.moveToNext() && out.size < limit) {
+                                        if (tails != null) {
+                                            val digits = (c.getString(0) ?: "").filter { it in '0'..'9' }
+                                            if (tails.none { digits.endsWith(it) }) continue
+                                        }
                                         out.add(mapOf(
                                             "number" to c.getString(0),
                                             "name" to c.getString(1),

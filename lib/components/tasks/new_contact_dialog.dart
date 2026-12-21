@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:saber/components/phone_call_button.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/tasks/contact_calls_section.dart';
 import 'package:saber/components/tasks/contact_photo.dart';
 import 'package:saber/components/tasks/contact_photo_crop.dart';
 import 'package:saber/components/wheel_picker.dart';
@@ -494,6 +495,7 @@ class _NewContactDialogState extends State<NewContactDialog> {
                   ),
                 ],
               ),
+              if (widget.edit case final c?) ContactCallsSection(numbers: [for (final p in c.phones) p.number]),
               _field('new-contact-first', _first, 'Vorname', cap: TextCapitalization.words),
               _field('new-contact-last', _last, 'Nachname', cap: TextCapitalization.words),
               _field('new-contact-org', _org, 'Firma', cap: TextCapitalization.words),

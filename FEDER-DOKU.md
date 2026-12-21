@@ -2161,3 +2161,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Die schwebende Auswahl-Leiste war in der Mail-Suche trotz drei Korrekturen verdeckt; die Ursache ließ sich ohne Messung auf dem Gerät nicht sicher klären.
 - Im Suchfeld der Mail-Suche gibt es die schwebende Leiste jetzt nicht mehr. Solange das Suchfeld den Fokus hat, steht direkt darunter eine feste Zeile: Ausschneiden, Kopieren, Einfügen, Alles. Ausschneiden und Kopieren sind ohne Markierung ausgegraut.
 - Die weiteren Einträge der alten Leiste (hinter „⋮“, z. B. Übersetzen) gibt es in diesem Feld nicht. Alle anderen Textfelder sind unverändert.
+
+## Version 1.57.0 – Telefonate im Kontakt
+
+- „Kontakt bearbeiten“ zeigt oben den Abschnitt „Telefonate“: die letzten drei (mit „Alle … zeigen“ die übrigen, höchstens 200), jeweils Datum, Richtung und Dauer. Gibt es eine Anrufnotiz, steht rechts ein Notiz-Symbol; Tippen öffnet die Seite, „Zurück“ führt wieder in den Kontakt.
+- Zugeordnet wird über die letzten neun Ziffern der Rufnummer. Anrufe ohne Nummer und Nummern unter fünf Ziffern bleiben außen vor.
+- Die Anrufliste kommt nur vom jeweiligen Gerät. Anrufnotizen anderer Geräte erscheinen trotzdem, sobald sie abgeglichen sind.
+- Notizen, deren Anruf nicht mehr in der Anrufliste steht, bleiben als eigene Zeile sichtbar.
