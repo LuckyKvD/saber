@@ -130,4 +130,20 @@ void main() {
     await tester.pump();
     expect(tester.getTopLeft(find.byKey(const Key('feder-compact-toolbar'))).dy, greaterThanOrEqualTo(120));
   });
+
+  testWidgets('Die Funktionsleiste meldet ihre Unterkante', (tester) async {
+    federHeaderBottom.value = 0;
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Column(children: [SizedBox(height: 30), FederHeaderReporter(child: SizedBox(height: 80, width: 100)), Expanded(child: SizedBox())]),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(federHeaderBottom.value, 110);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
+    await tester.pump();
+    expect(federHeaderBottom.value, 0);
+  });
 }

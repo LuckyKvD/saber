@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -47,6 +48,42 @@ Widget federToolbar(
 /// Unterkante der obersten Funktionsleiste von Feder (vom Fenster der Leiste gesetzt; 0 = unbekannt). Die Textauswahl-Leiste
 /// bleibt darunter, sonst verschwindet sie hinter der Funktionsleiste.
 final ValueNotifier<double> federHeaderBottom = ValueNotifier<double>(0);
+
+/// Umhüllt die oberste Funktionsleiste und trägt nach jedem Bauen ihre Unterkante (Bildschirmkoordinaten) in
+/// [federHeaderBottom] ein, egal wo die Leiste eingebaut ist.
+class FederHeaderReporter extends StatefulWidget {
+  const FederHeaderReporter({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<FederHeaderReporter> createState() => _FederHeaderReporterState();
+}
+
+class _FederHeaderReporterState extends State<FederHeaderReporter> {
+  double? _mine;
+
+  void _measure() {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box is RenderBox && box.attached && box.hasSize) {
+      final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+      if (bottom != federHeaderBottom.value) federHeaderBottom.value = bottom;
+      _mine = bottom;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_mine != null && federHeaderBottom.value == _mine) federHeaderBottom.value = 0;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    SchedulerBinding.instance.addPostFrameCallback((_) => _measure());
+    return widget.child;
+  }
+}
 
 /// Streifen unter der Statusleiste, den die Navigationsleiste von Feder belegt.
 const double federHeaderReserve = 72;

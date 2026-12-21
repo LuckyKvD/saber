@@ -4,7 +4,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/navbar/top_adwaita_navbar.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/data/prefs.dart';
@@ -348,12 +347,6 @@ class _BarHost extends StatefulWidget {
 }
 
 class _BarHostState extends State<_BarHost> {
-  @override
-  void initState() {
-    super.initState();
-    federHeaderBottom.value = widget.height;
-  }
-
   late final OverlayEntry _entry = OverlayEntry(
     builder: (_) => Material(
       type: MaterialType.transparency,
@@ -369,7 +362,6 @@ class _BarHostState extends State<_BarHost> {
   @override
   void didUpdateWidget(_BarHost old) {
     super.didUpdateWidget(old);
-    federHeaderBottom.value = widget.height;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (mounted && _entry.mounted) _entry.markNeedsBuild();
     });
@@ -377,7 +369,6 @@ class _BarHostState extends State<_BarHost> {
 
   @override
   void dispose() {
-    federHeaderBottom.value = 0;
     try {
       _entry
         ..remove()

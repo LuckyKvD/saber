@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/navbar/nav_sync_cloud.dart';
 import 'package:saber/components/navbar/office_tabs.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
 
@@ -44,7 +45,8 @@ class const TopAdwaitaNavbar({
     final labelsForAll = screenSize.width / items.length >= 150;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: ColoredBox(
+      child: FederHeaderReporter(
+       child: ColoredBox(
         color: _navy,
         child: Padding(
           padding: EdgeInsets.fromLTRB(10, topInset + 3, 10, 3),
@@ -82,6 +84,7 @@ class const TopAdwaitaNavbar({
             ),
           ),
         ),
+       ),
       ),
     );
   }

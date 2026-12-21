@@ -2096,3 +2096,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Suche: Umlaute und ihre Umschreibung gelten als gleich (ä = ae = a, ö = oe = o, ü = ue = u, ß = ss = s), dazu Akzente (é = e). „Müller“, „Mueller“ und „Muller“ finden einander; ebenso „Straße“ und „Strasse“.
 - Unscharfe Suche: Findet die genaue Suche weniger als 8 Treffer, werden Treffer mit Tippfehlern ergänzt (ein Fehler ab 5, zwei ab 9 Buchstaben; Einfügen, Weglassen, Ersetzen, Vertauschen). Kurze Wörter (bis 4 Buchstaben) werden nur genau gefunden. Genaue Treffer stehen immer vor unscharfen.
 - Tests: `test/ablage_search_test.dart`, `test/context_menu_test.dart`.
+
+## Version 1.50.2 – Textauswahl-Leiste: Unterkante der Funktionsleiste wird gemessen
+
+- Die oberste Funktionsleiste misst ihre Unterkante nach jedem Bauen selbst (`FederHeaderReporter`), in beiden Einbauweisen (Ubuntu-/Adwaita-Ansicht und schwebende Leiste). Vorher kam der Wert nur aus einer der beiden; in der anderen galt ein zu kleiner Ersatzwert, und die Leiste lag hinter der Funktionsleiste.
+- Test: `test/context_menu_test.dart`.
