@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,7 +29,10 @@ Widget federToolbar(
   // Etwas höher als üblich, damit die Leiste die Markierung und deren Anfasser frei lässt.
   final above = anchors.primaryAnchor - const Offset(0, 8);
   final below = (anchors.secondaryAnchor ?? anchors.primaryAnchor) + const Offset(0, 4);
-  final fitsAbove = above.dy - origin.dy - federToolbarHeight - 8 >= padTop;
+  // Oben am Bildschirm liegt die Kopfzeile von Feder (Statusleiste + Navigationsleiste): dorthin kommt die Leiste nie,
+  // sondern bei Markierungen direkt darunter unter die Markierung.
+  final reserve = MediaQuery.paddingOf(context).top + federHeaderReserve;
+  final fitsAbove = above.dy - federToolbarHeight - 8 >= max(reserve, origin.dy + padTop);
   return TextFieldTapRegion(
     child: Padding(
       padding: EdgeInsets.fromLTRB(8, padTop, 8, 8),
@@ -38,6 +43,9 @@ Widget federToolbar(
     ),
   );
 }
+
+/// Streifen unter der Statusleiste, den die Navigationsleiste von Feder belegt.
+const double federHeaderReserve = 72;
 
 /// Höhe der kompakten Leiste (die Standardleiste ist 44 hoch).
 const double federToolbarHeight = 34;
