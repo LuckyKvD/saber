@@ -463,7 +463,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 12),
-              TextField(
+              TextField(contextMenuBuilder: federContextMenu, 
                 key: const Key('voice-title'),
                 controller: _titleCtl,
                 textInputAction: TextInputAction.done,

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Sprung zu einer Seitenzahl in einer Notiz.
 abstract final class PageJump {
@@ -22,7 +23,7 @@ Future<int?> askPageJump(BuildContext context, {required int total, required int
       void submit() => Navigator.pop(c, PageJump.parse(controller.text, total));
       return AlertDialog(
         title: const Text('Zu Seite springen'),
-        content: TextField(
+        content: TextField(contextMenuBuilder: federContextMenu, 
           key: const Key('page-jump-field'),
           controller: controller,
           autofocus: true,

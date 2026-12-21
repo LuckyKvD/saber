@@ -6,6 +6,7 @@ import 'package:saber/components/weather/weather_warn_widgets.dart';
 import 'package:saber/data/weather/weather_places.dart';
 import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/data/weather/weather_warnings.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 const _weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
@@ -297,7 +298,7 @@ class _AddPlaceDialogState extends State<_AddPlaceDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('weather-search'),
               controller: _ctrl,
               autofocus: true,

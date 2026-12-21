@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Seitenbereich beim Import eines PDFs in eine Notiz (1-basiert, beide Grenzen eingeschlossen).
 class PdfImportRange {
@@ -54,7 +55,7 @@ Future<PdfImportRange?> askPdfImportRange(BuildContext context, int total) {
           Row(
             children: [
               Expanded(
-                child: TextField(
+                child: TextField(contextMenuBuilder: federContextMenu, 
                   key: const Key('pdf-range-from'),
                   controller: from,
                   keyboardType: TextInputType.number,
@@ -63,7 +64,7 @@ Future<PdfImportRange?> askPdfImportRange(BuildContext context, int total) {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: TextField(
+                child: TextField(contextMenuBuilder: federContextMenu, 
                   key: const Key('pdf-range-to'),
                   controller: to,
                   keyboardType: TextInputType.number,

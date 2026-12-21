@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -25,7 +26,51 @@ void main() {
     final state = tester.state<EditableTextState>(find.byType(EditableText));
     expect(state.showToolbar(), isTrue);
     await tester.pump();
-    expect(find.byType(TextSelectionToolbar), findsOneWidget);
+    expect(find.byType(FederCompactToolbar), findsOneWidget);
     expect(find.byType(DesktopTextSelectionToolbar), findsNothing);
+  });
+
+  testWidgets('Die Leiste ist klein (höchstens 34 hoch) und hat Kopieren', (tester) async {
+    final ctrl = TextEditingController(text: 'Hallo schöne Welt');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.only(top: 200),
+            child: TextField(key: const Key('f'), controller: ctrl, contextMenuBuilder: federContextMenu),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('f')));
+    await tester.pump();
+    ctrl.selection = const TextSelection(baseOffset: 0, extentOffset: 5);
+    await tester.pump();
+    tester.state<EditableTextState>(find.byType(EditableText)).showToolbar();
+    await tester.pump();
+    final bar = tester.getSize(find.byKey(const Key('feder-compact-toolbar')));
+    expect(bar.height, lessThanOrEqualTo(federToolbarHeight));
+    expect(find.byIcon(Icons.content_copy), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Ein Tipp auf Kopieren legt den Text in die Zwischenablage', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final ctrl = TextEditingController(text: 'Hallo schöne Welt');
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: TextField(key: const Key('f'), controller: ctrl, contextMenuBuilder: federContextMenu))));
+    await tester.tap(find.byKey(const Key('f')));
+    await tester.pump();
+    ctrl.selection = const TextSelection(baseOffset: 0, extentOffset: 5);
+    await tester.pump();
+    tester.state<EditableTextState>(find.byType(EditableText)).showToolbar();
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.content_copy));
+    await tester.pump();
+    expect(copied, 'Hallo');
   });
 }

@@ -32,6 +32,7 @@ import 'package:saber/pages/home/doc_templates.dart';
 import 'package:saber/pages/home/documents.dart';
 import 'package:saber/pages/home/sheets.dart';
 import 'package:saber/pages/attachment_viewer.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Die Ablage als Dateimanager (Office → Ablage): Ordner, Sortieren, Suchen, Auswählen, Verschieben, Öffnen.
 class AblageBrowserPage extends StatefulWidget {
@@ -205,7 +206,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       context: context,
       builder: (x) => AlertDialog(
         title: Text(title),
-        content: TextField(controller: c, autofocus: true, decoration: InputDecoration(hintText: hint), onSubmitted: (v) => Navigator.pop(x, v.trim())),
+        content: TextField(contextMenuBuilder: federContextMenu, controller: c, autofocus: true, decoration: InputDecoration(hintText: hint), onSubmitted: (v) => Navigator.pop(x, v.trim())),
         actions: [
           TextButton(onPressed: () => Navigator.pop(x), child: const Text('Abbrechen')),
           FilledButton(onPressed: () => Navigator.pop(x, c.text.trim()), child: const Text('OK')),
@@ -999,7 +1000,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     if (_searching) {
       return AppBar(
         leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: _back),
-        title: TextField(
+        title: TextField(contextMenuBuilder: federContextMenu, 
           key: const Key('ablage-search'),
           controller: _searchCtl,
           autofocus: true,

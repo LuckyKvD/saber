@@ -18,6 +18,7 @@ import 'package:saber/pages/games/game_rules.dart';
 import 'package:saber/pages/games/maumau_page.dart';
 import 'package:saber/pages/games/skat_trainer_page.dart';
 import 'package:saber/pages/games/win_celebration.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Skat am Dreiertisch nach der Internationalen Skatordnung (Turnierwertung): du gegen zwei Computerspieler.
 class SkatPage extends StatefulWidget {
@@ -598,7 +599,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: TextField(
+                          child: TextField(contextMenuBuilder: federContextMenu, 
                             key: Key('skat-player-name-$i'),
                             controller: ctrls[i],
                             maxLength: 20,

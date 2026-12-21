@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart' show TextDecoration;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Eine Folie, maßstabsgetreu in ihr Seitenverhältnis eingepasst.
 class PptxSlideView extends StatelessWidget {
@@ -233,7 +234,7 @@ class _PptxViewerPageState extends State<PptxViewerPage> {
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: SingleChildScrollView(child: SelectableText(s.notes.isEmpty ? 'Keine Notizen zu dieser Folie.' : s.notes, key: const Key('pptx-notes-text'))),
+          child: SingleChildScrollView(child: SelectableText(contextMenuBuilder: federContextMenu, s.notes.isEmpty ? 'Keine Notizen zu dieser Folie.' : s.notes, key: const Key('pptx-notes-text'))),
         ),
       ),
     );

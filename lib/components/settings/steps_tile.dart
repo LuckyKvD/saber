@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/health_steps.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Einstellungen des Feder-Schrittewidgets: Zugriff auf Health Connect, Quellen, Modus und Ziel.
 class StepsTile extends StatefulWidget {
@@ -88,7 +89,7 @@ class _StepsTileState extends State<StepsTile> {
         if (s != null && s.granted) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: TextField(
+            child: TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('steps-goal'),
               controller: _goal,
               keyboardType: TextInputType.number,

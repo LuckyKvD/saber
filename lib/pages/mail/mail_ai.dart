@@ -14,6 +14,7 @@ import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/pages/calendar/event_editor.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
 import 'package:saber/pages/mail/mail_to_feder.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Schnittstelle zur KI, für Tests austauschbar.
 typedef AiMailComplete = Future<String> Function({required String system, required String user, int maxTokens});
@@ -87,7 +88,7 @@ Future<void> showMailSummary(BuildContext context, MailContent c, {AiMailComplet
     builder: (d) => AlertDialog(
       key: const Key('mail-ai-summary'),
       title: const Text('Zusammenfassung'),
-      content: SingleChildScrollView(child: SelectableText(text)),
+      content: SingleChildScrollView(child: SelectableText(contextMenuBuilder: federContextMenu, text)),
       actions: [
         TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: text)), child: const Text('Kopieren')),
         FilledButton(onPressed: () => Navigator.pop(d), child: const Text('Schließen')),
@@ -109,7 +110,7 @@ Future<void> draftMailReply(BuildContext context, MailContent c, {required MailA
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(key: const Key('mail-ai-reply-wish'), controller: wish, autofocus: true, minLines: 2, maxLines: 5, decoration: const InputDecoration(hintText: 'Was soll in der Antwort stehen? (darf leer bleiben)')),
+          TextField(contextMenuBuilder: federContextMenu, key: const Key('mail-ai-reply-wish'), controller: wish, autofocus: true, minLines: 2, maxLines: 5, decoration: const InputDecoration(hintText: 'Was soll in der Antwort stehen? (darf leer bleiben)')),
           const SizedBox(height: 8),
           Text('Mailtext und dein Wunsch gehen an ${_who()}. Es wird nichts gesendet.', style: Theme.of(d).textTheme.bodySmall),
         ],

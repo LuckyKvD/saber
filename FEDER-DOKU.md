@@ -2064,3 +2064,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Sprachausgabe (Menü, standardmäßig aus):** „Ansagen per Sprachausgabe“ spricht über die Android-Sprachsynthese jede Reizansage (alle Werte), „ja“/„weg“, Spielansage, Kontra/Re. Drei Tonhöhen für die drei Sitze, damit sie unterscheidbar sind (echte Männer-/Frauenstimmen hängen von den Stimmen ab, die das Gerät mitbringt; Feder wählt sie nicht). „Kleine Sprüche dazu“ (an, solange die Sprachausgabe läuft) streut gelegentlich einen kurzen Spruch ein (Schneider, Schwarz, Grand, Null, Ramsch, Kontra, Gewinn/Verlust). Keine eigenen Aufnahmen, kein Netz durch Feder.
 - **Ramsch-Fehler:** Passen Mittel- und Hinterhand sofort, wird Vorhand jetzt immer gefragt, ob er mit 18 spielt; erst wenn er passt, beginnt Ramsch (bei ausgeschaltetem Ramsch: Einpassen wie bisher). Die Computer-Vorhand spielt mit 18, wenn ihre Hand dafür reicht.
 - Tests: `test/skat_voice_test.dart`.
+## Version 1.49.4 – Kleine Textauswahl-Leiste in ganz Feder
+
+- Die Leiste beim Markieren von Text ist jetzt klein (34 statt 44 hoch): Ausschneiden, Kopieren, Einfügen und „Alles auswählen“ als Symbole, alles andere (Übersetzen, Suchen, Teilen …) hinter „⋮“. Sie sitzt etwas höher über der Markierung und lässt die Anfasser frei.
+- 15 Dateien mit Textfeldern, die noch das lange Systemmenü zeigten (Ablage, Mail, News, Telefon, Wetter, Skat …), benutzen jetzt dieselbe Leiste.
+- Tests: `test/context_menu_test.dart` (Größe, Kopieren legt in die Zwischenablage).

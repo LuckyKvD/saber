@@ -13,15 +13,81 @@ Widget federToolbar(
   List<ContextMenuButtonItem> items,
   TextSelectionToolbarAnchors anchors,
 ) {
-  return Theme(
-    data: Theme.of(context).copyWith(platform: TargetPlatform.android),
-    child: TextFieldTapRegion(
-      child: AdaptiveTextSelectionToolbar.buttonItems(
-        buttonItems: items,
-        anchors: anchors,
+  final padTop = MediaQuery.paddingOf(context).top + 8;
+  final local = Offset(8, padTop);
+  // Etwas höher als üblich, damit die Leiste die Markierung und deren Anfasser frei lässt.
+  final above = anchors.primaryAnchor - const Offset(0, 8);
+  final below = anchors.secondaryAnchor ?? anchors.primaryAnchor;
+  final fitsAbove = above.dy - federToolbarHeight - 8 >= padTop;
+  return TextFieldTapRegion(
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(8, padTop, 8, 8),
+      child: CustomSingleChildLayout(
+        delegate: TextSelectionToolbarLayoutDelegate(anchorAbove: above - local, anchorBelow: below - local, fitsAbove: fitsAbove),
+        child: FederCompactToolbar(items: items),
       ),
     ),
   );
+}
+
+/// Höhe der kompakten Leiste (die Standardleiste ist 44 hoch).
+const double federToolbarHeight = 34;
+
+/// Kleine Leiste: Ausschneiden, Kopieren, Einfügen, Alles auswählen als Symbole, alles andere hinter „⋮“.
+class FederCompactToolbar extends StatelessWidget {
+  const FederCompactToolbar({super.key, required this.items});
+  final List<ContextMenuButtonItem> items;
+
+  static const _icons = <ContextMenuButtonType, IconData>{
+    ContextMenuButtonType.cut: Icons.content_cut,
+    ContextMenuButtonType.copy: Icons.content_copy,
+    ContextMenuButtonType.paste: Icons.content_paste,
+    ContextMenuButtonType.selectAll: Icons.select_all,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final main = [for (final i in items) if (_icons.containsKey(i.type) && i.onPressed != null) i];
+    final more = [for (final i in items) if (!_icons.containsKey(i.type) && i.onPressed != null) i];
+    final scheme = Theme.of(context).colorScheme;
+    String label(ContextMenuButtonItem i) => i.label ?? AdaptiveTextSelectionToolbar.getButtonLabel(context, i);
+    return Material(
+      key: const Key('feder-compact-toolbar'),
+      elevation: 3,
+      color: scheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(federToolbarHeight / 2),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        height: federToolbarHeight,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final i in main)
+              Tooltip(
+                message: label(i),
+                child: InkWell(
+                  onTap: i.onPressed,
+                  child: SizedBox(width: 38, height: federToolbarHeight, child: Icon(_icons[i.type], size: 17, color: scheme.onSurface)),
+                ),
+              ),
+            if (more.isNotEmpty)
+              PopupMenuButton<int>(
+                key: const Key('feder-compact-toolbar-more'),
+                tooltip: 'Mehr',
+                padding: EdgeInsets.zero,
+                iconSize: 18,
+                constraints: const BoxConstraints(minWidth: 140),
+                icon: Icon(Icons.more_vert, size: 18, color: scheme.onSurface),
+                onSelected: (n) => more[n].onPressed?.call(),
+                itemBuilder: (_) => [
+                  for (var n = 0; n < more.length; n++) PopupMenuItem<int>(value: n, height: 36, child: Text(label(more[n]), style: const TextStyle(fontSize: 14))),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Für `TextField`, `TextFormField`, `SelectableText`.

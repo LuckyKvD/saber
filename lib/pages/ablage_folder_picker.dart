@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Zielordner in der Ablage wählen: durch die Ordner gehen oder einen neuen anlegen.
 /// Gibt den Pfad zurück (`''` = oberste Ebene) oder `null` bei „Abbrechen“. [allowed] sperrt unzulässige Ziele (z. B. den eigenen Unterordner).
@@ -65,7 +66,7 @@ Future<String?> _ask(BuildContext context, String title) {
     context: context,
     builder: (x) => AlertDialog(
       title: Text(title),
-      content: TextField(controller: c, autofocus: true, onSubmitted: (v) => Navigator.pop(x, v.trim())),
+      content: TextField(contextMenuBuilder: federContextMenu, controller: c, autofocus: true, onSubmitted: (v) => Navigator.pop(x, v.trim())),
       actions: [
         TextButton(onPressed: () => Navigator.pop(x), child: const Text('Abbrechen')),
         FilledButton(onPressed: () => Navigator.pop(x, c.text.trim()), child: const Text('OK')),

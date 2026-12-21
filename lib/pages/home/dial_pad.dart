@@ -434,7 +434,7 @@ class _DialPadState extends State<_DialPad> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(title: const Text('Nummer zuordnen'), subtitle: SelectableText(number)),
+            ListTile(title: const Text('Nummer zuordnen'), subtitle: SelectableText(contextMenuBuilder: federContextMenu, number)),
             if (widget.onSaveNumber != null)
               ListTile(
                 key: const Key('dial-log-new-contact'),
@@ -483,7 +483,7 @@ class _DialPadState extends State<_DialPad> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: TextField(
+                      child: TextField(contextMenuBuilder: federContextMenu, 
                         key: const Key('dial-log-pick-search'),
                         autofocus: true,
                         decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Kontakt suchen'),
@@ -524,7 +524,7 @@ class _DialPadState extends State<_DialPad> {
           children: [
             ListTile(
               title: Text(callEntryTitle(e, _nameIndex)),
-              subtitle: SelectableText(e.number, key: const Key('dial-log-number')),
+              subtitle: SelectableText(contextMenuBuilder: federContextMenu, e.number, key: const Key('dial-log-number')),
             ),
             if (_isUnknown(e))
               ListTile(

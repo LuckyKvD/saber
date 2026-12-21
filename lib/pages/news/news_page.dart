@@ -494,7 +494,7 @@ class _AddFeedDialogState extends State<_AddFeedDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
+          TextField(contextMenuBuilder: federContextMenu, 
             key: const Key('news-url'),
             controller: _url,
             autofocus: true,
@@ -576,7 +576,7 @@ class _NameDialogState extends State<_NameDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(widget.title),
-      content: TextField(
+      content: TextField(contextMenuBuilder: federContextMenu, 
         key: const Key('news-name'),
         controller: _c,
         autofocus: true,

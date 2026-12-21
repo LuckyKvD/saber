@@ -26,6 +26,7 @@ import 'package:saber/pages/mail/mail_rules_page.dart';
 import 'package:saber/pages/mail/mail_snooze.dart';
 import 'package:saber/pages/mail/server_check_page.dart';
 import 'package:saber/pages/organizer/organizer_page.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Chip „E-Mail“ im Organizer: Konten, Ordner, Kopfzeilen, Lesen.
 class MailHome extends StatefulWidget {
@@ -446,7 +447,7 @@ class _MailHomeState extends State<MailHome> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TextField(
+            TextField(contextMenuBuilder: federContextMenu, 
               key: const Key('mail-range-months'),
               controller: ctrl,
               keyboardType: TextInputType.number,

@@ -12,6 +12,7 @@ import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/ablage_targets_page.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Feder-Ablage: verschlüsselte Dokumentenablage im gewählten Ordner (Phase 2: Speicherort, Import, Prüfung).
 class AblagePage extends StatefulWidget {
@@ -245,7 +246,7 @@ class _AblagePageState extends State<AblagePage> {
       context: context,
       builder: (x) => AlertDialog(
         title: const Text('Name dieses Geräts'),
-        content: TextField(controller: c, autofocus: true, decoration: const InputDecoration(helperText: 'Erscheint in Konflikt-Kopien, z. B. „Tablet“ oder „Handy“.')),
+        content: TextField(contextMenuBuilder: federContextMenu, controller: c, autofocus: true, decoration: const InputDecoration(helperText: 'Erscheint in Konflikt-Kopien, z. B. „Tablet“ oder „Handy“.')),
         actions: [TextButton(onPressed: () => Navigator.pop(x), child: const Text('Abbrechen')), FilledButton(onPressed: () => Navigator.pop(x, c.text.trim()), child: const Text('OK'))],
       ),
     );
@@ -501,7 +502,7 @@ class _AblageReportPageState extends State<AblageReportPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('${r.deletable.length} Dateien werden im Quellordner gelöscht. Sie sind verschlüsselt in der Ablage und mit Prüfsumme geprüft. Das Löschen im Quellordner lässt sich nicht rückgängig machen.\n\nTippe zur Bestätigung LÖSCHEN:'),
-            TextField(key: const Key('ablage-delete-field'), controller: ctrl, autofocus: true),
+            TextField(contextMenuBuilder: federContextMenu, key: const Key('ablage-delete-field'), controller: ctrl, autofocus: true),
           ],
         ),
         actions: [

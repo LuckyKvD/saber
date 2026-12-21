@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/settings/settings_subtitle.dart';
+import 'package:saber/components/theming/feder_context_menu.dart';
 
 /// Suche in den Einstellungen: vergleicht die Eingabe mit allen sichtbaren Texten eines Eintrags
 /// (Titel, Beschreibung, Werte) und dem Namen seines Abschnitts. Alle Suchwörter müssen vorkommen.
@@ -110,7 +111,7 @@ class _SettingsSearchBodyState extends State<SettingsSearchBody> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-          child: TextField(
+          child: TextField(contextMenuBuilder: federContextMenu, 
             key: const Key('settings-search'),
             controller: _ctrl,
             onChanged: _search,
