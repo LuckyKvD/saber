@@ -2057,3 +2057,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Solitär: Die Kartenbreite richtet sich im Querformat nach der Höhe, nicht nur nach der Breite. Ablagereihe und Anfang der Spalten passen auf den Bildschirm; der Tisch steht mittig. Im Hochformat ändert sich nichts.
 - Skat: Stichkarten und Hand werden nach der Höhe begrenzt (nie unter 36 Pixel Breite), auf niedrigen Bildschirmen sind die Spielerbilder kleiner.
 - Tests: `test/games_landscape_test.dart`.
+
+## Version 1.49.3 – Skat: Reizwert groß, Sprachausgabe, Ramsch-Fehler
+
+- **Reizwert groß:** Beim Reizen steht der aktuelle Wert groß in der Tischmitte (mit „Name sagt“); die Protokollzeilen sind beim Reizen größer.
+- **Sprachausgabe (Menü, standardmäßig aus):** „Ansagen per Sprachausgabe“ spricht über die Android-Sprachsynthese jede Reizansage (alle Werte), „ja“/„weg“, Spielansage, Kontra/Re. Drei Tonhöhen für die drei Sitze, damit sie unterscheidbar sind (echte Männer-/Frauenstimmen hängen von den Stimmen ab, die das Gerät mitbringt; Feder wählt sie nicht). „Kleine Sprüche dazu“ (an, solange die Sprachausgabe läuft) streut gelegentlich einen kurzen Spruch ein (Schneider, Schwarz, Grand, Null, Ramsch, Kontra, Gewinn/Verlust). Keine eigenen Aufnahmen, kein Netz durch Feder.
+- **Ramsch-Fehler:** Passen Mittel- und Hinterhand sofort, wird Vorhand jetzt immer gefragt, ob er mit 18 spielt; erst wenn er passt, beginnt Ramsch (bei ausgeschaltetem Ramsch: Einpassen wie bisher). Die Computer-Vorhand spielt mit 18, wenn ihre Hand dafür reicht.
+- Tests: `test/skat_voice_test.dart`.

@@ -557,11 +557,8 @@ class SkatGame {
       return;
     }
     if (bid == 0) {
-      if (ramschEnabled) {
-        _startRamsch();
-        return;
-      }
-      // Nur der Vorhand hat nicht gereizt: er darf mit 18 spielen oder einpassen.
+      // Niemand hat gereizt: Vorhand wurde nie gefragt und darf jetzt mit 18 spielen. Sonst wird eingepasst
+      // oder (bei eingeschaltetem Ramsch) Ramsch gespielt.
       forced = true;
       return;
     }
@@ -581,6 +578,10 @@ class SkatGame {
   void forcedPass() {
     assert(forced);
     forced = false;
+    if (ramschEnabled) {
+      _startRamsch();
+      return;
+    }
     passedOut = true;
     _say('Eingepasst');
     phase = SkatPhase.finished;

@@ -383,6 +383,10 @@ class Stows {
   final skatRamsch = PlainStow('skatRamsch', false, volatile: !_isOnMainIsolate);
   /// Skat: Kontra und Re vor der ersten Karte (Vereinsregel).
   final skatKontra = PlainStow('skatKontra', false, volatile: !_isOnMainIsolate);
+
+  /// Skat: Ansagen per Sprachausgabe (Android-Synthese) und kleine Sprüche dazwischen.
+  final skatVoice = PlainStow('skatVoice', false, volatile: !_isOnMainIsolate);
+  final skatQuips = PlainStow('skatQuips', true, volatile: !_isOnMainIsolate);
   /// Skat: Bockrunden (Spielwert verdoppelt nach Kontra/Re, Ramsch oder Einpassen).
   final skatBock = PlainStow('skatBock', false, volatile: !_isOnMainIsolate);
   /// Startseite: Gesundheitswerte (Schritte, Puls, Blutdruck, Blutsauerstoff) klein unter dem Datum.

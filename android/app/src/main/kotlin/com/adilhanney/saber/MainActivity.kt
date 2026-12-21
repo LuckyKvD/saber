@@ -43,6 +43,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val widgetHost by lazy { WidgetHosting(this) }
     private val extFile by lazy { ExternalFileChannel(this) }
     private val health by lazy { HealthChannel(this) }
+    private val gameVoice by lazy { GameVoice(this) }
 
     // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
     private var calcPool: android.media.SoundPool? = null
@@ -527,6 +528,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerPhoneChannel(flutterEngine)
         registerScreenChannel(flutterEngine)
         registerSoundChannel(flutterEngine)
+        gameVoice.register(flutterEngine)
         registerPyroChannels(flutterEngine)
         extFile.register(flutterEngine)
         health.register(flutterEngine)
@@ -882,6 +884,7 @@ class MainActivity: FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        gameVoice.shutdown()
         musicPlayer?.release()
         musicPlayer = null
         watchdog.dispose()

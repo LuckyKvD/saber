@@ -7,6 +7,7 @@ import 'package:saber/components/image_library_sheet.dart';
 import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/data/games/cards.dart';
 import 'package:saber/data/games/game_sound.dart';
+import 'package:saber/data/games/game_voice.dart';
 import 'package:saber/data/games/game_stats.dart';
 import 'package:saber/data/image_library.dart';
 import 'package:saber/data/games/skat.dart';
@@ -117,6 +118,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _saveTimer?.cancel();
     _persist();
+    unawaited(GameVoice.stop());
     _disposed = true;
     super.dispose();
   }
@@ -129,8 +131,52 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
   @override
   void setState(VoidCallback fn) {
     super.setState(fn);
+    _voiceSync();
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 400), _persist);
+  }
+
+  SkatGame? _voiceGame;
+  int _voiceCount = 0;
+  final Random _quipRnd = Random();
+
+  /// Spricht neue Protokollzeilen (Reizen, Spielansage) und gelegentlich einen kleinen Spruch.
+  void _voiceSync() {
+    final g = _g;
+    if (!identical(g, _voiceGame)) {
+      _voiceGame = g;
+      _voiceCount = g.log.length;
+      return;
+    }
+    if (!stows.skatVoice.value) {
+      _voiceCount = g.log.length;
+      return;
+    }
+    while (_voiceCount < g.log.length) {
+      final line = g.log[_voiceCount++];
+      final seat = GameVoice.skatSeat(line, g.names);
+      final t = GameVoice.skatLine(line, g.names);
+      if (t != null) unawaited(GameVoice.speak(t, seat: seat));
+      if (stows.skatQuips.value) {
+        final ev = line.contains('Schneider angesagt')
+            ? 'schneider'
+            : line.contains('Schwarz angesagt')
+            ? 'schwarz'
+            : line.contains('spielt Grand')
+            ? 'grand'
+            : line.contains('spielt Null')
+            ? 'null'
+            : line.contains('Ramsch') && line.startsWith('Alle')
+            ? 'ramsch'
+            : line.endsWith('Kontra!')
+            ? 'kontra'
+            : line == 'Eingepasst'
+            ? 'passedOut'
+            : null;
+        final q = ev == null ? null : GameVoice.skatQuip(ev, _quipRnd);
+        if (q != null) unawaited(GameVoice.speak(q, seat: seat));
+      }
+    }
   }
 
   void _persist() {
@@ -313,6 +359,10 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
       ..skatDone(kind: g.ramsch ? 6 : (g.kind?.index ?? -1), value: r?.value ?? 0, role: role, won: won, points: pts);
     stows.gameStats.value = stats.toJson();
     _persist();
+    if (stows.skatVoice.value && stows.skatQuips.value && role == 0) {
+      final q = GameVoice.skatQuip(won ? 'won' : 'lost', _quipRnd, chance: 0.6);
+      if (q != null) unawaited(GameVoice.speak(q));
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       await _showResult(g, role, won, pts);
@@ -597,7 +647,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     switch (g.phase) {
       case SkatPhase.bidding:
         if (g.forced) {
-          return g.actor == 0 ? 'Alle haben gepasst. Spielst du mit 18 oder passt du ein?' : '${n[g.actor]} überlegt …';
+          return g.actor == 0 ? (g.ramschEnabled ? 'Beide haben gepasst. Spielst du mit 18 oder gibt es Ramsch?' : 'Alle haben gepasst. Spielst du mit 18 oder passt du ein?') : '${n[g.actor]} überlegt …';
         }
         if (g.actor != 0) return '${n[g.actor]} reizt …';
         return g.awaitingHear ? '${n[g.caller]} sagt ${g.bid}. Hältst du?' : 'Du bist dran mit Reizen.';
@@ -694,6 +744,25 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
     );
   }
 
+  /// Reizwert groß in der Mitte, damit man ihn auch aus dem Augenwinkel sieht.
+  Widget _bidBanner() {
+    final g = _g;
+    final who = g.awaitingHear ? '${g.names[g.caller].split(' ').first} sagt' : (g.bid > 0 ? 'Zuletzt gehalten' : 'Noch nichts gesagt');
+    return Container(
+      key: const Key('skat-bid-banner'),
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 6),
+      decoration: BoxDecoration(color: Colors.black38, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.amber, width: 2)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(who, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+          Text(g.bid > 0 ? '${g.bid}' : '–', key: const Key('skat-bid-value'), style: const TextStyle(color: Colors.amber, fontSize: 52, fontWeight: FontWeight.bold, height: 1.05)),
+        ],
+      ),
+    );
+  }
+
   Widget _trickArea(double cw) {
     final g = _g;
     final cards = g.trick.isNotEmpty ? g.trick : g.lastTrick;
@@ -740,7 +809,7 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
           if (g.forced) {
             children
               ..add(FilledButton(key: const Key('skat-forced-play'), onPressed: _forcedPlay, child: const Text('Spielen (18)')))
-              ..add(OutlinedButton(key: const Key('skat-forced-pass'), onPressed: _forcedPass, style: _light, child: const Text('Einpassen')));
+              ..add(OutlinedButton(key: const Key('skat-forced-pass'), onPressed: _forcedPass, style: _light, child: Text(g.ramschEnabled ? 'Ramsch' : 'Einpassen')));
           } else if (g.awaitingHear) {
             children
               ..add(FilledButton(key: const Key('skat-hold'), onPressed: _humanHold, child: Text('Ja, ${g.bid}')))
@@ -852,6 +921,13 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                     final on = !stows.skatBock.value;
                     stows.skatBock.value = on;
                     setState(() => _g.bockEnabled = on);
+                  } else if (v == 'voice') {
+                    stows.skatVoice.value = !stows.skatVoice.value;
+                    if (!stows.skatVoice.value) unawaited(GameVoice.stop());
+                    setState(() {});
+                  } else if (v == 'quips') {
+                    stows.skatQuips.value = !stows.skatQuips.value;
+                    setState(() {});
                   } else if (v == 'ramsch') {
                     final on = !stows.skatRamsch.value;
                     stows.skatRamsch.value = on;
@@ -866,6 +942,8 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                   CheckedPopupMenuItem(value: 'kontra', checked: stows.skatKontra.value, child: const Text('Kontra und Re')),
                   CheckedPopupMenuItem(value: 'bock', checked: stows.skatBock.value, child: const Text('Bockrunden')),
                   CheckedPopupMenuItem(value: 'ramsch', checked: stows.skatRamsch.value, child: const Text('Ramsch statt Einpassen')),
+                  CheckedPopupMenuItem(value: 'voice', checked: stows.skatVoice.value, child: const Text('Ansagen per Sprachausgabe')),
+                  CheckedPopupMenuItem(value: 'quips', checked: stows.skatQuips.value, child: const Text('Kleine Sprüche dazu')),
                   const PopupMenuItem(value: 'back', child: Text('Kartenrücken wählen …')),
                   const PopupMenuItem(value: 'stats', child: Text('Bestenliste …')),
                 ],
@@ -921,13 +999,14 @@ class _SkatPageState extends State<SkatPage> with WidgetsBindingObserver {
                               textAlign: TextAlign.center,
                             ),
                           ),
+                        if (g.phase == SkatPhase.bidding && !g.forced) _bidBanner(),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                           child: Text(
                             g.log.isEmpty ? '' : g.log.skip(max(0, g.log.length - 3)).join('\n'),
                             key: const Key('skat-log'),
                             textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.white70, fontSize: 12),
+                            style: TextStyle(color: Colors.white70, fontSize: g.phase == SkatPhase.bidding ? 16 : 12),
                           ),
                         ),
                         Padding(

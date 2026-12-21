@@ -459,6 +459,10 @@
         <intent>
             <action android:name="android.speech.RecognitionService"/>
         </intent>
+        <!-- Sprachausgabe der Spiele (Android-Sprachsynthese) -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
         <!-- Launcher: alle startbaren Apps (statt QUERY_ALL_PACKAGES) -->
         <intent>
             <action android:name="android.intent.action.MAIN"/>
