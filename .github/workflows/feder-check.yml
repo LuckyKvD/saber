@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - "feature/post-*"
+      - "wip/*"
     paths-ignore:
       - "**.md"
 
