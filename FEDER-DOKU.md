@@ -2111,3 +2111,4 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Textauswahl-Leiste** (Aus­schneiden/Kopieren): Die oberste Leiste meldet ihre Unterkante; die Auswahl-Leiste sitzt darunter (gilt auch für die Ubuntu-/Adwaita-Leiste).
 - Aufräumregel „Alte Fassungen“ (60 Tage) und Inhaltssuche der Ablage aus 1.50.x sind in diesem Stand enthalten.
 - Noch nicht enthalten: Suche im Mailtext, KI-Suche, Auslagerung des Index auf die SD-Karte.
+- Prüfung und Build dieses Stands laufen gemeinsam als ein Lauf auf dem Zweig post-82.
