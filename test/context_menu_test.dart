@@ -73,4 +73,38 @@ void main() {
     await tester.pump();
     expect(copied, 'Hallo');
   });
+
+  testWidgets('Leiste bleibt im eingebetteten Navigator unter der oberen Leiste', (tester) async {
+    final ctrl = TextEditingController(text: 'Hallo schöne Welt');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              const SizedBox(height: 90),
+              Expanded(
+                child: Navigator(
+                  onGenerateRoute: (_) => MaterialPageRoute<void>(
+                    builder: (_) => Align(
+                      alignment: Alignment.topLeft,
+                      child: TextField(key: const Key('f'), controller: ctrl, contextMenuBuilder: federContextMenu),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('f')));
+    await tester.pump();
+    ctrl.selection = const TextSelection(baseOffset: 0, extentOffset: 5);
+    await tester.pump();
+    tester.state<EditableTextState>(find.byType(EditableText)).showToolbar();
+    await tester.pump();
+    final top = tester.getTopLeft(find.byKey(const Key('feder-compact-toolbar'))).dy;
+    expect(top, greaterThanOrEqualTo(90));
+    expect(tester.takeException(), isNull);
+  });
 }

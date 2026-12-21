@@ -2069,3 +2069,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Die Leiste beim Markieren von Text ist jetzt klein (34 statt 44 hoch): Ausschneiden, Kopieren, Einfügen und „Alles auswählen“ als Symbole, alles andere (Übersetzen, Suchen, Teilen …) hinter „⋮“. Sie sitzt etwas höher über der Markierung und lässt die Anfasser frei.
 - 15 Dateien mit Textfeldern, die noch das lange Systemmenü zeigten (Ablage, Mail, News, Telefon, Wetter, Skat …), benutzen jetzt dieselbe Leiste.
 - Tests: `test/context_menu_test.dart` (Größe, Kopieren legt in die Zwischenablage).
+
+## Version 1.49.5 – Textauswahl-Leiste: richtige Position in eingebetteten Seiten
+
+- Die Leiste rechnet ihre Position jetzt relativ zum Overlay, in dem sie liegt. Vorher saß sie in Seiten unterhalb der oberen Navigationsleiste (z. B. Mail-Suche) verschoben, teils darüber, teils verdeckt.
+- Passt sie nicht über die Markierung, erscheint sie darunter.
+- Test: `test/context_menu_test.dart` (eingebetteter Navigator unter einer 90 hohen Leiste).

@@ -13,12 +13,21 @@ Widget federToolbar(
   List<ContextMenuButtonItem> items,
   TextSelectionToolbarAnchors anchors,
 ) {
-  final padTop = MediaQuery.paddingOf(context).top + 8;
-  final local = Offset(8, padTop);
+  // Das Overlay (z. B. in einem eingebetteten Navigator) beginnt nicht immer oben am Bildschirm:
+  // Anker in dessen Koordinaten umrechnen, sonst sitzt die Leiste verschoben oder verdeckt.
+  var origin = Offset.zero;
+  var overlayTopInset = 0.0;
+  final overlayBox = Overlay.maybeOf(context)?.context.findRenderObject();
+  if (overlayBox is RenderBox && overlayBox.hasSize) {
+    origin = overlayBox.localToGlobal(Offset.zero);
+  }
+  overlayTopInset = (MediaQuery.paddingOf(context).top - origin.dy).clamp(0.0, 200.0);
+  final padTop = overlayTopInset + 8;
+  final local = Offset(8, padTop) + origin;
   // Etwas höher als üblich, damit die Leiste die Markierung und deren Anfasser frei lässt.
   final above = anchors.primaryAnchor - const Offset(0, 8);
-  final below = anchors.secondaryAnchor ?? anchors.primaryAnchor;
-  final fitsAbove = above.dy - federToolbarHeight - 8 >= padTop;
+  final below = (anchors.secondaryAnchor ?? anchors.primaryAnchor) + const Offset(0, 4);
+  final fitsAbove = above.dy - origin.dy - federToolbarHeight - 8 >= padTop;
   return TextFieldTapRegion(
     child: Padding(
       padding: EdgeInsets.fromLTRB(8, padTop, 8, 8),
