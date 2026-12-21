@@ -2,7 +2,7 @@ import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/search/global_search.dart';
 import 'package:saber/data/text_find.dart';
 
-/// KI-Suche (nur auf Knopfdruck): Feder wählt die Treffer selbst und lokal aus, zeigt dir, was gesendet würde, und schickt erst nach deinem Ja
+/// KI-Suche (nur auf Knopfdruck, mit Nachfrage): Feder wählt die Treffer selbst und lokal aus, zeigt dir, was gesendet würde, und schickt erst nach deinem Ja
 /// kurze Ausschnitte an den eingestellten KI-Anbieter. Nie der ganze Bestand, nie ohne Knopfdruck.
 class AiSearch {
   AiSearch._();
