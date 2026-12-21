@@ -449,7 +449,7 @@ class _AblagePageState extends State<AblagePage> {
                 title: const Text('Dateien ansehen und ordnen'),
                 subtitle: const Text('Die Ablage steht jetzt unter Office → Ablage (Ordner, Sortieren, Suchen, Öffnen).'),
                 onTap: () {
-                  final path = HomeRoutes.routes.firstWhere((r) => r.destination.label == 'Ablage').path;
+                  final path = HomeRoutes.routes.firstWhere((r) => r.destination.label == 'Office').path;
                   context.go(path);
                 },
               ),

@@ -30,11 +30,11 @@ void main() {
 
     expect(sub(RoutePaths.edit), '/home/${HomePage.browseSubpage}');
     expect(sub(RoutePaths.split), '/home/${HomePage.browseSubpage}');
-    expect(sub(RoutePaths.doc), '/home/${HomePage.documentsSubpage}');
-    expect(sub(RoutePaths.sheet), '/home/${HomePage.sheetsSubpage}');
+    expect(sub(RoutePaths.doc), '/home/${HomePage.ablageSubpage}');
+    expect(sub(RoutePaths.sheet), '/home/${HomePage.ablageSubpage}');
     expect(sub(RoutePaths.pdfRead), '/home/${HomePage.pdfSubpage}');
-    expect(sub(RoutePaths.calc), '/home/${HomePage.calcSubpage}');
-    expect(sub('/home/${HomePage.documentsSubpage}'), '/home/${HomePage.documentsSubpage}');
+    expect(sub(RoutePaths.calc), '/home/${HomePage.calendarSubpage}');
+    expect(sub('/home/${HomePage.documentsSubpage}'), '/home/${HomePage.ablageSubpage}');
     expect(sub(RoutePaths.login), isNull);
   });
 
@@ -77,7 +77,7 @@ void main() {
     await tester.tap(find.text('Office'));
     await settle(tester);
     expect(find.byKey(const Key('office-menu')), findsNothing);
-    expect(router.routerDelegate.currentConfiguration.uri.path, '/home/${HomePage.documentsSubpage}');
+    expect(router.routerDelegate.currentConfiguration.uri.path, '/home/${HomePage.ablageSubpage}');
     router.go('/home/start');
     await settle(tester);
     expect(find.byType(TopAdwaitaNavbar), findsNothing);

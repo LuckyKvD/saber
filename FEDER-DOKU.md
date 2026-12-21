@@ -2024,3 +2024,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Umwandeln über das Menü einer Datei:** Feder-Dokument/-Tabelle → „Als Word-/Excel-Kopie ablegen“ und „Als OpenOffice-Kopie ablegen“. Word, Excel, ODT, ODS → „In Feder-Format umwandeln (Kopie)“. Es entsteht immer eine Kopie daneben, das Original bleibt. Hinweise des Imports (nicht übernommene Teile) werden angezeigt.
 - **Vorlagen:** „Neues Dokument“ in der Ablage bietet die Dokument-Vorlagen aus „Dokumente“ an (Ordner „Vorlagen“) oder ein leeres Dokument.
 - **Tests:** `test/ablage_browse_test.dart` (Ordner-Markierung).
+
+## Version 1.48.4 – Office öffnet die Ablage, Rechner im Organizer
+
+- **Office:** Der Reiter heißt „Office“ und öffnet direkt die Ablage. Dokumente und Tabellen stehen nicht mehr in der Leiste, es gibt keine Schaltflächenzeile mehr.
+- **Rechner:** Der Rechner ist jetzt ein Bereich im Organizer (neben eMail, Kalender, To-Do, Kontakte; langes Drücken öffnet ihn weiterhin als Fenster).
+- **Noch nicht abgelegte Dateien:** Die bisherigen Listen sind weiter erreichbar: Ablage → Menü (drei Punkte) → „Alte Dokumente“, „Alte Tabellen“, „Dokument-Vorlagen verwalten“. Es wird nichts gelöscht oder verschoben. Alte Adressen (Dokumente, Tabellen, Rechner) führen in die Ablage bzw. den Organizer. Beim Bearbeiten eines Dokuments hebt die Leiste „Office“ hervor.
+- **Tests:** office_tabs_test, global_nav_test und phone_navbar_test angepasst.

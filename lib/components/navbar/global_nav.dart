@@ -49,17 +49,18 @@ int navIndexFor(String path, List<HomeRoute> routes) {
   if (path == RoutePaths.edit || path == RoutePaths.split || path == RoutePaths.search) {
     sub = HomePage.browseSubpage;
   } else if (path == RoutePaths.doc) {
-    sub = HomePage.documentsSubpage;
+    sub = HomePage.ablageSubpage;
   } else if (path == RoutePaths.sheet) {
-    sub = HomePage.sheetsSubpage;
+    sub = HomePage.ablageSubpage;
   } else if (path == RoutePaths.pdfRead || path == RoutePaths.pdfSplit) {
     sub = HomePage.pdfSubpage;
   } else if (path == RoutePaths.kino) {
     sub = HomePage.kinoSubpage;
   } else if (path == RoutePaths.calc) {
-    sub = HomePage.calcSubpage;
+    sub = HomePage.calendarSubpage;
   } else if (path.startsWith('${RoutePaths.prefixOfHome}/')) {
-    return routes.indexWhere((r) => r.path == path);
+    final alt = HomePage.navSubpage(path.substring('${RoutePaths.prefixOfHome}/'.length));
+    return routes.indexWhere((r) => r.path == '${RoutePaths.prefixOfHome}/$alt');
   } else {
     return -1;
   }

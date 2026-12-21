@@ -28,6 +28,9 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/pages/ablage_page.dart';
+import 'package:saber/pages/home/doc_templates.dart';
+import 'package:saber/pages/home/documents.dart';
+import 'package:saber/pages/home/sheets.dart';
 import 'package:saber/pages/attachment_viewer.dart';
 
 /// Die Ablage als Dateimanager (Office → Ablage): Ordner, Sortieren, Suchen, Auswählen, Verschieben, Öffnen.
@@ -757,6 +760,11 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     }
   }
 
+  /// Die bisherigen Listen „Dokumente“ und „Tabellen“ (und die Vorlagen) als eigene Seite, solange noch etwas dort liegt.
+  Future<void> _pushOld(String title, Widget page) {
+    return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Scaffold(appBar: AppBar(title: Text(title)), body: page)));
+  }
+
   Future<void> _syncNow() async {
     try {
       await AblageService.syncNow();
@@ -1062,12 +1070,23 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
                 await _load();
               case 'sync':
                 await AblageService.syncNow();
+              case 'old-docs':
+                await _pushOld('Dokumente (alt)', const DocumentsPage());
+              case 'old-sheets':
+                await _pushOld('Tabellen (alt)', const SheetsPage());
+              case 'templates':
+                await _pushOld('Vorlagen', const DocTemplatesPage(targetDir: Documents.root));
             }
           },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'trash', child: Text('Papierkorb')),
             if (stows.ablageSync.value) const PopupMenuItem(value: 'sync', child: Text('Jetzt abgleichen')),
             const PopupMenuItem(value: 'reload', child: Text('Neu einlesen')),
+            const PopupMenuDivider(),
+            const PopupMenuItem(value: 'templates', child: Text('Dokument-Vorlagen verwalten')),
+            const PopupMenuItem(value: 'old-docs', child: Text('Alte Dokumente (noch nicht in der Ablage)')),
+            const PopupMenuItem(value: 'old-sheets', child: Text('Alte Tabellen (noch nicht in der Ablage)')),
+            const PopupMenuDivider(),
             const PopupMenuItem(value: 'setup', child: Text('Speicherort, Abgleich, Prüfung …')),
           ],
         ),

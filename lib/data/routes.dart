@@ -120,31 +120,11 @@ abstract class HomeRoutes {
       ),
     ),
     HomeRoute._(
-      _homeFunction({'subpage': HomePage.documentsSubpage}),
-      destination: const NavigationDestination(
-        label: 'Dokumente',
-        icon: AdaptiveIcon(
-          icon: Icons.description,
-          cupertinoIcon: CupertinoIcons.doc_text_fill,
-        ),
-      ),
-    ),
-    HomeRoute._(
-      _homeFunction({'subpage': HomePage.sheetsSubpage}),
-      destination: const NavigationDestination(
-        label: 'Tabellen',
-        icon: AdaptiveIcon(
-          icon: Icons.table_chart,
-          cupertinoIcon: CupertinoIcons.table,
-        ),
-      ),
-    ),
-    HomeRoute._(
       _homeFunction({'subpage': HomePage.ablageSubpage}),
       destination: const NavigationDestination(
-        label: 'Ablage',
+        label: 'Office',
         icon: AdaptiveIcon(
-          icon: Icons.folder_copy,
+          icon: Icons.business_center,
           cupertinoIcon: CupertinoIcons.folder_fill,
         ),
       ),
@@ -197,16 +177,6 @@ abstract class HomeRoutes {
           ),
         ),
       ),
-    HomeRoute._(
-      _homeFunction({'subpage': HomePage.calcSubpage}),
-      destination: const NavigationDestination(
-        label: 'Rechner',
-        icon: AdaptiveIcon(
-          icon: Icons.calculate,
-          cupertinoIcon: CupertinoIcons.plus_slash_minus,
-        ),
-      ),
-    ),
     HomeRoute._(
       _homeFunction({'subpage': HomePage.gamesSubpage}),
       destination: const NavigationDestination(

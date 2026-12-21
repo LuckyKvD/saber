@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/routes.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/navbar/top_adwaita_navbar.dart';
 
@@ -33,7 +34,7 @@ void main() {
         expect(r.width, greaterThanOrEqualTo(22), reason: 'Reiter $i breit genug zum Tippen');
       }
       await tester.tap(buttons.at(9));
-      expect(tapped, 11); // Einstellungen (Dokumente, Tabellen, Ablage und Rechner stehen unter „Office“)
+      expect(tapped, HomeRoutes.routes.length - 1); // Einstellungen (Office öffnet direkt die Ablage)
     });
   }
 }

@@ -12,16 +12,13 @@ import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/pages/kino/kino_page.dart';
 import 'package:saber/pages/ablage_browser_page.dart';
-import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/games/games_page.dart';
 import 'package:saber/pages/organizer/organizer_page.dart';
 import 'package:saber/pages/calendar/note_reminders_page.dart';
 import 'package:saber/pages/home/browse.dart';
 import 'package:saber/pages/home/dashboard.dart';
 import 'package:saber/pages/home/diary.dart';
-import 'package:saber/pages/home/documents.dart';
 import 'package:saber/pages/home/settings.dart';
-import 'package:saber/pages/home/sheets.dart';
 import 'package:saber/pages/pdf_library/pdf_library_page.dart';
 
 class HomePage extends StatefulWidget {
@@ -50,18 +47,22 @@ class HomePage extends StatefulWidget {
 
   /// Reihenfolge wie die Navigationsleiste ([HomeRoutes.routes]). Das Kino steht nur
   /// auf Geräten darin, auf denen ein Filmordner gewählt ist.
+  /// Alte Seiten, die es nicht mehr in der Leiste gibt, gehören zu einem Reiter, der noch da ist.
+  static String navSubpage(String sub) => switch (sub) {
+    documentsSubpage || sheetsSubpage => ablageSubpage,
+    calcSubpage => calendarSubpage,
+    _ => sub,
+  };
+
   static List<String> get subpages => [
     dashboardSubpage,
     browseSubpage,
     diarySubpage,
-    documentsSubpage,
-    sheetsSubpage,
     ablageSubpage,
     calendarSubpage,
     remindersSubpage,
     pdfSubpage,
     if (KinoLibrary.instance.rootUri != null) kinoSubpage,
-    calcSubpage,
     gamesSubpage,
     settingsSubpage,
   ];
@@ -103,14 +104,14 @@ class _HomePageState extends State<HomePage> {
           HomePage.browseSubpage ||
           HomePage.recentSubpage => BrowsePage(path: widget.path),
           HomePage.diarySubpage => const DiaryPage(),
-          HomePage.documentsSubpage => const OfficeTabs(current: 'Dokumente', child: DocumentsPage()),
-          HomePage.sheetsSubpage => const OfficeTabs(current: 'Tabellen', child: SheetsPage()),
-          HomePage.ablageSubpage => const OfficeTabs(current: 'Ablage', child: AblageBrowserPage()),
-          HomePage.calendarSubpage => const OrganizerPage(),
+          // Dokumente und Tabellen stehen nicht mehr in der Leiste; alte Adressen führen in die Ablage.
+          HomePage.documentsSubpage ||
+          HomePage.sheetsSubpage ||
+          HomePage.ablageSubpage => const OfficeTabs(current: 'Office', child: AblageBrowserPage()),
+          HomePage.calendarSubpage || HomePage.calcSubpage => const OrganizerPage(),
           HomePage.remindersSubpage => const NoteRemindersPage(),
           HomePage.pdfSubpage => const PdfLibraryPage(),
           HomePage.kinoSubpage => const KinoPage(),
-          HomePage.calcSubpage => const OfficeTabs(current: 'Rechner', child: CalcPage()),
           HomePage.gamesSubpage => const GamesPage(),
           HomePage.settingsSubpage => const SettingsPage(),
           _ => BrowsePage(path: widget.path),
@@ -124,7 +125,7 @@ class _HomePageState extends State<HomePage> {
     return ResponsiveNavbar(
       selectedIndex: widget.subpage == HomePage.recentSubpage
           ? 1
-          : HomePage.subpages.indexOf(widget.subpage),
+          : HomePage.subpages.indexOf(HomePage.navSubpage(widget.subpage)),
       body: body,
     );
   }

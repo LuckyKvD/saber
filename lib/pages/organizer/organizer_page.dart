@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/pip_windows.dart';
 import 'package:saber/data/mail/mail_badge.dart';
+import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/calendar/calendar_page.dart';
 import 'package:saber/pages/mail/mail_home.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
 import 'package:saber/pages/tasks/tasks_page.dart';
 
-enum OrganizerTab { mail, calendar, todo, contacts }
+enum OrganizerTab { mail, calendar, todo, contacts, calc }
 
 /// Reiter „Organizer“: Kalender, To-Do, Kontakte und eMail an einer Stelle, umgeschaltet über eine Zeile.
 class OrganizerPage extends StatefulWidget {
@@ -56,6 +57,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
     OrganizerTab.calendar: ('Kalender', Icons.calendar_month_outlined),
     OrganizerTab.todo: ('To-Do', Icons.checklist),
     OrganizerTab.contacts: ('Kontakte', Icons.contacts_outlined),
+    OrganizerTab.calc: ('Rechner', Icons.calculate_outlined),
   };
 
   static const _pipOf = {
@@ -63,6 +65,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
     OrganizerTab.calendar: PipKind.calendar,
     OrganizerTab.todo: PipKind.tasks,
     OrganizerTab.contacts: PipKind.contacts,
+    OrganizerTab.calc: PipKind.calc,
   };
 
   Widget _page(OrganizerTab t) {
@@ -73,6 +76,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
       OrganizerTab.todo => const TasksPage(),
       OrganizerTab.contacts => const ContactsHost(),
       OrganizerTab.mail => const MailHome(),
+      OrganizerTab.calc => const CalcPage(),
     };
   }
 
