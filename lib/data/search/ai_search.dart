@@ -66,11 +66,16 @@ class AiSearch {
   static const system =
       'Du beantwortest eine Frage ausschließlich anhand nummerierter Ausschnitte aus den privaten Unterlagen des Nutzers '
       '(Dokumente, Mails, Termine, Aufgaben, Kontakte). Antworte kurz auf Deutsch und nenne die Nummern der Ausschnitte, auf die du '
-      'dich stützt, z. B. [2]. Steht die Antwort nicht in den Ausschnitten, sag das offen und rate nicht. Erfinde keine Fakten, Zahlen, Namen oder Daten.';
+      'dich stützt, z. B. [2]. Steht die Antwort nicht in den Ausschnitten, sag das offen und rate nicht. Erfinde keine Fakten, Zahlen, Namen oder Daten. Stelle am Ende keine Rückfrage; sag stattdessen kurz, welche Angabe die Suche eingrenzen würde.';
 
   /// Der Text, der an die KI geht (für die Anzeige vor dem Senden und für den Aufruf identisch).
-  static String prompt(String question, List<GlobalHit> hits) {
-    final b = StringBuffer('Frage: ${question.trim()}\n\nAusschnitte:\n');
+  static String prompt(String question, List<GlobalHit> hits, {String? previous}) {
+    final b = StringBuffer('Frage: ${question.trim()}\n\n');
+    if (previous != null && previous.trim().isNotEmpty) {
+      final p = previous.trim();
+      b.write('Deine bisherige Antwort (zur Orientierung, die Nachfrage steht in der Frage):\n${p.length > 1500 ? p.substring(0, 1500) : p}\n\n');
+    }
+    b.writeln('Ausschnitte:');
     var total = 0;
     for (var i = 0; i < hits.length; i++) {
       final e = excerptOf(hits[i]);
@@ -85,9 +90,10 @@ class AiSearch {
   static Future<String> ask(
     String question,
     List<GlobalHit> hits, {
+    String? previous,
     Future<String> Function({required String system, required String user, int maxTokens})? complete,
   }) {
     final c = complete ?? ({required system, required user, maxTokens = 1024}) => AiClient.complete(system: system, user: user, maxTokens: maxTokens);
-    return c(system: system, user: prompt(question, hits), maxTokens: 1024);
+    return c(system: system, user: prompt(question, hits, previous: previous), maxTokens: 1024);
   }
 }

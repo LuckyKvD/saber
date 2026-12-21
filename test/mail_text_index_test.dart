@@ -100,6 +100,10 @@ void main() {
     });
     expect(a, 'Antwort [1]');
     expect(sent, p.replaceFirst('Wie hoch war die Rechnung?', 'Frage?'));
+    final follow = AiSearch.prompt('Rechnung Müller nur 2025', c, previous: 'Es gibt zwei Rechnungen [1].');
+    expect(follow, contains('bisherige Antwort'));
+    expect(follow, contains('zwei Rechnungen'));
+    expect(follow, contains('[1] (Mail)'));
     expect(AiSearch.excerptOf(GlobalHit(kind: GlobalKind.mail, title: 'x', subtitle: '', snippet: 'a' * 2000, score: 1)).length, lessThan(AiSearch.maxExcerpt + 10));
   });
 }

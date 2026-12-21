@@ -138,7 +138,7 @@ abstract class GlobalSources {
     return out;
   }
 
-  static List<GlobalHit> mails(GlobalMatcher m, Iterable<MailHeader> headers, {bool fuzzy = false, int limit = 400}) {
+  static List<GlobalHit> mails(GlobalMatcher m, Iterable<MailHeader> headers, {bool fuzzy = false, int limit = 5000}) {
     final out = <GlobalHit>[];
     for (final h in headers) {
       final r = m.match([h.subject, h.fromName, h.fromAddr], [h.to], fuzzy: fuzzy);
@@ -218,7 +218,7 @@ class GlobalSearch {
     return '${h.kind.name}|${h.title}|${h.subtitle}';
   }
 
-  Future<List<GlobalHit>> run(String query, {int perKind = 50}) async {
+  Future<List<GlobalHit>> run(String query, {int perKind = 500}) async {
     final m = GlobalMatcher(query);
     if (m.isEmpty) return const [];
     var hits = await _pass(m, query, fuzzy: false);

@@ -74,6 +74,8 @@ Future<List<GlobalHit>> mailTextHits(String query, {bool fuzzy = false}) async {
       ref: h,
     ));
   }
+  // Neueste zuerst, egal in welcher Reihenfolge der Index die Mails aufgenommen hat.
+  out.sort((a, b) => ((b.ref! as MailHeader).date).compareTo((a.ref! as MailHeader).date));
   return out;
 }
 
@@ -199,12 +201,12 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
     }
   }
 
-  Future<void> _aiSearch() async {
+  Future<void> _aiSearch({String? question, String? previous}) async {
     if (!AiClient.configured) {
       _snack('Für die KI-Suche fehlt ein Schlüssel (Einstellungen → KI).');
       return;
     }
-    final q = _c.text.trim();
+    final q = question ?? _c.text.trim();
     setState(() => _busy = true);
     List<GlobalHit> cands;
     try {
@@ -224,7 +226,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
           final picked = [for (final i in chosen.toList()..sort()) cands[i]];
-          final chars = AiSearch.prompt(q, picked).length;
+          final chars = AiSearch.prompt(q, picked, previous: previous).length;
           return AlertDialog(
             title: const Text('An die KI senden?'),
             content: SizedBox(
@@ -268,22 +270,48 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
     setState(() => _busy = true);
     String answer;
     try {
-      answer = await AiSearch.ask(q, picked);
+      answer = await AiSearch.ask(q, picked, previous: previous);
     } on Object catch (e) {
       answer = 'Die KI hat nicht geantwortet: $e';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
     if (!mounted) return;
-    await showDialog<void>(
+    final follow = TextEditingController();
+    final next = await showDialog<String>(
       useRootNavigator: false,
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Antwort der KI'),
-        content: SingleChildScrollView(child: SelectableText(contextMenuBuilder: federContextMenu, answer)),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Schließen'))],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SelectableText(contextMenuBuilder: federContextMenu, answer),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('global-ai-follow'),
+                controller: follow,
+                contextMenuBuilder: federContextMenu,
+                textInputAction: TextInputAction.send,
+                decoration: const InputDecoration(labelText: 'Nachfrage oder genauer suchen', hintText: 'z. B. nur aus 2025, oder: von Müller'),
+                onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Schließen')),
+          FilledButton(key: const Key('global-ai-follow-send'), onPressed: () => Navigator.pop(ctx, follow.text.trim()), child: const Text('Nachfragen')),
+        ],
       ),
     );
+    follow.dispose();
+    if (next != null && next.isNotEmpty && mounted) {
+      // Neue Runde: Feder wählt die Ausschnitte neu (Frage plus Nachfrage) und fragt dich vor dem Senden wieder.
+      await _aiSearch(question: '$q $next', previous: answer);
+    }
   }
 
   Future<void> _indexDialog() async {

@@ -146,7 +146,7 @@ class MailTextIndex {
   }
 
   /// Sucht alle Wörter (UND) im Mailtext. Mit [fuzzy] sind Tippfehler erlaubt (ab 5 Buchstaben je Wort).
-  Future<List<MailTextHit>> search(String query, {bool fuzzy = false, int limit = 100}) async {
+  Future<List<MailTextHit>> search(String query, {bool fuzzy = false, int limit = 2000}) async {
     final terms = [for (final t in TextFind.fold(query).text.split(RegExp(r'\s+'))) if (t.isNotEmpty) t];
     if (terms.isEmpty) return const [];
     final e = await _load();
@@ -169,7 +169,7 @@ class MailTextIndex {
         }
         if (ok) out.add(_hit(en, terms, 0, fuzzy: true));
       }
-      if (out.length >= limit * 3) break;
+      if (out.length >= limit) break;
     }
     return out.length > limit ? out.sublist(0, limit) : out;
   }
