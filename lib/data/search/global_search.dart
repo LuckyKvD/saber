@@ -13,7 +13,9 @@ enum GlobalKind {
   termin('Termine'),
   aufgabe('Aufgaben'),
   kontakt('Kontakte'),
-  mail('Mail');
+  mail('Mail'),
+  film('Filme'),
+  pdf('Lesestube');
 
   const GlobalKind(this.label);
   final String label;
@@ -85,6 +87,22 @@ class GlobalMatcher {
   }
 }
 
+/// Film oder Serie aus der Filmbibliothek (nur die Angaben, die die Suche braucht).
+class GlobalFilm {
+  const GlobalFilm({required this.key, required this.title, this.alt = const [], this.year, this.isSeries = false, this.overview = '', this.genres = const [], this.files = const []});
+  final String key, title, overview;
+  final List<String> alt, genres, files;
+  final int? year;
+  final bool isSeries;
+}
+
+/// PDF oder EPUB aus der Lesestube.
+class GlobalBook {
+  const GlobalBook({required this.key, required this.title, this.folder = '', this.root = '', this.epub = false});
+  final String key, title, folder, root;
+  final bool epub;
+}
+
 String _two(int v) => v.toString().padLeft(2, '0');
 String _date(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year}';
 String _time(DateTime d) => '${_two(d.hour)}:${_two(d.minute)}';
@@ -138,6 +156,40 @@ abstract class GlobalSources {
     return out;
   }
 
+  static List<GlobalHit> films(GlobalMatcher m, Iterable<GlobalFilm> films, {bool fuzzy = false}) {
+    final out = <GlobalHit>[];
+    for (final f in films) {
+      final r = m.match([f.title, ...f.alt], [f.overview, ...f.genres, ...f.files, if (f.year != null) '${f.year}'], fuzzy: fuzzy);
+      if (r == null) continue;
+      out.add(GlobalHit(
+        kind: GlobalKind.film,
+        title: f.title,
+        subtitle: [if (f.isSeries) 'Serie' else 'Film', if (f.year != null) '${f.year}', if (f.genres.isNotEmpty) f.genres.take(2).join(', ')].join(' · '),
+        score: r.score,
+        fuzzy: r.fuzzy,
+        ref: f,
+      ));
+    }
+    return out;
+  }
+
+  static List<GlobalHit> books(GlobalMatcher m, Iterable<GlobalBook> books, {bool fuzzy = false}) {
+    final out = <GlobalHit>[];
+    for (final b in books) {
+      final r = m.match([b.title], [b.folder, b.root], fuzzy: fuzzy);
+      if (r == null) continue;
+      out.add(GlobalHit(
+        kind: GlobalKind.pdf,
+        title: b.title,
+        subtitle: [b.epub ? 'EPUB' : 'PDF', if (b.folder.isNotEmpty) b.folder else b.root].join(' · '),
+        score: r.score,
+        fuzzy: r.fuzzy,
+        ref: b,
+      ));
+    }
+    return out;
+  }
+
   static List<GlobalHit> mails(GlobalMatcher m, Iterable<MailHeader> headers, {bool fuzzy = false, int limit = 5000}) {
     final out = <GlobalHit>[];
     for (final h in headers) {
@@ -179,7 +231,7 @@ abstract class GlobalSources {
 
 /// Wo die Gesamtsuche ihre Daten herholt. Alles kommt aus lokalen Zwischenspeichern; das Netz wird nie angefasst.
 class GlobalData {
-  const GlobalData({this.tasks, this.contacts, this.mails, this.events, this.ablage, this.mailText});
+  const GlobalData({this.tasks, this.contacts, this.mails, this.events, this.ablage, this.mailText, this.films, this.books});
 
   final Future<List<DavTask>> Function()? tasks;
   final Future<List<DavContact>> Function()? contacts;
@@ -188,6 +240,8 @@ class GlobalData {
 
   /// Suche im Mailtext (verschlüsselter Index über zwischengespeicherte Mails): Treffer als fertige [GlobalHit].
   final Future<List<GlobalHit>> Function(String query, {bool fuzzy})? mailText;
+  final Future<List<GlobalFilm>> Function()? films;
+  final Future<List<GlobalBook>> Function()? books;
 
   /// Suche in der Ablage (verschlüsselter Index): Treffer als fertige [GlobalHit].
   final Future<List<GlobalHit>> Function(String query, {bool fuzzy})? ablage;
@@ -201,12 +255,16 @@ class GlobalSearch {
   List<DavTask>? _tasks;
   List<DavContact>? _contacts;
   List<MailHeader>? _mails;
+  List<GlobalFilm>? _films;
+  List<GlobalBook>? _books;
 
   /// Gelesene Daten verwerfen (z. B. nach einem Abgleich).
   void reset() {
     _tasks = null;
     _contacts = null;
     _mails = null;
+    _films = null;
+    _books = null;
   }
 
   static const _enough = 8;
@@ -269,6 +327,14 @@ class GlobalSearch {
     await guarded(() async {
       final f = data.mails;
       if (f != null) out.addAll(GlobalSources.mails(m, _mails ??= await f(), fuzzy: fuzzy));
+    });
+    await guarded(() async {
+      final f = data.films;
+      if (f != null) out.addAll(GlobalSources.films(m, _films ??= await f(), fuzzy: fuzzy));
+    });
+    await guarded(() async {
+      final f = data.books;
+      if (f != null) out.addAll(GlobalSources.books(m, _books ??= await f(), fuzzy: fuzzy));
     });
     await guarded(() async {
       final a = data.mailText;

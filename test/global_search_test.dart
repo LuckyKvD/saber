@@ -60,6 +60,21 @@ void main() {
     expect(byAddr, hasLength(1));
   });
 
+  test('Quellen: Filme und Lesestube', () {
+    final f = GlobalSources.films(GlobalMatcher('grüne meile'), const [
+      GlobalFilm(key: 'a', title: 'The Green Mile', alt: ['Die grüne Meile'], year: 1999, genres: ['Drama']),
+      GlobalFilm(key: 'b', title: 'Anderer Film'),
+    ]);
+    expect(f.single.title, 'The Green Mile');
+    expect(f.single.subtitle, 'Film · 1999 · Drama');
+    final b = GlobalSources.books(GlobalMatcher('handbuch'), const [
+      GlobalBook(key: 'r/h.pdf', title: 'Handbuch Heizung', folder: 'Haus', root: 'r'),
+      GlobalBook(key: 'r/x.epub', title: 'Roman', root: 'r', epub: true),
+    ]);
+    expect(b.single.kind, GlobalKind.pdf);
+    expect(b.single.subtitle, 'PDF · Haus');
+  });
+
   test('GlobalSearch: Quellen zusammen, Gruppierung, Tippfehler-Runde, defekte Quelle stoppt nicht', () async {
     final s = GlobalSearch(
       GlobalData(

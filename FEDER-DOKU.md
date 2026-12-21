@@ -2121,8 +2121,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **KI-Suche (Knopf in der Gesamtsuche):** Feder wählt aus deiner Frage lokal Suchwörter und bis zu 12 Treffer, zeigt dir Titel und Ausschnitte mit Häkchen und sendet erst nach „Senden“ nur die angehakten Ausschnitte (höchstens ca. 6000 Zeichen) an den eingestellten KI-Anbieter. Nie der ganze Bestand, nie ohne Knopfdruck.
 - **Index auslagern:** In der Gesamtsuche unter „Suchindex“ lässt sich der (verschlüsselte) Index in den App-Ordner der SD-Karte verschieben und zurückholen. Es wird erst kopiert und die Größe geprüft, dann umgestellt, dann das Original gelöscht; bei Fehlern bleibt alles am alten Ort. Ein frei gewählter Ordner ist unter Android für normale Dateizugriffe nicht möglich.
 
-## Version 1.52.1 – KI-Suche mit Nachfrage, mehr Treffer aus alten Mails
+## Version 1.53.0 – KI-Suche mit Nachfrage, Filme und Lesestube in der Gesamtsuche, mehr Treffer aus alten Mails
 
 - **KI-Suche:** Unter der Antwort steht ein Feld „Nachfrage oder genauer suchen“. Feder wählt die Ausschnitte neu (Frage plus Nachfrage), zeigt sie wieder zur Bestätigung und schickt die bisherige Antwort (gekürzt) als Kontext mit. Die KI soll keine Rückfragen mehr ans Ende der Antwort setzen.
 - **Alte Mails:** Die Trefferlisten schnitten bei vielen Treffern die ältesten ab (50 je Quelle, Mailtext 100 nach Index-Reihenfolge). Jetzt bis zu 500 je Quelle, Mailtext-Treffer nach Datum sortiert (neueste zuerst).
 - Unverändert: Gesucht wird nur, was lokal liegt. Mail-Kopfzeilen reichen so weit zurück, wie du den Zeitraum je Ordner geladen hast (Voreinstellung 6 Monate), der Mailtext-Index nur für Mails im Mail-Zwischenspeicher.
+- **Filme und Lesestube in der Gesamtsuche:** Filme und Serien (Titel, Originaltitel, Inhaltsangabe, Genre, Jahr, Dateinamen) aus der Filmbibliothek und PDFs/EPUBs der Lesestube (Name und Ordner). Antippen öffnet die Filmseite bzw. den Leser. Der Inhalt der Lesestube-PDFs wird nicht durchsucht, nur ihr Name; wer den Inhalt braucht, verschiebt das PDF in die Ablage.

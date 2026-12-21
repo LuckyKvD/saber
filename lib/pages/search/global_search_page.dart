@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
@@ -11,7 +12,11 @@ import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/mail/mail_cache.dart';
 import 'package:saber/data/search/ai_search.dart';
+import 'package:saber/data/kino/kino_library.dart';
+import 'package:saber/data/pdf_library/pdf_library.dart';
+import 'package:saber/data/routes.dart';
 import 'package:saber/data/search/global_search.dart';
+import 'package:saber/pages/kino/kino_detail_page.dart';
 import 'package:saber/data/search/index_location.dart';
 import 'package:saber/data/search/mail_text_index.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
@@ -47,6 +52,32 @@ Future<List<GlobalHit>> ablageHits(String query, {bool fuzzy = false}) async {
 
 Map<String, MailHeader> _hdrByKey = const {};
 DateTime? _hdrAt;
+
+/// Filme und Serien der Filmbibliothek (aus dem lokalen Bestand, ohne Netz).
+Future<List<GlobalFilm>> libraryFilms() async {
+  final lib = KinoLibrary.instance;
+  await lib.load();
+  return [
+    for (final e in lib.entries)
+      GlobalFilm(
+        key: e.key,
+        title: lib.titleOf(e),
+        alt: [e.title, if (lib.meta[e.key]?.originalTitle.isNotEmpty ?? false) lib.meta[e.key]!.originalTitle],
+        year: e.year,
+        isSeries: e.isSeries,
+        overview: lib.meta[e.key]?.overview ?? '',
+        genres: lib.genresOf(e),
+        files: [for (final f in e.files.take(40)) f.rel],
+      ),
+  ];
+}
+
+/// PDFs und EPUBs der Lesestube (Name und Ordner).
+Future<List<GlobalBook>> libraryBooks() async {
+  final lib = PdfLibrary.instance;
+  await lib.load();
+  return [for (final b in lib.books) GlobalBook(key: b.key, title: b.title, folder: b.folder, root: b.rootName, epub: b.isEpub)];
+}
 
 /// Mailtext-Suche für die Gesamtsuche (Index über zwischengespeicherte Mails).
 Future<List<GlobalHit>> mailTextHits(String query, {bool fuzzy = false}) async {
@@ -101,6 +132,8 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
           events: CalRepo.instance.searchMatching,
           ablage: ablageHits,
           mailText: mailTextHits,
+          films: libraryFilms,
+          books: libraryBooks,
         ),
       );
   Timer? _timer;
@@ -186,6 +219,8 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
     GlobalKind.aufgabe => Icons.checklist,
     GlobalKind.kontakt => Icons.person_outline,
     GlobalKind.mail => Icons.mail_outline,
+    GlobalKind.film => Icons.movie_outlined,
+    GlobalKind.pdf => Icons.menu_book_outlined,
   };
 
   Future<void> _open(GlobalHit h) async {
@@ -194,6 +229,10 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
         await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => AblageBrowserPage(initialQuery: _ran)));
       case GlobalKind.mail:
         await _openMail(h.ref! as MailHeader);
+      case GlobalKind.film:
+        await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => KinoDetailPage(entryKey: (h.ref! as GlobalFilm).key)));
+      case GlobalKind.pdf:
+        context.push('${RoutePaths.pdfRead}?key=${Uri.encodeQueryComponent((h.ref! as GlobalBook).key)}');
       case GlobalKind.termin:
       case GlobalKind.aufgabe:
       case GlobalKind.kontakt:
@@ -414,7 +453,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
           autofocus: true,
           contextMenuBuilder: federContextMenu,
           textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(hintText: 'Ablage, Termine, Aufgaben, Kontakte, Mail', border: InputBorder.none),
+          decoration: const InputDecoration(hintText: 'Ablage, Termine, Aufgaben, Kontakte, Mail, Filme, Lesestube', border: InputBorder.none),
           onChanged: _onChanged,
           onSubmitted: (q) => unawaited(_run(q)),
         ),
@@ -447,7 +486,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                       padding: const EdgeInsets.all(24),
                       child: Text(
                         _ran.isEmpty
-                            ? 'Suche in Ablage (Namen und Inhalte), Terminen, Aufgaben, Kontakten und Mail-Kopfzeilen. Umlaute (ä = ae) und kleine Tippfehler sind egal.'
+                            ? 'Suche in Ablage (Namen und Inhalte), Terminen, Aufgaben, Kontakten, Mail (Kopfzeilen und gespeicherter Text), Filmbibliothek und Lesestube (Namen). Umlaute (ä = ae) und kleine Tippfehler sind egal.'
                             : 'Keine Treffer.',
                         textAlign: TextAlign.center,
                       ),
