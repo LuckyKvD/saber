@@ -19,29 +19,65 @@ Widget federToolbar(
   // Etwas höher als üblich, damit die Leiste die Markierung und deren Anfasser frei lässt.
   final above = anchors.primaryAnchor - const Offset(0, 8);
   final below = (anchors.secondaryAnchor ?? anchors.primaryAnchor) + const Offset(0, 4);
-  return TextFieldTapRegion(
-    // Das Overlay, in dem die Leiste wirklich liegt, kennt nur ein Widget darin. Der Kontext des Textfelds liegt oft in einem
-    // anderen Overlay (eingebetteter Navigator unter der Kopfzeile); dessen Ursprung zu nehmen verschob die Leiste um die Höhe
-    // der Kopfzeile nach oben, hinter die Kopfzeile bzw. aus dem sichtbaren Bereich.
-    child: Builder(
-      builder: (inner) {
-        var origin = Offset.zero;
-        final overlayBox = Overlay.maybeOf(inner)?.context.findRenderObject();
-        if (overlayBox is RenderBox && overlayBox.hasSize) origin = overlayBox.localToGlobal(Offset.zero);
-        final minTop = max(origin.dy + 8, federHeaderBottom.value > 0 ? federHeaderBottom.value + 8 : 0.0);
-        final fitsAbove = above.dy - federToolbarHeight - 8 >= minTop;
-        final padTop = max(8.0, minTop - origin.dy);
-        final local = Offset(8, padTop) + origin;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(8, padTop, 8, 8),
-          child: CustomSingleChildLayout(
-            delegate: TextSelectionToolbarLayoutDelegate(anchorAbove: above - local, anchorBelow: below - local, fitsAbove: fitsAbove),
-            child: FederCompactToolbar(items: items),
-          ),
-        );
-      },
-    ),
-  );
+  return TextFieldTapRegion(child: _FederToolbarHost(items: items, above: above, below: below));
+}
+
+/// Setzt die Leiste in das Overlay, in dem sie wirklich liegt, und hält sie unterhalb der obersten Funktionsleiste von Feder.
+///
+/// Wo die Funktionsleiste endet, ist nicht überall bekannt (Overlay beginnt je nach Aufbau ganz oben oder erst darunter,
+/// die gemeldete Unterkante kann fehlen). Darum gilt hier dreifach: die gemeldete Unterkante, der Anfang des Overlays und
+/// eine feste Untergrenze (Statusleiste plus [federHeaderReserve]). Zeigt die Messung nach dem Zeichnen, dass die Leiste trotzdem
+/// zu hoch sitzt, wird sie unter die Markierung gesetzt.
+class _FederToolbarHost extends StatefulWidget {
+  const _FederToolbarHost({required this.items, required this.above, required this.below});
+
+  final List<ContextMenuButtonItem> items;
+  final Offset above;
+  final Offset below;
+
+  @override
+  State<_FederToolbarHost> createState() => _FederToolbarHostState();
+}
+
+class _FederToolbarHostState extends State<_FederToolbarHost> {
+  final _barKey = GlobalKey();
+  var _forceBelow = false;
+  var _floor = 0.0;
+
+  /// Oberste erlaubte Kante der Leiste (Bildschirmkoordinaten).
+  double _minTop(Offset origin) {
+    final view = View.maybeOf(context);
+    final inset = view == null ? 0.0 : MediaQueryData.fromView(view).padding.top;
+    final reported = federHeaderBottom.value > 0 ? federHeaderBottom.value + 8 : 0.0;
+    return max(max(origin.dy + 8, reported), inset + federHeaderReserve + 8);
+  }
+
+  void _verify() {
+    if (!mounted || _forceBelow) return;
+    final box = _barKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return;
+    if (box.localToGlobal(Offset.zero).dy < _floor - 1) setState(() => _forceBelow = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var origin = Offset.zero;
+    final overlayBox = Overlay.maybeOf(context)?.context.findRenderObject();
+    if (overlayBox is RenderBox && overlayBox.hasSize) origin = overlayBox.localToGlobal(Offset.zero);
+    final minTop = _minTop(origin);
+    _floor = minTop;
+    final fitsAbove = !_forceBelow && widget.above.dy - federToolbarHeight - 8 >= minTop;
+    final padTop = max(8.0, minTop - origin.dy);
+    final local = Offset(8, padTop) + origin;
+    SchedulerBinding.instance.addPostFrameCallback((_) => _verify());
+    return Padding(
+      padding: EdgeInsets.fromLTRB(8, padTop, 8, 8),
+      child: CustomSingleChildLayout(
+        delegate: TextSelectionToolbarLayoutDelegate(anchorAbove: widget.above - local, anchorBelow: widget.below - local, fitsAbove: fitsAbove),
+        child: KeyedSubtree(key: _barKey, child: FederCompactToolbar(items: widget.items)),
+      ),
+    );
+  }
 }
 
 /// Unterkante der obersten Funktionsleiste von Feder (vom Fenster der Leiste gesetzt; 0 = unbekannt). Die Textauswahl-Leiste

@@ -112,6 +112,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Ohne gemeldete Unterkante: Leiste landet trotzdem nicht hinter der Funktionsleiste (Overlay beginnt ganz oben)', (tester) async {
+    federHeaderBottom.value = 0;
+    final ctrl = TextEditingController(text: 'Hallo schöne Welt');
+    // Wie auf dem Tablet: Das Overlay der App liegt unter der Funktionsleiste, die darüber gezeichnet wird.
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(
+          children: [
+            MaterialApp(
+              home: Scaffold(
+                body: Padding(
+                  padding: const EdgeInsets.only(top: 50),
+                  child: TextField(key: const Key('f'), controller: ctrl, contextMenuBuilder: federContextMenu),
+                ),
+              ),
+            ),
+            const Positioned(top: 0, left: 0, right: 0, height: 46, child: ColoredBox(color: Color(0xFF0B1A33))),
+          ],
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('f')));
+    await tester.pump();
+    ctrl.selection = const TextSelection(baseOffset: 0, extentOffset: 5);
+    await tester.pump();
+    tester.state<EditableTextState>(find.byType(EditableText)).showToolbar();
+    await tester.pump();
+    await tester.pump();
+    final r = tester.getRect(find.byKey(const Key('feder-compact-toolbar')));
+    expect(r.top, greaterThanOrEqualTo(46));
+    final field = tester.getRect(find.byKey(const Key('f')));
+    expect(r.top, greaterThanOrEqualTo(field.top));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Die Leiste bleibt unter der obersten Funktionsleiste', (tester) async {
     federHeaderBottom.value = 120;
     addTearDown(() => federHeaderBottom.value = 0);
