@@ -16,6 +16,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.content.Intent
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -306,6 +307,17 @@ class InCallActivity : Activity() {
                     keypad = true
                     signature = ""
                     render()
+                })
+                // Schnellnotiz: öffnet Feder in der festen Notiz (wie das Widget); das Gespräch läuft weiter.
+                a.addView(action("Notiz", R.drawable.ic_phone_note, PhoneUi.grey) {
+                    safe {
+                        startActivity(
+                            Intent(this, MainActivity::class.java).apply {
+                                action = QuickNoteWidget.ACTION_QUICK_NOTE
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                            },
+                        )
+                    }
                 })
                 val d = call.details
                 if (d != null && (d.can(Call.Details.CAPABILITY_HOLD) || d.can(Call.Details.CAPABILITY_SUPPORT_HOLD))) {
