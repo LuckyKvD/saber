@@ -187,13 +187,16 @@ abstract class AblageTextExtractor {
 
 /// Ein Treffer der Volltextsuche.
 class AblageSearchHit {
-  const AblageSearchHit({required this.docId, required this.score, required this.snippet, required this.inName});
+  const AblageSearchHit({required this.docId, required this.score, required this.snippet, required this.inName, this.fuzzy = false});
   final String docId;
   final int score;
 
   /// Ausschnitt um die erste Fundstelle im Inhalt (leer bei reinem Namenstreffer).
   final String snippet;
   final bool inName;
+
+  /// Gefunden trotz Tippfehler (unscharf).
+  final bool fuzzy;
 }
 
 /// Ergebnis eines Aktualisierens des Suchindex.
@@ -220,8 +223,15 @@ class _Entry {
   /// 'ok' = Text gelesen, 'none' = Dateiart ohne Text, 'scan' = PDF ohne Textebene, 'fail' = nicht lesbar.
   String kind;
   String? _foldName, _foldText;
+  Set<String>? _tokens;
   String get foldName => _foldName ??= AblageSearchIndex.fold(name);
   String get foldText => _foldText ??= AblageSearchIndex.fold(text);
+
+  /// Alle Wörter (vereinfacht, ab 3 Zeichen) für die unscharfe Suche; höchstens 20.000 je Datei.
+  Set<String> get tokens => _tokens ??= {
+    for (final w in foldName.split(AblageSearchIndex.splitter).followedBy(foldText.split(AblageSearchIndex.splitter).take(60000)))
+      if (w.length >= 3) w,
+  }.take(20000).toSet();
 }
 
 /// Lokaler, verschlüsselter Volltextindex der Ablage (je Gerät, nur mit dem Ablage-Schlüssel lesbar, nie hochgeladen).
@@ -236,18 +246,78 @@ class AblageSearchIndex {
 
   static final _id = Uint8List(16)..[0] = 0x53;
 
-  /// Vereinfacht Text für den Vergleich, Zeichen für Zeichen (die Länge bleibt gleich, damit Fundstellen passen).
+  static final splitter = RegExp(r'[^a-z0-9]+');
+
+  /// Vereinfacht Text für den Vergleich: klein geschrieben, Akzente weg, und Umlaute gleichgesetzt mit ihrer Umschreibung
+  /// (ä = ae = a, ö = oe = o, ü = ue = u, ß = ss = s). So finden „Müller“, „Mueller“ und „Muller“ einander.
+  /// Die Länge ändert sich dabei; Fundstellen im Original werden darum über [snippetPattern] gesucht.
   static String fold(String s) {
-    final lower = s.toLowerCase();
     const from = 'äöüßàáâãåæçèéêëìíîïñòóôõøùúûýÿ';
     const to = 'aousaaaaaaceeeeiiiinooooouuuyy';
+    final lower = s.toLowerCase();
     final b = StringBuffer();
+    String? prev;
     for (final r in lower.runes) {
-      final c = String.fromCharCode(r);
+      var c = String.fromCharCode(r);
       final i = from.indexOf(c);
-      b.write(i >= 0 ? to[i] : c);
+      if (i >= 0) c = to[i];
+      // „ae“, „oe“, „ue“ und „ss“ wie ä, ö, ü und ß behandeln
+      if ((c == 'e' && (prev == 'a' || prev == 'o' || prev == 'u')) || (c == 's' && prev == 's')) {
+        prev = null;
+        continue;
+      }
+      b.write(c);
+      prev = c;
     }
     return b.toString();
+  }
+
+  /// Muster, das im Original die Schreibweisen eines vereinfachten Worts findet (zum Ausschneiden des Ausschnitts).
+  static RegExp snippetPattern(List<String> terms) {
+    const alt = {
+      'a': 'ae|ä|à|á|â|ã|å|æ|a',
+      'o': 'oe|ö|ò|ó|ô|õ|ø|o',
+      'u': 'ue|ü|ù|ú|û|u',
+      's': 'ß|ss|s',
+      'e': 'é|è|ê|ë|e',
+      'i': 'ì|í|î|ï|i',
+      'c': 'ç|c',
+      'n': 'ñ|n',
+      'y': 'ý|ÿ|y',
+    };
+    final parts = [
+      for (final t in terms)
+        t.split('').map((c) => alt.containsKey(c) ? '(?:${alt[c]})' : RegExp.escape(c)).join(),
+    ];
+    return RegExp(parts.join('|'), caseSensitive: false);
+  }
+
+  /// Wie viele Tippfehler bei einem Wort dieser Länge erlaubt sind.
+  static int allowedTypos(int length) => length <= 4 ? 0 : (length <= 8 ? 1 : 2);
+
+  /// Abstand (Einfügen, Löschen, Ersetzen, Vertauschen zweier Nachbarn), bricht ab, sobald er über [max] liegt.
+  static int distance(String a, String b, int max) {
+    if ((a.length - b.length).abs() > max) return max + 1;
+    var p2 = List<int>.filled(b.length + 1, 0);
+    var p1 = List<int>.generate(b.length + 1, (j) => j);
+    for (var i = 1; i <= a.length; i++) {
+      final cur = List<int>.filled(b.length + 1, 0);
+      cur[0] = i;
+      var best = cur[0];
+      for (var j = 1; j <= b.length; j++) {
+        final cost = a.codeUnitAt(i - 1) == b.codeUnitAt(j - 1) ? 0 : 1;
+        var v = min(min(p1[j] + 1, cur[j - 1] + 1), p1[j - 1] + cost);
+        if (i > 1 && j > 1 && a.codeUnitAt(i - 1) == b.codeUnitAt(j - 2) && a.codeUnitAt(i - 2) == b.codeUnitAt(j - 1)) {
+          v = min(v, p2[j - 2] + 1);
+        }
+        cur[j] = v;
+        if (v < best) best = v;
+      }
+      if (best > max) return max + 1;
+      p2 = p1;
+      p1 = cur;
+    }
+    return p1[b.length];
   }
 
   Future<Map<String, _Entry>> _load() async {
@@ -374,12 +444,14 @@ class AblageSearchIndex {
   /// Zahl der PDF ohne Textebene (Scans), für den Hinweis in der Anzeige.
   Future<int> scannedCount() async => (await _load()).values.where((x) => x.kind == 'scan').length;
 
-  /// Sucht alle Wörter (UND) im Namen und Inhalt. Groß-/Kleinschreibung und Umlaute sind egal.
-  Future<List<AblageSearchHit>> search(String query, {int limit = 100}) async {
+  /// Sucht alle Wörter (UND) im Namen und Inhalt. Groß-/Kleinschreibung, Akzente und Umlaut-Schreibweisen sind egal.
+  /// Findet die genaue Suche zu wenig, werden Treffer mit Tippfehlern ergänzt (nur ab 5 Buchstaben je Wort).
+  Future<List<AblageSearchHit>> search(String query, {int limit = 100, bool fuzzy = true}) async {
     final terms = [for (final t in fold(query).split(RegExp(r'\s+'))) if (t.isNotEmpty) t];
     if (terms.isEmpty) return const [];
     final e = await _load();
     final out = <AblageSearchHit>[];
+    final found = <String>{};
     for (final x in e.entries) {
       final en = x.value;
       final name = en.foldName;
@@ -401,9 +473,51 @@ class AblageSearchIndex {
         if (inText) score += min(20, _count(text, t));
       }
       if (!ok) continue;
+      found.add(x.key);
       out.add(AblageSearchHit(docId: x.key, score: score, snippet: _snippet(en, terms), inName: nameHit));
     }
     out.sort((a, b) => b.score.compareTo(a.score));
+    if (fuzzy && out.length < 8 && terms.any((t) => allowedTypos(t.length) > 0)) {
+      final more = <AblageSearchHit>[];
+      for (final x in e.entries) {
+        if (found.contains(x.key)) continue;
+        final en = x.value;
+        var score = 0;
+        var ok = true;
+        var nameHit = false;
+        final words = <String>[];
+        for (final t in terms) {
+          if (en.foldName.contains(t) || en.foldText.contains(t)) {
+            score += 20;
+            words.add(t);
+            continue;
+          }
+          final max = allowedTypos(t.length);
+          String? best;
+          var bestD = max + 1;
+          if (max > 0) {
+            for (final w in en.tokens) {
+              final d = distance(t, w, max);
+              if (d < bestD) {
+                bestD = d;
+                best = w;
+                if (d == 1) break;
+              }
+            }
+          }
+          if (best == null) {
+            ok = false;
+            break;
+          }
+          score += 10 - bestD;
+          words.add(best);
+          if (en.foldName.contains(best)) nameHit = true;
+        }
+        if (ok) more.add(AblageSearchHit(docId: x.key, score: score, snippet: _snippet(en, words), inName: nameHit, fuzzy: true));
+      }
+      more.sort((a, b) => b.score.compareTo(a.score));
+      out.addAll(more);
+    }
     return out.length > limit ? out.sublist(0, limit) : out;
   }
 
@@ -419,15 +533,11 @@ class AblageSearchIndex {
 
   static String _snippet(_Entry en, List<String> terms) {
     final text = en.text;
-    final f = en.foldText;
-    var at = -1;
-    for (final t in terms) {
-      final i = f.indexOf(t);
-      if (i >= 0 && (at < 0 || i < at)) at = i;
-    }
-    if (at < 0 || at >= text.length) return '';
-    final a = max(0, at - 50);
-    final z = min(text.length, at + 110);
+    if (text.isEmpty) return '';
+    final m = snippetPattern(terms).firstMatch(text);
+    if (m == null) return '';
+    final a = max(0, m.start - 50);
+    final z = min(text.length, m.end + 100);
     final s = text.substring(a, z).replaceAll(RegExp(r'\s+'), ' ').trim();
     return '${a > 0 ? '…' : ''}$s${z < text.length ? '…' : ''}';
   }

@@ -120,6 +120,41 @@ void main() {
       expect(await idx.search('   '), isEmpty);
     });
 
+    test('Umlaut-Schreibweisen gelten als gleich (ä = ae, ß = ss)', () async {
+      await put('a.txt', 'Herr Müller wohnt in der Hauptstraße');
+      await put('b.txt', 'Frau Mueller wohnt an der Hauptstrasse');
+      final idx = AblageSearchIndex(File('${tmp.path}/ablage_search.fai'), _key());
+      await idx.update(store, await store.scan());
+      for (final q in ['müller', 'mueller', 'muller', 'MÜLLER']) {
+        expect((await idx.search(q)).length, 2, reason: q);
+      }
+      for (final q in ['hauptstraße', 'hauptstrasse']) {
+        expect((await idx.search(q)).length, 2, reason: q);
+      }
+      final hit = (await idx.search('mueller')).first;
+      expect(hit.snippet, anyOf(contains('Müller'), contains('Mueller')));
+    });
+
+    test('unscharfe Suche: Tippfehler ab 5 Buchstaben, genaue Treffer zuerst', () async {
+      await put('a.txt', 'Die Rechnung für den Zahnarzt liegt bei');
+      await put('b.txt', 'Kündigungsschreiben Versicherung');
+      final idx = AblageSearchIndex(File('${tmp.path}/ablage_search.fai'), _key());
+      await idx.update(store, await store.scan());
+      var hits = await idx.search('Rechnnug'); // Buchstaben vertauscht
+      expect(hits.length, 1);
+      expect(hits.single.fuzzy, isTrue);
+      expect(hits.single.snippet, contains('Rechnung'));
+      hits = await idx.search('Versicherng'); // Buchstabe fehlt
+      expect(hits.single.fuzzy, isTrue);
+      expect(await idx.search('Rechnnug', fuzzy: false), isEmpty);
+      expect(await idx.search('Zahn'), isNotEmpty); // kurze Wörter nur genau
+      expect(await idx.search('Zahm'), isEmpty);
+      hits = await idx.search('rechnung');
+      expect(hits.single.fuzzy, isFalse);
+      expect(AblageSearchIndex.distance('rechnung', 'rechnnug', 2), 1);
+      expect(AblageSearchIndex.distance('abc', 'xyzxyz', 2), 3);
+    });
+
     test('Index ist verschlüsselt, überlebt Neustart, falscher Schlüssel baut neu auf', () async {
       await put('geheim.txt', 'Zugangscode Blaubeere');
       final f = File('${tmp.path}/ablage_search.fai');

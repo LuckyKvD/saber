@@ -107,4 +107,27 @@ void main() {
     expect(top, greaterThanOrEqualTo(90));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Die Leiste bleibt unter der obersten Funktionsleiste', (tester) async {
+    federHeaderBottom.value = 120;
+    addTearDown(() => federHeaderBottom.value = 0);
+    final ctrl = TextEditingController(text: 'Hallo schöne Welt');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.only(top: 124),
+            child: TextField(key: const Key('f'), controller: ctrl, contextMenuBuilder: federContextMenu),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('f')));
+    await tester.pump();
+    ctrl.selection = const TextSelection(baseOffset: 0, extentOffset: 5);
+    await tester.pump();
+    tester.state<EditableTextState>(find.byType(EditableText)).showToolbar();
+    await tester.pump();
+    expect(tester.getTopLeft(find.byKey(const Key('feder-compact-toolbar'))).dy, greaterThanOrEqualTo(120));
+  });
 }

@@ -2089,3 +2089,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Die Zeit des Ersetzens kommt aus den älteren Meta-Dateien; ist sie nicht lesbar, bleibt die Fassung. Aktuelle Inhalte, Konflikt-Kopien und der Papierkorb (bleibt bei 30 Tagen) sind nie betroffen.
 - Gelöscht wird zuerst auf dem Server, dann auf dem Gerät, und der Abgleichstand wird angepasst, damit nichts wieder heruntergeladen wird. Schlägt es auf dem Server fehl, bleibt die lokale Datei. Andere Geräte entfernen die Datei beim nächsten Abgleich selbst. Ist der Server nicht erreichbar und wurde schon einmal abgeglichen, wird nichts gelöscht.
 - Tests: `test/ablage_search_test.dart`.
+
+## Version 1.50.1 – Textauswahl-Leiste unter der Funktionsleiste, unscharfe Suche
+
+- Die oberste Funktionsleiste meldet ihre Unterkante; die Textauswahl-Leiste bleibt darunter und verschwindet nicht mehr dahinter (Mail-Suche, alle Felder am oberen Rand). Ist die Unterkante unbekannt, gilt ein fester Streifen.
+- Suche: Umlaute und ihre Umschreibung gelten als gleich (ä = ae = a, ö = oe = o, ü = ue = u, ß = ss = s), dazu Akzente (é = e). „Müller“, „Mueller“ und „Muller“ finden einander; ebenso „Straße“ und „Strasse“.
+- Unscharfe Suche: Findet die genaue Suche weniger als 8 Treffer, werden Treffer mit Tippfehlern ergänzt (ein Fehler ab 5, zwei ab 9 Buchstaben; Einfügen, Weglassen, Ersetzen, Vertauschen). Kurze Wörter (bis 4 Buchstaben) werden nur genau gefunden. Genaue Treffer stehen immer vor unscharfen.
+- Tests: `test/ablage_search_test.dart`, `test/context_menu_test.dart`.

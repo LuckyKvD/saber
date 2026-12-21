@@ -31,7 +31,7 @@ Widget federToolbar(
   final below = (anchors.secondaryAnchor ?? anchors.primaryAnchor) + const Offset(0, 4);
   // Oben am Bildschirm liegt die Kopfzeile von Feder (Statusleiste + Navigationsleiste): dorthin kommt die Leiste nie,
   // sondern bei Markierungen direkt darunter unter die Markierung.
-  final reserve = MediaQuery.paddingOf(context).top + federHeaderReserve;
+  final reserve = federHeaderBottom.value > 0 ? federHeaderBottom.value + 8 : MediaQuery.paddingOf(context).top + federHeaderReserve;
   final fitsAbove = above.dy - federToolbarHeight - 8 >= max(reserve, origin.dy + padTop);
   return TextFieldTapRegion(
     child: Padding(
@@ -43,6 +43,10 @@ Widget federToolbar(
     ),
   );
 }
+
+/// Unterkante der obersten Funktionsleiste von Feder (vom Fenster der Leiste gesetzt; 0 = unbekannt). Die Textauswahl-Leiste
+/// bleibt darunter, sonst verschwindet sie hinter der Funktionsleiste.
+final ValueNotifier<double> federHeaderBottom = ValueNotifier<double>(0);
 
 /// Streifen unter der Statusleiste, den die Navigationsleiste von Feder belegt.
 const double federHeaderReserve = 72;
