@@ -2155,3 +2155,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Neuer fertiger Einband „Anrufnotizen“ (Waldgrün, glatt, Telefonhörer).
 - Das Notizbuch „Anrufnotizen“ bekommt beim ersten Mal, wenn ein Gespräch dort eine Seite anlegt, automatisch diesen Einband. Hat es schon einen Einband (z. B. von dir geändert), bleibt er unverändert.
 - Grenze: Das Aussehen des Hörers ist nur gerechnet und in einem Test gezeichnet, nicht angesehen. Wenn die Form nicht gefällt, ändere ich sie nach einem Bild von dir.
+
+## Version 1.56.1 – Mail-Suche: feste Bearbeiten-Zeile statt schwebender Leiste
+
+- Die schwebende Auswahl-Leiste war in der Mail-Suche trotz drei Korrekturen verdeckt; die Ursache ließ sich ohne Messung auf dem Gerät nicht sicher klären.
+- Im Suchfeld der Mail-Suche gibt es die schwebende Leiste jetzt nicht mehr. Solange das Suchfeld den Fokus hat, steht direkt darunter eine feste Zeile: Ausschneiden, Kopieren, Einfügen, Alles. Ausschneiden und Kopieren sind ohne Markierung ausgegraut.
+- Die weiteren Einträge der alten Leiste (hinter „⋮“, z. B. Übersetzen) gibt es in diesem Feld nicht. Alle anderen Textfelder sind unverändert.

@@ -1,4 +1,4 @@
-import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/theming/feder_edit_bar.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -28,6 +28,7 @@ class MailSearchPage extends StatefulWidget {
 
 class _MailSearchPageState extends State<MailSearchPage> {
   final _query = TextEditingController();
+  late final _queryFocus = FocusNode()..addListener(() => setState(() {}));
   late var _onlyFolder = widget.folder != null;
   var _fullText = false;
   var _allFolders = true;
@@ -42,7 +43,13 @@ class _MailSearchPageState extends State<MailSearchPage> {
   void dispose() {
     _debounce?.cancel();
     _query.dispose();
+    _queryFocus.dispose();
     super.dispose();
+  }
+
+  void _onQueryChanged() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 250), _runLocal);
   }
 
   void _runLocal() {
@@ -145,16 +152,17 @@ class _MailSearchPageState extends State<MailSearchPage> {
     final server = _server;
     return Scaffold(
       appBar: AppBar(
-        title: TextField(contextMenuBuilder: federContextMenu, 
+        // Keine schwebende Auswahl-Leiste: direkt unter der obersten Funktionsleiste wäre sie verdeckt. Stattdessen die feste Zeile darunter.
+        bottom: _queryFocus.hasFocus ? FederEditBar(controller: _query, onChanged: _onQueryChanged) : null,
+        title: TextField(
+          contextMenuBuilder: (_, _) => const SizedBox.shrink(),
           key: const Key('mail-search-field'),
           controller: _query,
+          focusNode: _queryFocus,
           autofocus: true,
           decoration: const InputDecoration(hintText: 'Absender, Empfänger oder Betreff', border: InputBorder.none),
           textInputAction: TextInputAction.search,
-          onChanged: (_) {
-            _debounce?.cancel();
-            _debounce = Timer(const Duration(milliseconds: 250), _runLocal);
-          },
+          onChanged: (_) => _onQueryChanged(),
           onSubmitted: (_) => _runLocal(),
         ),
       ),
