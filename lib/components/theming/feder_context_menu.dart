@@ -16,31 +16,30 @@ Widget federToolbar(
   List<ContextMenuButtonItem> items,
   TextSelectionToolbarAnchors anchors,
 ) {
-  // Das Overlay (z. B. in einem eingebetteten Navigator) beginnt nicht immer oben am Bildschirm:
-  // Anker in dessen Koordinaten umrechnen, sonst sitzt die Leiste verschoben oder verdeckt.
-  var origin = Offset.zero;
-  var overlayTopInset = 0.0;
-  final overlayBox = Overlay.maybeOf(context)?.context.findRenderObject();
-  if (overlayBox is RenderBox && overlayBox.hasSize) {
-    origin = overlayBox.localToGlobal(Offset.zero);
-  }
-  overlayTopInset = (MediaQuery.paddingOf(context).top - origin.dy).clamp(0.0, 200.0);
-  final padTop = overlayTopInset + 8;
-  final local = Offset(8, padTop) + origin;
   // Etwas höher als üblich, damit die Leiste die Markierung und deren Anfasser frei lässt.
   final above = anchors.primaryAnchor - const Offset(0, 8);
   final below = (anchors.secondaryAnchor ?? anchors.primaryAnchor) + const Offset(0, 4);
-  // Oben am Bildschirm liegt die Kopfzeile von Feder (Statusleiste + Navigationsleiste): dorthin kommt die Leiste nie,
-  // sondern bei Markierungen direkt darunter unter die Markierung.
-  final reserve = federHeaderBottom.value > 0 ? federHeaderBottom.value + 8 : MediaQuery.paddingOf(context).top + federHeaderReserve;
-  final fitsAbove = above.dy - federToolbarHeight - 8 >= max(reserve, origin.dy + padTop);
   return TextFieldTapRegion(
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(8, padTop, 8, 8),
-      child: CustomSingleChildLayout(
-        delegate: TextSelectionToolbarLayoutDelegate(anchorAbove: above - local, anchorBelow: below - local, fitsAbove: fitsAbove),
-        child: FederCompactToolbar(items: items),
-      ),
+    // Das Overlay, in dem die Leiste wirklich liegt, kennt nur ein Widget darin. Der Kontext des Textfelds liegt oft in einem
+    // anderen Overlay (eingebetteter Navigator unter der Kopfzeile); dessen Ursprung zu nehmen verschob die Leiste um die Höhe
+    // der Kopfzeile nach oben, hinter die Kopfzeile bzw. aus dem sichtbaren Bereich.
+    child: Builder(
+      builder: (inner) {
+        var origin = Offset.zero;
+        final overlayBox = Overlay.maybeOf(inner)?.context.findRenderObject();
+        if (overlayBox is RenderBox && overlayBox.hasSize) origin = overlayBox.localToGlobal(Offset.zero);
+        final minTop = max(origin.dy + 8, federHeaderBottom.value > 0 ? federHeaderBottom.value + 8 : 0.0);
+        final fitsAbove = above.dy - federToolbarHeight - 8 >= minTop;
+        final padTop = max(8.0, minTop - origin.dy);
+        final local = Offset(8, padTop) + origin;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(8, padTop, 8, 8),
+          child: CustomSingleChildLayout(
+            delegate: TextSelectionToolbarLayoutDelegate(anchorAbove: above - local, anchorBelow: below - local, fitsAbove: fitsAbove),
+            child: FederCompactToolbar(items: items),
+          ),
+        );
+      },
     ),
   );
 }

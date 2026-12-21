@@ -74,26 +74,26 @@ void main() {
     expect(copied, 'Hallo');
   });
 
-  testWidgets('Leiste bleibt im eingebetteten Navigator unter der oberen Leiste', (tester) async {
+  testWidgets('Leiste liegt im Overlay unter der Kopfzeile und rutscht nicht nach oben heraus', (tester) async {
     final ctrl = TextEditingController(text: 'Hallo schöne Welt');
+    // Wie in Feder: Kopfzeile als Geschwister über der App (eigenes Overlay beginnt erst darunter).
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              const SizedBox(height: 90),
-              Expanded(
-                child: Navigator(
-                  onGenerateRoute: (_) => MaterialPageRoute<void>(
-                    builder: (_) => Align(
-                      alignment: Alignment.topLeft,
-                      child: TextField(key: const Key('f'), controller: ctrl, contextMenuBuilder: federContextMenu),
-                    ),
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Column(
+          children: [
+            const SizedBox(height: 90),
+            Expanded(
+              child: MaterialApp(
+                home: Scaffold(
+                  body: Align(
+                    alignment: Alignment.topLeft,
+                    child: TextField(key: const Key('f'), controller: ctrl, contextMenuBuilder: federContextMenu),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -103,8 +103,12 @@ void main() {
     await tester.pump();
     tester.state<EditableTextState>(find.byType(EditableText)).showToolbar();
     await tester.pump();
-    final top = tester.getTopLeft(find.byKey(const Key('feder-compact-toolbar'))).dy;
-    expect(top, greaterThanOrEqualTo(90));
+    await tester.pump();
+    final r = tester.getRect(find.byKey(const Key('feder-compact-toolbar')));
+    expect(r.top, greaterThanOrEqualTo(90));
+    // Unter der Markierung, ohne sie zu verdecken
+    final field = tester.getRect(find.byKey(const Key('f')));
+    expect(r.top, greaterThanOrEqualTo(field.top));
     expect(tester.takeException(), isNull);
   });
 

@@ -2127,3 +2127,7 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Alte Mails:** Die Trefferlisten schnitten bei vielen Treffern die ältesten ab (50 je Quelle, Mailtext 100 nach Index-Reihenfolge). Jetzt bis zu 500 je Quelle, Mailtext-Treffer nach Datum sortiert (neueste zuerst).
 - Unverändert: Gesucht wird nur, was lokal liegt. Mail-Kopfzeilen reichen so weit zurück, wie du den Zeitraum je Ordner geladen hast (Voreinstellung 6 Monate), der Mailtext-Index nur für Mails im Mail-Zwischenspeicher.
 - **Filme und Lesestube in der Gesamtsuche:** Filme und Serien (Titel, Originaltitel, Inhaltsangabe, Genre, Jahr, Dateinamen) aus der Filmbibliothek und PDFs/EPUBs der Lesestube (Name und Ordner). Antippen öffnet die Filmseite bzw. den Leser. Der Inhalt der Lesestube-PDFs wird nicht durchsucht, nur ihr Name; wer den Inhalt braucht, verschiebt das PDF in die Ablage.
+
+## Version 1.53.1 – Auswahl-Leiste in der Mail-Suche (Ursache gefunden)
+
+- Die Leiste (Ausschneiden/Kopieren) rechnete mit dem Overlay des Textfelds, lag aber in einem anderen Overlay. Dessen Ursprung liegt in Feder unter der obersten Kopfzeile. Die Leiste wurde dadurch um die Höhe der Kopfzeile nach oben versetzt und dort abgeschnitten; sichtbar blieb nur ihr Schatten. Jetzt wird das Overlay gemessen, in dem die Leiste tatsächlich liegt, und sie bleibt darunter (über der Markierung, sonst darunter).
