@@ -7,7 +7,7 @@ import 'package:saber/data/offline/offline_queue.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
-/// Woher ein Treffer der Gesamtsuche kommt.
+/// Woher ein Treffer der Gesamtsuche kommt (Quelle, nach der die Ergebnisse gruppiert werden).
 enum GlobalKind {
   ablage('Ablage'),
   termin('Termine'),
