@@ -43,6 +43,7 @@ import 'package:saber/data/math/handwriting_text.dart';
 import 'package:saber/components/tasks/create_task_dialog.dart';
 import 'package:saber/data/tasks/ink_recognition.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
+import 'package:saber/data/call_notes.dart';
 import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/tools/extra_pens.dart';
 import 'package:saber/components/canvas/image/image_clip.dart';
@@ -705,6 +706,11 @@ class EditorState extends State<Editor> {
       coreInfo.initialPageIndex = jump;
       _jumpToY(jump, widget.initialY);
     }
+
+    // Feder: Notizbuch „Anrufnotizen“ – wartet ein Gespräch, bekommt es eine eigene Seite.
+    CallNotes.attach(coreInfo.filePath, this, addCallPage);
+    final waitingCall = CallNotes.takePending(coreInfo.filePath);
+    if (waitingCall != null) addCallPage(waitingCall);
 
     if (currentTool == Tool.textEditing) {
       int pageIndex;
@@ -5282,6 +5288,48 @@ class EditorState extends State<Editor> {
     autosaveAfterDelay();
   }
 
+  /// Feder: Seite für ein Gespräch im Notizbuch „Anrufnotizen“: Kopfzeile („Anruf von …“) als Textfeld oben,
+  /// Lesezeichen für das Inhaltsverzeichnis, Verbindung zur Anrufliste. Gibt es die Seite schon, springt der Editor nur hin.
+  void addCallPage(CallInfo info) {
+    if (coreInfo.readOnly || !mounted) return;
+    final bookmark = CallNotes.bookmarkFor(info);
+    var index = -1;
+    final known = CallNotes.existing(info);
+    if (known != null && known.page < coreInfo.pages.length && coreInfo.pages[known.page].bookmark == bookmark) {
+      index = known.page;
+    }
+    if (index < 0) index = coreInfo.pages.indexWhere((p) => p.bookmark == bookmark);
+    if (index < 0) {
+      // Erste Seite der leeren Seiten am Ende nehmen, sonst eine neue anhängen.
+      var i = coreInfo.pages.length;
+      while (i > 0 && coreInfo.pages[i - 1].isEmpty) {
+        i--;
+      }
+      if (i >= coreInfo.pages.length) {
+        final page = EditorPage();
+        coreInfo.pages.add(page);
+        listenToQuillChanges(page.quill, coreInfo.pages.length - 1);
+      }
+      index = i;
+      final page = coreInfo.pages[index];
+      final header = CallNotes.headerFor(info);
+      final box = FreeTextBox(
+        rect: Rect.fromLTWH(40, 40, page.size.width - 80, 90),
+      );
+      box.quill.controller.document.insert(0, header);
+      box.quill.controller.document.format(0, header.length, flutter_quill.Attribute.bold);
+      page.textBoxes.add(box);
+      page.bookmark = bookmark;
+      listenToQuillChanges(box.quill, index, isTextBox: true);
+      createPage(index);
+      unawaited(CallNotes.record(info, index, bookmark));
+      autosaveAfterDelay();
+    }
+    coreInfo.initialPageIndex = index;
+    _jumpToY(index, null);
+    setState(() {});
+  }
+
   void insertPageAfter(int pageIndex) => setState(() {
     if (coreInfo.readOnly) return;
     final page = EditorPage();
@@ -5407,6 +5455,7 @@ class EditorState extends State<Editor> {
 
   @override
   void dispose() {
+    CallNotes.detach(this);
     AppRestart.removeSaver(_saveBeforeRestart);
     unawaited(_cleanUpAsync());
 

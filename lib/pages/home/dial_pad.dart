@@ -12,6 +12,7 @@ import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
 import 'package:saber/data/call_list.dart';
 import 'package:saber/data/call_log.dart';
+import 'package:saber/data/call_notes.dart';
 import 'package:saber/data/phone.dart';
 import 'package:saber/data/phone_state.dart';
 
@@ -396,10 +397,18 @@ class _DialPadState extends State<_DialPad> {
                       leading: Icon(e.missed ? Icons.call_missed : (e.outgoing ? Icons.call_made : Icons.call_received), color: color),
                       title: Text(callEntryTitle(e, _nameIndex), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: e.missed ? cs.error : null)),
                       subtitle: Text(parts.join('  ·  '), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      trailing: _isUnknown(e)
+                      trailing: _isUnknown(e) || CallNotes.linkFor(e) != null
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                if (CallNotes.linkFor(e) != null)
+                                  IconButton(
+                                    key: Key('dial-log-note-${e.date.millisecondsSinceEpoch}'),
+                                    tooltip: 'Notiz zu diesem Anruf',
+                                    icon: const Icon(Icons.sticky_note_2_outlined),
+                                    onPressed: () => CallNotes.open(context, e),
+                                  ),
+                                if (_isUnknown(e))
                                 IconButton(
                                   key: const Key('dial-log-assign'),
                                   tooltip: 'Kontakt zuordnen oder anlegen',

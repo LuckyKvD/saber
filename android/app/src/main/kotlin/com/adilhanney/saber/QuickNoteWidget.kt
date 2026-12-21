@@ -26,6 +26,9 @@ class QuickNoteWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_QUICK_NOTE = "de.luckykvd.feder.QUICK_NOTE"
+
+        /** Notiz zum laufenden Gespräch (Taste im Anrufbildschirm und in der Mini-Leiste). */
+        const val ACTION_CALL_NOTE = "de.luckykvd.feder.CALL_NOTE"
         private const val PREVIEW_FILE = "quicknote_preview.png"
         private const val MAX_WIDTH = 720
 

@@ -489,6 +489,7 @@ class MainActivity: FlutterFragmentActivity() {
 
     // Feder-Schnellnotiz-Widget: Start über das Widget merken bzw. an Dart melden.
     private var quickNotePending = false
+    private var callNotePending = false
     private var widgetAction: String? = null
     private var widgetChannel: MethodChannel? = null
 
@@ -790,6 +791,12 @@ class MainActivity: FlutterFragmentActivity() {
                     quickNotePending = false
                     result.success(pending)
                 }
+                "consumeCallNote" -> {
+                    val pending = callNotePending
+                    callNotePending = false
+                    result.success(pending)
+                }
+                "activeCall" -> result.success(ActiveCallFile.read(applicationContext))
                 "setPreview" -> {
                     QuickNoteWidget.setPreview(applicationContext, call.arguments as? ByteArray)
                     result.success(null)
@@ -850,6 +857,11 @@ class MainActivity: FlutterFragmentActivity() {
             quickNotePending = true
             intent.action = null
             widgetChannel?.invokeMethod("quickNote", null)
+        }
+        if (intent?.action == QuickNoteWidget.ACTION_CALL_NOTE) {
+            callNotePending = true
+            intent.action = null
+            widgetChannel?.invokeMethod("callNote", null)
         }
     }
 

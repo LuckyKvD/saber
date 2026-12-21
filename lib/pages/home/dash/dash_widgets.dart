@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/image_library.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
 import 'package:saber/data/call_log.dart';
+import 'package:saber/data/call_notes.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/dash/dash_layout.dart';
 import 'package:saber/data/documents.dart';
@@ -856,6 +857,14 @@ Widget _anrufe(BuildContext context, DashHost host, DashItem item, DashSize size
             '${dashDay(c.date) == today ? 'heute' : '${c.date.day}.${c.date.month}.'} ${dashTwo(c.date.hour)}:${dashTwo(c.date.minute)}'
             '${c.missed ? ' · verpasst' : (c.duration > 0 ? ' · ${c.duration ~/ 60}:${dashTwo(c.duration % 60)} min' : '')}',
           ),
+          trailing: CallNotes.linkFor(c) == null
+              ? null
+              : IconButton(
+                  key: Key('call-note-${c.date.millisecondsSinceEpoch}'),
+                  tooltip: 'Notiz zu diesem Anruf',
+                  icon: const Icon(Icons.sticky_note_2_outlined),
+                  onPressed: () => CallNotes.open(context, c),
+                ),
           onTap: () => host.dial(c),
         ),
     ]);

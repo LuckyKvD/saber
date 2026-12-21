@@ -308,12 +308,12 @@ class InCallActivity : Activity() {
                     signature = ""
                     render()
                 })
-                // Schnellnotiz: öffnet Feder in der festen Notiz (wie das Widget); das Gespräch läuft weiter.
+                // Notiz zum Gespräch: öffnet Feder mit einer neuen, mit dem Anruf verbundenen Notiz; das Gespräch läuft weiter.
                 a.addView(action("Notiz", R.drawable.ic_phone_note, PhoneUi.grey) {
                     safe {
                         startActivity(
                             Intent(this, MainActivity::class.java).apply {
-                                action = QuickNoteWidget.ACTION_QUICK_NOTE
+                                action = QuickNoteWidget.ACTION_CALL_NOTE
                                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                             },
                         )

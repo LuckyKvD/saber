@@ -214,6 +214,19 @@ object PhoneCalls {
             MiniBar.update(ctx)
         } catch (_: Throwable) {
         }
+        try {
+            val cur = primary()
+            if (cur != null && stateOf(cur) != Call.STATE_DISCONNECTED && stateOf(cur) != Call.STATE_DISCONNECTING) {
+                val n = number(cur)
+                ActiveCallFile.update(
+                    ctx, n, if (n != null) contactName(ctx, n) else null,
+                    cur.details?.creationTimeMillis ?: System.currentTimeMillis(),
+                )
+            } else {
+                ActiveCallFile.clear(ctx)
+            }
+        } catch (_: Throwable) {
+        }
         for (l in listeners.toList()) l()
     }
 

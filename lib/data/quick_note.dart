@@ -20,6 +20,9 @@ abstract class QuickNote {
   /// Zeile oder „+“ eines Agenda-, Aufgaben-, Termine-, News- oder Mail-Widgets angetippt, während Feder läuft.
   static Future<void> Function()? onWidgetOpen;
 
+  /// „Notiz“-Taste im Telefonvollbild oder in der Mini-Leiste (Notiz zum laufenden Gespräch).
+  static Future<void> Function()? onCallNote;
+
   static bool get _supported => !kIsWeb && Platform.isAndroid;
 
   /// [open] öffnet die Notiz im Editor. Wird sowohl beim Start über das
@@ -32,13 +35,31 @@ abstract class QuickNote {
         open(path);
       }
       if (call.method == 'widgetOpen') await onWidgetOpen?.call();
+      if (call.method == 'callNote' && await _consumeCall()) await onCallNote?.call();
     });
     unawaited(setColor(stows.widgetColor.value));
     unawaited(_syncPreviewFromFile());
     try {
-      if (await _consume()) open(path);
+      if (await _consume()) {
+        open(path);
+      } else if (await _consumeCall()) {
+        await onCallNote?.call();
+      }
     } catch (e) {
       _log.warning('Widget-Start nicht lesbar: $e');
+    }
+  }
+
+  static Future<bool> _consumeCall() async => await _channel.invokeMethod<bool>('consumeCallNote') ?? false;
+
+  /// Nummer, Name und Beginn des laufenden Gesprächs (leer, wenn keins läuft).
+  static Future<Map<String, Object?>?> activeCall() async {
+    if (!_supported) return null;
+    try {
+      return await _channel.invokeMapMethod<String, Object?>('activeCall');
+    } catch (e) {
+      _log.warning('Laufendes Gespräch nicht lesbar: $e');
+      return null;
     }
   }
 

@@ -153,7 +153,20 @@ object MiniBar {
             } catch (_: Throwable) {
             }
         }
-        for (c in listOf(swap, mute, speaker, hangup)) {
+        // Notiz zum Gespräch: Feder öffnet eine neue Notiz, die mit dem Anruf verbunden ist.
+        val note = PhoneUi.iconCircle(app, R.drawable.ic_phone_note, PhoneUi.grey, 44, 22)
+        note.setOnClickListener {
+            try {
+                app.startActivity(
+                    android.content.Intent(app, MainActivity::class.java).apply {
+                        action = QuickNoteWidget.ACTION_CALL_NOTE
+                        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    },
+                )
+            } catch (_: Throwable) {
+            }
+        }
+        for (c in listOf(swap, note, mute, speaker, hangup)) {
             (c.layoutParams as LinearLayout.LayoutParams).leftMargin = PhoneUi.dp(app, 6)
         }
         mute.setOnClickListener {
@@ -208,6 +221,7 @@ object MiniBar {
         bar.addView(holder)
         bar.addView(texts)
         bar.addView(swap)
+        bar.addView(note)
         bar.addView(mute)
         bar.addView(speaker)
         bar.addView(hangup)
