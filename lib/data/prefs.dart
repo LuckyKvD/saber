@@ -1111,6 +1111,9 @@ class Stows {
   final ablageKeepLocal = PlainStow('ablageKeepLocal', true, volatile: !_isOnMainIsolate);
 
   /// Beim Ablegen eines Feder-Dokuments oder einer -Tabelle zusätzlich eine Kopie als Word/Excel in die Ablage legen.
+  /// Reihenfolge der Bereiche im Organizer (Namen, durch Komma getrennt).
+  final organizerOrder = PlainStow('organizerOrder', 'mail,calendar,todo,contacts,calc', volatile: !_isOnMainIsolate);
+
   final ablageOfficeCopy = PlainStow('ablageOfficeCopy', false, volatile: !_isOnMainIsolate);
 
   /// Name dieses Geräts in der Ablage (erscheint in Konflikt-Kopien). Leer = automatisch.

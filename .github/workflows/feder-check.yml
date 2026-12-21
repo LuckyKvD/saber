@@ -1,6 +1,6 @@
 # Plattformordner entfernt, nur Android
 name: Feder Prüfung (ohne APK)
-run-name: Feder Prüfung (1.48.4 Beta) · Lauf ${{ github.run_number }}
+run-name: Feder Prüfung (1.48.5 Beta) · Lauf ${{ github.run_number }}
 
 # Nur Abhängigkeiten auflösen, Code prüfen und ausgewählte Tests laufen lassen.
 # Braucht keine Signier-Secrets und läuft deshalb auf jedem Branch.

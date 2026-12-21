@@ -67,4 +67,11 @@ void main() {
     expect(labels, contains('Organizer'));
     expect(labels, isNot(contains('Kalender/To-Do')));
   });
+
+  test('Reihenfolge: gespeicherte Namen, Unbekanntes fällt weg, Fehlendes kommt hinten', () {
+    expect(organizerOrderFrom('mail,calendar,todo,contacts,calc'), OrganizerTab.values);
+    expect(organizerOrderFrom('calc,contacts'), [OrganizerTab.calc, OrganizerTab.contacts, OrganizerTab.mail, OrganizerTab.calendar, OrganizerTab.todo]);
+    expect(organizerOrderFrom('x,calc,calc,,mail').take(2), [OrganizerTab.calc, OrganizerTab.mail]);
+    expect(organizerOrderFrom(''), OrganizerTab.values);
+  });
 }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/pip_windows.dart';
 import 'package:saber/data/mail/mail_badge.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/calendar/calendar_page.dart';
 import 'package:saber/pages/mail/mail_home.dart';
@@ -8,6 +9,19 @@ import 'package:saber/pages/organizer/contacts_host.dart';
 import 'package:saber/pages/tasks/tasks_page.dart';
 
 enum OrganizerTab { mail, calendar, todo, contacts, calc }
+
+/// Reihenfolge der Bereiche nach der gespeicherten Einstellung. Unbekannte Namen fallen weg, fehlende kommen hinten dazu.
+List<OrganizerTab> organizerOrderFrom(String saved) {
+  final out = <OrganizerTab>[];
+  for (final n in saved.split(',')) {
+    final t = OrganizerTab.values.where((e) => e.name == n.trim()).firstOrNull;
+    if (t != null && !out.contains(t)) out.add(t);
+  }
+  for (final t in OrganizerTab.values) {
+    if (!out.contains(t)) out.add(t);
+  }
+  return out;
+}
 
 /// Reiter „Organizer“: Kalender, To-Do, Kontakte und eMail an einer Stelle, umgeschaltet über eine Zeile.
 class OrganizerPage extends StatefulWidget {
@@ -80,6 +94,52 @@ class _OrganizerPageState extends State<OrganizerPage> {
     };
   }
 
+  Future<void> _reorder() async {
+    var order = organizerOrderFrom(stows.organizerOrder.value);
+    await showModalBottomSheet<void>(
+      useRootNavigator: false,
+      context: context,
+      builder: (x) => StatefulBuilder(
+        builder: (x, set) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('Reihenfolge der Bereiche'), subtitle: Text('Ziehen zum Verschieben. Der oberste steht ganz links.')),
+              Flexible(
+                child: ReorderableListView(
+                  shrinkWrap: true,
+                  onReorder: (a, b) {
+                    set(() {
+                      if (b > a) b--;
+                      final t = order.removeAt(a);
+                      order.insert(b, t);
+                      stows.organizerOrder.value = order.map((e) => e.name).join(',');
+                    });
+                    if (mounted) setState(() {});
+                  },
+                  children: [
+                    for (final t in order) ListTile(key: Key('org-order-${t.name}'), leading: Icon(_labels[t]!.$2), title: Text(_labels[t]!.$1), trailing: const Icon(Icons.drag_handle)),
+                  ],
+                ),
+              ),
+              TextButton(
+                key: const Key('org-order-reset'),
+                onPressed: () {
+                  set(() {
+                    order = List.of(OrganizerTab.values);
+                    stows.organizerOrder.value = order.map((e) => e.name).join(',');
+                  });
+                  if (mounted) setState(() {});
+                },
+                child: const Text('Zurücksetzen'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     _visited.add(_tab);
@@ -93,7 +153,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               children: [
-                for (final e in _labels.entries)
+                for (final e in [for (final t in organizerOrderFrom(stows.organizerOrder.value)) MapEntry(t, _labels[t]!)])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     // Lange drücken öffnet den Bereich als schwebendes Fenster.
@@ -115,6 +175,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
                     ),
                     ),
                   ),
+                IconButton(key: const Key('org-reorder'), tooltip: 'Reihenfolge ändern', icon: const Icon(Icons.swap_horiz), onPressed: _reorder),
               ],
             ),
           ),

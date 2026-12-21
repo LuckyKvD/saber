@@ -2031,3 +2031,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - **Rechner:** Der Rechner ist jetzt ein Bereich im Organizer (neben eMail, Kalender, To-Do, Kontakte; langes Drücken öffnet ihn weiterhin als Fenster).
 - **Noch nicht abgelegte Dateien:** Die bisherigen Listen sind weiter erreichbar: Ablage → Menü (drei Punkte) → „Alte Dokumente“, „Alte Tabellen“, „Dokument-Vorlagen verwalten“. Es wird nichts gelöscht oder verschoben. Alte Adressen (Dokumente, Tabellen, Rechner) führen in die Ablage bzw. den Organizer. Beim Bearbeiten eines Dokuments hebt die Leiste „Office“ hervor.
 - **Tests:** office_tabs_test, global_nav_test und phone_navbar_test angepasst.
+
+## Version 1.48.5 – Organizer: Reihenfolge der Bereiche
+
+- Im Organizer gibt es hinter den Bereichen ein Symbol „Reihenfolge ändern“. Dort lassen sich eMail, Kalender, To-Do, Kontakte und Rechner per Ziehen beliebig anordnen; „Zurücksetzen“ stellt die Standardreihenfolge her. Die Einstellung gilt für dieses Gerät.
+- Test: `test/organizer_test.dart` (Reihenfolge aus gespeichertem Text).
