@@ -490,6 +490,19 @@ class _TaskEditorState extends State<TaskEditor> {
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(_note!, key: const Key('task-recognized'), style: TextStyle(color: scheme.primary)),
                       ),
+                    if (t == null)
+                      _section(
+                        'Aufgabenliste',
+                        DropdownButton<DavCollection>(
+                          isExpanded: true,
+                          value: _list,
+                          hint: const Text('Aufgabenliste'),
+                          items: [for (final k in widget.lists) DropdownMenuItem(value: k, child: Text(k.name))],
+                          onChanged: (v) => setState(() => _list = v),
+                        ),
+                      )
+                    else if (t.list != null)
+                      Padding(padding: const EdgeInsets.only(top: 12), child: Text('Liste: ${t.list}')),
                     const SizedBox(height: 8),
                     TextField(contextMenuBuilder: federContextMenu, 
                       key: const Key('task-desc'),
@@ -656,19 +669,6 @@ class _TaskEditorState extends State<TaskEditor> {
                         ],
                       ),
                     ),
-                    if (t == null)
-                      _section(
-                        'Aufgabenliste',
-                        DropdownButton<DavCollection>(
-                          isExpanded: true,
-                          value: _list,
-                          hint: const Text('Aufgabenliste'),
-                          items: [for (final k in widget.lists) DropdownMenuItem(value: k, child: Text(k.name))],
-                          onChanged: (v) => setState(() => _list = v),
-                        ),
-                      )
-                    else if (t.list != null)
-                      Padding(padding: const EdgeInsets.only(top: 12), child: Text('Liste: ${t.list}')),
                     if (_error != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),

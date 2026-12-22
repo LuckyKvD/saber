@@ -188,6 +188,15 @@ Future<bool> showEventEditor(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   TextField(contextMenuBuilder: federContextMenu, controller: title, autofocus: event == null, decoration: const InputDecoration(labelText: 'Titel')),
+                  DropdownButton<DavCollection>(
+                    isExpanded: true,
+                    value: cal,
+                    hint: const Text('Kalender'),
+                    items: [for (final k in calendars) DropdownMenuItem(value: k, child: Text(k.name))],
+                    onChanged: (v) => set(() => cal = v),
+                  ),
+                  if (event != null && cal != null && cal!.url.toString() != event.calendarUrl)
+                    const Text('Der Termin wird in diesen Kalender verschoben.', style: TextStyle(fontSize: 12)),
                   TextField(contextMenuBuilder: federContextMenu, controller: place, decoration: const InputDecoration(labelText: 'Ort (optional)')),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -215,15 +224,6 @@ Future<bool> showEventEditor(
                       ],
                     ),
                   const SizedBox(height: 8),
-                  DropdownButton<DavCollection>(
-                    isExpanded: true,
-                    value: cal,
-                    hint: const Text('Kalender'),
-                    items: [for (final k in calendars) DropdownMenuItem(value: k, child: Text(k.name))],
-                    onChanged: (v) => set(() => cal = v),
-                  ),
-                  if (event != null && cal != null && cal!.url.toString() != event.calendarUrl)
-                    const Text('Der Termin wird in diesen Kalender verschoben.', style: TextStyle(fontSize: 12)),
                   if (error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),

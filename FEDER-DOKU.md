@@ -2207,3 +2207,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Gesucht wird in Name, Firma, Abteilung, Titel, Nummern, Fax, E-Mail, Straße, PLZ, Ort, Land, Geburtstag, Gruppen, Webadresse, Notiz und eigenen Feldern.
 - Gilt in der Kontaktverwaltung, der Gesamtsuche, der Wähltastatur, der Favoritenwahl, beim Einladen zu Terminen und bei den Empfänger-Vorschlägen der Mail (dort nur Kontakte mit E-Mail-Adresse).
 - Mehrere Wörter müssen alle vorkommen, auch in verschiedenen Feldern.
+
+## Version 1.59.1 – Diktat nach einem Punkt, Listenwahl oben
+
+- Diktierter Text nach einem Punkt („Dr. …“, „am 20. …“) soll nicht mehr verloren gehen: Feder gleicht Endergebnis und Zwischenstände ab und fordert beim Live-Diktat keine automatische Zeichensetzung mehr an.
+- Aufgaben: Die Listenwahl steht direkt unter dem Titel. Einfacher Termin-Dialog: Die Kalenderwahl steht direkt unter dem Titel (der große Termin-Editor hatte sie dort schon).

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:saber/data/speech_assembler.dart';
 import 'package:saber/data/voice_notes.dart';
 
 /// Feder: Sprache zu Text (Android-Spracherkennung, siehe `SpeechChannel.kt`).
@@ -42,9 +43,10 @@ abstract class Speech {
     if (!supported) throw StateError('Spracherkennung gibt es nur auf Android.');
     if (!await VoiceNotes.ensurePermission()) throw StateError('Ohne Mikrofon-Berechtigung geht es nicht.');
     _wire();
-    _onPartial = onPartial;
+    final text = SpeechAssembler();
+    _onPartial = (p) => onPartial?.call(text.partial(p));
     try {
-      return tidy((await _ch.invokeMethod<String>('listen', {'lang': lang})) ?? '');
+      return tidy(text.finish((await _ch.invokeMethod<String>('listen', {'lang': lang})) ?? ''));
     } on PlatformException catch (e) {
       throw StateError(e.message ?? 'Spracherkennung fehlgeschlagen.');
     } finally {
