@@ -2190,3 +2190,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Notiz nachträglich: Im Kontakt ein Telefonat ohne Notiz antippen → „Notiz anlegen“. Feder öffnet „Anrufnotizen“ mit neuer Seite, Kopfzeile mit Datum und Uhrzeit des Gesprächs und Verbindung zum Anruf. Die Seite kommt ans Ende des Notizbuchs.
 - Die Kopfzeile neuer Anrufseiten ist rot, fett und größer. Vorhandene Seiten bleiben, wie sie sind.
 - Audiosymbol: Jede Aufnahme, die aus einer offenen Notiz gemacht wird, setzt ein rotes Mikrofon-Symbol mit Datum und Uhrzeit oben rechts auf die aktuelle Seite. Ziehen verschiebt es, Antippen bietet „Anhören“ und „Symbol entfernen“ (die Aufnahme bleibt). Aufnahmen aus der Schnellerfassung außerhalb einer Notiz bekommen kein Symbol, ältere Aufnahmen auch nicht.
+
+## Version 1.58.1 – Anrufnotiz im schwebenden Fenster
+
+- Aus dem schwebenden Kontaktfenster erscheinen die Abfragen („Notiz erfassen?“, „Telefonate löschen?“) im Fenster; vorher lagen sie unsichtbar darunter.
+- „Notiz anlegen“ und das Antippen einer Notiz öffnen „Anrufnotizen“ im Kontaktfenster. Das Fenster wird dabei bildschirmfüllend; der Zurück-Pfeil führt zum Kontakt, das Fenster hat dann wieder seine alte Größe.
+- Ist „Anrufnotizen“ dahinter schon geöffnet, wird das Fenster verkleinert und dort zur Seite gesprungen.

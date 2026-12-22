@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
+import 'package:saber/components/pip_scope.dart';
 import 'package:saber/data/call_list.dart' show numberTail;
 import 'package:saber/data/call_log.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
@@ -77,6 +78,7 @@ abstract class CallNotes {
   static Object? _liveOwner;
   static String? _livePath;
   static void Function(CallInfo)? _live;
+  static void Function(int page)? _liveJump;
 
   // ------------------------------------------------------------------ Text
 
@@ -303,10 +305,12 @@ abstract class CallNotes {
       final messenger = ScaffoldMessenger.maybeOf(context);
       live(info);
       messenger?.showSnackBar(const SnackBar(content: Text('Die Seite wurde im geöffneten Notizbuch angelegt.')));
+      // Aus einem Fenster: verkleinern, damit man das Notizbuch dahinter sieht.
+      PipScope.maybeOf(context)?.minimize();
       return;
     }
     _pending = info;
-    await GoRouter.of(context).push(RoutePaths.editFilePath(notebook));
+    await _show(context);
   }
 
   /// Das laufende Gespräch; ohne Angaben (z. B. Gespräch gerade beendet) die aktuelle Zeit ohne Nummer.
@@ -330,11 +334,12 @@ abstract class CallNotes {
   }
 
   /// Offener Editor des Notizbuchs: legt Seiten für neue Gespräche an.
-  static void attach(String path, Object owner, void Function(CallInfo) fn) {
+  static void attach(String path, Object owner, void Function(CallInfo) fn, {void Function(int page)? jump}) {
     if (path != notebook) return;
     _liveOwner = owner;
     _livePath = path;
     _live = fn;
+    _liveJump = jump;
   }
 
   static void detach(Object owner) {
@@ -342,6 +347,22 @@ abstract class CallNotes {
     _liveOwner = null;
     _livePath = null;
     _live = null;
+    _liveJump = null;
+  }
+
+  /// Öffnet das Notizbuch: in einem schwebenden Fenster darin (sonst läge es unsichtbar darunter), sonst als Seite der App.
+  static Future<void> _show(BuildContext context, {int? page}) async {
+    final pip = PipScope.maybeOf(context);
+    if (pip == null) {
+      await GoRouter.of(context).push(page == null ? RoutePaths.editFilePath(notebook) : RoutePaths.editFilePathPage(notebook, page));
+      return;
+    }
+    pip.setLarge(true);
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Editor(path: notebook, initialPage: page, inSplit: true)));
+    } finally {
+      pip.setLarge(false);
+    }
   }
 
   /// Notizbuch bei der Seite des Gesprächs öffnen.
@@ -355,15 +376,22 @@ abstract class CallNotes {
 
   /// Wie [open]. Gibt es die Seite nicht mehr, bleibt Feder stehen und sagt das. Kehrt zurück, wenn das Notizbuch wieder zu ist.
   static Future<void> openNote(BuildContext context, CallNoteLink link) async {
-    final router = GoRouter.of(context);
     final messenger = ScaffoldMessenger.maybeOf(context);
     final found = await existingOnly([link]);
     if (found.isEmpty) {
       messenger?.showSnackBar(const SnackBar(content: Text('Diese Notiz wurde gelöscht.')));
       return;
     }
+    if (!context.mounted) return;
+    final pip = PipScope.maybeOf(context);
+    if (pip != null && _livePath == notebook && _liveJump != null) {
+      // Schon dahinter geöffnet: kein zweites Mal öffnen (sonst überschreiben sich die beiden).
+      _liveJump!(found.first.page);
+      pip.minimize();
+      return;
+    }
     _jump = found.first.bookmark.isEmpty ? null : found.first.bookmark;
-    await router.push(RoutePaths.editFilePathPage(notebook, found.first.page));
+    await _show(context, page: found.first.page);
   }
 
   /// Seite, zu der der gerade geöffnete Editor springen soll: die mit dem Lesezeichen der
@@ -390,5 +418,6 @@ abstract class CallNotes {
     _liveOwner = null;
     _livePath = null;
     _live = null;
+    _liveJump = null;
   }
 }

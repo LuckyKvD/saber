@@ -120,4 +120,38 @@ void main() {
     expect(asked?.name, 'Muster');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Im Fenster bleiben die Abfragen im Fenster', (tester) async {
+    const window = Key('window');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 380,
+            height: 520,
+            child: Navigator(
+              key: GlobalKey<NavigatorState>(),
+              onGenerateRoute: (_) => MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  key: window,
+                  body: SingleChildScrollView(
+                    child: ContactCallsSection(
+                      numbers: const ['01710000001'],
+                      load: (_) async => (allowed: true, log: [call('01710000001', t)], links: <CallNoteLink>[]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ListTile));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(AlertDialog)).width, lessThanOrEqualTo(380));
+    expect(find.ancestor(of: find.byType(AlertDialog), matching: find.byType(SizedBox)).evaluate().any((e) => (e.widget as SizedBox).width == 380), isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }

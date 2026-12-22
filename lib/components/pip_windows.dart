@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/dock/button_scale.dart';
 import 'package:saber/components/mail_pip.dart';
+import 'package:saber/components/pip_scope.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/quick_note.dart';
 import 'package:saber/data/mail/mail_badge.dart';
@@ -134,6 +135,9 @@ class _PipHostState extends State<PipHost> {
   Size _size = const Size(380, 520);
   var _mini = false;
 
+  /// Zum Schreiben vorübergehend bildschirmfüllend (Größe und Platz des Fensters bleiben gemerkt).
+  var _large = false;
+
   static const _minSize = Size(260, 300);
   static const _titleHeight = 40.0;
 
@@ -143,14 +147,18 @@ class _PipHostState extends State<PipHost> {
     final k = kind.prefix;
     final mq = MediaQuery.of(context);
     final screen = mq.size;
-    final size = Size(_size.width.clamp(_minSize.width, screen.width), _size.height.clamp(_minSize.height, screen.height));
+    final size = _large
+        ? Size(screen.width, screen.height - mq.padding.top - mq.padding.bottom)
+        : Size(_size.width.clamp(_minSize.width, screen.width), _size.height.clamp(_minSize.height, screen.height));
     final sc = federButtonScale(screen);
     final bubble = 32.0 * sc;
     final extent = _mini ? Size(bubble, bubble) : size;
-    final pos = Offset(
-      _pos.dx.clamp(0, (screen.width - extent.width).clamp(0, double.infinity)).toDouble(),
-      _pos.dy.clamp(0, (screen.height - extent.height).clamp(0, double.infinity)).toDouble(),
-    );
+    final pos = _large && !_mini
+        ? Offset(0, mq.padding.top)
+        : Offset(
+            _pos.dx.clamp(0, (screen.width - extent.width).clamp(0, double.infinity)).toDouble(),
+            _pos.dy.clamp(0, (screen.height - extent.height).clamp(0, double.infinity)).toDouble(),
+          );
     final scheme = Theme.of(context).colorScheme;
 
     if (_mini) {
@@ -221,7 +229,7 @@ class _PipHostState extends State<PipHost> {
                   GestureDetector(
                     key: Key('$k-title'),
                     behavior: HitTestBehavior.opaque,
-                    onPanUpdate: (d) => setState(() => _pos = pos + d.delta),
+                    onPanUpdate: _large ? null : (d) => setState(() => _pos = pos + d.delta),
                     child: Container(
                       color: scheme.secondaryContainer,
                       height: _titleHeight,
@@ -241,16 +249,25 @@ class _PipHostState extends State<PipHost> {
                     child: MediaQuery(
                       data: inner,
                       // Eigener ScaffoldMessenger: Hinweise („Gespeichert“ …) erscheinen im Fenster, nicht dahinter.
-                      child: ScaffoldMessenger(
-                        child: Navigator(
-                          onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (c) => FederPip._content(c, kind)),
+                      child: PipScope(
+                        setLarge: (v) {
+                          if (mounted) setState(() => _large = v);
+                        },
+                        minimize: () {
+                          if (mounted) setState(() => _mini = true);
+                        },
+                        child: ScaffoldMessenger(
+                          child: Navigator(
+                            onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (c) => FederPip._content(c, kind)),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ],
               ),
-              Positioned(
+              if (!_large)
+                Positioned(
                 right: 0,
                 bottom: 0,
                 child: GestureDetector(

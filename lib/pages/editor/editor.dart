@@ -711,7 +711,7 @@ class EditorState extends State<Editor> {
     }
 
     // Feder: Notizbuch „Anrufnotizen“ – wartet ein Gespräch, bekommt es eine eigene Seite.
-    CallNotes.attach(coreInfo.filePath, this, addCallPage);
+    CallNotes.attach(coreInfo.filePath, this, addCallPage, jump: scrollToPageIndex);
     final waitingCall = CallNotes.takePending(coreInfo.filePath);
     if (waitingCall != null) addCallPage(waitingCall);
 
@@ -4882,6 +4882,7 @@ class EditorState extends State<Editor> {
     final found = VoiceNotes.supported ? AudioMarker.find(box, VoiceNotes.listAll()) : null;
     final choice = await showDialog<String>(
       context: context,
+      useRootNavigator: false,
       builder: (context) => SimpleDialog(
         title: Text('Aufnahme ${AudioMarker.label(AudioMarker.timeOf(box) ?? DateTime.now())}'),
         children: [

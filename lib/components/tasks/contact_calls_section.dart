@@ -65,8 +65,10 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
   }
 
   Future<void> _offerNote(CallEntry e) async {
+    // Nicht auf der App-Ebene: aus einem schwebenden Fenster läge die Abfrage sonst darunter.
     final ok = await showDialog<bool>(
       context: context,
+      useRootNavigator: false,
       builder: (context) => AlertDialog(
         title: const Text('Notiz erfassen?'),
         content: Text('Zum Telefonat vom ${CallNotes.dateLabel(e.date)}.'),
@@ -103,7 +105,7 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
 
   Future<void> _delete(int count) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final ok = await showDialog<bool>(context: context, builder: (_) => _DeleteDialog(count: count));
+    final ok = await showDialog<bool>(context: context, useRootNavigator: false, builder: (_) => _DeleteDialog(count: count));
     if (ok != true || !mounted) return;
     try {
       await (widget.delete ?? CallJournal.delete)(ContactCalls.tailsOf(widget.numbers));
