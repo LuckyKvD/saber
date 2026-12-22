@@ -2196,3 +2196,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Aus dem schwebenden Kontaktfenster erscheinen die Abfragen („Notiz erfassen?“, „Telefonate löschen?“) im Fenster; vorher lagen sie unsichtbar darunter.
 - „Notiz anlegen“ und das Antippen einer Notiz öffnen „Anrufnotizen“ im Kontaktfenster. Das Fenster wird dabei bildschirmfüllend; der Zurück-Pfeil führt zum Kontakt, das Fenster hat dann wieder seine alte Größe.
 - Ist „Anrufnotizen“ dahinter schon geöffnet, wird das Fenster verkleinert und dort zur Seite gesprungen.
+
+## Version 1.58.2 – Anrufnotiz nicht doppelt
+
+- Eine Notizseite erscheint beim Kontakt nur noch einmal, auch wenn mehrere Verbindungen auf sie zeigen (vorher: am Anruf und zusätzlich als eigene Zeile „Anrufnotiz“).
+- Beim Anlegen einer Notiz werden ältere Verbindungen dieses Geräts auf dieselbe Seite ersetzt. Notizseiten werden dabei nicht verändert.

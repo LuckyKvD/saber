@@ -154,4 +154,14 @@ void main() {
     expect(find.ancestor(of: find.byType(AlertDialog), matching: find.byType(SizedBox)).evaluate().any((e) => (e.widget as SizedBox).width == 380), isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  test('Zwei Verbindungen auf dieselbe Seite ergeben nur eine Notiz', () {
+    final ms = t.millisecondsSinceEpoch;
+    CallNoteLink link(int start) => CallNoteLink(tail: '710000001', start: start, page: 0, bookmark: 'Anruf A');
+    final out = ContactCalls.merge(['01710000001'], [call('01710000001', t)], [link(ms + 3000), link(ms)]);
+    expect(out, hasLength(1));
+    expect(out.single.note!.start, ms);
+    // Ohne Eintrag in der Anrufliste ebenfalls nur eine Zeile.
+    expect(ContactCalls.merge(['01710000001'], [], [link(ms + 3000), link(ms)]), hasLength(1));
+  });
 }

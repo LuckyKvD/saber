@@ -268,7 +268,8 @@ abstract class CallNotes {
     final start = c.start.millisecondsSinceEpoch;
     final l = [
       for (final x in _links)
-        if (x.tail != tail || x.start != start) x,
+        // Alte Verbindungen auf dieselbe Seite ersetzt die neue.
+        if (x.tail != tail || (x.start != start && (bookmark.isEmpty || x.bookmark != bookmark))) x,
       CallNoteLink(tail: tail, start: start, page: page, bookmark: bookmark),
     ];
     if (l.length > maxLinks) l.removeRange(0, l.length - maxLinks);

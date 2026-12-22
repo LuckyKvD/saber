@@ -24,6 +24,9 @@ abstract class ContactCalls {
       if (numberTail(n).length >= minDigits) numberTail(n),
   }.toList();
 
+  /// Woran man erkennt, dass zwei Verbindungen dieselbe Seite meinen. Ohne Lesezeichen zählt jede für sich.
+  static String pageKey(CallNoteLink l) => l.bookmark.isEmpty ? '${l.tail}@${l.start}' : '${l.tail}|${l.bookmark}';
+
   /// Anrufliste und Notizen zusammenführen, neueste zuerst. Eine Notiz ohne passenden Eintrag
   /// (älter als die Anrufliste oder auf einem anderen Gerät telefoniert) bleibt als eigene Zeile.
   static List<ContactCall> merge(List<String> numbers, List<CallEntry> log, List<CallNoteLink> links) {
@@ -43,11 +46,18 @@ abstract class ContactCalls {
           if (CallNotes.sameCall(l, hits[i].number, hits[i].date)) ((l.start - hits[i].date.millisecondsSinceEpoch).abs(), i, l),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     final notes = <int, CallNoteLink>{};
+    // Eine Seite ist eine Notiz: Zeigen mehrere Verbindungen auf dieselbe Seite (z. B. eine alte, deren
+    // gelöschte Seite neu angelegt wurde), zählt nur eine.
+    final used = <String>{};
     for (final (_, i, l) in pairs) {
-      if (!notes.containsKey(i) && open.remove(l)) notes[i] = l;
+      if (!notes.containsKey(i) && !used.contains(pageKey(l)) && open.remove(l)) {
+        notes[i] = l;
+        used.add(pageKey(l));
+      }
     }
     final out = <ContactCall>[for (var i = 0; i < hits.length; i++) ContactCall(date: hits[i].date, entry: hits[i], note: notes[i])];
     for (final l in open) {
+      if (!used.add(pageKey(l))) continue;
       out.add(ContactCall(date: DateTime.fromMillisecondsSinceEpoch(l.start), note: l));
     }
     out.sort((a, b) => b.date.compareTo(a.date));
