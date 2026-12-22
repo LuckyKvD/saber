@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/speech.dart';
 import 'package:saber/data/speech_assembler.dart';
 
 void main() {
@@ -23,5 +24,12 @@ void main() {
     a.partial('Zahnarzt am Freitag um 14');
     expect(a.finish('Zahnarzt am Freitag um 14 Uhr.'), 'Zahnarzt am Freitag um 14 Uhr.');
     expect(SpeechAssembler().finish('Milch kaufen'), 'Milch kaufen');
+  });
+
+  test('Titel bekommen ihren Punkt', () {
+    expect(Speech.tidy('dr Meier anrufen'), 'Dr. Meier anrufen');
+    expect(Speech.tidy('Termin bei prof dr meier'), 'Termin bei Prof. Dr. Meier');
+    expect(Speech.tidy('Dr. Meier anrufen'), 'Dr. Meier anrufen');
+    expect(Speech.tidy('Drucker und Profil prüfen'), 'Drucker und Profil prüfen');
   });
 }

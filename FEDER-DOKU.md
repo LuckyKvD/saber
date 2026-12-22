@@ -2212,3 +2212,7 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Diktierter Text nach einem Punkt („Dr. …“, „am 20. …“) soll nicht mehr verloren gehen: Feder gleicht Endergebnis und Zwischenstände ab und fordert beim Live-Diktat keine automatische Zeichensetzung mehr an.
 - Aufgaben: Die Listenwahl steht direkt unter dem Titel. Einfacher Termin-Dialog: Die Kalenderwahl steht direkt unter dem Titel (der große Termin-Editor hatte sie dort schon).
+
+## Version 1.59.2 – „Dr.“ und „Prof.“ im Diktat
+
+- Diktiertes „dr“ und „prof“ vor einem weiteren Wort bekommen den Punkt und werden großgeschrieben.

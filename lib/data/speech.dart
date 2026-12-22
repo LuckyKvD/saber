@@ -54,11 +54,15 @@ abstract class Speech {
     }
   }
 
+  static final _titles = RegExp(r'(?<![\p{L}\p{N}])(dr|prof)(?= \p{L})', caseSensitive: false, unicode: true);
+
   /// Diktierten Text glätten: Leerzeichen bereinigen, Satzanfänge großschreiben.
   /// Echte Rechtschreibkorrektur (Hauptwörter, Kommas) kann Feder nicht; das hängt an der Spracherkennung des Geräts.
   static String tidy(String raw) {
-    final t = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    var t = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (t.isEmpty) return t;
+    // Titel ohne Punkt ergänzen: „dr Meier“ → „Dr. Meier“ (nur, wenn noch ein Wort folgt).
+    t = t.replaceAllMapped(_titles, (m) => '${m[1]!.toLowerCase() == 'dr' ? 'Dr' : 'Prof'}.');
     final b = StringBuffer();
     var up = true;
     for (final r in t.runes) {
