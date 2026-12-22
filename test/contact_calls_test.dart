@@ -9,7 +9,7 @@ void main() {
   final t = DateTime(2026, 3, 10, 9, 30);
   CallEntry call(String number, DateTime date, {int type = 1}) => CallEntry(number: number, type: type, date: date, duration: 75);
   CallNoteLink link(String tail, DateTime date, int page) =>
-      CallNoteLink(tail: tail, start: date.millisecondsSinceEpoch, page: page, bookmark: 'x');
+      CallNoteLink(tail: tail, start: date.millisecondsSinceEpoch, page: page, bookmark: 'x$page');
 
   test('Anrufe und Notizen werden über Nummer und Zeit verbunden', () {
     final old = t.subtract(const Duration(days: 90));
