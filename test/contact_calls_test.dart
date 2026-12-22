@@ -84,4 +84,40 @@ void main() {
     expect(find.text('Noch keine Telefonate festgehalten.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  test('Die Notiz hängt am zeitlich nächsten Gespräch', () {
+    final out = ContactCalls.merge(
+      ['01710000001'],
+      [call('01710000001', t), call('01710000001', t.add(const Duration(minutes: 3)))],
+      [link('710000001', t.add(const Duration(minutes: 3)), 1)],
+    );
+    expect(out.first.note?.page, 1);
+    expect(out.last.note, isNull);
+  });
+
+  testWidgets('Notiz nachträglich anbieten', (tester) async {
+    CallInfo? asked;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ContactCallsSection(
+              name: 'Muster',
+              numbers: const ['01710000001'],
+              load: (_) async => (allowed: true, log: [call('01710000001', t)], links: <CallNoteLink>[]),
+              addNote: (c) async => asked = c,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ListTile));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('contact-call-note-new')));
+    await tester.pumpAndSettle();
+    expect(asked?.start, t);
+    expect(asked?.name, 'Muster');
+    expect(tester.takeException(), isNull);
+  });
 }

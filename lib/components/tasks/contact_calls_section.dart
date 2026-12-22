@@ -1,23 +1,33 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/call_journal.dart';
 import 'package:saber/data/call_log.dart';
 import 'package:saber/data/call_notes.dart';
 import 'package:saber/data/contact_calls.dart';
+import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/pages/editor/editor.dart';
 
 /// Was der Abschnitt „Telefonate“ zeigt.
 typedef ContactCallData = ({bool allowed, List<CallEntry> log, List<CallNoteLink> links});
 
 /// Abschnitt „Telefonate“ im Kontakt: wann telefoniert wurde und wo es eine Anrufnotiz gibt.
 class ContactCallsSection extends StatefulWidget {
-  const ContactCallsSection({super.key, required this.numbers, this.load, this.delete});
+  const ContactCallsSection({super.key, required this.numbers, this.name = '', this.load, this.delete, this.addNote});
 
   final List<String> numbers;
 
   /// Für Tests ersetzbar.
   final Future<ContactCallData> Function(List<String> tails)? load;
 
+  /// Für die Kopfzeile nachträglich erfasster Notizen.
+  final String name;
+
   /// Für Tests ersetzbar.
   final Future<void> Function(List<String> tails)? delete;
+
+  /// Für Tests ersetzbar.
+  final Future<void> Function(CallInfo call)? addNote;
 
   static const shortCount = 3;
 
@@ -32,10 +42,44 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
   ContactCallData? _data;
   var _count = ContactCallsSection.shortCount;
 
+  StreamSubscription<FileOperation>? _notebookWrites;
+  Timer? _later;
+
   @override
   void initState() {
     super.initState();
     _reload();
+    // Das Notizbuch wird erst kurz nach dem Schließen fertig gespeichert: dann noch einmal prüfen.
+    _notebookWrites = FileManager.fileWriteStream.stream.listen((op) {
+      if (!op.filePath.startsWith('${CallNotes.notebook}${Editor.extension}')) return;
+      _later?.cancel();
+      _later = Timer(const Duration(seconds: 1), _reload);
+    });
+  }
+
+  @override
+  void dispose() {
+    _later?.cancel();
+    _notebookWrites?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _offerNote(CallEntry e) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Notiz erfassen?'),
+        content: Text('Zum Telefonat vom ${CallNotes.dateLabel(e.date)}.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Abbrechen')),
+          FilledButton(key: const Key('contact-call-note-new'), onPressed: () => Navigator.of(context).pop(true), child: const Text('Notiz anlegen')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final call = CallInfo(number: e.number, name: widget.name, start: e.date);
+    await (widget.addNote ?? (c) => CallNotes.addFor(context, c))(call);
+    if (mounted) await _reload();
   }
 
   static Future<ContactCallData> _loadDevice(List<String> tails) async {
@@ -93,10 +137,14 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
       leading: Icon(icon, size: 20, color: e != null && e.missed ? Theme.of(context).colorScheme.error : null),
       title: Text(CallNotes.dateLabel(c.date)),
       subtitle: Text(sub),
-      trailing: note == null ? null : const Icon(Icons.edit_note, semanticLabel: 'Notiz öffnen'),
+      trailing: note != null
+          ? const Icon(Icons.edit_note, semanticLabel: 'Notiz öffnen')
+          : e == null
+          ? null
+          : const Icon(Icons.note_add_outlined, size: 20, semanticLabel: 'Notiz erfassen'),
       // Die Seite legt sich über den Dialog; „Zurück“ führt wieder in den Kontakt, Eingaben bleiben erhalten.
       onTap: note == null
-          ? null
+          ? (e == null ? null : () => _offerNote(e))
           : () async {
               await CallNotes.openNote(context, note);
               // Nach der Rückkehr neu prüfen: die Notiz kann gerade gelöscht worden sein.

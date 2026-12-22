@@ -32,12 +32,21 @@ abstract class ContactCalls {
       for (final l in links)
         if (tails.contains(l.tail)) l,
     ];
-    final out = <ContactCall>[];
-    for (final e in log) {
-      if (!tails.contains(numberTail(e.number))) continue;
-      final i = open.indexWhere((l) => CallNotes.sameCall(l, e.number, e.date));
-      out.add(ContactCall(date: e.date, entry: e, note: i < 0 ? null : open.removeAt(i)));
+    final hits = [
+      for (final e in log)
+        if (tails.contains(numberTail(e.number))) e,
+    ];
+    // Jede Notiz geht an das zeitlich nächste passende Gespräch (nicht einfach an das erste im Zeitfenster).
+    final pairs = <(int, int, CallNoteLink)>[
+      for (var i = 0; i < hits.length; i++)
+        for (final l in open)
+          if (CallNotes.sameCall(l, hits[i].number, hits[i].date)) ((l.start - hits[i].date.millisecondsSinceEpoch).abs(), i, l),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    final notes = <int, CallNoteLink>{};
+    for (final (_, i, l) in pairs) {
+      if (!notes.containsKey(i) && open.remove(l)) notes[i] = l;
     }
+    final out = <ContactCall>[for (var i = 0; i < hits.length; i++) ContactCall(date: hits[i].date, entry: hits[i], note: notes[i])];
     for (final l in open) {
       out.add(ContactCall(date: DateTime.fromMillisecondsSinceEpoch(l.start), note: l));
     }

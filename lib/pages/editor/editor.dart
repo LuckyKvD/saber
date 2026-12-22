@@ -5316,10 +5316,13 @@ class EditorState extends State<Editor> {
       final page = coreInfo.pages[index];
       final header = CallNotes.headerFor(info);
       final box = FreeTextBox(
-        rect: Rect.fromLTWH(40, 40, page.size.width - 80, 90),
+        rect: Rect.fromLTWH(40, 40, page.size.width - 80, 130),
       );
       box.quill.controller.document.insert(0, header);
+      // Kopfzeile: fett, rot und etwas größer als der Standardtext.
       box.quill.controller.document.format(0, header.length, flutter_quill.Attribute.bold);
+      box.quill.controller.document.format(0, header.length, const flutter_quill.ColorAttribute('#d32f2f'));
+      box.quill.controller.document.format(0, header.length, flutter_quill.SizeAttribute('${(coreInfo.lineHeight * 1.2).round()}'));
       page.textBoxes.add(box);
       page.bookmark = bookmark;
       listenToQuillChanges(box.quill, index, isTextBox: true);

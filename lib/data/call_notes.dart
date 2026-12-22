@@ -236,7 +236,7 @@ abstract class CallNotes {
         final bytes = await FileManager.readFile('/$dirName/$name');
         if (bytes == null || bytes.isEmpty) continue;
         for (final l in tryParse(utf8.decode(bytes)) ?? const <CallNoteLink>[]) {
-          if (!out.any((x) => x.tail == l.tail && (x.start - l.start).abs() <= matchWindow.inMilliseconds)) out.add(l);
+          if (!out.any((x) => x.tail == l.tail && x.start == l.start)) out.add(l);
         }
       }
     } on Object catch (e) {
@@ -266,7 +266,7 @@ abstract class CallNotes {
     final start = c.start.millisecondsSinceEpoch;
     final l = [
       for (final x in _links)
-        if (!sameCall(x, c.number, c.start)) x,
+        if (x.tail != tail || x.start != start) x,
       CallNoteLink(tail: tail, start: start, page: page, bookmark: bookmark),
     ];
     if (l.length > maxLinks) l.removeRange(0, l.length - maxLinks);
@@ -292,6 +292,21 @@ abstract class CallNotes {
     }
     _pending = info;
     openNotebook(notebook);
+  }
+
+  /// Nachträglich eine Notiz zu einem früheren Gespräch anlegen (Kopfzeile und Verbindung wie während des Anrufs).
+  /// Kehrt zurück, wenn das Notizbuch wieder zu ist.
+  static Future<void> addFor(BuildContext context, CallInfo info) async {
+    final live = _live;
+    if (live != null && _livePath == notebook) {
+      // Das Notizbuch ist darunter schon offen: nicht zweimal öffnen.
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      live(info);
+      messenger?.showSnackBar(const SnackBar(content: Text('Die Seite wurde im geöffneten Notizbuch angelegt.')));
+      return;
+    }
+    _pending = info;
+    await GoRouter.of(context).push(RoutePaths.editFilePath(notebook));
   }
 
   /// Das laufende Gespräch; ohne Angaben (z. B. Gespräch gerade beendet) die aktuelle Zeit ohne Nummer.

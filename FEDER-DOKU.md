@@ -2187,3 +2187,5 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Im Abschnitt „Telefonate“ eines Kontakts löscht „Telefonate löschen“ nach Eingabe von LÖSCHEN alle bisherigen Einträge zu seinen Nummern, samt Verknüpfungen zu Notizen. Die Notizseiten und die Android-Anrufliste bleiben; spätere Anrufe werden wieder festgehalten.
 - Gilt für alle Geräte: eine Löschmarke (`/_Anrufe/loeschen.<Gerät>.json`, letzte neun Ziffern und Zeitpunkt) wird abgeglichen. Jedes Gerät entfernt die Einträge beim nächsten Öffnen aus seinen eigenen Dateien; angezeigt werden sie sofort nach dem Abgleich nicht mehr.
 - Grenzen: Geräte mit älterem Stand beachten die Marke nicht. Ältere Dateiversionen auf dem Server und Gesamtsicherungen können die Einträge noch enthalten.
+- Notiz nachträglich: Im Kontakt ein Telefonat ohne Notiz antippen → „Notiz anlegen“. Feder öffnet „Anrufnotizen“ mit neuer Seite, Kopfzeile mit Datum und Uhrzeit des Gesprächs und Verbindung zum Anruf. Die Seite kommt ans Ende des Notizbuchs.
+- Die Kopfzeile neuer Anrufseiten ist rot, fett und größer. Vorhandene Seiten bleiben, wie sie sind.

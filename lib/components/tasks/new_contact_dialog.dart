@@ -495,7 +495,7 @@ class _NewContactDialogState extends State<NewContactDialog> {
                   ),
                 ],
               ),
-              if (widget.edit case final c?) ContactCallsSection(numbers: [for (final p in c.phones) p.number]),
+              if (widget.edit case final c?) ContactCallsSection(name: c.name, numbers: [for (final p in c.phones) p.number]),
               _field('new-contact-first', _first, 'Vorname', cap: TextCapitalization.words),
               _field('new-contact-last', _last, 'Nachname', cap: TextCapitalization.words),
               _field('new-contact-org', _org, 'Firma', cap: TextCapitalization.words),
