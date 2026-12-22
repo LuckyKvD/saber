@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/audio_marker.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:sbn/quill_styles.dart';
 
@@ -208,6 +209,38 @@ class _TextBoxWidgetState extends State<TextBoxWidget> {
       scrollController: _scroll,
       focusNode: box.quill.focusNode,
     );
+
+    // Feder: Audiosymbol – mit jedem Werkzeug antippbar und verschiebbar, ohne Textfeld-Griffe.
+    if (AudioMarker.isMarker(box)) {
+      final time = AudioMarker.timeOf(box);
+      return Positioned.fromRect(
+        rect: box.rect,
+        child: GestureDetector(
+          key: const Key('audio-marker'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.actions?.onOpenLink(box),
+          onPanStart: widget.readOnly ? null : (_) => _start(),
+          onPanUpdate: widget.readOnly ? null : (d) => _move(d.delta),
+          onPanEnd: widget.readOnly ? null : (_) => _end(),
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: const Color(0xFFD32F2F), borderRadius: BorderRadius.circular(box.rect.height / 2)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: FittedBox(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.mic, color: Colors.white, size: 28),
+                    const SizedBox(width: 6),
+                    Text(time == null ? 'Aufnahme' : AudioMarker.label(time), style: const TextStyle(color: Colors.white, fontSize: 18)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     const m = _handle / 2;
     return Positioned(

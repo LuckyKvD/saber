@@ -86,6 +86,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/components/voice/voice_sheet.dart';
 import 'package:saber/data/voice_notes.dart';
+import 'package:saber/data/audio_marker.dart';
 import 'package:saber/data/nextcloud/own_versions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
@@ -1055,6 +1056,11 @@ class EditorState extends State<Editor> {
     dragPageIndex = onWhichPageIsFocalPoint(details.focalPoint);
     if (dragPageIndex == null) return false;
 
+    // Feder: Auf einem Audiosymbol wird nicht gezeichnet, dort wird es verschoben.
+    final touched = coreInfo.pages[dragPageIndex!];
+    final local = touched.renderBox?.globalToLocal(details.focalPoint);
+    if (local != null && touched.textBoxes.any((b) => AudioMarker.isMarker(b) && b.rect.contains(local))) return false;
+
     if (currentTool == Tool.textEditing) {
       // Feder: Mit Stift (oder Fingerzeichnen) ein Textfeld aufziehen.
       return stows.editorFingerDrawing.value ||
@@ -1606,7 +1612,7 @@ class EditorState extends State<Editor> {
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DiaryVideoPlayerPage(file: m.file!)));
     } else {
       final note = m.voice!.note;
-      await showVoiceSheet(context, noteName: note.isEmpty ? null : note, onInsertText: _insertTranscript);
+      await showVoiceSheet(context, noteName: note.isEmpty ? null : note, onInsertText: _insertTranscript, onRecorded: _addAudioMarker);
     }
     await _reloadDiaryMedia();
   }
@@ -1622,7 +1628,7 @@ class EditorState extends State<Editor> {
 
   /// Sprachaufnahme zu diesem Tagebucheintrag.
   Future<void> _recordDiaryAudio() async {
-    await showVoiceSheet(context, noteName: p.basename(coreInfo.filePath), onInsertText: _insertTranscript);
+    await showVoiceSheet(context, noteName: p.basename(coreInfo.filePath), onInsertText: _insertTranscript, onRecorded: _addAudioMarker);
     await _reloadDiaryMedia();
   }
 
@@ -4247,7 +4253,7 @@ class EditorState extends State<Editor> {
           gestureLocks: _gestureLocks(),
           // Im Tagebuch steht die Sprachaufnahme als Knopf oben in der Leiste, nicht im ⋮-Menü.
           onVoice: VoiceNotes.supported && !Diary.isDiaryPath(coreInfo.filePath)
-              ? () => showVoiceSheet(context, noteName: p.basename(coreInfo.filePath), onInsertText: _insertTranscript)
+              ? () => showVoiceSheet(context, noteName: p.basename(coreInfo.filePath), onInsertText: _insertTranscript, onRecorded: _addAudioMarker)
               : null,
           pickPhoto: _pickPhotos,
           toggleWritingPad: _toggleWritingPad,
@@ -4842,6 +4848,59 @@ class EditorState extends State<Editor> {
     autosaveAfterDelay();
   }
 
+  /// Feder: Nach einer Aufnahme ein verschiebbares, löschbares Audiosymbol auf die aktuelle Seite setzen.
+  void _addAudioMarker(VoiceNote recording) {
+    if (!mounted || coreInfo.readOnly || coreInfo.pages.isEmpty) return;
+    final pageIndex = currentPageIndex.clamp(0, coreInfo.pages.length - 1).toInt();
+    final page = coreInfo.pages[pageIndex];
+    // oben rechts im sichtbaren Teil der Seite, weitere Symbole darunter
+    var visibleTop = 0.0;
+    if (!horizontalPaging) {
+      final screenWidth = MediaQuery.sizeOf(context).width;
+      final fit = math.min(page.size.width, screenWidth) / page.size.width;
+      if (!(_canvasGestureDetectorKey.currentState?.twoUp ?? false)) {
+        final pageTop = CanvasGestureDetector.getTopOfPage(pageIndex: pageIndex, pages: coreInfo.pages, screenWidth: screenWidth);
+        visibleTop = ((-scrollY - pageTop) / fit).clamp(0.0, page.size.height).toDouble();
+      }
+    }
+    final count = page.textBoxes.where(AudioMarker.isMarker).length;
+    final left = math.max(0.0, page.size.width - AudioMarker.width - 24);
+    final top = (visibleTop + 24 + count * (AudioMarker.height + 12)).clamp(0.0, math.max(0.0, page.size.height - AudioMarker.height)).toDouble();
+    final box = FreeTextBox(rect: Rect.fromLTWH(left, top, AudioMarker.width, AudioMarker.height), linkPath: AudioMarker.linkFor(recording.time));
+    box.quill.controller.document.insert(0, 'Aufnahme ${AudioMarker.label(recording.time)}');
+    setState(() {
+      page.textBoxes.add(box);
+      listenToQuillChanges(box.quill, pageIndex, isTextBox: true);
+      createPage(pageIndex);
+      history.recordChange(HistoricTextBoxAdd(pageIndex: pageIndex, box: box));
+    });
+    autosaveAfterDelay();
+  }
+
+  /// Feder: Audiosymbol angetippt: anhören oder Symbol entfernen.
+  Future<void> _openAudioMarker(FreeTextBox box) async {
+    final found = VoiceNotes.supported ? AudioMarker.find(box, VoiceNotes.listAll()) : null;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('Aufnahme ${AudioMarker.label(AudioMarker.timeOf(box) ?? DateTime.now())}'),
+        children: [
+          if (found != null)
+            SimpleDialogOption(onPressed: () => Navigator.of(context).pop('play'), child: const Text('Anhören'))
+          else
+            const Padding(padding: EdgeInsets.fromLTRB(24, 0, 24, 8), child: Text('Die Aufnahme ist auf diesem Gerät nicht vorhanden.')),
+          if (!coreInfo.readOnly)
+            SimpleDialogOption(onPressed: () => Navigator.of(context).pop('remove'), child: const Text('Symbol entfernen (Aufnahme bleibt)')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'remove') _removeTextBox(box);
+    if (choice == 'play' && found != null) {
+      await showVoiceSheet(context, noteName: found.note.isEmpty ? null : found.note);
+    }
+  }
+
   /// Neues Textfeld auf der aktuellen Seite.
   /// Hängt [text] als verschiebbares Textfeld an die gerade sichtbare Stelle der aktuellen Seite. Im Tagebuch (und nur dort)
   /// in Schreibschrift. Nichts davon passiert von selbst: Es wird nur auf Wunsch aufgerufen.
@@ -5201,6 +5260,7 @@ class EditorState extends State<Editor> {
   Future<void> _openLink(FreeTextBox box) async {
     final target = box.linkPath;
     if (target == null || !mounted) return;
+    if (AudioMarker.isMarker(box)) return _openAudioMarker(box);
     if (!FileManager.doesFileExist(target + Editor.extension)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

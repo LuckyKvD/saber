@@ -2189,3 +2189,4 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Grenzen: Geräte mit älterem Stand beachten die Marke nicht. Ältere Dateiversionen auf dem Server und Gesamtsicherungen können die Einträge noch enthalten.
 - Notiz nachträglich: Im Kontakt ein Telefonat ohne Notiz antippen → „Notiz anlegen“. Feder öffnet „Anrufnotizen“ mit neuer Seite, Kopfzeile mit Datum und Uhrzeit des Gesprächs und Verbindung zum Anruf. Die Seite kommt ans Ende des Notizbuchs.
 - Die Kopfzeile neuer Anrufseiten ist rot, fett und größer. Vorhandene Seiten bleiben, wie sie sind.
+- Audiosymbol: Jede Aufnahme, die aus einer offenen Notiz gemacht wird, setzt ein rotes Mikrofon-Symbol mit Datum und Uhrzeit oben rechts auf die aktuelle Seite. Ziehen verschiebt es, Antippen bietet „Anhören“ und „Symbol entfernen“ (die Aufnahme bleibt). Aufnahmen aus der Schnellerfassung außerhalb einer Notiz bekommen kein Symbol, ältere Aufnahmen auch nicht.

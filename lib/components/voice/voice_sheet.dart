@@ -15,25 +15,33 @@ import 'package:saber/pages/calendar/note_reminders_page.dart';
 /// Mit [noteName] gehören neue Aufnahmen zu dieser Notiz und nur ihre werden gelistet;
 /// ohne ist es die Schnellaufnahme und die Liste zeigt alle.
 /// Die Aufnahme beginnt nie von selbst: erst der Knopf „Aufnahme starten“ startet sie.
-Future<void> showVoiceSheet(BuildContext context, {String? noteName, void Function(String text)? onInsertText}) {
+Future<void> showVoiceSheet(
+  BuildContext context, {
+  String? noteName,
+  void Function(String text)? onInsertText,
+  void Function(VoiceNote recording)? onRecorded,
+}) {
   return showModalBottomSheet<void>(useRootNavigator: false, 
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     // Auf Tablets nicht über die ganze Breite.
     constraints: const BoxConstraints(maxWidth: 440),
-    builder: (_) => VoiceSheet(noteName: noteName, onInsertText: onInsertText),
+    builder: (_) => VoiceSheet(noteName: noteName, onInsertText: onInsertText, onRecorded: onRecorded),
   );
 }
 
 class VoiceSheet extends StatefulWidget {
-  const VoiceSheet({super.key, this.noteName, this.onInsertText});
+  const VoiceSheet({super.key, this.noteName, this.onInsertText, this.onRecorded});
 
   final String? noteName;
 
   /// Gesetzt, wenn das Fenster aus einer offenen Notiz kommt: Die Abschrift kann dann (nur auf Wunsch)
   /// als Textfeld an die Notiz gehängt werden.
   final void Function(String text)? onInsertText;
+
+  /// Wird nach jeder gespeicherten Aufnahme gerufen (für das Audiosymbol in der Notiz).
+  final void Function(VoiceNote recording)? onRecorded;
 
   @override
   State<VoiceSheet> createState() => _VoiceSheetState();
@@ -70,7 +78,14 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
     _tick?.cancel();
     _poll?.cancel();
     // Nichts verlieren: laufende Aufnahme beim Schließen speichern
-    if (VoiceNotes.isRecording) unawaited(VoiceNotes.stop());
+    if (VoiceNotes.isRecording) {
+      final recorded = widget.onRecorded;
+      unawaited(
+        VoiceNotes.stop().then((v) {
+          if (v != null) recorded?.call(v);
+        }),
+      );
+    }
     unawaited(VoiceNotes.stopPlay());
     _titleCtl.dispose();
     super.dispose();
@@ -86,6 +101,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
       _recording = false;
       unawaited(
         VoiceNotes.stop().then((v) {
+          if (v != null) widget.onRecorded?.call(v);
           if (!mounted) return;
           _message = v == null ? 'Aufnahme zu kurz, nicht gespeichert.' : 'Aufnahme beendet (App im Hintergrund): ${_clock(v.time)}';
           _reload();
@@ -138,6 +154,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
           v = await VoiceNotes.rename(v, title) ?? v;
         }
         _titleCtl.clear();
+        if (v != null) widget.onRecorded?.call(v);
         _message = v == null ? 'Aufnahme zu kurz, nicht gespeichert.' : 'Gespeichert: ${v.custom.isNotEmpty ? v.custom : _clock(v.time)}';
         _reload();
       } else {
