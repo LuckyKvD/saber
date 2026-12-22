@@ -32,4 +32,12 @@ void main() {
     expect(Speech.tidy('Dr. Meier anrufen'), 'Dr. Meier anrufen');
     expect(Speech.tidy('Drucker und Profil prüfen'), 'Drucker und Profil prüfen');
   });
+
+  test('Hauptwörter werden nach dem Wörterbuch großgeschrieben', () {
+    const words = {'Bericht', 'Zahnarzt', 'am', 'abgeben', 'essen', 'Essen', 'Uhr', 'um', 'Info', 'Meier'};
+    String fix(String t) => Speech.capitalizeNouns(t, words.contains);
+    expect(fix('Bericht am zahnarzt abgeben um 14 uhr'), 'Bericht am Zahnarzt abgeben um 14 Uhr');
+    expect(fix('essen'), 'essen');
+    expect(fix('xyz #bericht info@meier.de'), 'xyz #bericht info@meier.de');
+  });
 }

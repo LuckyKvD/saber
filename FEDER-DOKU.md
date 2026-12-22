@@ -2216,3 +2216,4 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Version 1.59.2 – „Dr.“ und „Prof.“ im Diktat
 
 - Diktiertes „dr“ und „prof“ vor einem weiteren Wort bekommen den Punkt und werden großgeschrieben.
+- Hauptwörter werden beim Diktat nach dem eingebauten deutschen Wörterbuch großgeschrieben (lokal, ohne KI). Wörter werden nicht ausgetauscht.

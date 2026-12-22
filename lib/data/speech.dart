@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:saber/data/spell_check.dart';
 import 'package:saber/data/speech_assembler.dart';
 import 'package:saber/data/voice_notes.dart';
 
@@ -44,9 +45,19 @@ abstract class Speech {
     if (!await VoiceNotes.ensurePermission()) throw StateError('Ohne Mikrofon-Berechtigung geht es nicht.');
     _wire();
     final text = SpeechAssembler();
+    // Wörterbuch schon während des Sprechens laden.
+    final dictionary = SpellCheck.engine;
+    unawaited(dictionary.then<void>((_) {}, onError: (_) {}));
     _onPartial = (p) => onPartial?.call(text.partial(p));
     try {
-      return tidy(text.finish((await _ch.invokeMethod<String>('listen', {'lang': lang})) ?? ''));
+      final heard = tidy(text.finish((await _ch.invokeMethod<String>('listen', {'lang': lang})) ?? ''));
+      if (!lang.startsWith('de')) return heard;
+      try {
+        final hs = await dictionary.timeout(const Duration(seconds: 10));
+        return capitalizeNouns(heard, hs.check);
+      } catch (_) {
+        return heard; // ohne Wörterbuch bleibt der Text, wie er erkannt wurde
+      }
     } on PlatformException catch (e) {
       throw StateError(e.message ?? 'Spracherkennung fehlgeschlagen.');
     } finally {
@@ -56,8 +67,20 @@ abstract class Speech {
 
   static final _titles = RegExp(r'(?<![\p{L}\p{N}])(dr|prof)(?= \p{L})', caseSensitive: false, unicode: true);
 
+  // Nicht anfassen: #Tags, Mail- und Webadressen, Dateinamen.
+  static final _lowerWord = RegExp(r'(?<![\p{L}\p{N}#@._/-])\p{Ll}\p{L}+(?![\p{L}\p{N}@_/]|\.\p{L})', unicode: true);
+
+  /// Schreibt Wörter groß, die das Wörterbuch nur großgeschrieben kennt (Hauptwörter, Namen).
+  /// Wörter, die in beiden Schreibweisen richtig sind („essen“/„Essen“), und unbekannte bleiben.
+  static String capitalizeNouns(String text, bool Function(String word) check) => text.replaceAllMapped(_lowerWord, (m) {
+    final w = m[0]!;
+    if (check(w)) return w;
+    final up = w[0].toUpperCase() + w.substring(1);
+    return check(up) ? up : w;
+  });
+
   /// Diktierten Text glätten: Leerzeichen bereinigen, Satzanfänge großschreiben.
-  /// Echte Rechtschreibkorrektur (Hauptwörter, Kommas) kann Feder nicht; das hängt an der Spracherkennung des Geräts.
+  /// Hauptwörter setzt [capitalizeNouns]; Kommas hängen an der Spracherkennung des Geräts.
   static String tidy(String raw) {
     var t = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (t.isEmpty) return t;
