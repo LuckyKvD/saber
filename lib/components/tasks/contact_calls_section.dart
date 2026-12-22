@@ -9,12 +9,15 @@ typedef ContactCallData = ({bool allowed, List<CallEntry> log, List<CallNoteLink
 
 /// Abschnitt „Telefonate“ im Kontakt: wann telefoniert wurde und wo es eine Anrufnotiz gibt.
 class ContactCallsSection extends StatefulWidget {
-  const ContactCallsSection({super.key, required this.numbers, this.load});
+  const ContactCallsSection({super.key, required this.numbers, this.load, this.delete});
 
   final List<String> numbers;
 
   /// Für Tests ersetzbar.
   final Future<ContactCallData> Function(List<String> tails)? load;
+
+  /// Für Tests ersetzbar.
+  final Future<void> Function(List<String> tails)? delete;
 
   static const shortCount = 3;
 
@@ -36,9 +39,13 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
   }
 
   static Future<ContactCallData> _loadDevice(List<String> tails) async {
-    final links = await CallNotes.existingOnly(await CallNotes.allLinks());
-    final allowed = await CallLogReader.hasPermission();
     await CallJournal.capture();
+    final marks = await CallJournal.deletions();
+    final links = [
+      for (final l in await CallNotes.existingOnly(await CallNotes.allLinks()))
+        if (!CallJournal.isDeleted(l.tail, l.start, marks)) l,
+    ];
+    final allowed = await CallLogReader.hasPermission();
     final log = await CallJournal.forTails(tails);
     return (allowed: allowed, log: log, links: links);
   }
@@ -48,6 +55,18 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
     if (tails.isEmpty) return;
     final d = await (widget.load ?? _loadDevice)(tails);
     if (mounted) setState(() => _data = d);
+  }
+
+  Future<void> _delete(int count) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final ok = await showDialog<bool>(context: context, builder: (_) => _DeleteDialog(count: count));
+    if (ok != true || !mounted) return;
+    try {
+      await (widget.delete ?? CallJournal.delete)(ContactCalls.tailsOf(widget.numbers));
+    } on Object {
+      messenger?.showSnackBar(const SnackBar(content: Text('Löschen nicht möglich. Es wurde nichts oder nur ein Teil entfernt.')));
+    }
+    if (mounted) await _reload();
   }
 
   static String _duration(int seconds) {
@@ -119,6 +138,13 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
                 onPressed: () => setState(() => _count = ContactCallsSection.shortCount),
                 child: const Text('Weniger zeigen'),
               ),
+            if (calls.isNotEmpty)
+              TextButton.icon(
+                key: const Key('contact-calls-delete'),
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('Telefonate löschen'),
+                onPressed: () => _delete(calls.length),
+              ),
           ],
         ),
         if (!d.allowed)
@@ -134,4 +160,49 @@ class _ContactCallsSectionState extends State<ContactCallsSection> {
       ],
     );
   }
+}
+
+class _DeleteDialog extends StatefulWidget {
+  const _DeleteDialog({required this.count});
+
+  final int count;
+
+  @override
+  State<_DeleteDialog> createState() => _DeleteDialogState();
+}
+
+class _DeleteDialogState extends State<_DeleteDialog> {
+  var _word = '';
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Telefonate löschen?'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Alle ${widget.count} Telefonate mit den Nummern dieses Kontakts werden auf allen Geräten gelöscht, '
+            'auch die Verknüpfungen zu Notizen. Das lässt sich nicht rückgängig machen.\n\n'
+            'Die Notizseiten und die Android-Anrufliste bleiben. Teilen sich mehrere Kontakte eine Nummer, gilt es für alle.',
+          ),
+          TextField(
+            key: const Key('contact-calls-delete-word'),
+            decoration: const InputDecoration(labelText: 'Zum Bestätigen LÖSCHEN eingeben'),
+            textCapitalization: TextCapitalization.characters,
+            onChanged: (v) => setState(() => _word = v.trim()),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Abbrechen')),
+      FilledButton(
+        key: const Key('contact-calls-delete-ok'),
+        onPressed: _word == 'LÖSCHEN' ? () => Navigator.of(context).pop(true) : null,
+        child: const Text('Löschen'),
+      ),
+    ],
+  );
 }

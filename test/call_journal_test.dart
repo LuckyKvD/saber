@@ -36,6 +36,18 @@ void main() {
     expect([for (final l in out) l.page], [1, 2]);
   });
 
+  test('Löschmarke gilt bis zum Zeitpunkt, spätere Anrufe bleiben', () {
+    final ms = t.millisecondsSinceEpoch;
+    final marks = CallJournal.mergeMarks([
+      {'710000001': ms - 1000},
+      CallJournal.tryParseMarks(CallJournal.encodeMarks({'710000001': ms}))!,
+    ]);
+    expect(CallJournal.isDeleted('710000001', ms, marks), isTrue);
+    expect(CallJournal.isDeleted('710000001', ms + 1, marks), isFalse);
+    expect(CallJournal.isDeleted('710000002', ms, marks), isFalse);
+    expect(CallJournal.tryParseMarks('kaputt'), isNull);
+  });
+
   test('Notiz-Sprung folgt dem Lesezeichen', () {
     expect(CallNotes.takeJump(CallNotes.notebook, ['a', 'b']), isNull);
   });

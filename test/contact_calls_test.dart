@@ -56,4 +56,32 @@ void main() {
     expect(find.byType(ListTile), findsNWidgets(5));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Löschen erst nach Eingabe von LÖSCHEN', (tester) async {
+    List<String>? deleted;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ContactCallsSection(
+              numbers: const ['01710000001'],
+              load: (_) async => (allowed: true, log: deleted == null ? [call('01710000001', t)] : <CallEntry>[], links: <CallNoteLink>[]),
+              delete: (tails) async => deleted = tails,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('contact-calls-delete')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.byKey(const Key('contact-calls-delete-ok'))).onPressed, isNull);
+    await tester.enterText(find.byKey(const Key('contact-calls-delete-word')), 'LÖSCHEN');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('contact-calls-delete-ok')));
+    await tester.pumpAndSettle();
+    expect(deleted, ['710000001']);
+    expect(find.text('Noch keine Telefonate festgehalten.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

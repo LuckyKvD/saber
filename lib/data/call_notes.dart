@@ -245,6 +245,22 @@ abstract class CallNotes {
     return out;
   }
 
+  /// Verknüpfungen dieses Geräts entfernen, die [deleted] meldet (Löschen je Kontakt). Die Seiten bleiben.
+  static Future<void> removeDeleted(bool Function(String tail, int start) deleted) async {
+    final bytes = await FileManager.readFile(_ownFile);
+    if (bytes == null || bytes.isEmpty) return;
+    final old = tryParse(utf8.decode(bytes, allowMalformed: true));
+    if (old == null) return;
+    final kept = [
+      for (final l in old)
+        if (!deleted(l.tail, l.start)) l,
+    ];
+    if (kept.length == old.length) return;
+    _links = kept;
+    changes.value++;
+    await FileManager.writeFile(_ownFile, utf8.encode(encode(kept)), awaitWrite: true);
+  }
+
   static Future<void> record(CallInfo c, int page, String bookmark) async {
     final tail = numberTail(c.number);
     final start = c.start.millisecondsSinceEpoch;

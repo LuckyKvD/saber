@@ -2181,3 +2181,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Wurde eine Notizseite (oder das ganze Notizbuch) gelöscht, zeigt der Kontakt dort kein Notiz-Symbol mehr; der Anruf selbst bleibt stehen.
 - Ein Tipp auf eine inzwischen gelöschte Notiz springt nicht mehr ins Leere, sondern meldet „Diese Notiz wurde gelöscht.“
+
+## Version 1.58.0 – Telefonate je Kontakt löschen
+
+- Im Abschnitt „Telefonate“ eines Kontakts löscht „Telefonate löschen“ nach Eingabe von LÖSCHEN alle bisherigen Einträge zu seinen Nummern, samt Verknüpfungen zu Notizen. Die Notizseiten und die Android-Anrufliste bleiben; spätere Anrufe werden wieder festgehalten.
+- Gilt für alle Geräte: eine Löschmarke (`/_Anrufe/loeschen.<Gerät>.json`, letzte neun Ziffern und Zeitpunkt) wird abgeglichen. Jedes Gerät entfernt die Einträge beim nächsten Öffnen aus seinen eigenen Dateien; angezeigt werden sie sofort nach dem Abgleich nicht mehr.
+- Grenzen: Geräte mit älterem Stand beachten die Marke nicht. Ältere Dateiversionen auf dem Server und Gesamtsicherungen können die Einträge noch enthalten.

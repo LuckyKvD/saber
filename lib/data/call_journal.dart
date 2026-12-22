@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:saber/data/call_list.dart' show numberTail;
 import 'package:saber/data/call_log.dart';
+import 'package:saber/data/call_notes.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
 import 'package:saber/data/prefs.dart';
@@ -27,6 +28,104 @@ abstract class CallJournal {
   static const overlap = Duration(days: 2);
 
   static Future<void>? _running;
+
+  // ----------------------------------------------------------- Löschen je Kontakt
+  //
+  // Jedes Gerät schreibt nur eigene Dateien. Damit eine Löschung trotzdem überall gilt, legt es eine
+  // Löschmarke ab (`loeschen.<Gerät>.json`: Nummern-Ende → Zeitpunkt). Alles bis dahin wird nirgends mehr
+  // angezeigt, und jedes Gerät entfernt es beim nächsten Lauf aus seinen eigenen Dateien.
+
+  static final _markName = RegExp(r'^loeschen\.[A-Za-z0-9]+\.json$');
+
+  static bool isDeleted(String tail, int ms, Map<String, int> marks) => ms <= (marks[tail] ?? -1);
+
+  static String encodeMarks(Map<String, int> marks) => jsonEncode({'v': 1, 'until': marks});
+
+  static Map<String, int>? tryParseMarks(String text) {
+    try {
+      final j = jsonDecode(text);
+      if (j is! Map || j['v'] != 1) return null;
+      return {
+        for (final e in (j['until'] as Map).entries)
+          if (e.value is int) e.key as String: e.value as int,
+      };
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Je Nummern-Ende gilt der späteste Zeitpunkt aller Geräte.
+  static Map<String, int> mergeMarks(Iterable<Map<String, int>> all) {
+    final out = <String, int>{};
+    for (final m in all) {
+      for (final e in m.entries) {
+        if (e.value > (out[e.key] ?? -1)) out[e.key] = e.value;
+      }
+    }
+    return out;
+  }
+
+  static List<CallEntry> _withoutDeleted(List<CallEntry> list, Map<String, int> marks) => [
+    for (final e in list)
+      if (!isDeleted(numberTail(e.number), e.date.millisecondsSinceEpoch, marks)) e,
+  ];
+
+  static Future<Map<String, int>?> _readMarks(String name) async {
+    final bytes = await FileManager.readFile('/$dirName/$name');
+    if (bytes == null || bytes.isEmpty) return null;
+    return tryParseMarks(utf8.decode(bytes, allowMalformed: true));
+  }
+
+  /// Löschmarken aller Geräte.
+  static Future<Map<String, int>> deletions() async {
+    final all = <Map<String, int>>[];
+    for (final n in await _files(_markName)) {
+      try {
+        all.add(await _readMarks(n) ?? const {});
+      } on Object catch (e) {
+        _log.warning('Löschmarke $n nicht lesbar: $e');
+      }
+    }
+    return mergeMarks(all);
+  }
+
+  /// Alle bisherigen Telefonate mit diesen Nummern-Enden löschen: Journal und Verknüpfungen zu Notizen.
+  /// Die Notizseiten selbst und die Android-Anrufliste bleiben. Spätere Anrufe werden wieder festgehalten.
+  static Future<void> delete(List<String> tails, {DateTime? now}) async {
+    while (_running != null) {
+      await _running;
+    }
+    final done = _delete(tails, (now ?? DateTime.now()).millisecondsSinceEpoch);
+    _running = done.then((_) {}, onError: (_) {}).whenComplete(() => _running = null);
+    await done;
+  }
+
+  static Future<void> _delete(List<String> tails, int until) async {
+    await stows.pdfDeviceId.waitUntilRead();
+    final me = PdfStateSync.deviceId;
+    final name = 'loeschen.$me.json';
+    final path = '/$dirName/$name';
+    final old = FileManager.getFile(path).existsSync() ? await _readMarks(name) : const <String, int>{};
+    // Eine vorhandene, aber unlesbare Datei nie überschreiben.
+    if (old == null) throw StateError('Löschmarke nicht lesbar');
+    final mine = mergeMarks([old, {for (final t in tails) t: until}]);
+    await FileManager.writeFile(path, utf8.encode(encodeMarks(mine)), awaitWrite: true);
+    await _purge(me);
+  }
+
+  /// Gelöschtes aus den eigenen Dateien dieses Geräts entfernen.
+  static Future<void> _purge(String me) async {
+    final marks = await deletions();
+    if (marks.isEmpty) return;
+    for (final n in await _files(_name)) {
+      if (_name.firstMatch(n)!.group(1) != me) continue;
+      final entries = await _read(n);
+      if (entries == null) continue;
+      final kept = _withoutDeleted(entries, marks);
+      if (kept.length != entries.length) await FileManager.writeFile('/$dirName/$n', utf8.encode(encode(kept)), awaitWrite: true);
+    }
+    await CallNotes.removeDeleted((tail, ms) => isDeleted(tail, ms, marks));
+  }
 
   static String monthOf(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
 
@@ -82,12 +181,12 @@ abstract class CallJournal {
     return out;
   }
 
-  static Future<List<String>> _files() async {
+  static Future<List<String>> _files(RegExp pattern) async {
     final dir = Directory('${FileManager.documentsDirectory}/$dirName');
     if (!dir.existsSync()) return const [];
     return [
       await for (final f in dir.list())
-        if (f is File && _name.hasMatch(f.path.split(Platform.pathSeparator).last)) f.path.split(Platform.pathSeparator).last,
+        if (f is File && pattern.hasMatch(f.path.split(Platform.pathSeparator).last)) f.path.split(Platform.pathSeparator).last,
     ];
   }
 
@@ -103,21 +202,25 @@ abstract class CallJournal {
 
   static Future<void> _capture() async {
     try {
-      if (!await CallLogReader.hasPermission()) return;
       await stows.pdfDeviceId.waitUntilRead();
       final me = PdfStateSync.deviceId;
+      // Löschungen anderer Geräte auch ohne Anrufliste (Tablet) nachvollziehen.
+      await _purge(me);
+      if (!await CallLogReader.hasPermission()) return;
       final own = [
-        for (final n in await _files())
+        for (final n in await _files(_name))
           if (_name.firstMatch(n)!.group(1) == me) n,
       ]..sort();
       var since = 0; // Beim ersten Mal die ganze Anrufliste übernehmen.
-      if (own.isNotEmpty) {
-        final newest = await _read(own.last);
-        if (newest != null && newest.isNotEmpty) {
-          since = newest.last.date.millisecondsSinceEpoch - overlap.inMilliseconds;
+      for (final n in own.reversed) {
+        final entries = await _read(n);
+        if (entries != null && entries.isNotEmpty) {
+          since = entries.last.date.millisecondsSinceEpoch - overlap.inMilliseconds;
+          break;
         }
       }
-      await store(await CallLogReader.since(since), me);
+      // Gelöschtes nicht aus der Android-Anrufliste zurückholen.
+      await store(_withoutDeleted(await CallLogReader.since(since), await deletions()), me);
     } on Object catch (e) {
       _log.warning('Anrufjournal nicht aktualisiert: $e');
     }
@@ -147,13 +250,13 @@ abstract class CallJournal {
   /// Alle festgehaltenen Anrufe aller Geräte zu den Nummern-Enden [tails].
   static Future<List<CallEntry>> forTails(List<String> tails) async {
     final all = <CallEntry>[];
-    for (final n in await _files()) {
+    for (final n in await _files(_name)) {
       try {
         all.addAll(await _read(n) ?? const []);
       } on Object catch (e) {
         _log.warning('Anrufjournal $n nicht lesbar: $e');
       }
     }
-    return select(all, tails.toSet());
+    return select(_withoutDeleted(all, await deletions()), tails.toSet());
   }
 }
