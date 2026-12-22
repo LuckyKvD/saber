@@ -16,6 +16,7 @@ import 'package:saber/data/ai/ai_tasks.dart';
 import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/net_status.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tasks/contact_search.dart';
 import 'package:saber/pages/ai/ai_create_dialog.dart';
 import 'package:saber/pages/ai/ai_dialog.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
@@ -174,7 +175,7 @@ class _MailComposePageState extends State<MailComposePage> {
   final _focus = FocusNode();
   late var _showCc = d.cc.isNotEmpty || d.bcc.isNotEmpty;
   var _dirty = false;
-  List<({String label, String email})> _contacts = const [];
+  List<({String label, String email, DavContact? contact})> _contacts = const [];
   TextEditingController? _active;
   String _query = '';
 
@@ -214,6 +215,7 @@ class _MailComposePageState extends State<MailComposePage> {
 
   Future<void> _loadContacts() async {
     final list = <String, String>{};
+    final cards = <String, DavContact>{};
     // Zuletzt gesehene Absender aus der Mail-Datenbank.
     try {
       for (final r in widget.db.db.select('SELECT from_name, from_addr, max(date) AS d FROM msgs WHERE from_addr <> \'\' GROUP BY lower(from_addr) ORDER BY d DESC LIMIT 800')) {
@@ -228,11 +230,12 @@ class _MailComposePageState extends State<MailComposePage> {
         for (final e in c.emails) {
           if (e.trim().isEmpty) continue;
           list[e.toLowerCase()] = c.name.isEmpty ? e : '${c.name} <$e>';
+          cards[e.toLowerCase()] = c;
         }
       }
     } catch (_) {}
     if (!mounted) return;
-    setState(() => _contacts = [for (final e in list.entries) (label: e.value, email: e.key)]);
+    setState(() => _contacts = [for (final e in list.entries) (label: e.value, email: e.key, contact: cards[e.key])]);
   }
 
   void _onAddressChanged(TextEditingController c) {
@@ -256,9 +259,15 @@ class _MailComposePageState extends State<MailComposePage> {
     setState(() => _query = '');
   }
 
-  List<({String label, String email})> get _suggestions {
+  List<({String label, String email, DavContact? contact})> get _suggestions {
     if (_query.isEmpty) return const [];
-    return _contacts.where((c) => c.label.toLowerCase().contains(_query)).take(6).toList();
+    // Treffer in Name oder Adresse zuerst, danach Treffer in den übrigen Feldern des Kontakts.
+    final direct = [for (final c in _contacts) if (c.label.toLowerCase().contains(_query)) c];
+    final other = [
+      for (final c in _contacts)
+        if (c.contact != null && !c.label.toLowerCase().contains(_query) && ContactSearch.matches(c.contact!, _query)) c,
+    ];
+    return [...direct, ...other].take(6).toList();
   }
 
   void _syncDraft() {

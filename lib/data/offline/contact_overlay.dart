@@ -34,6 +34,10 @@ abstract class ContactOverlay {
                   if (a is List) [for (final x in a) '$x'],
               ],
               urls: [for (final u in (d['urls'] as List?) ?? const []) '$u'],
+              extra: [
+                for (final k in const ['org', 'note'])
+                  if (d[k] is String && (d[k] as String).isNotEmpty) d[k] as String,
+              ],
               href: localHref(uid),
               pending: true,
             ),

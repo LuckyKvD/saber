@@ -8,6 +8,7 @@ import 'package:saber/components/launcher/media_bar.dart';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:saber/data/tasks/contact_search.dart';
 import 'package:saber/pages/browser/bookmarks_page.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/components/tasks/task_editor.dart';
@@ -592,7 +593,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 ? _allContacts
                 : [
                     for (final k in _allContacts)
-                      if (k.name.toLowerCase().contains(q) || k.phones.any((p) => p.number.replaceAll(' ', '').contains(q.replaceAll(' ', '')))) k,
+                      if (ContactSearch.matches(k, q)) k,
                   ];
             return AlertDialog(
               title: const Text('Kontakte wählen'),
@@ -605,7 +606,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                       key: const Key('contact-search'),
                       decoration: const InputDecoration(
                         prefixIcon: Icon(Icons.search),
-                        hintText: 'Name oder Nummer suchen',
+                        hintText: 'In allen Feldern suchen',
                         isDense: true,
                       ),
                       onChanged: (v) => set(() => query = v),

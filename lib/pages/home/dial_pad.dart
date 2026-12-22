@@ -8,6 +8,7 @@ import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/tasks/contact_avatar.dart';
+import 'package:saber/data/tasks/contact_search.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/components/tasks/contact_actions.dart';
 import 'package:saber/data/call_list.dart';
@@ -20,13 +21,13 @@ import 'package:saber/data/phone_state.dart';
 String dialDigits(String s) => s.replaceAll(RegExp(r'[^0-9*#+]'), '');
 
 /// Kontakte, deren Nummer die eingetippten Ziffern enthält (ohne Leerzeichen und Striche).
-/// Mit [name] zusätzlich Treffer im Namen. Höchstens [limit] Treffer.
+/// Mit [name] zusätzlich Treffer in allen Feldern des Kontakts. Höchstens [limit] Treffer.
 List<DavContact> matchContacts(List<DavContact> all, {String digits = '', String name = '', int limit = 50}) {
   final d = dialDigits(digits);
   final q = name.trim().toLowerCase();
   final out = <DavContact>[];
   for (final c in all) {
-    final byName = q.isNotEmpty && c.name.toLowerCase().contains(q);
+    final byName = q.isNotEmpty && ContactSearch.matches(c, q);
     final byNumber = d.isNotEmpty && c.phones.any((p) => dialDigits(p.number).contains(d));
     if ((q.isEmpty && d.isEmpty) || byName || byNumber) out.add(c);
     if (out.length >= limit) break;
@@ -484,7 +485,7 @@ class _DialPadState extends State<_DialPad> {
         var q = '';
         return StatefulBuilder(
           builder: (ctx, setS) {
-            final shown = q.isEmpty ? all : [for (final c in all) if (c.name.toLowerCase().contains(q)) c];
+            final shown = q.isEmpty ? all : [for (final c in all) if (ContactSearch.matches(c, q)) c];
             return SafeArea(
               child: SizedBox(
                 height: MediaQuery.of(ctx).size.height * 0.7,
@@ -495,7 +496,7 @@ class _DialPadState extends State<_DialPad> {
                       child: TextField(contextMenuBuilder: federContextMenu, 
                         key: const Key('dial-log-pick-search'),
                         autofocus: true,
-                        decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Kontakt suchen'),
+                        decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'In allen Feldern suchen'),
                         onChanged: (v) => setS(() => q = v.trim().toLowerCase()),
                       ),
                     ),
@@ -663,7 +664,7 @@ class _DialPadState extends State<_DialPad> {
                 key: const Key('dial-search'),
                 controller: _search,
                 autofocus: true,
-                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Name oder Nummer suchen', isDense: true),
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'In allen Feldern suchen', isDense: true),
                 onChanged: (_) => setState(() {}),
               ),
             ),

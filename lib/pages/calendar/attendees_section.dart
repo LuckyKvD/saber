@@ -1,6 +1,7 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calendar/attendee.dart';
+import 'package:saber/data/tasks/contact_search.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
 
 /// Teilnehmer eines Termins: hinzufügen (aus den Kontakten oder per E-Mail-Adresse), Rolle
@@ -163,7 +164,7 @@ class _AddDialogState extends State<_AddDialog> {
     for (final c in ContactsHost.cache) {
       for (final m in c.emails) {
         if (!Attendee.valid(m) || widget.taken.contains(Attendee.key(m))) continue;
-        if (q.isEmpty || c.name.toLowerCase().contains(q) || m.toLowerCase().contains(q)) {
+        if (ContactSearch.matches(c, q) || m.toLowerCase().contains(q)) {
           out.add(Attendee(email: m.trim(), name: c.name));
         }
         if (out.length >= 6) return out;

@@ -4,6 +4,7 @@ import 'package:saber/data/ablage/ablage_search.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/offline/offline_queue.dart';
+import 'package:saber/data/tasks/contact_search.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 
@@ -132,17 +133,7 @@ abstract class GlobalSources {
   static List<GlobalHit> contacts(GlobalMatcher m, Iterable<DavContact> contacts, {bool fuzzy = false}) {
     final out = <GlobalHit>[];
     for (final c in contacts) {
-      final r = m.match(
-        [c.name],
-        [
-          ...c.emails,
-          for (final p in c.phones) p.number,
-          ...c.categories,
-          for (final a in c.addresses) ...a.skip(1),
-          ...c.urls,
-        ],
-        fuzzy: fuzzy,
-      );
+      final r = m.match([c.name], ContactSearch.others(c), fuzzy: fuzzy);
       if (r == null) continue;
       out.add(GlobalHit(
         kind: GlobalKind.kontakt,

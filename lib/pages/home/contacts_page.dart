@@ -425,7 +425,7 @@ class _ContactsPageState extends State<ContactsPage> {
                 decoration: InputDecoration(
                   isDense: true,
                   prefixIcon: const Icon(Icons.search),
-                  hintText: 'Name, Nummer, E-Mail, Gruppe',
+                  hintText: 'In allen Feldern suchen',
                   suffixIcon: _search.text.isEmpty ? null : Row(mainAxisSize: MainAxisSize.min, children: [PhoneCallSuffix(controller: _search), IconButton(icon: const Icon(Icons.clear), onPressed: () => setState(_search.clear))]),
                   border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(24))),
                 ),

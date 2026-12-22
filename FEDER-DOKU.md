@@ -2201,3 +2201,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Eine Notizseite erscheint beim Kontakt nur noch einmal, auch wenn mehrere Verbindungen auf sie zeigen (vorher: am Anruf und zusätzlich als eigene Zeile „Anrufnotiz“).
 - Beim Anlegen einer Notiz werden ältere Verbindungen dieses Geräts auf dieselbe Seite ersetzt. Notizseiten werden dabei nicht verändert.
+
+## Version 1.59.0 – Kontaktsuche in allen Feldern
+
+- Gesucht wird in Name, Firma, Abteilung, Titel, Nummern, Fax, E-Mail, Straße, PLZ, Ort, Land, Geburtstag, Gruppen, Webadresse, Notiz und eigenen Feldern.
+- Gilt in der Kontaktverwaltung, der Gesamtsuche, der Wähltastatur, der Favoritenwahl, beim Einladen zu Terminen und bei den Empfänger-Vorschlägen der Mail (dort nur Kontakte mit E-Mail-Adresse).
+- Mehrere Wörter müssen alle vorkommen, auch in verschiedenen Feldern.

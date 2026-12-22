@@ -1,3 +1,4 @@
+import 'package:saber/data/tasks/contact_search.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 
 /// Sortierung der Kontaktliste.
@@ -64,23 +65,11 @@ abstract class ContactGroups {
     return of(c).any((g) => _key(g) == k);
   }
 
-  static String _digits(String s) => s.replaceAll(RegExp(r'\D'), '');
-
-  /// Filtert nach Suchtext (Name, E-Mail, Rufnummer, Gruppe) und Gruppe.
-  static List<DavContact> filter(Iterable<DavContact> contacts, {String query = '', String? group}) {
-    final q = _key(query);
-    final qd = _digits(query);
-    return [
-      for (final c in contacts)
-        if ((group == null || inGroup(c, group)) &&
-            (q.isEmpty ||
-                _key(c.name).contains(q) ||
-                c.emails.any((e) => _key(e).contains(q)) ||
-                of(c).any((g) => _key(g).contains(q)) ||
-                (qd.length >= 3 && c.phones.any((p) => _digits(p.number).contains(qd)))))
-          c,
-    ];
-  }
+  /// Filtert nach Suchtext (alle Felder, siehe [ContactSearch]) und Gruppe.
+  static List<DavContact> filter(Iterable<DavContact> contacts, {String query = '', String? group}) => [
+    for (final c in contacts)
+      if ((group == null || inGroup(c, group)) && ContactSearch.matches(c, query)) c,
+  ];
 
   static String _lastWord(String name) {
     final p = name.trim().split(RegExp(r'\s+'));

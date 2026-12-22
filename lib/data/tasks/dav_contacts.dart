@@ -31,6 +31,7 @@ class DavContact {
     this.birthday = '',
     this.addresses = const [],
     this.urls = const [],
+    this.extra = const [],
     this.pending = false,
   });
 
@@ -53,6 +54,9 @@ class DavContact {
   final List<List<String>> addresses;
   final List<String> urls;
 
+  /// Alle übrigen lesbaren Angaben der vCard (Firma, Notiz, Titel, eigene Felder …), nur für die Suche.
+  final List<String> extra;
+
   /// Wartet noch auf die Übertragung nach Nextcloud (nur lokal vorgemerkt, wird nicht gespeichert).
   final bool pending;
 
@@ -66,6 +70,7 @@ class DavContact {
     String? birthday,
     List<List<String>>? addresses,
     List<String>? urls,
+    List<String>? extra,
     bool? pending,
   }) => DavContact(
     uid: uid,
@@ -78,6 +83,7 @@ class DavContact {
     birthday: birthday ?? this.birthday,
     addresses: addresses ?? this.addresses,
     urls: urls ?? this.urls,
+    extra: extra ?? this.extra,
     pending: pending ?? this.pending,
   );
 
@@ -106,6 +112,7 @@ class DavContact {
     if (birthday.isNotEmpty) 'b': birthday,
     if (addresses.isNotEmpty) 'a': addresses,
     if (urls.isNotEmpty) 'w': urls,
+    if (extra.isNotEmpty) 'x': extra,
   };
 
   static DavContact? fromJson(Object? o) {
@@ -139,6 +146,7 @@ class DavContact {
           if (a is List) [for (final x in a) '$x'],
       ],
       urls: [for (final u in (o['w'] as List?) ?? const []) '$u'],
+      extra: [for (final x in (o['x'] as List?) ?? const []) '$x'],
     );
   }
 }
@@ -589,6 +597,16 @@ abstract class DavContacts {
     return 'Telefon';
   }
 
+  static const _noSearch = {'VERSION', 'PRODID', 'REV', 'LOGO', 'KEY', 'SOUND', 'X-ABADR', 'X-ABSHOWAS', 'X-ABLABEL'};
+
+  /// Lesbarer Text einer sonstigen Eigenschaft; leer bei Technischem und eingebetteten Dateien.
+  static String _searchValue(String prop, String params, String value) {
+    final p = params.toLowerCase();
+    if (_noSearch.contains(prop) || p.contains('base64') || p.contains('encoding=b') || value.startsWith('data:')) return '';
+    final text = value.split(RegExp(r'(?<!\\)[;,]')).map(_unescape).map((s) => s.trim()).where((s) => s.isNotEmpty).join(' ');
+    return text.length > 4000 ? text.substring(0, 4000) : text;
+  }
+
   /// Liest alle vCards aus [text] (auch mehrere hintereinander).
   /// Kontakte aus vollständigen vCards (`href` → Karte); jeder Kontakt bekommt seine Adresse.
   static List<DavContact> fromCards(Map<String, String> cards) => [
@@ -606,6 +624,7 @@ abstract class DavContacts {
     var bday = '';
     var adrs = <List<String>>[];
     var urls = <String>[];
+    var extra = <String>[];
     Uint8List? photo;
     var inCard = false;
     for (final raw in unfolded.split(RegExp(r'\r?\n'))) {
@@ -621,6 +640,7 @@ abstract class DavContacts {
         bday = '';
         adrs = <List<String>>[];
         urls = <String>[];
+        extra = <String>[];
         photo = null;
         continue;
       }
@@ -628,7 +648,7 @@ abstract class DavContacts {
         if (inCard) {
           final name = (fn ?? nameFromN ?? '').trim();
           if (name.isNotEmpty || phones.isNotEmpty) {
-            out.add(DavContact(uid: uid ?? name, name: name.isEmpty ? phones.first.number : name, phones: phones, categories: cats, photo: photo, emails: mails, birthday: bday, addresses: adrs, urls: urls));
+            out.add(DavContact(uid: uid ?? name, name: name.isEmpty ? phones.first.number : name, phones: phones, categories: cats, photo: photo, emails: mails, birthday: bday, addresses: adrs, urls: urls, extra: extra));
           }
         }
         inCard = false;
@@ -654,8 +674,14 @@ abstract class DavContacts {
           final first = p.length > 1 ? _unescape(p[1]) : '';
           final last = _unescape(p.first);
           nameFromN = [first, last].where((s) => s.trim().isNotEmpty).join(' ');
+          // Weitere Vornamen und Titel für die Suche.
+          final more = p.skip(2).map(_unescape).join(' ').trim();
+          if (more.isNotEmpty) extra.add(more);
         case 'TEL':
-          if (params.toLowerCase().contains('fax')) break;
+          if (params.toLowerCase().contains('fax')) {
+            extra.add(_unescape(value).trim());
+            break;
+          }
           var number = _unescape(value).trim();
           if (number.toLowerCase().startsWith('tel:')) number = number.substring(4);
           if (number.isNotEmpty) phones.add(DavPhone(_label(params), number));
@@ -686,6 +712,9 @@ abstract class DavContacts {
               if (bytes.length <= maxPhotoBytes) photo = bytes;
             }
           } catch (_) {}
+        default:
+          final text = _searchValue(prop, params, value);
+          if (text.isNotEmpty) extra.add(text);
       }
     }
     return out;
