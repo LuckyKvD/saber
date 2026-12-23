@@ -261,7 +261,7 @@ abstract class AblageFeder {
       res = EditResult(EditOutcome.unchanged, doc);
     } else if (doc.blob != edit.blob || current.any((d) => d.id == edit.docId && d.conflictCopy)) {
       // Auch bei einem inzwischen entstandenen Konflikt: als eigene Datei, damit keine Fassung verschwindet.
-      // Auf einem anderen Gerät wurde inzwischen auch geändert: beide Fassungen behalten, die Bearbeitung als eigene Datei.
+      // Inzwischen anderswo geändert: beide Fassungen behalten, die Bearbeitung als eigene Datei.
       String two(int v) => v.toString().padLeft(2, '0');
       final dot = edit.name.lastIndexOf('.');
       final mark = ' (Bearbeitung ${two(t.day)}.${two(t.month)}.${t.year})';

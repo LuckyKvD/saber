@@ -756,9 +756,9 @@ class _PresEditorPageState extends State<PresEditorPage> {
             itemBuilder: (_) => [
               for (final e in _transitions.entries) CheckedPopupMenuItem(value: e.key, checked: _slide.transition == e.key, child: Text(e.value)),
               const PopupMenuDivider(),
-              for (final e in _speeds.entries) CheckedPopupMenuItem(value: 'ms:${e.key}', checked: _slide.transitionMs == e.key, child: Text(e.value)),
-              const PopupMenuDivider(),
               PopupMenuItem(value: 'all:${_slide.transition}', child: const Text('Auf alle Folien anwenden')),
+              const PopupMenuDivider(),
+              for (final e in _speeds.entries) CheckedPopupMenuItem(value: 'ms:${e.key}', checked: _slide.transitionMs == e.key, child: Text(e.value)),
             ],
           ),
           _colorMenu('pres-background', 'Folienhintergrund', Icons.format_color_fill, (c) {

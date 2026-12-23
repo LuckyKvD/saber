@@ -135,6 +135,7 @@ void main() {
     final d = (await AblageFeder.put(store, name: 'A.fdoc', bytes: _t('alt'), folder: 'Dokumente', existing: const [])).native;
     final e = await AblageFeder.startEdit(store, d, files, edits);
     files.m[e.workPath] = _t('meine');
+    Directory('${tmp.path}/Feder-Ablage').deleteSync(recursive: true);
     final r = await AblageFeder.finishEdit(store, e, files, edits, const []);
     expect(r.outcome, EditOutcome.savedAsNew);
     expect(r.doc!.folder, 'Eingang');
