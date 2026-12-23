@@ -364,7 +364,7 @@ class _MediathekTabState extends State<_MediathekTab> {
           onTap: () => unawaited(_play(i)),
           leading: _Thumb(item: i, watched: p.watched),
           title: Text(i.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text([i.subtitle, _date(i.timestamp)].where((s) => s.isNotEmpty).join(' · ') + (i.description.isEmpty ? '' : '\n${i.description}'), maxLines: 3, overflow: TextOverflow.ellipsis),
+          subtitle: Text([i.subtitle, if (i.timestamp * 1000 > DateTime.now().millisecondsSinceEpoch) 'TV-Termin ${_date(i.timestamp)}' else _date(i.timestamp)].where((s) => s.isNotEmpty).join(' · ') + (i.description.isEmpty ? '' : '\n${i.description}'), maxLines: 3, overflow: TextOverflow.ellipsis),
           isThreeLine: i.description.isNotEmpty,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,

@@ -39,40 +39,6 @@ abstract class PresOps {
     return renumber([for (final p in paras) _para(p, bullet: off ? null : '1.')]);
   }
 
-  /// Text eines Feldes zum Bearbeiten: je Ebene zwei Leerzeichen davor.
-  static String editText(List<PptxPara> paras) => paras.map((p) => '${'  ' * p.level}${p.text}').join('\n');
-
-  /// Aus dem bearbeiteten Text wieder Absätze. Unveränderte Zeilen behalten
-  /// ihre Formatierung, neue übernehmen die der Zeile an derselben Stelle.
-  static List<PptxPara> applyText(List<PptxPara> old, String text) {
-    final lines = text.split('\n');
-    final out = <PptxPara>[];
-    for (var n = 0; n < lines.length; n++) {
-      var line = lines[n];
-      var level = 0;
-      while (line.startsWith('  ') && level < 8) {
-        line = line.substring(2);
-        level++;
-      }
-      final from = old.isEmpty ? null : old[n < old.length ? n : old.length - 1];
-      if (from != null && n < old.length && from.text == line && from.level == level) {
-        out.add(from);
-        continue;
-      }
-      final r = from == null || from.runs.isEmpty ? const PptxRun('') : from.runs.first;
-      out.add(
-        PptxPara(
-          [r.copyWith(text: line)],
-          align: from?.align ?? 0,
-          // Eine neu ein- oder ausgerückte Nummer zählt auf ihrer Ebene neu.
-          bullet: from != null && from.level != level && isNumbered(from) ? '1.' : from?.bullet,
-          level: level,
-        ),
-      );
-    }
-    return renumber(out);
-  }
-
   /// Neue Tabelle mit hervorgehobener Kopfzeile.
   static PptxShape table(int rows, int cols, {required double slideWidth, required double slideHeight}) {
     final w = slideWidth * 0.8;

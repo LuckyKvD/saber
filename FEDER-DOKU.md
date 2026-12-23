@@ -2248,3 +2248,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Schriftarten je Textfeld oder Tabelle (in Feder enthaltene Schriften), auch „für alle Folien“.
 - Dateien mit Masterfolie, Schriftarten oder Übergängen öffnet ein Stand vor 1.62.0 nicht (statt Teile zu verlieren).
 - Kino: Die Bibliotheksdatei wird nacheinander und absturzsicher geschrieben, mit Sicherung des vorherigen Stands. Eine beschädigte Datei wird aufgehoben und nach Möglichkeit gerettet (sonst verschwand der Kino-Knopf).
+
+## Version 1.63.0 – Text auf der Folie, mehr Übergänge, Animationen
+
+- Text wird direkt auf der Folie bearbeitet (Objekt antippen, noch einmal antippen). Schrift, Größe, Fett, Kursiv und Farbe gelten für die Markierung, ohne Markierung für das als Nächstes Getippte. Ausrichtung, Aufzählung, Nummerierung und Einrücken gelten für die berührten Absätze.
+- Neue Übergänge: Würfel, Umblättern, Reinfallen, Rausfallen.
+- Einfache Animationen je Objekt (Erscheinen, Einblenden, von links, von unten, Vergrößern): beim Vortrag erscheint je Antippen ein Objekt, in der Reihenfolge von hinten nach vorne. Auf dem zweiten Bildschirm wird jeder Schritt eingeblendet.
+- `.pptx`-Kopie: Würfel und Umblättern mit Ersatzübergang für ältere Programme; Animationen werden mitgeschrieben und wieder eingelesen.
+- `.fpres` Fassung 3 nur, wenn Animationen oder neue Übergänge vorkommen.
+- Mediathek: Die Suche mit Begriff zeigt auch Folgen, die schon abrufbar sind, aber erst später im Fernsehen laufen.

@@ -2,58 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/pres_ops.dart';
 
-/// Text eines Feldes bearbeiten. Zwei Leerzeichen am Zeilenanfang sind eine Ebene.
-class PresTextDialog extends StatefulWidget {
-  const PresTextDialog({super.key, required this.text});
-  final String text;
-
-  @override
-  State<PresTextDialog> createState() => _PresTextDialogState();
-}
-
-class _PresTextDialogState extends State<PresTextDialog> {
-  late final _ctrl = TextEditingController(text: widget.text);
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  /// Die Zeile mit dem Cursor eine Ebene ein- oder ausrücken.
-  void _indent(bool deeper) {
-    final text = _ctrl.text;
-    final at = _ctrl.selection.baseOffset < 0 ? text.length : _ctrl.selection.baseOffset;
-    final start = at == 0 ? 0 : text.lastIndexOf('\n', at - 1) + 1;
-    if (deeper) {
-      _ctrl.value = TextEditingValue(text: text.replaceRange(start, start, '  '), selection: TextSelection.collapsed(offset: at + 2));
-    } else if (text.startsWith('  ', start)) {
-      _ctrl.value = TextEditingValue(text: text.replaceRange(start, start + 2, ''), selection: TextSelection.collapsed(offset: at - 2 < start ? start : at - 2));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Row(
-        children: [
-          const Expanded(child: Text('Text')),
-          IconButton(key: const Key('pres-outdent'), tooltip: 'Zeile ausrücken', icon: const Icon(Icons.format_indent_decrease), onPressed: () => _indent(false)),
-          IconButton(key: const Key('pres-indent'), tooltip: 'Zeile einrücken', icon: const Icon(Icons.format_indent_increase), onPressed: () => _indent(true)),
-        ],
-      ),
-      content: SizedBox(
-        width: 480,
-        child: TextField(key: const Key('pres-text-field'), controller: _ctrl, autofocus: true, minLines: 3, maxLines: 10, keyboardType: TextInputType.multiline),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
-        FilledButton(key: const Key('pres-text-ok'), onPressed: () => Navigator.pop(context, _ctrl.text), child: const Text('Übernehmen')),
-      ],
-    );
-  }
-}
-
 /// Zeilen und Spalten einer neuen Tabelle.
 class PresTableSizeDialog extends StatefulWidget {
   const PresTableSizeDialog({super.key});

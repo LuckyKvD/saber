@@ -98,7 +98,9 @@ abstract class MediathekApi {
     ],
     'sortBy': 'timestamp',
     'sortOrder': 'desc',
-    'future': false,
+    // Vorab veröffentlichte Folgen tragen den späteren TV-Termin: bei einer
+    // Suche nach Titel gehören sie dazu, beim Stöbern ohne Begriff nicht.
+    'future': text.trim().isNotEmpty,
     'offset': offset,
     'size': size,
     if (minMinutes > 0) 'duration_min': minMinutes * 60,

@@ -9,10 +9,12 @@ import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/pres_codec.dart';
 import 'package:saber/data/pptx/pres_fonts.dart';
 import 'package:saber/data/pptx/pres_ops.dart';
+import 'package:saber/data/pptx/pres_rich_text.dart';
 import 'package:saber/data/presentations.dart';
 import 'package:saber/pages/pptx/pptx_present_page.dart';
 import 'package:saber/pages/pptx/pptx_viewer_page.dart';
 import 'package:saber/pages/pptx/pres_dialogs.dart';
+import 'package:saber/pages/pptx/pres_text_field.dart';
 
 /// Editor für Feder-Präsentationen. Speichert von selbst.
 class PresEditorPage extends StatefulWidget {
@@ -51,7 +53,32 @@ class _PresEditorPageState extends State<PresEditorPage> {
     'Nachtblau': 0xFF14213D,
   };
 
-  static const _transitions = <String, String>{'': 'Kein Übergang', 'fade': 'Überblenden', 'push': 'Schieben', 'wipe': 'Wischen'};
+  static const _transitions = <String, String>{
+    '': 'Kein Übergang',
+    'fade': 'Überblenden',
+    'push': 'Schieben',
+    'wipe': 'Wischen',
+    'cube': 'Würfel',
+    'page': 'Umblättern',
+    'fallin': 'Reinfallen',
+    'fallout': 'Rausfallen',
+  };
+
+  static const _anims = <String, String>{
+    '': 'Keine Animation',
+    'appear': 'Erscheinen',
+    'fade': 'Einblenden',
+    'fly': 'Von links hereinfliegen',
+    'rise': 'Von unten hereinfliegen',
+    'zoom': 'Vergrößern',
+  };
+
+  /// Das Objekt, dessen Text gerade auf der Folie bearbeitet wird.
+  int? _editing;
+  PresRichController? _rich;
+  final _textFocus = FocusNode();
+  var _seenRevision = 0;
+  var _editRemembered = false;
 
   double _width = 960, _height = 540;
   var _slides = <PptxSlide>[];
@@ -102,6 +129,8 @@ class _PresEditorPageState extends State<PresEditorPage> {
   void dispose() {
     AppRestart.removeSaver(_saver);
     unawaited(_save());
+    _rich?.dispose();
+    _textFocus.dispose();
     _notes.dispose();
     super.dispose();
   }
@@ -140,6 +169,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
 
   void _undoLast() {
     if (_undo.isEmpty) return;
+    _endEdit();
     final s = _undo.removeLast();
     setState(() {
       _slides = List.of(s.slides);
@@ -154,6 +184,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   }
 
   void _goto(int i) => setState(() {
+    _endEdit();
     _page = i;
     _selected = null;
     _notesTyping = false;
@@ -174,6 +205,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   // Masterfolie
 
   void _openMaster() {
+    _endEdit();
     if (_masterSlide == null) {
       _remember();
       final current = _slides[_page];
@@ -192,6 +224,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   }
 
   void _closeMaster() => setState(() {
+    _endEdit();
     _editingMaster = false;
     _selected = null;
   });
@@ -199,6 +232,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   void _removeMaster() {
     final m = _masterSlide;
     if (m == null) return;
+    _endEdit();
     _remember();
     setState(() {
       _slides = [for (final s in _slides) s.background == null && s.backgroundImage == null ? s.copyWith(background: m.background) : s];
@@ -214,6 +248,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   void _font(String value) {
     if (value == 'all') {
       final font = _firstRun.font;
+      _endEdit();
       _remember();
       PptxPara para(PptxPara p) => PptxPara([for (final r in p.runs) r.copyWith(font: font, clearFont: font == null)], align: p.align, bullet: p.bullet, level: p.level);
       PptxShape shape(PptxShape s) {
@@ -241,6 +276,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   }
 
   Future<void> _saveTemplate() async {
+    _endEdit();
     final ctrl = TextEditingController(text: widget.path.substring(widget.path.lastIndexOf('/') + 1));
     final name = await showDialog<String>(
       useRootNavigator: false,
@@ -268,6 +304,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
 
   void _moveSlide(int from, int to) {
     if (from == to) return;
+    _endEdit();
     _remember();
     final current = _slides[_page];
     setState(() {
@@ -299,6 +336,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   void _setShape(int i, PptxShape shape) => _setSlide(_slide.copyWith(shapes: List.of(_slide.shapes)..[i] = shape));
 
   void _addShape(PptxShape shape) {
+    _endEdit();
     _remember();
     _setSlide(_slide.copyWith(shapes: [..._slide.shapes, shape]));
     setState(() => _selected = _slide.shapes.length - 1);
@@ -307,6 +345,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   // Folien
 
   void _addSlide() {
+    _endEdit();
     _remember();
     var next = PresCodec.contentSlide(background: _slide.background);
     if (_masterSlide != null && _slide.background == null) next = next.copyWith(clearBackground: true);
@@ -316,6 +355,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   }
 
   void _slideAction(int i, String action) {
+    _endEdit();
     _remember();
     var target = i;
     setState(() {
@@ -340,13 +380,52 @@ class _PresEditorPageState extends State<PresEditorPage> {
 
   // Objekte
 
-  Future<void> _editText(int i) async {
-    final shape = _slide.shapes[i];
-    final old = PresOps.editText(shape.paras);
-    final text = await showDialog<String>(useRootNavigator: false, context: context, builder: (_) => PresTextDialog(text: old));
-    if (!mounted || text == null || text == old) return;
+  void _startEdit(int i) {
+    if (_editing == i) return;
+    _endEdit();
+    final rich = PresRichController(_slide.shapes[i].paras)..addListener(_onRich);
+    setState(() {
+      _selected = i;
+      _editing = i;
+      _rich = rich;
+      _seenRevision = rich.revision;
+      _editRemembered = false;
+    });
+  }
+
+  /// Jede Änderung steht sofort in der Folie und wird von selbst gespeichert.
+  void _onRich() {
+    final rich = _rich, i = _editing;
+    if (rich == null || i == null || !mounted) return;
+    if (rich.revision == _seenRevision) {
+      setState(() {});
+      return;
+    }
+    _seenRevision = rich.revision;
+    if (!_editRemembered) {
+      _remember();
+      _editRemembered = true;
+    }
+    _setShape(i, _slide.shapes[i].copyWith(paras: rich.toParas()));
+  }
+
+  void _endEdit() {
+    final rich = _rich;
+    if (rich == null) return;
+    rich.removeListener(_onRich);
+    _rich = null;
+    _editing = null;
+    _textFocus.unfocus();
+    // Erst freigeben, wenn das Textfeld verschwunden ist.
+    WidgetsBinding.instance.addPostFrameCallback((_) => rich.dispose());
+    if (mounted) setState(() {});
+  }
+
+  void _animate(String value) {
+    final i = _selected, s = _shape;
+    if (i == null || s == null) return;
     _remember();
-    _setShape(i, shape.copyWith(paras: PresOps.applyText(shape.paras, text)));
+    _setShape(i, s.copyWith(anim: value));
   }
 
   Future<void> _editTable(int i) async {
@@ -364,6 +443,12 @@ class _PresEditorPageState extends State<PresEditorPage> {
   }
 
   void _list(List<PptxPara> Function(List<PptxPara>) change) {
+    final rich = _rich;
+    if (rich != null) {
+      rich.changeLines(change);
+      _textFocus.requestFocus();
+      return;
+    }
     final i = _selected, s = _shape;
     if (i == null || s == null) return;
     _remember();
@@ -384,6 +469,16 @@ class _PresEditorPageState extends State<PresEditorPage> {
 
   /// Ändert das Aussehen aller Abschnitte des gewählten Textfelds.
   void _style({PptxRun Function(PptxRun)? run, int Function(int)? align}) {
+    final rich = _rich;
+    if (rich != null) {
+      // Schrift gilt für die Markierung, die Ausrichtung für deren Absätze.
+      if (run != null) rich.applyStyle(run);
+      if (align != null) {
+        rich.changeLines((paras) => [for (final p in paras) PptxPara(p.runs, align: align(p.align), bullet: p.bullet, level: p.level)]);
+      }
+      _textFocus.requestFocus();
+      return;
+    }
     final i = _selected, s = _shape;
     if (i == null || s == null) return;
     _remember();
@@ -409,6 +504,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   static PptxRun _with(PptxRun r, {bool? bold, bool? italic, double? size, int? color}) => r.copyWith(bold: bold, italic: italic, size: size, color: color);
 
   PptxRun get _firstRun {
+    if (_rich != null) return _rich!.current;
     final t = _shape?.table;
     final paras = t == null ? _shape?.paras ?? const <PptxPara>[] : [for (final r in t.rows) for (final c in r.cells) ...c.paras];
     for (final p in paras) {
@@ -439,6 +535,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   void _deleteShape() {
     final i = _selected;
     if (i == null) return;
+    _endEdit();
     _remember();
     _setSlide(_slide.copyWith(shapes: List.of(_slide.shapes)..removeAt(i)));
     setState(() => _selected = null);
@@ -447,6 +544,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   void _toFront(bool front) {
     final i = _selected;
     if (i == null) return;
+    _endEdit();
     _remember();
     final shapes = List.of(_slide.shapes);
     final s = shapes.removeAt(i);
@@ -457,6 +555,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   }
 
   Future<void> _present(bool second) async {
+    _endEdit();
     await _save();
     if (!mounted) return;
     final last = await Navigator.of(context).push<int>(
@@ -516,7 +615,12 @@ class _PresEditorPageState extends State<PresEditorPage> {
           }, none: _masterSlide != null && !_editingMaster, noneLabel: 'Wie Masterfolie'),
           if (text || table) ...[
             const SizedBox(height: 24, child: VerticalDivider()),
-            if (text) _button('pres-edit-text', 'Text bearbeiten', Icons.edit, () => _editText(_selected!)),
+            if (text && _editing == null) _button('pres-edit-text', 'Text bearbeiten', Icons.edit, () => _startEdit(_selected!)),
+            if (_editing != null) ...[
+              _button('pres-edit-done', 'Text fertig', Icons.check, _endEdit),
+              _button('pres-outdent', 'Ausrücken', Icons.format_indent_decrease, () => _rich!.indent(-1)),
+              _button('pres-indent', 'Einrücken', Icons.format_indent_increase, () => _rich!.indent(1)),
+            ],
             if (table) _button('pres-edit-table', 'Tabelle bearbeiten', Icons.edit_note, () => _editTable(_selected!)),
             PopupMenuButton<String>(
               key: const Key('pres-font'),
@@ -540,16 +644,24 @@ class _PresEditorPageState extends State<PresEditorPage> {
             }),
             _button('pres-align', 'Ausrichtung', Icons.format_align_center, () => _style(align: (a) => (a + 1) % 3)),
             if (text) ...[
-              _button('pres-bullets', 'Aufzählung', Icons.format_list_bulleted, () => _list(PresOps.toggleBullets), active: s.paras.isNotEmpty && s.paras.every(PresOps.isBulleted)),
-              _button('pres-numbers', 'Nummerierung', Icons.format_list_numbered, () => _list(PresOps.toggleNumbers), active: s.paras.isNotEmpty && s.paras.every(PresOps.isNumbered)),
+              _button('pres-bullets', 'Aufzählung', Icons.format_list_bulleted, () => _list(PresOps.toggleBullets), active: _rich != null ? _rich!.currentLine.bullet != null && !RegExp(r'^\d+\.$').hasMatch(_rich!.currentLine.bullet!) : s.paras.isNotEmpty && s.paras.every(PresOps.isBulleted)),
+              _button('pres-numbers', 'Nummerierung', Icons.format_list_numbered, () => _list(PresOps.toggleNumbers), active: _rich != null ? RegExp(r'^\d+\.$').hasMatch(_rich!.currentLine.bullet ?? '') : s.paras.isNotEmpty && s.paras.every(PresOps.isNumbered)),
               _colorMenu('pres-fill', 'Füllfarbe', Icons.square_rounded, (c) {
                 _remember();
-                _setShape(_selected!, s.copyWith(fill: c, clearFill: c == null));
+                _setShape(_selected!, _slide.shapes[_selected!].copyWith(fill: c, clearFill: c == null));
               }, none: true),
             ],
           ],
           if (s != null) ...[
             const SizedBox(height: 24, child: VerticalDivider()),
+            if (!_editingMaster)
+              PopupMenuButton<String>(
+                key: const Key('pres-anim'),
+                tooltip: 'Animation',
+                icon: Icon(Icons.auto_awesome_motion_outlined, color: s.anim.isEmpty ? null : Colors.blue),
+                onSelected: _animate,
+                itemBuilder: (_) => [for (final e in _anims.entries) CheckedPopupMenuItem(value: e.key, checked: s.anim == e.key, child: Text(e.value))],
+              ),
             _button('pres-front', 'Nach vorne', Icons.flip_to_front, () => _toFront(true)),
             _button('pres-back', 'Nach hinten', Icons.flip_to_back, () => _toFront(false)),
             _button('pres-delete', 'Objekt löschen', Icons.delete_outline, _deleteShape),
@@ -571,12 +683,15 @@ class _PresEditorPageState extends State<PresEditorPage> {
               children: [
                 Positioned.fill(
                   child: GestureDetector(
-                    onTap: () => setState(() => _selected = null),
-                    child: PptxSlideView(deck: _deck, slide: _slide),
+                    onTap: () {
+                      _endEdit();
+                      setState(() => _selected = null);
+                    },
+                    child: PptxSlideView(deck: _editingMaster ? PptxDeck(width: _width, height: _height, slides: _slides) : _deck, slide: _shownSlide),
                   ),
                 ),
                 for (var i = 0; i < _slide.shapes.length; i++) _handle(i, k),
-                if (_shape != null) _resizer(_selected!, k),
+                if (_shape != null && _editing == null) _resizer(_selected!, k),
               ],
             );
           },
@@ -585,12 +700,33 @@ class _PresEditorPageState extends State<PresEditorPage> {
     );
   }
 
+  /// Die Folie ohne den Text, der gerade im Textfeld steht.
+  PptxSlide get _shownSlide {
+    final i = _editing;
+    if (i == null) return _slide;
+    return _slide.copyWith(shapes: List.of(_slide.shapes)..[i] = _slide.shapes[i].copyWith(paras: const []));
+  }
+
   /// Unsichtbare Fläche über einem Objekt: antippen wählt, ziehen verschiebt.
   Widget _handle(int i, double k) {
     final s = _slide.shapes[i];
     final active = i == _selected;
     final empty = s.kind == PptxKind.text && !s.hasText;
     final canText = s.kind == PptxKind.text || s.kind == PptxKind.shape;
+    if (i == _editing) {
+      return Positioned(
+        key: Key('pres-shape-$i'),
+        left: s.x * k,
+        top: s.y * k,
+        width: (s.w * k).clamp(40, double.infinity),
+        height: (s.h * k).clamp(24, double.infinity),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(border: Border.all(color: Colors.blue, width: 2)),
+          child: PresTextField(shape: s, controller: _rich!, focus: _textFocus, k: k),
+        ),
+      );
+    }
     return Positioned(
       key: Key('pres-shape-$i'),
       left: s.x * k,
@@ -601,10 +737,11 @@ class _PresEditorPageState extends State<PresEditorPage> {
         behavior: HitTestBehavior.opaque,
         onTap: () {
           if (active && canText) {
-            unawaited(_editText(i));
+            _startEdit(i);
           } else if (active && s.table != null) {
             unawaited(_editTable(i));
           } else {
+            _endEdit();
             setState(() => _selected = i);
           }
         },
@@ -752,7 +889,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
           ),
         _toolbar(),
         Expanded(child: Padding(padding: const EdgeInsets.all(12), child: _canvas())),
-        if (!_editingMaster) Padding(
+        if (!_editingMaster && _editing == null) Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
           child: TextField(
             key: const Key('pres-notes'),
@@ -776,7 +913,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
           ? main
           : box.maxWidth >= 600
           ? Row(children: [SizedBox(width: 160, child: _strip(Axis.vertical)), const VerticalDivider(width: 1), Expanded(child: main)])
-          : Column(children: [Expanded(child: main), SizedBox(height: 100, child: _strip(Axis.horizontal))]),
+          : Column(children: [Expanded(child: main), if (_editing == null) SizedBox(height: 100, child: _strip(Axis.horizontal))]),
     );
   }
 

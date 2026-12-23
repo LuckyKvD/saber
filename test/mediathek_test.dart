@@ -31,7 +31,9 @@ void main() {
     expect(q.last, {'fields': ['channel'], 'query': 'ARD'});
     expect(j['duration_min'], 2700);
     expect(j['offset'], 30);
-    expect(j['future'], false);
+    // Mit Suchbegriff auch vorab veröffentlichte Folgen (späterer TV-Termin).
+    expect(j['future'], true);
+    expect((jsonDecode(MediathekApi.body(channel: 'ARD')) as Map)['future'], false);
     expect((jsonDecode(MediathekApi.body()) as Map)['queries'], isEmpty);
     expect((jsonDecode(MediathekApi.body()) as Map).containsKey('duration_min'), isFalse);
   });

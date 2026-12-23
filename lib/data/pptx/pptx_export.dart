@@ -60,8 +60,10 @@ abstract class PptxExport {
           ? '<p:bg><p:bgPr><a:blipFill><a:blip r:embed="${image(slide.backgroundImage!)}"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>'
           : '<p:bg><p:bgPr>${_solid(slide.background ?? 0xFFFFFFFF)}<a:effectLst/></p:bgPr></p:bg>';
       final shapes = StringBuffer();
+      final animated = <(int, String)>[];
       var id = 2;
       for (final s in slide.shapes) {
+        if (s.anim.isNotEmpty && s.kind != PptxKind.unsupported) animated.add((id, s.anim));
         switch (s.kind) {
           case PptxKind.image:
             shapes.write(_picture(id++, s, image(s.image!)));
@@ -83,7 +85,7 @@ abstract class PptxExport {
         );
         override('ppt/notesSlides/notesSlide$n.xml', 'presentationml.notesSlide');
       }
-      add('ppt/slides/slide$n.xml', '<p:sld $_ns><p:cSld>$background<p:spTree>$_tree$shapes</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${_transition(slide.transition)}</p:sld>');
+      add('ppt/slides/slide$n.xml', '<p:sld $_ns><p:cSld>$background<p:spTree>$_tree$shapes</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${_transition(slide.transition)}${_timing(animated)}</p:sld>');
       add('ppt/slides/_rels/slide$n.xml.rels', _relations(rels));
       override('ppt/slides/slide$n.xml', 'presentationml.slide');
       slideIds.write('<p:sldId id="${255 + n}" r:id="rId${100 + n}"/>');
@@ -142,8 +144,59 @@ abstract class PptxExport {
     'fade' => '<p:transition><p:fade/></p:transition>',
     'push' => '<p:transition><p:push dir="l"/></p:transition>',
     'wipe' => '<p:transition><p:wipe dir="l"/></p:transition>',
+    'fallin' => '<p:transition><p:cover dir="d"/></p:transition>',
+    'fallout' => '<p:transition><p:pull dir="d"/></p:transition>',
+    // Würfel und Umblättern kennen erst neuere Programme; ältere zeigen den Ersatz.
+    'cube' => _newer('p14', 'http://schemas.microsoft.com/office/powerpoint/2010/main', '<p14:prism/>', '<p:push dir="l"/>'),
+    'page' => _newer('p15', 'http://schemas.microsoft.com/office/powerpoint/2012/main', '<p15:prstTrans prst="pageCurlSingle"/>', '<p:wipe dir="l"/>'),
     _ => '',
   };
+
+  static String _newer(String prefix, String ns, String effect, String fallback) =>
+      '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+      '<mc:Choice xmlns:$prefix="$ns" Requires="$prefix"><p:transition spd="slow">$effect</p:transition></mc:Choice>'
+      '<mc:Fallback><p:transition spd="slow">$fallback</p:transition></mc:Fallback></mc:AlternateContent>';
+
+  /// Animationen: je Antippen erscheint ein Objekt.
+  static String _timing(List<(int, String)> animated) {
+    if (animated.isEmpty) return '';
+    var n = 2;
+    String visible(int shape) =>
+        '<p:set><p:cBhvr><p:cTn id="${++n}" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>'
+        '<p:tgtEl><p:spTgt spid="$shape"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr>'
+        '<p:to><p:strVal val="visible"/></p:to></p:set>';
+    String move(int shape, String attr, String from, String to) =>
+        '<p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="${++n}" dur="500" fill="hold"/>'
+        '<p:tgtEl><p:spTgt spid="$shape"/></p:tgtEl><p:attrNameLst><p:attrName>$attr</p:attrName></p:attrNameLst></p:cBhvr>'
+        '<p:tavLst><p:tav tm="0"><p:val><p:strVal val="$from"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="$to"/></p:val></p:tav></p:tavLst></p:anim>';
+    final clicks = StringBuffer();
+    for (final (shape, anim) in animated) {
+      final preset = switch (anim) { 'fade' => 10, 'fly' => 2, 'rise' => 2, 'zoom' => 23, _ => 1 };
+      final subtype = switch (anim) { 'fly' => 8, 'rise' => 4, 'zoom' => 16, _ => 0 };
+      final outer = ++n, middle = ++n, effect = ++n;
+      final set = visible(shape);
+      final extra = switch (anim) {
+        'fade' =>
+          '<p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="${++n}" dur="500"/><p:tgtEl><p:spTgt spid="$shape"/></p:tgtEl></p:cBhvr></p:animEffect>',
+        'fly' => '${move(shape, 'ppt_x', '0-#ppt_w/2', '#ppt_x')}${move(shape, 'ppt_y', '#ppt_y', '#ppt_y')}',
+        'rise' => '${move(shape, 'ppt_x', '#ppt_x', '#ppt_x')}${move(shape, 'ppt_y', '1+#ppt_h/2', '#ppt_y')}',
+        'zoom' => '${move(shape, 'ppt_w', '0', '#ppt_w')}${move(shape, 'ppt_h', '0', '#ppt_h')}',
+        _ => '',
+      };
+      clicks.write(
+        '<p:par><p:cTn id="$outer" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst>'
+        '<p:par><p:cTn id="$middle" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
+        '<p:par><p:cTn id="$effect" presetID="$preset" presetClass="entr" presetSubtype="$subtype" fill="hold" nodeType="clickEffect">'
+        '<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>$set$extra</p:childTnLst></p:cTn></p:par>'
+        '</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+      );
+    }
+    return '<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>'
+        '<p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>$clicks</p:childTnLst></p:cTn>'
+        '<p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>'
+        '<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>'
+        '</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>';
+  }
 
   static String imageExtension(Uint8List b) {
     if (b.length > 3 && b[0] == 0x89 && b[1] == 0x50) return 'png';

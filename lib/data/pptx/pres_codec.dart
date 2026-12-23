@@ -8,9 +8,10 @@ import 'package:saber/data/pptx/pptx_model.dart';
 /// gespeichert. Maße in Punkt.
 abstract class PresCodec {
   /// Höchste verständliche Fassung. Fassung 2 (Masterfolie, Schriften,
-  /// Übergänge) wird nur geschrieben, wenn davon etwas vorkommt: ältere
-  /// Feder-Stände öffnen solche Dateien nicht, statt Teile zu verlieren.
-  static const version = 2;
+  /// Übergänge) und 3 (Animationen, weitere Übergänge) werden nur geschrieben,
+  /// wenn davon etwas vorkommt: ältere Feder-Stände öffnen solche Dateien
+  /// nicht, statt Teile zu verlieren.
+  static const version = 3;
 
   /// Eine leere Präsentation im Format 16:9 mit einer Titelfolie.
   static PptxDeck blank() => PptxDeck(width: 960, height: 540, slides: [titleSlide()]);
@@ -69,7 +70,9 @@ abstract class PresCodec {
         (o.table?.rows.any((r) => r.cells.any((c) => c.paras.any((p) => p.runs.any((r) => r.font != null)))) ?? false);
     final newer = master != null || deck.slides.any((s) => s.transition.isNotEmpty || s.shapes.any(fonts));
     return jsonEncode({
-      'fpres': newer ? 2 : 1,
+      'fpres': deck.slides.any((s) => !const {'', 'fade', 'push', 'wipe'}.contains(s.transition) || s.shapes.any((o) => o.anim.isNotEmpty))
+          ? 3
+          : (newer ? 2 : 1),
       'w': deck.width,
       'h': deck.height,
       'media': media,
@@ -113,6 +116,7 @@ abstract class PresCodec {
         ],
       },
     if (o.label != null) 'lb': o.label,
+    if (o.anim.isNotEmpty) 'an': o.anim,
   };
 
   static Map<String, Object?> _para(PptxPara p) => {
@@ -197,6 +201,7 @@ abstract class PresCodec {
               ],
             ),
       label: o['lb'] as String?,
+      anim: o['an'] as String? ?? '',
     );
   }
 

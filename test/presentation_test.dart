@@ -8,6 +8,7 @@ import 'package:saber/data/pptx/pptx_import.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/pres_codec.dart';
 import 'package:saber/data/pptx/pres_ops.dart';
+import 'package:saber/data/pptx/pres_rich_text.dart';
 import 'package:saber/pages/pptx/pres_editor_page.dart';
 
 // Ein gültiges PNG mit 1 × 1 Bildpunkt.
@@ -97,16 +98,69 @@ void main() {
     print('PPTXSAMPLE:${base64Encode(bytes)}:ENDE');
   });
 
-  test('Nummerierung zählt je Ebene, Einrückung über Leerzeichen', () {
-    var paras = PresOps.applyText(const [], 'eins\nzwei\ndrei');
-    paras = PresOps.toggleNumbers(paras);
-    expect(paras.map((p) => p.bullet), ['1.', '2.', '3.']);
-    paras = PresOps.applyText(paras, 'eins\n  unter\nzwei\ndrei');
-    expect(paras.map((p) => p.level), [0, 1, 0, 0]);
-    expect(paras.map((p) => p.bullet), ['1.', '1.', '2.', '3.']);
-    expect(PresOps.editText(paras), 'eins\n  unter\nzwei\ndrei');
-    expect(PresOps.toggleBullets(paras).map((p) => p.bullet), ['•', '•', '•', '•']);
-    expect(PresOps.toggleNumbers(paras).map((p) => p.bullet), [null, null, null, null]);
+  void type(PresRichController c, String text, int cursor) => c.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: cursor));
+
+  test('Textfeld: Nummerierung zählt je Ebene, Ein- und Ausrücken', () {
+    final c = PresRichController(const [PptxPara([PptxRun('eins')])]);
+    c.changeLines(PresOps.toggleNumbers);
+    type(c, 'eins\n', 5);
+    type(c, 'eins\nzwei', 9);
+    expect(c.toParas().map((p) => p.bullet), ['1.', '2.']);
+    type(c, 'eins\nzwei\nunter', 15);
+    c.indent(1);
+    expect(c.toParas().map((p) => p.level), [0, 0, 1]);
+    expect(c.toParas().map((p) => p.bullet), ['1.', '2.', '1.']);
+    c.selection = const TextSelection(baseOffset: 0, extentOffset: 15);
+    c.changeLines(PresOps.toggleBullets);
+    expect(c.toParas().map((p) => p.bullet), ['•', '•', '•']);
+    c.dispose();
+  });
+
+  test('Textfeld: Schrift gilt für die Markierung, Getipptes erbt sie', () {
+    final c = PresRichController(const [PptxPara([PptxRun('Hallo Welt', size: 20)], align: 1)]);
+    c.selection = const TextSelection(baseOffset: 6, extentOffset: 10);
+    c.applyStyle((r) => r.copyWith(bold: true, size: 40));
+    var runs = c.toParas().single.runs;
+    expect(runs.map((r) => (r.text, r.bold, r.size)), [('Hallo ', false, 20.0), ('Welt', true, 40.0)]);
+    type(c, 'Hallo Welten', 12);
+    runs = c.toParas().single.runs;
+    expect(runs.last.text, 'Welten');
+    // Ohne Markierung gilt die Wahl erst für das nächste Getippte.
+    c.applyStyle((r) => r.copyWith(italic: true));
+    expect(c.toParas().single.runs.any((r) => r.italic), isFalse);
+    type(c, 'Hallo Welten!', 13);
+    expect(c.toParas().single.runs.last.italic, isTrue);
+    expect(c.toParas().single.align, 1);
+    // Zeile löschen und gleiche Zeichen nebeneinander.
+    type(c, 'Hallo\nHallo Welten!', 6);
+    expect(c.toParas().map((p) => p.text), ['Hallo', 'Hallo Welten!']);
+    expect(c.toParas().last.runs[1].bold, isTrue);
+    c.dispose();
+  });
+
+  test('Animationen und neue Übergänge: Format und .pptx-Kopie', () {
+    const anims = ['appear', 'fade', 'fly', 'rise', 'zoom'];
+    const transitions = ['cube', 'page', 'fallin', 'fallout'];
+    final deck = PptxDeck(
+      width: 960,
+      height: 540,
+      slides: [
+        for (final t in transitions)
+          PptxSlide(
+            transition: t,
+            shapes: [
+              PresCodec.textBox(10, 10, 100, 40).copyWith(paras: const [PptxPara([PptxRun('fest')])]),
+              for (final a in anims) PresCodec.textBox(10, 60, 100, 40).copyWith(anim: a, paras: [PptxPara([PptxRun(a)])]),
+            ],
+          ),
+      ],
+    );
+    final text = PresCodec.encode(deck);
+    expect(jsonDecode(text)['fpres'], 3);
+    expect(PresCodec.decode(text).slides.first.shapes.map((s) => s.anim), ['', ...anims]);
+    final back = PptxImport.parse(PptxExport.build(deck));
+    expect(back.slides.map((s) => s.transition), transitions);
+    expect(back.slides.first.shapes.map((s) => s.anim), ['', ...anims]);
   });
 
   test('Übergänge und Startnummer bleiben in Format und .pptx-Kopie', () {
@@ -199,12 +253,33 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('pres-edit-text')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('pres-text-field')), 'Jahresbericht');
-      await tester.tap(find.byKey(const Key('pres-text-ok')));
+      await tester.enterText(find.byKey(const Key('pres-inline-text')), 'Jahresbericht');
       await autosave(tester);
       expect(saves, 1);
       expect(stored.slides.first.title, 'Jahresbericht');
       expect(stored.slides.first.shapes.first.paras.first.runs.first.size, 44);
+    });
+
+    testWidgets('Text auf der Folie: Markierung bekommt Fett, Rückgängig stellt her', (tester) async {
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('pres-shape-0')));
+      await tester.pumpAndSettle();
+      // Zweites Antippen öffnet den Text an Ort und Stelle.
+      await tester.tap(find.byKey(const Key('pres-shape-0')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pres-inline-text')), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('pres-inline-text')), 'Ein Titel');
+      final field = tester.widget<TextField>(find.byKey(const Key('pres-inline-text')));
+      field.controller!.selection = const TextSelection(baseOffset: 4, extentOffset: 9);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('pres-italic')));
+      await tester.tap(find.byKey(const Key('pres-italic')));
+      await autosave(tester);
+      expect(stored.slides.first.shapes.first.paras.single.runs.map((r) => (r.text, r.italic)), [('Ein ', false), ('Titel', true)]);
+      await tester.tap(find.byKey(const Key('pres-undo')));
+      await autosave(tester);
+      expect(find.byKey(const Key('pres-inline-text')), findsNothing);
+      expect(stored.slides.first.title, isEmpty);
     });
 
     testWidgets('Folien anlegen, löschen und rückgängig', (tester) async {

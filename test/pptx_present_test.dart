@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/second_screen.dart';
 import 'package:saber/pages/pptx/pptx_present_page.dart';
+import 'package:saber/pages/pptx/pres_transition.dart';
 
 PptxSlide _slide(String text, String notes) => PptxSlide(
   notes: notes,
@@ -87,4 +88,51 @@ void main() {
     expect(find.byKey(const Key('present-problem')), findsOneWidget);
     expect(find.textContaining('Fernseher · 1920 × 1080 · nicht nutzbar'), findsOneWidget);
   });
+
+  testWidgets('Animierte Objekte erscheinen Schritt für Schritt', (tester) async {
+    mock(tester);
+    PptxShape box(String text, [String anim = '']) => PptxShape(kind: PptxKind.text, x: 10, y: 10, w: 300, h: 60, anim: anim, paras: [PptxPara([PptxRun(text)])]);
+    final deck = PptxDeck(
+      width: 720,
+      height: 405,
+      slides: [
+        PptxSlide(shapes: [box('fest'), box('erst', 'fly'), box('dann', 'fade')]),
+        PptxSlide(transition: 'cube', shapes: [box('zwei')]),
+      ],
+    );
+    bool sees(String text) => find.textContaining(text, findRichText: true).evaluate().isNotEmpty;
+    Future<void> next() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(MaterialApp(home: PptxPresentPage(deck: deck)));
+    await tester.pumpAndSettle();
+    expect([sees('fest'), sees('erst'), sees('dann')], [true, false, false]);
+    await next();
+    expect([sees('erst'), sees('dann')], [true, false]);
+    await next();
+    expect(sees('dann'), isTrue);
+    await next();
+    expect(_page(tester), '2 / 2');
+    expect(sees('zwei'), isTrue);
+    // Zurück: die vorige Folie ist vollständig, dann verschwindet eines nach dem anderen.
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.pumpAndSettle();
+    expect([_page(tester), sees('dann')], ['1 / 2', true]);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.pumpAndSettle();
+    expect([_page(tester), sees('dann')], ['1 / 2', false]);
+  });
+
+  testWidgets('Alle Übergänge laufen ohne Fehler durch', (tester) async {
+    for (final kind in ['fade', 'push', 'wipe', 'cube', 'page', 'fallin', 'fallout']) {
+      for (final t in [0.0, 0.3, 0.7, 1.0]) {
+        await tester.pumpWidget(MaterialApp(home: PresTransition(kind: kind, t: t, old: const Text('alt'), next: const Text('neu'))));
+        expect(tester.takeException(), isNull, reason: '$kind $t');
+        expect(find.text('neu'), findsOneWidget);
+      }
+    }
+  });
+
 }

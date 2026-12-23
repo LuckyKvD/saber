@@ -18,6 +18,8 @@ import android.os.Looper
 import android.view.Display
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.BounceInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import io.flutter.embedding.engine.FlutterEngine
@@ -142,6 +144,8 @@ class SecondScreen(private val activity: Activity) {
         private val root = FrameLayout(getContext()).apply { setBackgroundColor(Color.BLACK) }
         private var current: ImageView? = null
         private val DURATION = 500L
+        private val SLOW = 650L
+        private val FALL = 900L
 
         /** Legt die neue Folie mit ihrem Übergang über die alte. */
         fun showSlide(bitmap: Bitmap, transition: String) {
@@ -164,6 +168,9 @@ class SecondScreen(private val activity: Activity) {
             old?.translationX = 0f
             old?.alpha = 1f
             old?.clipBounds = null
+            old?.translationY = 0f
+            old?.rotation = 0f
+            old?.rotationY = 0f
             root.addView(next, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             val width = root.width.toFloat()
             if (old == null || transition.isEmpty() || width <= 0) {
@@ -171,7 +178,36 @@ class SecondScreen(private val activity: Activity) {
                 return
             }
             val done = Runnable { root.removeView(old) }
+            val height = root.height.toFloat()
+            val distance = 12000 * resources.displayMetrics.density
             when (transition) {
+                "cube" -> {
+                    old.cameraDistance = distance
+                    next.cameraDistance = distance
+                    old.pivotX = width
+                    old.pivotY = height / 2
+                    next.pivotX = 0f
+                    next.pivotY = height / 2
+                    next.translationX = width
+                    next.rotationY = 90f
+                    old.animate().translationX(-width).rotationY(-90f).setDuration(SLOW).start()
+                    next.animate().translationX(0f).rotationY(0f).setDuration(SLOW).withEndAction(done).start()
+                }
+                "page" -> {
+                    old.bringToFront()
+                    old.cameraDistance = distance
+                    old.pivotX = 0f
+                    old.pivotY = height / 2
+                    old.animate().rotationY(-90f).setDuration(SLOW).withEndAction(done).start()
+                }
+                "fallin" -> {
+                    next.translationY = -height
+                    next.animate().translationY(0f).setInterpolator(BounceInterpolator()).setDuration(FALL).withEndAction(done).start()
+                }
+                "fallout" -> {
+                    old.bringToFront()
+                    old.animate().translationY(height * 1.3f).rotation(14f).setInterpolator(AccelerateInterpolator()).setDuration(FALL).withEndAction(done).start()
+                }
                 "push" -> {
                     next.translationX = width
                     old.animate().translationX(-width).setDuration(DURATION).start()

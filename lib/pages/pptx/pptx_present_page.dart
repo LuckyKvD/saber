@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/second_screen.dart';
 import 'package:saber/pages/pptx/pptx_viewer_page.dart';
+import 'package:saber/pages/pptx/pres_transition.dart';
 
 /// Vortragsansicht: im Vollbild auf diesem Gerät, oder die Folie allein auf
 /// einem zweiten Bildschirm und hier Steuerung, nächste Folie und Notizen.
@@ -34,6 +35,10 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
   late var _remote = widget.secondScreen;
   List<ScreenInfo> _screens = const [];
   int? _previous;
+
+  /// Schon eingeblendete Objekte der Folie; [_building] während eines davon erscheint.
+  var _step = 0;
+  var _building = false;
   String? _problem;
   var _sent = 0;
 
@@ -74,21 +79,52 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
     if (event is! KeyDownEvent) return false;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.pageDown || key == LogicalKeyboardKey.space) {
-      _go(_page + 1);
+      _forward();
       return true;
     }
     if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.pageUp) {
-      _go(_page - 1);
+      _back();
       return true;
     }
     return false;
   }
 
-  void _go(int i) {
+  int _builds(int page) => PptxSlideView.animated(widget.deck.slides[page]).length;
+
+  /// Nächstes Objekt einblenden, danach zur nächsten Folie.
+  void _forward() {
+    if (_step < _builds(_page)) {
+      setState(() {
+        _step++;
+        _building = true;
+      });
+      if (_remote) unawaited(_send());
+    } else {
+      _go(_page + 1, step: 0);
+    }
+  }
+
+  /// Einen Schritt zurück; die vorige Folie zeigt alles.
+  void _back() {
+    if (_step > 0) {
+      setState(() {
+        _step--;
+        _building = false;
+        _previous = null;
+      });
+      if (_remote) unawaited(_send());
+    } else if (_page > 0) {
+      _go(_page - 1, step: _builds(_page - 1));
+    }
+  }
+
+  void _go(int i, {required int step}) {
     if (i < 0 || i >= widget.deck.slides.length || i == _page) return;
     setState(() {
       _previous = _page;
       _page = i;
+      _step = step;
+      _building = false;
     });
     if (_remote) unawaited(_send());
   }
@@ -104,7 +140,10 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
     final turn = ++_sent;
     final png = await _capture(turn);
     if (png == null || !mounted || turn != _sent || !_remote) return;
-    final problem = await SecondScreen.show(png, transition: widget.deck.slides[_page].transition);
+    // Ein neu erscheinendes Objekt wird dort eingeblendet.
+    final slide = widget.deck.slides[_page];
+    final transition = _building ? (PptxSlideView.animated(slide)[_step - 1].anim == 'appear' ? '' : 'fade') : slide.transition;
+    final problem = await SecondScreen.show(png, transition: transition);
     if (!mounted || turn != _sent) return;
     setState(() => _problem = problem);
   }
@@ -156,8 +195,19 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
     return Center(
       child: RepaintBoundary(
         key: _boundary,
-        child: PptxSlideView(deck: widget.deck, slide: widget.deck.slides[_page]),
+        child: PptxSlideView(deck: widget.deck, slide: widget.deck.slides[_page], step: _step),
       ),
+    );
+  }
+
+  /// Wie [_current], mit laufender Einblendung des neuesten Objekts.
+  Widget _built() {
+    if (!_building) return _current();
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('build-$_page-$_step'),
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 500),
+      builder: (_, t, __) => Center(child: PptxSlideView(deck: widget.deck, slide: widget.deck.slides[_page], step: _step, progress: t)),
     );
   }
 
@@ -165,7 +215,7 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
   Widget _transitioned() {
     final slide = widget.deck.slides[_page];
     final previous = _previous;
-    if (previous == null || slide.transition.isEmpty) return _current();
+    if (_building || previous == null || slide.transition.isEmpty) return _built();
     final old = PptxSlideView(deck: widget.deck, slide: widget.deck.slides[previous]);
     return Center(
       child: AspectRatio(
@@ -174,22 +224,8 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
           child: TweenAnimationBuilder<double>(
             key: ValueKey('transition-$previous-$_page'),
             tween: Tween(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 500),
-            curve: Curves.easeInOut,
-            builder: (_, t, child) {
-              if (t >= 1) return child!;
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (slide.transition == 'push') FractionalTranslation(translation: Offset(-t, 0), child: old) else old,
-                  switch (slide.transition) {
-                    'push' => FractionalTranslation(translation: Offset(1 - t, 0), child: child),
-                    'wipe' => ClipRect(clipper: _Wipe(t), child: child),
-                    _ => Opacity(opacity: t, child: child),
-                  },
-                ],
-              );
-            },
+            duration: Duration(milliseconds: slide.transition.startsWith('fall') ? 900 : 600),
+            builder: (_, t, child) => PresTransition(kind: slide.transition, t: t, old: old, next: child!),
             child: _current(),
           ),
         ),
@@ -204,9 +240,9 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
       children: [
         IconButton(key: const Key('present-close'), tooltip: 'Beenden', color: Colors.white, icon: const Icon(Icons.close), onPressed: _leave),
         const SizedBox(width: 16),
-        IconButton(key: const Key('present-prev'), tooltip: 'Vorherige Folie', color: Colors.white, icon: const Icon(Icons.chevron_left), onPressed: _page > 0 ? () => _go(_page - 1) : null),
+        IconButton(key: const Key('present-prev'), tooltip: 'Vorherige Folie', color: Colors.white, icon: const Icon(Icons.chevron_left), onPressed: _page > 0 || _step > 0 ? _back : null),
         Text('${_page + 1} / $n', key: const Key('present-page'), style: const TextStyle(color: Colors.white)),
-        IconButton(key: const Key('present-next'), tooltip: 'Nächste Folie', color: Colors.white, icon: const Icon(Icons.chevron_right), onPressed: _page < n - 1 ? () => _go(_page + 1) : null),
+        IconButton(key: const Key('present-next'), tooltip: 'Nächste Folie', color: Colors.white, icon: const Icon(Icons.chevron_right), onPressed: _page < n - 1 || _step < _builds(_page) ? _forward : null),
         const SizedBox(width: 16),
         IconButton(
           key: const Key('present-second'),
@@ -227,11 +263,11 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
             key: const Key('present-area'),
             behavior: HitTestBehavior.opaque,
             // Linkes Drittel zurück, sonst weiter; Wischen in beide Richtungen.
-            onTapUp: (d) => _go(d.localPosition.dx < MediaQuery.sizeOf(context).width / 3 ? _page - 1 : _page + 1),
+            onTapUp: (d) => d.localPosition.dx < MediaQuery.sizeOf(context).width / 3 ? _back() : _forward(),
             onHorizontalDragEnd: (d) {
               final v = d.primaryVelocity ?? 0;
-              if (v < 0) _go(_page + 1);
-              if (v > 0) _go(_page - 1);
+              if (v < 0) _forward();
+              if (v > 0) _back();
             },
             child: _transitioned(),
           ),
@@ -280,8 +316,8 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
             padding: const EdgeInsets.all(12),
             child: LayoutBuilder(
               builder: (_, box) => box.maxWidth > box.maxHeight
-                  ? Row(children: [Expanded(flex: 3, child: _current()), const SizedBox(width: 12), Expanded(flex: 2, child: side)])
-                  : Column(children: [Expanded(child: _current()), const SizedBox(height: 12), Expanded(child: side)]),
+                  ? Row(children: [Expanded(flex: 3, child: _built()), const SizedBox(width: 12), Expanded(flex: 2, child: side)])
+                  : Column(children: [Expanded(child: _built()), const SizedBox(height: 12), Expanded(child: side)]),
             ),
           ),
         ),
@@ -303,16 +339,4 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
       ),
     );
   }
-}
-
-/// Deckt die Folie von rechts nach links auf.
-class _Wipe extends CustomClipper<Rect> {
-  const _Wipe(this.t);
-  final double t;
-
-  @override
-  Rect getClip(Size size) => Rect.fromLTRB(size.width * (1 - t), 0, size.width, size.height);
-
-  @override
-  bool shouldReclip(_Wipe old) => old.t != t;
 }

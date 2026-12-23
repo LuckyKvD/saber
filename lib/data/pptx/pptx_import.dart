@@ -337,7 +337,8 @@ class _Importer {
     if (layout != null && !hideInherited) {
       shapes.addAll(_shapes(layout.tree, layout, _Map.identity, layout: null, master: master, decor: true));
     }
-    shapes.addAll(_shapes(slide.tree, slide, _Map.identity, layout: layout, master: master, decor: false));
+    final anims = _animations(slide);
+    shapes.addAll(_shapes(slide.tree, slide, _Map.identity, layout: layout, master: master, decor: false, anims: anims));
 
     int? bg;
     Uint8List? bgImage;
@@ -375,7 +376,34 @@ class _Importer {
   String _transition(_Part slide) {
     final t = slide.root.descendants.whereType<XmlElement>().where((e) => e.name.local == 'transition').firstOrNull;
     final kind = t?.childElements.map((e) => e.name.local).where((n) => n != 'sndAc' && n != 'extLst').firstOrNull;
-    return switch (kind) { null => '', 'push' => 'push', 'wipe' => 'wipe', _ => 'fade' };
+    final dir = t?.childElements.map((e) => _a(e, 'dir')).firstOrNull;
+    return switch (kind) {
+      null => '',
+      'push' => 'push',
+      'wipe' => 'wipe',
+      'prism' => 'cube',
+      'prstTrans' => 'page',
+      'cover' when dir == 'd' => 'fallin',
+      'pull' when dir == 'd' => 'fallout',
+      _ => 'fade',
+    };
+  }
+
+  /// Einblend-Animationen je Objekt-Nummer; unbekannte werden zu „Erscheinen“.
+  Map<String, String> _animations(_Part slide) {
+    final out = <String, String>{};
+    for (final e in slide.root.descendants.whereType<XmlElement>()) {
+      if (e.name.local != 'cTn' || _a(e, 'presetClass') != 'entr') continue;
+      final id = _a(e.descendants.whereType<XmlElement>().where((c) => c.name.local == 'spTgt').firstOrNull, 'spid');
+      if (id == null) continue;
+      out[id] = switch (_a(e, 'presetID')) {
+        '10' => 'fade',
+        '2' => _a(e, 'presetSubtype') == '4' ? 'rise' : 'fly',
+        '23' => 'zoom',
+        _ => 'appear',
+      };
+    }
+    return out;
   }
 
   String _notes(_Part slide) {
@@ -406,18 +434,25 @@ class _Importer {
     required _Part? layout,
     required _Part? master,
     required bool decor,
+    Map<String, String> anims = const {},
   }) {
     final out = <PptxShape>[];
     if (tree == null) return out;
+    PptxShape animated(XmlElement e, PptxShape shape) {
+      if (anims.isEmpty) return shape;
+      final nv = e.childElements.firstOrNull;
+      final anim = anims[_a(_c(nv, 'cNvPr'), 'id')];
+      return anim == null ? shape : shape.copyWith(anim: anim);
+    }
     for (final e in tree.childElements) {
       switch (e.name.local) {
         case 'sp':
         case 'cxnSp':
           final s1 = _sp(e, part, m, layout, master, decor);
-          if (s1 != null) out.add(s1);
+          if (s1 != null) out.add(animated(e, s1));
         case 'pic':
           final s2 = _pic(e, part, m);
-          if (s2 != null) out.add(s2);
+          if (s2 != null) out.add(animated(e, s2));
         case 'grpSp':
           final x = _c(_c(e, 'grpSpPr'), 'xfrm');
           var inner = m;
@@ -430,10 +465,10 @@ class _Importer {
             final kx = cex == 0 ? 1.0 : ex / cex, ky = cey == 0 ? 1.0 : ey / cey;
             inner = _Map(m.ax * kx, m.ax * (ox - cx * kx) + m.bx, m.ay * ky, m.ay * (oy - cy * ky) + m.by);
           }
-          out.addAll(_shapes(e, part, inner, layout: layout, master: master, decor: decor));
+          out.addAll(_shapes(e, part, inner, layout: layout, master: master, decor: decor, anims: anims));
         case 'graphicFrame':
           final s3 = _frame(e, part, m);
-          if (s3 != null) out.add(s3);
+          if (s3 != null) out.add(animated(e, s3));
       }
     }
     return out;

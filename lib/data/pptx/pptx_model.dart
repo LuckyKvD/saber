@@ -86,6 +86,7 @@ class PptxShape {
     this.image,
     this.table,
     this.label,
+    this.anim = '',
   });
 
   final PptxKind kind;
@@ -110,7 +111,11 @@ class PptxShape {
   final PptxTable? table;
   final String? label;
 
-  PptxShape copyWith({double? x, double? y, double? w, double? h, int? fill, bool clearFill = false, List<PptxPara>? paras, PptxTable? table}) => PptxShape(
+  /// Einblenden beim Vortrag, je Antippen eines: '', 'appear', 'fade',
+  /// 'fly' (von links), 'rise' (von unten) oder 'zoom'.
+  final String anim;
+
+  PptxShape copyWith({double? x, double? y, double? w, double? h, int? fill, bool clearFill = false, List<PptxPara>? paras, PptxTable? table, String? anim}) => PptxShape(
     kind: kind,
     x: x ?? this.x,
     y: y ?? this.y,
@@ -127,6 +132,7 @@ class PptxShape {
     image: image,
     table: table ?? this.table,
     label: label,
+    anim: anim ?? this.anim,
   );
 
   bool get hasText => paras.any((p) => p.text.trim().isNotEmpty);
@@ -139,7 +145,8 @@ class PptxSlide {
   final Uint8List? backgroundImage;
   final String notes;
 
-  /// Übergang beim Wechsel auf diese Folie: '', 'fade', 'push' oder 'wipe'.
+  /// Übergang beim Wechsel auf diese Folie: '', 'fade', 'push', 'wipe', 'cube',
+  /// 'page', 'fallin' oder 'fallout'.
   final String transition;
 
   /// Eine geänderte Kopie. Mit [background] entfällt ein Hintergrundbild.

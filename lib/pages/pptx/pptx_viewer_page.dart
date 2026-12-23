@@ -6,13 +6,23 @@ import 'package:saber/pages/pptx/pptx_present_page.dart';
 
 /// Eine Folie, maßstabsgetreu in ihr Seitenverhältnis eingepasst.
 class PptxSlideView extends StatelessWidget {
-  const PptxSlideView({super.key, required this.deck, required this.slide});
+  const PptxSlideView({super.key, required this.deck, required this.slide, this.step, this.progress = 1});
   final PptxDeck deck;
   final PptxSlide slide;
+
+  /// Wie viele animierte Objekte schon zu sehen sind; `null` = alle.
+  final int? step;
+
+  /// Stand der Animation des zuletzt hinzugekommenen Objekts (0 bis 1).
+  final double progress;
+
+  /// Die Objekte mit Animation, in der Reihenfolge ihres Erscheinens.
+  static List<PptxShape> animated(PptxSlide slide) => [for (final s in slide.shapes) if (s.anim.isNotEmpty) s];
 
   @override
   Widget build(BuildContext context) {
     final slide = deck.effective(this.slide);
+    final order = animated(this.slide);
     return AspectRatio(
       aspectRatio: deck.width / deck.height,
       child: FittedBox(
@@ -32,7 +42,7 @@ class PptxSlideView extends StatelessWidget {
                     top: s.y,
                     width: s.w < 0.5 && s.geom != 'line' ? 0.5 : s.w,
                     height: s.h < 0.5 && s.geom != 'line' ? 0.5 : s.h,
-                    child: s.rot == 0 ? _shape(s) : Transform.rotate(angle: s.rot * 3.1415926535 / 180, child: _shape(s)),
+                    child: _animated(s, order.indexWhere((o) => identical(o, s)) + 1, s.rot == 0 ? _shape(s) : Transform.rotate(angle: s.rot * 3.1415926535 / 180, child: _shape(s))),
                   ),
               ],
             ),
@@ -40,6 +50,21 @@ class PptxSlideView extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _animated(PptxShape s, int number, Widget child) {
+    final shown = step;
+    if (shown == null || number == 0 || number < shown) return child;
+    if (number > shown) return const SizedBox.shrink();
+    final p = Curves.easeOut.transform(progress.clamp(0, 1));
+    if (p >= 1) return child;
+    return switch (s.anim) {
+      'fade' => Opacity(opacity: p, child: child),
+      'fly' => Transform.translate(offset: Offset(-(s.x + s.w) * (1 - p), 0), child: child),
+      'rise' => Transform.translate(offset: Offset(0, (deck.height - s.y) * (1 - p)), child: child),
+      'zoom' => Transform.scale(scale: p, child: child),
+      _ => child,
+    };
   }
 
   Widget _shape(PptxShape s) {
