@@ -60,7 +60,7 @@ class ScreenMirror {
     _active = this;
     _last = null;
     on.value = true;
-    await _keepOn(true);
+    unawaited(_keepOn(true));
     _timer = Timer.periodic(interval, (_) => unawaited(_send()));
     await _send();
   }
@@ -72,7 +72,7 @@ class ScreenMirror {
     if (!on.value) return;
     on.value = false;
     if (identical(_active, this)) _active = null;
-    await _keepOn(false);
+    unawaited(_keepOn(false));
     await SecondScreen.close();
   }
 

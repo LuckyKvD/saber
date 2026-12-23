@@ -387,8 +387,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('pres-shape-1')), warnIfMissed: false);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Abbrechen'));
-      await tester.pumpAndSettle();
+      // Löschen beendet auch eine laufende Textbearbeitung.
       await tester.ensureVisible(find.byKey(const Key('pres-delete')));
       await tester.tap(find.byKey(const Key('pres-delete')));
       await tester.enterText(find.byKey(const Key('pres-notes')), 'Begrüßung');
