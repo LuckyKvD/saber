@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -44,6 +45,8 @@ class DocumentEditorPage extends StatefulWidget {
 }
 
 class _DocumentEditorPageState extends State<DocumentEditorPage> {
+  final _mirror = ScreenMirror();
+
   static const a4WidthPt = 595.28;
   static const ptPerCm = 28.3465;
 
@@ -156,6 +159,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
 
   @override
   void dispose() {
+    _mirror.dispose();
     _linkTimer?.cancel();
     _timer?.cancel();
     _changes?.cancel();
@@ -742,6 +746,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               ),
             ),
           ),
+          _mirror.button(),
           IconButton(
             key: const Key('doc-find-btn'),
             tooltip: 'Suchen und Ersetzen',
@@ -838,7 +843,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                 ),
                 if (_finding) DocFindBar(key: ValueKey(c), controller: c, onClose: () => setState(() => _finding = false), onEdited: _markDirty),
                 const Divider(height: 1),
-                Expanded(child: _sheet(c)),
+                Expanded(child: _mirror.area(_sheet(c))),
               ],
             ),
     );

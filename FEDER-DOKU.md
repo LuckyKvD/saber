@@ -2257,3 +2257,4 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - `.pptx`-Kopie: Würfel und Umblättern mit Ersatzübergang für ältere Programme; Animationen werden mitgeschrieben und wieder eingelesen.
 - `.fpres` Fassung 3 nur, wenn Animationen oder neue Übergänge vorkommen.
 - Mediathek: Die Suche mit Begriff zeigt auch Folgen, die schon abrufbar sind, aber erst später im Fernsehen laufen.
+- Zweiter Bildschirm (Smart View, Kabel): Cast-Symbol in Dokumenten, Tabellen, PDFs der Lesestube, Foto-/PDF-Ansicht von Anhängen, Notizbüchern (nur Schreibfläche), Kalender, Sperrstein und Schebulon. Es wird gespiegelt, was im Ansichtsbereich zu sehen ist, bei jeder Änderung; das Gerät bleibt Steuerpult. EPUB und Videos sind noch nicht dabei.

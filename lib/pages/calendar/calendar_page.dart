@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/weather/weather_warn_widgets.dart';
@@ -43,6 +44,8 @@ class CalendarPage extends StatefulWidget {
 }
 
 class _CalendarPageState extends State<CalendarPage> {
+  final _mirror = ScreenMirror();
+
   final repo = CalRepo.instance;
   late DateTime _month;
   late DateTime _selected;
@@ -212,6 +215,7 @@ class _CalendarPageState extends State<CalendarPage> {
 
   @override
   void dispose() {
+    _mirror.dispose();
     repo.removeListener(_onRepo);
     super.dispose();
   }
@@ -711,6 +715,7 @@ class _CalendarPageState extends State<CalendarPage> {
           if (_view != 1)
             IconButton(visualDensity: compact, tooltip: 'Weiter', icon: const Icon(Icons.chevron_right), onPressed: () => _step(1)),
           const Spacer(),
+          _mirror.button(),
           IconButton(visualDensity: compact, tooltip: 'Heute', icon: const Icon(Icons.today), onPressed: _today),
           IconButton(key: const Key('cal-jump'), visualDensity: compact, tooltip: 'Zu Datum springen', icon: const Icon(Icons.edit_calendar_outlined), onPressed: _jumpToDate),
           PopupMenuButton<int>(
@@ -1152,7 +1157,7 @@ class _CalendarPageState extends State<CalendarPage> {
         label: const Text('Neuer Termin'),
       ),
       body: SafeArea(
-        child: Column(
+        child: _mirror.area(Column(
           children: [
             _header(),
             _banner(),
@@ -1199,7 +1204,7 @@ class _CalendarPageState extends State<CalendarPage> {
                     },
             ),
           ],
-        ),
+        )),
       ),
     );
   }

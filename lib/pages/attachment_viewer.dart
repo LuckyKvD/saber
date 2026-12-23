@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'package:saber/data/pptx/pptx_import.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/pages/pptx/pptx_viewer_page.dart';
@@ -188,6 +189,14 @@ class AttachmentViewerPage extends StatefulWidget {
 }
 
 class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
+  final _mirror = ScreenMirror();
+
+  @override
+  void dispose() {
+    _mirror.dispose();
+    super.dispose();
+  }
+
   Uint8List? _bytes;
   String? _error;
 
@@ -226,6 +235,7 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
       appBar: AppBar(
         title: Text(_name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [ScrollActions(children: [
+          if (bytes != null) _mirror.button(),
           if (type == AttachmentType.pdf && bytes != null)
             IconButton(
               key: const ValueKey('attachment-to-library'),
@@ -278,8 +288,12 @@ class _AttachmentViewerPageState extends State<AttachmentViewerPage> {
           : bytes == null
           ? const Center(child: CircularProgressIndicator())
           : type == AttachmentType.image
-          ? InteractiveViewer(maxScale: 8, child: Center(child: Image.memory(bytes, errorBuilder: (c, e, s) => const Text('Das Bild lässt sich nicht anzeigen.'))))
-          : PdfViewer.data(bytes, sourceName: _name),
+          // Fotos stehen auf dem zweiten Bildschirm vor Schwarz.
+          ? _mirror.area(
+              InteractiveViewer(maxScale: 8, child: Center(child: Image.memory(bytes, errorBuilder: (c, e, s) => const Text('Das Bild lässt sich nicht anzeigen.')))),
+              background: Colors.black,
+            )
+          : _mirror.area(PdfViewer.data(bytes, sourceName: _name)),
     );
   }
 }

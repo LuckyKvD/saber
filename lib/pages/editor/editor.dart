@@ -1,4 +1,5 @@
 import 'package:saber/components/page_jump.dart';
+import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'package:saber/data/app_restart.dart';
 import 'package:saber/components/pdf_import_range.dart';
 import 'package:saber/components/pdf_print.dart';
@@ -166,6 +167,8 @@ class Editor extends StatefulWidget {
 }
 
 class EditorState extends State<Editor> {
+  final _mirror = ScreenMirror();
+
   final log = Logger('EditorState');
 
   late var coreInfo = EditorCoreInfo.placeholder;
@@ -4287,6 +4290,9 @@ class EditorState extends State<Editor> {
             child: canvas,
           );
 
+    // Auf den zweiten Bildschirm geht nur die Schreibfläche, ohne Werkzeuge.
+    final mirrored = _mirror.area(canvasShown);
+
     Widget body;
     if (isToolbarVertical) {
       final editorToolbarAlignment = stows.editorToolbarAlignment.value;
@@ -4301,7 +4307,7 @@ class EditorState extends State<Editor> {
                   child: SafeArea(
                     left: editorToolbarAlignment != .left,
                     right: editorToolbarAlignment != .right,
-                    child: canvasShown,
+                    child: mirrored,
                   ),
                 ),
                 if (showWritingPad) _buildWritingPad(),
@@ -4324,7 +4330,7 @@ class EditorState extends State<Editor> {
             child: SafeArea(
               top: editorToolbarAlignment != .up,
               bottom: editorToolbarAlignment != .down,
-              child: canvasShown,
+              child: mirrored,
             ),
           ),
           if (showWritingPad && editorToolbarAlignment != .up)
@@ -4387,6 +4393,7 @@ class EditorState extends State<Editor> {
                 ),
                 actions: [
                   ScrollActions(children: [
+                  _mirror.button(),
                   IconButton(
                     icon: const AdaptiveIcon(
                       icon: Icons.insert_page_break,
@@ -5532,6 +5539,7 @@ class EditorState extends State<Editor> {
 
   @override
   void dispose() {
+    _mirror.dispose();
     CallNotes.detach(this);
     AppRestart.removeSaver(_saveBeforeRestart);
     unawaited(_cleanUpAsync());

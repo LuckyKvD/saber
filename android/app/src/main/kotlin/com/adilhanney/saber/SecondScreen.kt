@@ -24,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.nio.ByteBuffer
 
 /**
  * Zweiter Bildschirm (Smart View, Kabel): Dort erscheint nur das von Dart
@@ -62,7 +63,20 @@ class SecondScreen(private val activity: Activity) {
                     }
                     "show" -> {
                         val bytes = call.argument<ByteArray>("image")
-                        result.success(bytes != null && show(bytes, call.argument<String>("transition") ?: ""))
+                        val bitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+                        result.success(bitmap != null && show(bitmap, call.argument<String>("transition") ?: ""))
+                    }
+                    "showRaw" -> {
+                        val bytes = call.argument<ByteArray>("image")
+                        val width = call.argument<Int>("width") ?: 0
+                        val height = call.argument<Int>("height") ?: 0
+                        if (bytes == null || width <= 0 || height <= 0 || bytes.size < width * height * 4) {
+                            result.success(false)
+                        } else {
+                            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                            bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(bytes, 0, width * height * 4))
+                            result.success(show(bitmap, ""))
+                        }
                     }
                     "close" -> {
                         close()
@@ -111,7 +125,7 @@ class SecondScreen(private val activity: Activity) {
         }
     }
 
-    private fun show(bytes: ByteArray, transition: String): Boolean {
+    private fun show(bitmap: Bitmap, transition: String): Boolean {
         val target = targets().firstOrNull() ?: return false
         var p = presentation
         if (p == null || p.display.displayId != target.displayId || !p.isShowing) {
@@ -120,7 +134,6 @@ class SecondScreen(private val activity: Activity) {
             p.show()
             presentation = p
         }
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
         p.showSlide(bitmap, transition)
         return true
     }

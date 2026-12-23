@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -47,6 +48,8 @@ class PdfReaderPage extends StatefulWidget {
 }
 
 class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProviderStateMixin {
+  final _mirror = ScreenMirror();
+
   final lib = PdfLibrary.instance;
   PdfBook? _book;
   PdfOpened? _opened;
@@ -305,6 +308,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
 
   @override
   void dispose() {
+    _mirror.dispose();
     final b = _book;
     if (b != null) lib.markOpened(b, _page, total: _opened?.document.pages.length);
     _anim.dispose();
@@ -1321,6 +1325,7 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
               automaticallyImplyLeading: !widget.embedded,
               title: Text(_book?.title ?? 'PDF', maxLines: 1, overflow: TextOverflow.ellipsis),
               actions: [ScrollActions(children: [
+                if (o != null) _mirror.button(),
                 if (!widget.embedded && o != null && _book != null)
                   IconButton(
                     key: const Key('reader-pip'),
@@ -1451,9 +1456,11 @@ class _PdfReaderPageState extends State<PdfReaderPage> with SingleTickerProvider
           : Column(
               children: [
                 Expanded(
-                  child: _vertical
-                      ? GestureDetector(onTap: () => setState(() => _chrome = !_chrome), child: _verticalView(o))
-                      : _horizontalView(o),
+                  child: _mirror.area(
+                    _vertical
+                        ? GestureDetector(onTap: () => setState(() => _chrome = !_chrome), child: _verticalView(o))
+                        : _horizontalView(o),
+                  ),
                 ),
                 if (_formVals.isNotEmpty && !_annot) _formBar(),
                 if (_annot)

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -180,6 +181,8 @@ class SperrsteinPage extends StatefulWidget {
 }
 
 class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObserver {
+  final _mirror = ScreenMirror();
+
   late Sperrstein _g;
   late SavedGame _sg;
   late List<bool> _human;
@@ -274,6 +277,7 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
 
   @override
   void dispose() {
+    _mirror.dispose();
     _save();
     WidgetsBinding.instance.removeObserver(this);
     _disposed = true;
@@ -490,6 +494,7 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
       appBar: AppBar(
         title: const Text('Sperrstein'),
         actions: [
+          _mirror.button(),
           IconButton(
             key: const Key('sperr-roll'),
             tooltip: 'Würfeln',
@@ -512,7 +517,7 @@ class _SperrsteinPageState extends State<SperrsteinPage> with WidgetsBindingObse
         ],
       ),
       backgroundColor: const Color(0xFF2B2118),
-      body: SafeArea(child: _rotates ? _rotatingBody(status) : _fixedBody(status)),
+      body: SafeArea(child: _mirror.area(_rotates ? _rotatingBody(status) : _fixedBody(status), background: const Color(0xFF2B2118))),
     );
   }
 

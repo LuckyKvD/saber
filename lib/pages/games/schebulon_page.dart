@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -146,6 +147,8 @@ class SchebulonPage extends StatefulWidget {
 }
 
 class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserver {
+  final _mirror = ScreenMirror();
+
   late Schebulon _g;
   late SavedGame _sg;
   late List<bool> _human;
@@ -201,6 +204,7 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
 
   @override
   void dispose() {
+    _mirror.dispose();
     _save();
     WidgetsBinding.instance.removeObserver(this);
     _disposed = true;
@@ -410,6 +414,7 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
       appBar: AppBar(
         title: const Text('Schebulon'),
         actions: [
+          _mirror.button(),
           PopupMenuButton<String>(
             key: const Key('sb-menu'),
             onSelected: (v) async {
@@ -426,7 +431,7 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
         ],
       ),
       body: SafeArea(
-        child: wide
+        child: _mirror.area(wide
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -469,7 +474,7 @@ class _SchebulonPageState extends State<SchebulonPage> with WidgetsBindingObserv
                     ],
                   ),
                 ),
-              ),
+              )),
       ),
     );
   }

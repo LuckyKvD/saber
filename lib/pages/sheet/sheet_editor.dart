@@ -1,4 +1,5 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'package:saber/data/text_find.dart';
 import 'dart:async';
 import 'dart:io';
@@ -81,6 +82,8 @@ class SheetEditorPage extends StatefulWidget {
 }
 
 class _SheetEditorPageState extends State<SheetEditorPage> {
+  final _mirror = ScreenMirror();
+
   Workbook? _wb;
   var _si = 0;
 
@@ -169,6 +172,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   @override
   void dispose() {
+    _mirror.dispose();
     _timer?.cancel();
     _spellTimer?.cancel();
     _autoTimer?.cancel();
@@ -1773,6 +1777,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [ScrollActions(children: [
+          _mirror.button(),
           IconButton(
             tooltip: 'Rückgängig',
             icon: const Icon(Icons.undo),
@@ -1839,7 +1844,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 _formulaBar(cs),
                 _linkBar(cs),
                 _suggestBar(cs),
-                Expanded(child: _grid(wb, cs)),
+                Expanded(child: _mirror.area(_grid(wb, cs))),
                 if (_chartSel != null && _chartSel! < wb.sheets[_si].charts.length) _chartBar(cs),
                 if (!barOnTop) _formatBar(cs),
                 _tabs(wb, cs),

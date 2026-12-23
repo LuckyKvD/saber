@@ -52,6 +52,18 @@ abstract class SecondScreen {
     }
   }
 
+  /// Wie [show], mit unkomprimierten Bildpunkten (RGBA) für die Spiegelung.
+  static Future<String?> showRaw(Uint8List rgba, int width, int height) async {
+    try {
+      final ok = await channel.invokeMethod<bool>('showRaw', {'image': rgba, 'width': width, 'height': height});
+      return ok == true ? null : 'Kein nutzbarer zweiter Bildschirm gefunden.';
+    } on PlatformException catch (e) {
+      return e.message ?? 'Der zweite Bildschirm hat die Darstellung abgelehnt.';
+    } on MissingPluginException {
+      return 'Auf diesem Gerät nicht verfügbar.';
+    }
+  }
+
   static Future<void> close() async {
     try {
       await channel.invokeMethod<void>('close');
