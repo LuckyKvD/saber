@@ -436,7 +436,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     icon: const Icon(Icons.dashboard_customize_outlined),
                     onPressed: () async {
                       await Navigator.of(context).push<void>(
-                        MaterialPageRoute(builder: (_) => DocTemplatesPage(targetDir: dir)),
+                        MaterialPageRoute(builder: (_) => const DocTemplatesPage(targetFolder: 'Dokumente')),
                       );
                       _reload();
                     },

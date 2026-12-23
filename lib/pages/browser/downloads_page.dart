@@ -35,7 +35,7 @@ class BrowserDownloadsPage extends StatelessWidget {
       case 'print':
         if (f != null) {
           final bytes = await f.readAsBytes();
-          if (!mounted) return;
+          if (!context.mounted) return;
           await PdfPrint.printPdf(context, bytes, i.name);
         }
       case 'remove':
