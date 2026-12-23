@@ -36,9 +36,14 @@ class MediaSavePlan {
   /// Vergleichsform eines Seriennamens: ohne Jahr, Satzzeichen und Großschreibung.
   static String seriesKey(String s) => s.toLowerCase().replaceAll(RegExp(r'[\(\[]\s*\d{4}\s*[\)\]]\s*$'), '').replaceAll(RegExp(r'[^a-z0-9äöüß]+'), '');
 
+  /// Jahr in Klammern am Ende eines Namens.
+  static int? yearOf(String s) => int.tryParse(RegExp(r'[\(\[]\s*((?:19|20)\d{2})\s*[\)\]]\s*$').firstMatch(s)?[1] ?? '');
+
   /// [dirs] sind die vorhandenen Ordner der Bibliothek (relativ zur Wurzel).
-  static MediaSavePlan episode({required String folder, required String series, required int season, required int episode, String episodeTitle = '', List<String> dirs = const []}) {
+  static MediaSavePlan episode({required String folder, required String series, required int season, required int episode, String episodeTitle = '', List<String> dirs = const [], int? year}) {
     var s = clean(series).isEmpty ? 'Serie' : clean(series);
+    final wanted = year ?? yearOf(s);
+    if (wanted != null && yearOf(s) == null) s = '$s ($wanted)';
     final et = clean(episodeTitle);
     final f = clean(folder);
     String last(String d) => d.substring(d.lastIndexOf('/') + 1);
@@ -46,16 +51,19 @@ class MediaSavePlan {
     // Gibt es die Serie schon? Zuerst der gewählte Ordner selbst und darunter,
     // sonst irgendwo in der Bibliothek.
     final want = seriesKey(s);
-    final matches = [for (final d in dirs) if (want.isNotEmpty && seriesKey(last(d)) == want) d]
+    // Ein Ordner mit anderem Jahr ist eine andere Verfilmung.
+    bool fits(String d) => wanted == null || yearOf(last(d)) == null || yearOf(last(d)) == wanted;
+    final matches = [for (final d in dirs) if (want.isNotEmpty && seriesKey(last(d)) == want && fits(d)) d]
       ..sort((a, b) {
-        int rank(String d) => d == f ? 0 : (d.startsWith('$f/') ? 1 : 2);
+        int rank(String d) => (wanted != null && yearOf(last(d)) == wanted ? 0 : 3) + (d == f ? 0 : (d.startsWith('$f/') ? 1 : 2));
         return rank(a) != rank(b) ? rank(a) - rank(b) : a.length - b.length;
       });
     var home = [if (f.isNotEmpty) f, s].join('/');
     var seasonName = 'Season ${_two(season)}';
     if (matches.isNotEmpty) {
       home = matches.first;
-      s = last(home);
+      // Der Ordnername zählt; fehlt ihm das Jahr, bekommt es wenigstens die Datei.
+      s = wanted != null && yearOf(last(home)) == null ? '${last(home)} ($wanted)' : last(home);
       // Vorhandene Staffel weiterverwenden, sonst so benennen wie die anderen.
       final seasons = [
         for (final d in dirs)
@@ -105,7 +113,8 @@ class MediaSavePlan {
         .replaceAll(RegExp(r'\s*[\(\[]\s*S\d{1,2}\s*[/ ._|-]?\s*E\d{1,3}\s*[\)\]]', caseSensitive: false), '')
         .replaceAll(RegExp(r'\s*\((\d{1,3}\s*/\s*\d{1,3}|\d{1,3})\)\s*$'), '')
         .trim();
-    if (cm != null) tail = tail.replaceFirst(RegExp(r'^folge\s*\d{1,3}\s*[:–-]\s*', caseSensitive: false), '');
+    // „Folge 5: Titel“ → „Titel“; die Nummer steht schon in SxxExx.
+    if (cm != null || fm != null) tail = tail.replaceFirst(RegExp(r'^folge\s*\d{1,3}(\s*[:–-]\s*|\s+)(?=\S)', caseSensitive: false), '');
     // „Serie – Staffel 7“ als Thema ergibt den Seriennamen ohne Staffel.
     final topic = i.topic.replaceAll(RegExp(r'\s*[-–:|(]?\s*staffel\s*\d{1,2}\)?\s*$', caseSensitive: false), '').trim();
     return MediaSaveGuess(

@@ -62,6 +62,14 @@ void main() {
     expect(MediaSavePlan.episode(folder: 'Serien', series: 'Neu', season: 1, episode: 1, dirs: dirs).sub, 'Serien/Neu/Season 01');
   });
 
+  test('Serienjahr im Namen; anderes Jahr nutzt den Ordner nicht; „Folge 5“ entfällt', () {
+    const dirs = ['Serien/Die Praxis (1978)', 'Serien/Die Praxis (1978)/Season 07'];
+    final neu = MediaSavePlan.episode(folder: 'Serien', series: 'Die Praxis', season: 7, episode: 5, episodeTitle: 'Neue Ufer', dirs: dirs, year: 2020);
+    expect(neu.path, 'Serien/Die Praxis (2020)/Season 07/Die Praxis (2020) – S07E05 – Neue Ufer.mp4');
+    const item = MediathekItem(id: 'f', channel: 'ARD', topic: 'Die Praxis', title: 'Folge 5: Neue Ufer (S07/E05)', duration: 2700, timestamp: 1800000000);
+    expect(MediaSavePlan.guess(item).episodeTitle, 'Neue Ufer');
+  });
+
   test('Suchtitel ohne Zusätze', () {
     expect(MediaSavePlan.searchTitle('Der Name der Rose (Hörfassung)'), 'Der Name der Rose');
     expect(MediaSavePlan.searchTitle('Casablanca – Spielfilm'), 'Casablanca');

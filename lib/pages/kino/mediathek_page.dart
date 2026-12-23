@@ -686,7 +686,10 @@ class _SaveDialogState extends State<SaveDialog> {
   late final _title = TextEditingController(text: g.title);
   // Das Sendejahr ist fast nie das Filmjahr; das Jahr kommt aus der Filmdatenbank oder von dir.
   final _year = TextEditingController();
+  /// Jahr der Serie (erster Sendestart): gehört in Ordner- und Dateinamen.
+  final _seriesYear = TextEditingController();
   List<TmdbHit> _hits = const [];
+  List<TmdbHit> _seriesHits = const [];
   var _looking = false;
   String? _lookupNote;
   late final _seriesName = TextEditingController(text: g.seriesName);
@@ -715,7 +718,42 @@ class _SaveDialogState extends State<SaveDialog> {
   void initState() {
     super.initState();
     folder = _defaultFolder();
-    if (!series) unawaited(_lookup());
+    if (series) {
+      unawaited(_lookupSeries());
+    } else {
+      unawaited(_lookup());
+    }
+  }
+
+  /// Erst die eigene Bibliothek, dann die Filmdatenbank. Gibt es mehrere
+  /// Verfilmungen, wählst du selbst.
+  Future<void> _lookupSeries() async {
+    if (_seriesYear.text.isNotEmpty) return;
+    final lib = KinoLibrary.instance;
+    final want = MediaSavePlan.seriesKey(_seriesName.text);
+    if (want.isEmpty) return;
+    final own = <int>{
+      for (final d in widget.dirs)
+        if (MediaSavePlan.seriesKey(d.substring(d.lastIndexOf('/') + 1)) == want) ?MediaSavePlan.yearOf(d),
+      for (final e in lib.entries)
+        if (e.isSeries && (MediaSavePlan.seriesKey(e.title) == want || MediaSavePlan.seriesKey(lib.titleOf(e)) == want)) ?(e.year ?? lib.meta[e.key]?.year),
+    };
+    if (own.length == 1) {
+      setState(() => _seriesYear.text = '${own.first}');
+      return;
+    }
+    if (lib.tmdbKey.trim().isEmpty) return;
+    try {
+      final hits = (await lib.search(_seriesName.text.trim(), tv: true)).where((h) => h.year != null).take(6).toList();
+      if (!mounted) return;
+      setState(() {
+        _seriesHits = hits;
+        final exact = {for (final h in hits) if (MediaSavePlan.seriesKey(h.title) == want) h.year};
+        if (_seriesYear.text.isEmpty && exact.length == 1) _seriesYear.text = '${exact.first}';
+      });
+    } on Object {
+      // ohne Netz oder Treffer bleibt das Feld leer und lässt sich selbst füllen
+    }
   }
 
   int? get _yearValue {
@@ -758,7 +796,7 @@ class _SaveDialogState extends State<SaveDialog> {
 
   @override
   void dispose() {
-    for (final c in [_newName, _title, _year, _seriesName, _season, _episode, _epTitle]) {
+    for (final c in [_newName, _title, _year, _seriesYear, _seriesName, _season, _episode, _epTitle]) {
       c.dispose();
     }
     super.dispose();
@@ -775,6 +813,7 @@ class _SaveDialogState extends State<SaveDialog> {
         episode: int.tryParse(_episode.text.trim()) ?? 1,
         episodeTitle: _epTitle.text,
         dirs: widget.dirs,
+        year: int.tryParse(_seriesYear.text.trim()),
       );
     }
     return MediaSavePlan.film(folder: _folderValue, title: _title.text, year: int.tryParse(_year.text.trim()));
@@ -805,10 +844,13 @@ class _SaveDialogState extends State<SaveDialog> {
                   });
                   if (_hits.isEmpty && _yearValue == null) unawaited(_lookup());
                 }),
-                ChoiceChip(key: const Key('save-series'), label: const Text('Serie'), selected: series, onSelected: (_) => setState(() {
-                  series = true;
-                  folder = _defaultFolder();
-                })),
+                ChoiceChip(key: const Key('save-series'), label: const Text('Serie'), selected: series, onSelected: (_) {
+                  setState(() {
+                    series = true;
+                    folder = _defaultFolder();
+                  });
+                  unawaited(_lookupSeries());
+                }),
               ],
             ),
             const SizedBox(height: 4),
@@ -851,6 +893,15 @@ class _SaveDialogState extends State<SaveDialog> {
                   ],
                 ),
             ] else ...[
+              _field('Jahr der Serie (wenn bekannt)', _seriesYear, key: const Key('save-series-year'), type: TextInputType.number, helper: 'Jahr des ersten Sendestarts, nicht der Staffel.'),
+              if (_seriesHits.isNotEmpty)
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final h in _seriesHits)
+                      ActionChip(label: Text('${h.title} (${h.year})'), onPressed: () => setState(() => _seriesYear.text = '${h.year}')),
+                  ],
+                ),
               _field('Serienname', _seriesName, key: const Key('save-series-name')),
               Row(
                 children: [
