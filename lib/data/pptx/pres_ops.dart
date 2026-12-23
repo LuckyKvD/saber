@@ -64,7 +64,8 @@ abstract class PresOps {
         PptxPara(
           [PptxRun(line, bold: r.bold, italic: r.italic, underline: r.underline, size: r.size, color: r.color)],
           align: from?.align ?? 0,
-          bullet: from?.bullet,
+          // Eine neu ein- oder ausgerückte Nummer zählt auf ihrer Ebene neu.
+          bullet: from != null && from.level != level && isNumbered(from) ? '1.' : from?.bullet,
           level: level,
         ),
       );
