@@ -180,7 +180,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   void _changed() {
     _dirty = true;
     _timer?.cancel();
-    _timer = Timer(const Duration(seconds: 3), () => unawaited(_save()));
+    _timer = Timer(const Duration(seconds: 1), () => unawaited(_save()));
   }
 
   void _remember() {
