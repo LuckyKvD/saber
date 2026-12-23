@@ -11,8 +11,6 @@ abstract final class DashTypes {
   static const anrufe = 'anrufe';
   // Phase 2
   static const news = 'news';
-  static const dokument = 'dokument';
-  static const tabelle = 'tabelle';
   static const tag = 'tagesuebersicht';
   // Phase 3
   static const kino = 'kino';

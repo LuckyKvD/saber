@@ -194,6 +194,11 @@ void main() {
     expect(PresOps.rowFor(const [200], grown, PptxRow(grown.height, row(14).cells)).height, closeTo(36, 8));
   });
 
+  test('Tabellen-Gestaltung: Kopfzeile und abwechselnde Zeilen', () {
+    final t = PresOps.styleTable(PresOps.table(4, 2, slideWidth: 960, slideHeight: 540).table!, 'grey');
+    expect(t.rows.map((r) => r.cells.first.fill), [0xFFBFBFBF, 0xFFE7E6E6, 0xFFFFFFFF, 0xFFE7E6E6]);
+  });
+
   test('Dauer von Übergang und Animation wird gespeichert', () {
     final deck = PptxDeck(width: 960, height: 540, slides: [
       PptxSlide(shapes: [PptxShape(kind: PptxKind.text, x: 0, y: 0, w: 10, h: 10, anim: 'fade', animMs: 2000)], transition: 'fade', transitionMs: 3000),

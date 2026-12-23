@@ -259,6 +259,8 @@ class FileManager {
   }) async {
     filePath = _sanitisePath(filePath);
     log.fine('Writing to $filePath');
+    // Arbeitskopien aus der Ablage sind nur vorübergehend: nicht zusätzlich hochladen.
+    if (filePath.contains('/Aus der Ablage/')) alsoUpload = false;
 
     await _saveFileAsRecentlyAccessed(filePath);
 
@@ -501,6 +503,7 @@ class FileManager {
     bool alsoDeleteAssets = true,
   }) async {
     filePath = _sanitisePath(filePath);
+    if (filePath.contains('/Aus der Ablage/')) alsoUpload = false;
 
     final file = getFile(filePath);
     if (!file.existsSync()) return;

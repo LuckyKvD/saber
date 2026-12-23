@@ -53,7 +53,8 @@ class ScreenMirror {
     _context = context;
     final screens = await SecondScreen.displays();
     if (!screens.any((s) => s.usable)) {
-      _say(['Kein nutzbarer zweiter Bildschirm. Erst Smart View oder das Kabel verbinden.', for (final s in screens) s.description].join('\n'));
+      unawaited(SecondScreen.choose());
+      _say(['Kein nutzbarer zweiter Bildschirm. Bitte in der Auswahl verbinden (oder Kabel) und dann noch einmal tippen.', for (final s in screens) s.description].join('\n'));
       return;
     }
     await _active?.stop();

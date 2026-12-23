@@ -693,12 +693,28 @@ class _PresEditorPageState extends State<PresEditorPage> {
   }
 
   Future<void> _present(bool second) async {
+    var start = _page;
+    if (_page > 0) {
+      final choice = await showDialog<int>(
+        useRootNavigator: false,
+        context: context,
+        builder: (c) => SimpleDialog(
+          title: const Text('Präsentation starten'),
+          children: [
+            SimpleDialogOption(key: const Key('present-from-here'), onPressed: () => Navigator.pop(c, _page), child: Text('Ab Folie ${_page + 1}')),
+            SimpleDialogOption(key: const Key('present-from-start'), onPressed: () => Navigator.pop(c, 0), child: const Text('Von Anfang an')),
+          ],
+        ),
+      );
+      if (choice == null || !mounted) return;
+      start = choice;
+    }
     _endEdit();
     await _refreshLinks();
     await _save();
     if (!mounted) return;
     final last = await Navigator.of(context).push<int>(
-      MaterialPageRoute<int>(builder: (_) => PptxPresentPage(deck: _deck, start: _page, secondScreen: second)),
+      MaterialPageRoute<int>(builder: (_) => PptxPresentPage(deck: _deck, start: start, secondScreen: second)),
     );
     if (mounted && last != null) _goto(last);
   }
@@ -824,6 +840,20 @@ class _PresEditorPageState extends State<PresEditorPage> {
                     for (final e in _speeds.entries) CheckedPopupMenuItem(value: 'ms:${e.key}', checked: s.animMs == e.key, child: Text(e.value)),
                   ],
                 ],
+              ),
+            if (s.kind == PptxKind.table)
+              PopupMenuButton<String>(
+                key: const Key('pres-table-style'),
+                tooltip: 'Tabelle gestalten',
+                icon: const Icon(Icons.table_rows_outlined),
+                onSelected: (v) {
+                  final i = _selected, t = _shape?.table;
+                  if (i == null || t == null) return;
+                  _endEdit();
+                  _remember();
+                  _setShape(i, _slide.shapes[i].copyWith(table: PresOps.styleTable(t, v)));
+                },
+                itemBuilder: (_) => [for (final e in PresOps.tableStyles.entries) PopupMenuItem(value: e.key, child: Text(e.value.label))],
               ),
             if (s.link.isNotEmpty) ...[
               _button('pres-link-refresh', 'Verknüpfung aktualisieren', Icons.sync, () => unawaited(_refreshLinks(report: true))),

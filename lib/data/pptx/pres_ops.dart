@@ -106,6 +106,33 @@ abstract class PresOps {
     return s.copyWith(x: x, y: y, w: w, h: h, table: t == null || (w == s.w && h == s.h) ? null : scaleTable(t, w / s.w, h / s.h));
   }
 
+  /// Gestaltungen: Name, Kopfzeile, ungerade und gerade Zeile (bzw. Spalte), spaltenweise.
+  static const tableStyles = <String, ({String label, int head, int odd, int even, bool columns})>{
+    'grey': (label: 'Zeilen grau / weiß', head: 0xFFBFBFBF, odd: 0xFFE7E6E6, even: 0xFFFFFFFF, columns: false),
+    'blue': (label: 'Zeilen blau / weiß', head: 0xFF9DC3E6, odd: 0xFFDEEBF7, even: 0xFFFFFFFF, columns: false),
+    'green': (label: 'Zeilen grün / weiß', head: 0xFFA9D18E, odd: 0xFFE2F0D9, even: 0xFFFFFFFF, columns: false),
+    'orange': (label: 'Zeilen orange / weiß', head: 0xFFF4B183, odd: 0xFFFBE5D6, even: 0xFFFFFFFF, columns: false),
+    'cols': (label: 'Spalten grau / weiß', head: 0xFFBFBFBF, odd: 0xFFE7E6E6, even: 0xFFFFFFFF, columns: true),
+    'plain': (label: 'Alles weiß', head: 0xFFFFFFFF, odd: 0xFFFFFFFF, even: 0xFFFFFFFF, columns: false),
+  };
+
+  /// Färbt die Zellen nach [style]; die erste Zeile ist die Kopfzeile.
+  static PptxTable styleTable(PptxTable t, String style) {
+    final s = tableStyles[style]!;
+    return PptxTable(t.colWidths, [
+      for (var r = 0; r < t.rows.length; r++)
+        PptxRow(t.rows[r].height, [
+          for (var c = 0; c < t.rows[r].cells.length; c++)
+            PptxCell(
+              t.rows[r].cells[c].paras,
+              fill: r == 0 ? s.head : ((s.columns ? c : r - 1).isEven ? s.odd : s.even),
+              span: t.rows[r].cells[c].span,
+              skip: t.rows[r].cells[c].skip,
+            ),
+        ]),
+    ]);
+  }
+
   static PptxTable scaleTable(PptxTable t, double fx, double fy) => PptxTable(
     [for (final w in t.colWidths) w * fx],
     [for (final r in t.rows) PptxRow(r.height * fy, r.cells)],

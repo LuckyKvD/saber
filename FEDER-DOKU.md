@@ -2287,3 +2287,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Schriftgröße in Tabellen: Die Zeilenhöhe wächst mit.
 - Dauer für Übergänge und Animationen einstellbar (0,3 bis 3 Sekunden). Beim Export nach .pptx/.odp wird die Dauer nicht mitgegeben.
 - Die früheren Bereiche „Dokumente“ und „Tabellen“ sind entfernt. Verknüpfungen, Dashboard-Kacheln und Mail-Anhänge greifen auf die Ablage zu. Vorhandene Kacheln bitte neu wählen.
+
+## Version 1.67.0 – Speichern, zweiter Bildschirm, Tabellen-Gestaltung
+
+- Nach dem Schließen eines Editors wird „wird gespeichert“ angezeigt; wer dieselbe Datei sofort wieder öffnet, wartet darauf. So entsteht dabei keine zweite Fassung.
+- Arbeitskopien aus der Ablage werden nicht mehr zusätzlich zur Nextcloud hochgeladen. Große Präsentationen werden nebenher gelesen und geschrieben.
+- Zweiter Bildschirm: eingestellte Dauer für Übergänge und Animationen gilt auch dort; die Folie wird unabhängig von der Haltung des Geräts erzeugt; ohne verbundenen Bildschirm öffnet sich die Auswahl des Systems.
+- Beim Start der Präsentation: ab dieser Folie oder von Anfang an.
+- Tabellen auf Folien: Gestaltungen mit abwechselnden Zeilen oder Spalten.
+- Die Dashboard-Kacheln „Dokument“ und „Tabelle“ sind entfernt.

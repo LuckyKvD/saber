@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:io';
 
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -35,14 +36,24 @@ abstract class Presentations {
 
   static Future<void> deleteTemplate(String name) => FileManager.deleteFile('$templatesDir/$name$extension');
 
+  static const _heavy = 256 * 1024;
+
+  static int _pictureBytes(PptxDeck deck) => [...deck.slides, ?deck.master].fold(
+    0,
+    (n, s) => n + (s.backgroundImage?.length ?? 0) + s.shapes.fold(0, (m, o) => m + (o.image?.length ?? 0)),
+  );
+
   static Future<PptxDeck> load(String path) async {
     if (!FileManager.doesFileExist('$path$extension')) return PresCodec.blank();
     final bytes = await FileManager.readBytes(FileManager.getFile('$path$extension'));
     if (bytes.isEmpty) return PresCodec.blank();
+    // Große Dateien (Bilder) nebenher umwandeln, damit die Oberfläche nicht stockt.
+    if (bytes.length > _heavy) return Isolate.run(() => PresCodec.decode(utf8.decode(bytes)));
     return PresCodec.decode(utf8.decode(bytes));
   }
 
   static Future<void> save(String path, PptxDeck deck) async {
-    await FileManager.writeFile('$path$extension', utf8.encode(PresCodec.encode(deck)), awaitWrite: true);
+    final bytes = _pictureBytes(deck) > _heavy ? await Isolate.run(() => utf8.encode(PresCodec.encode(deck))) : utf8.encode(PresCodec.encode(deck));
+    await FileManager.writeFile('$path$extension', bytes, awaitWrite: true);
   }
 }

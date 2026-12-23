@@ -41,9 +41,9 @@ abstract class SecondScreen {
   }
 
   /// Liefert `null` bei Erfolg, sonst den Grund.
-  static Future<String?> show(Uint8List png, {String transition = ''}) async {
+  static Future<String?> show(Uint8List png, {String transition = '', int ms = 0}) async {
     try {
-      final ok = await channel.invokeMethod<bool>('show', {'image': png, 'transition': transition});
+      final ok = await channel.invokeMethod<bool>('show', {'image': png, 'transition': transition, 'ms': ms});
       return ok == true ? null : 'Kein nutzbarer zweiter Bildschirm gefunden.';
     } on PlatformException catch (e) {
       return e.message ?? 'Der zweite Bildschirm hat die Darstellung abgelehnt.';
@@ -61,6 +61,17 @@ abstract class SecondScreen {
       return e.message ?? 'Der zweite Bildschirm hat die Darstellung abgelehnt.';
     } on MissingPluginException {
       return 'Auf diesem Gerät nicht verfügbar.';
+    }
+  }
+
+  /// Öffnet die Bildschirmauswahl des Systems; false, wenn das nicht ging.
+  static Future<bool> choose() async {
+    try {
+      return await channel.invokeMethod<bool>('cast') == true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
     }
   }
 

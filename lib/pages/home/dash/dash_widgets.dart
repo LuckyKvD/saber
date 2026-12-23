@@ -1,8 +1,3 @@
-import 'package:saber/data/sheet/sheet_model.dart';
-import 'package:saber/data/ablage/ablage_feder.dart';
-import 'package:saber/data/ablage/ablage_ref.dart';
-import 'package:saber/data/feder_link.dart';
-import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
@@ -17,7 +12,6 @@ import 'package:saber/data/call_log.dart';
 import 'package:saber/data/call_notes.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/dash/dash_layout.dart';
-import 'package:saber/data/documents.dart';
 import 'package:saber/data/favorites.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/agenda_widget.dart';
@@ -26,7 +20,6 @@ import 'package:saber/data/news/news_cache.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
-import 'package:saber/data/sheet/sheet_formula.dart' show parseCellRef;
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/components/shelf/shelf_files.dart';
@@ -910,38 +903,6 @@ void _registerPhase2() {
       settings: _newsSettings,
     ),
   );
-  DashRegistry.register(
-    const DashWidgetType(
-      id: DashTypes.dokument,
-      name: 'Dokument',
-      description: 'Ein gewähltes Dokument mit Textvorschau; Antippen öffnet es.',
-      icon: Icons.description,
-      minW: 2,
-      minH: 2,
-      defW: 3,
-      defH: 4,
-      maxW: 8,
-      maxH: 12,
-      builder: _dokument,
-      settings: _dokumentSettings,
-    ),
-  );
-  DashRegistry.register(
-    const DashWidgetType(
-      id: DashTypes.tabelle,
-      name: 'Tabelle',
-      description: 'Eine gewählte Tabelle, optional nur ein Zellbereich als Live-Ansicht; Antippen öffnet sie.',
-      icon: Icons.table_chart,
-      minW: 2,
-      minH: 2,
-      defW: 4,
-      defH: 5,
-      maxW: 12,
-      maxH: 14,
-      builder: _tabelle,
-      settings: _tabelleSettings,
-    ),
-  );
 }
 
 // ------------------------------------------------- Datenzugriff (für Tests austauschbar)
@@ -970,68 +931,6 @@ Future<List<NewsItem>?> _defaultNewsFetch(bool unreadOnly) async {
     return null;
   }
 }
-
-/// Textvorschau eines Dokuments (reiner Text, gekürzt) oder null, wenn es fehlt.
-Future<String?> Function(String path) dashDocText = _defaultDocText;
-
-Future<String?> _defaultDocText(String path) async {
-  try {
-    final json = await AblageRef.read(path);
-    if (json == null) return null;
-    final doc = FederDoc.fromJsonString(json);
-    final b = StringBuffer();
-    for (final op in doc.delta) {
-      if (op is Map && op['insert'] is String) b.write(op['insert']);
-      if (b.length > 1500) break;
-    }
-    return b.toString().trim();
-  } on Object {
-    return null;
-  }
-}
-
-/// Angezeigte Zellwerte der Tabelle im Bereich [range] (leer = zusammenhängender Bereich ab A1).
-/// null, wenn die Tabelle fehlt.
-Future<List<List<String>>?> Function(String path, String range) dashSheetCells = _defaultSheetCells;
-
-const dashSheetMaxCols = 12, dashSheetMaxRows = 60;
-
-Future<List<List<String>>?> _defaultSheetCells(String path, String range) async {
-  try {
-    final json = await AblageRef.read(path);
-    if (json == null) return null;
-    final wb = Workbook.fromJsonString(json);
-    final si = wb.active.clamp(0, wb.sheets.length - 1);
-    final box = dashParseRange(range) ?? (() {
-      final r = wb.sheets[si].currentRegion(0, 0);
-      return (c1: r.c1, r1: r.r1, c2: r.c2, r2: r.r2);
-    })();
-    final c2 = box.c2 < box.c1 + dashSheetMaxCols ? box.c2 : box.c1 + dashSheetMaxCols - 1;
-    final r2 = box.r2 < box.r1 + dashSheetMaxRows ? box.r2 : box.r1 + dashSheetMaxRows - 1;
-    return [
-      for (var r = box.r1; r <= r2; r++) [for (var c = box.c1; c <= c2; c++) wb.displayAt(si, c, r)],
-    ];
-  } on Object {
-    return null;
-  }
-}
-
-/// "B2:D9" oder "C5" -> Rahmen (0-basiert); sonst null.
-({int c1, int r1, int c2, int r2})? dashParseRange(String text) {
-  final t = text.trim().replaceAll(r'$', '');
-  if (t.isEmpty) return null;
-  final parts = t.split(':');
-  if (parts.length > 2) return null;
-  final a = parseCellRef(parts[0].trim());
-  final b = parts.length == 2 ? parseCellRef(parts[1].trim()) : a;
-  if (a == null || b == null) return null;
-  return (c1: a.col < b.col ? a.col : b.col, r1: a.row < b.row ? a.row : b.row, c2: a.col > b.col ? a.col : b.col, r2: a.row > b.row ? a.row : b.row);
-}
-
-/// Alle Dokumente bzw. Tabellen (Pfade ohne Endung), rekursiv.
-Future<List<String>> Function() dashAllDocs = () async => [for (final d in await AblageRef.list(FederKind.doc)) AblageRef.of(d)];
-
-Future<List<String>> Function() dashAllSheets = () async => [for (final d in await AblageRef.list(FederKind.sheet)) AblageRef.of(d)];
 
 // ------------------------------------------------------------ Tagesübersicht
 
@@ -1291,207 +1190,4 @@ Future<Map<String, dynamic>?> _newsSettings(BuildContext context, DashHost host,
       ),
     ),
   );
-}
-
-// ------------------------------------------------------------------ Dokument
-
-Widget _dokument(BuildContext context, DashHost host, DashItem item, DashSize size) {
-  final path = item.settings['pfad'] as String?;
-  if (path == null || path.isEmpty) {
-    return DashCard(icon: Icons.description, title: 'Dokument', child: ListTile(key: const Key('dash-pick'), leading: const Icon(Icons.add_circle_outline), title: const Text('Dokument wählen'), onTap: () => host.configure(item)));
-  }
-  return _FileBody(key: ValueKey('dok-${item.id}-$path'), path: path, size: size, isSheet: false, range: '');
-}
-
-Future<Map<String, dynamic>?> _dokumentSettings(BuildContext context, DashHost host, DashItem item) async {
-  final all = await dashAllDocs();
-  if (!context.mounted) return null;
-  return _pickFile(context, 'Dokument wählen', all, item.settings['pfad'] as String?, null);
-}
-
-// ------------------------------------------------------------------- Tabelle
-
-Widget _tabelle(BuildContext context, DashHost host, DashItem item, DashSize size) {
-  final path = item.settings['pfad'] as String?;
-  if (path == null || path.isEmpty) {
-    return DashCard(icon: Icons.table_chart, title: 'Tabelle', child: ListTile(key: const Key('dash-pick'), leading: const Icon(Icons.add_circle_outline), title: const Text('Tabelle wählen'), onTap: () => host.configure(item)));
-  }
-  final range = (item.settings['bereich'] as String?) ?? '';
-  return _FileBody(key: ValueKey('tab-${item.id}-$path-$range'), path: path, size: size, isSheet: true, range: range);
-}
-
-Future<Map<String, dynamic>?> _tabelleSettings(BuildContext context, DashHost host, DashItem item) async {
-  final all = await dashAllSheets();
-  if (!context.mounted) return null;
-  return _pickFile(context, 'Tabelle wählen', all, item.settings['pfad'] as String?, (item.settings['bereich'] as String?) ?? '');
-}
-
-/// Auswahl einer Datei; [range] != null blendet das Feld für den Zellbereich ein.
-Future<Map<String, dynamic>?> _pickFile(BuildContext context, String title, List<String> all, String? current, String? range) {
-  var chosen = current;
-  final ctl = TextEditingController(text: range ?? '');
-  return showDialog<Map<String, dynamic>>(useRootNavigator: false, 
-    context: context,
-    builder: (c) => StatefulBuilder(
-      builder: (c, set) => AlertDialog(
-        title: Text(title),
-        content: SizedBox(
-          width: 380,
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              if (range != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: TextField(contextMenuBuilder: federContextMenu, 
-                    key: const Key('dash-range'),
-                    controller: ctl,
-                    decoration: InputDecoration(labelText: 'Zellbereich (z. B. A1:D10, leer = alles ab A1)', errorText: dashParseRange(ctl.text) == null && ctl.text.trim().isNotEmpty ? 'Ungültiger Bereich' : null),
-                    onChanged: (_) => set(() {}),
-                  ),
-                ),
-              if (all.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('Nichts gefunden.')),
-              for (final p in all)
-                ListTile(
-                  dense: true,
-                  leading: Icon(chosen == p ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-                  title: Text(AblageRef.title(p)),
-                  onTap: () => set(() => chosen = p),
-                ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
-          FilledButton(
-            key: const Key('dash-set-ok'),
-            onPressed: chosen == null || (range != null && ctl.text.trim().isNotEmpty && dashParseRange(ctl.text) == null) ? null : () => Navigator.pop(c, {'pfad': chosen, if (range != null) 'bereich': ctl.text.trim().toUpperCase()}),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-/// Vorschau eines Dokuments oder einer Tabelle. Lädt nur, solange sichtbar (das Raster baut
-/// Widgets außerhalb des Bildschirms nicht), und lädt neu, wenn die Datei gespeichert wird.
-class _FileBody extends StatefulWidget {
-  const _FileBody({super.key, required this.path, required this.size, required this.isSheet, required this.range});
-  final String path, range;
-  final DashSize size;
-  final bool isSheet;
-
-  @override
-  State<_FileBody> createState() => _FileBodyState();
-}
-
-class _FileBodyState extends State<_FileBody> {
-  String? _text;
-  List<List<String>>? _cells;
-  bool _loaded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    final String? text;
-    final List<List<String>>? cells;
-    if (widget.isSheet) {
-      text = null;
-      cells = await dashSheetCells(widget.path, widget.range);
-    } else {
-      text = await dashDocText(widget.path);
-      cells = null;
-    }
-    if (!mounted) return;
-    setState(() {
-      _text = text;
-      _cells = cells;
-      _loaded = true;
-    });
-  }
-
-  Future<void> _open() async {
-    await openFederLink(context, FederLink(widget.path));
-    if (mounted) await _load();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final name = AblageRef.title(widget.path);
-    final icon = widget.isSheet ? Icons.table_chart : Icons.description;
-    Widget card(Widget body) => DashCard(icon: icon, title: name, child: body);
-    if (!_loaded) return card(const SizedBox.shrink());
-    final missing = widget.isSheet ? _cells == null : _text == null;
-    if (missing) return card(_hint('Datei nicht gefunden (verschoben, gelöscht oder noch nicht synchronisiert).'));
-    if (widget.isSheet) {
-      final cells = _cells!;
-      if (widget.size.compact || cells.isEmpty) {
-        final cols = cells.isEmpty ? 0 : cells.first.length;
-        return card(_Summary(['${cells.length} × $cols Zellen', if (widget.range.isNotEmpty) widget.range], onTap: _open));
-      }
-      return card(InkWell(onTap: _open, child: _CellGrid(cells: cells, header: widget.range.isEmpty)));
-    }
-    final text = _text!;
-    if (widget.size.compact) {
-      return card(_Summary([text.isEmpty ? '(leer)' : text.split('\n').first, '${text.length} Zeichen'], onTap: _open));
-    }
-    return card(
-      InkWell(
-        onTap: _open,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
-          child: LayoutBuilder(
-            builder: (c, box) => Text(text.isEmpty ? '(leer)' : text, maxLines: ((box.maxHeight - 12) / 20).floor().clamp(1, 60), overflow: TextOverflow.fade),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Zellwerte als Raster; Zeilen werden lazy gebaut, quer wird gescrollt.
-class _CellGrid extends StatelessWidget {
-  const _CellGrid({required this.cells, required this.header});
-  final List<List<String>> cells;
-  final bool header;
-
-  static const _w = 92.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final cols = cells.isEmpty ? 0 : cells.first.length;
-    final cs = Theme.of(context).colorScheme;
-    return Scrollbar(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: cols * _w,
-          child: ListView.builder(
-            itemCount: cells.length,
-            itemExtent: 28,
-            itemBuilder: (_, r) => DecoratedBox(
-              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)))),
-              child: Row(
-                children: [
-                  for (final v in cells[r])
-                    SizedBox(
-                      width: _w,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Align(alignment: Alignment.centerLeft, child: Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: header && r == 0 ? FontWeight.w700 : FontWeight.w400))),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

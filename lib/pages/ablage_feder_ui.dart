@@ -49,6 +49,28 @@ Future<bool> _chooseVersion(BuildContext context, AblageDoc chosen) async =>
 /// Öffnet ein Feder-Dokument oder eine -Tabelle aus der Ablage zum Bearbeiten.
 /// [openEditor] zeigt den Editor der Arbeitskopie (Pfad ohne Endung) und kehrt zurück, wenn er geschlossen wird.
 /// Danach wird eine Änderung als neue Fassung zurückgeschrieben; die alte Fassung bleibt erhalten.
+/// Laufendes Zurückschreiben je Dokument. Wer dasselbe Dokument gleich wieder öffnet, wartet darauf.
+final _saving = <String, Future<void>>{};
+
+Future<void> _waitForSave(BuildContext context, String id) async {
+  if (!_saving.containsKey(id)) return;
+  final navigator = Navigator.of(context, rootNavigator: false);
+  unawaited(
+    showDialog<void>(
+      useRootNavigator: false,
+      barrierDismissible: false,
+      context: context,
+      builder: (_) => const AlertDialog(
+        content: Row(children: [SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 16), Expanded(child: Text('Wird noch gespeichert …'))]),
+      ),
+    ),
+  );
+  while (_saving.containsKey(id)) {
+    await _saving[id];
+  }
+  navigator.pop();
+}
+
 Future<void> editAblageDoc(
   BuildContext context,
   AblageDoc d, {
@@ -58,6 +80,8 @@ Future<void> editAblageDoc(
   final store = await AblageService.open();
   final edits = await AblageService.edits();
   AblageEdit edit;
+  await _waitForSave(context, d.id);
+  if (!context.mounted) return;
   try {
     // Die Liste kann veraltet sein: immer mit dem aktuellen Stand beginnen.
     final now = (await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value)).docs;
@@ -82,9 +106,19 @@ Future<void> editAblageDoc(
   } finally {
     EditSessions.close(path);
   }
-  // Erst wenn der Editor wirklich zu und fertig gespeichert ist.
-  await EditSessions.closed(path);
-  await finishAblageEdit(context, edit);
+  final done = Completer<void>();
+  _saving[edit.docId] = done.future;
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(minutes: 2), content: Text('„${AblageRef.title(edit.name)}“ wird gespeichert …')));
+  }
+  try {
+    // Erst wenn der Editor wirklich zu und fertig gespeichert ist.
+    await EditSessions.closed(path);
+    await finishAblageEdit(context, edit);
+  } finally {
+    _saving.remove(edit.docId);
+    done.complete();
+  }
 }
 
 /// Schließt eine Bearbeitung ab und meldet das Ergebnis.
@@ -92,8 +126,9 @@ Future<void> finishAblageEdit(BuildContext context, AblageEdit edit, {bool quiet
   try {
     final store = await AblageService.open();
     final edits = await AblageService.edits();
-    final docs = (await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value)).docs;
-    final r = await AblageFeder.finishEdit(store, edit, const FileManagerFederFiles(), edits, docs);
+    // Den aktuellen Stand liest finishEdit selbst; ein zweites Einlesen hier wäre doppelte Arbeit.
+    final r = await AblageFeder.finishEdit(store, edit, const FileManagerFederFiles(), edits, const []);
+    if (context.mounted && !quiet) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     if (const {EditOutcome.saved, EditOutcome.savedAsCopy, EditOutcome.savedAsNew}.contains(r.outcome)) AblageAuto.requestSoon();
     if (!context.mounted || quiet && r.outcome == EditOutcome.unchanged) return;
     switch (r.outcome) {
@@ -122,7 +157,7 @@ Future<void> resolveAblageEdits(BuildContext context) async {
   for (final e in await edits.all()) {
     if (!context.mounted) return;
     // Was gerade in einem Editor offen ist, bleibt liegen.
-    if (EditSessions.isOpen(e.workPath.substring(0, e.workPath.length - e.kind.extension.length))) continue;
+    if (_saving.containsKey(e.docId) || EditSessions.isOpen(e.workPath.substring(0, e.workPath.length - e.kind.extension.length))) continue;
     await finishAblageEdit(context, e, quiet: true);
   }
 }

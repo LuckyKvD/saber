@@ -6,6 +6,8 @@ import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Presentation
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -69,7 +71,7 @@ class SecondScreen(private val activity: Activity) {
                     "show" -> {
                         val bytes = call.argument<ByteArray>("image")
                         val bitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                        result.success(bitmap != null && show(bitmap, call.argument<String>("transition") ?: ""))
+                        result.success(bitmap != null && show(bitmap, call.argument<String>("transition") ?: "", (call.argument<Int>("ms") ?: 0).toLong()))
                     }
                     "showRaw" -> {
                         val bytes = call.argument<ByteArray>("image")
@@ -80,9 +82,10 @@ class SecondScreen(private val activity: Activity) {
                         } else {
                             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                             bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(bytes, 0, width * height * 4))
-                            result.success(show(bitmap, ""))
+                            result.success(show(bitmap, "", 0L))
                         }
                     }
+                    "cast" -> result.success(openCast())
                     "close" -> {
                         close()
                         result.success(null)
@@ -130,7 +133,7 @@ class SecondScreen(private val activity: Activity) {
         }
     }
 
-    private fun show(bitmap: Bitmap, transition: String): Boolean {
+    private fun show(bitmap: Bitmap, transition: String, ms: Long): Boolean {
         val target = targets().firstOrNull() ?: return false
         var p = presentation
         if (p == null || p.display.displayId != target.displayId || !p.isShowing) {
@@ -139,8 +142,24 @@ class SecondScreen(private val activity: Activity) {
             p.show()
             presentation = p
         }
-        p.showSlide(bitmap, transition)
+        p.showSlide(bitmap, transition, ms)
         return true
+    }
+
+    /** Öffnet die Auswahl des Systems für drahtlose Bildschirme (bei Samsung Smart View). */
+    private fun openCast(): Boolean {
+        val tries = listOfNotNull(
+            Intent(Settings.ACTION_CAST_SETTINGS),
+            activity.packageManager.getLaunchIntentForPackage("com.samsung.android.smartmirroring"),
+        )
+        for (intent in tries) {
+            try {
+                activity.startActivity(intent)
+                return true
+            } catch (_: Exception) {
+            }
+        }
+        return false
     }
 
     fun close() {
@@ -195,12 +214,13 @@ class SecondScreen(private val activity: Activity) {
         Presentation(context, display, android.R.style.Theme_Black_NoTitleBar_Fullscreen) {
         private val root = FrameLayout(getContext()).apply { setBackgroundColor(Color.BLACK) }
         private var current: ImageView? = null
-        private val DURATION = 500L
-        private val SLOW = 650L
-        private val FALL = 900L
 
         /** Legt die neue Folie mit ihrem Übergang über die alte. */
-        fun showSlide(bitmap: Bitmap, transition: String) {
+        fun showSlide(bitmap: Bitmap, transition: String, ms: Long) {
+            // Eingestellte Dauer, sonst die übliche je Art.
+            val DURATION = if (ms > 0) ms else 500L
+            val SLOW = if (ms > 0) ms else 650L
+            val FALL = if (ms > 0) ms else 900L
             val next = PixelImageView(context).apply {
                 if (transition != "pixel") setBackgroundColor(Color.BLACK)
                 scaleType = ImageView.ScaleType.FIT_CENTER

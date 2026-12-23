@@ -42,6 +42,7 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
   var _building = false;
   String? _problem;
   var _sent = 0;
+  var _asked = false;
 
   /// Dauer des Vortrags; Antippen der Anzeige beginnt neu.
   final _watch = Stopwatch()..start();
@@ -161,6 +162,11 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
     final screens = await SecondScreen.displays();
     if (!mounted) return;
     setState(() => _screens = screens);
+    // Noch nichts verbunden: gleich die Auswahl des Systems anbieten (einmal je Vortrag).
+    if (!_asked && !screens.any((s) => s.usable)) {
+      _asked = true;
+      await SecondScreen.choose();
+    }
     await _send();
   }
 
@@ -173,7 +179,8 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
     final transition = _building
         ? switch (PptxSlideView.animated(slide)[_step - 1].anim) { 'appear' => '', 'pixel' => 'pixel', _ => 'fade' }
         : slide.transition;
-    final problem = await SecondScreen.show(png, transition: transition);
+    final set = _building ? PptxSlideView.animated(slide)[_step - 1].animMs : slide.transitionMs;
+    final problem = await SecondScreen.show(png, transition: transition, ms: set);
     if (!mounted || turn != _sent) return;
     setState(() => _problem = problem);
   }
@@ -222,12 +229,7 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
   void _leave() => Navigator.of(context).pop(_page);
 
   Widget _current() {
-    return Center(
-      child: RepaintBoundary(
-        key: _boundary,
-        child: PptxSlideView(deck: widget.deck, slide: widget.deck.slides[_page], step: _step),
-      ),
-    );
+    return Center(child: PptxSlideView(deck: widget.deck, slide: widget.deck.slides[_page], step: _step));
   }
 
   /// Wie [_current], mit laufender Einblendung des neuesten Objekts.
@@ -352,6 +354,13 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
               style: const TextStyle(color: Colors.amber),
             ),
           ),
+        if (_problem != null)
+          TextButton.icon(
+            key: const Key('present-choose'),
+            onPressed: () => unawaited(SecondScreen.choose()),
+            icon: const Icon(Icons.cast, color: Colors.white),
+            label: const Text('Bildschirm verbinden', style: TextStyle(color: Colors.white)),
+          ),
         Expanded(
           child: GestureDetector(
             key: const Key('present-swipe'),
@@ -381,7 +390,24 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
       },
       child: Scaffold(
         backgroundColor: Colors.black,
-        body: SafeArea(child: _remote ? _presenter() : _fullscreen()),
+        body: _remote
+            ? Stack(
+                children: [
+                  // Vorlage für den zweiten Bildschirm: immer in Foliengröße, unabhängig davon,
+                  // wie das Gerät gerade gehalten wird. Sie liegt verdeckt unter der Steuerung.
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    width: widget.deck.width,
+                    height: widget.deck.height,
+                    child: ExcludeSemantics(
+                      child: RepaintBoundary(key: _boundary, child: PptxSlideView(deck: widget.deck, slide: widget.deck.slides[_page], step: _step)),
+                    ),
+                  ),
+                  Positioned.fill(child: ColoredBox(color: Colors.black, child: SafeArea(child: _presenter()))),
+                ],
+              )
+            : SafeArea(child: _fullscreen()),
       ),
     );
   }

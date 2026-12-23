@@ -179,10 +179,11 @@ abstract class PresLinks {
       [
         for (var r = 0; r < values.length; r++)
           PptxRow(same ? old.rows[r].height : rowHeight, [
-            for (final (text, number) in values[r])
+            for (final (c, (text, number)) in values[r].indexed)
               PptxCell(
                 [PptxPara([base.copyWith(text: text, bold: r == 0)], align: number ? 2 : 0)],
-                fill: r == 0 ? 0xFFD6E4F5 : null,
+                // Eine gewählte Gestaltung bleibt beim Aktualisieren erhalten.
+                fill: same && c < old.rows[r].cells.length ? old.rows[r].cells[c].fill : (r == 0 ? 0xFFD6E4F5 : null),
               ),
           ]),
       ],
