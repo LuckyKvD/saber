@@ -97,7 +97,7 @@ class PptxShape {
   final PptxTable? table;
   final String? label;
 
-  PptxShape copyWith({double? x, double? y, double? w, double? h, int? fill, bool clearFill = false, List<PptxPara>? paras}) => PptxShape(
+  PptxShape copyWith({double? x, double? y, double? w, double? h, int? fill, bool clearFill = false, List<PptxPara>? paras, PptxTable? table}) => PptxShape(
     kind: kind,
     x: x ?? this.x,
     y: y ?? this.y,
@@ -112,7 +112,7 @@ class PptxShape {
     anchor: anchor,
     insets: insets,
     image: image,
-    table: table,
+    table: table ?? this.table,
     label: label,
   );
 
@@ -120,18 +120,22 @@ class PptxShape {
 }
 
 class PptxSlide {
-  PptxSlide({required this.shapes, this.background, this.backgroundImage, this.notes = ''});
+  PptxSlide({required this.shapes, this.background, this.backgroundImage, this.notes = '', this.transition = ''});
   final List<PptxShape> shapes;
   final int? background;
   final Uint8List? backgroundImage;
   final String notes;
 
+  /// Übergang beim Wechsel auf diese Folie: '', 'fade', 'push' oder 'wipe'.
+  final String transition;
+
   /// Eine geänderte Kopie. Mit [background] entfällt ein Hintergrundbild.
-  PptxSlide copyWith({List<PptxShape>? shapes, int? background, String? notes}) => PptxSlide(
+  PptxSlide copyWith({List<PptxShape>? shapes, int? background, String? notes, String? transition}) => PptxSlide(
     shapes: shapes ?? this.shapes,
     background: background ?? this.background,
     backgroundImage: background == null ? backgroundImage : null,
     notes: notes ?? this.notes,
+    transition: transition ?? this.transition,
   );
 
   /// Der erste Text, der wie eine Überschrift aussieht (für Titelzeile und Tests).

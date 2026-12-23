@@ -41,9 +41,9 @@ abstract class SecondScreen {
   }
 
   /// Liefert `null` bei Erfolg, sonst den Grund.
-  static Future<String?> show(Uint8List png) async {
+  static Future<String?> show(Uint8List png, {String transition = ''}) async {
     try {
-      final ok = await channel.invokeMethod<bool>('show', {'image': png});
+      final ok = await channel.invokeMethod<bool>('show', {'image': png, 'transition': transition});
       return ok == true ? null : 'Kein nutzbarer zweiter Bildschirm gefunden.';
     } on PlatformException catch (e) {
       return e.message ?? 'Der zweite Bildschirm hat die Darstellung abgelehnt.';

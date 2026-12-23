@@ -351,7 +351,7 @@ class _Importer {
     }
     bg ??= _theme[_clrMap['bg1'] ?? 'lt1'] ?? 0xFFFFFFFF;
 
-    return PptxSlide(shapes: shapes, background: bg, backgroundImage: bgImage, notes: _notes(slide));
+    return PptxSlide(shapes: shapes, background: bg, backgroundImage: bgImage, notes: _notes(slide), transition: _transition(slide));
   }
 
   ({int? color, Uint8List? image}) _background(_Part p) {
@@ -368,6 +368,13 @@ class _Importer {
     }
     final ref = _c(bg, 'bgRef');
     return (color: _color(ref), image: null);
+  }
+
+  /// Nur die einfachen Übergänge; alle anderen werden zu „Überblenden“.
+  String _transition(_Part slide) {
+    final t = slide.root.descendants.whereType<XmlElement>().where((e) => e.name.local == 'transition').firstOrNull;
+    final kind = t?.childElements.map((e) => e.name.local).where((n) => n != 'sndAc' && n != 'extLst').firstOrNull;
+    return switch (kind) { null => '', 'push' => 'push', 'wipe' => 'wipe', _ => 'fade' };
   }
 
   String _notes(_Part slide) {
@@ -685,7 +692,7 @@ class _Importer {
           bullet = _a(bu, 'char') ?? '•';
           counter = 0;
         } else if (bu.name.local == 'buAutoNum') {
-          counter++;
+          counter = counter == 0 ? int.tryParse(_a(bu, 'startAt') ?? '') ?? 1 : counter + 1;
           bullet = '$counter.';
         } else {
           counter = 0;

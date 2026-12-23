@@ -1,10 +1,15 @@
 package com.adilhanney.saber
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Presentation
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +18,7 @@ import android.os.Looper
 import android.view.Display
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.ImageView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -54,7 +60,7 @@ class SecondScreen(private val activity: Activity) {
                     }
                     "show" -> {
                         val bytes = call.argument<ByteArray>("image")
-                        result.success(bytes != null && show(bytes))
+                        result.success(bytes != null && show(bytes, call.argument<String>("transition") ?: ""))
                     }
                     "close" -> {
                         close()
@@ -103,7 +109,7 @@ class SecondScreen(private val activity: Activity) {
         }
     }
 
-    private fun show(bytes: ByteArray): Boolean {
+    private fun show(bytes: ByteArray, transition: String): Boolean {
         val target = targets().firstOrNull() ?: return false
         var p = presentation
         if (p == null || p.display.displayId != target.displayId || !p.isShowing) {
@@ -113,7 +119,7 @@ class SecondScreen(private val activity: Activity) {
             presentation = p
         }
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
-        p.image.setImageBitmap(bitmap)
+        p.showSlide(bitmap, transition)
         return true
     }
 
@@ -133,16 +139,73 @@ class SecondScreen(private val activity: Activity) {
 
     private class SlidePresentation(context: Context, display: Display) :
         Presentation(context, display, android.R.style.Theme_Black_NoTitleBar_Fullscreen) {
-        val image = ImageView(getContext()).apply {
-            setBackgroundColor(Color.BLACK)
-            scaleType = ImageView.ScaleType.FIT_CENTER
+        private val root = FrameLayout(getContext()).apply { setBackgroundColor(Color.BLACK) }
+        private var current: ImageView? = null
+        private val DURATION = 500L
+
+        /** Legt die neue Folie mit ihrem Übergang über die alte. */
+        fun showSlide(bitmap: Bitmap, transition: String) {
+            val next = ImageView(context).apply {
+                setBackgroundColor(Color.BLACK)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageBitmap(bitmap)
+            }
+            val old = current
+            current = next
+            // Reste eines noch laufenden Übergangs entfernen.
+            for (i in root.childCount - 1 downTo 0) {
+                val child = root.getChildAt(i)
+                if (child !== old) {
+                    child.animate().cancel()
+                    root.removeViewAt(i)
+                }
+            }
+            old?.animate()?.cancel()
+            old?.translationX = 0f
+            old?.alpha = 1f
+            old?.clipBounds = null
+            root.addView(next, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            val width = root.width.toFloat()
+            if (old == null || transition.isEmpty() || width <= 0) {
+                if (old != null) root.removeView(old)
+                return
+            }
+            val done = Runnable { root.removeView(old) }
+            when (transition) {
+                "push" -> {
+                    next.translationX = width
+                    old.animate().translationX(-width).setDuration(DURATION).start()
+                    next.animate().translationX(0f).setDuration(DURATION).withEndAction(done).start()
+                }
+                "wipe" -> {
+                    val height = root.height
+                    next.clipBounds = Rect(width.toInt(), 0, width.toInt(), height)
+                    ValueAnimator.ofFloat(1f, 0f).apply {
+                        duration = DURATION
+                        addUpdateListener {
+                            next.clipBounds = Rect((width * it.animatedValue as Float).toInt(), 0, width.toInt(), height)
+                        }
+                        addListener(object : AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(animation: Animator) {
+                                next.clipBounds = null
+                                done.run()
+                            }
+                        })
+                        start()
+                    }
+                }
+                else -> {
+                    next.alpha = 0f
+                    next.animate().alpha(1f).setDuration(DURATION).withEndAction(done).start()
+                }
+            }
         }
 
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             setContentView(
-                image,
+                root,
                 ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
             )
         }

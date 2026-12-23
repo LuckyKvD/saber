@@ -7,6 +7,7 @@ import 'package:saber/data/pptx/pptx_export.dart';
 import 'package:saber/data/pptx/pptx_import.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/pres_codec.dart';
+import 'package:saber/data/pptx/pres_ops.dart';
 import 'package:saber/pages/pptx/pres_editor_page.dart';
 
 // Ein gültiges PNG mit 1 × 1 Bildpunkt.
@@ -96,6 +97,43 @@ void main() {
     print('PPTXSAMPLE:${base64Encode(bytes)}:ENDE');
   });
 
+  test('Nummerierung zählt je Ebene, Einrückung über Leerzeichen', () {
+    var paras = PresOps.applyText(const [], 'eins\nzwei\ndrei');
+    paras = PresOps.toggleNumbers(paras);
+    expect(paras.map((p) => p.bullet), ['1.', '2.', '3.']);
+    paras = PresOps.applyText(paras, 'eins\n  unter\nzwei\ndrei');
+    expect(paras.map((p) => p.level), [0, 1, 0, 0]);
+    expect(paras.map((p) => p.bullet), ['1.', '1.', '2.', '3.']);
+    expect(PresOps.editText(paras), 'eins\n  unter\nzwei\ndrei');
+    expect(PresOps.toggleBullets(paras).map((p) => p.bullet), ['•', '•', '•', '•']);
+    expect(PresOps.toggleNumbers(paras).map((p) => p.bullet), [null, null, null, null]);
+  });
+
+  test('Übergänge und Startnummer bleiben in Format und .pptx-Kopie', () {
+    final deck = PptxDeck(
+      width: 960,
+      height: 540,
+      slides: [
+        for (final t in ['', 'fade', 'push', 'wipe'])
+          PptxSlide(
+            transition: t,
+            shapes: [
+              PresCodec.textBox(10, 10, 300, 100).copyWith(
+                paras: const [
+                  PptxPara([PptxRun('a')], bullet: '4.'),
+                  PptxPara([PptxRun('b')], bullet: '5.'),
+                ],
+              ),
+            ],
+          ),
+      ],
+    );
+    expect(PresCodec.decode(PresCodec.encode(deck)).slides.map((s) => s.transition), ['', 'fade', 'push', 'wipe']);
+    final back = PptxImport.parse(PptxExport.build(deck));
+    expect(back.slides.map((s) => s.transition), ['', 'fade', 'push', 'wipe']);
+    expect(back.slides.first.shapes.single.paras.map((p) => p.bullet), ['4.', '5.']);
+  });
+
   group('Editor', () {
     late PptxDeck stored;
     var saves = 0;
@@ -152,6 +190,47 @@ void main() {
       await tester.tap(find.byKey(const Key('pres-undo')));
       await autosave(tester);
       expect(stored.slides, hasLength(2));
+    });
+
+    testWidgets('Tabelle einfügen, Zeile ergänzen, Zelle beschriften', (tester) async {
+      await pump(tester);
+      await tester.ensureVisible(find.byKey(const Key('pres-add-table')));
+      await tester.tap(find.byKey(const Key('pres-add-table')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pres-table-create')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('pres-edit-table')));
+      await tester.tap(find.byKey(const Key('pres-edit-table')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pres-row-add')));
+      await tester.tap(find.byKey(const Key('pres-col-add')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('pres-cell-0-0')), 'Kopf');
+      await tester.tap(find.byKey(const Key('pres-table-ok')));
+      await autosave(tester);
+      final shape = stored.slides.first.shapes.last;
+      expect(shape.table!.rows, hasLength(4));
+      expect(shape.table!.colWidths, hasLength(4));
+      expect(shape.w, closeTo(768, 0.01));
+      expect(shape.h, 144);
+      expect(shape.table!.rows.first.cells.first.paras.single.text, 'Kopf');
+      expect(shape.table!.rows.first.cells.first.paras.single.runs.first.bold, isTrue);
+    });
+
+    testWidgets('Übergang für alle Folien', (tester) async {
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('pres-add-slide')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('pres-transition')));
+      await tester.tap(find.byKey(const Key('pres-transition')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Schieben'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pres-transition')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Auf alle Folien anwenden'));
+      await autosave(tester);
+      expect(stored.slides.map((s) => s.transition), ['push', 'push']);
     });
 
     testWidgets('Objekt löschen und Notizen schreiben', (tester) async {

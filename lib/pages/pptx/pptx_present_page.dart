@@ -33,6 +33,7 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
   late int _page = widget.start.clamp(0, widget.deck.slides.length - 1);
   late var _remote = widget.secondScreen;
   List<ScreenInfo> _screens = const [];
+  int? _previous;
   String? _problem;
   var _sent = 0;
 
@@ -84,8 +85,11 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
   }
 
   void _go(int i) {
-    if (i < 0 || i >= widget.deck.slides.length) return;
-    setState(() => _page = i);
+    if (i < 0 || i >= widget.deck.slides.length || i == _page) return;
+    setState(() {
+      _previous = _page;
+      _page = i;
+    });
     if (_remote) unawaited(_send());
   }
 
@@ -100,7 +104,7 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
     final turn = ++_sent;
     final png = await _capture(turn);
     if (png == null || !mounted || turn != _sent || !_remote) return;
-    final problem = await SecondScreen.show(png);
+    final problem = await SecondScreen.show(png, transition: widget.deck.slides[_page].transition);
     if (!mounted || turn != _sent) return;
     setState(() => _problem = problem);
   }
@@ -157,6 +161,42 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
     );
   }
 
+  /// Vollbild auf diesem Gerät: die neue Folie mit ihrem Übergang über der alten.
+  Widget _transitioned() {
+    final slide = widget.deck.slides[_page];
+    final previous = _previous;
+    if (previous == null || slide.transition.isEmpty) return _current();
+    final old = PptxSlideView(deck: widget.deck, slide: widget.deck.slides[previous]);
+    return Center(
+      child: AspectRatio(
+        aspectRatio: widget.deck.width / widget.deck.height,
+        child: ClipRect(
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey('transition-$previous-$_page'),
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 500),
+            curve: Curves.easeInOut,
+            builder: (_, t, child) {
+              if (t >= 1) return child!;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (slide.transition == 'push') FractionalTranslation(translation: Offset(-t, 0), child: old) else old,
+                  switch (slide.transition) {
+                    'push' => FractionalTranslation(translation: Offset(1 - t, 0), child: child),
+                    'wipe' => ClipRect(clipper: _Wipe(t), child: child),
+                    _ => Opacity(opacity: t, child: child),
+                  },
+                ],
+              );
+            },
+            child: _current(),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _bar() {
     final n = widget.deck.slides.length;
     return Row(
@@ -193,7 +233,7 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
               if (v < 0) _go(_page + 1);
               if (v > 0) _go(_page - 1);
             },
-            child: _current(),
+            child: _transitioned(),
           ),
         ),
         _bar(),
@@ -263,4 +303,16 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
       ),
     );
   }
+}
+
+/// Deckt die Folie von rechts nach links auf.
+class _Wipe extends CustomClipper<Rect> {
+  const _Wipe(this.t);
+  final double t;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(size.width * (1 - t), 0, size.width, size.height);
+
+  @override
+  bool shouldReclip(_Wipe old) => old.t != t;
 }

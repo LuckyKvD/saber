@@ -58,6 +58,7 @@ abstract class PresCodec {
           if (s.background != null) 'bg': s.background,
           if (s.backgroundImage != null) 'bgi': put(s.backgroundImage),
           if (s.notes.isNotEmpty) 'n': s.notes,
+          if (s.transition.isNotEmpty) 't': s.transition,
           's': [for (final o in s.shapes) _shape(o, put)],
         },
     ];
@@ -133,6 +134,7 @@ abstract class PresCodec {
             background: s['bg'] as int?,
             backgroundImage: get(s['bgi']),
             notes: s['n'] as String? ?? '',
+            transition: s['t'] as String? ?? '',
             shapes: [for (final o in (s['s'] as List).cast<Map<String, dynamic>>()) _readShape(o, get)],
           ),
       ];

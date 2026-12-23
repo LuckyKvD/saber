@@ -82,7 +82,7 @@ abstract class PptxExport {
         );
         override('ppt/notesSlides/notesSlide$n.xml', 'presentationml.notesSlide');
       }
-      add('ppt/slides/slide$n.xml', '<p:sld $_ns><p:cSld>$background<p:spTree>$_tree$shapes</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>');
+      add('ppt/slides/slide$n.xml', '<p:sld $_ns><p:cSld>$background<p:spTree>$_tree$shapes</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${_transition(slide.transition)}</p:sld>');
       add('ppt/slides/_rels/slide$n.xml.rels', _relations(rels));
       override('ppt/slides/slide$n.xml', 'presentationml.slide');
       slideIds.write('<p:sldId id="${255 + n}" r:id="rId${100 + n}"/>');
@@ -136,6 +136,13 @@ abstract class PptxExport {
     add('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">$defaults$overrides</Types>');
     return Uint8List.fromList(ZipEncoder().encode(zip));
   }
+
+  static String _transition(String t) => switch (t) {
+    'fade' => '<p:transition><p:fade/></p:transition>',
+    'push' => '<p:transition><p:push dir="l"/></p:transition>',
+    'wipe' => '<p:transition><p:wipe dir="l"/></p:transition>',
+    _ => '',
+  };
 
   static String imageExtension(Uint8List b) {
     if (b.length > 3 && b[0] == 0x89 && b[1] == 0x50) return 'png';

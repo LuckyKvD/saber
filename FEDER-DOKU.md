@@ -2235,3 +2235,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Beim Umwandeln entfallen Animationen, Übergänge, Videos, Diagramme und Folienvorlagen. Die Formatierung gilt je Textfeld.
 - Tabellen werden angezeigt, aber noch nicht bearbeitet; Aufzählungen ebenso (Stufe 3).
 - Alle Geräte auf denselben Stand bringen, bevor Präsentationen abgeglichen werden.
+
+## Version 1.62.0 – Präsentationen: Tabellen, Aufzählungen, Übergänge (Stufe 3 und 5)
+
+- Tabelle einfügen (Zeilen/Spalten wählen), antippen und nochmal antippen: Zellen schreiben, Zeilen und Spalten ergänzen oder löschen. Schriftgröße, fett, kursiv, Farbe und Ausrichtung wirken auf die ganze Tabelle. Bei verbundenen Zellen nur Text.
+- Aufzählung und Nummerierung je Textfeld; im Textdialog rücken zwei Knöpfe die Zeile mit dem Cursor ein oder aus.
+- Übergänge je Folie: Überblenden, Schieben, Wischen; „Auf alle Folien anwenden“. Sie laufen im Vollbild und auf dem zweiten Bildschirm.
+- .pptx: Übergänge werden übernommen (andere Arten als Überblenden) und mitgeschrieben.

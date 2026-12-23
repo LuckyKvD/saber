@@ -816,7 +816,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
         case 'pptx':
           final deck = PptxImport.parse(bytes);
           out = Uint8List.fromList(utf8.encode(PresCodec.encode(deck)));
-          notes = [...deck.notes, 'Animationen, Übergänge, Videos und Folienvorlagen werden nicht übernommen.'];
+          notes = [...deck.notes, 'Animationen, Videos und Folienvorlagen werden nicht übernommen; Übergänge werden vereinfacht.'];
           newExt = FederKind.pres.extension;
         case 'odt':
           final r = OdtImport.parse(bytes);
