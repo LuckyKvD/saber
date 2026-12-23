@@ -2247,3 +2247,4 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Folien links (am Handy unten) lang drücken und ziehen verschiebt sie; lang drücken und loslassen öffnet das Menü.
 - Schriftarten je Textfeld oder Tabelle (in Feder enthaltene Schriften), auch „für alle Folien“.
 - Dateien mit Masterfolie, Schriftarten oder Übergängen öffnet ein Stand vor 1.62.0 nicht (statt Teile zu verlieren).
+- Kino: Die Bibliotheksdatei wird nacheinander und absturzsicher geschrieben, mit Sicherung des vorherigen Stands. Eine beschädigte Datei wird aufgehoben und nach Möglichkeit gerettet (sonst verschwand der Kino-Knopf).

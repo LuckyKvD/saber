@@ -144,8 +144,8 @@ class KinoLibrary extends ChangeNotifier {
     _dir = Directory(p.join((await getApplicationSupportDirectory()).path, 'kino'));
     await _dir.create(recursive: true);
     try {
-      if (_file.existsSync()) {
-        final j = (jsonDecode(await _file.readAsString()) as Map).cast<String, Object?>();
+      final j = await readLibraryFile(_file);
+      if (j != null) {
         rootUri = j['rootUri'] as String?;
         rootName = (j['rootName'] as String?) ?? '';
         tmdbKey = (j['tmdbKey'] as String?) ?? '';
@@ -206,11 +206,77 @@ class KinoLibrary extends ChangeNotifier {
       'cgenre': customGenres,
       'trakt': {'id': traktId, 'secret': traktSecret, 'access': traktAccess, 'refresh': traktRefresh, 'exp': traktExpires, 'queue': traktQueue},
     };
-    try {
-      await _file.writeAsString(jsonEncode(j));
-    } on Object catch (e) {
-      _log.warning('Kino-Bibliothek nicht gespeichert: $e');
+    final text = jsonEncode(j);
+    // Nacheinander und absturzsicher schreiben: gleichzeitiges Speichern (z. B.
+    // beim Abspielen) darf die Datei nicht beschädigen.
+    return _writing = _writing.then((_) async {
+      try {
+        await writeLibraryFile(_file, text);
+      } on Object catch (e) {
+        _log.warning('Kino-Bibliothek nicht gespeichert: $e');
+      }
+    });
+  }
+
+  Future<void> _writing = Future.value();
+
+  /// Erst vollständig daneben schreiben, dann tauschen; der alte Stand bleibt als `.bak`.
+  static Future<void> writeLibraryFile(File file, String text) async {
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(text, flush: true);
+    if (file.existsSync()) await file.rename('${file.path}.bak');
+    await tmp.rename(file.path);
+  }
+
+  /// Liest den gespeicherten Stand. Eine beschädigte Datei wird als `.defekt`
+  /// aufgehoben und, soweit möglich, gerettet; sonst gilt die Sicherung `.bak`.
+  static Future<Map<String, Object?>?> readLibraryFile(File file) async {
+    if (file.existsSync()) {
+      final bytes = await file.readAsBytes();
+      final text = utf8.decode(bytes, allowMalformed: true);
+      final whole = _object(text);
+      if (whole != null) return whole;
+      final keep = File('${file.path}.defekt');
+      if (!keep.existsSync()) await keep.writeAsBytes(bytes, flush: true);
+      final end = _firstObjectEnd(text);
+      final part = end == null ? null : _object(text.substring(0, end));
+      if (part != null) return part;
     }
+    final bak = File('${file.path}.bak');
+    if (!bak.existsSync()) return null;
+    return _object(utf8.decode(await bak.readAsBytes(), allowMalformed: true));
+  }
+
+  static Map<String, Object?>? _object(String text) {
+    try {
+      final j = jsonDecode(text);
+      return j is Map ? j.cast<String, Object?>() : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Ende des ersten vollständigen JSON-Objekts (wenn dahinter Reste stehen).
+  static int? _firstObjectEnd(String text) {
+    var depth = 0;
+    var inString = false;
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
+      if (inString) {
+        if (c == '\\') {
+          i++;
+        } else if (c == '"') {
+          inString = false;
+        }
+      } else if (c == '"') {
+        inString = true;
+      } else if (c == '{') {
+        depth++;
+      } else if (c == '}') {
+        if (--depth == 0) return i + 1;
+      }
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------- Ordner
