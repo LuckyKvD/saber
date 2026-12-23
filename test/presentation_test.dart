@@ -80,7 +80,7 @@ void main() {
     expect(() => PresCodec.decode('kaputt'), throwsA(isA<PptxException>()));
   });
 
-  test('PowerPoint-Kopie lässt sich wieder einlesen', () {
+  test('pptx-Kopie lässt sich wieder einlesen', () {
     final bytes = PptxExport.build(_sample());
     final back = PptxImport.parse(bytes);
     expect(back.width, 960);

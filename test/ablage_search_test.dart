@@ -63,7 +63,7 @@ void main() {
       expect(s, isNot(contains('SUM')));
     });
 
-    test('Word, Excel, PowerPoint, OpenDocument', () async {
+    test('Word, Excel, Präsentationen, OpenDocument', () async {
       final docx = _zip({'word/document.xml': '<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>Mietvertrag Müller</w:t></w:r></w:p><w:p><w:r><w:t>Kaution</w:t></w:r></w:p></w:body></w:document>'});
       expect(await AblageTextExtractor.extract('a.docx', docx), 'Mietvertrag Müller\nKaution');
       final xlsx = _zip({

@@ -167,7 +167,7 @@ class ExternalFiles with WidgetsBindingObserver {
       } on PptxException catch (e) {
         _snack(e.message);
       } catch (e, st) {
-        _log.warning('PowerPoint konnte nicht gelesen werden', e, st);
+        _log.warning('Präsentation (.pptx) konnte nicht gelesen werden', e, st);
         _snack('„${info.name}“ konnte nicht eingelesen werden.');
       }
       return;

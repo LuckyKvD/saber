@@ -6,7 +6,7 @@ import 'package:archive/archive.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:xml/xml.dart';
 
-/// Liest .pptx-Dateien (PowerPoint) zum Ansehen. Nur Lesen, nichts wird zurückgeschrieben.
+/// Liest .pptx-Dateien. Die Quelldatei wird nie verändert.
 ///
 /// Unterstützt: Text (Größe, fett, kursiv, unterstrichen, Farbe, Ausrichtung, Aufzählungen), Platzhalter mit
 /// Übernahme von Lage, Schrift und Farbe aus Layout und Folienmaster, Bilder (PNG, JPEG, GIF, WebP, BMP),
@@ -19,7 +19,7 @@ abstract class PptxImport {
     try {
       zip = ZipDecoder().decodeBytes(bytes);
     } catch (_) {
-      throw PptxException('Die Datei ist keine gültige PowerPoint-Datei (.pptx).');
+      throw PptxException('Die Datei ist keine gültige Präsentation (.pptx).');
     }
     final files = <String, List<int>>{};
     for (final f in zip) {

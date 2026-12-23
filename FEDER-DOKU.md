@@ -2079,7 +2079,7 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Version 1.50.0 – Ablage: Suche in Inhalten, Aufräumen alter Fassungen
 
 **Suche in den Inhalten (verschlüsselter Index)**
-- Die Suchzeile in der Ablage findet jetzt auch Wörter im Inhalt: Feder-Dokumente und -Tabellen, Word (docx), Excel (xlsx), PowerPoint (pptx), OpenDocument (odt, ods, odp), Text, CSV, HTML und PDF mit Textebene. Bilder und gescannte PDF ohne Textebene werden nur über den Namen gefunden (keine Texterkennung).
+- Die Suchzeile in der Ablage findet jetzt auch Wörter im Inhalt: Feder-Dokumente und -Tabellen, Word (docx), Excel (xlsx), Präsentationen (pptx), OpenDocument (odt, ods, odp), Text, CSV, HTML und PDF mit Textebene. Bilder und gescannte PDF ohne Textebene werden nur über den Namen gefunden (keine Texterkennung).
 - Alle Wörter müssen vorkommen (UND). Groß-/Kleinschreibung und Umlaute sind egal (ä = a, ß = s; „ae“ und „ä“ sind nicht gleich). Treffer im Namen zählen mehr; unter dem Namen steht ein Ausschnitt um die Fundstelle.
 - Der Index liegt nur auf dem Gerät (`ablage_search.fai`), ist mit dem Ablage-Schlüssel verschlüsselt und wird nie hochgeladen oder gesichert. Ist er beschädigt oder gehört zu einem anderen Schlüssel, wird er neu aufgebaut. Er wird im Hintergrund aktualisiert, wenn die Ablage geöffnet wird; gelesen werden nur Dokumente, deren Inhalt auf dem Gerät liegt, und nur neue oder geänderte.
 - Grenzen: 600.000 Zeichen und 80 MB je Datei.
@@ -2218,20 +2218,20 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Diktiertes „dr“ und „prof“ vor einem weiteren Wort bekommen den Punkt und werden großgeschrieben.
 - Hauptwörter werden beim Diktat nach dem eingebauten deutschen Wörterbuch großgeschrieben (lokal, ohne KI). Wörter werden nicht ausgetauscht.
 
-## Version 1.60.0 – PowerPoint: Vollbild und zweiter Bildschirm (Test)
+## Version 1.60.0 – Präsentationen: Vollbild und zweiter Bildschirm (Test)
 
-- Im PowerPoint-Betrachter startet das Präsentations-Symbol den Vollbildmodus: rechts antippen weiter, linkes Drittel zurück, Wischen, Pfeiltasten, Bild auf/ab und Leertaste.
+- Im Präsentations-Betrachter startet das Präsentations-Symbol den Vollbildmodus: rechts antippen weiter, linkes Drittel zurück, Wischen, Pfeiltasten, Bild auf/ab und Leertaste.
 - Das Übertragen-Symbol schickt nur die Folie auf einen zweiten Bildschirm (vorher z. B. per Smart View verbinden). Auf dem Gerät bleiben aktuelle und nächste Folie, Notizen und Blättern.
 - Gelingt das nicht, zeigt Feder an, welche Bildschirme Android meldet.
 - Beim Wechsel in eine andere App bleibt die letzte Folie auf dem zweiten Bildschirm stehen, bis die Präsentation beendet wird.
 - Übertragen wird ein Standbild je Folie; Videos, Übergänge und Animationen gibt es noch nicht.
 
-## Version 1.61.0 – Feder-Präsentationen (PowerPoint Stufe 2)
+## Version 1.61.0 – Feder-Präsentationen (Stufe 2)
 
 - Ablage → Plus → „Neue Präsentation“. Eigenes Format `.fpres`, verschlüsselt und mit Abgleich wie Dokumente und Tabellen.
 - Editor: Folien anlegen, duplizieren, verschieben, löschen; Textfelder und Bilder (Galerie, Kamera) einfügen, ziehen und in der Größe ändern; Schriftgröße, fett, kursiv, Farbe, Ausrichtung, Füllung, Folienhintergrund; Notizen; Rückgängig; Speichern von selbst; Vollbild und zweiter Bildschirm.
-- PowerPoint-Datei in der Ablage: Antippen öffnet sie direkt in Feder (keine App-Auswahl mehr). Langes Drücken bzw. Menü → „In Feder-Format umwandeln (Kopie)“ macht sie bearbeitbar; das Original bleibt.
-- Präsentation → Menü → „Als PowerPoint-Kopie ablegen“.
+- Eine .pptx-Datei in der Ablage: Antippen öffnet sie direkt in Feder (keine App-Auswahl mehr). Langes Drücken bzw. Menü → „In Feder-Format umwandeln (Kopie)“ macht sie bearbeitbar; das Original bleibt.
+- Präsentation → Menü → „Als .pptx-Kopie ablegen“.
 - Beim Umwandeln entfallen Animationen, Übergänge, Videos, Diagramme und Folienvorlagen. Die Formatierung gilt je Textfeld.
 - Tabellen werden angezeigt, aber noch nicht bearbeitet; Aufzählungen ebenso (Stufe 3).
 - Alle Geräte auf denselben Stand bringen, bevor Präsentationen abgeglichen werden.

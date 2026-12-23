@@ -197,7 +197,7 @@ class _LinePainter extends CustomPainter {
   bool shouldRepaint(_LinePainter old) => old.color != color || old.width != width;
 }
 
-/// Betrachter für eine PowerPoint-Präsentation: wischen zum Blättern, Notizen, Übersicht.
+/// Betrachter für eine Präsentation: wischen zum Blättern, Notizen, Übersicht.
 class PptxViewerPage extends StatefulWidget {
   const PptxViewerPage({super.key, required this.deck, required this.title});
   final PptxDeck deck;

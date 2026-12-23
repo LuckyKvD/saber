@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 
-/// Schreibt eine Präsentation als neue PowerPoint-Datei (.pptx) mit einem
+/// Schreibt eine Präsentation als neue .pptx-Datei mit einem
 /// schlichten Folienmaster.
 abstract class PptxExport {
   static const _emu = 12700;

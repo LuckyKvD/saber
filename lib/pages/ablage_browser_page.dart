@@ -516,7 +516,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
                 onTap: () => Navigator.pop(x, 'resolve'),
               ),
             if (!d.conflictCopy && FederKind.ofName(d.name) != null) ...[
-              ListTile(key: const Key('ablage-export-office'), leading: const Icon(Icons.file_present_outlined), title: Text(switch (FederKind.ofName(d.name)!) { FederKind.doc => 'Als Word-Kopie ablegen', FederKind.sheet => 'Als Excel-Kopie ablegen', FederKind.pres => 'Als PowerPoint-Kopie ablegen' }), onTap: () => Navigator.pop(x, 'office')),
+              ListTile(key: const Key('ablage-export-office'), leading: const Icon(Icons.file_present_outlined), title: Text(switch (FederKind.ofName(d.name)!) { FederKind.doc => 'Als Word-Kopie ablegen', FederKind.sheet => 'Als Excel-Kopie ablegen', FederKind.pres => 'Als .pptx-Kopie ablegen' }), onTap: () => Navigator.pop(x, 'office')),
               if (FederKind.ofName(d.name) != FederKind.pres) ListTile(key: const Key('ablage-export-odf'), leading: const Icon(Icons.file_present_outlined), title: Text(FederKind.ofName(d.name) == FederKind.doc ? 'Als OpenOffice-Kopie (.odt) ablegen' : 'Als OpenOffice-Kopie (.ods) ablegen'), onTap: () => Navigator.pop(x, 'odf')),
             ],
             if (!d.conflictCopy && _importable.contains(AblageBrowse.extOf(d.name)))

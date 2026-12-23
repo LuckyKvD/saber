@@ -79,7 +79,7 @@ Future<void> openAttachmentBytes(BuildContext context, String name, Uint8List by
   }
 }
 
-/// PowerPoint direkt in Feder zeigen. Nur wenn die Datei nicht lesbar ist, geht sie an eine andere App.
+/// Eine .pptx-Datei direkt in Feder zeigen. Nur wenn die Datei nicht lesbar ist, geht sie an eine andere App.
 Future<bool> _openPresentation(BuildContext context, String name, Uint8List bytes, Future<void> Function() openExternal) async {
   if (!name.toLowerCase().endsWith('.pptx')) return false;
   final PptxDeck deck;
