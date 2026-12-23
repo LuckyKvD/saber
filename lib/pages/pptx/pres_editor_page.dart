@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/components/page_jump.dart';
 import 'package:saber/data/app_restart.dart';
 import 'package:saber/data/photo_sources.dart';
@@ -114,6 +115,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   @override
   void initState() {
     super.initState();
+    EditSessions.open(widget.path);
     AppRestart.addSaver(_saver);
     unawaited(_load());
   }
@@ -139,7 +141,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   @override
   void dispose() {
     AppRestart.removeSaver(_saver);
-    unawaited(_save());
+    EditSessions.close(widget.path, _save());
     _rich?.dispose();
     _textFocus.dispose();
     _notes.dispose();
@@ -429,7 +431,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
     if (!mounted) return;
     if (what == 'import') return _importSlides();
     final path = widget.path;
-    await PresFiles.export(context, _deck, path.substring(path.lastIndexOf('/') + 1), what);
+    await PresFiles.export(context, _deck, path.substring(path.lastIndexOf('/') + 1), what, current: _page);
   }
 
   void _unlink() {

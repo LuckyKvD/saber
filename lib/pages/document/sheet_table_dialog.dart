@@ -1,21 +1,13 @@
-import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/sheet_to_doc.dart';
-import 'package:saber/data/sheets.dart';
+import 'package:saber/data/pptx/pres_links.dart';
+import 'package:saber/data/pptx/pres_sources_app.dart';
 import 'package:saber/pages/document/table_edit.dart';
-
-/// Alle Feder-Tabellen (Pfad ohne Endung), rekursiv.
-List<String> allSheetPaths([String dir = Sheets.root]) {
-  final l = Sheets.list(dir);
-  return [
-    for (final f in l.files) '$dir/$f',
-    for (final d in l.folders) ...allSheetPaths('$dir/$d'),
-  ];
-}
+import 'package:saber/pages/pptx/pres_link_pick.dart';
 
 /// „Tabelle einfügen“: leere Tabelle oder Bereich aus einer Feder-Tabelle.
 Future<void> chooseAndInsertTable(BuildContext context, QuillController c, FederDoc doc) async {
@@ -48,51 +40,59 @@ Future<void> chooseAndInsertTable(BuildContext context, QuillController c, Feder
   await insertFromSheet(context, c, doc);
 }
 
+/// Liest eine Tabelle: `ablage:<Kennung>` oder ein alter Pfad.
+Future<Workbook?> loadTableSource(String source) async {
+  final from = source.startsWith('ablage:') ? source : 'file:$source';
+  final json = await const AppPresSources().read(PresLink(sheet: true, source: from, name: ''));
+  return json == null ? null : Workbook.fromJsonString(json);
+}
+
 Future<void> insertFromSheet(BuildContext context, QuillController c, FederDoc doc) async {
-  final paths = allSheetPaths();
-  if (paths.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Es gibt noch keine Feder-Tabelle.')));
-    return;
-  }
-  final path = await showDialog<String>(useRootNavigator: false, 
+  void say(String t) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+  final sources = await const AppPresSources().list(sheet: true);
+  if (!context.mounted) return;
+  if (sources.isEmpty) return say('In der Ablage gibt es noch keine Tabelle.');
+  final picked = await showDialog<PresLink>(useRootNavigator: false, 
     context: context,
     builder: (ctx) => SimpleDialog(
       title: const Text('Tabelle wählen'),
       children: [
-        for (final p in paths)
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(ctx).pop(p),
-            child: Text(p.substring(Sheets.root.length + 1)),
-          ),
+        for (final l in sources) SimpleDialogOption(onPressed: () => Navigator.of(ctx).pop(l), child: Text(l.name)),
       ],
     ),
   );
-  if (path == null || !context.mounted) return;
-  final Workbook wb;
+  if (picked == null || !context.mounted) return;
+  final Workbook? wb;
   try {
-    wb = await Sheets.load(path);
+    wb = await loadTableSource(picked.source);
   } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Tabelle nicht lesbar: $e')));
-    }
+    if (context.mounted) say('Tabelle nicht lesbar: $e');
     return;
   }
   if (!context.mounted) return;
-  final res = await showDialog<({int si, SheetBox box, bool header})>(
-    context: context,
-    builder: (ctx) => _RangeDialog(wb: wb),
+  if (wb == null) return say('Die Tabelle liegt nur in der Cloud. Bitte zuerst in der Ablage laden.');
+  final book = wb;
+  final area = await Navigator.of(context).push<SheetArea>(
+    MaterialPageRoute(builder: (_) => SheetAreaPicker(workbook: book, title: picked.name, maxRows: maxDocTableRows, maxCols: maxDocTableCols, headerOption: true)),
   );
-  if (res == null) return;
+  if (area == null) return;
+  var si = book.sheets.indexWhere((s) => s.name == area.tab);
+  if (si < 0) si = 0;
+  final box = parseSheetBox(area.range) ?? usedBox(book, si);
+  if (box.c2 - box.c1 + 1 > maxDocTableCols || box.r2 - box.r1 + 1 > maxDocTableRows) {
+    if (context.mounted) say('Zu groß: höchstens $maxDocTableRows Zeilen und $maxDocTableCols Spalten. Bitte mit dem Finger einen Teil markieren.');
+    return;
+  }
   final src = <String, dynamic>{
-    'p': path,
-    'si': res.si,
-    'n': wb.sheets[res.si].name,
-    'r': '${cellName(res.box.c1, res.box.r1)}:${cellName(res.box.c2, res.box.r2)}',
-    'h': res.header ? 1 : 0,
+    'p': picked.source,
+    'si': si,
+    'n': book.sheets[si].name,
+    'r': '${cellName(box.c1, box.r1)}:${cellName(box.c2, box.r2)}',
+    'h': area.header ? 1 : 0,
   };
-  final rows = sheetBoxToRows(wb, res.si, res.box, tableId: newTableId(), header: res.header, src: src);
+  final rows = sheetBoxToRows(book, si, box, tableId: newTableId(), header: area.header, src: src);
   if (rows.isEmpty) return;
-  insertTableObject(c, doc, rows.length, rows.first.cells.length, header: res.header, data: rows);
+  insertTableObject(c, doc, rows.length, rows.first.cells.length, header: area.header, data: rows);
 }
 
 /// Liest alle mit einer Feder-Tabelle verknüpften Tabellen des Dokuments neu ein.
@@ -107,13 +107,18 @@ Future<({int changed, int failed})> refreshLinkedTables(FederDoc doc) async {
     if (src == null) continue;
     final path = '${src['p']}';
     final box = parseSheetBox('${src['r']}');
-    if (!Sheets.exists(path) || box == null) {
+    if (box == null) {
       failed++;
       continue;
     }
-    Workbook wb;
+    final Workbook wb;
     try {
-      wb = cache[path] ??= await Sheets.load(path);
+      final loaded = cache[path] ?? await loadTableSource(path);
+      if (loaded == null) {
+        failed++;
+        continue;
+      }
+      wb = cache[path] = loaded;
     } catch (_) {
       failed++;
       continue;
@@ -136,86 +141,4 @@ Future<({int changed, int failed})> refreshLinkedTables(FederDoc doc) async {
     changed++;
   }
   return (changed: changed, failed: failed);
-}
-
-class _RangeDialog extends StatefulWidget {
-  const _RangeDialog({required this.wb});
-  final Workbook wb;
-
-  @override
-  State<_RangeDialog> createState() => _RangeDialogState();
-}
-
-class _RangeDialogState extends State<_RangeDialog> {
-  var _si = 0;
-  var _header = true;
-  late final TextEditingController _ctl;
-  String? _error;
-
-  String _used() {
-    final b = usedBox(widget.wb, _si);
-    return '${cellName(b.c1, b.r1)}:${cellName(b.c2, b.r2)}';
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _ctl = TextEditingController(text: _used());
-  }
-
-  void _ok() {
-    final b = parseSheetBox(_ctl.text);
-    if (b == null) return setState(() => _error = 'Bereich nicht lesbar (Beispiel: A1:D10).');
-    final cols = b.c2 - b.c1 + 1;
-    if (cols > maxDocTableCols) {
-      return setState(() => _error = 'Höchstens $maxDocTableCols Spalten (Seitenbreite), gewählt: $cols.');
-    }
-    final rows = b.r2 - b.r1 + 1;
-    if (rows > maxDocTableRows) {
-      return setState(() => _error = 'Höchstens $maxDocTableRows Zeilen, gewählt: $rows.');
-    }
-    Navigator.of(context).pop((si: _si, box: b, header: _header));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final sheets = widget.wb.sheets;
-    return AlertDialog(
-      title: const Text('Bereich einfügen'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (sheets.length > 1)
-              DropdownButton<int>(
-                isExpanded: true,
-                value: _si,
-                items: [for (var i = 0; i < sheets.length; i++) DropdownMenuItem(value: i, child: Text(sheets[i].name))],
-                onChanged: (v) => setState(() {
-                  _si = v ?? 0;
-                  _ctl.text = _used();
-                  _error = null;
-                }),
-              ),
-            TextField(contextMenuBuilder: federContextMenu, 
-              key: const Key('tbl-range'),
-              controller: _ctl,
-              decoration: InputDecoration(labelText: 'Bereich', helperText: 'Vorgabe: genutzter Bereich', errorText: _error),
-              onChanged: (_) => setState(() => _error = null),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Erste Zeile als Kopfzeile'),
-              value: _header,
-              onChanged: (v) => setState(() => _header = v),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Abbrechen')),
-        FilledButton(key: const Key('tbl-ok'), onPressed: _ok, child: const Text('Einfügen')),
-      ],
-    );
-  }
 }

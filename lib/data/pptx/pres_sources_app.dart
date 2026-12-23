@@ -7,28 +7,13 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/pptx/pres_links.dart';
 import 'package:saber/data/sheets.dart';
 
-/// Quellen aus den Bereichen „Dokumente“ und „Tabellen“ und aus der Ablage.
+/// Quellen aus der Ablage. Ältere `file:`-Verweise werden weiter gelesen.
 class AppPresSources implements PresSources {
   const AppPresSources();
 
   @override
   Future<List<PresLink>> list({required bool sheet}) async {
     final out = <PresLink>[];
-    void walk(String dir, int depth) {
-      final (folders, names) = sheet
-          ? (Sheets.list(dir).folders, Sheets.list(dir).files)
-          : (Documents.list(dir).folders, Documents.list(dir).docs);
-      for (final n in names) {
-        out.add(PresLink(sheet: sheet, source: 'file:$dir/$n', name: n));
-      }
-      if (depth < 6) {
-        for (final f in folders) {
-          walk('$dir/$f', depth + 1);
-        }
-      }
-    }
-
-    walk(sheet ? Sheets.root : Documents.root, 0);
     try {
       final store = await AblageService.open();
       final kind = sheet ? FederKind.sheet : FederKind.doc;
@@ -37,7 +22,7 @@ class AppPresSources implements PresSources {
         out.add(PresLink(sheet: sheet, source: 'ablage:${d.id}', name: d.name.substring(0, d.name.length - kind.extension.length)));
       }
     } on Object {
-      // Ablage nicht verfügbar: dann nur die lokalen Bereiche.
+      // Ablage nicht verfügbar: dann gibt es nichts zur Auswahl.
     }
     out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return out;

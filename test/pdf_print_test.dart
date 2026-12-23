@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/pdf_print.dart';
 
 void main() {
@@ -17,5 +18,27 @@ void main() {
     expect(PdfPrint.parseRange('5-3', 10), isNull);
     expect(PdfPrint.parseRange('a', 10), isNull);
     expect(PdfPrint.parseRange('1-2-3', 10), isNull);
+  });
+
+  testWidgets('Seitenfrage: Bereich und zwei je Blatt', (tester) async {
+    PageChoice? got;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(onPressed: () async => got = await PdfPrint.askPages(context, total: 10, action: 'Drucken'), child: const Text('los')),
+        ),
+      ),
+    );
+    await tester.tap(find.text('los'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pages-range')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pages-field')), '8-');
+    await tester.tap(find.byKey(const Key('pages-two-up')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pages-ok')));
+    await tester.pumpAndSettle();
+    expect(got!.pages, [7, 8, 9]);
+    expect(got!.twoUp, isTrue);
   });
 }

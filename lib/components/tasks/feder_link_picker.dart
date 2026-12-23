@@ -63,8 +63,8 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
     final all = <FederLink>[
       for (final p in notes)
         if (!Documents.isDocPath(p) && !p.startsWith('${Sheets.root}/') && !Attachments.isAttachmentPath(p)) FederLink(p),
-      for (final p in docs) FederLink(p),
-      for (final p in sheets) FederLink(p),
+      for (final p in docs) if (!p.contains('/Aus der Ablage/')) FederLink(p),
+      for (final p in sheets) if (!p.contains('/Aus der Ablage/')) FederLink(p),
     ]..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
     if (mounted) setState(() => _all = all);
   }

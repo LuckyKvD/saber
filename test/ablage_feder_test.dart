@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,6 +8,9 @@ import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
+import 'package:saber/data/ablage/edit_sessions.dart';
+import 'package:saber/data/ablage/old_areas.dart';
+
 
 Uint8List _key() => Uint8List.fromList([for (var i = 0; i < 32; i++) i * 3 & 255]);
 Uint8List _t(String s) => Uint8List.fromList(utf8.encode(s));
@@ -182,5 +186,48 @@ void main() {
       final b = (await AblageFeder.put(store, name: 'B.fdoc', bytes: _t('b'), folder: '', existing: await docs())).native;
       await expectLater(store.resolveConflict(a, [b]), throwsA(isA<AblageException>()));
     });
+  });
+
+  test('Zwei gleichzeitige Abschlüsse: eine neue Fassung, keine Kopie', () async {
+    final d = (await AblageFeder.put(store, name: 'A.fpres', bytes: _t('alt'), folder: 'Präsentationen', existing: const [])).native;
+    final e = await AblageFeder.startEdit(store, d, files, edits);
+    files.m[e.workPath] = _t('neu');
+    final current = await docs();
+    final r = await Future.wait([
+      AblageFeder.finishEdit(store, e, files, edits, current),
+      AblageFeder.finishEdit(store, e, files, edits, current),
+    ]);
+    expect(r.map((x) => x.outcome), [EditOutcome.saved, EditOutcome.alreadyDone]);
+    expect((await docs()).single.rev, d.rev + 1);
+  });
+
+  test('Offene Editoren: erst nach dem letzten Speichern frei', () async {
+    final write = Completer<void>();
+    EditSessions.open('/Test/a');
+    EditSessions.close('/Test/a', write.future);
+    var closed = false;
+    unawaited(EditSessions.closed('/Test/a').then((_) => closed = true));
+    await Future<void>.delayed(Duration.zero);
+    expect(closed, isFalse);
+    expect(EditSessions.isOpen('/Test/a'), isTrue);
+    write.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(closed, isTrue);
+    expect(EditSessions.isOpen('/Test/a'), isFalse);
+  });
+
+  test('Alte Bereiche: Vorlagen und laufende Arbeitskopien bleiben', () {
+    final r = OldAreas.split([
+      '/Dokumente/Brief.fdoc',
+      '/Dokumente/Anhänge/x.fdoc',
+      '/Dokumente/Vorlagen/v.fdoc',
+      '/Tabellen/t.ftab',
+      '/Dokumente/Aus der Ablage/läuft.fdoc',
+      '/Präsentationen/Aus der Ablage/liegt.fpres',
+      '/Präsentationen/Vorlagen/p.fpres',
+      '/Notizen/n.sbn2',
+    ], {'/Dokumente/Aus der Ablage/läuft.fdoc'});
+    expect(r.old, ['/Dokumente/Anhänge/x.fdoc', '/Dokumente/Brief.fdoc', '/Tabellen/t.ftab']);
+    expect(r.orphans, ['/Präsentationen/Aus der Ablage/liegt.fpres']);
   });
 }

@@ -1,3 +1,5 @@
+import 'package:saber/components/pdf_print.dart';
+import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'dart:async';
@@ -10,7 +12,6 @@ import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/components/voice/dictation_dialog.dart';
 import 'package:saber/data/voice_notes.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:printing/printing.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_toc.dart';
@@ -58,6 +59,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   Timer? _timer;
   var _dirty = false;
   var _saving = false;
+
+  /// Letzter laufende Schreibvorgang.
+  Future<void> _written = Future.value();
   var _rev = 0;
   StreamSubscription<dynamic>? _changes;
   Timer? _linkTimer;
@@ -72,6 +76,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   @override
   void initState() {
     super.initState();
+    EditSessions.open(widget.path);
     _load();
   }
 
@@ -149,7 +154,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     _dirty = false;
     try {
       _doc.delta = c.document.toDelta().toJson();
-      await Documents.save(widget.path, _doc);
+      final write = Documents.save(widget.path, _doc);
+      _written = write.then((_) {}, onError: (Object _) {});
+      await write;
     } finally {
       _saving = false;
     }
@@ -167,8 +174,10 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     if (c != null && _dirty) {
       _doc.delta = c.document.toDelta().toJson();
       _doc.pruneImages();
-      unawaited(Documents.save(widget.path, _doc));
+      final write = Documents.save(widget.path, _doc).then((_) {}, onError: (Object _) {});
+      _written = Future.wait([_written, write]);
     }
+    EditSessions.close(widget.path, _written);
     c?.dispose();
     _ink.dispose();
     _focus.dispose();
@@ -404,10 +413,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       if (what == 'odt' && !await _confirmPlain('OpenDocument')) return;
       switch (what) {
         case 'pdf':
-          await Printing.layoutPdf(
-            name: _title,
-            onLayout: (_) => PdfExport.build(_doc, withInk: withInk),
-          );
+          final pdf = await PdfExport.build(_doc, withInk: withInk);
+          if (!mounted) return;
+          await PdfPrint.printPdf(context, pdf, _title);
         case 'word':
           if (_doc.hasInk) _snack('Hinweis: Zeichnungen und Unterschriften sind in der Word-Datei nicht enthalten. Dafür den PDF-Export nehmen.');
           final file = await DocxExport.build(_title, _doc);

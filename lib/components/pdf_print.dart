@@ -7,6 +7,9 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:printing/printing.dart';
 
+/// Gewählte Seiten (ab 0) und ob zwei auf ein Blatt kommen.
+typedef PageChoice = ({List<int> pages, bool twoUp});
+
 /// Drucken und Teilen von PDFs mit Auswahl der Seiten (Mail-Anhänge, Notizen, Lesestube).
 /// Der Druck selbst läuft über den Android-Druckdialog (Drucker, Kopien, Papier).
 abstract class PdfPrint {
@@ -49,18 +52,43 @@ abstract class PdfPrint {
   }
 
   /// Fragt, welche Seiten gebraucht werden. `null` = abgebrochen, sonst die Seiten ab 0 (alle = ganze Liste).
-  static Future<List<int>?> askPages(BuildContext context, {required int total, int? current, required String action}) {
-    return showDialog<List<int>>(
+  /// [twoUpOption]: „2 Seiten je Blatt“ anbieten (nur Druck und PDF).
+  static Future<PageChoice?> askPages(BuildContext context, {required int total, int? current, required String action, bool twoUpOption = true}) {
+    return showDialog<PageChoice>(
       context: context,
       useRootNavigator: false,
-      builder: (_) => _PagesDialog(total: total, current: current, action: action),
+      builder: (_) => _PagesDialog(total: total, current: current, action: action, twoUpOption: twoUpOption),
     );
   }
 
   /// Auszug der gewählten Seiten als neue PDF. Ganze PDF bleibt unverändert; ein Auszug wird als Bilder (200 dpi) gesetzt.
-  static Future<Uint8List> extract(Uint8List bytes, List<int> pages, int total) async {
-    if (pages.length == total) return bytes;
+  static Future<Uint8List> extract(Uint8List bytes, List<int> pages, int total, {bool twoUp = false}) async {
+    if (pages.length == total && !(twoUp && pages.length > 1)) return bytes;
     final doc = pw.Document();
+    if (twoUp && pages.length > 1) {
+      final images = <(pw.MemoryImage, bool)>[];
+      await for (final r in Printing.raster(bytes, pages: pages, dpi: 150)) {
+        images.add((pw.MemoryImage(await r.toPng()), r.width > r.height));
+      }
+      for (var i = 0; i < images.length; i += 2) {
+        // Querformat-Seiten untereinander auf A4 hoch, Hochformat nebeneinander auf A4 quer.
+        final wide = images[i].$2;
+        pw.Widget half(int n) => pw.Expanded(
+          child: n < images.length ? pw.Center(child: pw.Image(images[n].$1, fit: pw.BoxFit.contain)) : pw.SizedBox(),
+        );
+        final parts = [half(i), pw.SizedBox(width: 18, height: 18), half(i + 1)];
+        doc.addPage(
+          pw.Page(
+            pageFormat: wide ? PdfPageFormat.a4 : PdfPageFormat.a4.landscape,
+            margin: const pw.EdgeInsets.all(24),
+            build: (_) => wide
+                ? pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: parts)
+                : pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: parts),
+          ),
+        );
+      }
+      return doc.save();
+    }
     await for (final r in Printing.raster(bytes, pages: pages, dpi: 200)) {
       final png = await r.toPng();
       final fmt = PdfPageFormat(r.width * 72 / 200, r.height * 72 / 200);
@@ -74,9 +102,9 @@ abstract class PdfPrint {
     try {
       final total = await pageCount(bytes);
       if (!context.mounted) return;
-      final pages = total <= 1 ? [0] : await askPages(context, total: total, current: current, action: 'Drucken');
-      if (pages == null) return;
-      final out = await extract(bytes, pages, total);
+      final choice = total <= 1 ? (pages: [0], twoUp: false) : await askPages(context, total: total, current: current, action: 'Drucken');
+      if (choice == null) return;
+      final out = await extract(bytes, choice.pages, total, twoUp: choice.twoUp);
       await Printing.layoutPdf(name: _clean(name), onLayout: (_) async => out);
     } catch (e) {
       messenger?.showSnackBar(SnackBar(content: Text('Drucken fehlgeschlagen: $e')));
@@ -88,9 +116,9 @@ abstract class PdfPrint {
     try {
       final total = await pageCount(bytes);
       if (!context.mounted) return;
-      final pages = total <= 1 ? [0] : await askPages(context, total: total, current: current, action: 'Teilen');
-      if (pages == null) return;
-      final out = await extract(bytes, pages, total);
+      final choice = total <= 1 ? (pages: [0], twoUp: false) : await askPages(context, total: total, current: current, action: 'Teilen');
+      if (choice == null) return;
+      final out = await extract(bytes, choice.pages, total, twoUp: choice.twoUp);
       await Printing.sharePdf(bytes: out, filename: '${_clean(name)}.pdf');
     } catch (e) {
       messenger?.showSnackBar(SnackBar(content: Text('Teilen fehlgeschlagen: $e')));
@@ -101,7 +129,9 @@ abstract class PdfPrint {
 }
 
 class _PagesDialog extends StatefulWidget {
-  const _PagesDialog({required this.total, required this.current, required this.action});
+  const _PagesDialog({required this.total, required this.current, required this.action, required this.twoUpOption});
+
+  final bool twoUpOption;
 
   final int total;
   final int? current;
@@ -113,6 +143,7 @@ class _PagesDialog extends StatefulWidget {
 
 class _PagesDialogState extends State<_PagesDialog> {
   var _mode = 0; // 0 alle, 1 aktuelle, 2 Bereich
+  var _twoUp = false;
   final _ctl = TextEditingController();
   String? _error;
 
@@ -122,15 +153,17 @@ class _PagesDialogState extends State<_PagesDialog> {
     super.dispose();
   }
 
+  void _done(List<int> pages) => Navigator.of(context).pop((pages: pages, twoUp: _twoUp));
+
   void _ok() {
-    if (_mode == 0) return Navigator.of(context).pop(List.generate(widget.total, (i) => i));
-    if (_mode == 1) return Navigator.of(context).pop([widget.current!]);
+    if (_mode == 0) return _done(List.generate(widget.total, (i) => i));
+    if (_mode == 1) return _done([widget.current!]);
     final r = PdfPrint.parseRange(_ctl.text, widget.total);
     if (r == null) {
-      setState(() => _error = 'Bitte so eingeben: 1-3, 5 (Seiten 1 bis ${widget.total}).');
+      setState(() => _error = 'Bitte so eingeben: 1-3, 5, 8- (Seiten 1 bis ${widget.total}).');
       return;
     }
-    Navigator.of(context).pop(r);
+    _done(r);
   }
 
   @override
@@ -156,9 +189,18 @@ class _PagesDialogState extends State<_PagesDialog> {
                   controller: _ctl,
                   autofocus: true,
                   keyboardType: TextInputType.text,
-                  decoration: InputDecoration(hintText: 'z. B. 1-3, 5', errorText: _error),
+                  decoration: InputDecoration(hintText: 'z. B. 2-4 (von–bis), 8- (ab), -3 (bis), 1, 5', hintMaxLines: 2, errorText: _error),
                   onSubmitted: (_) => _ok(),
                 ),
+              ),
+            if (widget.twoUpOption)
+              CheckboxListTile(
+                key: const Key('pages-two-up'),
+                value: _twoUp,
+                onChanged: (v) => setState(() => _twoUp = v ?? false),
+                title: const Text('2 Seiten je Blatt'),
+                subtitle: const Text('Seiten werden dabei als Bild gesetzt.'),
+                controlAffinity: ListTileControlAffinity.leading,
               ),
           ],
         ),

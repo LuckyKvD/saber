@@ -1,16 +1,15 @@
 import 'dart:async';
+import 'package:saber/pages/news/news_ablage_sink.dart';
 import 'package:saber/components/scroll_actions.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
-import 'package:go_router/go_router.dart';
 import 'package:saber/data/news/news_badge.dart';
 import 'package:saber/data/news/news_cache.dart';
 import 'package:saber/data/news/news_html.dart';
 import 'package:saber/pages/news/news_thumb.dart';
 import 'package:saber/data/news/news_to_doc.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
-import 'package:saber/data/routes.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -840,7 +839,7 @@ class NewsArticlePage extends StatefulWidget {
 class _NewsArticlePageState extends State<NewsArticlePage> {
   late NewsItem _item = widget.item;
   late final List<NewsBlock> _blocks = NewsHtml.blocks(widget.item.body);
-  late final NewsDocSink _docs = widget.docs ?? FederDocSink();
+  late final NewsDocSink _docs = widget.docs ?? AblageDocSink();
 
   /// Zuletzt markierter Text im Artikel (leer = nichts markiert).
   String _selected = '';
@@ -902,7 +901,14 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
       return;
     }
     final delta = newsDelta(text, heading: whole ? _item.title : null, source: _source);
-    final docs = _docs.listDocs();
+    final List<({String id, String label})> docs;
+    try {
+      docs = await _docs.listDocs();
+    } on Object catch (e) {
+      _msg('Ablage nicht erreichbar: $e');
+      return;
+    }
+    if (!mounted) return;
     final pick = await showDialog<String>(useRootNavigator: false, 
       context: context,
       builder: (c) => SimpleDialog(
@@ -916,15 +922,16 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
           for (var i = 0; i < docs.length; i++)
             SimpleDialogOption(
               key: Key('news-doc-$i'),
-              onPressed: () => Navigator.of(c).pop(docs[i]),
-              child: Text(docs[i].replaceFirst('/Dokumente/', '')),
+              onPressed: () => Navigator.of(c).pop(docs[i].id),
+              child: Text(docs[i].label),
             ),
         ],
       ),
     );
     if (pick == null || !mounted) return;
     try {
-      String path;
+      final String id;
+      var shown = docs.where((d) => d.id == pick).firstOrNull?.label ?? '';
       if (pick.isEmpty) {
         final base = _item.title.trim().replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
         final name = await showDialog<String>(useRootNavigator: false, 
@@ -936,16 +943,18 @@ class _NewsArticlePageState extends State<NewsArticlePage> {
           ),
         );
         if (name == null || !mounted) return;
-        path = await _docs.create(name, delta);
+        id = await _docs.create(name, delta);
+        shown = 'News/$name';
       } else {
-        path = pick;
-        await _docs.append(path, delta);
+        id = pick;
+        await _docs.append(id, delta);
       }
       if (!mounted) return;
+      final navigator = Navigator.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(persist: false, 
-          content: Text('${whole ? 'Artikel' : 'Text'} übernommen: ${path.substring(path.lastIndexOf('/') + 1)}'),
-          action: SnackBarAction(label: 'Öffnen', onPressed: () => context.push(RoutePaths.docPath(path))),
+          content: Text('${whole ? 'Artikel' : 'Text'} übernommen: $shown'),
+          action: SnackBarAction(label: 'Öffnen', onPressed: () => _docs.open(navigator.context, id)),
         ),
       );
     } on NewsException catch (e) {

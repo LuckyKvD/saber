@@ -3,7 +3,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
+import 'package:saber/data/routes.dart';
+import 'package:saber/data/ablage/ablage_drop.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/data/ablage/ablage_feder_files.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
@@ -148,13 +152,26 @@ Future<void> editAblageDoc(
   final edits = await AblageService.edits();
   AblageEdit edit;
   try {
-    edit = await AblageFeder.startEdit(store, d, files, edits);
+    // Die Liste kann veraltet sein: immer mit dem aktuellen Stand beginnen.
+    var doc = d;
+    if (!d.conflictCopy) {
+      final now = (await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value)).docs;
+      doc = now.where((x) => x.id == d.id && !x.conflictCopy).firstOrNull ?? d;
+    }
+    edit = await AblageFeder.startEdit(store, doc, files, edits);
   } on Object catch (e) {
     await _problem(context, 'Nicht geöffnet', '$e');
     return;
   }
   final path = edit.workPath.substring(0, edit.workPath.length - edit.kind.extension.length);
-  await openEditor(path);
+  EditSessions.open(path);
+  try {
+    await openEditor(path);
+  } finally {
+    EditSessions.close(path);
+  }
+  // Erst wenn der Editor wirklich zu und fertig gespeichert ist.
+  await EditSessions.closed(path);
   await finishAblageEdit(context, edit);
 }
 
@@ -165,9 +182,11 @@ Future<void> finishAblageEdit(BuildContext context, AblageEdit edit, {bool quiet
     final edits = await AblageService.edits();
     final docs = (await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value)).docs;
     final r = await AblageFeder.finishEdit(store, edit, const FileManagerFederFiles(), edits, docs);
-    if (r.outcome != EditOutcome.unchanged && r.outcome != EditOutcome.workCopyMissing) AblageAuto.requestSoon();
+    if (const {EditOutcome.saved, EditOutcome.savedAsCopy, EditOutcome.savedAsNew}.contains(r.outcome)) AblageAuto.requestSoon();
     if (!context.mounted || quiet && r.outcome == EditOutcome.unchanged) return;
     switch (r.outcome) {
+      case EditOutcome.alreadyDone:
+        break;
       case EditOutcome.unchanged:
         _snack(context, 'Keine Änderung, die Ablage bleibt wie sie war.');
       case EditOutcome.saved:
@@ -190,6 +209,8 @@ Future<void> resolveAblageEdits(BuildContext context) async {
   final edits = await AblageService.edits();
   for (final e in await edits.all()) {
     if (!context.mounted) return;
+    // Was gerade in einem Editor offen ist, bleibt liegen.
+    if (EditSessions.isOpen(e.workPath.substring(0, e.workPath.length - e.kind.extension.length))) continue;
     await finishAblageEdit(context, e, quiet: true);
   }
 }
@@ -270,4 +291,23 @@ Future<void> copyBookToAblage(BuildContext context, PdfBook b, {bool move = fals
   } else {
     _snack(context, 'Kopie von „${b.fileName}“ liegt in der Ablage.');
   }
+}
+
+/// Öffnet ein Dokument oder eine Tabelle der Ablage im passenden Editor.
+Future<void> openAblageFile(BuildContext context, AblageDoc d) => editAblageDoc(
+  context,
+  d,
+  openEditor: (path) => context.push(FederKind.ofName(d.name) == FederKind.sheet ? RoutePaths.sheetPath(path) : RoutePaths.docPath(path)),
+);
+
+/// Meldung „liegt in der Ablage“ mit Knopf zum Öffnen. Vor langen Vorgängen aufrufen lassen
+/// sich [messenger] und [navigator], damit der Knopf auch nach einem Seitenwechsel arbeitet.
+void announceAblageFile(ScaffoldMessengerState messenger, NavigatorState navigator, AblageDoc d, [String? text]) {
+  messenger.showSnackBar(
+    SnackBar(
+      persist: false,
+      content: Text(text ?? '„${AblageDrop.label(d)}“ liegt in der Ablage unter „${d.folder}“.'),
+      action: SnackBarAction(label: 'Öffnen', onPressed: () => openAblageFile(navigator.context, d)),
+    ),
+  );
 }

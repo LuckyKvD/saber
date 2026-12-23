@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/ablage_feder_ui.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/ablage_drop.dart';
 import 'package:saber/components/tasks/task_editor.dart';
 import 'package:saber/data/attachments.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
@@ -14,8 +16,6 @@ import 'package:saber/data/mail/mail_extract.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
-import 'package:saber/data/sheets.dart';
-import 'package:saber/data/routes.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/pages/calendar/event_editor.dart';
 
@@ -100,16 +100,15 @@ Future<void> convertMailToFeder(BuildContext context, MailContent c, FederTarget
   try {
     if (target == FederTarget.doc) {
       final name = Attachments.clean(subject).replaceAll(RegExp(r'\s+'), ' ');
-      final path = Documents.uniquePath(Documents.root, name.length > 60 ? name.substring(0, 60).trim() : name);
+      final navigator = Navigator.of(context);
       final delta = parts.text
           ? mailToDocDelta(c)
           : [
               {'insert': subject, 'attributes': {'bold': true, 'size': '18'}},
               {'insert': '\n'},
             ];
-      await Documents.save(path, FederDoc(delta: delta));
-      final router = GoRouter.of(context);
-      messenger.showSnackBar(SnackBar(persist: false, content: Text('Dokument „${Documents.baseName(path)}“ angelegt.'), action: SnackBarAction(label: 'Öffnen', onPressed: () => router.push(RoutePaths.docPath(path)))));
+      final doc = await AblageDrop.add(FederKind.doc, AblageFolders.mails, name.length > 60 ? name.substring(0, 60).trim() : name, FederDoc(delta: delta).toJsonString());
+      announceAblageFile(messenger, navigator, doc);
       return;
     }
     final links = <String>[];
@@ -187,7 +186,7 @@ List<List<List<String>>> mailTables(MailContent c) {
 /// Legt aus der Mail eine Feder-Tabelle an (HTML-Tabellen oder Spalten im Text).
 Future<void> convertMailToSheet(BuildContext context, MailContent c) async {
   final messenger = ScaffoldMessenger.of(context);
-  final router = GoRouter.of(context);
+  final navigator = Navigator.of(context);
   try {
     final tables = mailTables(c);
     if (tables.isEmpty) {
@@ -195,9 +194,8 @@ Future<void> convertMailToSheet(BuildContext context, MailContent c) async {
       return;
     }
     final wb = workbookFromTables(tables);
-    final path = Sheets.uniquePath(Sheets.root, _safeName(c.header.subject.isEmpty ? 'Mail-Tabelle' : c.header.subject));
-    await Sheets.save(path, wb);
-    messenger.showSnackBar(SnackBar(persist: false, content: Text('Tabelle „${Sheets.baseName(path)}“ angelegt (${tables.length} ${tables.length == 1 ? 'Blatt' : 'Blätter'}).'), action: SnackBarAction(label: 'Öffnen', onPressed: () => router.push(RoutePaths.sheetPath(path)))));
+    final doc = await AblageDrop.add(FederKind.sheet, AblageFolders.mails, _safeName(c.header.subject.isEmpty ? 'Mail-Tabelle' : c.header.subject), wb.toJsonString());
+    announceAblageFile(messenger, navigator, doc, 'Tabelle „${AblageDrop.label(doc)}“ liegt in der Ablage unter „${doc.folder}“ (${tables.length} ${tables.length == 1 ? 'Blatt' : 'Blätter'}).');
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text('Übernehmen fehlgeschlagen: $e')));
   }
@@ -206,7 +204,7 @@ Future<void> convertMailToSheet(BuildContext context, MailContent c) async {
 /// Text eines Anhangs als Feder-Dokument oder -Tabelle übernehmen (docx, xlsx, pdf, txt, csv, html).
 Future<void> convertAttachmentToFeder(BuildContext context, MailContent c, MailAttachment a) async {
   final messenger = ScaffoldMessenger.of(context);
-  final router = GoRouter.of(context);
+  final navigator = Navigator.of(context);
   void say(String t) => messenger.showSnackBar(SnackBar(content: Text(t)));
   final choice = await showModalBottomSheet<FederTarget>(useRootNavigator: false, 
     context: context,
@@ -266,9 +264,8 @@ Future<void> convertAttachmentToFeder(BuildContext context, MailContent c, MailA
         }
         doc = FederDoc(delta: [{'insert': '${t.trim()}\n'}]);
       }
-      final path = Documents.uniquePath(Documents.root, name);
-      await Documents.save(path, doc);
-      messenger.showSnackBar(SnackBar(persist: false, content: Text('Dokument „${Documents.baseName(path)}“ angelegt$note.'), action: SnackBarAction(label: 'Öffnen', onPressed: () => router.push(RoutePaths.docPath(path)))));
+      final saved = await AblageDrop.add(FederKind.doc, AblageFolders.attachments, name, doc.toJsonString());
+      announceAblageFile(messenger, navigator, saved, 'Dokument „${AblageDrop.label(saved)}“ liegt in der Ablage unter „${saved.folder}“$note.');
     } else {
       Workbook? wb;
       var note = '';
@@ -299,9 +296,8 @@ Future<void> convertAttachmentToFeder(BuildContext context, MailContent c, MailA
         say('In dieser Datei ist keine Tabelle erkennbar.');
         return;
       }
-      final path = Sheets.uniquePath(Sheets.root, name);
-      await Sheets.save(path, wb);
-      messenger.showSnackBar(SnackBar(persist: false, content: Text('Tabelle „${Sheets.baseName(path)}“ angelegt.$note'), action: SnackBarAction(label: 'Öffnen', onPressed: () => router.push(RoutePaths.sheetPath(path)))));
+      final saved = await AblageDrop.add(FederKind.sheet, AblageFolders.attachments, name, wb.toJsonString());
+      announceAblageFile(messenger, navigator, saved, 'Tabelle „${AblageDrop.label(saved)}“ liegt in der Ablage unter „${saved.folder}“.$note');
     }
   } catch (e) {
     say('Übernehmen fehlgeschlagen: $e');

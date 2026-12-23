@@ -2269,3 +2269,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - `.fpres` Fassung 3 nur, wenn Animationen oder neue Übergänge vorkommen.
 - Mediathek: Die Suche mit Begriff zeigt auch Folgen, die schon abrufbar sind, aber erst später im Fernsehen laufen.
 - Zweiter Bildschirm (Smart View, Kabel): Cast-Symbol in Dokumenten, Tabellen, PDFs der Lesestube, Foto-/PDF-Ansicht von Anhängen, Notizbüchern (nur Schreibfläche), Kalender, Sperrstein und Schebulon. Es wird gespiegelt, was im Ansichtsbereich zu sehen ist, bei jeder Änderung; das Gerät bleibt Steuerpult. EPUB und Videos sind noch nicht dabei.
+
+## Version 1.65.0 – Alles in die Ablage, Auswahl mit dem Finger, Seitenwahl
+
+- Fehler behoben: Beim Bearbeiten aus der Ablage konnten Konflikt- und Bearbeitungs-Kopien entstehen, weil schon zurückgeschrieben wurde, während der Editor noch speicherte.
+- Vor dem Drucken und beim PDF-Export: alle Seiten, aktuelle Seite oder Bereich (von–bis, ab, bis, einzelne), auf Wunsch zwei Seiten je Blatt (dann als Bild gesetzt). Bei Präsentationen gilt die Folienwahl auch für .pptx und .odp.
+- Tippstreifen, Mail, Anhänge, News und Vorlagen legen ihre Dateien in der Ablage an (Ordner „Tippstreifen“, „Mails“, „Anhänge“, „News“).
+- Die Menüpunkte für alte Dokumente und Tabellen entfallen. „Alte Bereiche leeren …“ löscht die Reste nach Rückfrage.
+- Tabellenteile für Präsentationen und Dokumente werden mit dem Finger markiert; bei Dokumenten in Präsentationen tippt man Absätze an.

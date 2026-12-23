@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -114,7 +115,7 @@ class AblageEdits {
   }
 }
 
-enum EditOutcome { unchanged, saved, savedAsCopy, savedAsNew, workCopyMissing }
+enum EditOutcome { unchanged, saved, savedAsCopy, savedAsNew, workCopyMissing, alreadyDone }
 
 class EditResult {
   const EditResult(this.outcome, [this.doc]);
@@ -128,6 +129,24 @@ abstract class AblageFeder {
   static const workFolder = 'Aus der Ablage';
 
   static String _sha(List<int> b) => sha256.convert(b).toString();
+
+  /// Anlegen und Zurückschreiben nie gleichzeitig: Zwei parallele Läufe für
+  /// dasselbe Dokument erzeugten Konflikt-Kopien.
+  static Future<void>? _busy;
+
+  static Future<T> _alone<T>(Future<T> Function() run) async {
+    while (_busy != null) {
+      await _busy;
+    }
+    final done = Completer<void>();
+    _busy = done.future;
+    try {
+      return await run();
+    } finally {
+      _busy = null;
+      done.complete();
+    }
+  }
 
   /// Legt ein Feder-Dokument oder eine -Tabelle in die Ablage ([folder], Standard: „Dokumente“ bzw. „Tabellen“).
   /// Gibt das abgelegte (geprüfte) Dokument zurück. Optional kommt eine Kopie als Word/Excel dazu ([officeName], [officeBytes]).
@@ -161,7 +180,10 @@ abstract class AblageFeder {
 
   /// Arbeitskopie eines Ablage-Dokuments in Feder anlegen (im Ordner „Aus der Ablage“ des Bereichs) und merken.
   /// Der Inhalt wird vollständig entschlüsselt und gegen die Prüfsumme des Metas geprüft.
-  static Future<AblageEdit> startEdit(AblageStore store, AblageDoc doc, FederFiles files, AblageEdits edits) async {
+  static Future<AblageEdit> startEdit(AblageStore store, AblageDoc doc, FederFiles files, AblageEdits edits) =>
+      _alone(() => _startEdit(store, doc, files, edits));
+
+  static Future<AblageEdit> _startEdit(AblageStore store, AblageDoc doc, FederFiles files, AblageEdits edits) async {
     final kind = FederKind.ofName(doc.name);
     if (kind == null) throw const AblageException('Das ist keine Feder-Datei (Dokument, Tabelle oder Präsentation).');
     // Läuft schon eine Bearbeitung dieses Dokuments, wird sie fortgesetzt statt eine zweite Kopie anzulegen.
@@ -198,6 +220,19 @@ abstract class AblageFeder {
     AblageEdits edits,
     List<AblageDoc> current, {
     DateTime? now,
+  }) => _alone(() async {
+    // Schon von einem anderen Lauf abgeschlossen?
+    if (!(await edits.all()).any((e) => e.workPath == edit.workPath)) return const EditResult(EditOutcome.alreadyDone);
+    return _finishEdit(store, edit, files, edits, current, now: now);
+  });
+
+  static Future<EditResult> _finishEdit(
+    AblageStore store,
+    AblageEdit edit,
+    FederFiles files,
+    AblageEdits edits,
+    List<AblageDoc> current, {
+    DateTime? now,
   }) async {
     final bytes = await files.read(edit.workPath);
     if (bytes == null) {
@@ -217,6 +252,9 @@ abstract class AblageFeder {
       // Das Dokument ist in der Ablage endgültig verschwunden: nichts verlieren, als neues Dokument im Eingang ablegen.
       final saved = await put(store, name: edit.name, bytes: bytes, folder: AblageBrowse.inbox, existing: current, modified: stamp);
       res = EditResult(EditOutcome.savedAsNew, saved.native);
+    } else if (doc.blob != edit.blob && doc.sha256 == _sha(bytes)) {
+      // Genau dieser Inhalt liegt schon in der Ablage.
+      res = EditResult(EditOutcome.unchanged, doc);
     } else if (doc.blob != edit.blob) {
       // Auf einem anderen Gerät wurde inzwischen auch geändert: beide Fassungen behalten, die Bearbeitung als eigene Datei.
       String two(int v) => v.toString().padLeft(2, '0');

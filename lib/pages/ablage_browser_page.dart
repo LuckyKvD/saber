@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/pages/ablage_old_cleanup.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
@@ -37,8 +38,6 @@ import 'package:saber/pages/pptx/pres_editor_page.dart';
 import 'package:saber/pages/pptx/pres_export_ui.dart';
 import 'package:saber/pages/ablage_page.dart';
 import 'package:saber/pages/home/doc_templates.dart';
-import 'package:saber/pages/home/documents.dart';
-import 'package:saber/pages/home/sheets.dart';
 import 'package:saber/pages/attachment_viewer.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 
@@ -783,7 +782,9 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       if (kind == FederKind.pres) {
         final deck = PresCodec.decode(utf8.decode(bytes));
         if (pdf) {
-          final built = await PresFiles.buildPdf(context, deck);
+          final choice = await PresFiles.askSlides(context, deck, action: 'Exportieren');
+          if (choice == null || !mounted) return;
+          final built = await PresFiles.buildChosenPdf(context, deck, choice);
           if (built == null) return;
           out = built;
           ext = '.pdf';
@@ -872,7 +873,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     }
   }
 
-  /// Die bisherigen Listen „Dokumente“ und „Tabellen“ (und die Vorlagen) als eigene Seite, solange noch etwas dort liegt.
+  /// Die Vorlagen als eigene Seite.
   Future<void> _pushOld(String title, Widget page) {
     return Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Scaffold(appBar: AppBar(title: Text(title)), body: page)));
   }
@@ -1239,12 +1240,11 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
                 await _load();
               case 'sync':
                 await AblageService.syncNow();
-              case 'old-docs':
-                await _pushOld('Dokumente (alt)', const DocumentsPage());
-              case 'old-sheets':
-                await _pushOld('Tabellen (alt)', const SheetsPage());
+              case 'old-clean':
+                await cleanUpOldAreas(context);
               case 'templates':
-                await _pushOld('Vorlagen', const DocTemplatesPage(targetDir: Documents.root));
+                await _pushOld('Vorlagen', DocTemplatesPage(targetFolder: _folder.isEmpty ? FederKind.doc.root : _folder));
+                await _load(quiet: true);
             }
           },
           itemBuilder: (_) => [
@@ -1253,8 +1253,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
             const PopupMenuItem(value: 'reload', child: Text('Neu einlesen')),
             const PopupMenuDivider(),
             const PopupMenuItem(value: 'templates', child: Text('Dokument-Vorlagen verwalten')),
-            const PopupMenuItem(value: 'old-docs', child: Text('Alte Dokumente (noch nicht in der Ablage)')),
-            const PopupMenuItem(value: 'old-sheets', child: Text('Alte Tabellen (noch nicht in der Ablage)')),
+            const PopupMenuItem(value: 'old-clean', child: Text('Alte Bereiche leeren …')),
             const PopupMenuDivider(),
             const PopupMenuItem(value: 'setup', child: Text('Speicherort, Abgleich, Prüfung …')),
           ],

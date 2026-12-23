@@ -12,6 +12,7 @@ import 'package:saber/data/pptx/pres_links.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/pages/pptx/pptx_present_page.dart';
 import 'package:saber/pages/pptx/pres_editor_page.dart';
+import 'package:saber/pages/pptx/pres_link_pick.dart';
 import 'package:saber/pages/pptx/pres_pixels.dart';
 import 'package:saber/pages/pptx/pres_search.dart';
 
@@ -116,6 +117,41 @@ void main() {
     final saved = PresCodec.encode(deck);
     expect((jsonDecode(saved) as Map)['fpres'], 4);
     expect(PresCodec.decode(saved).slides.single.shapes.single.link, link.encode());
+  });
+
+  test('Gewählte Absätze wandern bei Änderungen mit', () {
+    String content(List<String> lines) => _doc([for (final l in lines) {'insert': '$l\n'}]);
+    const link = PresLink(sheet: false, source: 'file:/a', name: 'a', parts: [(1, 'B'), (2, 'C')]);
+    final shape = PptxShape(kind: PptxKind.text, x: 0, y: 0, w: 300, h: 100, link: link.encode());
+    final next = PresLinks.apply(shape, link, content(['Neu', 'A', 'B', 'C geändert', 'D']))!;
+    expect(next.paras.map((p) => p.text), ['B', 'C geändert']);
+    expect(PresLink.decode(next.link)!.parts, [(2, 'B'), (3, 'C geändert')]);
+  });
+
+  testWidgets('Zellen mit dem Finger markieren', (tester) async {
+    final wb = Workbook.fromJsonString(_sheet({'A1': 'a', 'B2': 'b', 'C3': 'c'}));
+    SheetArea? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => picked = await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SheetAreaPicker(workbook: wb, title: 'T'))),
+            child: const Text('los'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('los'));
+    await tester.pumpAndSettle();
+    final origin = tester.getTopLeft(find.byKey(const Key('pick-grid')));
+    final gesture = await tester.startGesture(origin + const Offset(40, 30));
+    await gesture.moveBy(const Offset(50, 30));
+    await gesture.moveBy(const Offset(50, 0));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pick-ok')));
+    await tester.pumpAndSettle();
+    expect(picked!.range, 'A1:B2');
   });
 
   test('OpenDocument hin und zurück', () {

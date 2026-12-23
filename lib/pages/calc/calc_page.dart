@@ -1,18 +1,18 @@
+import 'package:saber/pages/ablage_feder_ui.dart';
+import 'package:saber/data/ablage/ablage_store.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/ablage_drop.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/scroll_actions.dart';
 import 'dart:async';
 import 'dart:ui' show FontFeature;
 
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/calc/calc_engine.dart';
 import 'package:saber/data/calc/calc_export.dart';
-import 'package:saber/data/documents.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
-import 'package:saber/data/routes.dart';
-import 'package:saber/data/sheets.dart';
 
 /// Feder: Tischrechner mit Papierstreifen (Grundrechenarten, Klammern,
 /// Speichertasten, Druckgeräusch). Der Streifen lässt sich in eine Tabelle
@@ -259,38 +259,19 @@ class _CalcPageState extends State<CalcPage> {
     );
   }
 
-  List<String> _allPaths(bool sheets, [String? dir]) {
-    final d0 = dir ?? (sheets ? Sheets.root : Documents.root);
-    final List<String> files, folders;
-    if (sheets) {
-      final l = Sheets.list(d0);
-      files = l.files;
-      folders = l.folders;
-    } else {
-      final l = Documents.list(d0);
-      files = l.docs;
-      folders = l.folders;
-    }
-    return [
-      for (final f in files) '$d0/$f',
-      for (final d in folders) ..._allPaths(sheets, '$d0/$d'),
-    ];
-  }
-
-  Future<String?> _pick(bool sheets) async {
-    final root = sheets ? Sheets.root : Documents.root;
-    final paths = _allPaths(sheets);
-    if (paths.isEmpty) {
-      _snack(sheets ? 'Es gibt noch keine Tabelle.' : 'Es gibt noch kein Dokument.');
+  Future<AblageDoc?> _pick(FederKind kind) async {
+    final docs = await AblageDrop.list(kind, folder: AblageFolders.tapes);
+    if (!mounted) return null;
+    if (docs.isEmpty) {
+      _snack(kind == FederKind.sheet ? 'Im Ordner „Tippstreifen“ liegt noch keine Tabelle.' : 'Im Ordner „Tippstreifen“ liegt noch kein Dokument.');
       return null;
     }
-    return showDialog<String>(useRootNavigator: false, 
+    return showDialog<AblageDoc>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: Text(sheets ? 'Tabelle wählen' : 'Dokument wählen'),
+        title: Text(kind == FederKind.sheet ? 'Tabelle wählen' : 'Dokument wählen'),
         children: [
-          for (final p in paths)
-            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, p), child: Text(p.substring(root.length + 1))),
+          for (final d in docs) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, d), child: Text(AblageDrop.label(d))),
         ],
       ),
     );
@@ -308,7 +289,7 @@ class _CalcPageState extends State<CalcPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ListTile(title: Text('Streifen übernehmen in …')),
+            const ListTile(title: Text('Streifen übernehmen in …'), subtitle: Text('Liegt in der Ablage, Ordner „Tippstreifen“')),
             ListTile(leading: const Icon(Icons.table_chart_outlined), title: const Text('Neue Tabelle'), onTap: () => Navigator.pop(ctx, 'ns')),
             ListTile(leading: const Icon(Icons.grid_on), title: const Text('Vorhandene Tabelle'), subtitle: const Text('Kommt in ein eigenes neues Blatt „Tippstreifen“'), onTap: () => Navigator.pop(ctx, 'es')),
             ListTile(leading: const Icon(Icons.note_add_outlined), title: const Text('Neues Dokument'), onTap: () => Navigator.pop(ctx, 'nd')),
@@ -326,46 +307,29 @@ class _CalcPageState extends State<CalcPage> {
           _snack('Streifen kopiert.');
         case 'ns':
         case 'nd':
-          final sheet = choice == 'ns';
-          final name = await _askName(sheet ? 'Name der Tabelle' : 'Name des Dokuments', 'Tippstreifen');
+          final kind = choice == 'ns' ? FederKind.sheet : FederKind.doc;
+          final name = await _askName(kind == FederKind.sheet ? 'Name der Tabelle' : 'Name des Dokuments', 'Tippstreifen');
           if (name == null || name.isEmpty || !mounted) return;
           if (FileManager.validateFilename(name) != null) {
             _snack('Der Name enthält ungültige Zeichen.');
             return;
           }
-          final path = sheet ? Sheets.uniquePath(Sheets.root, name) : Documents.uniquePath(Documents.root, name);
-          if (sheet) {
-            await tapeToNewSheet(c, path);
-          } else {
-            await tapeToNewDoc(c, path);
-          }
-          _opened(path, sheet);
+          _opened(await AblageDrop.add(kind, AblageFolders.tapes, name, kind == FederKind.sheet ? tapeSheetContent(c) : tapeDocContent(c)));
         case 'es':
         case 'ed':
-          final sheet = choice == 'es';
-          final path = await _pick(sheet);
-          if (path == null || !mounted) return;
-          if (sheet) {
-            await tapeToExistingSheet(c, path);
-          } else {
-            await tapeToExistingDoc(c, path);
-          }
-          _opened(path, sheet);
+          final kind = choice == 'es' ? FederKind.sheet : FederKind.doc;
+          final doc = await _pick(kind);
+          if (doc == null || !mounted) return;
+          _opened(await AblageDrop.update(doc.id, (old) => kind == FederKind.sheet ? tapeSheetContent(c, old) : tapeDocContent(c, old)));
       }
     } catch (e) {
       _snack('Übernahme fehlgeschlagen: $e');
     }
   }
 
-  void _opened(String path, bool sheet) {
+  void _opened(AblageDoc d) {
     if (!mounted) return;
-    _snack(
-      'Streifen übernommen: ${path.substring(path.lastIndexOf('/') + 1)}',
-      action: SnackBarAction(
-        label: 'Öffnen',
-        onPressed: () => context.push(sheet ? RoutePaths.sheetPath(path) : RoutePaths.docPath(path)),
-      ),
-    );
+    announceAblageFile(ScaffoldMessenger.of(context), Navigator.of(context), d);
   }
 
   Future<void> _clearTape() async {

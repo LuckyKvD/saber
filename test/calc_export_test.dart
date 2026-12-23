@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/calc/calc_engine.dart';
 import 'package:saber/data/calc/calc_export.dart';
+import 'package:saber/data/sheet/sheet_model.dart';
 
 void main() {
   test('Plus/Minus-Streifen: Summe wird Formel', () {
@@ -19,5 +20,14 @@ void main() {
     final f = tapeTotalFormulas(t, startRow: 0);
     expect(f[2], '=B1+B2');
     expect(f[5], '=B4+B5');
+  });
+
+  test('Streifen kommt in ein neues Blatt, vorhandene bleiben', () {
+    final c = CalcEngine();
+    final first = tapeSheetContent(c);
+    final wb = Workbook.fromJsonString(tapeSheetContent(c, first));
+    expect(wb.sheets.length, 2);
+    expect(wb.active, 1);
+    expect(tapeDocContent(c, tapeDocContent(c)).split('Tippstreifen').length, 3);
   });
 }

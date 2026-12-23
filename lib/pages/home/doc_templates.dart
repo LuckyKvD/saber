@@ -1,3 +1,6 @@
+import 'package:saber/pages/ablage_feder_ui.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/ablage_drop.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
@@ -12,10 +15,10 @@ import 'package:saber/data/routes.dart';
 /// im Dokumentenbereich (Ordner „Vorlagen“) und werden synchronisiert und
 /// gesichert wie alle anderen Dokumente.
 class DocTemplatesPage extends StatefulWidget {
-  const new({super.key, required this.targetDir});
+  const new({super.key, required this.targetFolder});
 
-  /// Ordner, in dem neue Dokumente angelegt werden.
-  final String targetDir;
+  /// Ordner der Ablage, in dem neue Dokumente angelegt werden.
+  final String targetFolder;
 
   @override
   State<DocTemplatesPage> createState() => _DocTemplatesPageState();
@@ -69,10 +72,13 @@ class _DocTemplatesPageState extends State<DocTemplatesPage> {
       return;
     }
     final tpl = await Documents.load('${Documents.templatesDir}/$name');
-    final path = Documents.uniquePath(widget.targetDir, docName);
-    await Documents.save(path, tpl.instantiate());
-    if (!mounted) return;
-    await context.push(RoutePaths.docPath(path));
+    try {
+      final doc = await AblageDrop.add(FederKind.doc, widget.targetFolder, docName, tpl.instantiate().toJsonString());
+      if (!mounted) return;
+      await openAblageFile(context, doc);
+    } on Object catch (e) {
+      if (mounted) _snack('Nicht angelegt: $e');
+    }
   }
 
   Future<void> _menu(String name) async {

@@ -1,47 +1,17 @@
-import 'package:saber/data/documents.dart';
-import 'package:saber/data/file_manager/file_manager.dart';
-import 'package:saber/data/news/nextcloud_news.dart';
+import 'package:flutter/widgets.dart' show BuildContext;
 
-/// Ziel für Textteile aus Artikeln: Feder-Dokumente (in Tests austauschbar).
+/// Ziel für Textteile aus Artikeln: Dokumente der Ablage (in Tests austauschbar).
 abstract class NewsDocSink {
-  /// Alle Dokumente als Pfad ohne Endung, z. B. `/Dokumente/Ordner/Name`.
-  List<String> listDocs();
+  /// Vorhandene Dokumente als Kennung und angezeigter Name.
+  Future<List<({String id, String label})>> listDocs();
 
-  /// Hängt [delta] ans Ende des Dokuments [path] an.
-  Future<void> append(String path, List<dynamic> delta);
+  /// Hängt [delta] ans Ende des Dokuments [id] an.
+  Future<void> append(String id, List<dynamic> delta);
 
-  /// Legt ein neues Dokument im Hauptordner an und gibt seinen Pfad zurück.
+  /// Legt ein neues Dokument an und gibt seine Kennung zurück.
   Future<String> create(String name, List<dynamic> delta);
-}
 
-class FederDocSink implements NewsDocSink {
-  List<String> _all(String dir) {
-    final l = Documents.list(dir);
-    return [
-      for (final d in l.docs) '$dir/$d',
-      for (final f in l.folders) ..._all('$dir/$f'),
-    ];
-  }
-
-  @override
-  List<String> listDocs() => _all(Documents.root);
-
-  @override
-  Future<void> append(String path, List<dynamic> delta) async {
-    final doc = await Documents.load(path);
-    doc.delta = appendDelta(doc.delta, delta);
-    await Documents.save(path, doc);
-  }
-
-  @override
-  Future<String> create(String name, List<dynamic> delta) async {
-    if (FileManager.validateFilename(name) != null) {
-      throw const NewsException('Der Name enthält ungültige Zeichen.');
-    }
-    final path = Documents.uniquePath(Documents.root, name);
-    await Documents.save(path, FederDoc(delta: delta));
-    return path;
-  }
+  Future<void> open(BuildContext context, String id);
 }
 
 /// Hängt [add] an [existing] an; steht schon Text im Dokument, trennt eine Leerzeile.

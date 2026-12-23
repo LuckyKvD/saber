@@ -3,7 +3,6 @@ import 'package:saber/data/documents.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
-import 'package:saber/data/sheets.dart';
 
 String _stamp() {
   final n = DateTime.now();
@@ -83,23 +82,14 @@ int writeTapeToWorkbook(Workbook wb, int si, CalcEngine c, int startRow) {
   return r;
 }
 
-/// Neue Tabelle [path] (ohne Endung) mit dem Streifen.
-Future<void> tapeToNewSheet(CalcEngine c, String path) async {
-  final wb = Workbook();
-  writeTapeToWorkbook(wb, 0, c, 0);
-  await Sheets.save(path, wb);
-}
-
-/// Legt den Streifen in einem **eigenen neuen Tabellenblatt** („Tippstreifen“, bei
-/// Bedarf „Tippstreifen 2“ …) der vorhandenen Tabelle [path] ab. Vorhandene Blätter
-/// bleiben unberührt; beim Öffnen steht das neue Blatt vorn. Gibt den Blattnamen zurück.
-Future<String> tapeToExistingSheet(CalcEngine c, String path) async {
-  final wb = await Sheets.load(path);
-  final si = wb.addSheet(wb.uniqueSheetName('Tippstreifen'));
+/// Tabelle (JSON) mit dem Streifen. Zu einer [existing] Tabelle kommt ein **eigenes
+/// neues Blatt** („Tippstreifen“, „Tippstreifen 2“ …); vorhandene Blätter bleiben.
+String tapeSheetContent(CalcEngine c, [String? existing]) {
+  final wb = existing == null ? Workbook() : Workbook.fromJsonString(existing);
+  final si = existing == null ? 0 : wb.addSheet(wb.uniqueSheetName('Tippstreifen'));
   writeTapeToWorkbook(wb, si, c, 0);
   wb.active = si;
-  await Sheets.save(path, wb);
-  return wb.sheets[si].name;
+  return wb.toJsonString();
 }
 
 /// Delta-Operationen des Streifens (Überschrift, dann rechtsbündige Zeilen).
@@ -128,19 +118,15 @@ List<dynamic> tapeDelta(CalcEngine c) {
   return ops;
 }
 
-Future<void> tapeToNewDoc(CalcEngine c, String path) async {
-  await Documents.save(path, FederDoc(delta: tapeDelta(c)));
-}
-
-Future<void> tapeToExistingDoc(CalcEngine c, String path) async {
-  final doc = await Documents.load(path);
+/// Dokument (JSON) mit dem Streifen, bei [existing] ans Ende angehängt.
+String tapeDocContent(CalcEngine c, [String? existing]) {
+  if (existing == null) return FederDoc(delta: tapeDelta(c)).toJsonString();
+  final doc = FederDoc.fromJsonString(existing);
   final d = [...doc.delta];
   final hasText = d.any((op) => op is Map && op['insert'] is String && (op['insert'] as String).trim().isNotEmpty);
-  if (hasText) {
-    // Delta endet immer auf einem Zeilenumbruch; eine Leerzeile trennt.
-    d.add({'insert': '\n'});
-  }
+  // Delta endet immer auf einem Zeilenumbruch; eine Leerzeile trennt.
+  if (hasText) d.add({'insert': '\n'});
   d.addAll(tapeDelta(c));
   doc.delta = d;
-  await Documents.save(path, doc);
+  return doc.toJsonString();
 }

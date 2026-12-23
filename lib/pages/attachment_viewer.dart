@@ -1,4 +1,8 @@
 import 'dart:typed_data';
+import 'package:saber/pages/ablage_feder_ui.dart';
+import 'package:saber/data/ablage/ablage_store.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/ablage_drop.dart';
 import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'package:saber/data/odf/odp_io.dart';
 import 'package:saber/data/pptx/pptx_import.dart';
@@ -6,21 +10,17 @@ import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/pages/pptx/pptx_viewer_page.dart';
 import 'package:saber/components/scroll_actions.dart';
 
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/components/pdf_pip.dart';
 import 'package:saber/components/pdf_print.dart';
 import 'package:saber/data/attachments.dart';
 import 'package:saber/data/doc_import.dart';
-import 'package:saber/data/documents.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
-import 'package:saber/data/routes.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/pages/mail/mail_send_file.dart';
-import 'package:saber/data/sheets.dart';
 
 enum AttachmentType { image, pdf, word, excel, other }
 
@@ -99,15 +99,14 @@ Future<bool> _openPresentation(BuildContext context, String name, Uint8List byte
 
 Future<void> _importAndOpen(BuildContext context, String path, String name, {required bool word, Uint8List? data}) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final router = GoRouter.of(context);
   final ok = await showDialog<bool>(useRootNavigator: false, 
     context: context,
     builder: (c) => AlertDialog(
       title: Text(word ? 'In Feder öffnen' : 'In Feder öffnen'),
       content: Text(
         word
-            ? '„$name“ wird als Feder-Dokument importiert und dort geöffnet. Änderungen betreffen nur diese Kopie, nicht den Anhang.'
-            : '„$name“ wird als Feder-Tabelle importiert und dort geöffnet. Änderungen betreffen nur diese Kopie, nicht den Anhang.',
+            ? '„$name“ wird als Dokument in die Ablage (Ordner „Anhänge“) übernommen und geöffnet. Änderungen betreffen nur diese Kopie, nicht den Anhang.'
+            : '„$name“ wird als Tabelle in die Ablage (Ordner „Anhänge“) übernommen und geöffnet. Änderungen betreffen nur diese Kopie, nicht den Anhang.',
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
@@ -123,17 +122,14 @@ Future<void> _importAndOpen(BuildContext context, String path, String name, {req
       return;
     }
     final base = name.replaceFirst(RegExp(r'\.(docx|xlsx)$', caseSensitive: false), '');
+    final AblageDoc saved;
     if (word) {
-      final r = DocxImport.parse(bytes);
-      final target = Documents.uniquePath('${Documents.root}/Anhänge', base);
-      await Documents.save(target, r.doc);
-      router.push(RoutePaths.docPath(target));
+      saved = await AblageDrop.add(FederKind.doc, AblageFolders.attachments, base, DocxImport.parse(bytes).doc.toJsonString());
     } else {
-      final r = XlsxImport.parse(bytes);
-      final target = Sheets.uniquePath('${Sheets.root}/Anhänge', base);
-      await Sheets.save(target, r.workbook);
-      router.push(RoutePaths.sheetPath(target));
+      saved = await AblageDrop.add(FederKind.sheet, AblageFolders.attachments, base, XlsxImport.parse(bytes).workbook.toJsonString());
     }
+    if (!context.mounted) return;
+    await openAblageFile(context, saved);
   } on DocxImportException catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text(e.message)));
   } on XlsxException catch (e) {

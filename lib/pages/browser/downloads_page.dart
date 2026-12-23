@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
-import 'package:printing/printing.dart';
+import 'package:saber/components/pdf_print.dart';
 import 'package:saber/data/browser/download_log.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -35,7 +35,8 @@ class BrowserDownloadsPage extends StatelessWidget {
       case 'print':
         if (f != null) {
           final bytes = await f.readAsBytes();
-          await Printing.layoutPdf(name: i.name, onLayout: (_) async => bytes);
+          if (!mounted) return;
+          await PdfPrint.printPdf(context, bytes, i.name);
         }
       case 'remove':
         log.remove(i);

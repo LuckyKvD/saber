@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' show PdfPageFormat;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:saber/components/pdf_print.dart';
 import 'package:saber/data/odf/odp_io.dart';
 import 'package:saber/data/pptx/pptx_export.dart';
 import 'package:saber/data/pptx/pptx_import.dart';
@@ -132,21 +133,42 @@ abstract class PresFiles {
     return ok == true;
   }
 
+  /// Nur die gewählten Folien.
+  static PptxDeck only(PptxDeck deck, List<int> pages) =>
+      PptxDeck(width: deck.width, height: deck.height, slides: [for (final i in pages) deck.slides[i]], master: deck.master);
+
+  /// Fragt die Folien ab (bei einer Folie nicht). `null` = abgebrochen.
+  static Future<PageChoice?> askSlides(BuildContext context, PptxDeck deck, {required String action, int? current, bool twoUpOption = true}) async {
+    if (deck.slides.length <= 1) return (pages: const [0], twoUp: false);
+    return PdfPrint.askPages(context, total: deck.slides.length, current: current, action: action, twoUpOption: twoUpOption);
+  }
+
+  /// PDF der gewählten Folien, auf Wunsch zwei je Blatt.
+  static Future<Uint8List?> buildChosenPdf(BuildContext context, PptxDeck deck, PageChoice choice) async {
+    final pdf = await buildPdf(context, only(deck, choice.pages));
+    if (pdf == null) return null;
+    return PdfPrint.extract(pdf, List.generate(choice.pages.length, (i) => i), choice.pages.length, twoUp: choice.twoUp);
+  }
+
   /// [what]: 'print', 'pdf', 'pptx' oder 'odp'.
-  static Future<void> export(BuildContext context, PptxDeck deck, String name, String what) async {
+  static Future<void> export(BuildContext context, PptxDeck deck, String name, String what, {int? current}) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
     try {
       // Drucken geht an den Android-Druckdialog, ohne eigene Datei.
       if (what != 'print' && !await _confirmPlain(context, switch (what) { 'pdf' => 'PDF', 'odp' => 'OpenDocument', _ => '.pptx' })) return;
       if (!context.mounted) return;
+      final paged = what == 'print' || what == 'pdf';
+      final choice = await askSlides(context, deck, action: what == 'print' ? 'Drucken' : 'Exportieren', current: current, twoUpOption: paged);
+      if (choice == null || !context.mounted) return;
       final Uint8List bytes;
-      if (what == 'print' || what == 'pdf') {
-        final pdf = await buildPdf(context, deck);
+      if (paged) {
+        final pdf = await buildChosenPdf(context, deck, choice);
         if (pdf == null) return;
         bytes = pdf;
       } else {
-        bytes = what == 'odp' ? OdpExport.build(deck) : PptxExport.build(deck);
+        final chosen = only(deck, choice.pages);
+        bytes = what == 'odp' ? OdpExport.build(chosen) : PptxExport.build(chosen);
       }
       if (what == 'print') {
         await Printing.layoutPdf(name: safe, onLayout: (_) async => bytes);

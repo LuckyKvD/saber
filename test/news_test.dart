@@ -560,7 +560,10 @@ class _Sink implements NewsDocSink {
   List<Map<String, dynamic>> _m(List<dynamic> d) => [for (final o in d) Map<String, dynamic>.from(o as Map)];
 
   @override
-  List<String> listDocs() => ['/Dokumente/Briefe/Notizen'];
+  Future<List<({String id, String label})>> listDocs() async => [(id: '/Dokumente/Briefe/Notizen', label: 'Briefe/Notizen')];
+
+  @override
+  Future<void> open(BuildContext context, String id) async {}
 
   @override
   Future<void> append(String path, List<dynamic> delta) async => appended[path] = _m(delta);

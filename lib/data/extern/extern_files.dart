@@ -8,6 +8,9 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/pages/ablage_feder_ui.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/ablage_drop.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_import.dart';
@@ -222,18 +225,26 @@ class ExternalFiles with WidgetsBindingObserver {
     final direct = choice == ExternalChoice.overwrite;
     if (direct) await _backup(info, bytes);
 
-    final String path;
-    if (direct) {
-      path = '$workDir/${DateTime.now().millisecondsSinceEpoch}/${info.baseName}';
-    } else {
-      path = info.isDoc
-          ? Documents.uniquePath(Documents.root, info.baseName)
-          : Sheets.uniquePath(Sheets.root, info.baseName);
+    if (!direct) {
+      // Kopien kommen in die Ablage.
+      try {
+        final saved = await AblageDrop.add(
+          info.isDoc ? FederKind.doc : FederKind.sheet,
+          info.isDoc ? FederKind.doc.root : FederKind.sheet.root,
+          info.baseName,
+          info.isDoc ? doc!.toJsonString() : wb!.toJsonString(),
+        );
+        _snack('Kopie liegt in der Ablage – das Original bleibt unverändert.');
+        final ctx = kinoNavigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) await openAblageFile(ctx, saved);
+      } on Object catch (e) {
+        _snack('Kopie nicht angelegt: $e');
+      }
+      return;
     }
-    if (direct) {
-      // Sitzung zuerst anlegen, aber den Start-Zustand nicht zurückschreiben.
-      sessions[path] = ExternalSession(info: info, path: path, skipFirst: true);
-    }
+    final path = '$workDir/${DateTime.now().millisecondsSinceEpoch}/${info.baseName}';
+    // Sitzung zuerst anlegen, aber den Start-Zustand nicht zurückschreiben.
+    sessions[path] = ExternalSession(info: info, path: path, skipFirst: true);
     if (doc != null) {
       await Documents.save(path, doc);
     } else if (wb != null) {
@@ -241,11 +252,7 @@ class ExternalFiles with WidgetsBindingObserver {
     }
     sessions[path]?.skipFirst = false;
     App.pushLocation(info.isDoc ? RoutePaths.docPath(path) : RoutePaths.sheetPath(path));
-    if (direct) {
-      _snack('„${info.name}“ geöffnet – Änderungen werden direkt in die Datei gespeichert.');
-    } else {
-      _snack('Kopie in Feder angelegt – das Original bleibt unverändert.');
-    }
+    _snack('„${info.name}“ geöffnet – Änderungen werden direkt in die Datei gespeichert.');
   }
 
   /// PDFs werden nicht umgewandelt: Die Lesestube liest die Datei am Originalort, Anmerkungen speichert der

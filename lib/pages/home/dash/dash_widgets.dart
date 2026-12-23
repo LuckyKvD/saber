@@ -1037,7 +1037,7 @@ Future<List<String>> Function() dashAllSheets = () async => _walk(Sheets.root, (
 List<String> _walk(String dir, (List<String>, List<String>) Function(String) list, [int depth = 0]) {
   final (folders, files) = list(dir);
   return [
-    for (final f in files) '$dir/$f',
+    for (final f in files) if (!dir.contains('/Aus der Ablage')) '$dir/$f',
     if (depth < 6)
       for (final f in folders) ..._walk('$dir/$f', list, depth + 1),
   ];

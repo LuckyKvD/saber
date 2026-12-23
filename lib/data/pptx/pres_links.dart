@@ -8,7 +8,7 @@ import 'package:saber/data/sheet/sheet_model.dart';
 
 /// Verweis eines Folienobjekts auf ein Feder-Dokument oder eine -Tabelle.
 class PresLink {
-  const PresLink({required this.sheet, required this.source, required this.name, this.tab = '', this.range = ''});
+  const PresLink({required this.sheet, required this.source, required this.name, this.tab = '', this.range = '', this.parts = const []});
 
   /// Tabelle statt Dokument.
   final bool sheet;
@@ -21,13 +21,16 @@ class PresLink {
   final String tab;
   final String range;
 
-  String encode() => jsonEncode({'k': sheet ? 'sheet' : 'doc', 'src': source, 'n': name, if (tab.isNotEmpty) 'sh': tab, if (range.isNotEmpty) 'r': range});
+  /// Gewählte Absätze eines Dokuments als (Stelle, Text); leer = alle.
+  final List<(int, String)> parts;
+
+  String encode() => jsonEncode({'k': sheet ? 'sheet' : 'doc', 'src': source, 'n': name, if (tab.isNotEmpty) 'sh': tab, if (range.isNotEmpty) 'r': range, if (parts.isNotEmpty) 'p': [for (final (i, t) in parts) [i, t]]});
 
   static PresLink? decode(String s) {
     if (s.isEmpty) return null;
     try {
       final j = jsonDecode(s) as Map<String, dynamic>;
-      return PresLink(sheet: j['k'] == 'sheet', source: j['src'] as String, name: j['n'] as String, tab: j['sh'] as String? ?? '', range: j['r'] as String? ?? '');
+      return PresLink(sheet: j['k'] == 'sheet', source: j['src'] as String, name: j['n'] as String, tab: j['sh'] as String? ?? '', range: j['r'] as String? ?? '', parts: [for (final p in j['p'] as List? ?? const []) ((p as List)[0] as int, p[1] as String)]);
     } catch (_) {
       return null;
     }
@@ -85,6 +88,25 @@ abstract class PresLinks {
     return PresOps.renumber(out);
   }
 
+  /// Findet die gewählten Absätze im neuen Stand wieder: zuerst am Text, sonst
+  /// (Absatz geändert) an der Stelle relativ zum vorigen Fund.
+  static List<int> matchParts(List<String> texts, List<(int, String)> parts) {
+    final out = <int>[];
+    var shift = 0;
+    for (final (at, text) in parts) {
+      int? best;
+      for (var i = 0; i < texts.length; i++) {
+        if (texts[i] != text || out.contains(i)) continue;
+        if (best == null || (i - at - shift).abs() < (best - at - shift).abs()) best = i;
+      }
+      final i = best ?? at + shift;
+      if (i < 0 || i >= texts.length || out.contains(i)) continue;
+      if (best != null) shift = i - at;
+      out.add(i);
+    }
+    return out..sort();
+  }
+
   static int _column(String letters) => letters.toUpperCase().codeUnits.fold(0, (a, c) => a * 26 + c - 64) - 1;
 
   /// `A1:D8` → Spalten und Zeilen ab 0; `null`, wenn unverständlich.
@@ -122,8 +144,17 @@ abstract class PresLinks {
       final base = shape.paras.isEmpty || shape.paras.first.runs.isEmpty ? const PptxRun('') : shape.paras.first.runs.first;
       // Die erste Zeile kann eine vergrößerte Überschrift sein.
       final size = shape.paras.isEmpty ? base.size : shape.paras.map((p) => p.runs.isEmpty ? base.size : p.runs.first.size).reduce((a, b) => a < b ? a : b);
-      final paras = docParas(FederDoc.fromJsonString(content));
+      var paras = docParas(FederDoc.fromJsonString(content));
+      String? anchors;
+      if (link.parts.isNotEmpty) {
+        final at = matchParts([for (final p in paras) p.text], link.parts);
+        if (at.isEmpty) return null;
+        // Die Fundstellen merken, damit spätere Änderungen mitwandern.
+        anchors = PresLink(sheet: false, source: link.source, name: link.name, parts: [for (final i in at) (i, paras[i].text)]).encode();
+        paras = PresOps.renumber([for (final i in at) paras[i]]);
+      }
       return shape.copyWith(
+        link: anchors,
         paras: [
           for (final p in paras)
             PptxPara(

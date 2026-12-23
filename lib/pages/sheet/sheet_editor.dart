@@ -1,3 +1,5 @@
+import 'package:saber/components/pdf_print.dart';
+import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'package:saber/data/text_find.dart';
@@ -10,7 +12,6 @@ import 'package:flutter/material.dart';
 import 'package:saber/components/scroll_actions.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_link.dart';
@@ -104,6 +105,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   Timer? _timer;
   var _dirty = false;
   var _saving = false;
+
+  /// Letzter laufende Schreibvorgang.
+  Future<void> _written = Future.value();
   final _undo = <String>[];
   final _redo = <String>[];
   var _vp = Size.zero;
@@ -128,6 +132,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   @override
   void initState() {
     super.initState();
+    EditSessions.open(widget.path);
     _hc.addListener(_onScroll);
     _vc.addListener(_onScroll);
     // Text und Cursor bestimmen, ob gerade ein Bezug eingefügt werden kann.
@@ -177,7 +182,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     _spellTimer?.cancel();
     _autoTimer?.cancel();
     if (_editing && _wb != null) _applyEdit();
-    if (_dirty && _wb != null && widget.persist) unawaited(Sheets.save(widget.path, _wb!));
+    if (_dirty && _wb != null && widget.persist) {
+      final write = Sheets.save(widget.path, _wb!).then((_) {}, onError: (Object _) {});
+      _written = Future.wait([_written, write]);
+    }
+    EditSessions.close(widget.path, _written);
     _hc.dispose();
     _vc.dispose();
     _fx.dispose();
@@ -250,7 +259,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     _saving = true;
     _dirty = false;
     try {
-      await Sheets.save(widget.path, wb);
+      final write = Sheets.save(widget.path, wb);
+      _written = write.then((_) {}, onError: (Object _) {});
+      await write;
     } finally {
       _saving = false;
     }
@@ -3339,10 +3350,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     try {
       final bytes = await SheetPdf.build(wb, choice.options, si: _si, selection: hasSel ? _rng : null);
       final safe = _title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      if (!mounted) return;
       if (choice.share) {
-        await Printing.sharePdf(bytes: bytes, filename: '$safe.pdf');
+        await PdfPrint.sharePdf(context, bytes, safe);
       } else {
-        await Printing.layoutPdf(name: _title, onLayout: (_) async => bytes);
+        await PdfPrint.printPdf(context, bytes, _title);
       }
     } catch (e) {
       _snack('PDF-Erstellung fehlgeschlagen: $e');
