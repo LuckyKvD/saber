@@ -1,3 +1,5 @@
+import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/ablage_ref.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/attachments.dart';
@@ -37,35 +39,16 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
     super.dispose();
   }
 
-  static List<String> _walkDocs(String dir) {
-    final r = Documents.list(dir);
-    return [
-      for (final d in r.docs) '$dir/$d',
-      for (final f in r.folders) ..._walkDocs('$dir/$f'),
-    ];
-  }
-
-  static List<String> _walkSheets(String dir) {
-    final r = Sheets.list(dir);
-    return [
-      for (final d in r.files) '$dir/$d',
-      for (final f in r.folders) ..._walkSheets('$dir/$f'),
-    ];
-  }
-
   Future<void> _load() async {
     final notes = <String>[];
     try {
       notes.addAll(await FileManager.getAllFiles());
     } catch (_) {}
-    final docs = _walkDocs(Documents.root);
-    final sheets = _walkSheets(Sheets.root);
     final all = <FederLink>[
       for (final p in notes)
         if (!Documents.isDocPath(p) && !p.startsWith('${Sheets.root}/') && !Attachments.isAttachmentPath(p)) FederLink(p),
-      for (final p in docs) if (!p.contains('/Aus der Ablage/')) FederLink(p),
-      for (final p in sheets) if (!p.contains('/Aus der Ablage/')) FederLink(p),
-    ]..sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+      for (final d in [...await AblageRef.list(FederKind.doc), ...await AblageRef.list(FederKind.sheet)]) FederLink(AblageRef.of(d)),
+    ]..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
     if (mounted) setState(() => _all = all);
   }
 
@@ -90,7 +73,7 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
     final q = _query.toLowerCase();
     final shown = [
       for (final l in _all ?? const <FederLink>[])
-        if ((_kind == null || l.kind == _kind) && (q.isEmpty || l.path.toLowerCase().contains(q))) l,
+        if ((_kind == null || l.kind == _kind) && (q.isEmpty || (AblageRef.isRef(l.path) ? l.label : l.path).toLowerCase().contains(q))) l,
     ];
     return AlertDialog(
       title: const Text('Mit Feder-Inhalt verknüpfen'),
@@ -135,7 +118,7 @@ class _FederLinkDialogState extends State<_FederLinkDialog> {
                           dense: true,
                           leading: Icon(_icon(l.kind)),
                           title: Text(l.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: Text(l.path, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(AblageRef.isRef(l.path) ? 'Ablage' : l.path, maxLines: 1, overflow: TextOverflow.ellipsis),
                           onTap: () {
                             final page = int.tryParse(_page.text.trim());
                             final withPage = (l.kind == FederLinkKind.note || l.kind == FederLinkKind.diary) && page != null && page >= 1;

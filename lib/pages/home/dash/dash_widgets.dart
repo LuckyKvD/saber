@@ -1,3 +1,7 @@
+import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/ablage_ref.dart';
+import 'package:saber/data/feder_link.dart';
+import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:io';
@@ -973,8 +977,9 @@ Future<String?> Function(String path) dashDocText = _defaultDocText;
 
 Future<String?> _defaultDocText(String path) async {
   try {
-    if (!Documents.exists(path)) return null;
-    final doc = await Documents.load(path);
+    final json = await AblageRef.read(path);
+    if (json == null) return null;
+    final doc = FederDoc.fromJsonString(json);
     final b = StringBuffer();
     for (final op in doc.delta) {
       if (op is Map && op['insert'] is String) b.write(op['insert']);
@@ -994,8 +999,9 @@ const dashSheetMaxCols = 12, dashSheetMaxRows = 60;
 
 Future<List<List<String>>?> _defaultSheetCells(String path, String range) async {
   try {
-    if (!Sheets.exists(path)) return null;
-    final wb = await Sheets.load(path);
+    final json = await AblageRef.read(path);
+    if (json == null) return null;
+    final wb = Workbook.fromJsonString(json);
     final si = wb.active.clamp(0, wb.sheets.length - 1);
     final box = dashParseRange(range) ?? (() {
       final r = wb.sheets[si].currentRegion(0, 0);
@@ -1024,24 +1030,9 @@ Future<List<List<String>>?> _defaultSheetCells(String path, String range) async 
 }
 
 /// Alle Dokumente bzw. Tabellen (Pfade ohne Endung), rekursiv.
-Future<List<String>> Function() dashAllDocs = () async => _walk(Documents.root, (d) {
-  final l = Documents.list(d);
-  return (l.folders, l.docs);
-});
+Future<List<String>> Function() dashAllDocs = () async => [for (final d in await AblageRef.list(FederKind.doc)) AblageRef.of(d)];
 
-Future<List<String>> Function() dashAllSheets = () async => _walk(Sheets.root, (d) {
-  final l = Sheets.list(d);
-  return (l.folders, l.files);
-});
-
-List<String> _walk(String dir, (List<String>, List<String>) Function(String) list, [int depth = 0]) {
-  final (folders, files) = list(dir);
-  return [
-    for (final f in files) if (!dir.contains('/Aus der Ablage')) '$dir/$f',
-    if (depth < 6)
-      for (final f in folders) ..._walk('$dir/$f', list, depth + 1),
-  ];
-}
+Future<List<String>> Function() dashAllSheets = () async => [for (final d in await AblageRef.list(FederKind.sheet)) AblageRef.of(d)];
 
 // ------------------------------------------------------------ Tagesübersicht
 
@@ -1365,8 +1356,7 @@ Future<Map<String, dynamic>?> _pickFile(BuildContext context, String title, List
                 ListTile(
                   dense: true,
                   leading: Icon(chosen == p ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-                  title: Text(p.substring(p.lastIndexOf('/') + 1)),
-                  subtitle: Text(p.substring(1, p.lastIndexOf('/') < 1 ? 1 : p.lastIndexOf('/')), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: Text(AblageRef.title(p)),
                   onTap: () => set(() => chosen = p),
                 ),
             ],
@@ -1401,25 +1391,11 @@ class _FileBodyState extends State<_FileBody> {
   String? _text;
   List<List<String>>? _cells;
   bool _loaded = false;
-  StreamSubscription<FileOperation>? _sub;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
-    try {
-      _sub = FileManager.fileWriteStream.stream.listen((e) {
-        if (e.filePath.startsWith(widget.path)) unawaited(_load());
-      });
-    } on Object {
-      // ohne Dateiverwaltung (Test): keine Live-Aktualisierung
-    }
-  }
-
-  @override
-  void dispose() {
-    unawaited(_sub?.cancel());
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -1440,11 +1416,14 @@ class _FileBodyState extends State<_FileBody> {
     });
   }
 
-  void _open() => context.push(widget.isSheet ? RoutePaths.sheetPath(widget.path) : RoutePaths.docPath(widget.path));
+  Future<void> _open() async {
+    await openFederLink(context, FederLink(widget.path));
+    if (mounted) await _load();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final name = widget.path.substring(widget.path.lastIndexOf('/') + 1);
+    final name = AblageRef.title(widget.path);
     final icon = widget.isSheet ? Icons.table_chart : Icons.description;
     Widget card(Widget body) => DashCard(icon: icon, title: name, child: body);
     if (!_loaded) return card(const SizedBox.shrink());

@@ -9,12 +9,8 @@ void main() {
   setUp(fav.reset);
 
   test('Art und Titel nach Pfad', () {
-    expect(Favorites.kindOf('/Tabellen/Budget'), FavKind.sheet);
-    expect(Favorites.kindOf('/Dokumente/Brief'), FavKind.doc);
-    expect(Favorites.kindOf('/Regal/Notiz'), FavKind.note);
     expect(const FavItem(FavKind.note, '/Regal/Notiz').title, 'Notiz');
     expect(const FavItem(FavKind.pdf, 'SD/Bücher/Roman.pdf').title, 'Roman');
-    expect(const FavItem(FavKind.sheet, '/Tabellen/Budget').route, contains('/sheet?path='));
     expect(const FavItem(FavKind.pdf, 'SD/a b.pdf').route, contains('key=SD%2Fa+b.pdf'));
   });
 

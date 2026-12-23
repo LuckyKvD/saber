@@ -107,8 +107,6 @@ class _FavoritesStripState extends State<FavoritesStrip> {
 
   static IconData _icon(FavKind k) => switch (k) {
     FavKind.note => Icons.edit_note,
-    FavKind.sheet => Icons.table_chart,
-    FavKind.doc => Icons.description,
     FavKind.pdf => Icons.menu_book,
   };
 
@@ -136,10 +134,6 @@ class _FavoritesStripState extends State<FavoritesStrip> {
           if (b.key == f.key) return PdfCover(book: b);
         }
         return placeholder(cs.surfaceContainerHighest);
-      case FavKind.sheet:
-        return placeholder(const Color(0xFFD7EBD9));
-      case FavKind.doc:
-        return placeholder(const Color(0xFFD8E4F5));
     }
   }
 

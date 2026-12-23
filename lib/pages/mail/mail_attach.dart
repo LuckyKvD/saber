@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/ablage_ref.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
@@ -16,9 +18,9 @@ import 'package:saber/data/news/news_cache.dart';
 import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
+import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/sheet_pdf.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
-import 'package:saber/data/sheets.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:saber/pages/mail/mail_image.dart';
 
@@ -67,26 +69,28 @@ Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb 
         final pdf = await EditorExporter.generatePdf(info, context);
         return (attachments: [ComposeAttachment('${_base(path)}.pdf', Uint8List.fromList(await pdf.save()), mime: 'application/pdf')], insertText: null);
       case 'doc':
-        final path = await _pickFederFile(context, 'Dokument wählen', Documents.extension);
-        if (path == null || !context.mounted) return null;
+        final ref = await _pickAblageRef(context, 'Dokument wählen', FederKind.doc);
+        if (ref == null || !context.mounted) return null;
         final asPdf = await _askFormat(context, 'Word (.docx)', 'PDF');
         if (asPdf == null) return null;
-        final doc = await Documents.load(path);
+        final doc = FederDoc.fromJsonString(await _readRef(ref));
+        final name = AblageRef.title(ref);
         if (asPdf) {
-          return (attachments: [ComposeAttachment('${_base(path)}.pdf', await PdfExport.build(doc), mime: 'application/pdf')], insertText: null);
+          return (attachments: [ComposeAttachment('$name.pdf', await PdfExport.build(doc), mime: 'application/pdf')], insertText: null);
         }
-        final f = await DocxExport.build(_base(path), doc);
-        return (attachments: [ComposeAttachment('${_base(path)}.docx', await f.readAsBytes())], insertText: null);
+        final f = await DocxExport.build(name, doc);
+        return (attachments: [ComposeAttachment('$name.docx', await f.readAsBytes())], insertText: null);
       case 'sheet':
-        final path = await _pickFederFile(context, 'Tabelle wählen', Sheets.extension);
-        if (path == null || !context.mounted) return null;
+        final ref = await _pickAblageRef(context, 'Tabelle wählen', FederKind.sheet);
+        if (ref == null || !context.mounted) return null;
         final asPdf = await _askFormat(context, 'Excel (.xlsx)', 'PDF');
         if (asPdf == null) return null;
-        final wb = await Sheets.load(path);
+        final wb = Workbook.fromJsonString(await _readRef(ref));
+        final name = AblageRef.title(ref);
         if (asPdf) {
-          return (attachments: [ComposeAttachment('${_base(path)}.pdf', await SheetPdf.build(wb, SheetPrintOptions(), si: 0), mime: 'application/pdf')], insertText: null);
+          return (attachments: [ComposeAttachment('$name.pdf', await SheetPdf.build(wb, SheetPrintOptions(), si: 0), mime: 'application/pdf')], insertText: null);
         }
-        return (attachments: [ComposeAttachment('${_base(path)}.xlsx', XlsxExport.build(wb))], insertText: null);
+        return (attachments: [ComposeAttachment('$name.xlsx', XlsxExport.build(wb))], insertText: null);
       case 'pdf':
         final lib = PdfLibrary.instance;
         await lib.load();
@@ -132,6 +136,14 @@ Future<bool?> _askFormat(BuildContext context, String first, String second) => s
     ),
   ),
 );
+
+Future<String?> _pickAblageRef(BuildContext context, String title, FederKind kind) async {
+  final refs = [for (final d in await AblageRef.list(kind)) AblageRef.of(d)];
+  if (!context.mounted) return null;
+  return _pickFromList<String>(context, title, refs, AblageRef.title, (_) => '');
+}
+
+Future<String> _readRef(String ref) async => await AblageRef.read(ref) ?? (throw const FormatException('Die Datei liegt nur in der Cloud. Bitte zuerst in der Ablage laden.'));
 
 /// Feder-Dateien einer Endung, als Pfad ohne Endung.
 Future<String?> _pickFederFile(BuildContext context, String title, String ext) async {

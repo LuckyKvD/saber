@@ -2,12 +2,9 @@ import 'dart:convert';
 
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
-import 'package:saber/data/documents.dart';
-import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/pptx/pres_links.dart';
-import 'package:saber/data/sheets.dart';
 
-/// Quellen aus der Ablage. Ältere `file:`-Verweise werden weiter gelesen.
+/// Quellen aus der Ablage.
 class AppPresSources implements PresSources {
   const AppPresSources();
 
@@ -30,12 +27,7 @@ class AppPresSources implements PresSources {
 
   @override
   Future<String?> read(PresLink link) async {
-    if (link.source.startsWith('file:')) {
-      final path = '${link.source.substring(5)}${link.sheet ? Sheets.extension : Documents.extension}';
-      if (!FileManager.doesFileExist(path)) return null;
-      final bytes = await FileManager.readBytes(FileManager.getFile(path));
-      return bytes.isEmpty ? null : utf8.decode(bytes);
-    }
+    if (!link.source.startsWith('ablage:')) return null;
     final id = link.source.substring('ablage:'.length);
     final store = await AblageService.open();
     final scan = await store.scan(cloudOnlyOk: true);

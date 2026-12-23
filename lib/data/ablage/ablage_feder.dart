@@ -186,9 +186,11 @@ abstract class AblageFeder {
   static Future<AblageEdit> _startEdit(AblageStore store, AblageDoc doc, FederFiles files, AblageEdits edits) async {
     final kind = FederKind.ofName(doc.name);
     if (kind == null) throw const AblageException('Das ist keine Feder-Datei (Dokument, Tabelle oder Präsentation).');
+    // Eine Konflikt-Kopie ist keine eigene Datei; sie zu bearbeiten erzeugte immer eine weitere Kopie.
+    if (doc.conflictCopy) throw const AblageException('Zu dieser Datei gibt es zwei Fassungen. Bitte zuerst den Konflikt lösen.');
     // Läuft schon eine Bearbeitung dieses Dokuments, wird sie fortgesetzt statt eine zweite Kopie anzulegen.
     for (final e in await edits.all()) {
-      if (e.docId == doc.id && files.exists(e.workPath)) return e;
+      if (e.docId == doc.id && e.blob == doc.blob && files.exists(e.workPath)) return e;
     }
     final bytes = await store.readAll(doc);
     if (bytes.length != doc.size || _sha(bytes) != doc.sha256) {
@@ -223,7 +225,9 @@ abstract class AblageFeder {
   }) => _alone(() async {
     // Schon von einem anderen Lauf abgeschlossen?
     if (!(await edits.all()).any((e) => e.workPath == edit.workPath)) return const EditResult(EditOutcome.alreadyDone);
-    return _finishEdit(store, edit, files, edits, current, now: now);
+    // Der Stand wird erst hier gelesen: eine vorher geholte Liste kann veraltet sein.
+    final fresh = (await store.scan(cloudOnlyOk: true)).docs;
+    return _finishEdit(store, edit, files, edits, fresh, now: now);
   });
 
   static Future<EditResult> _finishEdit(
@@ -255,7 +259,8 @@ abstract class AblageFeder {
     } else if (doc.blob != edit.blob && doc.sha256 == _sha(bytes)) {
       // Genau dieser Inhalt liegt schon in der Ablage.
       res = EditResult(EditOutcome.unchanged, doc);
-    } else if (doc.blob != edit.blob) {
+    } else if (doc.blob != edit.blob || current.any((d) => d.id == edit.docId && d.conflictCopy)) {
+      // Auch bei einem inzwischen entstandenen Konflikt: als eigene Datei, damit keine Fassung verschwindet.
       // Auf einem anderen Gerät wurde inzwischen auch geändert: beide Fassungen behalten, die Bearbeitung als eigene Datei.
       String two(int v) => v.toString().padLeft(2, '0');
       final dot = edit.name.lastIndexOf('.');

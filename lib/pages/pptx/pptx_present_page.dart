@@ -233,10 +233,11 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
   /// Wie [_current], mit laufender Einblendung des neuesten Objekts.
   Widget _built() {
     if (!_building) return _current();
+    final ms = PptxSlideView.animated(widget.deck.slides[_page])[_step - 1].animMs;
     return TweenAnimationBuilder<double>(
       key: ValueKey('build-$_page-$_step'),
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 500),
+      duration: Duration(milliseconds: ms > 0 ? ms : 500),
       builder: (_, t, __) => Center(child: PptxSlideView(deck: widget.deck, slide: widget.deck.slides[_page], step: _step, progress: t)),
     );
   }
@@ -254,7 +255,7 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
           child: TweenAnimationBuilder<double>(
             key: ValueKey('transition-$previous-$_page'),
             tween: Tween(begin: 0, end: 1),
-            duration: Duration(milliseconds: slide.transition.startsWith('fall') ? 900 : 600),
+            duration: Duration(milliseconds: slide.transitionMs > 0 ? slide.transitionMs : (slide.transition.startsWith('fall') ? 900 : 600)),
             builder: (_, t, child) => PresTransition(kind: slide.transition, t: t, old: old, next: child!),
             child: _current(),
           ),

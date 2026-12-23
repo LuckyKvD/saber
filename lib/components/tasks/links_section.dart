@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -59,7 +61,7 @@ class _LinksSectionState extends State<LinksSection> {
     if (fl.kind == FederLinkKind.file) {
       await openAttachment(context, fl.path);
     } else {
-      GoRouter.of(context).push(fl.route);
+      unawaited(openFederLink(context, fl));
     }
   }
 

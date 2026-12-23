@@ -63,6 +63,14 @@ class _PresEditorPageState extends State<PresEditorPage> {
     'Nachtblau': 0xFF14213D,
   };
 
+  static const _speeds = <int, String>{
+    0: 'Tempo: normal',
+    300: 'Dauer 0,3 s',
+    1000: 'Dauer 1 s',
+    2000: 'Dauer 2 s',
+    3000: 'Dauer 3 s',
+  };
+
   static const _transitions = <String, String>{
     '': 'Kein Übergang',
     'fade': 'Überblenden',
@@ -279,7 +287,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
       PptxSlide slide(PptxSlide s) => s.copyWith(shapes: [for (final o in s.shapes) shape(o)], background: s.background);
       setState(() {
         // Hintergrundbilder bleiben: nur die Objekte ändern sich.
-        _slides = [for (final s in _slides) PptxSlide(shapes: slide(s).shapes, background: s.background, backgroundImage: s.backgroundImage, notes: s.notes, transition: s.transition)];
+        _slides = [for (final s in _slides) s.copyWith(shapes: slide(s).shapes)];
         final m = _masterSlide;
         if (m != null) _masterSlide = PptxSlide(shapes: slide(m).shapes, background: m.background, backgroundImage: m.backgroundImage);
       });
@@ -347,7 +355,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
     if (_slides.length > 1) const PopupMenuItem(value: 'delete', child: Text('Folie löschen')),
   ];
 
-  void _setShape(int i, PptxShape shape) => _setSlide(_slide.copyWith(shapes: List.of(_slide.shapes)..[i] = shape));
+  void _setShape(int i, PptxShape shape) => _setSlide(_slide.copyWith(shapes: List.of(_slide.shapes)..[i] = PresOps.fit(shape, _width, _height)));
 
   // Verknüpfte Dokumente und Tabellen
 
@@ -463,7 +471,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   void _addShape(PptxShape shape) {
     _endEdit();
     _remember();
-    _setSlide(_slide.copyWith(shapes: [..._slide.shapes, shape]));
+    _setSlide(_slide.copyWith(shapes: [..._slide.shapes, PresOps.fit(shape, _width, _height)]));
     setState(() => _selected = _slide.shapes.length - 1);
   }
 
@@ -555,7 +563,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
     final i = _selected, s = _shape;
     if (i == null || s == null) return;
     _remember();
-    _setShape(i, s.copyWith(anim: value));
+    _setShape(i, value.startsWith('ms:') ? s.copyWith(animMs: int.parse(value.substring(3))) : s.copyWith(anim: value));
   }
 
   Future<void> _editTable(int i) async {
@@ -588,8 +596,10 @@ class _PresEditorPageState extends State<PresEditorPage> {
   void _transition(String value) {
     _remember();
     setState(() {
-      if (value.startsWith('all:')) {
-        _slides = [for (final s in _slides) s.copyWith(transition: value.substring(4))];
+      if (value.startsWith('ms:')) {
+        _slides[_page] = _slide.copyWith(transitionMs: int.parse(value.substring(3)));
+      } else if (value.startsWith('all:')) {
+        _slides = [for (final s in _slides) s.copyWith(transition: value.substring(4), transitionMs: _slide.transitionMs)];
       } else {
         _slides[_page] = _slide.copyWith(transition: value);
       }
@@ -621,14 +631,12 @@ class _PresEditorPageState extends State<PresEditorPage> {
       _setShape(i, s.copyWith(paras: paras(s.paras)));
       return;
     }
-    _setShape(
-      i,
-      s.copyWith(
-        table: PptxTable(t.colWidths, [
-          for (final r in t.rows) PptxRow(r.height, [for (final c in r.cells) PptxCell(paras(c.paras), fill: c.fill, span: c.span, skip: c.skip)]),
-        ]),
-      ),
-    );
+    final rows = [
+      for (final r in t.rows) PptxRow(r.height, [for (final c in r.cells) PptxCell(paras(c.paras), fill: c.fill, span: c.span, skip: c.skip)]),
+    ];
+    // Größere Schrift braucht höhere Zeilen, sonst verkleinert die Darstellung sie wieder.
+    final sized = [for (var n = 0; n < rows.length; n++) PresOps.rowFor(t.colWidths, t.rows[n], rows[n])];
+    _setShape(i, s.copyWith(table: PptxTable(t.colWidths, sized), h: sized.fold<double>(0, (a, r) => a + r.height)));
   }
 
   static PptxRun _with(PptxRun r, {bool? bold, bool? italic, double? size, int? color}) => r.copyWith(bold: bold, italic: italic, size: size, color: color);
@@ -748,6 +756,8 @@ class _PresEditorPageState extends State<PresEditorPage> {
             itemBuilder: (_) => [
               for (final e in _transitions.entries) CheckedPopupMenuItem(value: e.key, checked: _slide.transition == e.key, child: Text(e.value)),
               const PopupMenuDivider(),
+              for (final e in _speeds.entries) CheckedPopupMenuItem(value: 'ms:${e.key}', checked: _slide.transitionMs == e.key, child: Text(e.value)),
+              const PopupMenuDivider(),
               PopupMenuItem(value: 'all:${_slide.transition}', child: const Text('Auf alle Folien anwenden')),
             ],
           ),
@@ -807,7 +817,13 @@ class _PresEditorPageState extends State<PresEditorPage> {
                 tooltip: 'Animation',
                 icon: Icon(Icons.auto_awesome_motion_outlined, color: s.anim.isEmpty ? null : Colors.blue),
                 onSelected: _animate,
-                itemBuilder: (_) => [for (final e in _anims.entries) CheckedPopupMenuItem(value: e.key, checked: s.anim == e.key, child: Text(e.value))],
+                itemBuilder: (_) => [
+                  for (final e in _anims.entries) CheckedPopupMenuItem(value: e.key, checked: s.anim == e.key, child: Text(e.value)),
+                  if (s.anim.isNotEmpty) ...[
+                    const PopupMenuDivider(),
+                    for (final e in _speeds.entries) CheckedPopupMenuItem(value: 'ms:${e.key}', checked: s.animMs == e.key, child: Text(e.value)),
+                  ],
+                ],
               ),
             if (s.link.isNotEmpty) ...[
               _button('pres-link-refresh', 'Verknüpfung aktualisieren', Icons.sync, () => unawaited(_refreshLinks(report: true))),
@@ -930,10 +946,17 @@ class _PresEditorPageState extends State<PresEditorPage> {
         onPanStart: (_) => _remember(),
         onPanUpdate: (d) {
           final now = _slide.shapes[i];
-          var w = (now.w + d.delta.dx / k).clamp(20.0, _width * 2);
-          var h = (now.h + d.delta.dy / k).clamp(20.0, _height * 2);
+          final maxW = (_width - now.x).clamp(20.0, _width), maxH = (_height - now.y).clamp(20.0, _height);
+          var w = (now.w + d.delta.dx / k).clamp(20.0, maxW);
+          var h = (now.h + d.delta.dy / k).clamp(20.0, maxH);
           // Bilder behalten ihr Seitenverhältnis.
-          if (now.kind == PptxKind.image && now.w > 0) h = w * now.h / now.w;
+          if (now.kind == PptxKind.image && now.w > 0) {
+            h = w * now.h / now.w;
+            if (h > maxH) {
+              w = maxH * now.w / now.h;
+              h = maxH;
+            }
+          }
           final t = now.table;
           _setShape(i, now.copyWith(w: w, h: h, table: t == null || now.w <= 0 || now.h <= 0 ? null : PresOps.scaleTable(t, w / now.w, h / now.h)));
         },

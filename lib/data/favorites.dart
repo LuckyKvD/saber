@@ -13,7 +13,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/data/sheets.dart';
 
 /// Art eines Favoriten.
-enum FavKind { note, sheet, doc, pdf }
+enum FavKind { note, pdf }
 
 /// Ein Eintrag der Favoritenliste (für Anzeige und Öffnen).
 class FavItem {
@@ -21,7 +21,7 @@ class FavItem {
 
   final FavKind kind;
 
-  /// Notiz/Tabelle/Dokument: Pfad ohne Endung; PDF: Schlüssel der Lesestube.
+  /// Notiz: Pfad ohne Endung; PDF: Schlüssel der Lesestube.
   final String key;
 
   String get title {
@@ -34,8 +34,6 @@ class FavItem {
 
   String get route => switch (kind) {
     FavKind.note => RoutePaths.editFilePath(key),
-    FavKind.sheet => RoutePaths.sheetPath(key),
-    FavKind.doc => RoutePaths.docPath(key),
     FavKind.pdf => '${RoutePaths.pdfRead}?key=${Uri.encodeQueryComponent(key)}',
   };
 }
@@ -79,18 +77,6 @@ class Favorites extends ChangeNotifier {
   /// Wird nach jeder lokalen Änderung aufgerufen (setzt der Abgleich).
   void Function()? onChanged;
 
-  static FavKind kindOf(String path) {
-    if (path.startsWith('${Sheets.root}/')) return FavKind.sheet;
-    if (path.startsWith('${Documents.root}/')) return FavKind.doc;
-    return FavKind.note;
-  }
-
-  static String _ext(FavKind k) => switch (k) {
-    FavKind.sheet => Sheets.extension,
-    FavKind.doc => Documents.extension,
-    _ => '.sbn2',
-  };
-
   bool isFav(String path) => _map[path]?[0] == 1;
 
   Future<void> toggle(String path) async {
@@ -98,15 +84,16 @@ class Favorites extends ChangeNotifier {
     _save();
   }
 
-  /// Notiz-, Tabellen- und Dokument-Favoriten, die es noch gibt; die zuletzt
+  /// Notiz-Favoriten, die es noch gibt; die zuletzt
   /// markierten zuerst.
   List<FavItem> get own {
     final entries = _map.entries.where((e) => e.value[0] == 1).toList()
       ..sort((a, b) => b.value[1].compareTo(a.value[1]));
     return [
       for (final e in entries)
-        if (FileManager.doesFileExist('${e.key}${_ext(kindOf(e.key))}'))
-          FavItem(kindOf(e.key), e.key),
+        // Frühere Favoriten auf Dokumente und Tabellen haben keine .sbn2-Datei und fallen weg.
+        if (!e.key.startsWith('${Documents.root}/') && !e.key.startsWith('${Sheets.root}/') && FileManager.doesFileExist('${e.key}.sbn2'))
+          FavItem(FavKind.note, e.key),
     ];
   }
 

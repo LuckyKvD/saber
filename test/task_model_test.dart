@@ -103,6 +103,11 @@ void main() {
     expect(back.label, 'Plan · S. 3');
     expect(FederLink('/Dokumente/Brief').kind, FederLinkKind.doc);
     expect(FederLink('/Tabellen/Etat').kind, FederLinkKind.sheet);
+    expect(FederLink('/Tabellen/Etat').isRemoved, isTrue);
+    final ref = FederLink.tryParse(const FederLink('ablage:abc/Etat 2027.ftab').uri)!;
+    expect(ref.kind, FederLinkKind.sheet);
+    expect(ref.label, 'Etat 2027');
+    expect(ref.isRemoved, isFalse);
     expect(FederLink('/Tagebuch/2026/12/05').kind, FederLinkKind.diary);
     expect(FederLink.tryParse('https://x'), isNull);
     expect(FederLink.tryParse('feder://open'), isNull);

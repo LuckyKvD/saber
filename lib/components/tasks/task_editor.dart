@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import '../wheel_picker.dart';
 import 'package:saber/components/phone_call_button.dart';
@@ -353,7 +355,7 @@ class _TaskEditorState extends State<TaskEditor> {
     if (fl.kind == FederLinkKind.file) {
       await openAttachment(context, fl.path);
     } else {
-      GoRouter.of(context).push(fl.route);
+      unawaited(openFederLink(context, fl));
     }
   }
 

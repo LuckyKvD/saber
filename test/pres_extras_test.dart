@@ -9,6 +9,7 @@ import 'package:saber/data/pptx/pptx_import.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/pres_codec.dart';
 import 'package:saber/data/pptx/pres_links.dart';
+import 'package:saber/data/pptx/pres_ops.dart';
 import 'package:saber/data/pptx/pres_rich_text.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/pages/pptx/pptx_present_page.dart';
@@ -162,6 +163,44 @@ void main() {
     rich.selection = const TextSelection(baseOffset: 0, extentOffset: 5);
     rich.applyStyle((r) => r.copyWith(color: 0xFF2E7D32), allIfCollapsed: true);
     expect(rich.toParas().single.runs.map((r) => r.color), [0xFF2E7D32, 0xFFC00000]);
+  });
+
+  test('Zeilenumbrüche aus eingelesenen Dateien lassen sich bearbeiten', () {
+    final rich = PresRichController(const [
+      PptxPara([PptxRun('Eins\nZwei'), PptxRun('\nDrei', bold: true)], level: 1),
+      PptxPara([PptxRun('Vier')]),
+    ]);
+    expect(rich.text, 'Eins\nZwei\nDrei\nVier');
+    rich.selection = const TextSelection.collapsed(offset: 17);
+    final paras = rich.toParas();
+    expect(paras.map((p) => p.text), ['Eins', 'Zwei', 'Drei', 'Vier']);
+    expect(paras[2].runs.single.bold, isTrue);
+    expect(paras[1].level, 1);
+  });
+
+  test('Objekte bleiben auf dem Blatt', () {
+    final s = PresOps.fit(PptxShape(kind: PptxKind.text, x: 900, y: -50, w: 300, h: 100), 960, 540);
+    expect([s.x, s.y, s.w, s.h], [660, 0, 300, 100]);
+    final table = PresOps.fit(PresOps.table(30, 2, slideWidth: 960, slideHeight: 540), 960, 540);
+    expect(table.h, 540);
+    expect(table.y, 0);
+    expect(table.table!.rows.fold<double>(0, (a, r) => a + r.height), closeTo(540, 0.01));
+  });
+
+  testWidgets('Größere Schrift macht Tabellenzeilen höher', (tester) async {
+    PptxRow row(double size) => PptxRow(36, [PptxCell([PptxPara([PptxRun('Wert', size: size)])])]);
+    final grown = PresOps.rowFor(const [200], row(14), row(40));
+    expect(grown.height, greaterThan(50));
+    expect(PresOps.rowFor(const [200], grown, PptxRow(grown.height, row(14).cells)).height, closeTo(36, 8));
+  });
+
+  test('Dauer von Übergang und Animation wird gespeichert', () {
+    final deck = PptxDeck(width: 960, height: 540, slides: [
+      PptxSlide(shapes: [PptxShape(kind: PptxKind.text, x: 0, y: 0, w: 10, h: 10, anim: 'fade', animMs: 2000)], transition: 'fade', transitionMs: 3000),
+    ]);
+    final back = PresCodec.decode(PresCodec.encode(deck));
+    expect(back.slides.single.transitionMs, 3000);
+    expect(back.slides.single.shapes.single.animMs, 2000);
   });
 
   test('OpenDocument hin und zurück', () {

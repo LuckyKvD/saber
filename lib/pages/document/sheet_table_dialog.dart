@@ -40,10 +40,9 @@ Future<void> chooseAndInsertTable(BuildContext context, QuillController c, Feder
   await insertFromSheet(context, c, doc);
 }
 
-/// Liest eine Tabelle: `ablage:<Kennung>` oder ein alter Pfad.
+/// Liest eine Tabelle: `ablage:<Kennung>`.
 Future<Workbook?> loadTableSource(String source) async {
-  final from = source.startsWith('ablage:') ? source : 'file:$source';
-  final json = await const AppPresSources().read(PresLink(sheet: true, source: from, name: ''));
+  final json = await const AppPresSources().read(PresLink(sheet: true, source: source, name: ''));
   return json == null ? null : Workbook.fromJsonString(json);
 }
 

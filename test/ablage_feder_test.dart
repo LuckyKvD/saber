@@ -9,7 +9,6 @@ import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
-import 'package:saber/data/ablage/old_areas.dart';
 
 
 Uint8List _key() => Uint8List.fromList([for (var i = 0; i < 32; i++) i * 3 & 255]);
@@ -42,6 +41,24 @@ void main() {
   tearDown(() => tmp.deleteSync(recursive: true));
 
   Future<List<AblageDoc>> docs() async => (await store.scan()).docs;
+
+  test('Konflikt-Fassungen: nicht bearbeitbar, keine weitere Kopie; nach dem Lösen normal', () async {
+    final d = (await AblageFeder.put(store, name: 'K.fdoc', bytes: _t('alt'), folder: 'Dokumente', existing: const [])).native;
+    await store.replaceContent(d, BytesSource(_t('eins')), modified: 1000);
+    await store.replaceContent(d, BytesSource(_t('zwei')), modified: 2000);
+    final both = await docs();
+    expect(both.length, 2);
+    final loser = both.singleWhere((x) => x.conflictCopy);
+    await expectLater(AblageFeder.startEdit(store, loser, files, edits), throwsA(isA<AblageException>()));
+    expect((await docs()).length, 2);
+
+    final kept = await store.resolveConflict(loser, [for (final x in both) if (x.metaFile != loser.metaFile) x]);
+    final e = await AblageFeder.startEdit(store, kept, files, edits);
+    files.m[e.workPath] = _t('drei');
+    final r = await AblageFeder.finishEdit(store, e, files, edits, await docs());
+    expect(r.outcome, EditOutcome.saved);
+    expect((await docs()).where((x) => x.deleted == 0).length, 1);
+  });
 
   test('Ablegen: Inhalt unverändert, gleicher Name bekommt (2)', () async {
     final a = await AblageFeder.put(store, name: 'Brief.fdoc', bytes: _t('eins'), folder: 'Dokumente', existing: await docs());
@@ -216,18 +233,4 @@ void main() {
     expect(EditSessions.isOpen('/Test/a'), isFalse);
   });
 
-  test('Alte Bereiche: Vorlagen und laufende Arbeitskopien bleiben', () {
-    final r = OldAreas.split([
-      '/Dokumente/Brief.fdoc',
-      '/Dokumente/Anhänge/x.fdoc',
-      '/Dokumente/Vorlagen/v.fdoc',
-      '/Tabellen/t.ftab',
-      '/Dokumente/Aus der Ablage/läuft.fdoc',
-      '/Präsentationen/Aus der Ablage/liegt.fpres',
-      '/Präsentationen/Vorlagen/p.fpres',
-      '/Notizen/n.sbn2',
-    ], {'/Dokumente/Aus der Ablage/läuft.fdoc'});
-    expect(r.old, ['/Dokumente/Anhänge/x.fdoc', '/Dokumente/Brief.fdoc', '/Tabellen/t.ftab']);
-    expect(r.orphans, ['/Präsentationen/Aus der Ablage/liegt.fpres']);
-  });
 }

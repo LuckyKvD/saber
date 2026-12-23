@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/data/ablage/ablage_ref.dart';
+import 'package:saber/data/feder_link.dart';
 import 'package:saber/data/ablage/ablage_drop.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
@@ -25,9 +27,6 @@ void _snack(BuildContext c, String m) {
   if (c.mounted) ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(m)));
 }
 
-/// Verschiebt ein Feder-Dokument oder eine -Tabelle in die Ablage.
-/// Ablauf: Ziel wählen → in die Ablage schreiben und dort zurücklesen und prüfen → erst dann lokal löschen.
-/// Gibt `true` zurück, wenn das Original in Feder gelöscht wurde.
 /// Mittelfenster für Dinge, die man nicht übersehen darf (Fehler, Konflikte). Erfolg bleibt eine kurze Meldung unten.
 Future<void> _problem(BuildContext c, String title, String text) async {
   if (!c.mounted) return;
@@ -38,106 +37,20 @@ Future<void> _problem(BuildContext c, String title, String text) async {
   );
 }
 
-Future<bool> moveFederFileToAblage(BuildContext context, {required FederKind kind, required String path}) async {
-  // [path] ohne Endung, z. B. /Dokumente/Ordner/Name
-  if (!AblageService.unlocked || !AblageService.hasLocation) {
-    _snack(context, 'Die Ablage ist noch nicht eingerichtet (Einstellungen → Ablage).');
-    return false;
-  }
-  final file = '$path${kind.extension}';
-  final name = file.substring(file.lastIndexOf('/') + 1);
-  AblageStore store;
-  List<AblageDoc> docs;
-  try {
-    store = await AblageService.open();
-    docs = (await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value)).docs;
-  } on Object catch (e) {
-    _snack(context, 'Ablage nicht lesbar: $e');
-    return false;
-  }
-  if (!context.mounted) return false;
-  final rel = path.substring(kind.root.length + 1);
-  final sub = rel.contains('/') ? rel.substring(0, rel.lastIndexOf('/')) : '';
-  final folder = await pickAblageFolder(context, docs, start: sub.isEmpty ? kind.root : '${kind.root}/$sub', confirm: 'Hierher ablegen');
-  if (folder == null || !context.mounted) return false;
-  final office = stows.ablageOfficeCopy.value;
-  final ok = await showDialog<bool>(
-    useRootNavigator: false,
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('In die Ablage verschieben?'),
-      content: Text(
-        '„$name“ wird verschlüsselt in „${folder.isEmpty ? 'Ablage' : folder}“ abgelegt und geprüft. '
-        'Erst danach wird es hier in ${kind.root} gelöscht.${office ? '\nZusätzlich kommt eine Kopie als ${kind == FederKind.doc ? 'Word' : 'Excel'} dazu.' : ''}',
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
-        TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Verschieben')),
-      ],
-    ),
-  );
-  if (ok != true || !context.mounted) return false;
-  final msg = ValueNotifier<String>('Lege „$name“ ab …');
-  unawaited(
-    showDialog<void>(
+Future<bool> _chooseVersion(BuildContext context, AblageDoc chosen) async =>
+    await showDialog<bool>(
       useRootNavigator: false,
-      barrierDismissible: false,
       context: context,
       builder: (x) => AlertDialog(
-        content: ValueListenableBuilder<String>(
-          valueListenable: msg,
-          builder: (_, v, _) => Row(children: [const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 16), Expanded(child: Text(v))]),
-        ),
+        title: const Text('Zwei Fassungen'),
+        content: Text('Von dieser Datei gibt es mehrere Fassungen. „${chosen.name}“ wird die gültige und geöffnet. Die andere bleibt als frühere Fassung erhalten.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Abbrechen')),
+          FilledButton(key: const Key('ablage-choose-version'), onPressed: () => Navigator.pop(x, true), child: const Text('Diese Fassung bearbeiten')),
+        ],
       ),
-    ),
-  );
-  String? fail;
-  var deleted = false;
-  try {
-    final bytes = await FileManager.readFile(file);
-    if (bytes == null || bytes.isEmpty) throw const AblageException('Die Datei ist leer oder nicht lesbar. Nichts wurde verändert.');
-    String? offName;
-    Uint8List? offBytes;
-    // Präsentationen kommen nie auf diesem Weg hierher (nur die alten Listen für Dokumente und Tabellen).
-    if (office && kind != FederKind.pres) {
-      try {
-        final base = name.substring(0, name.length - kind.extension.length);
-        if (kind == FederKind.doc) {
-          offBytes = DocxExport.bytes(await Documents.load(path));
-          offName = '$base.docx';
-        } else {
-          offBytes = XlsxExport.build(await Sheets.load(path));
-          offName = '$base.xlsx';
-        }
-      } on Object {
-        // Die Kopie ist nur Zugabe; ohne sie wird trotzdem sicher abgelegt
-      }
-    }
-    final stat = FileManager.getFile(file);
-    final modified = stat.existsSync() ? stat.lastModifiedSync().millisecondsSinceEpoch : DateTime.now().millisecondsSinceEpoch;
-    await AblageFeder.put(store, name: name, bytes: bytes, folder: folder, existing: docs, modified: modified, officeName: offName, officeBytes: offBytes);
-    // add() hat den Inhalt entschlüsselt zurückgelesen und gegen die Prüfsumme verglichen; erst jetzt wird lokal gelöscht.
-    msg.value = 'Lösche lokale Datei …';
-    await FileManager.deleteFile(file);
-    deleted = true;
-  } on Object catch (e) {
-    fail = '$e';
-  } finally {
-    if (context.mounted) Navigator.of(context).pop();
-    msg.dispose();
-  }
-  if (fail != null) {
-    await _problem(
-      context,
-      deleted ? 'Abgelegt, aber nicht gelöscht' : 'Nicht verschoben',
-      deleted ? 'Die Datei liegt sicher in der Ablage, die lokale Datei konnte aber nicht gelöscht werden: $fail' : 'Die Datei ist unverändert in Feder geblieben. Grund: $fail',
-    );
-    return deleted;
-  }
-  AblageAuto.requestSoon();
-  _snack(context, '„$name“ liegt jetzt in der Ablage.');
-  return true;
-}
+    ) ??
+    false;
 
 /// Öffnet ein Feder-Dokument oder eine -Tabelle aus der Ablage zum Bearbeiten.
 /// [openEditor] zeigt den Editor der Arbeitskopie (Pfad ohne Endung) und kehrt zurück, wenn er geschlossen wird.
@@ -153,10 +66,15 @@ Future<void> editAblageDoc(
   AblageEdit edit;
   try {
     // Die Liste kann veraltet sein: immer mit dem aktuellen Stand beginnen.
-    var doc = d;
-    if (!d.conflictCopy) {
-      final now = (await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value)).docs;
-      doc = now.where((x) => x.id == d.id && !x.conflictCopy).firstOrNull ?? d;
+    final now = (await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value)).docs;
+    final versions = [for (final x in now) if (x.id == d.id) x];
+    var doc = versions.where((x) => !x.conflictCopy).firstOrNull ?? d;
+    if (versions.length > 1) {
+      // Vor dem Bearbeiten festlegen, welche Fassung gilt.
+      final chosen = versions.where((x) => x.metaFile == d.metaFile).firstOrNull ?? doc;
+      if (!context.mounted || !await _chooseVersion(context, chosen)) return;
+      doc = await store.resolveConflict(chosen, [for (final x in versions) if (x.metaFile != chosen.metaFile) x]);
+      AblageAuto.requestSoon();
     }
     edit = await AblageFeder.startEdit(store, doc, files, edits);
   } on Object catch (e) {
@@ -192,7 +110,7 @@ Future<void> finishAblageEdit(BuildContext context, AblageEdit edit, {bool quiet
       case EditOutcome.saved:
         _snack(context, '„${edit.name}“ ist als neue Fassung in der Ablage gespeichert (die alte bleibt erhalten).');
       case EditOutcome.savedAsCopy:
-        await _problem(context, 'Zwei Fassungen', 'Auf einem anderen Gerät wurde dieses Dokument inzwischen auch geändert. Deine Fassung liegt als eigene Datei „${r.doc?.name}“ in der Ablage. Beide sind erhalten.');
+        await _problem(context, 'Zwei Fassungen', 'Während der Bearbeitung hat sich dieses Dokument in der Ablage geändert. Deine Fassung liegt als eigene Datei „${r.doc?.name}“ in der Ablage. Beide sind erhalten.');
       case EditOutcome.savedAsNew:
         await _problem(context, 'Dokument war nicht mehr da', 'Das Dokument gab es in der Ablage nicht mehr. Deine Fassung liegt als „${r.doc?.name}“ im Eingang.');
       case EditOutcome.workCopyMissing:
@@ -310,4 +228,23 @@ void announceAblageFile(ScaffoldMessengerState messenger, NavigatorState navigat
       action: SnackBarAction(label: 'Öffnen', onPressed: () => openAblageFile(navigator.context, d)),
     ),
   );
+}
+
+/// Öffnet das Ziel einer Verknüpfung aus einer Aufgabe oder einem Termin.
+Future<void> openFederLink(BuildContext context, FederLink link) async {
+  if (link.isRemoved) return _snack(context, 'Diese Verknüpfung zeigt auf den früheren Bereich, den es nicht mehr gibt.');
+  if (!AblageRef.isRef(link.path)) {
+    unawaited(GoRouter.of(context).push(link.route));
+    return;
+  }
+  AblageDoc? doc;
+  try {
+    doc = await AblageRef.find(link.path);
+  } on Object catch (e) {
+    if (context.mounted) _snack(context, 'Ablage nicht lesbar: $e');
+    return;
+  }
+  if (!context.mounted) return;
+  if (doc == null) return _snack(context, '„${link.label}“ ist nicht mehr in der Ablage.');
+  await openAblageFile(context, doc);
 }

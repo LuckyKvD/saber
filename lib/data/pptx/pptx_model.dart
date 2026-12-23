@@ -86,7 +86,7 @@ class PptxShape {
     this.image,
     this.table,
     this.label,
-    this.anim = '',
+    this.anim = '', this.animMs = 0,
     this.link = '',
   });
 
@@ -116,10 +116,13 @@ class PptxShape {
   /// 'fly' (von links), 'rise' (von unten), 'zoom' oder 'pixel'.
   final String anim;
 
+  /// Dauer der Einblendung in Millisekunden, 0 = übliche Dauer.
+  final int animMs;
+
   /// Verknüpfte Quelle (Feder-Dokument oder -Tabelle), leer = eigener Inhalt.
   final String link;
 
-  PptxShape copyWith({double? x, double? y, double? w, double? h, int? fill, bool clearFill = false, List<PptxPara>? paras, PptxTable? table, String? anim, String? link}) => PptxShape(
+  PptxShape copyWith({double? x, double? y, double? w, double? h, int? fill, bool clearFill = false, List<PptxPara>? paras, PptxTable? table, String? anim, int? animMs, String? link}) => PptxShape(
     kind: kind,
     x: x ?? this.x,
     y: y ?? this.y,
@@ -137,6 +140,7 @@ class PptxShape {
     table: table ?? this.table,
     label: label,
     anim: anim ?? this.anim,
+    animMs: animMs ?? this.animMs,
     link: link ?? this.link,
   );
 
@@ -144,7 +148,7 @@ class PptxShape {
 }
 
 class PptxSlide {
-  PptxSlide({required this.shapes, this.background, this.backgroundImage, this.notes = '', this.transition = ''});
+  PptxSlide({required this.shapes, this.background, this.backgroundImage, this.notes = '', this.transition = '', this.transitionMs = 0});
   final List<PptxShape> shapes;
   final int? background;
   final Uint8List? backgroundImage;
@@ -154,13 +158,17 @@ class PptxSlide {
   /// 'page', 'fallin' oder 'fallout'.
   final String transition;
 
+  /// Dauer des Übergangs in Millisekunden, 0 = übliche Dauer.
+  final int transitionMs;
+
   /// Eine geänderte Kopie. Mit [background] entfällt ein Hintergrundbild.
-  PptxSlide copyWith({List<PptxShape>? shapes, int? background, String? notes, String? transition, bool clearBackground = false}) => PptxSlide(
+  PptxSlide copyWith({List<PptxShape>? shapes, int? background, String? notes, String? transition, int? transitionMs, bool clearBackground = false}) => PptxSlide(
     shapes: shapes ?? this.shapes,
     background: clearBackground ? null : background ?? this.background,
     backgroundImage: background == null && !clearBackground ? backgroundImage : null,
     notes: notes ?? this.notes,
     transition: transition ?? this.transition,
+    transitionMs: transitionMs ?? this.transitionMs,
   );
 
   /// Der erste Text, der wie eine Überschrift aussieht (für Titelzeile und Tests).
@@ -195,6 +203,7 @@ class PptxDeck {
       backgroundImage: own ? s.backgroundImage : m.backgroundImage,
       notes: s.notes,
       transition: s.transition,
+      transitionMs: s.transitionMs,
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:saber/data/ablage/ablage_ref.dart';
 import 'package:saber/data/attachments.dart';
 import 'package:saber/data/diary.dart';
 import 'package:saber/data/documents.dart';
@@ -36,7 +37,11 @@ class FederLink {
     );
   }
 
+  /// Verweis in den früheren Bereich „Dokumente“ bzw. „Tabellen“ (gibt es nicht mehr).
+  bool get isRemoved => path.startsWith('${Documents.root}/') || path.startsWith('${Sheets.root}/');
+
   FederLinkKind get kind {
+    if (AblageRef.isRef(path)) return path.toLowerCase().endsWith('.ftab') ? FederLinkKind.sheet : FederLinkKind.doc;
     if (Attachments.isAttachmentPath(path)) return FederLinkKind.file;
     if (Diary.isDiaryPath(path)) return FederLinkKind.diary;
     if (Documents.isDocPath(path)) return FederLinkKind.doc;
@@ -51,15 +56,14 @@ class FederLink {
 
   /// Zielroute in der App.
   String get route => switch (kind) {
-    FederLinkKind.doc => RoutePaths.docPath(path),
-    FederLinkKind.sheet => RoutePaths.sheetPath(path),
-    FederLinkKind.file => '',
+    FederLinkKind.doc || FederLinkKind.sheet || FederLinkKind.file => '',
     _ => RoutePaths.editFilePathAt(path, page: page, y: y),
   };
 
   /// Anzeigename: letzter Pfadteil (+ „S. n" bei Seitenangabe).
   String get label {
     if (kind == FederLinkKind.file) return Attachments.originalName(path);
+    if (AblageRef.isRef(path)) return AblageRef.title(path);
     final name = path.split('/').where((e) => e.isNotEmpty).lastOrNull ?? path;
     return page == null ? name : '$name · S. ${page! + 1}';
   }

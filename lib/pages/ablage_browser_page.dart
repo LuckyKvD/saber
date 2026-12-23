@@ -9,7 +9,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:saber/pages/ablage_old_cleanup.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
@@ -1240,8 +1239,6 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
                 await _load();
               case 'sync':
                 await AblageService.syncNow();
-              case 'old-clean':
-                await cleanUpOldAreas(context);
               case 'templates':
                 await _pushOld('Vorlagen', DocTemplatesPage(targetFolder: _folder.isEmpty ? FederKind.doc.root : _folder));
                 await _load(quiet: true);
@@ -1253,7 +1250,6 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
             const PopupMenuItem(value: 'reload', child: Text('Neu einlesen')),
             const PopupMenuDivider(),
             const PopupMenuItem(value: 'templates', child: Text('Dokument-Vorlagen verwalten')),
-            const PopupMenuItem(value: 'old-clean', child: Text('Alte Bereiche leeren …')),
             const PopupMenuDivider(),
             const PopupMenuItem(value: 'setup', child: Text('Speicherort, Abgleich, Prüfung …')),
           ],

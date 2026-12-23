@@ -2278,3 +2278,12 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Die Menüpunkte für alte Dokumente und Tabellen entfallen. „Alte Bereiche leeren …“ löscht die Reste nach Rückfrage.
 - Tabellenteile für Präsentationen und Dokumente werden mit dem Finger markiert; bei Dokumenten in Präsentationen tippt man Absätze an.
 - Präsentationen: Die Schriftfarbe wirkt jetzt auch ohne Markierung (ganzes Textfeld).
+
+## Version 1.66.0 – Konflikte, Präsentationen, alter Bereich entfernt
+
+- Dateien mit zwei Fassungen werden vor dem Bearbeiten aufgelöst; dabei entsteht keine weitere Kopie.
+- Umgewandelte Präsentationen mit Zeilenumbrüchen lassen sich bearbeiten (vorher Fehlerbildschirm).
+- Objekte und Tabellen bleiben beim Verschieben, Vergrößern und Einfügen auf dem Blatt.
+- Schriftgröße in Tabellen: Die Zeilenhöhe wächst mit.
+- Dauer für Übergänge und Animationen einstellbar (0,3 bis 3 Sekunden). Beim Export nach .pptx/.odp wird die Dauer nicht mitgegeben.
+- Die früheren Bereiche „Dokumente“ und „Tabellen“ sind entfernt. Verknüpfungen, Dashboard-Kacheln und Mail-Anhänge greifen auf die Ablage zu. Vorhandene Kacheln bitte neu wählen.

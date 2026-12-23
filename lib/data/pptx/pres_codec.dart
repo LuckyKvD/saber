@@ -61,6 +61,7 @@ abstract class PresCodec {
       if (s.backgroundImage != null) 'bgi': put(s.backgroundImage),
       if (s.notes.isNotEmpty) 'n': s.notes,
       if (s.transition.isNotEmpty) 't': s.transition,
+      if (s.transitionMs > 0) 'tm': s.transitionMs,
       's': [for (final o in s.shapes) _shape(o, put)],
     };
     final slides = [for (final s in deck.slides) slide(s)];
@@ -119,6 +120,7 @@ abstract class PresCodec {
       },
     if (o.label != null) 'lb': o.label,
     if (o.anim.isNotEmpty) 'an': o.anim,
+    if (o.animMs > 0) 'am': o.animMs,
     if (o.link.isNotEmpty) 'ln': o.link,
   };
 
@@ -154,6 +156,7 @@ abstract class PresCodec {
         backgroundImage: get(s['bgi']),
         notes: s['n'] as String? ?? '',
         transition: s['t'] as String? ?? '',
+        transitionMs: (s['tm'] as num?)?.toInt() ?? 0,
         shapes: [for (final o in (s['s'] as List).cast<Map<String, dynamic>>()) _readShape(o, get)],
       );
       final slides = [for (final s in (j['slides'] as List).cast<Map<String, dynamic>>()) read(s)];
@@ -205,6 +208,7 @@ abstract class PresCodec {
             ),
       label: o['lb'] as String?,
       anim: o['an'] as String? ?? '',
+      animMs: (o['am'] as num?)?.toInt() ?? 0,
       link: o['ln'] as String? ?? '',
     );
   }

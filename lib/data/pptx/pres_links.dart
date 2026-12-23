@@ -222,7 +222,7 @@ abstract class PresLinks {
       }
       if (!touched) return s;
       changed = true;
-      return PptxSlide(shapes: shapes, background: s.background, backgroundImage: s.backgroundImage, notes: s.notes, transition: s.transition);
+      return s.copyWith(shapes: shapes);
     }
 
     final slides = [for (final s in deck.slides) await slide(s)];

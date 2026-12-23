@@ -50,6 +50,7 @@ abstract class AblageDrop {
     final (store, docs) = await _scan();
     final doc = docs.where((d) => d.id == id && d.deleted == 0 && !d.conflictCopy).firstOrNull;
     if (doc == null) throw const AblageException('Die Datei ist nicht mehr in der Ablage.');
+    if (docs.any((d) => d.id == id && d.conflictCopy)) throw const AblageException('Zu dieser Datei gibt es zwei Fassungen. Bitte zuerst in der Ablage den Konflikt lösen.');
     final next = change(utf8.decode(await store.readAll(doc)));
     final saved = await store.replaceContent(doc, BytesSource(utf8.encode(next)), modified: DateTime.now().millisecondsSinceEpoch);
     AblageAuto.requestSoon();

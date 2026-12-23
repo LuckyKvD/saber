@@ -9,7 +9,7 @@ typedef PresLine = ({int align, String? bullet, int level});
 /// und zu jeder Zeile Ausrichtung, Aufzählung und Ebene.
 class PresRichController extends TextEditingController {
   PresRichController(List<PptxPara> paras) {
-    final source = paras.isEmpty ? const [PptxPara([PptxRun('')])] : paras;
+    final source = paras.isEmpty ? const [PptxPara([PptxRun('')])] : _lineParas(paras);
     final buffer = StringBuffer();
     var last = source.first.runs.isEmpty ? const PptxRun('') : source.first.runs.first;
     for (var i = 0; i < source.length; i++) {
@@ -31,6 +31,33 @@ class PresRichController extends TextEditingController {
     }
     _base = source.first.runs.isEmpty ? const PptxRun('') : source.first.runs.first;
     super.value = TextEditingValue(text: buffer.toString(), selection: TextSelection.collapsed(offset: buffer.length));
+  }
+
+  /// Eingelesene Dateien haben Zeilenumbrüche innerhalb eines Absatzes. Das Feld
+  /// führt je Zeile einen Absatz; Folgezeilen bekommen kein Aufzählungszeichen.
+  static List<PptxPara> _lineParas(List<PptxPara> paras) {
+    final out = <PptxPara>[];
+    for (final p in paras) {
+      var runs = <PptxRun>[];
+      var first = true;
+      void flush(PptxRun last) {
+        out.add(PptxPara(runs.isEmpty ? [_copy(last, '')] : runs, align: p.align, bullet: first ? p.bullet : null, level: p.level));
+        runs = [];
+        first = false;
+      }
+
+      var last = p.runs.isEmpty ? const PptxRun('') : p.runs.first;
+      for (final r in p.runs) {
+        final parts = r.text.split(RegExp(r'\r\n|[\r\n\u000b\u2028]'));
+        for (var i = 0; i < parts.length; i++) {
+          if (i > 0) flush(last);
+          if (parts[i].isNotEmpty) runs.add(_copy(r, parts[i]));
+          last = r;
+        }
+      }
+      flush(last);
+    }
+    return out;
   }
 
   final _styles = <PptxRun>[];

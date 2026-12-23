@@ -186,7 +186,7 @@ void main() {
 
     testWidgets('zeigt Titel und Text', (t) async {
       dashDocText = (_) async => 'Erste Zeile\nZweite Zeile';
-      await _show(t, _item(DashTypes.dokument, settings: {'pfad': '/Dokumente/Brief'}));
+      await _show(t, _item(DashTypes.dokument, settings: {'pfad': 'ablage:a1/Brief.fdoc'}));
       expect(find.text('Brief'), findsOneWidget);
       expect(find.textContaining('Erste Zeile'), findsOneWidget);
     });

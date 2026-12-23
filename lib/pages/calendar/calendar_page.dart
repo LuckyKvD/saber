@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'package:go_router/go_router.dart';
@@ -364,7 +366,7 @@ class _CalendarPageState extends State<CalendarPage> {
                                 if (fl.kind == FederLinkKind.file) {
                                   await openAttachment(context, fl.path);
                                 } else {
-                                  GoRouter.of(context).push(fl.route);
+                                  unawaited(openFederLink(context, fl));
                                 }
                               },
                       );
