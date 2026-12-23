@@ -5,7 +5,6 @@ import 'package:saber/data/feder_link.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
-import 'dart:io';
 
 import 'package:saber/components/weather/weather_widgets.dart';
 import 'package:saber/data/navigate.dart';
@@ -28,7 +27,6 @@ import 'package:saber/data/news/nextcloud_news.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/sheet/sheet_formula.dart' show parseCellRef;
-import 'package:saber/data/sheets.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/components/shelf/shelf_files.dart';

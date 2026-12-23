@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/second_screen/screen_mirror.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/weather/weather_warn_widgets.dart';
 import 'package:saber/data/weather/weather_service.dart';
