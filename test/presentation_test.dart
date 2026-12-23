@@ -275,6 +275,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       await drag.up();
+      // Erst die Ablege-Bewegung zu Ende, dann die Wartezeit bis zum Speichern.
+      await tester.pumpAndSettle();
       await autosave(tester);
       expect(identical(stored.slides.first, second), isTrue);
 

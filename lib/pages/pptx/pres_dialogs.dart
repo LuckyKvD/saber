@@ -174,7 +174,7 @@ class _PresTableDialogState extends State<PresTableDialog> {
     final like = _rows[at == 0 && _rows.length > 1 ? 1 : at];
     _rows.insert(at + 1, [
       for (final c in like)
-        _track(_Cell(PptxCell([PptxPara([PptxRun('', size: c.cell.paras.firstOrNull?.runs.firstOrNull?.size ?? 18)])], fill: _rows.length > 1 ? c.cell.fill : null))),
+        _track(_Cell(PptxCell([PptxPara([(c.cell.paras.firstOrNull?.runs.firstOrNull ?? const PptxRun('', size: 18)).copyWith(text: '', bold: false)])], fill: _rows.length > 1 ? c.cell.fill : null))),
     ]);
     _heights.insert(at + 1, _heights[at]);
     _row = at + 1;
