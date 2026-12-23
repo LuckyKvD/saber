@@ -2297,8 +2297,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Tabellen auf Folien: Gestaltungen mit abwechselnden Zeilen oder Spalten.
 - Die Dashboard-Kacheln „Dokument“ und „Tabelle“ sind entfernt.
 
-## Version 1.67.1 – Schnelleres Speichern und Laden
+## Version 1.68.0 – Schnelleres Speichern, Home-Taste merkt sich die Stelle
 
 - Ver- und Entschlüsseln (lokale Dateien und Ablage) läuft über die Krypto von Android. Aufbau und Dateiformat bleiben byte-gleich (XChaCha20-Poly1305). Vor der ersten Benutzung wird gegen die Dart-Fassung verglichen; passt etwas nicht, rechnet Feder wie bisher.
 - Präsentationen werden beim Bearbeiten erst nach 3 Sekunden Ruhe zwischengespeichert (vorher 1 Sekunde).
 - Nach dem Speichern in die Ablage nennt die Meldung Dauer und Größe.
+- Home-Taste (Feder als Startbildschirm): Aus einer anderen App führt der erste Druck dorthin zurück, wo man Feder verlassen hat. Der zweite Druck geht zur Startseite. Hat Android Feder inzwischen aus dem Speicher entfernt, startet es auf der Startseite.

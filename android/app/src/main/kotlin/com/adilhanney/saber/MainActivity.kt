@@ -12,6 +12,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.result.contract.ActivityResultContracts
@@ -879,8 +880,17 @@ class MainActivity: FlutterFragmentActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
+    // Zeitpunkt, seit dem Feder nicht mehr zu sehen ist (0 = sichtbar).
+    private var stoppedAt = 0L
+
+    override fun onStop() {
+        stoppedAt = SystemClock.elapsedRealtime()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        stoppedAt = 0L
         watchdog.onResume()
         launcher.reapplyHide()
         if (musicWanted && musicPlayer?.isPlaying == false) musicPlayer?.start()
@@ -897,8 +907,11 @@ class MainActivity: FlutterFragmentActivity() {
         extFile.handle(intent)
         super.onNewIntent(intent)
         handleWidgetIntent(intent)
-        // Home-Taste (Feder als Startbildschirm): Dart speichert offene Editoren und geht zur Startseite.
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) launcher.homePressed()
+        // Home-Taste (Feder als Startbildschirm): War Feder im Hintergrund, bleibt alles, wie es war.
+        // Erst der Druck in Feder selbst geht zur Startseite (Dart speichert dann offene Editoren).
+        // Ein Stopp kurz davor stammt vom Home-Druck selbst und zählt nicht.
+        val wasAway = stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt > 1000
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && !wasAway) launcher.homePressed()
         launcher.reapplyHide()
     }
 
