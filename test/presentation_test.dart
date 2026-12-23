@@ -390,6 +390,7 @@ void main() {
       // Löschen beendet auch eine laufende Textbearbeitung.
       await tester.ensureVisible(find.byKey(const Key('pres-delete')));
       await tester.tap(find.byKey(const Key('pres-delete')));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('pres-notes')), 'Begrüßung');
       await autosave(tester);
       expect(stored.slides.first.shapes, hasLength(1));
