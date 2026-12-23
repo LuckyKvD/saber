@@ -88,7 +88,7 @@ void main() {
     final first = back.slides.first;
     expect(first.title, 'Überschrift <A & B>');
     expect(first.notes, contains('zweite Zeile'));
-    expect(first.shapes.map((s) => s.kind), [PptxKind.text, PptxKind.text, PptxKind.image, PptxKind.table]);
+    expect(first.shapes.map((s) => s.kind), [PptxKind.text, PptxKind.shape, PptxKind.image, PptxKind.table]);
     expect(first.shapes[1].paras.map((p) => p.bullet), ['•', '1.']);
     expect(back.slides[1].background, 0xFF14213D);
     // Zur Prüfung mit anderen Programmen (aus dem Protokoll zu entnehmen).
@@ -103,6 +103,8 @@ void main() {
     Future<void> pump(WidgetTester tester) async {
       stored = PresCodec.blank();
       saves = 0;
+      // Jeder Test läuft in einer eigenen Zeitzone: die Speicher-Kette neu beginnen.
+      PresEditorPage.lastSave = Future.value();
       await tester.pumpWidget(
         MaterialApp(
           home: PresEditorPage(
