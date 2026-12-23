@@ -14,6 +14,15 @@ class PresTransition extends StatelessWidget {
     ..setEntry(3, 2, 0.001)
     ..rotateY(angle);
 
+  /// Abgewandte Seiten liegen im Schatten.
+  static Widget _shade(Widget child, double dark) => Stack(
+    fit: StackFit.passthrough,
+    children: [
+      child,
+      Positioned.fill(child: ColoredBox(color: Color.fromRGBO(0, 0, 0, dark))),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     if (t >= 1) return next;
@@ -24,15 +33,25 @@ class PresTransition extends StatelessWidget {
         FractionalTranslation(translation: Offset(1 - e, 0), child: next),
       ],
       'wipe' => [old, ClipRect(clipper: _Wipe(e), child: next)],
-      // Würfel: beide Folien sind benachbarte Seiten, die sich weiterdrehen.
+      // 3D-Würfel: beide Folien sind benachbarte Seiten eines Würfels, der sich
+      // dreht. Er rückt dabei nach hinten, damit die Kanten sichtbar werden.
       'cube' => [
-        FractionalTranslation(
-          translation: Offset(-e, 0),
-          child: Transform(alignment: Alignment.centerRight, transform: _turn(e * math.pi / 2), child: old),
-        ),
-        FractionalTranslation(
-          translation: Offset(1 - e, 0),
-          child: Transform(alignment: Alignment.centerLeft, transform: _turn(-(1 - e) * math.pi / 2), child: next),
+        const ColoredBox(color: Colors.black),
+        Transform.scale(
+          scale: 1 - 0.3 * math.sin(math.pi * e),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              FractionalTranslation(
+                translation: Offset(-e, 0),
+                child: Transform(alignment: Alignment.centerRight, transform: _turn(e * math.pi / 2), child: _shade(old, 0.6 * e)),
+              ),
+              FractionalTranslation(
+                translation: Offset(1 - e, 0),
+                child: Transform(alignment: Alignment.centerLeft, transform: _turn(-(1 - e) * math.pi / 2), child: _shade(next, 0.6 * (1 - e))),
+              ),
+            ],
+          ),
         ),
       ],
       // Umblättern: die alte Seite dreht sich um ihre linke Kante weg.

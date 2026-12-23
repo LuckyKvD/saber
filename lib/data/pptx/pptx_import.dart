@@ -400,6 +400,7 @@ class _Importer {
         '10' => 'fade',
         '2' => _a(e, 'presetSubtype') == '4' ? 'rise' : 'fly',
         '23' => 'zoom',
+        '9' => 'pixel',
         _ => 'appear',
       };
     }

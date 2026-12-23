@@ -25,6 +25,7 @@ import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/ablage/ablage_share.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/net/net_blocked.dart';
+import 'package:saber/data/odf/odp_io.dart';
 import 'package:saber/data/pptx/pptx_export.dart';
 import 'package:saber/data/pptx/pptx_import.dart';
 import 'package:saber/data/pptx/pres_codec.dart';
@@ -33,6 +34,7 @@ import 'package:saber/data/presentations.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/pages/pptx/pres_editor_page.dart';
+import 'package:saber/pages/pptx/pres_export_ui.dart';
 import 'package:saber/pages/ablage_page.dart';
 import 'package:saber/pages/home/doc_templates.dart';
 import 'package:saber/pages/home/documents.dart';
@@ -517,10 +519,11 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
               ),
             if (!d.conflictCopy && FederKind.ofName(d.name) != null) ...[
               ListTile(key: const Key('ablage-export-office'), leading: const Icon(Icons.file_present_outlined), title: Text(switch (FederKind.ofName(d.name)!) { FederKind.doc => 'Als Word-Kopie ablegen', FederKind.sheet => 'Als Excel-Kopie ablegen', FederKind.pres => 'Als .pptx-Kopie ablegen' }), onTap: () => Navigator.pop(x, 'office')),
-              if (FederKind.ofName(d.name) != FederKind.pres) ListTile(key: const Key('ablage-export-odf'), leading: const Icon(Icons.file_present_outlined), title: Text(FederKind.ofName(d.name) == FederKind.doc ? 'Als OpenOffice-Kopie (.odt) ablegen' : 'Als OpenOffice-Kopie (.ods) ablegen'), onTap: () => Navigator.pop(x, 'odf')),
+              ListTile(key: const Key('ablage-export-odf'), leading: const Icon(Icons.file_present_outlined), title: Text(switch (FederKind.ofName(d.name)!) { FederKind.doc => 'Als OpenOffice-Kopie (.odt) ablegen', FederKind.sheet => 'Als OpenOffice-Kopie (.ods) ablegen', FederKind.pres => 'Als OpenOffice-Kopie (.odp) ablegen' }), onTap: () => Navigator.pop(x, 'odf')),
+              if (FederKind.ofName(d.name) == FederKind.pres) ListTile(key: const Key('ablage-export-pdf'), leading: const Icon(Icons.picture_as_pdf_outlined), title: const Text('Als PDF-Kopie ablegen'), onTap: () => Navigator.pop(x, 'pdfcopy')),
             ],
             if (!d.conflictCopy && _importable.contains(AblageBrowse.extOf(d.name)))
-              ListTile(key: const Key('ablage-import-feder'), leading: const Icon(Icons.transform), title: const Text('In Feder-Format umwandeln (Kopie)'), subtitle: const Text('Das Original bleibt unverändert daneben.'), onTap: () => Navigator.pop(x, 'import')),
+              ListTile(key: const Key('ablage-import-feder'), leading: const Icon(Icons.transform), title: Text(AblageBrowse.extOf(d.name) == 'pdf' ? 'Als Präsentation übernehmen (Kopie)' : 'In Feder-Format umwandeln (Kopie)'), subtitle: const Text('Das Original bleibt unverändert daneben.'), onTap: () => Navigator.pop(x, 'import')),
             if (!d.conflictCopy) ...[
               ListTile(leading: const Icon(Icons.edit), title: const Text('Umbenennen'), onTap: () => Navigator.pop(x, 'rename')),
               ListTile(leading: const Icon(Icons.drive_file_move_outlined), title: const Text('Verschieben'), onTap: () => Navigator.pop(x, 'move')),
@@ -541,6 +544,8 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
         await _exportCopy(d, odf: false);
       case 'odf':
         await _exportCopy(d, odf: true);
+      case 'pdfcopy':
+        await _exportCopy(d, odf: false, pdf: true);
       case 'import':
         await _importCopy(d);
       case 'rename':
@@ -740,7 +745,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     }
 
     final type = attachmentTypeOf(d.name);
-    if ((type != AttachmentType.other || AblageBrowse.extOf(d.name) == 'pptx') && d.size <= 64 * 1024 * 1024) {
+    if ((type != AttachmentType.other || const {'pptx', 'odp'}.contains(AblageBrowse.extOf(d.name))) && d.size <= 64 * 1024 * 1024) {
       await openAttachmentBytes(context, d.name, await opened.readAsBytes(), openExternal: external);
     } else {
       await external();
@@ -764,10 +769,10 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     });
   }
 
-  static const _importable = {'docx', 'odt', 'xlsx', 'ods', 'pptx'};
+  static const _importable = {'docx', 'odt', 'xlsx', 'ods', 'pptx', 'odp', 'pdf'};
 
   /// Legt aus einem Feder-Dokument/einer -Tabelle eine Word-/Excel- bzw. OpenDocument-Kopie daneben (das Original bleibt).
-  Future<void> _exportCopy(AblageDoc d, {required bool odf}) async {
+  Future<void> _exportCopy(AblageDoc d, {required bool odf, bool pdf = false}) async {
     final kind = FederKind.ofName(d.name);
     if (kind == null) return;
     try {
@@ -776,8 +781,16 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       final Uint8List out;
       final String ext;
       if (kind == FederKind.pres) {
-        out = PptxExport.build(PresCodec.decode(utf8.decode(bytes)));
-        ext = '.pptx';
+        final deck = PresCodec.decode(utf8.decode(bytes));
+        if (pdf) {
+          final built = await PresFiles.buildPdf(context, deck);
+          if (built == null) return;
+          out = built;
+          ext = '.pdf';
+        } else {
+          out = odf ? OdpExport.build(deck) : PptxExport.build(deck);
+          ext = odf ? '.odp' : '.pptx';
+        }
       } else if (kind == FederKind.doc) {
         final doc = FederDoc.fromJsonString(utf8.decode(bytes));
         out = odf ? OdtExport.build(doc) : DocxExport.bytes(doc);
@@ -817,6 +830,16 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
           final deck = PptxImport.parse(bytes);
           out = Uint8List.fromList(utf8.encode(PresCodec.encode(deck)));
           notes = [...deck.notes, 'Animationen, Videos und Folienvorlagen werden nicht übernommen; Übergänge werden vereinfacht.'];
+          newExt = FederKind.pres.extension;
+        case 'odp':
+          final deck = OdpImport.parse(bytes);
+          out = Uint8List.fromList(utf8.encode(PresCodec.encode(deck)));
+          notes = [...deck.notes, 'Animationen, Videos und Folienvorlagen werden nicht übernommen; Übergänge werden vereinfacht.'];
+          newExt = FederKind.pres.extension;
+        case 'pdf':
+          final deck = await PresFiles.fromPdf(bytes);
+          out = Uint8List.fromList(utf8.encode(PresCodec.encode(deck)));
+          notes = [...deck.notes, 'Jede Seite ist jetzt eine Folie mit Seitenbild; der Text ist nicht bearbeitbar.'];
           newExt = FederKind.pres.extension;
         case 'odt':
           final r = OdtImport.parse(bytes);

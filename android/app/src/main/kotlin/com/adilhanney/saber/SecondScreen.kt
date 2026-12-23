@@ -8,7 +8,9 @@ import android.app.Presentation
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Path
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -25,6 +27,9 @@ import android.widget.ImageView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.nio.ByteBuffer
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 
 /**
  * Zweiter Bildschirm (Smart View, Kabel): Dort erscheint nur das von Dart
@@ -152,6 +157,40 @@ class SecondScreen(private val activity: Activity) {
         listening = false
     }
 
+    /** Zeigt ein Bild klötzchenweise: [reveal] von 0 (nichts) bis 1 (alles). */
+    private class PixelImageView(context: Context) : ImageView(context) {
+        var reveal = 1f
+            set(value) {
+                field = value
+                invalidate()
+            }
+
+        override fun onDraw(canvas: Canvas) {
+            if (reveal >= 1f) {
+                super.onDraw(canvas)
+                return
+            }
+            val cell = maxOf(8f, width / 80f)
+            val limit = (reveal * 1000).toInt()
+            val path = Path()
+            var y = 0
+            while (y * cell < height) {
+                var x = 0
+                while (x * cell < width) {
+                    if (abs((x * 73856093) xor (y * 19349663)) % 1000 < limit) {
+                        path.addRect(x * cell, y * cell, (x + 1) * cell, (y + 1) * cell, Path.Direction.CW)
+                    }
+                    x++
+                }
+                y++
+            }
+            canvas.save()
+            canvas.clipPath(path)
+            super.onDraw(canvas)
+            canvas.restore()
+        }
+    }
+
     private class SlidePresentation(context: Context, display: Display) :
         Presentation(context, display, android.R.style.Theme_Black_NoTitleBar_Fullscreen) {
         private val root = FrameLayout(getContext()).apply { setBackgroundColor(Color.BLACK) }
@@ -162,8 +201,8 @@ class SecondScreen(private val activity: Activity) {
 
         /** Legt die neue Folie mit ihrem Übergang über die alte. */
         fun showSlide(bitmap: Bitmap, transition: String) {
-            val next = ImageView(context).apply {
-                setBackgroundColor(Color.BLACK)
+            val next = PixelImageView(context).apply {
+                if (transition != "pixel") setBackgroundColor(Color.BLACK)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setImageBitmap(bitmap)
             }
@@ -184,6 +223,8 @@ class SecondScreen(private val activity: Activity) {
             old?.translationY = 0f
             old?.rotation = 0f
             old?.rotationY = 0f
+            root.scaleX = 1f
+            root.scaleY = 1f
             root.addView(next, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             val width = root.width.toFloat()
             if (old == null || transition.isEmpty() || width <= 0) {
@@ -194,6 +235,20 @@ class SecondScreen(private val activity: Activity) {
             val height = root.height.toFloat()
             val distance = 12000 * resources.displayMetrics.density
             when (transition) {
+                "pixel" -> {
+                    next.reveal = 0f
+                    ValueAnimator.ofFloat(0f, 1f).apply {
+                        duration = SLOW
+                        addUpdateListener { next.reveal = it.animatedValue as Float }
+                        addListener(object : AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(animation: Animator) {
+                                next.reveal = 1f
+                                done.run()
+                            }
+                        })
+                        start()
+                    }
+                }
                 "cube" -> {
                     old.cameraDistance = distance
                     next.cameraDistance = distance
@@ -205,6 +260,16 @@ class SecondScreen(private val activity: Activity) {
                     next.rotationY = 90f
                     old.animate().translationX(-width).rotationY(-90f).setDuration(SLOW).start()
                     next.animate().translationX(0f).rotationY(0f).setDuration(SLOW).withEndAction(done).start()
+                    // Der Würfel rückt während der Drehung nach hinten.
+                    ValueAnimator.ofFloat(0f, 1f).apply {
+                        duration = SLOW
+                        addUpdateListener {
+                            val s = 1f - 0.3f * sin(PI * (it.animatedValue as Float)).toFloat()
+                            root.scaleX = s
+                            root.scaleY = s
+                        }
+                        start()
+                    }
                 }
                 "page" -> {
                     old.bringToFront()

@@ -3,27 +3,36 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/page_jump.dart';
 import 'package:saber/data/app_restart.dart';
 import 'package:saber/data/photo_sources.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/pres_codec.dart';
 import 'package:saber/data/pptx/pres_fonts.dart';
+import 'package:saber/data/pptx/pres_links.dart';
 import 'package:saber/data/pptx/pres_ops.dart';
 import 'package:saber/data/pptx/pres_rich_text.dart';
+import 'package:saber/data/pptx/pres_sources_app.dart';
 import 'package:saber/data/presentations.dart';
 import 'package:saber/pages/pptx/pptx_present_page.dart';
 import 'package:saber/pages/pptx/pptx_viewer_page.dart';
 import 'package:saber/pages/pptx/pres_dialogs.dart';
+import 'package:saber/pages/pptx/pres_export_ui.dart';
+import 'package:saber/pages/pptx/pres_link_dialog.dart';
+import 'package:saber/pages/pptx/pres_search.dart';
 import 'package:saber/pages/pptx/pres_text_field.dart';
 
 /// Editor für Feder-Präsentationen. Speichert von selbst.
 class PresEditorPage extends StatefulWidget {
-  const PresEditorPage({super.key, required this.path, this.load = Presentations.load, this.save = Presentations.save});
+  const PresEditorPage({super.key, required this.path, this.load = Presentations.load, this.save = Presentations.save, this.sources = const AppPresSources()});
 
   /// Logischer Pfad ohne Endung.
   final String path;
   final Future<PptxDeck> Function(String path) load;
   final Future<void> Function(String path, PptxDeck deck) save;
+
+  /// Quellen verknüpfter Dokumente und Tabellen.
+  final PresSources sources;
 
   /// Der zuletzt gestartete Speichervorgang: Wer die Datei danach liest, wartet darauf.
   static Future<void> lastSave = Future.value();
@@ -58,7 +67,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
     'fade': 'Überblenden',
     'push': 'Schieben',
     'wipe': 'Wischen',
-    'cube': 'Würfel',
+    'cube': '3D-Würfel',
     'page': 'Umblättern',
     'fallin': 'Reinfallen',
     'fallout': 'Rausfallen',
@@ -71,6 +80,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
     'fly': 'Von links hereinfliegen',
     'rise': 'Von unten hereinfliegen',
     'zoom': 'Vergrößern',
+    'pixel': 'Pixel-Aufbau',
   };
 
   /// Das Objekt, dessen Text gerade auf der Folie bearbeitet wird.
@@ -120,6 +130,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
         _notes.text = _slides.first.notes;
         _loaded = true;
       });
+      await _refreshLinks();
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     }
@@ -335,6 +346,117 @@ class _PresEditorPageState extends State<PresEditorPage> {
 
   void _setShape(int i, PptxShape shape) => _setSlide(_slide.copyWith(shapes: List.of(_slide.shapes)..[i] = shape));
 
+  // Verknüpfte Dokumente und Tabellen
+
+  /// Holt den aktuellen Stand; [report] meldet auch „schon aktuell“.
+  Future<void> _refreshLinks({bool report = false}) async {
+    if (![..._slides, ?_masterSlide].any((s) => s.shapes.any((o) => o.link.isNotEmpty))) return;
+    final before = _deck;
+    final r = await PresLinks.refresh(before, widget.sources);
+    if (!mounted) return;
+    if (r.changed) {
+      // Zwischenzeitlich Geändertes hat Vorrang; dann beim nächsten Mal.
+      final untouched = before.slides.length == _slides.length && [for (var i = 0; i < _slides.length; i++) identical(before.slides[i], _slides[i])].every((x) => x) && identical(before.master, _masterSlide);
+      if (untouched) {
+        _endEdit();
+        setState(() {
+          _slides = List.of(r.slides);
+          _masterSlide = r.master;
+          if (_selected != null && _selected! >= _slide.shapes.length) _selected = null;
+        });
+        _changed();
+      }
+    }
+    final message = r.missing.isNotEmpty
+        ? 'Nicht erreichbar, letzter Stand bleibt: ${r.missing.join(', ')}'
+        : (report ? (r.changed ? 'Verknüpfungen aktualisiert.' : 'Alles aktuell.') : null);
+    if (message != null) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _insertLink(bool sheet) async {
+    final link = await askPresLink(context, widget.sources, sheet: sheet);
+    if (link == null || !mounted) return;
+    final empty = PptxShape(
+      kind: sheet ? PptxKind.table : PptxKind.text,
+      x: _width * 0.08,
+      y: _height * 0.18,
+      w: _width * 0.84,
+      h: _height * 0.7,
+      link: link.encode(),
+      paras: sheet ? const [] : const [PptxPara([PptxRun('', size: 20)])],
+    );
+    PptxShape? shape;
+    try {
+      final content = await widget.sources.read(link);
+      if (content != null) shape = PresLinks.apply(empty, link, content);
+    } catch (_) {
+      shape = null;
+    }
+    if (!mounted) return;
+    if (shape == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Nichts eingefügt: Die Quelle ist leer, das Blatt fehlt oder sie liegt nur in der Cloud.')));
+      return;
+    }
+    _addShape(shape);
+  }
+
+  /// Hängt die Folien einer .pptx-, .odp- oder PDF-Datei hinter die aktuelle.
+  Future<void> _importSlides() async {
+    _endEdit();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final picked = await PresFiles.pick();
+      if (picked == null || !mounted) return;
+      final deck = await PresFiles.parse(picked.$1, picked.$2);
+      if (!mounted) return;
+      final added = [for (final s in deck.slides) PresFiles.fit(deck, s, _width, _height)];
+      _remember();
+      setState(() {
+        _slides.insertAll(_page + 1, added);
+        _page++;
+        _selected = null;
+      });
+      _changed();
+      messenger?.showSnackBar(SnackBar(content: Text(['${added.length} Folien eingefügt.', ...deck.notes.take(3)].join(' '))));
+    } catch (e) {
+      messenger?.showSnackBar(SnackBar(content: Text('Nicht eingefügt: $e')));
+    }
+  }
+
+  Future<void> _export(String what) async {
+    _endEdit();
+    await _refreshLinks();
+    if (!mounted) return;
+    if (what == 'import') return _importSlides();
+    final path = widget.path;
+    await PresFiles.export(context, _deck, path.substring(path.lastIndexOf('/') + 1), what);
+  }
+
+  void _unlink() {
+    final i = _selected, s = _shape;
+    if (i == null || s == null) return;
+    _remember();
+    _setShape(i, s.copyWith(link: ''));
+  }
+
+  Future<void> _jump() async {
+    final i = await askPageJump(context, total: _slides.length, current: _page);
+    if (i != null && mounted) _goto(i);
+  }
+
+  Future<void> _search() async {
+    _endEdit();
+    final i = await askSlideSearch(context, _slides);
+    if (i != null && mounted) _goto(i);
+  }
+
+  /// Wischen auf der Folie blättert, solange kein Objekt gewählt ist.
+  void _swipe(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    if (v < 0 && _page < _slides.length - 1) _goto(_page + 1);
+    if (v > 0 && _page > 0) _goto(_page - 1);
+  }
+
   void _addShape(PptxShape shape) {
     _endEdit();
     _remember();
@@ -382,6 +504,11 @@ class _PresEditorPageState extends State<PresEditorPage> {
 
   void _startEdit(int i) {
     if (_editing == i) return;
+    if (_slide.shapes[i].link.isNotEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Verknüpft: Der Inhalt wird im Dokument geändert. „Verknüpfung lösen“ macht ihn hier bearbeitbar.')));
+      setState(() => _selected = i);
+      return;
+    }
     _endEdit();
     final rich = PresRichController(_slide.shapes[i].paras)..addListener(_onRich);
     setState(() {
@@ -556,6 +683,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
 
   Future<void> _present(bool second) async {
     _endEdit();
+    await _refreshLinks();
     await _save();
     if (!mounted) return;
     final last = await Navigator.of(context).push<int>(
@@ -597,6 +725,16 @@ class _PresEditorPageState extends State<PresEditorPage> {
           _button('pres-add-image', 'Bild aus der Galerie', Icons.image_outlined, () => _addImage(PhotoSource.gallery)),
           _button('pres-add-photo', 'Foto aufnehmen', Icons.photo_camera_outlined, () => _addImage(PhotoSource.camera)),
           _button('pres-add-table', 'Tabelle einfügen', Icons.table_chart_outlined, _insertTable),
+          if (!_editingMaster) PopupMenuButton<bool>(
+            key: const Key('pres-add-link'),
+            tooltip: 'Dokument oder Tabelle verknüpfen',
+            icon: const Icon(Icons.add_link),
+            onSelected: _insertLink,
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: false, child: Text('Feder-Dokument einfügen')),
+              PopupMenuItem(value: true, child: Text('Feder-Tabelle einfügen')),
+            ],
+          ),
           if (!_editingMaster) _button('pres-master', 'Masterfolie', Icons.dashboard_customize_outlined, _openMaster, active: _masterSlide != null),
           if (!_editingMaster) PopupMenuButton<String>(
             key: const Key('pres-transition'),
@@ -621,7 +759,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
               _button('pres-outdent', 'Ausrücken', Icons.format_indent_decrease, () => _rich!.indent(-1)),
               _button('pres-indent', 'Einrücken', Icons.format_indent_increase, () => _rich!.indent(1)),
             ],
-            if (table) _button('pres-edit-table', 'Tabelle bearbeiten', Icons.edit_note, () => _editTable(_selected!)),
+            if (table && s.link.isEmpty) _button('pres-edit-table', 'Tabelle bearbeiten', Icons.edit_note, () => _editTable(_selected!)),
             PopupMenuButton<String>(
               key: const Key('pres-font'),
               tooltip: 'Schriftart',
@@ -662,6 +800,10 @@ class _PresEditorPageState extends State<PresEditorPage> {
                 onSelected: _animate,
                 itemBuilder: (_) => [for (final e in _anims.entries) CheckedPopupMenuItem(value: e.key, checked: s.anim == e.key, child: Text(e.value))],
               ),
+            if (s.link.isNotEmpty) ...[
+              _button('pres-link-refresh', 'Verknüpfung aktualisieren', Icons.sync, () => unawaited(_refreshLinks(report: true))),
+              _button('pres-unlink', 'Verknüpfung lösen', Icons.link_off, _unlink),
+            ],
             _button('pres-front', 'Nach vorne', Icons.flip_to_front, () => _toFront(true)),
             _button('pres-back', 'Nach hinten', Icons.flip_to_back, () => _toFront(false)),
             _button('pres-delete', 'Objekt löschen', Icons.delete_outline, _deleteShape),
@@ -738,7 +880,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
         onTap: () {
           if (active && canText) {
             _startEdit(i);
-          } else if (active && s.table != null) {
+          } else if (active && s.table != null && s.link.isEmpty) {
             unawaited(_editTable(i));
           } else {
             _endEdit();
@@ -888,7 +1030,22 @@ class _PresEditorPageState extends State<PresEditorPage> {
             ),
           ),
         _toolbar(),
-        Expanded(child: Padding(padding: const EdgeInsets.all(12), child: _canvas())),
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragEnd: _selected == null && _editing == null && !_editingMaster ? _swipe : null,
+            child: Padding(padding: const EdgeInsets.all(12), child: _canvas()),
+          ),
+        ),
+        if (!_editingMaster && _editing == null)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _button('pres-prev-slide', 'Vorherige Folie', Icons.chevron_left, _page > 0 ? () => _goto(_page - 1) : null),
+              TextButton(key: const Key('pres-counter'), onPressed: _jump, child: Text('${_page + 1} / ${_slides.length}')),
+              _button('pres-next-slide', 'Nächste Folie', Icons.chevron_right, _page < _slides.length - 1 ? () => _goto(_page + 1) : null),
+            ],
+          ),
         if (!_editingMaster && _editing == null) Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
           child: TextField(
@@ -925,10 +1082,23 @@ class _PresEditorPageState extends State<PresEditorPage> {
         title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           if (_loaded) ...[
+            _button('pres-search', 'Suchen', Icons.search, _search),
             _button('pres-undo', 'Rückgängig', Icons.undo, _undo.isEmpty ? null : _undoLast),
             _button('pres-present', 'Vollbild-Präsentation', Icons.slideshow, () => _present(false)),
             _button('pres-second', 'Auf zweiten Bildschirm', Icons.cast, () => _present(true)),
             _button('pres-template', 'Als Vorlage speichern', Icons.bookmark_add_outlined, _saveTemplate),
+            PopupMenuButton<String>(
+              key: const Key('pres-files'),
+              tooltip: 'Drucken, exportieren, importieren',
+              onSelected: _export,
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'print', child: Text('Drucken')),
+                PopupMenuItem(value: 'pdf', child: Text('Als PDF exportieren')),
+                PopupMenuItem(value: 'pptx', child: Text('Als .pptx exportieren')),
+                PopupMenuItem(value: 'odp', child: Text('Als OpenDocument (.odp) exportieren')),
+                PopupMenuItem(value: 'import', child: Text('Folien aus Datei einfügen')),
+              ],
+            ),
           ],
         ],
       ),

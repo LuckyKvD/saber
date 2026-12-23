@@ -87,6 +87,7 @@ class PptxShape {
     this.table,
     this.label,
     this.anim = '',
+    this.link = '',
   });
 
   final PptxKind kind;
@@ -112,10 +113,13 @@ class PptxShape {
   final String? label;
 
   /// Einblenden beim Vortrag, je Antippen eines: '', 'appear', 'fade',
-  /// 'fly' (von links), 'rise' (von unten) oder 'zoom'.
+  /// 'fly' (von links), 'rise' (von unten), 'zoom' oder 'pixel'.
   final String anim;
 
-  PptxShape copyWith({double? x, double? y, double? w, double? h, int? fill, bool clearFill = false, List<PptxPara>? paras, PptxTable? table, String? anim}) => PptxShape(
+  /// Verknüpfte Quelle (Feder-Dokument oder -Tabelle), leer = eigener Inhalt.
+  final String link;
+
+  PptxShape copyWith({double? x, double? y, double? w, double? h, int? fill, bool clearFill = false, List<PptxPara>? paras, PptxTable? table, String? anim, String? link}) => PptxShape(
     kind: kind,
     x: x ?? this.x,
     y: y ?? this.y,
@@ -133,6 +137,7 @@ class PptxShape {
     table: table ?? this.table,
     label: label,
     anim: anim ?? this.anim,
+    link: link ?? this.link,
   );
 
   bool get hasText => paras.any((p) => p.text.trim().isNotEmpty);

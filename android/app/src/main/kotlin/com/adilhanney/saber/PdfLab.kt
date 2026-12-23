@@ -159,7 +159,8 @@ object PdfLab {
             "listDirs" -> {
                 val out = ArrayList<String>()
                 fun walk(docId: String, rel: String, depth: Int) {
-                    if (depth > 2 || out.size >= 150) return
+                    // Große Bibliotheken: alle Serien- und Staffelordner müssen dabei sein.
+                    if (depth > 2 || out.size >= 5000) return
                     ctx.contentResolver.query(
                         DocumentsContract.buildChildDocumentsUriUsingTree(uri, docId),
                         arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),

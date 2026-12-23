@@ -4,6 +4,7 @@ import 'package:saber/data/kino/mediathek_kind.dart';
 /// Zielordner und Dateiname im Namensschema der Bibliothek (Kodi), damit Film bzw. Serie sofort erkannt wird.
 /// Film:  `Ordner/Titel (Jahr).mp4`
 /// Serie: `Ordner/Serie/Season 01/Serie – S01E02 – Folgentitel.mp4`
+/// Vorhandene Serien- und Staffelordner werden weiterverwendet.
 class MediaSavePlan {
   const MediaSavePlan({required this.sub, required this.name});
 
@@ -30,12 +31,47 @@ class MediaSavePlan {
     return MediaSavePlan(sub: clean(folder), name: '${t.isEmpty ? 'Beitrag' : t}${year == null ? '' : ' ($year)'}.mp4');
   }
 
-  static MediaSavePlan episode({required String folder, required String series, required int season, required int episode, String episodeTitle = ''}) {
-    final s = clean(series).isEmpty ? 'Serie' : clean(series);
+  static final _seasonDir = RegExp(r'^(season|staffel)([ ._-]*)(\d{1,2})$', caseSensitive: false);
+
+  /// Vergleichsform eines Seriennamens: ohne Jahr, Satzzeichen und Großschreibung.
+  static String _key(String s) => s.toLowerCase().replaceAll(RegExp(r'[\(\[]\s*\d{4}\s*[\)\]]\s*$'), '').replaceAll(RegExp(r'[^a-z0-9äöüß]+'), '');
+
+  /// [dirs] sind die vorhandenen Ordner der Bibliothek (relativ zur Wurzel).
+  static MediaSavePlan episode({required String folder, required String series, required int season, required int episode, String episodeTitle = '', List<String> dirs = const []}) {
+    var s = clean(series).isEmpty ? 'Serie' : clean(series);
     final et = clean(episodeTitle);
     final f = clean(folder);
+    String last(String d) => d.substring(d.lastIndexOf('/') + 1);
+
+    // Gibt es die Serie schon? Zuerst der gewählte Ordner selbst und darunter,
+    // sonst irgendwo in der Bibliothek.
+    final want = _key(s);
+    final matches = [for (final d in dirs) if (want.isNotEmpty && _key(last(d)) == want) d]
+      ..sort((a, b) {
+        int rank(String d) => d == f ? 0 : (d.startsWith('$f/') ? 1 : 2);
+        return rank(a) != rank(b) ? rank(a) - rank(b) : a.length - b.length;
+      });
+    var home = [if (f.isNotEmpty) f, s].join('/');
+    var seasonName = 'Season ${_two(season)}';
+    if (matches.isNotEmpty) {
+      home = matches.first;
+      s = last(home);
+      // Vorhandene Staffel weiterverwenden, sonst so benennen wie die anderen.
+      final seasons = [
+        for (final d in dirs)
+          if (d.startsWith('$home/') && !d.substring(home.length + 1).contains('/')) ?_seasonDir.firstMatch(last(d)),
+      ];
+      final same = seasons.where((m) => int.parse(m[3]!) == season);
+      if (same.isNotEmpty) {
+        seasonName = same.first[0]!;
+      } else if (seasons.isNotEmpty) {
+        final m = seasons.first;
+        final padded = seasons.any((m) => m[3]!.startsWith('0'));
+        seasonName = '${m[1]}${m[2]}${padded ? _two(season) : season}';
+      }
+    }
     return MediaSavePlan(
-      sub: [if (f.isNotEmpty) f, s, 'Season ${_two(season)}'].join('/'),
+      sub: '$home/$seasonName',
       name: '$s – S${_two(season)}E${_two(episode)}${et.isEmpty ? '' : ' – $et'}.mp4',
     );
   }
@@ -50,22 +86,36 @@ class MediaSavePlan {
     final d = i.timestamp > 0 ? DateTime.fromMillisecondsSinceEpoch(i.timestamp * 1000, isUtc: true) : null;
     int? season;
     int? ep;
-    final sm = RegExp(r'staffel\s*(\d{1,2})', caseSensitive: false).firstMatch(i.title);
-    if (sm != null) season = int.parse(sm[1]!);
+    // „(S07/E05)“, „S7 E5“ o. Ä. ist die genaueste Angabe.
+    final code = RegExp(r'\bS(\d{1,2})\s*[/ ._|-]?\s*E(\d{1,3})\b', caseSensitive: false);
+    final cm = code.firstMatch(i.title);
+    final sm = RegExp(r'staffel\s*(\d{1,2})', caseSensitive: false).firstMatch('${i.title} | ${i.topic}');
+    if (cm != null) {
+      season = int.parse(cm[1]!);
+      ep = int.parse(cm[2]!);
+    } else if (sm != null) {
+      season = int.parse(sm[1]!);
+    }
     final fm = RegExp(r'folge\s*(\d{1,3})', caseSensitive: false).firstMatch(i.title) ?? RegExp(r'\((\d{1,3})\s*/\s*\d{1,3}\)').firstMatch(i.title);
-    if (fm != null) ep = int.parse(fm[1]!);
+    if (fm != null) ep ??= int.parse(fm[1]!);
     // Ohne Nummern: Sendedatum (Jahr als Staffel, MMTT als Folge) – eindeutig und in Sendereihenfolge.
     season ??= ep != null ? 1 : (d?.year ?? 1);
     ep ??= d == null ? 1 : d.month * 100 + d.day;
-    final tail = i.title.replaceAll(RegExp(r'\s*\((\d{1,3}\s*/\s*\d{1,3}|\d{1,3})\)\s*$'), '');
+    var tail = i.title
+        .replaceAll(RegExp(r'\s*[\(\[]\s*S\d{1,2}\s*[/ ._|-]?\s*E\d{1,3}\s*[\)\]]', caseSensitive: false), '')
+        .replaceAll(RegExp(r'\s*\((\d{1,3}\s*/\s*\d{1,3}|\d{1,3})\)\s*$'), '')
+        .trim();
+    if (cm != null) tail = tail.replaceFirst(RegExp(r'^folge\s*\d{1,3}\s*[:–-]\s*', caseSensitive: false), '');
+    // „Serie – Staffel 7“ als Thema ergibt den Seriennamen ohne Staffel.
+    final topic = i.topic.replaceAll(RegExp(r'\s*[-–:|(]?\s*staffel\s*\d{1,2}\)?\s*$', caseSensitive: false), '').trim();
     return MediaSaveGuess(
       series: isSeries,
-      seriesName: i.topic.isNotEmpty ? i.topic : i.title,
+      seriesName: topic.isNotEmpty ? topic : i.title,
       title: i.title,
       episodeTitle: i.topic.isNotEmpty && i.topic != i.title ? tail : '',
       season: season,
       episode: ep,
-      numbered: fm != null,
+      numbered: fm != null || cm != null,
     );
   }
 }

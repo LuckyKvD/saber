@@ -171,7 +171,7 @@ abstract class PptxExport {
         '<p:tavLst><p:tav tm="0"><p:val><p:strVal val="$from"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="$to"/></p:val></p:tav></p:tavLst></p:anim>';
     final clicks = StringBuffer();
     for (final (shape, anim) in animated) {
-      final preset = switch (anim) { 'fade' => 10, 'fly' => 2, 'rise' => 2, 'zoom' => 23, _ => 1 };
+      final preset = switch (anim) { 'fade' => 10, 'fly' => 2, 'rise' => 2, 'zoom' => 23, 'pixel' => 9, _ => 1 };
       final subtype = switch (anim) { 'fly' => 8, 'rise' => 4, 'zoom' => 16, _ => 0 };
       final outer = ++n, middle = ++n, effect = ++n;
       final set = visible(shape);
@@ -181,6 +181,8 @@ abstract class PptxExport {
         'fly' => '${move(shape, 'ppt_x', '0-#ppt_w/2', '#ppt_x')}${move(shape, 'ppt_y', '#ppt_y', '#ppt_y')}',
         'rise' => '${move(shape, 'ppt_x', '#ppt_x', '#ppt_x')}${move(shape, 'ppt_y', '1+#ppt_h/2', '#ppt_y')}',
         'zoom' => '${move(shape, 'ppt_w', '0', '#ppt_w')}${move(shape, 'ppt_h', '0', '#ppt_h')}',
+        'pixel' =>
+          '<p:animEffect transition="in" filter="dissolve"><p:cBhvr><p:cTn id="${++n}" dur="500"/><p:tgtEl><p:spTgt spid="$shape"/></p:tgtEl></p:cBhvr></p:animEffect>',
         _ => '',
       };
       clicks.write(

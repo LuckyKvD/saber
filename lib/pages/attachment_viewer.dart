@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:saber/components/second_screen/screen_mirror.dart';
+import 'package:saber/data/odf/odp_io.dart';
 import 'package:saber/data/pptx/pptx_import.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/pages/pptx/pptx_viewer_page.dart';
@@ -82,10 +83,11 @@ Future<void> openAttachmentBytes(BuildContext context, String name, Uint8List by
 
 /// Eine .pptx-Datei direkt in Feder zeigen. Nur wenn die Datei nicht lesbar ist, geht sie an eine andere App.
 Future<bool> _openPresentation(BuildContext context, String name, Uint8List bytes, Future<void> Function() openExternal) async {
-  if (!name.toLowerCase().endsWith('.pptx')) return false;
+  final lower = name.toLowerCase();
+  if (!lower.endsWith('.pptx') && !lower.endsWith('.odp')) return false;
   final PptxDeck deck;
   try {
-    deck = PptxImport.parse(bytes);
+    deck = lower.endsWith('.odp') ? OdpImport.parse(bytes) : PptxImport.parse(bytes);
   } catch (e) {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
     await openExternal();

@@ -2249,6 +2249,16 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Dateien mit Masterfolie, Schriftarten oder Übergängen öffnet ein Stand vor 1.62.0 nicht (statt Teile zu verlieren).
 - Kino: Die Bibliotheksdatei wird nacheinander und absturzsicher geschrieben, mit Sicherung des vorherigen Stands. Eine beschädigte Datei wird aufgehoben und nach Möglichkeit gerettet (sonst verschwand der Kino-Knopf).
 
+## Version 1.64.0 – Verknüpfungen, Export, Import und Vortrag
+
+- Feder-Dokumente und Feder-Tabellen lassen sich verknüpft auf eine Folie setzen (Kettenglied in der Leiste). Feder holt den aktuellen Stand beim Öffnen, vor dem Vortrag, vor Export und Druck und auf Knopfdruck. Ist die Quelle nicht erreichbar, bleibt der letzte Stand stehen. Quellen: die Bereiche „Dokumente“ und „Tabellen“ sowie die Ablage (nur auf dem Gerät vorhandene Dateien). Bei Dokumenten wird der Text übernommen, keine Bilder, Tabellen oder Zeichnungen; bei Tabellen die angezeigten Werte (höchstens 30 Zeilen und 12 Spalten), keine Diagramme.
+- Drucken sowie Export als PDF, .pptx und OpenDocument (.odp). Folien aus .pptx, .odp oder PDF lassen sich einfügen; in der Ablage lassen sie sich in eine Präsentation umwandeln. PDF-Seiten werden zu Bildern.
+- .odp enthält keine Animationen; Übergänge werden auf Überblenden, Schieben und Wischen vereinfacht.
+- Vortrag: Wischen auch in der Vortragsansicht, Anzeige der Dauer (Antippen beginnt neu), Antippen der Seitenzahl springt zu einer Folie.
+- Bearbeiten: Folienzähler mit Sprung, Wischen auf der Folie, Suche in Texten, Tabellen und Notizen.
+- Würfel-Übergang räumlicher, neue Animation „Pixel-Aufbau“.
+- Ordnerlisten werden nicht mehr nach 150 Einträgen abgeschnitten.
+
 ## Version 1.63.0 – Text auf der Folie, mehr Übergänge, Animationen
 
 - Text wird direkt auf der Folie bearbeitet (Objekt antippen, noch einmal antippen). Schrift, Größe, Fett, Kursiv und Farbe gelten für die Markierung, ohne Markierung für das als Nächstes Getippte. Ausrichtung, Aufzählung, Nummerierung und Einrücken gelten für die berührten Absätze.

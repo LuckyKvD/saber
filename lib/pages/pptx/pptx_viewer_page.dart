@@ -1,8 +1,10 @@
 import 'package:flutter/rendering.dart' show TextDecoration;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
+import 'package:saber/components/page_jump.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/pages/pptx/pptx_present_page.dart';
+import 'package:saber/pages/pptx/pres_pixels.dart';
 
 /// Eine Folie, maßstabsgetreu in ihr Seitenverhältnis eingepasst.
 class PptxSlideView extends StatelessWidget {
@@ -63,6 +65,7 @@ class PptxSlideView extends StatelessWidget {
       'fly' => Transform.translate(offset: Offset(-(s.x + s.w) * (1 - p), 0), child: child),
       'rise' => Transform.translate(offset: Offset(0, (deck.height - s.y) * (1 - p)), child: child),
       'zoom' => Transform.scale(scale: p, child: child),
+      'pixel' => ClipPath(clipper: PixelClipper(progress.clamp(0, 1)), child: child),
       _ => child,
     };
   }
@@ -254,6 +257,11 @@ class _PptxViewerPageState extends State<PptxViewerPage> {
     _ctrl.animateToPage(i, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
   }
 
+  Future<void> _jump() async {
+    final i = await askPageJump(context, total: widget.deck.slides.length, current: _page);
+    if (i != null && mounted) _ctrl.jumpToPage(i);
+  }
+
   void _showNotes() {
     final s = widget.deck.slides[_page];
     showModalBottomSheet<void>(useRootNavigator: false, 
@@ -349,7 +357,7 @@ class _PptxViewerPageState extends State<PptxViewerPage> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 IconButton(key: const Key('pptx-prev'), tooltip: 'Vorherige Folie', icon: const Icon(Icons.chevron_left), onPressed: _page > 0 ? () => _go(_page - 1) : null),
-                Text('${_page + 1} / $n', key: const Key('pptx-page')),
+                TextButton(onPressed: n < 2 ? null : _jump, child: Text('${_page + 1} / $n', key: const Key('pptx-page'))),
                 IconButton(key: const Key('pptx-next'), tooltip: 'Nächste Folie', icon: const Icon(Icons.chevron_right), onPressed: _page < n - 1 ? () => _go(_page + 1) : null),
                 const SizedBox(width: 16),
                 IconButton(

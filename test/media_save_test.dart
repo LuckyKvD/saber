@@ -41,6 +41,27 @@ void main() {
     expect(p.name, 'Die Kommissarin – S02E05 – Der Fall.mp4');
   });
 
+  test('Staffel und Folge aus „(S07/E05)“', () {
+    const e = MediathekItem(id: 's', channel: 'One', topic: 'Die Praxis', title: 'Folge 6: Unser Brot (S07/E05)', duration: 2700, timestamp: 1800000000);
+    final g = MediaSavePlan.guess(e);
+    expect((g.season, g.episode, g.numbered), (7, 5, true));
+    expect(g.episodeTitle, 'Unser Brot');
+    const t = MediathekItem(id: 't', channel: 'One', topic: 'Die Praxis - Staffel 3', title: 'Der Fall (2/6)', duration: 2700, timestamp: 1800000000);
+    final h = MediaSavePlan.guess(t);
+    expect((h.season, h.episode, h.seriesName), (3, 2, 'Die Praxis'));
+  });
+
+  test('Vorhandener Serienordner und dessen Staffel-Schreibweise werden weiterverwendet', () {
+    const dirs = ['Serien', 'Serien/Die Praxis (2020)', 'Serien/Die Praxis (2020)/Staffel 1', 'Serien/Die Praxis (2020)/Staffel 2', 'Filme'];
+    MediaSavePlan plan(String folder, int season) => MediaSavePlan.episode(folder: folder, series: 'die Praxis', season: season, episode: 1, dirs: dirs);
+    expect(plan('Serien', 7).sub, 'Serien/Die Praxis (2020)/Staffel 7');
+    expect(plan('Serien', 2).sub, 'Serien/Die Praxis (2020)/Staffel 2');
+    expect(plan('Serien/Die Praxis (2020)', 7).sub, 'Serien/Die Praxis (2020)/Staffel 7');
+    expect(plan('Filme', 7).sub, 'Serien/Die Praxis (2020)/Staffel 7');
+    expect(plan('Serien', 7).name, 'Die Praxis (2020) – S07E01.mp4');
+    expect(MediaSavePlan.episode(folder: 'Serien', series: 'Neu', season: 1, episode: 1, dirs: dirs).sub, 'Serien/Neu/Season 01');
+  });
+
   test('Suchtitel ohne Zusätze', () {
     expect(MediaSavePlan.searchTitle('Der Name der Rose (Hörfassung)'), 'Der Name der Rose');
     expect(MediaSavePlan.searchTitle('Casablanca – Spielfilm'), 'Casablanca');

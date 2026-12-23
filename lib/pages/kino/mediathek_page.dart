@@ -774,6 +774,7 @@ class _SaveDialogState extends State<SaveDialog> {
         season: int.tryParse(_season.text.trim()) ?? 1,
         episode: int.tryParse(_episode.text.trim()) ?? 1,
         episodeTitle: _epTitle.text,
+        dirs: widget.dirs,
       );
     }
     return MediaSavePlan.film(folder: _folderValue, title: _title.text, year: int.tryParse(_year.text.trim()));

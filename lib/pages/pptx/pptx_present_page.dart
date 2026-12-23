@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/page_jump.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/second_screen.dart';
 import 'package:saber/pages/pptx/pptx_viewer_page.dart';
@@ -42,9 +43,21 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
   String? _problem;
   var _sent = 0;
 
+  /// Dauer des Vortrags; Antippen der Anzeige beginnt neu.
+  final _watch = Stopwatch()..start();
+  final _elapsed = ValueNotifier('00:00');
+  Timer? _tick;
+
+  static String _clock(Duration d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final m = two(d.inMinutes % 60), s = two(d.inSeconds % 60);
+    return d.inHours > 0 ? '${d.inHours}:$m:$s' : '$m:$s';
+  }
+
   @override
   void initState() {
     super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => _elapsed.value = _clock(_watch.elapsed));
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
     unawaited(_keepOn(true));
     SecondScreen.channel.setMethodCallHandler((call) async {
@@ -57,6 +70,8 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    _tick?.cancel();
+    _elapsed.dispose();
     SecondScreen.channel.setMethodCallHandler(null);
     unawaited(SecondScreen.close());
     unawaited(_keepOn(false));
@@ -77,6 +92,8 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
   /// Pfeiltasten, Leertaste und Bild auf/ab (auch Funk-Presenter).
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
+    // Nicht blättern, während ein Dialog offen ist.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.pageDown || key == LogicalKeyboardKey.space) {
       _forward();
@@ -129,6 +146,17 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
     if (_remote) unawaited(_send());
   }
 
+  Future<void> _jump() async {
+    final i = await askPageJump(context, total: widget.deck.slides.length, current: _page);
+    if (i != null && mounted) _go(i, step: 0);
+  }
+
+  void _swipe(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    if (v < 0) _forward();
+    if (v > 0) _back();
+  }
+
   Future<void> _refresh() async {
     final screens = await SecondScreen.displays();
     if (!mounted) return;
@@ -142,7 +170,9 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
     if (png == null || !mounted || turn != _sent || !_remote) return;
     // Ein neu erscheinendes Objekt wird dort eingeblendet.
     final slide = widget.deck.slides[_page];
-    final transition = _building ? (PptxSlideView.animated(slide)[_step - 1].anim == 'appear' ? '' : 'fade') : slide.transition;
+    final transition = _building
+        ? switch (PptxSlideView.animated(slide)[_step - 1].anim) { 'appear' => '', 'pixel' => 'pixel', _ => 'fade' }
+        : slide.transition;
     final problem = await SecondScreen.show(png, transition: transition);
     if (!mounted || turn != _sent) return;
     setState(() => _problem = problem);
@@ -241,9 +271,23 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
         IconButton(key: const Key('present-close'), tooltip: 'Beenden', color: Colors.white, icon: const Icon(Icons.close), onPressed: _leave),
         const SizedBox(width: 16),
         IconButton(key: const Key('present-prev'), tooltip: 'Vorherige Folie', color: Colors.white, icon: const Icon(Icons.chevron_left), onPressed: _page > 0 || _step > 0 ? _back : null),
-        Text('${_page + 1} / $n', key: const Key('present-page'), style: const TextStyle(color: Colors.white)),
+        TextButton(
+          onPressed: n < 2 ? null : _jump,
+          child: Text('${_page + 1} / $n', key: const Key('present-page'), style: const TextStyle(color: Colors.white)),
+        ),
         IconButton(key: const Key('present-next'), tooltip: 'Nächste Folie', color: Colors.white, icon: const Icon(Icons.chevron_right), onPressed: _page < n - 1 || _step < _builds(_page) ? _forward : null),
-        const SizedBox(width: 16),
+        const SizedBox(width: 8),
+        TextButton(
+          onPressed: () {
+            _watch.reset();
+            _elapsed.value = _clock(_watch.elapsed);
+          },
+          child: ValueListenableBuilder<String>(
+            valueListenable: _elapsed,
+            builder: (_, time, __) => Text(time, key: const Key('present-time'), style: const TextStyle(color: Colors.white, fontFeatures: [ui.FontFeature.tabularFigures()])),
+          ),
+        ),
+        const SizedBox(width: 8),
         IconButton(
           key: const Key('present-second'),
           tooltip: _remote ? 'Zweiten Bildschirm beenden' : 'Auf zweiten Bildschirm',
@@ -264,11 +308,7 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
             behavior: HitTestBehavior.opaque,
             // Linkes Drittel zurück, sonst weiter; Wischen in beide Richtungen.
             onTapUp: (d) => d.localPosition.dx < MediaQuery.sizeOf(context).width / 3 ? _back() : _forward(),
-            onHorizontalDragEnd: (d) {
-              final v = d.primaryVelocity ?? 0;
-              if (v < 0) _forward();
-              if (v > 0) _back();
-            },
+            onHorizontalDragEnd: _swipe,
             child: _transitioned(),
           ),
         ),
@@ -312,13 +352,18 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
             ),
           ),
         Expanded(
-          child: Padding(
+          child: GestureDetector(
+            key: const Key('present-swipe'),
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragEnd: _swipe,
+            child: Padding(
             padding: const EdgeInsets.all(12),
             child: LayoutBuilder(
               builder: (_, box) => box.maxWidth > box.maxHeight
                   ? Row(children: [Expanded(flex: 3, child: _built()), const SizedBox(width: 12), Expanded(flex: 2, child: side)])
                   : Column(children: [Expanded(child: _built()), const SizedBox(height: 12), Expanded(child: side)]),
             ),
+          ),
           ),
         ),
         _bar(),
