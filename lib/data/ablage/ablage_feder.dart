@@ -18,7 +18,8 @@ abstract class FederFiles {
 
 enum FederKind {
   doc('Dokumente', '.fdoc'),
-  sheet('Tabellen', '.ftab');
+  sheet('Tabellen', '.ftab'),
+  pres('Präsentationen', '.fpres');
 
   const FederKind(this.root, this.extension);
 
@@ -30,6 +31,7 @@ enum FederKind {
     final n = name.toLowerCase();
     if (n.endsWith('.fdoc')) return FederKind.doc;
     if (n.endsWith('.ftab')) return FederKind.sheet;
+    if (n.endsWith('.fpres')) return FederKind.pres;
     return null;
   }
 }
@@ -161,7 +163,7 @@ abstract class AblageFeder {
   /// Der Inhalt wird vollständig entschlüsselt und gegen die Prüfsumme des Metas geprüft.
   static Future<AblageEdit> startEdit(AblageStore store, AblageDoc doc, FederFiles files, AblageEdits edits) async {
     final kind = FederKind.ofName(doc.name);
-    if (kind == null) throw const AblageException('Das ist kein Feder-Dokument und keine Feder-Tabelle.');
+    if (kind == null) throw const AblageException('Das ist keine Feder-Datei (Dokument, Tabelle oder Präsentation).');
     // Läuft schon eine Bearbeitung dieses Dokuments, wird sie fortgesetzt statt eine zweite Kopie anzulegen.
     for (final e in await edits.all()) {
       if (e.docId == doc.id && files.exists(e.workPath)) return e;

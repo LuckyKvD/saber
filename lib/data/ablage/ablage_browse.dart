@@ -60,6 +60,8 @@ abstract class AblageBrowse {
         return 'PDF';
       case 'fdoc':
         return 'Feder-Dokument';
+      case 'fpres':
+        return 'Feder-Präsentation';
       case 'ftab':
         return 'Feder-Tabelle';
       case 'sbn2' || 'sbn' || 'sba' || 'fba':

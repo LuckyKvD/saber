@@ -25,9 +25,14 @@ import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/ablage/ablage_share.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/net/net_blocked.dart';
+import 'package:saber/data/pptx/pptx_export.dart';
+import 'package:saber/data/pptx/pptx_import.dart';
+import 'package:saber/data/pptx/pres_codec.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/presentations.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
+import 'package:saber/pages/pptx/pres_editor_page.dart';
 import 'package:saber/pages/ablage_page.dart';
 import 'package:saber/pages/home/doc_templates.dart';
 import 'package:saber/pages/home/documents.dart';
@@ -164,7 +169,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     'Bild' => Icons.image_outlined,
     'Textdokument' || 'Feder-Dokument' => Icons.description_outlined,
     'Tabelle' || 'Feder-Tabelle' => Icons.table_chart_outlined,
-    'Präsentation' => Icons.slideshow_outlined,
+    'Präsentation' || 'Feder-Präsentation' => Icons.slideshow_outlined,
     'Audio' => Icons.audiotrack_outlined,
     'Video' => Icons.movie_outlined,
     'Archiv' => Icons.folder_zip_outlined,
@@ -511,8 +516,8 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
                 onTap: () => Navigator.pop(x, 'resolve'),
               ),
             if (!d.conflictCopy && FederKind.ofName(d.name) != null) ...[
-              ListTile(key: const Key('ablage-export-office'), leading: const Icon(Icons.file_present_outlined), title: Text(FederKind.ofName(d.name) == FederKind.doc ? 'Als Word-Kopie ablegen' : 'Als Excel-Kopie ablegen'), onTap: () => Navigator.pop(x, 'office')),
-              ListTile(key: const Key('ablage-export-odf'), leading: const Icon(Icons.file_present_outlined), title: Text(FederKind.ofName(d.name) == FederKind.doc ? 'Als OpenOffice-Kopie (.odt) ablegen' : 'Als OpenOffice-Kopie (.ods) ablegen'), onTap: () => Navigator.pop(x, 'odf')),
+              ListTile(key: const Key('ablage-export-office'), leading: const Icon(Icons.file_present_outlined), title: Text(switch (FederKind.ofName(d.name)!) { FederKind.doc => 'Als Word-Kopie ablegen', FederKind.sheet => 'Als Excel-Kopie ablegen', FederKind.pres => 'Als PowerPoint-Kopie ablegen' }), onTap: () => Navigator.pop(x, 'office')),
+              if (FederKind.ofName(d.name) != FederKind.pres) ListTile(key: const Key('ablage-export-odf'), leading: const Icon(Icons.file_present_outlined), title: Text(FederKind.ofName(d.name) == FederKind.doc ? 'Als OpenOffice-Kopie (.odt) ablegen' : 'Als OpenOffice-Kopie (.ods) ablegen'), onTap: () => Navigator.pop(x, 'odf')),
             ],
             if (!d.conflictCopy && _importable.contains(AblageBrowse.extOf(d.name)))
               ListTile(key: const Key('ablage-import-feder'), leading: const Icon(Icons.transform), title: const Text('In Feder-Format umwandeln (Kopie)'), subtitle: const Text('Das Original bleibt unverändert daneben.'), onTap: () => Navigator.pop(x, 'import')),
@@ -610,7 +615,9 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     await editAblageDoc(
       context,
       d,
-      openEditor: (path) => context.push(sheet ? RoutePaths.sheetPath(path) : RoutePaths.docPath(path)),
+      openEditor: (path) => AblageBrowse.extOf(d.name) == 'fpres'
+          ? PresEditorPage.open(context, path)
+          : context.push(sheet ? RoutePaths.sheetPath(path) : RoutePaths.docPath(path)),
     );
     if (mounted) unawaited(_load(quiet: true));
   }
@@ -674,7 +681,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
 
   Future<void> _open(AblageDoc d) async {
     final ext = AblageBrowse.extOf(d.name);
-    if (ext == 'fdoc' || ext == 'ftab') {
+    if (FederKind.ofName(d.name) != null) {
       await _editFeder(d);
       return;
     }
@@ -733,7 +740,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     }
 
     final type = attachmentTypeOf(d.name);
-    if (type != AttachmentType.other && d.size <= 64 * 1024 * 1024) {
+    if ((type != AttachmentType.other || AblageBrowse.extOf(d.name) == 'pptx') && d.size <= 64 * 1024 * 1024) {
       await openAttachmentBytes(context, d.name, await opened.readAsBytes(), openExternal: external);
     } else {
       await external();
@@ -757,7 +764,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     });
   }
 
-  static const _importable = {'docx', 'odt', 'xlsx', 'ods'};
+  static const _importable = {'docx', 'odt', 'xlsx', 'ods', 'pptx'};
 
   /// Legt aus einem Feder-Dokument/einer -Tabelle eine Word-/Excel- bzw. OpenDocument-Kopie daneben (das Original bleibt).
   Future<void> _exportCopy(AblageDoc d, {required bool odf}) async {
@@ -768,7 +775,10 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       if (bytes == null || !mounted) return;
       final Uint8List out;
       final String ext;
-      if (kind == FederKind.doc) {
+      if (kind == FederKind.pres) {
+        out = PptxExport.build(PresCodec.decode(utf8.decode(bytes)));
+        ext = '.pptx';
+      } else if (kind == FederKind.doc) {
         final doc = FederDoc.fromJsonString(utf8.decode(bytes));
         out = odf ? OdtExport.build(doc) : DocxExport.bytes(doc);
         ext = odf ? '.odt' : '.docx';
@@ -803,6 +813,11 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
           out = Uint8List.fromList(utf8.encode(r.doc.toJsonString()));
           notes = r.notes;
           newExt = FederKind.doc.extension;
+        case 'pptx':
+          final deck = PptxImport.parse(bytes);
+          out = Uint8List.fromList(utf8.encode(PresCodec.encode(deck)));
+          notes = [...deck.notes, 'Animationen, Übergänge, Videos und Folienvorlagen werden nicht übernommen.'];
+          newExt = FederKind.pres.extension;
         case 'odt':
           final r = OdtImport.parse(bytes);
           out = Uint8List.fromList(utf8.encode(r.doc.toJsonString()));
@@ -881,6 +896,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
             ListTile(key: const Key('ablage-add-extern'), leading: const Icon(Icons.upload_file), title: const Text('Externe Dateien hinzufügen'), onTap: () => Navigator.pop(x, 'files')),
             ListTile(key: const Key('ablage-add-doc'), leading: const Icon(Icons.description_outlined), title: const Text('Neues Dokument'), onTap: () => Navigator.pop(x, 'doc')),
             ListTile(key: const Key('ablage-add-sheet'), leading: const Icon(Icons.table_chart_outlined), title: const Text('Neue Tabelle'), onTap: () => Navigator.pop(x, 'sheet')),
+            ListTile(key: const Key('ablage-add-pres'), leading: const Icon(Icons.slideshow), title: const Text('Neue Präsentation'), onTap: () => Navigator.pop(x, 'pres')),
           ],
         ),
       ),
@@ -895,6 +911,8 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
         await _newFeder(FederKind.doc);
       case 'sheet':
         await _newFeder(FederKind.sheet);
+      case 'pres':
+        await _newFeder(FederKind.pres);
     }
   }
 
@@ -923,14 +941,15 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
         if (pick.isNotEmpty) template = pick;
       }
     }
-    final raw = await _askText(kind == FederKind.doc ? 'Neues Dokument' : 'Neue Tabelle', kind == FederKind.doc ? 'Neues Dokument' : 'Neue Tabelle');
+    final title = switch (kind) { FederKind.doc => 'Neues Dokument', FederKind.sheet => 'Neue Tabelle', FederKind.pres => 'Neue Präsentation' };
+    final raw = await _askText(title, title);
     final base = raw == null ? null : AblageBrowse.cleanFileName(raw);
     if (base == null) return;
     final name = base.toLowerCase().endsWith(kind.extension) ? base : '$base${kind.extension}';
     try {
       final store = await AblageService.open();
       final FederDoc fresh = template == null ? FederDoc() : (await Documents.load('${Documents.templatesDir}/$template')).instantiate();
-      final bytes = Uint8List.fromList(utf8.encode(kind == FederKind.doc ? fresh.toJsonString() : Workbook().toJsonString()));
+      final bytes = Uint8List.fromList(utf8.encode(switch (kind) { FederKind.doc => fresh.toJsonString(), FederKind.sheet => Workbook().toJsonString(), FederKind.pres => PresCodec.encode(PresCodec.blank()) }));
       final r = await AblageFeder.put(store, name: name, bytes: bytes, folder: _folder, existing: _scan?.docs ?? const []);
       AblageAuto.requestSoon();
       await _load(quiet: true);
@@ -938,7 +957,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       final d = _scan?.docs.where((x) => x.metaFile == r.native.metaFile).firstOrNull ?? r.native;
       await _editFeder(d);
     } on Object catch (e) {
-      await _problem('Nicht angelegt', 'Das neue ${kind == FederKind.doc ? 'Dokument' : 'Tabelle'} konnte nicht angelegt werden: $e');
+      await _problem('Nicht angelegt', '$title: Anlegen ist nicht gelungen. $e');
     }
   }
 

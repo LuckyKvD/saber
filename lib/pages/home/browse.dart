@@ -6,6 +6,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:saber/data/presentations.dart';
 import 'package:saber/components/home/local_migration_status.dart';
 import 'package:saber/components/home/delete_note_button.dart';
 import 'package:saber/components/home/export_note_button.dart';
@@ -112,12 +113,12 @@ class _BrowsePageState extends State<BrowsePage> {
 
     if ((path == null || path!.isEmpty) && !favShelf) {
       rootFolders = [
-        ...?children?.directories.where((f) => f != Diary.rootName && f != Documents.rootName && f != Sheets.rootName && f != PdfStateSync.dirName && f != VoiceNotes.rootName),
+        ...?children?.directories.where((f) => f != Diary.rootName && f != Documents.rootName && f != Sheets.rootName && f != Presentations.rootName && f != PdfStateSync.dirName && f != VoiceNotes.rootName),
       ];
     } else {
       final root = await FileManager.getChildrenOfDirectory('/');
       rootFolders = [
-        ...?root?.directories.where((f) => f != Diary.rootName && f != Documents.rootName && f != Sheets.rootName && f != PdfStateSync.dirName && f != VoiceNotes.rootName),
+        ...?root?.directories.where((f) => f != Diary.rootName && f != Documents.rootName && f != Sheets.rootName && f != Presentations.rootName && f != PdfStateSync.dirName && f != VoiceNotes.rootName),
       ];
     }
 

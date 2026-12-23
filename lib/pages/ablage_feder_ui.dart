@@ -94,7 +94,8 @@ Future<bool> moveFederFileToAblage(BuildContext context, {required FederKind kin
     if (bytes == null || bytes.isEmpty) throw const AblageException('Die Datei ist leer oder nicht lesbar. Nichts wurde verändert.');
     String? offName;
     Uint8List? offBytes;
-    if (office) {
+    // Präsentationen kommen nie auf diesem Weg hierher (nur die alten Listen für Dokumente und Tabellen).
+    if (office && kind != FederKind.pres) {
       try {
         final base = name.substring(0, name.length - kind.extension.length);
         if (kind == FederKind.doc) {

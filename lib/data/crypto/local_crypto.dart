@@ -21,7 +21,7 @@ class LocalCrypto {
   /// Dateien, die lokal verschlüsselt werden: Notizen, alte JSON-Notizen,
   /// Vorschaubilder, Anhänge (`.sbn2.0`, `.sbn2.p` …), Tagebuch-Videos (`.mp4`) und
   /// Sprachnotizen (`.m4a`) und Anhänge an Aufgaben/Termine (`.fatt`) sowie abgeschriebene Sprachnotizen (`.ftxt`).
-  static final _encryptablePath = RegExp(r'(\.sbn2?(\.[\dpc]+)?|\.ort|\.fdoc|\.ftab|\.fdict|\.ftxt|\.mp4|\.m4a|\.fatt)$');
+  static final _encryptablePath = RegExp(r'(\.sbn2?(\.[\dpc]+)?|\.ort|\.fdoc|\.ftab|\.fpres|\.fdict|\.ftxt|\.mp4|\.m4a|\.fatt)$');
 
   /// Interne Abgleichsdateien (`/_Spiele/spiele.<Gerät>.json`, Launcher, Lesezustand, Erinnerungen …)
   /// und Bilder der Bildersammlung (`/_Bilder/….img`, `/_Karten/….img`). Beides liest und schreibt Feder

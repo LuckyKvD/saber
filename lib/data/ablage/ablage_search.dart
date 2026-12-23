@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:saber/data/pptx/pptx_model.dart';
+import 'package:saber/data/pptx/pres_codec.dart';
 import 'package:archive/archive.dart';
 import 'package:saber/data/ablage/ablage_crypto.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
@@ -27,7 +29,7 @@ abstract class AblageTextExtractor {
   /// Dateiarten, aus denen Text gelesen werden kann.
   static bool supports(String name) {
     final e = ext(name);
-    return _plain.contains(e) || _markup.contains(e) || const {'fdoc', 'ftab', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'pdf'}.contains(e);
+    return _plain.contains(e) || _markup.contains(e) || const {'fdoc', 'ftab', 'fpres', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'pdf'}.contains(e);
   }
 
   /// [pdf] liest Text aus einer PDF (in der App über pdfrx); ohne Angabe bleibt PDF ohne Text.
@@ -40,6 +42,23 @@ abstract class AblageTextExtractor {
       t = _stripTags(utf8.decode(bytes, allowMalformed: true));
     } else if (e == 'fdoc') {
       t = fdocText(utf8.decode(bytes, allowMalformed: true));
+    } else if (e == 'fpres') {
+      try {
+        final deck = PresCodec.decode(utf8.decode(bytes, allowMalformed: true));
+        t = [
+          for (final s in deck.slides) ...[
+            for (final o in s.shapes) ...[
+              for (final p in o.paras) p.text,
+              for (final r in o.table?.rows ?? const <PptxRow>[])
+                for (final c in r.cells)
+                  for (final p in c.paras) p.text,
+            ],
+            s.notes,
+          ],
+        ].where((x) => x.isNotEmpty).join('\n');
+      } on Object {
+        t = '';
+      }
     } else if (e == 'ftab') {
       t = ftabText(utf8.decode(bytes, allowMalformed: true));
     } else if (e == 'docx') {

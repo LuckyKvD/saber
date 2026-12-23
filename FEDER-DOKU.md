@@ -2225,3 +2225,13 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Gelingt das nicht, zeigt Feder an, welche Bildschirme Android meldet.
 - Beim Wechsel in eine andere App bleibt die letzte Folie auf dem zweiten Bildschirm stehen, bis die Präsentation beendet wird.
 - Übertragen wird ein Standbild je Folie; Videos, Übergänge und Animationen gibt es noch nicht.
+
+## Version 1.61.0 – Feder-Präsentationen (PowerPoint Stufe 2)
+
+- Ablage → Plus → „Neue Präsentation“. Eigenes Format `.fpres`, verschlüsselt und mit Abgleich wie Dokumente und Tabellen.
+- Editor: Folien anlegen, duplizieren, verschieben, löschen; Textfelder und Bilder (Galerie, Kamera) einfügen, ziehen und in der Größe ändern; Schriftgröße, fett, kursiv, Farbe, Ausrichtung, Füllung, Folienhintergrund; Notizen; Rückgängig; Speichern von selbst; Vollbild und zweiter Bildschirm.
+- PowerPoint-Datei in der Ablage: Antippen öffnet sie direkt in Feder (keine App-Auswahl mehr). Langes Drücken bzw. Menü → „In Feder-Format umwandeln (Kopie)“ macht sie bearbeitbar; das Original bleibt.
+- Präsentation → Menü → „Als PowerPoint-Kopie ablegen“.
+- Beim Umwandeln entfallen Animationen, Übergänge, Videos, Diagramme und Folienvorlagen. Die Formatierung gilt je Textfeld.
+- Tabellen werden angezeigt, aber noch nicht bearbeitet; Aufzählungen ebenso (Stufe 3).
+- Alle Geräte auf denselben Stand bringen, bevor Präsentationen abgeglichen werden.

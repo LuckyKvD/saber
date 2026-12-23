@@ -97,6 +97,25 @@ class PptxShape {
   final PptxTable? table;
   final String? label;
 
+  PptxShape copyWith({double? x, double? y, double? w, double? h, int? fill, bool clearFill = false, List<PptxPara>? paras}) => PptxShape(
+    kind: kind,
+    x: x ?? this.x,
+    y: y ?? this.y,
+    w: w ?? this.w,
+    h: h ?? this.h,
+    rot: rot,
+    fill: clearFill ? null : fill ?? this.fill,
+    line: line,
+    lineWidth: lineWidth,
+    geom: geom,
+    paras: paras ?? this.paras,
+    anchor: anchor,
+    insets: insets,
+    image: image,
+    table: table,
+    label: label,
+  );
+
   bool get hasText => paras.any((p) => p.text.trim().isNotEmpty);
 }
 
@@ -106,6 +125,14 @@ class PptxSlide {
   final int? background;
   final Uint8List? backgroundImage;
   final String notes;
+
+  /// Eine geänderte Kopie. Mit [background] entfällt ein Hintergrundbild.
+  PptxSlide copyWith({List<PptxShape>? shapes, int? background, String? notes}) => PptxSlide(
+    shapes: shapes ?? this.shapes,
+    background: background ?? this.background,
+    backgroundImage: background == null ? backgroundImage : null,
+    notes: notes ?? this.notes,
+  );
 
   /// Der erste Text, der wie eine Überschrift aussieht (für Titelzeile und Tests).
   String get title {

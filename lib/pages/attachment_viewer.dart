@@ -1,4 +1,7 @@
 import 'dart:typed_data';
+import 'package:saber/data/pptx/pptx_import.dart';
+import 'package:saber/data/pptx/pptx_model.dart';
+import 'package:saber/pages/pptx/pptx_viewer_page.dart';
 import 'package:saber/components/scroll_actions.dart';
 
 import 'package:go_router/go_router.dart';
@@ -36,6 +39,16 @@ Future<void> openAttachment(BuildContext context, String path) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final nav = Navigator.of(context);
   void say(String m) => messenger?.showSnackBar(SnackBar(content: Text(m)));
+  if (name.toLowerCase().endsWith('.pptx')) {
+    final bytes = await FileManager.readFile(path);
+    if (bytes != null && context.mounted) {
+      await openAttachmentBytes(context, name, bytes, openExternal: () async {
+        final err = await Attachments.open(path);
+        if (err != null) say(err);
+      });
+      return;
+    }
+  }
   switch (attachmentTypeOf(name)) {
     case AttachmentType.image || AttachmentType.pdf:
       await nav.push<void>(MaterialPageRoute(builder: (_) => AttachmentViewerPage(path: path)));
@@ -53,6 +66,7 @@ Future<void> openAttachment(BuildContext context, String path) async {
 /// [openExternal] übergibt an eine andere App.
 Future<void> openAttachmentBytes(BuildContext context, String name, Uint8List bytes, {required Future<void> Function() openExternal}) async {
   final nav = Navigator.of(context);
+  if (await _openPresentation(context, name, bytes, openExternal)) return;
   switch (attachmentTypeOf(name)) {
     case AttachmentType.image || AttachmentType.pdf:
       await nav.push<void>(MaterialPageRoute(builder: (_) => AttachmentViewerPage.bytes(name: name, bytes: bytes, openExternal: openExternal)));
@@ -63,6 +77,21 @@ Future<void> openAttachmentBytes(BuildContext context, String name, Uint8List by
     case AttachmentType.other:
       await openExternal();
   }
+}
+
+/// PowerPoint direkt in Feder zeigen. Nur wenn die Datei nicht lesbar ist, geht sie an eine andere App.
+Future<bool> _openPresentation(BuildContext context, String name, Uint8List bytes, Future<void> Function() openExternal) async {
+  if (!name.toLowerCase().endsWith('.pptx')) return false;
+  final PptxDeck deck;
+  try {
+    deck = PptxImport.parse(bytes);
+  } catch (e) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('$e')));
+    await openExternal();
+    return true;
+  }
+  await PptxViewerPage.open(context, deck, name);
+  return true;
 }
 
 Future<void> _importAndOpen(BuildContext context, String path, String name, {required bool word, Uint8List? data}) async {
