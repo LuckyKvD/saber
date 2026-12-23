@@ -539,6 +539,7 @@ class MainActivity: FlutterFragmentActivity() {
         extFile.register(flutterEngine)
         health.register(flutterEngine)
         secondScreen.register(flutterEngine)
+        FastCrypto.register(flutterEngine)
         registerFrameChannel(flutterEngine)
         registerPipChannel(flutterEngine)
         voice.register(flutterEngine)

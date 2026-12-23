@@ -111,10 +111,11 @@ Future<void> editAblageDoc(
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(duration: const Duration(minutes: 2), content: Text('„${AblageRef.title(edit.name)}“ wird gespeichert …')));
   }
+  final clock = Stopwatch()..start();
   try {
     // Erst wenn der Editor wirklich zu und fertig gespeichert ist.
     await EditSessions.closed(path);
-    await finishAblageEdit(context, edit);
+    await finishAblageEdit(context, edit, took: clock);
   } finally {
     _saving.remove(edit.docId);
     done.complete();
@@ -122,7 +123,7 @@ Future<void> editAblageDoc(
 }
 
 /// Schließt eine Bearbeitung ab und meldet das Ergebnis.
-Future<void> finishAblageEdit(BuildContext context, AblageEdit edit, {bool quiet = false}) async {
+Future<void> finishAblageEdit(BuildContext context, AblageEdit edit, {bool quiet = false, Stopwatch? took}) async {
   try {
     final store = await AblageService.open();
     final edits = await AblageService.edits();
@@ -137,7 +138,9 @@ Future<void> finishAblageEdit(BuildContext context, AblageEdit edit, {bool quiet
       case EditOutcome.unchanged:
         _snack(context, 'Keine Änderung, die Ablage bleibt wie sie war.');
       case EditOutcome.saved:
-        _snack(context, '„${edit.name}“ ist als neue Fassung in der Ablage gespeichert (die alte bleibt erhalten).');
+        // Dauer und Größe helfen, lahme Stellen zu finden.
+        final info = took == null || r.doc == null ? '' : ' Dauer ${(took.elapsedMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',')} s bei ${(r.doc!.size / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',')} MB.';
+        _snack(context, '„${edit.name}“ ist als neue Fassung in der Ablage gespeichert.$info');
       case EditOutcome.savedAsCopy:
         await _problem(context, 'Zwei Fassungen', 'Während der Bearbeitung hat sich dieses Dokument in der Ablage geändert. Deine Fassung liegt als eigene Datei „${r.doc?.name}“ in der Ablage. Beide sind erhalten.');
       case EditOutcome.savedAsNew:

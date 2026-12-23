@@ -2296,3 +2296,9 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Beim Start der Präsentation: ab dieser Folie oder von Anfang an.
 - Tabellen auf Folien: Gestaltungen mit abwechselnden Zeilen oder Spalten.
 - Die Dashboard-Kacheln „Dokument“ und „Tabelle“ sind entfernt.
+
+## Version 1.67.1 – Schnelleres Speichern und Laden
+
+- Ver- und Entschlüsseln (lokale Dateien und Ablage) läuft über die Krypto von Android. Aufbau und Dateiformat bleiben byte-gleich (XChaCha20-Poly1305). Vor der ersten Benutzung wird gegen die Dart-Fassung verglichen; passt etwas nicht, rechnet Feder wie bisher.
+- Präsentationen werden beim Bearbeiten erst nach 3 Sekunden Ruhe zwischengespeichert (vorher 1 Sekunde).
+- Nach dem Speichern in die Ablage nennt die Meldung Dauer und Größe.

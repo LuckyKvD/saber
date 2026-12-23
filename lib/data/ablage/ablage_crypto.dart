@@ -2,6 +2,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:saber/data/crypto/fast_xchacha.dart';
 
 /// Verschlüsselung der Ablage: XChaCha20-Poly1305 in Blöcken zu 1 MiB.
 ///
@@ -128,11 +129,17 @@ abstract class AblageCrypto {
   }
 
   /// Wie [sealBlockWithKey], aber in einem eigenen Isolate (große Blöcke ruckeln sonst die Oberfläche).
-  static Future<Uint8List> sealBlock(Uint8List key, Uint8List header, int index, bool last, Uint8List plain) =>
-      Isolate.run(() => sealBlockWithKey(key, header, index, last, plain));
+  static Future<Uint8List> sealBlock(Uint8List key, Uint8List header, int index, bool last, Uint8List plain) async {
+    final p = parseHeader(header);
+    return await FastXChaCha.seal(key, _nonce(p.noncePrefix, index), _aad(header, index, last), plain) ??
+        await Isolate.run(() => sealBlockWithKey(key, header, index, last, plain));
+  }
 
-  static Future<Uint8List> openBlock(Uint8List key, Uint8List header, int index, bool last, Uint8List sealed) =>
-      Isolate.run(() => openBlockWithKey(key, header, index, last, sealed));
+  static Future<Uint8List> openBlock(Uint8List key, Uint8List header, int index, bool last, Uint8List sealed) async {
+    final p = parseHeader(header);
+    return await FastXChaCha.open(key, _nonce(p.noncePrefix, index), _aad(header, index, last), sealed) ??
+        await Isolate.run(() => openBlockWithKey(key, header, index, last, sealed));
+  }
 
   // ---- Ganze kleine Blobs im Speicher (Meta) -----------------------------------------------------
 

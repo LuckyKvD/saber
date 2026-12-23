@@ -2,6 +2,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:saber/data/crypto/fast_xchacha.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/prefs.dart';
@@ -62,6 +63,17 @@ class LocalCrypto {
       FederSession.masterKey,
     );
     final input = plain is Uint8List ? plain : Uint8List.fromList(plain);
+    if (await FastXChaCha.usable) {
+      final nonce = Xchacha20.poly1305Aead().newNonce();
+      final sealed = await FastXChaCha.seal(keyBytes, nonce, _magic, input);
+      if (sealed != null) {
+        return (BytesBuilder(copy: false)
+              ..add(_magic)
+              ..add(nonce)
+              ..add(sealed))
+            .toBytes();
+      }
+    }
     return Isolate.run(() => encryptWithKey(keyBytes, input));
   }
 
@@ -70,6 +82,15 @@ class LocalCrypto {
       FederSession.masterKey,
     );
     final input = data is Uint8List ? data : Uint8List.fromList(data);
+    if (isEncrypted(input) && input.length >= _overhead && await FastXChaCha.usable) {
+      final clear = await FastXChaCha.open(
+        keyBytes,
+        Uint8List.sublistView(input, _magic.length, _magic.length + 24),
+        _magic,
+        Uint8List.sublistView(input, _magic.length + 24),
+      );
+      if (clear != null) return clear;
+    }
     return Isolate.run(() => decryptWithKey(keyBytes, input));
   }
 
