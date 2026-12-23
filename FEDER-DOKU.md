@@ -2277,3 +2277,4 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Tippstreifen, Mail, Anhänge, News und Vorlagen legen ihre Dateien in der Ablage an (Ordner „Tippstreifen“, „Mails“, „Anhänge“, „News“).
 - Die Menüpunkte für alte Dokumente und Tabellen entfallen. „Alte Bereiche leeren …“ löscht die Reste nach Rückfrage.
 - Tabellenteile für Präsentationen und Dokumente werden mit dem Finger markiert; bei Dokumenten in Präsentationen tippt man Absätze an.
+- Präsentationen: Die Schriftfarbe wirkt jetzt auch ohne Markierung (ganzes Textfeld).

@@ -97,10 +97,18 @@ class PresRichController extends TextEditingController {
     return _styleAt(s.start);
   }
 
-  /// Ändert die markierten Zeichen, ohne Markierung das nächste Getippte.
-  void applyStyle(PptxRun Function(PptxRun) change) {
+  /// Ändert die markierten Zeichen, ohne Markierung das nächste Getippte,
+  /// mit [allIfCollapsed] stattdessen das ganze Feld.
+  void applyStyle(PptxRun Function(PptxRun) change, {bool allIfCollapsed = false}) {
     final s = selection;
-    if (s.isValid && !s.isCollapsed) {
+    if (allIfCollapsed && (!s.isValid || s.isCollapsed)) {
+      _pending = change(current);
+      _base = change(_base);
+      for (var i = 0; i < _styles.length; i++) {
+        _styles[i] = change(_styles[i]);
+      }
+      revision++;
+    } else if (s.isValid && !s.isCollapsed) {
       for (var i = s.start; i < s.end && i < _styles.length; i++) {
         _styles[i] = change(_styles[i]);
       }

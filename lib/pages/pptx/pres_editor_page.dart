@@ -87,6 +87,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   /// Das Objekt, dessen Text gerade auf der Folie bearbeitet wird.
   int? _editing;
   PresRichController? _rich;
+  TextSelection? _marked;
   final _textFocus = FocusNode();
   var _seenRevision = 0;
   var _editRemembered = false;
@@ -597,11 +598,11 @@ class _PresEditorPageState extends State<PresEditorPage> {
   }
 
   /// Ändert das Aussehen aller Abschnitte des gewählten Textfelds.
-  void _style({PptxRun Function(PptxRun)? run, int Function(int)? align}) {
+  void _style({PptxRun Function(PptxRun)? run, int Function(int)? align, bool allIfCollapsed = false}) {
     final rich = _rich;
     if (rich != null) {
       // Schrift gilt für die Markierung, die Ausrichtung für deren Absätze.
-      if (run != null) rich.applyStyle(run);
+      if (run != null) rich.applyStyle(run, allIfCollapsed: allIfCollapsed);
       if (align != null) {
         rich.changeLines((paras) => [for (final p in paras) PptxPara(p.runs, align: align(p.align), bullet: p.bullet, level: p.level)]);
       }
@@ -699,10 +700,11 @@ class _PresEditorPageState extends State<PresEditorPage> {
   Widget _button(String key, String tip, IconData icon, VoidCallback? onPressed, {bool active = false}) =>
       IconButton(key: Key(key), tooltip: tip, icon: Icon(icon), isSelected: active, onPressed: onPressed);
 
-  Widget _colorMenu(String key, String tip, IconData icon, void Function(int?) pick, {bool none = false, String noneLabel = 'Keine Füllung'}) => PopupMenuButton<String>(
+  Widget _colorMenu(String key, String tip, IconData icon, void Function(int?) pick, {bool none = false, String noneLabel = 'Keine Füllung', VoidCallback? onOpened}) => PopupMenuButton<String>(
     key: Key(key),
     tooltip: tip,
     icon: Icon(icon),
+    onOpened: onOpened,
     onSelected: (n) => pick(_colors[n]),
     itemBuilder: (_) => [
       if (none) PopupMenuItem(value: 'keine', child: Text(noneLabel)),
@@ -779,9 +781,14 @@ class _PresEditorPageState extends State<PresEditorPage> {
             _button('pres-larger', 'Schrift größer', Icons.text_increase, () => _style(run: (r) => _with(r, size: (r.size + 2).clamp(8, 200)))),
             _button('pres-bold', 'Fett', Icons.format_bold, () => _style(run: (r) => _with(r, bold: !run.bold)), active: run.bold),
             _button('pres-italic', 'Kursiv', Icons.format_italic, () => _style(run: (r) => _with(r, italic: !run.italic)), active: run.italic),
+            // Ohne Markierung färbt sich das ganze Feld. Die Markierung wird gemerkt,
+            // weil das Menü dem Textfeld den Fokus nimmt.
             _colorMenu('pres-color', 'Schriftfarbe', Icons.format_color_text, (c) {
-              if (c != null) _style(run: (r) => _with(r, color: c));
-            }),
+              if (c == null) return;
+              final rich = _rich, marked = _marked;
+              if (rich != null && marked != null && marked.isValid && marked.end <= rich.text.length) rich.selection = marked;
+              _style(run: (r) => _with(r, color: c), allIfCollapsed: true);
+            }, onOpened: () => _marked = _rich?.selection),
             _button('pres-align', 'Ausrichtung', Icons.format_align_center, () => _style(align: (a) => (a + 1) % 3)),
             if (text) ...[
               _button('pres-bullets', 'Aufzählung', Icons.format_list_bulleted, () => _list(PresOps.toggleBullets), active: _rich != null ? _rich!.currentLine.bullet != null && !RegExp(r'^\d+\.$').hasMatch(_rich!.currentLine.bullet!) : s.paras.isNotEmpty && s.paras.every(PresOps.isBulleted)),

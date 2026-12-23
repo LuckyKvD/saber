@@ -9,6 +9,7 @@ import 'package:saber/data/pptx/pptx_import.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/pres_codec.dart';
 import 'package:saber/data/pptx/pres_links.dart';
+import 'package:saber/data/pptx/pres_rich_text.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/pages/pptx/pptx_present_page.dart';
 import 'package:saber/pages/pptx/pres_editor_page.dart';
@@ -152,6 +153,15 @@ void main() {
     await tester.tap(find.byKey(const Key('pick-ok')));
     await tester.pumpAndSettle();
     expect(picked!.range, 'A1:B2');
+  });
+
+  test('Schriftfarbe: ohne Markierung das ganze Feld, sonst nur die Markierung', () {
+    final rich = PresRichController(const [PptxPara([PptxRun('Hallo Welt')])]);
+    rich.applyStyle((r) => r.copyWith(color: 0xFFC00000), allIfCollapsed: true);
+    expect(rich.toParas().single.runs.single.color, 0xFFC00000);
+    rich.selection = const TextSelection(baseOffset: 0, extentOffset: 5);
+    rich.applyStyle((r) => r.copyWith(color: 0xFF2E7D32), allIfCollapsed: true);
+    expect(rich.toParas().single.runs.map((r) => r.color), [0xFF2E7D32, 0xFFC00000]);
   });
 
   test('OpenDocument hin und zurück', () {
