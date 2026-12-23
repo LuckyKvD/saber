@@ -34,7 +34,7 @@ class MediaSavePlan {
   static final _seasonDir = RegExp(r'^(season|staffel)([ ._-]*)(\d{1,2})$', caseSensitive: false);
 
   /// Vergleichsform eines Seriennamens: ohne Jahr, Satzzeichen und Großschreibung.
-  static String _key(String s) => s.toLowerCase().replaceAll(RegExp(r'[\(\[]\s*\d{4}\s*[\)\]]\s*$'), '').replaceAll(RegExp(r'[^a-z0-9äöüß]+'), '');
+  static String seriesKey(String s) => s.toLowerCase().replaceAll(RegExp(r'[\(\[]\s*\d{4}\s*[\)\]]\s*$'), '').replaceAll(RegExp(r'[^a-z0-9äöüß]+'), '');
 
   /// [dirs] sind die vorhandenen Ordner der Bibliothek (relativ zur Wurzel).
   static MediaSavePlan episode({required String folder, required String series, required int season, required int episode, String episodeTitle = '', List<String> dirs = const []}) {
@@ -45,8 +45,8 @@ class MediaSavePlan {
 
     // Gibt es die Serie schon? Zuerst der gewählte Ordner selbst und darunter,
     // sonst irgendwo in der Bibliothek.
-    final want = _key(s);
-    final matches = [for (final d in dirs) if (want.isNotEmpty && _key(last(d)) == want) d]
+    final want = seriesKey(s);
+    final matches = [for (final d in dirs) if (want.isNotEmpty && seriesKey(last(d)) == want) d]
       ..sort((a, b) {
         int rank(String d) => d == f ? 0 : (d.startsWith('$f/') ? 1 : 2);
         return rank(a) != rank(b) ? rank(a) - rank(b) : a.length - b.length;

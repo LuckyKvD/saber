@@ -8,6 +8,7 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/kino/kino_parse.dart';
+import 'package:saber/data/kino/series_groups.dart';
 import 'package:saber/data/kino/tmdb.dart';
 import 'package:saber/data/kino/trakt.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
@@ -311,6 +312,7 @@ class KinoLibrary extends ChangeNotifier {
             modified: ((m['modified'] as num?) ?? -1).toInt(),
           ),
       ];
+      _mergeSeriesData();
       await _save();
       status = '${files.length} Videos';
     } on Object catch (e) {
@@ -325,13 +327,9 @@ class KinoLibrary extends ChangeNotifier {
 
   List<KinoEntry> get entries {
     final movies = <String, KinoEntry>{};
-    final series = <String, KinoEntry>{};
     for (final f in files) {
       final n = f.name;
-      if (n.kind == KinoKind.episode) {
-        final k = 's|${n.key}';
-        (series[k] ??= KinoEntry(key: k, isSeries: true, title: n.title, year: n.year, files: [])).files.add(f);
-      } else {
+      if (n.kind != KinoKind.episode) {
         final k = 'm|${n.key}';
         // Gleicher Film doppelt: die größere Datei zählt (wie bei der Kodi-Ablage).
         final old = movies[k];
@@ -340,7 +338,53 @@ class KinoLibrary extends ChangeNotifier {
         }
       }
     }
-    return [...movies.values, ...series.values];
+    return [...movies.values, for (final g in groupSeries(files.where((f) => f.name.kind == KinoKind.episode))) _seriesEntry(g)];
+  }
+
+  /// Der Schlüssel, unter dem die Angaben zur Serie liegen: eigene Eingaben
+  /// zuerst, dann Daten der Filmdatenbank, dann der Name mit Jahr.
+  String _primaryKey(Map<String, List<KinoFile>> group) {
+    int score(String k) =>
+        (favorites.contains(k) || myRating.containsKey(k) || customTitle.containsKey(k) || customGenres.containsKey(k) || categoryOverride.containsKey(k) ? 8 : 0) +
+        (meta.containsKey(k) ? 4 : 0) +
+        (group[k]!.first.name.year != null ? 2 : 0);
+    return group.keys.reduce((a, b) => score(b) > score(a) || (score(b) == score(a) && group[b]!.length > group[a]!.length) ? b : a);
+  }
+
+  KinoEntry _seriesEntry(Map<String, List<KinoFile>> group) {
+    final key = _primaryKey(group);
+    final name = group[key]!.first.name;
+    return KinoEntry(
+      key: key,
+      isSeries: true,
+      title: name.title,
+      year: name.year ?? group.values.map((l) => l.first.name.year).nonNulls.firstOrNull,
+      files: [for (final l in group.values) ...l],
+    );
+  }
+
+  /// Nach dem Neueinlesen: Angaben zusammengeführter Doppel ziehen zum
+  /// verbleibenden Eintrag um. Vorhandenes wird nicht überschrieben.
+  void _mergeSeriesData() {
+    for (final group in groupSeries(files.where((f) => f.name.kind == KinoKind.episode))) {
+      if (group.length < 2) continue;
+      final to = _primaryKey(group);
+      void move<V>(Map<String, V> m, String from) {
+        final v = m.remove(from);
+        if (v != null) m.putIfAbsent(to, () => v);
+      }
+
+      for (final from in group.keys) {
+        if (from == to) continue;
+        if (favorites.remove(from)) favorites.add(to);
+        move(myRating, from);
+        move(customTitle, from);
+        move(customGenres, from);
+        move(categoryOverride, from);
+        move(meta, from);
+        notFound.remove(from);
+      }
+    }
   }
 
   /// Automatisch: Filme ohne „Name (Jahr)“ kommen zu „Eigene Filme“, Serien zu „Serien“.

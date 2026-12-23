@@ -2257,6 +2257,7 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Vortrag: Wischen auch in der Vortragsansicht, Anzeige der Dauer (Antippen beginnt neu), Antippen der Seitenzahl springt zu einer Folie.
 - Bearbeiten: Folienzähler mit Sprung, Wischen auf der Folie, Suche in Texten, Tabellen und Notizen.
 - Würfel-Übergang räumlicher, neue Animation „Pixel-Aufbau“.
+- Kino: Eine Serie erscheint nicht mehr doppelt, wenn ihre Dateinamen voneinander abweichen (mit und ohne Jahr, andere Satzzeichen). Favorit, Bewertung und eigener Titel ziehen beim Neueinlesen mit um.
 - Ordnerlisten werden nicht mehr nach 150 Einträgen abgeschnitten.
 
 ## Version 1.63.0 – Text auf der Folie, mehr Übergänge, Animationen
