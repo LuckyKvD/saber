@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart' show TextDecoration;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/pages/pptx/pptx_present_page.dart';
 
 /// Eine Folie, maßstabsgetreu in ihr Seitenverhältnis eingepasst.
 class PptxSlideView extends StatelessWidget {
@@ -266,6 +267,13 @@ class _PptxViewerPageState extends State<PptxViewerPage> {
     );
   }
 
+  Future<void> _present({required bool secondScreen}) async {
+    final last = await Navigator.of(context).push<int>(
+      MaterialPageRoute<int>(builder: (_) => PptxPresentPage(deck: widget.deck, start: _page, secondScreen: secondScreen)),
+    );
+    if (mounted && last != null && _ctrl.hasClients) _ctrl.jumpToPage(last);
+  }
+
   void _showHints() {
     showDialog<void>(useRootNavigator: false, 
       context: context,
@@ -285,6 +293,10 @@ class _PptxViewerPageState extends State<PptxViewerPage> {
       appBar: AppBar(
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (n > 0) ...[
+            IconButton(key: const Key('pptx-present'), tooltip: 'Vollbild-Präsentation', icon: const Icon(Icons.slideshow), onPressed: () => _present(secondScreen: false)),
+            IconButton(key: const Key('pptx-second'), tooltip: 'Auf zweiten Bildschirm', icon: const Icon(Icons.cast), onPressed: () => _present(secondScreen: true)),
+          ],
           if (deck.notes.isNotEmpty)
             IconButton(key: const Key('pptx-hints'), tooltip: 'Was fehlt', icon: const Icon(Icons.info_outline), onPressed: _showHints),
           IconButton(key: const Key('pptx-overview'), tooltip: 'Übersicht', icon: const Icon(Icons.view_list), onPressed: _showOverview),

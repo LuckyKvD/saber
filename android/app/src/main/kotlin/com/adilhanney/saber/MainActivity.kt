@@ -43,6 +43,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val widgetHost by lazy { WidgetHosting(this) }
     private val extFile by lazy { ExternalFileChannel(this) }
     private val health by lazy { HealthChannel(this) }
+    private val secondScreen by lazy { SecondScreen(this) }
     private val gameVoice by lazy { GameVoice(this) }
 
     // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
@@ -537,6 +538,7 @@ class MainActivity: FlutterFragmentActivity() {
         registerPyroChannels(flutterEngine)
         extFile.register(flutterEngine)
         health.register(flutterEngine)
+        secondScreen.register(flutterEngine)
         registerFrameChannel(flutterEngine)
         registerPipChannel(flutterEngine)
         voice.register(flutterEngine)
@@ -906,6 +908,7 @@ class MainActivity: FlutterFragmentActivity() {
         watchdog.dispose()
         launcher.dispose()
         widgetHost.dispose()
+        secondScreen.dispose()
         super.onDestroy()
     }
 

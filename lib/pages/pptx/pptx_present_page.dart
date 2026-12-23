@@ -1,0 +1,266 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/pptx/pptx_model.dart';
+import 'package:saber/data/pptx/second_screen.dart';
+import 'package:saber/pages/pptx/pptx_viewer_page.dart';
+
+/// Vortragsansicht: im Vollbild auf diesem Gerät, oder die Folie allein auf
+/// einem zweiten Bildschirm und hier Steuerung, nächste Folie und Notizen.
+class PptxPresentPage extends StatefulWidget {
+  const PptxPresentPage({super.key, required this.deck, this.start = 0, this.secondScreen = false});
+  final PptxDeck deck;
+  final int start;
+  final bool secondScreen;
+
+  /// Ersatz für das Abfotografieren der Folie in Tests.
+  @visibleForTesting
+  static Future<Uint8List?> Function(int page)? debugCapture;
+
+  @override
+  State<PptxPresentPage> createState() => _PptxPresentPageState();
+}
+
+class _PptxPresentPageState extends State<PptxPresentPage> {
+  static const _screen = MethodChannel('de.luckykvd.feder/screen');
+
+  final _boundary = GlobalKey();
+  late int _page = widget.start.clamp(0, widget.deck.slides.length - 1);
+  late var _remote = widget.secondScreen;
+  List<ScreenInfo> _screens = const [];
+  String? _problem;
+  var _sent = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+    unawaited(_keepOn(true));
+    SecondScreen.channel.setMethodCallHandler((call) async {
+      if (call.method == 'changed' && mounted && _remote) await _refresh();
+    });
+    HardwareKeyboard.instance.addHandler(_onKey);
+    if (_remote) WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    SecondScreen.channel.setMethodCallHandler(null);
+    unawaited(SecondScreen.close());
+    unawaited(_keepOn(false));
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    super.dispose();
+  }
+
+  Future<void> _keepOn(bool on) async {
+    try {
+      await _screen.invokeMethod<void>('keepOn', {'on': on});
+    } on PlatformException {
+      // nur Komfort
+    } on MissingPluginException {
+      // nur Komfort
+    }
+  }
+
+  /// Pfeiltasten, Leertaste und Bild auf/ab (auch Funk-Presenter).
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.pageDown || key == LogicalKeyboardKey.space) {
+      _go(_page + 1);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.pageUp) {
+      _go(_page - 1);
+      return true;
+    }
+    return false;
+  }
+
+  void _go(int i) {
+    if (i < 0 || i >= widget.deck.slides.length) return;
+    setState(() => _page = i);
+    if (_remote) unawaited(_send());
+  }
+
+  Future<void> _refresh() async {
+    final screens = await SecondScreen.displays();
+    if (!mounted) return;
+    setState(() => _screens = screens);
+    await _send();
+  }
+
+  Future<void> _send() async {
+    final turn = ++_sent;
+    final png = await _capture(turn);
+    if (png == null || !mounted || turn != _sent || !_remote) return;
+    final problem = await SecondScreen.show(png);
+    if (!mounted || turn != _sent) return;
+    setState(() => _problem = problem);
+  }
+
+  Future<Uint8List?> _capture(int turn) async {
+    final fake = PptxPresentPage.debugCapture;
+    if (fake != null) return fake(_page);
+    // Erst alle Bilder der Folie laden, sonst fehlen sie auf dem Abbild.
+    final slide = widget.deck.slides[_page];
+    final images = [
+      if (slide.backgroundImage != null) slide.backgroundImage!,
+      for (final s in slide.shapes)
+        if (s.kind == PptxKind.image && s.image != null) s.image!,
+    ];
+    for (final bytes in images) {
+      if (!mounted || turn != _sent) return null;
+      await precacheImage(MemoryImage(bytes), context, onError: (_, __) {});
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || turn != _sent) return null;
+    final box = _boundary.currentContext?.findRenderObject();
+    if (box is! RenderRepaintBoundary || box.size.width <= 0) return null;
+    final target = _screens.where((s) => s.usable).map((s) => s.width).fold<int>(1920, math.min);
+    final image = await box.toImage(pixelRatio: target / box.size.width);
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data?.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
+  void _toggleRemote() {
+    setState(() {
+      _remote = !_remote;
+      _problem = null;
+    });
+    if (_remote) {
+      unawaited(_refresh());
+    } else {
+      _sent++;
+      unawaited(SecondScreen.close());
+    }
+  }
+
+  void _leave() => Navigator.of(context).pop(_page);
+
+  Widget _current() {
+    return Center(
+      child: RepaintBoundary(
+        key: _boundary,
+        child: PptxSlideView(deck: widget.deck, slide: widget.deck.slides[_page]),
+      ),
+    );
+  }
+
+  Widget _bar() {
+    final n = widget.deck.slides.length;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        IconButton(key: const Key('present-close'), tooltip: 'Beenden', color: Colors.white, icon: const Icon(Icons.close), onPressed: _leave),
+        const SizedBox(width: 16),
+        IconButton(key: const Key('present-prev'), tooltip: 'Vorherige Folie', color: Colors.white, icon: const Icon(Icons.chevron_left), onPressed: _page > 0 ? () => _go(_page - 1) : null),
+        Text('${_page + 1} / $n', key: const Key('present-page'), style: const TextStyle(color: Colors.white)),
+        IconButton(key: const Key('present-next'), tooltip: 'Nächste Folie', color: Colors.white, icon: const Icon(Icons.chevron_right), onPressed: _page < n - 1 ? () => _go(_page + 1) : null),
+        const SizedBox(width: 16),
+        IconButton(
+          key: const Key('present-second'),
+          tooltip: _remote ? 'Zweiten Bildschirm beenden' : 'Auf zweiten Bildschirm',
+          color: Colors.white,
+          icon: Icon(_remote ? Icons.cast_connected : Icons.cast),
+          onPressed: _toggleRemote,
+        ),
+      ],
+    );
+  }
+
+  Widget _fullscreen() {
+    return Column(
+      children: [
+        Expanded(
+          child: GestureDetector(
+            key: const Key('present-area'),
+            behavior: HitTestBehavior.opaque,
+            // Linkes Drittel zurück, sonst weiter; Wischen in beide Richtungen.
+            onTapUp: (d) => _go(d.localPosition.dx < MediaQuery.sizeOf(context).width / 3 ? _page - 1 : _page + 1),
+            onHorizontalDragEnd: (d) {
+              final v = d.primaryVelocity ?? 0;
+              if (v < 0) _go(_page + 1);
+              if (v > 0) _go(_page - 1);
+            },
+            child: _current(),
+          ),
+        ),
+        _bar(),
+      ],
+    );
+  }
+
+  Widget _presenter() {
+    final slides = widget.deck.slides;
+    final notes = slides[_page].notes;
+    const style = TextStyle(color: Colors.white);
+    final side = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('Nächste Folie', style: style),
+        const SizedBox(height: 4),
+        if (_page + 1 < slides.length)
+          Flexible(child: PptxSlideView(key: const Key('present-upcoming'), deck: widget.deck, slide: slides[_page + 1]))
+        else
+          const Text('Ende der Präsentation', style: style),
+        const SizedBox(height: 12),
+        const Text('Notizen', style: style),
+        const SizedBox(height: 4),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Text(notes.isEmpty ? 'Keine Notizen zu dieser Folie.' : notes, key: const Key('present-notes'), style: style),
+          ),
+        ),
+      ],
+    );
+    return Column(
+      children: [
+        if (_problem != null)
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              [_problem!, 'Android meldet:', for (final s in _screens) s.description].join('\n'),
+              key: const Key('present-problem'),
+              style: const TextStyle(color: Colors.amber),
+            ),
+          ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: LayoutBuilder(
+              builder: (_, box) => box.maxWidth > box.maxHeight
+                  ? Row(children: [Expanded(flex: 3, child: _current()), const SizedBox(width: 12), Expanded(flex: 2, child: side)])
+                  : Column(children: [Expanded(child: _current()), const SizedBox(height: 12), Expanded(child: side)]),
+            ),
+          ),
+        ),
+        _bar(),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(child: _remote ? _presenter() : _fullscreen()),
+      ),
+    );
+  }
+}

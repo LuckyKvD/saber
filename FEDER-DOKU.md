@@ -2217,3 +2217,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Diktiertes „dr“ und „prof“ vor einem weiteren Wort bekommen den Punkt und werden großgeschrieben.
 - Hauptwörter werden beim Diktat nach dem eingebauten deutschen Wörterbuch großgeschrieben (lokal, ohne KI). Wörter werden nicht ausgetauscht.
+
+## Version 1.60.0 – PowerPoint: Vollbild und zweiter Bildschirm (Test)
+
+- Im PowerPoint-Betrachter startet das Präsentations-Symbol den Vollbildmodus: rechts antippen weiter, linkes Drittel zurück, Wischen, Pfeiltasten, Bild auf/ab und Leertaste.
+- Das Übertragen-Symbol schickt nur die Folie auf einen zweiten Bildschirm (vorher z. B. per Smart View verbinden). Auf dem Gerät bleiben aktuelle und nächste Folie, Notizen und Blättern.
+- Gelingt das nicht, zeigt Feder an, welche Bildschirme Android meldet.
+- Beim Wechsel in eine andere App bleibt die letzte Folie auf dem zweiten Bildschirm stehen, bis die Präsentation beendet wird.
+- Übertragen wird ein Standbild je Folie; Videos, Übergänge und Animationen gibt es noch nicht.
