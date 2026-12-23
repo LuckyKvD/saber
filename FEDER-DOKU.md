@@ -2242,3 +2242,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Aufzählung und Nummerierung je Textfeld; im Textdialog rücken zwei Knöpfe die Zeile mit dem Cursor ein oder aus.
 - Übergänge je Folie: Überblenden, Schieben, Wischen; „Auf alle Folien anwenden“. Sie laufen im Vollbild und auf dem zweiten Bildschirm.
 - .pptx: Übergänge werden übernommen (andere Arten als Überblenden) und mitgeschrieben.
+- Masterfolie: Symbol in der Werkzeugleiste; Hintergrund, Texte und Bilder darauf liegen hinter jeder Folie. Folien ohne eigenen Hintergrund erben ihn. In der .pptx-Kopie sind die Inhalte in jede Folie übernommen.
+- Vorlagen: Symbol „Als Vorlage speichern“; bei „Neue Präsentation“ wählbar und dort löschbar.
+- Folien links (am Handy unten) lang drücken und ziehen verschiebt sie; lang drücken und loslassen öffnet das Menü.
+- Schriftarten je Textfeld oder Tabelle (in Feder enthaltene Schriften), auch „für alle Folien“.
+- Dateien mit Masterfolie, Schriftarten oder Übergängen öffnet ein Stand vor 1.62.0 nicht (statt Teile zu verlieren).

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
+import 'package:saber/data/pptx/pres_fonts.dart';
 import 'package:xml/xml.dart';
 
 /// Liest .pptx-Dateien. Die Quelldatei wird nie verändert.
@@ -721,7 +722,8 @@ class _Importer {
         final italic = (_a(rPr, 'i') ?? attr(lvl, 'i', def: true)) == '1';
         final u = _a(rPr, 'u') ?? attr(lvl, 'u', def: true);
         final color = _color(_c(rPr, 'solidFill')) ?? colorOf(lvl) ?? fontRefColor ?? defaultText;
-        runs.add(PptxRun(text, bold: bold, italic: italic, underline: u != null && u != 'none', size: sz / 100, color: color));
+        final font = PresFonts.fromOffice(_a(_c(rPr, 'latin'), 'typeface'));
+        runs.add(PptxRun(text, bold: bold, italic: italic, underline: u != null && u != 'none', size: sz / 100, color: color, font: font));
       }
       if (runs.isEmpty) {
         // Leerer Absatz: hält die Zeilenhöhe.

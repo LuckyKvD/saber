@@ -7,7 +7,10 @@ import 'package:saber/data/pptx/pptx_model.dart';
 /// Das eigene Format für Präsentationen (`.fpres`): JSON, Bilder nur einmal
 /// gespeichert. Maße in Punkt.
 abstract class PresCodec {
-  static const version = 1;
+  /// Höchste verständliche Fassung. Fassung 2 (Masterfolie, Schriften,
+  /// Übergänge) wird nur geschrieben, wenn davon etwas vorkommt: ältere
+  /// Feder-Stände öffnen solche Dateien nicht, statt Teile zu verlieren.
+  static const version = 2;
 
   /// Eine leere Präsentation im Format 16:9 mit einer Titelfolie.
   static PptxDeck blank() => PptxDeck(width: 960, height: 540, slides: [titleSlide()]);
@@ -52,17 +55,27 @@ abstract class PresCodec {
       });
     }
 
-    final slides = [
-      for (final s in deck.slides)
-        <String, Object?>{
-          if (s.background != null) 'bg': s.background,
-          if (s.backgroundImage != null) 'bgi': put(s.backgroundImage),
-          if (s.notes.isNotEmpty) 'n': s.notes,
-          if (s.transition.isNotEmpty) 't': s.transition,
-          's': [for (final o in s.shapes) _shape(o, put)],
-        },
-    ];
-    return jsonEncode({'fpres': version, 'w': deck.width, 'h': deck.height, 'media': media, 'slides': slides});
+    Map<String, Object?> slide(PptxSlide s) => {
+      if (s.background != null) 'bg': s.background,
+      if (s.backgroundImage != null) 'bgi': put(s.backgroundImage),
+      if (s.notes.isNotEmpty) 'n': s.notes,
+      if (s.transition.isNotEmpty) 't': s.transition,
+      's': [for (final o in s.shapes) _shape(o, put)],
+    };
+    final slides = [for (final s in deck.slides) slide(s)];
+    final master = deck.master == null ? null : slide(deck.master!);
+    bool fonts(PptxShape o) =>
+        o.paras.any((p) => p.runs.any((r) => r.font != null)) ||
+        (o.table?.rows.any((r) => r.cells.any((c) => c.paras.any((p) => p.runs.any((r) => r.font != null)))) ?? false);
+    final newer = master != null || deck.slides.any((s) => s.transition.isNotEmpty || s.shapes.any(fonts));
+    return jsonEncode({
+      'fpres': newer ? 2 : 1,
+      'w': deck.width,
+      'h': deck.height,
+      'media': media,
+      'slides': slides,
+      if (master != null) 'master': master,
+    });
   }
 
   static Map<String, Object?> _shape(PptxShape o, int? Function(Uint8List?) put) => {
@@ -115,6 +128,7 @@ abstract class PresCodec {
           if (r.underline) 'u': true,
           's': r.size,
           'c': r.color,
+          if (r.font != null) 'fn': r.font,
         },
     ],
   };
@@ -128,18 +142,17 @@ abstract class PresCodec {
       if (v > version) throw PptxException('Die Präsentation stammt aus einer neueren Feder-Version.');
       final media = [for (final m in j['media'] as List) base64Decode(m as String)];
       Uint8List? get(Object? i) => i == null ? null : media[i as int];
-      final slides = [
-        for (final s in (j['slides'] as List).cast<Map<String, dynamic>>())
-          PptxSlide(
-            background: s['bg'] as int?,
-            backgroundImage: get(s['bgi']),
-            notes: s['n'] as String? ?? '',
-            transition: s['t'] as String? ?? '',
-            shapes: [for (final o in (s['s'] as List).cast<Map<String, dynamic>>()) _readShape(o, get)],
-          ),
-      ];
+      PptxSlide read(Map<String, dynamic> s) => PptxSlide(
+        background: s['bg'] as int?,
+        backgroundImage: get(s['bgi']),
+        notes: s['n'] as String? ?? '',
+        transition: s['t'] as String? ?? '',
+        shapes: [for (final o in (s['s'] as List).cast<Map<String, dynamic>>()) _readShape(o, get)],
+      );
+      final slides = [for (final s in (j['slides'] as List).cast<Map<String, dynamic>>()) read(s)];
+      final master = j['master'] as Map<String, dynamic>?;
       if (slides.isEmpty) throw PptxException('Die Präsentation enthält keine Folien.');
-      return PptxDeck(width: _n(j['w']), height: _n(j['h']), slides: slides);
+      return PptxDeck(width: _n(j['w']), height: _n(j['h']), slides: slides, master: master == null ? null : read(master));
     } on PptxException {
       rethrow;
     } catch (_) {
@@ -190,7 +203,7 @@ abstract class PresCodec {
   static PptxPara _readPara(Map<String, dynamic> p) => PptxPara(
     [
       for (final r in (p['r'] as List).cast<Map<String, dynamic>>())
-        PptxRun(r['t'] as String, bold: r['b'] == true, italic: r['i'] == true, underline: r['u'] == true, size: _n(r['s']), color: r['c'] as int),
+        PptxRun(r['t'] as String, bold: r['b'] == true, italic: r['i'] == true, underline: r['u'] == true, size: _n(r['s']), color: r['c'] as int, font: r['fn'] as String?),
     ],
     align: p['al'] as int? ?? 0,
     bullet: p['bu'] as String?,

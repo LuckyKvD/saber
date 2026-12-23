@@ -12,6 +12,7 @@ class PptxSlideView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final slide = deck.effective(this.slide);
     return AspectRatio(
       aspectRatio: deck.width / deck.height,
       child: FittedBox(
@@ -149,6 +150,7 @@ class PptxSlideView extends StatelessWidget {
               text: r.text,
               style: TextStyle(
                 color: Color(r.color),
+                fontFamily: r.font,
                 fontSize: r.size,
                 fontWeight: r.bold ? FontWeight.bold : FontWeight.normal,
                 fontStyle: r.italic ? FontStyle.italic : FontStyle.normal,

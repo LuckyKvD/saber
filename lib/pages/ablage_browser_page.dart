@@ -941,6 +941,11 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
         if (pick.isNotEmpty) template = pick;
       }
     }
+    if (kind == FederKind.pres && Presentations.templates().isNotEmpty) {
+      final pick = await _pickPresTemplate();
+      if (pick == null || !mounted) return;
+      if (pick.isNotEmpty) template = pick;
+    }
     final title = switch (kind) { FederKind.doc => 'Neues Dokument', FederKind.sheet => 'Neue Tabelle', FederKind.pres => 'Neue Präsentation' };
     final raw = await _askText(title, title);
     final base = raw == null ? null : AblageBrowse.cleanFileName(raw);
@@ -948,8 +953,9 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     final name = base.toLowerCase().endsWith(kind.extension) ? base : '$base${kind.extension}';
     try {
       final store = await AblageService.open();
-      final FederDoc fresh = template == null ? FederDoc() : (await Documents.load('${Documents.templatesDir}/$template')).instantiate();
-      final bytes = Uint8List.fromList(utf8.encode(switch (kind) { FederKind.doc => fresh.toJsonString(), FederKind.sheet => Workbook().toJsonString(), FederKind.pres => PresCodec.encode(PresCodec.blank()) }));
+      final FederDoc fresh = template == null || kind != FederKind.doc ? FederDoc() : (await Documents.load('${Documents.templatesDir}/$template')).instantiate();
+      final deck = template == null || kind != FederKind.pres ? PresCodec.blank() : await Presentations.load('${Presentations.templatesDir}/$template');
+      final bytes = Uint8List.fromList(utf8.encode(switch (kind) { FederKind.doc => fresh.toJsonString(), FederKind.sheet => Workbook().toJsonString(), FederKind.pres => PresCodec.encode(deck) }));
       final r = await AblageFeder.put(store, name: name, bytes: bytes, folder: _folder, existing: _scan?.docs ?? const []);
       AblageAuto.requestSoon();
       await _load(quiet: true);
@@ -960,6 +966,53 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       await _problem('Nicht angelegt', '$title: Anlegen ist nicht gelungen. $e');
     }
   }
+
+  /// `''` = leer, sonst der Name der Vorlage, `null` = abgebrochen.
+  Future<String?> _pickPresTemplate() => showModalBottomSheet<String>(
+    useRootNavigator: false,
+    context: context,
+    builder: (x) {
+      var names = Presentations.templates();
+      return SafeArea(
+        child: StatefulBuilder(
+          builder: (x, refresh) => ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(title: Text('Neue Präsentation aus …')),
+              ListTile(key: const Key('ablage-pres-empty'), leading: const Icon(Icons.insert_drive_file_outlined), title: const Text('Leerer Präsentation'), onTap: () => Navigator.pop(x, '')),
+              for (final n in names)
+                ListTile(
+                  key: Key('ablage-pres-tpl-$n'),
+                  leading: const Icon(Icons.slideshow_outlined),
+                  title: Text(n),
+                  onTap: () => Navigator.pop(x, n),
+                  trailing: IconButton(
+                    tooltip: 'Vorlage löschen',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () async {
+                      final yes = await showDialog<bool>(
+                        useRootNavigator: false,
+                        context: x,
+                        builder: (c) => AlertDialog(
+                          title: Text('Vorlage „$n“ löschen?'),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
+                            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Löschen')),
+                          ],
+                        ),
+                      );
+                      if (yes != true) return;
+                      await Presentations.deleteTemplate(n);
+                      if (x.mounted) refresh(() => names = Presentations.templates());
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 
   /// Mittelfenster für Dinge, die man nicht übersehen darf (Fehler, Konflikte).
   Future<void> _problem(String title, String text) {

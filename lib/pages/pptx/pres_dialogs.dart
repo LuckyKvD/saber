@@ -118,7 +118,7 @@ class _Cell {
       final r = from == null || from.runs.isEmpty ? const PptxRun('', size: 18) : from.runs.first;
       paras.add(
         PptxPara(
-          [PptxRun(lines[i], bold: r.bold, italic: r.italic, underline: r.underline, size: r.size, color: r.color)],
+          [r.copyWith(text: lines[i])],
           align: from?.align ?? 0,
           bullet: from?.bullet,
           level: from?.level ?? 0,
@@ -193,7 +193,7 @@ class _PresTableDialogState extends State<PresTableDialog> {
     for (final r in _rows) {
       final c = r[at.clamp(0, r.length - 1)].cell;
       final run = c.paras.firstOrNull?.runs.firstOrNull ?? const PptxRun('', size: 18);
-      r.insert((at + 1).clamp(0, r.length), _track(_Cell(PptxCell([PptxPara([PptxRun('', bold: run.bold, size: run.size, color: run.color)])], fill: c.fill))));
+      r.insert((at + 1).clamp(0, r.length), _track(_Cell(PptxCell([PptxPara([run.copyWith(text: '')])], fill: c.fill))));
     }
     _widths.insert(at + 1, _widths[at]);
     _fit(total);

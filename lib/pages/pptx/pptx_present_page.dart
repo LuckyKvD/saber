@@ -113,7 +113,7 @@ class _PptxPresentPageState extends State<PptxPresentPage> {
     final fake = PptxPresentPage.debugCapture;
     if (fake != null) return fake(_page);
     // Erst alle Bilder der Folie laden, sonst fehlen sie auf dem Abbild.
-    final slide = widget.deck.slides[_page];
+    final slide = widget.deck.effective(widget.deck.slides[_page]);
     final images = [
       if (slide.backgroundImage != null) slide.backgroundImage!,
       for (final s in slide.shapes)

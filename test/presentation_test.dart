@@ -134,6 +134,36 @@ void main() {
     expect(back.slides.first.shapes.single.paras.map((p) => p.bullet), ['4.', '5.']);
   });
 
+  test('Masterfolie und Schriftart bleiben in Format und .pptx-Kopie', () {
+    final deck = PptxDeck(
+      width: 960,
+      height: 540,
+      master: PptxSlide(
+        background: 0xFF14213D,
+        shapes: [
+          PresCodec.textBox(10, 500, 300, 30).copyWith(
+            paras: const [
+              PptxPara([PptxRun('Fusszeile', font: 'LiberationSerif')]),
+            ],
+          ),
+        ],
+      ),
+      slides: [PptxSlide(shapes: const []), PptxSlide(background: 0xFFFFFFFF, shapes: const [])],
+    );
+    final text = PresCodec.encode(deck);
+    expect((jsonDecode(text) as Map)['fpres'], 2);
+    expect((jsonDecode(PresCodec.encode(_sample())) as Map)['fpres'], 1);
+    final back = PresCodec.decode(text);
+    expect(back.master!.shapes.single.paras.single.runs.single.font, 'LiberationSerif');
+    expect(back.effective(back.slides[0]).background, 0xFF14213D);
+    expect(back.effective(back.slides[1]).background, 0xFFFFFFFF);
+    final office = PptxImport.parse(PptxExport.build(back));
+    expect(office.slides.map((s) => s.background), [0xFF14213D, 0xFFFFFFFF]);
+    final run = office.slides.first.shapes.single.paras.single.runs.single;
+    expect(run.text, 'Fusszeile');
+    expect(run.font, 'LiberationSerif');
+  });
+
   group('Editor', () {
     late PptxDeck stored;
     var saves = 0;
@@ -231,6 +261,47 @@ void main() {
       await tester.tap(find.text('Auf alle Folien anwenden'));
       await autosave(tester);
       expect(stored.slides.map((s) => s.transition), ['push', 'push']);
+    });
+
+    testWidgets('Folie mit dem Finger verschieben, lang drücken zeigt das Menü', (tester) async {
+      await pump(tester);
+      await tester.tap(find.byKey(const Key('pres-add-slide')));
+      await autosave(tester);
+      final second = stored.slides[1];
+      final drag = await tester.startGesture(tester.getCenter(find.byKey(const Key('pres-thumb-1'))));
+      await tester.pump(const Duration(milliseconds: 600));
+      for (var i = 0; i < 10; i++) {
+        await drag.moveBy(const Offset(0, -20));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await drag.up();
+      await autosave(tester);
+      expect(identical(stored.slides.first, second), isTrue);
+
+      final hold = await tester.startGesture(tester.getCenter(find.byKey(const Key('pres-thumb-0'))));
+      await tester.pump(const Duration(milliseconds: 600));
+      await hold.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Duplizieren'), findsOneWidget);
+    });
+
+    testWidgets('Masterfolie anlegen und Schrift wählen', (tester) async {
+      await pump(tester);
+      await tester.ensureVisible(find.byKey(const Key('pres-master')));
+      await tester.tap(find.byKey(const Key('pres-master')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pres-add-text')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('pres-font')));
+      await tester.tap(find.byKey(const Key('pres-font')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Liberation Serif (wie Times)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pres-master-done')));
+      await autosave(tester);
+      expect(stored.master!.shapes.single.paras.single.runs.single.font, 'LiberationSerif');
+      expect(stored.slides.single.background, isNull);
+      expect(stored.slides.single.shapes, hasLength(2));
     });
 
     testWidgets('Objekt löschen und Notizen schreiben', (tester) async {

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
+import 'package:saber/data/pptx/pres_fonts.dart';
 
 /// Schreibt eine Präsentation als neue .pptx-Datei mit einem
 /// schlichten Folienmaster.
@@ -46,7 +47,7 @@ abstract class PptxExport {
 
     for (var i = 0; i < deck.slides.length; i++) {
       final n = i + 1;
-      final slide = deck.slides[i];
+      final slide = deck.effective(deck.slides[i]);
       final rels = <String>[_relation('rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml')];
       var next = 2;
       String image(Uint8List bytes) {
@@ -218,7 +219,12 @@ abstract class PptxExport {
 
   static String _run(String tag, PptxRun r) {
     final size = (r.size * 100).round().clamp(100, 400000);
-    return '<$tag lang="de-DE" sz="$size" b="${r.bold ? 1 : 0}" i="${r.italic ? 1 : 0}"${r.underline ? ' u="sng"' : ''}>${_solid(r.color)}</$tag>';
+    return '<$tag lang="de-DE" sz="$size" b="${r.bold ? 1 : 0}" i="${r.italic ? 1 : 0}"${r.underline ? ' u="sng"' : ''}>${_solid(r.color)}${_font(r.font)}</$tag>';
+  }
+
+  static String _font(String? family) {
+    final name = family == null ? null : PresFonts.officeName(family);
+    return name == null ? '' : '<a:latin typeface="$name"/>';
   }
 
   static String _picture(int id, PptxShape s, String rel) =>

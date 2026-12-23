@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
@@ -10,6 +11,29 @@ abstract class Presentations {
   static const rootName = 'Präsentationen';
   static const root = '/$rootName';
   static const extension = '.fpres';
+
+  /// Vorlagen liegen im Präsentationsbereich: verschlüsselt und im Abgleich.
+  static const templatesDir = '$root/Vorlagen';
+
+  static List<String> templates() {
+    final d = Directory('${FileManager.documentsDirectory}$templatesDir');
+    if (!d.existsSync()) return const [];
+    return [
+      for (final e in d.listSync(followLinks: false))
+        if (e is File && e.path.endsWith(extension)) e.path.substring(e.path.lastIndexOf(Platform.pathSeparator) + 1, e.path.length - extension.length),
+    ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
+
+  /// Nie eine vorhandene Vorlage überschreiben.
+  static String freeTemplatePath(String name) {
+    var path = '$templatesDir/$name';
+    for (var n = 2; FileManager.doesFileExist('$path$extension'); n++) {
+      path = '$templatesDir/$name $n';
+    }
+    return path;
+  }
+
+  static Future<void> deleteTemplate(String name) => FileManager.deleteFile('$templatesDir/$name$extension');
 
   static Future<PptxDeck> load(String path) async {
     if (!FileManager.doesFileExist('$path$extension')) return PresCodec.blank();

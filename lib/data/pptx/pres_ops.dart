@@ -62,7 +62,7 @@ abstract class PresOps {
       final r = from == null || from.runs.isEmpty ? const PptxRun('') : from.runs.first;
       out.add(
         PptxPara(
-          [PptxRun(line, bold: r.bold, italic: r.italic, underline: r.underline, size: r.size, color: r.color)],
+          [r.copyWith(text: line)],
           align: from?.align ?? 0,
           // Eine neu ein- oder ausgerückte Nummer zählt auf ihrer Ebene neu.
           bullet: from != null && from.level != level && isNumbered(from) ? '1.' : from?.bullet,

@@ -7,6 +7,7 @@ import 'package:saber/data/app_restart.dart';
 import 'package:saber/data/photo_sources.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/pres_codec.dart';
+import 'package:saber/data/pptx/pres_fonts.dart';
 import 'package:saber/data/pptx/pres_ops.dart';
 import 'package:saber/data/presentations.dart';
 import 'package:saber/pages/pptx/pptx_present_page.dart';
@@ -35,7 +36,7 @@ class PresEditorPage extends StatefulWidget {
   State<PresEditorPage> createState() => _PresEditorPageState();
 }
 
-typedef _State = ({List<PptxSlide> slides, int page});
+typedef _State = ({List<PptxSlide> slides, int page, PptxSlide? master, bool editingMaster});
 
 class _PresEditorPageState extends State<PresEditorPage> {
   static const _colors = <String, int>{
@@ -56,6 +57,11 @@ class _PresEditorPageState extends State<PresEditorPage> {
   var _slides = <PptxSlide>[];
   var _page = 0;
   int? _selected;
+  PptxSlide? _masterSlide;
+  var _editingMaster = false;
+  int? _dragFrom;
+  Offset? _pressAt;
+  var _pressMoved = 0.0;
   final _undo = <_State>[];
   final _notes = TextEditingController();
   Timer? _timer;
@@ -64,9 +70,9 @@ class _PresEditorPageState extends State<PresEditorPage> {
   var _notesTyping = false;
   String? _error;
 
-  PptxSlide get _slide => _slides[_page];
+  PptxSlide get _slide => _editingMaster ? _masterSlide! : _slides[_page];
   PptxShape? get _shape => _selected == null || _selected! >= _slide.shapes.length ? null : _slide.shapes[_selected!];
-  PptxDeck get _deck => PptxDeck(width: _width, height: _height, slides: List.of(_slides));
+  PptxDeck get _deck => PptxDeck(width: _width, height: _height, slides: List.of(_slides), master: _masterSlide);
 
   @override
   void initState() {
@@ -83,6 +89,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
         _width = deck.width;
         _height = deck.height;
         _slides = List.of(deck.slides);
+        _masterSlide = deck.master;
         _notes.text = _slides.first.notes;
         _loaded = true;
       });
@@ -127,7 +134,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
 
   void _remember() {
     _notesTyping = false;
-    _undo.add((slides: List.of(_slides), page: _page));
+    _undo.add((slides: List.of(_slides), page: _page, master: _masterSlide, editingMaster: _editingMaster));
     if (_undo.length > 100) _undo.removeAt(0);
   }
 
@@ -137,6 +144,8 @@ class _PresEditorPageState extends State<PresEditorPage> {
     setState(() {
       _slides = List.of(s.slides);
       _page = s.page;
+      _masterSlide = s.master;
+      _editingMaster = s.editingMaster && s.master != null;
       _selected = null;
       _notesTyping = false;
       _notes.text = _slide.notes;
@@ -152,9 +161,140 @@ class _PresEditorPageState extends State<PresEditorPage> {
   });
 
   void _setSlide(PptxSlide s) {
-    setState(() => _slides[_page] = s);
+    setState(() {
+      if (_editingMaster) {
+        _masterSlide = s;
+      } else {
+        _slides[_page] = s;
+      }
+    });
     _changed();
   }
+
+  // Masterfolie
+
+  void _openMaster() {
+    if (_masterSlide == null) {
+      _remember();
+      final current = _slides[_page];
+      setState(() {
+        _masterSlide = PptxSlide(background: current.background ?? 0xFFFFFFFF, shapes: const []);
+        // Weiße Folien übernehmen ab jetzt den Hintergrund der Masterfolie.
+        _slides = [for (final s in _slides) s.background == 0xFFFFFFFF && s.backgroundImage == null ? s.copyWith(clearBackground: true) : s];
+      });
+      _changed();
+    }
+    setState(() {
+      _editingMaster = true;
+      _selected = null;
+      _notesTyping = false;
+    });
+  }
+
+  void _closeMaster() => setState(() {
+    _editingMaster = false;
+    _selected = null;
+  });
+
+  void _removeMaster() {
+    final m = _masterSlide;
+    if (m == null) return;
+    _remember();
+    setState(() {
+      _slides = [for (final s in _slides) s.background == null && s.backgroundImage == null ? s.copyWith(background: m.background) : s];
+      _masterSlide = null;
+      _editingMaster = false;
+      _selected = null;
+    });
+    _changed();
+  }
+
+  // Schriften
+
+  void _font(String value) {
+    if (value == 'all') {
+      final font = _firstRun.font;
+      _remember();
+      PptxPara para(PptxPara p) => PptxPara([for (final r in p.runs) r.copyWith(font: font, clearFont: font == null)], align: p.align, bullet: p.bullet, level: p.level);
+      PptxShape shape(PptxShape s) {
+        final t = s.table;
+        return s.copyWith(
+          paras: [for (final p in s.paras) para(p)],
+          table: t == null
+              ? null
+              : PptxTable(t.colWidths, [
+                  for (final r in t.rows) PptxRow(r.height, [for (final c in r.cells) PptxCell([for (final p in c.paras) para(p)], fill: c.fill, span: c.span, skip: c.skip)]),
+                ]),
+        );
+      }
+      PptxSlide slide(PptxSlide s) => s.copyWith(shapes: [for (final o in s.shapes) shape(o)], background: s.background);
+      setState(() {
+        // Hintergrundbilder bleiben: nur die Objekte ändern sich.
+        _slides = [for (final s in _slides) PptxSlide(shapes: slide(s).shapes, background: s.background, backgroundImage: s.backgroundImage, notes: s.notes, transition: s.transition)];
+        final m = _masterSlide;
+        if (m != null) _masterSlide = PptxSlide(shapes: slide(m).shapes, background: m.background, backgroundImage: m.backgroundImage);
+      });
+      _changed();
+      return;
+    }
+    _style(run: (r) => r.copyWith(font: value.isEmpty ? null : value, clearFont: value.isEmpty));
+  }
+
+  Future<void> _saveTemplate() async {
+    final ctrl = TextEditingController(text: widget.path.substring(widget.path.lastIndexOf('/') + 1));
+    final name = await showDialog<String>(
+      useRootNavigator: false,
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Als Vorlage speichern'),
+        content: TextField(key: const Key('pres-template-name'), controller: ctrl, autofocus: true),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Abbrechen')),
+          FilledButton(key: const Key('pres-template-ok'), onPressed: () => Navigator.pop(c, ctrl.text), child: const Text('Speichern')),
+        ],
+      ),
+    );
+    final clean = name?.replaceAll(RegExp(r'[\\/:*?"<>|]'), ' ').trim();
+    if (!mounted || clean == null || clean.isEmpty) return;
+    try {
+      await widget.save(Presentations.freeTemplatePath(clean), _deck);
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Vorlage gespeichert. Sie steht bei „Neue Präsentation“ zur Wahl.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('Vorlage nicht gespeichert: $e')));
+    }
+  }
+
+  // Folien mit dem Finger verschieben
+
+  void _moveSlide(int from, int to) {
+    if (from == to) return;
+    _remember();
+    final current = _slides[_page];
+    setState(() {
+      _slides.insert(to, _slides.removeAt(from));
+    });
+    _goto(_slides.indexWhere((s) => identical(s, current)));
+    _changed();
+  }
+
+  /// Lang gedrückt und nicht gezogen: das Menü der Folie.
+  Future<void> _slideMenuAt(int i, Offset at) async {
+    final size = MediaQuery.sizeOf(context);
+    final action = await showMenu<String>(
+      useRootNavigator: false,
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, size.width - at.dx, size.height - at.dy),
+      items: _slideItems(i),
+    );
+    if (mounted && action != null) _slideAction(i, action);
+  }
+
+  List<PopupMenuEntry<String>> _slideItems(int i) => [
+    const PopupMenuItem(value: 'copy', child: Text('Duplizieren')),
+    if (i > 0) const PopupMenuItem(value: 'up', child: Text('Nach vorne schieben')),
+    if (i < _slides.length - 1) const PopupMenuItem(value: 'down', child: Text('Nach hinten schieben')),
+    if (_slides.length > 1) const PopupMenuItem(value: 'delete', child: Text('Folie löschen')),
+  ];
 
   void _setShape(int i, PptxShape shape) => _setSlide(_slide.copyWith(shapes: List.of(_slide.shapes)..[i] = shape));
 
@@ -168,7 +308,9 @@ class _PresEditorPageState extends State<PresEditorPage> {
 
   void _addSlide() {
     _remember();
-    setState(() => _slides.insert(_page + 1, PresCodec.contentSlide(background: _slide.background)));
+    var next = PresCodec.contentSlide(background: _slide.background);
+    if (_masterSlide != null && _slide.background == null) next = next.copyWith(clearBackground: true);
+    setState(() => _slides.insert(_page + 1, next));
     _goto(_page + 1);
     _changed();
   }
@@ -264,8 +406,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
     );
   }
 
-  static PptxRun _with(PptxRun r, {bool? bold, bool? italic, double? size, int? color}) =>
-      PptxRun(r.text, bold: bold ?? r.bold, italic: italic ?? r.italic, underline: r.underline, size: size ?? r.size, color: color ?? r.color);
+  static PptxRun _with(PptxRun r, {bool? bold, bool? italic, double? size, int? color}) => r.copyWith(bold: bold, italic: italic, size: size, color: color);
 
   PptxRun get _firstRun {
     final t = _shape?.table;
@@ -329,13 +470,13 @@ class _PresEditorPageState extends State<PresEditorPage> {
   Widget _button(String key, String tip, IconData icon, VoidCallback? onPressed, {bool active = false}) =>
       IconButton(key: Key(key), tooltip: tip, icon: Icon(icon), isSelected: active, onPressed: onPressed);
 
-  Widget _colorMenu(String key, String tip, IconData icon, void Function(int?) pick, {bool none = false}) => PopupMenuButton<String>(
+  Widget _colorMenu(String key, String tip, IconData icon, void Function(int?) pick, {bool none = false, String noneLabel = 'Keine Füllung'}) => PopupMenuButton<String>(
     key: Key(key),
     tooltip: tip,
     icon: Icon(icon),
     onSelected: (n) => pick(_colors[n]),
     itemBuilder: (_) => [
-      if (none) const PopupMenuItem(value: 'keine', child: Text('Keine Füllung')),
+      if (none) PopupMenuItem(value: 'keine', child: Text(noneLabel)),
       for (final e in _colors.entries)
         PopupMenuItem(
           value: e.key,
@@ -357,7 +498,8 @@ class _PresEditorPageState extends State<PresEditorPage> {
           _button('pres-add-image', 'Bild aus der Galerie', Icons.image_outlined, () => _addImage(PhotoSource.gallery)),
           _button('pres-add-photo', 'Foto aufnehmen', Icons.photo_camera_outlined, () => _addImage(PhotoSource.camera)),
           _button('pres-add-table', 'Tabelle einfügen', Icons.table_chart_outlined, _insertTable),
-          PopupMenuButton<String>(
+          if (!_editingMaster) _button('pres-master', 'Masterfolie', Icons.dashboard_customize_outlined, _openMaster, active: _masterSlide != null),
+          if (!_editingMaster) PopupMenuButton<String>(
             key: const Key('pres-transition'),
             tooltip: 'Übergang',
             icon: Icon(_slide.transition.isEmpty ? Icons.animation_outlined : Icons.animation, color: _slide.transition.isEmpty ? null : Colors.blue),
@@ -369,14 +511,26 @@ class _PresEditorPageState extends State<PresEditorPage> {
             ],
           ),
           _colorMenu('pres-background', 'Folienhintergrund', Icons.format_color_fill, (c) {
-            if (c == null) return;
             _remember();
-            _setSlide(_slide.copyWith(background: c));
-          }),
+            _setSlide(c == null ? _slide.copyWith(clearBackground: true) : _slide.copyWith(background: c));
+          }, none: _masterSlide != null && !_editingMaster, noneLabel: 'Wie Masterfolie'),
           if (text || table) ...[
             const SizedBox(height: 24, child: VerticalDivider()),
             if (text) _button('pres-edit-text', 'Text bearbeiten', Icons.edit, () => _editText(_selected!)),
             if (table) _button('pres-edit-table', 'Tabelle bearbeiten', Icons.edit_note, () => _editTable(_selected!)),
+            PopupMenuButton<String>(
+              key: const Key('pres-font'),
+              tooltip: 'Schriftart',
+              icon: const Icon(Icons.font_download_outlined),
+              onSelected: _font,
+              itemBuilder: (_) => [
+                CheckedPopupMenuItem(value: '', checked: run.font == null, child: const Text('Standard')),
+                for (final e in PresFonts.names.entries)
+                  CheckedPopupMenuItem(value: e.key, checked: run.font == e.key, child: Text(e.value, style: TextStyle(fontFamily: e.key))),
+                const PopupMenuDivider(),
+                const PopupMenuItem(value: 'all', child: Text('Diese Schrift für alle Folien')),
+              ],
+            ),
             _button('pres-smaller', 'Schrift kleiner', Icons.text_decrease, () => _style(run: (r) => _with(r, size: (r.size - 2).clamp(8, 200)))),
             _button('pres-larger', 'Schrift größer', Icons.text_increase, () => _style(run: (r) => _with(r, size: (r.size + 2).clamp(8, 200)))),
             _button('pres-bold', 'Fett', Icons.format_bold, () => _style(run: (r) => _with(r, bold: !run.bold)), active: run.bold),
@@ -526,12 +680,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
               padding: EdgeInsets.zero,
               iconSize: 18,
               onSelected: (a) => _slideAction(i, a),
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 'copy', child: Text('Duplizieren')),
-                if (i > 0) const PopupMenuItem(value: 'up', child: Text('Nach vorne schieben')),
-                if (i < _slides.length - 1) const PopupMenuItem(value: 'down', child: Text('Nach hinten schieben')),
-                if (_slides.length > 1) const PopupMenuItem(value: 'delete', child: Text('Folie löschen')),
-              ],
+              itemBuilder: (_) => _slideItems(i),
             ),
           ),
         ],
@@ -545,10 +694,39 @@ class _PresEditorPageState extends State<PresEditorPage> {
       direction: axis,
       children: [
         Expanded(
-          child: ListView.builder(
-            scrollDirection: axis,
-            itemCount: _slides.length,
-            itemBuilder: (_, i) => _thumb(i, 150),
+          // Lang drücken und ziehen verschiebt, lang drücken und loslassen öffnet das Menü.
+          child: Listener(
+            onPointerDown: (e) {
+              _pressAt = e.position;
+              _pressMoved = 0;
+            },
+            onPointerMove: (e) {
+              final from = _pressAt;
+              if (from == null) return;
+              final d = (e.position - from).distance;
+              if (d > _pressMoved) _pressMoved = d;
+            },
+            child: ReorderableListView.builder(
+              scrollDirection: axis,
+              buildDefaultDragHandles: false,
+              itemCount: _slides.length,
+              onReorderItem: _moveSlide,
+              onReorderStart: (i) => _dragFrom = i,
+              onReorderEnd: (_) {
+                final i = _dragFrom, at = _pressAt;
+                _dragFrom = null;
+                if (i != null && at != null && _pressMoved < 18) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) unawaited(_slideMenuAt(i, at));
+                  });
+                }
+              },
+              itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
+                key: ValueKey((identityHashCode(_slides[i]), i)),
+                index: i,
+                child: _thumb(i, 150),
+              ),
+            ),
           ),
         ),
         add,
@@ -559,9 +737,22 @@ class _PresEditorPageState extends State<PresEditorPage> {
   Widget _body() {
     final main = Column(
       children: [
+        if (_editingMaster)
+          Material(
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            child: Row(
+              children: [
+                const SizedBox(width: 12),
+                const Expanded(child: Text('Masterfolie: liegt hinter jeder Folie.')),
+                TextButton(key: const Key('pres-master-remove'), onPressed: _removeMaster, child: const Text('Entfernen')),
+                FilledButton(key: const Key('pres-master-done'), onPressed: _closeMaster, child: const Text('Fertig')),
+                const SizedBox(width: 8),
+              ],
+            ),
+          ),
         _toolbar(),
         Expanded(child: Padding(padding: const EdgeInsets.all(12), child: _canvas())),
-        Padding(
+        if (!_editingMaster) Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
           child: TextField(
             key: const Key('pres-notes'),
@@ -581,7 +772,9 @@ class _PresEditorPageState extends State<PresEditorPage> {
       ],
     );
     return LayoutBuilder(
-      builder: (_, box) => box.maxWidth >= 600
+      builder: (_, box) => _editingMaster
+          ? main
+          : box.maxWidth >= 600
           ? Row(children: [SizedBox(width: 160, child: _strip(Axis.vertical)), const VerticalDivider(width: 1), Expanded(child: main)])
           : Column(children: [Expanded(child: main), SizedBox(height: 100, child: _strip(Axis.horizontal))]),
     );
@@ -598,6 +791,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
             _button('pres-undo', 'Rückgängig', Icons.undo, _undo.isEmpty ? null : _undoLast),
             _button('pres-present', 'Vollbild-Präsentation', Icons.slideshow, () => _present(false)),
             _button('pres-second', 'Auf zweiten Bildschirm', Icons.cast, () => _present(true)),
+            _button('pres-template', 'Als Vorlage speichern', Icons.bookmark_add_outlined, _saveTemplate),
           ],
         ],
       ),

@@ -8,7 +8,7 @@ class PptxRun {
     this.italic = false,
     this.underline = false,
     this.size = 18,
-    this.color = 0xFF000000,
+    this.color = 0xFF000000, this.font,
   });
   final String text;
   final bool bold;
@@ -16,6 +16,19 @@ class PptxRun {
   final bool underline;
   final double size;
   final int color;
+
+  /// Schriftfamilie (in Feder enthaltene Schrift), `null` = Standard.
+  final String? font;
+
+  PptxRun copyWith({String? text, bool? bold, bool? italic, double? size, int? color, String? font, bool clearFont = false}) => PptxRun(
+    text ?? this.text,
+    bold: bold ?? this.bold,
+    italic: italic ?? this.italic,
+    underline: underline,
+    size: size ?? this.size,
+    color: color ?? this.color,
+    font: clearFont ? null : font ?? this.font,
+  );
 }
 
 class PptxPara {
@@ -130,10 +143,10 @@ class PptxSlide {
   final String transition;
 
   /// Eine geänderte Kopie. Mit [background] entfällt ein Hintergrundbild.
-  PptxSlide copyWith({List<PptxShape>? shapes, int? background, String? notes, String? transition}) => PptxSlide(
+  PptxSlide copyWith({List<PptxShape>? shapes, int? background, String? notes, String? transition, bool clearBackground = false}) => PptxSlide(
     shapes: shapes ?? this.shapes,
-    background: background ?? this.background,
-    backgroundImage: background == null ? backgroundImage : null,
+    background: clearBackground ? null : background ?? this.background,
+    backgroundImage: background == null && !clearBackground ? backgroundImage : null,
     notes: notes ?? this.notes,
     transition: transition ?? this.transition,
   );
@@ -148,13 +161,30 @@ class PptxSlide {
 }
 
 class PptxDeck {
-  PptxDeck({required this.width, required this.height, required this.slides, this.notes = const []});
+  PptxDeck({required this.width, required this.height, required this.slides, this.notes = const [], this.master});
   final double width;
   final double height;
   final List<PptxSlide> slides;
 
   /// Hinweise, was nicht dargestellt werden konnte.
   final List<String> notes;
+
+  /// Masterfolie: liegt hinter jeder Folie. Folien ohne eigenen Hintergrund erben ihren.
+  final PptxSlide? master;
+
+  /// Die Folie so, wie sie zu sehen ist.
+  PptxSlide effective(PptxSlide s) {
+    final m = master;
+    if (m == null || identical(s, m)) return s;
+    final own = s.background != null || s.backgroundImage != null;
+    return PptxSlide(
+      shapes: [...m.shapes, ...s.shapes],
+      background: own ? s.background : m.background,
+      backgroundImage: own ? s.backgroundImage : m.backgroundImage,
+      notes: s.notes,
+      transition: s.transition,
+    );
+  }
 }
 
 class PptxException implements Exception {
