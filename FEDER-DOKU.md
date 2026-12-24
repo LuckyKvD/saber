@@ -2355,5 +2355,5 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Archiv: Auswahl durch langes Antippen (Dokumente und Ordner). Teilen, unverschlüsselt exportieren, in die Lesestube oder (einzeln) in die Notizen übernehmen; auch aus dem Dokument und aus Suchtreffern. „Alles exportieren“ im Menü.
 - Jede unverschlüsselte Ausgabe geht durch eine zentrale Freigabe (Übersicht, Fingerabdruck, PIN; gilt für einen Vorgang). Export überschreibt und löscht im Ziel nichts. Zwischendateien zum Teilen verfallen nach 10 Minuten, alles spätestens beim nächsten Start.
 - Lange Übertragungen: CPU bleibt wach, das 6-Stunden-Limit von Android 15 führt nicht mehr zum Absturz (der Import ist dann fortsetzbar).
-- Startseite: Wetter in der Kopfzeile größer. Symbol und Werte antippen spielt das aktuelle Wetter kurz über den Bildschirm, der Ortsname öffnet die Vorhersage.
+- Startseite: Wetter in der Kopfzeile größer. Symbol und Werte antippen spielt das aktuelle Wetter kurz über den Bildschirm, bei Gewitter mit Blitz und Donner (nicht, wenn das Gerät stumm oder auf Vibration steht). Der Ortsname öffnet die Vorhersage.
 - Noch offen: verschlüsselter Export und Zurückholen, ZIP, gemerkte Quellen.

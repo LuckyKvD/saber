@@ -15,6 +15,9 @@ class GameSound {
     unawaited(_play(name, volume));
   }
 
+  /// Donner zur Wetter-Animation; unabhängig vom Spielton-Schalter.
+  static void thunder() => unawaited(_play('thunder', 0.8));
+
   static Future<void> _play(String name, double volume) async {
     try {
       // Der erste Aufruf lädt nur; deshalb einmal kurz nachfassen.

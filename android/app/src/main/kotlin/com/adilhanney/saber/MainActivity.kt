@@ -93,6 +93,14 @@ class MainActivity: FlutterFragmentActivity() {
                         result.success(false)
                         return@setMethodCallHandler
                     }
+                    // Wettertöne nur, wenn das Gerät nicht stumm oder auf Vibration steht.
+                    if (name == "thunder" &&
+                        (getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager).ringerMode !=
+                        android.media.AudioManager.RINGER_MODE_NORMAL
+                    ) {
+                        result.success(true)
+                        return@setMethodCallHandler
+                    }
                     var pool = soundPool
                     if (pool == null) {
                         pool = android.media.SoundPool.Builder()
@@ -108,7 +116,7 @@ class MainActivity: FlutterFragmentActivity() {
                     }
                     if (soundIds.isEmpty()) {
                         // Alle Töne auf einmal vorladen, damit schon der zweite Zug klingt.
-                        for (n in listOf("card", "piece", "dice", "win", "pyro_laser", "pyro_bomb", "pyro_bang", "pyro_fuelbang", "pyro_fireball", "pyro_ufo", "pyro_low", "pyro_die", "pyro_extra", "pyro_clear")) {
+                        for (n in listOf("card", "piece", "dice", "win", "pyro_laser", "pyro_bomb", "pyro_bang", "pyro_fuelbang", "pyro_fireball", "pyro_ufo", "pyro_low", "pyro_die", "pyro_extra", "pyro_clear", "thunder")) {
                             try {
                                 val file = File(cacheDir, "feder_snd_$n.wav")
                                 if (!file.exists()) {

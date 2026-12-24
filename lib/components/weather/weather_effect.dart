@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
+import 'package:saber/data/games/game_sound.dart';
 
 enum WeatherFx {
   rain,
@@ -48,6 +49,7 @@ abstract class WeatherEffect {
     );
     _current = entry;
     overlay.insert(entry);
+    if (fx == WeatherFx.storm) GameSound.thunder();
   }
 }
 
