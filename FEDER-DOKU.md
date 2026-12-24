@@ -2397,3 +2397,7 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Vorhandene Termine lassen sich in einen anderen Kalender verschieben (nur online; bei Serien die ganze Serie; nicht bei Terminen mit Teilnehmern).
 - Vorhandene Aufgaben lassen sich samt offenen Unteraufgaben in eine andere Liste verschieben (nur online).
 - Gesamtsuche und Ablage: UND, ODER, NICHT, Minus und Anführungszeichen.
+
+## Version 1.80.1 – Meldung beim Verschieben ohne Netz
+
+- Ohne Verbindung wird gespeichert, nicht verschoben, und ein Fenster sagt das. Alle Netzschritte haben Zeitgrenzen.

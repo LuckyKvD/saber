@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:saber/data/agenda_changes.dart';
 import 'package:saber/data/calendar/cal_model.dart';
@@ -282,14 +283,14 @@ class CalRepo extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     // Erst offene Änderungen übertragen, sonst zöge die alte Fassung um.
-    if (hasOp(ev.href)) await sync();
+    if (hasOp(ev.href)) await sync().timeout(const Duration(seconds: 15), onTimeout: () => const SyncReport(error: 'Zeitüberschreitung'));
     if (syncing || hasOp(ev.href)) return later;
     final obj = state.objects[ev.href];
     if (obj == null || obj.calendarUrl == to.url) return null;
     final href = '${to.url}${ev.href.substring(ev.href.lastIndexOf('/') + 1)}';
     syncing = true;
     try {
-      final r = await transport.move(ev.href, href);
+      final r = await transport.move(ev.href, href).timeout(const Duration(seconds: 15));
       if (!r.ok) return 'Nextcloud hat das Verschieben abgelehnt (Status ${r.status}).';
       state.objects.remove(ev.href);
       state.objects[href] = CalObject(href: href, calendarUrl: to.url, ics: obj.ics, etag: 'stale');
@@ -299,7 +300,8 @@ class CalRepo extends ChangeNotifier {
     } finally {
       syncing = false;
     }
-    await sync(force: true);
+    // Der Abgleich läuft nebenher weiter; darauf wartet die Maske nicht.
+    unawaited(sync(force: true));
     return null;
   }
 

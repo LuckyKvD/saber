@@ -1,3 +1,4 @@
+import 'package:saber/components/move_failed.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
@@ -520,11 +521,12 @@ class _EventEditorPageState extends State<EventEditorPage> {
     } else if (widget.instanceOnly && widget.occurrence != null) {
       await repo.updateInstance(widget.event!, widget.occurrence!.start, edit);
     } else {
+      final moving = cal.url != widget.event!.calendarUrl;
+      final offline = moving && await isOfflineNow();
       await repo.update(widget.event!, edit);
-      if (cal.url != widget.event!.calendarUrl) {
-        final messenger = ScaffoldMessenger.maybeOf(context);
-        final problem = await repo.move(widget.event!, cal);
-        if (problem != null) messenger?.showSnackBar(SnackBar(content: Text('Gespeichert, aber nicht verschoben. $problem')));
+      if (moving) {
+        final problem = offline ? moveOffline : await repo.move(widget.event!, cal).timeout(const Duration(seconds: 25), onTimeout: () => 'Nextcloud antwortet nicht. Bitte prüfe später, in welchem Kalender der Termin liegt.');
+        if (problem != null && mounted) await showMoveFailed(context, problem);
       }
     }
     if (mounted) nav.pop(true);

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:saber/data/net_errors.dart';
+import 'package:saber/components/move_failed.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import '../wheel_picker.dart';
@@ -429,15 +431,24 @@ class _TaskEditorState extends State<TaskEditor> {
       } else {
         await NextcloudDav.saveTask(t);
         if (t.percent >= 100) await NextcloudDav.updateTask(t, complete: true);
-        final list = _list;
+        var list = _list;
         final from = _from;
         if (from != null && list != null && list.url != from.url) {
-          try {
-            await NextcloudDav.moveTask(t, from, list);
-          } on Object catch (e) {
-            throw StateError('Gespeichert, aber nicht verschoben: $e');
+          String? problem;
+          if (await isOfflineNow()) {
+            problem = moveOffline;
+          } else {
+            try {
+              await NextcloudDav.moveTask(t, from, list);
+              _from = list;
+            } on Object catch (e) {
+              problem = NetErrors.isOffline(e) ? moveOffline : '$e';
+            }
           }
-          _from = list;
+          if (problem != null) {
+            list = from;
+            if (mounted) await showMoveFailed(context, problem);
+          }
         }
         if (_newSubs.isNotEmpty && old.uid != null && list != null) {
           for (final s in _newSubs) {

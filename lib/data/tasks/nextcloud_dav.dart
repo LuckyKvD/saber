@@ -1340,7 +1340,8 @@ abstract class NextcloudDav {
   static Future<void> moveTask(DavTask t, DavCollection from, DavCollection to) async {
     final href = t.href;
     if (href == null || isLocalHref(href)) throw StateError(_waitsMsg);
-    final open = await fetchOpenTasks(from);
+    const limit = Duration(seconds: 12);
+    final open = await fetchOpenTasks(from).timeout(limit);
     final all = [t];
     for (var i = 0; i < all.length; i++) {
       final uid = all[i].uid;
@@ -1351,7 +1352,7 @@ abstract class NextcloudDav {
       final source = task.href;
       if (source == null || isLocalHref(source)) continue;
       final url = davResolve(source);
-      final r = await davSend('MOVE', url, headers: {'Destination': to.url.resolve(url.pathSegments.last).toString(), 'Overwrite': 'F'});
+      final r = await davSend('MOVE', url, headers: {'Destination': to.url.resolve(url.pathSegments.last).toString(), 'Overwrite': 'F'}).timeout(limit);
       if (r.statusCode != 201 && r.statusCode != 204) throw StateError('Verschieben abgelehnt (Status ${r.statusCode}).');
     }
     AgendaChanges.agendaChanged();
