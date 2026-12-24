@@ -154,6 +154,12 @@ class SafBackend implements AblageBackend {
     _uris.remove(name);
   }
 
+  /// Löscht den ganzen Unterordner samt Inhalt (fehlt er, passiert nichts).
+  Future<void> deleteFolder() async {
+    await invoke('ablDeleteDir', {'uri': tree, 'sub': sub});
+    _uris.clear();
+  }
+
   @override
   Future<void> rename(String from, String to) async {
     await invoke('ablRename', {'uri': tree, 'sub': sub, 'from': from, 'to': to});

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/security/app_lock.dart';
+import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/archive/archive_keys.dart';
 import 'package:saber/data/archive/archive_session.dart';
 import 'package:saber/data/archive/archive_vault.dart';
@@ -264,10 +265,19 @@ class ArchiveImportProgress extends StatelessWidget {
           children: [
             LinearProgressIndicator(value: p.total == 0 ? null : p.done / p.total),
             const SizedBox(height: 8),
-            Text('Import: ${p.done} von ${p.total}'),
+            Text('${session.progressLabel}: ${p.done} von ${p.total}'),
           ],
         ),
       );
     },
   );
+}
+
+/// Vordergrunddienst für lange Arbeiten; ohne Dateinamen.
+Future<void> archiveService(bool on, [String text = 'Archiv arbeitet']) async {
+  try {
+    await SafBackend.invoke(on ? 'ablSvcStart' : 'ablSvcStop', {'uri': 'content://archive', 'text': text});
+  } on Object {
+    // Läuft auch ohne Dienst, solange Feder offen ist.
+  }
 }

@@ -13,6 +13,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
 import 'package:saber/data/routes.dart';
+import 'package:saber/pages/archive/archive_backup_ui.dart';
 import 'package:saber/pages/archive/archive_delete.dart';
 import 'package:saber/pages/archive/archive_widgets.dart';
 import 'package:share_plus/share_plus.dart';
@@ -23,6 +24,7 @@ enum ArchiveAction {
   export('Exportieren', Icons.drive_folder_upload),
   library('In die Lesestube', Icons.menu_book_outlined),
   note('In Notizen', Icons.edit_note),
+  backup('Verschlüsselt exportieren', Icons.enhanced_encryption),
   delete('Löschen', Icons.delete_outline);
 
   const ArchiveAction(this.label, this.icon);
@@ -40,6 +42,11 @@ Future<void> releaseDocuments(BuildContext context, ArchiveSession s, ArchiveAct
   if (docs.isEmpty || !s.unlocked) return;
   if (action == ArchiveAction.delete) {
     await trashDocuments(context, s, docs);
+    return;
+  }
+  // Verschlüsselt verlässt nichts Lesbares das Archiv: keine Freigabe nötig.
+  if (action == ArchiveAction.backup) {
+    await exportEncrypted(context, s, docs);
     return;
   }
   final messenger = ScaffoldMessenger.of(context);
@@ -61,7 +68,7 @@ Future<void> releaseDocuments(BuildContext context, ArchiveSession s, ArchiveAct
     switch (action) {
       case ArchiveAction.share:
         target = 'eine andere App';
-      case ArchiveAction.delete:
+      case ArchiveAction.delete || ArchiveAction.backup:
         return;
       case ArchiveAction.note:
         target = 'eine neue Notiz';
@@ -100,7 +107,7 @@ Future<void> releaseDocuments(BuildContext context, ArchiveSession s, ArchiveAct
     if (ticket == null || !context.mounted || !s.unlocked) return;
     final output = ArchiveOutput(s);
     switch (action) {
-      case ArchiveAction.delete:
+      case ArchiveAction.delete || ArchiveAction.backup:
         return;
       case ArchiveAction.export || ArchiveAction.library:
         // Solange geschrieben wird, läuft die Sperrzeit nicht ab.
@@ -159,7 +166,7 @@ Future<ReleaseTicket?> _confirm(BuildContext context, ArchiveSession s, ArchiveA
       content: Text(
         '$count ${count == 1 ? 'Dokument' : 'Dokumente'} (${archiveSize(bytes)}) ${count == 1 ? 'geht' : 'gehen'} unverschlüsselt an: $target.\n\n'
         '${switch (action) {
-          ArchiveAction.delete => '',
+          ArchiveAction.delete || ArchiveAction.backup => '',
           ArchiveAction.share => 'Was die andere App damit macht, kann Feder nicht zurückholen. Die Zwischendatei wird nach 10 Minuten gelöscht.',
           ArchiveAction.export => 'Jeder mit Zugriff auf den Ordner kann die Dateien lesen.',
           ArchiveAction.library => 'Dort liegen sie offen auf dem Speicher. Lädt eine App diesen Ordner hoch, landen sie auch in der Cloud.',

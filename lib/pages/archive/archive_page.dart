@@ -9,6 +9,7 @@ import 'package:saber/data/archive/archive_platform.dart';
 import 'package:saber/data/archive/archive_session.dart';
 import 'package:saber/data/archive/archive_vault.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/pages/archive/archive_backup_ui.dart';
 import 'package:saber/pages/archive/archive_delete.dart';
 import 'package:saber/pages/archive/archive_import_page.dart';
 import 'package:saber/pages/archive/archive_overview_page.dart';
@@ -214,7 +215,7 @@ class _ArchivePageState extends State<ArchivePage> {
                 setup
                     ? 'Das Archiv hat einen eigenen Schlüssel. Es wird nie mit der Nextcloud abgeglichen und steckt in keiner Sicherung der App. Geöffnet wird mit Fingerabdruck und eigener PIN.'
                     : s.importing
-                    ? 'Gesperrt. Ein Import läuft im Hintergrund weiter.'
+                    ? 'Gesperrt. Eine Arbeit läuft im Hintergrund weiter.'
                     : ArchiveInbox.files.value.isNotEmpty
                     ? 'Das Archiv ist gesperrt. Geteilte PDFs warten: ${ArchiveInbox.files.value.length}. Entsperre, um sie abzulegen.'
                     : 'Das Archiv ist gesperrt.',
@@ -381,8 +382,17 @@ class _ArchivePageState extends State<ArchivePage> {
         const ListTile(
           dense: true,
           leading: Icon(Icons.info_outline),
-          title: Text('Das Archiv hält vorerst Kopien. Lass die Originale liegen, bis das Zurückholen (Export) gebaut und geprüft ist.'),
+          title: Text('Lass die Originale liegen, bis du Export und Zurückholen selbst geprüft hast.'),
         ),
+        if (_folder.isEmpty && s.catalog.lastExport != null)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.enhanced_encryption),
+            title: Text(
+              'Letzter vollständiger Export: ${DateTime.fromMillisecondsSinceEpoch(s.catalog.lastExport!).toString().substring(0, 16)} · '
+              'seitdem neu: ${s.catalog.addedSince(s.catalog.lastExport!)}',
+            ),
+          ),
         if (job != null && !s.importing)
           ListTile(
             leading: const Icon(Icons.play_circle_outline),
@@ -438,9 +448,21 @@ class _ArchivePageState extends State<ArchivePage> {
             leading: open && _selecting ? IconButton(tooltip: 'Auswahl aufheben', onPressed: _clearSelection, icon: const Icon(Icons.close)) : null,
             title: Text(open && _selecting ? '${_docs.length + _folders.length} gewählt' : (!open || _folder.isEmpty ? 'Archiv' : _folder)),
             actions: [
-              if (open && _selecting)
+              if (open && _selecting) ...[
+                // Auf schmalen Bildschirmen passen nicht alle Symbole nebeneinander.
                 for (final a in ArchiveAction.values)
-                  IconButton(key: Key('archive-action-${a.name}'), tooltip: a.label, onPressed: () => unawaited(_release(a)), icon: Icon(a.icon)),
+                  if (MediaQuery.sizeOf(context).width >= 600 || a == ArchiveAction.share || a == ArchiveAction.delete)
+                    IconButton(key: Key('archive-action-${a.name}'), tooltip: a.label, onPressed: () => unawaited(_release(a)), icon: Icon(a.icon)),
+                if (MediaQuery.sizeOf(context).width < 600)
+                  PopupMenuButton<ArchiveAction>(
+                    key: const Key('archive-selection-menu'),
+                    onSelected: (a) => unawaited(_release(a)),
+                    itemBuilder: (context) => [
+                      for (final a in ArchiveAction.values)
+                        if (a != ArchiveAction.share && a != ArchiveAction.delete) PopupMenuItem(value: a, child: Text(a.label)),
+                    ],
+                  ),
+              ],
               if (open && !_selecting) ...[
                 IconButton(key: const Key('archive-search'), tooltip: 'Suchen', onPressed: _search, icon: const Icon(Icons.search)),
                 IconButton(key: const Key('archive-lock'), tooltip: 'Jetzt sperren', onPressed: s.lock, icon: const Icon(Icons.lock)),
@@ -448,6 +470,11 @@ class _ArchivePageState extends State<ArchivePage> {
                   key: const Key('archive-menu'),
                   onSelected: (f) => f(),
                   itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: () => unawaited(exportEncrypted(context, s, s.catalog.under(''), everything: true).then((_) => _refresh())),
+                      child: const Text('Alles exportieren (verschlüsselt)'),
+                    ),
+                    PopupMenuItem(value: () => unawaited(restoreEncrypted(context, s).then((_) => _refresh())), child: const Text('Aus Export zurückholen')),
                     PopupMenuItem(value: () => unawaited(_release(ArchiveAction.export, everything: true)), child: const Text('Alles exportieren (unverschlüsselt)')),
                     PopupMenuItem(value: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ArchiveOverviewPage(session: s))), child: const Text('PDFs ohne Text')),
                     PopupMenuItem(value: () => unawaited(_reports()), child: const Text('Importberichte')),

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/weather/weather_effect.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
+import 'package:saber/data/archive/archive_backup.dart';
 import 'package:saber/data/archive/archive_catalog.dart';
 import 'package:saber/data/archive/archive_files.dart';
 import 'package:saber/data/archive/archive_import.dart';
@@ -81,6 +82,62 @@ void main() {
     expect([for (final f in temps) f.uri.pathSegments.last], ['Beispiel.pdf', 'Beispiel (2).pdf']);
     expect(temps.last.readAsBytesSync(), content);
     session.lock();
+  });
+
+  test('Verschlüsselter Export, Zurückholen in ein zweites Archiv, Leeren', () async {
+    ArchiveFiles filesAt(String where) => ArchiveFiles((sub) => DirBackend(Directory('${tmp.path}/$where/$sub')), useIsolate: false);
+    Future<ArchiveSession> open(String where) async {
+      final vault = ArchiveVault(Directory('${tmp.path}/v-$where'), _Keystore());
+      final key = await vault.create(
+        tree: 't',
+        treeName: 'T',
+        pin: '739146',
+        recoveryBytes: Uint8List(32)..[0] = where.length,
+        files: filesAt(where),
+        kdf: _kdf,
+      );
+      final s = ArchiveSession(vault, filesFor: (_) => filesAt(where));
+      await s.unlock(key);
+      return s;
+    }
+
+    final first = await open('a');
+    final content = Uint8List.fromList(List.generate(2500000, (i) => i % 241));
+    ArchiveImporter importer(ArchiveSession s) => ArchiveImporter(s.catalog, s.files, s.key, (_) async => [const PageText('Beispieltext')]);
+    await importer(first).run([ArchiveCandidate(source: 'q', rel: 'Ordner/Tief/Beispiel.pdf', size: content.length, modified: 5, open: () => _Source(content))]);
+
+    AblageBackend target(String sub) => DirBackend(Directory('${tmp.path}/export/${ArchiveBackup.folderName}/$sub'));
+    Future<BackupReport> export() => ArchiveBackup.export(docs: first.catalog.under(''), files: first.files, target: target, recovery: first.vault.config!.recovery);
+    expect((await export()).written, 1);
+    expect((await export()).present, 1);
+
+    final root = Directory('${tmp.path}/export');
+    final entries = <BackupEntry>[
+      for (final f in root.listSync(recursive: true).whereType<File>())
+        (rel: f.path.substring(root.path.length + 1), name: f.uri.pathSegments.last, size: f.lengthSync(), open: () => _Source(f.readAsBytesSync())),
+    ];
+    final wrong = FederCrypto.encodeRecoveryKey(Uint8List(32)..[0] = 9);
+    await expectLater(ArchiveBackup.read(entries, wrong), throwsA(isA<AblageException>()));
+    final read = await ArchiveBackup.read(entries, FederCrypto.encodeRecoveryKey(Uint8List(32)..[0] = 1));
+    expect((read.files.length, read.unreadable), (1, 0));
+
+    final second = await open('bb');
+    final report = await importer(second).run(ArchivePlan.build(second.catalog, read.files).todo);
+    expect((report.added, report.failed.length), (1, 0));
+    final doc = second.catalog.under('').single;
+    expect(doc.path, 'Ordner/Tief/Beispiel.pdf');
+    final reader = await second.openReader(doc);
+    expect(await reader.read(0, content.length), content);
+    expect(ArchivePlan.build(second.catalog, read.files).todo, isEmpty);
+
+    expect(await second.files.reachable(), isTrue);
+    await second.files.deleteAll((_, _) {});
+    second.catalog.wipe();
+    expect(second.catalog.count, 0);
+    expect(Directory('${tmp.path}/bb').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.fab')), isEmpty);
+    expect(await second.files.reachable(), isTrue);
+    first.lock();
+    second.lock();
   });
 
   test('Dateinamen werden für SD-Karte und USB entschärft', () {

@@ -8,7 +8,7 @@ import 'package:saber/data/archive/archive_text.dart';
 
 /// Eine Datei aus einer Quelle.
 class ArchiveCandidate {
-  const ArchiveCandidate({required this.source, required this.rel, required this.size, required this.modified, required this.open});
+  const ArchiveCandidate({required this.source, required this.rel, required this.size, required this.modified, required this.open, this.sha});
 
   /// Kennung der Quelle (gewählter Ordner bzw. die einzelne Datei).
   final String source;
@@ -18,6 +18,9 @@ class ArchiveCandidate {
   final int size;
   final int modified;
   final AblageSource Function() open;
+
+  /// Erwartete Prüfsumme (beim Zurückholen).
+  final String? sha;
 
   String get name => rel.substring(rel.lastIndexOf('/') + 1);
   String get folder => rel.contains('/') ? rel.substring(0, rel.lastIndexOf('/')) : '';
@@ -138,6 +141,7 @@ class ArchiveImporter {
   Future<void> _one(ArchiveCandidate f, String folder, ArchiveImportReport report, Uint8List keyBytes) async {
     final source = f.open();
     final sha = await sourceSha256(source);
+    if (f.sha != null && f.sha != sha) throw const AblageException('Die Prüfsumme passt nicht.');
     // Doppelt ist nur derselbe Inhalt mit demselben Namen im selben Ordner.
     final same = catalog.withSha(sha, folder).where((d) => ArchivePlan.sameName(d.name, f.name)).firstOrNull;
     if (same != null) {

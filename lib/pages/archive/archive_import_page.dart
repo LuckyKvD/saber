@@ -13,7 +13,7 @@ import 'package:saber/pages/archive/archive_widgets.dart';
 
 /// Quelle wählen, Vorschau, Import mit Fortschritt, Bericht.
 class ArchiveImportPage extends StatefulWidget {
-  const ArchiveImportPage({super.key, required this.session, this.pickFolder = true, this.target = '', this.resume = false, this.shared});
+  const ArchiveImportPage({super.key, required this.session, this.pickFolder = true, this.target = '', this.resume = false, this.shared, this.restore});
   final ArchiveSession session;
   final bool pickFolder;
   final String target;
@@ -21,6 +21,9 @@ class ArchiveImportPage extends StatefulWidget {
 
   /// Von außen geteilte Dateien (Pfade im Cache).
   final List<String>? shared;
+
+  /// Aus einem verschlüsselten Export gelesene Dokumente.
+  final List<ArchiveCandidate>? restore;
 
   /// Alle Dateien unter einem gewählten Ordner als Kandidaten.
   static Future<List<ArchiveCandidate>> walk(String tree) async => [
@@ -56,7 +59,9 @@ class _ArchiveImportPageState extends State<ArchiveImportPage> {
   Future<void> _collect() async {
     try {
       final List<ArchiveCandidate> files;
-      if (widget.shared != null) {
+      if (widget.restore != null) {
+        files = widget.restore!;
+      } else if (widget.shared != null) {
         files = [
           for (final path in widget.shared!)
             if (File(path).existsSync()) _shared(File(path)),
@@ -151,6 +156,7 @@ class _ArchiveImportPageState extends State<ArchiveImportPage> {
       _total = plan.todo.length;
     });
     _s.stopRequested = false;
+    _s.progressLabel = 'Import';
     _s.progress.value = (done: 0, total: plan.todo.length);
     await _service(true);
     try {
@@ -206,7 +212,8 @@ class _ArchiveImportPageState extends State<ArchiveImportPage> {
         if (!enough) const Text('Der Platz reicht wahrscheinlich nicht.'),
         const SizedBox(height: 8),
         const Text('Übersprungen wird nur, was mit gleichem Inhalt und Namen schon im selben Ordner liegt. Kopien in anderen Ordnern bleiben erhalten.'),
-        TextField(
+        if (widget.restore == null)
+          TextField(
           controller: _target,
           onChanged: (_) => _replan(),
           decoration: InputDecoration(
@@ -214,7 +221,7 @@ class _ArchiveImportPageState extends State<ArchiveImportPage> {
             suffixIcon: IconButton(tooltip: 'Vorhandenen Ordner wählen', onPressed: _pickTarget, icon: const Icon(Icons.folder_open)),
           ),
         ),
-        if (widget.shared == null)
+        if (widget.shared == null && widget.restore == null)
           SwitchListTile(
             value: _keep,
             onChanged: (v) {

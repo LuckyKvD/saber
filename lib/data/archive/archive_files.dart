@@ -126,6 +126,28 @@ class ArchiveFiles {
     return ArchiveReader._(this, key, id, size, h);
   }
 
+  /// Ist der Speicher da und der Archiv-Ordner der richtige?
+  Future<bool> reachable() async => (await _dir('').list()).any((f) => f.name.startsWith(keyFileName));
+
+  /// Löscht alle Dokumentdateien, ordnerweise (viel schneller als einzeln).
+  /// Die Schlüsseldatei bleibt. Kann nach einem Abbruch wiederholt werden.
+  Future<void> deleteAll(void Function(int done, int total) onProgress) async {
+    for (var i = 0; i < 256; i++) {
+      onProgress(i, 256);
+      final sub = i.toRadixString(16).padLeft(2, '0');
+      final dir = _dir(sub);
+      if (dir is SafBackend) {
+        await dir.deleteFolder();
+      } else {
+        for (final f in await dir.list()) {
+          await dir.delete(f.name);
+        }
+      }
+      _backends.remove(sub);
+    }
+    onProgress(256, 256);
+  }
+
   /// Nur für abgebrochene Importe: entfernt die Dateien einer Fassung.
   Future<void> delete(String id) async {
     for (final n in ['$id.fam', '$id.fab']) {

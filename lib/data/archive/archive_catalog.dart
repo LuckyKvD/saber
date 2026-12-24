@@ -74,6 +74,7 @@ class ArchiveCatalog {
         size INTEGER NOT NULL, sha TEXT NOT NULL, mtime INTEGER NOT NULL, added INTEGER NOT NULL,
         pages INTEGER NOT NULL, withText INTEGER NOT NULL, cls INTEGER NOT NULL, version INTEGER NOT NULL);
     ''');
+    db.execute('CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v INTEGER NOT NULL)');
     final v = db.select('PRAGMA user_version').first.columnAt(0) as int;
     if (v >= 2) return;
     ArchiveSearchEngine.createTables(db);
@@ -175,10 +176,15 @@ class ArchiveCatalog {
     }
   });
 
+  /// Zeitpunkt des letzten vollständigen verschlüsselten Exports (ms).
+  int? get lastExport => db.select("SELECT v FROM kv WHERE k = 'export'").firstOrNull?['v'] as int?;
+  set lastExport(int? at) => db.execute("INSERT OR REPLACE INTO kv VALUES ('export', ?)", [at]);
+  int addedSince(int at) => db.select('SELECT count(*) FROM docs WHERE added > ?', [at]).first.columnAt(0) as int;
+
   /// Alles aus dem Katalog; Schlüssel und Einstellungen liegen woanders und bleiben.
   void wipe() {
     _transaction(() {
-      for (final t in ['fts', 'fmap', 'words', 'docs', 'trash', 'versions', 'pages', 'sources', 'reports', 'job']) {
+      for (final t in ['fts', 'fmap', 'words', 'docs', 'trash', 'versions', 'pages', 'sources', 'reports', 'job', 'kv']) {
         db.execute('DELETE FROM $t');
       }
     });

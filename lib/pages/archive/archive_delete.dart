@@ -53,49 +53,43 @@ Future<void> wipeArchive(BuildContext context, ArchiveSession s) async {
   await _erase(context, s, docs, all: true);
 }
 
+/// Löscht endgültig. Der Fortschritt liegt in der Sitzung und bleibt auch auf
+/// dem Sperrbild sichtbar.
 Future<void> _erase(BuildContext context, ArchiveSession s, List<ArchiveDoc> docs, {bool all = false}) async {
-  final done = ValueNotifier(0);
-  final navigator = Navigator.of(context, rootNavigator: true);
   final messenger = ScaffoldMessenger.of(context);
-  final route = DialogRoute<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => PopScope(
-      canPop: false,
-      child: AlertDialog(
-        title: const Text('Wird gelöscht'),
-        content: ValueListenableBuilder<int>(
-          valueListenable: done,
-          builder: (context, v, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [LinearProgressIndicator(value: docs.isEmpty ? null : v / docs.length), const SizedBox(height: 8), Text('$v von ${docs.length}')],
-          ),
-        ),
-      ),
-    ),
-  );
-  unawaited(navigator.push(route));
   String? error;
+  s.progressLabel = all ? 'Archiv leeren, Ordner' : 'Löschen';
+  s.progress.value = (done: 0, total: all ? 256 : docs.length);
+  await archiveService(true, 'Archiv: Löschen läuft');
   try {
     await s.runJob((catalog, files, key) async {
       // Ist der Speicher nicht da, nichts vergessen: sonst blieben Reste liegen.
-      if (docs.isNotEmpty) await files.readMeta(key, docs.first.blob);
+      if (!await files.reachable()) throw StateError('weg');
+      if (all) {
+        await files.deleteAll((d, t) {
+          s.progress.value = (done: d, total: t);
+          s.touch();
+        });
+        catalog.wipe();
+        return;
+      }
+      var done = 0;
       for (final d in docs) {
         for (final blob in catalog.blobsOf(d)) {
           await files.delete(blob);
         }
         catalog.forget(d.id);
-        done.value++;
+        s.progress.value = (done: ++done, total: docs.length);
         s.touch();
       }
-      if (all) catalog.wipe();
     });
   } on Object {
-    error = 'Der Speicher ist nicht erreichbar. Bitte prüfen und noch einmal versuchen.';
+    error = 'Das Löschen wurde unterbrochen. Prüfe den Speicher und starte es noch einmal.';
   } finally {
-    if (route.isActive) navigator.removeRoute(route);
+    s.progress.value = null;
+    await archiveService(false);
   }
-  messenger.showSnackBar(SnackBar(content: Text(error ?? '${_count(docs.length)} endgültig gelöscht.')));
+  messenger.showSnackBar(SnackBar(content: Text(error ?? (all ? 'Das Archiv ist leer.' : '${_count(docs.length)} endgültig gelöscht.'))));
 }
 
 Future<bool> _typedConfirm(BuildContext context, String title, String text) async {
@@ -175,7 +169,7 @@ class _ArchiveTrashPageState extends State<ArchiveTrashPage> with ClosesOnArchiv
         ),
         body: docs.isEmpty
             ? const Center(child: Text('Der Papierkorb ist leer.'))
-            : ListView.builder(
+            : Column(children: [ArchiveImportProgress(session: archiveSession), Expanded(child: ListView.builder(
                 itemCount: docs.length,
                 itemBuilder: (context, i) => ListTile(
                   leading: const Icon(Icons.picture_as_pdf_outlined),
@@ -183,7 +177,7 @@ class _ArchiveTrashPageState extends State<ArchiveTrashPage> with ClosesOnArchiv
                   subtitle: Text('${docs[i].folder.isEmpty ? '' : '${docs[i].folder} · '}${archiveSize(docs[i].size)}'),
                   trailing: IconButton(tooltip: 'Zurückholen', onPressed: () => unawaited(_restore([docs[i]])), icon: const Icon(Icons.restore)),
                 ),
-              ),
+              ))]),
       ),
     );
   }

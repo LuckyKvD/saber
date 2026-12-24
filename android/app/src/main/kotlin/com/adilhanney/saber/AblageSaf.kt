@@ -133,6 +133,17 @@ object AblageSaf {
             if (got["name"] != to) throw IllegalStateException("name:${got["name"]}")
             got
         }
+        // Nur Unterordner des Archivs, nie der Archiv-Ordner selbst.
+        "ablDeleteDir" -> {
+            val sub = call.argument<String>("sub") ?: ""
+            if (!Regex("Feder-Archiv/[0-9a-f]{2}").matches(sub)) throw IllegalArgumentException("sub")
+            val id = dirId(ctx, uri, sub, false)
+            if (id != null) {
+                DocumentsContract.deleteDocument(ctx.contentResolver, docUri(uri, id))
+                dirCache.remove("$uri|$sub")
+            }
+            true
+        }
         "ablSvcStart" -> {
             AblageSyncService.start(ctx, call.argument<String>("text") ?: "Ablage wird abgeglichen")
             true
