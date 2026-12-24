@@ -1,6 +1,5 @@
 import 'dart:math';
 
-import 'package:flutter/material.dart' show Colors;
 import 'package:flutter/widgets.dart';
 
 enum WeatherFx {
@@ -125,7 +124,7 @@ class WeatherPainter extends CustomPainter {
         cloud(Offset(size.width * 0.75, 60), 70, 0.6);
         drops(180, 0.6);
         if ((t > 0.3 && t < 0.36) || (t > 0.42 && t < 0.45)) {
-          canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white.withValues(alpha: 0.6));
+          canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.6));
         }
       case WeatherFx.snow:
         for (var i = 0; i < 90; i++) {
@@ -136,7 +135,7 @@ class WeatherPainter extends CustomPainter {
           // Dunkler Rand, damit die Flocken auch auf hellem Grund sichtbar sind.
           canvas
             ..drawCircle(Offset(x, y), r + 1, fill(const Color(0xFF7FA6C9), 0.7))
-            ..drawCircle(Offset(x, y), r, fill(Colors.white, 1));
+            ..drawCircle(Offset(x, y), r, fill(const Color(0xFFFFFFFF), 1));
         }
       case WeatherFx.sun:
         final rise = Curves.easeOutCubic.transform(min(1, t * 1.5));
@@ -169,7 +168,7 @@ class WeatherPainter extends CustomPainter {
         canvas.drawPath(moon, fill(const Color(0xFFFFF3C4), 1));
         for (var i = 0; i < 40; i++) {
           final s = Offset(random.nextDouble() * size.width, random.nextDouble() * size.height * 0.7);
-          canvas.drawCircle(s, 1.5 + sin(t * 10 + i).abs(), fill(Colors.white, 0.9));
+          canvas.drawCircle(s, 1.5 + sin(t * 10 + i).abs(), fill(const Color(0xFFFFFFFF), 0.9));
         }
       case WeatherFx.fog:
         for (var i = 0; i < 7; i++) {
