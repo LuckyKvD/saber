@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:saber/data/archive/archive_catalog.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_crypto.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
@@ -101,6 +102,19 @@ class ArchiveFiles {
       rethrow;
     }
   }
+
+  /// Die Angaben zu einem Dokument, wie sie verschlüsselt neben dem Inhalt liegen.
+  static Map<String, Object?> metaOf(ArchiveDoc d) => {
+    'v': 1,
+    'doc': d.id,
+    'name': d.name,
+    'folder': d.folder,
+    'size': d.size,
+    'sha256': d.sha256,
+    'mod': d.modified,
+    'added': d.added,
+    'version': d.version,
+  };
 
   Future<void> writeMeta(Uint8List key, String id, Map<String, Object?> meta) async {
     final blob = await AblageCrypto.sealAll(

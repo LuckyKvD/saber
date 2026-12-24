@@ -1,3 +1,4 @@
+import 'package:saber/pages/import/attach_shared.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/data/archive/archive_inbox.dart';
 import 'package:saber/data/archive/archive_temp.dart';
@@ -730,7 +731,29 @@ class const App({super.key}) extends StatefulWidget {
       }
     }
     final ctx = kinoNavigatorKey.currentContext;
-    if (other.isNotEmpty && ctx != null) unawaited(receiveSharedFiles(ctx, other, show: showAblage));
+    if (other.isNotEmpty && ctx != null) unawaited(_sharedFiles(ctx, other));
+  }
+
+  /// Beliebige geteilte Dateien: in die Ablage oder an Termin bzw. Aufgabe.
+  static Future<void> _sharedFiles(BuildContext context, List<String> paths) async {
+    final what = await showDialog<String>(
+      useRootNavigator: false,
+      context: context,
+      builder: (d) => SimpleDialog(
+        title: Text(paths.length == 1 ? p.basename(paths.single) : '${paths.length} Dateien', maxLines: 2, overflow: TextOverflow.ellipsis),
+        children: [
+          ListTile(key: const Key('shared-ablage'), leading: const Icon(Icons.folder_copy_outlined), title: const Text('In die Ablage (Eingang)'), onTap: () => Navigator.pop(d, 'ablage')),
+          ListTile(key: const Key('shared-event'), leading: const Icon(Icons.event), title: const Text('An einen Termin hängen'), onTap: () => Navigator.pop(d, 'event')),
+          ListTile(key: const Key('shared-task'), leading: const Icon(Icons.task_alt), title: const Text('An eine Aufgabe hängen'), onTap: () => Navigator.pop(d, 'task')),
+        ],
+      ),
+    );
+    if (what == null || !context.mounted) return;
+    if (what == 'ablage') {
+      await receiveSharedFiles(context, paths, show: showAblage);
+    } else {
+      await attachShared(context, paths, task: what == 'task');
+    }
   }
 
   static Future<void> _openSpecial(String path) async {
@@ -780,6 +803,8 @@ class const App({super.key}) extends StatefulWidget {
               ListTile(key: const Key('shared-pdf-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen'), subtitle: const Text('Ordner wählen, PDF bleibt unverändert'), onTap: () => Navigator.pop(d, 'library')),
               ListTile(key: const Key('shared-pdf-note'), leading: const Icon(Icons.edit_note), title: const Text('Als Notiz bearbeiten'), subtitle: const Text('Zum Schreiben und Unterschreiben'), onTap: () => Navigator.pop(d, 'note')),
               ListTile(key: const Key('shared-pdf-archive'), leading: const Icon(Icons.inventory_2_outlined), title: const Text('Ins Archiv'), subtitle: const Text('Mit Fingerabdruck und PIN, für die Suche'), onTap: () => Navigator.pop(d, 'archive')),
+              ListTile(key: const Key('shared-pdf-event'), leading: const Icon(Icons.event), title: const Text('An einen Termin hängen'), onTap: () => Navigator.pop(d, 'event')),
+              ListTile(key: const Key('shared-pdf-task'), leading: const Icon(Icons.task_alt), title: const Text('An eine Aufgabe hängen'), onTap: () => Navigator.pop(d, 'task')),
               ListTile(key: const Key('shared-pdf-ablage'), leading: const Icon(Icons.folder_copy_outlined), title: const Text('In die Ablage (Eingang)'), subtitle: const Text('Verschlüsselt ablegen, später einsortieren'), onTap: () => Navigator.pop(d, 'ablage')),
             ],
           ),
@@ -791,6 +816,11 @@ class const App({super.key}) extends StatefulWidget {
           if (ArchiveInbox.openPages == 0 && c4 != null && c4.mounted) {
             unawaited(Navigator.of(c4).push(MaterialPageRoute<void>(builder: (_) => const ArchivePage())));
           }
+          return;
+        }
+        if (what == 'event' || what == 'task') {
+          final c5 = kinoNavigatorKey.currentContext;
+          if (c5 != null && c5.mounted) await attachShared(c5, [filePath], task: what == 'task');
           return;
         }
         if (what == 'ablage') {

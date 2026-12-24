@@ -344,6 +344,14 @@ class _MailReadPageState extends State<MailReadPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(title: Text(a.name), subtitle: Text('${a.mime} ${_size(a.size)}')),
+            if (SpecialFiles.handles(a.name, a.mime))
+              ListTile(
+                key: const Key('mail-att-special'),
+                leading: Icon(switch (SpecialFiles.kind(a.name, a.mime)) { 'ics' => Icons.event, 'vcf' => Icons.person_add_alt_1, _ => Icons.wallet }),
+                title: Text(switch (SpecialFiles.kind(a.name, a.mime)) { 'ics' => 'In den Kalender übernehmen', 'vcf' => 'In die Kontakte übernehmen', _ => 'Wallet-Karte öffnen mit …' }),
+                onTap: () => Navigator.pop(ctx, 'feder'),
+              ),
+            if (!SpecialFiles.handles(a.name, a.mime))
             ListTile(leading: const Icon(Icons.visibility_outlined), title: const Text('In Feder öffnen'), subtitle: const Text('PDF und Bilder im Betrachter, Word/Excel als Feder-Kopie'), onTap: () => Navigator.pop(ctx, 'feder')),
             ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Mit anderer App öffnen'), onTap: () => Navigator.pop(ctx, 'open')),
             ListTile(leading: const Icon(Icons.note_add_outlined), title: const Text('Text in Dokument oder Tabelle übernehmen'), subtitle: const Text('docx, xlsx, pdf, txt, csv, html'), onTap: () => Navigator.pop(ctx, 'extract')),

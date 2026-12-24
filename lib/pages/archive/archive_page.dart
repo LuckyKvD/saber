@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/archive/archive_folders.dart';
 import 'package:saber/data/archive/archive_catalog.dart';
 import 'package:saber/data/archive/archive_inbox.dart';
 import 'package:saber/data/archive/archive_platform.dart';
@@ -46,7 +47,7 @@ class _ArchivePageState extends State<ArchivePage> {
     // Im Archiv sind Bildschirmfotos und die Vorschau in der App-Übersicht immer gesperrt.
     unawaited(holdSecure(true));
     ArchiveInbox.openPages++;
-    ArchiveInbox.files.addListener(_refresh);
+    ArchiveInbox.files.addListener(_arrived);
     _init();
   }
 
@@ -59,7 +60,10 @@ class _ArchivePageState extends State<ArchivePage> {
       _session = s;
       _wasOpen = s.unlocked;
     });
-    if (s.unlocked) _warmUp();
+    if (s.unlocked) {
+      _warmUp();
+      _arrived();
+    }
   }
 
   @override
@@ -67,7 +71,7 @@ class _ArchivePageState extends State<ArchivePage> {
     final s = _session;
     s?.removeListener(_changed);
     ArchiveInbox.openPages--;
-    ArchiveInbox.files.removeListener(_refresh);
+    ArchiveInbox.files.removeListener(_arrived);
     if (s != null && (s.vault.config?.lockAfter ?? 1) == 0) s.lock();
     unawaited(holdSecure(false));
     super.dispose();
@@ -77,12 +81,33 @@ class _ArchivePageState extends State<ArchivePage> {
     if (mounted) setState(() {});
   }
 
-  /// Geteilte PDFs: Vorschau mit Zielordner, dann Import.
+  var _asking = false;
+
+  /// Geteilte PDFs: erst den Zielort wählen, dann Vorschau und Import.
   Future<void> _importShared() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => ArchiveImportPage(session: _session!, shared: ArchiveInbox.files.value, target: _folder)),
-    );
-    if (mounted) setState(() {});
+    final s = _session!;
+    if (_asking) return;
+    _asking = true;
+    try {
+      final target = await pickArchiveFolder(context, s, start: _folder);
+      if (target == null || !mounted || !s.unlocked) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => ArchiveImportPage(session: s, shared: ArchiveInbox.files.value, target: target)),
+      );
+    } finally {
+      _asking = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// Etwas wurde geteilt (oder wartete beim Entsperren): gleich fragen, wohin.
+  void _arrived() {
+    _refresh();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final s = _session;
+      if (!mounted || s == null || !s.unlocked || s.importing || ArchiveInbox.files.value.isEmpty) return;
+      if (ModalRoute.of(context)?.isCurrent ?? false) unawaited(_importShared());
+    });
   }
 
   void _changed() {
@@ -96,7 +121,10 @@ class _ArchivePageState extends State<ArchivePage> {
       _docs.clear();
       _folders.clear();
     }
-    if (!_wasOpen && open) _warmUp();
+    if (!_wasOpen && open) {
+      _warmUp();
+      _arrived();
+    }
     _wasOpen = open;
     setState(() {});
   }
@@ -349,6 +377,7 @@ class _ArchivePageState extends State<ArchivePage> {
 
   /// Die Auswahl samt Inhalt gewählter Ordner, jedes Dokument einmal.
   List<ArchiveDoc> _selected() {
+    if (!_session!.unlocked) return const [];
     final c = _session!.catalog;
     return {
       for (final id in _docs) id: ?c.byId(id),
@@ -361,6 +390,94 @@ class _ArchivePageState extends State<ArchivePage> {
     final docs = everything ? _session!.catalog.under('') : _selected();
     await releaseDocuments(context, _session!, action, docs);
     if (mounted) _clearSelection();
+  }
+
+  /// Ändert den Katalog; nicht während eines Imports oder Exports.
+  Future<bool> _edit(void Function(ArchiveCatalog c) change) async {
+    final s = _session!;
+    if (!s.unlocked) return false;
+    if (s.importing) {
+      _note('Bitte warte, bis die laufende Arbeit fertig ist.');
+      return false;
+    }
+    await s.runJob((c, _, _) async => change(c));
+    s.touch();
+    if (mounted) setState(() {});
+    return true;
+  }
+
+  Future<void> _newFolder() async {
+    final name = await askArchiveName(context, 'Neuer Ordner');
+    if (name != null) await _edit((c) => c.createFolder(_path(name)));
+  }
+
+  Future<void> _rename() async {
+    final s = _session!;
+    if (_folders.length == 1) {
+      final from = _folders.single;
+      final at = from.lastIndexOf('/');
+      final name = await askArchiveName(context, 'Ordner umbenennen', from.substring(at + 1));
+      if (name == null || !s.unlocked) return;
+      final to = at < 0 ? name : '${from.substring(0, at)}/$name';
+      if (to == from) return;
+      if (s.catalog.hasFolder(to)) return _note('Diesen Ordner gibt es schon.');
+      if (await _edit((c) => c.moveFolder(from, to))) _clearSelection();
+    } else {
+      final d = s.catalog.byId(_docs.single);
+      if (d == null) return;
+      var name = await askArchiveName(context, 'Dokument umbenennen', d.name);
+      if (name == null) return;
+      if (!name.toLowerCase().endsWith('.pdf')) name = '$name.pdf';
+      if (await _edit((c) => c.renameDoc(d.id, name!))) _clearSelection();
+    }
+  }
+
+  Future<void> _move() async {
+    final s = _session!;
+    final folders = _folders.toList();
+    final docs = _docs.toList();
+    final target = await pickArchiveFolder(context, s, blocked: folders.toSet());
+    if (target == null || !s.unlocked) return;
+    String newPath(String from) {
+      final name = from.substring(from.lastIndexOf('/') + 1);
+      return target.isEmpty ? name : '$target/$name';
+    }
+
+    if (folders.any((f) => newPath(f) != f && s.catalog.hasFolder(newPath(f)))) return _note('Im Ziel gibt es schon einen Ordner mit diesem Namen.');
+    final done = await _edit((c) {
+      c.moveDocs(docs, target);
+      for (final f in folders) {
+        if (newPath(f) != f) c.moveFolder(f, newPath(f));
+      }
+    });
+    if (done) _clearSelection();
+  }
+
+  Future<void> _delete() async {
+    final s = _session!;
+    final folders = _folders.toList();
+    final docs = _selected();
+    if (docs.isNotEmpty) {
+      if (!await trashDocuments(context, s, docs)) return;
+    } else {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Leere Ordner löschen?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+            FilledButton(key: const Key('archive-folder-delete-ok'), onPressed: () => Navigator.pop(context, true), child: const Text('Löschen')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    final done = await _edit((c) {
+      for (final f in folders) {
+        c.removeFolder(f);
+      }
+    });
+    if (done && mounted) _clearSelection();
   }
 
   Widget _home() {
@@ -449,10 +566,13 @@ class _ArchivePageState extends State<ArchivePage> {
             title: Text(open && _selecting ? '${_docs.length + _folders.length} gewählt' : (!open || _folder.isEmpty ? 'Archiv' : _folder)),
             actions: [
               if (open && _selecting) ...[
+                if (_docs.length + _folders.length == 1)
+                  IconButton(key: const Key('archive-rename'), tooltip: 'Umbenennen', onPressed: () => unawaited(_rename()), icon: const Icon(Icons.drive_file_rename_outline)),
+                IconButton(key: const Key('archive-move'), tooltip: 'Verschieben', onPressed: () => unawaited(_move()), icon: const Icon(Icons.drive_file_move_outline)),
                 // Auf schmalen Bildschirmen passen nicht alle Symbole nebeneinander.
                 for (final a in ArchiveAction.values)
                   if (MediaQuery.sizeOf(context).width >= 600 || a == ArchiveAction.share || a == ArchiveAction.delete)
-                    IconButton(key: Key('archive-action-${a.name}'), tooltip: a.label, onPressed: () => unawaited(_release(a)), icon: Icon(a.icon)),
+                    IconButton(key: Key('archive-action-${a.name}'), tooltip: a.label, onPressed: () => unawaited(a == ArchiveAction.delete ? _delete() : _release(a)), icon: Icon(a.icon)),
                 if (MediaQuery.sizeOf(context).width < 600)
                   PopupMenuButton<ArchiveAction>(
                     key: const Key('archive-selection-menu'),
@@ -515,6 +635,15 @@ class _ArchivePageState extends State<ArchivePage> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            ListTile(
+                              key: const Key('archive-new-folder'),
+                              leading: const Icon(Icons.create_new_folder_outlined),
+                              title: const Text('Neuer Ordner'),
+                              onTap: () {
+                                Navigator.pop(context);
+                                unawaited(_newFolder());
+                              },
+                            ),
                             ListTile(leading: const Icon(Icons.folder_outlined), title: const Text('Ordner mit Unterordnern'), onTap: () => Navigator.pop(context, true)),
                             ListTile(leading: const Icon(Icons.picture_as_pdf_outlined), title: const Text('Einzelne PDFs'), onTap: () => Navigator.pop(context, false)),
                           ],
@@ -524,7 +653,7 @@ class _ArchivePageState extends State<ArchivePage> {
                     if (folder != null && mounted && s.unlocked) await _import(folder: folder);
                   },
                   icon: const Icon(Icons.add),
-                  label: const Text('Importieren'),
+                  label: const Text('Neu / Import'),
                 ),
           body: s == null ? const Center(child: CircularProgressIndicator()) : (open ? _home() : _gate()),
         ),

@@ -312,14 +312,54 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
                 <data android:scheme="file" />
-                <data android:mimeType="text/calendar" />
-                <data android:mimeType="text/x-vcalendar" />
-                <data android:mimeType="text/vcard" />
-                <data android:mimeType="text/x-vcard" />
                 <data android:mimeType="application/vnd.apple.pkpass" />
                 <data android:mimeType="application/vnd.apple.pkpasses" />
             </intent-filter>
         </activity>
+
+        <!-- Eigene Einträge im Teilen- und Öffnen-Fenster -->
+        <activity-alias
+            android:name=".CalendarImport"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="Feder Kalender">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/calendar" />
+                <data android:mimeType="text/x-vcalendar" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/calendar" />
+                <data android:mimeType="text/x-vcalendar" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".ContactImport"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="Feder Kontakte">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/vcard" />
+                <data android:mimeType="text/x-vcard" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/vcard" />
+                <data android:mimeType="text/x-vcard" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Feder als Telefon-App: Anrufdienst, Anrufbildschirm und Tasten der Benachrichtigung laufen im eigenen Prozess ":call",
              damit ein Absturz von Feder ein laufendes Gespräch nicht mitreißt. -->

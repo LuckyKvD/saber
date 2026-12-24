@@ -235,7 +235,7 @@ class DavTask {
   );
 
   /// Kopie mit geänderten Feldern (nur das, was die Warteschlange braucht).
-  DavTask copyWith({String? title, DateTime? due, bool clearDue = false, bool? dueHasTime, int? priority, int? percent, bool? pending, String? href}) => DavTask(
+  DavTask copyWith({String? title, DateTime? due, bool clearDue = false, bool? dueHasTime, int? priority, int? percent, bool? pending, String? href, List<String>? links}) => DavTask(
     title: title ?? this.title,
     due: clearDue ? null : (due ?? this.due),
     dueHasTime: dueHasTime ?? this.dueHasTime,
@@ -252,7 +252,7 @@ class DavTask {
     rrule: rrule,
     alarms: alarms,
     parentUid: parentUid,
-    links: links,
+    links: links ?? this.links,
     color: color,
     listColor: listColor,
     completedAt: completedAt,

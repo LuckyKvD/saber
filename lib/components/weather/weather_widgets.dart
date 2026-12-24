@@ -109,7 +109,7 @@ class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
                       InkWell(
                         key: const Key('weather-now'),
                         borderRadius: BorderRadius.circular(8),
-                        onTap: compact ? () => WeatherEffect.play(context, WeatherFx.of(p.code, DateTime.now())) : null,
+                        onTap: compact ? () => WeatherEffect.play(context, WeatherFx.of(p.code, DateTime.now()), temp: p.temp) : null,
                         child: Padding(
                           padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 0),
                           child: Row(

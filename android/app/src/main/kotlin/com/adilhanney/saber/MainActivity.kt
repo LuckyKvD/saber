@@ -94,7 +94,7 @@ class MainActivity: FlutterFragmentActivity() {
                         return@setMethodCallHandler
                     }
                     // Wettertöne nur, wenn das Gerät nicht stumm oder auf Vibration steht.
-                    if (name == "thunder" &&
+                    if (name in setOf("thunder", "rain", "wind", "sizzle", "snow", "crickets") &&
                         (getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager).ringerMode !=
                         android.media.AudioManager.RINGER_MODE_NORMAL
                     ) {

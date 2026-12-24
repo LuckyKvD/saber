@@ -267,6 +267,12 @@ class CalRepo extends ChangeNotifier {
     await _putIcs(ev, obj, Ics.setPartstat(obj.ics, myEmail, partstat));
   }
 
+  Future<void> attach(CalEvent ev, List<String> links) async {
+    final obj = state.objects[ev.href];
+    if (obj == null) throw StateError('Termin nicht gefunden.');
+    await _putIcs(ev, obj, Ics.addAttach(obj.ics, links));
+  }
+
   Future<void> _putIcs(CalEvent ev, CalObject obj, String ics) async {
     state.objects[ev.href] = obj.copyWith(ics: ics);
     final existing = state.ops.where((o) => o.href == ev.href).toList();

@@ -313,6 +313,26 @@ abstract class Ics {
 
   /// Relative Erinnerungen eines Termins als Minuten vor dem Beginn. Absolute Zeitpunkte
   /// (`VALUE=DATE-TIME`) und unlesbare Auslöser werden übergangen, aber nicht verändert.
+  /// Hängt Verweise an den Termin (bei Serien an die Serie), ohne sonst etwas zu ändern.
+  static String addAttach(String ics, List<String> links) {
+    final lines = unfold(ics);
+    var start = -1;
+    var series = true;
+    for (var i = 0; i < lines.length; i++) {
+      final u = lines[i].toUpperCase();
+      if (u == 'BEGIN:VEVENT') {
+        start = i;
+        series = true;
+      } else if (start >= 0 && u.startsWith('RECURRENCE-ID')) {
+        series = false;
+      } else if (start >= 0 && u == 'END:VEVENT' && series) {
+        lines.insertAll(i, [for (final l in links) 'ATTACH:$l']);
+        break;
+      }
+    }
+    return '${lines.where((l) => l.isNotEmpty).map(fold).join('\r\n')}\r\n';
+  }
+
   static List<int> _alarms(IcsComp ev, Duration length) {
     final out = <int>{};
     for (final a in ev.children.where((c) => c.name == 'VALARM')) {

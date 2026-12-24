@@ -1,9 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/calendar/ics.dart';
 import 'package:saber/data/import/pim_import.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/pages/import/open_special.dart';
 
 void main() {
+  test('Anhang landet an der Serie, nicht an der Ausnahme', () {
+    const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20270112T180000Z\r\nEND:VEVENT\r\n'
+        'BEGIN:VEVENT\r\nUID:a\r\nRRULE:FREQ=WEEKLY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+    final out = Ics.addAttach(ics, ['feder://open?path=x']);
+    expect('ATTACH:'.allMatches(out).length, 1);
+    expect(out, contains('RRULE:FREQ=WEEKLY\r\nATTACH:feder://open?path=x\r\nEND:VEVENT'));
+  });
+
   test('Termine: je UID ein Eintrag, Einladungsangaben und Mail-Erinnerungen fallen weg', () {
     const ics = 'BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Probe\r\nDTSTART:20270105T180000Z\r\n'
         'RRULE:FREQ=WEEKLY\r\nORGANIZER:mailto:x@example.org\r\nATTENDEE:mailto:y@example.org\r\n'

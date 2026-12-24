@@ -29,7 +29,18 @@ abstract class WeatherEffect {
   static const duration = Duration(seconds: 6);
   static OverlayEntry? _current;
 
-  static void play(BuildContext context, WeatherFx fx) {
+  /// Die Geräusche passend zum Bild; Brutzeln nur bei Hitze, Grillen nur in
+  /// milden Nächten.
+  static List<String> sounds(WeatherFx fx, [double? temp]) => switch (fx) {
+    WeatherFx.storm => ['thunder', 'rain'],
+    WeatherFx.rain => ['rain'],
+    WeatherFx.snow => ['snow'],
+    WeatherFx.clouds || WeatherFx.fog => ['wind'],
+    WeatherFx.sun => [if (temp != null && temp >= 25) 'sizzle'],
+    WeatherFx.moon => [if (temp != null && temp >= 12) 'crickets'],
+  };
+
+  static void play(BuildContext context, WeatherFx fx, {double? temp}) {
     if (_current != null) return;
     final overlay = Overlay.of(context, rootOverlay: true);
     late final OverlayEntry entry;
@@ -49,7 +60,9 @@ abstract class WeatherEffect {
     );
     _current = entry;
     overlay.insert(entry);
-    if (fx == WeatherFx.storm) GameSound.thunder();
+    for (final name in sounds(fx, temp)) {
+      GameSound.weather(name, volume: name == 'thunder' ? 0.8 : 0.6);
+    }
   }
 }
 
@@ -111,12 +124,18 @@ class WeatherPainter extends CustomPainter {
       }
     }
 
+    /// Eine bauschige Wolke: unten dunkler, oben helle, weiche Kuppen.
     void cloud(Offset c, double r, double alpha) {
-      final p = fill(const Color(0xFF9AA7B4), alpha);
-      canvas
-        ..drawCircle(c, r, p)
-        ..drawCircle(c + Offset(r * 0.9, r * 0.2), r * 0.75, p)
-        ..drawCircle(c - Offset(r * 0.9, -r * 0.25), r * 0.7, p);
+      void puffs(List<(double, double, double)> at, Color color, double a, double blur) {
+        final p = fill(color, a)..maskFilter = MaskFilter.blur(BlurStyle.normal, r * blur);
+        for (final (x, y, size) in at) {
+          canvas.drawCircle(c + Offset(x * r, y * r), size * r, p);
+        }
+      }
+
+      puffs(const [(-1.5, 0.45, 0.6), (-0.7, 0.55, 0.75), (0.2, 0.6, 0.8), (1.1, 0.5, 0.7), (1.8, 0.45, 0.45)], const Color(0xFF7F8C9B), alpha, 0.16);
+      puffs(const [(-1.25, 0.15, 0.7), (-0.55, -0.3, 0.9), (0.35, -0.45, 1.0), (1.15, 0, 0.8), (0, 0.15, 1.0)], const Color(0xFFAEBAC7), alpha, 0.12);
+      puffs(const [(-0.65, -0.5, 0.55), (0.3, -0.75, 0.65), (1.05, -0.3, 0.45), (-1.3, -0.05, 0.4)], const Color(0xFFDCE3EA), alpha * 0.9, 0.18);
     }
 
     switch (fx) {
@@ -183,10 +202,10 @@ class WeatherPainter extends CustomPainter {
           );
         }
       case WeatherFx.clouds:
-        for (var i = 0; i < 6; i++) {
-          final r = 36 + random.nextDouble() * 40;
+        for (var i = 0; i < 9; i++) {
+          final r = 34 + random.nextDouble() * 44;
           final x = random.nextDouble() * size.width * 1.6 - size.width * 1.1 + t * size.width * 1.3;
-          cloud(Offset(x, 60 + random.nextDouble() * size.height * 0.4), r, 0.5);
+          cloud(Offset(x, 60 + random.nextDouble() * size.height * 0.45), r, 0.55);
         }
     }
   }

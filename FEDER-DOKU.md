@@ -2383,3 +2383,11 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - .ics- und .vcf-Dateien zeigen eine Vorschau und werden auf Knopfdruck in einen Nextcloud-Kalender bzw. ein Adressbuch übernommen. Teilnehmer und Organisator werden nicht übernommen, damit nichts verschickt wird.
 - .pkpass-Dateien: „Öffnen mit …“ oder „Senden an …“ mit freier Wahl der App.
 - „Zu Google Wallet“-Links im Browser werden erst nach Rückfrage geöffnet.
+
+## Version 1.79.0 – Archiv-Ordner, Anhängen beim Teilen, Wettergeräusche
+
+- Archiv: Ordner anlegen; Ordner und Dokumente umbenennen, verschieben, löschen (Papierkorb). Der nächste verschlüsselte Export übernimmt Namen und Ordner.
+- Beim Teilen von PDFs ins Archiv wird zuerst der Zielordner gewählt.
+- Geteilte Dateien lassen sich an einen Termin oder eine offene Aufgabe hängen.
+- „Feder Kalender“ und „Feder Kontakte“ stehen eigens im Teilen- und Öffnen-Fenster.
+- Wetter: bauschigere Wolken, Geräusche für Regen, Wind, Schnee, Hitze, milde Nächte (selbst erzeugt), nur bei normalem Klingelmodus.

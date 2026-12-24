@@ -74,6 +74,7 @@ class ArchiveCatalog {
         size INTEGER NOT NULL, sha TEXT NOT NULL, mtime INTEGER NOT NULL, added INTEGER NOT NULL,
         pages INTEGER NOT NULL, withText INTEGER NOT NULL, cls INTEGER NOT NULL, version INTEGER NOT NULL);
     ''');
+    db.execute('CREATE TABLE IF NOT EXISTS folders(path TEXT PRIMARY KEY)');
     db.execute('CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v INTEGER NOT NULL)');
     final v = db.select('PRAGMA user_version').first.columnAt(0) as int;
     if (v >= 2) return;
@@ -140,6 +141,8 @@ class ArchiveCatalog {
   /// In den Papierkorb: aus Liste und Suche verschwunden, Dateien bleiben.
   void trash(Iterable<String> ids, int at) => _transaction(() {
     for (final id in ids) {
+      // Der Ordner bleibt, auch wenn sein letztes Dokument geht.
+      _keep(byId(id)?.folder ?? '');
       db.execute('INSERT OR REPLACE INTO trash(id, at, $_columns) SELECT id, ?, $_columns FROM docs WHERE id = ?', [at, id]);
       db.execute('DELETE FROM fts WHERE rowid IN (SELECT rid FROM fmap WHERE doc = ?)', [id]);
       db.execute('DELETE FROM fmap WHERE doc = ?', [id]);
@@ -184,7 +187,7 @@ class ArchiveCatalog {
   /// Alles aus dem Katalog; Schlüssel und Einstellungen liegen woanders und bleiben.
   void wipe() {
     _transaction(() {
-      for (final t in ['fts', 'fmap', 'words', 'docs', 'trash', 'versions', 'pages', 'sources', 'reports', 'job', 'kv']) {
+      for (final t in ['fts', 'fmap', 'words', 'docs', 'trash', 'versions', 'pages', 'sources', 'reports', 'job', 'kv', 'folders']) {
         db.execute('DELETE FROM $t');
       }
     });
@@ -258,6 +261,9 @@ class ArchiveCatalog {
       final head = f.substring(prefix.length).split('/').first;
       sub[head] = (sub[head] ?? 0) + (r['n'] as int);
     }
+    for (final path in _explicit) {
+      if (path.startsWith(prefix)) sub.putIfAbsent(path.substring(prefix.length).split('/').first, () => 0);
+    }
     final names = sub.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return (
       folders: [for (final n in names) (name: n, count: sub[n]!)],
@@ -279,7 +285,66 @@ class ArchiveCatalog {
     ];
   }
 
-  List<String> get folders => [for (final r in db.select("SELECT DISTINCT folder FROM docs WHERE folder <> '' ORDER BY folder")) r['folder'] as String];
+  List<String> get folders => {
+    for (final r in db.select("SELECT DISTINCT folder FROM docs WHERE folder <> ''")) r['folder'] as String,
+    ..._explicit,
+  }.toList()..sort();
+
+  List<String> get _explicit => [for (final r in db.select('SELECT path FROM folders')) r['path'] as String];
+
+  void _keep(String path) {
+    if (path.isNotEmpty) db.execute('INSERT OR IGNORE INTO folders VALUES (?)', [path]);
+  }
+
+  static bool _inside(String path, String folder) => path == folder || path.startsWith('$folder/');
+
+  /// Gibt es den Ordner (angelegt oder mit Dokumenten)?
+  bool hasFolder(String path) => folders.any((f) => _inside(f, path));
+
+  void createFolder(String path) => _keep(path);
+
+  void renameDoc(String id, String name) {
+    final d = byId(id);
+    if (d != null) db.execute('UPDATE docs SET name = ? WHERE id = ?', [freeName(d.folder, name, except: id), id]);
+  }
+
+  void moveDocs(Iterable<String> ids, String target) => _transaction(() {
+    for (final id in ids) {
+      final d = byId(id);
+      if (d == null || d.folder == target) continue;
+      _keep(d.folder);
+      db.execute('UPDATE docs SET folder = ?, name = ? WHERE id = ?', [target, freeName(target, d.name, except: id), id]);
+    }
+  });
+
+  /// Ordner samt Inhalt an [to] (voller neuer Pfad). Nie in sich selbst.
+  void moveFolder(String from, String to) {
+    if (from.isEmpty || to.isEmpty || _inside(to, from)) return;
+    _transaction(() {
+      String moved(String path) => '$to${path.substring(from.length)}';
+      for (final d in under(from)) {
+        final folder = moved(d.folder);
+        db.execute('UPDATE docs SET folder = ?, name = ? WHERE id = ?', [folder, freeName(folder, d.name, except: d.id), d.id]);
+      }
+      // Auch der Papierkorb zieht mit, damit Zurückholen richtig landet.
+      for (final d in trashed) {
+        if (_inside(d.folder, from)) db.execute('UPDATE trash SET folder = ? WHERE id = ?', [moved(d.folder), d.id]);
+      }
+      final there = _explicit.where((p) => _inside(p, from)).toList();
+      for (final p in there) {
+        db.execute('DELETE FROM folders WHERE path = ?', [p]);
+        _keep(moved(p));
+      }
+      _keep(to);
+    });
+  }
+
+  /// Entfernt die Ordner selbst; die Dokumente legt der Aufrufer vorher in den Papierkorb.
+  void removeFolder(String path) {
+    for (final p in _explicit.where((p) => _inside(p, path)).toList()) {
+      db.execute('DELETE FROM folders WHERE path = ?', [p]);
+    }
+  }
 
   /// Anzahl Dokumente und Seiten je Textgruppe.
   Map<TextClass, ({int docs, int pages})> textSummary() {

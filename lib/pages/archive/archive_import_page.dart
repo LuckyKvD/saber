@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/archive/archive_folders.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
 import 'package:saber/data/archive/archive_import.dart';
@@ -125,17 +126,7 @@ class _ArchiveImportPageState extends State<ArchiveImportPage> {
   }
 
   Future<void> _pickTarget() async {
-    final folders = _s.catalog.folders;
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Ordner im Archiv'),
-        children: [
-          SimpleDialogOption(onPressed: () => Navigator.pop(context, ''), child: const Text('Oberste Ebene')),
-          for (final f in folders) SimpleDialogOption(onPressed: () => Navigator.pop(context, f), child: Text(f)),
-        ],
-      ),
-    );
+    final picked = await pickArchiveFolder(context, _s, start: _cleanTarget);
     if (picked == null || !mounted) return;
     _target.text = picked;
     _replan();

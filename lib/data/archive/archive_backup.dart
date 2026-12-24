@@ -23,6 +23,7 @@ abstract class ArchiveBackup {
     required ArchiveFiles files,
     required AblageBackend Function(String sub) target,
     required Uint8List recovery,
+    required Uint8List key,
     void Function(int done, int total)? onProgress,
     bool Function()? stop,
   }) async {
@@ -43,16 +44,22 @@ abstract class ArchiveBackup {
         final there = listed[sub] ??= {for (final f in await to.list()) f.name: f.size};
         final from = files.folder(sub);
         final content = await from.size('$id.fab');
-        final meta = await from.size('$id.fam');
-        if (there['$id.fab'] == content && there['$id.fam'] == meta) {
+        final d = docs[i];
+        final wanted = ArchiveFiles.metaOf(d);
+        final current = there.containsKey('$id.fam') ? await _metaOr(ArchiveFiles((_) => to), key, id) : null;
+        if (there['$id.fab'] == content && current != null && current['name'] == d.name && current['folder'] == d.folder) {
           report.present++;
           continue;
         }
         // Erst der Inhalt, zuletzt die Angaben: sie zeigen „vollständig“.
-        for (final (name, size) in [('$id.fab', content), ('$id.fam', meta)]) {
-          if (there.containsKey(name)) await to.delete(name);
-          await _copy(from, to, name, size);
+        if (there['$id.fab'] != content) {
+          if (there.containsKey('$id.fab')) await to.delete('$id.fab');
+          await _copy(from, to, '$id.fab', content);
         }
+        if (there.containsKey('$id.fam')) await to.delete('$id.fam');
+        final writer = ArchiveFiles((_) => to);
+        await writer.writeMeta(key, id, wanted);
+        if ((await writer.readMeta(key, id))['name'] != d.name) throw const AblageException('Die Kontrolle nach dem Schreiben passt nicht.');
         report.written++;
       } on Object {
         report.failed++;
@@ -60,6 +67,14 @@ abstract class ArchiveBackup {
     }
     onProgress?.call(docs.length, docs.length);
     return report;
+  }
+
+  static Future<Map<String, dynamic>?> _metaOr(ArchiveFiles files, Uint8List key, String id) async {
+    try {
+      return await files.readMeta(key, id);
+    } on Object {
+      return null;
+    }
   }
 
   static Future<void> _writeKey(AblageBackend dir, Uint8List recovery) async {

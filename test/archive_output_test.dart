@@ -107,9 +107,20 @@ void main() {
     await importer(first).run([ArchiveCandidate(source: 'q', rel: 'Ordner/Tief/Beispiel.pdf', size: content.length, modified: 5, open: () => _Source(content))]);
 
     AblageBackend target(String sub) => DirBackend(Directory('${tmp.path}/export/${ArchiveBackup.folderName}/$sub'));
-    Future<BackupReport> export() => ArchiveBackup.export(docs: first.catalog.under(''), files: first.files, target: target, recovery: first.vault.config!.recovery);
+    Future<BackupReport> export() => ArchiveBackup.export(docs: first.catalog.under(''), files: first.files, target: target, recovery: first.vault.config!.recovery, key: first.key);
     expect((await export()).written, 1);
     expect((await export()).present, 1);
+    // Verschieben und Umbenennen kommen im nächsten Export an.
+    final id = first.catalog.under('').single.id;
+    first.catalog.createFolder('Leer');
+    first.catalog.moveDocs([id], 'Leer');
+    expect(first.catalog.list('Ordner').folders.single.name, 'Tief');
+    first.catalog.moveFolder('Leer', 'Ordner/Tief');
+    first.catalog.moveFolder('Ordner', 'Ordner/Tief/x');
+    first.catalog.renameDoc(id, 'Neu.pdf');
+    expect(first.catalog.under('').single.path, 'Ordner/Tief/Neu.pdf');
+    expect(first.catalog.hasFolder('Leer'), isFalse);
+    expect((await export()).written, 1);
 
     final root = Directory('${tmp.path}/export');
     final entries = <BackupEntry>[
@@ -125,7 +136,7 @@ void main() {
     final report = await importer(second).run(ArchivePlan.build(second.catalog, read.files).todo);
     expect((report.added, report.failed.length), (1, 0));
     final doc = second.catalog.under('').single;
-    expect(doc.path, 'Ordner/Tief/Beispiel.pdf');
+    expect(doc.path, 'Ordner/Tief/Neu.pdf');
     final reader = await second.openReader(doc);
     expect(await reader.read(0, content.length), content);
     expect(ArchivePlan.build(second.catalog, read.files).todo, isEmpty);
@@ -154,6 +165,14 @@ void main() {
     expect(WeatherFx.of(3, day), WeatherFx.clouds);
     expect(WeatherFx.of(0, day), WeatherFx.sun);
     expect(WeatherFx.of(0, night), WeatherFx.moon);
+    expect(WeatherEffect.sounds(WeatherFx.storm), ['thunder', 'rain']);
+    expect(WeatherEffect.sounds(WeatherFx.sun, 8), isEmpty);
+    expect(WeatherEffect.sounds(WeatherFx.sun, 30), ['sizzle']);
+    for (final fx in WeatherFx.values) {
+      for (final name in WeatherEffect.sounds(fx, 30)) {
+        expect(File('assets/sounds/$name.wav').existsSync(), isTrue);
+      }
+    }
   });
 
   testWidgets('Jede Animation läuft einmal und verschwindet wieder', (tester) async {

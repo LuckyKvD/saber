@@ -42,6 +42,7 @@ Future<void> exportEncrypted(BuildContext context, ArchiveSession s, List<Archiv
           files: files,
           target: (sub) => SafBackend(tree.uri, sub: sub.isEmpty ? ArchiveBackup.folderName : '${ArchiveBackup.folderName}/$sub'),
           recovery: recovery,
+          key: key,
           stop: () => s.stopRequested,
           onProgress: (d, t) {
             s.progress.value = (done: d, total: t);
