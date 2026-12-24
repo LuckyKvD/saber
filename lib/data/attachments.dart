@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:saber/main.dart';
+import 'package:saber/pages/import/open_special.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -66,6 +68,11 @@ abstract class Attachments {
   static Future<String?> open(String path) async {
     final bytes = await FileManager.readFile(path);
     if (bytes == null) return 'Der Anhang liegt nicht auf diesem Gerät (noch nicht synchronisiert?).';
+    final ctx = kinoNavigatorKey.currentContext;
+    if (ctx != null && ctx.mounted && SpecialFiles.handles(originalName(path))) {
+      await SpecialFiles.open(ctx, originalName(path), bytes);
+      return null;
+    }
     await purgeTemp();
     final dir = await getTemporaryDirectory();
     final out = Directory('${dir.path}/anhaenge');

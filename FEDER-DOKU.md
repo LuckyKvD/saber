@@ -2377,3 +2377,9 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - „Verschlüsselt exportieren“ (Auswahl, Ordner oder alles) kopiert in den Unterordner „Feder-Archiv-Export“ eines gewählten Ordners. Jede Datei wird nach dem Schreiben geprüft; Vorhandenes wird übersprungen, im Ziel nichts gelöscht. Der Papierkorb und alte Fassungen sind nicht dabei.
 - „Aus Export zurückholen“ braucht den Wiederherstellungsschlüssel, der beim Export galt, und ergänzt nur Fehlendes. Das geht auch auf einem anderen Gerät mit eingerichtetem Archiv.
 - „Archiv leeren“ löscht ordnerweise, läuft mit Hintergrunddienst, zeigt den Stand auch auf dem Sperrbild und lässt sich nach einem Abbruch wiederholen.
+
+## Version 1.78.0 – Termine, Kontakte und Wallet-Karten
+
+- .ics- und .vcf-Dateien zeigen eine Vorschau und werden auf Knopfdruck in einen Nextcloud-Kalender bzw. ein Adressbuch übernommen. Teilnehmer und Organisator werden nicht übernommen, damit nichts verschickt wird.
+- .pkpass-Dateien: „Öffnen mit …“ oder „Senden an …“ mit freier Wahl der App.
+- „Zu Google Wallet“-Links im Browser werden erst nach Rückfrage geöffnet.

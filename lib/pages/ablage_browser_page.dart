@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:io';
 
+import 'package:saber/pages/import/open_special.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:crypto/crypto.dart';
 import 'package:go_router/go_router.dart';
@@ -752,7 +753,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     }
 
     final type = attachmentTypeOf(d.name);
-    if ((type != AttachmentType.other || const {'pptx', 'odp'}.contains(AblageBrowse.extOf(d.name))) && d.size <= 64 * 1024 * 1024) {
+    if ((type != AttachmentType.other || SpecialFiles.handles(d.name) || const {'pptx', 'odp'}.contains(AblageBrowse.extOf(d.name))) && d.size <= 64 * 1024 * 1024) {
       await openAttachmentBytes(context, d.name, await opened.readAsBytes(), openExternal: external);
     } else {
       await external();

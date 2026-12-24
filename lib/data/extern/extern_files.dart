@@ -8,6 +8,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_drop.dart';
@@ -34,7 +35,8 @@ import 'package:saber/pages/attachment_viewer.dart';
 
 /// Eine von außen geöffnete Originaldatei (Dateimanager, andere App).
 class ExternalFileInfo {
-  const ExternalFileInfo({required this.uri, required this.name, required this.canWrite});
+  const ExternalFileInfo({required this.uri, required this.name, required this.canWrite, this.mime = ''});
+  final String mime;
   final String uri;
   final String name;
   final bool canWrite;
@@ -131,6 +133,7 @@ class ExternalFiles with WidgetsBindingObserver {
         uri: m['uri'] as String,
         name: m['name'] as String,
         canWrite: m['canWrite'] == true,
+        mime: m['mime'] as String? ?? '',
       );
       await open(info);
     } catch (e, st) {
@@ -142,6 +145,18 @@ class ExternalFiles with WidgetsBindingObserver {
   // ---------------------------------------------------------------- Öffnen
 
   Future<void> open(ExternalFileInfo info) async {
+    if (SpecialFiles.handles(info.name, info.mime)) {
+      final ctx = await _waitContext();
+      if (ctx == null) return;
+      try {
+        final raw = await _channel.invokeMethod<Uint8List>('read', {'uri': info.uri});
+        if (raw == null || raw.isEmpty || !ctx.mounted) throw StateError('leer');
+        await SpecialFiles.open(ctx, info.name, raw, mime: info.mime);
+      } catch (e) {
+        _snack('„${info.name}“ konnte nicht gelesen werden.');
+      }
+      return;
+    }
     if (!info.supported) return;
     final ctx = await _waitContext();
     if (ctx == null) return;

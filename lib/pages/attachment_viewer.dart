@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
@@ -68,6 +69,7 @@ Future<void> openAttachment(BuildContext context, String path) async {
 /// [openExternal] übergibt an eine andere App.
 Future<void> openAttachmentBytes(BuildContext context, String name, Uint8List bytes, {required Future<void> Function() openExternal}) async {
   final nav = Navigator.of(context);
+  if (SpecialFiles.handles(name)) return SpecialFiles.open(context, name, bytes);
   if (await _openPresentation(context, name, bytes, openExternal)) return;
   switch (attachmentTypeOf(name)) {
     case AttachmentType.image || AttachmentType.pdf:

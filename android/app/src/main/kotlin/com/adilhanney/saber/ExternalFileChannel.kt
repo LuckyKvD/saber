@@ -1,9 +1,12 @@
 package com.adilhanney.saber
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
+import java.io.File
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -17,13 +20,15 @@ class ExternalFileChannel(private val activity: Activity) {
     private var pending: Map<String, Any?>? = null
 
     companion object {
-        private val EXT = setOf("docx", "xlsx", "odt", "ods", "pdf", "pptx")
+        private val EXT = setOf("docx", "xlsx", "odt", "ods", "pdf", "pptx", "ics", "vcs", "vcf", "pkpass", "pkpasses")
         private val MIMES = setOf(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             "application/vnd.oasis.opendocument.text",
             "application/vnd.oasis.opendocument.spreadsheet",
             "application/pdf",
+            "text/calendar", "text/x-vcalendar", "text/vcard", "text/x-vcard",
+            "application/vnd.apple.pkpass", "application/vnd.apple.pkpasses",
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         )
         private const val MAX_BYTES = 100 * 1024 * 1024
@@ -73,9 +78,29 @@ class ExternalFileChannel(private val activity: Activity) {
                         }.start()
                     }
                 }
+                "handOver" -> {
+                    try {
+                        handOver(call.argument<String>("path")!!, call.argument<String>("mime")!!, call.argument<Boolean>("send") == true)
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("handOver", e.message, null)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /** Immer mit Auswahl; Feder selbst steht nicht in der Liste. */
+    private fun handOver(path: String, mime: String, send: Boolean) {
+        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.federprovider", File(path))
+        val target = if (send) Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
+        else Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+        target.clipData = ClipData.newRawUri("", uri)
+        target.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val chooser = Intent.createChooser(target, "Karte öffnen mit")
+        chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(activity.componentName))
+        activity.startActivity(chooser)
     }
 
     private fun displayName(uri: Uri): String {

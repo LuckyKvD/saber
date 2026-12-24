@@ -1,3 +1,4 @@
+import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/scroll_actions.dart';
 import 'dart:async';
@@ -425,6 +426,11 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
               unawaited(_openChrome(u));
               return NavigationDecision.prevent;
             }
+            // „Zu Google Wallet“-Links kann nur Google Wallet speichern: erst fragen.
+            if (u != null && r.isMainFrame && u.host == 'pay.google.com' && u.path.startsWith('/gp/v/save/')) {
+              unawaited(_googleWallet(u));
+              return NavigationDecision.prevent;
+            }
             if (u != null && BrowserDownload.looksLikeDownload(u)) {
               unawaited(_download(u));
               return NavigationDecision.prevent;
@@ -564,6 +570,22 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
     ),
   );
 
+  Future<void> _googleWallet(Uri u) async {
+    final open = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Nur für Google Wallet'),
+        content: const Text('Diese Karte ist keine Datei und lässt sich nur in Google Wallet speichern. Schau, ob die Seite auch „Apple Wallet“ oder ein PDF anbietet.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Nicht öffnen')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('In Google Wallet öffnen')),
+        ],
+      ),
+    );
+    if (open ?? false) await launchUrl(u, mode: LaunchMode.externalApplication);
+  }
+
   /// Datei aus einem Link laden und nach Einstellung speichern (Ziel fragen oder Standardordner).
   /// Fortschritt und Ergebnis stehen in der Downloadliste ([BrowserDownloadsPage]).
   Future<void> _download(Uri u) async {
@@ -585,6 +607,17 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
         },
         onProgress: (got, total) => log.progress(item, got, total),
       );
+      // Termine, Kontakte und Wallet-Karten gleich öffnen statt nur zu speichern.
+      if (SpecialFiles.handles(r.name)) {
+        final bytes = await r.file.readAsBytes();
+        unawaited(r.file.delete().catchError((_) => r.file));
+        log.finish(item, '');
+        if (mounted) {
+          setState(() => _status = null);
+          await SpecialFiles.open(context, r.name, bytes);
+        }
+        return;
+      }
       Object? saved;
       final dir = stows.browserDownloadDir.value;
       if (!stows.browserDownloadAsk.value && dir.isNotEmpty) {

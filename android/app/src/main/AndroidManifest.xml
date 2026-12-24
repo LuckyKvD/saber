@@ -305,6 +305,20 @@
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>
+
+            <!-- Feder: Termine, Kontakte und Wallet-Karten öffnen -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="text/calendar" />
+                <data android:mimeType="text/x-vcalendar" />
+                <data android:mimeType="text/vcard" />
+                <data android:mimeType="text/x-vcard" />
+                <data android:mimeType="application/vnd.apple.pkpass" />
+                <data android:mimeType="application/vnd.apple.pkpasses" />
+            </intent-filter>
         </activity>
 
         <!-- Feder als Telefon-App: Anrufdienst, Anrufbildschirm und Tasten der Benachrichtigung laufen im eigenen Prozess ":call",

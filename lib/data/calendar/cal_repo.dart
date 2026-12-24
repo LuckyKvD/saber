@@ -240,6 +240,20 @@ class CalRepo extends ChangeNotifier {
     return Ics.parseEvents(obj).first;
   }
 
+  /// Übernimmt einen fertigen Eintrag aus einer Datei. `false`, wenn es ihn in
+  /// diesem Kalender schon gibt.
+  Future<bool> importRaw(CalCalendar cal, String uid, String ics) async {
+    final there = state.objects.values.any((o) => o.calendarUrl == cal.url && Ics.parseEvents(o).any((e) => e.uid == uid));
+    if (there) return false;
+    final name = Ics.newUid();
+    final href = '${cal.url}$name.ics';
+    state.objects[href] = CalObject(href: href, calendarUrl: cal.url, ics: ics);
+    _newOp(CalOpKind.put, cal.url, href, uid, ics: ics);
+    await _save();
+    _scheduleSync();
+    return true;
+  }
+
   Future<void> update(CalEvent ev, EventEdit e) async {
     final obj = state.objects[ev.href];
     if (obj == null) return;

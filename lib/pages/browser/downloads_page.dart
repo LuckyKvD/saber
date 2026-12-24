@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:saber/pages/import/open_special.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
 import 'package:saber/components/pdf_print.dart';
@@ -29,7 +30,14 @@ class BrowserDownloadsPage extends StatelessWidget {
     final f = _file(i);
     switch (v) {
       case 'open':
-        if (f != null) await OpenFile.open(f.path);
+        if (f != null) {
+          if (SpecialFiles.handles(i.name)) {
+            final bytes = await f.readAsBytes();
+            if (context.mounted) await SpecialFiles.open(context, i.name, bytes);
+          } else {
+            await OpenFile.open(f.path);
+          }
+        }
       case 'share':
         if (f != null) await SharePlus.instance.share(ShareParams(files: [XFile(f.path)]));
       case 'print':

@@ -1,3 +1,4 @@
+import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/data/archive/archive_inbox.dart';
 import 'package:saber/data/archive/archive_temp.dart';
 import 'package:saber/pages/archive/archive_page.dart';
@@ -720,7 +721,9 @@ class const App({super.key}) extends StatefulWidget {
       if (v == null) continue;
       final media = f.type == SharedMediaType.FILE || f.type == SharedMediaType.IMAGE || f.type == SharedMediaType.VIDEO;
       if (!media) continue;
-      if (f.type == SharedMediaType.FILE && AblageShare.isHandledElsewhere(v)) {
+      if (SpecialFiles.handles(v)) {
+        unawaited(_openSpecial(v));
+      } else if (f.type == SharedMediaType.FILE && AblageShare.isHandledElsewhere(v)) {
         openFile(f);
       } else {
         other.add(v);
@@ -728,6 +731,17 @@ class const App({super.key}) extends StatefulWidget {
     }
     final ctx = kinoNavigatorKey.currentContext;
     if (other.isNotEmpty && ctx != null) unawaited(receiveSharedFiles(ctx, other, show: showAblage));
+  }
+
+  static Future<void> _openSpecial(String path) async {
+    // Beim Kaltstart braucht die Oberfläche einen Moment.
+    for (var i = 0; i < 20 && kinoNavigatorKey.currentContext == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    final ctx = kinoNavigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    final bytes = await File(path).readAsBytes();
+    if (ctx.mounted) await SpecialFiles.open(ctx, p.basename(path), bytes);
   }
 
   static void openFile(SharedFile file) async {

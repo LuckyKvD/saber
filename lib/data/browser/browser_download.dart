@@ -19,7 +19,7 @@ abstract class BrowserDownload {
   static const extensions = {
     'pdf', 'zip', 'apk', 'aab', '7z', 'rar', 'gz', 'tgz', 'bz2', 'xz', 'tar', 'iso', 'exe', 'msi', 'dmg', 'deb', 'rpm',
     'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'csv', 'epub', 'mobi', 'mp3', 'flac', 'wav', 'ogg',
-    'm4a', 'mkv', 'avi', 'mov', 'torrent', 'ics', 'vcf',
+    'm4a', 'mkv', 'avi', 'mov', 'torrent', 'ics', 'vcf', 'vcs', 'pkpass', 'pkpasses',
   };
 
   static bool looksLikeDownload(Uri u) {

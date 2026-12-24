@@ -1,3 +1,4 @@
+import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/scroll_actions.dart';
 import 'dart:async';
@@ -322,6 +323,11 @@ class _MailReadPageState extends State<MailReadPage> {
   }
 
   Future<void> _openExternal(MailAttachment a) async {
+    if (SpecialFiles.handles(a.name, a.mime)) {
+      final bytes = _content?.attachmentBytes(a);
+      if (bytes != null) await SpecialFiles.open(context, a.name, bytes, mime: a.mime);
+      return;
+    }
     final f = await _tempFile(a);
     if (f == null) return;
     final r = await OpenFile.open(f.path, type: a.mime);
@@ -355,7 +361,9 @@ class _MailReadPageState extends State<MailReadPage> {
         case 'feder':
           final bytes = _content?.attachmentBytes(a);
           if (bytes == null) return;
-          await openAttachmentBytes(context, a.name, bytes, openExternal: () => _openExternal(a));
+          SpecialFiles.handles(a.name, a.mime)
+              ? await SpecialFiles.open(context, a.name, bytes, mime: a.mime)
+              : await openAttachmentBytes(context, a.name, bytes, openExternal: () => _openExternal(a));
         case 'extract':
           final cc = _content;
           if (cc != null) await convertAttachmentToFeder(context, cc, a);
