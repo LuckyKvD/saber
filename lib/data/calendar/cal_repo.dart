@@ -273,6 +273,36 @@ class CalRepo extends ChangeNotifier {
     await _putIcs(ev, obj, Ics.addAttach(obj.ics, links));
   }
 
+  /// Termin (bei Serien die ganze Serie) in einen anderen Kalender. Geht nur
+  /// online, dafür in einem Schritt: es kann nichts verloren gehen. Gibt eine
+  /// Meldung zurück, wenn es nicht geklappt hat.
+  Future<String?> move(CalEvent ev, CalCalendar to) async {
+    const later = 'Verschieben geht nur mit Verbindung zu Nextcloud. Bitte später noch einmal versuchen.';
+    for (var i = 0; i < 150 && syncing; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    // Erst offene Änderungen übertragen, sonst zöge die alte Fassung um.
+    if (hasOp(ev.href)) await sync();
+    if (syncing || hasOp(ev.href)) return later;
+    final obj = state.objects[ev.href];
+    if (obj == null || obj.calendarUrl == to.url) return null;
+    final href = '${to.url}${ev.href.substring(ev.href.lastIndexOf('/') + 1)}';
+    syncing = true;
+    try {
+      final r = await transport.move(ev.href, href);
+      if (!r.ok) return 'Nextcloud hat das Verschieben abgelehnt (Status ${r.status}).';
+      state.objects.remove(ev.href);
+      state.objects[href] = CalObject(href: href, calendarUrl: to.url, ics: obj.ics, etag: 'stale');
+      await _save();
+    } on Object {
+      return later;
+    } finally {
+      syncing = false;
+    }
+    await sync(force: true);
+    return null;
+  }
+
   Future<void> _putIcs(CalEvent ev, CalObject obj, String ics) async {
     state.objects[ev.href] = obj.copyWith(ics: ics);
     final existing = state.ops.where((o) => o.href == ev.href).toList();

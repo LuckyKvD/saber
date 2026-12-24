@@ -26,6 +26,9 @@ abstract class CalTransport {
   Future<CalPutResult> put(String href, String ics, {String? ifMatch, bool ifNoneMatch = false});
   Future<CalPutResult> delete(String href, {String? ifMatch});
 
+  /// Verschiebt eine Datei in einem Schritt (WebDAV MOVE), ohne zu überschreiben.
+  Future<CalPutResult> move(String href, String to);
+
   /// Aktuelle Fassung einer Datei, `null` = nicht (mehr) vorhanden.
   Future<CalObject?> fetch(String calendarUrl, String href);
 }
@@ -79,6 +82,16 @@ class DavCalTransport implements CalTransport {
     );
     if (http.statusCode != 207) throw NetworkError('Server antwortet mit Status ${http.statusCode}.');
     return utf8.decode(http.bodyBytes, allowMalformed: true);
+  }
+
+  @override
+  Future<CalPutResult> move(String href, String to) async {
+    final r = await NextcloudDav.davSend(
+      'MOVE',
+      NextcloudDav.davResolve(href),
+      headers: {'Destination': NextcloudDav.davResolve(to).toString(), 'Overwrite': 'F'},
+    );
+    return CalPutResult(r.statusCode);
   }
 
   @override

@@ -2391,3 +2391,9 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Geteilte Dateien lassen sich an einen Termin oder eine offene Aufgabe hängen.
 - „Feder Kalender“ und „Feder Kontakte“ stehen eigens im Teilen- und Öffnen-Fenster.
 - Wetter: bauschigere Wolken, Geräusche für Regen, Wind, Schnee, Hitze, milde Nächte (selbst erzeugt), nur bei normalem Klingelmodus.
+
+## Version 1.80.0 – Kalender und Liste wechseln, Suchoperatoren
+
+- Vorhandene Termine lassen sich in einen anderen Kalender verschieben (nur online; bei Serien die ganze Serie; nicht bei Terminen mit Teilnehmern).
+- Vorhandene Aufgaben lassen sich samt offenen Unteraufgaben in eine andere Liste verschieben (nur online).
+- Gesamtsuche und Ablage: UND, ODER, NICHT, Minus und Anführungszeichen.

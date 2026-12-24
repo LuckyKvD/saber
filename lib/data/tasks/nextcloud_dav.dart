@@ -1335,6 +1335,28 @@ abstract class NextcloudDav {
     });
   }
 
+  /// Aufgabe samt offenen Unteraufgaben in eine andere Liste. Nur online;
+  /// jede Datei zieht in einem Schritt um und wird nie überschrieben.
+  static Future<void> moveTask(DavTask t, DavCollection from, DavCollection to) async {
+    final href = t.href;
+    if (href == null || isLocalHref(href)) throw StateError(_waitsMsg);
+    final open = await fetchOpenTasks(from);
+    final all = [t];
+    for (var i = 0; i < all.length; i++) {
+      final uid = all[i].uid;
+      if (uid != null) all.addAll(open.where((c) => c.parentUid == uid && !all.any((a) => a.uid == c.uid)));
+    }
+    // Die Hauptaufgabe zuletzt: bricht es ab, lässt sich der Schritt wiederholen.
+    for (final task in all.reversed) {
+      final source = task.href;
+      if (source == null || isLocalHref(source)) continue;
+      final url = davResolve(source);
+      final r = await davSend('MOVE', url, headers: {'Destination': to.url.resolve(url.pathSegments.last).toString(), 'Overwrite': 'F'});
+      if (r.statusCode != 201 && r.statusCode != 204) throw StateError('Verschieben abgelehnt (Status ${r.statusCode}).');
+    }
+    AgendaChanges.agendaChanged();
+  }
+
   /// Legt eine Aufgabe mit allen Feldern von [t] in [list] an; liefert die UID. Ohne Netz wird vorgemerkt.
   static Future<String> addTask(DavCollection list, DavTask t) async {
     final uid = t.uid ?? _newUid();

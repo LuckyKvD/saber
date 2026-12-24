@@ -20,6 +20,19 @@ MailHeader _mail(String subject, {String from = 'Anna Muster', String addr = 'an
 );
 
 void main() {
+  test('UND, ODER, NICHT, Minus und Anführungszeichen', () {
+    bool hit(String q, String text) => GlobalMatcher(q).match([text], const []) != null;
+    expect(hit('haus UND dach', 'Dach am Haus'), isTrue);
+    expect(hit('garten ODER dach', 'Dach am Haus'), isTrue);
+    expect(hit('garten|dach', 'Dach am Haus'), isTrue);
+    expect(hit('haus NICHT dach', 'Dach am Haus'), isFalse);
+    expect(hit('haus -dach', 'Haus am See'), isTrue);
+    expect(hit('"am haus"', 'Dach am Haus'), isTrue);
+    expect(hit('"haus am"', 'Dach am Haus'), isFalse);
+    expect(hit('oder', 'Die Oder'), isTrue);
+    expect(hit('-haus', 'Dach'), isFalse);
+  });
+
   test('Matcher: alle Wörter, Umlaute, Groß-/Kleinschreibung', () {
     final m = GlobalMatcher('grüße ANNA');
     expect(m.match(['Gruesse von Anna'], const []), isNotNull);

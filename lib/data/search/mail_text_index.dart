@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:enough_mail/enough_mail.dart' hide MailAccount;
+import 'package:saber/data/search/global_query.dart';
 import 'package:saber/data/ablage/ablage_search.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/mail/mail_cache.dart';
@@ -147,12 +148,16 @@ class MailTextIndex {
 
   /// Sucht alle Wörter (UND) im Mailtext. Mit [fuzzy] sind Tippfehler erlaubt (ab 5 Buchstaben je Wort).
   Future<List<MailTextHit>> search(String query, {bool fuzzy = false, int limit = 2000}) async {
-    final terms = [for (final t in TextFind.fold(query).text.split(RegExp(r'\s+'))) if (t.isNotEmpty) t];
-    if (terms.isEmpty) return const [];
+    final alternatives = GlobalQuery.parse(query, (s) => TextFind.fold(s).text);
+    if (alternatives.isEmpty) return const [];
     final e = await _load();
     final out = <MailTextHit>[];
     for (final en in e.values) {
       final f = en.fold;
+      // ODER: die erste Alternative, die passt (sonst die erste, für die Tippfehlersuche).
+      final open = [for (final q in alternatives) if (!q.without.any(f.contains)) q];
+      if (open.isEmpty) continue;
+      final terms = (open.where((q) => q.terms.every(f.contains)).firstOrNull ?? open.first).terms;
       if (!fuzzy) {
         if (terms.every(f.contains)) out.add(_hit(en, terms, 0));
       } else {

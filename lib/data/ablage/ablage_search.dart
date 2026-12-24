@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:saber/data/search/global_query.dart';
 import 'package:saber/data/feder_pack.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/pres_codec.dart';
@@ -470,13 +471,31 @@ class AblageSearchIndex {
   /// Sucht alle Wörter (UND) im Namen und Inhalt. Groß-/Kleinschreibung, Akzente und Umlaut-Schreibweisen sind egal.
   /// Findet die genaue Suche zu wenig, werden Treffer mit Tippfehlern ergänzt (nur ab 5 Buchstaben je Wort).
   Future<List<AblageSearchHit>> search(String query, {int limit = 100, bool fuzzy = true}) async {
-    final terms = [for (final t in fold(query).split(RegExp(r'\s+'))) if (t.isNotEmpty) t];
-    if (terms.isEmpty) return const [];
+    final alternatives = GlobalQuery.parse(query, fold);
+    if (alternatives.length > 1) {
+      // ODER: jede Alternative für sich, je Dokument der beste Treffer.
+      final best = <String, AblageSearchHit>{};
+      String quoted(String t) => t.contains(' ') ? '"$t"' : t;
+      for (final q in alternatives) {
+        final part = [...q.terms.map(quoted), for (final t in q.without) '-${quoted(t)}'].join(' ');
+        for (final h in await search(part, limit: limit, fuzzy: fuzzy)) {
+          final old = best[h.docId];
+          if (old == null || h.score > old.score) best[h.docId] = h;
+        }
+      }
+      final all = best.values.toList()..sort((a, b) => b.score.compareTo(a.score));
+      return all.length > limit ? all.sublist(0, limit) : all;
+    }
+    if (alternatives.isEmpty) return const [];
+    final terms = alternatives.single.terms;
+    final without = alternatives.single.without;
     final e = await _load();
     final out = <AblageSearchHit>[];
     final found = <String>{};
+    bool excluded(String name, String text) => without.any((t) => name.contains(t) || text.contains(t));
     for (final x in e.entries) {
       final en = x.value;
+      if (excluded(en.foldName, en.foldText)) continue;
       final name = en.foldName;
       final text = en.foldText;
       var score = 0;
@@ -505,6 +524,7 @@ class AblageSearchIndex {
       for (final x in e.entries) {
         if (found.contains(x.key)) continue;
         final en = x.value;
+        if (excluded(en.foldName, en.foldText)) continue;
         var score = 0;
         var ok = true;
         var nameHit = false;

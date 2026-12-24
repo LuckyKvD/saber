@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:saber/data/search/global_query.dart';
 import 'package:saber/data/ablage/ablage_search.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/mail/mail_db.dart';
@@ -41,22 +42,35 @@ class GlobalHit {
 }
 
 /// Vergleicht Suchwörter mit Feldern: Groß-/Kleinschreibung, Akzente und Umlaut-Schreibweisen sind egal (wie in der Ablage),
-/// alle Wörter müssen vorkommen. In der zweiten Runde ([fuzzy]) sind Tippfehler erlaubt.
+/// die Eingabe folgt [GlobalQuery] (UND, ODER, NICHT). In der zweiten Runde ([fuzzy]) sind Tippfehler erlaubt.
 class GlobalMatcher {
-  GlobalMatcher(String query) : terms = [for (final t in AblageSearchIndex.fold(query).split(RegExp(r'\s+'))) if (t.isNotEmpty) t];
+  GlobalMatcher(String query) : alternatives = GlobalQuery.parse(query, AblageSearchIndex.fold);
 
-  final List<String> terms;
+  final List<GlobalQuery> alternatives;
 
-  bool get isEmpty => terms.isEmpty;
+  /// Alle gesuchten Wörter (ohne die ausgeschlossenen).
+  List<String> get terms => [for (final q in alternatives) ...q.terms];
+
+  bool get isEmpty => alternatives.isEmpty;
 
   /// Hat die zweite Runde überhaupt etwas zu tun (ein Wort mit mindestens 5 Buchstaben)?
   bool get canFuzzy => terms.any((t) => AblageSearchIndex.allowedTypos(t.length) > 0);
 
-  /// Punkte oder `null`, wenn nicht alle Wörter vorkommen. [primary] sind die wichtigen Felder (Titel, Name, Betreff).
+  /// Punkte oder `null`, wenn keine Alternative passt. [primary] sind die wichtigen Felder (Titel, Name, Betreff).
   ({int score, bool fuzzy})? match(List<String> primary, List<String> secondary, {bool fuzzy = false}) {
-    if (terms.isEmpty) return null;
+    if (alternatives.isEmpty) return null;
     final p = [for (final f in primary) AblageSearchIndex.fold(f)];
     final s = [for (final f in secondary) AblageSearchIndex.fold(f)];
+    ({int score, bool fuzzy})? best;
+    for (final q in alternatives) {
+      if (q.without.any((t) => p.any((f) => f.contains(t)) || s.any((f) => f.contains(t)))) continue;
+      final r = _all(q.terms, p, s, fuzzy);
+      if (r != null && (best == null || r.score > best.score)) best = r;
+    }
+    return best;
+  }
+
+  ({int score, bool fuzzy})? _all(List<String> terms, List<String> p, List<String> s, bool fuzzy) {
     var score = 0;
     var typo = false;
     List<String>? tokens;

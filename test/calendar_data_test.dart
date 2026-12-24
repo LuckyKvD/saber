@@ -64,6 +64,17 @@ class FakeTransport implements CalTransport {
   }
 
   @override
+  Future<CalPutResult> move(String href, String to) async {
+    check();
+    final from = server.keys.firstWhere(href.startsWith);
+    final into = server.keys.firstWhere(to.startsWith);
+    final cur = server[from]!.remove(href);
+    if (cur == null) return const CalPutResult(404);
+    server[into]![to] = CalObject(href: to, calendarUrl: into, ics: cur.ics, etag: cur.etag);
+    return const CalPutResult(201);
+  }
+
+  @override
   Future<CalPutResult> delete(String href, {String? ifMatch}) async {
     check();
     final cal = server.keys.firstWhere(href.startsWith);
@@ -123,6 +134,26 @@ CalRepo _repo(FakeTransport t, {OverlayHttp? http}) => CalRepo(
 );
 
 void main() {
+  test('Termin zieht in einen anderen Kalender um, offline bleibt alles liegen', () async {
+    final t = FakeTransport();
+    t.server['/cal/b/'] = {};
+    t.calendars.add(const CalCalendar(url: '/cal/b/', name: 'Kalender B', color: 0xFF445566));
+    t.seed('/cal/a/', 'x.ics', _daily);
+    final repo = _repo(t);
+    await repo.load();
+    await repo.sync();
+    final ev = repo.master('/cal/a/', 'd1')!;
+    t.offline = true;
+    expect(await repo.move(ev, t.calendars.last), isNotNull);
+    expect(repo.master('/cal/a/', 'd1'), isNotNull);
+    t.offline = false;
+    expect(await repo.move(ev, t.calendars.last), isNull);
+    expect(repo.master('/cal/a/', 'd1'), isNull);
+    expect(repo.master('/cal/b/', 'd1'), isNotNull);
+    expect(t.server['/cal/a/'], isEmpty);
+    expect(t.server['/cal/b/']!.keys.single, '/cal/b/x.ics');
+  });
+
   group('ICS', () {
     test('liest Titel, Zeiten, Teilnehmer', () {
       final e = Ics.parseEvents(_obj(_simple)).single;

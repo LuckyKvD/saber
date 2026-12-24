@@ -75,6 +75,9 @@ class _TaskEditorState extends State<TaskEditor> {
   var _tags = <String>[];
   var _links = <String>[];
   DavCollection? _list;
+
+  /// Die bisherige Liste einer vorhandenen Aufgabe (zum Verschieben).
+  DavCollection? _from;
   int? _color;
   var _dueTouched = false, _prioTouched = false;
 
@@ -109,6 +112,10 @@ class _TaskEditorState extends State<TaskEditor> {
     }
     final wanted = t?.listUrl ?? widget.preferredListUrl ?? DefaultTargets.taskList();
     _list = widget.lists.where((c) => wanted != null && DefaultTargets.sameUrl(c.url.toString(), wanted)).firstOrNull ?? widget.lists.firstOrNull;
+    if (t != null) {
+      _from = widget.lists.where((c) => t.listUrl != null ? DefaultTargets.sameUrl(c.url.toString(), t.listUrl!) : c.name == t.list).firstOrNull;
+      if (_from != null) _list = _from;
+    }
     _titleFocus.addListener(() {
       if (!_titleFocus.hasFocus) setState(_recognize);
     });
@@ -423,6 +430,15 @@ class _TaskEditorState extends State<TaskEditor> {
         await NextcloudDav.saveTask(t);
         if (t.percent >= 100) await NextcloudDav.updateTask(t, complete: true);
         final list = _list;
+        final from = _from;
+        if (from != null && list != null && list.url != from.url) {
+          try {
+            await NextcloudDav.moveTask(t, from, list);
+          } on Object catch (e) {
+            throw StateError('Gespeichert, aber nicht verschoben: $e');
+          }
+          _from = list;
+        }
         if (_newSubs.isNotEmpty && old.uid != null && list != null) {
           for (final s in _newSubs) {
             await NextcloudDav.addTask(list, s.toTask(old.uid!));
@@ -491,7 +507,7 @@ class _TaskEditorState extends State<TaskEditor> {
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(_note!, key: const Key('task-recognized'), style: TextStyle(color: scheme.primary)),
                       ),
-                    if (t == null)
+                    if (t == null || (_from != null && !t.isSub && widget.lists.length > 1))
                       _section(
                         'Aufgabenliste',
                         DropdownButton<DavCollection>(

@@ -521,6 +521,11 @@ class _EventEditorPageState extends State<EventEditorPage> {
       await repo.updateInstance(widget.event!, widget.occurrence!.start, edit);
     } else {
       await repo.update(widget.event!, edit);
+      if (cal.url != widget.event!.calendarUrl) {
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        final problem = await repo.move(widget.event!, cal);
+        if (problem != null) messenger?.showSnackBar(SnackBar(content: Text('Gespeichert, aber nicht verschoben. $problem')));
+      }
     }
     if (mounted) nav.pop(true);
   }
@@ -587,7 +592,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
               decoration: withPhoneCall(const InputDecoration(labelText: 'Titel', border: OutlineInputBorder()), _title),
             ),
             const SizedBox(height: 12),
-            if (e == null)
+            if (e == null || (!widget.instanceOnly && !e.hasAttendees && writable.any((c) => c.url == e.calendarUrl)))
               writable.isEmpty
                   ? const Text('Noch kein beschreibbarer Kalender bekannt. Bitte zuerst mit Nextcloud abgleichen.')
                   : DropdownButtonFormField<String>(
