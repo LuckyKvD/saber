@@ -137,3 +137,22 @@ class ArchiveQuery {
   /// Die erste Alternative (für Eingaben ohne ODER).
   static ArchiveQuery parse(String input) => parseAll(input).firstOrNull ?? const ArchiveQuery();
 }
+
+/// Ein Datum im Dateinamen (2024-03-05, 20240305, 5.3.2024); `null`, wenn keins
+/// darin steht. Ein echtes Erstellungsdatum liefert Android für Dateien nicht.
+DateTime? dateInName(String name) {
+  DateTime? valid(String y, String m, String d) {
+    final date = DateTime(int.parse(y), int.parse(m), int.parse(d));
+    return date.month == int.parse(m) && date.day == int.parse(d) ? date : null;
+  }
+
+  for (final m in RegExp(r'(?<!\d)((?:19|20)\d\d)([-_.]?)(0[1-9]|1[0-2])\2(0[1-9]|[12]\d|3[01])(?!\d)').allMatches(name)) {
+    final date = valid(m[1]!, m[3]!, m[4]!);
+    if (date != null) return date;
+  }
+  for (final m in RegExp(r'(?<!\d)(0?[1-9]|[12]\d|3[01])\.(0?[1-9]|1[0-2])\.((?:19|20)\d\d)(?!\d)').allMatches(name)) {
+    final date = valid(m[3]!, m[2]!, m[1]!);
+    if (date != null) return date;
+  }
+  return null;
+}

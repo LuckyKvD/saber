@@ -5,8 +5,13 @@ import 'package:sqlite3/sqlite3.dart';
 
 enum ArchiveSort {
   best('Beste Treffer'),
-  newest('Neueste'),
-  name('Name');
+  newest('Datum: neu → alt'),
+  oldest('Datum: alt → neu'),
+  name('Name: A → Z'),
+  nameDesc('Name: Z → A'),
+  folder('Ordner'),
+  largest('Größe: groß → klein'),
+  smallest('Größe: klein → groß');
 
   const ArchiveSort(this.label);
   final String label;
@@ -42,6 +47,8 @@ class ArchiveHit {
     required this.inName,
     required this.fuzzy,
     required this.noText,
+    this.size = 0,
+    this.nameDate,
     this.page = 0,
     this.snippet = '',
     this.marks = const [],
@@ -49,6 +56,10 @@ class ArchiveHit {
   });
   final String id, name, folder;
   final int modified;
+  final int size;
+
+  /// Datum aus dem Dateinamen, falls einer drinsteht.
+  final DateTime? nameDate;
   final bool inName;
   final bool fuzzy;
   final bool noText;
@@ -85,12 +96,18 @@ class ArchiveResult {
 }
 
 class _Name {
-  _Name(this.id, this.name, this.folder, this.modified, this.noText)
-    : foldName = AblageSearchIndex.fold(name),
+  _Name(this.id, this.name, this.folder, this.modified, this.noText, this.size)
+    : nameDate = dateInName(name),
+      foldName = AblageSearchIndex.fold(name),
       foldFolder = AblageSearchIndex.fold(folder);
   final String id, name, folder, foldName, foldFolder;
   final int modified;
   final bool noText;
+  final int size;
+  final DateTime? nameDate;
+
+  /// Zum Sortieren und Filtern: das Datum im Namen zählt vor dem Dateidatum.
+  int get date => nameDate?.millisecondsSinceEpoch ?? modified;
 }
 
 /// Volltextsuche in der verschlüsselten Katalog-Datenbank: ein Eintrag je
@@ -168,8 +185,8 @@ class ArchiveSearchEngine {
     if (_names != null && v == _namesVersion) return _names!;
     _namesVersion = v;
     return _names = [
-      for (final r in db.select('SELECT id, name, folder, mtime, cls FROM docs'))
-        _Name(r['id'] as String, r['name'] as String, r['folder'] as String, r['mtime'] as int, r['cls'] == TextClass.none.index),
+      for (final r in db.select('SELECT id, name, folder, mtime, cls, size FROM docs'))
+        _Name(r['id'] as String, r['name'] as String, r['folder'] as String, r['mtime'] as int, r['cls'] == TextClass.none.index, r['size'] as int),
     ];
   }
 
@@ -243,8 +260,8 @@ class ArchiveSearchEngine {
     final prefix = request.folder.isEmpty ? '' : '${request.folder}/';
     bool allowed(_Name n) =>
         (request.folder.isEmpty || n.folder == request.folder || n.folder.startsWith(prefix)) &&
-        (request.from == null || n.modified >= request.from!) &&
-        (request.to == null || n.modified < request.to!) &&
+        (request.from == null || n.date >= request.from!) &&
+        (request.to == null || n.date < request.to!) &&
         (!request.noText || n.noText);
     final pool = [for (final n in names) if (allowed(n)) n];
     // Treffer irgendeiner Alternative, mit dem besten Rang.
@@ -312,10 +329,18 @@ class ArchiveSearchEngine {
     hits.sort(switch (request.sort) {
       ArchiveSort.best => (a, b) {
         final c = found[b.id]!.compareTo(found[a.id]!);
-        return c != 0 ? c : b.modified.compareTo(a.modified);
+        return c != 0 ? c : b.date.compareTo(a.date);
       },
-      ArchiveSort.newest => (a, b) => b.modified.compareTo(a.modified),
+      ArchiveSort.newest => (a, b) => b.date.compareTo(a.date),
+      ArchiveSort.oldest => (a, b) => a.date.compareTo(b.date),
       ArchiveSort.name => byName,
+      ArchiveSort.nameDesc => (a, b) => byName(b, a),
+      ArchiveSort.folder => (a, b) {
+        final c = a.foldFolder.compareTo(b.foldFolder);
+        return c != 0 ? c : byName(a, b);
+      },
+      ArchiveSort.largest => (a, b) => b.size.compareTo(a.size),
+      ArchiveSort.smallest => (a, b) => a.size.compareTo(b.size),
     });
     final terms = marks.toList();
     return ArchiveResult(
@@ -364,6 +389,8 @@ class ArchiveSearchEngine {
       name: n.name,
       folder: n.folder,
       modified: n.modified,
+      size: n.size,
+      nameDate: n.nameDate,
       inName: inName,
       fuzzy: fuzzy,
       noText: n.noText,

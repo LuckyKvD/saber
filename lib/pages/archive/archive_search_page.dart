@@ -177,10 +177,13 @@ class _ArchiveSearchPageState extends State<ArchiveSearchPage> with ClosesOnArch
     subtitle: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Der ganze Ordnerpfad, ungekürzt.
+        Text(h.folder.isEmpty ? 'Oberste Ebene' : h.folder.split('/').join(' › ')),
         Text(
           [
-            if (h.folder.isNotEmpty) h.folder,
-            date(h.modified),
+            if (h.nameDate != null) 'Laut Name ${date(h.nameDate!.millisecondsSinceEpoch)}',
+            'Dateidatum ${date(h.modified)}',
+            archiveSize(h.size),
             if (h.page > 0) 'Seite ${h.page}',
             if (h.noText) 'nur Name durchsuchbar',
             if (h.fuzzy) 'ähnlich',

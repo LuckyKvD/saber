@@ -2368,5 +2368,6 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Löschen: ausgewählte Dokumente und Ordner in den Papierkorb, dort zurückholen oder endgültig löschen. „Archiv leeren“ im Menü (Wort LÖSCHEN, Fingerabdruck, PIN); PIN und Wiederherstellungsschlüssel bleiben.
 - Suche: Leerzeichen, + oder UND = alles muss vorkommen; ODER oder | = eines genügt; -Wort oder NICHT Wort schließt aus. Schlüsselwörter in Großbuchstaben, keine Klammern.
 - „Teilen → Feder“ bietet für PDFs auch „Ins Archiv“.
+- Suchtreffer zeigen ganzen Ordnerpfad, Datum aus dem Dateinamen (falls vorhanden), Dateidatum und Größe; acht Sortierungen.
 - Importberichte zeigen Fehler zuerst.
 - Wetter-Animation dauert 6 Sekunden.

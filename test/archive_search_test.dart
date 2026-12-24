@@ -81,6 +81,14 @@ void main() {
     expect(ArchiveQuery.parseAll('a UND b').single.words, ['a', 'b']);
   });
 
+  test('Datum aus dem Dateinamen', () {
+    expect(dateInName('2024-03-05 Rechnung.pdf'), DateTime(2024, 3, 5));
+    expect(dateInName('Scan_20240305_1.pdf'), DateTime(2024, 3, 5));
+    expect(dateInName('Brief 5.3.2024.pdf'), DateTime(2024, 3, 5));
+    expect(dateInName('Nummer 120240305.pdf'), isNull);
+    expect(dateInName('2024-02-31.pdf'), isNull);
+  });
+
   test('Vereinfachter Text findet zurück ins Original', () {
     for (final s in ['Größe und Straße', 'Müller-Lüdenscheidt, Aussicht', 'ẞ İstanbul Äpfel 😀 Öl']) {
       expect(Folded.of(s).text, AblageSearchIndex.fold(s));
