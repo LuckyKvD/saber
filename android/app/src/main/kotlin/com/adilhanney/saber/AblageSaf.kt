@@ -43,7 +43,7 @@ object AblageSaf {
     /** Unterordner [sub] (auch verschachtelt, getrennt durch „/“) des gewählten Ordners suchen, sonst (wenn [create]) anlegen. */
     private fun dirId(ctx: Context, tree: Uri, sub: String, create: Boolean): String? {
         // Das Archiv verteilt seine Dateien auf viele Unterordner: deren Kennungen merken.
-        val cacheKey = if (sub.startsWith("Feder-Archiv")) "$tree|$sub" else null
+        val cacheKey = if (sub == "Feder-Archiv" || sub.startsWith("Feder-Archiv/")) "$tree|$sub" else null
         if (cacheKey != null) dirCache[cacheKey]?.let { return it }
         var cur = DocumentsContract.getTreeDocumentId(tree)
         for (part in sub.split("/").filter { it.isNotEmpty() }) {

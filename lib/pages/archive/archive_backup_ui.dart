@@ -6,6 +6,7 @@ import 'package:saber/data/ablage/ablage_import.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 import 'package:saber/data/archive/archive_backup.dart';
 import 'package:saber/data/archive/archive_catalog.dart';
+import 'package:saber/data/archive/archive_import.dart';
 import 'package:saber/data/archive/archive_session.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/pages/archive/archive_import_page.dart';
@@ -96,12 +97,28 @@ Future<void> restoreEncrypted(BuildContext context, ArchiveSession s) async {
       ),
     );
     if (key == null || !context.mounted || !s.unlocked) return;
-    messenger.showSnackBar(const SnackBar(content: Text('Der Export wird gelesen …')));
-    final entries = <BackupEntry>[
+    final ({List<ArchiveCandidate> files, int unreadable}) read;
+    // Bei vielen Dokumenten dauert das Lesen: sichtbar und mit Dienst.
+    s.progressLabel = 'Export wird durchsucht';
+    s.progress.value = (done: 0, total: 0);
+    await archiveService(true, 'Archiv: Export wird gelesen');
+    try {
+      final entries = <BackupEntry>[
       for (final c in await AblageImporter.walk(tree.uri)) (rel: c.rel, name: c.rel.split('/').last, size: c.size, open: c.open),
     ];
-    final read = await ArchiveBackup.read(entries, key, onProgress: (_, _) => s.touch());
-    messenger.hideCurrentSnackBar();
+      read = await ArchiveBackup.read(
+        entries,
+        key,
+        onProgress: (d, t) {
+          s.progressLabel = 'Export lesen';
+          s.progress.value = (done: d, total: t);
+          s.touch();
+        },
+      );
+    } finally {
+      s.progress.value = null;
+      await archiveService(false);
+    }
     if (!context.mounted || !s.unlocked) return;
     if (read.unreadable > 0) {
       messenger.showSnackBar(SnackBar(content: Text('${read.unreadable} Dokumente im Export sind unvollständig oder beschädigt.')));
