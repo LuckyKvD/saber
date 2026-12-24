@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:saber/main.dart';
+import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
