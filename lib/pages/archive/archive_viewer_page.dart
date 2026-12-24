@@ -108,6 +108,14 @@ class _ArchiveViewerPageState extends State<ArchiveViewerPage> with ClosesOnArch
     if (n != null && mounted && _pages.hasClients) _pages.jumpToPage(n.clamp(1, count) - 1);
   }
 
+  Future<void> _act(ArchiveAction a) async {
+    await releaseDocuments(context, widget.session, a, [widget.doc]);
+    // Gelöscht: die Seite schließen.
+    if (a == ArchiveAction.delete && mounted && widget.session.unlocked && widget.session.catalog.byId(widget.doc.id) == null) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pdf = _pdf;
@@ -121,7 +129,7 @@ class _ArchiveViewerPageState extends State<ArchiveViewerPage> with ClosesOnArch
             if (count > 0) TextButton(onPressed: () => _jump(count), child: Text('${_page + 1} / $count')),
             PopupMenuButton<ArchiveAction>(
               key: const Key('archive-viewer-menu'),
-              onSelected: (a) => unawaited(releaseDocuments(context, widget.session, a, [widget.doc])),
+              onSelected: (a) => unawaited(_act(a)),
               itemBuilder: (context) => [
                 for (final a in ArchiveAction.values) PopupMenuItem(value: a, child: ListTile(leading: Icon(a.icon), title: Text(a.label))),
               ],

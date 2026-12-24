@@ -26,7 +26,7 @@ enum WeatherFx {
 /// Spielt das Wetter einmal kurz über den ganzen Bildschirm. Berührungen gehen
 /// hindurch, danach bleibt nichts zurück.
 abstract class WeatherEffect {
-  static const duration = Duration(milliseconds: 2400);
+  static const duration = Duration(seconds: 6);
   static OverlayEntry? _current;
 
   static void play(BuildContext context, WeatherFx fx) {
@@ -94,7 +94,8 @@ class WeatherPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final t = time.value;
     // Weich ein- und ausblenden.
-    final fade = (min(t * 5, (1 - t) * 4)).clamp(0.0, 1.0);
+    final s = t * WeatherEffect.duration.inMilliseconds / 1000;
+    final fade = (min(s * 2, (1 - t) * 6)).clamp(0.0, 1.0);
     final random = Random(3);
     Paint fill(Color c, double alpha) => Paint()..color = c.withValues(alpha: alpha * fade);
 
@@ -105,7 +106,7 @@ class WeatherPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round;
       for (var i = 0; i < n; i++) {
         final x = random.nextDouble() * size.width;
-        final y = ((random.nextDouble() + t * (1.6 + random.nextDouble())) % 1) * (size.height + 40) - 20;
+        final y = ((random.nextDouble() + s * (0.65 + random.nextDouble() * 0.45)) % 1) * (size.height + 40) - 20;
         canvas.drawLine(Offset(x, y), Offset(x - 3, y + 16), p);
       }
     }
@@ -125,14 +126,14 @@ class WeatherPainter extends CustomPainter {
         cloud(Offset(size.width * 0.3, 40), 60, 0.6);
         cloud(Offset(size.width * 0.75, 60), 70, 0.6);
         drops(180, 0.6);
-        if ((t > 0.3 && t < 0.36) || (t > 0.42 && t < 0.45)) {
+        if ((s > 0.72 && s < 0.86) || (s > 1.0 && s < 1.08) || (s > 3.4 && s < 3.54)) {
           canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: 0.6));
         }
       case WeatherFx.snow:
         for (var i = 0; i < 90; i++) {
-          final speed = 0.35 + random.nextDouble() * 0.45;
-          final x = random.nextDouble() * size.width + sin(t * 6 + i) * 14;
-          final y = ((random.nextDouble() + t * speed) % 1) * size.height;
+          final speed = 0.16 + random.nextDouble() * 0.18;
+          final x = random.nextDouble() * size.width + sin(s * 2.5 + i) * 14;
+          final y = ((random.nextDouble() + s * speed) % 1) * size.height;
           final r = 2 + random.nextDouble() * 3;
           // Dunkler Rand, damit die Flocken auch auf hellem Grund sichtbar sind.
           canvas
@@ -140,8 +141,8 @@ class WeatherPainter extends CustomPainter {
             ..drawCircle(Offset(x, y), r, fill(const Color(0xFFFFFFFF), 1));
         }
       case WeatherFx.sun:
-        final rise = Curves.easeOutCubic.transform(min(1, t * 1.5));
-        final c = Offset(size.width / 2, size.height * (1.05 - 0.75 * rise));
+        final rise = Curves.easeInOut.transform(min(1, t * 1.25));
+        final c = Offset(size.width / 2, size.height * (1.05 - 0.8 * rise));
         const yellow = Color(0xFFFFC107);
         canvas
           ..drawCircle(c, size.shortestSide * 0.32, fill(yellow, 0.14))
@@ -152,15 +153,15 @@ class WeatherPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round;
         final r = size.shortestSide * 0.12;
         for (var i = 0; i < 12; i++) {
-          final a = i * pi / 6 + t;
+          final a = i * pi / 6 + s * 0.4;
           final d = Offset(cos(a), sin(a));
           canvas.drawLine(c + d * (r * 1.3), c + d * (r * 1.8), ray);
         }
         canvas.drawCircle(c, r, fill(yellow, 0.95));
       case WeatherFx.moon:
         canvas.drawRect(Offset.zero & size, fill(const Color(0xFF0D1B3D), 0.35));
-        final rise = Curves.easeOutCubic.transform(min(1, t * 1.5));
-        final c = Offset(size.width * 0.6, size.height * (0.9 - 0.6 * rise));
+        final rise = Curves.easeInOut.transform(min(1, t * 1.25));
+        final c = Offset(size.width * (0.35 + 0.3 * rise), size.height * (1.05 - 0.8 * rise));
         final r = size.shortestSide * 0.11;
         final moon = Path.combine(
           PathOperation.difference,
@@ -170,7 +171,7 @@ class WeatherPainter extends CustomPainter {
         canvas.drawPath(moon, fill(const Color(0xFFFFF3C4), 1));
         for (var i = 0; i < 40; i++) {
           final s = Offset(random.nextDouble() * size.width, random.nextDouble() * size.height * 0.7);
-          canvas.drawCircle(s, 1.5 + sin(t * 10 + i).abs(), fill(const Color(0xFFFFFFFF), 0.9));
+          canvas.drawCircle(s, 1.5 + sin(s * 4 + i).abs(), fill(const Color(0xFFFFFFFF), 0.9));
         }
       case WeatherFx.fog:
         for (var i = 0; i < 7; i++) {
@@ -184,7 +185,7 @@ class WeatherPainter extends CustomPainter {
       case WeatherFx.clouds:
         for (var i = 0; i < 6; i++) {
           final r = 36 + random.nextDouble() * 40;
-          final x = random.nextDouble() * size.width + (t - 0.5) * size.width * 0.5;
+          final x = random.nextDouble() * size.width * 1.6 - size.width * 1.1 + t * size.width * 1.3;
           cloud(Offset(x, 60 + random.nextDouble() * size.height * 0.4), r, 0.5);
         }
     }

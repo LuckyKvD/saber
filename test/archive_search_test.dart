@@ -65,6 +65,22 @@ void main() {
     expect(ArchiveQuery.parse('  "" - ').isEmpty, isTrue);
   });
 
+  test('Eingabe: ODER, NICHT, Plus', () {
+    final q = ArchiveQuery.parseAll('Miete+Garten ODER Pacht NICHT Kaution | -alt Zins');
+    expect([for (final g in q) g.words], [
+      ['miete', 'garten'],
+      ['pacht'],
+      ['zins'],
+    ]);
+    expect(q[1].without, [
+      ['kaution'],
+    ]);
+    expect(q[2].without, [
+      ['alt'],
+    ]);
+    expect(ArchiveQuery.parseAll('a UND b').single.words, ['a', 'b']);
+  });
+
   test('Vereinfachter Text findet zurück ins Original', () {
     for (final s in ['Größe und Straße', 'Müller-Lüdenscheidt, Aussicht', 'ẞ İstanbul Äpfel 😀 Öl']) {
       expect(Folded.of(s).text, AblageSearchIndex.fold(s));

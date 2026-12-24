@@ -65,7 +65,15 @@ class ArchiveCatalog {
 
   void close() => db.close();
 
+  static const _columns = 'blob, folder, name, size, sha, mtime, added, pages, withText, cls, version';
+
   void _migrate() {
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS trash(
+        id TEXT PRIMARY KEY, at INTEGER NOT NULL, blob TEXT NOT NULL, folder TEXT NOT NULL, name TEXT NOT NULL,
+        size INTEGER NOT NULL, sha TEXT NOT NULL, mtime INTEGER NOT NULL, added INTEGER NOT NULL,
+        pages INTEGER NOT NULL, withText INTEGER NOT NULL, cls INTEGER NOT NULL, version INTEGER NOT NULL);
+    ''');
     final v = db.select('PRAGMA user_version').first.columnAt(0) as int;
     if (v >= 2) return;
     ArchiveSearchEngine.createTables(db);
@@ -111,10 +119,71 @@ class ArchiveCatalog {
 
   ArchiveDoc? byId(String id) => _docs('SELECT * FROM docs WHERE id = ?', [id]).firstOrNull;
 
-  /// Dokument mit genau diesem Inhalt (auch eine ältere Fassung zählt).
-  ArchiveDoc? bySha(String sha) =>
-      _docs('SELECT * FROM docs WHERE sha = ? LIMIT 1', [sha]).firstOrNull ??
-      _docs('SELECT docs.* FROM versions JOIN docs ON docs.id = versions.doc WHERE versions.sha = ? LIMIT 1', [sha]).firstOrNull;
+  /// Dokumente in [folder] mit genau diesem Inhalt (auch eine ältere Fassung zählt).
+  List<ArchiveDoc> withSha(String sha, String folder) => [
+    ..._docs('SELECT * FROM docs WHERE sha = ? AND folder = ?', [sha, folder]),
+    ..._docs('SELECT docs.* FROM versions JOIN docs ON docs.id = versions.doc WHERE versions.sha = ? AND docs.folder = ?', [sha, folder]),
+  ];
+
+  void _transaction(void Function() body) {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      body();
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  /// In den Papierkorb: aus Liste und Suche verschwunden, Dateien bleiben.
+  void trash(Iterable<String> ids, int at) => _transaction(() {
+    for (final id in ids) {
+      db.execute('INSERT OR REPLACE INTO trash(id, at, $_columns) SELECT id, ?, $_columns FROM docs WHERE id = ?', [at, id]);
+      db.execute('DELETE FROM fts WHERE rowid IN (SELECT rid FROM fmap WHERE doc = ?)', [id]);
+      db.execute('DELETE FROM fmap WHERE doc = ?', [id]);
+      db.execute('DELETE FROM docs WHERE id = ?', [id]);
+    }
+  });
+
+  /// Zurück an den alten Platz; die Suche nimmt das Dokument wieder auf.
+  void restore(Iterable<String> ids) => _transaction(() {
+    for (final id in ids) {
+      final d = _docs('SELECT * FROM trash WHERE id = ?', [id]).firstOrNull;
+      if (d == null) continue;
+      db.execute('INSERT OR REPLACE INTO docs(id, $_columns) SELECT id, $_columns FROM trash WHERE id = ?', [id]);
+      db.execute('UPDATE docs SET name = ? WHERE id = ?', [freeName(d.folder, d.name, except: id), id]);
+      db.execute('DELETE FROM trash WHERE id = ?', [id]);
+    }
+  });
+
+  List<ArchiveDoc> get trashed => _docs('SELECT * FROM trash ORDER BY at DESC, folder, name');
+
+  /// Kennungen aller Dateien eines Dokuments (alle Fassungen).
+  List<String> blobsOf(ArchiveDoc d) => {
+    d.blob,
+    for (final r in db.select('SELECT blob FROM versions WHERE doc = ?', [d.id])) r['blob'] as String,
+  }.toList();
+
+  /// Endgültig vergessen (die Dateien löscht der Aufrufer vorher).
+  void forget(String id) => _transaction(() {
+    for (final t in ['trash', 'docs']) {
+      db.execute('DELETE FROM $t WHERE id = ?', [id]);
+    }
+    for (final t in ['versions', 'pages', 'sources']) {
+      db.execute('DELETE FROM $t WHERE doc = ?', [id]);
+    }
+  });
+
+  /// Alles aus dem Katalog; Schlüssel und Einstellungen liegen woanders und bleiben.
+  void wipe() {
+    _transaction(() {
+      for (final t in ['fts', 'fmap', 'words', 'docs', 'trash', 'versions', 'pages', 'sources', 'reports', 'job']) {
+        db.execute('DELETE FROM $t');
+      }
+    });
+    db.execute('VACUUM');
+  }
 
   ({int size, int mtime, String doc})? source(String source, String rel) {
     final r = db.select('SELECT size, mtime, doc FROM sources WHERE source = ? AND rel = ?', [source, rel]).firstOrNull;
@@ -124,16 +193,17 @@ class ArchiveCatalog {
   void rememberSource(String source, String rel, int size, int mtime, String doc) =>
       db.execute('INSERT OR REPLACE INTO sources VALUES (?, ?, ?, ?, ?)', [source, rel, size, mtime, doc]);
 
-  bool nameTaken(String folder, String name) => db.select('SELECT 1 FROM docs WHERE folder = ? AND name = ? LIMIT 1', [folder, name]).isNotEmpty;
+  bool nameTaken(String folder, String name, {String except = ''}) =>
+      db.select('SELECT 1 FROM docs WHERE folder = ? AND name = ? AND id <> ? LIMIT 1', [folder, name, except]).isNotEmpty;
 
   /// „Name (2).pdf“, wenn es „Name.pdf“ im Ordner schon gibt.
-  String freeName(String folder, String name) {
-    if (!nameTaken(folder, name)) return name;
+  String freeName(String folder, String name, {String except = ''}) {
+    if (!nameTaken(folder, name, except: except)) return name;
     final dot = name.lastIndexOf('.');
     final stem = dot > 0 ? name.substring(0, dot) : name;
     final ext = dot > 0 ? name.substring(dot) : '';
     var i = 2;
-    while (nameTaken(folder, '$stem ($i)$ext')) {
+    while (nameTaken(folder, '$stem ($i)$ext', except: except)) {
       i++;
     }
     return '$stem ($i)$ext';

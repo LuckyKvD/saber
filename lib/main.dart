@@ -1,4 +1,6 @@
+import 'package:saber/data/archive/archive_inbox.dart';
 import 'package:saber/data/archive/archive_temp.dart';
+import 'package:saber/pages/archive/archive_page.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/watchdog.dart';
@@ -763,11 +765,20 @@ class const App({super.key}) extends StatefulWidget {
             children: [
               ListTile(key: const Key('shared-pdf-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen'), subtitle: const Text('Ordner wählen, PDF bleibt unverändert'), onTap: () => Navigator.pop(d, 'library')),
               ListTile(key: const Key('shared-pdf-note'), leading: const Icon(Icons.edit_note), title: const Text('Als Notiz bearbeiten'), subtitle: const Text('Zum Schreiben und Unterschreiben'), onTap: () => Navigator.pop(d, 'note')),
+              ListTile(key: const Key('shared-pdf-archive'), leading: const Icon(Icons.inventory_2_outlined), title: const Text('Ins Archiv'), subtitle: const Text('Mit Fingerabdruck und PIN, für die Suche'), onTap: () => Navigator.pop(d, 'archive')),
               ListTile(key: const Key('shared-pdf-ablage'), leading: const Icon(Icons.folder_copy_outlined), title: const Text('In die Ablage (Eingang)'), subtitle: const Text('Verschlüsselt ablegen, später einsortieren'), onTap: () => Navigator.pop(d, 'ablage')),
             ],
           ),
         );
         if (what == null) return;
+        if (what == 'archive') {
+          ArchiveInbox.add(filePath);
+          final c4 = kinoNavigatorKey.currentContext;
+          if (ArchiveInbox.openPages == 0 && c4 != null && c4.mounted) {
+            unawaited(Navigator.of(c4).push(MaterialPageRoute<void>(builder: (_) => const ArchivePage())));
+          }
+          return;
+        }
         if (what == 'ablage') {
           final c3 = kinoNavigatorKey.currentContext;
           if (c3 != null && c3.mounted) await receiveSharedFiles(c3, [filePath], show: showAblage);

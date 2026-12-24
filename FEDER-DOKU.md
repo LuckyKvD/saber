@@ -2361,3 +2361,12 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 ## Version 1.75.1 – Archiv: Importfortschritt
 
 - Der Fortschritt eines laufenden Imports bleibt sichtbar, auch nach dem Sperren oder nach dem Verlassen der Importseite (nur Zahlen, keine Dateinamen): im Archiv, auf dem Sperrbild und in der Benachrichtigung.
+
+## Version 1.76.0 – Archiv: Löschen, Suche verknüpfen, Teilen ins Archiv
+
+- Import: Die Ordnerstruktur bleibt vollständig. Übersprungen wird nur gleicher Inhalt mit gleichem Namen im selben Ordner. Ein erneuter Import desselben Ordners ergänzt nur Fehlendes.
+- Löschen: ausgewählte Dokumente und Ordner in den Papierkorb, dort zurückholen oder endgültig löschen. „Archiv leeren“ im Menü (Wort LÖSCHEN, Fingerabdruck, PIN); PIN und Wiederherstellungsschlüssel bleiben.
+- Suche: Leerzeichen, + oder UND = alles muss vorkommen; ODER oder | = eines genügt; -Wort oder NICHT Wort schließt aus. Schlüsselwörter in Großbuchstaben, keine Klammern.
+- „Teilen → Feder“ bietet für PDFs auch „Ins Archiv“.
+- Importberichte zeigen Fehler zuerst.
+- Wetter-Animation dauert 6 Sekunden.

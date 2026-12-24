@@ -231,7 +231,7 @@ class _ArchiveSearchPageState extends State<ArchiveSearchPage> with ClosesOnArch
             autocorrect: false,
             enableSuggestions: false,
             enableIMEPersonalizedLearning: false,
-            decoration: const InputDecoration(hintText: 'Im Archiv suchen', border: InputBorder.none),
+            decoration: const InputDecoration(hintText: 'Suchen: a b · a ODER b · -ohne', border: InputBorder.none),
             onChanged: (_) => _change(() {}),
           ),
           actions: [

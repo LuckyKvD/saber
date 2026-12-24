@@ -66,16 +66,21 @@ class ArchiveNames {
 
   /// Treffer allein über Name und Ordner; Namenstreffer vor Ordnertreffern.
   static List<ArchiveName> match(List<ArchiveName> names, String input) {
-    final q = ArchiveQuery.parse(input);
-    if (q.isEmpty) return const [];
-    final wanted = [...q.words, for (final p in q.phrases) p.join(' ')];
+    final groups = ArchiveQuery.parseAll(input);
+    if (groups.isEmpty) return const [];
     final inName = <ArchiveName>[], inFolder = <ArchiveName>[];
     for (final n in names) {
       final name = ArchiveQuery.tokens(AblageSearchIndex.fold(n.name)).join(' ');
       final both = '$name ${ArchiveQuery.tokens(AblageSearchIndex.fold(n.folder)).join(' ')}';
-      if (!wanted.every(both.contains)) continue;
-      if (q.without.any((w) => both.contains(w.join(' ')))) continue;
-      (wanted.every(name.contains) ? inName : inFolder).add(n);
+      var found = false, byName = false;
+      for (final q in groups) {
+        final wanted = [...q.words, for (final p in q.phrases) p.join(' ')];
+        if (!wanted.every(both.contains)) continue;
+        if (q.without.any((w) => both.contains(w.join(' ')))) continue;
+        found = true;
+        byName = byName || wanted.every(name.contains);
+      }
+      if (found) (byName ? inName : inFolder).add(n);
     }
     return [...inName, ...inFolder];
   }

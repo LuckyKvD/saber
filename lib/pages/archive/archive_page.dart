@@ -4,10 +4,12 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/archive/archive_catalog.dart';
+import 'package:saber/data/archive/archive_inbox.dart';
 import 'package:saber/data/archive/archive_platform.dart';
 import 'package:saber/data/archive/archive_session.dart';
 import 'package:saber/data/archive/archive_vault.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
+import 'package:saber/pages/archive/archive_delete.dart';
 import 'package:saber/pages/archive/archive_import_page.dart';
 import 'package:saber/pages/archive/archive_overview_page.dart';
 import 'package:saber/pages/archive/archive_release.dart';
@@ -42,6 +44,8 @@ class _ArchivePageState extends State<ArchivePage> {
     super.initState();
     // Im Archiv sind Bildschirmfotos und die Vorschau in der App-Übersicht immer gesperrt.
     unawaited(holdSecure(true));
+    ArchiveInbox.openPages++;
+    ArchiveInbox.files.addListener(_refresh);
     _init();
   }
 
@@ -61,9 +65,23 @@ class _ArchivePageState extends State<ArchivePage> {
   void dispose() {
     final s = _session;
     s?.removeListener(_changed);
+    ArchiveInbox.openPages--;
+    ArchiveInbox.files.removeListener(_refresh);
     if (s != null && (s.vault.config?.lockAfter ?? 1) == 0) s.lock();
     unawaited(holdSecure(false));
     super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  /// Geteilte PDFs: Vorschau mit Zielordner, dann Import.
+  Future<void> _importShared() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => ArchiveImportPage(session: _session!, shared: ArchiveInbox.files.value, target: _folder)),
+    );
+    if (mounted) setState(() {});
   }
 
   void _changed() {
@@ -197,6 +215,8 @@ class _ArchivePageState extends State<ArchivePage> {
                     ? 'Das Archiv hat einen eigenen Schlüssel. Es wird nie mit der Nextcloud abgeglichen und steckt in keiner Sicherung der App. Geöffnet wird mit Fingerabdruck und eigener PIN.'
                     : s.importing
                     ? 'Gesperrt. Ein Import läuft im Hintergrund weiter.'
+                    : ArchiveInbox.files.value.isNotEmpty
+                    ? 'Das Archiv ist gesperrt. Geteilte PDFs warten: ${ArchiveInbox.files.value.length}. Entsperre, um sie abzulegen.'
                     : 'Das Archiv ist gesperrt.',
                 textAlign: TextAlign.center,
               ),
@@ -269,6 +289,13 @@ class _ArchivePageState extends State<ArchivePage> {
     s.touch();
   }
 
+  static List<String> _failuresFirst(List<String> lines) => [
+    for (final l in lines)
+      if (l.startsWith('FEHLER')) l,
+    for (final l in lines)
+      if (!l.startsWith('FEHLER')) l,
+  ];
+
   Future<void> _reports() async {
     final reports = _session!.catalog.reports;
     await Navigator.of(context).push(
@@ -283,7 +310,7 @@ class _ArchivePageState extends State<ArchivePage> {
                       ExpansionTile(
                         title: Text(DateTime.fromMillisecondsSinceEpoch(r.at).toString().substring(0, 16)),
                         subtitle: Text(r.title),
-                        children: [Padding(padding: const EdgeInsets.all(12), child: SelectableText(const LineSplitter().convert(r.body).take(500).join('\n')))],
+                        children: [Padding(padding: const EdgeInsets.all(12), child: SelectableText(_failuresFirst(const LineSplitter().convert(r.body)).take(500).join('\n')))],
                       ),
                   ],
                 ),
@@ -343,6 +370,13 @@ class _ArchivePageState extends State<ArchivePage> {
       children: [
         if (_busy) const LinearProgressIndicator(),
         ArchiveImportProgress(session: s),
+        if (ArchiveInbox.files.value.isNotEmpty && !s.importing)
+          ListTile(
+            key: const Key('archive-shared'),
+            leading: const Icon(Icons.move_to_inbox),
+            title: Text('Geteilte PDFs ins Archiv legen (${ArchiveInbox.files.value.length})'),
+            onTap: () => unawaited(_importShared()),
+          ),
         if (_error != null) ListTile(title: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
         const ListTile(
           dense: true,
@@ -417,6 +451,14 @@ class _ArchivePageState extends State<ArchivePage> {
                     PopupMenuItem(value: () => unawaited(_release(ArchiveAction.export, everything: true)), child: const Text('Alles exportieren (unverschlüsselt)')),
                     PopupMenuItem(value: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ArchiveOverviewPage(session: s))), child: const Text('PDFs ohne Text')),
                     PopupMenuItem(value: () => unawaited(_reports()), child: const Text('Importberichte')),
+                    PopupMenuItem(
+                      value: () => unawaited(
+                        Navigator.of(context)
+                            .push(MaterialPageRoute<void>(builder: (_) => ArchiveTrashPage(session: s)))
+                            .then((_) => _refresh()),
+                      ),
+                      child: const Text('Papierkorb'),
+                    ),
                     PopupMenuItem(value: () => unawaited(_newPin()), child: const Text('PIN ändern')),
                     PopupMenuItem(value: () => unawaited(_newRecovery()), child: const Text('Neuer Wiederherstellungsschlüssel')),
                     PopupMenuItem(value: () => unawaited(_lockTime()), child: const Text('Sperrzeit')),
@@ -425,6 +467,7 @@ class _ArchivePageState extends State<ArchivePage> {
                       value: () => unawaited(s.setNamesInSearch(!s.vault.config!.namesInSearch)),
                       child: const Text('Dateinamen in der Gesamtsuche, auch gesperrt'),
                     ),
+                    PopupMenuItem(value: () => unawaited(wipeArchive(context, s)), child: const Text('Archiv leeren')),
                   ],
                 ),
               ],

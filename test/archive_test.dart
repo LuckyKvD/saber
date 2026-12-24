@@ -151,9 +151,19 @@ void main() {
     final plan = ArchivePlan.build(catalog, first);
     expect((plan.count(PlanState.fresh), plan.others), (3, 1));
     final r = await importer.run(plan.todo);
-    expect((r.added, r.duplicates, r.failed.length), (1, 1, 1));
-    expect(catalog.count, 1);
-    final doc = catalog.list('A').docs.single;
+    expect((r.added, r.duplicates, r.failed.length), (2, 0, 1));
+    expect(catalog.count, 2);
+    final doc = catalog.list('A').docs.firstWhere((d) => d.name == 'Brief.pdf');
+    // Gleicher Inhalt in anderem Ordner bleibt erhalten, im selben Ordner nicht.
+    final copy = await importer.run([_file('B/Brief.pdf', big), _file('A/Brief.pdf', big, source: 'dritte')]);
+    expect((copy.added, copy.duplicates), (1, 1));
+    catalog.trash([catalog.list('B').docs.single.id], 1);
+    expect(catalog.count, 2);
+    catalog.restore([catalog.trashed.single.id]);
+    expect(catalog.count, 3);
+    catalog.trash([catalog.list('B').docs.single.id], 2);
+    catalog.forget(catalog.trashed.single.id);
+    expect((catalog.count, catalog.trashed.length), (2, 0));
     expect((doc.name, doc.pages, doc.cls), ('Brief.pdf', 2, TextClass.partial));
 
     // Zweiter Lauf: schon vorhanden.
@@ -165,16 +175,16 @@ void main() {
     final r2 = await importer.run([_file('A/Brief.pdf', changed, mod: 2), _file('A/Brief.pdf', other, source: 'zweite')]);
     expect((r2.versions, r2.added), (1, 1));
     final docs = {for (final d in catalog.list('A').docs) d.name: d};
-    expect(docs.keys.toSet(), {'Brief.pdf', 'Brief (2).pdf'});
+    expect(docs.keys.toSet(), {'Brief.pdf', 'Kopie.pdf', 'Brief (2).pdf'});
     expect(docs['Brief.pdf']!.version, 2);
     // Die alte Fassung bleibt lesbar und zählt weiter als vorhanden.
-    expect(catalog.bySha(doc.sha256)!.id, doc.id);
+    expect(catalog.withSha(doc.sha256, 'A').map((d) => d.id), contains(doc.id));
     final oldReader = await files.open(key, doc.blob, big.length);
     expect(await oldReader.read((1 << 20) - 10, 30), big.sublist((1 << 20) - 10, (1 << 20) + 20));
     expect(await oldReader.read(big.length - 5, 100), big.sublist(big.length - 5));
 
-    expect(catalog.reports.length, 2);
-    expect(catalog.textSummary()[TextClass.partial]!.docs, 2);
+    expect(catalog.reports.length, 3);
+    expect(catalog.textSummary()[TextClass.partial]!.docs, 3);
     final meta = await files.readMeta(key, docs['Brief.pdf']!.blob);
     expect((meta['name'], meta['version']), ('Brief.pdf', 2));
 

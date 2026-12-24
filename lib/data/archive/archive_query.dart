@@ -73,17 +73,30 @@ class ArchiveQuery {
   /// Wörter eines bereits vereinfachten Textes, so wie der Index sie trennt.
   static List<String> tokens(String folded) => [for (final m in token.allMatches(folded)) m[0]!];
 
-  static ArchiveQuery parse(String input) {
-    final words = <String>[];
-    final phrases = <List<String>>[];
-    final without = <List<String>>[];
-    final part = RegExp(r'(-?)(?:["„“]([^"„“”]*)["“”]?|([^\s"„“”]+))');
-    for (final m in part.allMatches(input)) {
-      final minus = m[1] == '-';
-      final quoted = m[2] != null;
-      final t = tokens(AblageSearchIndex.fold(m[2] ?? m[3]!));
-      if (t.isEmpty) continue;
-      if (minus) {
+  static final _part = RegExp(r'(-?)(?:["„“]([^"„“”]*)["“”]?|([^\s"„“”]+))');
+
+  /// Die Eingabe als Liste von Alternativen („a b ODER c“). Innerhalb einer
+  /// Alternative gilt UND. Schlüsselwörter nur in Großbuchstaben: UND, ODER,
+  /// NICHT; dazu +, | und das Minus.
+  static List<ArchiveQuery> parseAll(String input) {
+    final out = <ArchiveQuery>[];
+    var words = <String>[];
+    var phrases = <List<String>>[];
+    var without = <List<String>>[];
+    var negate = false;
+    void close() {
+      final q = ArchiveQuery(words: words, phrases: phrases, without: without);
+      if (!q.isEmpty) out.add(q);
+      words = [];
+      phrases = [];
+      without = [];
+      negate = false;
+    }
+
+    void add(String text, {required bool minus, required bool quoted}) {
+      final t = tokens(AblageSearchIndex.fold(text));
+      if (t.isEmpty) return;
+      if (minus || negate) {
         without.add(t);
       } else if (quoted || t.length > 1) {
         // „2024-001“ und Ähnliches zählt wie eine Wortfolge.
@@ -91,7 +104,36 @@ class ArchiveQuery {
       } else {
         words.add(t.single);
       }
+      negate = false;
     }
-    return ArchiveQuery(words: words, phrases: phrases, without: without);
+
+    for (final m in _part.allMatches(input)) {
+      var minus = m[1] == '-';
+      if (m[2] != null) {
+        add(m[2]!, minus: minus, quoted: true);
+        continue;
+      }
+      // „a+b“ und „a|b“ auch ohne Leerzeichen.
+      for (final x in RegExp(r'[+|]|[^+|]+').allMatches(m[3]!)) {
+        var t = x[0]!;
+        if (t == '|' || t == 'ODER' || t == 'OR') {
+          close();
+        } else if (t == 'NICHT' || t == 'NOT') {
+          negate = true;
+        } else if (t != '+' && t != 'UND' && t != 'AND') {
+          if (t.startsWith('-')) {
+            minus = true;
+            t = t.substring(1);
+          }
+          add(t, minus: minus, quoted: false);
+          minus = false;
+        }
+      }
+    }
+    close();
+    return out;
   }
+
+  /// Die erste Alternative (für Eingaben ohne ODER).
+  static ArchiveQuery parse(String input) => parseAll(input).firstOrNull ?? const ArchiveQuery();
 }

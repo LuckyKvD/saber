@@ -218,10 +218,13 @@ class ArchiveSearchEngine {
     final watch = Stopwatch()..start();
     ArchiveResult timed(ArchiveResult r) =>
         ArchiveResult(r.hits, total: r.total, nameOnly: r.nameOnly, millis: watch.elapsedMilliseconds);
-    final q = ArchiveQuery.parse(request.query);
-    if (q.isEmpty && !request.noText) return const ArchiveResult([]);
+    var q = ArchiveQuery.parseAll(request.query);
+    if (q.isEmpty) {
+      if (!request.noText) return const ArchiveResult([]);
+      q = const [ArchiveQuery()];
+    }
     final exact = _run(q, request, fuzzy: false);
-    final canFuzzy = request.fuzzy && exact.total < 8 && q.words.any((w) => AblageSearchIndex.allowedTypos(w.length) > 0);
+    final canFuzzy = request.fuzzy && exact.total < 8 && q.any((g) => g.words.any((w) => AblageSearchIndex.allowedTypos(w.length) > 0));
     if (!canFuzzy) return timed(exact);
     final more = _run(q, request, fuzzy: true);
     final seen = {for (final h in exact.hits) h.id};
@@ -235,7 +238,7 @@ class ArchiveSearchEngine {
     );
   }
 
-  ArchiveResult _run(ArchiveQuery q, ArchiveRequest request, {required bool fuzzy}) {
+  ArchiveResult _run(List<ArchiveQuery> groups, ArchiveRequest request, {required bool fuzzy}) {
     final names = _loadNames();
     final prefix = request.folder.isEmpty ? '' : '${request.folder}/';
     bool allowed(_Name n) =>
@@ -244,7 +247,9 @@ class ArchiveSearchEngine {
         (request.to == null || n.modified < request.to!) &&
         (!request.noText || n.noText);
     final pool = [for (final n in names) if (allowed(n)) n];
-    final score = {for (final n in pool) n.id: 0.0};
+    // Treffer irgendeiner Alternative, mit dem besten Rang.
+    final found = <String, double>{};
+    var score = <String, double>{};
     final inName = <String>{};
     final inContent = <String>{};
     final marks = <String>{};
@@ -268,6 +273,8 @@ class ArchiveSearchEngine {
     }
 
     final ranked = request.sort == ArchiveSort.best;
+    for (final q in groups) {
+      score = {for (final n in pool) n.id: 0.0};
     for (final term in q.words) {
       var variants = _variants(term);
       var needles = [term];
@@ -294,12 +301,17 @@ class ArchiveSearchEngine {
         if (hit.containsKey(n.id) || n.foldName.contains(text) || n.foldFolder.contains(text)) score.remove(n.id);
       }
     }
+      for (final e in score.entries) {
+        final old = found[e.key];
+        if (old == null || e.value > old) found[e.key] = e.value;
+      }
+    }
 
-    final found = [for (final n in pool) if (score.containsKey(n.id)) n];
+    final hits = [for (final n in pool) if (found.containsKey(n.id)) n];
     int byName(_Name a, _Name b) => a.foldName.compareTo(b.foldName);
-    found.sort(switch (request.sort) {
+    hits.sort(switch (request.sort) {
       ArchiveSort.best => (a, b) {
-        final c = score[b.id]!.compareTo(score[a.id]!);
+        final c = found[b.id]!.compareTo(found[a.id]!);
         return c != 0 ? c : b.modified.compareTo(a.modified);
       },
       ArchiveSort.newest => (a, b) => b.modified.compareTo(a.modified),
@@ -309,10 +321,10 @@ class ArchiveSearchEngine {
     return ArchiveResult(
       [
         // Seitentexte nur durchgehen, wenn der Treffer (auch) im Inhalt liegt.
-        for (final n in found.take(request.limit))
+        for (final n in hits.take(request.limit))
           _hit(n, inContent.contains(n.id) ? terms : const [], marked: terms, inName: inName.contains(n.id), fuzzy: fuzzy),
       ],
-      total: found.length,
+      total: hits.length,
       nameOnly: _nameOnly,
     );
   }

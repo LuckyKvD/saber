@@ -43,7 +43,18 @@ class ArchivePlan {
   /// Grob: Dokumente verschlüsselt (kaum größer) plus Seitentexte im Katalog.
   int get needed => bytes + bytes ~/ 20 + 20 * 1024 * 1024;
 
-  static ArchivePlan build(ArchiveCatalog catalog, List<ArchiveCandidate> files) {
+  /// Gleicher Name, auch mit dem Zusatz „ (2)“, den [ArchiveCatalog.freeName] vergibt.
+  static bool sameName(String stored, String source) {
+    if (stored == source) return true;
+    final dot = source.lastIndexOf('.');
+    final stem = dot > 0 ? source.substring(0, dot) : source;
+    final ext = dot > 0 ? source.substring(dot) : '';
+    return RegExp('^${RegExp.escape(stem)} \\(\\d+\\)${RegExp.escape(ext)}\$').hasMatch(stored);
+  }
+
+  static String folderFor(ArchiveCandidate f, String target, bool keep) => ArchiveImporter.joinFolder(target, keep ? f.folder : '');
+
+  static ArchivePlan build(ArchiveCatalog catalog, List<ArchiveCandidate> files, {String target = '', bool keep = true}) {
     final out = <({ArchiveCandidate file, PlanState state})>[];
     var others = 0;
     for (final f in files) {
@@ -51,7 +62,10 @@ class ArchivePlan {
         others++;
         continue;
       }
-      final known = catalog.source(f.source, f.rel);
+      var known = catalog.source(f.source, f.rel);
+      // Nur „vorhanden“, wenn es auch an dieser Stelle liegt; die Ordnerstruktur zählt.
+      final doc = known == null ? null : catalog.byId(known.doc);
+      if (doc == null || doc.folder != folderFor(f, target, keep) || !sameName(doc.name, f.name)) known = null;
       final state = f.size <= 0
           ? PlanState.unreadable
           : known == null
@@ -124,7 +138,8 @@ class ArchiveImporter {
   Future<void> _one(ArchiveCandidate f, String folder, ArchiveImportReport report, Uint8List keyBytes) async {
     final source = f.open();
     final sha = await sourceSha256(source);
-    final same = catalog.bySha(sha);
+    // Doppelt ist nur derselbe Inhalt mit demselben Namen im selben Ordner.
+    final same = catalog.withSha(sha, folder).where((d) => ArchivePlan.sameName(d.name, f.name)).firstOrNull;
     if (same != null) {
       catalog.rememberSource(f.source, f.rel, f.size, f.modified, same.id);
       report.duplicates++;
@@ -140,7 +155,8 @@ class ArchiveImporter {
     final blob = hex(ArchiveKeys.randomBytes(16));
     await files.writeContent(keyBytes, blob, source, sha);
     final known = catalog.source(f.source, f.rel);
-    final old = known == null ? null : catalog.byId(known.doc);
+    var old = known == null ? null : catalog.byId(known.doc);
+    if (old != null && (old.folder != folder || !ArchivePlan.sameName(old.name, f.name))) old = null;
     final cls = ArchiveText.classify(pages);
     final doc = ArchiveDoc(
       id: old?.id ?? blob,
