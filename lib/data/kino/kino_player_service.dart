@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:saber/data/kino/big_video.dart';
 import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/data_saver.dart';
 
@@ -49,8 +50,15 @@ class KinoPlayerService extends ChangeNotifier {
   Timer? _pauseLater;
   bool _inited = false;
 
+  /// Video läuft auf dem zweiten Bildschirm, das Gerät ist die Fernbedienung.
+  final big = BigVideo();
+  bool remote = false;
+
   bool get active => file != null;
-  bool get playing => controller?.value.isPlaying ?? false;
+  bool get playing => remote ? big.playing : controller?.value.isPlaying ?? false;
+  bool get ready => remote ? big.active : controller != null;
+  Duration get position => remote ? big.position : controller?.value.position ?? Duration.zero;
+  Duration get duration => remote ? big.duration : controller?.value.duration ?? Duration.zero;
 
   void _init() {
     if (_inited) return;
@@ -71,7 +79,7 @@ class KinoPlayerService extends ChangeNotifier {
     this.queue = queue;
     this.overview = overview;
     mini = false;
-    if (file?.rel == f.rel && controller != null) {
+    if (file?.rel == f.rel && (controller != null || remote)) {
       notifyListeners();
       return;
     }
@@ -92,7 +100,7 @@ class KinoPlayerService extends ChangeNotifier {
     await open(c.toFile());
   }
 
-  Future<void> open(KinoFile f) async {
+  Future<void> open(KinoFile f, {Duration? from}) async {
     final old = controller;
     persist();
     old?.removeListener(_tick);
@@ -110,6 +118,15 @@ class KinoPlayerService extends ChangeNotifier {
         return;
       }
     }
+    final start = from ?? Duration(milliseconds: f.rel.startsWith('live:') ? 0 : lib.progressOf(f).posMs);
+    if (remote) {
+      final keep = lib.progressOf(f).watched && from == null;
+      if (await big.open(f.uri, start: keep ? Duration.zero : start, speed: speed)) {
+        notifyListeners();
+        return;
+      }
+      _leaveRemote();
+    }
     final c = f.uri.startsWith('http') ? VideoPlayerController.networkUrl(Uri.parse(f.uri)) : VideoPlayerController.contentUri(Uri.parse(f.uri));
     try {
       await c.initialize();
@@ -125,7 +142,7 @@ class KinoPlayerService extends ChangeNotifier {
       await c.dispose();
       return;
     }
-    final resume = f.rel.startsWith('live:') ? 0 : lib.progressOf(f).posMs;
+    final resume = start.inMilliseconds;
     if (resume > 5000 && resume < c.value.duration.inMilliseconds) {
       await c.seekTo(Duration(milliseconds: resume));
     }
@@ -153,10 +170,64 @@ class KinoPlayerService extends ChangeNotifier {
   }
 
   void persist() {
-    final c = controller;
     final f = file;
-    if (c == null || f == null || !c.value.isInitialized || f.rel.startsWith('live:')) return;
-    unawaited(lib.saveProgress(f, c.value.position.inMilliseconds, c.value.duration.inMilliseconds));
+    if (f == null || f.rel.startsWith('live:')) return;
+    if (!remote && !(controller?.value.isInitialized ?? false)) return;
+    // Ohne Gesamtlänge (noch am Laden) nichts überschreiben.
+    if (duration <= Duration.zero) return;
+    unawaited(lib.saveProgress(f, position.inMilliseconds, duration.inMilliseconds));
+  }
+
+  void _onBig() {
+    if (!remote) return;
+    if (big.error != null) error = 'Der zweite Bildschirm kann diesen Beitrag nicht abspielen (${big.error}).';
+    if (big.ended && !_finishing && !isLive) {
+      _finishing = true;
+      unawaited(next());
+      return;
+    }
+    notifyListeners();
+  }
+
+  void _leaveRemote() {
+    remote = false;
+    big.removeListener(_onBig);
+    big.onLost = null;
+  }
+
+  /// Weiter auf dem zweiten Bildschirm. Liefert false, wenn keiner nutzbar ist.
+  Future<bool> toBigScreen() async {
+    final f = file;
+    if (f == null || remote) return remote;
+    final at = isLive ? Duration.zero : controller?.value.position ?? Duration.zero;
+    final wasPlaying = controller?.value.isPlaying ?? true;
+    if (!await big.open(f.uri, start: at, speed: speed, play: wasPlaying)) return false;
+    remote = true;
+    error = null;
+    _finishing = false;
+    big
+      ..addListener(_onBig)
+      ..onLost = () => unawaited(toDevice(paused: true));
+    final old = controller;
+    old?.removeListener(_tick);
+    controller = null;
+    notifyListeners();
+    await old?.dispose();
+    await _setPip(false, 16, 9);
+    return true;
+  }
+
+  /// Zurück auf dieses Gerät, an derselben Stelle.
+  Future<void> toDevice({bool paused = false}) async {
+    if (!remote) return;
+    persist();
+    big.onLost = null;
+    final at = await big.close();
+    _leaveRemote();
+    final f = file;
+    if (f == null) return;
+    await open(f, from: at);
+    if (paused) await controller?.pause();
   }
 
   KinoFile? get nextFile {
@@ -170,8 +241,8 @@ class KinoPlayerService extends ChangeNotifier {
   Future<void> next() async {
     final c = controller;
     final f = file;
-    if (c != null && f != null && !f.rel.startsWith('live:')) {
-      await lib.saveProgress(f, c.value.duration.inMilliseconds, c.value.duration.inMilliseconds);
+    if ((c != null || remote) && f != null && !f.rel.startsWith('live:') && duration > Duration.zero) {
+      await lib.saveProgress(f, duration.inMilliseconds, duration.inMilliseconds);
     }
     final n = nextFile;
     if (n != null) {
@@ -181,7 +252,13 @@ class KinoPlayerService extends ChangeNotifier {
     }
   }
 
+  Future<void> seekTo(Duration to) async {
+    if (remote) return big.seekTo(to);
+    await controller?.seekTo(to);
+  }
+
   Future<void> seekBy(int sec) async {
+    if (remote) return big.seekTo(big.position + Duration(seconds: sec));
     final c = controller;
     if (c == null) return;
     final t = c.value.position + Duration(seconds: sec);
@@ -189,6 +266,7 @@ class KinoPlayerService extends ChangeNotifier {
   }
 
   Future<void> playPause() async {
+    if (remote) return big.playPause();
     final c = controller;
     if (c == null) return;
     if (c.value.isPlaying) {
@@ -201,6 +279,7 @@ class KinoPlayerService extends ChangeNotifier {
   Future<void> setSpeed(double v) async {
     speed = v;
     await controller?.setPlaybackSpeed(v);
+    if (remote) await big.setSpeed(v);
     notifyListeners();
   }
 
@@ -225,6 +304,10 @@ class KinoPlayerService extends ChangeNotifier {
     _save?.cancel();
     _save = null;
     _pauseLater?.cancel();
+    if (remote) {
+      _leaveRemote();
+      await big.close();
+    }
     final c = controller;
     c?.removeListener(_tick);
     controller = null;
@@ -244,6 +327,8 @@ class KinoPlayerService extends ChangeNotifier {
   void onAppPaused() {
     if (!active) return;
     persist();
+    // Auf dem zweiten Bildschirm läuft der Film weiter.
+    if (remote) return;
     _pauseLater?.cancel();
     _pauseLater = Timer(const Duration(milliseconds: 900), () {
       if (!inPip) unawaited(controller?.pause());

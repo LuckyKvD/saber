@@ -103,6 +103,10 @@ dependencies {
     // Feder: Schritte-Widget liest die Tagesschritte aus Health Connect (nur lesen, nur auf diesem Gerät)
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // Feder: Video auf dem zweiten Bildschirm (dieselbe Fassung wie im video_player-Plugin, Apache 2.0)
+    implementation("androidx.media3:media3-exoplayer:1.9.2")
+    implementation("androidx.media3:media3-exoplayer-hls:1.9.2")
+    implementation("androidx.media3:media3-exoplayer-dash:1.9.2")
 }
 
 val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 3)

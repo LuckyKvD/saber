@@ -2302,3 +2302,11 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Ver- und Entschlüsseln (lokale Dateien und Ablage) läuft über die Krypto von Android. Aufbau und Dateiformat bleiben byte-gleich (XChaCha20-Poly1305). Vor der ersten Benutzung wird gegen die Dart-Fassung verglichen; passt etwas nicht, rechnet Feder wie bisher.
 - Nach dem Speichern in die Ablage nennt die Meldung Dauer und Größe.
 - Home-Taste (Feder als Startbildschirm): Aus einer anderen App führt der erste Druck dorthin zurück, wo man Feder verlassen hat. Der zweite Druck geht zur Startseite. Hat Android Feder inzwischen aus dem Speicher entfernt, startet es auf der Startseite.
+
+## Version 1.69.0 – Video auf dem zweiten Bildschirm
+
+- Kino, Mediathek, Live-TV, Mini-Fenster, Kino-Kachel auf der Startseite und Tagebuch-Videos haben ein Fernseher-Zeichen. Damit läuft das Video allein auf dem zweiten Bildschirm (Smart View, Kabel), das Gerät ist die Fernbedienung.
+- Noch nicht verbunden: Das Zeichen öffnet die Bildschirmauswahl; nach dem Verbinden noch einmal tippen.
+- Zurück auf das Gerät oder Verbindung getrennt: weiter an derselben Stelle (nach Trennung angehalten).
+- Der Player dafür läuft direkt in Android (Media3, Apache 2.0, dieselbe Fassung wie im Video-Plugin).
+- Nicht dabei: Videos im Browser und in fremden Apps.

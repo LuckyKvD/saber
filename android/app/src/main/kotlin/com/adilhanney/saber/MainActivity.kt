@@ -45,6 +45,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val extFile by lazy { ExternalFileChannel(this) }
     private val health by lazy { HealthChannel(this) }
     private val secondScreen by lazy { SecondScreen(this) }
+    private val bigVideo by lazy { BigVideo(this) }
     private val gameVoice by lazy { GameVoice(this) }
 
     // Feder-Tischrechner: kurze Geräusche über SoundPool (geringe Verzögerung).
@@ -540,6 +541,7 @@ class MainActivity: FlutterFragmentActivity() {
         extFile.register(flutterEngine)
         health.register(flutterEngine)
         secondScreen.register(flutterEngine)
+        bigVideo.register(flutterEngine)
         FastCrypto.register(flutterEngine)
         registerFrameChannel(flutterEngine)
         registerPipChannel(flutterEngine)
@@ -923,6 +925,7 @@ class MainActivity: FlutterFragmentActivity() {
         launcher.dispose()
         widgetHost.dispose()
         secondScreen.dispose()
+        bigVideo.dispose()
         super.onDestroy()
     }
 

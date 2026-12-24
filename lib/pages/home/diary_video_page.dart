@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/diary.dart';
+import 'package:saber/data/kino/big_video.dart';
+import 'package:saber/data/pptx/second_screen.dart';
 import 'package:video_player/video_player.dart';
 
 /// Videos eines Tagebucheintrags: Liste, Abspielen, Löschen.
@@ -76,11 +78,15 @@ class _DiaryVideoPlayerPageState extends State<DiaryVideoPlayerPage> {
   File? _plain;
   Object? _error;
 
+  /// Zweiter Bildschirm: Dort läuft das Video, hier stehen die Knöpfe.
+  final _big = BigVideo();
+
   VideoPlayerController get _c => _ctl!;
 
   @override
   void initState() {
     super.initState();
+    _big.addListener(_onBig);
     _start();
   }
 
@@ -108,8 +114,38 @@ class _DiaryVideoPlayerPageState extends State<DiaryVideoPlayerPage> {
     }
   }
 
+  Future<void> _toggleBig() async {
+    final c = _ctl;
+    final plain = _plain;
+    if (c == null || plain == null) return;
+    if (_big.active) {
+      _big.onLost = null;
+      final at = await _big.close();
+      await c.seekTo(at);
+      if (mounted) setState(() {});
+      return;
+    }
+    if (await _big.open(Uri.file(plain.path).toString(), start: c.value.position)) {
+      await c.pause();
+      _big.onLost = () {
+        if (mounted) setState(() {});
+      };
+      if (mounted) setState(() {});
+      return;
+    }
+    final opened = await SecondScreen.choose();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(opened ? 'Bildschirm verbinden, dann noch einmal auf das Fernseher-Zeichen tippen.' : 'Kein zweiter Bildschirm verbunden.')));
+  }
+
+  void _onBig() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _big.removeListener(_onBig);
+    unawaited(_big.close());
     _ctl?.dispose();
     final p = _plain;
     if (p != null) {
@@ -127,11 +163,31 @@ class _DiaryVideoPlayerPageState extends State<DiaryVideoPlayerPage> {
     final v = _ctl?.value;
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        actions: [
+          if (v != null && v.isInitialized)
+            IconButton(key: const Key('diary-video-big'), tooltip: _big.active ? 'Zurück auf dieses Gerät' : 'Auf zweitem Bildschirm abspielen', icon: Icon(_big.active ? Icons.tv_off : Icons.tv), onPressed: _toggleBig),
+        ],
+      ),
       body: _error != null
           ? const Center(child: Text('Video lässt sich nicht abspielen.', style: TextStyle(color: Colors.white)))
           : v == null || !v.isInitialized
           ? const Center(child: CircularProgressIndicator())
+          : _big.active
+          ? Column(
+              children: [
+                const Expanded(child: Center(child: Text('Läuft auf dem zweiten Bildschirm', style: TextStyle(color: Colors.white70)))),
+                Slider(
+                  value: _big.position.inMilliseconds.clamp(0, _big.duration.inMilliseconds).toDouble(),
+                  max: _big.duration.inMilliseconds <= 0 ? 1 : _big.duration.inMilliseconds.toDouble(),
+                  onChanged: (ms) => _big.seekTo(Duration(milliseconds: ms.toInt())),
+                ),
+                IconButton(iconSize: 40, color: Colors.white, icon: Icon(_big.playing ? Icons.pause_circle : Icons.play_circle), onPressed: _big.playPause),
+                const SizedBox(height: 12),
+              ],
+            )
           : Column(
               children: [
                 Expanded(

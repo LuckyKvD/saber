@@ -15,6 +15,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
 import 'package:saber/pages/home/dash/dash_widgets.dart' show DashCard;
+import 'package:saber/pages/kino/kino_player_page.dart';
 import 'package:video_player/video_player.dart';
 
 // ------------------------------------------------------------ Player-Abstraktion
@@ -87,6 +88,7 @@ abstract final class DashKinoDeps {
 
   /// Pausiert den Kino-Player der Kino-Seite, damit nie zwei Videos laufen.
   static void Function() pauseGlobalPlayer = () {
+    if (KinoPlayerService.instance.remote) return;
     final c = KinoPlayerService.instance.controller;
     if (c != null && c.value.isPlaying) unawaited(c.pause());
   };
@@ -409,6 +411,17 @@ class KinoWidgetBodyState extends State<KinoWidgetBody> with WidgetsBindingObser
     }
   }
 
+  /// Stelle merken, den Player der Kachel freigeben und im Kino-Player auf dem zweiten Bildschirm weitermachen.
+  Future<void> _toBigScreen() async {
+    final f = _file;
+    if (f == null) return;
+    final title = _entry?.title ?? '';
+    final nav = Navigator.of(context, rootNavigator: true);
+    await release();
+    if (!nav.mounted) return;
+    await nav.push(MaterialPageRoute<void>(builder: (_) => KinoPlayerPage(file: f, title: title, big: true)));
+  }
+
   Future<void> _openFullscreen() async {
     final pb = _pb;
     if (pb == null || _fullscreen) return;
@@ -465,6 +478,12 @@ class KinoWidgetBodyState extends State<KinoWidgetBody> with WidgetsBindingObser
               Align(
                 alignment: Alignment.bottomCenter,
                 child: Container(key: const Key('dash-kino-error'), width: double.infinity, color: cs.errorContainer, padding: const EdgeInsets.all(8), child: Text(_problem!, style: TextStyle(color: cs.onErrorContainer), maxLines: 3, overflow: TextOverflow.ellipsis)),
+              ),
+            if (!widget.editing && _file != null && (pb != null || !widget.compact))
+              Positioned(
+                top: 4,
+                left: 4,
+                child: IconButton.filledTonal(key: const Key('dash-kino-big'), tooltip: 'Auf zweitem Bildschirm abspielen', icon: const Icon(Icons.tv), onPressed: _toBigScreen),
               ),
             if (pb != null)
               Positioned(

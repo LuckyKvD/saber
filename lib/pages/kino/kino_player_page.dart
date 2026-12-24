@@ -7,12 +7,16 @@ import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/kino_parse.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
+import 'package:saber/data/pptx/second_screen.dart';
 import 'package:video_player/video_player.dart';
 
 /// Feder-Kino: eigener Player. Querformat = Vollbild mit Steuerung zum Einblenden;
 /// Hochformat = Bild oben, darunter Steuerung, Titel und bei Serien die Folgen.
 class KinoPlayerPage extends StatefulWidget {
-  const KinoPlayerPage({super.key, required this.file, required this.title, this.queue = const [], this.overview = ''});
+  const KinoPlayerPage({super.key, required this.file, required this.title, this.queue = const [], this.overview = '', this.big = false});
+
+  /// Gleich auf dem zweiten Bildschirm starten.
+  final bool big;
 
   final KinoFile file;
   final String title;
@@ -55,8 +59,13 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     // erst nach dem Aufbau, sonst baut das Mini-Fenster mitten im Aufbau um
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _started = true;
-      if (mounted) unawaited(svc.start(f: widget.file, title: widget.title, queue: widget.queue, overview: widget.overview));
+      if (mounted) unawaited(_startPlayback());
     });
+  }
+
+  Future<void> _startPlayback() async {
+    await svc.start(f: widget.file, title: widget.title, queue: widget.queue, overview: widget.overview);
+    if (widget.big && mounted && !svc.remote && svc.ready) await _toggleBig();
   }
 
   void _changed() {
@@ -86,7 +95,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
   void _scheduleHide() {
     _hide?.cancel();
     _hide = Timer(const Duration(seconds: 4), () {
-      if (mounted && svc.playing) setState(() => _controls = false);
+      if (mounted && svc.playing && !svc.remote) setState(() => _controls = false);
     });
   }
 
@@ -94,6 +103,29 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     setState(() => _controls = !_controls);
     if (_controls) _scheduleHide();
   }
+
+  /// Zweiter Bildschirm: hin und zurück. Ohne verbundenen Bildschirm öffnet sich die Auswahl.
+  Future<void> _toggleBig() async {
+    if (svc.remote) {
+      await svc.toDevice();
+      return;
+    }
+    if (await svc.toBigScreen()) {
+      _hide?.cancel();
+      if (mounted) setState(() => _controls = true);
+      return;
+    }
+    final opened = await SecondScreen.choose();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(opened ? 'Bildschirm verbinden, dann noch einmal auf das Fernseher-Zeichen tippen.' : 'Kein zweiter Bildschirm verbunden.')));
+  }
+
+  Widget _bigButton(Color? color) => IconButton(
+    key: const Key('kino-big-btn'),
+    tooltip: svc.remote ? 'Zurück auf dieses Gerät' : 'Auf zweitem Bildschirm abspielen',
+    icon: Icon(svc.remote ? Icons.tv_off : Icons.tv, color: color),
+    onPressed: _toggleBig,
+  );
 
   Future<void> _seekBy(int sec) async {
     await svc.seekBy(sec);
@@ -133,6 +165,18 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     if (_error != null) {
       return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(color: Colors.white), textAlign: TextAlign.center)));
     }
+    if (svc.remote) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.tv, color: Colors.white54, size: 64),
+            SizedBox(height: 8),
+            Text('Läuft auf dem zweiten Bildschirm', style: TextStyle(color: Colors.white70)),
+          ],
+        ),
+      );
+    }
     if (c == null) return const Center(child: CircularProgressIndicator());
     return Center(
       child: AspectRatio(aspectRatio: c.value.aspectRatio == 0 ? 16 / 9 : c.value.aspectRatio, child: VideoPlayer(c)),
@@ -140,10 +184,10 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
   }
 
   Widget _bar({required bool dark}) {
-    final c = _c;
+    final has = svc.ready;
     final fg = dark ? Colors.white : Theme.of(context).colorScheme.onSurface;
-    final dur = c?.value.duration ?? Duration.zero;
-    final pos = c?.value.position ?? Duration.zero;
+    final dur = svc.duration;
+    final pos = svc.position;
     final maxMs = dur.inMilliseconds <= 0 ? 1.0 : dur.inMilliseconds.toDouble();
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -156,7 +200,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
                 key: const Key('kino-seek'),
                 value: pos.inMilliseconds.clamp(0, maxMs.toInt()).toDouble(),
                 max: maxMs,
-                onChanged: c == null ? null : (v) => unawaited(c.seekTo(Duration(milliseconds: v.toInt()))),
+                onChanged: !has ? null : (v) => unawaited(svc.seekTo(Duration(milliseconds: v.toInt()))),
                 onChangeEnd: (_) => _scheduleHide(),
               ),
             ),
@@ -180,7 +224,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
               key: const Key('kino-play'),
               iconSize: 44,
               tooltip: 'Abspielen / Pause',
-              icon: Icon((c?.value.isPlaying ?? false) ? Icons.pause_circle : Icons.play_circle, color: fg),
+              icon: Icon(svc.playing ? Icons.pause_circle : Icons.play_circle, color: fg),
               onPressed: _playPause,
             ),
             IconButton(key: const Key('kino-fwd30'), tooltip: '30 Sekunden vor', icon: Icon(Icons.forward_30, color: fg), onPressed: () => _seekBy(30)),
@@ -216,6 +260,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
                       children: [
                         IconButton(tooltip: 'Zurück', icon: const Icon(Icons.arrow_back, color: Colors.white), onPressed: () => Navigator.of(context).maybePop()),
                         Expanded(child: Text(_heading(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16))),
+                        _bigButton(Colors.white),
                         IconButton(key: const Key('kino-mini-btn'), tooltip: 'Verkleinern (schwebendes Fenster)', icon: const Icon(Icons.picture_in_picture_alt, color: Colors.white), onPressed: _minimize),
                         IconButton(key: const Key('kino-pip-btn'), tooltip: 'Bild-in-Bild (über anderen Apps)', icon: const Icon(Icons.open_in_new, color: Colors.white), onPressed: () => svc.enterPip()),
                       ],
@@ -257,6 +302,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
       appBar: AppBar(
         title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          _bigButton(null),
           IconButton(key: const Key('kino-mini-btn'), tooltip: 'Verkleinern (schwebendes Fenster)', icon: const Icon(Icons.picture_in_picture_alt), onPressed: _minimize),
           IconButton(key: const Key('kino-pip-btn'), tooltip: 'Bild-in-Bild (über anderen Apps)', icon: const Icon(Icons.open_in_new), onPressed: () => svc.enterPip()),
         ],

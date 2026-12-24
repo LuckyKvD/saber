@@ -90,7 +90,12 @@ class _KinoMiniOverlayState extends State<KinoMiniOverlay> with WidgetsBindingOb
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (c != null && c.value.isInitialized) VideoPlayer(c) else const Center(child: CircularProgressIndicator()),
+              if (svc.remote)
+                const Center(child: Icon(Icons.tv, color: Colors.white54, size: 40))
+              else if (c != null && c.value.isInitialized)
+                VideoPlayer(c)
+              else
+                const Center(child: CircularProgressIndicator()),
               Positioned(
                 left: 0,
                 right: 0,
