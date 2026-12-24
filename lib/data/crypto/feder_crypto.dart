@@ -412,6 +412,10 @@ class FederCrypto {
 
   /// Argon2id. Auf Android nativ (Java, schnell); sonst reines Dart im
   /// Hintergrund-Isolate (nur für Tests/Desktop, auf dem Handy viel zu langsam).
+  /// Argon2id (auf Android nativ), 32 Byte.
+  static Future<Uint8List> argon2(String password, List<int> salt, KdfParams p) async =>
+      Uint8List.fromList(await (await _deriveKek(password, salt, p)).extractBytes());
+
   static Future<SecretKey> _deriveKek(
     String password,
     List<int> salt,

@@ -21,6 +21,8 @@ object AblageSaf {
         DocumentsContract.Document.COLUMN_LAST_MODIFIED,
     )
 
+    private val dirCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     private class Child(val id: String, val name: String, val mime: String, val size: Long, val modified: Long)
 
     private fun children(ctx: Context, tree: Uri, parentId: String): List<Child> {
@@ -40,6 +42,9 @@ object AblageSaf {
 
     /** Unterordner [sub] (auch verschachtelt, getrennt durch „/“) des gewählten Ordners suchen, sonst (wenn [create]) anlegen. */
     private fun dirId(ctx: Context, tree: Uri, sub: String, create: Boolean): String? {
+        // Das Archiv verteilt seine Dateien auf viele Unterordner: deren Kennungen merken.
+        val cacheKey = if (sub.startsWith("Feder-Archiv")) "$tree|$sub" else null
+        if (cacheKey != null) dirCache[cacheKey]?.let { return it }
         var cur = DocumentsContract.getTreeDocumentId(tree)
         for (part in sub.split("/").filter { it.isNotEmpty() }) {
             val hit = children(ctx, tree, cur).firstOrNull { it.mime == DIR && it.name == part }
@@ -53,6 +58,7 @@ object AblageSaf {
                 ?: throw IllegalStateException("Ordner nicht anlegbar")
             cur = DocumentsContract.getDocumentId(made)
         }
+        if (cacheKey != null) dirCache[cacheKey] = cur
         return cur
     }
 

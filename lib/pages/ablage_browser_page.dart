@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/favorites.dart';
+import 'package:saber/pages/archive/archive_page.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
@@ -1296,6 +1297,15 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
             : FloatingActionButton.extended(key: const Key('ablage-add'), onPressed: _addMenu, icon: const Icon(Icons.note_add_outlined), label: const Text('Hinzufügen')),
         body: Column(
           children: [
+            if (_folder.isEmpty && !_searching && !_selecting)
+              ListTile(
+                key: const Key('ablage-archive'),
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Archiv'),
+                subtitle: const Text('Eigener Schlüssel, nur auf diesem Gerät, ohne Abgleich'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ArchivePage())),
+              ),
             ListenableBuilder(
               listenable: Listenable.merge([AblageService.running, AblageService.status, AblageService.progress]),
               builder: (_, _) {

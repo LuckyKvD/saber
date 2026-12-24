@@ -100,6 +100,8 @@ dependencies {
     implementation("com.google.mlkit:language-id:17.0.6")
     // Feder: Widget-Haken beauftragt das Erledigen im Hintergrund (gleiche Bibliothek wie das Workmanager-Plugin)
     implementation("androidx.work:work-runtime:2.10.0")
+    // Feder-Archiv: Fingerabdruck mit Schlüsselspeicher (Apache 2.0)
+    implementation("androidx.biometric:biometric:1.1.0")
     // Feder: Schritte-Widget liest die Tagesschritte aus Health Connect (nur lesen, nur auf diesem Gerät)
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")

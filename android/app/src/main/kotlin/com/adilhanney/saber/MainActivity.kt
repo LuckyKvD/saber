@@ -529,6 +529,7 @@ class MainActivity: FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         registerPdfLabChannel(flutterEngine)
         registerCryptoChannel(flutterEngine)
+        registerArchiveChannel(flutterEngine)
         registerPhotoChannel(flutterEngine)
         registerWidgetChannel(flutterEngine)
         registerLocationChannel(flutterEngine)
@@ -634,6 +635,61 @@ class MainActivity: FlutterFragmentActivity() {
                     result.success(null)
                 } else {
                     result.notImplemented()
+                }
+            }
+    }
+
+    // Feder-Archiv: Fingerabdruck und Schlüsselspeicher, Mehrfachauswahl von PDFs, freier Platz.
+    private val archiveKeystore by lazy { ArchiveKeystore(this) }
+    private var archivePick: MethodChannel.Result? = null
+    private val archivePickLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        val result = archivePick
+        archivePick = null
+        if (result != null) {
+            Thread {
+                val out = uris.map { uri ->
+                    try {
+                        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } catch (e: Exception) {
+                        // Lesen geht auch ohne dauerhafte Erlaubnis.
+                    }
+                    PdfLab.stat(this, uri) + ("uri" to uri.toString())
+                }
+                runOnUiThread { result.success(out) }
+            }.start()
+        }
+    }
+
+    private fun registerArchiveChannel(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "de.luckykvd.feder/archive")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(archiveKeystore.status())
+                    "seal", "open" -> {
+                        val data = call.argument<ByteArray>("data")
+                        if (data == null) {
+                            result.error("bad_args", "Daten fehlen", null)
+                        } else {
+                            archiveKeystore.run(call.method == "seal", data, result)
+                        }
+                    }
+                    "freeSpace" -> result.success(ArchiveKeystore.freeSpace(Uri.parse(call.argument<String>("uri") ?: "")))
+                    "pickPdfs" -> {
+                        if (archivePick != null) {
+                            result.error("busy", "Es läuft schon eine Dateiauswahl", null)
+                        } else {
+                            archivePick = result
+                            try {
+                                archivePickLauncher.launch(arrayOf("application/pdf"))
+                            } catch (e: ActivityNotFoundException) {
+                                archivePick = null
+                                result.error("no_picker", e.toString(), null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
                 }
             }
     }
