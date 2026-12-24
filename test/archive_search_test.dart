@@ -30,7 +30,7 @@ ArchiveDoc _doc(String id, String name, {String folder = '', int modified = 0, T
   version: version,
 );
 
-List<PageText> _pages(List<String> texts) => [for (final t in texts) PageText(t, false)];
+List<PageText> _pages(List<String> texts) => [for (final t in texts) PageText(t)];
 
 void _indexAll(ArchiveSearchEngine e) {
   while (e.indexPending() > 0) {}
