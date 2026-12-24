@@ -32,7 +32,7 @@ void main() {
   });
 
   test('Präsentation mit Bild: Behälter, gleiches Ergebnis', () {
-    final deck = PresCodec.blank()..slides.first.backgroundImage = picture;
+    final deck = PptxDeck(width: 960, height: 540, slides: [PptxSlide(backgroundImage: picture, shapes: [])]);
     final packed = PresCodec.encodeBytes(deck);
     expect(FederPack.isPacked(packed), isTrue);
     expect(PresCodec.decodeBytes(packed).slides.first.backgroundImage, picture);
