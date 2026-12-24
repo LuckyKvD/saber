@@ -170,8 +170,8 @@ class WeatherPainter extends CustomPainter {
         );
         canvas.drawPath(moon, fill(const Color(0xFFFFF3C4), 1));
         for (var i = 0; i < 40; i++) {
-          final s = Offset(random.nextDouble() * size.width, random.nextDouble() * size.height * 0.7);
-          canvas.drawCircle(s, 1.5 + sin(s * 4 + i).abs(), fill(const Color(0xFFFFFFFF), 0.9));
+          final star = Offset(random.nextDouble() * size.width, random.nextDouble() * size.height * 0.7);
+          canvas.drawCircle(star, 1.5 + sin(s * 4 + i).abs(), fill(const Color(0xFFFFFFFF), 0.9));
         }
       case WeatherFx.fog:
         for (var i = 0; i < 7; i++) {
