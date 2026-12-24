@@ -83,6 +83,11 @@ class ArchiveSession extends ChangeNotifier with WidgetsBindingObserver {
   ArchiveFiles get files => _files!;
   bool get importing => _jobs > 0;
 
+  /// Stand des laufenden Imports (nur Zahlen). Liegt hier, weil das Sperren
+  /// die Importseite schließt, der Import aber weiterläuft.
+  final progress = ValueNotifier<({int done, int total})?>(null);
+  var stopRequested = false;
+
   /// Nach erfolgreicher PIN (oder Einrichtung, Wiederherstellung).
   Future<void> unlock(Uint8List key) async {
     final config = vault.config!;

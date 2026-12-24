@@ -244,3 +244,30 @@ String archiveSize(int b) => b >= 1 << 30
     : b >= 1 << 20
     ? '${(b / (1 << 20)).toStringAsFixed(1)} MB'
     : '${(b / 1024).toStringAsFixed(0)} KB';
+
+/// Fortschritt des laufenden Imports; ohne Dateinamen, deshalb auch bei
+/// gesperrtem Archiv sichtbar.
+class ArchiveImportProgress extends StatelessWidget {
+  const ArchiveImportProgress({super.key, required this.session});
+  final ArchiveSession session;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: session.progress,
+    builder: (context, p, _) {
+      if (p == null) return const SizedBox.shrink();
+      return Padding(
+        key: const Key('archive-import-progress'),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LinearProgressIndicator(value: p.total == 0 ? null : p.done / p.total),
+            const SizedBox(height: 8),
+            Text('Import: ${p.done} von ${p.total}'),
+          ],
+        ),
+      );
+    },
+  );
+}

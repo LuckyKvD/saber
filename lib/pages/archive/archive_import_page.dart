@@ -37,7 +37,6 @@ class _ArchiveImportPageState extends State<ArchiveImportPage> {
   String? _message = 'Quelle wird gelesen …';
   var _done = 0, _total = 0;
   var _running = false;
-  var _stop = false;
   ArchiveImportReport? _report;
 
   ArchiveSession get _s => widget.session;
@@ -100,6 +99,8 @@ class _ArchiveImportPageState extends State<ArchiveImportPage> {
       _running = true;
       _total = plan.todo.length;
     });
+    _s.stopRequested = false;
+    _s.progress.value = (done: 0, total: plan.todo.length);
     await _service(true);
     try {
       final report = await _s.runJob((catalog, files, key) async {
@@ -107,8 +108,11 @@ class _ArchiveImportPageState extends State<ArchiveImportPage> {
           plan.todo,
           target: target,
           keepStructure: keep,
-          stop: () => _stop,
+          stop: () => _s.stopRequested,
           onProgress: (d, t) {
+            _s.progress.value = (done: d, total: t);
+            // Zahl in der Benachrichtigung nachführen.
+            if (d > 0 && d % 20 == 0) unawaited(_service(true, 'Archiv: Import $d von $t'));
             if (mounted) setState(() => _done = d);
           },
         );
@@ -119,16 +123,17 @@ class _ArchiveImportPageState extends State<ArchiveImportPage> {
     } on Object {
       if (mounted) setState(() => _message = 'Der Import ist abgebrochen. Du kannst ihn im Archiv fortsetzen.');
     } finally {
+      _s.progress.value = null;
       await _service(false);
       if (mounted) setState(() => _running = false);
     }
   }
 
   /// Vordergrunddienst, damit Android den Import nicht beendet; ohne Dateinamen.
-  Future<void> _service(bool on) async {
+  Future<void> _service(bool on, [String text = 'Archiv: Import läuft']) async {
     try {
       final tree = _s.vault.config!.tree;
-      await SafBackend.invoke(on ? 'ablSvcStart' : 'ablSvcStop', {'uri': tree, 'text': 'Archiv: Import läuft'});
+      await SafBackend.invoke(on ? 'ablSvcStart' : 'ablSvcStop', {'uri': tree, 'text': text});
     } on Object {
       // Import läuft auch ohne Dienst, solange Feder offen ist.
     }
@@ -181,7 +186,10 @@ class _ArchiveImportPageState extends State<ArchiveImportPage> {
             const SizedBox(height: 12),
             Text('$_done von $_total'),
             const SizedBox(height: 12),
-            OutlinedButton(onPressed: _stop ? null : () => setState(() => _stop = true), child: Text(_stop ? 'Hält nach dieser Datei an …' : 'Anhalten')),
+            OutlinedButton(
+              onPressed: _s.stopRequested ? null : () => setState(() => _s.stopRequested = true),
+              child: Text(_s.stopRequested ? 'Hält nach dieser Datei an …' : 'Anhalten'),
+            ),
           ],
         ),
       );

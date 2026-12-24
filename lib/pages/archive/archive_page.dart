@@ -200,6 +200,7 @@ class _ArchivePageState extends State<ArchivePage> {
                     : 'Das Archiv ist gesperrt.',
                 textAlign: TextAlign.center,
               ),
+              ArchiveImportProgress(session: s),
               const SizedBox(height: 20),
               if (_busy)
                 const CircularProgressIndicator()
@@ -341,6 +342,7 @@ class _ArchivePageState extends State<ArchivePage> {
     return ListView(
       children: [
         if (_busy) const LinearProgressIndicator(),
+        ArchiveImportProgress(session: s),
         if (_error != null) ListTile(title: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
         const ListTile(
           dense: true,

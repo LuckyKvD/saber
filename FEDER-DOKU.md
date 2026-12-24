@@ -2357,3 +2357,7 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Lange Übertragungen: CPU bleibt wach, das 6-Stunden-Limit von Android 15 führt nicht mehr zum Absturz (der Import ist dann fortsetzbar).
 - Startseite: Wetter in der Kopfzeile größer. Symbol und Werte antippen spielt das aktuelle Wetter kurz über den Bildschirm, bei Gewitter mit Blitz und Donner (nicht, wenn das Gerät stumm oder auf Vibration steht). Der Ortsname öffnet die Vorhersage.
 - Noch offen: verschlüsselter Export und Zurückholen, ZIP, gemerkte Quellen.
+
+## Version 1.75.1 – Archiv: Importfortschritt
+
+- Der Fortschritt eines laufenden Imports bleibt sichtbar, auch nach dem Sperren oder nach dem Verlassen der Importseite (nur Zahlen, keine Dateinamen): im Archiv, auf dem Sperrbild und in der Benachrichtigung.
