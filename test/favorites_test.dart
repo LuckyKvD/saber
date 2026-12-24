@@ -14,6 +14,15 @@ void main() {
     expect(const FavItem(FavKind.pdf, 'SD/a b.pdf').route, contains('key=SD%2Fa+b.pdf'));
   });
 
+  test('Ablage-Favoriten: nach Kennung, nicht in den Notiz-Favoriten, im Abgleich dabei', () async {
+    await fav.toggleAblage('abc');
+    expect(fav.isAblageFav('abc'), isTrue);
+    expect(fav.own, isEmpty);
+    expect((fav.toJson()['fav']! as Map).keys, contains('ablage:abc'));
+    await fav.toggleAblage('abc');
+    expect(fav.isAblageFav('abc'), isFalse);
+  });
+
   test('Markieren und wieder herausnehmen', () async {
     expect(fav.isFav('/A/B'), isFalse);
     await fav.toggle('/A/B');

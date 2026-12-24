@@ -2317,3 +2317,8 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Der Ton wird dabei angehoben („Ton: laut“, umschaltbar: normal, laut, sehr laut).
 - Dokumente und Präsentationen speichern Bilder unverändert als Binärdaten (vorher Base64, rund ein Drittel größer). Alte Dateien bleiben lesbar. **Ältere Feder-Versionen können neu gespeicherte Dateien mit Bildern nicht öffnen.**
 - Ablage: Beim Schreiben auf Gerätespeicher und SD-Karte wird der Ordner nicht mehr vorab durchsucht.
+
+## Version 1.71.0 – Favoriten in der Ablage
+
+- Jede Datei der Ablage hat einen Stern. Favoriten stehen oben auf der ersten Ebene der Ablage (einklappbar); die Datei bleibt in ihrem Ordner, es entsteht keine Kopie.
+- Der Stern hängt an der Datei: Umbenennen, Verschieben und Bearbeiten ändern nichts. Er wird wie die übrigen Favoriten über Nextcloud abgeglichen.

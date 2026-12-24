@@ -79,6 +79,14 @@ class Favorites extends ChangeNotifier {
 
   bool isFav(String path) => _map[path]?[0] == 1;
 
+  /// Dateien der Ablage stehen mit ihrer festen Kennung darin: Umbenennen, Verschieben und
+  /// Bearbeiten ändern daran nichts. Sie erscheinen nur in der Ablage, nicht in [own].
+  static const ablagePrefix = 'ablage:';
+
+  bool isAblageFav(String id) => isFav('$ablagePrefix$id');
+
+  Future<void> toggleAblage(String id) => toggle('$ablagePrefix$id');
+
   Future<void> toggle(String path) async {
     _map[path] = [isFav(path) ? 0 : 1, DateTime.now().millisecondsSinceEpoch];
     _save();
@@ -92,7 +100,7 @@ class Favorites extends ChangeNotifier {
     return [
       for (final e in entries)
         // Frühere Favoriten auf Dokumente und Tabellen haben keine .sbn2-Datei und fallen weg.
-        if (!e.key.startsWith('${Documents.root}/') && !e.key.startsWith('${Sheets.root}/') && FileManager.doesFileExist('${e.key}.sbn2'))
+        if (!e.key.startsWith(ablagePrefix) && !e.key.startsWith('${Documents.root}/') && !e.key.startsWith('${Sheets.root}/') && FileManager.doesFileExist('${e.key}.sbn2'))
           FavItem(FavKind.note, e.key),
     ];
   }

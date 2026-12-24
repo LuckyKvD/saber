@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/favorites.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
@@ -84,6 +85,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       unawaited(_runSearch(widget.initialQuery));
     }
     AblageService.running.addListener(_onSync);
+    Favorites.instance.addListener(_onFavorites);
     unawaited(_load());
     unawaited(_purgeCache());
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -94,9 +96,14 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
   @override
   void dispose() {
     AblageService.running.removeListener(_onSync);
+    Favorites.instance.removeListener(_onFavorites);
     _searchTimer?.cancel();
     _searchCtl.dispose();
     super.dispose();
+  }
+
+  void _onFavorites() {
+    if (mounted) setState(() {});
   }
 
   void _onSync() {
@@ -1339,8 +1346,18 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     );
   }
 
+  static var _favOpen = true;
+
+  /// Die Favoriten, die es (noch) gibt, nach Namen.
+  List<AblageDoc> _favorites(AblageScan scan) {
+    final fav = Favorites.instance;
+    return [for (final d in scan.docs) if (!d.conflictCopy && fav.isAblageFav(d.id)) d]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
   Widget _list(AblageListing l, AblageScan scan) {
-    if (l.folders.isEmpty && l.files.isEmpty) {
+    // Nur auf der obersten Ebene, nicht beim Suchen oder Auswählen.
+    final favs = _folder.isEmpty && !_searching && !_selecting ? _favorites(scan) : const <AblageDoc>[];
+    if (l.folders.isEmpty && l.files.isEmpty && favs.isEmpty) {
       return _info2(
         _query.isEmpty ? Icons.inbox_outlined : Icons.search_off,
         _query.isEmpty ? 'Hier ist nichts.' : 'Keine Treffer.',
@@ -1348,10 +1365,26 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       );
     }
     final showAdded = _sort == AblageSort.added;
+    final head = favs.isEmpty ? 0 : 2 + (_favOpen ? favs.length : 0);
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 96),
-      itemCount: l.folders.length + l.files.length,
-      itemBuilder: (context, i) {
+      itemCount: head + l.folders.length + l.files.length,
+      itemBuilder: (context, index) {
+        if (index < head) {
+          if (index == 0) {
+            return ListTile(
+              key: const Key('ablage-fav-head'),
+              dense: true,
+              leading: const Icon(Icons.star, color: Colors.amber),
+              title: Text('Favoriten (${favs.length})', style: Theme.of(context).textTheme.titleSmall),
+              trailing: Icon(_favOpen ? Icons.expand_less : Icons.expand_more),
+              onTap: () => setState(() => _favOpen = !_favOpen),
+            );
+          }
+          if (index == head - 1) return const Divider();
+          return _fileTile(favs[index - 1], scan, favorite: true);
+        }
+        final i = index - head;
         if (i < l.folders.length) {
           final f = l.folders[i];
           final isInbox = _folder.isEmpty && f.name == AblageBrowse.inbox;
@@ -1369,11 +1402,17 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
             onLongPress: _selecting ? null : () => _folderMenu(f),
           );
         }
-        final d = l.files[i - l.folders.length];
+        return _fileTile(l.files[i - l.folders.length], scan, showAdded: showAdded);
+      },
+    );
+  }
+
+  /// Eine Datei; [favorite]: die Zeile oben im Favoritenblock (mit Ordnerangabe).
+  Widget _fileTile(AblageDoc d, AblageScan scan, {bool favorite = false, bool showAdded = false}) {
         final sel = _selected.contains(d.metaFile);
         final local = scan.isLocal(d);
         return ListTile(
-          key: Key('ablage-file-${d.metaFile}'),
+          key: Key(favorite ? 'ablage-fav-${d.metaFile}' : 'ablage-file-${d.metaFile}'),
           selected: sel,
           leading: _selecting
               ? Checkbox(value: sel, onChanged: (_) => _toggle(d))
@@ -1385,14 +1424,27 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
                   ],
                 ),
           title: Text(d.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: _subtitle(d, showAdded),
+          subtitle: favorite ? Text('${d.folder.isEmpty ? 'Ablage' : d.folder} · ${_size(d.size)}') : _subtitle(d, showAdded),
           isThreeLine: _query.isNotEmpty && (_hits[d.id]?.snippet.isNotEmpty ?? false),
-          trailing: _selecting ? null : IconButton(icon: const Icon(Icons.more_vert), tooltip: 'Menü', onPressed: () => _docMenu(d)),
+          trailing: _selecting
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!d.conflictCopy)
+                      IconButton(
+                        key: Key(favorite ? 'ablage-fav-star-${d.metaFile}' : 'ablage-star-${d.metaFile}'),
+                        icon: Icon(Favorites.instance.isAblageFav(d.id) ? Icons.star : Icons.star_border, color: Favorites.instance.isAblageFav(d.id) ? Colors.amber : null),
+                        tooltip: Favorites.instance.isAblageFav(d.id) ? 'Aus den Favoriten nehmen' : 'Zu den Favoriten',
+                        onPressed: () => unawaited(Favorites.instance.toggleAblage(d.id)),
+                      ),
+                    IconButton(icon: const Icon(Icons.more_vert), tooltip: 'Menü', onPressed: () => _docMenu(d)),
+                  ],
+                ),
           onTap: _selecting ? () => _toggle(d) : () => _open(d),
-          onLongPress: () => _toggle(d),
+          // Im Favoritenblock öffnet langes Drücken das Menü; ausgewählt wird in der Liste darunter.
+          onLongPress: favorite ? () => _docMenu(d) : () => _toggle(d),
         );
-      },
-    );
   }
 
   void _toggle(AblageDoc d) {
