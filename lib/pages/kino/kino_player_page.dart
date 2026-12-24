@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/components/navbar/global_nav.dart';
+import 'package:saber/components/second_screen/remote_control.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/kino_parse.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
@@ -95,7 +96,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
   void _scheduleHide() {
     _hide?.cancel();
     _hide = Timer(const Duration(seconds: 4), () {
-      if (mounted && svc.playing && !svc.remote) setState(() => _controls = false);
+      if (mounted && svc.playing) setState(() => _controls = false);
     });
   }
 
@@ -104,12 +105,8 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     if (_controls) _scheduleHide();
   }
 
-  /// Zweiter Bildschirm: hin und zurück. Ohne verbundenen Bildschirm öffnet sich die Auswahl.
+  /// Auf den zweiten Bildschirm. Ohne verbundenen Bildschirm öffnet sich die Auswahl.
   Future<void> _toggleBig() async {
-    if (svc.remote) {
-      await svc.toDevice();
-      return;
-    }
     if (await svc.toBigScreen()) {
       _hide?.cancel();
       if (mounted) setState(() => _controls = true);
@@ -122,8 +119,8 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
 
   Widget _bigButton(Color? color) => IconButton(
     key: const Key('kino-big-btn'),
-    tooltip: svc.remote ? 'Zurück auf dieses Gerät' : 'Auf zweitem Bildschirm abspielen',
-    icon: Icon(svc.remote ? Icons.tv_off : Icons.tv, color: color),
+    tooltip: 'Auf zweitem Bildschirm abspielen',
+    icon: Icon(Icons.tv, color: color),
     onPressed: _toggleBig,
   );
 
@@ -164,18 +161,6 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     final c = _c;
     if (_error != null) {
       return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(color: Colors.white), textAlign: TextAlign.center)));
-    }
-    if (svc.remote) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.tv, color: Colors.white54, size: 64),
-            SizedBox(height: 8),
-            Text('Läuft auf dem zweiten Bildschirm', style: TextStyle(color: Colors.white70)),
-          ],
-        ),
-      );
     }
     if (c == null) return const Center(child: CircularProgressIndicator());
     return Center(
@@ -232,6 +217,30 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
           ],
         ),
       ],
+    );
+  }
+
+  /// Video läuft auf dem zweiten Bildschirm: Das Gerät zeigt die Fernbedienung.
+  Widget _remote() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    final previous = svc.previousFile;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: RemoteControl(
+          video: svc.big,
+          title: _error ?? _heading(),
+          live: svc.isLive,
+          speed: _speed,
+          onSpeed: (v) => unawaited(svc.setSpeed(v)),
+          onDevice: () => unawaited(svc.toDevice()),
+          onStop: () => unawaited(svc.toDevice(paused: true)),
+          onBack: () => Navigator.of(context).maybePop(),
+          onMini: _minimize,
+          onPrevious: svc.isLive ? () => unawaited(svc.switchLive(-1)) : (previous == null ? null : () => unawaited(_open(previous))),
+          onNext: svc.isLive ? () => unawaited(svc.switchLive(1)) : (_nextFile == null ? null : () => unawaited(_next())),
+        ),
+      ),
     );
   }
 
@@ -366,6 +375,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
         if (mounted) _syncNav(landscape);
       });
     }
+    if (svc.remote) return _remote();
     return landscape ? _landscape() : _portrait();
   }
 }

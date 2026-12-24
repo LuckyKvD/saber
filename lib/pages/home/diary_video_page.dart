@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/diary.dart';
+import 'package:saber/components/second_screen/remote_control.dart';
 import 'package:saber/data/kino/big_video.dart';
 import 'package:saber/data/pptx/second_screen.dart';
 import 'package:video_player/video_player.dart';
@@ -167,8 +168,8 @@ class _DiaryVideoPlayerPageState extends State<DiaryVideoPlayerPage> {
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         actions: [
-          if (v != null && v.isInitialized)
-            IconButton(key: const Key('diary-video-big'), tooltip: _big.active ? 'Zurück auf dieses Gerät' : 'Auf zweitem Bildschirm abspielen', icon: Icon(_big.active ? Icons.tv_off : Icons.tv), onPressed: _toggleBig),
+          if (v != null && v.isInitialized && !_big.active)
+            IconButton(key: const Key('diary-video-big'), tooltip: 'Auf zweitem Bildschirm abspielen', icon: const Icon(Icons.tv), onPressed: _toggleBig),
         ],
       ),
       body: _error != null
@@ -176,17 +177,13 @@ class _DiaryVideoPlayerPageState extends State<DiaryVideoPlayerPage> {
           : v == null || !v.isInitialized
           ? const Center(child: CircularProgressIndicator())
           : _big.active
-          ? Column(
-              children: [
-                const Expanded(child: Center(child: Text('Läuft auf dem zweiten Bildschirm', style: TextStyle(color: Colors.white70)))),
-                Slider(
-                  value: _big.position.inMilliseconds.clamp(0, _big.duration.inMilliseconds).toDouble(),
-                  max: _big.duration.inMilliseconds <= 0 ? 1 : _big.duration.inMilliseconds.toDouble(),
-                  onChanged: (ms) => _big.seekTo(Duration(milliseconds: ms.toInt())),
-                ),
-                IconButton(iconSize: 40, color: Colors.white, icon: Icon(_big.playing ? Icons.pause_circle : Icons.play_circle), onPressed: _big.playPause),
-                const SizedBox(height: 12),
-              ],
+          ? SafeArea(
+              child: RemoteControl(
+                video: _big,
+                title: 'Tagebuch-Video',
+                onDevice: _toggleBig,
+                onStop: _toggleBig,
+              ),
             )
           : Column(
               children: [

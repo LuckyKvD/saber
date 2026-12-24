@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:saber/data/feder_pack.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 
 /// Das eigene Format für Präsentationen (`.fpres`): JSON, Bilder nur einmal
@@ -45,13 +46,27 @@ abstract class PresCodec {
     ],
   );
 
-  static String encode(PptxDeck deck) {
-    final media = <String>[];
+  static String encode(PptxDeck deck) => _encode(deck, null);
+
+  /// Inhalt, wie er gespeichert wird: ohne Bilder reines JSON, mit Bildern der Behälter.
+  static Uint8List encodeBytes(PptxDeck deck) {
+    final blobs = <Uint8List>[];
+    final json = _encode(deck, blobs);
+    return blobs.isEmpty ? Uint8List.fromList(utf8.encode(json)) : FederPack.pack(json, blobs);
+  }
+
+  static String _encode(PptxDeck deck, List<Uint8List>? blobs) {
+    final media = <Object>[];
     final seen = <String, int>{};
     int? put(Uint8List? bytes) {
       if (bytes == null) return null;
       return seen.putIfAbsent(sha256.convert(bytes).toString(), () {
-        media.add(base64Encode(bytes));
+        if (blobs == null) {
+          media.add(base64Encode(bytes));
+        } else {
+          blobs.add(bytes);
+          media.add(blobs.length - 1);
+        }
         return media.length - 1;
       });
     }
@@ -144,12 +159,23 @@ abstract class PresCodec {
 
   /// Wirft [PptxException], wenn die Datei beschädigt ist oder aus einer
   /// neueren Version stammt. So wird nie etwas Unverstandenes überschrieben.
-  static PptxDeck decode(String text) {
+  static PptxDeck decodeBytes(Uint8List bytes) {
+    if (!FederPack.isPacked(bytes)) return decode(utf8.decode(bytes, allowMalformed: true));
+    final ({String json, List<Uint8List> blobs}) p;
+    try {
+      p = FederPack.unpack(bytes);
+    } on FormatException {
+      throw PptxException('Die Präsentation ist beschädigt und wird nicht geöffnet.');
+    }
+    return decode(p.json, p.blobs);
+  }
+
+  static PptxDeck decode(String text, [List<Uint8List> blobs = const []]) {
     try {
       final j = jsonDecode(text) as Map<String, dynamic>;
       final v = j['fpres'] as int;
       if (v > version) throw PptxException('Die Präsentation stammt aus einer neueren Feder-Version.');
-      final media = [for (final m in j['media'] as List) base64Decode(m as String)];
+      final media = [for (final m in j['media'] as List) m is int ? Uint8List.fromList(blobs[m]) : base64Decode(m as String)];
       Uint8List? get(Object? i) => i == null ? null : media[i as int];
       PptxSlide read(Map<String, dynamic> s) => PptxSlide(
         background: s['bg'] as int?,

@@ -1,5 +1,5 @@
-import 'dart:convert';
 
+import 'package:saber/data/feder_pack.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
@@ -52,6 +52,6 @@ abstract class AblageRef {
     final docId = id(ref);
     final doc = scan.docs.where((d) => d.id == docId && d.deleted == 0 && !d.conflictCopy).firstOrNull;
     if (doc == null || !scan.isLocal(doc)) return null;
-    return utf8.decode(await store.readAll(doc));
+    return FederPack.text(await store.readAll(doc));
   }
 }

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
+import 'package:saber/data/feder_pack.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 
 /// Seitenränder in Zentimetern.
@@ -84,8 +85,9 @@ class DocImage {
   /// Ob der Text dem Bild ausweicht.
   bool get wrapsText => mode == 'wrap' || mode == 'tb';
 
-  Map<String, dynamic> toJson() => {
-    'd': base64Encode(data),
+  /// Mit [blobs] wandert das Bild unverändert in den Behälter, im JSON steht nur seine Nummer.
+  Map<String, dynamic> toJson([List<Uint8List>? blobs]) => {
+    if (blobs == null) 'd': base64Encode(data) else 'db': (blobs..add(data)).length - 1,
     'e': ext,
     'w': wPt,
     'h': hPt,
@@ -98,8 +100,8 @@ class DocImage {
     if (rows != null) 'tb': [for (final r in rows!) r.toMap()],
   };
 
-  static DocImage fromJson(Map<String, dynamic> j) => DocImage(
-    data: base64Decode(j['d'] as String),
+  static DocImage fromJson(Map<String, dynamic> j, [List<Uint8List> blobs = const []]) => DocImage(
+    data: j['db'] is int ? Uint8List.fromList(blobs[j['db'] as int]) : base64Decode(j['d'] as String),
     ext: (j['e'] as String?) ?? 'jpg',
     wPt: (j['w'] as num).toDouble(),
     hPt: (j['h'] as num).toDouble(),
@@ -373,7 +375,22 @@ class FederDoc {
     images.removeWhere((k, _) => !used.contains(k));
   }
 
-  String toJsonString() => jsonEncode({
+  String toJsonString() => _encode(null);
+
+  /// Inhalt, wie er gespeichert wird: ohne Bilder reines JSON, mit Bildern der Behälter.
+  Uint8List toBytes() {
+    final blobs = <Uint8List>[];
+    final json = _encode(blobs);
+    return blobs.isEmpty ? Uint8List.fromList(utf8.encode(json)) : FederPack.pack(json, blobs);
+  }
+
+  static FederDoc fromBytes(Uint8List bytes) {
+    if (!FederPack.isPacked(bytes)) return fromJsonString(utf8.decode(bytes));
+    final p = FederPack.unpack(bytes);
+    return fromJsonString(p.json, p.blobs);
+  }
+
+  String _encode(List<Uint8List>? blobs) => jsonEncode({
     'v': 2,
     'm': margins.toJson(),
     'd': delta,
@@ -382,7 +399,7 @@ class FederDoc {
     if (footer.isNotEmpty) 'fd': footer,
     if (footerFirst.isNotEmpty) 'f1': footerFirst,
     if (firstDiff) 'fx': true,
-    if (images.isNotEmpty) 'im': {for (final e in images.entries) e.key: e.value.toJson()},
+    if (images.isNotEmpty) 'im': {for (final e in images.entries) e.key: e.value.toJson(blobs)},
     if (hasInk)
       'ik': {
         for (final e in ink.entries)
@@ -392,7 +409,7 @@ class FederDoc {
 
   static List<dynamic> _list(Object? o) => o is List ? List<dynamic>.from(o) : const [];
 
-  static FederDoc fromJsonString(String source) {
+  static FederDoc fromJsonString(String source, [List<Uint8List> blobs = const []]) {
     final json = jsonDecode(source) as Map<String, dynamic>;
     // Alte Fassung (v1): Kopf-/Fußzeile waren einfache Texte.
     final oldH = json['h'];
@@ -401,7 +418,7 @@ class FederDoc {
     final raw = json['im'];
     if (raw is Map) {
       for (final e in raw.entries) {
-        im['${e.key}'] = DocImage.fromJson((e.value as Map).cast<String, dynamic>());
+        im['${e.key}'] = DocImage.fromJson((e.value as Map).cast<String, dynamic>(), blobs);
       }
     }
     final inkOut = <int, List<DocStroke>>{};
@@ -479,7 +496,7 @@ abstract class Documents {
         FileManager.getFile('$path$extension'),
       );
       if (bytes.isEmpty) return FederDoc();
-      return FederDoc.fromJsonString(utf8.decode(bytes));
+      return FederDoc.fromBytes(bytes);
     } catch (e, st) {
       _log.severe('Dokument nicht lesbar: $path', e, st);
       rethrow;
@@ -492,7 +509,7 @@ abstract class Documents {
   static Future<void> save(String path, FederDoc doc) async {
     await FileManager.writeFile(
       '$path$extension',
-      utf8.encode(doc.toJsonString()),
+      doc.toBytes(),
       awaitWrite: true,
     );
     onSaved?.call(path, doc);

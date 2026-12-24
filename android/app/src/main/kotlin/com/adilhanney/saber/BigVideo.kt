@@ -5,6 +5,8 @@ import android.app.Presentation
 import android.content.Context
 import android.graphics.Color
 import android.hardware.display.DisplayManager
+import android.media.AudioManager
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -36,6 +38,11 @@ class BigVideo(private val activity: Activity) {
     private var lastPosition = 0L
     private var lastDuration = 0L
     private var error: String? = null
+    private var enhancer: LoudnessEnhancer? = null
+    private var boost = 800
+
+    private val audio: AudioManager
+        get() = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var listening = false
 
     private val manager: DisplayManager
@@ -72,6 +79,12 @@ class BigVideo(private val activity: Activity) {
                     "pause" -> { player?.pause(); result.success(null) }
                     "seek" -> { player?.seekTo((call.argument<Number>("ms") ?: 0).toLong()); result.success(null) }
                     "speed" -> { player?.setPlaybackSpeed((call.argument<Number>("speed") ?: 1.0).toFloat()); result.success(null) }
+                    "boost" -> { boost = (call.argument<Number>("mb") ?: 0).toInt(); applyBoost(); result.success(null) }
+                    "volume" -> {
+                        val up = (call.argument<Number>("dir") ?: 0).toInt() > 0
+                        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                        result.success(null)
+                    }
                     "state" -> result.success(state())
                     "close" -> { release(); result.success(null) }
                     else -> result.notImplemented()
@@ -122,6 +135,15 @@ class BigVideo(private val activity: Activity) {
                 error = e.errorCodeName
             }
         })
+        // Lautheit anheben: Filme kommen über den zweiten Bildschirm sonst leise an.
+        try {
+            val session = audio.generateAudioSessionId()
+            p.audioSessionId = session
+            enhancer = LoudnessEnhancer(session)
+            applyBoost()
+        } catch (_: Exception) {
+            enhancer = null
+        }
         p.setVideoSurfaceView(view.surface)
         p.setMediaItem(MediaItem.fromUri(Uri.parse(uri)), startMs)
         p.setPlaybackSpeed(speed)
@@ -130,6 +152,14 @@ class BigVideo(private val activity: Activity) {
         player = p
         screen = view
         return true
+    }
+
+    private fun applyBoost() {
+        try {
+            enhancer?.setTargetGain(boost)
+            enhancer?.enabled = boost > 0
+        } catch (_: Exception) {
+        }
     }
 
     private fun state(): Map<String, Any?> {
@@ -155,6 +185,11 @@ class BigVideo(private val activity: Activity) {
             it.release()
         }
         player = null
+        try {
+            enhancer?.release()
+        } catch (_: Exception) {
+        }
+        enhancer = null
         try {
             screen?.dismiss()
         } catch (_: Exception) {

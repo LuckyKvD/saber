@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:saber/data/feder_pack.dart';
 import 'package:saber/data/pptx/pptx_model.dart';
 import 'package:saber/data/pptx/pres_codec.dart';
 import 'package:archive/archive.dart';
@@ -41,10 +42,10 @@ abstract class AblageTextExtractor {
     } else if (_markup.contains(e)) {
       t = _stripTags(utf8.decode(bytes, allowMalformed: true));
     } else if (e == 'fdoc') {
-      t = fdocText(utf8.decode(bytes, allowMalformed: true));
+      t = fdocText(FederPack.outline(bytes));
     } else if (e == 'fpres') {
       try {
-        final deck = PresCodec.decode(utf8.decode(bytes, allowMalformed: true));
+        final deck = PresCodec.decodeBytes(bytes);
         t = [
           for (final s in deck.slides) ...[
             for (final o in s.shapes) ...[

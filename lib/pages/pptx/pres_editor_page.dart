@@ -3,7 +3,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/data/save_timings.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/components/page_jump.dart';
 import 'package:saber/data/app_restart.dart';
@@ -125,7 +124,6 @@ class _PresEditorPageState extends State<PresEditorPage> {
   @override
   void initState() {
     super.initState();
-    SaveTimings.clear();
     EditSessions.open(widget.path);
     AppRestart.addSaver(_saver);
     unawaited(_load());
@@ -171,7 +169,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
     final deck = _deck;
     return PresEditorPage.lastSave = PresEditorPage.lastSave.then((_) async {
       try {
-        await SaveTimings.time('Zwischenspeichern (Editor, alle Male)', () => widget.save(widget.path, deck));
+        await widget.save(widget.path, deck);
       } catch (e) {
         _dirty = true;
         if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('Nicht gespeichert: $e')));

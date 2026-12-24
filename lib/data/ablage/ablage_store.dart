@@ -4,7 +4,6 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:saber/data/save_timings.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_crypto.dart';
 
@@ -522,12 +521,12 @@ class AblageStore {
         final plain = want == 0 ? Uint8List(0) : await source.read(i * AblageCrypto.blockSize, want);
         if (plain.length != want) throw const AblageException('Die Quelldatei hat sich beim Lesen verändert (kürzer als erwartet).');
         hash.add(plain);
-        final sealed = await SaveTimings.time('Verschlüsseln', () => _seal(h, i, i == n - 1, plain));
+        final sealed = await _seal(h, i, i == n - 1, plain);
         if (i == 0) {
-          await SaveTimings.time('Schreiben', () => backend.create(file, Uint8List.fromList([...h, ...sealed])));
+          await backend.create(file, Uint8List.fromList([...h, ...sealed]));
           created = true;
         } else {
-          await SaveTimings.time('Schreiben', () => backend.append(file, sealed));
+          await backend.append(file, sealed);
         }
         onProgress?.call(i * AblageCrypto.blockSize + want, total);
       }
@@ -539,7 +538,7 @@ class AblageStore {
       }
       final doc = build(id, total, digest);
       // Zurücklesen und prüfen, bevor das Dokument gilt.
-      final back = await SaveTimings.time('Zurücklesen und prüfen', () => measure(doc));
+      final back = await measure(doc);
       if (back.size != total || back.sha256 != digest) throw const AblageException('Prüfung nach dem Schreiben fehlgeschlagen (Inhalt weicht ab).');
       await _writeMeta(doc);
       return await readMetaFile(doc.metaFile);

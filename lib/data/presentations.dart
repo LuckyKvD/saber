@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:isolate';
 import 'dart:io';
 
@@ -48,12 +47,12 @@ abstract class Presentations {
     final bytes = await FileManager.readBytes(FileManager.getFile('$path$extension'));
     if (bytes.isEmpty) return PresCodec.blank();
     // Große Dateien (Bilder) nebenher umwandeln, damit die Oberfläche nicht stockt.
-    if (bytes.length > _heavy) return Isolate.run(() => PresCodec.decode(utf8.decode(bytes)));
-    return PresCodec.decode(utf8.decode(bytes));
+    if (bytes.length > _heavy) return Isolate.run(() => PresCodec.decodeBytes(bytes));
+    return PresCodec.decodeBytes(bytes);
   }
 
   static Future<void> save(String path, PptxDeck deck) async {
-    final bytes = _pictureBytes(deck) > _heavy ? await Isolate.run(() => utf8.encode(PresCodec.encode(deck))) : utf8.encode(PresCodec.encode(deck));
+    final bytes = _pictureBytes(deck) > _heavy ? await Isolate.run(() => PresCodec.encodeBytes(deck)) : PresCodec.encodeBytes(deck);
     await FileManager.writeFile('$path$extension', bytes, awaitWrite: true);
   }
 }

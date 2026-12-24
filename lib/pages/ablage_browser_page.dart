@@ -779,7 +779,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       final Uint8List out;
       final String ext;
       if (kind == FederKind.pres) {
-        final deck = PresCodec.decode(utf8.decode(bytes));
+        final deck = PresCodec.decodeBytes(bytes);
         if (pdf) {
           final choice = await PresFiles.askSlides(context, deck, action: 'Exportieren');
           if (choice == null || !mounted) return;
@@ -792,7 +792,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
           ext = odf ? '.odp' : '.pptx';
         }
       } else if (kind == FederKind.doc) {
-        final doc = FederDoc.fromJsonString(utf8.decode(bytes));
+        final doc = FederDoc.fromBytes(bytes);
         out = odf ? OdtExport.build(doc) : DocxExport.bytes(doc);
         ext = odf ? '.odt' : '.docx';
       } else {
@@ -823,27 +823,27 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       switch (ext) {
         case 'docx':
           final r = DocxImport.parse(bytes);
-          out = Uint8List.fromList(utf8.encode(r.doc.toJsonString()));
+          out = r.doc.toBytes();
           notes = r.notes;
           newExt = FederKind.doc.extension;
         case 'pptx':
           final deck = PptxImport.parse(bytes);
-          out = Uint8List.fromList(utf8.encode(PresCodec.encode(deck)));
+          out = PresCodec.encodeBytes(deck);
           notes = [...deck.notes, 'Animationen, Videos und Folienvorlagen werden nicht übernommen; Übergänge werden vereinfacht.'];
           newExt = FederKind.pres.extension;
         case 'odp':
           final deck = OdpImport.parse(bytes);
-          out = Uint8List.fromList(utf8.encode(PresCodec.encode(deck)));
+          out = PresCodec.encodeBytes(deck);
           notes = [...deck.notes, 'Animationen, Videos und Folienvorlagen werden nicht übernommen; Übergänge werden vereinfacht.'];
           newExt = FederKind.pres.extension;
         case 'pdf':
           final deck = await PresFiles.fromPdf(bytes);
-          out = Uint8List.fromList(utf8.encode(PresCodec.encode(deck)));
+          out = PresCodec.encodeBytes(deck);
           notes = [...deck.notes, 'Jede Seite ist jetzt eine Folie mit Seitenbild; der Text ist nicht bearbeitbar.'];
           newExt = FederKind.pres.extension;
         case 'odt':
           final r = OdtImport.parse(bytes);
-          out = Uint8List.fromList(utf8.encode(r.doc.toJsonString()));
+          out = r.doc.toBytes();
           notes = r.notes;
           newExt = FederKind.doc.extension;
         case 'xlsx':
@@ -978,7 +978,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       final store = await AblageService.open();
       final FederDoc fresh = template == null || kind != FederKind.doc ? FederDoc() : (await Documents.load('${Documents.templatesDir}/$template')).instantiate();
       final deck = template == null || kind != FederKind.pres ? PresCodec.blank() : await Presentations.load('${Presentations.templatesDir}/$template');
-      final bytes = Uint8List.fromList(utf8.encode(switch (kind) { FederKind.doc => fresh.toJsonString(), FederKind.sheet => Workbook().toJsonString(), FederKind.pres => PresCodec.encode(deck) }));
+      final bytes = switch (kind) { FederKind.doc => fresh.toBytes(), FederKind.sheet => Uint8List.fromList(utf8.encode(Workbook().toJsonString())), FederKind.pres => PresCodec.encodeBytes(deck) };
       final r = await AblageFeder.put(store, name: name, bytes: bytes, folder: _folder, existing: _scan?.docs ?? const []);
       AblageAuto.requestSoon();
       await _load(quiet: true);

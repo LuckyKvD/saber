@@ -2310,4 +2310,10 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Zurück auf das Gerät oder Verbindung getrennt: weiter an derselben Stelle (nach Trennung angehalten).
 - Der Player dafür läuft direkt in Android (Media3, Apache 2.0, dieselbe Fassung wie im Video-Plugin).
 - Nicht dabei: Videos im Browser und in fremden Apps.
-- Speichern in der Ablage: Dauert es länger als 3 Sekunden, zeigt ein Fenster die Zeiten je Schritt (zur Fehlersuche).
+
+## Version 1.70.0 – Fernbedienung, lauterer Ton, kleineres Dateiformat
+
+- Läuft ein Video auf dem zweiten Bildschirm, zeigt das Gerät eine Fernbedienung (Hoch- und Querformat): Wiedergabe, Spulen, Lautstärke, Folge oder Sender wechseln, Stopp (zurück zum gewohnten Bild).
+- Der Ton wird dabei angehoben („Ton: laut“, umschaltbar: normal, laut, sehr laut).
+- Dokumente und Präsentationen speichern Bilder unverändert als Binärdaten (vorher Base64, rund ein Drittel größer). Alte Dateien bleiben lesbar. **Ältere Feder-Versionen können neu gespeicherte Dateien mit Bildern nicht öffnen.**
+- Ablage: Beim Schreiben auf Gerätespeicher und SD-Karte wird der Ordner nicht mehr vorab durchsucht.

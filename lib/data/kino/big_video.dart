@@ -8,6 +8,10 @@ import 'package:flutter/services.dart';
 class BigVideo extends ChangeNotifier {
   static const channel = MethodChannel('de.luckykvd.feder/bigvideo');
 
+  /// Anhebung der Lautheit in Millibel (0 = aus), gilt bis zum Beenden der App.
+  static const boostLevels = [0, 800, 1500];
+  static int boost = 800;
+
   Timer? _poll;
   var _polling = false;
 
@@ -26,6 +30,7 @@ class BigVideo extends ChangeNotifier {
   Future<bool> open(String uri, {Duration start = Duration.zero, double speed = 1, bool play = true}) async {
     final ok = await _call<bool>('open', {'uri': uri, 'startMs': start.inMilliseconds, 'speed': speed, 'play': play}) == true;
     if (!ok) return false;
+    await _call<void>('boost', {'mb': boost});
     active = true;
     playing = play;
     ready = false;
@@ -78,6 +83,15 @@ class BigVideo extends ChangeNotifier {
     notifyListeners();
     await _call<void>('seek', {'ms': t.inMilliseconds});
   }
+
+  Future<void> cycleBoost() async {
+    boost = boostLevels[(boostLevels.indexOf(boost) + 1) % boostLevels.length];
+    notifyListeners();
+    await _call<void>('boost', {'mb': boost});
+  }
+
+  /// Lautstärke des Geräts (und damit des zweiten Bildschirms) einen Schritt rauf oder runter.
+  Future<void> volume(int dir) => _call<void>('volume', {'dir': dir});
 
   Future<void> setSpeed(double v) => _call<void>('speed', {'speed': v});
 

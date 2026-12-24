@@ -1,5 +1,5 @@
-import 'dart:convert';
 
+import 'package:saber/data/feder_pack.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/pptx/pres_links.dart';
@@ -35,6 +35,6 @@ class AppPresSources implements PresSources {
     if (doc == null) return null;
     // Nur in der Cloud liegende Quellen werden nicht von selbst geladen.
     if (!scan.isLocal(doc)) return null;
-    return utf8.decode(await store.readAll(doc));
+    return FederPack.text(await store.readAll(doc));
   }
 }

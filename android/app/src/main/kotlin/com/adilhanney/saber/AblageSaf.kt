@@ -73,7 +73,11 @@ object AblageSaf {
             val name = call.argument<String>("name") ?: throw IllegalArgumentException("name fehlt")
             val bytes = call.argument<ByteArray>("bytes") ?: ByteArray(0)
             val id = dirId(ctx, uri, sub, true)!!
-            if (children(ctx, uri, id).any { it.name == name }) throw IllegalStateException("exists:$name")
+            // Der Speicher des Geräts und die SD-Karte überschreiben nie, sie benennen um (Prüfung unten).
+            // Dort würde das Auflisten des ganzen Ordners nur bremsen.
+            if (uri.authority != "com.android.externalstorage.documents" && children(ctx, uri, id).any { it.name == name }) {
+                throw IllegalStateException("exists:$name")
+            }
             val doc = DocumentsContract.createDocument(ctx.contentResolver, docUri(uri, id), "application/octet-stream", name)
                 ?: throw IllegalStateException("Datei nicht anlegbar")
             // Manche Anbieter hängen eine Endung an oder benennen um: dann ist der Name nicht der verlangte.
@@ -90,7 +94,7 @@ object AblageSaf {
             val bytes = call.argument<ByteArray>("bytes") ?: throw IllegalArgumentException("bytes fehlt")
             ctx.contentResolver.openOutputStream(uri, "wa")?.use { it.write(bytes); it.flush() }
                 ?: throw IllegalStateException("Datei nicht schreibbar")
-            PdfLab.stat(ctx, uri)
+            true
         }
         "ablRead" -> {
             val offset = (call.argument<Number>("offset") ?: 0).toLong()

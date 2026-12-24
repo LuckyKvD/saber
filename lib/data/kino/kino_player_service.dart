@@ -230,6 +230,13 @@ class KinoPlayerService extends ChangeNotifier {
     if (paused) await controller?.pause();
   }
 
+  KinoFile? get previousFile {
+    final f = file;
+    if (f == null) return null;
+    final i = queue.indexWhere((x) => x.rel == f.rel);
+    return i > 0 ? queue[i - 1] : null;
+  }
+
   KinoFile? get nextFile {
     final f = file;
     if (f == null) return null;
