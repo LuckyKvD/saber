@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:saber/data/crypto/fast_xchacha.dart';
+import 'package:saber/data/save_timings.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/ablage/ablage_ref.dart';
 import 'package:saber/data/feder_link.dart';
@@ -139,8 +141,15 @@ Future<void> finishAblageEdit(BuildContext context, AblageEdit edit, {bool quiet
         _snack(context, 'Keine Änderung, die Ablage bleibt wie sie war.');
       case EditOutcome.saved:
         // Dauer und Größe helfen, lahme Stellen zu finden.
-        final info = took == null || r.doc == null ? '' : ' Dauer ${(took.elapsedMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',')} s bei ${(r.doc!.size / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',')} MB.';
-        _snack(context, '„${edit.name}“ ist als neue Fassung in der Ablage gespeichert.$info');
+        _snack(context, '„${edit.name}“ ist als neue Fassung in der Ablage gespeichert.');
+        // Dauert es lange, zeigt Feder, wo die Zeit bleibt.
+        final ms = took?.elapsedMilliseconds ?? 0;
+        if (ms > 3000 && r.doc != null) {
+          final fast = await FastXChaCha.usable;
+          if (!context.mounted) return;
+          final mb = (r.doc!.size / (1024 * 1024)).toStringAsFixed(1).replaceAll('.', ',');
+          await _problem(context, 'Speicherdauer', 'Größe: $mb MB\nNach dem Schließen: ${SaveTimings.seconds(ms)}\nSchnelle Verschlüsselung: ${fast ? 'ja' : 'nein'}\n\n${SaveTimings.summary}');
+        }
       case EditOutcome.savedAsCopy:
         await _problem(context, 'Zwei Fassungen', 'Während der Bearbeitung hat sich dieses Dokument in der Ablage geändert. Deine Fassung liegt als eigene Datei „${r.doc?.name}“ in der Ablage. Beide sind erhalten.');
       case EditOutcome.savedAsNew:

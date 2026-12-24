@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:saber/data/save_timings.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
@@ -226,7 +227,7 @@ abstract class AblageFeder {
     // Schon von einem anderen Lauf abgeschlossen?
     if (!(await edits.all()).any((e) => e.workPath == edit.workPath)) return const EditResult(EditOutcome.alreadyDone);
     // Der Stand wird erst hier gelesen: eine vorher geholte Liste kann veraltet sein.
-    final fresh = (await store.scan(cloudOnlyOk: true)).docs;
+    final fresh = (await SaveTimings.time('Ablage durchsehen', () => store.scan(cloudOnlyOk: true))).docs;
     return _finishEdit(store, edit, files, edits, fresh, now: now);
   });
 
@@ -238,7 +239,7 @@ abstract class AblageFeder {
     List<AblageDoc> current, {
     DateTime? now,
   }) async {
-    final bytes = await files.read(edit.workPath);
+    final bytes = await SaveTimings.time('Arbeitskopie lesen', () => files.read(edit.workPath));
     if (bytes == null) {
       await edits.remove(edit.workPath);
       return const EditResult(EditOutcome.workCopyMissing);

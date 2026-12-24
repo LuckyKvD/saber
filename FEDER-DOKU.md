@@ -2310,3 +2310,4 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 - Zurück auf das Gerät oder Verbindung getrennt: weiter an derselben Stelle (nach Trennung angehalten).
 - Der Player dafür läuft direkt in Android (Media3, Apache 2.0, dieselbe Fassung wie im Video-Plugin).
 - Nicht dabei: Videos im Browser und in fremden Apps.
+- Speichern in der Ablage: Dauert es länger als 3 Sekunden, zeigt ein Fenster die Zeiten je Schritt (zur Fehlersuche).
