@@ -22,6 +22,7 @@ import 'package:saber/data/search/mail_text_index.dart';
 import 'package:saber/data/tasks/dav_contacts.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/pages/ablage_browser_page.dart';
+import 'package:saber/pages/archive/archive_global_group.dart';
 import 'package:saber/pages/mail/mail_read_page.dart';
 
 const globalSearchRouteName = 'feder-global-search';
@@ -480,7 +481,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
         children: [
           if (_busy) const LinearProgressIndicator(),
           Expanded(
-            child: groups.isEmpty
+            child: groups.isEmpty && (_ran.isEmpty || widget.search != null)
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
@@ -494,6 +495,8 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                   )
                 : ListView(
                     children: [
+                      if (widget.search == null && _ran.isNotEmpty) ArchiveGlobalGroup(query: _ran),
+                      if (groups.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Sonst keine Treffer.', textAlign: TextAlign.center)),
                       for (final g in groups) ..._group(g.$1, g.$2),
                       const SizedBox(height: 24),
                     ],

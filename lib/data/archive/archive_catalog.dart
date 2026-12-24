@@ -1,3 +1,4 @@
+import 'package:saber/data/archive/archive_search.dart';
 import 'package:saber/data/archive/archive_text.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -52,6 +53,8 @@ class ArchiveCatalog {
       db.select('SELECT count(*) FROM sqlite_master');
       // Auch Zwischenergebnisse nie auf den Speicher schreiben.
       db.execute('PRAGMA temp_store = MEMORY');
+      // Import und Suche schreiben über zwei Verbindungen: kurz warten statt abbrechen.
+      db.execute('PRAGMA busy_timeout = 5000');
       db.execute('PRAGMA journal_mode = WAL');
       return ArchiveCatalog._(db).._migrate();
     } catch (_) {
@@ -64,7 +67,12 @@ class ArchiveCatalog {
 
   void _migrate() {
     final v = db.select('PRAGMA user_version').first.columnAt(0) as int;
-    if (v >= 1) return;
+    if (v >= 2) return;
+    ArchiveSearchEngine.createTables(db);
+    if (v >= 1) {
+      db.execute('PRAGMA user_version = 2');
+      return;
+    }
     db.execute('''
       CREATE TABLE IF NOT EXISTS docs(
         id TEXT PRIMARY KEY, blob TEXT NOT NULL, folder TEXT NOT NULL, name TEXT NOT NULL,
@@ -78,7 +86,7 @@ class ArchiveCatalog {
       CREATE TABLE IF NOT EXISTS sources(source TEXT NOT NULL, rel TEXT NOT NULL, size INTEGER NOT NULL, mtime INTEGER NOT NULL, doc TEXT NOT NULL, PRIMARY KEY(source, rel));
       CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS job(one INTEGER PRIMARY KEY CHECK(one = 1), source TEXT NOT NULL, label TEXT NOT NULL, target TEXT NOT NULL, keep INTEGER NOT NULL);
-      PRAGMA user_version = 1;
+      PRAGMA user_version = 2;
     ''');
   }
 
@@ -140,6 +148,9 @@ class ArchiveCatalog {
       if (old != null) {
         db.execute('INSERT OR IGNORE INTO versions VALUES (?, ?, ?, ?, ?, ?)', [old.id, old.version, old.blob, old.sha256, old.size, old.added]);
         db.execute('DELETE FROM pages WHERE doc = ?', [d.id]);
+        // Aus dem Suchindex nehmen; die Suche nimmt die neue Fassung wieder auf.
+        db.execute('DELETE FROM fts WHERE rowid IN (SELECT rid FROM fmap WHERE doc = ?)', [d.id]);
+        db.execute('DELETE FROM fmap WHERE doc = ?', [d.id]);
       }
       db.execute('INSERT OR REPLACE INTO docs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
         d.id, d.blob, d.folder, d.name, d.size, d.sha256, d.modified, d.added, d.pages, d.withText, d.cls.index, d.version,
@@ -177,6 +188,11 @@ class ArchiveCatalog {
       docs: _docs('SELECT * FROM docs WHERE folder = ? ORDER BY name COLLATE NOCASE', [folder]),
     );
   }
+
+  /// Name, Ordner und Kennung aller Dokumente (für die Namensliste).
+  List<({String id, String name, String folder})> get names => [
+    for (final r in db.select('SELECT id, name, folder FROM docs')) (id: r['id'] as String, name: r['name'] as String, folder: r['folder'] as String),
+  ];
 
   List<String> get folders => [for (final r in db.select("SELECT DISTINCT folder FROM docs WHERE folder <> '' ORDER BY folder")) r['folder'] as String];
 

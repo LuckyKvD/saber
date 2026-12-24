@@ -1,7 +1,73 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/security/app_lock.dart';
 import 'package:saber/data/archive/archive_keys.dart';
+import 'package:saber/data/archive/archive_session.dart';
+import 'package:saber/data/archive/archive_vault.dart';
 import 'package:saber/data/crypto/feder_crypto.dart';
+import 'package:saber/data/prefs.dart';
+
+const _secureChannel = MethodChannel('de.luckykvd.feder/secure');
+var _secureHolds = 0;
+
+/// Sperrt Bildschirmfotos und App-Vorschau, solange mindestens eine Stelle
+/// Archiv-Inhalte zeigt.
+Future<void> holdSecure(bool on) async {
+  _secureHolds += on ? 1 : -1;
+  if (_secureHolds < 0) _secureHolds = 0;
+  try {
+    final wanted = _secureHolds > 0 || AppLock.secureWanted(lock: stows.appLockEnabled.value, allowScreenshots: stows.allowScreenshots.value);
+    await _secureChannel.invokeMethod<void>('setSecure', wanted);
+  } on Object {
+    // Tests
+  }
+}
+
+/// Für Seiten über dem Archiv: ohne Bildschirmfoto, und beim Sperren zu.
+mixin ClosesOnArchiveLock<T extends StatefulWidget> on State<T> {
+  ArchiveSession get archiveSession;
+
+  @override
+  void initState() {
+    super.initState();
+    archiveSession.addListener(_closeIfLocked);
+    holdSecure(true);
+  }
+
+  @override
+  void dispose() {
+    archiveSession.removeListener(_closeIfLocked);
+    holdSecure(false);
+    super.dispose();
+  }
+
+  void _closeIfLocked() {
+    if (!mounted || archiveSession.unlocked) return;
+    final route = ModalRoute.of(context);
+    if (route != null && route.isActive) Navigator.of(context).removeRoute(route);
+  }
+}
+
+/// Entsperren mit Fingerabdruck und PIN. `false` bei Abbruch.
+/// Wirft [ArchiveLocked], [KeystoreCancelled] oder [KeystoreInvalidated].
+Future<bool> unlockArchive(BuildContext context, ArchiveSession s) async {
+  if (s.unlocked) return true;
+  final wrapped = await s.external(s.vault.openWithFingerprint);
+  String? error;
+  while (context.mounted) {
+    final pin = await askPin(context, error: error);
+    if (pin == null) return false;
+    try {
+      await s.unlock(await s.vault.openWithPin(wrapped, pin));
+      return true;
+    } on ArchiveLocked catch (e) {
+      error = e.message;
+      final c = s.vault.config!.throttle;
+      if (c.exhausted || c.waitSeconds(DateTime.now().millisecondsSinceEpoch) > 0) rethrow;
+    }
+  }
+  return false;
+}
 
 /// Eingabefeld für die 6-stellige Archiv-PIN.
 class PinField extends StatelessWidget {

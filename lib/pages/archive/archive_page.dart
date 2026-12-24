@@ -3,27 +3,16 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/components/security/app_lock.dart';
 import 'package:saber/data/archive/archive_catalog.dart';
 import 'package:saber/data/archive/archive_platform.dart';
 import 'package:saber/data/archive/archive_session.dart';
 import 'package:saber/data/archive/archive_vault.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
-import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/archive/archive_import_page.dart';
 import 'package:saber/pages/archive/archive_overview_page.dart';
+import 'package:saber/pages/archive/archive_search_page.dart';
 import 'package:saber/pages/archive/archive_viewer_page.dart';
 import 'package:saber/pages/archive/archive_widgets.dart';
-
-const _secure = MethodChannel('de.luckykvd.feder/secure');
-
-Future<void> _setSecure(bool on) async {
-  try {
-    await _secure.invokeMethod<void>('setSecure', on);
-  } on Object {
-    // Tests
-  }
-}
 
 /// Eingang zum Archiv: Einrichtung, Sperrbildschirm oder Inhalt.
 class ArchivePage extends StatefulWidget {
@@ -47,7 +36,7 @@ class _ArchivePageState extends State<ArchivePage> {
   void initState() {
     super.initState();
     // Im Archiv sind Bildschirmfotos und die Vorschau in der App-Übersicht immer gesperrt.
-    unawaited(_setSecure(true));
+    unawaited(holdSecure(true));
     _init();
   }
 
@@ -60,6 +49,7 @@ class _ArchivePageState extends State<ArchivePage> {
       _session = s;
       _wasOpen = s.unlocked;
     });
+    if (s.unlocked) _warmUp();
   }
 
   @override
@@ -67,7 +57,7 @@ class _ArchivePageState extends State<ArchivePage> {
     final s = _session;
     s?.removeListener(_changed);
     if (s != null && (s.vault.config?.lockAfter ?? 1) == 0) s.lock();
-    unawaited(_setSecure(AppLock.secureWanted(lock: stows.appLockEnabled.value, allowScreenshots: stows.allowScreenshots.value)));
+    unawaited(holdSecure(false));
     super.dispose();
   }
 
@@ -80,8 +70,16 @@ class _ArchivePageState extends State<ArchivePage> {
       if (own != null) Navigator.of(context).popUntil((r) => r == own);
       _folder = '';
     }
+    if (!_wasOpen && open) _warmUp();
     _wasOpen = open;
     setState(() {});
+  }
+
+  /// Startet die Suche schon beim Entsperren, damit die erste Eingabe sofort trifft.
+  void _warmUp() => unawaited(_session!.searcher().then((_) {}, onError: (Object _) {}));
+
+  Future<void> _search() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ArchiveSearchPage(session: _session!)));
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -141,21 +139,7 @@ class _ArchivePageState extends State<ArchivePage> {
   });
 
   Future<void> _unlock() => _run(() async {
-    final s = _session!;
-    final wrapped = await s.external(s.vault.openWithFingerprint);
-    String? error;
-    while (mounted) {
-      final pin = await askPin(context, error: error);
-      if (pin == null) return;
-      try {
-        await s.unlock(await s.vault.openWithPin(wrapped, pin));
-        return;
-      } on ArchiveLocked catch (e) {
-        error = e.message;
-        final c = s.vault.config!.throttle;
-        if (c.exhausted || c.waitSeconds(DateTime.now().millisecondsSinceEpoch) > 0) rethrow;
-      }
-    }
+    await unlockArchive(context, _session!);
   });
 
   Future<void> _recover() => _run(() async {
@@ -372,6 +356,7 @@ class _ArchivePageState extends State<ArchivePage> {
             title: Text(!open || _folder.isEmpty ? 'Archiv' : _folder),
             actions: [
               if (open) ...[
+                IconButton(key: const Key('archive-search'), tooltip: 'Suchen', onPressed: _search, icon: const Icon(Icons.search)),
                 IconButton(key: const Key('archive-lock'), tooltip: 'Jetzt sperren', onPressed: s.lock, icon: const Icon(Icons.lock)),
                 PopupMenuButton<VoidCallback>(
                   key: const Key('archive-menu'),
@@ -382,6 +367,11 @@ class _ArchivePageState extends State<ArchivePage> {
                     PopupMenuItem(value: () => unawaited(_newPin()), child: const Text('PIN ändern')),
                     PopupMenuItem(value: () => unawaited(_newRecovery()), child: const Text('Neuer Wiederherstellungsschlüssel')),
                     PopupMenuItem(value: () => unawaited(_lockTime()), child: const Text('Sperrzeit')),
+                    CheckedPopupMenuItem(
+                      checked: s.vault.config!.namesInSearch,
+                      value: () => unawaited(s.setNamesInSearch(!s.vault.config!.namesInSearch)),
+                      child: const Text('Dateinamen in der Gesamtsuche, auch gesperrt'),
+                    ),
                   ],
                 ),
               ],
@@ -392,6 +382,10 @@ class _ArchivePageState extends State<ArchivePage> {
               : FloatingActionButton.extended(
                   key: const Key('archive-import'),
                   onPressed: () async {
+                    if (s.importing) {
+                      _note('Es läuft schon ein Import. Bitte warte, bis er fertig ist.');
+                      return;
+                    }
                     final folder = await showModalBottomSheet<bool>(
                       context: context,
                       builder: (context) => SafeArea(

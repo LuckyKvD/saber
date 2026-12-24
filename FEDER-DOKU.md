@@ -2342,3 +2342,10 @@ In der Ablage gibt es den Eintrag „Archiv“. Es ist technisch getrennt: eigen
 Noch nicht enthalten: Suche im Archiv, Export und Zurückholen aus dem Speicher auf einem neuen Gerät, ZIP, Übernahme aus Ablage, Lesestube und Mail.
 
 Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
+
+## Version 1.74.0 – Archiv: Suche
+
+- Volltextsuche im geöffneten Archiv (Lupe): Name, Ordner und Inhalt während des Tippens; alle Wörter im Dokument (auch auf verschiedenen Seiten), Wortteile, „genaue Folge“, Ausschluss mit Minus, Umlaute, Tippfehler. Filter nach Ordner, Zeitraum und „ohne durchsuchbaren Text“; Sortierung.
+- Treffer mit Textausschnitt und Seite; das Dokument öffnet auf der Fundstelle, markiert und mit Vor/Zurück.
+- Index in der verschlüsselten Katalog-Datenbank (FTS5, ein Eintrag je Dokument, dazu eine Wortliste), Aufbau und Suche in einem eigenen Isolate. Vorhandene Bestände werden ohne neuen Import aufgenommen. Fehlt FTS5, wird abgebrochen.
+- Gesamtsuche: eigene Gruppe „Archiv“. Gesperrt nur Name und Ordner (verschlüsselte Namensliste, Schlüssel aus dem Feder-Schlüssel, abschaltbar im Archiv-Menü), Inhalte nach Fingerabdruck und PIN. Die KI-Suche bekommt nichts aus dem Archiv.

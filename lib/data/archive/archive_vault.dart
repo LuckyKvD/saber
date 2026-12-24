@@ -40,6 +40,7 @@ class ArchiveConfig {
     this.kdf = const KdfParams(),
     this.throttle = const PinThrottle(),
     this.lockAfter = 300,
+    this.namesInSearch = true,
   });
 
   final String tree;
@@ -57,7 +58,10 @@ class ArchiveConfig {
   /// Sekunden ohne Bedienung bis zum Sperren; 0 = bei jedem Öffnen neu.
   final int lockAfter;
 
-  ArchiveConfig copyWith({Uint8List? sealed, Uint8List? salt, Uint8List? recovery, PinThrottle? throttle, int? lockAfter}) => ArchiveConfig(
+  /// Dateinamen in der Gesamtsuche zeigen, auch wenn gesperrt.
+  final bool namesInSearch;
+
+  ArchiveConfig copyWith({Uint8List? sealed, Uint8List? salt, Uint8List? recovery, PinThrottle? throttle, int? lockAfter, bool? namesInSearch}) => ArchiveConfig(
     tree: tree,
     treeName: treeName,
     sealed: sealed ?? this.sealed,
@@ -66,6 +70,7 @@ class ArchiveConfig {
     kdf: kdf,
     throttle: throttle ?? this.throttle,
     lockAfter: lockAfter ?? this.lockAfter,
+    namesInSearch: namesInSearch ?? this.namesInSearch,
   );
 
   Map<String, Object?> toJson() => {
@@ -81,6 +86,7 @@ class ArchiveConfig {
     'fail': throttle.failures,
     'until': throttle.lockedUntil,
     'lockAfter': lockAfter,
+    'names': namesInSearch,
   };
 
   static ArchiveConfig fromJson(Map<String, dynamic> j) => ArchiveConfig(
@@ -92,6 +98,7 @@ class ArchiveConfig {
     kdf: KdfParams(memoryKiB: j['m'] as int, iterations: j['t'] as int, parallelism: j['p'] as int),
     throttle: PinThrottle(failures: j['fail'] as int, lockedUntil: j['until'] as int),
     lockAfter: j['lockAfter'] as int,
+    namesInSearch: (j['names'] as bool?) ?? true,
   );
 }
 
