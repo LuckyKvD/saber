@@ -140,10 +140,16 @@ class ArchiveSession extends ChangeNotifier with WidgetsBindingObserver {
   /// Sekunden seit der letzten Bedienung.
   int get idleSeconds => DateTime.now().difference(_lastUse).inSeconds;
 
+  AppLifecycleState? _last;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Nur beim Weggehen sperren (inaktiv → verborgen). Auf dem Rückweg meldet
+    // Flutter dieselben Zwischenzustände noch einmal, auch nach einer Dateiauswahl.
+    final leaving = state == AppLifecycleState.hidden && _last != AppLifecycleState.paused;
+    _last = state;
     if (_suspended > 0) return;
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) lock();
+    if (leaving) lock();
     final after = vault.config?.lockAfter ?? 0;
     if (state == AppLifecycleState.resumed && after > 0 && idleSeconds > after) lock();
   }

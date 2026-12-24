@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
@@ -205,6 +206,17 @@ void main() {
     expect(report.added, 1);
     await session.unlock(Uint8List.fromList(key));
     final doc = session.catalog.list('').docs.single;
+
+    // Rückweg aus einer Dateiauswahl sperrt nicht, Weggehen sperrt.
+    for (final s in [AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      session.didChangeAppLifecycleState(s);
+    }
+    expect(session.unlocked, isTrue);
+    session.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    expect(session.unlocked, isTrue);
+    session.didChangeAppLifecycleState(AppLifecycleState.hidden);
+    expect(session.unlocked, isFalse);
+    await session.unlock(Uint8List.fromList(key));
     final reader = await session.openReader(doc);
     expect((await reader.read(0, 10)).length, 10);
     session.lock();
