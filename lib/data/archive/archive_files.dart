@@ -51,10 +51,16 @@ class ArchiveFiles {
   AblageBackend _dir(String sub) => _backends[sub] ??= folder(sub);
   AblageBackend _of(String id) => _dir(id.substring(0, 2));
 
-  /// Legt die Wiederherstellungs-Hülle neben die Dokumente (jede neue mit
-  /// eigenem Namen; die jüngste gilt).
-  Future<void> writeKeyFile(Uint8List wrapped) =>
-      _dir('').create('$keyFileName-${DateTime.now().microsecondsSinceEpoch}', wrapped);
+  /// Legt die Wiederherstellungs-Hülle neben die Dokumente und entfernt danach
+  /// ältere, damit ein ersetzter Wiederherstellungsschlüssel nichts mehr öffnet.
+  Future<void> writeKeyFile(Uint8List wrapped) async {
+    final dir = _dir('');
+    final name = '$keyFileName-${DateTime.now().microsecondsSinceEpoch}';
+    await dir.create(name, wrapped);
+    for (final f in await dir.list()) {
+      if (f.name != name && f.name.startsWith(keyFileName)) await dir.delete(f.name);
+    }
+  }
 
   Future<Uint8List> _seal(Uint8List key, Uint8List h, int i, bool last, Uint8List plain) =>
       useIsolate ? AblageCrypto.sealBlock(key, h, i, last, plain) : AblageCrypto.sealBlockWithKey(key, h, i, last, plain);

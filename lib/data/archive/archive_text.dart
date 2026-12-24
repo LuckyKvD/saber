@@ -19,14 +19,14 @@ class PageText {
 }
 
 abstract class ArchiveText {
-  /// Ab so vielen Buchstaben oder Ziffern zählt eine Seite als „mit Text“.
+  /// Ab so vielen Zeichen (ohne Leerzeichen) zählt eine Seite als „mit Text“.
   static const minChars = 8;
 
   static final _wordChar = RegExp(r'[\p{L}\p{N}]', unicode: true);
   static final _broken = RegExp(r'[\uFFFD\uE000-\uF8FF\x00-\x08\x0B\x0E-\x1F]');
   static final _space = RegExp(r'\s');
 
-  static bool hasText(String t) => _wordChar.allMatches(t).take(minChars).length >= minChars || _broken.allMatches(t).take(minChars).length >= minChars;
+  static bool hasText(String t) => t.replaceAll(_space, '').length >= minChars;
 
   /// Zeichensalat: weniger als 60 % Buchstaben und Ziffern oder mindestens
   /// 5 % Ersatz- und Steuerzeichen.
@@ -38,7 +38,7 @@ abstract class ArchiveText {
   }
 
   static const rule =
-      'Eine Seite hat Text, wenn sie mindestens 8 Buchstaben oder Ziffern enthält. „Fraglich“ heißt: auf mindestens der Hälfte der Textseiten sind weniger als 60 von 100 Zeichen Buchstaben oder Ziffern, oder mindestens 5 von 100 sind Ersatzzeichen. Leere Seiten zählen nicht.';
+      'Eine Seite hat Text, wenn sie mindestens 8 Zeichen enthält (Leerzeichen zählen nicht). „Fraglich“ heißt: auf mindestens der Hälfte der Textseiten sind weniger als 60 von 100 Zeichen Buchstaben oder Ziffern, oder mindestens 5 von 100 sind Ersatzzeichen. Leere Seiten zählen nicht.';
 
   static ({TextClass cls, int withText, int without}) classify(List<PageText> pages) {
     var withText = 0, without = 0, bad = 0;

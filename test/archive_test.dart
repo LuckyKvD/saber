@@ -89,6 +89,10 @@ void main() {
     expect(await again.openWithPin(wrapped, '739146'), key);
     expect(again.config!.throttle.failures, 0);
 
+    // Ein neuer Wiederherstellungsschlüssel ersetzt die alte Hülle auch auf dem Speicher.
+    await again.renewRecovery(key, recovery, _files(storage));
+    expect(_all(storage).length, 1);
+
     keystore.generation = 2;
     await expectLater(again.openWithFingerprint(), throwsA(isA<KeystoreInvalidated>()));
     final text = FederCrypto.encodeRecoveryKey(recovery);

@@ -61,10 +61,49 @@ Future<PdfDocument> openPdfSource(AblageSource source, {required String name}) =
   sourceName: name,
 );
 
+/// Holt in großen Stücken und merkt sich wenige davon: PDF-Lesen fragt sehr oft
+/// kleine Bereiche ab, jede Abfrage wäre sonst ein eigener Dateizugriff.
+class CachedSource implements AblageSource {
+  CachedSource(this.inner);
+  final AblageSource inner;
+  static const chunk = 1 << 20;
+  static const _keep = 8;
+  final _cache = <int, Uint8List>{};
+
+  @override
+  int get size => inner.size;
+
+  Future<Uint8List> _chunk(int i) async {
+    final hit = _cache.remove(i);
+    if (hit != null) return _cache[i] = hit;
+    final from = i * chunk;
+    final b = await inner.read(from, size - from > chunk ? chunk : size - from);
+    _cache[i] = b;
+    if (_cache.length > _keep) _cache.remove(_cache.keys.first);
+    return b;
+  }
+
+  @override
+  Future<Uint8List> read(int offset, int length) async {
+    final end = offset + length > size ? size : offset + length;
+    if (end <= offset) return Uint8List(0);
+    final out = Uint8List(end - offset);
+    for (var at = offset; at < end;) {
+      final b = await _chunk(at ~/ chunk);
+      final inside = at % chunk;
+      final n = b.length - inside < end - at ? b.length - inside : end - at;
+      if (n <= 0) throw const AblageException('Die Datei ist kürzer als angegeben.');
+      out.setRange(at - offset, at - offset + n, b, inside);
+      at += n;
+    }
+    return out;
+  }
+}
+
 /// Eingebetteten Text je Seite lesen; Seiten ohne Text werden klein gezeichnet,
 /// um leere Seiten zu erkennen.
 Future<List<PageText>> extractPdfPages(AblageSource source) async {
-  final doc = await openPdfSource(source, name: 'archiv-import-${DateTime.now().microsecondsSinceEpoch}');
+  final doc = await openPdfSource(CachedSource(source), name: 'archiv-import-${DateTime.now().microsecondsSinceEpoch}');
   try {
     final out = <PageText>[];
     for (final page in doc.pages) {

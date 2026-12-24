@@ -2327,3 +2327,18 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 
 - Ordner der Ablage lassen sich wie Dateien mit einem Stern oben anheften.
 - Der Stern zieht beim Umbenennen und Verschieben in Feder mit.
+
+## Version 1.73.0 – Archiv für PDFs (Phase 1)
+
+In der Ablage gibt es den Eintrag „Archiv“. Es ist technisch getrennt: eigener Ordner („Feder-Archiv“ im gewählten Ordner), eigener Zufallsschlüssel, eigener Katalog im internen App-Speicher. Kein Abgleich, nicht in Sicherungen.
+
+- **Zugang:** Fingerabdruck (nur starke Biometrie, Schlüssel im Android-Schlüsselspeicher), danach eigene 6-stellige PIN. Wartezeit ab dem 5. Fehlversuch, nach dem 10. nur noch Wiederherstellungsschlüssel. Nichts wird gelöscht.
+- **Wiederherstellungsschlüssel:** eigener des Archivs; nötig bei vergessener PIN oder neuem Fingerabdruck.
+- **Sperren:** Bildschirm aus oder Feder verlassen sofort, sonst nach 5 Minuten ohne Bedienung (einstellbar). Ein laufender Import läuft weiter.
+- **Import:** Ordner mit Unterordnern oder einzelne PDFs, nur als Kopie. Vorschau, Prüfsummen gegen Doppelte, neue Fassung bei geändertem Inhalt, Bericht, fortsetzbar.
+- **Anzeige:** direkt aus den verschlüsselten Blöcken, ohne Klartextdatei. Bildschirmfotos gesperrt.
+- **PDFs ohne Text:** vier Gruppen mit Anzahl, Seitenzahl, Liste und Textdatei.
+
+Noch nicht enthalten: Suche im Archiv, Export und Zurückholen aus dem Speicher auf einem neuen Gerät, ZIP, Übernahme aus Ablage, Lesestube und Mail.
+
+Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
