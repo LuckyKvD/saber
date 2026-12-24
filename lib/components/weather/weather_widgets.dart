@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:saber/components/weather/weather_effect.dart';
 import 'package:saber/data/diary.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/weather/weather_service.dart';
@@ -79,6 +80,9 @@ class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
         final w = Weather.instance;
         final p = w.home?.now;
         final style = Theme.of(context).textTheme.bodySmall;
+        // In der Kopfzeile sind Symbol und Werte größer und spielen beim
+        // Antippen das Wetter; der Ortsname öffnet die Vorhersage.
+        final big = compact ? Theme.of(context).textTheme.titleMedium : style;
         return InkWell(
           key: const Key('weather-place'),
           onTap: () => showWeatherSheet(context),
@@ -102,12 +106,25 @@ class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
                     ],
                     if (p != null) ...[
                       const SizedBox(width: 10),
-                      Text(p.emoji, style: const TextStyle(fontSize: 14)),
-                      const SizedBox(width: 3),
-                      Text(p.tempText, key: const Key('weather-bar'), style: style),
-                      const SizedBox(width: 8),
-                      Icon(Icons.water_drop_outlined, size: 13, color: Theme.of(context).colorScheme.primary),
-                      Text('${p.rain}%', style: style),
+                      InkWell(
+                        key: const Key('weather-now'),
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: compact ? () => WeatherEffect.play(context, WeatherFx.of(p.code, DateTime.now())) : null,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 0),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(p.emoji, style: TextStyle(fontSize: compact ? 26 : 14)),
+                              SizedBox(width: compact ? 6 : 3),
+                              Text(p.tempText, key: const Key('weather-bar'), style: big),
+                              const SizedBox(width: 8),
+                              Icon(Icons.water_drop_outlined, size: compact ? 18 : 13, color: Theme.of(context).colorScheme.primary),
+                              Text('${p.rain}%', style: big),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ],
                 ),

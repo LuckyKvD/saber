@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/archive/archive_search.dart';
 import 'package:saber/data/archive/archive_search_service.dart';
 import 'package:saber/data/archive/archive_session.dart';
+import 'package:saber/pages/archive/archive_release.dart';
 import 'package:saber/pages/archive/archive_viewer_page.dart';
 import 'package:saber/pages/archive/archive_widgets.dart';
 
@@ -234,6 +235,18 @@ class _ArchiveSearchPageState extends State<ArchiveSearchPage> with ClosesOnArch
             onChanged: (_) => _change(() {}),
           ),
           actions: [
+            if (_result?.hits.isNotEmpty ?? false)
+              PopupMenuButton<ArchiveAction>(
+                key: const Key('archive-hits-menu'),
+                tooltip: 'Gezeigte Treffer weitergeben',
+                onSelected: (a) => unawaited(
+                  releaseDocuments(context, widget.session, a, [for (final h in _result!.hits) ?widget.session.catalog.byId(h.id)]),
+                ),
+                itemBuilder: (context) => [
+                  for (final a in [ArchiveAction.share, ArchiveAction.export, ArchiveAction.library])
+                    PopupMenuItem(value: a, child: Text('${a.label}: ${_result!.hits.length} Treffer')),
+                ],
+              ),
             if (_input.text.isNotEmpty)
               IconButton(
                 tooltip: 'Eingabe löschen',

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 
 /**
  * Hält Feder bei langen Ablage-Abgleichen im Vordergrund (Android beendet sonst lange Übertragungen).
@@ -16,6 +17,25 @@ import android.os.IBinder
  */
 class AblageSyncService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private var wake: PowerManager.WakeLock? = null
+
+    private fun releaseWake() {
+        wake?.let { if (it.isHeld) it.release() }
+        wake = null
+    }
+
+    override fun onDestroy() {
+        releaseWake()
+        super.onDestroy()
+    }
+
+    // Ab Android 15 endet ein Datendienst nach 6 Stunden im Hintergrund. Ohne
+    // diesen Aufruf beendet Android die ganze App mit einem Fehler.
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        releaseWake()
+        stopSelf()
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -39,6 +59,15 @@ class AblageSyncService : Service() {
                 startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             } else {
                 startForeground(ID, n)
+            }
+            // Bildschirm aus soll die Arbeit nicht bremsen.
+            if (wake == null) {
+                wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "feder:transfer")
+                    .apply {
+                        setReferenceCounted(false)
+                        acquire(6 * 60 * 60 * 1000L)
+                    }
             }
         } catch (e: Exception) {
             stopSelf()

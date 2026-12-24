@@ -1,3 +1,4 @@
+import 'package:saber/data/archive/archive_temp.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/data/watchdog.dart';
@@ -214,6 +215,8 @@ Future<void> appRunner(List<String> args) async {
 
   HttpOverrides.global = NcHttpOverrides();
   NetPolicy.askContext = () => kinoNavigatorKey.currentContext;
+  // Unverschlüsselte Zwischendateien des Archivs aus früheren Läufen entfernen.
+  unawaited(ArchiveTemp.sweep());
   runApp(SentryWidget(child: TranslationProvider(child: const App())));
   startSyncAfterLoaded();
   setupBackgroundSync();

@@ -8,6 +8,7 @@ import 'package:saber/data/archive/archive_files.dart';
 import 'package:saber/data/archive/archive_platform.dart';
 import 'package:saber/data/archive/archive_query.dart';
 import 'package:saber/data/archive/archive_session.dart';
+import 'package:saber/pages/archive/archive_release.dart';
 import 'package:saber/pages/archive/archive_widgets.dart';
 
 /// Zeigt ein Dokument direkt aus den verschlüsselten Blöcken. Es entsteht keine
@@ -116,7 +117,16 @@ class _ArchiveViewerPageState extends State<ArchiveViewerPage> with ClosesOnArch
       child: Scaffold(
         appBar: AppBar(
           title: Text(widget.doc.name),
-          actions: [if (count > 0) TextButton(onPressed: () => _jump(count), child: Text('${_page + 1} / $count'))],
+          actions: [
+            if (count > 0) TextButton(onPressed: () => _jump(count), child: Text('${_page + 1} / $count')),
+            PopupMenuButton<ArchiveAction>(
+              key: const Key('archive-viewer-menu'),
+              onSelected: (a) => unawaited(releaseDocuments(context, widget.session, a, [widget.doc])),
+              itemBuilder: (context) => [
+                for (final a in ArchiveAction.values) PopupMenuItem(value: a, child: ListTile(leading: Icon(a.icon), title: Text(a.label))),
+              ],
+            ),
+          ],
         ),
         body: _error != null
             ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!)))

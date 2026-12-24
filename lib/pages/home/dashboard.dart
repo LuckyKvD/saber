@@ -1256,7 +1256,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       appBar: AppBar(
         // Schmale Kopfzeile: Datum klein, Ort und Wetter in derselben Zeile.
         // Ein Tick höher als früher (44); mit den Gesundheitswerten unter dem Datum eine Zeile mehr.
-        toolbarHeight: 48 + (health && !_editing ? 20 : 0),
+        // Auf schmalen Bildschirmen braucht die größere Wetterzeile darunter etwas mehr.
+        toolbarHeight: 48 + (health && !_editing ? 20 : 0) + (narrow && !_editing && WeatherPlaceLine.visible() ? 10 : 0),
         titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
         title: _editing
             ? const Text('Startseite bearbeiten')

@@ -194,6 +194,15 @@ class ArchiveCatalog {
     for (final r in db.select('SELECT id, name, folder FROM docs')) (id: r['id'] as String, name: r['name'] as String, folder: r['folder'] as String),
   ];
 
+  /// Alle Dokumente in diesem Ordner samt Unterordnern (leer = alle).
+  List<ArchiveDoc> under(String folder) {
+    final prefix = folder.isEmpty ? '' : '$folder/';
+    return [
+      for (final r in db.select('SELECT id, folder FROM docs ORDER BY folder, name'))
+        if (folder.isEmpty || r['folder'] == folder || (r['folder'] as String).startsWith(prefix)) byId(r['id'] as String)!,
+    ];
+  }
+
   List<String> get folders => [for (final r in db.select("SELECT DISTINCT folder FROM docs WHERE folder <> '' ORDER BY folder")) r['folder'] as String];
 
   /// Anzahl Dokumente und Seiten je Textgruppe.

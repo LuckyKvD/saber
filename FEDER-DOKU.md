@@ -2349,3 +2349,11 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Treffer mit Textausschnitt und Seite; das Dokument öffnet auf der Fundstelle, markiert und mit Vor/Zurück.
 - Index in der verschlüsselten Katalog-Datenbank (FTS5, ein Eintrag je Dokument, dazu eine Wortliste), Aufbau und Suche in einem eigenen Isolate. Vorhandene Bestände werden ohne neuen Import aufgenommen. Fehlt FTS5, wird abgebrochen.
 - Gesamtsuche: eigene Gruppe „Archiv“. Gesperrt nur Name und Ordner (verschlüsselte Namensliste, Schlüssel aus dem Feder-Schlüssel, abschaltbar im Archiv-Menü), Inhalte nach Fingerabdruck und PIN. Die KI-Suche bekommt nichts aus dem Archiv.
+
+## Version 1.75.0 – Archiv: Weitergeben, Wetter
+
+- Archiv: Auswahl durch langes Antippen (Dokumente und Ordner). Teilen, unverschlüsselt exportieren, in die Lesestube oder (einzeln) in die Notizen übernehmen; auch aus dem Dokument und aus Suchtreffern. „Alles exportieren“ im Menü.
+- Jede unverschlüsselte Ausgabe geht durch eine zentrale Freigabe (Übersicht, Fingerabdruck, PIN; gilt für einen Vorgang). Export überschreibt und löscht im Ziel nichts. Zwischendateien zum Teilen verfallen nach 10 Minuten, alles spätestens beim nächsten Start.
+- Lange Übertragungen: CPU bleibt wach, das 6-Stunden-Limit von Android 15 führt nicht mehr zum Absturz (der Import ist dann fortsetzbar).
+- Startseite: Wetter in der Kopfzeile größer. Symbol und Werte antippen spielt das aktuelle Wetter kurz über den Bildschirm, der Ortsname öffnet die Vorhersage.
+- Noch offen: verschlüsselter Export und Zurückholen, ZIP, gemerkte Quellen.

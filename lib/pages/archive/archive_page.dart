@@ -10,6 +10,7 @@ import 'package:saber/data/archive/archive_vault.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/pages/archive/archive_import_page.dart';
 import 'package:saber/pages/archive/archive_overview_page.dart';
+import 'package:saber/pages/archive/archive_release.dart';
 import 'package:saber/pages/archive/archive_search_page.dart';
 import 'package:saber/pages/archive/archive_viewer_page.dart';
 import 'package:saber/pages/archive/archive_widgets.dart';
@@ -28,6 +29,10 @@ class ArchivePage extends StatefulWidget {
 class _ArchivePageState extends State<ArchivePage> {
   ArchiveSession? _session;
   var _folder = '';
+
+  /// Ausgewählte Dokumente und Ordner (langes Antippen).
+  final _docs = <String>{};
+  final _folders = <String>{};
   String? _error;
   var _busy = false;
   var _wasOpen = false;
@@ -69,6 +74,8 @@ class _ArchivePageState extends State<ArchivePage> {
       final own = ModalRoute.of(context);
       if (own != null) Navigator.of(context).popUntil((r) => r == own);
       _folder = '';
+      _docs.clear();
+      _folders.clear();
     }
     if (!_wasOpen && open) _warmUp();
     _wasOpen = open;
@@ -297,6 +304,36 @@ class _ArchivePageState extends State<ArchivePage> {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ArchiveViewerPage(session: _session!, doc: d)));
   }
 
+  bool get _selecting => _docs.isNotEmpty || _folders.isNotEmpty;
+
+  String _path(String name) => _folder.isEmpty ? name : '$_folder/$name';
+
+  void _toggle(Set<String> set, String value) {
+    _session!.touch();
+    setState(() => set.contains(value) ? set.remove(value) : set.add(value));
+  }
+
+  void _clearSelection() => setState(() {
+    _docs.clear();
+    _folders.clear();
+  });
+
+  /// Die Auswahl samt Inhalt gewählter Ordner, jedes Dokument einmal.
+  List<ArchiveDoc> _selected() {
+    final c = _session!.catalog;
+    return {
+      for (final id in _docs) id: ?c.byId(id),
+      for (final f in _folders)
+        for (final d in c.under(f)) d.id: d,
+    }.values.toList();
+  }
+
+  Future<void> _release(ArchiveAction action, {bool everything = false}) async {
+    final docs = everything ? _session!.catalog.under('') : _selected();
+    await releaseDocuments(context, _session!, action, docs);
+    if (mounted) _clearSelection();
+  }
+
   Widget _home() {
     final s = _session!;
     final l = s.catalog.list(_folder);
@@ -322,17 +359,21 @@ class _ArchivePageState extends State<ArchivePage> {
           ),
         for (final f in l.folders)
           ListTile(
-            leading: const Icon(Icons.folder_outlined),
+            leading: Icon(_folders.contains(_path(f.name)) ? Icons.check_circle : Icons.folder_outlined),
+            selected: _folders.contains(_path(f.name)),
             title: Text(f.name),
             trailing: Text('${f.count}'),
-            onTap: () => setState(() => _folder = _folder.isEmpty ? f.name : '$_folder/${f.name}'),
+            onTap: () => _selecting ? _toggle(_folders, _path(f.name)) : setState(() => _folder = _path(f.name)),
+            onLongPress: () => _toggle(_folders, _path(f.name)),
           ),
         for (final d in l.docs)
           ListTile(
-            leading: const Icon(Icons.picture_as_pdf_outlined),
+            leading: Icon(_docs.contains(d.id) ? Icons.check_circle : Icons.picture_as_pdf_outlined),
+            selected: _docs.contains(d.id),
             title: Text(d.name),
             subtitle: Text('${archiveSize(d.size)} · ${d.pages} Seiten${d.version > 1 ? ' · Fassung ${d.version}' : ''}'),
-            onTap: () => _open(d),
+            onTap: () => _selecting ? _toggle(_docs, d.id) : _open(d),
+            onLongPress: () => _toggle(_docs, d.id),
           ),
         if (l.folders.isEmpty && l.docs.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Center(child: Text('Hier ist noch nichts. Über „Importieren“ kommen PDFs dazu.'))),
         const SizedBox(height: 96),
@@ -347,21 +388,31 @@ class _ArchivePageState extends State<ArchivePage> {
     return Listener(
       onPointerDown: (_) => s?.touch(),
       child: PopScope(
-        canPop: !open || _folder.isEmpty,
+        canPop: !open || (_folder.isEmpty && !_selecting),
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) setState(() => _folder = _folder.contains('/') ? _folder.substring(0, _folder.lastIndexOf('/')) : '');
+          if (didPop) return;
+          if (_selecting) {
+            _clearSelection();
+          } else {
+            setState(() => _folder = _folder.contains('/') ? _folder.substring(0, _folder.lastIndexOf('/')) : '');
+          }
         },
         child: Scaffold(
           appBar: AppBar(
-            title: Text(!open || _folder.isEmpty ? 'Archiv' : _folder),
+            leading: open && _selecting ? IconButton(tooltip: 'Auswahl aufheben', onPressed: _clearSelection, icon: const Icon(Icons.close)) : null,
+            title: Text(open && _selecting ? '${_docs.length + _folders.length} gewählt' : (!open || _folder.isEmpty ? 'Archiv' : _folder)),
             actions: [
-              if (open) ...[
+              if (open && _selecting)
+                for (final a in ArchiveAction.values)
+                  IconButton(key: Key('archive-action-${a.name}'), tooltip: a.label, onPressed: () => unawaited(_release(a)), icon: Icon(a.icon)),
+              if (open && !_selecting) ...[
                 IconButton(key: const Key('archive-search'), tooltip: 'Suchen', onPressed: _search, icon: const Icon(Icons.search)),
                 IconButton(key: const Key('archive-lock'), tooltip: 'Jetzt sperren', onPressed: s.lock, icon: const Icon(Icons.lock)),
                 PopupMenuButton<VoidCallback>(
                   key: const Key('archive-menu'),
                   onSelected: (f) => f(),
                   itemBuilder: (context) => [
+                    PopupMenuItem(value: () => unawaited(_release(ArchiveAction.export, everything: true)), child: const Text('Alles exportieren (unverschlüsselt)')),
                     PopupMenuItem(value: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ArchiveOverviewPage(session: s))), child: const Text('PDFs ohne Text')),
                     PopupMenuItem(value: () => unawaited(_reports()), child: const Text('Importberichte')),
                     PopupMenuItem(value: () => unawaited(_newPin()), child: const Text('PIN ändern')),
@@ -377,7 +428,7 @@ class _ArchivePageState extends State<ArchivePage> {
               ],
             ],
           ),
-          floatingActionButton: !open
+          floatingActionButton: !open || _selecting
               ? null
               : FloatingActionButton.extended(
                   key: const Key('archive-import'),
