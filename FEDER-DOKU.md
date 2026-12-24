@@ -2321,4 +2321,5 @@ Einstellungen: **Verschlüsselte Gesamtsicherung erstellen**, **Gesamtsicherung 
 ## Version 1.71.0 – Favoriten in der Ablage
 
 - Jede Datei der Ablage hat einen Stern. Favoriten stehen oben auf der ersten Ebene der Ablage (einklappbar); die Datei bleibt in ihrem Ordner, es entsteht keine Kopie.
+- Auch Ordner haben einen Stern; er zieht beim Umbenennen und Verschieben in Feder mit.
 - Der Stern hängt an der Datei: Umbenennen, Verschieben und Bearbeiten ändern nichts. Er wird wie die übrigen Favoriten über Nextcloud abgeglichen.

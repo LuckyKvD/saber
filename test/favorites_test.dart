@@ -23,6 +23,15 @@ void main() {
     expect(fav.isAblageFav('abc'), isFalse);
   });
 
+  test('Ablage-Ordner: Sterne ziehen beim Umbenennen samt Unterordnern mit', () async {
+    await fav.toggleAblageFolder('A');
+    await fav.toggleAblageFolder('A/B');
+    await fav.toggleAblageFolder('AB');
+    fav.ablageFolderMoved('A', 'Neu/A');
+    expect(fav.ablageFolders, unorderedEquals(['Neu/A', 'Neu/A/B', 'AB']));
+    expect(fav.own, isEmpty);
+  });
+
   test('Markieren und wieder herausnehmen', () async {
     expect(fav.isFav('/A/B'), isFalse);
     await fav.toggle('/A/B');

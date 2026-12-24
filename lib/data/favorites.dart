@@ -87,6 +87,30 @@ class Favorites extends ChangeNotifier {
 
   Future<void> toggleAblage(String id) => toggle('$ablagePrefix$id');
 
+  /// Ordner der Ablage haben keine feste Kennung; hier zählt der Pfad.
+  static const ablageFolderPrefix = 'ablage-dir:';
+
+  bool isAblageFolderFav(String path) => isFav('$ablageFolderPrefix$path');
+
+  Future<void> toggleAblageFolder(String path) => toggle('$ablageFolderPrefix$path');
+
+  List<String> get ablageFolders => [
+    for (final e in _map.entries)
+      if (e.value[0] == 1 && e.key.startsWith(ablageFolderPrefix)) e.key.substring(ablageFolderPrefix.length),
+  ];
+
+  /// Ordner wurde umbenannt oder verschoben: Sterne darauf und darunter mitnehmen.
+  void ablageFolderMoved(String from, String to) {
+    final hit = [for (final p in ablageFolders) if (p == from || p.startsWith('$from/')) p];
+    if (hit.isEmpty) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final p in hit) {
+      _map['$ablageFolderPrefix$p'] = [0, now];
+      _map['$ablageFolderPrefix$to${p.substring(from.length)}'] = [1, now];
+    }
+    _save();
+  }
+
   Future<void> toggle(String path) async {
     _map[path] = [isFav(path) ? 0 : 1, DateTime.now().millisecondsSinceEpoch];
     _save();
@@ -100,7 +124,7 @@ class Favorites extends ChangeNotifier {
     return [
       for (final e in entries)
         // Frühere Favoriten auf Dokumente und Tabellen haben keine .sbn2-Datei und fallen weg.
-        if (!e.key.startsWith(ablagePrefix) && !e.key.startsWith('${Documents.root}/') && !e.key.startsWith('${Sheets.root}/') && FileManager.doesFileExist('${e.key}.sbn2'))
+        if (!e.key.startsWith(ablagePrefix) && !e.key.startsWith(ablageFolderPrefix) && !e.key.startsWith('${Documents.root}/') && !e.key.startsWith('${Sheets.root}/') && FileManager.doesFileExist('${e.key}.sbn2'))
           FavItem(FavKind.note, e.key),
     ];
   }

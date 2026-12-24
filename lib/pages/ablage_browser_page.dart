@@ -434,6 +434,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
           await store.move(d, AblageBrowse.rebase(d.folder, from, to));
         }
       });
+      Favorites.instance.ablageFolderMoved(from, to);
       AblageAuto.requestSoon();
       if (_folder == from || _folder.startsWith('$from/')) _enter(AblageBrowse.rebase(_folder, from, to));
       await _load(quiet: true);
@@ -444,7 +445,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
   }
 
   Future<void> _folderMenu(AblageFolderEntry f) async {
-    if (_folder.isEmpty && f.name == AblageBrowse.inbox) {
+    if (f.path == AblageBrowse.inbox) {
       _snack('„Eingang“ ist der feste Ordner für Dateien, die du mit Feder teilst.');
       return;
     }
@@ -1354,10 +1355,21 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     return [for (final d in scan.docs) if (!d.conflictCopy && fav.isAblageFav(d.id)) d]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   }
 
+  List<AblageFolderEntry> _favoriteFolders(AblageScan scan) {
+    final out = <AblageFolderEntry>[
+      for (final p in Favorites.instance.ablageFolders)
+        for (final f in AblageBrowse.list(scan.docs, AblageBrowse.parentOf(p)).folders)
+          if (f.path == p) f,
+    ];
+    return out..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
   Widget _list(AblageListing l, AblageScan scan) {
     // Nur auf der obersten Ebene, nicht beim Suchen oder Auswählen.
     final favs = _folder.isEmpty && !_searching && !_selecting ? _favorites(scan) : const <AblageDoc>[];
-    if (l.folders.isEmpty && l.files.isEmpty && favs.isEmpty) {
+    final favDirs = _folder.isEmpty && !_searching && !_selecting ? _favoriteFolders(scan) : const <AblageFolderEntry>[];
+    final favCount = favDirs.length + favs.length;
+    if (l.folders.isEmpty && l.files.isEmpty && favCount == 0) {
       return _info2(
         _query.isEmpty ? Icons.inbox_outlined : Icons.search_off,
         _query.isEmpty ? 'Hier ist nichts.' : 'Keine Treffer.',
@@ -1365,7 +1377,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       );
     }
     final showAdded = _sort == AblageSort.added;
-    final head = favs.isEmpty ? 0 : 2 + (_favOpen ? favs.length : 0);
+    final head = favCount == 0 ? 0 : 2 + (_favOpen ? favCount : 0);
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 96),
       itemCount: head + l.folders.length + l.files.length,
@@ -1376,34 +1388,55 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
               key: const Key('ablage-fav-head'),
               dense: true,
               leading: const Icon(Icons.star, color: Colors.amber),
-              title: Text('Favoriten (${favs.length})', style: Theme.of(context).textTheme.titleSmall),
+              title: Text('Favoriten ($favCount)', style: Theme.of(context).textTheme.titleSmall),
               trailing: Icon(_favOpen ? Icons.expand_less : Icons.expand_more),
               onTap: () => setState(() => _favOpen = !_favOpen),
             );
           }
           if (index == head - 1) return const Divider();
-          return _fileTile(favs[index - 1], scan, favorite: true);
+          final n = index - 1;
+          return n < favDirs.length ? _folderTile(favDirs[n], favorite: true) : _fileTile(favs[n - favDirs.length], scan, favorite: true);
         }
         final i = index - head;
-        if (i < l.folders.length) {
-          final f = l.folders[i];
-          final isInbox = _folder.isEmpty && f.name == AblageBrowse.inbox;
-          return ListTile(
-            key: Key('ablage-folder-${f.path}'),
-            leading: Icon(isInbox ? Icons.inbox_outlined : Icons.folder_outlined, color: Theme.of(context).colorScheme.primary),
-            title: Text(f.name),
-            subtitle: Text(
-              isInbox && f.count == 0
-                  ? 'leer · hierher kommt, was du mit Feder teilst'
-                  : '${f.count} ${f.count == 1 ? 'Datei' : 'Dateien'}${isInbox ? ' · Eingang: später in die richtigen Ordner verschieben' : ''}',
-            ),
-            trailing: _selecting || isInbox ? null : IconButton(key: Key('ablage-folder-menu-${f.path}'), icon: const Icon(Icons.more_vert), tooltip: 'Ordner-Menü', onPressed: () => _folderMenu(f)),
-            onTap: _selecting ? null : () => _enter(f.path),
-            onLongPress: _selecting ? null : () => _folderMenu(f),
-          );
-        }
+        if (i < l.folders.length) return _folderTile(l.folders[i]);
         return _fileTile(l.files[i - l.folders.length], scan, showAdded: showAdded);
       },
+    );
+  }
+
+  /// Ein Ordner; [favorite]: die Zeile oben im Favoritenblock (mit Ortsangabe).
+  Widget _folderTile(AblageFolderEntry f, {bool favorite = false}) {
+    final isInbox = f.path == AblageBrowse.inbox;
+    final on = Favorites.instance.isAblageFolderFav(f.path);
+    final count = '${f.count} ${f.count == 1 ? 'Datei' : 'Dateien'}';
+    final parent = AblageBrowse.parentOf(f.path);
+    return ListTile(
+      key: Key(favorite ? 'ablage-fav-folder-${f.path}' : 'ablage-folder-${f.path}'),
+      leading: Icon(isInbox ? Icons.inbox_outlined : Icons.folder_outlined, color: Theme.of(context).colorScheme.primary),
+      title: Text(f.name),
+      subtitle: Text(
+        favorite
+            ? '${parent.isEmpty ? 'Ablage' : parent} · $count'
+            : isInbox && f.count == 0
+            ? 'leer · hierher kommt, was du mit Feder teilst'
+            : '$count${isInbox ? ' · Eingang: später in die richtigen Ordner verschieben' : ''}',
+      ),
+      trailing: _selecting
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  key: Key(favorite ? 'ablage-fav-folder-star-${f.path}' : 'ablage-folder-star-${f.path}'),
+                  icon: Icon(on ? Icons.star : Icons.star_border, color: on ? Colors.amber : null),
+                  tooltip: on ? 'Aus den Favoriten nehmen' : 'Zu den Favoriten',
+                  onPressed: () => unawaited(Favorites.instance.toggleAblageFolder(f.path)),
+                ),
+                if (!isInbox) IconButton(key: Key(favorite ? 'ablage-fav-folder-menu-${f.path}' : 'ablage-folder-menu-${f.path}'), icon: const Icon(Icons.more_vert), tooltip: 'Ordner-Menü', onPressed: () => _folderMenu(f)),
+              ],
+            ),
+      onTap: _selecting ? null : () => _enter(f.path),
+      onLongPress: _selecting ? null : () => _folderMenu(f),
     );
   }
 
