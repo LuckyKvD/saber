@@ -64,8 +64,11 @@ class _ArchiveGlobalGroupState extends State<ArchiveGlobalGroup> {
 
   @override
   void dispose() {
-    _session?.removeListener(_changed);
+    final s = _session;
+    s?.removeListener(_changed);
     _secure(false);
+    // „Bei jedem Öffnen“ gilt auch hier: Beim Verlassen der Treffer wird gesperrt.
+    if (s != null && s.vault.config?.lockAfter == 0) scheduleMicrotask(s.lock);
     super.dispose();
   }
 
