@@ -56,7 +56,7 @@ void main() {
     final q = ArchiveQuery.parse('Miete "zum Jahresende" -Kaution 2024-001');
     expect(q.words, ['miete']);
     expect(q.phrases, [
-      ['zum', 'jahresend'],
+      ['zum', 'jahresende'],
       ['2024', '001'],
     ]);
     expect(q.without, [

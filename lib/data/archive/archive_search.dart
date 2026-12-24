@@ -103,7 +103,11 @@ class ArchiveSearchEngine {
   static const _maxWordLength = 40;
 
   /// Mehr Wortvarianten je Suchwort werden nicht in eine Abfrage gepackt.
-  static const _maxVariants = 2000;
+  static const _maxVariants = 5000;
+
+  /// Ab so vielen Varianten wird nicht mehr gewichtet: Die Gewichtung über
+  /// tausende Wörter kostet ein Vielfaches der Suche selbst.
+  static const _maxRanked = 200;
 
   List<_Name>? _names;
   int _namesVersion = -1;
@@ -273,7 +277,7 @@ class ArchiveSearchEngine {
         needles = [term, ...similar];
       }
       marks.addAll(needles);
-      require(_content(_wordMatch(term, variants), ranked: ranked), (n) => needles.any((w) => n.foldName.contains(w) || n.foldFolder.contains(w)));
+      require(_content(_wordMatch(term, variants), ranked: ranked && variants.length <= _maxRanked), (n) => needles.any((w) => n.foldName.contains(w) || n.foldFolder.contains(w)));
     }
     for (final phrase in q.phrases) {
       final text = phrase.join(' ');
