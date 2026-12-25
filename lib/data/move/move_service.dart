@@ -106,6 +106,8 @@ abstract class MoveService {
     });
     WidgetsBinding.instance.addObserver(_Lifecycle());
     schedule(delay: const Duration(seconds: 8));
+    // Beim Kaltstart kommt kein „zurück in der App“: die Tageswerte einmal von sich aus lesen.
+    Timer(const Duration(seconds: 12), () => unawaited(MoveHealthService.refresh(repo)));
   }
 
   static void _hook(MoveRepo r) {
