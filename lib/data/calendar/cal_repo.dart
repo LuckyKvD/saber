@@ -189,6 +189,13 @@ class CalRepo extends ChangeNotifier {
     return out;
   }
 
+  /// Alle Termine im Zeitraum, unabhängig von den Anzeige-Einstellungen (ausgeblendete Kalender, „nur Aufgaben“)
+  /// und ohne die Aufgaben-Ebene. Für die Rechnung „Wann ist Zeit frei?“; ändert nichts an der Anzeige.
+  List<CalOccurrence> allEventOccurrences(DateTime from, DateTime to) {
+    _index();
+    return [for (final g in _groups.values) ...Recurrence.expand(g, from, to)]..sort((a, b) => a.start.compareTo(b.start));
+  }
+
   /// Farbe des Kalenders eines Termins (ARGB), sonst `null`.
   int? colorOf(CalEvent e) => e.color ?? calendar(e.calendarUrl)?.color;
 

@@ -361,6 +361,9 @@ class _CalendarSectionState extends State<_CalendarSection> {
             const Text('„Dienstlich“: An die KI gehen aus diesem Kalender nur Zeiten und höchstens der Ort.'),
             for (final c in all) ..._calendar(c),
             const Divider(),
+            _numberField('move-buffer', 'Puffer um Termine (Minuten, Vorgabe 15)', repo.state.value('buffer') as num?, (v) => unawaited(repo.set('buffer', v?.round()))),
+            _numberField('move-buffer-place', 'Puffer bei Terminen mit Ort (Minuten)', repo.state.value('bufferPlace') as num?, (v) => unawaited(repo.set('bufferPlace', v?.round()))),
+            _numberField('move-share', 'Höchstens so viel Prozent der freien Zeit verplanen (Vorgabe 50)', repo.state.value('share') as num?, (v) => unawaited(repo.set('share', v == null || v > 100 ? null : v.round()))),
             DropdownButtonFormField<String>(
               key: const Key('move-fitness-calendar'),
               initialValue: writable.any((c) => c.url == fitness) ? fitness : null,

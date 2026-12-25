@@ -34,6 +34,7 @@ import 'package:saber/pages/home/dashboard_month.dart';
 import 'package:saber/pages/home/favorites_strip.dart';
 import 'package:saber/pages/news/news_page.dart';
 import 'package:saber/pages/home/dash/dash_health.dart';
+import 'package:saber/pages/home/dash/dash_move.dart';
 import 'package:saber/pages/news/news_thumb.dart';
 
 bool _registered = false;
@@ -48,6 +49,7 @@ void registerDashWidgets() {
   registerDashExtra();
   registerDashAndroidWidget();
   registerDashHealth();
+  registerDashMove();
   DashRegistry.register(
     const DashWidgetType(
       id: DashTypes.zuletzt,

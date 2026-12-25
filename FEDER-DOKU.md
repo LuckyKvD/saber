@@ -2450,3 +2450,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Neuer Bereich „Bewegung“ im Organizer: Einrichtung in fünf überspringbaren Schritten (Arbeit, Ruhe, geschützte Zeiten, Kalender, Vorhaben), Seite „Abgleich“, „Alle Bewegungsdaten löschen“.
 - Speicher: eigener Stand verschlüsselt im App-Ordner; je Gerät eine Datei `_Bewegung/bewegung.<Gerät>.json`, die wie andere Abgleichdateien lokal und unterwegs verschlüsselt ist. Je Eintrag gewinnt der jüngste Stand; der Änderungsstempel ist immer größer als alles bisher Gesehene (falsche Geräteuhren).
 - Hintergrundlauf (frühestens alle 15 Minuten, eingestellt 30) lädt wartende Änderungen hoch. Stände anderer Geräte holt Feder beim Öffnen.
+
+### Lückenfinder, Woche, Widget (Phasen 2 und 3)
+- Lückenfinder (`lib/data/move/gap_finder.dart`): reine Rechnung je Tag in Uhrzeit-Minuten. Belegt sind Arbeit samt Fahrt, blockierende Termine mit Puffer, geschützte und Ruhezeiten, Geplantes. Höchstens ein Vorhaben je Tag, höchstens die Hälfte der freien Zeit (einstellbar), freie Abende bleiben frei.
+- Kalender wird ohne die Anzeige-Einstellungen gelesen (`CalRepo.allEventOccurrences`). Abgesagte, abgelehnte und „frei“-Termine blockieren nicht; Abos blockieren erst nach Wahl.
+- Wochenansicht: Übernehmen (Fitnesskalender, auch offline), andere Zeit, diese Woche nicht, als Aufgabe, Haken bis sieben Tage rückwirkend, Ersatzzeit nur auf Tipp. Neues Widget „Bewegung“.
+- Tageslicht ist eine grobe Monatstabelle für Mitteleuropa; Regen kommt aus der gespeicherten Vorhersage.
+- Noch nicht enthalten: Health-Connect-Erkennung, Briefing, KI-Schutz dienstlicher Termine, Benachrichtigungen.

@@ -8,10 +8,13 @@ import 'package:saber/data/move/move_service.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/move/move_setup.dart';
+import 'package:saber/pages/move/move_week.dart';
 
 /// Bereich „Bewegung“ im Organizer.
 class MovePage extends StatefulWidget {
-  const MovePage({super.key, this.repo, this.device});
+  const MovePage({super.key, this.repo, this.device, this.sources = const MoveSources()});
+
+  final MoveSources sources;
 
   /// Für Tests.
   final MoveRepo? repo;
@@ -65,7 +68,9 @@ class _MovePageState extends State<MovePage> {
             const Text('Trag Arbeit, Ruhezeiten, geschützte Zeiten, Kalender und Vorhaben ein. Daraus sucht Feder später freie Lücken.'),
             const SizedBox(height: 8),
             FilledButton.icon(key: const Key('move-setup'), icon: const Icon(Icons.play_arrow), label: const Text('Einrichten'), onPressed: () => unawaited(_setup())),
-          ] else
+          ] else ...[
+            MoveWeekView(repo: repo, sources: widget.sources),
+            const Divider(),
             for (final step in MoveStep.values)
               ListTile(
                 key: Key('move-edit-${step.name}'),
@@ -74,6 +79,7 @@ class _MovePageState extends State<MovePage> {
                 subtitle: Text(step.hint),
                 onTap: () => unawaited(_setup(step)),
               ),
+          ],
           const Divider(),
           ListTile(
             key: const Key('move-sync'),
