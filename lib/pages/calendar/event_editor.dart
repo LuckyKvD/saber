@@ -522,10 +522,11 @@ class _EventEditorPageState extends State<EventEditorPage> {
       await repo.updateInstance(widget.event!, widget.occurrence!.start, edit);
     } else {
       final moving = cal.url != widget.event!.calendarUrl;
-      final offline = moving && await isOfflineNow();
+      // Ohne Verbindung wird gar nichts geändert; die Maske bleibt offen.
+      if (moving && !await checkMovePossible(context, repo.reachable)) return;
       await repo.update(widget.event!, edit);
       if (moving) {
-        final problem = offline ? moveOffline : await repo.move(widget.event!, cal).timeout(const Duration(seconds: 25), onTimeout: () => 'Nextcloud antwortet nicht. Bitte prüfe später, in welchem Kalender der Termin liegt.');
+        final problem = await repo.move(widget.event!, cal).timeout(const Duration(seconds: 25), onTimeout: () => 'Nextcloud antwortet nicht. Bitte prüfe später, in welchem Kalender der Termin liegt.');
         if (problem != null && mounted) await showMoveFailed(context, problem);
       }
     }

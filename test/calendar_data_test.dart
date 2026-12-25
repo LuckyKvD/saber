@@ -144,6 +144,7 @@ void main() {
     await repo.sync();
     final ev = repo.master('/cal/a/', 'd1')!;
     t.offline = true;
+    expect(await repo.reachable(), isFalse);
     expect(await repo.move(ev, t.calendars.last), isNotNull);
     expect(repo.master('/cal/a/', 'd1'), isNotNull);
     t.offline = false;

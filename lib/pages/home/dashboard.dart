@@ -333,6 +333,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     });
     try {
       await _fetchAll(cals, lists, retryOnTimeout: true);
+      // Alle Termine auch für unterwegs ohne Netz nachladen.
+      unawaited(CalRepo.instance.refreshIfOlder(const Duration(minutes: 30)).catchError((Object e) => _log.warning('Kalenderabgleich: $e')));
       _retry?.cancel();
       if (mounted && _offline) setState(() => _offline = false);
     } catch (e, st) {

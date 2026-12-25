@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/net_errors.dart';
 import 'package:saber/data/net_status.dart';
@@ -23,4 +25,35 @@ Future<bool> isOfflineNow() async {
     // Dann gilt, was zuletzt bekannt war.
   }
   return NetStatus.offline.value || NetErrors.recentlyOffline;
+}
+
+/// Prüft mit sichtbarer Anzeige, ob verschoben werden kann. Wenn nicht, sagt
+/// ein Fenster Bescheid, und es wird nichts geändert.
+Future<bool> checkMovePossible(BuildContext context, Future<bool> Function() reachable) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  unawaited(
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(children: [CircularProgressIndicator(), SizedBox(width: 16), Expanded(child: Text('Prüfe Verbindung …'))]),
+        ),
+      ),
+    ),
+  );
+  final ok = !await isOfflineNow() && await reachable();
+  navigator.pop();
+  if (ok || !context.mounted) return ok;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const Key('move-impossible'),
+      title: const Text('Verschieben geht gerade nicht'),
+      content: const Text('Keine Verbindung zu Nextcloud. Es wurde nichts geändert.'),
+      actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+    ),
+  );
+  return false;
 }

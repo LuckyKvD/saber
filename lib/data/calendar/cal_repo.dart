@@ -274,6 +274,25 @@ class CalRepo extends ChangeNotifier {
     await _putIcs(ev, obj, Ics.addAttach(obj.ics, links));
   }
 
+  /// Antwortet Nextcloud gerade wirklich? Vor Schritten, die nur online gehen.
+  Future<bool> reachable() async {
+    if (_notReady() != null) return false;
+    try {
+      await transport.listCalendars().timeout(const Duration(seconds: 6));
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Holt den Stand vom Server, wenn der letzte älter als [age] ist: damit die
+  /// Termine auch ohne Netz da sind.
+  Future<void> refreshIfOlder(Duration age) async {
+    await load();
+    if (_clock().millisecondsSinceEpoch - (state.lastSync ?? 0) < age.inMilliseconds) return;
+    await sync();
+  }
+
   /// Termin (bei Serien die ganze Serie) in einen anderen Kalender. Geht nur
   /// online, dafür in einem Schritt: es kann nichts verloren gehen. Gibt eine
   /// Meldung zurück, wenn es nicht geklappt hat.

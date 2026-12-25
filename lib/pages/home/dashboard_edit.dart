@@ -1,3 +1,5 @@
+import 'package:saber/data/calendar/cal_repo.dart';
+import 'package:saber/components/move_failed.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import '../../components/wheel_picker.dart';
 import 'package:saber/data/default_targets.dart';
@@ -99,6 +101,12 @@ Future<bool> showEventEditor(
             set(() => error = 'Das Ende liegt vor dem Beginn.');
             return;
           }
+          final moving = event != null && cal!.url.toString() != event.calendarUrl;
+          if (moving && !await checkMovePossible(c, CalRepo.instance.reachable)) return;
+          if (event != null && await isOfflineNow()) {
+            set(() => error = 'Ohne Verbindung lässt sich dieser Termin hier nicht ändern.');
+            return;
+          }
           set(() {
             busy = true;
             error = null;
@@ -123,7 +131,7 @@ Future<bool> showEventEditor(
                 location: place.text,
                 moveTo: cal,
                 scope: scope,
-              );
+              ).timeout(const Duration(seconds: 20), onTimeout: () => throw StateError('Nextcloud antwortet nicht.'));
               try {
                 await doUpdate(null);
               } on SeriesChoiceNeeded {

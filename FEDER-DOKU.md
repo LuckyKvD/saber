@@ -2401,3 +2401,8 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 ## Version 1.80.1 – Meldung beim Verschieben ohne Netz
 
 - Ohne Verbindung wird gespeichert, nicht verschoben, und ein Fenster sagt das. Alle Netzschritte haben Zeitgrenzen.
+
+## Version 1.80.2 – Verschieben ohne Netz, Termine vorhalten
+
+- Vor dem Verschieben eines Termins wird die Verbindung geprüft; ohne Verbindung wird nichts geändert.
+- Die Startseite gleicht den Kalenderspeicher mit ab, damit Termine ohne Netz vorhanden sind.
