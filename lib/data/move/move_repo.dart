@@ -52,11 +52,17 @@ class MoveRepo extends ChangeNotifier {
   /// Wird aufgerufen, wenn die eigene Datei neu geschrieben wurde.
   Future<void> Function()? onPublished;
 
-  Future<void> _chain = Future.value();
+  Future<void>? _chain;
 
+  /// Zugriffe nacheinander. Ist nichts in Arbeit, wird an kein altes (fertiges) Future angehängt.
   Future<T> _locked<T>(Future<T> Function() action) {
-    final next = _chain.then((_) => action());
-    _chain = next.then((_) {}, onError: (_) {});
+    final previous = _chain;
+    final next = previous == null ? action() : previous.then((_) => action());
+    late final Future<void> tail;
+    tail = next.then((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_chain, tail)) _chain = null;
+    });
+    _chain = tail;
     return next;
   }
 
