@@ -1,3 +1,4 @@
+import 'package:saber/data/flavor_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/routes.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,7 @@ import 'package:saber/components/navbar/top_adwaita_navbar.dart';
 /// Auf einem schmalen Handy (ca. 412 dp) müssen alle Reiter in der oberen
 /// Leiste sichtbar und antippbar sein; nichts darf überlaufen.
 void main() {
+  setUpAll(() => FlavorConfig.setup());
   for (final width in [360.0, 412.0, 450.0]) {
     testWidgets('obere Leiste passt auf ${width.toInt()} dp', (tester) async {
       tester.view.physicalSize = Size(width * 3, 2400);
