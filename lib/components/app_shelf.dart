@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:stow_plain/stow_plain.dart';
+import 'package:saber/components/drag_reorder.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
@@ -175,11 +177,16 @@ class _AppShelfState extends State<AppShelf> {
               runSpacing: 8,
               children: [
                 for (final a in mine)
-                  InkWell(
+                  DragReorder(
+                    group: '${kind.id}-apps',
+                    id: a.package,
+                    feedback: _Icon(a, 56, kind.icon),
+                    onStill: () => setState(() => _arrange = true),
+                    onMove: (from, to) => _save(moveId([for (final x in mine) x.package], from, to)),
+                    child: InkWell(
                     key: Key('${kind.id}-app-${a.package}'),
                     borderRadius: BorderRadius.circular(12),
                     onTap: () => unawaited(_open(a)),
-                    onLongPress: () => setState(() => _arrange = true),
                     child: SizedBox(
                       width: 84,
                       child: Column(
@@ -191,6 +198,7 @@ class _AppShelfState extends State<AppShelf> {
                         ],
                       ),
                     ),
+                  ),
                   ),
               ],
             ),

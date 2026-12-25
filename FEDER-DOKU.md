@@ -2412,3 +2412,9 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Spiele, Kino und Lesestube haben unten ein festes App-Regal (höchstens drei Reihen, dann scrollt es); oben scrollt der Inhalt für sich.
 - Lesestube: Regale lassen sich durch langes Drücken und Ziehen umordnen (Favoriten bleiben vorn).
 - Feder selbst lässt sich nicht mehr teilen oder als Freiformfenster öffnen.
+
+## Version 1.82.0 – Videofenster und Verschieben
+- Das Videofenster über anderen Apps läuft als eigene Aufgabe (VideoWindowActivity). Feder selbst bleibt groß, auch als Startbildschirm. Großziehen führt zurück in Feders Mini-Fenster, Schließen merkt die Stelle.
+- Als Startbildschirm geht Feder beim Verlassen nicht mehr selbst ins Bild-in-Bild; das Videofenster gibt es per Knopf.
+- Lang drücken und ziehen ordnet um: App-Regale, Knopfleiste rechts, Widgets der Startseite, Spiele-Übersicht, obere Hauptleiste.
+- Die Fenstersperre aus 1.81.0 ist wieder entfernt, sie wirkte am Freiformfenster nicht.

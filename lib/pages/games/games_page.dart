@@ -1,5 +1,7 @@
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/drag_reorder.dart';
 import 'package:saber/components/app_shelf.dart';
 import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/data/prefs.dart';
@@ -89,6 +91,19 @@ class _GamesPageState extends State<GamesPage> {
             );
           }
 
+          final tiles = <String, Widget>{
+            'solitaer': tile('solitaer', GameIconKind.solitaer, 'Solitär', 'Klondike, 1 oder 3 Karten ziehen', const Color(0xFF2E7D32), const Color(0xFF1B5E20), () => const SolitaerPage()),
+            'maumau': tile('maumau', GameIconKind.maumau, 'Mau-Mau', 'Du gegen drei Computerspieler', const Color(0xFF00897B), const Color(0xFF00574B), () => const MauMauPage()),
+            'skat': tile('skat', GameIconKind.skat, 'Skat', 'Dreiertisch nach Turnierregeln', const Color(0xFF1565C0), const Color(0xFF0D3C7A), () => const SkatPage()),
+            'schach': tile('schach', GameIconKind.schach, 'Schach', 'Gegen den Computer, drei Stufen', const Color(0xFF455A64), const Color(0xFF263238), () => const ChessPage()),
+            'dame': tile('dame', GameIconKind.dame, 'Dame', 'Deutsche Dame, drei Stufen', const Color(0xFF8D6E63), const Color(0xFF4E342E), () => const DamePage()),
+            'ludo': tile('ludo', GameIconKind.ludo, 'Ludo', 'Würfelspiel für 1 bis 4', const Color(0xFFE53935), const Color(0xFF8E1B1B), () => const LudoPage()),
+            'sperrstein': tile('sperrstein', GameIconKind.sperrstein, 'Sperrstein', 'Brettspiel für 1 bis 4, als Erster ins Ziel', const Color(0xFFC2185B), const Color(0xFF7B1250), () => const SperrsteinPage()),
+            'schebulon': tile('schebulon', GameIconKind.schebulon, 'Schebulon', 'Würfelblock für 1 bis 4', const Color(0xFF8E24AA), const Color(0xFF52146A), () => const SchebulonPage()),
+            'backgammon': tile('backgammon', GameIconKind.backgammon, 'Backgammon', 'Gegen den Computer oder zu zweit', const Color(0xFFEF6C00), const Color(0xFF8F3D00), () => const BackgammonPage()),
+            'pyrojet': tile('pyrojet', GameIconKind.pyrojet, 'Pyrojet', 'Flugspiel im Stil der 80er', const Color(0xFFD84315), const Color(0xFF6D1B00), () => const PyrojetPage()),
+          };
+          final order = applyOrder(tiles.keys.toList(), stows.gameOrder.value);
           return SingleChildScrollView(
             padding: const EdgeInsets.all(gap),
             child: Column(
@@ -98,16 +113,18 @@ class _GamesPageState extends State<GamesPage> {
                   spacing: gap,
                   runSpacing: gap,
                   children: [
-                    tile('solitaer', GameIconKind.solitaer, 'Solitär', 'Klondike, 1 oder 3 Karten ziehen', const Color(0xFF2E7D32), const Color(0xFF1B5E20), () => const SolitaerPage()),
-                    tile('maumau', GameIconKind.maumau, 'Mau-Mau', 'Du gegen drei Computerspieler', const Color(0xFF00897B), const Color(0xFF00574B), () => const MauMauPage()),
-                    tile('skat', GameIconKind.skat, 'Skat', 'Dreiertisch nach Turnierregeln', const Color(0xFF1565C0), const Color(0xFF0D3C7A), () => const SkatPage()),
-                    tile('schach', GameIconKind.schach, 'Schach', 'Gegen den Computer, drei Stufen', const Color(0xFF455A64), const Color(0xFF263238), () => const ChessPage()),
-                    tile('dame', GameIconKind.dame, 'Dame', 'Deutsche Dame, drei Stufen', const Color(0xFF8D6E63), const Color(0xFF4E342E), () => const DamePage()),
-                    tile('ludo', GameIconKind.ludo, 'Ludo', 'Würfelspiel für 1 bis 4', const Color(0xFFE53935), const Color(0xFF8E1B1B), () => const LudoPage()),
-                    tile('sperrstein', GameIconKind.sperrstein, 'Sperrstein', 'Brettspiel für 1 bis 4, als Erster ins Ziel', const Color(0xFFC2185B), const Color(0xFF7B1250), () => const SperrsteinPage()),
-                    tile('schebulon', GameIconKind.schebulon, 'Schebulon', 'Würfelblock für 1 bis 4', const Color(0xFF8E24AA), const Color(0xFF52146A), () => const SchebulonPage()),
-                    tile('backgammon', GameIconKind.backgammon, 'Backgammon', 'Gegen den Computer oder zu zweit', const Color(0xFFEF6C00), const Color(0xFF8F3D00), () => const BackgammonPage()),
-                    tile('pyrojet', GameIconKind.pyrojet, 'Pyrojet', 'Flugspiel im Stil der 80er', const Color(0xFFD84315), const Color(0xFF6D1B00), () => const PyrojetPage()),
+                    // Lang drücken und ziehen ordnet die Spiele um.
+                    for (final k in order)
+                      SizedBox(
+                        key: ValueKey('game-slot-$k'),
+                        width: tileW,
+                        child: DragReorder(
+                          group: 'games',
+                          id: k,
+                          onMove: (from, to) => setState(() => stows.gameOrder.value = jsonEncode(moveId(order, from, to))),
+                          child: tiles[k]!,
+                        ),
+                      ),
                   ],
                 ),
               ],

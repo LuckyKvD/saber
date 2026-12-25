@@ -65,10 +65,6 @@
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="donut"
         tools:replace="android:label,android:allowBackup">
-        <!-- Feder selbst weder geteilt noch als Freiformfenster; gilt ab Android 16 auf großen Bildschirmen nur mit dieser Angabe. -->
-        <property
-            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
-            android:value="true" />
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
             android:exported="false" />
@@ -201,6 +197,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
+        <!-- Videofenster über anderen Apps: eigene Aufgabe, damit nicht Feder selbst klein wird. -->
+        <activity
+            android:name=".VideoWindowActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="de.luckykvd.feder.video"
+            android:supportsPictureInPicture="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|density|uiMode"
+            android:theme="@android:style/Theme.Black.NoTitleBar" />
         <activity
             android:name=".EmergencyHomeActivity"
             android:exported="false"
@@ -212,7 +218,6 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
-            android:resizeableActivity="false"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

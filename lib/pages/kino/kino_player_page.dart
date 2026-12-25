@@ -138,6 +138,17 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     }
   }
 
+  /// Film ins eigene Videofenster geben und die Seite schließen.
+  Future<void> _window() async {
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    if (await svc.enterPip()) {
+      if (mounted) unawaited(nav.maybePop());
+    } else {
+      messenger.showSnackBar(const SnackBar(content: Text('Das Videofenster ließ sich nicht öffnen.')));
+    }
+  }
+
   /// Film als schwebendes Mini-Fenster weiterlaufen lassen und zu Feder zurück.
   void _minimize() {
     svc.minimize();
@@ -151,7 +162,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
     svc.removeListener(_changed);
     _hide?.cancel();
     // Seite weg ohne Verkleinern (z. B. Zurück): Wiedergabe beenden
-    if (!svc.mini) unawaited(svc.close());
+    if (!svc.mini && !svc.external) unawaited(svc.close());
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     MediaPopup.unhide();
     super.dispose();
@@ -271,7 +282,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
                         Expanded(child: Text(_heading(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16))),
                         _bigButton(Colors.white),
                         IconButton(key: const Key('kino-mini-btn'), tooltip: 'Verkleinern (schwebendes Fenster)', icon: const Icon(Icons.picture_in_picture_alt, color: Colors.white), onPressed: _minimize),
-                        IconButton(key: const Key('kino-pip-btn'), tooltip: 'Bild-in-Bild (über anderen Apps)', icon: const Icon(Icons.open_in_new, color: Colors.white), onPressed: () => svc.enterPip()),
+                        IconButton(key: const Key('kino-pip-btn'), tooltip: 'Videofenster (über anderen Apps)', icon: const Icon(Icons.open_in_new, color: Colors.white), onPressed: _window),
                       ],
                     ),
                   ),
@@ -313,7 +324,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
         actions: [
           _bigButton(null),
           IconButton(key: const Key('kino-mini-btn'), tooltip: 'Verkleinern (schwebendes Fenster)', icon: const Icon(Icons.picture_in_picture_alt), onPressed: _minimize),
-          IconButton(key: const Key('kino-pip-btn'), tooltip: 'Bild-in-Bild (über anderen Apps)', icon: const Icon(Icons.open_in_new), onPressed: () => svc.enterPip()),
+          IconButton(key: const Key('kino-pip-btn'), tooltip: 'Videofenster (über anderen Apps)', icon: const Icon(Icons.open_in_new), onPressed: _window),
         ],
       ),
       body: SafeArea(

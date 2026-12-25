@@ -330,13 +330,22 @@ class MainActivity: FlutterFragmentActivity() {
         val r = ww.toDouble() / hh.toDouble()
         if (r > 2.39) { ww = 239; hh = 100 } else if (r < 1.0 / 2.39) { ww = 100; hh = 239 }
         val b = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(ww, hh))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(pipEnabled)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(pipEnabled && !isHomeApp())
         return b.build()
+    }
+
+    // Als Startbildschirm darf Feder nie selbst zum kleinen Fenster werden.
+    private fun isHomeApp(): Boolean = try {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        packageManager.resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
+    } catch (_: Throwable) {
+        false
     }
 
     private fun registerPipChannel(engine: FlutterEngine) {
         val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/pip")
         pipChannel = ch
+        VideoWindowActivity.channel = ch
         ch.setMethodCallHandler { call, result ->
             val w = call.argument<Int>("w") ?: 16
             val h = call.argument<Int>("h") ?: 9
@@ -346,6 +355,33 @@ class MainActivity: FlutterFragmentActivity() {
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) setPictureInPictureParams(pipParams(w, h))
                     } catch (_: Throwable) {}
+                    result.success(null)
+                }
+                "window" -> {
+                    val uri = call.argument<String>("uri")
+                    if (uri == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                        !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+                    ) {
+                        result.success(false)
+                    } else {
+                        try {
+                            startActivity(
+                                Intent(this, VideoWindowActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    .putExtra("uri", uri)
+                                    .putExtra("startMs", (call.argument<Number>("startMs") ?: 0).toLong())
+                                    .putExtra("speed", (call.argument<Number>("speed") ?: 1.0).toFloat())
+                                    .putExtra("w", w)
+                                    .putExtra("h", h),
+                            )
+                            result.success(true)
+                        } catch (_: Throwable) {
+                            result.success(false)
+                        }
+                    }
+                }
+                "stop" -> {
+                    VideoWindowActivity.stop()
                     result.success(null)
                 }
                 "enter" -> {
@@ -363,7 +399,7 @@ class MainActivity: FlutterFragmentActivity() {
     // Vor Android 12 gibt es kein Auto-Eintreten: beim Verlassen der App selbst eintreten.
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (pipEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        if (pipEnabled && !isHomeApp() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             try { enterPictureInPictureMode(pipParams(16, 9)) } catch (_: Throwable) {}
         }
     }

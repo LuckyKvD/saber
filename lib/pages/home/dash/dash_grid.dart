@@ -53,6 +53,8 @@ class _DashGridViewState extends State<DashGridView> {
 
   // Zug-Zustand
   String? _dragId;
+  var _direct = false; // aus der Ansicht heraus gehalten und gezogen
+  Offset _pressed = Offset.zero;
   _Mode _mode = _Mode.move;
   List<DashItem> _base = const [];
   List<DashItem>? _preview;
@@ -270,10 +272,7 @@ class _DashGridViewState extends State<DashGridView> {
     final size = DashSize((it.w + widget.scale - 1) ~/ widget.scale, it.h);
     Widget body = type == null ? const SizedBox.shrink() : _content(context, it, size);
 
-    if (!widget.editing) {
-      // Ein längerer Druck auf ein Widget startet das Bearbeiten (innere Gesten haben Vorrang).
-      body = GestureDetector(behavior: HitTestBehavior.translucent, onLongPress: widget.onEnterEdit, child: body);
-    } else {
+    if (widget.editing) {
       body = Stack(
         fit: StackFit.expand,
         children: [
@@ -329,6 +328,30 @@ class _DashGridViewState extends State<DashGridView> {
         ],
       );
     }
+    // Lang drücken startet das Bearbeiten, gleich weiterziehen verschiebt das Widget
+    // (innere Gesten haben Vorrang). Der Aufbau bleibt gleich, damit die Geste nicht abreißt.
+    body = GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPressStart: (d) {
+        _direct = !widget.editing;
+        _pressed = d.globalPosition;
+        if (_direct) widget.onEnterEdit();
+      },
+      onLongPressMoveUpdate: (d) {
+        if (!_direct) return;
+        if (_dragId == null) {
+          if (d.offsetFromOrigin.distance < 12) return;
+          _startMove(it, _pressed);
+        }
+        _update(d.globalPosition);
+      },
+      onLongPressEnd: (_) {
+        if (_direct && _dragId != null) _end();
+        _direct = false;
+      },
+      onLongPressCancel: () => _direct = false,
+      child: body,
+    );
     // Gleicher Aufbau mit und ohne Ziehen (sonst würde die laufende Geste abgebrochen).
     body = RepaintBoundary(
       child: Material(elevation: dragging ? 8 : 0, color: Colors.transparent, shadowColor: Colors.black, borderRadius: BorderRadius.circular(12), child: body),

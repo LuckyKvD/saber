@@ -104,6 +104,18 @@ void main() {
       expect(rec.enterEdit, 1);
     });
 
+    testWidgets('Halten und gleich ziehen startet das Bearbeiten ohne Abbruch', (tester) async {
+      final rec = await pump(tester);
+      final g = await tester.startGesture(tester.getCenter(find.text('Aufgaben').first));
+      await tester.pump(const Duration(milliseconds: 700));
+      await g.moveBy(const Offset(0, 120));
+      await tester.pump();
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(rec.enterEdit, 1);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('Langer Druck auf freie Fläche startet das Bearbeiten', (tester) async {
       final rec = await pump(tester);
       await tester.longPressAt(const Offset(300, 905));

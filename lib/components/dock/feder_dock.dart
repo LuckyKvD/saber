@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/drag_reorder.dart';
 import 'package:saber/components/dock/bubble_grid.dart';
 import 'package:saber/components/dock/button_scale.dart';
 import 'package:saber/components/launcher/favorites_sheet.dart';
@@ -351,6 +352,7 @@ class _DockHostState extends State<DockHost> {
     stows.dockBubblePos,
     stows.dockBubbleGroup,
     stows.dockLeft,
+    stows.dockOrder,
     stows.dragon,
     ...[for (final k in PipKind.values) FederPip.notifier(k)],
     MailBadge.unread,
@@ -465,15 +467,65 @@ class _DockHostState extends State<DockHost> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           _pin(context),
-          _btn(context, const Key('dock-apps'), Icons.apps, 'Favoriten (lang drücken: Alle Apps)', (c) => FederDock.openApps(c), long: FederDock.openAllApps, badge: true),
-          _btn(context, const Key('dock-camera'), Icons.photo_camera_outlined, 'Kamera starten', FederDock.openCamera),
-          _mic(context),
-          _btn(context, const Key('dock-dial'), Icons.dialpad, 'Telefon: Nummer wählen', FederDock.openDial),
-          _figures(context),
-          _plus(context),
+          ..._movable(context),
         ],
       ),
     );
+  }
+
+  /// Die sechs Knöpfe unter der Nadel; lang drücken und ziehen ordnet sie um.
+  List<Widget> _movable(BuildContext context) {
+    void closeBar() {
+      if (!FederDock.pinned) FederDock._open.value = false;
+    }
+
+    final buttons = <String, Widget>{
+      'apps': _btn(context, const Key('dock-apps'), Icons.apps, 'Favoriten (lang drücken: Alle Apps)', (c) => FederDock.openApps(c), badge: true),
+      'camera': _btn(context, const Key('dock-camera'), Icons.photo_camera_outlined, 'Kamera starten', FederDock.openCamera),
+      'voice': _mic(context),
+      'dial': _btn(context, const Key('dock-dial'), Icons.dialpad, 'Telefon: Nummer wählen', FederDock.openDial),
+      'figures': _figures(context),
+      'plus': _plus(context),
+    };
+    final still = <String, VoidCallback>{
+      'apps': () {
+        closeBar();
+        FederDock.openAllApps(context);
+      },
+      'voice': () {
+        closeBar();
+        unawaited(showVoiceSheet(context));
+      },
+      'figures': () {
+        closeBar();
+        unawaited(
+          showModalBottomSheet<void>(
+            useRootNavigator: false,
+            context: context,
+            showDragHandle: true,
+            isScrollControlled: true,
+            constraints: const BoxConstraints(maxWidth: 420),
+            builder: (c) => const SafeArea(child: SingleChildScrollView(child: DragonSettingsTile())),
+          ),
+        );
+      },
+    };
+    final order = applyOrder(buttons.keys.toList(), stows.dockOrder.value);
+    return [
+      for (final k in order)
+        SizedBox(
+          key: ValueKey('dock-slot-$k'),
+          width: FederDock.cell,
+          height: FederDock.cell,
+          child: DragReorder(
+            group: 'dock',
+            id: k,
+            onStill: still[k],
+            onMove: (from, to) => stows.dockOrder.value = jsonEncode(moveId(order, from, to)),
+            child: buttons[k]!,
+          ),
+        ),
+    ];
   }
 
   Widget _pin(BuildContext context) {
@@ -506,7 +558,7 @@ class _DockHostState extends State<DockHost> {
     );
   }
 
-  Widget _btn(BuildContext context, Key key, IconData icon, String tip, Future<void> Function(BuildContext) run, {void Function(BuildContext)? long, bool badge = false}) {
+  Widget _btn(BuildContext context, Key key, IconData icon, String tip, Future<void> Function(BuildContext) run, {bool badge = false}) {
     final scheme = Theme.of(context).colorScheme;
     Widget ic = Icon(icon, size: 18 * FederDock.s, color: scheme.onPrimaryContainer);
     if (badge) {
@@ -525,12 +577,6 @@ class _DockHostState extends State<DockHost> {
           if (!FederDock.pinned) FederDock._open.value = false;
           unawaited(run(context));
         },
-        onLongPress: long == null
-            ? null
-            : () {
-                if (!FederDock.pinned) FederDock._open.value = false;
-                long(context);
-              },
         child: SizedBox(width: FederDock.cell, height: FederDock.cell, child: Center(child: _round(context, ic))),
       ),
     );
@@ -549,10 +595,6 @@ class _DockHostState extends State<DockHost> {
         onTap: () {
           if (!FederDock.pinned) FederDock._open.value = false;
           unawaited(FederDock.openCapture(context));
-        },
-        onLongPress: () {
-          if (!FederDock.pinned) FederDock._open.value = false;
-          unawaited(showVoiceSheet(context));
         },
         child: SizedBox(
           width: FederDock.cell,
@@ -585,19 +627,6 @@ class _DockHostState extends State<DockHost> {
         key: const Key('dock-figures'),
         behavior: HitTestBehavior.opaque,
         onTap: () => stows.dragon.value = !stows.dragon.value,
-        onLongPress: () {
-          if (!FederDock.pinned) FederDock._open.value = false;
-          unawaited(
-            showModalBottomSheet<void>(
-              useRootNavigator: false,
-              context: context,
-              showDragHandle: true,
-              isScrollControlled: true,
-              constraints: const BoxConstraints(maxWidth: 420),
-              builder: (c) => const SafeArea(child: SingleChildScrollView(child: DragonSettingsTile())),
-            ),
-          );
-        },
         child: SizedBox(
           width: FederDock.cell,
           height: FederDock.cell,

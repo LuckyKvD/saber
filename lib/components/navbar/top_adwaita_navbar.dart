@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:async';
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/drag_reorder.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/components/navbar/nav_sync_cloud.dart';
 import 'package:saber/components/navbar/office_tabs.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -42,6 +45,23 @@ class const TopAdwaitaNavbar({
       if (i == settingsIdx) items.add(const _Item.browser());
       items.add(_Item.route(i));
     }
+    String idOf(_Item it) => switch (it.kind) {
+      _Kind.office => 'office',
+      _Kind.browser => 'browser',
+      _Kind.route => routes[it.index].path,
+    };
+    final byId = {for (final it in items) idOf(it): it};
+    final ids = byId.keys.toList();
+    // Selbst geschobene Reihenfolge; die Seiten dahinter bleiben dieselben.
+    return ListenableBuilder(
+      listenable: stows.navOrder,
+      builder: (context, _) => _bar(context, routes, screenSize, topInset, [
+        for (final k in applyOrder(ids, stows.navOrder.value)) byId[k]!,
+      ], idOf),
+    );
+  }
+
+  Widget _bar(BuildContext context, List<HomeRoute> routes, Size screenSize, double topInset, List<_Item> items, String Function(_Item) idOf) {
     final selectedItem = browserActive
         ? items.indexWhere((e) => e.kind == _Kind.browser)
         : items.indexWhere((e) => e.kind == _Kind.office ? e.group.contains(selectedIndex) : e.index == selectedIndex);
@@ -73,7 +93,13 @@ class const TopAdwaitaNavbar({
                           for (int i = 0; i < items.length; ++i)
                             Expanded(
                               flex: !labelsForAll && i == selectedItem ? 3 : 1,
-                              child: _buildItem(context, items[i], routes, i == selectedItem, labelsForAll || i == selectedItem),
+                              child: DragReorder(
+                                key: ValueKey('nav-slot-${idOf(items[i])}'),
+                                group: 'nav',
+                                id: idOf(items[i]),
+                                onMove: (from, to) => stows.navOrder.value = jsonEncode(moveId([for (final it in items) idOf(it)], from, to)),
+                                child: _buildItem(context, items[i], routes, i == selectedItem, labelsForAll || i == selectedItem),
+                              ),
                             ),
                         ],
                       ),
@@ -206,7 +232,8 @@ class const _TabContent({
   @override
   Widget build(BuildContext context) {
     if (!showLabel) {
-      return Tooltip(message: label, child: icon);
+      // Halten gehört dem Verschieben; der Name erscheint mit der Maus weiter.
+      return Tooltip(message: label, triggerMode: TooltipTriggerMode.manual, child: icon);
     }
     return Row(
       mainAxisSize: .min,
