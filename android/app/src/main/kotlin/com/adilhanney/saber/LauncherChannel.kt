@@ -176,6 +176,7 @@ class LauncherChannel(private val activity: Activity) {
                         } catch (e: Throwable) {
                             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }
+                        videoWindow()
                         result.success(null)
                     }
                     "launchFreeform" -> {
@@ -212,6 +213,7 @@ class LauncherChannel(private val activity: Activity) {
                         // Kamera-App des Geräts (bei Samsung die Samsung-Kamera), im Foto-Modus.
                         try {
                             activity.startActivity(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            videoWindow()
                             result.success(true)
                         } catch (e: android.content.ActivityNotFoundException) {
                             result.success(false)
@@ -348,7 +350,10 @@ class LauncherChannel(private val activity: Activity) {
     private fun launch(pkg: String, cls: String, profile: Long) {
         val user = userFor(profile)
         launcherApps.startMainActivity(ComponentName(pkg, cls), user, null, null)
+        videoWindow()
     }
+
+    private fun videoWindow() = (activity as? MainActivity)?.videoWindowAfterLaunch()
 
     /** Fenstermodus (Freiform) über die versteckte Option; ohne Unterstützung startet die App normal und das Ergebnis ist false. */
     private fun launchFreeform(pkg: String, cls: String, profile: Long): String? {
@@ -363,6 +368,7 @@ class LauncherChannel(private val activity: Activity) {
             o.setLaunchBounds(android.graphics.Rect(l, t, l + w, t + h))
             android.app.ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, 5)
             launcherApps.startMainActivity(ComponentName(pkg, cls), user, null, o.toBundle())
+            videoWindow()
             // Ohne dieses Systemmerkmal ignoriert Android den Fenstermodus; es wird in den Entwickleroptionen eingeschaltet.
             return if (activity.packageManager.hasSystemFeature("android.software.freeform_window_management")) null else "NOFEATURE"
         } catch (e: Throwable) {

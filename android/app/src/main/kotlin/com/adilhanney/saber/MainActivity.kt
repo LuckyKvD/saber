@@ -373,6 +373,15 @@ class MainActivity: FlutterFragmentActivity() {
         var running = java.lang.ref.WeakReference<MainActivity>(null)
     }
 
+    private var pipW = 16
+    private var pipH = 9
+
+    // Aus Feder wurde gerade eine andere App gestartet: Läuft ein Film, geht er ins Videofenster darüber.
+    fun videoWindowAfterLaunch() {
+        if (!pipEnabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isInPictureInPictureMode) return
+        try { enterPictureInPictureMode(pipParams(pipW, pipH)) } catch (_: Throwable) {}
+    }
+
     private fun registerPipChannel(engine: FlutterEngine) {
         val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/pip")
         pipChannel = ch
@@ -382,6 +391,8 @@ class MainActivity: FlutterFragmentActivity() {
             val h = call.argument<Int>("h") ?: 9
             when (call.method) {
                 "set" -> {
+                    pipW = w
+                    pipH = h
                     pipEnabled = call.argument<Boolean>("enabled") ?: false
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) setPictureInPictureParams(pipParams(w, h))

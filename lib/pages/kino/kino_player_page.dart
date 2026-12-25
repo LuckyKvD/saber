@@ -270,8 +270,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
                         IconButton(tooltip: 'Zurück', icon: const Icon(Icons.arrow_back, color: Colors.white), onPressed: () => Navigator.of(context).maybePop()),
                         Expanded(child: Text(_heading(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16))),
                         _bigButton(Colors.white),
-                        IconButton(key: const Key('kino-mini-btn'), tooltip: 'Verkleinern (schwebendes Fenster)', icon: const Icon(Icons.picture_in_picture_alt, color: Colors.white), onPressed: _minimize),
-                        IconButton(key: const Key('kino-pip-btn'), tooltip: 'Bild-in-Bild (über anderen Apps)', icon: const Icon(Icons.open_in_new, color: Colors.white), onPressed: () => svc.enterPip()),
+                        IconButton(key: const Key('kino-mini-btn'), tooltip: 'Videofenster (beim App-Start über der App)', icon: const Icon(Icons.picture_in_picture_alt, color: Colors.white), onPressed: _minimize),
                       ],
                     ),
                   ),
@@ -312,8 +311,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
         title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           _bigButton(null),
-          IconButton(key: const Key('kino-mini-btn'), tooltip: 'Verkleinern (schwebendes Fenster)', icon: const Icon(Icons.picture_in_picture_alt), onPressed: _minimize),
-          IconButton(key: const Key('kino-pip-btn'), tooltip: 'Bild-in-Bild (über anderen Apps)', icon: const Icon(Icons.open_in_new), onPressed: () => svc.enterPip()),
+          IconButton(key: const Key('kino-mini-btn'), tooltip: 'Videofenster (beim App-Start über der App)', icon: const Icon(Icons.picture_in_picture_alt), onPressed: _minimize),
         ],
       ),
       body: SafeArea(

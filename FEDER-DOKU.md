@@ -2425,3 +2425,8 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 ## Version 1.82.2 – Home-Taste beim Videofenster
 - Ist Feder gerade das kleine Videofenster und du drückst Home, wird Feder wieder groß und der Film läuft in Feders Mini-Fenster weiter.
+
+## Version 1.83.0 – Ein Videofenster-Knopf
+- Der Knopf verkleinert das Video innerhalb von Feder; Feder bleibt stehen.
+- Startest du aus Feder eine andere App (Knopfleiste, Regale, Alle Apps, Kamera), geht der laufende Film ins Android-Videofenster darüber. Home holt ihn zurück ins kleine Fenster in Feder.
+- Der zweite Knopf für das Bild-in-Bild entfällt.

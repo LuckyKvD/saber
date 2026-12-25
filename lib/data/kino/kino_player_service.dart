@@ -387,18 +387,4 @@ class KinoPlayerService extends ChangeNotifier {
     }
     await _setPip(playing, w, h);
   }
-
-  /// Sofort ins Bild-in-Bild (Knopf).
-  Future<bool> enterPip() async {
-    try {
-      final v = controller?.value;
-      final ok = await _pip.invokeMethod<bool>('enter', {
-        'w': (v != null && v.size.width > 0) ? v.size.width.round() : 16,
-        'h': (v != null && v.size.height > 0) ? v.size.height.round() : 9,
-      });
-      return ok ?? false;
-    } on Object {
-      return false;
-    }
-  }
 }
