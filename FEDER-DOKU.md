@@ -2442,3 +2442,6 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 ## Version 1.85.0 – Feder-Stil für App-Symbole
 - In der Symbolauswahl gibt es „Feder-Stil“: runder cremegelber Grund. Apps mit einfarbiger Symbol-Ebene (ab Android 13) erscheinen dunkelbraun, alle anderen mit verkleinertem Originalsymbol.
+
+## Version 1.85.1 – Verschieben im Favoriten-Fenster
+- Im Favoriten-Fenster am Apps-Knopf öffnet langes Drücken jetzt das App-Menü, mit „Verschieben“.
