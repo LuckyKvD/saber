@@ -1,0 +1,49 @@
+name: Feder Android-Code prüfen (ohne APK)
+
+on:
+  push:
+    branches:
+      - "wip/*"
+    paths:
+      - "android/**"
+      - ".github/workflows/feder-kotlin.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  kotlin:
+    name: Kotlin übersetzen
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: false
+          persist-credentials: false
+
+      - uses: "./.github/shared_workflows/install_apt_dependencies"
+
+      - name: Setup Flutter
+        uses: adil192/setup-flutter-submodule@2ece31d15023c66b1e2ee16bcf57db2ebeaa08b6 # v3
+        with:
+          flutter-path: submodules/flutter
+          no-save-caches: true
+
+      - name: Setup Android build tools
+        run: |
+          ANDROID_NDK=/usr/local/lib/android/sdk/ndk/29.0.14206865
+          echo "ANDROID_NDK=$ANDROID_NDK" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK" >> $GITHUB_ENV
+          echo "ANDROID_NDK_ROOT=$ANDROID_NDK" >> $GITHUB_ENV
+          echo "JAVA_HOME=$JAVA_HOME_25_X64" >> $GITHUB_ENV
+
+      - run: flutter config --no-cli-animations
+      - run: ./patches/pre/remove_proprietary_dependencies.sh
+      - run: patch pubspec.lock < patches/pre/pubspec-fdroid.lock.patch
+      - run: flutter pub get
+      - run: flutter build apk --debug --config-only
+      - name: Kotlin übersetzen
+        working-directory: android
+        run: ./gradlew :app:compileDebugKotlin

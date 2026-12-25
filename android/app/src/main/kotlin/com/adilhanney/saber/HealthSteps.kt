@@ -48,6 +48,13 @@ object HealthSteps {
 
     fun selected(ctx: Context): Set<String> = prefs(ctx).getStringSet("sources", emptySet()) ?: emptySet()
 
+    /** Rangfolge der Apps aus „Bewegung → Quellen“: die erste mit Werten zählt. */
+    fun ranking(ctx: Context): List<String> = (prefs(ctx).getString("ranking", "") ?: "").split(',').filter { it.isNotEmpty() }
+
+    fun saveRanking(ctx: Context, apps: List<String>) {
+        prefs(ctx).edit().putString("ranking", apps.joinToString(",")).apply()
+    }
+
     fun saveConfig(ctx: Context, goal: Int, mode: String, sources: Set<String>) {
         prefs(ctx).edit()
             .putInt("goal", goal.coerceIn(500, 100000))
@@ -130,7 +137,7 @@ object HealthSteps {
                 pages++
             } while (token != null && token.isNotEmpty() && pages < 20)
             val chosen = selected(app)
-            val all = LinkedHashSet<String>(found).also { it.addAll(chosen) }
+            val all = LinkedHashSet<String>(found).also { it.addAll(chosen) }.also { it.addAll(ranking(app)) }
             val list = ArrayList<Source>()
             for (pkg in all) {
                 val n = c.aggregate(
@@ -143,7 +150,8 @@ object HealthSteps {
                 list.add(Source(pkg, label(app, pkg), n))
             }
             val used = if (chosen.isEmpty()) list else list.filter { it.pkg in chosen }
-            val total = combine(used.map { it.steps }, mode(app))
+            val ranked = ranking(app).firstNotNullOfOrNull { pkg -> list.firstOrNull { it.pkg == pkg && it.steps > 0 } }
+            val total = ranked?.steps ?: combine(used.map { it.steps }, mode(app))
             prefs(app).edit()
                 .putString("date", today.toString())
                 .putLong("total", total)

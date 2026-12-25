@@ -38,6 +38,23 @@ class HealthChannel(private val activity: ComponentActivity) {
                             permLauncher.launch(HealthSteps.wantedPermissions())
                         }
                     }
+                    "moveRequest" -> {
+                        if (HealthSteps.sdkStatus(activity) != HealthConnectClient.SDK_AVAILABLE) {
+                            work(result) { snapshot(false) }
+                        } else {
+                            pending?.success(null)
+                            pending = result
+                            permLauncher.launch(HealthSteps.wantedPermissions() + HealthDays.extraPermissions)
+                        }
+                    }
+                    "moveDays" -> {
+                        val days = call.argument<Int>("days") ?: 3
+                        work(result) { runBlocking { HealthDays.read(activity, days) } }
+                    }
+                    "ranking" -> {
+                        HealthSteps.saveRanking(activity, call.argument<List<String>>("apps") ?: emptyList())
+                        work(result) { snapshot(true) }
+                    }
                     "config" -> {
                         val goal = call.argument<Int>("goal") ?: HealthSteps.DEFAULT_GOAL
                         val mode = call.argument<String>("mode") ?: "max"
