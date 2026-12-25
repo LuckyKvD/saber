@@ -345,6 +345,27 @@ abstract class LauncherApi {
 
   static Future<Uint8List?> icon(LauncherApp a, {int size = 144}) => _nativeIcon(a, size);
 
+  static Future<Uint8List?> _nativeIcon(LauncherApp a, int size) {
+    final k = '${a.key}@$size';
+    if (_cache.containsKey(k)) {
+      final v = _cache.remove(k);
+      _cache[k] = v; // zuletzt benutzt nach hinten
+      return Future.value(v);
+    }
+    return _pending[k] ??= () async {
+      try {
+        final b = await _channel.invokeMethod<Uint8List>('icon', {'package': a.package, 'class': a.cls, 'profile': a.profile, 'size': size, 'pack': stows.iconPack.value});
+        _cache[k] = b;
+        while (_cache.length > _cacheMax) {
+          _cache.remove(_cache.keys.first);
+        }
+        return b;
+      } finally {
+        unawaited(Future<void>.microtask(() => _pending.remove(k)));
+      }
+    }();
+  }
+
   // ---- Aktionen ---------------------------------------------------------------------------------------------------
 
   /// Startet die App. Gibt eine verständliche Fehlermeldung zurück, wenn das nicht geht, sonst `null`.
