@@ -40,14 +40,14 @@ class AiCalendarGuard {
   /// Alle Regeln, die zu diesem Kalender gehören (die Adresse kann sich in der Schreibweise unterscheiden).
   List<MoveCalRule> _rules(String url) => [
     for (final e in state.withPrefix('cal/').entries)
-      if (_norm(e.key.substring(4)) == _norm(url)) ?MoveCalRule.fromJson(e.value),
+      if (_norm(e.key) == _norm(url)) ?MoveCalRule.fromJson(e.value),
   ];
 
   bool isDuty(String? url) => url != null && url.isNotEmpty && _rules(url).any((r) => r.duty);
 
   bool _released(String url) {
     for (final e in state.withPrefix('aititle/').entries) {
-      if (e.value == true && _norm(e.key.substring(8)) == _norm(url)) return true;
+      if (e.value == true && _norm(e.key) == _norm(url)) return true;
     }
     return false;
   }
