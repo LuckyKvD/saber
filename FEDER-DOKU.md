@@ -2418,3 +2418,7 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Als Startbildschirm geht Feder beim Verlassen nicht mehr selbst ins Bild-in-Bild; das Videofenster gibt es per Knopf.
 - Lang drücken und ziehen ordnet um: App-Regale, Knopfleiste rechts, Widgets der Startseite, Spiele-Übersicht, obere Hauptleiste.
 - Die Fenstersperre aus 1.81.0 ist wieder entfernt, sie wirkte am Freiformfenster nicht.
+
+## Version 1.82.1 – Videofenster wieder wie vor 1.81.0
+- Das eigene Videofenster aus 1.82.0 und die Fenstersperre aus 1.81.0 sind zurückgenommen; das Bild-in-Bild arbeitet wieder wie in 1.80.2.
+- Das Umordnen durch Halten und Ziehen bleibt.

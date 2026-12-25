@@ -44,9 +44,6 @@ class KinoPlayerService extends ChangeNotifier {
   /// Android hat das Feder-Fenster ins System-Bild-in-Bild verkleinert.
   bool inPip = false;
 
-  /// Der Film läuft im eigenen Videofenster über anderen Apps; hier ruht der Spieler.
-  bool external = false;
-
   bool _finishing = false;
   bool _wasPlaying = false;
   Timer? _save;
@@ -71,36 +68,9 @@ class KinoPlayerService extends ChangeNotifier {
         inPip = (call.arguments as bool?) ?? false;
         if (inPip) _pauseLater?.cancel();
         notifyListeners();
-      } else if (call.method == 'window-closed') {
-        final m = (call.arguments as Map).cast<String, dynamic>();
-        await windowClosed(Duration(milliseconds: (m['ms'] as num).toInt()), expand: m['expand'] == true, ended: m['ended'] == true);
       }
     });
   }
-
-  /// Das Videofenster ist zu: Stand merken; großgezogen läuft der Film in Feders Mini-Fenster weiter.
-  @visibleForTesting
-  Future<void> windowClosed(Duration at, {required bool expand, required bool ended}) async {
-    if (!external) return;
-    external = false;
-    final f = file;
-    if (f == null) return;
-    if (ended) {
-      final n = nextFile;
-      if (n == null) return close();
-      mini = true;
-      return open(n);
-    }
-    final total = _externalDuration;
-    if (!f.rel.startsWith('live:') && total > Duration.zero && at > Duration.zero) {
-      await lib.saveProgress(f, at.inMilliseconds, total.inMilliseconds);
-    }
-    if (!expand) return close();
-    mini = true;
-    await open(f, from: f.rel.startsWith('live:') ? null : at);
-  }
-
-  Duration _externalDuration = Duration.zero;
 
   /// Startet [f]. Läuft dieselbe Datei schon, wird einfach weitergespielt.
   Future<void> start({required KinoFile f, required String title, List<KinoFile> queue = const [], String overview = ''}) async {
@@ -109,7 +79,7 @@ class KinoPlayerService extends ChangeNotifier {
     this.queue = queue;
     this.overview = overview;
     mini = false;
-    if (file?.rel == f.rel && !external && (controller != null || remote)) {
+    if (file?.rel == f.rel && (controller != null || remote)) {
       notifyListeners();
       return;
     }
@@ -134,7 +104,6 @@ class KinoPlayerService extends ChangeNotifier {
     final old = controller;
     persist();
     old?.removeListener(_tick);
-    if (external) await _stopWindow();
     file = f;
     error = null;
     controller = null;
@@ -346,7 +315,6 @@ class KinoPlayerService extends ChangeNotifier {
       _leaveRemote();
       await big.close();
     }
-    if (external) await _stopWindow();
     final c = controller;
     c?.removeListener(_tick);
     controller = null;
@@ -366,8 +334,8 @@ class KinoPlayerService extends ChangeNotifier {
   void onAppPaused() {
     if (!active) return;
     persist();
-    // Auf dem zweiten Bildschirm oder im Videofenster läuft der Film weiter.
-    if (remote || external) return;
+    // Auf dem zweiten Bildschirm läuft der Film weiter.
+    if (remote) return;
     _pauseLater?.cancel();
     _pauseLater = Timer(const Duration(milliseconds: 900), () {
       if (!inPip) unawaited(controller?.pause());
@@ -406,42 +374,17 @@ class KinoPlayerService extends ChangeNotifier {
     await _setPip(playing, w, h);
   }
 
-  /// Ins eigene Videofenster über anderen Apps (Knopf). Feder selbst bleibt groß.
+  /// Sofort ins Bild-in-Bild (Knopf).
   Future<bool> enterPip() async {
-    final f = file;
-    final c = controller;
-    if (f == null || c == null) return false;
-    final v = c.value;
     try {
-      persist();
-      final ok = await _pip.invokeMethod<bool>('window', {
-        'uri': f.uri,
-        'startMs': isLive ? 0 : v.position.inMilliseconds,
-        'speed': speed,
-        'w': v.size.width > 0 ? v.size.width.round() : 16,
-        'h': v.size.height > 0 ? v.size.height.round() : 9,
+      final v = controller?.value;
+      final ok = await _pip.invokeMethod<bool>('enter', {
+        'w': (v != null && v.size.width > 0) ? v.size.width.round() : 16,
+        'h': (v != null && v.size.height > 0) ? v.size.height.round() : 9,
       });
-      if (ok != true) return false;
+      return ok ?? false;
     } on Object {
       return false;
-    }
-    external = true;
-    _externalDuration = v.duration;
-    mini = false;
-    c.removeListener(_tick);
-    controller = null;
-    notifyListeners();
-    await c.dispose();
-    await _setPip(false, 16, 9);
-    return true;
-  }
-
-  Future<void> _stopWindow() async {
-    external = false;
-    try {
-      await _pip.invokeMethod<void>('stop');
-    } on Object {
-      // nicht Android: egal
     }
   }
 }

@@ -197,16 +197,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
-        <!-- Videofenster über anderen Apps: eigene Aufgabe, damit nicht Feder selbst klein wird. -->
-        <activity
-            android:name=".VideoWindowActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTask"
-            android:taskAffinity="de.luckykvd.feder.video"
-            android:supportsPictureInPicture="true"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|density|uiMode"
-            android:theme="@android:style/Theme.Black.NoTitleBar" />
         <activity
             android:name=".EmergencyHomeActivity"
             android:exported="false"
