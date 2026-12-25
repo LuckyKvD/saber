@@ -335,7 +335,11 @@ class LauncherChannel(private val activity: Activity) {
         try { if (file.isFile && file.length() > 0) return file.readBytes() } catch (_: Throwable) {}
         val user = userFor(profile)
         val info = launcherApps.getActivityList(pkg, user).firstOrNull { it.componentName.className == cls } ?: return null
-        val own = if (pack.isEmpty()) null else iconPacks.icon(pack, pkg, cls)
+        val own = when (pack) {
+            "" -> null
+            FederStyle.ID -> FederStyle.icon(activity.resources, info.getIcon(0), size)
+            else -> iconPacks.icon(pack, pkg, cls)
+        }
         val d = if (own != null) activity.packageManager.getUserBadgedIcon(own, user) else info.getBadgedIcon(0)
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)

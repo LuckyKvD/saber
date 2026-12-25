@@ -351,7 +351,7 @@ class Stows {
   final gameApps = PlainStow('gameApps', '', volatile: !_isOnMainIsolate);
   final kinoApps = PlainStow('kinoApps', '', volatile: !_isOnMainIsolate);
   /// Selbst geschobene Reihenfolgen (JSON-Listen von Kennungen).
-  /// Symbolpaket für alle Apps (Paketname); leer = Originalsymbole. Nur auf diesem Gerät.
+  /// Symbolpaket für alle Apps (Paketname oder `feder` für den Feder-Stil); leer = Originalsymbole. Nur auf diesem Gerät.
   final iconPack = PlainStow('iconPack', '', volatile: !_isOnMainIsolate);
   final gameOrder = PlainStow('gameOrder', '', volatile: !_isOnMainIsolate);
   final dockOrder = PlainStow('dockOrder', '', volatile: !_isOnMainIsolate);

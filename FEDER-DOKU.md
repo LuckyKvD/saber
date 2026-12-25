@@ -2439,3 +2439,6 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - „Verschieben“ im Menü (Regale und Favoriten in „Alle Apps“), dann den Zielplatz antippen.
 - „Alle Apps“: über das Paletten-Symbol ein installiertes Symbolpaket wählen; es gilt für alle App-Symbole in Feder. Apps ohne passenden Eintrag behalten ihr Original.
 - Das Ändern einzelner Symbole ist entfallen.
+
+## Version 1.85.0 – Feder-Stil für App-Symbole
+- In der Symbolauswahl gibt es „Feder-Stil“: runder cremegelber Grund. Apps mit einfarbiger Symbol-Ebene (ab Android 13) erscheinen dunkelbraun, alle anderen mit verkleinertem Originalsymbol.

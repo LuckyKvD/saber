@@ -147,11 +147,12 @@ Future<void> showIconPackPicker(BuildContext context) async {
         title: const Text('Symbolpaket für alle Apps'),
         children: [
           option('', 'Originalsymbole'),
+          option('feder', 'Feder-Stil'),
           for (final p in packs) option(p.package, p.label),
           if (packs.isEmpty)
             const Padding(
               padding: EdgeInsets.fromLTRB(24, 8, 24, 8),
-              child: Text('Kein Symbolpaket gefunden. Installiere eines aus dem Play Store und öffne diese Auswahl erneut.'),
+              child: Text('Kein weiteres Symbolpaket gefunden. Installiere eines aus dem Play Store und öffne diese Auswahl erneut.'),
             ),
         ],
       );
