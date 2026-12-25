@@ -126,6 +126,17 @@ void main() {
       expect(find.byKey(const Key('game-app-c.other')), findsNothing);
     });
 
+    testWidgets('App-Regal steht unten fest, ohne zu scrollen erreichbar', (t) async {
+      tester(t);
+      await t.pumpWidget(const MaterialApp(home: GamesPage()));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('game-apps-add')).hitTestable(), findsOneWidget);
+      final before = t.getTopLeft(find.byKey(const Key('game-apps-add')));
+      await t.drag(find.byKey(const Key('game-solitaer')), const Offset(0, -200));
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(find.byKey(const Key('game-apps-add'))), before);
+    });
+
     testWidgets('Apps hinzufügen, anordnen und entfernen', (t) async {
       tester(t);
       LauncherApi.apps.value = [app('a.emu', 'Emu A'), app('b.game', 'Spiel B'), app('c.other', 'Andere')];

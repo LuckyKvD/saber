@@ -1,5 +1,6 @@
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/app_shelf.dart';
 import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/games/backgammon_page.dart';
@@ -8,7 +9,6 @@ import 'package:saber/pages/games/chess_page.dart';
 import 'package:saber/pages/games/dame_page.dart';
 import 'package:saber/pages/games/figure_style_dialog.dart';
 import 'package:saber/pages/games/game_icons.dart';
-import 'package:saber/pages/games/game_apps_section.dart';
 import 'package:saber/pages/games/ludo_page.dart';
 import 'package:saber/pages/games/pyrojet_page.dart';
 import 'package:saber/pages/games/maumau_page.dart';
@@ -43,7 +43,9 @@ class _GamesPageState extends State<GamesPage> {
           ),
           IconButton(key: const Key('games-stats'), tooltip: 'Bestenliste', icon: const Icon(Icons.emoji_events_outlined), onPressed: () => showGameStats(context))])],
       ),
-      body: LayoutBuilder(
+      body: AppShelfLayout(
+        kind: AppShelfKind.games,
+        child: LayoutBuilder(
         builder: (context, box) {
           const cols = 2;
           const gap = 12.0;
@@ -108,12 +110,11 @@ class _GamesPageState extends State<GamesPage> {
                     tile('pyrojet', GameIconKind.pyrojet, 'Pyrojet', 'Flugspiel im Stil der 80er', const Color(0xFFD84315), const Color(0xFF6D1B00), () => const PyrojetPage()),
                   ],
                 ),
-                const SizedBox(height: 8),
-                const GameAppsSection(),
               ],
             ),
           );
         },
+        ),
       ),
     );
   }

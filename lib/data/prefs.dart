@@ -349,6 +349,8 @@ class Stows {
 
   /// Eigene Spiele-Regal: Paketnamen installierter Apps/Emulatoren in gewählter Reihenfolge (JSON), nur dieses Gerät.
   final gameApps = PlainStow('gameApps', '', volatile: !_isOnMainIsolate);
+  final kinoApps = PlainStow('kinoApps', '', volatile: !_isOnMainIsolate);
+  final readApps = PlainStow('readApps', '', volatile: !_isOnMainIsolate);
 
   /// Spielgeräusche (Karten, Steine, Würfel).
   final gameSound = PlainStow('gameSound', true, volatile: !_isOnMainIsolate);

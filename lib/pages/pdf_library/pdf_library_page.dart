@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/app_shelf.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/data/pdf_library/pdf_cover_cache.dart';
@@ -205,15 +206,17 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     if (!lib.loaded) return const Center(child: CircularProgressIndicator());
-    if (lib.roots.isEmpty) {
-      return Column(
-        children: [
-          Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.only(right: 4, top: 4), child: _newsButton())),
-          Expanded(child: _emptyState(cs)),
-        ],
-      );
-    }
-    return _shelves(cs);
+    return AppShelfLayout(
+      kind: AppShelfKind.reading,
+      child: lib.roots.isEmpty
+          ? Column(
+              children: [
+                Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.only(right: 4, top: 4), child: _newsButton())),
+                Expanded(child: _emptyState(cs)),
+              ],
+            )
+          : _shelves(cs),
+    );
   }
 
   Widget _newsButton() => ValueListenableBuilder<int?>(

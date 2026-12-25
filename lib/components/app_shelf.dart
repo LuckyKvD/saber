@@ -1,3 +1,4 @@
+import 'package:stow_plain/stow_plain.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
@@ -8,29 +9,83 @@ import 'package:saber/data/launcher/favorites.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/prefs.dart';
 
-/// „Meine Spiele und Emulatoren“: installierte Apps, die du hier wählst und anordnest. Tippen startet die App.
-class GameAppsSection extends StatefulWidget {
-  const GameAppsSection({super.key});
+/// Die drei App-Regale: Spiele, Streamingdienste, Lese-Apps.
+enum AppShelfKind {
+  games('game', 'Meine Spiele und Emulatoren', 'Spiel oder Emulator hinzufügen', 'Spiele und Emulatoren wählen', 'Spiele oder Emulatoren', Icons.sports_esports_outlined),
+  kino('kino', 'Meine Streamingdienste', 'Streaming-App hinzufügen', 'Streaming-Apps wählen', 'Streaming-Apps', Icons.live_tv_outlined),
+  reading('read', 'Meine Lese-Apps', 'Lese-App hinzufügen', 'Lese-Apps wählen', 'Lese-Apps', Icons.menu_book_outlined);
 
-  @override
-  State<GameAppsSection> createState() => _GameAppsSectionState();
+  const AppShelfKind(this.id, this.title, this.addTip, this.pickTitle, this.what, this.icon);
+  final String id, title, addTip, pickTitle, what;
+  final IconData icon;
+
+  PlainStow<String> get stow => switch (this) {
+    games => stows.gameApps,
+    kino => stows.kinoApps,
+    reading => stows.readApps,
+  };
 }
 
-class _GameAppsSectionState extends State<GameAppsSection> {
+/// Oben [child] (scrollt selbst), unten fest das App-Regal mit höchstens drei
+/// Reihen, das selbst weiterscrollt.
+class AppShelfLayout extends StatelessWidget {
+  const AppShelfLayout({super.key, required this.kind, required this.child});
+
+  final AppShelfKind kind;
+  final Widget child;
+
+  static const _header = 53.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = 62 + MediaQuery.textScalerOf(context).scale(12) * 2.6;
+    final three = row * 3 + 2 * 8 + 16;
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Bei offener Tastatur bliebe oben nichts übrig.
+        final show = box.maxHeight >= 300;
+        // Auf niedrigen Bildschirmen (Telefon quer) höchstens die Hälfte.
+        final room = box.maxHeight * 0.5 - _header;
+        return Column(
+          children: [
+            Expanded(child: child),
+            if (show) AppShelf(kind: kind, maxBody: room < three ? room : three),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Installierte Apps, die du hier wählst und anordnest. Tippen startet die App.
+class AppShelf extends StatefulWidget {
+  const AppShelf({super.key, required this.kind, required this.maxBody});
+
+  final AppShelfKind kind;
+
+  /// Höhe, ab der die App-Liste scrollt.
+  final double maxBody;
+
+  @override
+  State<AppShelf> createState() => _AppShelfState();
+}
+
+class _AppShelfState extends State<AppShelf> {
+  AppShelfKind get kind => widget.kind;
   var _arrange = false;
 
   @override
   void initState() {
     super.initState();
     LauncherApi.apps.addListener(_changed);
-    stows.gameApps.addListener(_changed);
+    kind.stow.addListener(_changed);
     if (LauncherApi.apps.value.isEmpty && LauncherApi.supported) unawaited(LauncherApi.refresh());
   }
 
   @override
   void dispose() {
     LauncherApi.apps.removeListener(_changed);
-    stows.gameApps.removeListener(_changed);
+    kind.stow.removeListener(_changed);
     super.dispose();
   }
 
@@ -38,9 +93,9 @@ class _GameAppsSectionState extends State<GameAppsSection> {
     if (mounted) setState(() {});
   }
 
-  List<String> get _packages => GameApps.parse(stows.gameApps.value);
+  List<String> get _packages => GameApps.parse(kind.stow.value);
 
-  void _save(List<String> l) => stows.gameApps.value = GameApps.encode(l);
+  void _save(List<String> l) => kind.stow.value = GameApps.encode(l);
 
   List<LauncherApp> get _mine => LauncherFavorites.favoriteApps(LauncherApi.apps.value, _packages);
 
@@ -55,7 +110,7 @@ class _GameAppsSectionState extends State<GameAppsSection> {
   }
 
   Future<void> _add() async {
-    final chosen = await showDialog<Set<String>>(useRootNavigator: false, context: context, builder: (_) => _GameAppPicker(already: _packages.toSet()));
+    final chosen = await showDialog<Set<String>>(useRootNavigator: false, context: context, builder: (_) => _GameAppPicker(kind: kind, already: _packages.toSet()));
     if (chosen == null || chosen.isEmpty) return;
     _save(GameApps.add(_packages, chosen));
   }
@@ -64,63 +119,64 @@ class _GameAppsSectionState extends State<GameAppsSection> {
   Widget build(BuildContext context) {
     final mine = _mine;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Divider(height: 1),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 4, 0),
           child: Row(
             children: [
-              const Expanded(child: Text('Meine Spiele und Emulatoren', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
+              Expanded(child: Text(kind.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
               if (mine.length > 1)
                 IconButton(
-                  key: const Key('game-apps-arrange'),
+                  key: const Key('${kind.id}-apps-arrange'),
                   tooltip: _arrange ? 'Fertig' : 'Anordnen',
                   icon: Icon(_arrange ? Icons.check : Icons.swap_vert),
                   onPressed: () => setState(() => _arrange = !_arrange),
                 ),
-              IconButton(key: const Key('game-apps-add'), tooltip: 'Spiel oder Emulator hinzufügen', icon: const Icon(Icons.add), onPressed: _add),
+              IconButton(key: const Key('${kind.id}-apps-add'), tooltip: kind.addTip, icon: const Icon(Icons.add), onPressed: _add),
             ],
           ),
         ),
-        if (mine.isEmpty)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
-            child: Text('Noch nichts hier. Tippe auf „+“ und wähle Spiele oder Emulatoren aus deinen installierten Apps. Danach kannst du sie in die Reihenfolge bringen, die du willst.'),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: widget.maxBody),
+          child: mine.isEmpty
+          ? SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Text('Noch nichts hier. Tippe auf „+“ und wähle ${kind.what} aus deinen installierten Apps.'),
           )
-        else if (_arrange)
-          ReorderableListView(
-            key: const Key('game-apps-reorder'),
+        : _arrange
+          ? ReorderableListView(
+            key: const Key('${kind.id}-apps-reorder'),
             shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
             onReorder: (from, to) => _save(GameApps.move([for (final a in mine) a.package], from, to)),
             children: [
               for (var i = 0; i < mine.length; i++)
                 ListTile(
-                  key: Key('game-app-${mine[i].package}'),
-                  leading: _Icon(mine[i], 40),
+                  key: Key('${kind.id}-app-${mine[i].package}'),
+                  leading: _Icon(mine[i], 40, kind.icon),
                   title: Text(mine[i].label),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      IconButton(key: Key('game-app-remove-${mine[i].package}'), tooltip: 'Aus dem Regal nehmen', icon: const Icon(Icons.remove_circle_outline), onPressed: () => _save(GameApps.remove(_packages, mine[i].package))),
+                      IconButton(key: Key('${kind.id}-app-remove-${mine[i].package}'), tooltip: 'Aus dem Regal nehmen', icon: const Icon(Icons.remove_circle_outline), onPressed: () => _save(GameApps.remove(_packages, mine[i].package))),
                       ReorderableDragStartListener(index: i, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle))),
                     ],
                   ),
                 ),
             ],
           )
-        else
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+          : SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
             child: Wrap(
               spacing: 4,
               runSpacing: 8,
               children: [
                 for (final a in mine)
                   InkWell(
-                    key: Key('game-app-${a.package}'),
+                    key: Key('${kind.id}-app-${a.package}'),
                     borderRadius: BorderRadius.circular(12),
                     onTap: () => unawaited(_open(a)),
                     onLongPress: () => setState(() => _arrange = true),
@@ -129,7 +185,7 @@ class _GameAppsSectionState extends State<GameAppsSection> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _Icon(a, 52),
+                          _Icon(a, 52, kind.icon),
                           const SizedBox(height: 4),
                           Text(a.label, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
                         ],
@@ -139,13 +195,16 @@ class _GameAppsSectionState extends State<GameAppsSection> {
               ],
             ),
           ),
+        ),
       ],
     );
   }
 }
 
 class _Icon extends StatelessWidget {
-  const _Icon(this.app, this.size);
+  const _Icon(this.app, this.size, this.fallback);
+
+  final IconData fallback;
 
   final LauncherApp app;
   final double size;
@@ -156,14 +215,16 @@ class _Icon extends StatelessWidget {
       dimension: size,
       child: FutureBuilder(
         future: LauncherApi.icon(app).catchError((Object _) => null),
-        builder: (context, snap) => snap.data == null ? Icon(Icons.sports_esports_outlined, size: size * 0.7) : Image.memory(snap.data!, gaplessPlayback: true),
+        builder: (context, snap) => snap.data == null ? Icon(fallback, size: size * 0.7) : Image.memory(snap.data!, gaplessPlayback: true),
       ),
     );
   }
 }
 
 class _GameAppPicker extends StatefulWidget {
-  const _GameAppPicker({required this.already});
+  const _GameAppPicker({required this.kind, required this.already});
+
+  final AppShelfKind kind;
 
   final Set<String> already;
 
@@ -184,14 +245,14 @@ class _GameAppPickerState extends State<_GameAppPicker> {
     ];
     final shown = _query.trim().isEmpty ? all : [for (final a in all) if (AppSearch.rank(a.label, _query) != null) a];
     return AlertDialog(
-      key: const Key('game-app-picker'),
-      title: const Text('Spiele und Emulatoren wählen'),
+      key: Key('${widget.kind.id}-app-picker'),
+      title: Text(widget.kind.pickTitle),
       content: SizedBox(
         width: 400,
         height: 460,
         child: Column(
           children: [
-            TextField(contextMenuBuilder: federContextMenu, key: const Key('game-app-search'), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'App suchen'), onChanged: (v) => setState(() => _query = v)),
+            TextField(contextMenuBuilder: federContextMenu, key: Key('${widget.kind.id}-app-search'), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'App suchen'), onChanged: (v) => setState(() => _query = v)),
             Expanded(
               child: shown.isEmpty
                   ? const Center(child: Text('Keine passenden Apps gefunden.'))
@@ -200,10 +261,10 @@ class _GameAppPickerState extends State<_GameAppPicker> {
                       itemBuilder: (context, i) {
                         final a = shown[i];
                         return CheckboxListTile(
-                          key: Key('game-pick-${a.package}'),
+                          key: Key('${widget.kind.id}-pick-${a.package}'),
                           dense: true,
                           value: _chosen.contains(a.package),
-                          secondary: _Icon(a, 32),
+                          secondary: _Icon(a, 32, widget.kind.icon),
                           title: Text(a.label),
                           onChanged: (v) => setState(() => v == true ? _chosen.add(a.package) : _chosen.remove(a.package)),
                         );
@@ -215,7 +276,7 @@ class _GameAppPickerState extends State<_GameAppPicker> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
-        FilledButton(key: const Key('game-app-picker-ok'), onPressed: _chosen.isEmpty ? null : () => Navigator.pop(context, _chosen), child: Text('Hinzufügen (${_chosen.length})')),
+        FilledButton(key: const Key('${widget.kind.id}-app-picker-ok'), onPressed: _chosen.isEmpty ? null : () => Navigator.pop(context, _chosen), child: Text('Hinzufügen (${_chosen.length})')),
       ],
     );
   }

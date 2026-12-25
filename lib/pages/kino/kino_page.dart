@@ -1,4 +1,5 @@
 
+import 'package:saber/components/app_shelf.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/pages/kino/mediathek_page.dart';
@@ -198,7 +199,7 @@ class _KinoPageState extends State<KinoPage> {
           ])],
           bottom: const TabBar(tabs: [Tab(text: 'Filme'), Tab(text: 'Serien'), Tab(text: 'Eigene Filme')]),
         ),
-        body: !lib.loaded
+        body: AppShelfLayout(kind: AppShelfKind.kino, child: !lib.loaded
             ? const Center(child: CircularProgressIndicator())
             : !hasRoot
             ? _empty()
@@ -208,7 +209,7 @@ class _KinoPageState extends State<KinoPage> {
                   _resume(),
                   Expanded(child: TabBarView(children: [_grid(KinoCat.film), _grid(KinoCat.serie), _grid(KinoCat.eigene)])),
                 ],
-              ),
+              )),
       ),
     );
   }

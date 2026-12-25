@@ -2406,3 +2406,7 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 - Vor dem Verschieben eines Termins wird die Verbindung geprüft; ohne Verbindung wird nichts geändert.
 - Die Startseite gleicht den Kalenderspeicher mit ab, damit Termine ohne Netz vorhanden sind.
+
+## Version 1.81.0 – App-Regale in Spiele, Kino und Lesestube
+
+- Spiele, Kino und Lesestube haben unten ein festes App-Regal (höchstens drei Reihen, dann scrollt es); oben scrollt der Inhalt für sich.
