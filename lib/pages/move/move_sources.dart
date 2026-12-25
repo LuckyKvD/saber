@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/health_steps.dart';
+import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/move_health_service.dart';
 import 'package:saber/data/move/move_repo.dart';
@@ -73,9 +74,8 @@ class _MoveSourcesPageState extends State<MoveSourcesPage> {
             ),
             for (final g in MoveGroup.values) ...[
               Padding(padding: const EdgeInsets.only(top: 12), child: Text(g.label, style: theme.textTheme.titleSmall)),
-              if (health.sources(g) case final list when list.isEmpty)
-                const ListTile(dense: true, title: Text('Noch keine Werte'))
-              else
+              if (health.sources(g).isEmpty) const ListTile(dense: true, title: Text('Noch keine Werte')),
+              for (final list in [health.sources(g)])
                 for (var i = 0; i < list.length; i++)
                   ListTile(
                     key: Key('move-source-${g.name}-$i'),
