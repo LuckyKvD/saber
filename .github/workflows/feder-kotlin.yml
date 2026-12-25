@@ -39,6 +39,13 @@ jobs:
           echo "ANDROID_NDK_ROOT=$ANDROID_NDK" >> $GITHUB_ENV
           echo "JAVA_HOME=$JAVA_HOME_25_X64" >> $GITHUB_ENV
 
+      # Nur zum Übersetzen: Wegwerf-Schlüssel, der den Lauf nie verlässt. Die echten Signier-Secrets werden hier nicht benutzt.
+      - name: Wegwerf-Schlüssel erzeugen
+        run: |
+          P=$(openssl rand -hex 16)
+          "$JAVA_HOME/bin/keytool" -genkeypair -keystore android/check.jks -storepass "$P" -keypass "$P" -alias check -keyalg RSA -keysize 2048 -validity 2 -dname CN=check
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=check\nstoreFile=../check.jks\n' "$P" "$P" > android/key.properties
+
       - run: flutter config --no-cli-animations
       - run: ./patches/pre/remove_proprietary_dependencies.sh
       - run: patch pubspec.lock < patches/pre/pubspec-fdroid.lock.patch
