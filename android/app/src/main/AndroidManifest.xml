@@ -65,6 +65,10 @@
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="donut"
         tools:replace="android:label,android:allowBackup">
+        <!-- Feder selbst weder geteilt noch als Freiformfenster; gilt ab Android 16 auf großen Bildschirmen nur mit dieser Angabe. -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
             android:exported="false" />
@@ -208,6 +212,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
+            android:resizeableActivity="false"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

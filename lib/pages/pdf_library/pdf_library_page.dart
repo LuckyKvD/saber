@@ -332,24 +332,32 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
           child: Row(
             children: [
               Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final s in shelves)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            key: Key('pdf-shelf-${s.id}'),
-                            label: Text(s.title),
-                            selected: s == shelf,
-                            onSelected: (_) => setState(() {
-                              _shelfId = s.id;
-                              _sub = [];
-                            }),
-                          ),
+                // Lang drücken und ziehen ordnet die Regale um.
+                child: SizedBox(
+                  height: 48,
+                  child: ReorderableListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    buildDefaultDragHandles: false,
+                    onReorder: (from, to) => unawaited(lib.moveShelf(from, to)),
+                    itemCount: shelves.length,
+                    itemBuilder: (context, i) {
+                      final s = shelves[i];
+                      final chip = Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          key: Key('pdf-shelf-${s.id}'),
+                          label: Text(s.title),
+                          selected: s == shelf,
+                          onSelected: (_) => setState(() {
+                            _shelfId = s.id;
+                            _sub = [];
+                          }),
                         ),
-                    ],
+                      );
+                      return s.favorites
+                          ? KeyedSubtree(key: ValueKey(s.id), child: chip)
+                          : ReorderableDelayedDragStartListener(key: ValueKey(s.id), index: i, child: chip);
+                    },
                   ),
                 ),
               ),

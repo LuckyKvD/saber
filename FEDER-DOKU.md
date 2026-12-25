@@ -2410,3 +2410,5 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 ## Version 1.81.0 – App-Regale in Spiele, Kino und Lesestube
 
 - Spiele, Kino und Lesestube haben unten ein festes App-Regal (höchstens drei Reihen, dann scrollt es); oben scrollt der Inhalt für sich.
+- Lesestube: Regale lassen sich durch langes Drücken und Ziehen umordnen (Favoriten bleiben vorn).
+- Feder selbst lässt sich nicht mehr teilen oder als Freiformfenster öffnen.

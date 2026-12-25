@@ -21,6 +21,7 @@ void main() {
     lib.favorites.clear();
     lib.lastOpened.clear();
     lib.sort = PdfSort.name;
+    lib.shelfOrder.clear();
   });
 
   test('Buchfelder: Titel, Ordner, Schlüssel', () {
@@ -39,6 +40,14 @@ void main() {
     expect([for (final x in s.skip(1)) x.title], ['Bücher', 'SD', 'Zeitschriften']);
     // Eine Wurzel ohne PDFs direkt darin ist kein Regal (nur ihre Unterordner).
     expect(s.any((x) => x.rootName == 'Leer'), isFalse);
+  });
+
+  test('Regale lassen sich verschieben, Favoriten bleiben vorn', () async {
+    await lib.moveShelf(3, 1);
+    expect([for (final x in lib.shelves().skip(1)) x.title], ['Zeitschriften', 'Bücher', 'SD']);
+    await lib.moveShelf(2, 0);
+    expect(lib.shelves().first.favorites, isTrue);
+    expect(lib.shelves()[1].title, 'Bücher');
   });
 
   test('Sortierung nach Name, Änderung und zuletzt geöffnet', () {

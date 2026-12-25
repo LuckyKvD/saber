@@ -131,6 +131,9 @@ class PdfLibrary extends ChangeNotifier {
         pageCount
           ..clear()
           ..addAll(((j['pageCount'] as Map?) ?? const {}).cast<String, int>());
+        shelfOrder
+          ..clear()
+          ..addAll(((j['shelfOrder'] as List?) ?? const []).cast<String>());
         sort = PdfSort.values.firstWhere((s) => s.name == j['sort'], orElse: () => PdfSort.name);
         final cached = (j['books'] as List?) ?? const [];
         books = [
@@ -175,6 +178,7 @@ class PdfLibrary extends ChangeNotifier {
       'lastPage': lastPage,
       'pageCount': pageCount,
       'sort': sort.name,
+      'shelfOrder': shelfOrder,
       // Zwischenspeicher der letzten Liste: Regale erscheinen sofort, auch ohne SD-Karte.
       'books': [
         for (final b in books)
@@ -480,8 +484,36 @@ class PdfLibrary extends ChangeNotifier {
       if (seen.add(id)) list.add(PdfShelf(rootName: b.rootName, folder: top));
     }
     // Die Wurzel selbst erscheint nur, wenn PDFs direkt darin liegen (siehe oben).
-    list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    int place(PdfShelf s) {
+      final i = shelfOrder.indexOf(s.id);
+      return i < 0 ? shelfOrder.length : i;
+    }
+
+    list.sort((a, b) {
+      final d = place(a) - place(b);
+      return d != 0 ? d : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    });
     return result..addAll(list);
+  }
+
+  /// Reihenfolge der Regale, wie du sie geschoben hast (Kennungen).
+  final shelfOrder = <String>[];
+
+  /// Verschiebt ein Regal (Zählung mit den Favoriten an Platz 0, die vorn bleiben;
+  /// [to] ist die Zielposition vor dem Entfernen).
+  Future<void> moveShelf(int from, int to) async {
+    final ids = [for (final s in shelves()) if (!s.favorites) s.id];
+    final f = from - 1;
+    var t = to - 1;
+    if (f < 0 || f >= ids.length) return;
+    final id = ids.removeAt(f);
+    if (t > f) t--;
+    ids.insert(t.clamp(0, ids.length).toInt(), id);
+    shelfOrder
+      ..clear()
+      ..addAll(ids);
+    notifyListeners();
+    await _save();
   }
 }
 
