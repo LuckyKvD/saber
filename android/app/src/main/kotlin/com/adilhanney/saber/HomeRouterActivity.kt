@@ -14,6 +14,14 @@ class HomeRouterActivity : Activity() {
         super.onCreate(savedInstanceState)
         val rescue = !StartGuard.ready && StartGuard.attemptAndShouldRescue(this)
         val target = if (rescue) EmergencyHomeActivity::class.java else MainActivity::class.java
+        // Ist Feder gerade das kleine Videofenster, holt es sich selbst wieder groß nach vorn.
+        val feder = MainActivity.running.get()
+        if (!rescue && feder != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && feder.isInPictureInPictureMode) {
+            feder.homeKeyPressed()
+            finish()
+            overridePendingTransition(0, 0)
+            return
+        }
         val i = Intent(this, target).apply {
             action = Intent.ACTION_MAIN
             addCategory(Intent.CATEGORY_HOME)

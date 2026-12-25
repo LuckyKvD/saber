@@ -2422,3 +2422,6 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 ## Version 1.82.1 – Videofenster wieder wie vor 1.81.0
 - Das eigene Videofenster aus 1.82.0 und die Fenstersperre aus 1.81.0 sind zurückgenommen; das Bild-in-Bild arbeitet wieder wie in 1.80.2.
 - Das Umordnen durch Halten und Ziehen bleibt.
+
+## Version 1.82.2 – Home-Taste beim Videofenster
+- Ist Feder gerade das kleine Videofenster und du drückst Home, wird Feder wieder groß und der Film läuft in Feders Mini-Fenster weiter.

@@ -334,9 +334,49 @@ class MainActivity: FlutterFragmentActivity() {
         return b.build()
     }
 
+    // Home-Taste, während Feder selbst das kleine Fenster ist: Feder wieder groß machen,
+    // der Film läuft dann in Feders eigenem Mini-Fenster weiter.
+    private var leavingPip = false
+
+    fun homeKeyPressed() {
+        leavePipForHome()
+        // Geht das kleine Fenster erst durch denselben Tastendruck auf, noch einmal nachsehen.
+        window.decorView.postDelayed({ leavePipForHome() }, 700)
+    }
+
+    private fun leavePipForHome() {
+        if (leavingPip || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isInPictureInPictureMode) return
+        leavingPip = true
+        pipChannel?.invokeMethod("home-from-pip", null)
+        try {
+            // Sonst ginge beim Zurückstellen gleich wieder ein kleines Fenster auf.
+            pipEnabled = false
+            setPictureInPictureParams(pipParams(16, 9))
+        } catch (_: Throwable) {}
+        // Ein kleines Fenster lässt sich nicht direkt vergrößern: nach hinten stellen und neu holen.
+        moveTaskToBack(true)
+        val app = applicationContext
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            leavingPip = false
+            try {
+                app.startActivity(
+                    Intent(app, MainActivity::class.java)
+                        .setAction(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+            } catch (_: Throwable) {}
+        }, 350)
+    }
+
+    companion object {
+        var running = java.lang.ref.WeakReference<MainActivity>(null)
+    }
+
     private fun registerPipChannel(engine: FlutterEngine) {
         val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "de.luckykvd.feder/pip")
         pipChannel = ch
+        running = java.lang.ref.WeakReference(this)
         ch.setMethodCallHandler { call, result ->
             val w = call.argument<Int>("w") ?: 16
             val h = call.argument<Int>("h") ?: 9
@@ -977,7 +1017,12 @@ class MainActivity: FlutterFragmentActivity() {
         // Erst der Druck in Feder selbst geht zur Startseite (Dart speichert dann offene Editoren).
         // Ein Stopp kurz davor stammt vom Home-Druck selbst und zählt nicht.
         val wasAway = stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt > 1000
-        if (intent.hasCategory(Intent.CATEGORY_HOME) && !wasAway) launcher.homePressed()
+        val pinned = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && pinned) {
+            homeKeyPressed()
+        } else if (intent.hasCategory(Intent.CATEGORY_HOME) && !wasAway) {
+            launcher.homePressed()
+        }
         launcher.reapplyHide()
     }
 

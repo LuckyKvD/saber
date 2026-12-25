@@ -64,12 +64,26 @@ class KinoPlayerService extends ChangeNotifier {
     if (_inited) return;
     _inited = true;
     _pip.setMethodCallHandler((call) async {
-      if (call.method == 'pip') {
+      if (call.method == 'home-from-pip') {
+        homeFromPip();
+      } else if (call.method == 'pip') {
         inPip = (call.arguments as bool?) ?? false;
         if (inPip) _pauseLater?.cancel();
         notifyListeners();
       }
     });
+  }
+
+  /// Home-Taste beim Videofenster: Feder wird groß, der Film läuft im Mini-Fenster weiter.
+  @visibleForTesting
+  void homeFromPip() {
+    if (!active) return;
+    _pauseLater?.cancel();
+    inPip = false;
+    mini = true;
+    notifyListeners();
+    // Danach gilt das automatische Bild-in-Bild wieder.
+    Timer(const Duration(seconds: 2), () => unawaited(_syncPip()));
   }
 
   /// Startet [f]. Läuft dieselbe Datei schon, wird einfach weitergespielt.
