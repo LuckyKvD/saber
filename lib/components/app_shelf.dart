@@ -130,12 +130,12 @@ class _AppShelfState extends State<AppShelf> {
               Expanded(child: Text(kind.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
               if (mine.length > 1)
                 IconButton(
-                  key: const Key('${kind.id}-apps-arrange'),
+                  key: Key('${kind.id}-apps-arrange'),
                   tooltip: _arrange ? 'Fertig' : 'Anordnen',
                   icon: Icon(_arrange ? Icons.check : Icons.swap_vert),
                   onPressed: () => setState(() => _arrange = !_arrange),
                 ),
-              IconButton(key: const Key('${kind.id}-apps-add'), tooltip: kind.addTip, icon: const Icon(Icons.add), onPressed: _add),
+              IconButton(key: Key('${kind.id}-apps-add'), tooltip: kind.addTip, icon: const Icon(Icons.add), onPressed: _add),
             ],
           ),
         ),
@@ -148,7 +148,7 @@ class _AppShelfState extends State<AppShelf> {
           )
         : _arrange
           ? ReorderableListView(
-            key: const Key('${kind.id}-apps-reorder'),
+            key: Key('${kind.id}-apps-reorder'),
             shrinkWrap: true,
             buildDefaultDragHandles: false,
             onReorder: (from, to) => _save(GameApps.move([for (final a in mine) a.package], from, to)),
@@ -276,7 +276,7 @@ class _GameAppPickerState extends State<_GameAppPicker> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Abbrechen')),
-        FilledButton(key: const Key('${widget.kind.id}-app-picker-ok'), onPressed: _chosen.isEmpty ? null : () => Navigator.pop(context, _chosen), child: Text('Hinzufügen (${_chosen.length})')),
+        FilledButton(key: Key('${widget.kind.id}-app-picker-ok'), onPressed: _chosen.isEmpty ? null : () => Navigator.pop(context, _chosen), child: Text('Hinzufügen (${_chosen.length})')),
       ],
     );
   }
