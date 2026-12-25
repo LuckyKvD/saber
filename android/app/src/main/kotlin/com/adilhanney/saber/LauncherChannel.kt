@@ -133,10 +133,15 @@ class LauncherChannel(private val activity: Activity) {
                         val cls = call.argument<String>("class")!!
                         val profile = (call.argument<Number>("profile") ?: 0).toLong()
                         val size = call.argument<Int>("size") ?: 144
+                        val pack = call.argument<String>("pack") ?: ""
                         bg.execute {
-                            val bytes = try { icon(pkg, cls, profile, size) } catch (e: Throwable) { null }
+                            val bytes = try { icon(pkg, cls, profile, size, pack) } catch (e: Throwable) { null }
                             ui.post { result.success(bytes) }
                         }
+                    }
+                    "iconPacks" -> bg.execute {
+                        val list = try { iconPacks.installed() } catch (e: Throwable) { emptyList() }
+                        ui.post { result.success(list) }
                     }
                     "launch" -> {
                         launch(call.argument<String>("package")!!, call.argument<String>("class")!!, (call.argument<Number>("profile") ?: 0).toLong())
@@ -315,19 +320,23 @@ class LauncherChannel(private val activity: Activity) {
     private val iconDir by lazy { java.io.File(activity.cacheDir, "launcher-icons").also { it.mkdirs() } }
 
     /** Dateiname im Symbol-Zwischenspeicher; ändert sich mit dem Update-Zeitpunkt der App, damit neue Symbole nachgeladen werden. */
-    private fun iconFile(pkg: String, cls: String, profile: Long, size: Int, updated: Long): java.io.File {
-        val id = (pkg + "/" + cls).hashCode().toUInt().toString(16)
+    private val iconPacks by lazy { IconPacks(activity) }
+
+    private fun iconFile(pkg: String, cls: String, profile: Long, size: Int, updated: Long, pack: String): java.io.File {
+        val id = (pkg + "/" + cls).hashCode().toUInt().toString(16) +
+            if (pack.isEmpty()) "" else "_" + (pack + iconPacks.updated(pack)).hashCode().toUInt().toString(16)
         return java.io.File(iconDir, "${pkg.replace(Regex("[^A-Za-z0-9._-]"), "_")}-$id-$profile-$size-$updated.png")
     }
 
-    private fun icon(pkg: String, cls: String, profile: Long, size: Int): ByteArray? {
+    private fun icon(pkg: String, cls: String, profile: Long, size: Int, pack: String): ByteArray? {
         val updated = try { activity.packageManager.getPackageInfo(pkg, 0).lastUpdateTime } catch (_: Throwable) { 0L }
-        val file = iconFile(pkg, cls, profile, size, updated)
+        val file = iconFile(pkg, cls, profile, size, updated, pack)
         // Zwischenspeicher auf dem Gerät: nach einem Neustart von Feder (z. B. nach „Alle Apps schließen“) erscheinen die Symbole sofort.
         try { if (file.isFile && file.length() > 0) return file.readBytes() } catch (_: Throwable) {}
         val user = userFor(profile)
         val info = launcherApps.getActivityList(pkg, user).firstOrNull { it.componentName.className == cls } ?: return null
-        val d = info.getBadgedIcon(0)
+        val own = if (pack.isEmpty()) null else iconPacks.icon(pack, pkg, cls)
+        val d = if (own != null) activity.packageManager.getUserBadgedIcon(own, user) else info.getBadgedIcon(0)
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         d.setBounds(0, 0, size, size)

@@ -2433,3 +2433,9 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 ## Version 1.83.1 – Videofenster vor dem App-Start
 - Läuft ein Film, öffnet Feder erst das Videofenster und startet dann die App. Lehnt Android das Fenster ab oder schließt es wieder, meldet Feder das unten am Bildschirm.
+
+## Version 1.84.0 – App-Menü mit „Verschieben“, Symbolpakete
+- Langes Drücken auf eine App öffnet auch in den Regalen (Spiele, Kino, Lesestube) das App-Menü.
+- „Verschieben“ im Menü (Regale und Favoriten in „Alle Apps“), dann den Zielplatz antippen.
+- „Alle Apps“: über das Paletten-Symbol ein installiertes Symbolpaket wählen; es gilt für alle App-Symbole in Feder. Apps ohne passenden Eintrag behalten ihr Original.
+- Das Ändern einzelner Symbole ist entfallen.

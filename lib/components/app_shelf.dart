@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:stow_plain/stow_plain.dart';
 import 'package:saber/components/drag_reorder.dart';
+import 'package:saber/components/launcher/app_menu.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
@@ -75,6 +76,25 @@ class AppShelf extends StatefulWidget {
 class _AppShelfState extends State<AppShelf> {
   AppShelfKind get kind => widget.kind;
   var _arrange = false;
+  String? _moving;
+
+  void _menu(LauncherApp a, int count) {
+    unawaited(
+      showAppMenu(
+        context,
+        a,
+        onMove: count > 1 ? () => setState(() => _moving = a.package) : null,
+        onRemove: () => _save(GameApps.remove(_packages, a.package)),
+        removeLabel: 'Aus dem Regal nehmen',
+      ),
+    );
+  }
+
+  void _place(String target) {
+    final from = _moving;
+    setState(() => _moving = null);
+    if (from != null) _save(moveId([for (final x in _mine) x.package], from, target));
+  }
 
   @override
   void initState() {
@@ -129,8 +149,10 @@ class _AppShelfState extends State<AppShelf> {
           padding: const EdgeInsets.fromLTRB(16, 12, 4, 0),
           child: Row(
             children: [
-              Expanded(child: Text(kind.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
-              if (mine.length > 1)
+              Expanded(child: Text(_moving == null ? kind.title : 'Verschieben: Zielplatz antippen', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
+              if (_moving != null)
+                TextButton(key: Key('${kind.id}-apps-move-cancel'), onPressed: () => setState(() => _moving = null), child: const Text('Abbrechen')),
+              if (mine.length > 1 && _moving == null)
                 IconButton(
                   key: Key('${kind.id}-apps-arrange'),
                   tooltip: _arrange ? 'Fertig' : 'Anordnen',
@@ -177,28 +199,25 @@ class _AppShelfState extends State<AppShelf> {
               runSpacing: 8,
               children: [
                 for (final a in mine)
-                  DragReorder(
-                    group: '${kind.id}-apps',
-                    id: a.package,
-                    feedback: _Icon(a, 56, kind.icon),
-                    onStill: () => setState(() => _arrange = true),
-                    onMove: (from, to) => _save(moveId([for (final x in mine) x.package], from, to)),
+                  Opacity(
+                    opacity: _moving == a.package ? 0.35 : 1,
                     child: InkWell(
-                    key: Key('${kind.id}-app-${a.package}'),
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => unawaited(_open(a)),
-                    child: SizedBox(
-                      width: 84,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _Icon(a, 52, kind.icon),
-                          const SizedBox(height: 4),
-                          Text(a.label, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
-                        ],
+                      key: Key('${kind.id}-app-${a.package}'),
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _moving == null ? unawaited(_open(a)) : _place(a.package),
+                      onLongPress: () => _menu(a, mine.length),
+                      child: SizedBox(
+                        width: 84,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _Icon(a, 52, kind.icon),
+                            const SizedBox(height: 4),
+                            Text(a.label, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                   ),
               ],
             ),

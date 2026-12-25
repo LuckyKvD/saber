@@ -517,6 +517,16 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
+        <!-- Symbolpakete -->
+        <intent>
+            <action android:name="org.adw.launcher.THEMES"/>
+        </intent>
+        <intent>
+            <action android:name="com.gau.go.launcherex.theme"/>
+        </intent>
+        <intent>
+            <action android:name="com.novalauncher.THEME"/>
+        </intent>
         <!-- Launcher: alle startbaren Apps (statt QUERY_ALL_PACKAGES) -->
         <intent>
             <action android:name="android.intent.action.MAIN"/>

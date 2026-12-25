@@ -1,8 +1,8 @@
 import 'package:saber/components/theming/feder_context_menu.dart';
+import 'package:saber/components/drag_reorder.dart';
+import 'package:saber/components/launcher/app_menu.dart';
 import 'dart:async';
-import 'dart:ui' as ui;
 
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/launcher/app_badge.dart';
 import 'package:saber/data/launcher/app_folders.dart';
@@ -98,178 +98,22 @@ class _AllAppsPageState extends State<AllAppsPage> {
     if (err != null && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
   }
 
-  void _menu(LauncherApp a) {
-    unawaited(
-      showModalBottomSheet<void>(useRootNavigator: false, 
-        context: context,
-        builder: (ctx) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(title: Text(a.label, style: Theme.of(ctx).textTheme.titleMedium), subtitle: Text(a.package)),
-              ListTile(
-                key: const Key('app-favorite-toggle'),
-                leading: Icon(LauncherApi.favorites.value.contains(a.package) ? Icons.star : Icons.star_border),
-                title: Text(LauncherApi.favorites.value.contains(a.package) ? 'Aus Favoriten entfernen' : 'Zu Favoriten hinzufügen'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  final cur = LauncherApi.favorites.value;
-                  if (!cur.contains(a.package) && cur.length >= LauncherFavorites.maxFavorites) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Höchstens ${LauncherFavorites.maxFavorites} Favoriten. Erst einen entfernen.')));
-                    return;
-                  }
-                  LauncherApi.setFavorites(LauncherFavorites.toggled(cur, a.package));
-                },
-              ),
-              ListTile(
-                key: const Key('app-folder-menu'),
-                leading: const Icon(Icons.folder_outlined),
-                title: Text(AppFolders.folderOf(LauncherApi.folders.value, a.package) == null ? 'In Ordner legen …' : 'Ordner wechseln oder verlassen …'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  unawaited(_chooseFolder(a));
-                },
-              ),
-              ListTile(
-                key: const Key('app-playstore'),
-                leading: const Icon(Icons.shop_outlined),
-                title: const Text('Play Store'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  unawaited(LauncherApi.playStore(a));
-                },
-              ),
-              ListTile(
-                key: const Key('app-icon-change'),
-                leading: const Icon(Icons.brush_outlined),
-                title: const Text('Symbol ändern'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  unawaited(_changeIcon(a));
-                },
-              ),
-              if (LauncherApi.customIcons.value.contains(a.package))
-                ListTile(
-                  key: const Key('app-icon-reset'),
-                  leading: const Icon(Icons.restore),
-                  title: const Text('Originalsymbol wiederherstellen'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    unawaited(LauncherApi.setCustomIcon(a.package, null));
-                  },
-                ),
-              ListTile(
-                key: const Key('app-hide-toggle'),
-                leading: Icon(LauncherApi.hidden.value.contains(a.package) ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                title: Text(LauncherApi.hidden.value.contains(a.package) ? 'Wieder anzeigen' : 'Verstecken'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  final cur = LauncherApi.hidden.value;
-                  final hide = !cur.contains(a.package);
-                  LauncherApi.setHidden(hide ? {...cur, a.package} : ({...cur}..remove(a.package)));
-                  if (hide) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('„${a.label}“ ist versteckt. Oben in „Alle Apps“ kannst du sie wieder einblenden.')));
-                  }
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.info_outline),
-                title: const Text('App-Info (Systemseite)'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  unawaited(LauncherApi.appInfo(a));
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline),
-                title: const Text('Deinstallieren (Systemdialog)'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  unawaited(LauncherApi.uninstall(a));
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  String? _moving;
+
+  void _menu(LauncherApp a, {bool movable = false}) {
+    unawaited(showAppMenu(context, a, onMove: movable ? () => setState(() => _moving = a.package) : null));
   }
 
-  Future<void> _changeIcon(LauncherApp a) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['jpg', 'jpeg', 'png', 'gif', 'webp']);
-      if (file == null) return;
-      final raw = await file.readAsBytes();
-      final codec = await ui.instantiateImageCodec(raw, targetWidth: 192);
-      final frame = await codec.getNextFrame();
-      final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-      if (png == null) throw StateError('png');
-      await LauncherApi.setCustomIcon(a.package, png.buffer.asUint8List());
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Das Bild konnte nicht gelesen werden.')));
-    }
-  }
-
-  Future<void> _chooseFolder(LauncherApp a) async {
-    final folders = LauncherApi.folders.value;
-    final current = AppFolders.folderOf(folders, a.package);
-    const newFolder = '\u0000neu';
-    const leave = '\u0000raus';
-    final pick = await showModalBottomSheet<String>(useRootNavigator: false, 
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            ListTile(title: Text('${a.label} in Ordner', style: Theme.of(ctx).textTheme.titleMedium)),
-            for (final f in folders)
-              if (f.id != current?.id)
-                ListTile(key: Key('folder-pick-${f.id}'), leading: const Icon(Icons.folder_outlined), title: Text(f.name), onTap: () => Navigator.pop(ctx, f.id)),
-            ListTile(key: const Key('folder-pick-new'), leading: const Icon(Icons.create_new_folder_outlined), title: const Text('Neuer Ordner …'), onTap: () => Navigator.pop(ctx, newFolder)),
-            if (current != null) ListTile(key: const Key('folder-pick-leave'), leading: const Icon(Icons.output), title: Text('Aus „${current.name}“ nehmen'), onTap: () => Navigator.pop(ctx, leave)),
-          ],
-        ),
-      ),
-    );
-    if (pick == null || !mounted) return;
-    if (pick == leave) {
-      LauncherApi.setFolders(AppFolders.removeApp(folders, a.package));
-    } else if (pick == newFolder) {
-      final name = await _askName(title: 'Neuer Ordner', initial: '');
-      if (name == null || !mounted) return;
-      final cur = LauncherApi.folders.value;
-      LauncherApi.setFolders(AppFolders.create(cur, name, a.package, id: AppFolders.newId(cur)));
-    } else {
-      LauncherApi.setFolders(AppFolders.addApp(folders, pick, a.package));
-    }
-  }
-
-  Future<String?> _askName({required String title, required String initial}) {
-    final c = TextEditingController(text: initial);
-    return showDialog<String>(useRootNavigator: false, 
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(contextMenuBuilder: federContextMenu, 
-          key: const Key('folder-name'),
-          controller: c,
-          autofocus: true,
-          maxLength: AppFolders.maxNameLength,
-          decoration: const InputDecoration(hintText: 'Name des Ordners'),
-          onSubmitted: (v) => Navigator.pop(ctx, v),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
-          FilledButton(key: const Key('folder-name-ok'), onPressed: () => Navigator.pop(ctx, c.text), child: const Text('OK')),
-        ],
-      ),
-    );
+  /// Zielplatz beim Verschieben eines Favoriten.
+  void _place(String target) {
+    final from = _moving;
+    setState(() => _moving = null);
+    if (from != null) LauncherApi.setFavorites(moveId(LauncherApi.favorites.value, from, target));
   }
 
   /// Neuer Ordner: erst der Name, dann die Apps wählen. Ohne Apps wird kein Ordner angelegt.
   Future<void> _newFolder() async {
-    final name = await _askName(title: 'Neuer Ordner', initial: '');
+    final name = await askFolderName(context, title: 'Neuer Ordner', initial: '');
     if (name == null || !mounted) return;
     final picked = await _pickApps(title: 'Apps für „${AppFolders.cleanName(name)}“', exclude: const {});
     if (picked == null || picked.isEmpty || !mounted) return;
@@ -315,7 +159,7 @@ class _AllAppsPageState extends State<AllAppsPage> {
           onMenu: _menu,
           onAdd: _addToFolder,
           onRename: (cur) async {
-            final name = await _askName(title: 'Ordner umbenennen', initial: cur.name);
+            final name = await askFolderName(context, title: 'Ordner umbenennen', initial: cur.name);
             if (name == null) return;
             LauncherApi.setFolders(AppFolders.rename(LauncherApi.folders.value, cur.id, name));
           },
@@ -344,6 +188,12 @@ class _AllAppsPageState extends State<AllAppsPage> {
       appBar: AppBar(
         title: const Text('Alle Apps'),
         actions: [
+          IconButton(
+            key: const Key('apps-icon-pack'),
+            tooltip: 'Symbolpaket für alle Apps',
+            icon: const Icon(Icons.palette_outlined),
+            onPressed: () => unawaited(showIconPackPicker(context)),
+          ),
           IconButton(
             key: const Key('apps-rail-side'),
             tooltip: stows.launcherRailLeft.value ? 'Leiste nach rechts' : 'Leiste nach links',
@@ -492,8 +342,15 @@ class _AllAppsPageState extends State<AllAppsPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             header(
-              _arrange ? 'Favoriten: zum Verschieben ziehen' : 'Favoriten',
-              trailing: favs.length > 1
+              _moving != null ? 'Favorit verschieben: Zielplatz antippen' : _arrange ? 'Favoriten: zum Verschieben ziehen' : 'Favoriten',
+              trailing: _moving != null
+                  ? TextButton(
+                      key: const Key('apps-move-cancel'),
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                      onPressed: () => setState(() => _moving = null),
+                      child: const Text('Abbrechen'),
+                    )
+                  : favs.length > 1
                   ? TextButton(
                       key: const Key('apps-arrange'),
                       style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
@@ -537,7 +394,11 @@ class _AllAppsPageState extends State<AllAppsPage> {
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: rows, mainAxisExtent: _compactW),
                       itemCount: favs.length,
-                      itemBuilder: (context, i) => _AppTile(compact: true, app: favs[i], onTap: () => _open(favs[i]), onLongPress: () => _menu(favs[i])),
+                      itemBuilder: (context, i) {
+                        final a = favs[i];
+                        final tile = _AppTile(compact: true, app: a, onTap: () => _moving == null ? _open(a) : _place(a.package), onLongPress: () => _menu(a, movable: favs.length > 1));
+                        return _moving == a.package ? Opacity(opacity: 0.35, child: tile) : tile;
+                      },
                     ),
                   );
                 },

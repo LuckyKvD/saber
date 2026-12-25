@@ -168,6 +168,28 @@ void main() {
       expect(GameApps.parse(stows.gameApps.value), ['b.game']);
     });
 
+    testWidgets('Regal: langes Drücken öffnet das Menü, „Verschieben“ und Zielplatz antippen', (t) async {
+      tester(t);
+      LauncherApi.apps.value = [app('a.emu', 'Emu A'), app('b.game', 'Spiel B')];
+      stows.gameApps.value = GameApps.encode(['a.emu', 'b.game']);
+      await t.pumpWidget(const MaterialApp(home: GamesPage()));
+      await t.pumpAndSettle();
+      final first = find.byKey(const Key('game-app-a.emu'));
+      await t.ensureVisible(first);
+      await t.pumpAndSettle();
+      await t.longPress(first);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('app-favorite-toggle')), findsOneWidget);
+      expect(find.byKey(const Key('app-icon-change')), findsNothing);
+      await t.tap(find.byKey(const Key('app-move')));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.byKey(const Key('game-app-b.game')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('game-app-b.game')));
+      await t.pumpAndSettle();
+      expect(GameApps.parse(stows.gameApps.value), ['b.game', 'a.emu']);
+    });
+
     testWidgets('Fehlende App fällt aus dem Regal, bleibt aber gespeichert', (t) async {
       tester(t);
       LauncherApi.apps.value = [app('b.game', 'Spiel B')];

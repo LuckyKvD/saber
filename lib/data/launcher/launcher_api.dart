@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:collection';
-import 'dart:io';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -16,7 +16,6 @@ import 'package:saber/data/launcher/media_state.dart';
 import 'package:saber/data/launcher/launcher_state.dart';
 import 'package:saber/data/launcher/launcher_sync.dart';
 import 'package:saber/data/launcher/message_alert.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Eine startbare App (aus `LauncherApps`, deckt Arbeitsprofile ab).
@@ -201,7 +200,6 @@ abstract class LauncherApi {
   static void loadFolders() {
     folders.value = AppFolders.parse(stows.launcherFolders.value);
     hidden.value = _parseList(stows.launcherHidden.value);
-    customIcons.value = _parseList(stows.launcherIcons.value);
   }
 
   static Set<String> _parseList(String raw) {
@@ -222,28 +220,19 @@ abstract class LauncherApi {
     stows.launcherHidden.value = jsonEncode(v.toList()..sort());
   }
 
-  /// Apps mit eigenem Symbol; das Bild liegt im App-Verzeichnis unter launcher_icons.
-  static final customIcons = ValueNotifier<Set<String>>(const {});
-
-  static Future<File> _iconFile(String pkg) async {
-    final dir = Directory('${(await getApplicationSupportDirectory()).path}/launcher_icons');
-    if (!dir.existsSync()) dir.createSync(recursive: true);
-    return File('${dir.path}/${pkg.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')}.png');
+  /// Installierte Symbolpakete (Paketname und Anzeigename).
+  static Future<List<({String package, String label})>> iconPacks() async {
+    final raw = await _channel.invokeListMethod<Map<Object?, Object?>>('iconPacks') ?? const [];
+    return [for (final m in raw) (package: '${m['package']}', label: '${m['label']}')];
   }
 
-  /// Speichert ein eigenes Symbol (auf 192 px verkleinert) oder entfernt es bei [png] == null.
-  static Future<void> setCustomIcon(String pkg, Uint8List? png) async {
-    final f = await _iconFile(pkg);
-    if (png == null) {
-      if (f.existsSync()) f.deleteSync();
-      customIcons.value = {...customIcons.value}..remove(pkg);
-    } else {
-      await f.writeAsBytes(png, flush: true);
-      customIcons.value = {...customIcons.value, pkg};
-    }
-    _cache.removeWhere((k, _) => k.startsWith('$pkg/'));
-    stows.launcherIcons.value = jsonEncode(customIcons.value.toList()..sort());
+  /// Wählt das Symbolpaket für alle Apps; leer = Originalsymbole.
+  static void setIconPack(String pack) {
+    stows.iconPack.value = pack;
+    _cache.clear();
+    _pending.clear();
     iconRev.value++;
+    apps.value = List.of(apps.value);
   }
 
   /// Zählt hoch, wenn sich ein Symbol geändert hat; Kacheln laden dann neu.
@@ -354,39 +343,7 @@ abstract class LauncherApi {
   static final _cache = LinkedHashMap<String, Uint8List?>();
   static final _pending = <String, Future<Uint8List?>>{};
 
-  static Future<Uint8List?> icon(LauncherApp a, {int size = 144}) {
-    if (customIcons.value.contains(a.package)) {
-      return () async {
-        try {
-          final f = await _iconFile(a.package);
-          if (f.existsSync()) return await f.readAsBytes();
-        } catch (_) {}
-        return _nativeIcon(a, size);
-      }();
-    }
-    return _nativeIcon(a, size);
-  }
-
-  static Future<Uint8List?> _nativeIcon(LauncherApp a, int size) {
-    final k = '${a.key}@$size';
-    if (_cache.containsKey(k)) {
-      final v = _cache.remove(k);
-      _cache[k] = v; // zuletzt benutzt nach hinten
-      return Future.value(v);
-    }
-    return _pending[k] ??= () async {
-      try {
-        final b = await _channel.invokeMethod<Uint8List>('icon', {'package': a.package, 'class': a.cls, 'profile': a.profile, 'size': size});
-        _cache[k] = b;
-        while (_cache.length > _cacheMax) {
-          _cache.remove(_cache.keys.first);
-        }
-        return b;
-      } finally {
-        unawaited(Future<void>.microtask(() => _pending.remove(k)));
-      }
-    }();
-  }
+  static Future<Uint8List?> icon(LauncherApp a, {int size = 144}) => _nativeIcon(a, size);
 
   // ---- Aktionen ---------------------------------------------------------------------------------------------------
 
