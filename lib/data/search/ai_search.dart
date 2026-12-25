@@ -1,4 +1,6 @@
 import 'package:saber/data/ai/ai_client.dart';
+import 'package:saber/data/calendar/cal_model.dart';
+import 'package:saber/data/move/ai_calendar_guard.dart';
 import 'package:saber/data/search/global_search.dart';
 import 'package:saber/data/text_find.dart';
 
@@ -32,7 +34,12 @@ class AiSearch {
   }
 
   /// Ein Kandidat samt dem Text, der gesendet würde.
-  static String excerptOf(GlobalHit h) {
+  /// Termine laufen immer über die Prüfstelle; ohne [guard] bleibt alles gesperrt.
+  static String excerptOf(GlobalHit h, [AiCalendarGuard? guard]) {
+    if (h.kind == GlobalKind.termin) {
+      final o = h.ref;
+      return o is CalOccurrence ? (guard ?? AiCalendarGuard()).occurrenceText(o) : 'Termin – ${h.subtitle}';
+    }
     final parts = [h.title, if (h.subtitle.isNotEmpty) h.subtitle, if (h.snippet.isNotEmpty) h.snippet];
     final t = parts.join(' – ');
     return t.length > maxExcerpt ? '${t.substring(0, maxExcerpt)}…' : t;
@@ -69,7 +76,7 @@ class AiSearch {
       'dich stützt, z. B. [2]. Steht die Antwort nicht in den Ausschnitten, sag das offen und rate nicht. Erfinde keine Fakten, Zahlen, Namen oder Daten. Stelle am Ende keine Rückfrage; sag stattdessen kurz, welche Angabe die Suche eingrenzen würde.';
 
   /// Der Text, der an die KI geht (für die Anzeige vor dem Senden und für den Aufruf identisch).
-  static String prompt(String question, List<GlobalHit> hits, {String? previous}) {
+  static String prompt(String question, List<GlobalHit> hits, {String? previous, AiCalendarGuard? guard}) {
     final b = StringBuffer('Frage: ${question.trim()}\n\n');
     if (previous != null && previous.trim().isNotEmpty) {
       final p = previous.trim();
@@ -78,7 +85,7 @@ class AiSearch {
     b.writeln('Ausschnitte:');
     var total = 0;
     for (var i = 0; i < hits.length; i++) {
-      final e = excerptOf(hits[i]);
+      final e = excerptOf(hits[i], guard);
       if (total + e.length > maxTotalChars) break;
       total += e.length;
       b.writeln('[${i + 1}] (${hits[i].kind.label}) $e');
@@ -91,9 +98,10 @@ class AiSearch {
     String question,
     List<GlobalHit> hits, {
     String? previous,
+    AiCalendarGuard? guard,
     Future<String> Function({required String system, required String user, int maxTokens})? complete,
   }) {
     final c = complete ?? ({required system, required user, maxTokens = 1024}) => AiClient.complete(system: system, user: user, maxTokens: maxTokens);
-    return c(system: system, user: prompt(question, hits, previous: previous), maxTokens: 1024);
+    return c(system: system, user: prompt(question, hits, previous: previous, guard: guard), maxTokens: 1024);
   }
 }

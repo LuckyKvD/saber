@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ai/ai_briefing.dart';
 import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/move/ai_calendar_guard.dart';
 import 'package:saber/data/notify/notice_platform.dart';
 import 'package:saber/data/notify/resume_reminders.dart';
 import 'package:saber/data/weather/weather_service.dart';
@@ -50,14 +51,14 @@ Future<WxPoint?> _ew(String l, DateTime w, bool a) async => const WxPoint(code: 
 void main() {
   test('Briefing sammelt Termine, Aufgaben, Anrufe, Mails und Angefangenes je Zeitraum', () async {
     final host = FakeHost(now: DateTime(2026, 12, 20, 9));
-    final day = await collectBriefing(host, BriefingRange.day, now: DateTime(2026, 12, 20, 9), loadMail: _mail, resume: _resume, eventWeather: _ew);
-    expect(day.events.join('\n'), contains('Besprechung Vorstand'));
-    expect(day.events.join('\n'), isNot(contains('Zahnarzt')));
+    final day = await collectBriefing(host, BriefingRange.day, now: DateTime(2026, 12, 20, 9), loadMail: _mail, resume: _resume, eventWeather: _ew, guard: AiCalendarGuard());
+    expect(day.events.join('\n'), isNot(contains('Besprechung Vorstand')));
+    expect(day.events.join('\n'), contains('Termin'));
     expect(day.tasks.join('\n'), contains('Protokoll schreiben'));
     expect(day.tasks.join('\n'), isNot(contains('Irgendwann')));
     expect(day.unreadMails, 3);
     expect(day.unreadMailLines.single, 'Rechnung Dezember', reason: 'ohne Absender');
-    expect(day.weather.join('\n'), contains('Am Terminort Raum 2'));
+    expect(day.weather.join('\n'), isNot(contains('Raum 2')), reason: 'Ort ohne Freigabe nicht an die KI');
     expect(day.started.length, 2, reason: 'Filme und Bücher, keine Schnellaufnahmen');
     expect(day.notes.join(), contains('Kein Wetter'));
     final titles = [for (final x in day.sections) x.title];
@@ -69,15 +70,16 @@ void main() {
     expect(wx.single.text, contains('Raum 2'), reason: 'Terminort-Wetter als Zeile');
     expect(wx.single.lead, contains('☀️'));
 
-    final week = await collectBriefing(host, BriefingRange.week, now: DateTime(2026, 12, 20, 9), loadMail: _mail, resume: _resume);
-    expect(week.events.join('\n'), contains('Zahnarzt'));
-    expect(week.events.join('\n'), contains('Geburtstag Anna'));
+    final week = await collectBriefing(host, BriefingRange.week, now: DateTime(2026, 12, 20, 9), loadMail: _mail, resume: _resume, guard: AiCalendarGuard());
+    expect(week.events.length, greaterThan(day.events.length));
+    expect(week.events.join('\n'), isNot(contains('Zahnarzt')));
+    expect(week.events.join('\n'), isNot(contains('Geburtstag Anna')));
     expect(week.tasks.join('\n'), contains('Müll rausbringen'));
   });
 
   test('Briefing: gesperrte Mails und keine Anrufberechtigung werden vermerkt, nicht erfunden', () async {
     final host = FakeHost(now: DateTime(2026, 12, 20, 9))..callsAllowed = false;
-    final b = await collectBriefing(host, BriefingRange.day, now: DateTime(2026, 12, 20, 9), loadMail: (n, u) async => const DashMailData(locked: true), resume: const []);
+    final b = await collectBriefing(host, BriefingRange.day, now: DateTime(2026, 12, 20, 9), loadMail: (n, u) async => const DashMailData(locked: true), resume: const [], guard: AiCalendarGuard());
     expect(b.missedCalls, isEmpty);
     expect(b.unreadMails, 0);
     expect(b.notes.join(), contains('gesperrt'));
@@ -97,6 +99,7 @@ void main() {
             resume: _resume,
             eventWeather: _ew,
             platform: platform,
+            guard: AiCalendarGuard(),
             complete: ({required system, required user, maxTokens = 0}) async {
               seen.add(user);
               if (fail != null) return fail();
@@ -120,8 +123,11 @@ void main() {
     expect(find.byKey(const Key('briefing-choose')), findsOneWidget);
     await tester.tap(find.byKey(const Key('briefing-week')));
     await tester.pumpAndSettle();
+    expect(seen, isEmpty, reason: 'erst nach dem Ja zur Vorschau');
+    await tester.tap(find.byKey(const Key('briefing-send')));
+    await tester.pumpAndSettle();
     expect(seen.length, 1);
-    expect(seen.single, contains('Zahnarzt'));
+    expect(seen.single, isNot(contains('Zahnarzt')));
     expect(seen.single, contains('Rechnung Dezember'));
     expect(seen.single, isNot(contains('Frau Muster')));
     expect(seen.single, isNot(contains('example.org')));
@@ -146,6 +152,8 @@ void main() {
     await tester.tap(find.text('Briefing'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('briefing-day')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('briefing-send')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('briefing-result')), findsOneWidget);
     expect(find.byKey(const Key('briefing-summary')), findsNothing);

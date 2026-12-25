@@ -2457,3 +2457,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Wochenansicht: Übernehmen (Fitnesskalender, auch offline), andere Zeit, diese Woche nicht, als Aufgabe, Haken bis sieben Tage rückwirkend, Ersatzzeit nur auf Tipp. Neues Widget „Bewegung“.
 - Tageslicht ist eine grobe Monatstabelle für Mitteleuropa; Regen kommt aus der gespeicherten Vorhersage.
 - Noch nicht enthalten: Health-Connect-Erkennung, Briefing, KI-Schutz dienstlicher Termine, Benachrichtigungen.
+
+## Version 1.86.1 – Termine vor der KI geschützt
+- Eine Prüfstelle (`lib/data/move/ai_calendar_guard.dart`) für Briefing und KI-Suche. Grundsatz: gesperrt, solange nichts freigegeben ist. Ohne Freigabe gehen nur Zeiten an die KI; „Titel an KI“ (Bewegung → Einrichtung → Kalender) gibt einen Kalender frei.
+- „dienstlich“ sticht jede Freigabe: „dienstlicher Termin“, Zeit und höchstens der bereinigte Ort (ohne Links, Adressen, Einwahlnummern, Kennungen). Beschreibung, Teilnehmer, Anhänge und Kalendername gehen nie mit.
+- Steht derselbe Termin in mehreren Kalendern, gilt die strengste Regel.
+- Das Briefing zeigt vor dem Senden den genauen Text („Senden“ oder „Nur Übersicht“).
+- Nicht erfasst: Aufgabentitel, Betreffzeilen ungelesener Mails (auch Einladungen) und die Titel angefangener Filme und Bücher.

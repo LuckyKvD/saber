@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/wheel_picker.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
+import 'package:saber/data/move/ai_calendar_guard.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_repo.dart';
 
@@ -388,6 +389,7 @@ class _CalendarSectionState extends State<_CalendarSection> {
       'cal/${c.url}',
       MoveCalRule(m ?? mode ?? MoveCalMode.block, duty: d ?? duty, location: o ?? location).toJson(),
     );
+    final released = !duty && repo.state.value(AiCalendarGuard.key(c.url)) == true;
     return [
       ListTile(
         contentPadding: EdgeInsets.zero,
@@ -401,14 +403,30 @@ class _CalendarSectionState extends State<_CalendarSection> {
           onChanged: (m) => unawaited(save(m: m)),
         ),
       ),
-      if (mode != MoveCalMode.ignore && mode != null)
-        Wrap(
-          spacing: 8,
-          children: [
-            FilterChip(key: Key('move-duty-${c.url}'), label: const Text('dienstlich'), selected: duty, onSelected: (v) => unawaited(save(d: v))),
-            if (duty) FilterChip(label: const Text('Ort mitgeben'), selected: location, onSelected: (v) => unawaited(save(o: v))),
-          ],
-        ),
+      // Auch ignorierte Kalender stehen im Briefing, deshalb gibt es die KI-Schalter immer.
+      Wrap(
+        spacing: 8,
+        children: [
+          FilterChip(
+            key: Key('move-duty-${c.url}'),
+            label: const Text('dienstlich'),
+            selected: duty,
+            onSelected: (v) async {
+              // „Dienstlich“ nimmt eine frühere Freigabe zurück.
+              if (v) await repo.set(AiCalendarGuard.key(c.url), false);
+              await save(d: v);
+            },
+          ),
+          if (duty) FilterChip(label: const Text('Ort mitgeben'), selected: location, onSelected: (v) => unawaited(save(o: v))),
+          if (!duty)
+            FilterChip(
+              key: Key('move-ai-${c.url}'),
+              label: const Text('Titel an KI'),
+              selected: released,
+              onSelected: (v) => unawaited(repo.set(AiCalendarGuard.key(c.url), v)),
+            ),
+        ],
+      ),
     ];
   }
 }

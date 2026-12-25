@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ai/ai_briefing.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/call_log.dart';
+import 'package:saber/data/move/ai_calendar_guard.dart';
 import 'package:saber/data/notify/notice_platform.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/notify/notices.dart';
@@ -38,7 +39,10 @@ Future<BriefingInput> collectBriefing(
   String? place,
   List<ResumeItem>? resume,
   BriefingEventWeather? eventWeather,
+  AiCalendarGuard? guard,
 }) async {
+  // Was aus den Kalendern an die KI darf; ohne Angabe die eigenen Einstellungen, im Zweifel gesperrt.
+  final g = guard ?? await AiCalendarGuard.load();
   final n = now ?? DateTime.now();
   final today = DateTime(n.year, n.month, n.day);
   final end = range.end(today);
@@ -61,9 +65,22 @@ Future<BriefingInput> collectBriefing(
       if (t.due != null && t.due!.isBefore(end)) t,
   ]..sort((a, b) => a.due!.compareTo(b.due!));
 
+  // Derselbe Termin in mehreren Kalendern: es gilt die strengste Regel.
+  String same(DavEvent e) => '${e.title}|${e.start.millisecondsSinceEpoch}';
+  final strictest = <String, String?>{};
+  for (final e in [...host.events, ...host.monthEvents]) {
+    final old = strictest.containsKey(same(e)) ? strictest[same(e)] : e.calendarUrl;
+    final stricter = g.share(e.calendarUrl).index < g.share(old).index || (g.isDuty(e.calendarUrl) && !g.isDuty(old));
+    strictest[same(e)] = stricter ? e.calendarUrl : old;
+  }
+  String aiTitle(DavEvent e) => g.title(strictest[same(e)], e.title);
+  String aiPlace(DavEvent e) => g.location(strictest[same(e)], e.location);
+
+  // Diese Zeile geht an die KI, nie direkt Titel oder Ort des Termins verwenden.
   String eventLine(DavEvent e) {
     final when = e.allDay ? 'ganztägig' : _time(e.start);
-    return '${day ? '' : '${_date(e.start)} '}$when ${e.title}${(e.location ?? '').isEmpty ? '' : ' (${e.location})'}';
+    final at = aiPlace(e);
+    return '${day ? '' : '${_date(e.start)} '}$when ${aiTitle(e)}${at.isEmpty ? '' : ' ($at)'}';
   }
 
   String taskLine(DavTask t) {
@@ -133,7 +150,10 @@ Future<BriefingInput> collectBriefing(
     try {
       final w = await ew(loc, e.start, e.allDay);
       if (w != null) {
-        weather.add('Am Terminort $loc (${e.title}, ${_date(e.start)}${e.allDay ? '' : ' ${_time(e.start)}'}): ${w.tempText}, ${WxIcons.label(w.code)}, Regen ${w.rain} %');
+        final at = aiPlace(e);
+        if (at.isNotEmpty) {
+          weather.add('Am Terminort $at (${aiTitle(e)}, ${_date(e.start)}${e.allDay ? '' : ' ${_time(e.start)}'}): ${w.tempText}, ${WxIcons.label(w.code)}, Regen ${w.rain} %');
+        }
         weatherRows.add(BriefingRow('${w.emoji} ${_date(e.start)}', '$loc · ${e.title}', trail: '${w.tempText} · 💧 ${w.rain} %'));
       }
     } on Object {
@@ -220,6 +240,7 @@ Future<void> showBriefing(
   List<ResumeItem>? resume,
   BriefingEventWeather? eventWeather,
   DateTime? now,
+  AiCalendarGuard? guard,
 }) async {
   final range = await showDialog<BriefingRange>(
     context: context,
@@ -229,7 +250,8 @@ Future<void> showBriefing(
       content: const Text(
         'Übersicht aus Wetter, Terminen, Aufgaben, verpassten Anrufen, ungelesenen Mails sowie angefangenen Filmen und Lesestücken. '
         'Die Übersicht entsteht in Feder. Ist eine KI eingerichtet, schreibt sie noch eine kurze Einschätzung dazu; dafür gehen '
-        'Betreffzeilen ungelesener Mails (ohne Absender), Termin- und Aufgabentitel samt Ort sowie Titel angefangener Filme und Bücher an den Anbieter.',
+        'Betreffzeilen ungelesener Mails (ohne Absender), Aufgabentitel und Titel angefangener Filme und Bücher an den Anbieter. '
+        'Von Terminen gehen nur die Zeiten hinaus, außer du hast den Kalender freigegeben. Vor dem Senden siehst du den genauen Text.',
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
@@ -238,9 +260,13 @@ Future<void> showBriefing(
     ),
   );
   if (range == null || !context.mounted) return;
-  final input = await collectBriefing(host, range, now: now, loadMail: loadMail, forecast: forecast, place: place, resume: resume, eventWeather: eventWeather);
+  final input = await collectBriefing(host, range, now: now, loadMail: loadMail, forecast: forecast, place: place, resume: resume, eventWeather: eventWeather, guard: guard);
   if (!context.mounted) return;
-  final wantsAi = complete != null || AiClient.configured;
+  var wantsAi = complete != null || AiClient.configured;
+  if (wantsAi) {
+    wantsAi = await _confirmSend(context, AiBriefing.request(input));
+    if (!context.mounted) return;
+  }
   String summary = '';
   var aiFailed = false;
   if (wantsAi) {
@@ -266,6 +292,23 @@ Future<void> showBriefing(
   }
   unawaited(_postNotice(b, platform));
   await showSavedBriefing(context, b);
+}
+
+/// Zeigt den genauen Text, der an die KI ginge. Ohne Ja bleibt es bei der Übersicht.
+Future<bool> _confirmSend(BuildContext context, String text) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      key: const Key('briefing-preview'),
+      title: const Text('An die KI senden?'),
+      content: SizedBox(width: 480, child: SingleChildScrollView(child: Text(text, style: Theme.of(d).textTheme.bodySmall))),
+      actions: [
+        TextButton(key: const Key('briefing-local'), onPressed: () => Navigator.pop(d, false), child: const Text('Nur Übersicht')),
+        FilledButton(key: const Key('briefing-send'), onPressed: () => Navigator.pop(d, true), child: const Text('Senden')),
+      ],
+    ),
+  );
+  return ok ?? false;
 }
 
 Future<void> _postNotice(SavedBriefing b, NoticePlatform? platform) async {

@@ -6,6 +6,7 @@ import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/calendar/cal_model.dart';
 import 'package:saber/data/calendar/cal_repo.dart';
+import 'package:saber/data/move/ai_calendar_guard.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_sync.dart';
@@ -259,6 +260,9 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
       _snack('Zu dieser Frage habe ich lokal nichts gefunden, das ich senden könnte.');
       return;
     }
+    // Ohne Termine braucht es die Einstellungen nicht.
+    final guard = cands.any((c) => c.kind == GlobalKind.termin) ? await AiCalendarGuard.load() : AiCalendarGuard();
+    if (!mounted) return;
     final chosen = {for (var i = 0; i < cands.length; i++) i};
     final send = await showDialog<bool>(
       useRootNavigator: false,
@@ -266,7 +270,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
           final picked = [for (final i in chosen.toList()..sort()) cands[i]];
-          final chars = AiSearch.prompt(q, picked, previous: previous).length;
+          final chars = AiSearch.prompt(q, picked, previous: previous, guard: guard).length;
           return AlertDialog(
             title: const Text('An die KI senden?'),
             content: SizedBox(
@@ -289,7 +293,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
                             value: chosen.contains(i),
                             onChanged: (v) => set(() => v == true ? chosen.add(i) : chosen.remove(i)),
                             title: Text('${cands[i].kind.label}: ${cands[i].title}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                            subtitle: Text(AiSearch.excerptOf(cands[i]), maxLines: 3, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(AiSearch.excerptOf(cands[i], guard), maxLines: 3, overflow: TextOverflow.ellipsis),
                           ),
                       ],
                     ),
@@ -310,7 +314,7 @@ class _GlobalSearchPageState extends State<GlobalSearchPage> {
     setState(() => _busy = true);
     String answer;
     try {
-      answer = await AiSearch.ask(q, picked, previous: previous);
+      answer = await AiSearch.ask(q, picked, previous: previous, guard: guard);
     } on Object catch (e) {
       answer = 'Die KI hat nicht geantwortet: $e';
     } finally {
