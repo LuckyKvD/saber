@@ -2430,3 +2430,6 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Der Knopf verkleinert das Video innerhalb von Feder; Feder bleibt stehen.
 - Startest du aus Feder eine andere App (Knopfleiste, Regale, Alle Apps, Kamera), geht der laufende Film ins Android-Videofenster darüber. Home holt ihn zurück ins kleine Fenster in Feder.
 - Der zweite Knopf für das Bild-in-Bild entfällt.
+
+## Version 1.83.1 – Videofenster vor dem App-Start
+- Läuft ein Film, öffnet Feder erst das Videofenster und startet dann die App. Lehnt Android das Fenster ab oder schließt es wieder, meldet Feder das unten am Bildschirm.

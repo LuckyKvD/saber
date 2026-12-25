@@ -212,8 +212,8 @@ class LauncherChannel(private val activity: Activity) {
                     "openCamera" -> {
                         // Kamera-App des Geräts (bei Samsung die Samsung-Kamera), im Foto-Modus.
                         try {
-                            activity.startActivity(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            videoWindow()
+                            val camera = Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            overVideo { activity.startActivity(camera) }
                             result.success(true)
                         } catch (e: android.content.ActivityNotFoundException) {
                             result.success(false)
@@ -349,8 +349,12 @@ class LauncherChannel(private val activity: Activity) {
 
     private fun launch(pkg: String, cls: String, profile: Long) {
         val user = userFor(profile)
-        launcherApps.startMainActivity(ComponentName(pkg, cls), user, null, null)
-        videoWindow()
+        overVideo { launcherApps.startMainActivity(ComponentName(pkg, cls), user, null, null) }
+    }
+
+    private fun overVideo(start: () -> Unit) {
+        val feder = activity as? MainActivity
+        if (feder != null) feder.launchOverVideo(start) else start()
     }
 
     private fun videoWindow() = (activity as? MainActivity)?.videoWindowAfterLaunch()

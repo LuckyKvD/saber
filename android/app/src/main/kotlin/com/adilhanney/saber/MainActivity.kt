@@ -339,6 +339,8 @@ class MainActivity: FlutterFragmentActivity() {
     private var leavingPip = false
 
     fun homeKeyPressed() {
+        // Beim Öffnen des Videofensters für einen App-Start meldet sich der Startbildschirm: nicht zurückholen.
+        if (SystemClock.elapsedRealtime() - launchAt < 3000) return
         leavePipForHome()
         // Geht das kleine Fenster erst durch denselben Tastendruck auf, noch einmal nachsehen.
         window.decorView.postDelayed({ leavePipForHome() }, 700)
@@ -375,6 +377,33 @@ class MainActivity: FlutterFragmentActivity() {
 
     private var pipW = 16
     private var pipH = 9
+
+    private var launchAt = 0L
+
+    private fun note(text: String) = android.widget.Toast.makeText(applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
+
+    // Erst das Videofenster öffnen, dann die App starten: Nach dem Start ist es für manche Apps zu spät.
+    fun launchOverVideo(start: () -> Unit) {
+        if (!pipEnabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || isInPictureInPictureMode) {
+            start()
+            return
+        }
+        launchAt = SystemClock.elapsedRealtime()
+        val opened = try { enterPictureInPictureMode(pipParams(pipW, pipH)) } catch (_: Throwable) { false }
+        if (!opened) {
+            launchAt = 0L
+            note("Videofenster: Android hat es abgelehnt.")
+            start()
+            return
+        }
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        handler.postDelayed({
+            try { start() } catch (_: Throwable) { note("Die App lässt sich nicht starten.") }
+        }, 450)
+        handler.postDelayed({
+            if (!isInPictureInPictureMode) note("Videofenster: ging auf und wurde wieder geschlossen.")
+        }, 2500)
+    }
 
     // Aus Feder wurde gerade eine andere App gestartet: Läuft ein Film, geht er ins Videofenster darüber.
     fun videoWindowAfterLaunch() {
