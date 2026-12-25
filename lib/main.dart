@@ -1,3 +1,4 @@
+import 'package:saber/data/move/move_service.dart';
 import 'package:saber/pages/import/attach_shared.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/data/archive/archive_inbox.dart';
@@ -385,6 +386,7 @@ void setupBackgroundSync() {
   setupNoticeTask();
   setupMailTask();
   setupAblageTask();
+  setupMoveTask();
   setupWeatherTask();
 
   const uniqueName = 'background-sync';
@@ -491,6 +493,31 @@ void setupWeatherTask() {
   }
 }
 
+const moveTaskName = 'feder-move-sync';
+
+/// „Bewegung“: wartende Änderungen auch im Hintergrund hochladen, sobald die Rubrik benutzt wird.
+void setupMoveTask() {
+  if (!Platform.isAndroid) return;
+  Future<void> apply({bool replace = false}) async {
+    await Future.wait([stows.moveActive.waitUntilRead(), stows.syncMobileData.waitUntilRead(), stows.syncRoaming.waitUntilRead()]);
+    if (!stows.moveActive.value) return Workmanager().cancelByUniqueName(moveTaskName);
+    if (replace) await Workmanager().cancelByUniqueName(moveTaskName);
+    await Workmanager().registerPeriodicTask(
+      moveTaskName,
+      moveTaskName,
+      frequency: const Duration(minutes: 30),
+      existingWorkPolicy: replace ? ExistingPeriodicWorkPolicy.replace : ExistingPeriodicWorkPolicy.keep,
+      constraints: Constraints(networkType: SyncOptions.network(mobile: stows.syncMobileData.value, roaming: stows.syncRoaming.value)),
+    );
+  }
+
+  unawaited(apply());
+  stows.moveActive.addListener(() => unawaited(apply()));
+  for (final s in [stows.syncMobileData, stows.syncRoaming]) {
+    s.addListener(() => unawaited(apply(replace: true)));
+  }
+}
+
 const ablageTaskName = 'feder-ablage-sync';
 
 /// Ablage-Abgleich mit Nextcloud im Hintergrund (Android: frühestens alle 15 Minuten), solange der Schalter an ist.
@@ -573,6 +600,22 @@ void doBackgroundSync() {
     if (task == weatherTaskName) return runWeatherBackground();
     final doneHref = widgetDoneHref(task);
     if (doneHref != null) return runWidgetDone(doneHref);
+    if (task == moveTaskName) {
+      FlavorConfig.setupFromEnvironment();
+      // Vor allem die Gerätekennung muss gelesen sein, sonst entstünde im Hintergrund eine zweite.
+      await Future.wait([
+        stows.key.waitUntilRead(),
+        stows.username.waitUntilRead(),
+        stows.ncPassword.waitUntilRead(),
+        stows.url.waitUntilRead(),
+        stows.allowInsecureConnections.waitUntilRead(),
+        stows.pdfDeviceId.waitUntilRead(),
+        stows.movePending.waitUntilRead(),
+        stows.moveLastSync.waitUntilRead(),
+      ]);
+      await Future.wait([FileManager.init(), workerManager.init(isolatesCount: 1)]);
+      return runMoveBackgroundUpload();
+    }
     FlavorConfig.setupFromEnvironment();
     StrokeOptionsExtension.setDefaults();
     Editor.canRasterPdf = false;

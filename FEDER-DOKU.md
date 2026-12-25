@@ -2445,3 +2445,8 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 ## Version 1.85.1 – Verschieben im Favoriten-Fenster
 - Im Favoriten-Fenster am Apps-Knopf öffnet langes Drücken jetzt das App-Menü, mit „Verschieben“.
+
+## Version 1.86.0 – „Bewegung“: Grunddaten und Geräteabgleich (Phase 1)
+- Neuer Bereich „Bewegung“ im Organizer: Einrichtung in fünf überspringbaren Schritten (Arbeit, Ruhe, geschützte Zeiten, Kalender, Vorhaben), Seite „Abgleich“, „Alle Bewegungsdaten löschen“.
+- Speicher: eigener Stand verschlüsselt im App-Ordner; je Gerät eine Datei `_Bewegung/bewegung.<Gerät>.json`, die wie andere Abgleichdateien lokal und unterwegs verschlüsselt ist. Je Eintrag gewinnt der jüngste Stand; der Änderungsstempel ist immer größer als alles bisher Gesehene (falsche Geräteuhren).
+- Hintergrundlauf (frühestens alle 15 Minuten, eingestellt 30) lädt wartende Änderungen hoch. Stände anderer Geräte holt Feder beim Öffnen.

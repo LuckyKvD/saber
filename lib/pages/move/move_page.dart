@@ -1,0 +1,176 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/move/move_config.dart';
+import 'package:saber/data/move/move_repo.dart';
+import 'package:saber/data/move/move_service.dart';
+import 'package:saber/data/pdf_library/pdf_state_sync.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/move/move_setup.dart';
+
+/// Bereich „Bewegung“ im Organizer.
+class MovePage extends StatefulWidget {
+  const MovePage({super.key, this.repo, this.device});
+
+  /// Für Tests.
+  final MoveRepo? repo;
+  final String? device;
+
+  @override
+  State<MovePage> createState() => _MovePageState();
+}
+
+class _MovePageState extends State<MovePage> {
+  late final repo = widget.repo ?? MoveService.repo;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(repo.sync());
+  }
+
+  String get _me => widget.device ?? PdfStateSync.deviceId;
+
+  Future<void> _open(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  Future<void> _setup([MoveStep step = MoveStep.work]) => _open(MoveSetupPage(repo: repo, first: step));
+
+  Future<void> _wipe() async {
+    final ok = await showDialog<bool>(
+      useRootNavigator: false,
+      context: context,
+      builder: (x) => AlertDialog(
+        title: const Text('Alle Bewegungsdaten löschen?'),
+        content: const Text('Grunddaten, Vorhaben und alles Weitere aus „Bewegung“ wird gelöscht, beim nächsten Abgleich auch auf deinen anderen Geräten. Termine im Kalender bleiben.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Abbrechen')),
+          FilledButton(key: const Key('move-wipe-confirm'), onPressed: () => Navigator.pop(x, true), child: const Text('Löschen')),
+        ],
+      ),
+    );
+    if (ok == true) await repo.wipe();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: repo,
+    builder: (context, _) {
+      final s = repo.state;
+      return ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          if (repo.error case final e?) Card(child: ListTile(leading: const Icon(Icons.error_outline), title: Text(e))),
+          if (!s.hasSetup) ...[
+            const Text('Trag Arbeit, Ruhezeiten, geschützte Zeiten, Kalender und Vorhaben ein. Daraus sucht Feder später freie Lücken.'),
+            const SizedBox(height: 8),
+            FilledButton.icon(key: const Key('move-setup'), icon: const Icon(Icons.play_arrow), label: const Text('Einrichten'), onPressed: () => unawaited(_setup())),
+          ] else
+            for (final step in MoveStep.values)
+              ListTile(
+                key: Key('move-edit-${step.name}'),
+                leading: const Icon(Icons.tune),
+                title: Text(step.title),
+                subtitle: Text(step.hint),
+                onTap: () => unawaited(_setup(step)),
+              ),
+          const Divider(),
+          ListTile(
+            key: const Key('move-sync'),
+            leading: const Icon(Icons.sync),
+            title: const Text('Abgleich'),
+            subtitle: Text(_standLine(repo, _me)),
+            onTap: () => unawaited(_open(MoveSyncPage(repo: repo, device: _me))),
+          ),
+          if (!s.isEmpty)
+            ListTile(key: const Key('move-wipe'), leading: const Icon(Icons.delete_forever_outlined), title: const Text('Alle Bewegungsdaten löschen'), onTap: () => unawaited(_wipe())),
+        ],
+      );
+    },
+  );
+}
+
+String moveWhen(int ms) {
+  if (ms <= 0) return 'noch nie';
+  final d = DateTime.fromMillisecondsSinceEpoch(ms);
+  final now = DateTime.now();
+  final time = moveClock(d.hour * 60 + d.minute);
+  if (d.year == now.year && d.month == now.month && d.day == now.day) return time;
+  return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}. $time';
+}
+
+/// „Stand: 14:10 · Tablet“: der jüngste veröffentlichte Stand.
+String _standLine(MoveRepo repo, String me) {
+  if (repo.peers.isEmpty) return 'Noch kein Stand';
+  final newest = repo.peers.reduce((a, b) => b.at > a.at ? b : a);
+  return 'Stand: ${moveWhen(newest.at)} · ${repo.state.deviceName(newest.device)}';
+}
+
+/// Was wann zwischen den Geräten angekommen ist.
+class MoveSyncPage extends StatelessWidget {
+  const MoveSyncPage({super.key, required this.repo, required this.device});
+
+  final MoveRepo repo;
+  final String device;
+
+  Future<void> _rename(BuildContext context) async {
+    var name = repo.state.value('device/$device') as String? ?? '';
+    final ok = await showDialog<bool>(
+      useRootNavigator: false,
+      context: context,
+      builder: (x) => AlertDialog(
+        title: const Text('Name dieses Geräts'),
+        content: TextFormField(key: const Key('move-device-name'), initialValue: name, autofocus: true, onChanged: (v) => name = v),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(x), child: const Text('Abbrechen')),
+          FilledButton(key: const Key('move-device-ok'), onPressed: () => Navigator.pop(x, true), child: const Text('Speichern')),
+        ],
+      ),
+    );
+    if (ok == true) await repo.set('device/$device', name.trim().isEmpty ? null : name.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Bewegung: Abgleich')),
+    body: ListenableBuilder(
+      listenable: Listenable.merge([repo, stows.movePending, stows.moveLastSync]),
+      builder: (context, _) {
+        final s = repo.state;
+        final ids = {device, for (final p in repo.peers) p.device}.toList()..sort();
+        final isBig = MediaQuery.sizeOf(context).shortestSide >= 600;
+        return ListView(
+          padding: const EdgeInsets.all(12),
+          children: [
+            if (!stows.loggedIn) const Card(child: ListTile(leading: Icon(Icons.cloud_off), title: Text('Nicht bei Nextcloud angemeldet oder Feder gesperrt: Es wird nicht abgeglichen.'))),
+            if (repo.error case final e?) Card(child: ListTile(leading: const Icon(Icons.error_outline), title: Text(e))),
+            for (final id in ids)
+              ListTile(
+                leading: Icon(id == device ? Icons.smartphone : Icons.devices_other),
+                title: Text('${s.deviceName(id)}${id == device ? ' (dieses Gerät)' : ''}${s.mainDevice == id ? ' · Hauptgerät' : ''}'),
+                subtitle: Text(_line(id)),
+                trailing: id == device ? IconButton(key: const Key('move-device-rename'), icon: const Icon(Icons.edit_outlined), onPressed: () => unawaited(_rename(context))) : null,
+              ),
+            SwitchListTile(
+              key: const Key('move-main-device'),
+              title: const Text('Dieses Gerät ist das Hauptgerät'),
+              subtitle: s.mainDevice.isEmpty && isBig ? const Text('Vorschlag: ja, das ist der große Bildschirm.') : null,
+              value: s.mainDevice == device,
+              onChanged: (v) => unawaited(repo.set('mainDevice', v ? device : null)),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(key: const Key('move-sync-now'), icon: const Icon(Icons.sync), label: const Text('Jetzt abgleichen'), onPressed: () => unawaited(MoveService.syncNow())),
+          ],
+        );
+      },
+    ),
+  );
+
+  String _line(String id) {
+    final peer = repo.peers.where((p) => p.device == id).firstOrNull;
+    if (peer?.error case final e?) return 'Datei $e';
+    if (id != device) return 'Stand: ${moveWhen(peer?.at ?? 0)}';
+    final pending = stows.movePending.value ? 'Änderungen warten auf das Hochladen' : 'nichts wartet';
+    return '$pending · zuletzt hochgeladen: ${moveWhen(max(0, stows.moveLastSync.value))}';
+  }
+}

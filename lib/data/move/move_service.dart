@@ -1,0 +1,179 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:logging/logging.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/crypto/local_crypto.dart';
+import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/move/move_repo.dart';
+import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/pdf_library/pdf_state_sync.dart';
+import 'package:saber/data/prefs.dart';
+
+/// Eigener Stand im App-Ordner: verschlüsselt, sobald die Feder-Verschlüsselung aktiv ist, und in einem Zug ersetzt.
+class FileMoveStore implements MoveStore {
+  FileMoveStore({this.directory});
+
+  final Directory? directory;
+
+  Future<File> _file() async => File('${(directory ?? await getApplicationSupportDirectory()).path}/move_state.fdl');
+
+  @override
+  Future<String?> load() async {
+    final f = await _file();
+    if (!await f.exists()) return null;
+    var bytes = await f.readAsBytes();
+    if (LocalCrypto.isEncrypted(bytes)) {
+      await LocalCrypto.ensureReady();
+      if (!LocalCrypto.isActive) throw const FileSystemException('gesperrt');
+      bytes = await LocalCrypto.decrypt(bytes);
+    }
+    return utf8.decode(bytes);
+  }
+
+  @override
+  Future<void> save(String text) async {
+    final f = await _file();
+    await f.parent.create(recursive: true);
+    var bytes = utf8.encode(text);
+    await LocalCrypto.ensureReady();
+    if (LocalCrypto.isActive) bytes = await LocalCrypto.encrypt(bytes);
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(f.path);
+  }
+}
+
+/// Austauschdateien im Notizordner; sie laufen durch den normalen, verschlüsselten Feder-Sync.
+class FileMoveExchange implements MoveExchange {
+  static const dirName = '_Bewegung';
+  static final _name = RegExp(r'^bewegung\.([A-Za-z0-9]+)\.json$');
+
+  static String pathFor(String device) => '/$dirName/bewegung.$device.json';
+
+  @override
+  Future<Map<String, String?>> readAll() async {
+    final dir = Directory('${FileManager.documentsDirectory}/$dirName');
+    if (!dir.existsSync()) return {};
+    final out = <String, String?>{};
+    for (final f in dir.listSync().whereType<File>()) {
+      final m = _name.firstMatch(f.path.split(Platform.pathSeparator).last);
+      if (m == null) continue;
+      try {
+        final bytes = await FileManager.readFile(pathFor(m.group(1)!));
+        out[m.group(1)!] = bytes == null ? null : utf8.decode(bytes);
+      } on Object {
+        out[m.group(1)!] = null;
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<void> write(String device, String text) => FileManager.writeFile(pathFor(device), utf8.encode(text), awaitWrite: true);
+}
+
+/// Bindet die Bewegungsdaten an die App: Abgleich beim Öffnen und Verlassen, nach Änderungen und im Hintergrund.
+abstract class MoveService {
+  static final _log = Logger('Bewegung');
+
+  static MoveRepo? _repo;
+  static MoveRepo get repo => _repo ??= MoveRepo(store: FileMoveStore(), exchange: FileMoveExchange(), device: () => PdfStateSync.deviceId);
+
+  /// Nur für Tests.
+  @visibleForTesting
+  static set repo(MoveRepo? r) => _repo = r;
+
+  static Timer? _timer;
+  static var _started = false;
+  static DateTime? _lastFetch;
+
+  static void start() {
+    if (_started) return;
+    _started = true;
+    _hook(repo);
+    FileManager.fileWriteStream.stream.listen((op) {
+      if (op.filePath.startsWith('/${FileMoveExchange.dirName}/')) schedule();
+    });
+    syncer.uploader.transferStream.listen((file) {
+      if (_isOwn(file.relativeLocalPath)) _uploaded();
+    });
+    WidgetsBinding.instance.addObserver(_Lifecycle());
+    schedule(delay: const Duration(seconds: 8));
+  }
+
+  static void _hook(MoveRepo r) {
+    r.onLocalChange = schedule;
+    r.onPublished = () async {
+      stows.movePending.value = true;
+      stows.moveActive.value = true;
+    };
+  }
+
+  static bool _isOwn(String path) => path.replaceAll('\\', '/').endsWith(FileMoveExchange.pathFor(PdfStateSync.deviceId));
+
+  static void _uploaded() {
+    stows.movePending.value = false;
+    stows.moveLastSync.value = DateTime.now().millisecondsSinceEpoch;
+  }
+
+  static void schedule({Duration delay = const Duration(seconds: 4)}) {
+    _timer?.cancel();
+    _timer = Timer(delay, () => unawaited(repo.sync()));
+  }
+
+  /// Knopf „Jetzt abgleichen“: Dateien der anderen holen, eigene veröffentlichen und hochladen.
+  static Future<void> syncNow() async {
+    if (stows.loggedIn) syncer.downloader.refresh();
+    await repo.sync();
+    if (stows.loggedIn && stows.movePending.value) await syncer.uploader.enqueueRel(FileMoveExchange.pathFor(PdfStateSync.deviceId));
+  }
+
+  static void _resumed() {
+    if (repo.state.isEmpty) return;
+    final now = DateTime.now();
+    // Feder ist der Startbildschirm und wird ständig geöffnet: höchstens alle 5 Minuten beim Server fragen.
+    if (stows.loggedIn && (_lastFetch == null || now.difference(_lastFetch!) > const Duration(minutes: 5))) {
+      _lastFetch = now;
+      unawaited(syncNow().catchError((Object e) => _log.warning('Abgleich fehlgeschlagen')));
+    } else {
+      schedule();
+    }
+  }
+}
+
+class _Lifecycle extends WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) MoveService._resumed();
+    if (state == AppLifecycleState.paused && !MoveService.repo.state.isEmpty) unawaited(MoveService.repo.sync());
+  }
+}
+
+/// Hintergrundlauf: eigene Änderungen veröffentlichen und hochladen. Ohne Schlüssel bleibt alles liegen
+/// und geht beim nächsten Öffnen hinaus.
+Future<bool> runMoveBackgroundUpload() async {
+  if (!stows.loggedIn) return true;
+  final repo = MoveService.repo;
+  repo.onPublished = () async => stows.movePending.value = true;
+  await repo.sync();
+  if (!stows.movePending.value) return true;
+  final path = FileMoveExchange.pathFor(PdfStateSync.deviceId);
+  final done = Completer<bool>();
+  final sub = syncer.uploader.transferStream.listen((file) {
+    if (file.relativeLocalPath.replaceAll('\\', '/').endsWith(path) && !done.isCompleted) done.complete(true);
+  });
+  try {
+    await syncer.uploader.enqueueRel(path);
+    final ok = await done.future.timeout(const Duration(minutes: 2), onTimeout: () => false);
+    if (ok) {
+      stows.movePending.value = false;
+      stows.moveLastSync.value = DateTime.now().millisecondsSinceEpoch;
+    }
+  } finally {
+    await sub.cancel();
+  }
+  return true;
+}

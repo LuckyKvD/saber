@@ -353,6 +353,10 @@ class Stows {
   /// Selbst geschobene Reihenfolgen (JSON-Listen von Kennungen).
   /// Symbolpaket für alle Apps (Paketname oder `feder` für den Feder-Stil); leer = Originalsymbole. Nur auf diesem Gerät.
   final iconPack = PlainStow('iconPack', '', volatile: !_isOnMainIsolate);
+  /// Rubrik „Bewegung“: eingerichtet (Hintergrundlauf an), wartende Übertragung, letzte erfolgreiche Übertragung.
+  final moveActive = PlainStow('moveActive', false, volatile: !_isOnMainIsolate);
+  final movePending = PlainStow('movePending', false, volatile: !_isOnMainIsolate);
+  final moveLastSync = PlainStow('moveLastSync', 0, volatile: !_isOnMainIsolate);
   final gameOrder = PlainStow('gameOrder', '', volatile: !_isOnMainIsolate);
   final dockOrder = PlainStow('dockOrder', '', volatile: !_isOnMainIsolate);
   final navOrder = PlainStow('navOrder', '', volatile: !_isOnMainIsolate);

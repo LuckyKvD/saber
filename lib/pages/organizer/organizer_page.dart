@@ -5,10 +5,11 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/calc/calc_page.dart';
 import 'package:saber/pages/calendar/calendar_page.dart';
 import 'package:saber/pages/mail/mail_home.dart';
+import 'package:saber/pages/move/move_page.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
 import 'package:saber/pages/tasks/tasks_page.dart';
 
-enum OrganizerTab { mail, calendar, todo, contacts, calc }
+enum OrganizerTab { mail, calendar, todo, contacts, calc, move }
 
 /// Reihenfolge der Bereiche nach der gespeicherten Einstellung. Unbekannte Namen fallen weg, fehlende kommen hinten dazu.
 List<OrganizerTab> organizerOrderFrom(String saved) {
@@ -72,6 +73,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
     OrganizerTab.todo: ('To-Do', Icons.checklist),
     OrganizerTab.contacts: ('Kontakte', Icons.contacts_outlined),
     OrganizerTab.calc: ('Rechner', Icons.calculate_outlined),
+    OrganizerTab.move: ('Bewegung', Icons.directions_walk),
   };
 
   static const _pipOf = {
@@ -91,6 +93,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
       OrganizerTab.contacts => const ContactsHost(),
       OrganizerTab.mail => const MailHome(),
       OrganizerTab.calc => const CalcPage(),
+      OrganizerTab.move => const MovePage(),
     };
   }
 
@@ -159,7 +162,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
                     // Lange drücken öffnet den Bereich als schwebendes Fenster.
                     child: GestureDetector(
                       key: Key('org-pip-${e.key.name}'),
-                      onLongPress: () => FederPip.open(_pipOf[e.key]!),
+                      onLongPress: _pipOf[e.key] == null ? null : () => FederPip.open(_pipOf[e.key]!),
                       child: ChoiceChip(
                       key: Key('org-tab-${e.key.name}'),
                       avatar: e.key == OrganizerTab.mail
