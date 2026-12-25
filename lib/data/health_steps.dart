@@ -60,6 +60,25 @@ class StepsStatus {
 
   bool get available => sdk == sdkAvailable;
 
+  /// Derselbe Stand mit anderer Schrittzahl.
+  StepsStatus withTotal(int total) => StepsStatus(
+    sdk: sdk,
+    granted: granted,
+    background: background,
+    state: state,
+    total: total,
+    goal: goal,
+    mode: mode,
+    selected: selected,
+    sources: sources,
+    systolic: systolic,
+    diastolic: diastolic,
+    bpAt: bpAt,
+    pulse: pulse,
+    spo2: spo2,
+    spo2At: spo2At,
+  );
+
   factory StepsStatus.fromMap(Map<Object?, Object?> m) {
     int i(Object? v, int d) => v is num ? v.toInt() : d;
     final src = <StepsSource>[];
@@ -128,6 +147,23 @@ abstract final class HealthSteps {
 
   static Future<StepsStatus?> save({required int goal, required String mode, required Set<String> sources}) =>
       _call('config', {'goal': goal, 'mode': mode, 'sources': sources.toList()});
+
+  /// Fragt zusätzlich die Leserechte für „Bewegung“ an.
+  static Future<StepsStatus?> moveRequest() => _call('moveRequest');
+
+  /// Tageswerte je App für „Bewegung“.
+  static Future<Map<Object?, Object?>?> moveDays(int days) async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<Map<Object?, Object?>>('moveDays', {'days': days});
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  static Future<void> ranking(List<String> apps) => _call('ranking', {'apps': apps});
 
   static Future<void> openHealthConnect() async {
     if (!Platform.isAndroid) return;

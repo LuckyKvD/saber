@@ -25,8 +25,11 @@ class BriefingRow {
 
 /// Ein Abschnitt der Übersicht mit Symbol, Titel und Zeilen; [empty] steht, wenn es keine Zeilen gibt.
 class BriefingSection {
-  const BriefingSection(this.icon, this.title, this.rows, {this.empty = ''});
+  const BriefingSection(this.icon, this.title, this.rows, {this.empty = '', this.private = false});
   final String icon, title, empty;
+
+  /// Vertraulich (Gesundheit): eingeklappt, wird weder gespeichert noch kopiert noch gemeldet.
+  final bool private;
   final List<BriefingRow> rows;
 }
 
@@ -35,7 +38,7 @@ String briefingPlain(BriefingRange range, List<BriefingSection> sections, {Strin
   final b = StringBuffer();
   if (summary.trim().isNotEmpty) b.writeln('${summary.trim()}\n');
   for (final s in sections) {
-    if (s.rows.isEmpty && s.empty.isEmpty) continue;
+    if (s.private || (s.rows.isEmpty && s.empty.isEmpty)) continue;
     b.writeln('${s.icon} ${s.title}');
     if (s.rows.isEmpty) {
       b.writeln('   ${s.empty}');
@@ -63,12 +66,17 @@ class BriefingInput {
     this.started = const [],
     this.notes = const [],
     this.sections = const [],
+    this.movement = const [],
+    this.health = const [],
   });
 
   final BriefingRange range;
   final DateTime today;
   final List<String> events, tasks, missedCalls, weather, unreadMailLines, started, notes;
   final int unreadMails;
+
+  /// Zeilen aus „Bewegung“ und Gesundheit; gehen nur mit eigenem Schalter an die KI.
+  final List<String> movement, health;
 
   /// Die fertige, gegliederte Übersicht (wird ohne KI angezeigt).
   final List<BriefingSection> sections;
@@ -98,7 +106,14 @@ class AiBriefing {
   static String _iso(DateTime d) => '${d.year}-${_two(d.month)}-${_two(d.day)}';
   static String weekday(DateTime d) => const ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][d.weekday - 1];
 
-  static String request(BriefingInput i) {
+  /// Zusatz zum Auftrag, wenn Bewegungs- oder Gesundheitsangaben mitgehen.
+  static const goalsSystem =
+      ' Zusätzlich bekommst du Angaben zu Bewegung und Gesundheit. Dafür darfst du ausführlicher werden (bis etwa zwölf Sätze): '
+      'Ordne die Werte im Vergleich zum Zeitraum davor ein, nenne erkennbare Muster und schlage konkrete nächste Schritte vor, die zu den Zielen passen. '
+      'Stelle keine Diagnose und bewerte keine Krankheiten; bei auffälligen Werten rate nur dazu, sie ärztlich ansehen zu lassen. '
+      'Keine Vorwürfe, nichts erfinden, nur die genannten freien Zeiten vorschlagen.';
+
+  static String request(BriefingInput i, {bool movement = false, bool health = false}) {
     String block(String h, List<String> l) => '$h\n${l.isEmpty ? '(keine)' : l.map((e) => '- $e').join('\n')}';
     final mail = i.unreadMails == 0
         ? 'Ungelesene Mails: keine'
@@ -107,6 +122,8 @@ class AiBriefing {
         '${block('Wetter:', i.weather)}\n\n${block('Termine:', i.events)}\n\n${block('Aufgaben:', i.tasks)}\n\n'
         '${block('Verpasste Anrufe:', i.missedCalls)}\n\n$mail\n\n'
         '${block('Angefangene Filme, Serien und Lesestücke:', i.started)}'
+        '${movement && i.movement.isNotEmpty ? '\n\n${block('Bewegung:', i.movement)}' : ''}'
+        '${health && i.health.isNotEmpty ? '\n\n${block('Gesundheitswerte:', i.health)}' : ''}'
         '${i.notes.isEmpty ? '' : '\n\nHinweise zur Datenlage:\n${i.notes.map((e) => '- $e').join('\n')}'}';
   }
 }
@@ -131,6 +148,7 @@ class SavedBriefing {
     'n': notes,
     'x': [
       for (final s in sections)
+        if (!s.private)
         {
           'i': s.icon,
           't': s.title,

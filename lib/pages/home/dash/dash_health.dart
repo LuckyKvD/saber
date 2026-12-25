@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/dash/dash_layout.dart';
 import 'package:saber/data/health_steps.dart';
+import 'package:saber/data/move/move_today.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
 
@@ -65,6 +66,7 @@ class DashHealthCard extends StatefulWidget {
 
 class _DashHealthCardState extends State<DashHealthCard> {
   StepsStatus? _s;
+  var _body = const MoveToday();
   bool _loaded = false;
   Timer? _timer;
 
@@ -83,9 +85,11 @@ class _DashHealthCardState extends State<DashHealthCard> {
 
   Future<void> _load([Future<StepsStatus?>? call]) async {
     final s = await (call ?? dashHealthLoad());
+    final t = await moveToday(DateTime.now());
     if (!mounted) return;
     setState(() {
-      _s = s;
+      _body = t;
+      _s = s == null ? null : moveApply(s, t);
       _loaded = true;
     });
   }
@@ -156,6 +160,8 @@ class _DashHealthCardState extends State<DashHealthCard> {
       final txt = v == v.roundToDouble() ? '${v.round()} %' : '${v.toStringAsFixed(1).replaceAll('.', ',')} %';
       items.add(item(const Key('gesundheit-sauerstoff'), Icons.air, txt, hint: s.spo2At == null ? null : dashHealthWhen(s.spo2At!, now)));
     }
+    if (_body.weight case final w?) items.add(item(const Key('gesundheit-gewicht'), Icons.monitor_weight_outlined, moveKg(w)));
+    if (_body.fat case final f?) items.add(item(const Key('gesundheit-koerperfett'), Icons.percent, movePercent(f)));
     if (items.isEmpty) {
       return widget.editing ? _note(context, 'Gesundheit: keine Werte in Health Connect gefunden.') : const SizedBox.shrink();
     }

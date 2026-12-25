@@ -7,6 +7,8 @@ import 'package:saber/data/default_targets.dart';
 import 'package:saber/data/health_steps.dart';
 import 'package:saber/data/move/calendar_busy.dart';
 import 'package:saber/data/move/gap_finder.dart';
+import 'package:saber/data/move/move_health.dart';
+import 'package:saber/data/move/move_report.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
@@ -79,22 +81,30 @@ Future<MoveSnapshot> readMoveWeek(MoveRepo repo, MoveSources src) async {
   final state = repo.state;
   final view = readMoveCalendar(state: state, occurrences: await src.occurrences(monday, end), from: monday, to: end, myAddresses: await src.myAddresses());
   final week = moveDateKey(monday);
+  final health = MoveHealth(state);
+  final tracked = health.stepsOn(now);
+  final counted = await src.steps();
   final input = MoveInput(
     now: now,
     config: state,
     busy: view.busy,
     planned: [for (final p in view.planned) MovePlanned(p.goal, p.start, p.end)],
-    done: moveDone(state),
+    done: moveAllDone(state, monday, end),
     skipped: {for (final g in state.goals) if (state.value('skip/$week/${g.id}') == true) g.id},
     holidays: view.holidays,
     vacation: view.vacation,
     dry: src.dry,
   );
-  return MoveSnapshot(input, view, planWeek(input), await src.steps());
+  // Die Schrittzahl der gewählten Quelle gilt; das Ziel bleibt das des Schritte-Widgets.
+  final steps = tracked == null ? counted : (steps: tracked, goal: counted?.goal ?? 10000);
+  return MoveSnapshot(input, view, planWeek(input), steps, ask: health.recognize(monday, end).ask);
 }
 
 class MoveSnapshot {
-  MoveSnapshot(this.input, this.view, this.plans, this.steps);
+  MoveSnapshot(this.input, this.view, this.plans, this.steps, {this.ask = const []});
+
+  /// Unsichere Runden: (Vorhaben, Runde).
+  final List<(String, MoveWalk)> ask;
 
   final MoveInput input;
   final MoveCalendarView view;
@@ -324,6 +334,28 @@ class _MoveWeekViewState extends State<MoveWeekView> {
             if (data.steps case final s?) Chip(label: Text('Schritte heute: ${s.steps} von ${s.goal}')),
           ],
         ),
+        for (final (goal, w) in data.ask)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.help_outline),
+              title: Text('${_goalName(goal)} am ${moveWeekdays[w.date.weekday - 1]} um ${moveClock(w.start)}?'),
+              subtitle: Wrap(
+                spacing: 8,
+                children: [
+                  FilledButton(key: Key('move-walk-yes-$goal'), onPressed: () => unawaited(repo.set('done/$goal/${moveDateKey(w.date)}', true)), child: const Text('Ja, zählt')),
+                  OutlinedButton(key: Key('move-walk-no-$goal'), onPressed: () => unawaited(repo.set('nowalk/$goal/${moveDateKey(w.date)}', true)), child: const Text('Nein')),
+                ],
+              ),
+            ),
+          ),
+        for (final g in repo.state.goals)
+          if (MoveHealth(repo.state).paceSuggestion(g, data.input.now) case final pace?)
+            ListTile(
+              key: Key('move-pace-${g.id}'),
+              leading: const Icon(Icons.speed),
+              title: Text('${g.name}: Du gehst etwa ${moveNumber(pace)} km/h (eingestellt ${moveNumber(g.speedKmh)}).'),
+              trailing: TextButton(onPressed: () => unawaited(repo.set('goal/${g.id}', {...g.toJson(), 'v': pace})), child: const Text('Übernehmen')),
+            ),
         for (final p in data.plans) ...[
           if (p.missing != null)
             ListTile(

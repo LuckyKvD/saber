@@ -3,18 +3,22 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/health_steps.dart';
+import 'package:saber/data/move/move_today.dart';
 import 'package:saber/pages/home/dash/dash_health.dart';
 
 /// Stand der Gesundheitswerte für die Kopfzeile der Startseite (aus Health Connect, nur auf diesem Gerät).
 /// Lädt alle fünf Minuten neu, solange die Startseite offen ist. Nur Android.
 abstract final class HealthStripModel {
   static final status = ValueNotifier<StepsStatus?>(null);
+  static final body = ValueNotifier<MoveToday>(const MoveToday());
   static Timer? _timer;
   static var _users = 0;
 
   static Future<void> refresh() async {
     final s = await dashHealthLoad();
-    status.value = s;
+    final t = await moveToday(DateTime.now());
+    body.value = t;
+    status.value = s == null ? null : moveApply(s, t);
   }
 
   static void start() {
@@ -47,9 +51,10 @@ class HealthStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<StepsStatus?>(
-      valueListenable: HealthStripModel.status,
-      builder: (context, s, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([HealthStripModel.status, HealthStripModel.body]),
+      builder: (context, _) {
+        final s = HealthStripModel.status.value;
         if (!HealthStripModel.hasData(s)) return const SizedBox.shrink();
         final theme = Theme.of(context);
         final color = theme.colorScheme.primary;
@@ -71,6 +76,9 @@ class HealthStrip extends StatelessWidget {
           final v = s.spo2!;
           items.add(item(const Key('hs-spo2'), Icons.air, v == v.roundToDouble() ? '${v.round()} %' : '${v.toStringAsFixed(1).replaceAll('.', ',')} %'));
         }
+        final body = HealthStripModel.body.value;
+        if (body.weight case final w?) items.add(item(const Key('hs-weight'), Icons.monitor_weight_outlined, moveKg(w)));
+        if (body.fat case final f?) items.add(item(const Key('hs-fat'), Icons.percent, movePercent(f)));
         return Padding(
           key: const Key('home-health-strip'),
           padding: const EdgeInsets.only(top: 2),

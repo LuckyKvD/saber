@@ -6,6 +6,10 @@ import 'package:saber/data/ai/ai_briefing.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/call_log.dart';
 import 'package:saber/data/move/ai_calendar_guard.dart';
+import 'package:saber/data/move/move_config.dart';
+import 'package:saber/data/move/move_health_service.dart';
+import 'package:saber/data/move/move_report.dart';
+import 'package:saber/data/move/move_service.dart';
 import 'package:saber/data/notify/notice_platform.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/notify/notices.dart';
@@ -15,11 +19,44 @@ import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/pages/home/dash/dash_extra.dart' show DashMailData, dashMailLoad;
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/mail/mail_ai.dart';
+import 'package:saber/pages/move/move_week.dart';
 
 /// Nummer der Briefing-Meldung: ein neues Briefing ersetzt das vorige.
 const briefingNoticeId = 7340;
 
 typedef BriefingEventWeather = Future<WxPoint?> Function(String location, DateTime when, bool allDay);
+
+/// Was „Bewegung“ zum Briefing beiträgt, samt den beiden KI-Schaltern.
+class BriefingMove {
+  const BriefingMove(this.report, {this.aiMovement = false, this.aiHealth = false, this.remember});
+  final MoveReport report;
+  final bool aiMovement, aiHealth;
+
+  /// Merkt sich die Schalter (`movement` bzw. `health`).
+  final Future<void> Function(String which, bool value)? remember;
+}
+
+typedef BriefingMoveLoader = Future<BriefingMove?> Function(BriefingRange range, DateTime now);
+
+/// Liest den Stand von „Bewegung“; ohne Einrichtung oder bei einem Fehler fehlt der Abschnitt.
+Future<BriefingMove?> loadBriefingMove(BriefingRange range, DateTime now) async {
+  if (!MoveService.started) return null;
+  try {
+    final repo = MoveService.repo;
+    await repo.load();
+    if (!repo.state.hasSetup) return null;
+    await MoveHealthService.refresh(repo);
+    final data = await readMoveWeek(repo, const MoveSources());
+    return BriefingMove(
+      buildMoveReport(range: range, now: now, state: repo.state, plans: data.plans, planned: data.view.planned, stepsGoal: data.steps?.goal ?? 10000),
+      aiMovement: repo.state.value('ai/movement') == true,
+      aiHealth: repo.state.value('ai/health') == true,
+      remember: (which, value) async => repo.set('ai/$which', value),
+    );
+  } on Object {
+    return null;
+  }
+}
 
 typedef BriefingMailLoader = Future<DashMailData> Function(int n, bool unreadOnly);
 
@@ -40,6 +77,7 @@ Future<BriefingInput> collectBriefing(
   List<ResumeItem>? resume,
   BriefingEventWeather? eventWeather,
   AiCalendarGuard? guard,
+  BriefingMove? move,
 }) async {
   // Was aus den Kalendern an die KI darf; ohne Angabe die eigenen Einstellungen, im Zweifel gesperrt.
   final g = guard ?? await AiCalendarGuard.load();
@@ -214,7 +252,11 @@ Future<BriefingInput> collectBriefing(
     unreadMailLines: mailLines,
     started: started,
     notes: notes,
+    movement: move?.report.aiMovement ?? const [],
+    health: move?.report.aiHealth ?? const [],
     sections: [
+      if (move != null) move.report.movement,
+      ?move?.report.health,
       BriefingSection('🌤️', 'Wetter', weatherRows, empty: f == null ? 'Kein Wetter verfügbar' : ''),
       BriefingSection('📅', 'Termine', eventRows, empty: 'Keine Termine'),
       BriefingSection('✅', 'Aufgaben', taskRows, empty: 'Keine fälligen Aufgaben'),
@@ -241,6 +283,7 @@ Future<void> showBriefing(
   BriefingEventWeather? eventWeather,
   DateTime? now,
   AiCalendarGuard? guard,
+  BriefingMoveLoader? loadMove,
 }) async {
   final range = await showDialog<BriefingRange>(
     context: context,
@@ -260,17 +303,32 @@ Future<void> showBriefing(
     ),
   );
   if (range == null || !context.mounted) return;
-  final input = await collectBriefing(host, range, now: now, loadMail: loadMail, forecast: forecast, place: place, resume: resume, eventWeather: eventWeather, guard: guard);
+  final move = await (loadMove ?? loadBriefingMove)(range, now ?? DateTime.now());
+  final input = await collectBriefing(host, range, now: now, loadMail: loadMail, forecast: forecast, place: place, resume: resume, eventWeather: eventWeather, guard: guard, move: move);
   if (!context.mounted) return;
   var wantsAi = complete != null || AiClient.configured;
+  var withMove = move?.aiMovement ?? false;
+  var withHealth = move?.aiHealth ?? false;
   if (wantsAi) {
-    wantsAi = await _confirmSend(context, AiBriefing.request(input));
+    final choice = await _confirmSend(context, input, move);
     if (!context.mounted) return;
+    wantsAi = choice != null;
+    withMove = choice?.movement ?? false;
+    withHealth = choice?.health ?? false;
   }
+  final sentMove = withMove && input.movement.isNotEmpty;
+  final sentHealth = withHealth && input.health.isNotEmpty;
   String summary = '';
   var aiFailed = false;
   if (wantsAi) {
-    final text = await aiAsk(context, title: range.title, system: AiBriefing.system(range), user: AiBriefing.request(input), maxTokens: 3000, complete: complete);
+    final text = await aiAsk(
+      context,
+      title: range.title,
+      system: '${AiBriefing.system(range)}${sentMove || sentHealth ? AiBriefing.goalsSystem : ''}',
+      user: AiBriefing.request(input, movement: withMove, health: withHealth),
+      maxTokens: sentMove || sentHealth ? 5000 : 3000,
+      complete: complete,
+    );
     if (text == null) {
       aiFailed = true;
     } else {
@@ -285,30 +343,70 @@ Future<void> showBriefing(
     summary: summary,
     notes: [...input.notes, if (aiFailed) 'Die KI-Einschätzung fehlt (KI-Fehler, siehe Meldung).'],
   );
+  // Eine Einschätzung mit Gesundheitswerten bleibt nur auf dem Bildschirm: nicht gespeichert, nicht gemeldet.
+  final kept = sentHealth && b.summary.isNotEmpty
+      ? SavedBriefing(range: b.range, time: b.time, sections: b.sections, notes: [...b.notes, 'Die Einschätzung mit Gesundheitswerten wird nicht gespeichert.'])
+      : b;
   try {
-    stows.briefingSaved.value = BriefingStore.encodeWith(stows.briefingSaved.value, b);
+    stows.briefingSaved.value = BriefingStore.encodeWith(stows.briefingSaved.value, kept);
   } on Object {
     // Speichern ist Zugabe; die Anzeige geht vor.
   }
-  unawaited(_postNotice(b, platform));
+  unawaited(_postNotice(kept, platform));
   await showSavedBriefing(context, b);
 }
 
-/// Zeigt den genauen Text, der an die KI ginge. Ohne Ja bleibt es bei der Übersicht.
-Future<bool> _confirmSend(BuildContext context, String text) async {
-  final ok = await showDialog<bool>(
+/// Zeigt den genauen Text, der an die KI ginge. Ohne Ja bleibt es bei der Übersicht (`null`).
+Future<({bool movement, bool health})?> _confirmSend(BuildContext context, BriefingInput input, BriefingMove? move) {
+  var movement = move?.aiMovement ?? false;
+  var health = move?.aiHealth ?? false;
+  return showDialog<({bool movement, bool health})>(
     context: context,
-    builder: (d) => AlertDialog(
-      key: const Key('briefing-preview'),
-      title: const Text('An die KI senden?'),
-      content: SizedBox(width: 480, child: SingleChildScrollView(child: Text(text, style: Theme.of(d).textTheme.bodySmall))),
-      actions: [
-        TextButton(key: const Key('briefing-local'), onPressed: () => Navigator.pop(d, false), child: const Text('Nur Übersicht')),
-        FilledButton(key: const Key('briefing-send'), onPressed: () => Navigator.pop(d, true), child: const Text('Senden')),
-      ],
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) => AlertDialog(
+        key: const Key('briefing-preview'),
+        title: const Text('An die KI senden?'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (input.movement.isNotEmpty)
+                  SwitchListTile(
+                    key: const Key('briefing-ai-movement'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Bewegungsdaten an die KI geben'),
+                    value: movement,
+                    onChanged: (v) {
+                      set(() => movement = v);
+                      unawaited(move?.remember?.call('movement', v));
+                    },
+                  ),
+                if (input.health.isNotEmpty)
+                  SwitchListTile(
+                    key: const Key('briefing-ai-health'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Gesundheitswerte an die KI geben'),
+                    value: health,
+                    onChanged: (v) {
+                      set(() => health = v);
+                      unawaited(move?.remember?.call('health', v));
+                    },
+                  ),
+                Text(AiBriefing.request(input, movement: movement, health: health), style: Theme.of(d).textTheme.bodySmall),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(key: const Key('briefing-local'), onPressed: () => Navigator.pop(d), child: const Text('Nur Übersicht')),
+          FilledButton(key: const Key('briefing-send'), onPressed: () => Navigator.pop(d, (movement: movement, health: health)), child: const Text('Senden')),
+        ],
+      ),
     ),
   );
-  return ok ?? false;
 }
 
 Future<void> _postNotice(SavedBriefing b, NoticePlatform? platform) async {
@@ -369,7 +467,27 @@ class BriefingView extends StatelessWidget {
             child: Text(b.summary, style: t.bodyMedium),
           ),
         for (final s in b.sections)
-          if (s.rows.isNotEmpty || s.empty.isNotEmpty) ...[
+          if (s.private && s.rows.isNotEmpty)
+            // Zugeklappt: Gesundheitswerte erst auf Antippen (Beamer, Schulterblick).
+            ExpansionTile(
+              key: const Key('briefing-health'),
+              tilePadding: EdgeInsets.zero,
+              title: Text('${s.icon}  ${s.title}', style: t.titleSmall?.copyWith(color: cs.primary, fontWeight: FontWeight.bold)),
+              children: [
+                for (final r in s.rows)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: Text('${r.lead}: ${r.text}', style: t.bodyMedium)),
+                        if (r.trail.isNotEmpty) Text(r.trail, style: t.bodySmall?.copyWith(color: cs.outline)),
+                      ],
+                    ),
+                  ),
+              ],
+            )
+          else if (s.rows.isNotEmpty || s.empty.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 4),
               child: Text('${s.icon}  ${s.title}', style: t.titleSmall?.copyWith(color: cs.primary, fontWeight: FontWeight.bold)),

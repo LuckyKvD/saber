@@ -3,11 +3,14 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/move/move_config.dart';
+import 'package:saber/data/move/move_health.dart';
+import 'package:saber/data/move/move_health_service.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/move/move_service.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/move/move_setup.dart';
+import 'package:saber/pages/move/move_sources.dart';
 import 'package:saber/pages/move/move_week.dart';
 
 /// Bereich „Bewegung“ im Organizer.
@@ -30,7 +33,7 @@ class _MovePageState extends State<MovePage> {
   @override
   void initState() {
     super.initState();
-    unawaited(repo.sync());
+    unawaited(repo.sync().then((_) => MoveHealthService.refresh(repo)));
   }
 
   String get _me => widget.device ?? PdfStateSync.deviceId;
@@ -70,6 +73,7 @@ class _MovePageState extends State<MovePage> {
             FilledButton.icon(key: const Key('move-setup'), icon: const Icon(Icons.play_arrow), label: const Text('Einrichten'), onPressed: () => unawaited(_setup())),
           ] else ...[
             MoveWeekView(repo: repo, sources: widget.sources),
+            _Body(MoveHealth(repo.state), widget.sources.now()),
             const Divider(),
             for (final step in MoveStep.values)
               ListTile(
@@ -81,6 +85,13 @@ class _MovePageState extends State<MovePage> {
               ),
           ],
           const Divider(),
+          ListTile(
+            key: const Key('move-sources'),
+            leading: const Icon(Icons.favorite_border),
+            title: const Text('Quellen (Health Connect)'),
+            subtitle: const Text('Zugriff, Rangfolge je Datenart'),
+            onTap: () => unawaited(_open(MoveSourcesPage(repo: repo))),
+          ),
           ListTile(
             key: const Key('move-sync'),
             leading: const Icon(Icons.sync),
@@ -94,6 +105,48 @@ class _MovePageState extends State<MovePage> {
       );
     },
   );
+}
+
+/// Körper und Erholung: Mittel der letzten sieben Tage mit Richtung gegenüber den sieben davor.
+class _Body extends StatelessWidget {
+  const _Body(this.health, this.now);
+
+  final MoveHealth health;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    String one(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+    final rows = <(String, String)>[];
+    void add(String label, MoveAverage? a, String Function(double) show) {
+      if (a == null) return;
+      final before = a.before;
+      final arrow = before == null
+          ? ''
+          : (a.value - before).abs() < 0.05
+          ? ' →'
+          : a.value > before
+          ? ' ↑'
+          : ' ↓';
+      rows.add((label, '${show(a.value)}$arrow'));
+    }
+
+    add('Schlaf', health.average('sleep', now), (v) => '${v ~/ 60} h ${(v % 60).floor()} min');
+    add('Gewicht', health.average('weight', now), (v) => '${one(v)} kg');
+    add('Körperfett', health.average('fat', now), (v) => '${one(v)} %');
+    add('Magermasse', health.average('lean', now), (v) => '${one(v)} kg');
+    add('Knochenmasse', health.average('bone', now), (v) => '${one(v)} kg');
+    add('Körperwasser', health.average('water', now), (v) => '${one(v)} kg');
+    add('Grundumsatz', health.average('bmr', now), (v) => '${v.round()} kcal');
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Card(
+      key: const Key('move-body'),
+      child: ExpansionTile(
+        title: const Text('Körper und Erholung (Schnitt 7 Tage)'),
+        children: [for (final (label, value) in rows) ListTile(dense: true, title: Text(label), trailing: Text(value))],
+      ),
+    );
+  }
 }
 
 String moveWhen(int ms) {

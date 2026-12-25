@@ -2464,3 +2464,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Steht derselbe Termin in mehreren Kalendern, gilt die strengste Regel.
 - Das Briefing zeigt vor dem Senden den genauen Text („Senden“ oder „Nur Übersicht“).
 - Nicht erfasst: Aufgabentitel, Betreffzeilen ungelesener Mails (auch Einladungen) und die Titel angefangener Filme und Bücher.
+
+## Version 1.87.0 – „Bewegung“: Health Connect und Briefing (Phasen 4 und 5)
+- Tageswerte je App aus Health Connect (nur lesen): Schritte, Spaziergänge mit Strecke, Schlaf, Gewicht und Waagenwerte, Blutdruck, Puls, Sauerstoff. Zusätzliche Rechte fragt „Bewegung → Quellen“ an.
+- Quellenwahl je Datenart als Rangfolge; je Tag zählt genau eine Quelle, nie die Summe. Widget, Kopfzeile und „Bewegung“ zeigen dieselbe Schrittzahl; Gewicht und Körperfett stehen in der Kopfzeile.
+- Runden ab 90 % der Strecke zählen selbst, darunter wird nachgefragt.
+- Briefing: Abschnitt „Bewegung“ und eingeklappt „Gesundheit“. Gesundheitswerte werden weder im gespeicherten Briefing noch in der Meldung abgelegt. An die KI gehen Bewegungs- und Gesundheitsangaben nur mit je eigenem Schalter (Vorgabe aus) und nach Vorschau.
+- Gelesen wird beim Öffnen von Feder, nicht im Hintergrundlauf.

@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/move/move_health_service.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
@@ -88,6 +89,9 @@ abstract class MoveService {
 
   static Timer? _timer;
   static var _started = false;
+
+  /// Läuft der Dienst (in Tests nicht)? Vorher werden keine Dateien angefasst.
+  static bool get started => _started;
   static DateTime? _lastFetch;
 
   static void start() {
@@ -133,6 +137,7 @@ abstract class MoveService {
 
   static void _resumed() {
     if (repo.state.isEmpty) return;
+    unawaited(MoveHealthService.refresh(repo));
     final now = DateTime.now();
     // Feder ist der Startbildschirm und wird ständig geöffnet: höchstens alle 5 Minuten beim Server fragen.
     if (stows.loggedIn && (_lastFetch == null || now.difference(_lastFetch!) > const Duration(minutes: 5))) {
