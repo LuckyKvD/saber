@@ -2544,3 +2544,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Vier Reiter: Überblick, Befunde, Meine Akte, Berichte. Schalter hinter dem Zahnrad.
 * Berichte an einem Ort: Gesamtbericht (auf Wunsch mit neuer KI-Einschätzung), Blutbericht, EKG-Bericht, Impfbericht; Einzelberichte am Befund.
 * Feste Erklärungen in Alltagsdeutsch für häufige Blutwerte, EKG-Begriffe und Impfungen; die KI schreibt in erwachsenem Deutsch ohne unnötige Fremdwörter.
+* Fällige und überfällige Termine aus Akte und Befunden werden als Vorschlag gezeigt: als Aufgabe übernehmen oder löschen.

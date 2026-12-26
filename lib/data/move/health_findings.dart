@@ -138,6 +138,12 @@ abstract class HealthFindings {
   static FindingFiles files = FileFindingFiles();
   static FindingAsk ask = (s, u, f) => AiClient.complete(system: s, user: u, files: f, maxTokens: 8000);
 
+  static const _appointments =
+      'appointments (title = was zu tun ist, kurz und auf Deutsch, z. B. „Kontrolle beim Hausarzt“; due = JJJJ-MM, wann es dran ist, aus Frist und Datum des Dokuments berechnet; nur bei klar genannter oder von dir ausdrücklich empfohlener Kontrolle)';
+
+  static const _dataBlock =
+      ' Ganz am Ende in einer eigenen Zeile genau „DATEN:“ und darunter nur ein JSON-Objekt mit der Liste $_appointments; leere Liste, wenn nichts ansteht.';
+
   /// Regel für alle KI-Texte.
   static const plainLanguage =
       'Schreib in gutem, erwachsenem Deutsch für jemanden, der kein Arzt ist: nicht belehrend und nicht kindlich. Vermeide lateinische, griechische und englische Fachwörter und sag es auf Deutsch. '
@@ -158,13 +164,14 @@ abstract class HealthFindings {
       '„Was das für dich heißt“, „Begriffe aus dem Bericht“ (die Fachwörter des Berichts auf Deutsch erklärt), „Fragen für den nächsten Arztbesuch“, „Tipps für dich“. Höchstens 450 Wörter. Keine Namen, Geburtsdaten, Anschriften oder Versichertennummern wiederholen. '
       'Ist das Dokument ein Impfpass, liste stattdessen verständlich alle Impfungen und was als Nächstes ansteht. '
       'Danach in einer eigenen Zeile genau „DATEN:“ und darunter nur ein JSON-Objekt mit den Listen diagnoses (name, icd, since, status), operations (date, name, place, course), '
-      'vaccinations (name = wogegen, date = letzte Impfung als MM/JJJJ, next nur wenn im Dokument), checkups (name, last, next) und allergies (nur Namen). '
+      'vaccinations (name = wogegen, date = letzte Impfung als MM/JJJJ, next nur wenn im Dokument), checkups (name, last, next), allergies (nur Namen) und $_appointments. '
       'Nur was im Dokument steht; je Impfung gegen eine Krankheit nur die letzte; leere Listen, wenn nichts passt.';
 
   static const labSystem =
       '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Untersuchungsdatum (fehlt es: „DATUM: unbekannt“). Du bekommst ein Laborblatt. Abschnitte: „Was deine Werte bedeuten“ (je auffälligem oder wichtigem Wert: wofür er steht, dein Wert, was das heißt), „Kurzfristig“ (was fällt auf, was tun), „Langfristig“ (Verlauf gegenüber früheren Werten, falls mitgegeben), '
       '„Zum Arzt“ (was und wie dringend). Höchstens 500 Wörter. Danach in einer eigenen Zeile genau „WERTE:“ und darunter nur ein JSON-Array der abgelesenen Messwerte mit '
-      'den Feldern name, value (Zahl), unit, low, high (Referenzbereich, sonst null). Keine Namen, Geburtsdaten oder Anschriften wiederholen.';
+      'den Feldern name, value (Zahl), unit, low, high (Referenzbereich, sonst null). Keine Namen, Geburtsdaten oder Anschriften wiederholen.'
+      '$_dataBlock';
 
   static const ekgSystem =
       '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Aufnahmedatum (fehlt es: „DATUM: unbekannt“). Du bekommst einen EKG-Ausdruck. '
@@ -174,7 +181,8 @@ abstract class HealthFindings {
       'Bei sechs Kanälen (I, II, III, aVR, aVL, aVF; II und III gemessen, die übrigen errechnet) prüfe der Reihe nach Rhythmus, Frequenz, Regelmäßigkeit, P-Wellen, Lagetyp aus I und aVF, '
       'PQ-, QRS- und QT-Zeit (nur wenn ablesbar; üblich PQ 120 bis 200 ms, QRS unter 120 ms) und die T-Wellen. Bei einem Kanal entfällt der Lagetyp. '
       'Sag ausdrücklich: Ein solches EKG erkennt weder Herzinfarkt noch Durchblutungsstörungen; bei Brustschmerz oder Luftnot sofort den Notruf wählen. '
-      'Erkläre zu jeder genannten Größe in einem Satz, was sie bedeutet. Schließe mit „Was das für dich heißt“. Höchstens 400 Wörter. Keine Namen, Geburtsdaten oder Anschriften wiederholen.';
+      'Erkläre zu jeder genannten Größe in einem Satz, was sie bedeutet. Schließe mit „Was das für dich heißt“. Höchstens 400 Wörter. Keine Namen, Geburtsdaten oder Anschriften wiederholen.'
+      '$_dataBlock';
 
   /// Prüft die Datei vor dem Ablegen; `null` = in Ordnung.
   static String? check(List<int> bytes) {
@@ -251,7 +259,9 @@ abstract class HealthFindings {
         // ohne lesbare Daten bleibt nur der Text
       }
     }
-    return (text: answer.substring(0, at).trim(), data: data);
+    // Steht die Werteliste hinter dem Datenblock, bleibt sie erhalten.
+    final values = rest.indexOf('WERTE:');
+    return (text: '${answer.substring(0, at).trim()}${values < 0 ? '' : '\n${rest.substring(values)}'}', data: data);
   }
 
   /// Teilt die Antwort in Text und Werte. Ohne lesbare Werteliste bleibt alles Text.
@@ -301,7 +311,7 @@ abstract class HealthFindings {
       [AiFile(pdf)],
     );
     final d = splitDate(answer);
-    final extra = f.kind == FindingKind.arzt ? splitData(d.text) : (text: d.text, data: null);
+    final extra = splitData(d.text);
     final p = parse(extra.text);
     final next = Finding(id: f.id, kind: f.kind, date: d.date ?? f.date, text: p.text, values: p.values, hash: f.hash, data: extra.data);
     await _save(next);

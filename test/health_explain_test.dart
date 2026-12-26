@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/move/health_due.dart';
 import 'package:saber/data/move/health_explain.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_records.dart';
@@ -49,6 +50,22 @@ void main() {
     for (final pdf in [await HealthReportPdf.lab(findings, now, repo: r), await HealthReportPdf.ekg(findings, now), await HealthReportPdf.vaccines(r, now)]) {
       expect(String.fromCharCodes(pdf.take(5)), '%PDF-');
     }
+  });
+
+  test('Fällige Termine aus Akte und Befunden, einmal erledigt bleiben weg', () async {
+    final r = await repo();
+    await r.set(RecordKind.checkup.key, [{'name': 'Beispielvorsorge', 'last': '02/2028', 'months': '12'}]);
+    final split = HealthFindings.splitData('Text.\nDATEN:\n{"appointments":[{"title":"Kontrolle","due":"2030-06"}]}\nWERTE:\n[{"name":"LDL","value":1}]');
+    expect(HealthFindings.parse(split.text).values.single.name, 'LDL');
+    final findings = [Finding(id: 'a', kind: FindingKind.arzt, date: DateTime(2030), data: split.data)];
+    final now = DateTime(2030, 3, 1);
+    final due = HealthDue.of(r.state, findings, now);
+    expect(due.map((d) => d.title), ['Beispielvorsorge', 'Kontrolle']);
+    expect(due.first.when(now), 'überfällig seit 02/2029');
+    expect(due.first.taskDue(now), now);
+    expect(due.last.taskDue(now), DateTime(2030, 6));
+    await r.setAll(HealthDue.done(r.state, due.first));
+    expect(HealthDue.of(r.state, findings, now).single.title, 'Kontrolle');
   });
 
   testWidgets('Vier Reiter, alle Berichte an einem Ort', (t) async {

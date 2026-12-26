@@ -6,6 +6,7 @@ import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/achievements.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_report_pdf.dart';
+import 'package:saber/pages/move/due_card.dart';
 import 'package:saber/pages/move/health_reports_tab.dart';
 import 'package:saber/pages/move/records_card.dart';
 import 'package:saber/pages/move/report_share.dart';
@@ -443,6 +444,7 @@ class _HealthPageState extends State<HealthPage> {
                 child: TabBarView(
                   children: [
                     tab('ueberblick', [
+                      DueCard(repo: repo, now: _now),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
