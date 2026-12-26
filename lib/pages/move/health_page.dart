@@ -421,7 +421,8 @@ class _HealthPageState extends State<HealthPage> {
         title: const Text('Gesundheit'),
         actions: [IconButton(key: const Key('health-settings'), tooltip: 'Einstellungen', icon: const Icon(Icons.settings_outlined), onPressed: () => unawaited(_settings()))],
         bottom: const TabBar(
-          isScrollable: true,
+          // Alle vier müssen auch auf schmalen Schirmen sichtbar sein.
+          labelPadding: EdgeInsets.symmetric(horizontal: 2),
           tabs: [Tab(text: 'Überblick'), Tab(text: 'Befunde'), Tab(text: 'Meine Akte'), Tab(text: 'Berichte')],
         ),
       ),

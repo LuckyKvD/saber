@@ -62,6 +62,7 @@ abstract class HealthRecords {
     int i(String s) => int.parse(s);
     if (RegExp(r'^(\d{1,2})\.(\d{1,2})\.(\d{4})$').firstMatch(t) case final m?) return DateTime(i(m[3]!), i(m[2]!), i(m[1]!));
     if (RegExp(r'^(\d{1,2})[/.](\d{4})$').firstMatch(t) case final m?) return DateTime(i(m[2]!), i(m[1]!));
+    if (RegExp(r'^(\d{4})-(\d{1,2})$').firstMatch(t) case final m?) return DateTime(i(m[1]!), i(m[2]!));
     if (RegExp(r'^\d{4}$').hasMatch(t)) return DateTime(i(t));
     return DateTime.tryParse(t);
   }
