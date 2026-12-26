@@ -2545,3 +2545,9 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Berichte an einem Ort: Gesamtbericht (auf Wunsch mit neuer KI-Einschätzung), Blutbericht, EKG-Bericht, Impfbericht; Einzelberichte am Befund.
 * Feste Erklärungen in Alltagsdeutsch für häufige Blutwerte, EKG-Begriffe und Impfungen; die KI schreibt in erwachsenem Deutsch ohne unnötige Fremdwörter.
 * Fällige und überfällige Termine aus Akte und Befunden werden als Vorschlag gezeigt: als Aufgabe übernehmen oder löschen.
+
+## Version 1.96.0 – Gesundheitstermine verbindlich
+
+* Terminvorschläge: übernehmen (mit Wahl der Aufgabenliste), verschieben oder löschen; Entschiedenes kommt nicht wieder, Verschobenes erst am neuen Datum.
+* Gesamtbericht und KI-Einschätzung nennen eingetragene und verschobene Termine mit Datum, gelöschte nicht.
+* Gleiche Art von Termin im selben Monat wird nur einmal vorgeschlagen.

@@ -136,7 +136,7 @@ abstract class HealthRecords {
         if (e[f] != null) '${emergencyFields[f]}: ${e[f]}',
       for (final k in RecordKind.values)
         if (of(s, k).isNotEmpty)
-          '${k.label}: ${of(s, k).map((r) => [for (final f in k.fields.keys) if (r[f] != null) '${k.fields[f]!.split(' (').first} ${r[f]}', if (k == RecordKind.checkup) status(due(r), now)].join(', ')).join('; ')}',
+          '${k.label}: ${of(s, k).map((r) => [for (final f in k.fields.keys) if (r[f] != null) '${k.fields[f]!.split(' (').first} ${r[f]}', ].join(', ')).join('; ')}',
     ];
   }
 }

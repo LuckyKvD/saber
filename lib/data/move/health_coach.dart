@@ -1,4 +1,5 @@
 import 'package:saber/data/ai/ai_client.dart';
+import 'package:saber/data/move/health_due.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/lab_overview.dart';
 import 'package:saber/data/move/medication.dart';
@@ -36,6 +37,7 @@ abstract class HealthCoach {
       '„Was deine Berichte sagen“, „Tipps und Anregungen“ (fünf bis acht konkrete Ideen zu Essen, Trinken, Bewegung, Schlaf, Entspannung und Alltag, dazu eine Sache, die einfach Freude macht; passend zu Geschichte, Medikamenten und Berichten), „Dein Plan für die Woche“ (höchstens drei kleine, machbare Schritte), „Im Blick behalten“, „Mit dem Arzt besprechen“. Lass Abschnitte ohne Daten weg und sag kurz, was fehlt. '
       'Schließe mit einem Satz, der Mut macht. Beschönige nichts: Liegt ein Wert außerhalb üblicher Bereiche, sag es klar und ruhig und rate zum Arzt. '
       'Stelle keine Diagnose und ändere keine Medikamente; mögliche Einflüsse von Erkrankungen oder Medikamenten nenne nur als Frage für den Arzt oder die Apotheke. '
+      'Zu Terminen gilt nur die Zeile „Termine“; nenne keine anderen als überfällig oder offen. '
       'Erfinde keine Werte. Fehlen Alter oder Größe, weise freundlich darauf hin, dass man sie unter „Über dich“ eintragen kann.';
 
   /// Alles, was in die Gesamtbeurteilung geht.
@@ -48,6 +50,8 @@ abstract class HealthCoach {
     return [
       ..._about(repo, now),
       ...HealthRecords.lines(repo.state, now),
+      if (HealthDue.report(repo.state, findings, now) case final due when due.isNotEmpty)
+        'Termine (verbindlicher Stand): ${due.map((d) => '${d.title}: ${d.status(now)}').join('; ')}',
       ...healthLines(repo.state, now),
       ...activityLines(MoveHealth(repo.state), now),
       if (table.isNotEmpty) 'Blutwerte über die Zeit:',

@@ -11,6 +11,7 @@ import 'package:saber/pages/move/health_reports_tab.dart';
 import 'package:saber/pages/move/records_card.dart';
 import 'package:saber/pages/move/report_share.dart';
 import 'package:saber/data/move/health_coach.dart';
+import 'package:saber/data/move/health_due.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_folders.dart';
 import 'package:saber/data/move/health_goals.dart';
@@ -279,6 +280,8 @@ class _HealthPageState extends State<HealthPage> {
     } on Object {
       // Der Bericht geht auch ohne neue Dateien.
     }
+    // Geänderte Fälligkeiten aus der Aufgabenliste holen.
+    await HealthDue.sync(repo);
     final lines = HealthCoach.overall(repo, await HealthFindings.list(), _now);
     if (!mounted) return;
     setState(() {

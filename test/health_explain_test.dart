@@ -52,20 +52,34 @@ void main() {
     }
   });
 
-  test('Fällige Termine aus Akte und Befunden, einmal erledigt bleiben weg', () async {
+  test('Termine: übernehmen, verschieben, löschen', () async {
     final r = await repo();
-    await r.set(RecordKind.checkup.key, [{'name': 'Beispielvorsorge', 'last': '02/2028', 'months': '12'}]);
-    final split = HealthFindings.splitData('Text.\nDATEN:\n{"appointments":[{"title":"Kontrolle","due":"2030-06"}]}\nWERTE:\n[{"name":"LDL","value":1}]');
+    await r.set(RecordKind.checkup.key, [{'name': 'Zahnkontrolle', 'last': '02/2028', 'months': '12'}]);
+    final split = HealthFindings.splitData('Text.\nDATEN:\n{"appointments":[{"title":"Kontrolle beim Zahnarzt","due":"2029-02"},{"title":"Blutwerte prüfen","due":"2030-03"},{"title":"Augen prüfen","due":"2030-06"}]}\nWERTE:\n[{"name":"LDL","value":1}]');
     expect(HealthFindings.parse(split.text).values.single.name, 'LDL');
     final findings = [Finding(id: 'a', kind: FindingKind.arzt, date: DateTime(2030), data: split.data)];
-    final now = DateTime(2030, 3, 1);
-    final due = HealthDue.of(r.state, findings, now);
-    expect(due.map((d) => d.title), ['Beispielvorsorge', 'Kontrolle']);
-    expect(due.first.when(now), 'überfällig seit 02/2029');
-    expect(due.first.taskDue(now), now);
-    expect(due.last.taskDue(now), DateTime(2030, 6));
-    await r.setAll(HealthDue.done(r.state, due.first));
-    expect(HealthDue.of(r.state, findings, now).single.title, 'Kontrolle');
+    final now = DateTime(2030, 3, 10);
+    // Gleiche Art im selben Monat erscheint nur einmal.
+    final open = HealthDue.open(r.state, findings, now);
+    expect(open.map((d) => d.title), ['Zahnkontrolle', 'Blutwerte prüfen', 'Augen prüfen']);
+
+    final old = HealthDue.createTask, oldLookup = HealthDue.lookup;
+    addTearDown(() {
+      HealthDue.createTask = old;
+      HealthDue.lookup = oldLookup;
+    });
+    HealthDue.createTask = (list, title, due) async => 'uid-1';
+    await HealthDue.take(r, open[0], (url: 'u', name: 'Liste'), now);
+    await HealthDue.move(r, open[1], DateTime(2030, 5, 2));
+    await HealthDue.drop(r, open[2]);
+    expect(HealthDue.open(r.state, findings, now), isEmpty);
+    expect(HealthDue.report(r.state, findings, now).map((d) => d.status(now)), ['als Aufgabe eingetragen für 10.3.2030', 'verschoben auf 2.5.2030']);
+    // Am neuen Datum meldet sich der verschobene Termin wieder.
+    expect(HealthDue.open(r.state, findings, DateTime(2030, 5, 2)).single.title, 'Blutwerte prüfen');
+
+    HealthDue.lookup = (list, uid) async => (due: DateTime(2030, 4, 1), done: false);
+    await HealthDue.sync(r);
+    expect(HealthDue.report(r.state, findings, now).first.status(now), 'als Aufgabe eingetragen für 1.4.2030');
   });
 
   testWidgets('Vier Reiter, alle Berichte an einem Ort', (t) async {

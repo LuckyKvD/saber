@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart' hide PdfDocument;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 import 'package:saber/data/move/health_coach.dart';
+import 'package:saber/data/move/health_due.dart';
 import 'package:saber/data/move/health_explain.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_goals.dart';
@@ -14,6 +15,7 @@ import 'package:saber/data/move/lab_overview.dart';
 import 'package:saber/data/move/medication.dart';
 import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/move_repo.dart';
+import 'package:saber/data/move/move_state.dart';
 import 'package:saber/pages/move/health_charts.dart';
 
 /// Eine gerasterte Seite eines Originaldokuments (RGBA).
@@ -342,10 +344,9 @@ abstract class HealthReportPdf {
     final checkups = HealthRecords.of(state, RecordKind.checkup);
     final vaccines = HealthRecords.of(state, RecordKind.vaccine);
     final todo = <List<String>>[
-      for (final r in [...checkups, ...vaccines])
-        if (HealthRecords.due(r) case final d? when HealthRecords.status(d, now) != 'aktuell') [r['name'] ?? '', HealthRecords.status(d, now), 'Termin vereinbaren', HealthRecords.month(d)],
+      for (final d in HealthDue.report(state, findings, now)) [d.title, d.status(now), HealthRecords.month(d.date ?? d.due)],
       for (final s in series)
-        if (s.last.outside) [s.name, 'zuletzt ${[_n(s.last.value), if (s.last.unit.isNotEmpty) s.last.unit].join(' ')}, außerhalb des Bereichs', 'mit der Praxis besprechen', ''],
+        if (s.last.outside) [s.name, 'zuletzt ${[_n(s.last.value), if (s.last.unit.isNotEmpty) s.last.unit].join(' ')}, außerhalb: mit der Praxis besprechen', ''],
     ];
 
     final ekg = findings.where((f) => f.kind == FindingKind.ekg).take(3).toList();
@@ -359,7 +360,7 @@ abstract class HealthReportPdf {
       pw.SizedBox(height: 8),
       pw.Wrap(children: tiles),
       if (tiles.isNotEmpty) small('Mittel der letzten vier Wochen, verglichen mit den ersten vier Wochen mit Werten.'),
-      if (todo.isNotEmpty) ...[head('Was zu tun ist'), _table(['Thema', 'Stand', 'Nächster Schritt', 'Bis'], todo)],
+      if (todo.isNotEmpty) ...[head('Was zu tun ist'), _table(['Thema', 'Stand', 'Wann'], todo)],
 
       chapter('Notfalldaten, Diagnosen und Medikamente'),
       pw.Container(
@@ -435,7 +436,7 @@ abstract class HealthReportPdf {
       if (checkups.isNotEmpty) ...[
         head('Vorsorge'),
         _table(['Untersuchung', 'Zuletzt', 'Nächste', 'Status'], [
-          for (final r in checkups) [r['name'] ?? '', r['last'] ?? '', switch (HealthRecords.due(r)) { final d? => HealthRecords.month(d), null => '' }, HealthRecords.status(HealthRecords.due(r), now)],
+          for (final r in checkups) [r['name'] ?? '', r['last'] ?? '', ..._planned(state, RecordKind.checkup, r, now)],
         ]),
       ],
       if (vaccines.isNotEmpty) ...[
@@ -607,12 +608,22 @@ abstract class HealthReportPdf {
               r['name'] ?? '',
               HealthExplain.vaccine(r['name'] ?? ''),
               r['date'] ?? '',
-              r['next'] ?? '',
-              HealthRecords.due(r) == null ? 'kein Termin eingetragen' : HealthRecords.status(HealthRecords.due(r), now),
+              ..._planned(repo.state, RecordKind.vaccine, r, now),
             ],
         ]),
       line('Ob eine Auffrischung nötig ist, klärt die Praxis anhand des Impfausweises.'),
     ]);
+  }
+
+  /// Nächster Termin und Stand einer Vorsorge oder Impfung; Gelöschtes bleibt leer.
+  static List<String> _planned(MoveState state, RecordKind kind, HealthRecord r, DateTime now) {
+    final due = HealthRecords.due(r), item = HealthDue.forRecord(state, kind, r);
+    if (due == null) return ['', 'kein Termin eingetragen'];
+    return switch (item?.state) {
+      DueState.dropped => ['', ''],
+      DueState.taken || DueState.moved => [DueItem.day(item!.date!), item.status(now)],
+      _ => [HealthRecords.month(due), HealthRecords.status(due, now)],
+    };
   }
 
   static Future<Map<String, List<PageImage>>> _pages(Iterable<Finding> findings, Future<Uint8List?> Function(String id)? originals) async {
