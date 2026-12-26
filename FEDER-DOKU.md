@@ -2551,3 +2551,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Terminvorschläge: übernehmen (mit Wahl der Aufgabenliste), verschieben oder löschen; Entschiedenes kommt nicht wieder, Verschobenes erst am neuen Datum.
 * Gesamtbericht und KI-Einschätzung nennen eingetragene und verschobene Termine mit Datum, gelöschte nicht.
 * Gleiche Art von Termin im selben Monat wird nur einmal vorgeschlagen.
+* Links in Mails: „Öffnen“ (Feder-Browser), „Externer Browser“ oder „Abbrechen“.

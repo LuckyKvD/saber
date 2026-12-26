@@ -257,7 +257,8 @@ class _MailReadPageState extends State<MailReadPage> {
       return true;
     }
     if (!mounted) return true;
-    final ok = await showDialog<bool>(useRootNavigator: false, 
+    // true = Feder-Browser, false = externer Browser, null = Abbrechen.
+    final inFeder = await showDialog<bool>(useRootNavigator: false, 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Link öffnen?'),
@@ -275,12 +276,18 @@ class _MailReadPageState extends State<MailReadPage> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(stows.linksInFeder.value ? 'Öffnen' : 'Im Browser öffnen')),
+          TextButton(key: const Key('link-cancel'), onPressed: () => Navigator.pop(ctx), child: const Text('Abbrechen')),
+          TextButton(key: const Key('link-external'), onPressed: () => Navigator.pop(ctx, false), child: const Text('Externer Browser')),
+          FilledButton(key: const Key('link-open'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Öffnen')),
         ],
       ),
     );
-    if (ok == true && mounted) await openLink(context, uri);
+    if (inFeder == null || !mounted) return true;
+    if (inFeder && (uri.scheme == 'http' || uri.scheme == 'https')) {
+      await Navigator.of(context).push(federBrowserRoute(uri));
+    } else {
+      await openLink(context, uri, forceExternal: true);
+    }
     return true;
   }
 
