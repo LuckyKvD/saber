@@ -73,7 +73,6 @@ void main() {
     final all = await HealthFindings.list();
     expect(all.map((f) => f.text), ['Neu', 'Früh']);
     expect(HealthFindings.history(all, 'LDL').map((e) => e.$2), [150, 130]);
-    expect(HealthFindings.lines(all).single, contains('LDL 130'));
 
     await HealthFindings.delete(all.first.id);
     await HealthFindings.delete(all.last.id);

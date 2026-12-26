@@ -27,12 +27,31 @@ abstract class HealthCoach {
   static const note = 'KI-Einschätzung, kann falsch sein und ersetzt keine ärztliche Untersuchung.';
 
   static const system =
-      'Du bist ein herzlicher, fröhlicher Fitness- und Gesundheitscoach und sprichst die Person mit „du“ an. Du bekommst Mittelwerte und Ziele. '
-      'Schreibe auf Deutsch, höchstens 280 Wörter, höflich, warm und motivierend, gern mit ein paar passenden Emojis. Es soll Spaß machen, das zu lesen. '
-      'Beginne mit dem, was gut läuft, und lobe ehrlich. Danach diese Abschnitte: „Dein Stand“ (zu den Zielen), '
-      '„Dein Plan für die Woche“ (höchstens drei kleine, machbare Schritte), „Lieber weniger“ (höchstens zwei Punkte), „Im Blick behalten“. '
+      'Du bist ein herzlicher, fröhlicher Gesundheitscoach und sprichst die Person mit „du“ an. Du bekommst alles, was erfasst ist: Angaben zur Person, Gesundheitsgeschichte, '
+      'Medikamente, Messwerte, Bewegung, Blutwerte und EKG-Einordnungen. Bewerte alles zusammen und stelle Zusammenhänge her. '
+      'Schreibe auf Deutsch, höchstens 450 Wörter, höflich, warm und motivierend, gern mit ein paar passenden Emojis. Es soll Spaß machen, das zu lesen. '
+      'Beginne mit dem, was gut läuft, und lobe ehrlich. Danach diese Abschnitte: „Dein Gesamtbild“, „Deine Blutwerte“, „Dein Herz“, „Deine Bewegung“, '
+      '„Dein Plan für die Woche“ (höchstens drei kleine, machbare Schritte), „Im Blick behalten“, „Mit dem Arzt besprechen“. Lass Abschnitte ohne Daten weg und sag kurz, was fehlt. '
       'Schließe mit einem Satz, der Mut macht. Beschönige nichts: Liegt ein Wert außerhalb üblicher Bereiche, sag es klar und ruhig und rate zum Arzt. '
-      'Stelle keine Diagnose und ändere keine Medikamente. Erfinde keine Werte; fehlt etwas, sag es. Fehlen Alter oder Größe, weise freundlich darauf hin, dass man sie unter „Über dich“ eintragen kann.';
+      'Stelle keine Diagnose und ändere keine Medikamente; mögliche Einflüsse von Erkrankungen oder Medikamenten nenne nur als Frage für den Arzt oder die Apotheke. '
+      'Erfinde keine Werte. Fehlen Alter oder Größe, weise freundlich darauf hin, dass man sie unter „Über dich“ eintragen kann.';
+
+  /// Alles, was in die Gesamtbeurteilung geht.
+  static List<String> overall(MoveRepo repo, List<Finding> findings, DateTime now) {
+    String cut(String t, int max) => t.length > max ? t.substring(0, max) : t;
+    final lab = findings.where((f) => f.kind == FindingKind.labor && f.text.isNotEmpty).toList()..sort((a, b) => b.date.compareTo(a.date));
+    final ekg = findings.where((f) => f.kind == FindingKind.ekg && f.text.isNotEmpty).toList()..sort((a, b) => b.date.compareTo(a.date));
+    final table = labTable(findings);
+    return [
+      ..._about(repo, now),
+      ...healthLines(repo.state, now),
+      ...walkLines(MoveHealth(repo.state), now),
+      if (table.isNotEmpty) 'Blutwerte über die Zeit:',
+      ...table,
+      if (lab.isNotEmpty) 'Letzte Einordnung der Blutwerte (${moveDateKey(lab.first.date)}): ${cut(lab.first.text, 1200)}',
+      for (final f in ekg.take(2)) 'EKG vom ${moveDateKey(f.date)}, Einordnung: ${cut(f.text, 1200)}',
+    ];
+  }
 
   /// In Tests ersetzbar.
   static Future<String> Function(String system, String user) ask = (s, u) => AiClient.complete(system: s, user: u, maxTokens: 8000);
@@ -55,8 +74,7 @@ abstract class HealthCoach {
 
   /// Fragt die KI und speichert die Antwort.
   static Future<String> create(MoveRepo repo, List<String> lines, DateTime now, {bool weekly = false}) async {
-    final all = [...lines, ..._about(repo, now)];
-    final text = (await ask(system, all.join('\n'))).trim();
+    final text = (await ask(system, lines.join('\n'))).trim();
     final id = weekly ? weekId(now) : 'now-${now.millisecondsSinceEpoch}';
     await repo.set('$prefix$id', {'at': now.toIso8601String(), 'text': text});
     return text;
@@ -94,8 +112,7 @@ abstract class HealthCoach {
     if (lines.length < 2) return false;
     _running = true;
     try {
-      lines.addAll(HealthFindings.lines(await HealthFindings.list()));
-      await create(repo, lines, now, weekly: true);
+      await create(repo, overall(repo, await HealthFindings.list(), now), now, weekly: true);
       return true;
     } on Object {
       return false;

@@ -2,7 +2,7 @@ import 'package:saber/data/move/move_state.dart';
 
 /// Angaben zur Person, die Werte erst einordenbar machen. An die KI geht nur das Alter, nie das Geburtsdatum.
 class HealthPerson {
-  const HealthPerson({this.birth, this.height, this.sex = ''});
+  const HealthPerson({this.birth, this.height, this.sex = '', this.history = ''});
   final DateTime? birth;
 
   /// Körpergröße in cm.
@@ -10,6 +10,9 @@ class HealthPerson {
 
   /// '', 'männlich' oder 'weiblich'.
   final String sex;
+
+  /// Eigene Gesundheitsgeschichte als freier Text.
+  final String history;
 
   static const key = 'health/person';
 
@@ -33,13 +36,13 @@ class HealthPerson {
     return date.day == d && date.month == mo && y >= 1900 && date.isBefore(now) ? date : null;
   }
 
-  Map<String, Object?> toJson() => {'birth': birth?.toIso8601String().substring(0, 10), 'height': height, 'sex': sex};
+  Map<String, Object?> toJson() => {'birth': birth?.toIso8601String().substring(0, 10), 'height': height, 'sex': sex, 'history': history};
 
   static HealthPerson of(MoveState state) {
     final v = state.value(key);
     if (v is! Map) return const HealthPerson();
     final h = v['height'];
-    return HealthPerson(birth: DateTime.tryParse('${v['birth']}'), height: h is num ? h.toInt() : null, sex: '${v['sex'] ?? ''}');
+    return HealthPerson(birth: DateTime.tryParse('${v['birth']}'), height: h is num ? h.toInt() : null, sex: '${v['sex'] ?? ''}', history: '${v['history'] ?? ''}');
   }
 
   List<String> lines(DateTime now, double? weight) {
@@ -50,6 +53,9 @@ class HealthPerson {
       if (sex.isNotEmpty) 'Geschlecht $sex',
       if (b != null) 'BMI ${b.toStringAsFixed(1).replaceAll('.', ',')}',
     ];
-    return [if (parts.isNotEmpty) 'Zur Person: ${parts.join(', ')}'];
+    return [
+      if (parts.isNotEmpty) 'Zur Person: ${parts.join(', ')}',
+      if (history.trim().isNotEmpty) 'Gesundheitsgeschichte (eigene Angabe): ${history.trim()}',
+    ];
   }
 }

@@ -5,11 +5,11 @@ import 'package:saber/components/day_line.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/achievements.dart';
 import 'package:saber/data/ai/ai_client.dart';
+import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/move/health_report_pdf.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_goals.dart';
-import 'package:saber/data/move/health_person.dart';
-import 'package:saber/data/move/medication.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/move_health_service.dart';
@@ -261,9 +261,7 @@ class _HealthPageState extends State<HealthPage> {
   }
 
   Future<void> _coach() async {
-    final lines = [...healthLines(repo.state, _now), ...HealthFindings.lines(await HealthFindings.list())];
-    final person = HealthPerson.of(repo.state);
-    final meds = [...person.lines(_now, healthWeight(MoveHealth(repo.state), _now)), ...Medication.lines(Medication.of(repo.state))];
+    final lines = HealthCoach.overall(repo, await HealthFindings.list(), _now);
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -271,7 +269,7 @@ class _HealthPageState extends State<HealthPage> {
       builder: (d) => AlertDialog(
         key: const Key('coach-preview'),
         title: Text('Das geht an ${AiClient.provider.label}'),
-        content: SingleChildScrollView(child: Text(lines.isEmpty ? 'Noch keine Werte.' : [...lines, ...meds].join('\n'))),
+        content: SingleChildScrollView(child: Text(lines.isEmpty ? 'Noch keine Werte.' : lines.join('\n'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abbrechen')),
           FilledButton(key: const Key('coach-send'), onPressed: lines.isEmpty ? null : () => Navigator.pop(d, true), child: const Text('Senden')),
@@ -295,6 +293,28 @@ class _HealthPageState extends State<HealthPage> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (done) await _showReport(HealthCoach.reports(repo).first);
+  }
+
+  Future<void> _export() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (d) => AlertDialog(
+        title: const Text('Bericht weitergeben?'),
+        content: const Text('Die PDF enthält Geburtsdatum, Gesundheitsgeschichte, Medikamente, Werte und Befund-Einordnungen. Außerhalb von Feder ist sie unverschlüsselt.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('PDF erstellen')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final bytes = await HealthReportPdf.build(repo, await HealthFindings.list(), _now);
+      if (mounted) await FileManager.exportFile('Gesundheitsbericht ${moveDateKey(_now)}.pdf', bytes, context: context);
+    } on Object {
+      if (mounted) setState(() => _note = 'Der Bericht konnte nicht erstellt werden.');
+    }
   }
 
   Future<void> _history() async {
@@ -460,7 +480,7 @@ class _HealthPageState extends State<HealthPage> {
                     FilledButton.icon(
                       key: const Key('health-coach'),
                       icon: const Icon(Icons.auto_awesome),
-                      label: const Text('Einschätzung holen'),
+                      label: const Text('Gesamtbeurteilung holen'),
                       onPressed: _busy ? null : () => unawaited(_coach()),
                     ),
                     SwitchListTile(
@@ -486,6 +506,12 @@ class _HealthPageState extends State<HealthPage> {
             PersonCard(repo: repo, now: _now),
             MedicationCard(repo: repo, now: _now),
             HealthFindingsCard(now: widget.now, repo: repo),
+            FilledButton.tonalIcon(
+              key: const Key('health-export'),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Bericht als PDF weitergeben'),
+              onPressed: _busy ? null : () => unawaited(_export()),
+            ),
             TextButton.icon(
               key: const Key('health-history'),
               icon: const Icon(Icons.history),

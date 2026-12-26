@@ -23,6 +23,7 @@ class _PersonCardState extends State<PersonCard> {
     final birth = TextEditingController(text: b == null ? '' : '${b.day}.${b.month}.${b.year}');
     final height = TextEditingController(text: old.height == null ? '' : '${old.height}');
     var sex = old.sex;
+    final history = TextEditingController(text: old.history);
     String? error;
     final next = await showDialog<HealthPerson>(
       context: context,
@@ -47,6 +48,15 @@ class _PersonCardState extends State<PersonCard> {
                         ChoiceChip(label: Text(s.isEmpty ? 'keine Angabe' : s), selected: sex == s, onSelected: (_) => set(() => sex = s)),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const Key('person-history'),
+                    controller: history,
+                    minLines: 3,
+                    maxLines: 8,
+                    maxLength: 2000,
+                    decoration: const InputDecoration(labelText: 'Meine Gesundheitsgeschichte', helperText: 'Erkrankungen, Operationen, Allergien. Geht mit jeder Beurteilung an die KI.', helperMaxLines: 2, border: OutlineInputBorder()),
+                  ),
                 ],
               ),
             ),
@@ -62,7 +72,7 @@ class _PersonCardState extends State<PersonCard> {
                   set(() => error = 'Bitte als TT.MM.JJJJ');
                   return;
                 }
-                Navigator.pop(d, HealthPerson(birth: date, height: cm != null && cm >= 100 && cm <= 250 ? cm : null, sex: sex));
+                Navigator.pop(d, HealthPerson(birth: date, height: cm != null && cm >= 100 && cm <= 250 ? cm : null, sex: sex, history: history.text.trim()));
               },
               child: const Text('Speichern'),
             ),
@@ -90,9 +100,12 @@ class _PersonCardState extends State<PersonCard> {
         key: const Key('person-edit'),
         leading: const Icon(Icons.person_outline),
         title: const Text('Über dich'),
-        subtitle: Text(p.complete
-            ? facts.join(' · ')
-            : '😊 Magst du kurz Geburtsdatum und Größe ergänzen? Dann kann ich deine Werte viel besser einordnen.'),
+        subtitle: Text(
+          '${p.complete ? facts.join(' · ') : '😊 Magst du kurz Geburtsdatum und Größe ergänzen? Dann kann ich deine Werte viel besser einordnen.'}'
+          '${p.history.isEmpty ? '' : '\n${p.history}'}',
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+        ),
         trailing: const Icon(Icons.edit_outlined),
         onTap: () => unawaited(_edit()),
       ),

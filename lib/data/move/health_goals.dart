@@ -158,3 +158,22 @@ List<String> healthLines(MoveState state, DateTime now) {
   }
   return out;
 }
+
+/// Erkannte Runden der letzten 7 und 30 Tage.
+List<String> walkLines(MoveHealth health, DateTime now) {
+  String sum(int days) {
+    var count = 0, meters = 0;
+    for (var i = 0; i < days; i++) {
+      final v = health.value('walks', DateTime(now.year, now.month, now.day - i));
+      if (v is! List) continue;
+      for (final w in v) {
+        count++;
+        if (w is List && w.length > 2 && w[2] is num) meters += (w[2] as num).toInt();
+      }
+    }
+    return count == 0 ? '' : '$count Runden, ${_n(meters / 1000)} km';
+  }
+
+  final week = sum(7), month = sum(30);
+  return [if (month.isNotEmpty) 'Spaziergänge: 7 Tage ${week.isEmpty ? 'keine' : week} · 30 Tage $month'];
+}

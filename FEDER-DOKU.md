@@ -2513,3 +2513,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Tagebuch: Das Gerät mit verbundenem Trakt-Konto übernimmt, was dort für heute und gestern als gesehen eingetragen ist.
 * „Über dich“: Geburtsdatum, Größe, Geschlecht. Feder zeigt Alter und BMI und bittet freundlich um fehlende Angaben. An die KI gehen Alter, Größe, Geschlecht und BMI, nicht das Geburtsdatum.
 * PDF-Export des Tagebuchs: Die Tageszeile steht je Tag unter der ersten Seite des ersten Eintrags, in einem eigenen Streifen. Zeichen außerhalb der westeuropäischen Schrift erscheinen als „?“. Tage ohne Eintrag kommen nicht in die PDF.
+
+## Version 1.92.0 – Gesundheitsgeschichte, Gesamtbeurteilung, Bericht
+
+* „Über dich“: freies Feld für die eigene Gesundheitsgeschichte.
+* Medikamente: Menge und Einheit zum Antippen (mg, µg, g, ml, IE, Tabletten, Tropfen, Hübe).
+* Gesamtbeurteilung: Person, Geschichte, Medikamente, Messwerte, Runden, alle Blutwerte und die letzten Einordnungen der Befunde in einem Text. Die Vorschau zeigt genau, was gesendet wird.
+* Bericht als PDF zum Weitergeben (unverschlüsselt, über „Teilen“).

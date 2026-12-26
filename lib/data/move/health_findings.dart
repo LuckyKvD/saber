@@ -252,16 +252,6 @@ abstract class HealthFindings {
 
   static Future<Uint8List?> pdf(String id) => files.read(_pdf(id));
 
-  /// Kurzfassung für den Coach: letzte Laborwerte und ob EKGs vorliegen.
-  static List<String> lines(List<Finding> all) {
-    final lab = all.where((f) => f.kind == FindingKind.labor && f.values.isNotEmpty).firstOrNull;
-    final ekg = all.where((f) => f.kind == FindingKind.ekg && f.text.isNotEmpty).firstOrNull;
-    return [
-      if (lab != null) 'Laborwerte vom ${moveDateKey(lab.date)}: ${lab.values.map((v) => v.text).join('; ')}',
-      if (ekg != null) 'EKG vom ${moveDateKey(ekg.date)}, frühere Einordnung: ${ekg.text.length > 400 ? ekg.text.substring(0, 400) : ekg.text}',
-    ];
-  }
-
   /// Verlauf eines Laborwerts, alt nach neu.
   static List<(DateTime, double)> history(List<Finding> all, String name) => [
     for (final f in all.reversed)

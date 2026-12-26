@@ -27,7 +27,9 @@ class _MedicationCardState extends State<MedicationCard> {
   Future<void> _edit(int? index) async {
     final old = index == null ? null : _all[index];
     final name = TextEditingController(text: old?.name ?? '');
-    final dose = TextEditingController(text: old?.dose ?? '');
+    final split = Medication.splitDose(old?.dose ?? '');
+    final dose = TextEditingController(text: split.$1);
+    var unit = old == null ? 'mg' : split.$2;
     final days = {...old?.days ?? const {1, 2, 3, 4, 5, 6, 7}};
     final times = {...old?.times ?? const {'morgens'}};
     final result = await showDialog<String>(
@@ -44,7 +46,14 @@ class _MedicationCardState extends State<MedicationCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   TextField(key: const Key('med-name'), controller: name, decoration: const InputDecoration(labelText: 'Name')),
-                  TextField(key: const Key('med-dose'), controller: dose, decoration: const InputDecoration(labelText: 'Dosis, z. B. 5 mg, 1 Tablette')),
+                  TextField(key: const Key('med-dose'), controller: dose, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Menge')),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 4,
+                    children: [
+                      for (final u in Medication.units) ChoiceChip(key: Key('med-unit-$u'), label: Text(u), selected: unit == u, onSelected: (on) => set(() => unit = on ? u : '')),
+                    ],
+                  ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 4,
@@ -84,7 +93,7 @@ class _MedicationCardState extends State<MedicationCard> {
     if (result == 'delete') {
       list.removeAt(index!);
     } else {
-      final m = Medication(name: name.text.trim(), dose: dose.text.trim(), days: days, times: times);
+      final m = Medication(name: name.text.trim(), dose: dose.text.trim().isEmpty ? '' : '${dose.text.trim()} $unit'.trim(), days: days, times: times);
       index == null ? list.add(m) : list[index] = m;
     }
     await _store(list);

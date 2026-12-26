@@ -10,6 +10,18 @@ class Medication {
   final Set<int> days;
   final Set<String> times;
 
+  static const units = ['mg', 'µg', 'g', 'ml', 'IE', 'Tabletten', 'Tropfen', 'Hübe'];
+
+  /// Teilt „5 mg“ in Menge und Einheit; unbekannte Schreibweisen bleiben ganz in der Menge.
+  static (String, String) splitDose(String dose) {
+    final d = dose.trim();
+    for (final u in units) {
+      if (d == u) return ('', u);
+      if (d.endsWith(' $u')) return (d.substring(0, d.length - u.length - 1).trim(), u);
+    }
+    return (d, '');
+  }
+
   static const max = 10;
   static const key = 'health/meds';
 
