@@ -2519,4 +2519,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * „Über dich“: freies Feld für die eigene Gesundheitsgeschichte.
 * Medikamente: Menge und Einheit zum Antippen (mg, µg, g, ml, IE, Tabletten, Tropfen, Hübe).
 * Gesamtbeurteilung: Person, Geschichte, Medikamente, Messwerte, Runden, alle Blutwerte und die letzten Einordnungen der Befunde in einem Text. Die Vorschau zeigt genau, was gesendet wird.
-* Bericht als PDF zum Weitergeben (unverschlüsselt, über „Teilen“).
+* Bericht als PDF: verschlüsselt in die Ablage (Ordner „Gesundheit“) oder unverschlüsselt über „Teilen“.

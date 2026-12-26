@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/achievements.dart';
+import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/move/health_report_pdf.dart';
@@ -296,24 +298,37 @@ class _HealthPageState extends State<HealthPage> {
   }
 
   Future<void> _export() async {
-    final ok = await showDialog<bool>(
+    final way = await showDialog<String>(
       context: context,
       useRootNavigator: false,
       builder: (d) => AlertDialog(
         title: const Text('Bericht weitergeben?'),
-        content: const Text('Die PDF enthält Geburtsdatum, Gesundheitsgeschichte, Medikamente, Werte und Befund-Einordnungen. Außerhalb von Feder ist sie unverschlüsselt.'),
+        content: const Text('Die PDF enthält Geburtsdatum, Gesundheitsgeschichte, Medikamente, Werte und Befund-Einordnungen.\n\nIn der Ablage liegt sie verschlüsselt. Beim Teilen nach außen ist sie unverschlüsselt.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abbrechen')),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('PDF erstellen')),
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
+          TextButton(key: const Key('report-share'), onPressed: () => Navigator.pop(d, 'share'), child: const Text('Extern teilen')),
+          FilledButton(key: const Key('report-ablage'), onPressed: () => Navigator.pop(d, 'ablage'), child: const Text('Verschlüsselt ablegen')),
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (way == null || !mounted) return;
+    if (way == 'ablage' && (!AblageService.unlocked || !AblageService.hasLocation)) {
+      setState(() => _note = 'Die Ablage ist noch nicht eingerichtet oder gesperrt (Einstellungen → Ablage).');
+      return;
+    }
+    final name = 'Gesundheitsbericht ${moveDateKey(_now)}.pdf';
     try {
       final bytes = await HealthReportPdf.build(repo, await HealthFindings.list(), _now);
-      if (mounted) await FileManager.exportFile('Gesundheitsbericht ${moveDateKey(_now)}.pdf', bytes, context: context);
+      if (way == 'share') {
+        if (mounted) await FileManager.exportFile(name, bytes, context: context);
+        return;
+      }
+      final store = await AblageService.open();
+      final docs = (await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value)).docs;
+      await AblageFeder.put(store, name: name, bytes: bytes, folder: 'Gesundheit', existing: docs);
+      if (mounted) setState(() => _note = 'Verschlüsselt in der Ablage, Ordner „Gesundheit“.');
     } on Object {
-      if (mounted) setState(() => _note = 'Der Bericht konnte nicht erstellt werden.');
+      if (mounted) setState(() => _note = 'Der Bericht konnte nicht erstellt oder abgelegt werden.');
     }
   }
 
