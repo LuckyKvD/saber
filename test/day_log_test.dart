@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/components/trophy_watcher.dart';
 import 'package:saber/data/day_log.dart';
+import 'package:saber/data/diary_export.dart';
 import 'package:saber/data/move/achievements.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/move_health.dart';
@@ -48,6 +49,13 @@ void main() {
     expect(HealthFindings.splitDate('DATUM: 2020-05-04\nText').date, DateTime(2020, 5, 4));
     expect(HealthFindings.splitDate('DATUM: unbekannt\nText').text, 'Text');
     expect(HealthFindings.splitDate('Text').text, 'Text');
+  });
+
+  test('Tageszeile für die PDF ohne fremde Zeichen', () {
+    final log = DayLog(health: {'steps': 9000}, films: {'Ω – …': 100}, trophies: ['goal']);
+    final text = DiaryExport.dayText(log);
+    expect(text, contains('9000 Schritte  |  ? - ... 100 %  |  Pokale: Tagesziel'));
+    expect(DiaryExport.dayText(log, health: false), '? - ... 100 %');
   });
 
   testWidgets('Tageszeile zeigt Werte, ausgeblendet nur noch Medien', (t) async {

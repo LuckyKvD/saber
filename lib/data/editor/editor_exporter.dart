@@ -35,9 +35,11 @@ abstract class EditorExporter {
     BuildContext context, {
     bool dropEmptyLastPage = true,
     pw.Document? into,
+    String? footer,
   }) async {
+    // Mit Fußzeile bleibt auch eine sonst leere einzige Seite stehen.
     if (dropEmptyLastPage &&
-        coreInfo.pages.isNotEmpty &&
+        coreInfo.pages.length > (footer == null ? 0 : 1) &&
         coreInfo.pages.last.isEmpty) {
       // don't export the empty last page
       coreInfo = coreInfo.copyWith(
@@ -79,11 +81,15 @@ abstract class EditorExporter {
     for (int pageIndex = 0; pageIndex < pageScreenshots.length; ++pageIndex) {
       final page = coreInfo.pages[pageIndex];
       final pageSize = page.size;
+      // Die Fußzeile bekommt unten einen eigenen Streifen und verdeckt so nichts.
+      final text = pageIndex == 0 ? footer : null;
+      final fontSize = pageSize.width / 60;
+      final band = text == null ? 0.0 : fontSize * 5;
       pdf.addPage(
         pw.Page(
-          pageFormat: PdfPageFormat(pageSize.width, pageSize.height),
+          pageFormat: PdfPageFormat(pageSize.width, pageSize.height + band),
           build: (pw.Context context) {
-            return pw.SizedBox(
+            final content = pw.SizedBox(
               width: pageSize.width,
               height: pageSize.height,
               child: pw.CustomPaint(
@@ -146,6 +152,20 @@ abstract class EditorExporter {
                   height: pageSize.height,
                 ),
               ),
+            );
+            if (text == null) return content;
+            return pw.Column(
+              children: [
+                content,
+                pw.SizedBox(
+                  width: pageSize.width,
+                  height: band,
+                  child: pw.Padding(
+                    padding: pw.EdgeInsets.all(fontSize / 2),
+                    child: pw.Text(text, style: pw.TextStyle(fontSize: fontSize), maxLines: 3),
+                  ),
+                ),
+              ],
             );
           },
         ),

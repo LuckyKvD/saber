@@ -2497,7 +2497,7 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Ton: Coach und Befund-Beurteilung schreiben freundlich und motivierend; Auffälliges wird weiter klar benannt.
 * Kurven farbig mit Flächenverlauf und Mutmacher; Zielbalken farbig.
 * Pokale (Bronze bis Diamant) für Schritte, Serien, Blutdruck, Gewicht, Lesen und Filme. Feier beim Öffnen der Startseite; gestern wird immer mit mindestens einem Pokal abgeschlossen. Keine Benachrichtigung im Hintergrund.
-* Tagesbilanz in `/_Tagesbilanz/<Tag>.<Gerät>.json`: Wetter (am Heimatort, einmal je Tag festgehalten), Werte, Filme, Lesefortschritt, Pokale. Fortgeschrieben werden nur heute und gestern. Anzeige in der Tagebuch-Liste, im Kalender und über dem Eintrag; nicht im PDF-Export.
+* Tagesbilanz in `/_Tagesbilanz/<Tag>.<Gerät>.json`: Wetter (am Heimatort, einmal je Tag festgehalten), Werte, Filme, Lesefortschritt, Pokale. Fortgeschrieben werden nur heute und gestern. Anzeige in der Tagebuch-Liste, im Kalender und über dem Eintrag.
 * Befunde: je ein Ordner für Blutwerte und EKG (je Gerät gewählt). Neue PDFs bis 15 MB werden beim Öffnen übernommen (Dubletten per Prüfsumme) und ohne Nachfrage von der KI beurteilt (höchstens fünf je Lauf, nach drei Fehlversuchen nicht mehr von selbst). Die Dateien im Ordner bleiben unverändert. Gelöschte Befunde werden nicht erneut übernommen.
 
 ## Version 1.90.1 – Platz für die Navigationstasten
@@ -2512,3 +2512,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Gesamtbild Blutwerte: per Knopf und von selbst, wenn neue Laborwerte dazukommen. Steht bei den Einschätzungen.
 * Tagebuch: Das Gerät mit verbundenem Trakt-Konto übernimmt, was dort für heute und gestern als gesehen eingetragen ist.
 * „Über dich“: Geburtsdatum, Größe, Geschlecht. Feder zeigt Alter und BMI und bittet freundlich um fehlende Angaben. An die KI gehen Alter, Größe, Geschlecht und BMI, nicht das Geburtsdatum.
+* PDF-Export des Tagebuchs: Die Tageszeile steht je Tag unter der ersten Seite des ersten Eintrags, in einem eigenen Streifen. Zeichen außerhalb der westeuropäischen Schrift erscheinen als „?“. Tage ohne Eintrag kommen nicht in die PDF.

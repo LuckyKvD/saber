@@ -8,10 +8,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/components/day_line.dart';
+import 'package:saber/data/day_log.dart';
 import 'package:saber/data/diary.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/prefs.dart';
 
 /// Was exportiert wird.
 enum DiaryExportScope {
@@ -38,6 +41,16 @@ abstract class DiaryExport {
   /// Höchstzahl Notizbuchseiten pro PDF (der Speicher wäre sonst bei langen Tagebüchern knapp).
   static const maxPagesPerPdf = 60;
 
+  /// Die Tageszeile als Text. Die PDF-Grundschrift kennt nur westeuropäische Zeichen.
+  static String dayText(DayLog log, {bool health = true}) {
+    final parts = [
+      for (final (_, _, t) in dayFacts(log, health: health)) t,
+      if (health && log.awarded.isNotEmpty) 'Pokale: ${log.awarded.map((t) => t.title).join(', ')}',
+    ];
+    final text = parts.join('  |  ').replaceAll('…', '...').replaceAll('–', '-');
+    return String.fromCharCodes(text.runes.map((c) => c < 256 ? c : 63));
+  }
+
   /// Liefert Dateiname und Bytes (PDF oder ZIP). Null, wenn nichts zu exportieren ist.
   static Future<({String name, Uint8List bytes})?> build(
     BuildContext context, {
@@ -52,10 +65,19 @@ abstract class DiaryExport {
 
     Future<Uint8List> pdfFor(List<String> paths) async {
       final doc = pw.Document();
+      // Die Tageszeile steht je Tag einmal, beim ersten Eintrag.
+      final noted = <String>{};
       for (final path in paths) {
         if (!context.mounted) break;
         try {
-          await _addEntry(doc, context, path);
+          String? footer;
+          final day = Diary.dayFromName(Diary.baseName(path));
+          if (day != null && noted.add('${day.year}-${day.month}-${day.day}')) {
+            final log = await DayLogs.read(day);
+            if (log != null) footer = dayText(log, health: stows.healthShow.value);
+          }
+          if (!context.mounted) break;
+          await _addEntry(doc, context, path, footer == null || footer.isEmpty ? null : footer);
         } on Object catch (e, st) {
           _log.warning('Eintrag $path nicht exportierbar: $e', e, st);
         }
@@ -114,10 +136,10 @@ abstract class DiaryExport {
   /// Einträge pro PDF. Ein Eintrag hat meist 1 bis 3 Seiten; daher grob [maxPagesPerPdf] / 2.
   static int _entriesPerPart(int count, DiaryExportScope scope) => scope == DiaryExportScope.month ? count : maxPagesPerPdf ~/ 2;
 
-  static Future<void> _addEntry(pw.Document doc, BuildContext context, String path) async {
+  static Future<void> _addEntry(pw.Document doc, BuildContext context, String path, String? footer) async {
     final core = await EditorCoreInfo.loadFromFilePath(path);
     if (!context.mounted) return;
-    await EditorExporter.generatePdf(core, context, into: doc);
+    await EditorExporter.generatePdf(core, context, into: doc, footer: footer);
     final photos = <pw.MemoryImage>[];
     for (final page in core.pages) {
       for (final img in page.images) {
