@@ -132,6 +132,7 @@ void main() {
     addTearDown(t.view.reset);
     stows.healthFolderLab.value = 'uri:a\nBlut';
     stows.healthFolderEkg.value = '';
+    stows.healthFolderDoc.value = 'uri:c\nBerichte';
     final f = await HealthFindings.add(FindingKind.ekg, DateTime(2030, 1, 5), _pdf);
     await t.pumpWidget(const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: HealthFindingsCard()))));
     await t.pumpAndSettle();
