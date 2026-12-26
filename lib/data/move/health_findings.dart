@@ -140,8 +140,8 @@ abstract class HealthFindings {
 
   /// Regel für alle KI-Texte.
   static const plainLanguage =
-      'Schreib so, dass man es ohne medizinische Vorkenntnisse versteht: kurze Sätze, Alltagsdeutsch. Nenne immer zuerst das deutsche Wort und den lateinischen oder englischen Fachbegriff höchstens in Klammern. '
-      'Erkläre jede Abkürzung beim ersten Mal. ';
+      'Schreib in gutem, erwachsenem Deutsch für jemanden, der kein Arzt ist: nicht belehrend und nicht kindlich. Vermeide lateinische, griechische und englische Fachwörter und sag es auf Deutsch. '
+      'Steht ein Fachwort im Dokument und braucht man es zum Wiederfinden, nenne zuerst das Deutsche und das Fachwort einmal in Klammern. Erkläre jede Abkürzung beim ersten Mal. ';
 
   static const _common =
       '$plainLanguage'
@@ -155,7 +155,7 @@ abstract class HealthFindings {
   static const docSystem =
       '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Datum des Berichts (fehlt es: „DATUM: unbekannt“). Du bekommst einen Arzt- oder Klinikbericht. '
       'Erkläre ihn in einfacher Sprache. Abschnitte: „Worum es geht“, „Was festgestellt wurde“, „Was empfohlen wird“ (Behandlung, Termine, Kontrollen mit Fristen, so wie im Bericht), '
-      '„Was das für dich heißt“, „Fachwörter“ (kurz erklärt), „Fragen für den nächsten Arztbesuch“, „Tipps für dich“. Höchstens 450 Wörter. Keine Namen, Geburtsdaten, Anschriften oder Versichertennummern wiederholen. '
+      '„Was das für dich heißt“, „Begriffe aus dem Bericht“ (die Fachwörter des Berichts auf Deutsch erklärt), „Fragen für den nächsten Arztbesuch“, „Tipps für dich“. Höchstens 450 Wörter. Keine Namen, Geburtsdaten, Anschriften oder Versichertennummern wiederholen. '
       'Ist das Dokument ein Impfpass, liste stattdessen verständlich alle Impfungen und was als Nächstes ansteht. '
       'Danach in einer eigenen Zeile genau „DATEN:“ und darunter nur ein JSON-Objekt mit den Listen diagnoses (name, icd, since, status), operations (date, name, place, course), '
       'vaccinations (name = wogegen, date = letzte Impfung als MM/JJJJ, next nur wenn im Dokument), checkups (name, last, next) und allergies (nur Namen). '

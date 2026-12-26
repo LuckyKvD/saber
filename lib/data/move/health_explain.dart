@@ -57,21 +57,21 @@ abstract class HealthExplain {
   ];
 
   static const ekg = [
-    Meaning('sinusrhythmus', 'Sinusrhythmus', 'Der normale Herzschlag: Der Takt kommt von der richtigen Stelle im Herzen.'),
+    Meaning('sinusrhythmus', 'Regelmäßiger Normaltakt (Sinusrhythmus)', 'Der normale Herzschlag: Der Takt kommt von der richtigen Stelle im Herzen.'),
     Meaning('vorhofflimmern|afib', 'Vorhofflimmern', 'Die oberen Herzkammern zucken ungeordnet, der Puls ist unregelmäßig. Neu aufgetreten: zum Arzt.'),
-    Meaning('tachykard', 'Tachykardie', 'Schneller Herzschlag, in Ruhe über 100 je Minute.'),
-    Meaning('bradykard', 'Bradykardie', 'Langsamer Herzschlag, unter 60 je Minute; bei Sportlichen oft normal.'),
-    Meaning('arrhythm', 'Arrhythmie', 'Unregelmäßiger Herzschlag.'),
-    Meaning('extrasystol', 'Extrasystole', 'Ein zusätzlicher Herzschlag außer der Reihe, häufig harmlos.'),
+    Meaning('tachykard', 'Schneller Herzschlag (Tachykardie)', 'Schneller Herzschlag, in Ruhe über 100 je Minute.'),
+    Meaning('bradykard', 'Langsamer Herzschlag (Bradykardie)', 'Langsamer Herzschlag, unter 60 je Minute; bei Sportlichen oft normal.'),
+    Meaning('arrhythm', 'Unregelmäßiger Herzschlag (Arrhythmie)', 'Unregelmäßiger Herzschlag.'),
+    Meaning('extrasystol', 'Zusatzschlag (Extrasystole)', 'Ein zusätzlicher Herzschlag außer der Reihe, häufig harmlos.'),
     Meaning('p-well', 'P-Welle', 'Die kleine erste Zacke: Die oberen Herzkammern ziehen sich zusammen.'),
     Meaning('pq[- ]|pr[- ]', 'PQ-Zeit', 'Wie lange das Signal von den oberen zu den unteren Kammern braucht.'),
-    Meaning('qrs', 'QRS-Komplex', 'Die große Zacke: Die unteren Herzkammern pumpen.'),
+    Meaning('qrs', 'Kammerzacke (QRS)', 'Die große Zacke: Die unteren Herzkammern pumpen.'),
     Meaning('qtc|qt[- ]', 'QT-Zeit', 'Dauer, bis sich die Herzkammern elektrisch erholt haben.'),
     Meaning('t-well', 'T-Welle', 'Die Zacke nach dem Pumpen: Das Herz erholt sich.'),
     Meaning('st-streck|st-heb|st-senk', 'ST-Strecke', 'Abschnitt zwischen Pumpen und Erholung; Veränderungen muss ein Arzt prüfen.'),
-    Meaning('lagetyp|herzachse', 'Lagetyp', 'Die Richtung, in die das elektrische Signal im Herzen läuft.'),
-    Meaning('av-block', 'AV-Block', 'Das Signal wird zwischen oben und unten gebremst.'),
-    Meaning('schenkelblock', 'Schenkelblock', 'Eine Leitungsbahn in den unteren Kammern leitet verzögert.'),
+    Meaning('lagetyp|herzachse', 'Richtung der Herzerregung (Lagetyp)', 'Die Richtung, in die das elektrische Signal im Herzen läuft.'),
+    Meaning('av-block', 'Leitungsbremse zwischen Vorhof und Kammer (AV-Block)', 'Das Signal wird zwischen oben und unten gebremst.'),
+    Meaning('schenkelblock', 'Verzögerte Leitungsbahn (Schenkelblock)', 'Eine Leitungsbahn in den unteren Kammern leitet verzögert.'),
   ];
 
   static const vaccines = [

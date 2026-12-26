@@ -34,7 +34,7 @@ void main() {
     expect(HealthExplain.verdict(const LabValue('Natrium', 130, low: 135, high: 145)), startsWith('Zu niedrig.'));
     expect(HealthExplain.verdict(const LabValue('Natrium', 140, low: 135, high: 145)), 'Im Bereich.');
     expect(HealthExplain.labMeaning('Unbekannter Wert'), isNull);
-    expect(HealthExplain.ekgTerms('Sinusrhythmus, QRS 90 ms').map((m) => m.name), ['Sinusrhythmus', 'QRS-Komplex']);
+    expect(HealthExplain.ekgTerms('Sinusrhythmus, QRS 90 ms').map((m) => m.name), ['Regelmäßiger Normaltakt (Sinusrhythmus)', 'Kammerzacke (QRS)']);
     expect(HealthExplain.vaccine('Tdap'), contains('Keuchhusten'));
   });
 
