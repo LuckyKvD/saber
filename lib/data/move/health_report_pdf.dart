@@ -78,7 +78,16 @@ abstract class HealthReportPdf {
     child: pw.Text(plain(t), style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
   );
 
-  static pw.Widget chapter(String t) => pw.Container(
+  /// Überschriften der Kapitel; vor jeder muss noch Platz für den ersten Abschnitt sein.
+  static final _chapters = <pw.Widget>{};
+
+  static pw.Widget chapter(String t) {
+    final w = _title(t);
+    _chapters.add(w);
+    return w;
+  }
+
+  static pw.Widget _title(String t) => pw.Container(
     margin: const pw.EdgeInsets.only(top: 18, bottom: 4),
     child: pw.Text(plain(t), style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold, color: _blue)),
   );
@@ -91,6 +100,7 @@ abstract class HealthReportPdf {
     cellStyle: pw.TextStyle(fontSize: size),
     headerStyle: pw.TextStyle(fontSize: size, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700),
     cellAlignment: pw.Alignment.centerLeft,
+    headerAlignment: pw.Alignment.centerLeft,
     headers: [for (final h in headers) plain(h)],
     data: [for (final r in rows) [for (final c in r) plain(c)]],
   );
@@ -123,7 +133,8 @@ abstract class HealthReportPdf {
     final first = all.map((p) => p.$1).reduce((a, b) => a.isBefore(b) ? a : b), last = all.map((p) => p.$1).reduce((a, b) => a.isAfter(b) ? a : b);
     final span = math.max(last.difference(first).inHours, 1);
     final range = high - low < 0.001 ? 1.0 : high - low;
-    return pw.Column(
+    // Der Container hält Überschrift und Kurve auf einer Seite.
+    return pw.Container(child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         head(title),
@@ -161,13 +172,13 @@ abstract class HealthReportPdf {
         ),
         small('${_date(first)} bis ${_date(last)} · Werte ${_n(low)} bis ${_n(high)} · zuletzt ${lines.where((l) => l.isNotEmpty).map((l) => _n(l.last.$2)).join(' / ')}${limits.isEmpty ? '' : ' · gestrichelt: ${limits.map((l) => l.$2).join(', ')}'}'),
       ],
-    );
+    ));
   }
 
   static pw.Widget _bars(String title, List<(String, double)> data, {double? goal, String goalLabel = '', String Function(double) show = _n}) {
     final top = math.max(data.map((d) => d.$2).reduce(math.max), goal ?? 0);
     const height = 70.0;
-    return pw.Column(
+    return pw.Container(child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         head(title),
@@ -189,7 +200,7 @@ abstract class HealthReportPdf {
         ),
         if (goal != null) small('Grün: mindestens $goalLabel'),
       ],
-    );
+    ));
   }
 
   static const _groups = [
@@ -333,7 +344,7 @@ abstract class HealthReportPdf {
       for (final r in [...checkups, ...vaccines])
         if (HealthRecords.due(r) case final d? when HealthRecords.status(d, now) != 'aktuell') [r['name'] ?? '', HealthRecords.status(d, now), 'Termin vereinbaren', HealthRecords.month(d)],
       for (final s in series)
-        if (s.last.outside) [s.name, 'zuletzt ${_n(s.last.value)} ${s.last.unit}, außerhalb des Bereichs', 'mit der Praxis besprechen', ''],
+        if (s.last.outside) [s.name, 'zuletzt ${[_n(s.last.value), if (s.last.unit.isNotEmpty) s.last.unit].join(' ')}, außerhalb des Bereichs', 'mit der Praxis besprechen', ''],
     ];
 
     final ekg = findings.where((f) => f.kind == FindingKind.ekg).take(3).toList();
@@ -349,6 +360,7 @@ abstract class HealthReportPdf {
       }
     }
 
+    _chapters.clear();
     final body = <pw.Widget>[
       pw.Text('Gesundheitsbericht ${now.year}', style: pw.TextStyle(fontSize: 26, fontWeight: pw.FontWeight.bold, color: _blue)),
       line([?emergency['name'], if (person.birth != null) 'geb. ${_date(person.birth!)}', if (person.age(now) != null) '${person.age(now)} Jahre', if (height != null) '${height.round()} cm'].join(' · ')),
@@ -388,10 +400,11 @@ abstract class HealthReportPdf {
         if (pulse.length > 1) _chart('Puls, Wochenmittel', [_weekly(pulse)]),
         if (rest.length > 1) _chart('Ruhepuls, Wochenmittel', [_weekly(rest)]),
         if (hrv.length > 1) _chart('Herzfrequenzvariabilität (RMSSD) in ms', [_weekly(hrv)]),
-        _table(['Wert', 'Zuletzt', 'Am'], [
+        if ([
           for (final (label, s, unit) in [('Sauerstoffsättigung', year('spo2'), '%'), ('VO2max, geschätzt', vo2, 'ml/kg/min'), ('Atemfrequenz', year('resp'), '/min'), ('Körpertemperatur', year('temp'), '°C')])
             if (s.isNotEmpty) [label, '${_n(s.last.$2)} $unit', _date(s.last.$1)],
-        ]),
+        ] case final other when other.isNotEmpty)
+          _table(['Wert', 'Zuletzt', 'Am'], other),
       ],
 
       if (ekg.isNotEmpty) ...[
@@ -469,7 +482,9 @@ abstract class HealthReportPdf {
         margin: const pw.EdgeInsets.all(32),
         maxPages: 80,
         footer: (c) => pw.Text(plain('Gesundheitsbericht ${now.year} - Seite ${c.pageNumber} von ${c.pagesCount}'), style: const pw.TextStyle(fontSize: 8)),
-        build: (_) => body,
+        build: (_) => [
+          for (final w in body) ...[if (_chapters.contains(w)) pw.NewPage(freeSpace: 170), w],
+        ],
       ),
     );
     return Uint8List.fromList(await doc.save());
