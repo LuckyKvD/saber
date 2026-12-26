@@ -59,13 +59,27 @@ void main() {
     await repo.load();
     await repo.set(HealthPerson.key, HealthPerson(birth: DateTime(2000), height: 180, history: 'Beispiel-Operation').toJson());
     await repo.set(Medication.key, [const Medication(name: 'Beispielmittel', dose: '5 µg').toJson()]);
-    final withText = [Finding(id: 'e', kind: FindingKind.ekg, date: DateTime(2030, 2, 1), text: 'Ruhig und regelmäßig.'), ...findings];
+    final withText = [Finding(id: 'd', kind: FindingKind.arzt, date: DateTime(2030, 3, 1), text: 'Kontrolle in einem Jahr.'), Finding(id: 'e', kind: FindingKind.ekg, date: DateTime(2030, 2, 1), text: 'Ruhig und regelmäßig.'), ...findings];
     final input = HealthCoach.overall(repo, withText, DateTime(2030, 7, 1)).join('\n');
-    for (final part in ['Beispiel-Operation', 'Beispielmittel 5 µg', 'LDL', 'Ruhig und regelmäßig']) {
+    for (final part in ['Beispiel-Operation', 'Beispielmittel 5 µg', 'LDL', 'Ruhig und regelmäßig', 'Arztbericht vom 2030-03-01']) {
       expect(input, contains(part));
     }
     final pdf = await HealthReportPdf.build(repo, withText, DateTime(2030, 7, 1));
     expect(String.fromCharCodes(pdf.take(5)), '%PDF-');
+    for (final one in [
+      await HealthReportPdf.single('Arztbericht', 'Alles „gut“ 🎉\n' * 200, DateTime(2030, 7, 1), values: const [LabValue('LDL', 130, high: 116)]),
+      await HealthReportPdf.lab(findings, DateTime(2030, 7, 1)),
+    ]) {
+      expect(String.fromCharCodes(one.take(5)), '%PDF-');
+    }
+  });
+
+  test('Uhrzeit aus dem Dokument bleibt erhalten', () {
+    final f = Finding(id: 't', kind: FindingKind.ekg, date: DateTime(2030, 2, 1, 14, 5));
+    final back = Finding.fromJson('t', f.toJson())!;
+    expect(back.date, f.date);
+    expect(back.title, 'EKG vom 1.2.2030, 14:05 Uhr');
+    expect(HealthFindings.splitDate('DATUM: 2020-02-01 14:05\nText').date, DateTime(2020, 2, 1, 14, 5));
   });
 
   test('Trakt-Verlauf wird gelesen', () {

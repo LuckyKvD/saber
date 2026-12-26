@@ -9,6 +9,8 @@ import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/pages/move/lab_overview_page.dart';
 import 'package:saber/data/move/health_folders.dart';
+import 'package:saber/data/move/health_report_pdf.dart';
+import 'package:saber/pages/move/report_share.dart';
 import 'package:saber/pages/move/health_charts.dart';
 
 /// Karte „Befunde“: Ordner wählen, ansehen, neu beurteilen, löschen.
@@ -127,6 +129,8 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
             ),
           ),
           actions: [
+            if (current.text.isNotEmpty)
+              reportPdfButton(d, current.title, () => HealthReportPdf.single(current.title, current.text, widget.now ?? DateTime.now(), values: current.values)),
             TextButton(
               onPressed: () async {
                 final bytes = await HealthFindings.pdf(current.id);
@@ -143,7 +147,7 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
                   ),
                 );
               },
-              child: const Text('PDF'),
+              child: const Text('Original'),
             ),
             FilledButton.tonal(
               key: const Key('finding-assess'),
@@ -211,7 +215,7 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
               key: Key('folder-${k.name}'),
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.folder_outlined),
-              title: Text('Ordner für ${k.label}'),
+              title: Text(k.folderLabel),
               subtitle: Text(HealthFolders.folder(k)?.name ?? 'Noch nicht gewählt'),
               onTap: () => unawaited(_choose(k)),
             ),
@@ -247,7 +251,11 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
             ListTile(
               key: Key('finding-${f.id}'),
               contentPadding: EdgeInsets.zero,
-              leading: Icon(f.kind == FindingKind.ekg ? Icons.monitor_heart_outlined : Icons.bloodtype_outlined),
+              leading: Icon(switch (f.kind) {
+                FindingKind.labor => Icons.bloodtype_outlined,
+                FindingKind.ekg => Icons.monitor_heart_outlined,
+                FindingKind.arzt => Icons.local_hospital_outlined,
+              }),
               title: Text(f.title),
               subtitle: Text(f.text.isEmpty ? 'Noch nicht beurteilt' : 'Beurteilt'),
               onTap: () => unawaited(_show(f)),

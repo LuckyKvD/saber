@@ -28,10 +28,10 @@ abstract class HealthCoach {
 
   static const system =
       'Du bist ein herzlicher, fröhlicher Gesundheitscoach und sprichst die Person mit „du“ an. Du bekommst alles, was erfasst ist: Angaben zur Person, Gesundheitsgeschichte, '
-      'Medikamente, Messwerte, Bewegung, Blutwerte und EKG-Einordnungen. Bewerte alles zusammen und stelle Zusammenhänge her. '
-      'Schreibe auf Deutsch, höchstens 450 Wörter, höflich, warm und motivierend, gern mit ein paar passenden Emojis. Es soll Spaß machen, das zu lesen. '
+      'Medikamente, Messwerte, Bewegung, Blutwerte, EKG-Einordnungen und Arztberichte. Bewerte alles zusammen und stelle Zusammenhänge her. '
+      'Schreibe auf Deutsch, höchstens 700 Wörter, höflich, warm, fröhlich und motivierend, mit passenden Emojis in jedem Abschnitt und gern etwas Augenzwinkern, nie auf Kosten ernster Befunde. Es soll Spaß machen, das zu lesen. '
       'Beginne mit dem, was gut läuft, und lobe ehrlich. Danach diese Abschnitte: „Dein Gesamtbild“, „Deine Blutwerte“, „Dein Herz“, „Deine Bewegung“, '
-      '„Dein Plan für die Woche“ (höchstens drei kleine, machbare Schritte), „Im Blick behalten“, „Mit dem Arzt besprechen“. Lass Abschnitte ohne Daten weg und sag kurz, was fehlt. '
+      '„Was deine Berichte sagen“, „Tipps und Anregungen“ (fünf bis acht konkrete Ideen zu Essen, Trinken, Bewegung, Schlaf, Entspannung und Alltag, dazu eine Sache, die einfach Freude macht; passend zu Geschichte, Medikamenten und Berichten), „Dein Plan für die Woche“ (höchstens drei kleine, machbare Schritte), „Im Blick behalten“, „Mit dem Arzt besprechen“. Lass Abschnitte ohne Daten weg und sag kurz, was fehlt. '
       'Schließe mit einem Satz, der Mut macht. Beschönige nichts: Liegt ein Wert außerhalb üblicher Bereiche, sag es klar und ruhig und rate zum Arzt. '
       'Stelle keine Diagnose und ändere keine Medikamente; mögliche Einflüsse von Erkrankungen oder Medikamenten nenne nur als Frage für den Arzt oder die Apotheke. '
       'Erfinde keine Werte. Fehlen Alter oder Größe, weise freundlich darauf hin, dass man sie unter „Über dich“ eintragen kann.';
@@ -41,6 +41,7 @@ abstract class HealthCoach {
     String cut(String t, int max) => t.length > max ? t.substring(0, max) : t;
     final lab = findings.where((f) => f.kind == FindingKind.labor && f.text.isNotEmpty).toList()..sort((a, b) => b.date.compareTo(a.date));
     final ekg = findings.where((f) => f.kind == FindingKind.ekg && f.text.isNotEmpty).toList()..sort((a, b) => b.date.compareTo(a.date));
+    final docs = findings.where((f) => f.kind == FindingKind.arzt && f.text.isNotEmpty).toList()..sort((a, b) => b.date.compareTo(a.date));
     final table = labTable(findings);
     return [
       ..._about(repo, now),
@@ -48,8 +49,9 @@ abstract class HealthCoach {
       ...walkLines(MoveHealth(repo.state), now),
       if (table.isNotEmpty) 'Blutwerte über die Zeit:',
       ...table,
-      if (lab.isNotEmpty) 'Letzte Einordnung der Blutwerte (${moveDateKey(lab.first.date)}): ${cut(lab.first.text, 1200)}',
-      for (final f in ekg.take(2)) 'EKG vom ${moveDateKey(f.date)}, Einordnung: ${cut(f.text, 1200)}',
+      if (lab.isNotEmpty) 'Letzte Einordnung der Blutwerte (${lab.first.stamp}): ${cut(lab.first.text, 1200)}',
+      for (final f in ekg.take(2)) 'EKG vom ${f.stamp}, Einordnung: ${cut(f.text, 1200)}',
+      for (final f in docs.take(5)) 'Arztbericht vom ${moveDateKey(f.date)}, Zusammenfassung: ${cut(f.text, 1500)}',
     ];
   }
 
@@ -87,8 +89,8 @@ abstract class HealthCoach {
   ];
 
   static const labOverviewSystem =
-      'Du bist ein herzlicher Gesundheitscoach und sprichst die Person mit „du“ an. Du bekommst alle Blutwerte über die Zeit. Antworte auf Deutsch, höchstens 350 Wörter, '
-      'freundlich und motivierend, mit den Abschnitten: „Die große Richtung“, „Besser geworden“, „Im Blick behalten“, „Zum Arzt“. Beschönige nichts, stelle keine Diagnose, '
+      'Du bist ein herzlicher Gesundheitscoach und sprichst die Person mit „du“ an. Du bekommst alle Blutwerte über die Zeit. Antworte auf Deutsch, höchstens 450 Wörter, '
+      'fröhlich und motivierend mit passenden Emojis, am Ende drei bis fünf alltagstaugliche Tipps, mit den Abschnitten: „Die große Richtung“, „Besser geworden“, „Im Blick behalten“, „Zum Arzt“. Beschönige nichts, stelle keine Diagnose, '
       'ändere keine Medikamente und erfinde keine Werte.';
 
   /// Gesamtbild über alle Laborwerte; wird als eigene Einschätzung gespeichert.

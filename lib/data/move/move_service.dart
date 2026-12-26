@@ -122,6 +122,8 @@ abstract class MoveService {
     // Beim Kaltstart kommt kein „zurück in der App“: die Tageswerte einmal von sich aus lesen.
     Timer(const Duration(seconds: 12), () => unawaited(_read()));
     Timer(const Duration(seconds: 20), () => unawaited(_folders()));
+    // Solange Feder läuft, auch ohne Öffnen regelmäßig nachsehen.
+    Timer.periodic(const Duration(hours: 3), (_) => unawaited(_folders()));
   }
 
   static Future<void> _read() async {

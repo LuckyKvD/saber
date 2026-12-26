@@ -410,6 +410,7 @@ class Stows {
   /// Ordner für Befunde („Adresse\nName“), je Gerät.
   final healthFolderLab = PlainStow('healthFolderLab', '', volatile: !_isOnMainIsolate);
   final healthFolderEkg = PlainStow('healthFolderEkg', '', volatile: !_isOnMainIsolate);
+  final healthFolderDoc = PlainStow('healthFolderDoc', '', volatile: !_isOnMainIsolate);
 
   /// Von diesem Gerät übernommene Befunde, die noch beurteilt werden müssen.
   final healthPending = PlainStow('healthPending', '', volatile: !_isOnMainIsolate);

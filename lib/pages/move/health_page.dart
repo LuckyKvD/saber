@@ -4,13 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/achievements.dart';
-import 'package:saber/data/ablage/ablage_feder.dart';
-import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/ai/ai_client.dart';
-import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/move/health_report_pdf.dart';
+import 'package:saber/pages/move/report_share.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
+import 'package:saber/data/move/health_folders.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_health.dart';
@@ -257,13 +256,32 @@ class _HealthPageState extends State<HealthPage> {
             ),
           ),
         ),
-        actions: [TextButton(key: const Key('report-close'), onPressed: () => Navigator.pop(d), child: const Text('Schließen'))],
+        actions: [
+          reportPdfButton(d, '${r.title} ${moveDateKey(_now)}', () => HealthReportPdf.single(r.title, r.text, _now, health: r.lab ? null : health)),
+          TextButton(key: const Key('report-close'), onPressed: () => Navigator.pop(d), child: const Text('Schließen')),
+        ],
       ),
     );
   }
 
   Future<void> _coach() async {
+    // Zuerst die Ordner einlesen, damit gerade abgelegte Befunde dabei sind.
+    setState(() {
+      _busy = true;
+      _note = 'Ich sehe zuerst in deine Ordner …';
+    });
+    try {
+      await HealthFolders.scan();
+    } on Object {
+      // Die Beurteilung geht auch ohne neue Dateien.
+    }
     final lines = HealthCoach.overall(repo, await HealthFindings.list(), _now);
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _note = HealthFolders.problems.value.isEmpty ? null : HealthFolders.problems.value.join('\n');
+      });
+    }
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -298,38 +316,8 @@ class _HealthPageState extends State<HealthPage> {
   }
 
   Future<void> _export() async {
-    final way = await showDialog<String>(
-      context: context,
-      useRootNavigator: false,
-      builder: (d) => AlertDialog(
-        title: const Text('Bericht weitergeben?'),
-        content: const Text('Die PDF enthält Geburtsdatum, Gesundheitsgeschichte, Medikamente, Werte und Befund-Einordnungen.\n\nIn der Ablage liegt sie verschlüsselt. Beim Teilen nach außen ist sie unverschlüsselt.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
-          TextButton(key: const Key('report-share'), onPressed: () => Navigator.pop(d, 'share'), child: const Text('Extern teilen')),
-          FilledButton(key: const Key('report-ablage'), onPressed: () => Navigator.pop(d, 'ablage'), child: const Text('Verschlüsselt ablegen')),
-        ],
-      ),
-    );
-    if (way == null || !mounted) return;
-    if (way == 'ablage' && (!AblageService.unlocked || !AblageService.hasLocation)) {
-      setState(() => _note = 'Die Ablage ist noch nicht eingerichtet oder gesperrt (Einstellungen → Ablage).');
-      return;
-    }
-    final name = 'Gesundheitsbericht ${moveDateKey(_now)}.pdf';
-    try {
-      final bytes = await HealthReportPdf.build(repo, await HealthFindings.list(), _now);
-      if (way == 'share') {
-        if (mounted) await FileManager.exportFile(name, bytes, context: context);
-        return;
-      }
-      final store = await AblageService.open();
-      final docs = (await store.scan(cloudOnlyOk: !stows.ablageKeepLocal.value)).docs;
-      await AblageFeder.put(store, name: name, bytes: bytes, folder: 'Gesundheit', existing: docs);
-      if (mounted) setState(() => _note = 'Verschlüsselt in der Ablage, Ordner „Gesundheit“.');
-    } on Object {
-      if (mounted) setState(() => _note = 'Der Bericht konnte nicht erstellt oder abgelegt werden.');
-    }
+    final note = await shareHealthPdf(context, 'Gesundheitsbericht ${moveDateKey(_now)}', () async => HealthReportPdf.build(repo, await HealthFindings.list(), _now));
+    if (note != null && mounted) setState(() => _note = note);
   }
 
   Future<void> _history() async {

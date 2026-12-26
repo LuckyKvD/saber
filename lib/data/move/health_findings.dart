@@ -9,11 +9,12 @@ import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_repo.dart';
 
 enum FindingKind {
-  labor('Blutwerte'),
-  ekg('EKG');
+  labor('Blutwerte', 'Ordner für Blutwerte'),
+  ekg('EKG', 'Ordner für EKG'),
+  arzt('Arztbericht', 'Ordner für Arzt- und Klinikberichte');
 
-  const FindingKind(this.label);
-  final String label;
+  const FindingKind(this.label, this.folderLabel);
+  final String label, folderLabel;
 }
 
 /// Ein Messwert aus einem Laborblatt.
@@ -56,14 +57,20 @@ class Finding {
   final DateTime date;
   final List<LabValue> values;
 
-  String get title => '${kind.label} vom ${date.day}.${date.month}.${date.year}';
+  /// „14:05“, wenn die Uhrzeit auf dem Dokument stand, sonst leer.
+  static String clock(DateTime d) => d.hour == 0 && d.minute == 0 ? '' : '${'${d.hour}'.padLeft(2, '0')}:${'${d.minute}'.padLeft(2, '0')}';
 
-  Map<String, Object?> toJson() => {'kind': kind.name, 'date': moveDateKey(date), 'text': text, 'values': [for (final v in values) v.toJson()], 'hash': hash};
+  String get title => '${kind.label} vom ${date.day}.${date.month}.${date.year}${clock(date).isEmpty ? '' : ', ${clock(date)} Uhr'}';
+
+  /// Datum und, falls bekannt, Uhrzeit für die KI.
+  String get stamp => '${moveDateKey(date)} ${clock(date)}'.trim();
+
+  Map<String, Object?> toJson() => {'kind': kind.name, 'date': moveDateKey(date), if (clock(date).isNotEmpty) 'time': clock(date), 'text': text, 'values': [for (final v in values) v.toJson()], 'hash': hash};
 
   static Finding? fromJson(String id, Object? j) {
     if (j is! Map) return null;
     final kind = FindingKind.values.where((k) => k.name == j['kind']).firstOrNull;
-    final date = DateTime.tryParse('${j['date']}');
+    final date = DateTime.tryParse('${j['date']} ${j['time'] ?? ''}'.trim());
     if (kind == null || date == null) return null;
     final values = j['values'];
     return Finding(
@@ -124,11 +131,18 @@ abstract class HealthFindings {
       'Antworte auf Deutsch und sprich die Person mit „du“ an. Schreib herzlich, höflich, fröhlich und motivierend wie ein guter Coach: '
       'beginne mit etwas Erfreulichem, mach Mut und nenne kleine nächste Schritte. Beschönige dabei nichts: Auffälliges und Dringendes sagst du klar und ruhig. '
       'Stelle keine Diagnose, ändere keine Medikamente und erfinde nichts. '
-      'Ist etwas in der PDF nicht lesbar, sag es ausdrücklich. ';
+      'Ist etwas in der PDF nicht lesbar, sag es ausdrücklich. Nutze auch in den Abschnitten ein paar passende Emojis. '
+      'Steht auf dem Dokument eine Uhrzeit (Aufnahme oder Blutabnahme), schreib sie in der ersten Zeile hinter das Datum als „HH:MM“, sonst lass sie weg. '
+      'Gib am Ende zwei bis drei alltagstaugliche Tipps, gern mit passenden Emojis; bei ernsten Inhalten bleib warm und ruhig statt lustig. ';
+
+  static const docSystem =
+      '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Datum des Berichts (fehlt es: „DATUM: unbekannt“). Du bekommst einen Arzt- oder Klinikbericht. '
+      'Erkläre ihn in einfacher Sprache. Abschnitte: „Worum es geht“, „Was festgestellt wurde“, „Was empfohlen wird“ (Behandlung, Termine, Kontrollen mit Fristen, so wie im Bericht), '
+      '„Fachwörter“ (kurz erklärt), „Fragen für den nächsten Arztbesuch“, „Tipps für dich“. Höchstens 450 Wörter. Keine Namen, Geburtsdaten, Anschriften oder Versichertennummern wiederholen.';
 
   static const labSystem =
       '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Untersuchungsdatum (fehlt es: „DATUM: unbekannt“). Du bekommst ein Laborblatt. Abschnitte: „Kurzfristig“ (was fällt auf, was tun), „Langfristig“ (Verlauf gegenüber früheren Werten, falls mitgegeben), '
-      '„Zum Arzt“ (was und wie dringend). Höchstens 300 Wörter. Danach in einer eigenen Zeile genau „WERTE:“ und darunter nur ein JSON-Array der abgelesenen Messwerte mit '
+      '„Zum Arzt“ (was und wie dringend). Höchstens 350 Wörter. Danach in einer eigenen Zeile genau „WERTE:“ und darunter nur ein JSON-Array der abgelesenen Messwerte mit '
       'den Feldern name, value (Zahl), unit, low, high (Referenzbereich, sonst null). Keine Namen, Geburtsdaten oder Anschriften wiederholen.';
 
   static const ekgSystem =
@@ -178,7 +192,7 @@ abstract class HealthFindings {
   }
 
   static Future<Finding> add(FindingKind kind, DateTime date, List<int> pdf) async {
-    final f = Finding(id: MoveRepo.newId(), kind: kind, date: date, hash: '${sha256.convert(pdf)}');
+    final f = Finding(id: MoveRepo.newId(), kind: kind, date: DateTime(date.year, date.month, date.day), hash: '${sha256.convert(pdf)}');
     await files.write(_pdf(f.id), pdf);
     await _save(f);
     return f;
@@ -222,9 +236,9 @@ abstract class HealthFindings {
   static String request(Finding f, List<Finding> all) {
     final earlier = all.where((o) => o.kind == FindingKind.labor && o.id != f.id && o.date.isBefore(f.date) && o.values.isNotEmpty).take(3);
     return [
-      '${f.kind.label}, Datum ${moveDateKey(f.date)}.',
+      '${f.kind.label}, Datum ${f.stamp}.',
       if (f.kind == FindingKind.labor)
-        for (final o in earlier) 'Früher (${moveDateKey(o.date)}): ${o.values.map((v) => v.text).join('; ')}',
+        for (final o in earlier) 'Früher (${o.stamp}): ${o.values.map((v) => v.text).join('; ')}',
     ].join('\n');
   }
 
@@ -234,7 +248,11 @@ abstract class HealthFindings {
     final all = await list();
     final names = {for (final o in all) for (final v in o.values) v.name};
     final answer = await ask(
-      f.kind == FindingKind.labor ? labSystem : ekgSystem,
+      switch (f.kind) {
+        FindingKind.labor => labSystem,
+        FindingKind.ekg => ekgSystem,
+        FindingKind.arzt => docSystem,
+      },
       [
         request(f, all),
         ...await context(),

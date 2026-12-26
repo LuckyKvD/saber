@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/move/health_findings.dart';
+import 'package:saber/data/move/health_report_pdf.dart';
 import 'package:saber/data/move/lab_overview.dart';
+import 'package:saber/pages/move/report_share.dart';
 import 'package:saber/pages/move/health_charts.dart';
 
 /// „Blutwerte im Vergleich“: Tabelle über alle Befunde und je Wert eine Kurve.
@@ -18,7 +20,13 @@ class LabOverviewPage extends StatelessWidget {
     final shown = dates.length > 6 ? dates.sublist(dates.length - 6) : dates;
     const red = TextStyle(color: Color(0xFFE03131), fontWeight: FontWeight.w700);
     return Scaffold(
-      appBar: AppBar(title: const Text('Blutwerte im Vergleich')),
+      appBar: AppBar(
+        title: const Text('Blutwerte im Vergleich'),
+        actions: [
+          if (series.isNotEmpty)
+            Builder(builder: (c) => reportPdfButton(c, 'Blutwerte im Vergleich', () => HealthReportPdf.lab(all, DateTime.now()))),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
@@ -30,7 +38,7 @@ class LabOverviewPage extends StatelessWidget {
                 columnSpacing: 18,
                 columns: [
                   const DataColumn(label: Text('Wert')),
-                  for (final d in shown) DataColumn(label: Text('${d.day}.${d.month}.${d.year % 100}')),
+                  for (final d in shown) DataColumn(label: Text('${d.day}.${d.month}.${d.year % 100}${Finding.clock(d).isEmpty ? '' : '\n${Finding.clock(d)}'}')),
                   const DataColumn(label: Text('Trend')),
                 ],
                 rows: [

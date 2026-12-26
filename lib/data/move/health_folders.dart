@@ -6,21 +6,25 @@ import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/prefs.dart';
 
-/// Zwei vom Nutzer gewählte Ordner: Neue PDFs darin werden übernommen und beurteilt.
+/// Vom Nutzer gewählte Ordner: Neue PDFs darin werden übernommen und beurteilt.
 /// Die Dateien im Ordner bleiben unverändert.
 abstract class HealthFolders {
   /// In Tests ersetzbar.
   static Future<List<Map<Object?, Object?>>> Function(String uri) listFiles = (uri) => PdfLabNative.listTree(uri);
   static Future<Uint8List> Function(String uri) readFile = PdfLabNative.read;
 
-  static ValueNotifier<String> stow(FindingKind k) => k == FindingKind.labor ? stows.healthFolderLab : stows.healthFolderEkg;
+  static ValueNotifier<String> stow(FindingKind k) => switch (k) {
+    FindingKind.labor => stows.healthFolderLab,
+    FindingKind.ekg => stows.healthFolderEkg,
+    FindingKind.arzt => stows.healthFolderDoc,
+  };
 
   /// Was beim letzten Einlesen übersprungen oder nicht beurteilt wurde.
   static final problems = ValueNotifier<List<String>>(const []);
 
   /// Zählt hoch, wenn neue oder neu beurteilte Befunde da sind.
   static final changed = ValueNotifier(0);
-  static var _running = false;
+  static Future<int>? _run;
 
   /// Offene Beurteilungen: Kennung → Fehlversuche.
   static Map<String, int> _pending() => {
@@ -47,9 +51,10 @@ abstract class HealthFolders {
   }
 
   /// Übernimmt neue PDFs und lässt bis zu [limit] noch offene Befunde beurteilen.
-  static Future<int> scan({int limit = 5}) async {
-    if (_running) return 0;
-    _running = true;
+  /// Läuft schon ein Durchgang, wartet der Aufrufer auf dessen Ergebnis.
+  static Future<int> scan({int limit = 5}) => _run ??= _scan(limit).whenComplete(() => _run = null);
+
+  static Future<int> _scan(int limit) async {
     final issues = <String>[];
     var added = 0;
     try {
@@ -107,7 +112,6 @@ abstract class HealthFolders {
       }
     } finally {
       problems.value = issues;
-      _running = false;
     }
     return added;
   }
