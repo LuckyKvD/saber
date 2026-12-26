@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart' hide PdfDocument;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 import 'package:saber/data/move/health_coach.dart';
+import 'package:saber/data/move/health_explain.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/health_person.dart';
@@ -348,17 +349,7 @@ abstract class HealthReportPdf {
     ];
 
     final ekg = findings.where((f) => f.kind == FindingKind.ekg).take(3).toList();
-    final ekgPages = <String, List<PageImage>>{};
-    if (originals != null) {
-      for (final f in ekg) {
-        try {
-          final bytes = await originals(f.id);
-          if (bytes != null) ekgPages[f.id] = await renderPages(bytes);
-        } on Object {
-          // Ohne Bild bleibt die Einordnung.
-        }
-      }
-    }
+    final ekgPages = await _pages(ekg, originals);
 
     _chapters.clear();
     final body = <pw.Widget>[
@@ -407,20 +398,13 @@ abstract class HealthReportPdf {
           _table(['Wert', 'Zuletzt', 'Am'], other),
       ],
 
-      if (ekg.isNotEmpty) ...[
-        chapter('EKG'),
-        for (final f in ekg) ...[
-          head(f.title),
-          for (final p in (f.text.isEmpty ? 'Noch nicht beurteilt.' : f.text).split('\n')) line(p),
-          for (final i in ekgPages[f.id] ?? const <PageImage>[])
-            pw.Padding(
-              padding: const pw.EdgeInsets.only(top: 6),
-              child: pw.Image(pw.RawImage(bytes: i.rgba, width: i.width, height: i.height), height: 300, fit: pw.BoxFit.contain),
-            ),
-        ],
-      ],
+      if (ekg.isNotEmpty) ...[chapter('EKG'), for (final f in ekg) ..._ekgEntry(f, ekgPages), ..._terms([for (final f in ekg) f.text].join(' '))],
 
-      if (series.isNotEmpty) ...[chapter('Blutwerte'), ..._labWidgets(series)],
+      if (series.isNotEmpty) ...[
+        chapter('Blutwerte'),
+        ..._labWidgets(series),
+        if (series.any((s) => s.last.outside)) ...[head('Was die auffälligen Werte bedeuten'), ..._meanings(series.where((s) => s.last.outside))],
+      ],
 
       if (weight.isNotEmpty) ...[
         chapter('Gewicht und Körper'),
@@ -567,14 +551,91 @@ abstract class HealthReportPdf {
       if (healthSeries(health, type, now, index: part) case final s when s.length > 1) _chart('$title, 90 Tage', [s]),
   ];
 
+  static List<pw.Widget> _meanings(Iterable<LabSeries> series) => [
+    for (final s in series)
+      pw.Padding(padding: const pw.EdgeInsets.only(bottom: 4), child: line(HealthExplain.sentence(s.last))),
+  ];
+
+  static List<pw.Widget> _terms(String text) => [
+    if (HealthExplain.ekgTerms(text) case final terms when terms.isNotEmpty) ...[
+      head('Was die Begriffe bedeuten'),
+      for (final m in terms) line('${m.name}: ${m.what}'),
+    ],
+  ];
+
   /// Ein einzelner Bericht: Einschätzung des Coaches oder ein Befund. [health] ergänzt die Kurven.
-  static Future<Uint8List> single(String title, String text, DateTime now, {List<LabValue> values = const [], MoveHealth? health}) => _document(title, now, [
+  static Future<Uint8List> single(String title, String text, DateTime now, {List<LabValue> values = const [], MoveHealth? health, bool ekg = false}) => _document(title, now, [
     for (final p in text.split('\n')) line(p),
-    if (values.isNotEmpty) head('Abgelesene Werte'),
-    for (final v in values) line('${v.outside ? '* ' : ''}${v.text}'),
+    if (values.isNotEmpty) head('Deine Werte, einfach erklärt'),
+    for (final v in values) pw.Padding(padding: const pw.EdgeInsets.only(bottom: 4), child: line('${v.outside ? '* ' : ''}${HealthExplain.sentence(v)}')),
+    if (ekg) ..._terms(text),
     if (health != null) ..._trends(health, now),
   ]);
 
-  /// „Blutwerte im Vergleich“ als eigener Bericht.
-  static Future<Uint8List> lab(List<Finding> findings, DateTime now) => _document('Blutwerte im Vergleich', now, _labWidgets(labSeries(findings)));
+  /// Alle Blutwerte im Vergleich mit Erklärung, dazu das letzte Gesamtbild der KI.
+  static Future<Uint8List> lab(List<Finding> findings, DateTime now, {MoveRepo? repo}) {
+    final series = labSeries(findings);
+    final overview = repo == null ? null : HealthCoach.reports(repo).where((r) => r.lab).firstOrNull;
+    return _document('Blutbericht', now, [
+      if (series.isEmpty) line('Noch keine abgelesenen Blutwerte.'),
+      if (overview != null) ...[head('${overview.title} (KI)'), for (final p in overview.text.split('\n')) line(p)],
+      ..._labWidgets(series),
+      if (series.isNotEmpty) ...[head('Welcher Wert steht wofür?'), ..._meanings(series)],
+    ]);
+  }
+
+  /// Alle EKGs mit Einordnung, Originalseiten (die neuesten sechs) und Begriffen.
+  static Future<Uint8List> ekg(List<Finding> findings, DateTime now, {Future<Uint8List?> Function(String id)? originals}) async {
+    final all = findings.where((f) => f.kind == FindingKind.ekg).toList();
+    final pages = await _pages(all.take(6), originals);
+    return _document('EKG-Bericht', now, [
+      if (all.isEmpty) line('Noch keine EKGs.'),
+      if (all.isNotEmpty) _table(['Aufnahme', 'Beurteilt'], [for (final f in all) ['${_date(f.date)} ${Finding.clock(f.date)}'.trim(), f.text.isEmpty ? 'noch nicht' : 'ja']]),
+      for (final f in all) ..._ekgEntry(f, pages),
+      ..._terms([for (final f in all) f.text].join(' ')),
+    ]);
+  }
+
+  static Future<Uint8List> vaccines(MoveRepo repo, DateTime now) {
+    final list = HealthRecords.of(repo.state, RecordKind.vaccine);
+    return _document('Impfbericht', now, [
+      if (list.isEmpty) line('Noch keine Impfungen in der Akte.'),
+      if (list.isNotEmpty)
+        _table(['Impfung gegen', 'Schützt vor', 'Zuletzt', 'Nächste', 'Stand'], [
+          for (final r in list)
+            [
+              r['name'] ?? '',
+              HealthExplain.vaccine(r['name'] ?? ''),
+              r['date'] ?? '',
+              r['next'] ?? '',
+              HealthRecords.due(r) == null ? 'kein Termin eingetragen' : HealthRecords.status(HealthRecords.due(r), now),
+            ],
+        ]),
+      line('Ob eine Auffrischung nötig ist, klärt die Praxis anhand des Impfausweises.'),
+    ]);
+  }
+
+  static Future<Map<String, List<PageImage>>> _pages(Iterable<Finding> findings, Future<Uint8List?> Function(String id)? originals) async {
+    final out = <String, List<PageImage>>{};
+    if (originals == null) return out;
+    for (final f in findings) {
+      try {
+        final bytes = await originals(f.id);
+        if (bytes != null) out[f.id] = await renderPages(bytes);
+      } on Object {
+        // Ohne Bild bleibt die Einordnung.
+      }
+    }
+    return out;
+  }
+
+  static List<pw.Widget> _ekgEntry(Finding f, Map<String, List<PageImage>> pages) => [
+    head(f.title),
+    for (final p in (f.text.isEmpty ? 'Noch nicht beurteilt.' : f.text).split('\n')) line(p),
+    for (final i in pages[f.id] ?? const <PageImage>[])
+      pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 6),
+        child: pw.Image(pw.RawImage(bytes: i.rgba, width: i.width, height: i.height), height: 300, fit: pw.BoxFit.contain),
+      ),
+  ];
 }

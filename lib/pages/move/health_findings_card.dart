@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/data/ai/ai_client.dart';
-import 'package:saber/data/move/health_coach.dart';
+import 'package:saber/data/move/health_explain.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/pages/move/lab_overview_page.dart';
@@ -57,27 +57,6 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
     await _scan();
   }
 
-  Future<void> _overview() async {
-    setState(() {
-      _busy = true;
-      _note = null;
-    });
-    var note = 'Das Gesamtbild steht oben unter „Coach“.';
-    try {
-      await HealthCoach.labOverview(widget.repo!, _all, widget.now ?? DateTime.now());
-    } on AiException catch (e) {
-      note = e.message;
-    } on Object {
-      note = 'Das Gesamtbild ist fehlgeschlagen.';
-    }
-    if (mounted) {
-      setState(() {
-        _busy = false;
-        _note = note;
-      });
-    }
-  }
-
   Future<void> _scan() async {
     setState(() => _busy = true);
     var added = 0;
@@ -119,8 +98,10 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
                   else
                     SelectableText(current.text),
                   const SizedBox(height: 8),
+                  if (current.kind == FindingKind.ekg)
+                    for (final m in HealthExplain.ekgTerms(current.text)) Text('${m.name}: ${m.what}'),
                   for (final v in current.values) ...[
-                    Text('${v.outside ? '⚠ ' : ''}${v.text}', style: v.outside ? const TextStyle(fontWeight: FontWeight.bold) : null),
+                    Text('${v.outside ? '⚠ ' : ''}${HealthExplain.sentence(v)}', style: v.outside ? const TextStyle(fontWeight: FontWeight.bold) : null),
                     TrendChart(title: v.name, series: HealthFindings.history(_all, v.name)),
                   ],
                   Text(HealthFindings.note, style: Theme.of(d).textTheme.bodySmall),
@@ -130,7 +111,7 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
           ),
           actions: [
             if (current.text.isNotEmpty)
-              reportPdfButton(d, current.title, () => HealthReportPdf.single(current.title, current.text, widget.now ?? DateTime.now(), values: current.values)),
+              reportPdfButton(d, current.title, () => HealthReportPdf.single(current.title, current.text, widget.now ?? DateTime.now(), values: current.values, ekg: current.kind == FindingKind.ekg)),
             TextButton(
               onPressed: () async {
                 final bytes = await HealthFindings.pdf(current.id);
@@ -228,27 +209,17 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
             ),
           ),
           if (_all.any((f) => f.values.isNotEmpty))
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  key: const Key('lab-compare'),
-                  icon: const Icon(Icons.show_chart),
-                  label: const Text('Blutwerte im Vergleich'),
-                  onPressed: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabOverviewPage(all: _all)))),
-                ),
-                if (widget.repo != null)
-                  FilledButton.tonalIcon(
-                    key: const Key('lab-overview'),
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('Gesamtbild von der KI'),
-                    onPressed: _busy ? null : () => unawaited(_overview()),
-                  ),
-              ],
+            TextButton.icon(
+              key: const Key('lab-compare'),
+              icon: const Icon(Icons.show_chart),
+              label: const Text('Blutwerte im Vergleich ansehen'),
+              onPressed: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabOverviewPage(all: _all)))),
             ),
-          for (final f in _all)
-            ListTile(
+          for (final k in FindingKind.values)
+            if (_all.any((f) => f.kind == k)) ...[
+              Padding(padding: const EdgeInsets.only(top: 12), child: Text(k.heading, style: Theme.of(context).textTheme.titleSmall)),
+              for (final f in _all.where((f) => f.kind == k))
+                ListTile(
               key: Key('finding-${f.id}'),
               contentPadding: EdgeInsets.zero,
               leading: Icon(switch (f.kind) {
@@ -261,6 +232,7 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
               onTap: () => unawaited(_show(f)),
               trailing: IconButton(tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(_delete(f))),
             ),
+            ],
           FilledButton.tonalIcon(
             key: const Key('finding-scan'),
             icon: const Icon(Icons.refresh),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/move/health_explain.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_report_pdf.dart';
 import 'package:saber/data/move/lab_overview.dart';
@@ -60,12 +61,14 @@ class LabOverviewPage extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 12),
-          for (final s in series)
+          for (final s in series) ...[
+            Padding(padding: const EdgeInsets.only(top: 8), child: Text(HealthExplain.sentence(s.last))),
             TrendChart(
               title: s.name,
               series: [for (final p in s.points) (p.$1, p.$2.value)],
               color: s.last.outside ? const Color(0xFFE03131) : const Color(0xFF1C7ED6),
             ),
+          ],
           const Text('Rot: außerhalb des Bereichs auf dem Laborblatt. ${HealthFindings.note}'),
         ],
       ),

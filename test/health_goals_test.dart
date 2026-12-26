@@ -105,6 +105,8 @@ void main() {
     expect(HealthGoals.of(repo.state).since, DateTime(2030, 1, 14));
 
     // Kopfzeile: Hauptschalter steht oben und sperrt die Einzelwerte.
+    await t.tap(find.byKey(const Key('health-settings')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('health-show')));
     await t.pumpAndSettle();
     expect(stows.healthShow.value, isFalse);
@@ -121,6 +123,8 @@ void main() {
     HealthCoach.ask = (s, u) async => 'Stand: gut';
     await HealthCoach.create(repo, ['x'], _now);
     await t.pumpWidget(MaterialApp(home: HealthPage(repo: repo, now: _now)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Berichte'));
     await t.pumpAndSettle();
     await t.tap(find.textContaining('Einschätzung vom'));
     await t.pumpAndSettle();

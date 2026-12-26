@@ -2538,3 +2538,9 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Aus Arztberichten und Impfpässen (PDF) liest die KI Vorschläge, die erst nach Bestätigung übernommen werden.
 * Gesamtbericht neu: Kennzahlen, Was zu tun ist, Notfalldaten, Kurven mit Grenzen, Blutwerte mit Bereichsbalken, EKG mit Originalseiten, Aktivität, Schlaf, Vorsorge.
 * Aus Health Connect zusätzlich Ruhepuls, Herzfrequenzvariabilität, VO2max, Atemfrequenz und Schlafphasen, soweit die Geräte sie liefern.
+
+## Version 1.95.0 – Gesundheit übersichtlicher und verständlicher
+
+* Vier Reiter: Überblick, Befunde, Meine Akte, Berichte. Schalter hinter dem Zahnrad.
+* Berichte an einem Ort: Gesamtbericht (auf Wunsch mit neuer KI-Einschätzung), Blutbericht, EKG-Bericht, Impfbericht; Einzelberichte am Befund.
+* Feste Erklärungen in Alltagsdeutsch für häufige Blutwerte, EKG-Begriffe und Impfungen; die KI ist auf einfache Sprache angewiesen.

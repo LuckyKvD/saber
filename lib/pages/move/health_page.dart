@@ -6,6 +6,7 @@ import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/achievements.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_report_pdf.dart';
+import 'package:saber/pages/move/health_reports_tab.dart';
 import 'package:saber/pages/move/records_card.dart';
 import 'package:saber/pages/move/report_share.dart';
 import 'package:saber/data/move/health_coach.dart';
@@ -265,7 +266,8 @@ class _HealthPageState extends State<HealthPage> {
     );
   }
 
-  Future<void> _coach() async {
+  /// Der Gesamtbericht: auf Wunsch zuerst eine neue Einschätzung der KI, dann die PDF.
+  Future<void> _full() async {
     // Zuerst die Ordner einlesen, damit gerade abgelegte Befunde dabei sind.
     setState(() {
       _busy = true;
@@ -274,49 +276,49 @@ class _HealthPageState extends State<HealthPage> {
     try {
       await HealthFolders.scan();
     } on Object {
-      // Die Beurteilung geht auch ohne neue Dateien.
+      // Der Bericht geht auch ohne neue Dateien.
     }
     final lines = HealthCoach.overall(repo, await HealthFindings.list(), _now);
-    if (mounted) {
-      setState(() {
-        _busy = false;
-        _note = HealthFolders.problems.value.isEmpty ? null : HealthFolders.problems.value.join('\n');
-      });
-    }
     if (!mounted) return;
-    final ok = await showDialog<bool>(
+    setState(() {
+      _busy = false;
+      _note = HealthFolders.problems.value.isEmpty ? null : HealthFolders.problems.value.join('\n');
+    });
+    final fresh = await showDialog<bool>(
       context: context,
       useRootNavigator: false,
       builder: (d) => AlertDialog(
         key: const Key('coach-preview'),
-        title: Text('Das geht an ${AiClient.provider.label}'),
-        content: SingleChildScrollView(child: Text(lines.isEmpty ? 'Noch keine Werte.' : lines.join('\n'))),
+        title: const Text('Neue Einschätzung der KI?'),
+        content: SingleChildScrollView(child: Text(lines.isEmpty ? 'Noch keine Werte.' : 'Das geht an ${AiClient.provider.label}:\n\n${lines.join('\n')}')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
+          TextButton(key: const Key('coach-skip'), onPressed: () => Navigator.pop(d, false), child: const Text('Ohne neue')),
           FilledButton(key: const Key('coach-send'), onPressed: lines.isEmpty ? null : () => Navigator.pop(d, true), child: const Text('Senden')),
         ],
       ),
     );
-    if (ok != true || !mounted) return;
-    setState(() {
-      _busy = true;
-      _note = null;
-    });
-    var done = false;
-    try {
-      await HealthCoach.create(repo, lines, _now);
-      done = true;
-    } on AiException catch (e) {
-      _note = e.toString();
-    } on Object {
-      _note = 'Die KI-Einschätzung ist fehlgeschlagen.';
+    if (fresh == null || !mounted) return;
+    if (fresh) {
+      setState(() {
+        _busy = true;
+        _note = 'Die KI schreibt deine Einschätzung …';
+      });
+      String? failed;
+      try {
+        await HealthCoach.create(repo, lines, _now);
+      } on AiException catch (e) {
+        failed = e.toString();
+      } on Object {
+        failed = 'Die KI-Einschätzung ist fehlgeschlagen.';
+      }
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _note = failed;
+      });
+      if (failed != null) return;
     }
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (done) await _showReport(HealthCoach.reports(repo).first);
-  }
-
-  Future<void> _export() async {
     final note = await shareHealthPdf(context, 'Gesundheitsbericht ${moveDateKey(_now)}', () async => HealthReportPdf.build(repo, await HealthFindings.list(), _now, originals: HealthFindings.pdf));
     if (note != null && mounted) setState(() => _note = note);
   }
@@ -342,30 +344,22 @@ class _HealthPageState extends State<HealthPage> {
 
   Set<String> get _hidden => stows.homeHealthHidden.value.split(',').where((e) => e.isNotEmpty).toSet();
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Gesundheit')),
-    body: ListenableBuilder(
-      listenable: Listenable.merge([repo, stows.homeHealthHidden, stows.healthAutoWeekly, stows.healthShow]),
-      builder: (context, _) {
-        final theme = Theme.of(context);
-        final goals = HealthGoals.of(repo.state);
-        final health = MoveHealth(repo.state);
-        final plan = goals.plan;
-        final weight = healthWeight(health, _now);
-        String d(DateTime t) => '${t.day}.${t.month}.${t.year}';
-        final lines = healthLines(repo.state, _now).where((l) => !l.startsWith('Ziel ')).toList();
-        return ListView(
-          padding: const EdgeInsets.all(12),
-          children: [
-            if (_busy) const LinearProgressIndicator(),
-            if (_note != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_note!)),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+  /// Schalter, die man selten braucht.
+  Future<void> _settings() => showDialog<void>(
+    context: context,
+    useRootNavigator: false,
+    builder: (d) => AlertDialog(
+      key: const Key('health-settings-dialog'),
+      title: const Text('Einstellungen'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([stows.homeHealthHidden, stows.healthAutoWeekly, stows.healthShow]),
+            builder: (context, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                     SwitchListTile(
                       key: const Key('health-show'),
                       contentPadding: EdgeInsets.zero,
@@ -392,10 +386,63 @@ class _HealthPageState extends State<HealthPage> {
                           ),
                       ],
                     ),
-                  ],
+                SwitchListTile(
+                  key: const Key('health-weekly'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Wochenresümee automatisch'),
+                  subtitle: const Text('Einmal je Woche beim Öffnen von Feder. Schickt die Werte ohne Vorschau an die KI.'),
+                  value: stows.healthAutoWeekly.value,
+                  onChanged: (v) => stows.healthAutoWeekly.value = v,
                 ),
-              ),
+                TextButton.icon(
+                  key: const Key('health-history'),
+                  icon: const Icon(Icons.history),
+                  label: const Text('Ältere Werte nachladen (1 Jahr)'),
+                  onPressed: () {
+                    Navigator.pop(d);
+                    unawaited(_history());
+                  },
+                ),
+              ],
             ),
+          ),
+        ),
+      ),
+      actions: [TextButton(key: const Key('health-settings-close'), onPressed: () => Navigator.pop(d), child: const Text('Schließen'))],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 4,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Gesundheit'),
+        actions: [IconButton(key: const Key('health-settings'), tooltip: 'Einstellungen', icon: const Icon(Icons.settings_outlined), onPressed: () => unawaited(_settings()))],
+        bottom: const TabBar(
+          isScrollable: true,
+          tabs: [Tab(text: 'Überblick'), Tab(text: 'Befunde'), Tab(text: 'Meine Akte'), Tab(text: 'Berichte')],
+        ),
+      ),
+      body: ListenableBuilder(
+        listenable: Listenable.merge([repo, stows.healthShow]),
+        builder: (context, _) {
+          final theme = Theme.of(context);
+          final goals = HealthGoals.of(repo.state);
+          final health = MoveHealth(repo.state);
+          final plan = goals.plan;
+          final weight = healthWeight(health, _now);
+          String d(DateTime t) => '${t.day}.${t.month}.${t.year}';
+          final lines = healthLines(repo.state, _now).where((l) => !l.startsWith('Ziel ')).toList();
+          Widget tab(String id, List<Widget> children) => ListView(key: PageStorageKey(id), padding: const EdgeInsets.all(12), children: children);
+          return Column(
+            children: [
+              if (_busy) const LinearProgressIndicator(),
+              if (_note != null) Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: Text(_note!)),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    tab('ueberblick', [
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
@@ -472,60 +519,40 @@ class _HealthPageState extends State<HealthPage> {
                 ),
               ),
             ),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Coach', style: theme.textTheme.titleMedium),
-                    const Text(HealthCoach.note),
-                    const SizedBox(height: 6),
-                    FilledButton.icon(
-                      key: const Key('health-coach'),
-                      icon: const Icon(Icons.auto_awesome),
-                      label: const Text('Gesamtbeurteilung holen'),
-                      onPressed: _busy ? null : () => unawaited(_coach()),
-                    ),
-                    SwitchListTile(
-                      key: const Key('health-weekly'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Wochenresümee automatisch'),
-                      subtitle: const Text('Einmal je Woche beim Öffnen von Feder. Schickt die Werte ohne Vorschau an die KI.'),
-                      value: stows.healthAutoWeekly.value,
-                      onChanged: (v) => stows.healthAutoWeekly.value = v,
-                    ),
-                    for (final r in HealthCoach.reports(repo))
-                      ListTile(
-                        key: Key('report-${r.id}'),
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(r.title),
-                        onTap: () => unawaited(_showReport(r)),
-                        trailing: IconButton(tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(HealthCoach.delete(repo, r.id))),
-                      ),
+                    ]),
+                    tab('befunde', [HealthFindingsCard(now: widget.now, repo: repo)]),
+                    tab('akte', [PersonCard(repo: repo, now: _now), MedicationCard(repo: repo, now: _now), RecordsCard(repo: repo, now: _now)]),
+                    tab('berichte', [
+                      HealthReportsCard(repo: repo, now: _now, full: _busy ? null : () => unawaited(_full()), note: (n) => setState(() => _note = n)),
+                      if (HealthCoach.reports(repo).isNotEmpty)
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Letzte Einschätzungen und Wochenresümees', style: theme.textTheme.titleMedium),
+                                const Text(HealthCoach.note),
+                                for (final r in HealthCoach.reports(repo).take(3))
+                                  ListTile(
+                                    key: Key('report-${r.id}'),
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(r.title),
+                                    onTap: () => unawaited(_showReport(r)),
+                                    trailing: IconButton(tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(HealthCoach.delete(repo, r.id))),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ]),
                   ],
                 ),
               ),
-            ),
-            PersonCard(repo: repo, now: _now),
-            MedicationCard(repo: repo, now: _now),
-                RecordsCard(repo: repo, now: _now),
-            HealthFindingsCard(now: widget.now, repo: repo),
-            FilledButton.tonalIcon(
-              key: const Key('health-export'),
-              icon: const Icon(Icons.picture_as_pdf_outlined),
-              label: const Text('Bericht als PDF weitergeben'),
-              onPressed: _busy ? null : () => unawaited(_export()),
-            ),
-            TextButton.icon(
-              key: const Key('health-history'),
-              icon: const Icon(Icons.history),
-              label: const Text('Ältere Werte nachladen (1 Jahr)'),
-              onPressed: _busy ? null : () => unawaited(_history()),
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     ),
   );
 }

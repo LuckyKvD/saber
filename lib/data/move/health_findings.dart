@@ -15,6 +15,13 @@ enum FindingKind {
 
   const FindingKind(this.label, this.folderLabel);
   final String label, folderLabel;
+
+  /// Überschrift der Gruppe in der Liste.
+  String get heading => switch (this) {
+    labor => 'Blutblätter',
+    ekg => 'EKG-Aufnahmen',
+    arzt => 'Arzt- und Klinikberichte',
+  };
 }
 
 /// Ein Messwert aus einem Laborblatt.
@@ -131,7 +138,13 @@ abstract class HealthFindings {
   static FindingFiles files = FileFindingFiles();
   static FindingAsk ask = (s, u, f) => AiClient.complete(system: s, user: u, files: f, maxTokens: 8000);
 
+  /// Regel für alle KI-Texte.
+  static const plainLanguage =
+      'Schreib so, dass man es ohne medizinische Vorkenntnisse versteht: kurze Sätze, Alltagsdeutsch. Nenne immer zuerst das deutsche Wort und den lateinischen oder englischen Fachbegriff höchstens in Klammern. '
+      'Erkläre jede Abkürzung beim ersten Mal. ';
+
   static const _common =
+      '$plainLanguage'
       'Antworte auf Deutsch und sprich die Person mit „du“ an. Schreib herzlich, höflich, fröhlich und motivierend wie ein guter Coach: '
       'beginne mit etwas Erfreulichem, mach Mut und nenne kleine nächste Schritte. Beschönige dabei nichts: Auffälliges und Dringendes sagst du klar und ruhig. '
       'Stelle keine Diagnose, ändere keine Medikamente und erfinde nichts. '
@@ -142,15 +155,15 @@ abstract class HealthFindings {
   static const docSystem =
       '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Datum des Berichts (fehlt es: „DATUM: unbekannt“). Du bekommst einen Arzt- oder Klinikbericht. '
       'Erkläre ihn in einfacher Sprache. Abschnitte: „Worum es geht“, „Was festgestellt wurde“, „Was empfohlen wird“ (Behandlung, Termine, Kontrollen mit Fristen, so wie im Bericht), '
-      '„Fachwörter“ (kurz erklärt), „Fragen für den nächsten Arztbesuch“, „Tipps für dich“. Höchstens 450 Wörter. Keine Namen, Geburtsdaten, Anschriften oder Versichertennummern wiederholen. '
+      '„Was das für dich heißt“, „Fachwörter“ (kurz erklärt), „Fragen für den nächsten Arztbesuch“, „Tipps für dich“. Höchstens 450 Wörter. Keine Namen, Geburtsdaten, Anschriften oder Versichertennummern wiederholen. '
       'Ist das Dokument ein Impfpass, liste stattdessen verständlich alle Impfungen und was als Nächstes ansteht. '
       'Danach in einer eigenen Zeile genau „DATEN:“ und darunter nur ein JSON-Objekt mit den Listen diagnoses (name, icd, since, status), operations (date, name, place, course), '
       'vaccinations (name = wogegen, date = letzte Impfung als MM/JJJJ, next nur wenn im Dokument), checkups (name, last, next) und allergies (nur Namen). '
       'Nur was im Dokument steht; je Impfung gegen eine Krankheit nur die letzte; leere Listen, wenn nichts passt.';
 
   static const labSystem =
-      '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Untersuchungsdatum (fehlt es: „DATUM: unbekannt“). Du bekommst ein Laborblatt. Abschnitte: „Kurzfristig“ (was fällt auf, was tun), „Langfristig“ (Verlauf gegenüber früheren Werten, falls mitgegeben), '
-      '„Zum Arzt“ (was und wie dringend). Höchstens 350 Wörter. Danach in einer eigenen Zeile genau „WERTE:“ und darunter nur ein JSON-Array der abgelesenen Messwerte mit '
+      '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Untersuchungsdatum (fehlt es: „DATUM: unbekannt“). Du bekommst ein Laborblatt. Abschnitte: „Was deine Werte bedeuten“ (je auffälligem oder wichtigem Wert: wofür er steht, dein Wert, was das heißt), „Kurzfristig“ (was fällt auf, was tun), „Langfristig“ (Verlauf gegenüber früheren Werten, falls mitgegeben), '
+      '„Zum Arzt“ (was und wie dringend). Höchstens 500 Wörter. Danach in einer eigenen Zeile genau „WERTE:“ und darunter nur ein JSON-Array der abgelesenen Messwerte mit '
       'den Feldern name, value (Zahl), unit, low, high (Referenzbereich, sonst null). Keine Namen, Geburtsdaten oder Anschriften wiederholen.';
 
   static const ekgSystem =
@@ -161,7 +174,7 @@ abstract class HealthFindings {
       'Bei sechs Kanälen (I, II, III, aVR, aVL, aVF; II und III gemessen, die übrigen errechnet) prüfe der Reihe nach Rhythmus, Frequenz, Regelmäßigkeit, P-Wellen, Lagetyp aus I und aVF, '
       'PQ-, QRS- und QT-Zeit (nur wenn ablesbar; üblich PQ 120 bis 200 ms, QRS unter 120 ms) und die T-Wellen. Bei einem Kanal entfällt der Lagetyp. '
       'Sag ausdrücklich: Ein solches EKG erkennt weder Herzinfarkt noch Durchblutungsstörungen; bei Brustschmerz oder Luftnot sofort den Notruf wählen. '
-      'Höchstens 300 Wörter. Keine Namen, Geburtsdaten oder Anschriften wiederholen.';
+      'Erkläre zu jeder genannten Größe in einem Satz, was sie bedeutet. Schließe mit „Was das für dich heißt“. Höchstens 400 Wörter. Keine Namen, Geburtsdaten oder Anschriften wiederholen.';
 
   /// Prüft die Datei vor dem Ablegen; `null` = in Ordnung.
   static String? check(List<int> bytes) {
