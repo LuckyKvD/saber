@@ -404,7 +404,7 @@ class _HealthPageState extends State<HealthPage> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(p.reached ? '🎉' : (p.progress ?? 0) >= 0.75 ? '🔥' : (p.progress ?? 0) >= 0.4 ? '💪' : '🌱'),
+                            Text(p.reached ? '🎉' : p.progress >= 0.75 ? '🔥' : p.progress >= 0.4 ? '💪' : '🌱'),
                           ],
                         ),
                       ),

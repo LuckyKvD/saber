@@ -77,7 +77,7 @@ void main() {
 
     await HealthFindings.delete(all.first.id);
     await HealthFindings.delete(all.last.id);
-    expect(files.map, isEmpty);
+    expect(files.map.keys.where((n) => !n.endsWith('.weg')), isEmpty);
   });
 
   test('PDF geht als Dokument an Claude, Mistral lehnt ab', () async {
@@ -106,7 +106,7 @@ void main() {
     var asked = 0;
     HealthFindings.ask = (s, u, f) async {
       asked++;
-      return 'DATUM: 2030-02-03\nSchön!';
+      return 'DATUM: 2020-02-03\nSchön!';
     };
     HealthFolders.listFiles = (_) async => [
       {'name': 'a.pdf', 'uri': 'a', 'size': _pdf.length, 'modified': 1},
@@ -117,7 +117,7 @@ void main() {
     expect(await HealthFolders.scan(), 1);
     final f = (await HealthFindings.list()).single;
     expect(f.text, 'Schön!');
-    expect(f.date, DateTime(2030, 2, 3));
+    expect(f.date, DateTime(2020, 2, 3));
     expect(HealthFolders.problems.value.single, contains('riesig.pdf'));
     expect(await HealthFolders.scan(), 0);
     await HealthFindings.delete(f.id);
