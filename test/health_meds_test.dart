@@ -2,11 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/kino/trakt.dart';
 import 'package:saber/data/move/health_findings.dart';
+import 'package:saber/data/move/health_person.dart';
 import 'package:saber/data/move/lab_overview.dart';
 import 'package:saber/data/move/medication.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/pages/move/lab_overview_page.dart';
 import 'package:saber/pages/move/medication_card.dart';
+import 'package:saber/pages/move/person_card.dart';
 
 import 'move_sync_test.dart' show MemExchange, MemStore;
 
@@ -22,6 +24,29 @@ void main() {
     expect(s.first.points.map((p) => p.$2.value), [150, 130]);
     expect(s.first.arrow, '↓');
     expect(labTable(findings).first, contains('2030-01-01 150.0, 2030-06-01 130.0'));
+  });
+
+  test('Alter, BMI und Datum', () {
+    final p = HealthPerson(birth: DateTime(2000, 6, 15), height: 200);
+    expect(p.age(DateTime(2030, 6, 14)), 29);
+    expect(p.age(DateTime(2030, 6, 15)), 30);
+    expect(p.lines(DateTime(2030, 7, 1), 100).single, 'Zur Person: Alter 30 Jahre, Größe 200 cm, BMI 25,0');
+    expect(HealthPerson.parseBirth('31.2.2000', DateTime(2030)), isNull);
+    expect(HealthPerson.parseBirth('1.3.2000', DateTime(2030)), DateTime(2000, 3, 1));
+  });
+
+  testWidgets('Fehlende Angaben werden erbeten und gespeichert', (t) async {
+    final repo = MoveRepo(store: MemStore(), exchange: MemExchange({}), device: () => 'aaaa');
+    await repo.load();
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: PersonCard(repo: repo, now: DateTime(2030, 1, 7)))));
+    expect(find.textContaining('Magst du'), findsOneWidget);
+    await t.tap(find.byKey(const Key('person-edit')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('person-birth')), '1.1.2000');
+    await t.enterText(find.byKey(const Key('person-height')), '180');
+    await t.tap(find.byKey(const Key('person-save')));
+    await t.pumpAndSettle();
+    expect(find.text('30 Jahre · 180 cm'), findsOneWidget);
   });
 
   test('Trakt-Verlauf wird gelesen', () {

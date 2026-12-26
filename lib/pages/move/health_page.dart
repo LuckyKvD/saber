@@ -8,6 +8,7 @@ import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_goals.dart';
+import 'package:saber/data/move/health_person.dart';
 import 'package:saber/data/move/medication.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_health.dart';
@@ -19,6 +20,7 @@ import 'package:saber/pages/home/health_strip.dart';
 import 'package:saber/pages/move/health_charts.dart';
 import 'package:saber/pages/move/health_findings_card.dart';
 import 'package:saber/pages/move/medication_card.dart';
+import 'package:saber/pages/move/person_card.dart';
 
 /// Gesundheitsbriefing: Ziele, Werte, Nachtragen und die Einschätzungen des KI-Coachs.
 class HealthPage extends StatefulWidget {
@@ -260,7 +262,8 @@ class _HealthPageState extends State<HealthPage> {
 
   Future<void> _coach() async {
     final lines = [...healthLines(repo.state, _now), ...HealthFindings.lines(await HealthFindings.list())];
-    final meds = Medication.lines(Medication.of(repo.state));
+    final person = HealthPerson.of(repo.state);
+    final meds = [...person.lines(_now, healthWeight(MoveHealth(repo.state), _now)), ...Medication.lines(Medication.of(repo.state))];
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -480,6 +483,7 @@ class _HealthPageState extends State<HealthPage> {
                 ),
               ),
             ),
+            PersonCard(repo: repo, now: _now),
             MedicationCard(repo: repo, now: _now),
             HealthFindingsCard(now: widget.now, repo: repo),
             TextButton.icon(

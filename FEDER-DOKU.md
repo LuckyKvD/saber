@@ -2511,3 +2511,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Blutwerte im Vergleich: Tabelle der letzten sechs Untersuchungen (auffällige Werte rot, Trendpfeil) und je Wert eine Kurve. Damit die Namen zusammenpassen, bekommt die KI die bisherigen Namen mit.
 * Gesamtbild Blutwerte: per Knopf und von selbst, wenn neue Laborwerte dazukommen. Steht bei den Einschätzungen.
 * Tagebuch: Das Gerät mit verbundenem Trakt-Konto übernimmt, was dort für heute und gestern als gesehen eingetragen ist.
+* „Über dich“: Geburtsdatum, Größe, Geschlecht. Feder zeigt Alter und BMI und bittet freundlich um fehlende Angaben. An die KI gehen Alter, Größe, Geschlecht und BMI, nicht das Geburtsdatum.

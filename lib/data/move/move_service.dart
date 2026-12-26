@@ -12,6 +12,9 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/medication.dart';
+import 'package:saber/data/move/move_health.dart';
+import 'package:saber/data/move/health_person.dart';
+import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/move_health_service.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
@@ -105,7 +108,8 @@ abstract class MoveService {
     _hook(repo);
     HealthFindings.context = () async {
       await repo.load();
-      return Medication.lines(Medication.of(repo.state));
+      final now = DateTime.now();
+      return [...HealthPerson.of(repo.state).lines(now, healthWeight(MoveHealth(repo.state), now)), ...Medication.lines(Medication.of(repo.state))];
     };
     FileManager.fileWriteStream.stream.listen((op) {
       if (op.filePath.startsWith('/${FileMoveExchange.dirName}/')) schedule();

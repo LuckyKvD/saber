@@ -2,6 +2,8 @@ import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/lab_overview.dart';
 import 'package:saber/data/move/medication.dart';
+import 'package:saber/data/move/move_health.dart';
+import 'package:saber/data/move/health_person.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_repo.dart';
@@ -30,7 +32,7 @@ abstract class HealthCoach {
       'Beginne mit dem, was gut läuft, und lobe ehrlich. Danach diese Abschnitte: „Dein Stand“ (zu den Zielen), '
       '„Dein Plan für die Woche“ (höchstens drei kleine, machbare Schritte), „Lieber weniger“ (höchstens zwei Punkte), „Im Blick behalten“. '
       'Schließe mit einem Satz, der Mut macht. Beschönige nichts: Liegt ein Wert außerhalb üblicher Bereiche, sag es klar und ruhig und rate zum Arzt. '
-      'Stelle keine Diagnose und ändere keine Medikamente. Erfinde keine Werte; fehlt etwas, sag es.';
+      'Stelle keine Diagnose und ändere keine Medikamente. Erfinde keine Werte; fehlt etwas, sag es. Fehlen Alter oder Größe, weise freundlich darauf hin, dass man sie unter „Über dich“ eintragen kann.';
 
   /// In Tests ersetzbar.
   static Future<String> Function(String system, String user) ask = (s, u) => AiClient.complete(system: s, user: u, maxTokens: 8000);
@@ -53,12 +55,18 @@ abstract class HealthCoach {
 
   /// Fragt die KI und speichert die Antwort.
   static Future<String> create(MoveRepo repo, List<String> lines, DateTime now, {bool weekly = false}) async {
-    final all = [...lines, ...Medication.lines(Medication.of(repo.state))];
+    final all = [...lines, ..._about(repo, now)];
     final text = (await ask(system, all.join('\n'))).trim();
     final id = weekly ? weekId(now) : 'now-${now.millisecondsSinceEpoch}';
     await repo.set('$prefix$id', {'at': now.toIso8601String(), 'text': text});
     return text;
   }
+
+  /// Angaben zur Person und Medikamente.
+  static List<String> _about(MoveRepo repo, DateTime now) => [
+    ...HealthPerson.of(repo.state).lines(now, healthWeight(MoveHealth(repo.state), now)),
+    ...Medication.lines(Medication.of(repo.state)),
+  ];
 
   static const labOverviewSystem =
       'Du bist ein herzlicher Gesundheitscoach und sprichst die Person mit „du“ an. Du bekommst alle Blutwerte über die Zeit. Antworte auf Deutsch, höchstens 350 Wörter, '
@@ -69,7 +77,7 @@ abstract class HealthCoach {
   static Future<bool> labOverview(MoveRepo repo, List<Finding> findings, DateTime now) async {
     final table = labTable(findings);
     if (table.isEmpty) return false;
-    final text = (await ask(labOverviewSystem, [...table, ...Medication.lines(Medication.of(repo.state))].join('\n'))).trim();
+    final text = (await ask(labOverviewSystem, [...table, ..._about(repo, now)].join('\n'))).trim();
     await repo.set('${prefix}lab-${now.millisecondsSinceEpoch}', {'at': now.toIso8601String(), 'text': text});
     return true;
   }
