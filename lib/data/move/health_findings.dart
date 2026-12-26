@@ -249,11 +249,14 @@ abstract class HealthFindings {
     final at = answer.lastIndexOf('DATEN:');
     if (at < 0) return (text: answer, data: null);
     final rest = answer.substring(at + 6);
-    final from = rest.indexOf('{'), to = rest.lastIndexOf('}');
+    // Eine dahinterstehende Werteliste gehört nicht zum Datenblock.
+    final end = rest.indexOf('WERTE:');
+    final block = end < 0 ? rest : rest.substring(0, end);
+    final from = block.indexOf('{'), to = block.lastIndexOf('}');
     Map<String, Object?>? data;
     if (from >= 0 && to > from) {
       try {
-        final j = jsonDecode(rest.substring(from, to + 1));
+        final j = jsonDecode(block.substring(from, to + 1));
         if (j is Map) data = {for (final e in j.entries) '${e.key}': e.value as Object?};
       } on FormatException {
         // ohne lesbare Daten bleibt nur der Text
