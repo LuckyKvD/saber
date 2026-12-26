@@ -2530,3 +2530,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Befunde zeigen auch die Uhrzeit, wenn sie auf dem Dokument steht.
 * Ordner werden beim Öffnen (höchstens alle 10 Minuten), alle 3 Stunden solange Feder läuft, und direkt vor der Gesamtbeurteilung gelesen.
 * Der Reiter „Bewegung“ im Organizer heißt jetzt „Gesundheit“.
+* Aus Health Connect kommen alle Aktivitäten (Sportart, Dauer, Strecke); die Gesamtbeurteilung gleicht sie mit Berichten und Empfehlungen ab.

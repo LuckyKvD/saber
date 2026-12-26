@@ -1,3 +1,5 @@
+import 'package:saber/data/move/move_health.dart';
+import 'package:saber/data/move/health_goals.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/kino/trakt.dart';
@@ -80,6 +82,15 @@ void main() {
     expect(back.date, f.date);
     expect(back.title, 'EKG vom 1.2.2030, 14:05 Uhr');
     expect(HealthFindings.splitDate('DATUM: 2020-02-01 14:05\nText').date, DateTime(2020, 2, 1, 14, 5));
+  });
+
+  test('Aktivitäten werden je Sportart zusammengefasst', () async {
+    final repo = MoveRepo(store: MemStore(), exchange: MemExchange({}), device: () => 'aaaa');
+    await repo.load();
+    await repo.set('${MoveState.dayPrefix}2030-07-01/sport/aaaa/app', [[600, 645, 12000, 'Radfahren'], [700, 730, 0, 'Yoga']]);
+    final lines = activityLines(MoveHealth(repo.state), DateTime(2030, 7, 2)).join('\n');
+    expect(lines, contains('Radfahren 1×, 45 Min., 12 km'));
+    expect(lines, contains('Yoga 1×, 30 Min.'));
   });
 
   test('Trakt-Verlauf wird gelesen', () {

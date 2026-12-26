@@ -70,7 +70,7 @@ abstract class HealthReportPdf {
           ],
           head('Messwerte'),
           for (final l in healthLines(state, now)) line(l),
-          for (final l in walkLines(health, now)) line(l),
+          for (final l in activityLines(health, now)) line(l),
           if (charts.isNotEmpty) pw.Wrap(spacing: 12, runSpacing: 10, children: charts),
           ..._labWidgets(series),
           if (report != null) ...[

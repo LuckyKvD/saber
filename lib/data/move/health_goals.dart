@@ -177,3 +177,24 @@ List<String> walkLines(MoveHealth health, DateTime now) {
   final week = sum(7), month = sum(30);
   return [if (month.isNotEmpty) 'Spaziergänge: 7 Tage ${week.isEmpty ? 'keine' : week} · 30 Tage $month'];
 }
+
+/// Alle Aktivitäten der letzten 7 und 30 Tage, je Sportart mit Anzahl, Dauer und Strecke.
+List<String> activityLines(MoveHealth health, DateTime now) {
+  String sum(int days) {
+    final byName = <String, (int, int, int)>{};
+    for (var i = 0; i < days; i++) {
+      final v = health.value('sport', DateTime(now.year, now.month, now.day - i));
+      if (v is! List) continue;
+      for (final s in v) {
+        if (s is! List || s.length < 4 || s[0] is! num || s[1] is! num || s[2] is! num) continue;
+        final old = byName['${s[3]}'] ?? (0, 0, 0);
+        byName['${s[3]}'] = (old.$1 + 1, old.$2 + (s[1] as num).toInt() - (s[0] as num).toInt(), old.$3 + (s[2] as num).toInt());
+      }
+    }
+    return [for (final e in byName.entries) '${e.key} ${e.value.$1}×, ${e.value.$2} Min.${e.value.$3 > 0 ? ', ${_n(e.value.$3 / 1000)} km' : ''}'].join('; ');
+  }
+
+  final week = sum(7), month = sum(30);
+  if (month.isEmpty) return walkLines(health, now);
+  return ['Aktivitäten 7 Tage: ${week.isEmpty ? 'keine' : week}', 'Aktivitäten 30 Tage: $month'];
+}

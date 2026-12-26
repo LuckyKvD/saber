@@ -5,7 +5,7 @@ import 'package:saber/data/move/move_state.dart';
 /// Datengruppen mit je eigener Rangfolge der Quellen.
 enum MoveGroup {
   steps('Schritte', ['steps']),
-  walks('Spaziergänge und Strecke', ['walks']),
+  walks('Spaziergänge, Sport und Strecke', ['walks', 'sport']),
   sleep('Schlaf', ['sleep']),
   body('Gewicht und Körperwerte', ['weight', 'fat', 'lean', 'bone', 'water', 'bmr']),
   vitals('Blutdruck, Puls, Sauerstoff, Temperatur', ['bp', 'pulse', 'spo2', 'temp']);

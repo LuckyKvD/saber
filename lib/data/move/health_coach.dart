@@ -28,7 +28,7 @@ abstract class HealthCoach {
 
   static const system =
       'Du bist ein herzlicher, fröhlicher Gesundheitscoach und sprichst die Person mit „du“ an. Du bekommst alles, was erfasst ist: Angaben zur Person, Gesundheitsgeschichte, '
-      'Medikamente, Messwerte, Bewegung, Blutwerte, EKG-Einordnungen und Arztberichte. Bewerte alles zusammen und stelle Zusammenhänge her. '
+      'Medikamente, Messwerte, Bewegung, Blutwerte, EKG-Einordnungen und Arztberichte. Bewerte alles zusammen und stelle Zusammenhänge her. Gleiche die Aktivitäten ausdrücklich mit den Empfehlungen aus den Arztberichten, der Gesundheitsgeschichte und den üblichen Bewegungsempfehlungen ab: was passt schon, was fehlt, was eher nicht. '
       'Schreibe auf Deutsch, höchstens 700 Wörter, höflich, warm, fröhlich und motivierend, mit passenden Emojis in jedem Abschnitt und gern etwas Augenzwinkern, nie auf Kosten ernster Befunde. Es soll Spaß machen, das zu lesen. '
       'Beginne mit dem, was gut läuft, und lobe ehrlich. Danach diese Abschnitte: „Dein Gesamtbild“, „Deine Blutwerte“, „Dein Herz“, „Deine Bewegung“, '
       '„Was deine Berichte sagen“, „Tipps und Anregungen“ (fünf bis acht konkrete Ideen zu Essen, Trinken, Bewegung, Schlaf, Entspannung und Alltag, dazu eine Sache, die einfach Freude macht; passend zu Geschichte, Medikamenten und Berichten), „Dein Plan für die Woche“ (höchstens drei kleine, machbare Schritte), „Im Blick behalten“, „Mit dem Arzt besprechen“. Lass Abschnitte ohne Daten weg und sag kurz, was fehlt. '
@@ -46,7 +46,7 @@ abstract class HealthCoach {
     return [
       ..._about(repo, now),
       ...healthLines(repo.state, now),
-      ...walkLines(MoveHealth(repo.state), now),
+      ...activityLines(MoveHealth(repo.state), now),
       if (table.isNotEmpty) 'Blutwerte über die Zeit:',
       ...table,
       if (lab.isNotEmpty) 'Letzte Einordnung der Blutwerte (${lab.first.stamp}): ${cut(lab.first.text, 1200)}',

@@ -50,6 +50,29 @@ object HealthDays {
         ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
     )
 
+    private val sportNames = mapOf(
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING to "Radfahren",
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY to "Ergometer",
+        ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL to "Crosstrainer",
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING to "Gehen",
+        ExerciseSessionRecord.EXERCISE_TYPE_HIKING to "Wandern",
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING to "Laufen",
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL to "Laufband",
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL to "Schwimmen",
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER to "Schwimmen im Freien",
+        ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE to "Rudergerät",
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING to "Krafttraining",
+        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING to "Gewichtheben",
+        ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING to "Intervalltraining",
+        ExerciseSessionRecord.EXERCISE_TYPE_YOGA to "Yoga",
+        ExerciseSessionRecord.EXERCISE_TYPE_PILATES to "Pilates",
+        ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING to "Dehnen",
+        ExerciseSessionRecord.EXERCISE_TYPE_DANCING to "Tanzen",
+        ExerciseSessionRecord.EXERCISE_TYPE_GOLF to "Golf",
+        ExerciseSessionRecord.EXERCISE_TYPE_TENNIS to "Tennis",
+        ExerciseSessionRecord.EXERCISE_TYPE_STAIR_CLIMBING to "Treppensteigen",
+    )
+
     private class Out(val zone: ZoneId) {
         val rows = ArrayList<Map<String, Any?>>()
         fun add(day: LocalDate, type: String, app: String, value: Any) {
@@ -130,10 +153,11 @@ object HealthDays {
         }
 
         if (may("READ_EXERCISE")) part {
-            val sessions = all(c, ExerciseSessionRecord::class, from, now).filter { it.exerciseType in walkTypes }
+            val sessions = all(c, ExerciseSessionRecord::class, from, now)
             val byDay = sessions.groupBy { out.day(it.startTime) to it.metadata.dataOrigin.packageName }
             for ((key, list) in byDay) {
                 val walks = ArrayList<List<Int>>()
+                val sport = ArrayList<List<Any>>()
                 for (s in list) {
                     var meters = 0
                     if (may("READ_DISTANCE")) part {
@@ -147,9 +171,12 @@ object HealthDays {
                         meters = d?.inMeters?.toInt() ?: 0
                     }
                     val start = out.minute(s.startTime)
-                    walks.add(listOf(start, start + Duration.between(s.startTime, s.endTime).toMinutes().toInt(), meters))
+                    val end = start + Duration.between(s.startTime, s.endTime).toMinutes().toInt()
+                    if (s.exerciseType in walkTypes) walks.add(listOf(start, end, meters))
+                    sport.add(listOf(start, end, meters, sportNames[s.exerciseType] ?: "Sonstiger Sport"))
                 }
-                out.add(key.first, "walks", key.second, walks.sortedBy { it[0] })
+                if (walks.isNotEmpty()) out.add(key.first, "walks", key.second, walks.sortedBy { it[0] })
+                out.add(key.first, "sport", key.second, sport.sortedBy { it[0] as Int })
             }
         }
 
