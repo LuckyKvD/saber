@@ -17,6 +17,7 @@ import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/pages/kino/kino_mini_overlay.dart';
 import 'package:saber/pages/home/call_bar.dart';
 import 'package:saber/components/feder_splash.dart';
+import 'package:saber/components/nav_bar_space.dart';
 import 'package:saber/components/theming/yaru_builder.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/i18n/extensions/redirecting_localization_delegate.dart';
@@ -274,6 +275,7 @@ class ExplicitlyThemedApp extends StatelessWidget {
         (_, child) => DragonOverlay(child: child!),
         (_, child) => AppLock(child: child!),
         (_, child) => FederSplash(child: child!),
+        (_, child) => NavBarSpace(child: child!),
       ]),
     );
   }

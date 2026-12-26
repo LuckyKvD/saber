@@ -2499,3 +2499,8 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Pokale (Bronze bis Diamant) für Schritte, Serien, Blutdruck, Gewicht, Lesen und Filme. Feier beim Öffnen der Startseite; gestern wird immer mit mindestens einem Pokal abgeschlossen. Keine Benachrichtigung im Hintergrund.
 * Tagesbilanz in `/_Tagesbilanz/<Tag>.<Gerät>.json`: Wetter (am Heimatort, einmal je Tag festgehalten), Werte, Filme, Lesefortschritt, Pokale. Fortgeschrieben werden nur heute und gestern. Anzeige in der Tagebuch-Liste, im Kalender und über dem Eintrag; nicht im PDF-Export.
 * Befunde: je ein Ordner für Blutwerte und EKG (je Gerät gewählt). Neue PDFs bis 15 MB werden beim Öffnen übernommen (Dubletten per Prüfsumme) und ohne Nachfrage von der KI beurteilt (höchstens fünf je Lauf, nach drei Fehlversuchen nicht mehr von selbst). Die Dateien im Ordner bleiben unverändert. Gelöschte Befunde werden nicht erneut übernommen.
+
+## Version 1.90.1 – Platz für die Navigationstasten
+
+* Geräte mit eingeblendeten Navigationstasten: Alle Feder-Seiten enden oberhalb der Leiste. Die Leiste hat einen ruhigen Hintergrund in der Farbe des Designs.
+* Geräte mit echten Tasten, Gestensteuerung und Vollbild: unverändert.
