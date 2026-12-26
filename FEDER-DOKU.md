@@ -2520,3 +2520,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Medikamente: Menge und Einheit zum Antippen (mg, µg, g, ml, IE, Tabletten, Tropfen, Hübe).
 * Gesamtbeurteilung: Person, Geschichte, Medikamente, Messwerte, Runden, alle Blutwerte und die letzten Einordnungen der Befunde in einem Text. Die Vorschau zeigt genau, was gesendet wird.
 * Bericht als PDF: verschlüsselt in die Ablage (Ordner „Gesundheit“) oder unverschlüsselt über „Teilen“.
+* Live-TV: eingeklappte Rubrik „Parlamente“ (Bundestag, 16 Landtage, US-Häuser). Streams laufen im Kino-Player, der Rest als Seite im Feder-Browser. Adressen sind änderbar.

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/kino/parliaments.dart';
+import 'package:saber/pages/kino/parliament_section.dart';
 import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/components/navbar/global_nav.dart';
 import 'package:saber/components/second_screen/remote_control.dart';
@@ -160,7 +162,22 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
   Widget _video() {
     final c = _c;
     if (_error != null) {
-      return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(color: Colors.white), textAlign: TextAlign.center)));
+      final alt = Parliaments.byRel(svc.file?.rel ?? '')?.alt;
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_error!, style: const TextStyle(color: Colors.white), textAlign: TextAlign.center),
+              if (alt != null) ...[
+                const SizedBox(height: 16),
+                FilledButton(key: const Key('parl-web'), onPressed: () => unawaited(ParliamentSection.openWeb(context, alt)), child: const Text('Webseite öffnen')),
+              ],
+            ],
+          ),
+        ),
+      );
     }
     if (c == null) return const Center(child: CircularProgressIndicator());
     return Center(

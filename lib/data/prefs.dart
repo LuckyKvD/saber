@@ -868,6 +868,12 @@ class Stows {
     '',
     volatile: !_isOnMainIsolate,
   );
+  /// Feder-Kino: geänderte Adressen der Parlaments-Übertragungen (JSON, Name → Adresse).
+  final parliamentUrls = PlainStow(
+    'parliamentUrls',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
   /// Feder-Kino: gemerkte Mediathek-Beiträge (JSON-Liste).
   final kinoMediathekFavs = PlainStow(
     'kinoMediathekFavs',

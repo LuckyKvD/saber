@@ -2,6 +2,7 @@ import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/kino/parliament_section.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/live_epg.dart';
 import 'package:saber/data/kino/live_tv.dart';
@@ -658,6 +659,7 @@ class _LivePanelState extends State<LivePanel> {
               child: TextButton.icon(key: const Key('live-reset'), icon: const Icon(Icons.restore), label: const Text('Startliste wiederherstellen'), onPressed: _reset),
             ),
           ),
+          const ParliamentSection(),
         ],
       ),
     );
