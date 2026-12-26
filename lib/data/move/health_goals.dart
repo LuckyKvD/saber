@@ -48,9 +48,9 @@ class WeightPlan {
   final DateTime since;
 
   double get _fast => start * 0.10 / 26;
-  double get _slow => start * 0.05 / 52 * 2;
+  double get _slow => start * 0.05 / 52;
 
-  int _weeks(double rate) => ((start - target) / rate).ceil();
+  int _weeks(double rate) => ((start - target) / rate - 1e-6).ceil();
 
   DateTime get earliest => DateTime(since.year, since.month, since.day + 7 * _weeks(_fast));
   DateTime get latest => DateTime(since.year, since.month, since.day + 7 * _weeks(_slow));

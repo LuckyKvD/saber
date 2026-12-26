@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/health_steps.dart';
 import 'package:saber/pages/home/health_strip.dart';
 
@@ -21,6 +22,7 @@ StepsStatus status({int total = 6230, int? sys, int? dia, int? pulse, double? sp
 );
 
 void main() {
+  FlavorConfig.setup();
   tearDown(() => HealthStripModel.status.value = null);
 
   test('hasData: nur mit Health Connect und mindestens einem Wert', () {

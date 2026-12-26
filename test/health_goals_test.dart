@@ -34,7 +34,7 @@ void main() {
   test('Korridor zwischen 5 Prozent im Jahr und 10 Prozent im Halbjahr', () {
     final plan = WeightPlan(100, 90, DateTime(2030, 1, 14));
     expect(plan.earliest, DateTime(2030, 1, 14 + 7 * 26));
-    expect(plan.latest, DateTime(2030, 1, 14 + 7 * 105));
+    expect(plan.latest, DateTime(2030, 1, 14 + 7 * 104));
     expect(plan.status(100, DateTime(2030, 1, 14)), 'im Korridor');
     expect(plan.status(100, DateTime(2030, 4, 14)), 'langsamer als der Korridor');
     expect(plan.status(92, DateTime(2030, 2, 14)), 'schneller als der Korridor');
