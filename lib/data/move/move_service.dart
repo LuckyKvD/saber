@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/move_health_service.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
@@ -107,7 +108,13 @@ abstract class MoveService {
     WidgetsBinding.instance.addObserver(_Lifecycle());
     schedule(delay: const Duration(seconds: 8));
     // Beim Kaltstart kommt kein „zurück in der App“: die Tageswerte einmal von sich aus lesen.
-    Timer(const Duration(seconds: 12), () => unawaited(MoveHealthService.refresh(repo)));
+    Timer(const Duration(seconds: 12), () => unawaited(_read()));
+  }
+
+  static Future<void> _read() async {
+    await MoveHealthService.refresh(repo);
+    // Erst lesen, dann der Abgleich der anderen Geräte, dann höchstens einmal je Woche das Resümee.
+    Timer(const Duration(seconds: 30), () => unawaited(HealthCoach.maybeWeekly(repo, DateTime.now())));
   }
 
   static void _hook(MoveRepo r) {
@@ -139,7 +146,7 @@ abstract class MoveService {
 
   static void _resumed() {
     if (repo.state.isEmpty) return;
-    unawaited(MoveHealthService.refresh(repo));
+    unawaited(_read());
     final now = DateTime.now();
     // Feder ist der Startbildschirm und wird ständig geöffnet: höchstens alle 5 Minuten beim Server fragen.
     if (stows.loggedIn && (_lastFetch == null || now.difference(_lastFetch!) > const Duration(minutes: 5))) {
@@ -165,6 +172,7 @@ Future<bool> runMoveBackgroundUpload() async {
   if (!stows.loggedIn) return true;
   final repo = MoveService.repo;
   repo.onPublished = () async => stows.movePending.value = true;
+  await MoveHealthService.importPending(repo);
   await repo.sync();
   if (!stows.movePending.value) return true;
   final path = FileMoveExchange.pathFor(PdfStateSync.deviceId);

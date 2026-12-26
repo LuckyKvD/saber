@@ -44,16 +44,21 @@ class HealthChannel(private val activity: ComponentActivity) {
                         } else {
                             pending?.success(null)
                             pending = result
-                            permLauncher.launch(HealthSteps.wantedPermissions() + HealthDays.extraPermissions)
+                            permLauncher.launch(HealthSteps.wantedPermissions() + HealthDays.extraPermissions + HealthDays.PERM_HISTORY)
                         }
                     }
                     "moveDays" -> {
                         val days = call.argument<Int>("days") ?: 3
-                        work(result) { runBlocking { HealthDays.read(activity, days) } }
+                        val back = call.argument<Int>("back") ?: 0
+                        work(result) { runBlocking { HealthDays.read(activity, days, back) } }
                     }
                     "ranking" -> {
                         HealthSteps.saveRanking(activity, call.argument<List<String>>("apps") ?: emptyList())
                         work(result) { snapshot(true) }
+                    }
+                    "renderWidget" -> {
+                        StepsWidget.renderAll(activity)
+                        result.success(null)
                     }
                     "config" -> {
                         val goal = call.argument<Int>("goal") ?: HealthSteps.DEFAULT_GOAL

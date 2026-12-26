@@ -403,6 +403,12 @@ class Stows {
   final skatBock = PlainStow('skatBock', false, volatile: !_isOnMainIsolate);
   /// Startseite: Gesundheitswerte (Schritte, Puls, Blutdruck, Blutsauerstoff) klein unter dem Datum.
   final homeHealthStrip = PlainStow('homeHealthStrip', true, volatile: !_isOnMainIsolate);
+
+  /// Ausgeblendete Werte der Kopfzeile, durch Komma getrennt.
+  final homeHealthHidden = PlainStow('homeHealthHidden', '', volatile: !_isOnMainIsolate);
+
+  /// Wochenresümee zur Gesundheit beim Öffnen von selbst erstellen (schickt Werte an die KI).
+  final healthAutoWeekly = PlainStow('healthAutoWeekly', false, volatile: !_isOnMainIsolate);
   /// Deckkraft des eigenen Hintergrundbilds der Startseite (0 bis 1).
   /// Nummer des Hintergrundbilds der Startseite aus der Bildersammlung (0 = keins).
   final wallpaperImage = PlainStow('wallpaperImage', 0, volatile: !_isOnMainIsolate);

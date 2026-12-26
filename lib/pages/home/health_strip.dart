@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/health_steps.dart';
+import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/move_today.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/home/dash/dash_health.dart';
 
 /// Stand der Gesundheitswerte für die Kopfzeile der Startseite (aus Health Connect, nur auf diesem Gerät).
@@ -49,10 +51,22 @@ abstract final class HealthStripModel {
 class HealthStrip extends StatelessWidget {
   const HealthStrip({super.key});
 
+  /// Was sich ein- und ausblenden lässt: Kennung → Bezeichnung.
+  static const items = <String, String>{
+    'steps': 'Schritte',
+    'goals': 'Zielanzeige',
+    'pulse': 'Puls',
+    'bp': 'Blutdruck',
+    'spo2': 'Sauerstoff',
+    'temp': 'Temperatur',
+    'weight': 'Gewicht',
+    'fat': 'Körperfett',
+  };
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([HealthStripModel.status, HealthStripModel.body]),
+      listenable: Listenable.merge([HealthStripModel.status, HealthStripModel.body, stows.homeHealthHidden]),
       builder: (context, _) {
         final s = HealthStripModel.status.value;
         if (!HealthStripModel.hasData(s)) return const SizedBox.shrink();
@@ -68,6 +82,7 @@ class HealthStrip extends StatelessWidget {
             Text(text, style: style),
           ],
         );
+        final hidden = stows.homeHealthHidden.value.split(',').toSet();
         final items = <Widget>[];
         if (s!.state == 'ok' && s.granted) items.add(item(const Key('hs-steps'), Icons.directions_walk, dashHealthSteps(s.total)));
         if (s.pulse != null) items.add(item(const Key('hs-puls'), Icons.favorite_border, '${s.pulse}'));
@@ -79,6 +94,21 @@ class HealthStrip extends StatelessWidget {
         final body = HealthStripModel.body.value;
         if (body.weight case final w?) items.add(item(const Key('hs-weight'), Icons.monitor_weight_outlined, moveKg(w)));
         if (body.fat case final f?) items.add(item(const Key('hs-fat'), Icons.percent, movePercent(f)));
+        if (body.temp case final t?) items.add(item(const Key('hs-temp'), Icons.thermostat, '${t.toStringAsFixed(1).replaceAll('.', ',')} °C'));
+        items.removeWhere((w) {
+          final id = (w.key! as ValueKey<String>).value.substring(3);
+          return hidden.contains(id == 'puls' ? 'pulse' : id);
+        });
+        if (body.goals.isNotEmpty && !hidden.contains('goals')) {
+          items.insert(
+            0,
+            Row(
+              key: const Key('hs-goals'),
+              mainAxisSize: MainAxisSize.min,
+              children: [for (final g in body.goals) Padding(padding: const EdgeInsets.only(right: 3), child: GoalDot(g))],
+            ),
+          );
+        }
         return Padding(
           key: const Key('home-health-strip'),
           padding: const EdgeInsets.only(top: 2),
@@ -97,6 +127,33 @@ class HealthStrip extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Kleiner Bogen je Ziel mit Zeichen in der Mitte; ist das Ziel erreicht, ist er gefüllt und zeigt einen Haken.
+class GoalDot extends StatelessWidget {
+  const GoalDot(this.goal, {super.key});
+
+  final GoalProgress goal;
+
+  static const _icons = {'steps': Icons.directions_walk, 'bp': Icons.speed, 'weight': Icons.monitor_weight_outlined};
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      key: Key('goal-${goal.id}'),
+      width: 18,
+      height: 18,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (goal.reached) DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: colors.primary), child: const SizedBox.expand()),
+          if (!goal.reached) Positioned.fill(child: CircularProgressIndicator(value: goal.progress, strokeWidth: 2.5, backgroundColor: colors.outlineVariant)),
+          Icon(goal.reached ? Icons.check : _icons[goal.id], size: goal.reached ? 13 : 9, color: goal.reached ? colors.onPrimary : colors.primary),
+        ],
+      ),
     );
   }
 }

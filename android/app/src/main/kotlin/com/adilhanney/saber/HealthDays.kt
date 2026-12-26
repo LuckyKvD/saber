@@ -5,6 +5,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
 import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.BodyTemperatureRecord
 import androidx.health.connect.client.records.BodyWaterMassRecord
 import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.DistanceRecord
@@ -20,11 +21,13 @@ import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import java.io.File
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.reflect.KClass
+import org.json.JSONObject
 
 /**
  * Tageswerte für „Bewegung“: je Tag und schreibender App, nur lesen. Werte verschiedener Apps werden nie
@@ -35,8 +38,11 @@ object HealthDays {
 
     val extraPermissions: Set<String> = setOf(
         "READ_EXERCISE", "READ_DISTANCE", "READ_SLEEP", "READ_WEIGHT", "READ_BODY_FAT",
-        "READ_LEAN_BODY_MASS", "READ_BONE_MASS", "READ_BODY_WATER_MASS", "READ_BASAL_METABOLIC_RATE",
+        "READ_LEAN_BODY_MASS", "READ_BONE_MASS", "READ_BODY_WATER_MASS", "READ_BASAL_METABOLIC_RATE", "READ_BODY_TEMPERATURE",
     ).map { P + it }.toSet()
+
+    /** Werte, die älter sind als 30 Tage vor der ersten Freigabe. */
+    const val PERM_HISTORY = P + "READ_HEALTH_DATA_HISTORY"
 
     private val walkTypes = setOf(
         ExerciseSessionRecord.EXERCISE_TYPE_WALKING,
@@ -81,17 +87,31 @@ object HealthDays {
         }
     }
 
-    suspend fun read(ctx: Context, days: Int): Map<String, Any?> {
+    /**
+     * Für den Hintergrundlauf: die letzten drei Tage in eine Datei im nicht gesicherten App-Speicher legen.
+     * Feder übernimmt sie beim nächsten Lauf oder Öffnen in den verschlüsselten Stand und löscht die Datei.
+     */
+    suspend fun writePending(ctx: Context) {
+        val result = read(ctx, 3)
+        if (result["state"] != "ok") return
+        val tmp = File(ctx.noBackupFilesDir, "health_pending.tmp")
+        tmp.writeText((JSONObject.wrap(result) as JSONObject).toString())
+        tmp.renameTo(File(ctx.noBackupFilesDir, "health_pending.json"))
+    }
+
+    /** [days] Tage, die [back] Tage vor heute enden (0 = bis jetzt). */
+    suspend fun read(ctx: Context, days: Int, back: Int = 0): Map<String, Any?> {
         val app = ctx.applicationContext
         if (HealthConnectClient.getSdkStatus(app) != HealthConnectClient.SDK_AVAILABLE) return mapOf("state" to "nohc")
         val c = HealthConnectClient.getOrCreate(app)
         val perms = c.permissionController.getGrantedPermissions()
         fun may(name: String) = (P + name) in perms
         val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
+        val offset = back.coerceIn(0, 730).toLong()
+        val today = LocalDate.now(zone).minusDays(offset)
         val first = today.minusDays((days.coerceIn(1, 30) - 1).toLong())
         val from = first.atStartOfDay(zone).toInstant()
-        val now = Instant.now()
+        val now = if (offset == 0L) Instant.now() else today.plusDays(1).atStartOfDay(zone).toInstant()
         val out = Out(zone)
 
         // Schritte und Strecke: je App und Tag über die Summenbildung von Health Connect (ohne Doppelzählung).
@@ -178,6 +198,9 @@ object HealthDays {
         }
         if (may("READ_OXYGEN_SATURATION")) part {
             latest(out, "spo2", all(c, OxygenSaturationRecord::class, from, now), { it.time }, { it.metadata.dataOrigin.packageName }) { it.percentage.value }
+        }
+        if (may("READ_BODY_TEMPERATURE")) part {
+            latest(out, "temp", all(c, BodyTemperatureRecord::class, from, now), { it.time }, { it.metadata.dataOrigin.packageName }) { it.temperature.inCelsius }
         }
         if (may("READ_HEART_RATE")) part {
             val recs = all(c, HeartRateRecord::class, maxOf(from, today.minusDays(6).atStartOfDay(zone).toInstant()), now)

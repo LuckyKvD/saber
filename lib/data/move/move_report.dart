@@ -162,6 +162,7 @@ MoveReport buildMoveReport({
   value('Blutdruck', avg('bp'), (v) => '${v.round()}', second: avg('bp', part: 1));
   value('Puls', avg('pulse'), (v) => '${v.round()}');
   value('Sauerstoff', avg('spo2'), (v) => '${_number(v, 1)} %');
+  value('Temperatur', avg('temp'), (v) => '${_number(v, 1)} °C');
 
   return MoveReport(
     movement: BriefingSection('🚶', 'Bewegung', rows, empty: 'Noch nichts erfasst'),

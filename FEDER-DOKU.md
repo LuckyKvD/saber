@@ -2471,3 +2471,13 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Runden ab 90 % der Strecke zählen selbst, darunter wird nachgefragt.
 - Briefing: Abschnitt „Bewegung“ und eingeklappt „Gesundheit“. Gesundheitswerte werden weder im gespeicherten Briefing noch in der Meldung abgelegt. An die KI gehen Bewegungs- und Gesundheitsangaben nur mit je eigenem Schalter (Vorgabe aus) und nach Vorschau.
 - Gelesen wird beim Öffnen von Feder, nicht im Hintergrundlauf.
+
+## Version 1.88.0 – Gesundheit
+
+* „Bewegung → Gesundheitsbriefing“ (auch im Briefing-Dialog): Ziele, Werte, Nachtragen, Coach, ältere Werte laden.
+* Ziele (Schritte, Gewicht, Blutdruck) liegen im Bewegungs-Stand und gelten auf allen Geräten. Gewichtskorridor: 5 % in 12 Monaten bis 10 % in 6 Monaten.
+* Nachgetragene Werte gelten an ihrem Tag vor allen Messungen.
+* Health Connect wird bei jedem Öffnen gelesen (höchstens einmal je Minute), zusätzlich Körpertemperatur.
+* Hintergrund: Der Android-Lauf liest die letzten drei Tage in eine Datei im nicht gesicherten App-Speicher (unverschlüsselt durch Feder); der nächste Feder-Lauf übernimmt sie in den verschlüsselten Stand und löscht sie.
+* Kopfzeile: kleine Zielanzeige; Werte ein- und ausblendbar.
+* Coach: Vorschau vor dem Senden. Wochenresümee nur nach Einschalten, ohne Vorschau.

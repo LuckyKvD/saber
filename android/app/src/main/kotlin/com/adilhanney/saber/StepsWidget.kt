@@ -15,6 +15,8 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.time.LocalDate
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -70,13 +72,26 @@ class StepsWidget : AppWidgetProvider() {
             for (id in ids) m.updateAppWidget(id, views(context))
         }
 
+        /**
+         * Von Feder geschrieben: „Datum;Schritte;Ziel“. Schritte stehen nur da, wenn ein anderes Gerät die gewählte
+         * Quelle für heute ist; sonst bleibt das Feld leer und es zählt der eigene, frischere Wert.
+         */
+        private fun merged(context: Context): Pair<Long?, Int?> = try {
+            val p = File(context.noBackupFilesDir, "health_widget.txt").readText().split(';')
+            val steps = if (p[0] == LocalDate.now().toString()) p[1].toLongOrNull() else null
+            steps to p[2].toIntOrNull()?.takeIf { it >= 500 }
+        } catch (_: Throwable) {
+            null to null
+        }
+
         private fun fmt(n: Long): String = String.format(Locale.GERMAN, "%,d", n)
 
         private fun views(context: Context): RemoteViews {
             val v = RemoteViews(context.packageName, R.layout.steps_widget)
-            val goal = HealthSteps.goal(context)
+            val merged = merged(context)
+            val goal = merged.second ?: HealthSteps.goal(context)
             val state = HealthSteps.storedState(context)
-            val steps = HealthSteps.storedTotal(context)
+            val steps = merged.first ?: HealthSteps.storedTotal(context)
             val shown = if (state == "perm" || state == "nohc") 0L else steps
             val permille = (shown * 1000L / goal).coerceIn(0L, 1000L).toInt()
             v.setProgressBar(R.id.steps_bar, 1000, permille, false)
@@ -103,6 +118,10 @@ class StepsWorker(context: Context, params: WorkerParameters) : Worker(context, 
     override fun doWork(): Result {
         try {
             runBlocking { HealthSteps.refresh(applicationContext) }
+            try {
+                runBlocking { HealthDays.writePending(applicationContext) }
+            } catch (_: Throwable) {
+            }
             StepsWidget.renderAll(applicationContext)
         } catch (_: Throwable) {
         }

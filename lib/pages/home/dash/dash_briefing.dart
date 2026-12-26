@@ -19,6 +19,7 @@ import 'package:saber/data/weather/weather_service.dart';
 import 'package:saber/pages/home/dash/dash_extra.dart' show DashMailData, dashMailLoad;
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/mail/mail_ai.dart';
+import 'package:saber/pages/move/health_page.dart';
 import 'package:saber/pages/move/move_week.dart';
 
 /// Nummer der Briefing-Meldung: ein neues Briefing ersetzt das vorige.
@@ -298,6 +299,15 @@ Future<void> showBriefing(
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
+        TextButton.icon(
+          key: const Key('briefing-gesundheit'),
+          icon: const Icon(Icons.monitor_heart_outlined),
+          label: const Text('Gesundheit'),
+          onPressed: () {
+            Navigator.pop(d);
+            unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HealthPage())));
+          },
+        ),
         for (final r in BriefingRange.values) FilledButton.tonal(key: Key('briefing-${r.name}'), onPressed: () => Navigator.pop(d, r), child: Text(r.label)),
       ],
     ),

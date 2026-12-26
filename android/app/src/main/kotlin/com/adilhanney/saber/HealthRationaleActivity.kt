@@ -19,7 +19,7 @@ class HealthRationaleActivity : Activity() {
         box.addView(TextView(this).apply {
             textSize = 16f
             text = "Feder liest aus Health Connect nur, was du erlaubst: Schritte, Strecke, Spaziergänge, Schlaf, Gewicht und weitere Waagenwerte, " +
-                "Blutdruck, Puls und Blutsauerstoff. Feder schreibt nichts hinein. Tageswerte werden verschlüsselt gespeichert und nur über deinen " +
+                "Blutdruck, Puls, Blutsauerstoff und Körpertemperatur. Feder schreibt nichts hinein. Tageswerte werden verschlüsselt gespeichert und nur über deinen " +
                 "eigenen Feder-Abgleich zwischen deinen Geräten geteilt. An einen KI-Anbieter gehen sie nur, wenn du das einschaltest und auf Senden tippst. " +
                 "Du kannst den Zugriff jederzeit in den Health-Connect-Einstellungen entziehen."
         })

@@ -152,10 +152,10 @@ abstract final class HealthSteps {
   static Future<StepsStatus?> moveRequest() => _call('moveRequest');
 
   /// Tageswerte je App für „Bewegung“.
-  static Future<Map<Object?, Object?>?> moveDays(int days) async {
+  static Future<Map<Object?, Object?>?> moveDays(int days, [int back = 0]) async {
     if (!Platform.isAndroid) return null;
     try {
-      return await _channel.invokeMethod<Map<Object?, Object?>>('moveDays', {'days': days});
+      return await _channel.invokeMethod<Map<Object?, Object?>>('moveDays', {'days': days, 'back': back});
     } on PlatformException {
       return null;
     } on MissingPluginException {
@@ -164,6 +164,18 @@ abstract final class HealthSteps {
   }
 
   static Future<void> ranking(List<String> apps) => _call('ranking', {'apps': apps});
+
+  /// Zeichnet das Schrittewidget neu (nach einem neuen zusammengeführten Wert).
+  static Future<void> renderWidget() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('renderWidget');
+    } on PlatformException {
+      // egal
+    } on MissingPluginException {
+      // egal (Hintergrundlauf)
+    }
+  }
 
   static Future<void> openHealthConnect() async {
     if (!Platform.isAndroid) return;

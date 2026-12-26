@@ -9,6 +9,7 @@ import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/move/move_service.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/move/health_page.dart';
 import 'package:saber/pages/move/move_setup.dart';
 import 'package:saber/pages/move/move_sources.dart';
 import 'package:saber/pages/move/move_week.dart';
@@ -85,6 +86,13 @@ class _MovePageState extends State<MovePage> {
               ),
           ],
           const Divider(),
+          ListTile(
+            key: const Key('move-health'),
+            leading: const Icon(Icons.monitor_heart_outlined),
+            title: const Text('Gesundheitsbriefing'),
+            subtitle: const Text('Ziele, Werte, Nachtragen, Coach'),
+            onTap: () => unawaited(_open(HealthPage(repo: widget.repo))),
+          ),
           ListTile(
             key: const Key('move-sources'),
             leading: const Icon(Icons.favorite_border),

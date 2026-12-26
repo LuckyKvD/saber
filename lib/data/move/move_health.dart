@@ -8,7 +8,7 @@ enum MoveGroup {
   walks('Spaziergänge und Strecke', ['walks']),
   sleep('Schlaf', ['sleep']),
   body('Gewicht und Körperwerte', ['weight', 'fat', 'lean', 'bone', 'water', 'bmr']),
-  vitals('Blutdruck, Puls, Sauerstoff', ['bp', 'pulse', 'spo2']);
+  vitals('Blutdruck, Puls, Sauerstoff, Temperatur', ['bp', 'pulse', 'spo2', 'temp']);
 
   const MoveGroup(this.label, this.types);
   final String label;
@@ -63,11 +63,14 @@ class MoveHealth {
 
   bool get isEmpty => _days.isEmpty;
 
+  /// Von Hand nachgetragene Werte: gelten an ihrem Tag vor allen Messungen.
+  static const manual = 'manuell';
+
   static String key(String date, String type, String device, String app) => '${MoveState.dayPrefix}$date/$type/$device/$app';
 
   List<String> configured(MoveGroup g) => [for (final s in (state.value('src/${g.name}') as List? ?? const [])) '$s'];
 
-  String appLabel(String app) => '${state.value('applabel/$app') ?? app}';
+  String appLabel(String app) => app == manual ? 'Nachgetragen' : '${state.value('applabel/$app') ?? app}';
 
   int _rank(List<String> order, String id) {
     final i = order.indexOf(id);
@@ -80,6 +83,7 @@ class MoveHealth {
     for (final type in g.types) {
       for (final day in (_days[type] ?? const <String, List<({String device, String app, Object value})>>{}).entries) {
         for (final v in day.value) {
+          if (v.app == manual) continue;
           final old = found['${v.device}|${v.app}'];
           if (old == null || day.key.compareTo(old.lastDay) > 0) {
             found['${v.device}|${v.app}'] = MoveSource(v.device, v.app, lastDay: day.key, lastValue: v.value);
@@ -99,19 +103,23 @@ class MoveHealth {
 
   /// Wert eines Tages aus der ranghöchsten Quelle, die an dem Tag etwas geliefert hat.
   /// Ohne eigene Wahl: Hauptgerät zuerst, dort der größte Wert.
-  Object? value(String type, DateTime date) {
+  Object? value(String type, DateTime date) => chosen(type, date)?.value;
+
+  /// Wie [value], mit Gerät und App, von denen der Wert stammt.
+  ({String device, String app, Object value})? chosen(String type, DateTime date) {
     final list = _days[type]?[moveDateKey(date)];
     if (list == null || list.isEmpty) return null;
     final order = configured(MoveGroup.of(type));
     final main = state.mainDevice;
     final sorted = [...list]..sort((a, b) {
+      if ((a.app == manual) != (b.app == manual)) return a.app == manual ? -1 : 1;
       final r = _rank(order, '${a.device}|${a.app}').compareTo(_rank(order, '${b.device}|${b.app}'));
       if (r != 0) return r;
       if ((a.device == main) != (b.device == main)) return a.device == main ? -1 : 1;
       final m = _magnitude(b.value).compareTo(_magnitude(a.value));
       return m != 0 ? m : '${a.device}|${a.app}'.compareTo('${b.device}|${b.app}');
     });
-    return sorted.first.value;
+    return sorted.first;
   }
 
   int? stepsOn(DateTime date) => (value('steps', date) as num?)?.round();
