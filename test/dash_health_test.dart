@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/health_steps.dart';
 import 'package:saber/pages/home/dash/dash_health.dart';
@@ -31,6 +32,7 @@ Future<void> _show(WidgetTester tester, StepsStatus? s, {bool editing = false}) 
 }
 
 void main() {
+  FlavorConfig.setup();
   test('Gesundheits-Widget ist angemeldet und passt in die kleinste Höhe', () {
     registerDashWidgets();
     final t = DashRegistry.byId(DashTypes.gesundheit)!;
