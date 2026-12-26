@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/move_config.dart';
@@ -13,6 +15,7 @@ final _now = DateTime(2030, 1, 14, 12);
 final _today = moveDateKey(_now);
 
 void main() {
+  FlavorConfig.setup();
   late MoveRepo repo;
 
   setUp(() async {
@@ -74,6 +77,28 @@ void main() {
     expect(r.id, 'week-2030-01-14');
     await HealthCoach.delete(repo, r.id);
     expect(HealthCoach.reports(repo), isEmpty);
+  });
+
+  testWidgets('Seite zeigt Ziele, nimmt Nachtrag an und passt aufs Telefon', (t) async {
+    t.view.physicalSize = const Size(360, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await repo.setAll(HealthGoals(steps: 8000, weight: 80, weightStart: 90, since: _now).toValues());
+    await t.pumpWidget(MaterialApp(home: HealthPage(repo: repo, now: _now)));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('health-corridor')), findsOneWidget);
+    await t.tap(find.byKey(const Key('health-manual')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('manual-value')), '88,5');
+    await t.tap(find.byKey(const Key('manual-save')));
+    await t.pumpAndSettle();
+    expect(healthWeight(MoveHealth(repo.state), _now), 88.5);
+    await t.tap(find.byKey(const Key('health-goals')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('goal-save')));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(HealthGoals.of(repo.state).since, _now);
   });
 
   test('Ohne Ordner für den Hintergrundlauf passiert nichts', () async {
