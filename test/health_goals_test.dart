@@ -98,7 +98,7 @@ void main() {
     await t.tap(find.byKey(const Key('goal-save')));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
-    expect(HealthGoals.of(repo.state).since, _now);
+    expect(HealthGoals.of(repo.state).since, DateTime(2030, 1, 14));
   });
 
   test('Ohne Ordner für den Hintergrundlauf passiert nichts', () async {
