@@ -5,6 +5,7 @@ import 'package:saber/data/move/medication.dart';
 import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/health_person.dart';
 import 'package:saber/data/move/health_goals.dart';
+import 'package:saber/data/move/health_records.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/prefs.dart';
@@ -45,6 +46,7 @@ abstract class HealthCoach {
     final table = labTable(findings);
     return [
       ..._about(repo, now),
+      ...HealthRecords.lines(repo.state, now),
       ...healthLines(repo.state, now),
       ...activityLines(MoveHealth(repo.state), now),
       if (table.isNotEmpty) 'Blutwerte über die Zeit:',

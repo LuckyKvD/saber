@@ -5,8 +5,11 @@ const medDays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
 /// Ein eingetragenes Medikament mit Einnahmetagen (1 = Montag) und Tageszeiten.
 class Medication {
-  const Medication({required this.name, this.dose = '', this.days = const {1, 2, 3, 4, 5, 6, 7}, this.times = const {'morgens'}});
+  const Medication({required this.name, this.dose = '', this.days = const {1, 2, 3, 4, 5, 6, 7}, this.times = const {'morgens'}, this.reason = ''});
   final String name, dose;
+
+  /// Wogegen oder wofür.
+  final String reason;
   final Set<int> days;
   final Set<String> times;
 
@@ -29,7 +32,7 @@ class Medication {
   String get dayText => days.length == 7 ? 'täglich' : [for (var d = 1; d <= 7; d++) if (days.contains(d)) medDays[d - 1]].join(', ');
   String get timeText => [for (final t in medTimes) if (times.contains(t)) t].join(', ');
 
-  Map<String, Object?> toJson() => {'name': name, 'dose': dose, 'days': days.toList()..sort(), 'times': [for (final t in medTimes) if (times.contains(t)) t]};
+  Map<String, Object?> toJson() => {'name': name, 'dose': dose, if (reason.isNotEmpty) 'reason': reason, 'days': days.toList()..sort(), 'times': [for (final t in medTimes) if (times.contains(t)) t]};
 
   static List<Medication> of(MoveState state) {
     final v = state.value(key);
@@ -40,6 +43,7 @@ class Medication {
           Medication(
             name: '${m['name']}'.trim(),
             dose: '${m['dose'] ?? ''}',
+            reason: '${m['reason'] ?? ''}',
             days: {for (final d in m['days'] as List? ?? const []) if (d is num) d.toInt()},
             times: {for (final t in m['times'] as List? ?? const []) '$t'},
           ),

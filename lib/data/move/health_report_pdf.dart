@@ -3,18 +3,55 @@ import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:pdfrx/pdfrx.dart' show PdfDocument;
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/health_person.dart';
+import 'package:saber/data/move/health_records.dart';
 import 'package:saber/data/move/lab_overview.dart';
 import 'package:saber/data/move/medication.dart';
 import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/pages/move/health_charts.dart';
 
+/// Eine gerasterte Seite eines Originaldokuments (RGBA).
+typedef PageImage = ({Uint8List rgba, int width, int height});
+
 /// Der Gesundheitsbericht zum Weitergeben, z. B. an die Arztpraxis.
 abstract class HealthReportPdf {
+  static const _blue = PdfColor.fromInt(0xFF0B3C7D);
+  static const _red = PdfColor.fromInt(0xFFB02A2A);
+  static const _green = PdfColor.fromInt(0xFF1B8A3A);
+
+  /// Seiten der Original-EKG als Bilder; in Tests ersetzbar (kein PDF-Programm vorhanden).
+  static Future<List<PageImage>> Function(Uint8List pdf) renderPages = _render;
+
+  static Future<List<PageImage>> _render(Uint8List pdf) async {
+    final doc = await PdfDocument.openData(pdf, sourceName: 'ekg-${DateTime.now().microsecondsSinceEpoch}');
+    try {
+      final out = <PageImage>[];
+      for (final page in doc.pages.take(2)) {
+        const w = 1400;
+        final h = (w * page.height / page.width).round().clamp(1, 2400);
+        final img = await page.render(width: w, height: h, fullWidth: w.toDouble(), fullHeight: h.toDouble());
+        if (img == null) continue;
+        // BGRA → RGBA
+        final px = Uint8List.fromList(img.pixels);
+        for (var i = 0; i + 3 < px.length; i += 4) {
+          final b = px[i];
+          px[i] = px[i + 2];
+          px[i + 2] = b;
+        }
+        out.add((rgba: px, width: img.width, height: img.height));
+        img.dispose();
+      }
+      return out;
+    } finally {
+      await doc.dispose();
+    }
+  }
+
   /// Die PDF-Grundschrift kennt nur westeuropäische Zeichen.
   static String plain(String text) {
     final t = text
@@ -34,106 +71,465 @@ abstract class HealthReportPdf {
 
   static String _date(DateTime d) => '${d.day}.${d.month}.${d.year}';
   static String _n(double v) => (v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1)).replaceAll('.', ',');
+  static String _hm(double minutes) => '${minutes ~/ 60}:${'${(minutes % 60).round()}'.padLeft(2, '0')}';
 
-  static Future<Uint8List> build(MoveRepo repo, List<Finding> findings, DateTime now) async {
+  static pw.Widget head(String t) => pw.Padding(
+    padding: const pw.EdgeInsets.only(top: 12, bottom: 5),
+    child: pw.Text(plain(t), style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
+  );
+
+  static pw.Widget chapter(String t) => pw.Container(
+    margin: const pw.EdgeInsets.only(top: 18, bottom: 4),
+    child: pw.Text(plain(t), style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold, color: _blue)),
+  );
+
+  static pw.Widget line(String t) => pw.Text(plain(t), style: const pw.TextStyle(fontSize: 10));
+  static pw.Widget small(String t) => pw.Text(plain(t), style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700));
+
+  static pw.Widget _table(List<String> headers, List<List<String>> rows, {double size = 9}) => pw.TableHelper.fromTextArray(
+    border: const pw.TableBorder(horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: 0.5), bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.5)),
+    cellStyle: pw.TextStyle(fontSize: size),
+    headerStyle: pw.TextStyle(fontSize: size, fontWeight: pw.FontWeight.bold, color: PdfColors.grey700),
+    cellAlignment: pw.Alignment.centerLeft,
+    headers: [for (final h in headers) plain(h)],
+    data: [for (final r in rows) [for (final c in r) plain(c)]],
+  );
+
+  /// Mittel je Kalenderwoche.
+  static List<(DateTime, double)> _weekly(List<(DateTime, double)> s) {
+    final by = <DateTime, List<double>>{};
+    for (final p in s) {
+      (by[DateTime(p.$1.year, p.$1.month, p.$1.day - p.$1.weekday + 1)] ??= []).add(p.$2);
+    }
+    return [for (final e in by.entries) (e.key, e.value.reduce((a, b) => a + b) / e.value.length)];
+  }
+
+  static const _months = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+
+  /// Werte der letzten zwölf Monate, je Monat zusammengefasst.
+  static List<(String, double)> _monthly(List<(DateTime, double)> s, DateTime now, double Function(List<double>) combine) => [
+    for (var i = 11; i >= 0; i--)
+      if (DateTime(now.year, now.month - i) case final m)
+        if ([for (final p in s) if (p.$1.year == m.year && p.$1.month == m.month) p.$2] case final v when v.isNotEmpty) (_months[m.month - 1], combine(v)),
+  ];
+
+  static double _mean(List<double> v) => v.reduce((a, b) => a + b) / v.length;
+
+  /// Verlauf mit bis zu zwei Linien und gestrichelten Grenz- oder Ziellinien.
+  static pw.Widget _chart(String title, List<List<(DateTime, double)>> lines, {List<(double, String)> limits = const []}) {
+    final all = [for (final l in lines) ...l];
+    final values = [for (final p in all) p.$2, for (final l in limits) l.$1];
+    final low = values.reduce(math.min), high = values.reduce(math.max);
+    final first = all.map((p) => p.$1).reduce((a, b) => a.isBefore(b) ? a : b), last = all.map((p) => p.$1).reduce((a, b) => a.isAfter(b) ? a : b);
+    final span = math.max(last.difference(first).inHours, 1);
+    final range = high - low < 0.001 ? 1.0 : high - low;
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        head(title),
+        pw.CustomPaint(
+          size: const PdfPoint(500, 90),
+          painter: (g, size) {
+            // In der PDF liegt der Nullpunkt unten links.
+            double y(double v) => 4 + (size.y - 8) * (v - low) / range;
+            PdfPoint at((DateTime, double) p) => PdfPoint(2 + (size.x - 4) * p.$1.difference(first).inHours / span, y(p.$2));
+            g
+              ..setStrokeColor(PdfColors.grey300)
+              ..setLineWidth(0.6)
+              ..drawLine(0, 0, size.x, 0)
+              ..strokePath();
+            for (final l in limits) {
+              g
+                ..setStrokeColor(PdfColors.grey600)
+                ..setLineDashPattern(const [4, 3])
+                ..drawLine(0, y(l.$1), size.x, y(l.$1))
+                ..strokePath()
+                ..setLineDashPattern();
+            }
+            for (final (i, s) in lines.indexed) {
+              if (s.isEmpty) continue;
+              g
+                ..setStrokeColor(i == 0 ? PdfColors.blue700 : PdfColors.orange700)
+                ..setLineWidth(1.4)
+                ..moveTo(at(s.first).x, at(s.first).y);
+              for (final p in s.skip(1)) {
+                g.lineTo(at(p).x, at(p).y);
+              }
+              g.strokePath();
+            }
+          },
+        ),
+        small('${_date(first)} bis ${_date(last)} · Werte ${_n(low)} bis ${_n(high)} · zuletzt ${lines.where((l) => l.isNotEmpty).map((l) => _n(l.last.$2)).join(' / ')}${limits.isEmpty ? '' : ' · gestrichelt: ${limits.map((l) => l.$2).join(', ')}'}'),
+      ],
+    );
+  }
+
+  static pw.Widget _bars(String title, List<(String, double)> data, {double? goal, String goalLabel = '', String Function(double) show = _n}) {
+    final top = math.max(data.map((d) => d.$2).reduce(math.max), goal ?? 0);
+    const height = 70.0;
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        head(title),
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.end,
+          children: [
+            for (final d in data)
+              pw.Container(
+                width: 40,
+                child: pw.Column(
+                  children: [
+                    pw.Text(show(d.$2), style: const pw.TextStyle(fontSize: 7)),
+                    pw.Container(width: 22, height: top <= 0 ? 0 : height * d.$2 / top, color: goal != null && d.$2 >= goal ? _green : PdfColors.blue600),
+                    pw.Text(plain(d.$1), style: const pw.TextStyle(fontSize: 7)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        if (goal != null) small('Grün: mindestens $goalLabel'),
+      ],
+    );
+  }
+
+  static const _groups = [
+    ('Blutbild', ['leukoz', 'erythroz', 'hämoglobin', 'hämatokrit', 'mcv', 'mch', 'thromboz']),
+    ('Zucker- und Fettstoffwechsel', ['glu', 'hba1c', 'cholest', 'ldl', 'hdl', 'triglyc', 'lipoprot']),
+    ('Niere und Elektrolyte', ['kreatinin', 'egfr', 'gfr', 'harn', 'natrium', 'kalium', 'calcium', 'magnesium']),
+    ('Leber', ['gpt', 'alt', 'got', 'ast', 'ggt', 'phosphatase', 'bilirubin']),
+  ];
+
+  static String _group(String name) {
+    final n = name.toLowerCase();
+    bool hit(String k) => k.length <= 3 ? RegExp('(^|[^a-zäöü])$k([^a-zäöü]|\$)').hasMatch(n) || (k == 'glu' && n.startsWith(k)) : n.contains(k);
+    return _groups.where((g) => g.$2.any(hit)).firstOrNull?.$1 ?? 'Weitere Werte';
+  }
+
+  /// Lage des neuesten Werts zum Bereich (blau).
+  static pw.Widget _range(LabValue v) {
+    final lo = v.low, hi = v.high;
+    if (lo == null && hi == null) return pw.SizedBox(width: 70);
+    final from = lo ?? 0, to = hi ?? math.max(lo! * 2, v.value * 1.2);
+    final pad = math.max((to - from) * 0.3, 0.001);
+    final min = math.max(0.0, from - pad), max = to + pad;
+    double x(double value) => 70 * ((value - min) / (max - min)).clamp(0.0, 1.0);
+    return pw.CustomPaint(
+      size: const PdfPoint(70, 6),
+      painter: (g, size) {
+        g
+          ..setFillColor(PdfColors.grey200)
+          ..drawRect(0, 2, 70, 2)
+          ..fillPath()
+          ..setFillColor(PdfColors.blue200)
+          ..drawRect(x(from), 2, x(hi == null ? max : to) - x(from), 2)
+          ..fillPath()
+          ..setFillColor(v.outside ? _red : PdfColors.black)
+          ..drawEllipse(x(v.value), 3, 2.6, 2.6)
+          ..fillPath();
+      },
+    );
+  }
+
+  static List<pw.Widget> _labWidgets(List<LabSeries> series) {
+    if (series.isEmpty) return const [];
+    final dates = {for (final s in series) for (final p in s.points) p.$1}.toList()..sort();
+    final shown = dates.length > 4 ? dates.sublist(dates.length - 4) : dates;
+    final cell = const pw.TextStyle(fontSize: 8);
+    pw.Widget pad(pw.Widget w) => pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 2, horizontal: 2), child: w);
+    pw.Widget text(String t, [pw.TextStyle? s]) => pad(pw.Text(plain(t), style: s ?? cell));
+    final bold = pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold);
+    return [
+      line('Rot: außerhalb des Bereichs auf dem Laborblatt. "Lage" zeigt den neuesten Wert, blau ist der Bereich.'),
+      for (final group in [..._groups.map((g) => g.$1), 'Weitere Werte'])
+        if (series.where((s) => _group(s.name) == group).toList() case final list when list.isNotEmpty) ...[
+          head(group),
+          pw.Table(
+            border: const pw.TableBorder(horizontalInside: pw.BorderSide(color: PdfColors.grey300, width: 0.5)),
+            columnWidths: const {0: pw.FlexColumnWidth(3), 1: pw.FlexColumnWidth(2)},
+            children: [
+              pw.TableRow(
+                children: [
+                  text('Messwert', bold),
+                  text('Bereich', bold),
+                  for (final d in shown) text('${_date(d)} ${Finding.clock(d)}'.trim(), bold),
+                  text('Lage', bold),
+                ],
+              ),
+              for (final s in list)
+                pw.TableRow(
+                  children: [
+                    text(s.last.unit.isEmpty ? s.name : '${s.name} (${s.last.unit})'),
+                    text(s.last.low == null && s.last.high == null ? '' : '${s.last.low == null ? '' : _n(s.last.low!)} - ${s.last.high == null ? '' : _n(s.last.high!)}'),
+                    for (final d in shown)
+                      switch (s.points.where((p) => p.$1 == d).lastOrNull?.$2) {
+                        final v? => text(_n(v.value), v.outside ? pw.TextStyle(fontSize: 8, color: _red, fontWeight: pw.FontWeight.bold) : cell),
+                        null => text('-'),
+                      },
+                    pad(_range(s.last)),
+                  ],
+                ),
+            ],
+          ),
+        ],
+    ];
+  }
+
+  static pw.Widget _tile(String label, String value, String note) => pw.Container(
+    width: 125,
+    padding: const pw.EdgeInsets.symmetric(vertical: 6),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [small(label), pw.Text(plain(value), style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold)), small(note)],
+    ),
+  );
+
+  static Future<Uint8List> build(MoveRepo repo, List<Finding> findings, DateTime now, {Future<Uint8List?> Function(String id)? originals}) async {
     final state = repo.state;
     final health = MoveHealth(state);
     final person = HealthPerson.of(state);
+    final goals = HealthGoals.of(state);
     final meds = Medication.of(state);
+    final emergency = HealthRecords.emergency(state);
     final series = labSeries(findings);
     final report = HealthCoach.reports(repo).firstOrNull;
 
+    List<(DateTime, double)> year(String type, {int? part}) => healthSeries(health, type, now, days: 365, index: part);
+    final bpHi = year('bp', part: 0), bpLo = year('bp', part: 1);
+    final weight = year('weight'), pulse = year('pulse'), rest = year('rhr'), hrv = year('hrv'), vo2 = year('vo2');
+    final steps = year('steps'), sleep = year('sleep');
+    final height = person.height;
+    double? bmi(double? kg) => kg == null || height == null || height <= 0 ? null : kg / math.pow(height / 100, 2);
 
-    final charts = _trends(health, now);
+    /// Mittel der letzten vier Wochen und der ersten vier Wochen mit Werten.
+    (double, double)? trend(List<(DateTime, double)> s) {
+      if (s.isEmpty) return null;
+      final start = s.first.$1.add(const Duration(days: 28)), end = s.last.$1.subtract(const Duration(days: 28));
+      return (_mean([for (final p in s) if (p.$1.isAfter(end)) p.$2]), _mean([for (final p in s) if (p.$1.isBefore(start)) p.$2]));
+    }
+
+    final tiles = <pw.Widget>[];
+    void tile(String label, List<(DateTime, double)> s, String Function(double) show) {
+      if (trend(s) case (final a, final b)?) tiles.add(_tile(label, show(a), 'Anfang: ${show(b)}'));
+    }
+
+    if (trend(bpHi) case (final a, final b)?) {
+      if (trend(bpLo) case (final c, final d)?) tiles.add(_tile('Blutdruck (mmHg)', '${a.round()}/${c.round()}', 'Anfang: ${b.round()}/${d.round()}'));
+    }
+    tile(rest.isEmpty ? 'Puls (Tagesmittel)' : 'Ruhepuls', rest.isEmpty ? pulse : rest, (v) => '${v.round()}');
+    tile('Gewicht (kg)', weight, _n);
+    if (trend(weight) case (final a, final b)?) {
+      if (bmi(a) case final x?) tiles.add(_tile('BMI', _n(x), 'Anfang: ${_n(bmi(b)!)}'));
+    }
+    for (final name in const ['ldl', 'hba1c']) {
+      final s = series.where((s) => s.name.toLowerCase().contains(name)).firstOrNull;
+      if (s != null) tiles.add(_tile(s.last.unit.isEmpty ? s.name : '${s.name} (${s.last.unit})', _n(s.last.value), 'zuerst: ${_n(s.points.first.$2.value)}'));
+    }
+    tile('Schritte pro Tag', steps, (v) => '${v.round()}');
+    tile('Schlaf pro Nacht (Std.)', sleep, _hm);
+
+    final checkups = HealthRecords.of(state, RecordKind.checkup);
+    final vaccines = HealthRecords.of(state, RecordKind.vaccine);
+    final todo = <List<String>>[
+      for (final r in [...checkups, ...vaccines])
+        if (HealthRecords.due(r) case final d? when HealthRecords.status(d, now) != 'aktuell') [r['name'] ?? '', HealthRecords.status(d, now), 'Termin vereinbaren', HealthRecords.month(d)],
+      for (final s in series)
+        if (s.last.outside) [s.name, 'zuletzt ${_n(s.last.value)} ${s.last.unit}, außerhalb des Bereichs', 'mit der Praxis besprechen', ''],
+    ];
+
+    final ekg = findings.where((f) => f.kind == FindingKind.ekg).take(3).toList();
+    final ekgPages = <String, List<PageImage>>{};
+    if (originals != null) {
+      for (final f in ekg) {
+        try {
+          final bytes = await originals(f.id);
+          if (bytes != null) ekgPages[f.id] = await renderPages(bytes);
+        } on Object {
+          // Ohne Bild bleibt die Einordnung.
+        }
+      }
+    }
+
+    final body = <pw.Widget>[
+      pw.Text('Gesundheitsbericht ${now.year}', style: pw.TextStyle(fontSize: 26, fontWeight: pw.FontWeight.bold, color: _blue)),
+      line([?emergency['name'], if (person.birth != null) 'geb. ${_date(person.birth!)}', if (person.age(now) != null) '${person.age(now)} Jahre', if (height != null) '${height.round()} cm'].join(' · ')),
+      small('Erstellt am ${_date(now)}. Zeitraum: bis zu zwölf Monate. Eigene Angaben und Messwerte, keine ärztliche Untersuchung.'),
+      pw.SizedBox(height: 8),
+      pw.Wrap(children: tiles),
+      if (tiles.isNotEmpty) small('Mittel der letzten vier Wochen, verglichen mit den ersten vier Wochen mit Werten.'),
+      if (todo.isNotEmpty) ...[head('Was zu tun ist'), _table(['Thema', 'Stand', 'Nächster Schritt', 'Bis'], todo)],
+
+      chapter('Notfalldaten, Diagnosen und Medikamente'),
+      pw.Container(
+        padding: const pw.EdgeInsets.all(8),
+        decoration: pw.BoxDecoration(color: const PdfColor.fromInt(0xFFFDF0F0), border: pw.Border.all(color: const PdfColor.fromInt(0xFFF0B4B4))),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Text('Im Notfall wichtig', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _red)),
+            for (final f in HealthRecords.emergencyFields.entries.skip(1)) line('${f.value}: ${emergency[f.key] ?? 'keine Angabe'}'),
+          ],
+        ),
+      ),
+      if (person.history.trim().isNotEmpty) ...[head('Gesundheitsgeschichte'), line(person.history.trim())],
+      if (HealthRecords.of(state, RecordKind.diagnosis) case final d when d.isNotEmpty) ...[
+        head('Diagnosen'),
+        _table(['Diagnose', 'ICD-10', 'Seit', 'Stand'], [for (final r in d) [r['name'] ?? '', r['icd'] ?? '', r['since'] ?? '', r['status'] ?? '']]),
+      ],
+      if (meds.isNotEmpty) ...[
+        head('Medikationsplan'),
+        _table(['Medikament', 'Stärke', for (final t in medTimes) t, 'Tage', 'Grund'], [
+          for (final m in meds) [m.name, m.dose, for (final t in medTimes) m.times.contains(t) ? 'x' : '-', m.dayText, m.reason],
+        ], size: 8),
+      ],
+
+      if (bpHi.isNotEmpty || pulse.isNotEmpty || rest.isNotEmpty) ...[
+        chapter('Herz und Kreislauf'),
+        if (bpHi.length > 1) _chart('Blutdruck, Wochenmittel in mmHg', [_weekly(bpHi), _weekly(bpLo)], limits: const [(135, '135 (oben)'), (85, '85 (unten)')]),
+        if (pulse.length > 1) _chart('Puls, Wochenmittel', [_weekly(pulse)]),
+        if (rest.length > 1) _chart('Ruhepuls, Wochenmittel', [_weekly(rest)]),
+        if (hrv.length > 1) _chart('Herzfrequenzvariabilität (RMSSD) in ms', [_weekly(hrv)]),
+        _table(['Wert', 'Zuletzt', 'Am'], [
+          for (final (label, s, unit) in [('Sauerstoffsättigung', year('spo2'), '%'), ('VO2max, geschätzt', vo2, 'ml/kg/min'), ('Atemfrequenz', year('resp'), '/min'), ('Körpertemperatur', year('temp'), '°C')])
+            if (s.isNotEmpty) [label, '${_n(s.last.$2)} $unit', _date(s.last.$1)],
+        ]),
+      ],
+
+      if (ekg.isNotEmpty) ...[
+        chapter('EKG'),
+        for (final f in ekg) ...[
+          head(f.title),
+          for (final p in (f.text.isEmpty ? 'Noch nicht beurteilt.' : f.text).split('\n')) line(p),
+          for (final i in ekgPages[f.id] ?? const <PageImage>[])
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 6),
+              child: pw.Image(pw.RawImage(bytes: i.rgba, width: i.width, height: i.height), height: 300, fit: pw.BoxFit.contain),
+            ),
+        ],
+      ],
+
+      if (series.isNotEmpty) ...[chapter('Blutwerte'), ..._labWidgets(series)],
+
+      if (weight.isNotEmpty) ...[
+        chapter('Gewicht und Körper'),
+        if (weight.length > 1) _chart('Gewicht, Wochenmittel in kg', [_weekly(weight)], limits: [if (goals.weight != null) (goals.weight!, 'Ziel ${_n(goals.weight!)} kg')]),
+        _table(['Wert', 'Anfang', 'Jetzt', 'Veränderung'], [
+          for (final (label, s, unit) in [('Gewicht', weight, 'kg'), ('Körperfett', year('fat'), '%'), ('Magermasse', year('lean'), 'kg'), ('Körperwasser', year('water'), 'kg'), ('Knochenmasse', year('bone'), 'kg'), ('Grundumsatz', year('bmr'), 'kcal')])
+            if (trend(s) case (final a, final b)?) [label, '${_n(b)} $unit', '${_n(a)} $unit', '${a >= b ? '+' : ''}${_n(a - b)} $unit'],
+        ]),
+      ],
+
+      ..._activity(health, steps, goals, now),
+
+      if (sleep.isNotEmpty) ...[
+        chapter('Schlaf'),
+        _bars('Schlafdauer je Nacht, Monatsmittel in Stunden', _monthly(sleep, now, _mean), goal: 420, goalLabel: '7 Stunden', show: _hm),
+        ..._phases(health, now),
+      ],
+
+      if (HealthRecords.of(state, RecordKind.operation) case final ops when ops.isNotEmpty) ...[
+        chapter('Operationen'),
+        _table(['Datum', 'Eingriff', 'Einrichtung', 'Verlauf'], [for (final r in ops) [r['date'] ?? '', r['name'] ?? '', r['place'] ?? '', r['course'] ?? '']]),
+      ],
+      if (findings.where((f) => f.kind == FindingKind.arzt && f.text.isNotEmpty).toList() case final docs when docs.isNotEmpty) ...[
+        chapter('Arzt- und Klinikberichte'),
+        for (final f in docs) ...[head(f.title), for (final p in f.text.split('\n')) line(p)],
+      ],
+      if (checkups.isNotEmpty || vaccines.isNotEmpty) chapter('Vorsorge und Impfungen'),
+      if (checkups.isNotEmpty) ...[
+        head('Vorsorge'),
+        _table(['Untersuchung', 'Zuletzt', 'Nächste', 'Status'], [
+          for (final r in checkups) [r['name'] ?? '', r['last'] ?? '', switch (HealthRecords.due(r)) { final d? => HealthRecords.month(d), null => '' }, HealthRecords.status(HealthRecords.due(r), now)],
+        ]),
+      ],
+      if (vaccines.isNotEmpty) ...[
+        head('Impfungen'),
+        _table(['Impfung gegen', 'Zuletzt', 'Nächste'], [for (final r in vaccines) [r['name'] ?? '', r['date'] ?? '', r['next'] ?? '']]),
+      ],
+
+      if (report != null) ...[chapter('${report.title} (KI)'), for (final p in report.text.split('\n')) line(p)],
+
+      chapter('Datenquellen und Aussagekraft'),
+      _table(['Daten', 'Quelle', 'Aussagekraft'], const [
+        ['Blutwerte', 'Laborblatt, von der KI abgelesen', 'hoch, Ablesefehler möglich: Original zählt'],
+        ['Arzt- und Klinikberichte', 'Praxis, Klinik', 'hoch, Original aufbewahren'],
+        ['Blutdruck, Gewicht', 'Messgerät, Waage', 'gut bei richtiger Messung'],
+        ['Körperfett, Magermasse', 'Impedanzmessung', 'mittel, nur Verlauf'],
+        ['EKG zu Hause', 'Heimgerät', 'mittel, nur für den Rhythmus'],
+        ['Schritte, Aktivität, Puls', 'Uhr, Telefon', 'gut für Verläufe'],
+        ['Schlafphasen, VO2max, HRV', 'Uhr, Ring', 'gering bis mittel, Schätzwerte'],
+      ]),
+      pw.SizedBox(height: 6),
+      line(HealthFindings.note),
+    ];
 
     final doc = pw.Document();
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
-        maxPages: 60,
-        footer: (c) => pw.Text(plain('Gesundheitsbericht vom ${_date(now)} - Seite ${c.pageNumber} von ${c.pagesCount}'), style: const pw.TextStyle(fontSize: 8)),
-        build: (_) => [
-          pw.Text('Gesundheitsbericht', style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
-          line('Stand ${_date(now)}. Eigene Angaben und Messwerte, keine ärztliche Untersuchung.'),
-          head('Zur Person'),
-          if (person.birth != null) line('Geburtsdatum ${_date(person.birth!)}'),
-          for (final l in person.lines(now, healthWeight(health, now))) line(l),
-          if (meds.isNotEmpty) ...[
-            head('Medikamente'),
-            pw.TableHelper.fromTextArray(
-              cellStyle: const pw.TextStyle(fontSize: 9),
-              headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
-              headers: ['Medikament', 'Dosis', 'Tage', 'Zeit'],
-              data: [for (final m in meds) [plain(m.name), plain(m.dose), plain(m.dayText), plain(m.timeText)]],
-            ),
-          ],
-          head('Messwerte'),
-          for (final l in healthLines(state, now)) line(l),
-          for (final l in activityLines(health, now)) line(l),
-          if (charts.isNotEmpty) pw.Wrap(spacing: 12, runSpacing: 10, children: charts),
-          ..._labWidgets(series),
-          if (report != null) ...[
-            head('${report.title} (KI)'),
-            for (final p in report.text.split('\n')) line(p),
-          ],
-          for (final f in findings.where((f) => f.text.isNotEmpty)) ...[
-            head('${f.title} - Einordnung durch die KI'),
-            for (final p in f.text.split('\n')) line(p),
-          ],
-          pw.SizedBox(height: 10),
-          line(HealthFindings.note),
-        ],
+        maxPages: 80,
+        footer: (c) => pw.Text(plain('Gesundheitsbericht ${now.year} - Seite ${c.pageNumber} von ${c.pagesCount}'), style: const pw.TextStyle(fontSize: 8)),
+        build: (_) => body,
       ),
     );
     return Uint8List.fromList(await doc.save());
   }
 
-  static pw.Widget head(String t) => pw.Padding(
-    padding: const pw.EdgeInsets.only(top: 14, bottom: 6),
-    child: pw.Text(plain(t), style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
-  );
-
-  static pw.Widget line(String t) => pw.Text(plain(t), style: const pw.TextStyle(fontSize: 10));
-
-  static List<pw.Widget> _trends(MoveHealth health, DateTime now) => [
-    for (final (title, type, index) in const [('Gewicht (kg)', 'weight', null), ('Blutdruck oben', 'bp', 0), ('Blutdruck unten', 'bp', 1), ('Puls', 'pulse', null), ('Schritte', 'steps', null)])
-      if (healthSeries(health, type, now, index: index) case final s when s.length > 1) _chart('$title, 90 Tage', s),
-  ];
-
-  static List<pw.Widget> _labWidgets(List<LabSeries> series) {
-    if (series.isEmpty) return const [];
-    final dates = {for (final s in series) for (final p in s.points) p.$1}.toList()..sort();
+  static List<pw.Widget> _activity(MoveHealth health, List<(DateTime, double)> steps, HealthGoals goals, DateTime now) {
+    final sessions = <(DateTime, int, int, String)>[];
+    for (var i = 0; i < 365; i++) {
+      final day = DateTime(now.year, now.month, now.day - i);
+      final v = health.value('sport', day);
+      if (v is! List) continue;
+      for (final s in v) {
+        if (s is List && s.length >= 4 && s[0] is num && s[1] is num && s[2] is num) {
+          sessions.add((day, (s[1] as num).toInt() - (s[0] as num).toInt(), (s[2] as num).toInt(), '${s[3]}'));
+        }
+      }
+    }
+    if (steps.isEmpty && sessions.isEmpty) return const [];
+    // Minuten je Woche: Summe im Monat durch die Zahl der Wochen.
+    final minutes = [
+      for (var i = 11; i >= 0; i--)
+        if (DateTime(now.year, now.month - i) case final m)
+          if (sessions.where((s) => s.$1.year == m.year && s.$1.month == m.month).toList() case final l when l.isNotEmpty)
+            (_months[m.month - 1], l.fold(0, (a, s) => a + s.$2) / ((i == 0 ? now.day : DateTime(m.year, m.month + 1, 0).day) / 7)),
+    ];
+    final names = {for (final s in sessions) s.$4};
+    final longest = [...sessions]..sort((a, b) => b.$2.compareTo(a.$2));
     return [
-      head('Blutwerte im Vergleich'),
-      line('Mit * markiert: außerhalb des Bereichs auf dem Laborblatt.'),
-      // Fünf Untersuchungen je Tabelle passen auf die Seitenbreite.
-      for (var from = 0; from < dates.length; from += 5)
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(bottom: 8),
-          child: pw.TableHelper.fromTextArray(
-            cellStyle: const pw.TextStyle(fontSize: 8),
-            headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
-            headers: ['Wert', for (final d in dates.skip(from).take(5)) '${_date(d)} ${Finding.clock(d)}'.trim(), 'Bereich'],
-            data: [
-              for (final s in series)
-                [
-                  plain(s.last.unit.isEmpty ? s.name : '${s.name} (${s.last.unit})'),
-                  for (final d in dates.skip(from).take(5))
-                    switch (s.points.where((p) => p.$1 == d).lastOrNull?.$2) {
-                      final v? => '${_n(v.value)}${v.outside ? ' *' : ''}',
-                      null => '-',
-                    },
-                  s.last.low == null && s.last.high == null ? '' : '${s.last.low == null ? '' : _n(s.last.low!)} - ${s.last.high == null ? '' : _n(s.last.high!)}',
-                ],
-            ],
-          ),
-        ),
-      pw.Wrap(
-        spacing: 12,
-        runSpacing: 10,
-        children: [for (final s in series) if (s.points.length > 1) _chart(s.name, [for (final p in s.points) (p.$1, p.$2.value)])],
-      ),
+      chapter('Aktivität und Training'),
+      if (steps.isNotEmpty) _bars('Schritte pro Tag, Monatsmittel', _monthly(steps, now, _mean), goal: goals.steps?.toDouble(), goalLabel: 'dein Ziel', show: (v) => '${v.round()}'),
+      if (minutes.isNotEmpty) _bars('Aktivität, Minuten pro Woche', minutes, goal: 150, goalLabel: '150 Minuten (Empfehlung der WHO)', show: (v) => '${v.round()}'),
+      if (sessions.isNotEmpty) ...[
+        head('Training nach Art'),
+        _table(['Art', 'Einheiten', 'Dauer (Std.)', 'Strecke (km)'], [
+          for (final n in names)
+            if (sessions.where((s) => s.$4 == n).toList() case final l)
+              [n, '${l.length}', _hm(l.fold(0, (a, s) => a + s.$2).toDouble()), _n(l.fold(0, (a, s) => a + s.$3) / 1000)],
+        ]),
+        head('Längste Einheiten'),
+        _table(['Datum', 'Art', 'Dauer', 'Strecke (km)'], [for (final s in longest.take(3)) [_date(s.$1), s.$4, _hm(s.$2.toDouble()), _n(s.$3 / 1000)]]),
+      ],
+    ];
+  }
+
+  /// Schlafphasen der letzten 30 Nächte, falls Uhr oder Ring sie liefern.
+  static List<pw.Widget> _phases(MoveHealth health, DateTime now) {
+    final sum = [0.0, 0.0, 0.0];
+    var nights = 0;
+    for (var i = 0; i < 30; i++) {
+      final v = health.value('phases', DateTime(now.year, now.month, now.day - i));
+      if (v is! List || v.length < 3) continue;
+      nights++;
+      for (var p = 0; p < 3; p++) {
+        sum[p] += (v[p] as num).toDouble();
+      }
+    }
+    if (nights == 0) return const [];
+    return [
+      head('Schlafphasen, Mittel aus $nights Nächten'),
+      _table(['Tiefschlaf', 'REM-Schlaf', 'Leichtschlaf'], [[for (final s in sum) '${_hm(s / nights)} Std.']]),
     ];
   }
 
@@ -145,54 +541,25 @@ abstract class HealthReportPdf {
         margin: const pw.EdgeInsets.all(32),
         maxPages: 30,
         footer: (c) => pw.Text(plain('$title - erstellt am ${_date(now)} - Seite ${c.pageNumber} von ${c.pagesCount}'), style: const pw.TextStyle(fontSize: 8)),
-        build: (_) => [pw.Text(plain(title), style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)), pw.SizedBox(height: 8), ...body, pw.SizedBox(height: 10), line(HealthFindings.note)],
+        build: (_) => [chapter(title), ...body, pw.SizedBox(height: 10), line(HealthFindings.note)],
       ),
     );
     return Uint8List.fromList(await doc.save());
   }
+
+  static List<pw.Widget> _trends(MoveHealth health, DateTime now) => [
+    for (final (title, type, part) in const [('Gewicht (kg)', 'weight', null), ('Blutdruck oben', 'bp', 0), ('Blutdruck unten', 'bp', 1), ('Puls', 'pulse', null), ('Schritte', 'steps', null)])
+      if (healthSeries(health, type, now, index: part) case final s when s.length > 1) _chart('$title, 90 Tage', [s]),
+  ];
 
   /// Ein einzelner Bericht: Einschätzung des Coaches oder ein Befund. [health] ergänzt die Kurven.
   static Future<Uint8List> single(String title, String text, DateTime now, {List<LabValue> values = const [], MoveHealth? health}) => _document(title, now, [
     for (final p in text.split('\n')) line(p),
     if (values.isNotEmpty) head('Abgelesene Werte'),
     for (final v in values) line('${v.outside ? '* ' : ''}${v.text}'),
-    if (health != null) ...[pw.SizedBox(height: 10), pw.Wrap(spacing: 12, runSpacing: 10, children: _trends(health, now))],
+    if (health != null) ..._trends(health, now),
   ]);
 
   /// „Blutwerte im Vergleich“ als eigener Bericht.
   static Future<Uint8List> lab(List<Finding> findings, DateTime now) => _document('Blutwerte im Vergleich', now, _labWidgets(labSeries(findings)));
-
-  static pw.Widget _chart(String title, List<(DateTime, double)> s) {
-    final low = s.map((p) => p.$2).reduce(math.min), high = s.map((p) => p.$2).reduce(math.max);
-    final span = math.max(s.last.$1.difference(s.first.$1).inHours, 1);
-    final range = high - low < 0.001 ? 1.0 : high - low;
-    return pw.SizedBox(
-      width: 250,
-      child: pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Text(plain('$title: ${_n(low)} bis ${_n(high)}, zuletzt ${_n(s.last.$2)}'), style: const pw.TextStyle(fontSize: 8)),
-          pw.Text(plain('${_date(s.first.$1)} bis ${_date(s.last.$1)}'), style: const pw.TextStyle(fontSize: 7)),
-          pw.CustomPaint(
-            size: const PdfPoint(250, 60),
-            painter: (g, size) {
-              // In der PDF liegt der Nullpunkt unten links.
-              PdfPoint at((DateTime, double) p) => PdfPoint(2 + (size.x - 4) * p.$1.difference(s.first.$1).inHours / span, 2 + (size.y - 4) * (p.$2 - low) / range);
-              g
-                ..setStrokeColor(PdfColors.grey400)
-                ..drawLine(0, 0, size.x, 0)
-                ..strokePath()
-                ..setStrokeColor(PdfColors.blue800)
-                ..setLineWidth(1.2)
-                ..moveTo(at(s.first).x, at(s.first).y);
-              for (final p in s.skip(1)) {
-                g.lineTo(at(p).x, at(p).y);
-              }
-              g.strokePath();
-            },
-          ),
-        ],
-      ),
-    );
-  }
 }

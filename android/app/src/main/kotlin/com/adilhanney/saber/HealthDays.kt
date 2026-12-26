@@ -10,6 +10,10 @@ import androidx.health.connect.client.records.BodyWaterMassRecord
 import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.RespiratoryRateRecord
+import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
@@ -38,7 +42,7 @@ object HealthDays {
 
     val extraPermissions: Set<String> = setOf(
         "READ_EXERCISE", "READ_DISTANCE", "READ_SLEEP", "READ_WEIGHT", "READ_BODY_FAT",
-        "READ_LEAN_BODY_MASS", "READ_BONE_MASS", "READ_BODY_WATER_MASS", "READ_BASAL_METABOLIC_RATE", "READ_BODY_TEMPERATURE",
+        "READ_LEAN_BODY_MASS", "READ_BONE_MASS", "READ_HEART_RATE_VARIABILITY", "READ_VO2_MAX", "READ_RESTING_HEART_RATE", "READ_RESPIRATORY_RATE", "READ_BODY_WATER_MASS", "READ_BASAL_METABOLIC_RATE", "READ_BODY_TEMPERATURE",
     ).map { P + it }.toSet()
 
     /** Werte, die älter sind als 30 Tage vor der ersten Freigabe. */
@@ -195,6 +199,11 @@ object HealthDays {
                     }
                 }
                 out.add(key.first, "sleep", key.second, total)
+                // Phasen in Minuten: tief, REM, leicht; nur wenn das Gerät sie liefert.
+                val stages = items.flatMap { it.stages }
+                fun minutes(kind: Int) = stages.filter { it.stage == kind }.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() }
+                val phases = listOf(minutes(SleepSessionRecord.STAGE_TYPE_DEEP), minutes(SleepSessionRecord.STAGE_TYPE_REM), minutes(SleepSessionRecord.STAGE_TYPE_LIGHT))
+                if (phases.sum() > 0) out.add(key.first, "phases", key.second, phases)
             }
         }
 
@@ -228,6 +237,18 @@ object HealthDays {
         }
         if (may("READ_BODY_TEMPERATURE")) part {
             latest(out, "temp", all(c, BodyTemperatureRecord::class, from, now), { it.time }, { it.metadata.dataOrigin.packageName }) { it.temperature.inCelsius }
+        }
+        if (may("READ_RESTING_HEART_RATE")) part {
+            latest(out, "rhr", all(c, RestingHeartRateRecord::class, from, now), { it.time }, { it.metadata.dataOrigin.packageName }) { it.beatsPerMinute }
+        }
+        if (may("READ_HEART_RATE_VARIABILITY")) part {
+            latest(out, "hrv", all(c, HeartRateVariabilityRmssdRecord::class, from, now), { it.time }, { it.metadata.dataOrigin.packageName }) { it.heartRateVariabilityMillis }
+        }
+        if (may("READ_VO2_MAX")) part {
+            latest(out, "vo2", all(c, Vo2MaxRecord::class, from, now), { it.time }, { it.metadata.dataOrigin.packageName }) { it.vo2MillilitersPerMinuteKilogram }
+        }
+        if (may("READ_RESPIRATORY_RATE")) part {
+            latest(out, "resp", all(c, RespiratoryRateRecord::class, from, now), { it.time }, { it.metadata.dataOrigin.packageName }) { it.rate }
         }
         if (may("READ_HEART_RATE")) part {
             val recs = all(c, HeartRateRecord::class, maxOf(from, today.minusDays(6).atStartOfDay(zone).toInstant()), now)

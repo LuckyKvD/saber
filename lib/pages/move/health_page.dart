@@ -6,6 +6,7 @@ import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/achievements.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_report_pdf.dart';
+import 'package:saber/pages/move/records_card.dart';
 import 'package:saber/pages/move/report_share.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
@@ -316,7 +317,7 @@ class _HealthPageState extends State<HealthPage> {
   }
 
   Future<void> _export() async {
-    final note = await shareHealthPdf(context, 'Gesundheitsbericht ${moveDateKey(_now)}', () async => HealthReportPdf.build(repo, await HealthFindings.list(), _now));
+    final note = await shareHealthPdf(context, 'Gesundheitsbericht ${moveDateKey(_now)}', () async => HealthReportPdf.build(repo, await HealthFindings.list(), _now, originals: HealthFindings.pdf));
     if (note != null && mounted) setState(() => _note = note);
   }
 
@@ -508,6 +509,7 @@ class _HealthPageState extends State<HealthPage> {
             ),
             PersonCard(repo: repo, now: _now),
             MedicationCard(repo: repo, now: _now),
+                RecordsCard(repo: repo, now: _now),
             HealthFindingsCard(now: widget.now, repo: repo),
             FilledButton.tonalIcon(
               key: const Key('health-export'),

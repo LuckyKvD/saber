@@ -147,6 +147,10 @@ List<String> healthLines(MoveState state, DateTime now) {
   value('Puls (Tagesmittel)', 'pulse', (v) => '${v.round()}');
   value('Sauerstoff', 'spo2', (v) => '${_n(v)} %');
   value('Körpertemperatur', 'temp', (v) => '${_n(v)} °C');
+  value('Ruhepuls', 'rhr', (v) => '${v.round()}');
+  value('Herzfrequenzvariabilität', 'hrv', (v) => '${v.round()} ms');
+  value('VO2max (geschätzt)', 'vo2', (v) => _n(v));
+  value('Atemfrequenz', 'resp', (v) => '${_n(v)} je Minute');
   if (g.steps != null) out.add('Ziel Schritte: ${g.steps} je Tag');
   if (g.sys != null && g.dia != null) out.add('Ziel Blutdruck: höchstens ${g.sys}/${g.dia}');
   if (g.weight != null) {

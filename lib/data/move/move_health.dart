@@ -6,9 +6,9 @@ import 'package:saber/data/move/move_state.dart';
 enum MoveGroup {
   steps('Schritte', ['steps']),
   walks('Spaziergänge, Sport und Strecke', ['walks', 'sport']),
-  sleep('Schlaf', ['sleep']),
+  sleep('Schlaf', ['sleep', 'phases']),
   body('Gewicht und Körperwerte', ['weight', 'fat', 'lean', 'bone', 'water', 'bmr']),
-  vitals('Blutdruck, Puls, Sauerstoff, Temperatur', ['bp', 'pulse', 'spo2', 'temp']);
+  vitals('Blutdruck, Puls, Sauerstoff, Temperatur', ['bp', 'pulse', 'spo2', 'temp', 'rhr', 'hrv', 'vo2', 'resp']);
 
   const MoveGroup(this.label, this.types);
   final String label;

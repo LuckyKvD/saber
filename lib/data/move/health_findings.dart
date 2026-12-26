@@ -46,7 +46,7 @@ class LabValue {
 
 /// Ein eingelegter Befund: die PDF und, nach der Beurteilung, Text und Werte.
 class Finding {
-  const Finding({required this.id, required this.kind, required this.date, this.text = '', this.values = const [], this.hash = ''});
+  const Finding({required this.id, required this.kind, required this.date, this.text = '', this.values = const [], this.hash = '', this.data});
   final String id, text;
 
   /// Prüfsumme der PDF, damit dieselbe Datei nicht zweimal übernommen wird.
@@ -57,6 +57,9 @@ class Finding {
   final DateTime date;
   final List<LabValue> values;
 
+  /// Aus einem Arztbericht gelesene Einträge (Vorschläge für die Gesundheitsakte).
+  final Map<String, Object?>? data;
+
   /// „14:05“, wenn die Uhrzeit auf dem Dokument stand, sonst leer.
   static String clock(DateTime d) => d.hour == 0 && d.minute == 0 ? '' : '${'${d.hour}'.padLeft(2, '0')}:${'${d.minute}'.padLeft(2, '0')}';
 
@@ -65,7 +68,7 @@ class Finding {
   /// Datum und, falls bekannt, Uhrzeit für die KI.
   String get stamp => '${moveDateKey(date)} ${clock(date)}'.trim();
 
-  Map<String, Object?> toJson() => {'kind': kind.name, 'date': moveDateKey(date), if (clock(date).isNotEmpty) 'time': clock(date), 'text': text, 'values': [for (final v in values) v.toJson()], 'hash': hash};
+  Map<String, Object?> toJson() => {'kind': kind.name, 'date': moveDateKey(date), if (clock(date).isNotEmpty) 'time': clock(date), 'text': text, 'values': [for (final v in values) v.toJson()], 'hash': hash, if (data != null) 'data': data};
 
   static Finding? fromJson(String id, Object? j) {
     if (j is! Map) return null;
@@ -79,6 +82,7 @@ class Finding {
       date: date,
       text: '${j['text'] ?? ''}',
       hash: '${j['hash'] ?? ''}',
+      data: j['data'] is Map ? {for (final e in (j['data'] as Map).entries) '${e.key}': e.value as Object?} : null,
       values: [if (values is List) for (final v in values) ?LabValue.fromJson(v)],
     );
   }
@@ -138,7 +142,11 @@ abstract class HealthFindings {
   static const docSystem =
       '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Datum des Berichts (fehlt es: „DATUM: unbekannt“). Du bekommst einen Arzt- oder Klinikbericht. '
       'Erkläre ihn in einfacher Sprache. Abschnitte: „Worum es geht“, „Was festgestellt wurde“, „Was empfohlen wird“ (Behandlung, Termine, Kontrollen mit Fristen, so wie im Bericht), '
-      '„Fachwörter“ (kurz erklärt), „Fragen für den nächsten Arztbesuch“, „Tipps für dich“. Höchstens 450 Wörter. Keine Namen, Geburtsdaten, Anschriften oder Versichertennummern wiederholen.';
+      '„Fachwörter“ (kurz erklärt), „Fragen für den nächsten Arztbesuch“, „Tipps für dich“. Höchstens 450 Wörter. Keine Namen, Geburtsdaten, Anschriften oder Versichertennummern wiederholen. '
+      'Ist das Dokument ein Impfpass, liste stattdessen verständlich alle Impfungen und was als Nächstes ansteht. '
+      'Danach in einer eigenen Zeile genau „DATEN:“ und darunter nur ein JSON-Objekt mit den Listen diagnoses (name, icd, since, status), operations (date, name, place, course), '
+      'vaccinations (name = wogegen, date = letzte Impfung als MM/JJJJ, next nur wenn im Dokument), checkups (name, last, next) und allergies (nur Namen). '
+      'Nur was im Dokument steht; je Impfung gegen eine Krankheit nur die letzte; leere Listen, wenn nichts passt.';
 
   static const labSystem =
       '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Untersuchungsdatum (fehlt es: „DATUM: unbekannt“). Du bekommst ein Laborblatt. Abschnitte: „Kurzfristig“ (was fällt auf, was tun), „Langfristig“ (Verlauf gegenüber früheren Werten, falls mitgegeben), '
@@ -215,6 +223,24 @@ abstract class HealthFindings {
     return (text: answer.substring(m.end), date: ok ? d : null);
   }
 
+  /// Trennt den Block „DATEN:“ eines Arztberichts ab.
+  static ({String text, Map<String, Object?>? data}) splitData(String answer) {
+    final at = answer.lastIndexOf('DATEN:');
+    if (at < 0) return (text: answer, data: null);
+    final rest = answer.substring(at + 6);
+    final from = rest.indexOf('{'), to = rest.lastIndexOf('}');
+    Map<String, Object?>? data;
+    if (from >= 0 && to > from) {
+      try {
+        final j = jsonDecode(rest.substring(from, to + 1));
+        if (j is Map) data = {for (final e in j.entries) '${e.key}': e.value as Object?};
+      } on FormatException {
+        // ohne lesbare Daten bleibt nur der Text
+      }
+    }
+    return (text: answer.substring(0, at).trim(), data: data);
+  }
+
   /// Teilt die Antwort in Text und Werte. Ohne lesbare Werteliste bleibt alles Text.
   static ({String text, List<LabValue> values}) parse(String answer) {
     final at = answer.lastIndexOf('WERTE:');
@@ -262,8 +288,9 @@ abstract class HealthFindings {
       [AiFile(pdf)],
     );
     final d = splitDate(answer);
-    final p = parse(d.text);
-    final next = Finding(id: f.id, kind: f.kind, date: d.date ?? f.date, text: p.text, values: p.values, hash: f.hash);
+    final extra = f.kind == FindingKind.arzt ? splitData(d.text) : (text: d.text, data: null);
+    final p = parse(extra.text);
+    final next = Finding(id: f.id, kind: f.kind, date: d.date ?? f.date, text: p.text, values: p.values, hash: f.hash, data: extra.data);
     await _save(next);
     return next;
   }

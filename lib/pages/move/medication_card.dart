@@ -30,6 +30,7 @@ class _MedicationCardState extends State<MedicationCard> {
     final split = Medication.splitDose(old?.dose ?? '');
     final dose = TextEditingController(text: split.$1);
     var unit = old == null ? 'mg' : split.$2;
+    final reason = TextEditingController(text: old?.reason ?? '');
     final days = {...old?.days ?? const {1, 2, 3, 4, 5, 6, 7}};
     final times = {...old?.times ?? const {'morgens'}};
     final result = await showDialog<String>(
@@ -47,6 +48,7 @@ class _MedicationCardState extends State<MedicationCard> {
                 children: [
                   TextField(key: const Key('med-name'), controller: name, decoration: const InputDecoration(labelText: 'Name')),
                   TextField(key: const Key('med-dose'), controller: dose, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Menge')),
+                  TextField(key: const Key('med-reason'), controller: reason, decoration: const InputDecoration(labelText: 'Wofür (optional)')),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 4,
@@ -93,7 +95,7 @@ class _MedicationCardState extends State<MedicationCard> {
     if (result == 'delete') {
       list.removeAt(index!);
     } else {
-      final m = Medication(name: name.text.trim(), dose: dose.text.trim().isEmpty ? '' : '${dose.text.trim()} $unit'.trim(), days: days, times: times);
+      final m = Medication(name: name.text.trim(), dose: dose.text.trim().isEmpty ? '' : '${dose.text.trim()} $unit'.trim(), days: days, times: times, reason: reason.text.trim());
       index == null ? list.add(m) : list[index] = m;
     }
     await _store(list);

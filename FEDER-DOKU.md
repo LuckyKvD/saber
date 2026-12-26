@@ -2531,3 +2531,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Ordner werden beim Öffnen (höchstens alle 10 Minuten), alle 3 Stunden solange Feder läuft, und direkt vor der Gesamtbeurteilung gelesen.
 * Der Reiter „Bewegung“ im Organizer heißt jetzt „Gesundheit“.
 * Aus Health Connect kommen alle Aktivitäten (Sportart, Dauer, Strecke); die Gesamtbeurteilung gleicht sie mit Berichten und Empfehlungen ab.
+
+## Version 1.94.0 – Gesundheitsakte und neuer Gesamtbericht
+
+* Gesundheitsakte: Notfalldaten, Diagnosen, Operationen, Impfungen, Vorsorgetermine; Medikamente mit „Wofür“.
+* Aus Arztberichten und Impfpässen (PDF) liest die KI Vorschläge, die erst nach Bestätigung übernommen werden.
+* Gesamtbericht neu: Kennzahlen, Was zu tun ist, Notfalldaten, Kurven mit Grenzen, Blutwerte mit Bereichsbalken, EKG mit Originalseiten, Aktivität, Schlaf, Vorsorge.
+* Aus Health Connect zusätzlich Ruhepuls, Herzfrequenzvariabilität, VO2max, Atemfrequenz und Schlafphasen, soweit die Geräte sie liefern.
