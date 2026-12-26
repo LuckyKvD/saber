@@ -90,7 +90,7 @@ void main() {
     await repo.load();
     await repo.set('${MoveState.dayPrefix}2030-07-01/sport/aaaa/app', [[600, 645, 12000, 'Radfahren'], [700, 730, 0, 'Yoga']]);
     final lines = activityLines(MoveHealth(repo.state), DateTime(2030, 7, 2)).join('\n');
-    expect(lines, contains('Radfahren 1×, 45 Min., 12 km'));
+    expect(lines, contains('Radfahren 1×, 45 Min., 12,0 km'));
     expect(lines, contains('Yoga 1×, 30 Min.'));
   });
 
