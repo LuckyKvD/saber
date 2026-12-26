@@ -404,6 +404,9 @@ class Stows {
   /// Startseite: Gesundheitswerte (Schritte, Puls, Blutdruck, Blutsauerstoff) klein unter dem Datum.
   final homeHealthStrip = PlainStow('homeHealthStrip', true, volatile: !_isOnMainIsolate);
 
+  /// Gesundheitswerte auf diesem Gerät überhaupt zeigen (Kopfzeile und Dashboard).
+  final healthShow = PlainStow('healthShow', true, volatile: !_isOnMainIsolate);
+
   /// Ausgeblendete Werte der Kopfzeile, durch Komma getrennt.
   final homeHealthHidden = PlainStow('homeHealthHidden', '', volatile: !_isOnMainIsolate);
 

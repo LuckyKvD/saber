@@ -2,13 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/move/health_coach.dart';
+import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/move_health_service.dart';
 import 'package:saber/data/move/move_repo.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/move/health_page.dart';
 
+import 'health_findings_test.dart' show MemFindings;
 import 'move_sync_test.dart' show MemExchange, MemStore;
 
 final _now = DateTime(2030, 1, 14, 12);
@@ -19,6 +22,7 @@ void main() {
   late MoveRepo repo;
 
   setUp(() async {
+    HealthFindings.files = MemFindings();
     repo = MoveRepo(store: MemStore(), exchange: MemExchange({}), device: () => 'aaaa');
     await repo.set('mainDevice', 'aaaa');
   });
@@ -99,6 +103,30 @@ void main() {
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
     expect(HealthGoals.of(repo.state).since, DateTime(2030, 1, 14));
+
+    // Kopfzeile: Hauptschalter steht oben und sperrt die Einzelwerte.
+    await t.tap(find.byKey(const Key('health-show')));
+    await t.pumpAndSettle();
+    expect(stows.healthShow.value, isFalse);
+    expect(t.widget<FilterChip>(find.byKey(const Key('show-weight'))).onSelected, isNull);
+    stows.healthShow.value = true;
+  });
+
+  testWidgets('Gespeicherte Einschätzung öffnet sich als Fenster mit Kurve', (t) async {
+    t.view.physicalSize = const Size(360, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await put('weight', 'waage', 90.0);
+    await repo.set(MoveHealth.key(moveDateKey(DateTime(2030, 1, 10)), 'weight', 'aaaa', 'waage'), 91.0);
+    HealthCoach.ask = (s, u) async => 'Stand: gut';
+    await HealthCoach.create(repo, ['x'], _now);
+    await t.pumpWidget(MaterialApp(home: HealthPage(repo: repo, now: _now)));
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('Einschätzung vom'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('report-dialog')), findsOneWidget);
+    expect(find.textContaining('Gewicht (kg) · zuletzt 90'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   test('Ohne Ordner für den Hintergrundlauf passiert nichts', () async {

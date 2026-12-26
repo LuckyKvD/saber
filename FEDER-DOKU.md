@@ -2481,3 +2481,13 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Hintergrund: Der Android-Lauf liest die letzten drei Tage in eine Datei im nicht gesicherten App-Speicher (unverschlüsselt durch Feder); der nächste Feder-Lauf übernimmt sie in den verschlüsselten Stand und löscht sie.
 * Kopfzeile: kleine Zielanzeige; Werte ein- und ausblendbar.
 * Coach: Vorschau vor dem Senden. Wochenresümee nur nach Einschalten, ohne Vorschau.
+
+## Version 1.89.0 – Befunde, Fenster für Einschätzungen, Hauptschalter
+
+* Gesundheit ganz oben: Schalter „Gesundheitswerte anzeigen“ (je Gerät; blendet Kopfzeile und Dashboard-Werte aus, nicht das Android-Schritte-Widget) und Auswahl der einzelnen Werte.
+* Einschätzungen öffnen sich als Fenster mit Kurven für Gewicht, Blutdruck und Schritte; gespeicherte lassen sich erneut öffnen und einzeln löschen.
+* Befunde (Blutwerte, EKG): PDF bis 10 MB einlegen, Vorschau prüfen, ablegen. Beurteilung erst nach Tipp; die ganze PDF geht an Claude oder Gemini.
+* Ablage in `/_Gesundheit/` (`<Kennung>.fbef` = PDF, `<Kennung>.json` = Angaben): lokal verschlüsselt, verschlüsselter Feder-Abgleich, Teil der Gesamtsicherung, im Dateibrowser ausgeblendet.
+* Abgelesene Laborwerte werden mit Verlauf gezeigt und fließen in den Coach ein.
+* KI-Anfragen an Claude: Grenze mindestens 8000, weil das Nachdenken des Modells mitzählt.
+

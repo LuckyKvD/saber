@@ -66,7 +66,7 @@ class HealthStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([HealthStripModel.status, HealthStripModel.body, stows.homeHealthHidden]),
+      listenable: Listenable.merge([HealthStripModel.status, HealthStripModel.body, stows.homeHealthHidden, stows.healthShow]),
       builder: (context, _) {
         final s = HealthStripModel.status.value;
         if (!HealthStripModel.hasData(s)) return const SizedBox.shrink();
@@ -82,6 +82,7 @@ class HealthStrip extends StatelessWidget {
             Text(text, style: style),
           ],
         );
+        if (!stows.healthShow.value) return const SizedBox.shrink();
         final hidden = stows.homeHealthHidden.value.split(',').toSet();
         final items = <Widget>[];
         if (s!.state == 'ok' && s.granted) items.add(item(const Key('hs-steps'), Icons.directions_walk, dashHealthSteps(s.total)));

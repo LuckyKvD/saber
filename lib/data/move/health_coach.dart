@@ -1,4 +1,5 @@
 import 'package:saber/data/ai/ai_client.dart';
+import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_repo.dart';
@@ -25,7 +26,7 @@ abstract class HealthCoach {
       'Erfinde keine Werte; fehlt etwas, sag es.';
 
   /// In Tests ersetzbar.
-  static Future<String> Function(String system, String user) ask = (s, u) => AiClient.complete(system: s, user: u, maxTokens: 1500);
+  static Future<String> Function(String system, String user) ask = (s, u) => AiClient.complete(system: s, user: u, maxTokens: 8000);
 
   static DateTime monday(DateTime now) => DateTime(now.year, now.month, now.day - now.weekday + 1);
 
@@ -63,6 +64,7 @@ abstract class HealthCoach {
     if (lines.length < 2) return false;
     _running = true;
     try {
+      lines.addAll(HealthFindings.lines(await HealthFindings.list()));
       await create(repo, lines, now, weekly: true);
       return true;
     } on Object {

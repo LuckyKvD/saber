@@ -58,6 +58,13 @@ enum AiProvider {
   }
 }
 
+/// PDF, die zusammen mit dem Text verschickt wird.
+class AiFile {
+  const AiFile(this.bytes, {this.mime = 'application/pdf'});
+  final List<int> bytes;
+  final String mime;
+}
+
 /// Schickt Text an den gewählten KI-Anbieter. Wird nur auf ausdrücklichen
 /// Befehl aufgerufen (Knopf „KI“), nie im Hintergrund.
 class AiClient {
@@ -76,6 +83,7 @@ class AiClient {
     int maxTokens = 4096,
     http.Client? client,
     AiProvider? use,
+    List<AiFile> files = const [],
   }) async {
     final p = use ?? provider;
     final key = p.key.trim();
@@ -83,6 +91,10 @@ class AiClient {
       throw AiException('Kein Schlüssel für ${p.label} hinterlegt (Einstellungen → KI).');
     }
     final model = p.model.trim();
+    if (files.isNotEmpty && p == AiProvider.mistral) {
+      throw const AiException('Befunde als PDF kann Feder nur an Claude oder Gemini schicken (Einstellungen → KI).');
+    }
+    final wait = files.isEmpty ? _timeout : const Duration(minutes: 4);
     final c = client ?? http.Client();
     try {
       final http.Response res;
@@ -101,7 +113,7 @@ class AiClient {
                   ],
                 }),
               )
-              .timeout(_timeout);
+              .timeout(wait);
         case AiProvider.claude:
           res = await c
               .post(
@@ -113,14 +125,28 @@ class AiClient {
                 },
                 body: jsonEncode({
                   'model': model,
-                  'max_tokens': maxTokens,
+                  // Das Nachdenken des Modells zählt mit: knappe Grenzen führen zu leeren Antworten.
+                  // Bezahlt wird nur, was wirklich verbraucht wird.
+                  'max_tokens': maxTokens < 8000 ? 8000 : maxTokens,
                   'system': system,
                   'messages': [
-                    {'role': 'user', 'content': user},
+                    {
+                      'role': 'user',
+                      'content': files.isEmpty
+                          ? user
+                          : [
+                              for (final f in files)
+                                {
+                                  'type': 'document',
+                                  'source': {'type': 'base64', 'media_type': f.mime, 'data': base64Encode(f.bytes)},
+                                },
+                              {'type': 'text', 'text': user},
+                            ],
+                    },
                   ],
                 }),
               )
-              .timeout(_timeout);
+              .timeout(wait);
         case AiProvider.gemini:
           res = await c
               .post(
@@ -138,6 +164,10 @@ class AiClient {
                     {
                       'role': 'user',
                       'parts': [
+                        for (final f in files)
+                          {
+                            'inline_data': {'mime_type': f.mime, 'data': base64Encode(f.bytes)},
+                          },
                         {'text': user},
                       ],
                     },
@@ -146,7 +176,7 @@ class AiClient {
                   'generationConfig': {'maxOutputTokens': maxTokens < 4096 ? 4096 : maxTokens},
                 }),
               )
-              .timeout(_timeout);
+              .timeout(wait);
       }
       final body = utf8.decode(res.bodyBytes);
       if (res.statusCode != 200) throw AiException(_httpMessage(p, res.statusCode, body));
@@ -154,7 +184,7 @@ class AiClient {
     } on AiException {
       rethrow;
     } on TimeoutException {
-      throw const AiException('Keine Antwort innerhalb von 90 Sekunden. Später erneut versuchen.');
+      throw const AiException('Der Anbieter hat zu lange nicht geantwortet. Später erneut versuchen.');
     } on FormatException {
       throw const AiException('Die Antwort des Anbieters war nicht lesbar.');
     } catch (e) {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_coach.dart';
+import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_health.dart';
@@ -11,6 +12,8 @@ import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/move/move_service.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/home/health_strip.dart';
+import 'package:saber/pages/move/health_charts.dart';
+import 'package:saber/pages/move/health_findings_card.dart';
 
 /// Gesundheitsbriefing: Ziele, Werte, Nachtragen und die Einschätzungen des KI-Coachs.
 class HealthPage extends StatefulWidget {
@@ -203,8 +206,42 @@ class _HealthPageState extends State<HealthPage> {
     await _changed();
   }
 
+  Future<void> _showReport(HealthReport r) {
+    final health = MoveHealth(repo.state);
+    final goals = HealthGoals.of(repo.state);
+    return showDialog<void>(
+      context: context,
+      useRootNavigator: false,
+      builder: (d) => AlertDialog(
+        key: const Key('report-dialog'),
+        title: Text('${r.weekly ? 'Wochenresümee' : 'Einschätzung'} vom ${r.at.day}.${r.at.month}.${r.at.year}'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TrendChart(title: 'Gewicht (kg)', series: healthSeries(health, 'weight', _now), target: goals.weight),
+                TrendChart(
+                  title: 'Blutdruck',
+                  series: healthSeries(health, 'bp', _now, index: 0),
+                  second: healthSeries(health, 'bp', _now, index: 1),
+                ),
+                TrendChart(title: 'Schritte, 30 Tage', series: healthSeries(health, 'steps', _now, days: 30), target: goals.steps?.toDouble()),
+                SelectableText('${r.text}\n\n${HealthCoach.note}'),
+              ],
+            ),
+          ),
+        ),
+        actions: [TextButton(key: const Key('report-close'), onPressed: () => Navigator.pop(d), child: const Text('Schließen'))],
+      ),
+    );
+  }
+
   Future<void> _coach() async {
-    final lines = healthLines(repo.state, _now);
+    final lines = [...healthLines(repo.state, _now), ...HealthFindings.lines(await HealthFindings.list())];
+    if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       useRootNavigator: false,
@@ -223,14 +260,18 @@ class _HealthPageState extends State<HealthPage> {
       _busy = true;
       _note = null;
     });
+    var done = false;
     try {
       await HealthCoach.create(repo, lines, _now);
+      done = true;
     } on AiException catch (e) {
       _note = e.toString();
     } on Object {
       _note = 'Die KI-Einschätzung ist fehlgeschlagen.';
     }
-    if (mounted) setState(() => _busy = false);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (done) await _showReport(HealthCoach.reports(repo).first);
   }
 
   Future<void> _history() async {
@@ -258,7 +299,7 @@ class _HealthPageState extends State<HealthPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Gesundheit')),
     body: ListenableBuilder(
-      listenable: Listenable.merge([repo, stows.homeHealthHidden, stows.healthAutoWeekly]),
+      listenable: Listenable.merge([repo, stows.homeHealthHidden, stows.healthAutoWeekly, stows.healthShow]),
       builder: (context, _) {
         final theme = Theme.of(context);
         final goals = HealthGoals.of(repo.state);
@@ -272,6 +313,42 @@ class _HealthPageState extends State<HealthPage> {
           children: [
             if (_busy) const LinearProgressIndicator(),
             if (_note != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_note!)),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      key: const Key('health-show'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Gesundheitswerte anzeigen'),
+                      subtitle: const Text('Aus: keine Werte in Kopfzeile und Dashboard. Gilt nur für dieses Gerät.'),
+                      value: stows.healthShow.value,
+                      onChanged: (v) => stows.healthShow.value = v,
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final e in HealthStrip.items.entries)
+                          FilterChip(
+                            key: Key('show-${e.key}'),
+                            label: Text(e.value),
+                            selected: !_hidden.contains(e.key),
+                            onSelected: !stows.healthShow.value
+                                ? null
+                                : (on) {
+                                    final next = _hidden;
+                                    on ? next.remove(e.key) : next.add(e.key);
+                                    stows.homeHealthHidden.value = next.join(',');
+                                  },
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
@@ -350,45 +427,18 @@ class _HealthPageState extends State<HealthPage> {
                       onChanged: (v) => stows.healthAutoWeekly.value = v,
                     ),
                     for (final r in HealthCoach.reports(repo))
-                      ExpansionTile(
+                      ListTile(
                         key: Key('report-${r.id}'),
-                        tilePadding: EdgeInsets.zero,
+                        contentPadding: EdgeInsets.zero,
                         title: Text('${r.weekly ? 'Wochenresümee' : 'Einschätzung'} vom ${d(r.at)}'),
+                        onTap: () => unawaited(_showReport(r)),
                         trailing: IconButton(tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(HealthCoach.delete(repo, r.id))),
-                        children: [Align(alignment: Alignment.centerLeft, child: SelectableText('${r.text}\n\n${HealthCoach.note}'))],
                       ),
                   ],
                 ),
               ),
             ),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('In der Kopfzeile zeigen', style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final e in HealthStrip.items.entries)
-                          FilterChip(
-                            key: Key('show-${e.key}'),
-                            label: Text(e.value),
-                            selected: !_hidden.contains(e.key),
-                            onSelected: (on) {
-                              final next = _hidden;
-                              on ? next.remove(e.key) : next.add(e.key);
-                              stows.homeHealthHidden.value = next.join(',');
-                            },
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            HealthFindingsCard(now: widget.now),
             TextButton.icon(
               key: const Key('health-history'),
               icon: const Icon(Icons.history),

@@ -5,6 +5,7 @@ import 'package:saber/data/dash/dash_defaults.dart';
 import 'package:saber/data/dash/dash_layout.dart';
 import 'package:saber/data/health_steps.dart';
 import 'package:saber/data/move/move_today.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
 
@@ -104,7 +105,15 @@ class _DashHealthCardState extends State<DashHealthCard> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: stows.healthShow,
+    builder: (context, show, _) {
+      if (show) return _content(context);
+      return widget.editing ? _note(context, 'Gesundheit: Werte sind ausgeblendet.') : const SizedBox.shrink();
+    },
+  );
+
+  Widget _content(BuildContext context) {
     final s = _s;
     if (!_loaded) return const SizedBox.shrink();
     final theme = Theme.of(context);
