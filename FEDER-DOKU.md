@@ -2504,3 +2504,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 * Geräte mit eingeblendeten Navigationstasten: Alle Feder-Seiten enden oberhalb der Leiste. Die Leiste hat einen ruhigen Hintergrund in der Farbe des Designs.
 * Geräte mit echten Tasten, Gestensteuerung und Vollbild: unverändert.
+
+## Version 1.91.0 – Medikamente, Blutwerte im Vergleich, Trakt im Tagebuch
+
+* Medikamente: bis zu zehn Einträge mit Dosis, Wochentagen und Tageszeit, dazu ein Wochenplan. Teil des verschlüsselten Abgleichs; geht mit jeder KI-Beurteilung an den gewählten Anbieter (auch beim automatischen Wochenresümee).
+* Blutwerte im Vergleich: Tabelle der letzten sechs Untersuchungen (auffällige Werte rot, Trendpfeil) und je Wert eine Kurve. Damit die Namen zusammenpassen, bekommt die KI die bisherigen Namen mit.
+* Gesamtbild Blutwerte: per Knopf und von selbst, wenn neue Laborwerte dazukommen. Steht bei den Einschätzungen.
+* Tagebuch: Das Gerät mit verbundenem Trakt-Konto übernimmt, was dort für heute und gestern als gesehen eingetragen ist.

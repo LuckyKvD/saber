@@ -942,6 +942,29 @@ class KinoLibrary extends ChangeNotifier {
     traktQueue.add({'rel': f.rel, 'body': body});
   }
 
+  List<TraktSeen> _seen = const [];
+  DateTime? _seenAt;
+
+  /// Trakt-Verlauf seit gestern (höchstens alle 10 Minuten neu gefragt). Ohne Verbindung der letzte Stand.
+  Future<List<TraktSeen>> traktRecent(DateTime now) async {
+    if (!traktLinked || (_seenAt != null && now.difference(_seenAt!) < const Duration(minutes: 10))) return _seen;
+    final api = Trakt(traktId, traktSecret);
+    try {
+      if (now.millisecondsSinceEpoch ~/ 1000 > traktExpires - 300) {
+        final t = await api.refresh(traktRefresh);
+        traktAccess = t.access;
+        traktRefresh = t.refresh;
+        traktExpires = t.expiresAt;
+        await _save();
+      }
+      _seen = await api.history(traktAccess, DateTime(now.year, now.month, now.day - 1), now.add(const Duration(days: 1)));
+      _seenAt = now;
+    } on Object catch (x) {
+      _log.info('Trakt-Verlauf später: $x');
+    }
+    return _seen;
+  }
+
   /// Sendet wartende Meldungen. Bleibt etwas liegen (offline, Limit), bleibt es in der Warteschlange.
   Future<void> flushTrakt() async {
     if (_traktFlushing || !traktLinked || traktQueue.isEmpty) return;

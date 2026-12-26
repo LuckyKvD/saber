@@ -111,6 +111,9 @@ typedef FindingAsk = Future<String> Function(String system, String user, List<Ai
 /// Befunde anlegen, beurteilen lassen und löschen.
 abstract class HealthFindings {
   static const maxBytes = 15 * 1024 * 1024;
+  /// Zusätzliche Angaben für jede Beurteilung (Medikamente); in Tests ersetzbar.
+  static Future<List<String>> Function() context = () async => const [];
+
   static const note = 'KI-Beurteilung mit begrenzter Genauigkeit, sie ersetzt keine ärztliche Untersuchung.';
 
   /// In Tests ersetzbar.
@@ -228,9 +231,16 @@ abstract class HealthFindings {
   static Future<Finding> assess(Finding f) async {
     final pdf = await files.read(_pdf(f.id));
     if (pdf == null) throw const AiException('Die PDF ist auf diesem Gerät noch nicht angekommen oder gesperrt.');
+    final all = await list();
+    final names = {for (final o in all) for (final v in o.values) v.name};
     final answer = await ask(
       f.kind == FindingKind.labor ? labSystem : ekgSystem,
-      request(f, await list()),
+      [
+        request(f, all),
+        ...await context(),
+        // Gleiche Namen wie früher, damit sich die Werte vergleichen lassen.
+        if (f.kind == FindingKind.labor && names.isNotEmpty) 'Benenne dieselben Messgrößen genau so: ${names.join(', ')}',
+      ].join('\n'),
       [AiFile(pdf)],
     );
     final d = splitDate(answer);

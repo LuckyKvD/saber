@@ -25,6 +25,41 @@ class TraktTokens {
   final int expiresAt;
 }
 
+/// Ein Eintrag im Trakt-Verlauf.
+class TraktSeen {
+  const TraktSeen(this.title, this.at, {this.tmdbId, this.season, this.episode});
+  final String title;
+  final DateTime at;
+
+  /// TMDB-Nummer des Films bzw. der Serie.
+  final int? tmdbId;
+  final int? season, episode;
+
+  /// Zum Vergleich mit dem, was in Feder selbst gesehen wurde.
+  String? get key => tmdbId == null ? null : (episode == null ? 'm:$tmdbId' : 'e:$tmdbId:$season:$episode');
+
+  static List<TraktSeen> parse(Object? json) {
+    final out = <TraktSeen>[];
+    for (final item in json is List ? json : const []) {
+      if (item is! Map) continue;
+      final at = DateTime.tryParse('${item['watched_at']}')?.toLocal();
+      final episode = item['episode'], work = item['type'] == 'episode' ? item['show'] : item['movie'];
+      if (at == null || work is! Map || work['title'] == null) continue;
+      final ids = work['ids'];
+      final season = episode is Map ? (episode['season'] as num?)?.toInt() : null;
+      final number = episode is Map ? (episode['number'] as num?)?.toInt() : null;
+      out.add(TraktSeen(
+        number == null ? '${work['title']}' : '${work['title']} $season×$number',
+        at,
+        tmdbId: ids is Map ? (ids['tmdb'] as num?)?.toInt() : null,
+        season: season,
+        episode: number,
+      ));
+    }
+    return out;
+  }
+}
+
 class TraktException implements Exception {
   const TraktException(this.message, {this.status});
   final String message;
@@ -155,6 +190,14 @@ class Trakt {
       },
     ],
   };
+
+  /// Was zwischen [from] und [to] als gesehen eingetragen ist.
+  Future<List<TraktSeen>> history(String accessToken, DateTime from, DateTime to) async {
+    final uri = Uri.parse('$_base/sync/history').replace(queryParameters: {'start_at': _at(from), 'end_at': _at(to), 'limit': '100'});
+    final r = await _client.get(uri, headers: _headers(accessToken)).timeout(const Duration(seconds: 20));
+    if (r.statusCode != 200) throw TraktException('Trakt: Fehler ${r.statusCode}.', status: r.statusCode);
+    return TraktSeen.parse(jsonDecode(r.body));
+  }
 
   /// Sendet den Verlauf. Gibt `true` zurück, wenn Trakt etwas hinzugefügt hat, `false`,
   /// wenn Trakt den Eintrag nicht kennt (`not_found`). Wirft bei 401 [TraktException] mit Status 401.

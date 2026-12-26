@@ -152,6 +152,7 @@ abstract class DayLogs {
 
   static Future<(Map<String, int>, Map<String, int>)> _media(DateTime day) async {
     final films = <String, int>{}, reads = <String, int>{};
+    final own = <String>{};
     bool same(int ms) => moveDateKey(DateTime.fromMillisecondsSinceEpoch(ms)) == moveDateKey(day);
     try {
       final kino = KinoLibrary.instance;
@@ -162,8 +163,15 @@ abstract class DayLogs {
           if (p == null || !same(p.ts)) continue;
           final episode = e.isSeries ? ' ${f.name.season ?? 0}×${f.name.episode ?? 0}' : '';
           final percent = p.watched && p.posMs == 0 ? 100 : (p.durMs > 0 ? (p.posMs * 100 / p.durMs).round() : 0);
-          if (percent > 0) films['${kino.titleOf(e)}$episode'] = percent.clamp(1, 100);
+          if (percent > 0) {
+            films['${kino.titleOf(e)}$episode'] = percent.clamp(1, 100);
+            if (kino.meta[e.key] case final m?) own.add(e.isSeries ? 'e:${m.tmdbId}:${f.name.season}:${f.name.episode}' : 'm:${m.tmdbId}');
+          }
         }
+      }
+      // Dazu, was in Trakt eingetragen ist (auch von anderen Diensten), ohne Doppelte.
+      for (final s in await kino.traktRecent(DateTime.now())) {
+        if (moveDateKey(s.at) == moveDateKey(day) && !own.contains(s.key)) films[s.title] = 100;
       }
     } on Object {
       _log.fine('Filme nicht lesbar');

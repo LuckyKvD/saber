@@ -8,6 +8,7 @@ import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_goals.dart';
+import 'package:saber/data/move/medication.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_health.dart';
 import 'package:saber/data/move/move_health_service.dart';
@@ -17,6 +18,7 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/home/health_strip.dart';
 import 'package:saber/pages/move/health_charts.dart';
 import 'package:saber/pages/move/health_findings_card.dart';
+import 'package:saber/pages/move/medication_card.dart';
 
 /// Gesundheitsbriefing: Ziele, Werte, Nachtragen und die Einschätzungen des KI-Coachs.
 class HealthPage extends StatefulWidget {
@@ -218,7 +220,7 @@ class _HealthPageState extends State<HealthPage> {
       useRootNavigator: false,
       builder: (d) => AlertDialog(
         key: const Key('report-dialog'),
-        title: Text('${r.weekly ? 'Wochenresümee' : 'Einschätzung'} vom ${r.at.day}.${r.at.month}.${r.at.year}'),
+        title: Text(r.title),
         content: SizedBox(
           width: 480,
           child: SingleChildScrollView(
@@ -226,20 +228,20 @@ class _HealthPageState extends State<HealthPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TrendChart(
+                if (!r.lab) TrendChart(
                   title: 'Gewicht (kg)',
                   series: healthSeries(health, 'weight', _now),
                   target: goals.weight,
                   cheer: trendCheer(healthSeries(health, 'weight', _now), lowerIsBetter: true, target: goals.weight),
                 ),
-                TrendChart(
+                if (!r.lab) TrendChart(
                   title: 'Blutdruck',
                   series: healthSeries(health, 'bp', _now, index: 0),
                   second: healthSeries(health, 'bp', _now, index: 1),
                   color: const Color(0xFFE03131),
                   cheer: trendCheer(healthSeries(health, 'bp', _now, index: 0), lowerIsBetter: true, target: goals.sys?.toDouble()),
                 ),
-                TrendChart(
+                if (!r.lab) TrendChart(
                   title: 'Schritte, 30 Tage',
                   series: healthSeries(health, 'steps', _now, days: 30),
                   target: goals.steps?.toDouble(),
@@ -258,6 +260,7 @@ class _HealthPageState extends State<HealthPage> {
 
   Future<void> _coach() async {
     final lines = [...healthLines(repo.state, _now), ...HealthFindings.lines(await HealthFindings.list())];
+    final meds = Medication.lines(Medication.of(repo.state));
     if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
@@ -265,7 +268,7 @@ class _HealthPageState extends State<HealthPage> {
       builder: (d) => AlertDialog(
         key: const Key('coach-preview'),
         title: Text('Das geht an ${AiClient.provider.label}'),
-        content: SingleChildScrollView(child: Text(lines.isEmpty ? 'Noch keine Werte.' : lines.join('\n'))),
+        content: SingleChildScrollView(child: Text(lines.isEmpty ? 'Noch keine Werte.' : [...lines, ...meds].join('\n'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abbrechen')),
           FilledButton(key: const Key('coach-send'), onPressed: lines.isEmpty ? null : () => Navigator.pop(d, true), child: const Text('Senden')),
@@ -469,7 +472,7 @@ class _HealthPageState extends State<HealthPage> {
                       ListTile(
                         key: Key('report-${r.id}'),
                         contentPadding: EdgeInsets.zero,
-                        title: Text('${r.weekly ? 'Wochenresümee' : 'Einschätzung'} vom ${d(r.at)}'),
+                        title: Text(r.title),
                         onTap: () => unawaited(_showReport(r)),
                         trailing: IconButton(tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(HealthCoach.delete(repo, r.id))),
                       ),
@@ -477,7 +480,8 @@ class _HealthPageState extends State<HealthPage> {
                 ),
               ),
             ),
-            HealthFindingsCard(now: widget.now),
+            MedicationCard(repo: repo, now: _now),
+            HealthFindingsCard(now: widget.now, repo: repo),
             TextButton.icon(
               key: const Key('health-history'),
               icon: const Icon(Icons.history),

@@ -1,5 +1,7 @@
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_findings.dart';
+import 'package:saber/data/move/lab_overview.dart';
+import 'package:saber/data/move/medication.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/move_config.dart';
 import 'package:saber/data/move/move_repo.dart';
@@ -7,6 +9,10 @@ import 'package:saber/data/prefs.dart';
 
 /// Eine gespeicherte Einschätzung.
 class HealthReport {
+  /// Gesamtbild der Blutwerte.
+  bool get lab => id.startsWith('lab-');
+  String get title => '${lab ? 'Gesamtbild Blutwerte' : (weekly ? 'Wochenresümee' : 'Einschätzung')} vom ${at.day}.${at.month}.${at.year}';
+
   const HealthReport(this.id, this.at, this.text, {this.weekly = false});
   final String id, text;
   final DateTime at;
@@ -47,10 +53,25 @@ abstract class HealthCoach {
 
   /// Fragt die KI und speichert die Antwort.
   static Future<String> create(MoveRepo repo, List<String> lines, DateTime now, {bool weekly = false}) async {
-    final text = (await ask(system, lines.join('\n'))).trim();
+    final all = [...lines, ...Medication.lines(Medication.of(repo.state))];
+    final text = (await ask(system, all.join('\n'))).trim();
     final id = weekly ? weekId(now) : 'now-${now.millisecondsSinceEpoch}';
     await repo.set('$prefix$id', {'at': now.toIso8601String(), 'text': text});
     return text;
+  }
+
+  static const labOverviewSystem =
+      'Du bist ein herzlicher Gesundheitscoach und sprichst die Person mit „du“ an. Du bekommst alle Blutwerte über die Zeit. Antworte auf Deutsch, höchstens 350 Wörter, '
+      'freundlich und motivierend, mit den Abschnitten: „Die große Richtung“, „Besser geworden“, „Im Blick behalten“, „Zum Arzt“. Beschönige nichts, stelle keine Diagnose, '
+      'ändere keine Medikamente und erfinde keine Werte.';
+
+  /// Gesamtbild über alle Laborwerte; wird als eigene Einschätzung gespeichert.
+  static Future<bool> labOverview(MoveRepo repo, List<Finding> findings, DateTime now) async {
+    final table = labTable(findings);
+    if (table.isEmpty) return false;
+    final text = (await ask(labOverviewSystem, [...table, ...Medication.lines(Medication.of(repo.state))].join('\n'))).trim();
+    await repo.set('${prefix}lab-${now.millisecondsSinceEpoch}', {'at': now.toIso8601String(), 'text': text});
+    return true;
   }
 
   static Future<void> delete(MoveRepo repo, String id) => repo.set('$prefix$id', null);

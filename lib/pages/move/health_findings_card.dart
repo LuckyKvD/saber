@@ -4,14 +4,18 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/data/ai/ai_client.dart';
+import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
+import 'package:saber/data/move/move_repo.dart';
+import 'package:saber/pages/move/lab_overview_page.dart';
 import 'package:saber/data/move/health_folders.dart';
 import 'package:saber/pages/move/health_charts.dart';
 
 /// Karte „Befunde“: Ordner wählen, ansehen, neu beurteilen, löschen.
 class HealthFindingsCard extends StatefulWidget {
-  const HealthFindingsCard({super.key, this.now});
+  const HealthFindingsCard({super.key, this.now, this.repo});
   final DateTime? now;
+  final MoveRepo? repo;
 
   /// Vorschau der ersten Seite; in Tests ersetzbar (kein PDF-Programm vorhanden).
   static Widget Function(Uint8List bytes) preview = (bytes) => PdfViewer.data(bytes, sourceName: 'befund-${bytes.length}-${identityHashCode(bytes)}');
@@ -49,6 +53,27 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
     if (!await HealthFolders.choose(kind)) return;
     if (mounted) setState(() {});
     await _scan();
+  }
+
+  Future<void> _overview() async {
+    setState(() {
+      _busy = true;
+      _note = null;
+    });
+    var note = 'Das Gesamtbild steht oben unter „Coach“.';
+    try {
+      await HealthCoach.labOverview(widget.repo!, _all, widget.now ?? DateTime.now());
+    } on AiException catch (e) {
+      note = e.message;
+    } on Object {
+      note = 'Das Gesamtbild ist fehlgeschlagen.';
+    }
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _note = note;
+      });
+    }
   }
 
   Future<void> _scan() async {
@@ -198,6 +223,26 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
               children: [for (final p in problems) Text('⚠ $p')],
             ),
           ),
+          if (_all.any((f) => f.values.isNotEmpty))
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  key: const Key('lab-compare'),
+                  icon: const Icon(Icons.show_chart),
+                  label: const Text('Blutwerte im Vergleich'),
+                  onPressed: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabOverviewPage(all: _all)))),
+                ),
+                if (widget.repo != null)
+                  FilledButton.tonalIcon(
+                    key: const Key('lab-overview'),
+                    icon: const Icon(Icons.auto_awesome),
+                    label: const Text('Gesamtbild von der KI'),
+                    onPressed: _busy ? null : () => unawaited(_overview()),
+                  ),
+              ],
+            ),
           for (final f in _all)
             ListTile(
               key: Key('finding-${f.id}'),

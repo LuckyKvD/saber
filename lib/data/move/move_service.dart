@@ -10,6 +10,8 @@ import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/health_folders.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/move/health_coach.dart';
+import 'package:saber/data/move/health_findings.dart';
+import 'package:saber/data/move/medication.dart';
 import 'package:saber/data/move/move_health_service.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
@@ -101,6 +103,10 @@ abstract class MoveService {
     if (_started) return;
     _started = true;
     _hook(repo);
+    HealthFindings.context = () async {
+      await repo.load();
+      return Medication.lines(Medication.of(repo.state));
+    };
     FileManager.fileWriteStream.stream.listen((op) {
       if (op.filePath.startsWith('/${FileMoveExchange.dirName}/')) schedule();
     });
@@ -156,7 +162,15 @@ abstract class MoveService {
     if (_lastScan != null && now.difference(_lastScan!) < const Duration(minutes: 10)) return;
     _lastScan = now;
     try {
+      Future<int> labs() async => (await HealthFindings.list()).where((f) => f.values.isNotEmpty).length;
+      final before = await labs();
       await HealthFolders.scan();
+      // Kamen neue Laborwerte dazu, das Gesamtbild gleich mitliefern.
+      final after = await labs();
+      if (after > before && after > 1) {
+        await repo.load();
+        await HealthCoach.labOverview(repo, await HealthFindings.list(), DateTime.now());
+      }
     } on Object {
       _log.warning('Befund-Ordner nicht gelesen');
     }
