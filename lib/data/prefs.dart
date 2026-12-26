@@ -407,6 +407,19 @@ class Stows {
   /// Gesundheitswerte auf diesem Gerät überhaupt zeigen (Kopfzeile und Dashboard).
   final healthShow = PlainStow('healthShow', true, volatile: !_isOnMainIsolate);
 
+  /// Ordner für Befunde („Adresse\nName“), je Gerät.
+  final healthFolderLab = PlainStow('healthFolderLab', '', volatile: !_isOnMainIsolate);
+  final healthFolderEkg = PlainStow('healthFolderEkg', '', volatile: !_isOnMainIsolate);
+
+  /// Von diesem Gerät übernommene Befunde, die noch beurteilt werden müssen.
+  final healthPending = PlainStow('healthPending', '', volatile: !_isOnMainIsolate);
+
+  /// Schon gelesene Dateien der Befund-Ordner (eine je Zeile).
+  final healthSeen = PlainStow('healthSeen', '', volatile: !_isOnMainIsolate);
+
+  /// Schon gefeierte Pokale („Datum:Kennung,…“).
+  final healthCelebrated = PlainStow('healthCelebrated', '', volatile: !_isOnMainIsolate);
+
   /// Ausgeblendete Werte der Kopfzeile, durch Komma getrennt.
   final homeHealthHidden = PlainStow('homeHealthHidden', '', volatile: !_isOnMainIsolate);
 

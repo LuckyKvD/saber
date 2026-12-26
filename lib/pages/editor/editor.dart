@@ -1,3 +1,5 @@
+import 'package:saber/components/day_line.dart';
+import 'package:saber/data/day_log.dart';
 import 'package:saber/components/page_jump.dart';
 import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'package:saber/data/app_restart.dart';
@@ -596,6 +598,7 @@ class EditorState extends State<Editor> {
     await _loadCoreInfo(filePath);
     await _rememberDiskState(filePath + Editor.extension);
     unawaited(_reloadDiaryMedia());
+    unawaited(_reloadDayLog());
 
     if (widget.pdfPath != null) {
       await importPdfFromFilePath(widget.pdfPath!);
@@ -1603,6 +1606,14 @@ class EditorState extends State<Editor> {
 
   /// Videos und Sprachnotizen dieses Tagebucheintrags (für die Leiste oben).
   List<DiaryMedia> _diaryMedia = const [];
+  DayLog? _dayLog;
+
+  Future<void> _reloadDayLog() async {
+    if (!Diary.isDiaryPath(coreInfo.filePath)) return;
+    final day = Diary.parseName(Diary.baseName(coreInfo.filePath))?.day;
+    final log = day == null ? null : await DayLogs.read(day);
+    if (mounted && log != null) setState(() => _dayLog = log);
+  }
 
   Future<void> _reloadDiaryMedia() async {
     if (!Diary.isDiaryPath(coreInfo.filePath)) return;
@@ -4291,7 +4302,17 @@ class EditorState extends State<Editor> {
           );
 
     // Auf den zweiten Bildschirm geht nur die Schreibfläche, ohne Werkzeuge.
-    final mirrored = _mirror.area(canvasShown);
+    // Die Tagesbilanz steht über der Schreibfläche, nicht auf dem zweiten Bildschirm.
+    final log = _dayLog;
+    final shownArea = _mirror.area(canvasShown);
+    final mirrored = log == null
+        ? shownArea
+        : Column(
+            children: [
+              ValueListenableBuilder(valueListenable: stows.healthShow, builder: (_, show, _) => DayLine(log, health: show, single: true)),
+              Expanded(child: shownArea),
+            ],
+          );
 
     Widget body;
     if (isToolbarVertical) {

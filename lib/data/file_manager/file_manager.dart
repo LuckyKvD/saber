@@ -716,7 +716,7 @@ class FileManager {
         .toList();
 
     for (final child in allChildren) {
-      if (hideInternal && directory == '/' && (child == '_Vorlagen' || child == '_Bilder' || child == '_Gesundheit')) continue;
+      if (hideInternal && directory == '/' && (child == '_Vorlagen' || child == '_Bilder' || child == '_Gesundheit' || child == '_Tagesbilanz')) continue;
       if (FileManager.isDirectory(directory + child) &&
           !directories.contains(child)) {
         directories.add(child);
@@ -1045,6 +1045,8 @@ class FileManager {
         filePath.startsWith('_Bilder/') ||
         filePath.startsWith('/_Gesundheit/') ||
         filePath.startsWith('_Gesundheit/') ||
+        filePath.startsWith('/_Tagesbilanz/') ||
+        filePath.startsWith('_Tagesbilanz/') ||
         filePath.startsWith('/_Extern/') ||
         filePath.startsWith('_Extern/')) {
       return;

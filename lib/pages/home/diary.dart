@@ -1,3 +1,7 @@
+import 'package:saber/data/prefs.dart';
+import 'package:saber/components/day_line.dart';
+import 'package:saber/data/day_log.dart';
+import 'package:saber/data/move/achievements.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import '../../components/wheel_picker.dart';
 import 'dart:async';
@@ -53,6 +57,7 @@ class _DiaryPageState extends State<DiaryPage> {
   Map<String, int> videoCounts = {};
   Map<String, List<DiaryMedia>> media = {};
   Map<int, Uint8List> dayPhotos = {}; // Tag → Foto für die Kalenderkachel
+  Map<DateTime, DayLog> dayLogs = {};
   StreamSubscription<FileOperation>? _sub;
 
   @override
@@ -78,6 +83,7 @@ class _DiaryPageState extends State<DiaryPage> {
   Future<void> _reload() async {
     final shown = month;
     final found = await Diary.entriesInMonth(shown.year, shown.month);
+    final logs = await DayLogs.month(shown.year, shown.month);
     final locs = <String, DiaryLocation?>{};
     final vids = <String, int>{};
     for (final e in found) {
@@ -101,6 +107,7 @@ class _DiaryPageState extends State<DiaryPage> {
       videoCounts = vids;
       media = mediaMap;
       dayPhotos = photos;
+      dayLogs = logs;
     });
   }
 
@@ -110,6 +117,7 @@ class _DiaryPageState extends State<DiaryPage> {
       entries = [];
       locations = {};
       dayPhotos = {};
+      dayLogs = {};
     });
     _reload();
   }
@@ -611,6 +619,7 @@ class _DiaryPageState extends State<DiaryPage> {
                 child: Center(child: Text('Keine Einträge in diesem Monat')),
               ),
             for (final e in entries.reversed) _entryTile(e),
+            ..._logOnly(),
             if (strays.isNotEmpty) ...[
               const Divider(height: 24),
               const Padding(
@@ -690,7 +699,10 @@ class _DiaryPageState extends State<DiaryPage> {
                       color: has ? cs.onPrimaryContainer : cs.onSurface,
                     ),
                   ),
-                  if (has) Icon(Icons.circle, size: 6, color: cs.onPrimaryContainer),
+                  if (_cup(date) case final Trophy t)
+                    TrophyIcon(t.tier, size: 14)
+                  else if (has)
+                    Icon(Icons.circle, size: 6, color: cs.onPrimaryContainer),
                 ],
               ),
       ),
@@ -700,13 +712,16 @@ class _DiaryPageState extends State<DiaryPage> {
   /// Ort und darunter alle Videos und Sprachnotizen des Eintrags mit Uhrzeit.
   Widget? _subtitle(String path, DiaryLocation? loc) {
     final items = media[path] ?? const <DiaryMedia>[];
-    if (loc == null && items.isEmpty) return null;
+    final day = Diary.parseName(Diary.baseName(path))?.day;
+    final log = day == null ? null : dayLogs[DateTime(day.year, day.month, day.day)];
+    if (loc == null && items.isEmpty && log == null) return null;
     String two(int n) => n.toString().padLeft(2, '0');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (loc != null) Text('Ort: ${loc.shownLabel}'),
         if (loc?.weather != null) Text(DiaryPlaces.weatherText(loc!.weather!), key: Key('diary-weather-$path')),
+        if (log != null) DayLine(log, health: stows.healthShow.value),
         if (items.isNotEmpty)
           Wrap(
             spacing: 6,
@@ -735,6 +750,33 @@ class _DiaryPageState extends State<DiaryPage> {
           ),
       ],
     );
+  }
+
+  /// Der höchste Pokal eines Tages für die Kalenderkachel.
+  Trophy? _cup(DateTime date) {
+    if (!stows.healthShow.value) return null;
+    final got = [for (final t in dayLogs[date]?.awarded ?? const <Trophy>[]) if (!t.quiet) t]..sort((a, b) => b.tier.index - a.tier.index);
+    return got.firstOrNull;
+  }
+
+  /// Tage mit Bilanz, aber ohne Eintrag.
+  List<Widget> _logOnly() {
+    final written = {
+      for (final e in entries)
+        if (Diary.parseName(Diary.baseName(e)) case final p?) DateTime(p.day.year, p.day.month, p.day.day),
+    };
+    final list = [for (final d in dayLogs.keys) if (!written.contains(d)) d]..sort((a, b) => b.compareTo(a));
+    if (list.isEmpty) return const [];
+    return [
+      const Divider(height: 24),
+      for (final d in list)
+        ListTile(
+          key: Key('diary-log-${d.day}'),
+          title: Text('${d.day}.${d.month}.${d.year} · Tagesbilanz'),
+          subtitle: DayLine(dayLogs[d]!, health: stows.healthShow.value),
+          onTap: () => _openDay(d),
+        ),
+    ];
   }
 
   Widget _entryTile(String path) {

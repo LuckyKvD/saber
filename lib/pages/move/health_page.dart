@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/day_line.dart';
+import 'package:saber/data/day_log.dart';
+import 'package:saber/data/move/achievements.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
@@ -82,6 +85,7 @@ class _HealthPageState extends State<HealthPage> {
 
   Future<void> _changed() async {
     if (widget.repo != null) return;
+    unawaited(DayLogs.capture(force: true));
     await MoveHealthService.writeWidget(repo, _now);
     await HealthStripModel.refresh();
   }
@@ -222,13 +226,26 @@ class _HealthPageState extends State<HealthPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TrendChart(title: 'Gewicht (kg)', series: healthSeries(health, 'weight', _now), target: goals.weight),
+                TrendChart(
+                  title: 'Gewicht (kg)',
+                  series: healthSeries(health, 'weight', _now),
+                  target: goals.weight,
+                  cheer: trendCheer(healthSeries(health, 'weight', _now), lowerIsBetter: true, target: goals.weight),
+                ),
                 TrendChart(
                   title: 'Blutdruck',
                   series: healthSeries(health, 'bp', _now, index: 0),
                   second: healthSeries(health, 'bp', _now, index: 1),
+                  color: const Color(0xFFE03131),
+                  cheer: trendCheer(healthSeries(health, 'bp', _now, index: 0), lowerIsBetter: true, target: goals.sys?.toDouble()),
                 ),
-                TrendChart(title: 'Schritte, 30 Tage', series: healthSeries(health, 'steps', _now, days: 30), target: goals.steps?.toDouble()),
+                TrendChart(
+                  title: 'Schritte, 30 Tage',
+                  series: healthSeries(health, 'steps', _now, days: 30),
+                  target: goals.steps?.toDouble(),
+                  color: const Color(0xFF2F9E44),
+                  cheer: trendCheer(healthSeries(health, 'steps', _now, days: 30), lowerIsBetter: false, target: goals.steps?.toDouble()),
+                ),
                 SelectableText('${r.text}\n\n${HealthCoach.note}'),
               ],
             ),
@@ -355,7 +372,22 @@ class _HealthPageState extends State<HealthPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Ziele', style: theme.textTheme.titleMedium),
+                    Text('Deine Ziele 🎯', style: theme.textTheme.titleMedium),
+                    if (stows.healthShow.value)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Wrap(
+                          spacing: 10,
+                          runSpacing: 6,
+                          children: [
+                            for (final t in trophiesFor(repo.state, _now).where((t) => !t.quiet))
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [TrophyIcon(t.tier, size: 28), const SizedBox(width: 4), Text(t.title, style: const TextStyle(fontWeight: FontWeight.w700))],
+                              ),
+                          ],
+                        ),
+                      ),
                     const SizedBox(height: 6),
                     for (final p in healthProgress(repo.state, _now))
                       Padding(
@@ -363,9 +395,16 @@ class _HealthPageState extends State<HealthPage> {
                         child: Row(
                           children: [
                             SizedBox(width: 90, child: Text(const {'steps': 'Schritte', 'bp': 'Blutdruck', 'weight': 'Gewicht'}[p.id]!)),
-                            Expanded(child: LinearProgressIndicator(value: p.progress, minHeight: 8)),
+                            Expanded(
+                              child: LinearProgressIndicator(
+                                value: p.progress,
+                                minHeight: 12,
+                                borderRadius: BorderRadius.circular(6),
+                                color: const {'steps': Color(0xFF2F9E44), 'bp': Color(0xFFE03131), 'weight': Color(0xFF7048E8)}[p.id],
+                              ),
+                            ),
                             const SizedBox(width: 8),
-                            Icon(p.reached ? Icons.check_circle : Icons.circle_outlined, size: 18, color: theme.colorScheme.primary),
+                            Text(p.reached ? '🎉' : (p.progress ?? 0) >= 0.75 ? '🔥' : (p.progress ?? 0) >= 0.4 ? '💪' : '🌱'),
                           ],
                         ),
                       ),

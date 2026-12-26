@@ -9,6 +9,7 @@ import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/move/health_findings.dart';
+import 'package:saber/data/move/health_folders.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/pages/move/health_findings_card.dart';
 
@@ -41,7 +42,7 @@ void main() {
     expect(LocalCrypto.isEncryptablePath('/_Gesundheit/ab.json'), isTrue);
   });
 
-  test('Nur PDFs bis 10 MB', () {
+  test('Nur PDFs bis 15 MB', () {
     expect(HealthFindings.check(_pdf), isNull);
     expect(HealthFindings.check(utf8.encode('Hallo Welt')), isNotNull);
     expect(HealthFindings.check(Uint8List(HealthFindings.maxBytes + 1)..setAll(0, utf8.encode('%PDF-'))), isNotNull);
@@ -97,24 +98,49 @@ void main() {
     );
   });
 
-  testWidgets('PDF einlegen, Vorschau bestätigen, beurteilen', (t) async {
-    t.view.physicalSize = const Size(360, 800);
+  test('Ordner: neue PDFs werden einmal übernommen und beurteilt, Gelöschtes bleibt weg', () async {
+    stows.healthFolderLab.value = 'uri:a\nBlut';
+    stows.healthFolderEkg.value = '';
+    stows.healthSeen.value = '';
+    stows.healthPending.value = '';
+    var asked = 0;
+    HealthFindings.ask = (s, u, f) async {
+      asked++;
+      return 'DATUM: 2030-02-03\nSchön!';
+    };
+    HealthFolders.listFiles = (_) async => [
+      {'name': 'a.pdf', 'uri': 'a', 'size': _pdf.length, 'modified': 1},
+      {'name': 'kopie.pdf', 'uri': 'b', 'size': _pdf.length, 'modified': 1},
+      {'name': 'riesig.pdf', 'uri': 'c', 'size': HealthFindings.maxBytes + 1, 'modified': 1},
+    ];
+    HealthFolders.readFile = (_) async => Uint8List.fromList(_pdf);
+    expect(await HealthFolders.scan(), 1);
+    final f = (await HealthFindings.list()).single;
+    expect(f.text, 'Schön!');
+    expect(f.date, DateTime(2030, 2, 3));
+    expect(HealthFolders.problems.value.single, contains('riesig.pdf'));
+    expect(await HealthFolders.scan(), 0);
+    await HealthFindings.delete(f.id);
+    stows.healthSeen.value = '';
+    expect(await HealthFolders.scan(), 0);
+    expect(await HealthFindings.list(), isEmpty);
+    expect(asked, 1);
+  });
+
+  testWidgets('Befunde-Karte zeigt die beiden Ordner und öffnet einen Befund', (t) async {
+    t.view.physicalSize = const Size(360, 900);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    HealthFindingsCard.pick = () async => _pdf;
-    HealthFindingsCard.preview = (b) => const Text('Vorschau');
-    HealthFindings.ask = (s, u, f) async => 'Ergebnis';
+    stows.healthFolderLab.value = 'uri:a\nBlut';
+    stows.healthFolderEkg.value = '';
+    final f = await HealthFindings.add(FindingKind.ekg, DateTime(2030, 1, 5), _pdf);
     await t.pumpWidget(const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: HealthFindingsCard()))));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('finding-add')));
-    await t.pumpAndSettle();
-    expect(find.text('Vorschau'), findsOneWidget);
-    await t.tap(find.byKey(const Key('finding-save')));
+    expect(find.text('Blut'), findsOneWidget);
+    expect(find.text('Noch nicht gewählt'), findsOneWidget);
+    await t.tap(find.byKey(Key('finding-${f.id}')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('finding-dialog')), findsOneWidget);
-    await t.tap(find.byKey(const Key('finding-assess')));
-    await t.pumpAndSettle();
-    expect(find.text('Ergebnis'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 }

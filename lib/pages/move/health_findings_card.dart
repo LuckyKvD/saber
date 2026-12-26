@@ -1,25 +1,17 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_findings.dart';
+import 'package:saber/data/move/health_folders.dart';
 import 'package:saber/pages/move/health_charts.dart';
 
-/// Karte „Befunde“: PDF einlegen, ansehen, beurteilen lassen, löschen.
+/// Karte „Befunde“: Ordner wählen, ansehen, neu beurteilen, löschen.
 class HealthFindingsCard extends StatefulWidget {
   const HealthFindingsCard({super.key, this.now});
   final DateTime? now;
-
-  /// Dateiauswahl; in Tests ersetzbar.
-  static Future<Uint8List?> Function() pick = () async {
-    final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['pdf']);
-    final path = picked == null || picked.isEmpty ? null : picked.first.path;
-    return path == null ? null : File(path).readAsBytes();
-  };
 
   /// Vorschau der ersten Seite; in Tests ersetzbar (kein PDF-Programm vorhanden).
   static Widget Function(Uint8List bytes) preview = (bytes) => PdfViewer.data(bytes, sourceName: 'befund-${bytes.length}-${identityHashCode(bytes)}');
@@ -36,64 +28,43 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
   @override
   void initState() {
     super.initState();
+    HealthFolders.changed.addListener(_reload);
     unawaited(_load());
   }
+
+  @override
+  void dispose() {
+    HealthFolders.changed.removeListener(_reload);
+    super.dispose();
+  }
+
+  void _reload() => unawaited(_load());
 
   Future<void> _load() async {
     final all = await HealthFindings.list();
     if (mounted) setState(() => _all = all);
   }
 
-  Future<void> _add() async {
-    final bytes = await HealthFindingsCard.pick();
-    if (bytes == null || !mounted) return;
-    final problem = HealthFindings.check(bytes);
-    if (problem != null) {
-      setState(() => _note = problem);
-      return;
+  Future<void> _choose(FindingKind kind) async {
+    if (!await HealthFolders.choose(kind)) return;
+    if (mounted) setState(() {});
+    await _scan();
+  }
+
+  Future<void> _scan() async {
+    setState(() => _busy = true);
+    var added = 0;
+    try {
+      added = await HealthFolders.scan();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _note = added == 0 ? 'Nichts Neues in den Ordnern.' : '$added neu übernommen.';
+        });
+      }
     }
-    var kind = FindingKind.labor;
-    var date = widget.now ?? DateTime.now();
-    final ok = await showDialog<bool>(
-      context: context,
-      useRootNavigator: false,
-      builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
-          title: const Text('Ist die PDF lesbar?'),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SegmentedButton<FindingKind>(
-                  segments: [for (final k in FindingKind.values) ButtonSegment(value: k, label: Text(k.label))],
-                  selected: {kind},
-                  onSelectionChanged: (s) => set(() => kind = s.first),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.event),
-                  label: Text('Untersucht am ${date.day}.${date.month}.${date.year}'),
-                  onPressed: () async {
-                    final now = widget.now ?? DateTime.now();
-                    final p = await showDatePicker(context: d, initialDate: date, firstDate: DateTime(now.year - 20), lastDate: now);
-                    if (p != null) set(() => date = p);
-                  },
-                ),
-                Flexible(child: SizedBox(height: 320, child: HealthFindingsCard.preview(bytes))),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abbrechen')),
-            FilledButton(key: const Key('finding-save'), onPressed: () => Navigator.pop(d, true), child: const Text('Ablegen')),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
-    final f = await HealthFindings.add(kind, date, bytes);
     await _load();
-    if (mounted) await _show(f);
   }
 
   Future<void> _show(Finding f) => showDialog<void>(
@@ -206,7 +177,27 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
         children: [
           Text('Befunde', style: Theme.of(context).textTheme.titleMedium),
           if (_busy) const LinearProgressIndicator(),
+          Text(
+            'Lege deine PDFs in die Ordner – Feder holt sie selbst ab, gleicht sie verschlüsselt ab und lässt sie von ${AiClient.provider.label} beurteilen '
+            '(die ganze PDF, auch Name und Geburtsdatum darin). Die Dateien im Ordner bleiben unverändert und unverschlüsselt.',
+          ),
+          for (final k in FindingKind.values)
+            ListTile(
+              key: Key('folder-${k.name}'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.folder_outlined),
+              title: Text('Ordner für ${k.label}'),
+              subtitle: Text(HealthFolders.folder(k)?.name ?? 'Noch nicht gewählt'),
+              onTap: () => unawaited(_choose(k)),
+            ),
           if (_note != null) Text(_note!),
+          ValueListenableBuilder(
+            valueListenable: HealthFolders.problems,
+            builder: (context, problems, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final p in problems) Text('⚠ $p')],
+            ),
+          ),
           for (final f in _all)
             ListTile(
               key: Key('finding-${f.id}'),
@@ -218,10 +209,10 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
               trailing: IconButton(tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(_delete(f))),
             ),
           FilledButton.tonalIcon(
-            key: const Key('finding-add'),
-            icon: const Icon(Icons.picture_as_pdf_outlined),
-            label: const Text('PDF einlegen'),
-            onPressed: () => unawaited(_add()),
+            key: const Key('finding-scan'),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Ordner jetzt einlesen'),
+            onPressed: _busy ? null : () => unawaited(_scan()),
           ),
         ],
       ),

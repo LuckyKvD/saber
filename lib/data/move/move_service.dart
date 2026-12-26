@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
+import 'package:saber/data/day_log.dart';
+import 'package:saber/data/move/health_folders.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/move_health_service.dart';
@@ -109,10 +111,12 @@ abstract class MoveService {
     schedule(delay: const Duration(seconds: 8));
     // Beim Kaltstart kommt kein „zurück in der App“: die Tageswerte einmal von sich aus lesen.
     Timer(const Duration(seconds: 12), () => unawaited(_read()));
+    Timer(const Duration(seconds: 20), () => unawaited(_folders()));
   }
 
   static Future<void> _read() async {
     await MoveHealthService.refresh(repo);
+    await DayLogs.capture();
     // Erst lesen, dann der Abgleich der anderen Geräte, dann höchstens einmal je Woche das Resümee.
     Timer(const Duration(seconds: 30), () => unawaited(HealthCoach.maybeWeekly(repo, DateTime.now())));
   }
@@ -144,7 +148,23 @@ abstract class MoveService {
     if (stows.loggedIn && stows.movePending.value) await syncer.uploader.enqueueRel(FileMoveExchange.pathFor(PdfStateSync.deviceId));
   }
 
+  static DateTime? _lastScan;
+
+  /// Befund-Ordner höchstens alle 10 Minuten von selbst durchsehen.
+  static Future<void> _folders() async {
+    final now = DateTime.now();
+    if (_lastScan != null && now.difference(_lastScan!) < const Duration(minutes: 10)) return;
+    _lastScan = now;
+    try {
+      await HealthFolders.scan();
+    } on Object {
+      _log.warning('Befund-Ordner nicht gelesen');
+    }
+  }
+
   static void _resumed() {
+    unawaited(_folders());
+    if (repo.state.isEmpty) unawaited(DayLogs.capture());
     if (repo.state.isEmpty) return;
     unawaited(_read());
     final now = DateTime.now();

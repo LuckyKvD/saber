@@ -1,3 +1,4 @@
+import 'package:saber/components/trophy_watcher.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/scroll_actions.dart';
 import '../../components/wheel_picker.dart';
@@ -1284,6 +1285,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                       child: WeatherPlaceLine(compact: true),
                     ),
                   if (health) const HealthStrip(),
+                  if (health) const TrophyWatcher(),
                 ],
               )
             : Column(

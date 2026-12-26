@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/move/move_config.dart';
@@ -44,8 +45,11 @@ class LabValue {
 
 /// Ein eingelegter Befund: die PDF und, nach der Beurteilung, Text und Werte.
 class Finding {
-  const Finding({required this.id, required this.kind, required this.date, this.text = '', this.values = const []});
+  const Finding({required this.id, required this.kind, required this.date, this.text = '', this.values = const [], this.hash = ''});
   final String id, text;
+
+  /// Prüfsumme der PDF, damit dieselbe Datei nicht zweimal übernommen wird.
+  final String hash;
   final FindingKind kind;
 
   /// Datum der Untersuchung.
@@ -54,7 +58,7 @@ class Finding {
 
   String get title => '${kind.label} vom ${date.day}.${date.month}.${date.year}';
 
-  Map<String, Object?> toJson() => {'kind': kind.name, 'date': moveDateKey(date), 'text': text, 'values': [for (final v in values) v.toJson()]};
+  Map<String, Object?> toJson() => {'kind': kind.name, 'date': moveDateKey(date), 'text': text, 'values': [for (final v in values) v.toJson()], 'hash': hash};
 
   static Finding? fromJson(String id, Object? j) {
     if (j is! Map) return null;
@@ -67,6 +71,7 @@ class Finding {
       kind: kind,
       date: date,
       text: '${j['text'] ?? ''}',
+      hash: '${j['hash'] ?? ''}',
       values: [if (values is List) for (final v in values) ?LabValue.fromJson(v)],
     );
   }
@@ -105,7 +110,7 @@ typedef FindingAsk = Future<String> Function(String system, String user, List<Ai
 
 /// Befunde anlegen, beurteilen lassen und löschen.
 abstract class HealthFindings {
-  static const maxBytes = 10 * 1024 * 1024;
+  static const maxBytes = 15 * 1024 * 1024;
   static const note = 'KI-Beurteilung mit begrenzter Genauigkeit, sie ersetzt keine ärztliche Untersuchung.';
 
   /// In Tests ersetzbar.
@@ -113,23 +118,30 @@ abstract class HealthFindings {
   static FindingAsk ask = (s, u, f) => AiClient.complete(system: s, user: u, files: f, maxTokens: 8000);
 
   static const _common =
-      'Antworte auf Deutsch und sprich die Person mit „du“ an. Stelle keine Diagnose, ändere keine Medikamente und erfinde nichts. '
+      'Antworte auf Deutsch und sprich die Person mit „du“ an. Schreib herzlich, höflich, fröhlich und motivierend wie ein guter Coach: '
+      'beginne mit etwas Erfreulichem, mach Mut und nenne kleine nächste Schritte. Beschönige dabei nichts: Auffälliges und Dringendes sagst du klar und ruhig. '
+      'Stelle keine Diagnose, ändere keine Medikamente und erfinde nichts. '
       'Ist etwas in der PDF nicht lesbar, sag es ausdrücklich. ';
 
   static const labSystem =
-      '${_common}Du bekommst ein Laborblatt. Abschnitte: „Kurzfristig“ (was fällt auf, was tun), „Langfristig“ (Verlauf gegenüber früheren Werten, falls mitgegeben), '
+      '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Untersuchungsdatum (fehlt es: „DATUM: unbekannt“). Du bekommst ein Laborblatt. Abschnitte: „Kurzfristig“ (was fällt auf, was tun), „Langfristig“ (Verlauf gegenüber früheren Werten, falls mitgegeben), '
       '„Zum Arzt“ (was und wie dringend). Höchstens 300 Wörter. Danach in einer eigenen Zeile genau „WERTE:“ und darunter nur ein JSON-Array der abgelesenen Messwerte mit '
       'den Feldern name, value (Zahl), unit, low, high (Referenzbereich, sonst null). Keine Namen, Geburtsdaten oder Anschriften wiederholen.';
 
   static const ekgSystem =
-      '${_common}Du bekommst einen EKG-Ausdruck. Nenne zuerst, was das aufzeichnende Gerät selbst als Ergebnis angibt (oder dass es keines angibt). '
-      'Danach deine eigene vorsichtige Einordnung, wie viele Kanäle vorhanden sind und was sich damit nicht beurteilen lässt, und wann ein Arzt nötig ist. '
-      'Höchstens 250 Wörter. Keine Namen, Geburtsdaten oder Anschriften wiederholen.';
+      '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Aufnahmedatum (fehlt es: „DATUM: unbekannt“). Du bekommst einen EKG-Ausdruck. '
+      'Nenne zuerst, was das aufzeichnende Gerät selbst als Ergebnis angibt (oder dass es keines angibt). Geräte für zu Hause stufen meist so ein: '
+      'Sinusrhythmus (50 bis 99 Schläge, regelmäßig), Vorhofflimmern (unregelmäßig; neu auftretend zum Arzt), schneller Puls 100 bis 150 mit oder ohne Flimmern, '
+      'unter 50 oder über 150 (vom Gerät nicht eingestuft), schlechte Aufnahme (wiederholen: ruhig halten, richtig greifen und stehen), nicht eindeutig (mit dem Arzt besprechen). '
+      'Bei sechs Kanälen (I, II, III, aVR, aVL, aVF; II und III gemessen, die übrigen errechnet) prüfe der Reihe nach Rhythmus, Frequenz, Regelmäßigkeit, P-Wellen, Lagetyp aus I und aVF, '
+      'PQ-, QRS- und QT-Zeit (nur wenn ablesbar; üblich PQ 120 bis 200 ms, QRS unter 120 ms) und die T-Wellen. Bei einem Kanal entfällt der Lagetyp. '
+      'Sag ausdrücklich: Ein solches EKG erkennt weder Herzinfarkt noch Durchblutungsstörungen; bei Brustschmerz oder Luftnot sofort den Notruf wählen. '
+      'Höchstens 300 Wörter. Keine Namen, Geburtsdaten oder Anschriften wiederholen.';
 
   /// Prüft die Datei vor dem Ablegen; `null` = in Ordnung.
   static String? check(List<int> bytes) {
     if (bytes.length < 5 || ascii.decode(bytes.sublist(0, 5), allowInvalid: true) != '%PDF-') return 'Das ist keine PDF.';
-    if (bytes.length > maxBytes) return 'Die PDF ist größer als 10 MB.';
+    if (bytes.length > maxBytes) return 'Die PDF ist größer als 15 MB.';
     return null;
   }
 
@@ -153,16 +165,37 @@ abstract class HealthFindings {
 
   static Future<void> _save(Finding f) => files.write('${f.id}.json', utf8.encode(jsonEncode(f.toJson())));
 
+  /// Prüfsummen aller vorhandenen und gelöschten Befunde.
+  static Future<Set<String>> hashes() async {
+    final out = <String>{};
+    for (final name in await files.names()) {
+      if (name.endsWith('.weg')) out.add(name.substring(0, name.length - 4));
+    }
+    return out..addAll([for (final f in await list()) if (f.hash.isNotEmpty) f.hash]);
+  }
+
   static Future<Finding> add(FindingKind kind, DateTime date, List<int> pdf) async {
-    final f = Finding(id: MoveRepo.newId(), kind: kind, date: date);
+    final f = Finding(id: MoveRepo.newId(), kind: kind, date: date, hash: '${sha256.convert(pdf)}');
     await files.write(_pdf(f.id), pdf);
     await _save(f);
     return f;
   }
 
   static Future<void> delete(String id) async {
+    // Merken, damit die Datei aus dem Ordner nicht wieder übernommen wird.
+    final hash = (await list()).where((f) => f.id == id).firstOrNull?.hash ?? '';
+    if (hash.isNotEmpty) await files.write('$hash.weg', utf8.encode('1'));
     await files.delete('$id.json');
     await files.delete(_pdf(id));
+  }
+
+  /// Liest und entfernt die erste Zeile „DATUM: …“.
+  static ({String text, DateTime? date}) splitDate(String answer) {
+    final m = RegExp(r'^\s*DATUM:\s*([^\n]*)\n?').firstMatch(answer);
+    if (m == null) return (text: answer, date: null);
+    final d = DateTime.tryParse(m.group(1)!.trim());
+    final ok = d != null && d.year > 2000 && !d.isAfter(DateTime.now().add(const Duration(days: 1)));
+    return (text: answer.substring(m.end), date: ok ? d : null);
   }
 
   /// Teilt die Antwort in Text und Werte. Ohne lesbare Werteliste bleibt alles Text.
@@ -200,8 +233,9 @@ abstract class HealthFindings {
       request(f, await list()),
       [AiFile(pdf)],
     );
-    final p = parse(answer);
-    final next = Finding(id: f.id, kind: f.kind, date: f.date, text: p.text, values: p.values);
+    final d = splitDate(answer);
+    final p = parse(d.text);
+    final next = Finding(id: f.id, kind: f.kind, date: d.date ?? f.date, text: p.text, values: p.values, hash: f.hash);
     await _save(next);
     return next;
   }
