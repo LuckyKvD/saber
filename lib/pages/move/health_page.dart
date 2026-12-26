@@ -465,7 +465,7 @@ class _HealthPageState extends State<HealthPage> {
                   children: [
                     Text('Werte', style: theme.textTheme.titleMedium),
                     const SizedBox(height: 6),
-                    if (lines.isEmpty) const Text('Noch keine Werte. Zugriff unter Bewegung → Quellen erlauben oder nachtragen.'),
+                    if (lines.isEmpty) const Text('Noch keine Werte. Zugriff unter Gesundheit → Quellen erlauben oder nachtragen.'),
                     for (final l in lines) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(l)),
                   ],
                 ),

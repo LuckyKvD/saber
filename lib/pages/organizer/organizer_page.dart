@@ -73,7 +73,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
     OrganizerTab.todo: ('To-Do', Icons.checklist),
     OrganizerTab.contacts: ('Kontakte', Icons.contacts_outlined),
     OrganizerTab.calc: ('Rechner', Icons.calculate_outlined),
-    OrganizerTab.move: ('Bewegung', Icons.directions_walk),
+    OrganizerTab.move: ('Gesundheit', Icons.favorite_outline),
   };
 
   static const _pipOf = {
