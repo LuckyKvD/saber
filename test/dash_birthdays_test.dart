@@ -46,7 +46,7 @@ void main() {
       'sources': <Object>[],
       'vitals': {'sys': 122, 'dia': 79, 'pulse': 68, 'spo2': 97.0},
     });
-    t.view.physicalSize = const Size(800, 900);
+    t.view.physicalSize = const Size(800, 1100);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final shot = GlobalKey();
@@ -62,6 +62,9 @@ void main() {
                 children: [
                   SizedBox(width: 380, height: 330, child: DashBirthdaysCard()),
                   SizedBox(height: 16),
+                  // Wie im Wechsel-Widget mit zwei Zeilen Höhe.
+                  SizedBox(width: 380, height: 160, child: DashBirthdaysCard()),
+                  SizedBox(height: 16),
                   SizedBox(width: 380, height: 170, child: DashHealthCard(size: DashSize(4, 2))),
                   SizedBox(height: 16),
                   SizedBox(width: 380, height: 80, child: DashHealthCard(size: DashSize(4, 1))),
@@ -74,10 +77,10 @@ void main() {
     );
     await t.pump();
     await t.pump();
-    expect(find.text('Person 1'), findsOneWidget);
-    expect(find.text('wird 40'), findsOneWidget);
-    expect(find.text('heute'), findsOneWidget);
-    expect(find.text('morgen'), findsOneWidget);
+    expect(find.text('Person 1'), findsNWidgets(2));
+    expect(find.text('wird 40'), findsNWidgets(2));
+    expect(find.text('heute'), findsNWidgets(2));
+    expect(find.text('morgen'), findsNWidgets(2));
     expect(find.text('Person 6'), findsNothing);
     await t.runAsync(() async {
       final image = await (shot.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage();

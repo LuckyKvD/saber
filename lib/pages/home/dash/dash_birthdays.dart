@@ -94,22 +94,38 @@ class _DashBirthdaysCardState extends State<DashBirthdaysCard> {
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: LayoutBuilder(
-            builder: (context, box) => FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: box.maxWidth < 260 ? 260 : box.maxWidth,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Geburtstage', style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
-                    if (next.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Noch keine Geburtstage in den Kontakten. Tippen zum Neulesen.')),
-                    for (final b in next.take(5)) _row(theme, b, b.next(now), now),
-                  ],
+            builder: (context, box) {
+              // Niedrig und breit (z. B. im Wechsel-Widget): zwei Spalten, damit die Schrift lesbar bleibt.
+              final two = box.maxHeight < 260 && box.maxWidth >= 320 && next.length > 1;
+              final rows = [for (final b in next.take(5)) _row(theme, b, b.next(now), now)];
+              final half = (rows.length + 1) ~/ 2;
+              return FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: box.maxWidth < 260 ? 260 : box.maxWidth,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Geburtstage', style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+                      if (next.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Noch keine Geburtstage in den Kontakten. Tippen zum Neulesen.')),
+                      if (two)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: Column(children: rows.sublist(0, half))),
+                            const SizedBox(width: 8),
+                            Expanded(child: Column(children: rows.sublist(half))),
+                          ],
+                        )
+                      else
+                        ...rows,
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
