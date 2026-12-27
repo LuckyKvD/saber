@@ -13,6 +13,7 @@ import 'package:saber/pages/move/health_page.dart';
 import 'package:saber/pages/move/move_setup.dart';
 import 'package:saber/pages/move/move_sources.dart';
 import 'package:saber/pages/move/move_week.dart';
+import 'package:saber/pages/move/week_card.dart';
 
 /// Bereich „Bewegung“ im Organizer.
 class MovePage extends StatefulWidget {
@@ -73,6 +74,7 @@ class _MovePageState extends State<MovePage> {
             const SizedBox(height: 8),
             FilledButton.icon(key: const Key('move-setup'), icon: const Icon(Icons.play_arrow), label: const Text('Einrichten'), onPressed: () => unawaited(_setup())),
           ] else ...[
+            WeekPlanCard(repo: repo, sources: widget.sources),
             MoveWeekView(repo: repo, sources: widget.sources),
             _Body(MoveHealth(repo.state), widget.sources.now()),
             const Divider(),

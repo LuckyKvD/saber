@@ -954,6 +954,10 @@ class Stows {
   final noticeBirthdays = PlainStow('noticeBirthdays', true, volatile: !_isOnMainIsolate);
   final birthdayMinute = PlainStow('birthdayMinute', 9 * 60, volatile: !_isOnMainIsolate);
   final birthdayShown = PlainStow('birthdayShown', '', volatile: !_isOnMainIsolate);
+  final noticeWeek = PlainStow('noticeWeek', true, volatile: !_isOnMainIsolate);
+  final popupWeek = PlainStow('popupWeek', true, volatile: !_isOnMainIsolate);
+  final weekPlanMinute = PlainStow('weekPlanMinute', 8 * 60, volatile: !_isOnMainIsolate);
+  final weekPlanShown = PlainStow('weekPlanShown', '', volatile: !_isOnMainIsolate);
   /// Absender und Text auch auf dem gesperrten Bildschirm zeigen.
   final popupLockContent = PlainStow('popupLockContent', false, volatile: !_isOnMainIsolate);
 

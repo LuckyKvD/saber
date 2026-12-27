@@ -399,7 +399,7 @@ class _HealthPageState extends State<HealthPage> {
                 SwitchListTile(
                   key: const Key('health-weekly'),
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Wochenresümee automatisch'),
+                  title: const Text('Wochenplan und Resümee automatisch (KI)'),
                   subtitle: const Text('Einmal je Woche beim Öffnen von Feder. Schickt die Werte ohne Vorschau an die KI.'),
                   value: stows.healthAutoWeekly.value,
                   onChanged: (v) => stows.healthAutoWeekly.value = v,

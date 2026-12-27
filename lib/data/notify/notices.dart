@@ -618,6 +618,7 @@ class Notices {
         case 'm':
         case 'b':
         case 'g':
+        case 'p':
           if (actionId == null) onOpen?.call(payload);
         case 'n':
           final ids = [for (final i in (payload['ids'] as List? ?? const [])) (i as num).toInt()];

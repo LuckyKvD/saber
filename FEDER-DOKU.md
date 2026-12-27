@@ -2622,3 +2622,9 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Neues Widget „Geburtstage“: die nächsten fünf mit Torte, Datum und, wenn bekannt, Alter.
 * Widget „Gesundheit“: Kacheln im Raster statt einer langen Zeile; am schönsten ab zwei Zeilen Höhe.
 * Mail-Fenster: „Löschen“ legt die Mail in den Papierkorb (ohne Netz über die Warteschlange). Aus dem Hintergrund oder Sperrbildschirm öffnet sich Feder und fragt vorher mit Absender und Betreff nach.
+
+## Version 2.4.0 – Wochenplan
+
+* Bereich „Gesundheit“: Karte „Wochenplan“ mit KI-Plan, Rückblick auf die vorige Woche und Schalter „KI-Wochenplan automatisch“ (Vorgabe aus; derselbe Schalter wie das bisherige Wochenresümee).
+* Die KI bekommt Aktivitäten, Gesundheitsdaten, Vorhaben und freie Zeitfenster, keine Terminnamen. Der Plan entsteht beim ersten Öffnen von Feder in der Woche.
+* Montags eine Meldung (Uhrzeit wählbar) und ein Fenster. Die Meldung enthält nur Zeiten und Vorhaben, keine Gesundheitswerte; sie wird beim letzten Öffnen davor berechnet.

@@ -62,6 +62,14 @@ abstract class HealthCoach {
     ];
   }
 
+  /// Zusatz für das Wochenresümee: vorige Woche, Vorhaben, freie Zeitfenster.
+  static Future<List<String>> Function(MoveRepo repo, DateTime now)? weekContext;
+
+  static const weekSystem =
+      ' Dies ist der Wochenplan zum Wochenbeginn. Schau zuerst freundlich auf die vorige Woche, ohne Vorwurf für Ausgelassenes. '
+      'Der Abschnitt „Dein Plan für die Woche“ nennt je Tag, was wann gut passt: Nimm dafür nur Zeiten aus „Freie Zeitfenster diese Woche“, erfinde keine, '
+      'berücksichtige Erholung, Schlaf und die übrigen Werte und lass Tage frei, wenn das besser ist.';
+
   /// In Tests ersetzbar.
   static Future<String> Function(String system, String user) ask = (s, u) => AiClient.complete(system: s, user: u, maxTokens: 8000);
 
@@ -83,7 +91,7 @@ abstract class HealthCoach {
 
   /// Fragt die KI und speichert die Antwort.
   static Future<String> create(MoveRepo repo, List<String> lines, DateTime now, {bool weekly = false}) async {
-    final text = (await ask(system, lines.join('\n'))).trim();
+    final text = (await ask(weekly ? '$system$weekSystem' : system, lines.join('\n'))).trim();
     final id = weekly ? weekId(now) : 'now-${now.millisecondsSinceEpoch}';
     await repo.set('$prefix$id', {'at': now.toIso8601String(), 'text': text});
     return text;
@@ -118,11 +126,11 @@ abstract class HealthCoach {
   static Future<bool> maybeWeekly(MoveRepo repo, DateTime now) async {
     if (_running || !stows.healthAutoWeekly.value || !AiClient.configured) return false;
     if (!repo.loaded || repo.state.value('$prefix${weekId(now)}') != null) return false;
-    final lines = healthLines(repo.state, now);
-    if (lines.length < 2) return false;
+    if (healthLines(repo.state, now).length < 2 && repo.state.goals.isEmpty) return false;
     _running = true;
     try {
-      await create(repo, overall(repo, await HealthFindings.list(), now), now, weekly: true);
+      final extra = await weekContext?.call(repo, now) ?? const <String>[];
+      await create(repo, [...overall(repo, await HealthFindings.list(), now), ...extra], now, weekly: true);
       return true;
     } on Object {
       return false;

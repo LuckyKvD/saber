@@ -70,6 +70,13 @@ class NoticeSettingsTile extends StatelessWidget {
           pref: stows.noticeBirthdays,
         ),
         const _BirthdayTimeTile(),
+        SettingsSwitch(
+          title: 'Wochenplan: Meldung am Montag',
+          subtitle: 'Vorschläge und Rückblick, sobald du Vorhaben angelegt oder den KI-Wochenplan eingeschaltet hast.',
+          icon: Icons.event_note_outlined,
+          pref: stows.noticeWeek,
+        ),
+        const _WeekTimeTile(),
         const SettingsSubtitle(subtitle: 'Meldefenster'),
         const _OverlayTile(),
         SettingsSwitch(
@@ -84,6 +91,7 @@ class NoticeSettingsTile extends StatelessWidget {
         SettingsSwitch(title: 'Fenster: Wetter', subtitle: 'Frost, Regen und starker Temperaturwechsel am Standort, auch über anderen Apps. Braucht die Wetterwarnungen.', icon: Icons.thunderstorm_outlined, pref: stows.popupWeather),
         SettingsSwitch(title: 'Fenster: News', subtitle: 'Neue Artikel der Lesestube. Braucht „News: neue Artikel“.', icon: Icons.newspaper_outlined, pref: stows.popupNews),
         SettingsSwitch(title: 'Fenster: Geburtstage', subtitle: 'Mit viel Konfetti.', icon: Icons.cake_outlined, pref: stows.popupBirthdays),
+        SettingsSwitch(title: 'Fenster: Wochenplan', subtitle: 'Montags.', icon: Icons.event_note_outlined, pref: stows.popupWeek),
         SettingsSwitch(title: 'Fenster: andere Apps', subtitle: 'Die Apps, die du dafür ausgewählt hast.', icon: Icons.chat_bubble_outline, pref: stows.popupApps),
         SettingsSwitch(
           title: 'News: neue Artikel',
@@ -265,6 +273,25 @@ class _BirthdayTimeTile extends StatelessWidget {
       onTap: () async {
         final picked = await showTimePicker(context: context, initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60));
         if (picked != null) stows.birthdayMinute.value = picked.hour * 60 + picked.minute;
+      },
+    ),
+  );
+}
+
+class _WeekTimeTile extends StatelessWidget {
+  const _WeekTimeTile();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: stows.weekPlanMinute,
+    builder: (context, minute, _) => ListTile(
+      key: const Key('week-time'),
+      leading: const Icon(Icons.schedule_outlined),
+      title: const Text('Wochenplan: Uhrzeit (montags)'),
+      subtitle: Text('${minute ~/ 60}:${(minute % 60).toString().padLeft(2, '0')} Uhr'),
+      onTap: () async {
+        final picked = await showTimePicker(context: context, initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60));
+        if (picked != null) stows.weekPlanMinute.value = picked.hour * 60 + picked.minute;
       },
     ),
   );
