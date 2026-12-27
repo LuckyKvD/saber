@@ -1,3 +1,4 @@
+import 'package:saber/data/diary_export.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/components/page_jump.dart';
@@ -3910,7 +3911,7 @@ class EditorState extends State<Editor> {
   }
 
   Future exportAsPdf(BuildContext context) async {
-    final pdf = await EditorExporter.generatePdf(coreInfo, context);
+    final pdf = await DiaryExport.notePdf(coreInfo, context);
     final bytes = await pdf.save();
     if (!context.mounted) return;
     await FileManager.exportFile(
@@ -3924,7 +3925,7 @@ class EditorState extends State<Editor> {
   Future<void> _printNote(BuildContext context) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
-      final pdf = await EditorExporter.generatePdf(coreInfo, context);
+      final pdf = await DiaryExport.notePdf(coreInfo, context);
       final bytes = await pdf.save();
       if (!context.mounted) return;
       await PdfPrint.printPdf(context, bytes, coreInfo.fileName, current: currentPageIndex);
@@ -3944,9 +3945,10 @@ class EditorState extends State<Editor> {
             if (i >= 0 && i < coreInfo.pages.length) coreInfo.pages[i],
         ],
       );
-      final pdf = await EditorExporter.generatePdf(
-        subset,
+      final pdf = await DiaryExport.notePdf(
+        coreInfo,
         context,
+        pages: subset,
         dropEmptyLastPage: false,
       );
       final bytes = await pdf.save();

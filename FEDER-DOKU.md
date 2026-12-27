@@ -2636,3 +2636,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * „Alle wegdrücken“ leert den Stapel, „✕“ einen Eintrag, „Später“ schließt nur.
 * Feder-Mails stehen einzeln mit Öffnen, Antworten, Weiterleiten und Löschen. Gelöscht wird (Papierkorb) beim nächsten Öffnen von Feder.
 * Gesperrt ohne Freigabe des Inhalts: nur die Anzahl je Art.
+* Tagebuch als PDF (auch aus dem Editor): Seite „Tagesbilanz“ mit Pokalen, Gesundheit, Filmen, Gelesenem und Wetter, dahinter die Fotos. Videos und Sprachnotizen fehlen.

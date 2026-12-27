@@ -1,3 +1,4 @@
+import 'package:saber/data/diary_export.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:io';
 import 'dart:typed_data';
@@ -9,7 +10,6 @@ import 'package:saber/data/ablage/ablage_ref.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
-import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
@@ -66,7 +66,7 @@ Future<AttachResult?> showMailAttachMenu(BuildContext context, {required MailDb 
         if (path == null || !context.mounted) return null;
         final info = await EditorCoreInfo.loadFromFilePath(path);
         if (!context.mounted) return null;
-        final pdf = await EditorExporter.generatePdf(info, context);
+        final pdf = await DiaryExport.notePdf(info, context);
         return (attachments: [ComposeAttachment('${_base(path)}.pdf', Uint8List.fromList(await pdf.save()), mime: 'application/pdf')], insertText: null);
       case 'doc':
         final ref = await _pickAblageRef(context, 'Dokument wählen', FederKind.doc);

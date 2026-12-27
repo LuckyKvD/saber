@@ -4,9 +4,9 @@ import 'package:archive/archive_io.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/diary_export.dart';
 import 'package:saber/components/theming/adaptive_circular_progress_indicator.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
-import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/i18n/strings.g.dart';
 
@@ -36,7 +36,7 @@ class _ExportNoteButtonState extends State<ExportNoteButton> {
       );
 
       if (exportPdf) {
-        final pdfDoc = await EditorExporter.generatePdf(coreInfo, context);
+        final pdfDoc = await DiaryExport.notePdf(coreInfo, context);
         final pdfBytes = await pdfDoc.save();
         files.add(
           ArchiveFile(

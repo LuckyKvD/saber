@@ -65,19 +65,13 @@ abstract class DiaryExport {
 
     Future<Uint8List> pdfFor(List<String> paths) async {
       final doc = pw.Document();
-      // Die Tageszeile steht je Tag einmal, beim ersten Eintrag.
+      // Die Tagesbilanz steht je Tag einmal, beim ersten Eintrag.
       final noted = <String>{};
       for (final path in paths) {
         if (!context.mounted) break;
         try {
-          String? footer;
           final day = Diary.dayFromName(Diary.baseName(path));
-          if (day != null && noted.add('${day.year}-${day.month}-${day.day}')) {
-            final log = await DayLogs.read(day);
-            if (log != null) footer = dayText(log, health: stows.healthShow.value);
-          }
-          if (!context.mounted) break;
-          await _addEntry(doc, context, path, footer == null || footer.isEmpty ? null : footer);
+          await _addEntry(doc, context, path, dayLog: day != null && noted.add('${day.year}-${day.month}-${day.day}'));
         } on Object catch (e, st) {
           _log.warning('Eintrag $path nicht exportierbar: $e', e, st);
         }
@@ -136,10 +130,66 @@ abstract class DiaryExport {
   /// Einträge pro PDF. Ein Eintrag hat meist 1 bis 3 Seiten; daher grob [maxPagesPerPdf] / 2.
   static int _entriesPerPart(int count, DiaryExportScope scope) => scope == DiaryExportScope.month ? count : maxPagesPerPdf ~/ 2;
 
-  static Future<void> _addEntry(pw.Document doc, BuildContext context, String path, String? footer) async {
+  static Future<void> _addEntry(pw.Document doc, BuildContext context, String path, {required bool dayLog}) async {
     final core = await EditorCoreInfo.loadFromFilePath(path);
     if (!context.mounted) return;
-    await EditorExporter.generatePdf(core, context, into: doc, footer: footer);
+    await EditorExporter.generatePdf(core, context, into: doc);
+    await addExtras(doc, core, path, dayLog: dayLog);
+  }
+
+  /// Das PDF einer Notiz; bei Tagebucheinträgen mit Tagesbilanz und Fotos.
+  static Future<pw.Document> notePdf(EditorCoreInfo core, BuildContext context, {EditorCoreInfo? pages, bool dropEmptyLastPage = true}) async {
+    final doc = await EditorExporter.generatePdf(pages ?? core, context, dropEmptyLastPage: dropEmptyLastPage);
+    if (Diary.isDiaryPath(core.filePath)) {
+      try {
+        await addExtras(doc, core, core.filePath, dayLog: true);
+      } on Object catch (e) {
+        _log.warning('Tagesbilanz nicht angehängt: ${e.runtimeType}');
+      }
+    }
+    return doc;
+  }
+
+  static String _latin(String t) {
+    final plain = t.replaceAll('…', '...').replaceAll('–', '-').replaceAll('×', 'x').replaceAll(RegExp('[„“”]'), '"').replaceAll(RegExp('[‚‘’]'), "'");
+    return String.fromCharCodes(plain.runes.map((c) => c < 256 ? c : 63));
+  }
+
+  /// Die Abschnitte der Tagesbilanz als (Überschrift, Zeilen). Ohne [health] fehlen Werte und Pokale.
+  static List<(String, List<String>)> daySections(DayLog log, {bool health = true}) {
+    String n(Object? v) => v is num ? (v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(1)).replaceAll('.', ',') : '';
+    final h = log.health;
+    final bp = h['bp'];
+    final wx = log.weather;
+    return [
+      ('Pokale', [if (health) for (final t in log.awarded) '${t.title}: ${t.cheer}']),
+      ('Gesundheit', [
+        if (health) ...[
+          if (h['steps'] != null) 'Schritte: ${n(h['steps'])}',
+          if (bp is List && bp.length > 1) 'Blutdruck: ${n(bp[0])}/${n(bp[1])}',
+          if (h['pulse'] != null) 'Puls: ${n(h['pulse'])}',
+          if (h['weight'] != null) 'Gewicht: ${n(h['weight'])} kg',
+          if (h['spo2'] != null) 'Sauerstoff: ${n(h['spo2'])} %',
+          if (h['temp'] != null) 'Temperatur: ${n(h['temp'])} °C',
+        ],
+      ]),
+      ('Filme und Serien', [for (final f in log.films.entries) '${f.key} (${f.value} %)']),
+      ('Gelesen', [for (final r in log.reads.entries) '${r.key} (${r.value} %)']),
+      ('Wetter', [if (wx != null) '${wx.tmin.round()} bis ${wx.tmax.round()} °C']),
+    ].where((s) => s.$2.isNotEmpty).toList();
+  }
+
+  /// Hängt Tagesbilanz und Fotos der Bildleiste an.
+  static Future<void> addExtras(pw.Document doc, EditorCoreInfo core, String path, {required bool dayLog}) async {
+    final day = Diary.dayFromName(Diary.baseName(path));
+    var sections = const <(String, List<String>)>[];
+    if (day != null && dayLog) {
+      final now = DateTime.now();
+      // Heute und gestern vorher auf den neuesten Stand bringen.
+      if (now.difference(day).inHours < 48) await DayLogs.capture(force: true);
+      final log = await DayLogs.read(day);
+      if (log != null) sections = daySections(log, health: stows.healthShow.value);
+    }
     final photos = <pw.MemoryImage>[];
     for (final page in core.pages) {
       for (final img in page.images) {
@@ -153,21 +203,24 @@ abstract class DiaryExport {
         }
       }
     }
-    if (photos.isEmpty) return;
-    final day = Diary.dayFromName(Diary.baseName(path));
-    final title = day == null ? 'Fotos' : 'Fotos vom ${day.day.toString().padLeft(2, '0')}.${day.month.toString().padLeft(2, '0')}.${day.year}';
+    if (photos.isEmpty && sections.isEmpty) return;
+    final date = day == null ? '' : ' vom ${day.day.toString().padLeft(2, '0')}.${day.month.toString().padLeft(2, '0')}.${day.year}';
+    pw.Widget head(String t, double size) => pw.Padding(padding: const pw.EdgeInsets.only(top: 8, bottom: 4), child: pw.Text(t, style: pw.TextStyle(fontSize: size, fontWeight: pw.FontWeight.bold)));
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(28),
+        maxPages: 60,
         build: (_) => [
-          pw.Text(title, style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-          pw.SizedBox(height: 10),
-          pw.Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [for (final p in photos) pw.Image(p, width: 250, fit: pw.BoxFit.contain)],
-          ),
+          if (sections.isNotEmpty) head('Tagesbilanz$date', 16),
+          for (final (title, lines) in sections) ...[
+            head(title, 12),
+            for (final l in lines) pw.Text(_latin(l), style: const pw.TextStyle(fontSize: 10)),
+          ],
+          if (photos.isNotEmpty) ...[
+            head('Fotos$date', 16),
+            pw.Wrap(spacing: 10, runSpacing: 10, children: [for (final p in photos) pw.Image(p, width: 250, height: 250, fit: pw.BoxFit.contain)]),
+          ],
         ],
       ),
     );
