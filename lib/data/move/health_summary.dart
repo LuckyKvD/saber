@@ -312,9 +312,21 @@ class SummaryPage {
     ),
   );
 
+  List<SummaryFinding> get _all => ai?.findings.isNotEmpty == true ? ai!.findings : ([...findings]..sort((a, b) => b.level.compareTo(a.level)));
+
+  int get _fits => picture == null ? 6 : 4;
+
+  /// Befunde, die nicht mehr auf Seite 1 passen; sie stehen im Bericht darunter.
+  List<pw.Widget> rest() => [
+    if (_all.length > _fits) ...[
+      HealthReportPdf.head('Weitere Punkte aus der Kurzfassung'),
+      for (final f in _all.skip(_fits)) HealthReportPdf.line('${_labels[f.level]}: ${f.title}. ${f.meaning}'),
+    ],
+  ];
+
   pw.Widget build() {
-    final all = ai?.findings.isNotEmpty == true ? ai!.findings : ([...findings]..sort((a, b) => b.level.compareTo(a.level)));
-    final shown = all.take(picture == null ? 6 : 4).toList();
+    final all = _all;
+    final shown = all.take(_fits).toList();
     final next = (ai?.steps.isNotEmpty == true ? ai!.steps : steps).take(3).toList();
     final headline = ai?.headline.isNotEmpty == true ? ai!.headline : _plainHeadline();
     final half = (width - 6) / 2;

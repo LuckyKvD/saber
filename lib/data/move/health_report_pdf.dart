@@ -474,6 +474,7 @@ abstract class HealthReportPdf {
 
       if (report != null) ...[chapter('${report.title} (KI)'), for (final p in report.text.split('\n')) line(p)],
 
+      ...first.rest(),
       ..._glossary([for (final f in findings) f.text, ?report?.text, for (final s in series) s.name].join(' '), ai),
 
       chapter('Datenquellen und Aussagekraft'),
@@ -638,6 +639,7 @@ abstract class HealthReportPdf {
       if (values.isNotEmpty) head('Deine Werte, einfach erklärt'),
       for (final v in values) pw.Padding(padding: const pw.EdgeInsets.only(bottom: 4), child: line('${v.outside ? '* ' : ''}${HealthExplain.sentence(v)}')),
       if (health != null) ..._trends(health, now),
+      ...first.rest(),
       ..._glossary([text, for (final v in values) v.name].join(' '), ai),
     ]);
   }
@@ -662,6 +664,7 @@ abstract class HealthReportPdf {
       if (overview != null) ...[head('${overview.title} (KI)'), for (final p in overview.text.split('\n')) line(p)],
       ..._labWidgets(series),
       if (series.isNotEmpty) ...[head('Welcher Wert steht wofür?'), ..._meanings(series)],
+      ...first.rest(),
       ..._glossary(overview?.text ?? '', ai),
     ]);
   }
@@ -688,6 +691,7 @@ abstract class HealthReportPdf {
       if (all.isEmpty) line('Noch keine EKGs.'),
       if (all.isNotEmpty) _table(['Aufnahme', 'Beurteilt'], [for (final f in all) ['${_date(f.date)} ${Finding.clock(f.date)}'.trim(), f.text.isEmpty ? 'noch nicht' : 'ja']]),
       for (final f in all) ..._ekgEntry(f, pages),
+      ...first.rest(),
       ..._glossary([for (final f in all) f.text].join(' '), ai),
     ]);
   }
@@ -715,6 +719,7 @@ abstract class HealthReportPdf {
       steps: [if (late.isNotEmpty) 'Auffrischung mit der Praxis klären: ${late.join(', ')}'],
     );
     return _document('Impfbericht', now, first: first, [
+      ...first.rest(),
       if (list.isEmpty) line('Noch keine Impfungen in der Akte.'),
       if (list.isNotEmpty)
         _table(['Impfung gegen', 'Schützt vor', 'Zuletzt', 'Nächste', 'Stand'], [
