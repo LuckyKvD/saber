@@ -29,6 +29,7 @@ class HealthFindingsCard extends StatefulWidget {
 
 class _HealthFindingsCardState extends State<HealthFindingsCard> {
   List<Finding> _all = const [];
+  final _open = <FindingKind>{};
   var _busy = false;
   String? _note;
 
@@ -193,15 +194,6 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
             'Lege deine PDFs in die Ordner – Feder holt sie selbst ab, gleicht sie verschlüsselt ab und lässt sie von ${AiClient.provider.label} beurteilen '
             '(die ganze PDF, auch Name und Geburtsdatum darin). Die Dateien im Ordner bleiben unverändert und unverschlüsselt.',
           ),
-          for (final k in FindingKind.values)
-            ListTile(
-              key: Key('folder-${k.name}'),
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.folder_outlined),
-              title: Text(k.folderLabel),
-              subtitle: Text(HealthFolders.folder(k)?.name ?? 'Noch nicht gewählt'),
-              onTap: () => unawaited(_choose(k)),
-            ),
           if (_note != null) Text(_note!),
           ValueListenableBuilder(
             valueListenable: HealthFolders.problems,
@@ -217,24 +209,34 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
               label: const Text('Blutwerte im Vergleich ansehen'),
               onPressed: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LabOverviewPage(all: _all)))),
             ),
-          for (final k in FindingKind.values)
-            if (_all.any((f) => f.kind == k)) ...[
-              Padding(padding: const EdgeInsets.only(top: 12), child: Text(k.heading, style: Theme.of(context).textTheme.titleSmall)),
+          for (final k in FindingKind.values) ...[
+            ListTile(
+              key: Key('folder-${k.name}'),
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(_open.contains(k) ? Icons.folder_open : Icons.folder_outlined),
+              title: Text('${k.heading} (${_all.where((f) => f.kind == k).length})', style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(HealthFolders.folder(k)?.name ?? 'Noch nicht gewählt'),
+              trailing: IconButton(key: Key('folder-choose-${k.name}'), tooltip: 'Ordner wählen', icon: const Icon(Icons.drive_folder_upload_outlined), onPressed: () => unawaited(_choose(k))),
+              onTap: () => setState(() => _open.contains(k) ? _open.remove(k) : _open.add(k)),
+            ),
+            if (_open.contains(k)) ...[
+              if (!_all.any((f) => f.kind == k)) const Padding(padding: EdgeInsets.only(left: 16, bottom: 8), child: Text('Noch nichts abgelegt.')),
               for (final f in _all.where((f) => f.kind == k))
                 ListTile(
-              key: Key('finding-${f.id}'),
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(switch (f.kind) {
-                FindingKind.labor => Icons.bloodtype_outlined,
-                FindingKind.ekg => Icons.monitor_heart_outlined,
-                FindingKind.arzt => Icons.local_hospital_outlined,
-              }),
-              title: Text(f.title),
-              subtitle: Text(f.text.isEmpty ? 'Noch nicht beurteilt' : 'Beurteilt'),
-              onTap: () => unawaited(_show(f)),
-              trailing: IconButton(tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(_delete(f))),
-            ),
+                  key: Key('finding-${f.id}'),
+                  contentPadding: const EdgeInsets.only(left: 16),
+                  leading: Icon(switch (f.kind) {
+                    FindingKind.labor => Icons.bloodtype_outlined,
+                    FindingKind.ekg => Icons.monitor_heart_outlined,
+                    FindingKind.arzt => Icons.local_hospital_outlined,
+                  }),
+                  title: Text(f.title),
+                  subtitle: Text(f.text.isEmpty ? 'Noch nicht beurteilt' : 'Beurteilt'),
+                  onTap: () => unawaited(_show(f)),
+                  trailing: IconButton(tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: () => unawaited(_delete(f))),
+                ),
             ],
+          ],
           FilledButton.tonalIcon(
             key: const Key('finding-scan'),
             icon: const Icon(Icons.refresh),

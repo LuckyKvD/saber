@@ -10,6 +10,7 @@ import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/notify/collected_popup.dart';
 import 'package:saber/data/notify/popup_mails.dart';
 import 'package:saber/data/notify/popup_rules.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
@@ -32,16 +33,12 @@ class NewMailTracker {
   }
 }
 
-enum MailChoice { reply, forward, open, delete, later }
-
-/// Fenster bei neuer E-Mail: Antworten, Weiterleiten, Öffnen, Löschen oder Später. Nur bei offener, entsperrter Feder.
+/// Neue E-Mails im gemeinsamen Fenster: Antworten, Weiterleiten, Öffnen, Löschen. Nur bei offener, entsperrter Feder.
 class MailPopup {
   MailPopup._();
   static final instance = MailPopup._();
 
   final _tracker = NewMailTracker();
-  var _showing = false;
-
   Future<void> _openMail(MailDb db, List<MailAccount> accounts, MailHeader h, ComposeKind? reply) async {
     final account = accounts.where((a) => a.id == h.acc).firstOrNull;
     if (account == null) return;
@@ -70,10 +67,9 @@ class MailPopup {
 
   Future<void> check(MailDb db, List<MailAccount> accounts) async {
     // Im Hintergrund nichts abhaken: so kommt das Fenster beim Zurückkehren.
-    if (_showing || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed || AppLock.isLocked.value) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed || AppLock.isLocked.value) return;
     // Je Konto getrennt, damit ein ruhiges Konto nicht aus der Liste fällt.
     final state = await LauncherApi.takePopupState();
-    if (_showing) return;
     final inbox = [for (final a in accounts) ...db.unifiedInbox([a.id], limit: 20)];
     var fresh = _tracker.fresh(inbox);
     if (state.deletes.isNotEmpty) {
@@ -94,64 +90,20 @@ class MailPopup {
     // Schon im Hintergrund-Fenster gezeigt: nicht noch einmal.
     if (state.mailShown) fresh = const [];
     if (fresh.isEmpty || !PopupRules.allows(PopupKind.mail) || (MailService.instance.mailVisible?.call() ?? false)) return;
-    _showing = true;
-    try {
-      // Höchstens drei Fenster nacheinander, der Rest steht im Posteingang.
-      for (final h in fresh.take(3)) {
-        final ctx = kinoNavigatorKey.currentState?.overlay?.context;
-        if (ctx == null || !ctx.mounted) return;
-        final choice = await showDialog<MailChoice>(
-          useRootNavigator: false,
-          context: ctx,
-          barrierDismissible: false,
-          builder: (_) => MailDialog(header: h, more: fresh.length - 1),
-        );
-        if (choice == null || choice == MailChoice.later) continue;
-        if (choice == MailChoice.delete) {
-          if (ctx.mounted) await _trash(ctx, db, accounts, h);
-          continue;
-        }
-        final kind = switch (choice) {
-          MailChoice.reply => ComposeKind.antwort,
-          MailChoice.forward => ComposeKind.weiterleiten,
-          _ => null,
-        };
-        await _openMail(db, accounts, h, kind);
-        return;
-      }
-    } finally {
-      _showing = false;
-    }
-  }
-}
-
-class MailDialog extends StatelessWidget {
-  const MailDialog({super.key, required this.header, this.more = 0});
-
-  final MailHeader header;
-  final int more;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return AlertDialog(
-      key: const Key('mail-dialog'),
-      icon: Icon(Icons.mail_outline, color: cs.primary, size: 32),
-      title: Text(header.fromLabel, textAlign: TextAlign.center),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(header.subject.isEmpty ? '(ohne Betreff)' : header.subject, textAlign: TextAlign.center, maxLines: 6, overflow: TextOverflow.ellipsis),
-          if (more > 0) Text('und $more weitere', style: Theme.of(context).textTheme.labelMedium),
-        ],
-      ),
-      actions: [
-        TextButton(key: const Key('mail-delete'), onPressed: () => Navigator.pop(context, MailChoice.delete), child: Text('Löschen', style: TextStyle(color: cs.error))),
-        TextButton(key: const Key('mail-later'), onPressed: () => Navigator.pop(context, MailChoice.later), child: const Text('Später')),
-        TextButton(key: const Key('mail-forward'), onPressed: () => Navigator.pop(context, MailChoice.forward), child: const Text('Weiterleiten')),
-        TextButton(key: const Key('mail-reply'), onPressed: () => Navigator.pop(context, MailChoice.reply), child: const Text('Antworten')),
-        FilledButton(key: const Key('mail-open'), onPressed: () => Navigator.pop(context, MailChoice.open), child: const Text('Öffnen')),
-      ],
+    unawaited(
+      CollectedPopup.instance.add([
+        for (final h in fresh.reversed)
+          PopupEntry(
+            id: popupMailKey(h),
+            icon: Icons.mail_outline,
+            title: h.fromLabel,
+            text: h.subject.isEmpty ? '(ohne Betreff)' : h.subject,
+            open: () => _openMail(db, accounts, h, null),
+            reply: () => _openMail(db, accounts, h, ComposeKind.antwort),
+            forward: () => _openMail(db, accounts, h, ComposeKind.weiterleiten),
+            delete: (context) => _trash(context, db, accounts, h),
+          ),
+      ]),
     );
   }
 }

@@ -44,6 +44,9 @@ void main() {
 
   testWidgets('Karte zeigt Schalter und Rückblick', (t) async {
     await t.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: WeekPlanCard(repo: repo, sources: FakeSources())))));
+    expect(find.byKey(const Key('week-ai')), findsNothing);
+    await t.tap(find.byKey(const Key('week-toggle')));
+    await t.pumpAndSettle();
     expect(find.byKey(const Key('week-ai')), findsOneWidget);
     expect(find.text('Vorige Woche'), findsOneWidget);
     expect(find.text('2 von 2'), findsOneWidget);

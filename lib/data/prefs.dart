@@ -958,6 +958,7 @@ class Stows {
   final popupWeek = PlainStow('popupWeek', true, volatile: !_isOnMainIsolate);
   final weekPlanMinute = PlainStow('weekPlanMinute', 8 * 60, volatile: !_isOnMainIsolate);
   final weekPlanShown = PlainStow('weekPlanShown', '', volatile: !_isOnMainIsolate);
+  final weekCardOpen = PlainStow('weekCardOpen', false, volatile: !_isOnMainIsolate);
   /// Absender und Text auch auf dem gesperrten Bildschirm zeigen.
   final popupLockContent = PlainStow('popupLockContent', false, volatile: !_isOnMainIsolate);
 

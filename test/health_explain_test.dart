@@ -89,7 +89,7 @@ void main() {
     final r = await repo();
     await t.pumpWidget(MaterialApp(home: HealthPage(repo: r, now: DateTime(2030, 3, 1))));
     await t.pumpAndSettle();
-    for (final tab in ['Überblick', 'Befunde', 'Meine Akte', 'Berichte']) {
+    for (final tab in ['Eingaben', 'Befunde', 'Meine Akte', 'Berichte']) {
       expect(find.text(tab), findsOneWidget);
     }
     await t.tap(find.text('Berichte'));

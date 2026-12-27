@@ -334,6 +334,7 @@ class _MoveWeekViewState extends State<MoveWeekView> {
             if (data.steps case final s?) Chip(label: Text('Schritte heute: ${s.steps} von ${s.goal}')),
           ],
         ),
+        ..._next(theme, data),
         for (final (goal, w) in data.ask)
           Card(
             child: ListTile(
@@ -387,6 +388,47 @@ class _MoveWeekViewState extends State<MoveWeekView> {
           if (!day.isBefore(DateTime(data.input.now.year, data.input.now.month, data.input.now.day))) ..._day(theme, data, day),
       ],
     );
+  }
+
+  /// Die nächsten Vorschläge groß oben, damit sie nicht in der Wochenliste untergehen.
+  List<Widget> _next(ThemeData theme, MoveSnapshot data) {
+    final all = [
+      for (final p in data.plans)
+        for (final s in p.suggestions)
+          if (s.end.isAfter(data.input.now)) (p, s),
+    ]..sort((a, b) => a.$2.start.compareTo(b.$2.start));
+    if (all.isEmpty) return const [];
+    final cs = theme.colorScheme;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 4),
+        child: Text('Dein nächster Schritt', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+      ),
+      for (final (i, (p, s)) in all.take(3).indexed)
+        Card(
+          key: Key('move-next-card-$i'),
+          color: i == 0 ? cs.primaryContainer : cs.secondaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(p.goal.name, style: (i == 0 ? theme.textTheme.headlineSmall : theme.textTheme.titleMedium)?.copyWith(fontWeight: FontWeight.w800)),
+                Text('${moveWeekdays[s.start.weekday - 1]} ${s.start.day}.${s.start.month}. · ${_range(s.start, s.end)}', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    FilledButton.icon(key: Key('move-next-take-$i'), icon: const Icon(Icons.event_available), label: const Text('Eintragen'), onPressed: _busy ? null : () => unawaited(_take(p.goal, s))),
+                    TextButton(onPressed: _busy ? null : () => unawaited(_otherTime(p, s)), child: const Text('Andere Zeit')),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+    ];
   }
 
   MoveSuggestion? _step(MoveSnapshot data) {

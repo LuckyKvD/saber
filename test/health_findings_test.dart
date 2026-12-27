@@ -138,6 +138,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Blut'), findsOneWidget);
     expect(find.text('Noch nicht gewählt'), findsOneWidget);
+    await t.tap(find.byKey(const Key('folder-ekg')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(Key('finding-${f.id}')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('finding-dialog')), findsOneWidget);

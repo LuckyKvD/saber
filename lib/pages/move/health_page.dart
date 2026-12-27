@@ -32,7 +32,8 @@ import 'package:saber/pages/move/person_card.dart';
 
 /// Gesundheitsbriefing: Ziele, Werte, Nachtragen und die Einschätzungen des KI-Coachs.
 class HealthPage extends StatefulWidget {
-  const HealthPage({super.key, this.repo, this.now});
+  const HealthPage({super.key, this.repo, this.now, this.initialTab = 0});
+  final int initialTab;
 
   /// Für Tests.
   final MoveRepo? repo;
@@ -266,7 +267,7 @@ class _HealthPageState extends State<HealthPage> {
           ),
         ),
         actions: [
-          reportPdfButton(d, '${r.title} ${moveDateKey(_now)}', (ai) => r.verdict ? HealthReportPdf.verdict(r.title, r.text, _now) : HealthReportPdf.single(r.title, r.text, _now, health: r.lab ? null : health, summary: ai), kind: r.verdict ? null : (r.lab ? 'overview' : 'coach')),
+          reportPdfButton(d, '${r.title} ${moveDateKey(_now)}', (ai) => r.verdict ? HealthReportPdf.verdict(r.title, r.text, _now, repo: repo, findings: await HealthFindings.list()) : HealthReportPdf.single(r.title, r.text, _now, health: r.lab ? null : health, summary: ai), kind: r.verdict ? null : (r.lab ? 'overview' : 'coach')),
           healthAskButton(d, () async => '${r.title}\n${r.text}\n\n${HealthCoach.overall(repo, await HealthFindings.list(), _now).join('\n')}'),
           TextButton(key: const Key('report-close'), onPressed: () => Navigator.pop(d), child: const Text('Schließen')),
         ],
@@ -425,6 +426,7 @@ class _HealthPageState extends State<HealthPage> {
   @override
   Widget build(BuildContext context) => DefaultTabController(
     length: 4,
+    initialIndex: widget.initialTab,
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Gesundheit'),
@@ -435,7 +437,7 @@ class _HealthPageState extends State<HealthPage> {
         bottom: const TabBar(
           // Alle vier müssen auch auf schmalen Schirmen sichtbar sein.
           labelPadding: EdgeInsets.symmetric(horizontal: 2),
-          tabs: [Tab(text: 'Überblick'), Tab(text: 'Befunde'), Tab(text: 'Meine Akte'), Tab(text: 'Berichte')],
+          tabs: [Tab(text: 'Eingaben'), Tab(text: 'Befunde'), Tab(text: 'Meine Akte'), Tab(text: 'Berichte')],
         ),
       ),
       body: ListenableBuilder(

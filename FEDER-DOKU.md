@@ -2637,3 +2637,13 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Feder-Mails stehen einzeln mit Öffnen, Antworten, Weiterleiten und Löschen. Gelöscht wird (Papierkorb) beim nächsten Öffnen von Feder.
 * Gesperrt ohne Freigabe des Inhalts: nur die Anzahl je Art.
 * Tagebuch als PDF (auch aus dem Editor): Seite „Tagesbilanz“ mit Pokalen, Gesundheit, Filmen, Gelesenem und Wetter, dahinter die Fotos. Videos und Sprachnotizen fehlen.
+
+## 2.6.0
+
+- Gesundheit neu gegliedert: Sprungknöpfe Eingaben, Befunde, Meine Akte, Berichte; darunter Woche, Körper, Einrichten.
+- Die nächsten Vorschläge stehen als große Karten oben in der Woche, mit „Eintragen“ und „Andere Zeit“.
+- Wochenplan einklappbar; der KI-Plan ist einfallsreicher formuliert.
+- Gesamtbeurteilung mit Deckblatt (Rahmendaten, Diagnosen, Medikamente, Grundlage) und kürzeren Stichpunkten.
+- Nach dem Beurteilen eines Befunds erscheint ein Fenster mit der Bewertung und dem Ablageort.
+- Befunde: Antippen einer Art zeigt ihre Befunde; der Ordner wird über den Knopf rechts gewählt.
+- Auch bei offener Feder gibt es nur noch ein Fenster für neue Mails und App-Nachrichten.

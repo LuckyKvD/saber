@@ -49,64 +49,72 @@ class _WeekPlanCardState extends State<WeekPlanCard> {
     final rows = lastWeekRows(widget.repo.state, now);
     return Card(
       key: const Key('week-plan'),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
+      child: ValueListenableBuilder(
+        valueListenable: stows.weekCardOpen,
+        builder: (context, open, _) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Wochenplan', style: theme.textTheme.titleMedium),
-            ValueListenableBuilder(
-              valueListenable: stows.healthAutoWeekly,
-              builder: (context, on, _) => SwitchListTile(
-                key: const Key('week-ai'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('KI-Wochenplan automatisch'),
-                subtitle: const Text('Einmal je Woche gehen Aktivitäten, Gesundheitsdaten und freie Zeiten an deine KI. Keine Terminnamen.'),
-                value: on,
-                onChanged: (v) => stows.healthAutoWeekly.value = v,
-              ),
+            ListTile(
+              key: const Key('week-toggle'),
+              leading: const Icon(Icons.auto_awesome),
+              title: Text('Wochenplan', style: theme.textTheme.titleMedium),
+              subtitle: Text(report == null ? 'Noch kein KI-Plan für diese Woche' : 'KI-Plan vom ${report.at.day}.${report.at.month}. liegt bereit'),
+              trailing: Icon(open ? Icons.expand_less : Icons.expand_more),
+              onTap: () => stows.weekCardOpen.value = !open,
             ),
-            if (report != null) ...[
-              ExpansionTile(
-                key: const Key('week-report'),
-                tilePadding: EdgeInsets.zero,
-                initiallyExpanded: now.weekday == DateTime.monday,
-                title: Text('KI-Plan vom ${report.at.day}.${report.at.month}.'),
-                children: [
-                  SelectableText(report.text),
-                  const SizedBox(height: 8),
-                  Text(HealthCoach.note, style: theme.textTheme.bodySmall),
-                ],
-              ),
-            ],
-            if (AiClient.configured)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  key: const Key('week-create'),
-                  onPressed: _busy ? null : () => unawaited(_create()),
-                  icon: _busy ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome),
-                  label: Text(report == null ? 'Jetzt erstellen' : 'Neu erstellen'),
-                ),
-              )
-            else
-              const Text('Für den Plan muss die KI in den Einstellungen eingerichtet sein.'),
-            if (rows.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text('Vorige Woche', style: theme.textTheme.titleSmall),
-              for (final r in rows)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: Text(r.$1)),
-                      const SizedBox(width: 8),
-                      Flexible(child: Text(r.$2, textAlign: TextAlign.end)),
+            if (open)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ValueListenableBuilder(
+                      valueListenable: stows.healthAutoWeekly,
+                      builder: (context, on, _) => SwitchListTile(
+                        key: const Key('week-ai'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('KI-Wochenplan automatisch'),
+                        subtitle: const Text('Einmal je Woche gehen Aktivitäten, Gesundheitsdaten und freie Zeiten an deine KI. Keine Terminnamen.'),
+                        value: on,
+                        onChanged: (v) => stows.healthAutoWeekly.value = v,
+                      ),
+                    ),
+                    if (report != null) ...[
+                      SelectableText(report.text),
+                      const SizedBox(height: 8),
+                      Text(HealthCoach.note, style: theme.textTheme.bodySmall),
                     ],
-                  ),
+                    if (AiClient.configured)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          key: const Key('week-create'),
+                          onPressed: _busy ? null : () => unawaited(_create()),
+                          icon: _busy ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome),
+                          label: Text(report == null ? 'Jetzt erstellen' : 'Neu erstellen'),
+                        ),
+                      )
+                    else
+                      const Text('Für den Plan muss die KI in den Einstellungen eingerichtet sein.'),
+                    if (rows.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text('Vorige Woche', style: theme.textTheme.titleSmall),
+                      for (final r in rows)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: Text(r.$1)),
+                              const SizedBox(width: 8),
+                              Flexible(child: Text(r.$2, textAlign: TextAlign.end)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ],
                 ),
-            ],
+              ),
           ],
         ),
       ),

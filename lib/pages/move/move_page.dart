@@ -32,6 +32,9 @@ class MovePage extends StatefulWidget {
 class _MovePageState extends State<MovePage> {
   late final repo = widget.repo ?? MoveService.repo;
 
+  /// 0 Woche, 1 Körper, 2 Einrichten.
+  var _section = 0;
+
   @override
   void initState() {
     super.initState();
@@ -69,15 +72,47 @@ class _MovePageState extends State<MovePage> {
         padding: const EdgeInsets.all(12),
         children: [
           if (repo.error case final e?) Card(child: ListTile(leading: const Icon(Icons.error_outline), title: Text(e))),
-          if (!s.hasSetup) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (i, (key, icon, label)) in const [
+                ('eingaben', Icons.edit_note, 'Eingaben'),
+                ('befunde', Icons.description_outlined, 'Befunde'),
+                ('akte', Icons.folder_shared_outlined, 'Meine Akte'),
+                ('berichte', Icons.picture_as_pdf_outlined, 'Berichte'),
+              ].indexed)
+                FilledButton.tonalIcon(
+                  key: Key('health-jump-$key'),
+                  icon: Icon(icon),
+                  label: Text(label),
+                  onPressed: () => unawaited(_open(HealthPage(repo: widget.repo, initialTab: i))),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<int>(
+            key: const Key('move-section'),
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 0, label: Text('Woche')),
+              ButtonSegment(value: 1, label: Text('Körper')),
+              ButtonSegment(value: 2, label: Text('Einrichten')),
+            ],
+            selected: {_section},
+            onSelectionChanged: (v) => setState(() => _section = v.first),
+          ),
+          const SizedBox(height: 8),
+          if (_section == 0 && !s.hasSetup) ...[
             const Text('Trag Arbeit, Ruhezeiten, geschützte Zeiten, Kalender und Vorhaben ein. Daraus sucht Feder später freie Lücken.'),
             const SizedBox(height: 8),
             FilledButton.icon(key: const Key('move-setup'), icon: const Icon(Icons.play_arrow), label: const Text('Einrichten'), onPressed: () => unawaited(_setup())),
-          ] else ...[
+          ] else if (_section == 0) ...[
             WeekPlanCard(repo: repo, sources: widget.sources),
             MoveWeekView(repo: repo, sources: widget.sources),
-            _Body(MoveHealth(repo.state), widget.sources.now()),
-            const Divider(),
+          ],
+          if (_section == 1) _Body(MoveHealth(repo.state), widget.sources.now()),
+          if (_section == 2) ...[
             for (final step in MoveStep.values)
               ListTile(
                 key: Key('move-edit-${step.name}'),
@@ -86,15 +121,6 @@ class _MovePageState extends State<MovePage> {
                 subtitle: Text(step.hint),
                 onTap: () => unawaited(_setup(step)),
               ),
-          ],
-          const Divider(),
-          ListTile(
-            key: const Key('move-health'),
-            leading: const Icon(Icons.monitor_heart_outlined),
-            title: const Text('Gesundheitsbriefing'),
-            subtitle: const Text('Ziele, Werte, Nachtragen, Coach'),
-            onTap: () => unawaited(_open(HealthPage(repo: widget.repo))),
-          ),
           ListTile(
             key: const Key('move-sources'),
             leading: const Icon(Icons.favorite_border),
@@ -111,6 +137,7 @@ class _MovePageState extends State<MovePage> {
           ),
           if (!s.isEmpty)
             ListTile(key: const Key('move-wipe'), leading: const Icon(Icons.delete_forever_outlined), title: const Text('Alle Bewegungsdaten löschen'), onTap: () => unawaited(_wipe())),
+          ],
         ],
       );
     },

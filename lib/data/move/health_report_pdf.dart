@@ -645,7 +645,57 @@ abstract class HealthReportPdf {
   }
 
   /// Die verknüpfte Gesamtbeurteilung: nur der Text, ohne Anhänge. Versteht „## “, „- “ und „[ ] “.
-  static Future<Uint8List> verdict(String title, String text, DateTime now) => _document(title, now, [
+  /// Deckblatt mit den Rahmendaten; die Beurteilung beginnt auf der nächsten Seite.
+  static List<pw.Widget> _cover(MoveRepo repo, List<Finding> findings, DateTime now) {
+    final state = repo.state;
+    final health = MoveHealth(state);
+    final person = HealthPerson.of(state);
+    final emergency = HealthRecords.emergency(state);
+    final meds = Medication.of(state);
+    final weight = healthWeight(health, now);
+    final bmi = person.bmi(weight);
+    double? mean(String type, {int? part}) {
+      final s = healthSeries(health, type, now, days: 28, index: part);
+      return s.isEmpty ? null : _mean([for (final p in s) p.$2]);
+    }
+
+    final hi = mean('bp', part: 0), lo = mean('bp', part: 1), rest = mean('rhr') ?? mean('pulse'), steps = mean('steps'), sleep = mean('sleep');
+    String count(FindingKind k) {
+      final l = findings.where((f) => f.kind == k).map((f) => f.date).toList()..sort();
+      return l.isEmpty ? '${k.label}: keine' : '${k.label}: ${l.length} (${_date(l.first)} bis ${_date(l.last)})';
+    }
+
+    return [
+      _table(['Angabe', 'Wert'], [
+        ['Name', emergency['name'] ?? 'keine Angabe'],
+        ['Geburtsdatum', person.birth == null ? 'keine Angabe' : '${_date(person.birth!)} (${person.age(now)} Jahre)'],
+        if (person.sex.isNotEmpty) ['Geschlecht', person.sex],
+        ['Größe', person.height == null ? 'keine Angabe' : '${person.height} cm'],
+        ['Gewicht', weight == null ? 'keine Angabe' : '${_n(weight)} kg'],
+        if (bmi != null) ['BMI', _n(bmi)],
+        if (hi != null && lo != null) ['Blutdruck (4 Wochen)', '${hi.round()}/${lo.round()} mmHg'],
+        if (rest != null) ['Ruhepuls / Puls (4 Wochen)', '${rest.round()}'],
+        if (steps != null) ['Schritte je Tag (4 Wochen)', '${steps.round()}'],
+        if (sleep != null) ['Schlaf je Nacht (4 Wochen)', '${_hm(sleep)} Std.'],
+        for (final f in HealthRecords.emergencyFields.entries.skip(1))
+          if (emergency[f.key] case final v?) [f.value, v],
+      ], size: 10),
+      if (HealthRecords.of(state, RecordKind.diagnosis) case final d when d.isNotEmpty) ...[
+        head('Diagnosen'),
+        _table(['Diagnose', 'Seit', 'Stand'], [for (final r in d) [r['name'] ?? '', r['since'] ?? '', r['status'] ?? '']]),
+      ],
+      if (meds.isNotEmpty) ...[
+        head('Medikamente'),
+        _table(['Medikament', 'Stärke', 'Grund'], [for (final m in meds) [m.name, m.dose, m.reason]]),
+      ],
+      head('Grundlage dieser Beurteilung'),
+      for (final k in FindingKind.values) line(count(k)),
+      pw.NewPage(),
+    ];
+  }
+
+  static Future<Uint8List> verdict(String title, String text, DateTime now, {MoveRepo? repo, List<Finding> findings = const []}) => _document(title, now, [
+    if (repo != null) ..._cover(repo, findings, now),
     for (final raw in text.replaceAll('**', '').split('\n'))
       if (raw.trim().startsWith('#'))
         head(raw.trim().replaceFirst(RegExp(r'^#+\s*'), ''))

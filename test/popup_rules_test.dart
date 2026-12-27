@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/notify/collected_popup.dart';
 import 'package:saber/data/notify/popup_mails.dart';
 import 'package:saber/data/notify/mail_popup.dart';
 import 'package:saber/data/notify/popup_rules.dart';
@@ -50,12 +51,18 @@ void main() {
     expect(planWarnings(now, [(key: 'k', name: 'Musterstadt', warn: warn)], plan.state).any, isFalse);
   });
 
-  testWidgets('Mail-Fenster hat fünf Wege', (t) async {
-    await t.pumpWidget(MaterialApp(home: Scaffold(body: MailDialog(header: mail(1), more: 2))));
-    for (final k in ['mail-reply', 'mail-forward', 'mail-open', 'mail-delete', 'mail-later']) {
+  testWidgets('Ein Fenster für alle Nachrichten mit Wegen je Zeile', (t) async {
+    PopupEntry entry(String id) => PopupEntry(id: id, icon: Icons.mail_outline, title: 'Muster $id', text: 'Betreff', open: () async {}, reply: () async {}, forward: () async {}, delete: (_) async {});
+    CollectedPopup.instance.entries.value = [entry('a'), entry('b')];
+    addTearDown(() => CollectedPopup.instance.entries.value = const []);
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: CollectedDialog())));
+    expect(find.text('2 neue Nachrichten'), findsOneWidget);
+    for (final k in ['popup-open-0', 'popup-reply-0', 'popup-forward-0', 'popup-delete-0', 'popup-remove-1', 'popup-clear', 'popup-later']) {
       expect(find.byKey(Key(k)), findsOneWidget);
     }
-    expect(find.text('und 2 weitere'), findsOneWidget);
+    await t.tap(find.byKey(const Key('popup-remove-0')));
+    await t.pump();
+    expect(find.text('1 neue Nachricht'), findsOneWidget);
   });
 
   test('Neue Mails für das Sammelfenster: angehängt, ohne Doppelte, Inhalt abschaltbar', () {

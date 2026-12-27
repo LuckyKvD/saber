@@ -63,7 +63,7 @@ class HealthReportsCard extends StatelessWidget {
       ),
     );
     if (text == null || !context.mounted) return;
-    await _share(context, 'Gesamtbeurteilung', (_) => HealthReportPdf.verdict('Gesamtbeurteilung', text, now));
+    await _share(context, 'Gesamtbeurteilung', (_) async => HealthReportPdf.verdict('Gesamtbeurteilung', text, now, repo: repo, findings: await HealthFindings.list()));
   }
 
   @override
