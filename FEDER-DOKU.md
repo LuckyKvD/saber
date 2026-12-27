@@ -2595,7 +2595,7 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 ## Version 2.0.0 Beta – Spielpokale und „Alle Erfolge“
 
-* Über 80 Spielpokale für alle zehn Spiele, automatisch aus der Bestenliste. Feier nach der Partie (beim Flugspiel nach dem Flug), Teilen und Speichern wie bei den Gesundheitspokalen.
+* 161 Spielpokale für alle zehn Spiele, automatisch aus der Bestenliste. Feier nach der Partie (beim Flugspiel nach dem Flug), Teilen und Speichern wie bei den Gesundheitspokalen.
 * Spiele → Medaillensymbol: eigenes Pokalregal mit Datum und, soweit bekannt, Ort; abgeglichen über alle Geräte.
 * Beide Regale haben den Reiter „Alle Erfolge“: erreicht und offen, mit Bedingung.
 * Was beim ersten Start schon erreicht war, steht ohne Feier mit dem heutigen Datum im Regal. Die Bestenliste zählt je Gerät.
