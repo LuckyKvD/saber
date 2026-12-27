@@ -2647,3 +2647,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Nach dem Beurteilen eines Befunds erscheint ein Fenster mit der Bewertung und dem Ablageort.
 - Befunde: Antippen einer Art zeigt ihre Befunde; der Ordner wird über den Knopf rechts gewählt.
 - Auch bei offener Feder gibt es nur noch ein Fenster für neue Mails und App-Nachrichten.
+- Blutwerte im Vergleich: Spalte „Normal“ neben dem Wert, Legende „Wofür ist welcher Wert da?“, deutlich mehr erklärte Werte.
