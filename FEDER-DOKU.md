@@ -2607,3 +2607,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Neue E-Mail: Fenster mit Antworten, Weiterleiten, Öffnen, Später.
 * Wetter: zusätzlich Meldung bei mindestens 8° Unterschied der Höchstwerte von heute auf morgen.
 * Die Fenster erscheinen nur bei offener, entsperrter Feder (Wetter am Standort auch über anderen Apps).
+* Spielpokale zeigen den Namen des Spiels direkt an der Medaille (Regal, Übersicht, Fenster und Bild zum Teilen).

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/components/trophy_painter.dart';
+import 'package:saber/data/games/game_trophies.dart';
 import 'package:saber/data/move/achievements.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 import 'package:share_plus/share_plus.dart';
@@ -58,6 +59,8 @@ Future<List<int>> trophyImage(Trophy t, DateTime? day, {String? fontFamily}) asy
     p.dispose();
   }
 
+  final game = gameNameOf(t.id);
+  if (game != null) line(game, 48, color, weight: FontWeight.w700, gap: 4);
   line(t.title, 92, Colors.white, weight: FontWeight.w800);
   line(t.cheer, 46, const Color(0xFFDCE3F5), gap: 34);
   if (day != null) line('${day.day}.${day.month}.${day.year}', 36, const Color(0xFF9AA6C4));
@@ -146,6 +149,7 @@ Future<void> showTrophy(BuildContext context, Trophy t, DateTime? day) => showDi
       mainAxisSize: MainAxisSize.min,
       children: [
         TrophyIcon(t.tier, shape: t.shape, size: 120),
+        if (gameNameOf(t.id) case final game?) Text(game, style: Theme.of(d).textTheme.labelLarge),
         Text(t.title, style: Theme.of(d).textTheme.titleMedium),
         Text(t.cheer, textAlign: TextAlign.center),
         TrophyButtons(t, day),

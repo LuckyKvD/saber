@@ -43,6 +43,7 @@ Future<void> showGameTrophies(BuildContext context, List<GameTrophy> got) => sho
               builder: (_, v, child) => Transform.scale(scale: v, child: child),
               child: TrophyIconOf(t.trophy),
             ),
+            if (gameNameOf(t.trophy.id) case final game?) Text(game, style: Theme.of(d).textTheme.labelLarge),
             Text(t.trophy.title, style: Theme.of(d).textTheme.titleMedium),
             Text(t.trophy.cheer, textAlign: TextAlign.center),
             TrophyButtons(t.trophy, DateTime.now()),

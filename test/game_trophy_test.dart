@@ -11,6 +11,11 @@ import 'package:saber/pages/games/game_shelf.dart';
 import 'package:saber/pages/move/trophy_shelf.dart';
 
 void main() {
+  test('Jeder Spielpokal kennt sein Spiel', () {
+    expect(gameNameOf('g_sol_first'), 'Solitär');
+    expect(gameNameOf('walk'), isNull);
+  });
+
   test('Jedes Spiel hat mindestens acht Erfolge, alle Kennungen sind eindeutig', () {
     expect(gameTrophies.length, 11);
     expect(gameTrophies.values.every((l) => l.length >= 8), isTrue);

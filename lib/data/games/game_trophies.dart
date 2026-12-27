@@ -155,4 +155,12 @@ final Map<String, List<GameTrophy>> gameTrophies = {
   ],
 };
 
+final _gameNames = <String, String>{
+  for (final g in gameTrophies.entries)
+    for (final t in g.value) t.trophy.id: g.key,
+};
+
+/// Das Spiel zu einem Pokal; `null` bei Gesundheitspokalen.
+String? gameNameOf(String id) => _gameNames[id];
+
 GameTrophy? gameTrophyById(String id) => gameTrophies.values.expand((l) => l).where((t) => t.trophy.id == id).firstOrNull;

@@ -5,6 +5,7 @@ import 'package:saber/components/day_line.dart';
 import 'package:saber/components/trophy_share.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/diary.dart';
+import 'package:saber/data/games/game_trophies.dart';
 import 'package:saber/data/move/achievements.dart';
 
 typedef ShelfEntry = ({DateTime day, Trophy trophy, String? place});
@@ -238,7 +239,7 @@ class _TrophyShelfPageState extends State<TrophyShelfPage> {
             )
           : icon,
       title: Text(t.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-      subtitle: Text('${const ['Leicht', 'Mittel', 'Schwer', 'Sehr schwer'][t.tier.index]} · $how\n$when'),
+      subtitle: Text('${gameNameOf(t.id) == null ? '' : '${gameNameOf(t.id)} · '}${const ['Leicht', 'Mittel', 'Schwer', 'Sehr schwer'][t.tier.index]} · $how\n$when'),
       isThreeLine: true,
       trailing: open ? const Icon(Icons.lock_outline) : const Icon(Icons.check_circle, color: Color(0xFF2F9E44)),
       onTap: open ? null : () => showTrophy(context, t, days.first),
@@ -316,6 +317,8 @@ class _TrophyShelfPageState extends State<TrophyShelfPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 3),
                 child: Column(
                   children: [
+                    if (gameNameOf(e.trophy.id) case final game?)
+                      Text(game, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: small?.copyWith(fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
                     Text(e.trophy.title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: small?.copyWith(fontWeight: FontWeight.w700)),
                     Text('${e.day.day}.${e.day.month}.${e.day.year}', style: small),
                     if (e.place != null) Text('📍 ${e.place}', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: small),
