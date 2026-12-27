@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/diary.dart';
 import 'package:saber/components/trophy_painter.dart';
+import 'package:saber/components/trophy_share.dart';
 import 'package:saber/data/move/achievements.dart';
 
 const trophyColors = {
@@ -44,8 +45,11 @@ List<(IconData, Color, String)> dayFacts(DayLog log, {bool health = true}) {
 }
 
 class DayLine extends StatelessWidget {
-  const DayLine(this.log, {super.key, this.health = true, this.single = false});
+  const DayLine(this.log, {super.key, this.health = true, this.single = false, this.day});
   final DayLog log;
+
+  /// Der Tag der Bilanz; steht auf dem geteilten Pokalbild.
+  final DateTime? day;
 
   /// `false`: Gesundheitswerte und Pokale sind auf diesem Gerät ausgeblendet.
   final bool health;
@@ -57,7 +61,14 @@ class DayLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final chips = <Widget>[
       if (health)
-        for (final t in log.awarded) Tooltip(message: '${t.title}: ${t.cheer}', triggerMode: TooltipTriggerMode.tap, child: TrophyIcon(t.tier, shape: t.shape)),
+        for (final t in log.awarded)
+          Tooltip(
+            message: '${t.title}: ${t.cheer}',
+            child: GestureDetector(
+              onTap: () => showTrophy(context, t, day),
+              child: TrophyIcon(t.tier, shape: t.shape),
+            ),
+          ),
       for (final (icon, color, text) in dayFacts(log, health: health))
         Row(
           mainAxisSize: MainAxisSize.min,

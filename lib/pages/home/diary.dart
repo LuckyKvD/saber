@@ -721,7 +721,7 @@ class _DiaryPageState extends State<DiaryPage> {
       children: [
         if (loc != null) Text('Ort: ${loc.shownLabel}'),
         if (loc?.weather != null) Text(DiaryPlaces.weatherText(loc!.weather!), key: Key('diary-weather-$path')),
-        if (log != null) DayLine(log, health: stows.healthShow.value),
+        if (log != null) DayLine(log, health: stows.healthShow.value, day: day),
         if (items.isNotEmpty)
           Wrap(
             spacing: 6,
@@ -773,7 +773,7 @@ class _DiaryPageState extends State<DiaryPage> {
         ListTile(
           key: Key('diary-log-${d.day}'),
           title: Text('${d.day}.${d.month}.${d.year} · Tagesbilanz'),
-          subtitle: DayLine(dayLogs[d]!, health: stows.healthShow.value),
+          subtitle: DayLine(dayLogs[d]!, health: stows.healthShow.value, day: d),
           onTap: () => _openDay(d),
         ),
     ];

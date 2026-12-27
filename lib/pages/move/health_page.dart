@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/day_line.dart';
+import 'package:saber/components/trophy_share.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/achievements.dart';
 import 'package:saber/data/ai/ai_client.dart';
@@ -466,9 +467,19 @@ class _HealthPageState extends State<HealthPage> {
                           runSpacing: 6,
                           children: [
                             for (final t in trophiesFor(repo.state, _now).where((t) => !t.quiet))
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [TrophyIcon(t.tier, shape: t.shape, size: 34), const SizedBox(width: 4), Text(t.title, style: const TextStyle(fontWeight: FontWeight.w700))],
+                              InkWell(
+                                key: Key('trophy-${t.id}'),
+                                onTap: () => showTrophy(context, t, _now),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TrophyIcon(t.tier, shape: t.shape, size: 34),
+                                    const SizedBox(width: 4),
+                                    Text(t.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                    const SizedBox(width: 4),
+                                    const Icon(Icons.share, size: 14),
+                                  ],
+                                ),
                               ),
                           ],
                         ),

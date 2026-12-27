@@ -2585,3 +2585,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 ## Version 1.100.0 – Neue Pokale
 
 * 13 neue Erfolge (Schritte, Training, Schlaf, Kultur) und eigene Formen: Kelch oder Medaille mit Sinnbild, bei Gold mit Lorbeer, bei Diamant mit Funkeln.
+* Jeder Pokal lässt sich als Bild (1080 × 1350) teilen: in der Feier, in der Gesundheitsseite und in der Tagesbilanz antippen. Das Bild zeigt nur Pokal, Titel, Spruch und Datum.

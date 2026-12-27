@@ -1,0 +1,98 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:saber/components/day_line.dart';
+import 'package:saber/components/trophy_painter.dart';
+import 'package:saber/data/move/achievements.dart';
+import 'package:share_plus/share_plus.dart';
+
+/// Das Bild zum Teilen: 1080 × 1350 (4:5) passt ungeschnitten in Chats und Fotodienste.
+/// Es zeigt nur Pokal, Titel, Spruch und Datum, keine Messwerte.
+Future<List<int>> trophyImage(Trophy t, DateTime? day, {String? fontFamily}) async {
+  const w = 1080.0, h = 1350.0;
+  final color = trophyColors[t.tier]!;
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  const all = ui.Rect.fromLTWH(0, 0, w, h);
+  canvas.drawRect(
+    all,
+    ui.Paint()..shader = ui.Gradient.linear(ui.Offset.zero, const ui.Offset(w, h), const [Color(0xFF1B2340), Color(0xFF0B0F1F)]),
+  );
+  canvas.drawRect(all, ui.Paint()..shader = ui.Gradient.radial(const ui.Offset(w / 2, 520), 620, [color.withValues(alpha: 0.55), color.withValues(alpha: 0)]));
+  // Konfetti an festen Stellen, damit jedes Bild gleich sauber aussieht.
+  const dots = [Color(0xFFFF6B6B), Color(0xFFFFD43B), Color(0xFF51CF66), Color(0xFF4DABF7), Color(0xFFCC5DE8)];
+  for (var i = 0; i < 70; i++) {
+    final x = (i * 397 + 61) % 1040 + 20.0, y = (i * 211 + 37) % 1060 + 20.0;
+    // Die Mitte bleibt frei für den Pokal.
+    if ((x - w / 2).abs() < 360 && y > 130) continue;
+    canvas
+      ..save()
+      ..translate(x, y)
+      ..rotate(i * 0.7)
+      ..drawRRect(ui.RRect.fromLTRBR(-8, -16, 8, 16, const ui.Radius.circular(5)), ui.Paint()..color = dots[i % dots.length].withValues(alpha: 0.85))
+      ..restore();
+  }
+  canvas.drawCircle(const ui.Offset(w / 2, 520), 360, ui.Paint()..color = const Color(0xF2FFFFFF));
+  canvas
+    ..save()
+    ..translate(w / 2 - 290, 230);
+  TrophyPainter(t.tier, t.shape).paint(canvas, const ui.Size(580, 580));
+  canvas.restore();
+
+  var y = 940.0;
+  void line(String text, double size, Color c, {FontWeight weight = FontWeight.w400, double gap = 18}) {
+    final p = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(fontFamily: fontFamily, fontSize: size, color: c, fontWeight: weight, height: 1.25),
+      ),
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+    )..layout(minWidth: 940, maxWidth: 940);
+    p.paint(canvas, ui.Offset(70, y));
+    y += p.height + gap;
+    p.dispose();
+  }
+
+  line(t.title, 92, Colors.white, weight: FontWeight.w800);
+  line(t.cheer, 46, const Color(0xFFDCE3F5), gap: 34);
+  if (day != null) line('${day.day}.${day.month}.${day.year}', 36, const Color(0xFF9AA6C4));
+
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(w.round(), h.round());
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
+  picture.dispose();
+  image.dispose();
+  return png!.buffer.asUint8List();
+}
+
+Future<void> shareTrophy(Trophy t, DateTime? day) async {
+  final dir = Directory('${(await getTemporaryDirectory()).path}/trophy');
+  // Alte Bilder wegräumen, es bleibt höchstens eines liegen.
+  if (dir.existsSync()) dir.deleteSync(recursive: true);
+  dir.createSync(recursive: true);
+  final file = File('${dir.path}/Pokal-${t.id}.png')..writeAsBytesSync(await trophyImage(t, day));
+  await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')]));
+}
+
+/// Ein Pokal groß, mit dem Knopf zum Teilen.
+Future<void> showTrophy(BuildContext context, Trophy t, DateTime? day) => showDialog<void>(
+  context: context,
+  builder: (d) => AlertDialog(
+    key: const Key('trophy-detail'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TrophyIcon(t.tier, shape: t.shape, size: 120),
+        Text(t.title, style: Theme.of(d).textTheme.titleMedium),
+        Text(t.cheer, textAlign: TextAlign.center),
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(d), child: const Text('Schließen')),
+      FilledButton.icon(key: const Key('trophy-share'), onPressed: () => shareTrophy(t, day), icon: const Icon(Icons.share), label: const Text('Als Bild teilen')),
+    ],
+  ),
+);

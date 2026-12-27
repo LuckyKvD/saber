@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/day_line.dart';
+import 'package:saber/components/trophy_share.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/achievements.dart';
 import 'package:saber/data/move/move_config.dart';
@@ -92,6 +93,7 @@ Future<void> showTrophies(BuildContext context, List<(DateTime, Trophy)> open, D
                     TrophyIcon(t.tier, shape: t.shape, size: 96),
                     Text('${t.title} · ${day.day == now.day ? 'heute' : 'gestern'}', style: Theme.of(d).textTheme.titleMedium),
                     Text(t.cheer, textAlign: TextAlign.center),
+                    TextButton.icon(onPressed: () => shareTrophy(t, day), icon: const Icon(Icons.share, size: 18), label: const Text('Als Bild teilen')),
                   ],
                 ),
               ),

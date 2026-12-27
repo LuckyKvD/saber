@@ -4309,7 +4309,7 @@ class EditorState extends State<Editor> {
         ? shownArea
         : Column(
             children: [
-              ValueListenableBuilder(valueListenable: stows.healthShow, builder: (_, show, _) => DayLine(log, health: show, single: true)),
+              ValueListenableBuilder(valueListenable: stows.healthShow, builder: (_, show, _) => DayLine(log, health: show, single: true, day: Diary.parseName(Diary.baseName(coreInfo.filePath))?.day)),
               Expanded(child: shownArea),
             ],
           );

@@ -1,8 +1,11 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/trophy_painter.dart';
+import 'package:saber/components/trophy_share.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/move/achievements.dart';
@@ -46,6 +49,22 @@ void main() {
 
   test('Höhere Stufe verdrängt die niedrigere', () {
     expect(DayLog(trophies: const ['walk', 'ten', 'hike']).awarded.map((t) => t.id), ['hike']);
+  });
+
+  testWidgets('Bild zum Teilen ist ein PNG im Format 4:5', (t) async {
+    await t.runAsync(() async {
+      // Echte Schrift für das Musterbild, sofern der Rechner sie hat.
+      final font = File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+      if (font.existsSync()) {
+        await (FontLoader('Muster')..addFont(Future.value(ByteData.sublistView(font.readAsBytesSync())))).load();
+      }
+      final png = await trophyImage(Trophy.all['hike']!, sunday, fontFamily: 'Muster');
+      final codec = await ui.instantiateImageCodec(Uint8List.fromList(png));
+      final image = (await codec.getNextFrame()).image;
+      expect((image.width, image.height), (1080, 1350));
+      Directory('build/summary').createSync(recursive: true);
+      File('build/summary/share.png').writeAsBytesSync(png);
+    });
   });
 
   testWidgets('Jeder Pokal lässt sich zeichnen (Musterblatt unter build/summary)', (t) async {

@@ -44,4 +44,4 @@ jobs:
       - name: Musterblatt zum Ansehen (als Text im Protokoll)
         if: always()
         run: |
-          [ -f build/summary/trophies.png ] && base64 -w 2000 build/summary/trophies.png | sed "s/^/PNG:/" || true
+          [ -f build/summary/share.png ] && base64 -w 2000 build/summary/share.png | sed "s/^/PNG:/" || true
