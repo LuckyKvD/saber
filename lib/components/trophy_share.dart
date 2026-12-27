@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/components/trophy_painter.dart';
 import 'package:saber/data/move/achievements.dart';
+import 'package:saver_gallery/saver_gallery.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// Das Bild zum Teilen: 1080 × 1350 (4:5) passt ungeschnitten in Chats und Fotodienste.
@@ -68,16 +70,64 @@ Future<List<int>> trophyImage(Trophy t, DateTime? day, {String? fontFamily}) asy
   return png!.buffer.asUint8List();
 }
 
-Future<void> shareTrophy(Trophy t, DateTime? day) async {
-  final dir = Directory('${(await getTemporaryDirectory()).path}/trophy');
-  // Alte Bilder wegräumen, es bleibt höchstens eines liegen.
-  if (dir.existsSync()) dir.deleteSync(recursive: true);
-  dir.createSync(recursive: true);
-  final file = File('${dir.path}/Pokal-${t.id}.png')..writeAsBytesSync(await trophyImage(t, day));
-  await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')]));
+/// Teilt das Bild; ein Fehler wird gezeigt statt verschluckt.
+Future<void> shareTrophy(BuildContext context, Trophy t, DateTime? day) async {
+  try {
+    final dir = Directory('${(await getTemporaryDirectory()).path}/trophy');
+    // Alte Bilder wegräumen, es bleibt höchstens eines liegen.
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+    dir.createSync(recursive: true);
+    final file = File('${dir.path}/Pokal-${t.id}.png')..writeAsBytesSync(await trophyImage(t, day));
+    await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'image/png')]));
+  } on Object catch (e) {
+    if (context.mounted) await _tell(context, 'Teilen hat nicht geklappt (${e.runtimeType}). „In Galerie speichern“ geht als Ausweg.');
+  }
 }
 
-/// Ein Pokal groß, mit dem Knopf zum Teilen.
+/// Legt das Bild direkt in der Galerie ab (Album „Feder“).
+Future<void> saveTrophy(BuildContext context, Trophy t, DateTime? day) async {
+  var ok = false;
+  try {
+    final at = day ?? DateTime.now();
+    final result = await SaverGallery.saveImage(
+      Uint8List.fromList(await trophyImage(t, day)),
+      fileName: 'Pokal-${t.id}-${at.year}-${at.month}-${at.day}.png',
+      albumPath: 'Feder',
+      skipIfExists: false,
+    );
+    ok = result.isSuccess;
+  } on Object {
+    ok = false;
+  }
+  if (context.mounted) await _tell(context, ok ? 'Gespeichert: in der Galerie im Album „Feder“.' : 'Speichern hat nicht geklappt.');
+}
+
+Future<void> _tell(BuildContext context, String text) => showDialog<void>(
+  context: context,
+  builder: (d) => AlertDialog(
+    content: Text(text),
+    actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))],
+  ),
+);
+
+/// Die beiden Knöpfe unter einem Pokal.
+class TrophyButtons extends StatelessWidget {
+  const TrophyButtons(this.trophy, this.day, {super.key});
+  final Trophy trophy;
+  final DateTime? day;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    spacing: 4,
+    children: [
+      TextButton.icon(key: const Key('trophy-share'), onPressed: () => shareTrophy(context, trophy, day), icon: const Icon(Icons.share, size: 18), label: const Text('Teilen')),
+      TextButton.icon(key: const Key('trophy-save'), onPressed: () => saveTrophy(context, trophy, day), icon: const Icon(Icons.download, size: 18), label: const Text('In Galerie speichern')),
+    ],
+  );
+}
+
+/// Ein Pokal groß, mit Teilen und Speichern.
 Future<void> showTrophy(BuildContext context, Trophy t, DateTime? day) => showDialog<void>(
   context: context,
   builder: (d) => AlertDialog(
@@ -88,11 +138,11 @@ Future<void> showTrophy(BuildContext context, Trophy t, DateTime? day) => showDi
         TrophyIcon(t.tier, shape: t.shape, size: 120),
         Text(t.title, style: Theme.of(d).textTheme.titleMedium),
         Text(t.cheer, textAlign: TextAlign.center),
+        TrophyButtons(t, day),
       ],
     ),
     actions: [
       TextButton(onPressed: () => Navigator.pop(d), child: const Text('Schließen')),
-      FilledButton.icon(key: const Key('trophy-share'), onPressed: () => shareTrophy(t, day), icon: const Icon(Icons.share), label: const Text('Als Bild teilen')),
     ],
   ),
 );

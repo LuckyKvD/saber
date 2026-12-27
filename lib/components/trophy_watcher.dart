@@ -93,7 +93,7 @@ Future<void> showTrophies(BuildContext context, List<(DateTime, Trophy)> open, D
                     TrophyIcon(t.tier, shape: t.shape, size: 96),
                     Text('${t.title} · ${day.day == now.day ? 'heute' : 'gestern'}', style: Theme.of(d).textTheme.titleMedium),
                     Text(t.cheer, textAlign: TextAlign.center),
-                    TextButton.icon(onPressed: () => shareTrophy(t, day), icon: const Icon(Icons.share, size: 18), label: const Text('Als Bild teilen')),
+                    TrophyButtons(t, day),
                   ],
                 ),
               ),

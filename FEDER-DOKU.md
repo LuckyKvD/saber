@@ -2591,3 +2591,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 * Gesundheit → Pokalsymbol oben (oder Kachel „Pokalregal“): alle Erfolge nach Monaten im Regal, mit Datum und, soweit bekannt, Ort. Antippen öffnet den Pokal mit „Als Bild teilen“.
 * Quelle ist die Tagesbilanz, die über den Abgleich auf allen Geräten gleich ist. Der Ort ist der Ort, an dem der Pokal festgestellt wurde, ersatzweise der Ort des Tagebucheintrags. Er erscheint nicht auf dem geteilten Bild.
+* Jedes Pokalbild lässt sich auch direkt in die Galerie speichern; ein Fehler beim Teilen wird angezeigt.
