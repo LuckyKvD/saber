@@ -36,7 +36,7 @@ object FederPopup {
     /** Von der Aktivität gesetzt: Feder ist sichtbar. */
     @Volatile var foreground = false
 
-    /** Aus dem Fenster gewählt: „reply“ oder „forward“; Feder holt es beim nächsten Öffnen ab. */
+    /** Aus dem Fenster gewählt: „reply“, „forward“ oder „delete“; Feder holt es beim nächsten Öffnen ab. */
     @Volatile var mailAction: String? = null
     @Volatile var mailShown = false
     /** Tag, an dem das Geburtstagsfenster im Hintergrund gezeigt wurde. */
@@ -195,6 +195,7 @@ class FederPopupActivity : Activity() {
         if (item.kind == "mail") {
             button("Antworten") { unlocked { open(item, "reply") } }
             button("Weiterleiten") { unlocked { open(item, "forward") } }
+            button("Löschen") { unlocked { open(item, "delete") } }
         }
         button(if (item.kind == "birthday") "Schön!" else "Später") { next() }
         val width = (resources.displayMetrics.widthPixels * 0.86f).toInt().coerceAtMost(PhoneUi.dp(this, 420))

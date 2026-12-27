@@ -31,9 +31,9 @@ class NewMailTracker {
   }
 }
 
-enum MailChoice { reply, forward, open, later }
+enum MailChoice { reply, forward, open, delete, later }
 
-/// Fenster bei neuer E-Mail: Antworten, Weiterleiten, Öffnen oder Später. Nur bei offener, entsperrter Feder.
+/// Fenster bei neuer E-Mail: Antworten, Weiterleiten, Öffnen, Löschen oder Später. Nur bei offener, entsperrter Feder.
 class MailPopup {
   MailPopup._();
   static final instance = MailPopup._();
@@ -51,6 +51,22 @@ class MailPopup {
     if (plan != null) await plan.run(sync);
   }
 
+  /// Legt die Mail in den Papierkorb; ohne Papierkorb wird vor dem endgültigen Löschen gefragt.
+  Future<void> _trash(BuildContext context, MailDb db, List<MailAccount> accounts, MailHeader h) async {
+    final account = accounts.where((a) => a.id == h.acc).firstOrNull;
+    if (account == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String t) => messenger.showSnackBar(SnackBar(content: Text(t)));
+    try {
+      final plan = await planMailAction(context, MailAction.trash, h, account, db.folders(account.id));
+      if (plan == null) return;
+      await plan.run(MailSync(account, db));
+      say(plan.doneText);
+    } catch (_) {
+      say('Die Mail konnte nicht gelöscht werden.');
+    }
+  }
+
   Future<void> check(MailDb db, List<MailAccount> accounts) async {
     // Im Hintergrund nichts abhaken: so kommt das Fenster beim Zurückkehren.
     if (_showing || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed || AppLock.isLocked.value) return;
@@ -63,6 +79,19 @@ class MailPopup {
       // „Antworten“/„Weiterleiten“ aus dem Hintergrund-Fenster: neueste ungelesene Mail.
       final sorted = [...inbox]..sort((a, b) => b.date.compareTo(a.date));
       final h = sorted.firstWhere((h) => !h.seen, orElse: () => sorted.first);
+      if (state.mail == 'delete') {
+        // Das Fenster im Hintergrund kennt die Mail nicht sicher: erst zeigen, dann löschen.
+        final ctx = kinoNavigatorKey.currentState?.overlay?.context;
+        if (ctx == null || !ctx.mounted || h.seen) return;
+        _showing = true;
+        try {
+          final yes = await showDialog<bool>(useRootNavigator: false, context: ctx, builder: (_) => MailDeleteDialog(header: h));
+          if (yes == true && ctx.mounted) await _trash(ctx, db, accounts, h);
+        } finally {
+          _showing = false;
+        }
+        return;
+      }
       await _openMail(db, accounts, h, state.mail == 'forward' ? ComposeKind.weiterleiten : ComposeKind.antwort);
       return;
     }
@@ -82,6 +111,10 @@ class MailPopup {
           builder: (_) => MailDialog(header: h, more: fresh.length - 1),
         );
         if (choice == null || choice == MailChoice.later) continue;
+        if (choice == MailChoice.delete) {
+          if (ctx.mounted) await _trash(ctx, db, accounts, h);
+          continue;
+        }
         final kind = switch (choice) {
           MailChoice.reply => ComposeKind.antwort,
           MailChoice.forward => ComposeKind.weiterleiten,
@@ -117,6 +150,7 @@ class MailDialog extends StatelessWidget {
         ],
       ),
       actions: [
+        TextButton(key: const Key('mail-delete'), onPressed: () => Navigator.pop(context, MailChoice.delete), child: Text('Löschen', style: TextStyle(color: cs.error))),
         TextButton(key: const Key('mail-later'), onPressed: () => Navigator.pop(context, MailChoice.later), child: const Text('Später')),
         TextButton(key: const Key('mail-forward'), onPressed: () => Navigator.pop(context, MailChoice.forward), child: const Text('Weiterleiten')),
         TextButton(key: const Key('mail-reply'), onPressed: () => Navigator.pop(context, MailChoice.reply), child: const Text('Antworten')),
@@ -124,4 +158,21 @@ class MailDialog extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Rückfrage zu „Löschen“ aus dem Hintergrund-Fenster, mit Absender und Betreff.
+class MailDeleteDialog extends StatelessWidget {
+  const MailDeleteDialog({super.key, required this.header});
+
+  final MailHeader header;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Diese Mail löschen?'),
+    content: Text('${header.fromLabel}\n${header.subject.isEmpty ? '(ohne Betreff)' : header.subject}', maxLines: 8, overflow: TextOverflow.ellipsis),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
+      FilledButton(key: const Key('mail-delete-confirm'), onPressed: () => Navigator.pop(context, true), child: const Text('Löschen')),
+    ],
+  );
 }

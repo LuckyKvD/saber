@@ -49,9 +49,9 @@ void main() {
     expect(planWarnings(now, [(key: 'k', name: 'Musterstadt', warn: warn)], plan.state).any, isFalse);
   });
 
-  testWidgets('Mail-Fenster hat vier Wege', (t) async {
+  testWidgets('Mail-Fenster hat fünf Wege', (t) async {
     await t.pumpWidget(MaterialApp(home: Scaffold(body: MailDialog(header: mail(1), more: 2))));
-    for (final k in ['mail-reply', 'mail-forward', 'mail-open', 'mail-later']) {
+    for (final k in ['mail-reply', 'mail-forward', 'mail-open', 'mail-delete', 'mail-later']) {
       expect(find.byKey(Key(k)), findsOneWidget);
     }
     expect(find.text('und 2 weitere'), findsOneWidget);
