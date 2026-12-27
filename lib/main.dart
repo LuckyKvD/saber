@@ -847,6 +847,7 @@ class const App({super.key}) extends StatefulWidget {
               ListTile(key: const Key('shared-pdf-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen'), subtitle: const Text('Ordner wählen, PDF bleibt unverändert'), onTap: () => Navigator.pop(d, 'library')),
               ListTile(key: const Key('shared-pdf-note'), leading: const Icon(Icons.edit_note), title: const Text('Als Notiz bearbeiten'), subtitle: const Text('Zum Schreiben und Unterschreiben'), onTap: () => Navigator.pop(d, 'note')),
               ...findingTiles(d, 'shared-pdf'),
+              saveToTile(d, 'shared-pdf'),
               const Divider(),
               ListTile(key: const Key('shared-pdf-archive'), leading: const Icon(Icons.inventory_2_outlined), title: const Text('Ins Archiv'), subtitle: const Text('Mit Fingerabdruck und PIN, für die Suche'), onTap: () => Navigator.pop(d, 'archive')),
               ListTile(key: const Key('shared-pdf-event'), leading: const Icon(Icons.event), title: const Text('An einen Termin hängen'), onTap: () => Navigator.pop(d, 'event')),
@@ -860,6 +861,12 @@ class const App({super.key}) extends StatefulWidget {
           final bytes = await File(filePath).readAsBytes();
           final c6 = kinoNavigatorKey.currentContext;
           if (c6 != null && c6.mounted) await fileAsFinding(c6, kind, bytes);
+          return;
+        }
+        if (what == 'save') {
+          final bytes = await File(filePath).readAsBytes();
+          final c7 = kinoNavigatorKey.currentContext;
+          if (c7 != null && c7.mounted) await saveToChosen(c7, p.basename(filePath), bytes);
           return;
         }
         if (what == 'archive') {

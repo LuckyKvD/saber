@@ -286,6 +286,7 @@ class ExternalFiles with WidgetsBindingObserver {
               ListTile(key: const Key('extern-pdf-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen'), subtitle: const Text('Ordner wählen, dann dort öffnen'), onTap: () => Navigator.pop(d, 'library')),
               ListTile(key: const Key('extern-pdf-view'), leading: const Icon(Icons.visibility_outlined), title: const Text('Nur ansehen'), subtitle: const Text('Bleibt am Originalort, nicht in der Lesestube'), onTap: () => Navigator.pop(d, 'view')),
               ...findingTiles(d, 'extern-pdf'),
+              saveToTile(d, 'extern-pdf'),
             ],
           ),
         );
@@ -294,6 +295,12 @@ class ExternalFiles with WidgetsBindingObserver {
           final bytes = await PdfLabNative.read(info.uri);
           final c3 = kinoNavigatorKey.currentContext;
           if (c3 != null && c3.mounted) await fileAsFinding(c3, kind, bytes);
+          return;
+        }
+        if (what == 'save') {
+          final bytes = await PdfLabNative.read(info.uri);
+          final c4 = kinoNavigatorKey.currentContext;
+          if (c4 != null && c4.mounted) await saveToChosen(c4, info.name, bytes);
           return;
         }
         if (what == 'library') {

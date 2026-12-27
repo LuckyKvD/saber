@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/ai/ai_client.dart';
@@ -18,6 +21,28 @@ List<Widget> findingTiles(BuildContext dialog, String keyPrefix) => [
   ])
     ListTile(key: Key('$keyPrefix-finding-${kind.name}'), leading: Icon(icon), title: Text(title), onTap: () => Navigator.pop(dialog, 'finding-${kind.name}')),
 ];
+
+/// Vierter Weg: die PDF an einen selbst gewählten Ort kopieren. Rückgabewert `save`.
+Widget saveToTile(BuildContext dialog, String keyPrefix) => ListTile(
+  key: Key('$keyPrefix-save'),
+  leading: const Icon(Icons.save_alt),
+  title: const Text('Ziel auswählen …'),
+  subtitle: const Text('Ordner im Hauptspeicher oder auf der SD-Karte'),
+  onTap: () => Navigator.pop(dialog, 'save'),
+);
+
+/// Öffnet die Ordnerauswahl von Android und speichert dort eine Kopie.
+Future<void> saveToChosen(BuildContext context, String name, Uint8List pdf) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  String? message;
+  try {
+    final path = await FilePicker.saveFile(fileName: name.toLowerCase().endsWith('.pdf') ? name : '$name.pdf', bytes: pdf);
+    if (path != null) message = 'Gespeichert.';
+  } on Object {
+    message = 'Die PDF konnte dort nicht gespeichert werden.';
+  }
+  if (message != null) messenger?.showSnackBar(SnackBar(content: Text(message)));
+}
 
 /// Die gewählte Befundart oder `null`, wenn etwas anderes gewählt wurde.
 FindingKind? findingChoice(String choice) => FindingKind.values.where((k) => choice == 'finding-${k.name}').firstOrNull;
