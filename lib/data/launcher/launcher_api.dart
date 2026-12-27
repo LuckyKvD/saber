@@ -132,13 +132,14 @@ abstract class LauncherApi {
   }
 
   /// Was im Hintergrund-Fenster passiert ist: gewählte Mail-Aktion und ob schon ein Mail-Fenster da war.
-  static Future<({String? mail, bool mailShown})> takePopupState() async {
-    if (!supported) return (mail: null, mailShown: false);
+  static Future<({String? mail, String? key, List<String> deletes, bool mailShown})> takePopupState() async {
+    const nothing = (mail: null, key: null, deletes: <String>[], mailShown: false);
+    if (!supported) return nothing;
     try {
       final m = await _channel.invokeMapMethod<String, Object?>('takePopupState');
-      return (mail: m?['mail'] as String?, mailShown: m?['mailShown'] == true);
+      return (mail: m?['mail'] as String?, key: m?['key'] as String?, deletes: [...((m?['deletes'] as List?) ?? const []).whereType<String>()], mailShown: m?['mailShown'] == true);
     } catch (_) {
-      return (mail: null, mailShown: false);
+      return nothing;
     }
   }
 

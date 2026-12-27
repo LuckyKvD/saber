@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
+import 'package:saber/data/notify/popup_mails.dart';
 import 'package:saber/data/notify/mail_popup.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/mail/mail_account.dart';
@@ -118,6 +119,7 @@ Future<void> showMailNotice(List<MailHeader> fresh) async {
   final t = mailNoticeText(fresh, withContent: stows.mailNotifyContent.value);
   final platform = Notices.instance.platform;
   await platform.init();
+  await writePopupMails(fresh, withContent: stows.mailNotifyContent.value);
   await platform.show(
     NoticeRequest(id: mailNoticeId, title: t.title, body: t.body, lines: t.lines, channel: NoticeChannel.mail, payload: const {'k': 'm'}),
   );

@@ -10,6 +10,7 @@ import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
 import 'package:saber/data/mail/mail_service.dart';
 import 'package:saber/data/mail/mail_sync.dart';
+import 'package:saber/data/notify/popup_mails.dart';
 import 'package:saber/data/notify/popup_rules.dart';
 import 'package:saber/pages/mail/mail_actions.dart';
 import 'package:saber/pages/mail/mail_compose_page.dart';
@@ -75,24 +76,19 @@ class MailPopup {
     if (_showing) return;
     final inbox = [for (final a in accounts) ...db.unifiedInbox([a.id], limit: 20)];
     var fresh = _tracker.fresh(inbox);
-    if (state.mail != null && inbox.isNotEmpty) {
-      // „Antworten“/„Weiterleiten“ aus dem Hintergrund-Fenster: neueste ungelesene Mail.
-      final sorted = [...inbox]..sort((a, b) => b.date.compareTo(a.date));
-      final h = sorted.firstWhere((h) => !h.seen, orElse: () => sorted.first);
-      if (state.mail == 'delete') {
-        // Das Fenster im Hintergrund kennt die Mail nicht sicher: erst zeigen, dann löschen.
+    if (state.deletes.isNotEmpty) {
+      // Im Sammelfenster gelöscht: jetzt ausführen, genau die gewählten Mails.
+      final all = [for (final a in accounts) ...db.unifiedInbox([a.id], limit: 200)];
+      for (final h in all.where((h) => state.deletes.contains(popupMailKey(h)))) {
         final ctx = kinoNavigatorKey.currentState?.overlay?.context;
-        if (ctx == null || !ctx.mounted || h.seen) return;
-        _showing = true;
-        try {
-          final yes = await showDialog<bool>(useRootNavigator: false, context: ctx, builder: (_) => MailDeleteDialog(header: h));
-          if (yes == true && ctx.mounted) await _trash(ctx, db, accounts, h);
-        } finally {
-          _showing = false;
-        }
-        return;
+        if (ctx == null || !ctx.mounted) break;
+        await _trash(ctx, db, accounts, h);
       }
-      await _openMail(db, accounts, h, state.mail == 'forward' ? ComposeKind.weiterleiten : ComposeKind.antwort);
+      fresh = [for (final h in fresh) if (!state.deletes.contains(popupMailKey(h))) h];
+    }
+    if (state.mail != null && state.key != null) {
+      final h = [for (final a in accounts) ...db.unifiedInbox([a.id], limit: 200)].where((h) => popupMailKey(h) == state.key).firstOrNull;
+      if (h != null) await _openMail(db, accounts, h, state.mail == 'forward' ? ComposeKind.weiterleiten : ComposeKind.antwort);
       return;
     }
     // Schon im Hintergrund-Fenster gezeigt: nicht noch einmal.
@@ -158,21 +154,4 @@ class MailDialog extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Rückfrage zu „Löschen“ aus dem Hintergrund-Fenster, mit Absender und Betreff.
-class MailDeleteDialog extends StatelessWidget {
-  const MailDeleteDialog({super.key, required this.header});
-
-  final MailHeader header;
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Diese Mail löschen?'),
-    content: Text('${header.fromLabel}\n${header.subject.isEmpty ? '(ohne Betreff)' : header.subject}', maxLines: 8, overflow: TextOverflow.ellipsis),
-    actions: [
-      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Abbrechen')),
-      FilledButton(key: const Key('mail-delete-confirm'), onPressed: () => Navigator.pop(context, true), child: const Text('Löschen')),
-    ],
-  );
 }

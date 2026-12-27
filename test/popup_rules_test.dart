@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/notify/popup_mails.dart';
 import 'package:saber/data/notify/mail_popup.dart';
 import 'package:saber/data/notify/popup_rules.dart';
 import 'package:saber/data/prefs.dart';
@@ -55,5 +56,14 @@ void main() {
       expect(find.byKey(Key(k)), findsOneWidget);
     }
     expect(find.text('und 2 weitere'), findsOneWidget);
+  });
+
+  test('Neue Mails für das Sammelfenster: angehängt, ohne Doppelte, Inhalt abschaltbar', () {
+    final a = mergePopupMails(const [], [mail(1), mail(2)], withContent: true);
+    expect(a.map((m) => m['key']), [popupMailKey(mail(1)), popupMailKey(mail(2))]);
+    final b = mergePopupMails(a, [mail(2), mail(3)], withContent: false);
+    expect(b, hasLength(3));
+    expect(b.last['from'], '');
+    expect(mergePopupMails(b, [mail(4)], withContent: true, max: 2), hasLength(2));
   });
 }

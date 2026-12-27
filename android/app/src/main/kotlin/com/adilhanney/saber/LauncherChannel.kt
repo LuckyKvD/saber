@@ -242,8 +242,9 @@ class LauncherChannel(private val activity: Activity) {
                         result.success(null)
                     }
                     "takePopupState" -> {
-                        result.success(mapOf("mail" to FederPopup.mailAction, "mailShown" to FederPopup.mailShown))
+                        result.success(mapOf("mail" to FederPopup.mailAction, "key" to FederPopup.mailKey, "mailShown" to FederPopup.mailShown, "deletes" to FederPopup.takeDeletes(activity)))
                         FederPopup.mailAction = null
+                        FederPopup.mailKey = null
                         FederPopup.mailShown = false
                     }
                     "canOverlay" -> result.success(android.provider.Settings.canDrawOverlays(activity))

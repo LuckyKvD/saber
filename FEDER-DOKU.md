@@ -2629,3 +2629,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Die KI bekommt Aktivitäten, Gesundheitsdaten, Vorhaben und freie Zeitfenster, keine Terminnamen. Der Plan entsteht beim ersten Öffnen von Feder in der Woche.
 * Montags eine Meldung (Uhrzeit wählbar) und ein Fenster. Die Meldung enthält nur Zeiten und Vorhaben, keine Gesundheitswerte; sie wird beim letzten Öffnen davor berechnet.
 * Berichte: „Gesamtbeurteilung (1–2 Seiten)“ verknüpft Arztberichte, EKG-Einordnungen, Blutwerte über die Jahre und Messwerte, mit Auffälligkeiten und Fragen an den Arzt. Entsteht nur auf Knopfdruck nach Rückfrage.
+
+## Version 2.5.0 – Sammelfenster
+
+* Meldungen im Hintergrund und auf dem Sperrbildschirm stehen in einem Fenster als Liste, nach App gebündelt, neueste zuerst (bis 200).
+* „Alle wegdrücken“ leert den Stapel, „✕“ einen Eintrag, „Später“ schließt nur.
+* Feder-Mails stehen einzeln mit Öffnen, Antworten, Weiterleiten und Löschen. Gelöscht wird (Papierkorb) beim nächsten Öffnen von Feder.
+* Gesperrt ohne Freigabe des Inhalts: nur die Anzahl je Art.
