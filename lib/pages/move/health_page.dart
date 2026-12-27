@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/components/trophy_share.dart';
+import 'package:saber/pages/move/trophy_shelf.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/achievements.dart';
 import 'package:saber/data/ai/ai_client.dart';
@@ -100,6 +101,8 @@ class _HealthPageState extends State<HealthPage> {
     await MoveHealthService.writeWidget(repo, _now);
     await HealthStripModel.refresh();
   }
+
+  void _shelf() => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TrophyShelfPage())));
 
   Future<void> _goals() async {
     final g = HealthGoals.of(repo.state);
@@ -425,7 +428,10 @@ class _HealthPageState extends State<HealthPage> {
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Gesundheit'),
-        actions: [IconButton(key: const Key('health-settings'), tooltip: 'Einstellungen', icon: const Icon(Icons.settings_outlined), onPressed: () => unawaited(_settings()))],
+        actions: [
+          IconButton(key: const Key('health-shelf'), tooltip: 'Pokalregal', icon: const Icon(Icons.emoji_events_outlined), onPressed: _shelf),
+          IconButton(key: const Key('health-settings'), tooltip: 'Einstellungen', icon: const Icon(Icons.settings_outlined), onPressed: () => unawaited(_settings())),
+        ],
         bottom: const TabBar(
           // Alle vier müssen auch auf schmalen Schirmen sichtbar sein.
           labelPadding: EdgeInsets.symmetric(horizontal: 2),
@@ -452,6 +458,16 @@ class _HealthPageState extends State<HealthPage> {
                   children: [
                     tab('ueberblick', [
                       DueCard(repo: repo, now: _now),
+                      Card(
+                        child: ListTile(
+                          key: const Key('health-shelf-tile'),
+                          leading: const TrophyIcon(TrophyTier.gold, size: 36),
+                          title: const Text('Pokalregal'),
+                          subtitle: const Text('Alle Erfolge mit Datum und Ort'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: _shelf,
+                        ),
+                      ),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),

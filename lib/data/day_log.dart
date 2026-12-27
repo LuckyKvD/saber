@@ -20,7 +20,7 @@ import 'package:saber/data/weather/weather_service.dart';
 /// eigene Datei `/_Tagesbilanz/<Tag>.<Gerät>.json`; angezeigt wird die Zusammenführung aller Geräte.
 /// Geschrieben werden nur heute und gestern, ältere Tage ändern sich nicht mehr.
 class DayLog {
-  DayLog({this.health = const {}, this.weather, this.weatherAt = 0, this.films = const {}, this.reads = const {}, this.trophies = const []});
+  DayLog({this.health = const {}, this.weather, this.weatherAt = 0, this.films = const {}, this.reads = const {}, this.trophies = const [], this.places = const {}});
 
   /// Schritte, Blutdruck (Liste), Puls, Sauerstoff, Temperatur, Gewicht.
   final Map<String, Object> health;
@@ -30,6 +30,9 @@ class DayLog {
   /// Titel → Fortschritt in Prozent (100 = zu Ende gesehen bzw. gelesen).
   final Map<String, int> films, reads;
   final List<String> trophies;
+
+  /// Pokal → Ort und Zeitpunkt, an dem er festgestellt wurde.
+  final Map<String, (String, int)> places;
 
   bool get isEmpty => health.isEmpty && weather == null && films.isEmpty && reads.isEmpty;
 
@@ -51,6 +54,7 @@ class DayLog {
     'films': films,
     'reads': reads,
     'trophies': trophies,
+    if (places.isNotEmpty) 'places': {for (final e in places.entries) e.key: [e.value.$1, e.value.$2]},
   };
 
   static DayLog fromJson(Object? j) {
@@ -72,6 +76,11 @@ class DayLog {
       films: ints(j['films']),
       reads: ints(j['reads']),
       trophies: [for (final t in j['trophies'] as List? ?? const []) '$t'],
+      places: {
+        if (j['places'] case final Map m?)
+          for (final e in m.entries)
+            if (e.value case [final String p, final num at]) '${e.key}': (p, at.toInt()),
+      },
     );
   }
 
@@ -91,6 +100,12 @@ class DayLog {
       films: max(films, o.films),
       reads: max(reads, o.reads),
       trophies: {...trophies, ...o.trophies}.toList(),
+      // Je Pokal zählt die früheste Feststellung.
+      places: {
+        ...places,
+        for (final e in o.places.entries)
+          if (places[e.key] == null || places[e.key]!.$2 > e.value.$2) e.key: e.value,
+      },
     );
   }
 }
@@ -129,6 +144,29 @@ abstract class DayLogs {
       out[d] = out[d]?.merge(part) ?? part;
     }
     return out;
+  }
+
+  /// Alle Tage mit Bilanz, über alle Geräte zusammengeführt.
+  static Future<Map<DateTime, DayLog>> all() async {
+    final out = <DateTime, DayLog>{};
+    for (final (day, name) in _files()) {
+      final d = DateTime.parse(day);
+      final part = await _readFile(name);
+      out[d] = out[d]?.merge(part) ?? part;
+    }
+    return out;
+  }
+
+  /// Der zuletzt bekannte Ortsname, sofern die Position vom selben Tag stammt.
+  static String? placeFrom(String weatherHome, DateTime day) {
+    try {
+      final j = jsonDecode(weatherHome) as Map<String, dynamic>;
+      final p = j['p'], t = j['t'];
+      if (p is! String || p.isEmpty || t is! num) return null;
+      return moveDateKey(DateTime.fromMillisecondsSinceEpoch(t.toInt())) == moveDateKey(day) ? p : null;
+    } on Object {
+      return null;
+    }
   }
 
   static Future<DayLog?> read(DateTime day) async {
@@ -234,7 +272,15 @@ abstract class DayLogs {
         if (merged.isEmpty) continue;
         final everything = all.merge(merged);
         final trophies = [for (final t in trophiesFor(repo.state, day, read: everything.reads.isNotEmpty, film: everything.films.isNotEmpty)) t.id];
-        final next = DayLog(health: {...old.health, ...fresh.health}, weather: merged.weather, weatherAt: merged.weatherAt, films: merged.films, reads: merged.reads, trophies: trophies);
+        // Der Ort gehört nur zu Pokalen, die gerade erst dazugekommen sind.
+        final place = placeFrom(stows.weatherHome.value, day);
+        final places = {
+          ...old.places,
+          if (place != null)
+            for (final t in trophies)
+              if (!all.trophies.contains(t)) t: (place, at.millisecondsSinceEpoch),
+        };
+        final next = DayLog(health: {...old.health, ...fresh.health}, weather: merged.weather, weatherAt: merged.weatherAt, films: merged.films, reads: merged.reads, trophies: trophies, places: places);
         final text = jsonEncode(next.toJson());
         if (text != jsonEncode(old.toJson())) await FileManager.writeFile('$folder/$name', utf8.encode(text), awaitWrite: true);
       }

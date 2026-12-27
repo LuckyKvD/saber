@@ -2586,3 +2586,8 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 * 13 neue Erfolge (Schritte, Training, Schlaf, Kultur) und eigene Formen: Kelch oder Medaille mit Sinnbild, bei Gold mit Lorbeer, bei Diamant mit Funkeln.
 * Jeder Pokal lässt sich als Bild (1080 × 1350) teilen: in der Feier, in der Gesundheitsseite und in der Tagesbilanz antippen. Das Bild zeigt nur Pokal, Titel, Spruch und Datum.
+
+## Version 1.101.0 – Pokalregal
+
+* Gesundheit → Pokalsymbol oben (oder Kachel „Pokalregal“): alle Erfolge nach Monaten im Regal, mit Datum und, soweit bekannt, Ort. Antippen öffnet den Pokal mit „Als Bild teilen“.
+* Quelle ist die Tagesbilanz, die über den Abgleich auf allen Geräten gleich ist. Der Ort ist der Ort, an dem der Pokal festgestellt wurde, ersatzweise der Ort des Tagebucheintrags. Er erscheint nicht auf dem geteilten Bild.
