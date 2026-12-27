@@ -1313,6 +1313,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                     ],
                   ),
                   if (health) const HealthStrip(),
+                  // Auch auf breiten Bildschirmen (Tablet) die Pokale feiern.
+                  if (health) const TrophyWatcher(),
                 ],
               ),
         actions: _editing

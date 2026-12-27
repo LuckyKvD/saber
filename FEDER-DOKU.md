@@ -2577,3 +2577,7 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Beim Teilen oder Öffnen einer PDF mit Feder und bei PDF-Anhängen in Mails: „Als Blutwerte / EKG / Arzt- oder Klinikbericht ablegen“.
 * Danach auf Wunsch gleich von der KI beurteilen lassen. Schon vorhandene PDFs werden nicht doppelt abgelegt.
 * „Ziel auswählen“ speichert eine Kopie in einen selbst gewählten Ordner (Hauptspeicher oder SD-Karte).
+
+## Version 1.99.1 – Pokale auch auf dem Tablet
+
+* Die Pokal-Feier erscheint jetzt auch auf Bildschirmen ab 600 dp Breite; vorher nur im schmalen Layout.
