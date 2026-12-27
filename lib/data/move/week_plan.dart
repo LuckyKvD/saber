@@ -160,7 +160,7 @@ class WeekPlanService with WidgetsBindingObserver {
       } on Object catch (e) {
         _log.fine('Woche nicht berechnet: ${e.runtimeType}');
       }
-      for (final (i, when) in [first, DateTime(first.year, first.month, first.day + 7, first.hour, first.minute)].indexed) {
+      for (final (i, at) in [first, DateTime(first.year, first.month, first.day + 7, first.hour, first.minute)].indexed) {
         await platform.schedule(
           NoticeRequest(
             id: free[i],
@@ -170,7 +170,7 @@ class WeekPlanService with WidgetsBindingObserver {
             channel: NoticeChannel.week,
             payload: const {'k': 'p'},
           ),
-          when,
+          at,
         );
       }
     } on Object catch (e) {
