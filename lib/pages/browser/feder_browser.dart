@@ -25,6 +25,7 @@ import 'package:saber/components/settings/translate_settings_tile.dart' show cho
 import 'package:saber/pages/browser/bookmark_dialog.dart';
 import 'package:saber/pages/browser/bookmark_menu.dart';
 import 'package:saber/pages/browser/bookmarks_page.dart';
+import 'package:saber/pages/browser/web_fullscreen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
@@ -92,6 +93,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
   final _addr = TextEditingController();
   final _focus = FocusNode();
   bool _translating = false;
+  final _full = WebFullscreenController();
 
   static const _desktopUa =
       'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -441,6 +443,18 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
       );
     unawaited(_applyDesktop(c, stows.browserDesktop.value));
     unawaited(_applyCookiePolicy(c));
+    final platform = c.platform;
+    if (platform is AndroidWebViewController) {
+      // Vollbild für Webvideos: ohne diese Rückrufe bietet die Seite keines an.
+      unawaited(
+        platform.setCustomWidgetCallbacks(
+          onShowCustomWidget: (view, done) => mounted ? _full.show(view, done) : done(),
+          onHideCustomWidget: () {
+            if (mounted) _full.hide();
+          },
+        ),
+      );
+    }
     t = _BTab(c, loaded: !lazy);
     if (start != null) {
       t.url = start.toString();
@@ -536,6 +550,7 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
 
   @override
   void dispose() {
+    _full.release();
     if (_private) unawaited(_wipe());
     _addr.dispose();
     _focus.dispose();
@@ -813,10 +828,11 @@ class _FederBrowserPageState extends State<FederBrowserPage> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
+    return WebFullscreenScope(
+      controller: _full,
       canPop: !_canBack,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (!didPop && await _c.canGoBack()) await _c.goBack();
+      onBack: () async {
+        if (await _c.canGoBack()) await _c.goBack();
       },
       child: Scaffold(
         appBar: AppBar(

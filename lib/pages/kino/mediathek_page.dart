@@ -660,6 +660,7 @@ class _LivePanelState extends State<LivePanel> {
             ),
           ),
           const ParliamentSection(),
+          const SportSection(),
         ],
       ),
     );

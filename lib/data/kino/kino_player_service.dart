@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/live_tv.dart';
-import 'package:saber/data/kino/parliaments.dart';
+import 'package:saber/data/kino/sport_channels.dart';
 import 'package:video_player/video_player.dart';
 
 /// Schlüssel des Haupt-Navigators (für das Mini-Fenster, das über dem Navigator liegt).
@@ -109,11 +109,12 @@ class KinoPlayerService extends ChangeNotifier {
   Future<void> switchLive(int step) async {
     final f = file;
     if (f == null || !isLive) return;
-    final parliament = Parliaments.byRel(f.rel);
-    final c = parliament != null ? Parliaments.neighbor(parliament.name, step) : LiveTv.neighbor(f.rel.substring(5), step);
+    // Parlamente und Sport wechseln nur untereinander, sonst gilt die Senderliste.
+    final list = stationListOf(f.rel);
+    final c = list != null ? list.neighbor(f.rel.substring(list.relPrefix.length), step) : LiveTv.neighbor(f.rel.substring(5), step);
     if (c == null) return;
     title = c.name;
-    await open(parliament == null ? c.toFile() : KinoFile(rel: '${Parliament.relPrefix}${c.name}', uri: c.url, size: 0, modified: 0));
+    await open(list == null ? c.toFile() : KinoFile(rel: '${list.relPrefix}${c.name}', uri: c.url, size: 0, modified: 0));
   }
 
   Future<void> open(KinoFile f, {Duration? from}) async {

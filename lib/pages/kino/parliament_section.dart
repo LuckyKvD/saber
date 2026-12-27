@@ -4,13 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/kino/kino_library.dart';
 import 'package:saber/data/kino/parliaments.dart';
+import 'package:saber/data/kino/sport_channels.dart';
+import 'package:saber/data/kino/stream_list.dart';
 import 'package:saber/data/data_saver.dart';
 import 'package:saber/data/net/net_policy.dart';
 import 'package:saber/pages/browser/feder_browser.dart';
 import 'package:saber/pages/kino/kino_player_page.dart';
 
 /// Rubrik „Parlamente“ unter der Senderliste.
-class ParliamentSection extends StatefulWidget {
+class ParliamentSection extends StatelessWidget {
   const ParliamentSection({super.key});
 
   /// Datensparen und Netzregeln vor dem Öffnen einer Seite; in Tests austauschbar.
@@ -31,70 +33,124 @@ class ParliamentSection extends StatefulWidget {
     await Navigator.of(context).push(federBrowserRoute(Uri.parse(url)));
   }
 
-  static KinoFile fileOf(Parliament p) => KinoFile(rel: '${Parliament.relPrefix}${p.name}', uri: Parliaments.urlOf(p), size: 0, modified: 0);
+  static KinoFile fileOf(Station p, [StationList? list]) {
+    final l = list ?? Parliaments.list;
+    return KinoFile(rel: '${l.relPrefix}${p.name}', uri: l.urlOf(p), size: 0, modified: 0);
+  }
 
   @override
-  State<ParliamentSection> createState() => _ParliamentSectionState();
+  Widget build(BuildContext context) => StationSection(
+    list: Parliaments.list,
+    expansionKey: 'parliaments',
+    keys: 'parl',
+    title: 'Parlamente',
+    icon: Icons.account_balance,
+    hint: 'Bild gibt es nur während der Sitzungen. Adressen können sich ändern.',
+    groups: Parliaments.groups,
+    subtitle: (p) => p.kind == StationKind.hls ? 'Stream' : 'Webseite',
+  );
 }
 
-class _ParliamentSectionState extends State<ParliamentSection> {
-  Future<void> _open(Parliament p) => p.kind == ParliamentKind.hls
-      ? ParliamentSection.play(context, ParliamentSection.fileOf(p), p.name)
-      : ParliamentSection.openWeb(context, Parliaments.urlOf(p));
+/// Rubrik „Sport“ unter den Parlamenten.
+class SportSection extends StatelessWidget {
+  const SportSection({super.key});
 
-  Future<void> _edit(Parliament p) async {
-    final url = TextEditingController(text: Parliaments.urlOf(p));
+  @override
+  Widget build(BuildContext context) => StationSection(
+    list: SportChannels.list,
+    expansionKey: 'sport',
+    keys: 'sport',
+    title: 'Sport',
+    icon: Icons.sports,
+    hint: 'Kostenlose Sender, meist auf Englisch. Einzelne können ausfallen oder in deiner Region gesperrt sein.',
+    subtitle: (p) => p.group,
+  );
+}
+
+/// Aufklappbare Liste fester Übertragungen: abspielen, Ausweichadresse, Adresse ändern.
+class StationSection extends StatefulWidget {
+  const StationSection({super.key, required this.list, required this.expansionKey, required this.keys, required this.title, required this.icon, required this.hint, required this.subtitle, this.groups});
+
+  final StationList list;
+  final String expansionKey, keys, title, hint;
+  final IconData icon;
+  final String Function(Station) subtitle;
+
+  /// Zwischenüberschriften; ohne sie erscheint die Liste am Stück.
+  final List<String>? groups;
+
+  @override
+  State<StationSection> createState() => _StationSectionState();
+}
+
+class _StationSectionState extends State<StationSection> {
+  StationList get _list => widget.list;
+
+  Future<void> _open(Station p) => p.kind == StationKind.hls
+      ? ParliamentSection.play(context, ParliamentSection.fileOf(p, _list), p.name)
+      : ParliamentSection.openWeb(context, _list.urlOf(p));
+
+  Future<void> _edit(Station p) async {
+    final k = widget.keys;
+    final url = TextEditingController(text: _list.urlOf(p));
     final result = await showDialog<String>(
       context: context,
       useRootNavigator: false,
       builder: (d) => AlertDialog(
         title: Text(p.name),
-        content: TextField(contextMenuBuilder: federContextMenu, key: const Key('parl-url'), controller: url, keyboardType: TextInputType.url, minLines: 1, maxLines: 3, decoration: const InputDecoration(labelText: 'Adresse (https://…)')),
+        content: TextField(contextMenuBuilder: federContextMenu, key: Key('$k-url'), controller: url, keyboardType: TextInputType.url, minLines: 1, maxLines: 3, decoration: const InputDecoration(labelText: 'Adresse (https://…)')),
         actions: [
-          if (Parliaments.changed(p)) TextButton(key: const Key('parl-reset'), onPressed: () => Navigator.pop(d, ''), child: const Text('Zurücksetzen')),
+          if (_list.changed(p)) TextButton(key: Key('$k-reset'), onPressed: () => Navigator.pop(d, ''), child: const Text('Zurücksetzen')),
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
-          FilledButton(key: const Key('parl-save'), onPressed: () => Navigator.pop(d, url.text), child: const Text('Speichern')),
+          FilledButton(key: Key('$k-save'), onPressed: () => Navigator.pop(d, url.text), child: const Text('Speichern')),
         ],
       ),
     );
     if (result == null || !mounted) return;
-    if (!Parliaments.setUrl(p, result)) {
+    if (!_list.setUrl(p, result)) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Eine https-Adresse ist nötig.')));
     }
     setState(() {});
   }
 
+  Widget _tile(Station p) {
+    final k = widget.keys;
+    return ListTile(
+      key: Key('$k-${p.name}'),
+      leading: Icon(p.kind == StationKind.hls ? Icons.play_circle_outline : Icons.public),
+      title: Text(p.name),
+      subtitle: Text(widget.subtitle(p)),
+      onTap: () => unawaited(_open(p)),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (p.alt case final alt?)
+            IconButton(key: Key('$k-alt-${p.name}'), tooltip: 'Andere Adresse', icon: const Icon(Icons.alt_route), onPressed: () => unawaited(ParliamentSection.openWeb(context, alt))),
+          IconButton(key: Key('$k-edit-${p.name}'), tooltip: 'Adresse ändern', icon: const Icon(Icons.edit_outlined), onPressed: () => unawaited(_edit(p))),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final small = Theme.of(context).textTheme.bodySmall;
+    final theme = Theme.of(context).textTheme;
     return ExpansionTile(
-      key: const Key('parliaments'),
-      leading: const Icon(Icons.account_balance),
-      title: const Text('Parlamente'),
+      key: Key(widget.expansionKey),
+      leading: Icon(widget.icon),
+      title: Text(widget.title),
       children: [
-        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 4), child: Text('Bild gibt es nur während der Sitzungen. Adressen können sich ändern.', style: small)),
-        for (final g in Parliaments.groups) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Align(alignment: Alignment.centerLeft, child: Text(g, style: Theme.of(context).textTheme.titleSmall)),
-          ),
-          for (final p in Parliaments.all.where((p) => p.group == g))
-            ListTile(
-              key: Key('parl-${p.name}'),
-              leading: Icon(p.kind == ParliamentKind.hls ? Icons.play_circle_outline : Icons.public),
-              title: Text(p.name),
-              subtitle: Text(p.kind == ParliamentKind.hls ? 'Stream' : 'Webseite'),
-              onTap: () => unawaited(_open(p)),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (p.alt case final alt?)
-                    IconButton(key: Key('parl-alt-${p.name}'), tooltip: 'Andere Adresse', icon: const Icon(Icons.alt_route), onPressed: () => unawaited(ParliamentSection.openWeb(context, alt))),
-                  IconButton(key: Key('parl-edit-${p.name}'), tooltip: 'Adresse ändern', icon: const Icon(Icons.edit_outlined), onPressed: () => unawaited(_edit(p))),
-                ],
-              ),
+        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 4), child: Text(widget.hint, style: theme.bodySmall)),
+        if (widget.groups case final groups?)
+          for (final g in groups) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Align(alignment: Alignment.centerLeft, child: Text(g, style: theme.titleSmall)),
             ),
-        ],
+            for (final p in _list.all.where((p) => p.group == g)) _tile(p),
+          ]
+        else
+          for (final p in _list.all) _tile(p),
       ],
     );
   }

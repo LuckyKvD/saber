@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/data/kino/parliaments.dart';
+import 'package:saber/data/kino/sport_channels.dart';
 import 'package:saber/pages/kino/parliament_section.dart';
 import 'package:saber/components/launcher/media_popup.dart';
 import 'package:saber/components/navbar/global_nav.dart';
@@ -162,7 +162,9 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
   Widget _video() {
     final c = _c;
     if (_error != null) {
-      final alt = Parliaments.byRel(svc.file?.rel ?? '')?.alt;
+      final rel = svc.file?.rel ?? '';
+      final list = stationListOf(rel);
+      final alt = list?.byRel(rel)?.alt;
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -172,7 +174,7 @@ class _KinoPlayerPageState extends State<KinoPlayerPage> {
               Text(_error!, style: const TextStyle(color: Colors.white), textAlign: TextAlign.center),
               if (alt != null) ...[
                 const SizedBox(height: 16),
-                FilledButton(key: const Key('parl-web'), onPressed: () => unawaited(ParliamentSection.openWeb(context, alt)), child: const Text('Webseite öffnen')),
+                FilledButton(key: Key(rel.startsWith(SportChannels.relPrefix) ? 'sport-web' : 'parl-web'), onPressed: () => unawaited(ParliamentSection.openWeb(context, alt)), child: const Text('Webseite öffnen')),
               ],
             ],
           ),

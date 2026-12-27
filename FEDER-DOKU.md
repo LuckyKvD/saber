@@ -2552,3 +2552,9 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Gesamtbericht und KI-Einschätzung nennen eingetragene und verschobene Termine mit Datum, gelöschte nicht.
 * Gleiche Art von Termin im selben Monat wird nur einmal vorgeschlagen.
 * Links in Mails: „Öffnen“ (Feder-Browser), „Externer Browser“ oder „Abbrechen“.
+
+## Version 1.97.0 – Sport in Live-TV, Vollbild für Webvideos
+
+* Unter „Parlamente“ steht die Rubrik „Sport“ mit drei Streams (Kampfsport, Extremsport, Motorsport). Wischen bleibt innerhalb der Rubrik, Adressen sind änderbar.
+* Die Stream-Adressen sind Teil fremder Angebote und können ausfallen.
+* Videos auf Webseiten lassen sich im Feder-Browser im Vollbild ansehen; „Zurück“ beendet zuerst das Vollbild.

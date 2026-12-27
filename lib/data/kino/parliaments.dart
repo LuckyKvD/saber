@@ -1,24 +1,9 @@
-import 'dart:convert';
-
 import 'package:saber/data/kino/live_tv.dart';
+import 'package:saber/data/kino/stream_list.dart';
 import 'package:saber/data/prefs.dart';
 
-/// `hls` läuft im Kino-Player, `web` als Seite im Feder-Browser.
-enum ParliamentKind { hls, web }
-
-class Parliament {
-  const Parliament(this.group, this.name, this.kind, this.url, {this.alt});
-
-  final String group, name;
-  final ParliamentKind kind;
-  final String url;
-
-  /// Ausweichadresse, immer eine Webseite.
-  final String? alt;
-
-  /// Schlüssel im Player: eigener Vorsatz, damit Wischen nie zwischen Parlament und Sender springt.
-  static const relPrefix = 'live:parl:';
-}
+typedef Parliament = Station;
+typedef ParliamentKind = StationKind;
 
 abstract class Parliaments {
   static const bund = 'Bundestag';
@@ -54,42 +39,19 @@ abstract class Parliaments {
     Parliament(usa, 'US-Senat', ParliamentKind.web, 'https://www.senate.gov/floor/index.htm'),
   ];
 
-  /// Nur Änderungen werden gespeichert (Name → Adresse); in Tests austauschbar.
+  /// Eigener Vorsatz im Player, damit Wischen nie zwischen Parlament und Sender springt.
+  static const relPrefix = 'live:parl:';
+
+  /// In Tests austauschbar.
   static String Function() read = () => stows.parliamentUrls.value;
   static void Function(String) write = (v) => stows.parliamentUrls.value = v;
 
-  static Map<String, String> _changes() {
-    final raw = read();
-    if (raw.isEmpty) return {};
-    try {
-      return {for (final e in (jsonDecode(raw) as Map).entries) '${e.key}': '${e.value}'};
-    } on Object {
-      return {};
-    }
-  }
+  static final list = StationList(relPrefix: relPrefix, all: all, read: () => read(), write: (v) => write(v));
 
-  static String urlOf(Parliament p) => _changes()[p.name] ?? p.url;
-  static bool changed(Parliament p) => _changes().containsKey(p.name);
-
-  /// Leer oder die ursprüngliche Adresse setzt zurück. Falsch, wenn die Adresse nicht taugt.
-  static bool setUrl(Parliament p, String url) {
-    final u = LiveChannel.cleanUrl(url);
-    final m = _changes();
-    if (u.isEmpty || u == p.url) {
-      m.remove(p.name);
-    } else {
-      if (!LiveChannel(p.name, u).valid) return false;
-      m[p.name] = u;
-    }
-    write(m.isEmpty ? '' : jsonEncode(m));
-    return true;
-  }
-
-  static LiveChannel channel(Parliament p) => LiveChannel(p.name, urlOf(p));
-
-  /// Nachbar beim Wischen: nur die Streams untereinander.
-  static LiveChannel? neighbor(String name, int step) => LiveTv.neighbor(name, step, [for (final p in all) if (p.kind == ParliamentKind.hls) channel(p)]);
-
-  static Parliament? byRel(String rel) =>
-      rel.startsWith(Parliament.relPrefix) ? all.where((p) => p.name == rel.substring(Parliament.relPrefix.length)).firstOrNull : null;
+  static String urlOf(Parliament p) => list.urlOf(p);
+  static bool changed(Parliament p) => list.changed(p);
+  static bool setUrl(Parliament p, String url) => list.setUrl(p, url);
+  static LiveChannel channel(Parliament p) => list.channel(p);
+  static LiveChannel? neighbor(String name, int step) => list.neighbor(name, step);
+  static Parliament? byRel(String rel) => list.byRel(rel);
 }

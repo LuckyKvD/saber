@@ -875,6 +875,12 @@ class Stows {
     '',
     volatile: !_isOnMainIsolate,
   );
+  /// Feder-Kino: geänderte Adressen der Sport-Streams (JSON, Name → Adresse).
+  final sportUrls = PlainStow(
+    'sportUrls',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
   /// Feder-Kino: gemerkte Mediathek-Beiträge (JSON-Liste).
   final kinoMediathekFavs = PlainStow(
     'kinoMediathekFavs',
