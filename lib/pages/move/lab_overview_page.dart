@@ -13,6 +13,14 @@ class LabOverviewPage extends StatelessWidget {
 
   static String _n(double v) => (v == v.roundToDouble() ? '${v.round()}' : '$v').replaceAll('.', ',');
 
+  /// Bereich vom neuesten Laborblatt.
+  static String _range(LabValue v) => switch ((v.low, v.high)) {
+    (null, null) => '–',
+    (final lo?, null) => 'ab ${_n(lo)}',
+    (null, final hi?) => 'bis ${_n(hi)}',
+    (final lo?, final hi?) => '${_n(lo)}–${_n(hi)}',
+  };
+
   @override
   Widget build(BuildContext context) {
     final series = labSeries(all);
@@ -39,6 +47,7 @@ class LabOverviewPage extends StatelessWidget {
                 columnSpacing: 18,
                 columns: [
                   const DataColumn(label: Text('Wert')),
+                  const DataColumn(label: Text('Normal')),
                   for (final d in shown) DataColumn(label: Text('${d.day}.${d.month}.${d.year % 100}${Finding.clock(d).isEmpty ? '' : '\n${Finding.clock(d)}'}')),
                   const DataColumn(label: Text('Trend')),
                 ],
@@ -47,6 +56,7 @@ class LabOverviewPage extends StatelessWidget {
                     DataRow(
                       cells: [
                         DataCell(Text(s.last.unit.isEmpty ? s.name : '${s.name} (${s.last.unit})')),
+                        DataCell(Text(_range(s.last))),
                         for (final d in shown)
                           DataCell(
                             switch (s.points.where((p) => p.$1 == d).lastOrNull?.$2) {
@@ -68,6 +78,14 @@ class LabOverviewPage extends StatelessWidget {
               series: [for (final p in s.points) (p.$1, p.$2.value)],
               color: s.last.outside ? const Color(0xFFE03131) : const Color(0xFF1C7ED6),
             ),
+          ],
+          if (series.isNotEmpty) ...[
+            Padding(padding: const EdgeInsets.only(top: 16, bottom: 4), child: Text('Wofür ist welcher Wert da?', style: Theme.of(context).textTheme.titleMedium)),
+            for (final s in series)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text('${s.name}: ${HealthExplain.labMeaning(s.name)?.what ?? 'Noch ohne Erklärung, siehe Einschätzung im Befund.'}'),
+              ),
           ],
           const Text('Rot: außerhalb des Bereichs auf dem Laborblatt. ${HealthFindings.note}'),
         ],

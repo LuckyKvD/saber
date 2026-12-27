@@ -71,7 +71,7 @@ abstract class HealthCoach {
       'Was stützt sich gegenseitig, was widerspricht sich, was hat sich über die Jahre verändert, welche Zusammenhänge zu Medikamenten, Gewicht, Blutdruck oder Bewegung sind denkbar. '
       'Nenne nur, was auffällig ist oder beobachtet werden sollte; Unauffälliges in höchstens zwei Sätzen. Höchstens 550 Wörter, sachlich, klar, ohne Emojis und ohne Floskeln. Schreibe in kurzen Stichpunkten statt Fließtext, je Punkt höchstens zwei Zeilen; nur „Kurz gesagt“ darf aus Sätzen bestehen. '
       'Gliederung, jede Überschrift in einer eigenen Zeile mit „## “: „## Kurz gesagt“ (drei bis fünf Sätze), „## Auffälligkeiten“ (nach Wichtigkeit, je Punkt eine Zeile mit „- “: Befund, Werte mit Datum, Quelle), '
-      '„## Zusammenhänge“, „## Verlauf über die Jahre“, „## Fragen an den Arzt“ (höchstens zehn, je Zeile mit „[ ] “), „## Was fehlt oder veraltet ist“. '
+      '„## Zusammenhänge“, „## Verlauf über die Jahre“, „## Fragen an den Arzt“ (höchstens zehn, je Zeile mit „[ ] “), „## Was fehlt oder veraltet ist“, „## Begriffe einfach erklärt“ (JEDES Fachwort, jede Abkürzung und jeder Laborwert, der oben vorkommt, je Zeile mit „- “: Wort, dann in einem Satz, wofür es da ist; dieser Abschnitt zählt nicht zur Wortgrenze). '
       'Kennzeichne Vermutungen ausdrücklich als „möglich“. Stelle keine Diagnose, ändere keine Medikamente, erfinde keine Werte und keine Befunde.';
 
   /// Alles für die Gesamtbeurteilung: kein Bericht fällt weg, lange werden gleichmäßig gekürzt.

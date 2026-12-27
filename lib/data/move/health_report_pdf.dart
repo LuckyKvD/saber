@@ -714,6 +714,7 @@ abstract class HealthReportPdf {
         pw.SizedBox(height: 4)
       else
         line(raw),
+    ..._glossary([text, for (final f in findings) for (final v in f.values) v.name].join(' '), null),
   ]);
 
   /// Alle Blutwerte im Vergleich mit Erklärung, dazu das letzte Gesamtbild der KI.
