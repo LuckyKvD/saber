@@ -700,7 +700,7 @@ class _DiaryPageState extends State<DiaryPage> {
                     ),
                   ),
                   if (_cup(date) case final Trophy t)
-                    TrophyIcon(t.tier, size: 14)
+                    TrophyIcon(t.tier, shape: t.shape, size: 16)
                   else if (has)
                     Icon(Icons.circle, size: 6, color: cs.onPrimaryContainer),
                 ],

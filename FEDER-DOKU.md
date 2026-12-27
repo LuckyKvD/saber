@@ -2581,3 +2581,7 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 ## Version 1.99.1 – Pokale auch auf dem Tablet
 
 * Die Pokal-Feier erscheint jetzt auch auf Bildschirmen ab 600 dp Breite; vorher nur im schmalen Layout.
+
+## Version 1.100.0 – Neue Pokale
+
+* 13 neue Erfolge (Schritte, Training, Schlaf, Kultur) und eigene Formen: Kelch oder Medaille mit Sinnbild, bei Gold mit Lorbeer, bei Diamant mit Funkeln.

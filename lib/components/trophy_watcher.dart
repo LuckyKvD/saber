@@ -89,7 +89,7 @@ Future<void> showTrophies(BuildContext context, List<(DateTime, Trophy)> open, D
                 padding: const EdgeInsets.only(bottom: 14),
                 child: Column(
                   children: [
-                    TrophyIcon(t.tier, size: 72),
+                    TrophyIcon(t.tier, shape: t.shape, size: 96),
                     Text('${t.title} · ${day.day == now.day ? 'heute' : 'gestern'}', style: Theme.of(d).textTheme.titleMedium),
                     Text(t.cheer, textAlign: TextAlign.center),
                   ],

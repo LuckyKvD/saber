@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/diary.dart';
+import 'package:saber/components/trophy_painter.dart';
 import 'package:saber/data/move/achievements.dart';
 
 const trophyColors = {
@@ -10,43 +11,15 @@ const trophyColors = {
   TrophyTier.diamond: Color(0xFF00B4D8),
 };
 
-/// Kleiner Pokal in der Farbe seiner Stufe.
+/// Pokal in der Farbe seiner Stufe: Kelch oder Medaille mit Sinnbild.
 class TrophyIcon extends StatelessWidget {
-  const TrophyIcon(this.tier, {super.key, this.size = 20});
+  const TrophyIcon(this.tier, {super.key, this.shape = TrophyShape.cup, this.size = 20});
   final TrophyTier tier;
+  final TrophyShape shape;
   final double size;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _CupPainter(trophyColors[tier]!));
-}
-
-class _CupPainter extends CustomPainter {
-  _CupPainter(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    final w = s.width, h = s.height;
-    final fill = Paint()..color = color;
-    final handle = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.09;
-    canvas.drawArc(Rect.fromLTWH(w * 0.06, h * 0.12, w * 0.36, h * 0.34), 1.2, 3.5, false, handle);
-    canvas.drawArc(Rect.fromLTWH(w * 0.58, h * 0.12, w * 0.36, h * 0.34), -1.55, 3.5, false, handle);
-    final bowl = Path()
-      ..moveTo(w * 0.22, h * 0.06)
-      ..lineTo(w * 0.78, h * 0.06)
-      ..cubicTo(w * 0.78, h * 0.48, w * 0.64, h * 0.62, w * 0.5, h * 0.62)
-      ..cubicTo(w * 0.36, h * 0.62, w * 0.22, h * 0.48, w * 0.22, h * 0.06);
-    canvas.drawPath(bowl, fill);
-    canvas.drawRect(Rect.fromLTWH(w * 0.45, h * 0.6, w * 0.1, h * 0.2), fill);
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.28, h * 0.79, w * 0.44, h * 0.15), Radius.circular(w * 0.05)), fill);
-    canvas.drawRect(Rect.fromLTWH(w * 0.34, h * 0.12, w * 0.07, h * 0.28), Paint()..color = const Color(0x66FFFFFF));
-  }
-
-  @override
-  bool shouldRepaint(_CupPainter old) => old.color != color;
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: TrophyPainter(tier, shape));
 }
 
 /// Die wichtigsten Dinge eines Tages als kurze bunte Zeile.
@@ -84,7 +57,7 @@ class DayLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final chips = <Widget>[
       if (health)
-        for (final t in log.awarded) Tooltip(message: '${t.title}: ${t.cheer}', triggerMode: TooltipTriggerMode.tap, child: TrophyIcon(t.tier)),
+        for (final t in log.awarded) Tooltip(message: '${t.title}: ${t.cheer}', triggerMode: TooltipTriggerMode.tap, child: TrophyIcon(t.tier, shape: t.shape)),
       for (final (icon, color, text) in dayFacts(log, health: health))
         Row(
           mainAxisSize: MainAxisSize.min,

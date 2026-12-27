@@ -38,6 +38,8 @@ class DayLog {
     final ids = trophies.toSet();
     if (ids.contains('over')) ids.removeAll(['goal', 'walk']);
     if (ids.contains('goal')) ids.remove('walk');
+    if (ids.contains('hike')) ids.remove('ten');
+    if (ids.contains('ten')) ids.remove('walk');
     if (ids.length > 1) ids.remove('dabei');
     return [for (final id in ids) ?Trophy.all[id]];
   }

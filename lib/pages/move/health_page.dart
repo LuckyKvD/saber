@@ -468,7 +468,7 @@ class _HealthPageState extends State<HealthPage> {
                             for (final t in trophiesFor(repo.state, _now).where((t) => !t.quiet))
                               Row(
                                 mainAxisSize: MainAxisSize.min,
-                                children: [TrophyIcon(t.tier, size: 28), const SizedBox(width: 4), Text(t.title, style: const TextStyle(fontWeight: FontWeight.w700))],
+                                children: [TrophyIcon(t.tier, shape: t.shape, size: 34), const SizedBox(width: 4), Text(t.title, style: const TextStyle(fontWeight: FontWeight.w700))],
                               ),
                           ],
                         ),
