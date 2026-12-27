@@ -57,6 +57,9 @@ int _gamesWon(GameStats s) => [
 int _allWins(GameStats s) =>
     _solWon(s) + s.mau.won + s.skat.declaredWon + s.skat.defendedWon + [for (final p in const ['schach', 'dame', 'ludo', 'sperr', 'schebulon', 'bg']) _wins(s, p)].fold(0, (a, b) => a + b);
 
+int _allPlayed(GameStats s) =>
+    s.sol1.played + s.sol3.played + s.mau.played + s.skat.games + s.pyro.played + [for (final p in const ['schach', 'dame', 'ludo', 'sperr', 'schebulon', 'bg']) _played(s, p)].fold(0, (a, b) => a + b);
+
 int _solWon(GameStats s) => s.sol1.won + s.sol3.won;
 bool _solTime(GameStats s, int sec) => [s.sol1.bestSeconds, s.sol3.bestSeconds].nonNulls.any((t) => t <= sec);
 bool _skatKind(GameStats s, int kind) => s.skat.history.any((e) => e.kind == kind && e.role == 0 && e.won);
@@ -70,6 +73,8 @@ final Map<String, List<GameTrophy>> gameTrophies = {
     _g('g_all_w50', _B.silver, _S.star, 'Siegertyp', '50 Siege quer durch alle Spiele.', '50 Siege insgesamt', (s) => _allWins(s) >= 50),
     _g('g_all_w250', _B.gold, _S.cup, 'Spielhallenheld', '250 Siege insgesamt.', '250 Siege insgesamt', (s) => _allWins(s) >= 250),
     _g('g_all_w1000', _B.diamond, _S.rocket, 'Tausendsassa', '1.000 Siege. Gibt es dich auch draußen?', '1.000 Siege insgesamt', (s) => _allWins(s) >= 1000),
+    _g('g_all_p100', _B.bronze, _S.die, 'Spielkind', '100 Partien gespielt.', '100 Partien insgesamt', (s) => _allPlayed(s) >= 100),
+    _g('g_all_p1000', _B.diamond, _S.hat, 'Spieltrieb ohne Ende', '1.000 Partien. Respekt.', '1.000 Partien insgesamt', (s) => _allPlayed(s) >= 1000),
   ],
   'Solitär': [
     _g('g_sol_first', _B.bronze, _S.spade, 'Aufgeräumt', 'Solitär: erstes Spiel geschafft.', 'Ein Spiel gewinnen', (s) => _solWon(s) >= 1),
