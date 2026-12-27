@@ -101,7 +101,7 @@ void main() {
     await pump(t, MovePage(repo: repo, device: 'aaaa'));
     await t.tap(find.text('Einrichten').last);
     await t.pumpAndSettle();
-    await t.ensureVisible(find.byKey(const Key('move-wipe')));
+    await t.scrollUntilVisible(find.byKey(const Key('move-wipe')), 200, scrollable: find.byType(Scrollable).first);
     await t.tap(find.byKey(const Key('move-wipe')));
     await t.pumpAndSettle();
     expect(repo.state.freeEvenings, 2);
