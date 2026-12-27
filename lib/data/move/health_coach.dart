@@ -15,7 +15,9 @@ import 'package:saber/data/prefs.dart';
 class HealthReport {
   /// Gesamtbild der Blutwerte.
   bool get lab => id.startsWith('lab-');
-  String get title => '${lab ? 'Gesamtbild Blutwerte' : (weekly ? 'Wochenresümee' : 'Einschätzung')} vom ${at.day}.${at.month}.${at.year}';
+  /// Verknüpfte Gesamtbeurteilung aller Befunde.
+  bool get verdict => id.startsWith('verdict-');
+  String get title => '${verdict ? 'Gesamtbeurteilung' : lab ? 'Gesamtbild Blutwerte' : (weekly ? 'Wochenresümee' : 'Einschätzung')} vom ${at.day}.${at.month}.${at.year}';
 
   const HealthReport(this.id, this.at, this.text, {this.weekly = false});
   final String id, text;
@@ -60,6 +62,43 @@ abstract class HealthCoach {
       for (final f in ekg.take(2)) 'EKG vom ${f.stamp}, Einordnung: ${cut(f.text, 1200)}',
       for (final f in docs.take(5)) 'Arztbericht vom ${moveDateKey(f.date)}, Zusammenfassung: ${cut(f.text, 1500)}',
     ];
+  }
+
+  static const verdictSystem =
+      '${HealthFindings.plainLanguage}'
+      'Du erstellst eine verknüpfte Gesamtbeurteilung der Gesundheit und sprichst die Person mit „du“ an. Du bekommst alle Arztberichte, EKG-Einordnungen, Blutwerte über die Jahre, '
+      'Messwerte, Medikamente und die Gesundheitsgeschichte. Fasse die Berichte NICHT einzeln nacheinander zusammen und bestätige nicht, was du erhalten hast. Verbinde die Befunde: '
+      'Was stützt sich gegenseitig, was widerspricht sich, was hat sich über die Jahre verändert, welche Zusammenhänge zu Medikamenten, Gewicht, Blutdruck oder Bewegung sind denkbar. '
+      'Nenne nur, was auffällig ist oder beobachtet werden sollte; Unauffälliges in höchstens zwei Sätzen. Höchstens 700 Wörter, sachlich, klar, ohne Emojis und ohne Floskeln. '
+      'Gliederung, jede Überschrift in einer eigenen Zeile mit „## “: „## Kurz gesagt“ (drei bis fünf Sätze), „## Auffälligkeiten“ (nach Wichtigkeit, je Punkt eine Zeile mit „- “: Befund, Werte mit Datum, Quelle), '
+      '„## Zusammenhänge“, „## Verlauf über die Jahre“, „## Fragen an den Arzt“ (höchstens zehn, je Zeile mit „[ ] “), „## Was fehlt oder veraltet ist“. '
+      'Kennzeichne Vermutungen ausdrücklich als „möglich“. Stelle keine Diagnose, ändere keine Medikamente, erfinde keine Werte und keine Befunde.';
+
+  /// Alles für die Gesamtbeurteilung: kein Bericht fällt weg, lange werden gleichmäßig gekürzt.
+  static List<String> verdictLines(MoveRepo repo, List<Finding> findings, DateTime now) {
+    final docs = findings.where((f) => f.kind != FindingKind.labor && f.text.isNotEmpty).toList()..sort((a, b) => a.date.compareTo(b.date));
+    final lab = findings.where((f) => f.kind == FindingKind.labor && f.text.isNotEmpty).toList()..sort((a, b) => b.date.compareTo(a.date));
+    final max = docs.isEmpty ? 0 : (80000 ~/ docs.length).clamp(600, 6000);
+    String cut(String t, int n) => t.length > n ? t.substring(0, n) : t;
+    final table = labTable(findings);
+    return [
+      'Heute: ${moveDateKey(now)}',
+      ..._about(repo, now),
+      ...HealthRecords.lines(repo.state, now),
+      ...healthLines(repo.state, now),
+      ...activityLines(MoveHealth(repo.state), now),
+      if (table.isNotEmpty) 'Blutwerte über die Zeit:',
+      ...table,
+      for (final f in lab.take(3)) 'Einordnung der Blutwerte vom ${f.stamp}: ${cut(f.text, 1500)}',
+      for (final f in docs) '${f.kind.label} vom ${f.stamp}: ${cut(f.text, max)}',
+    ];
+  }
+
+  /// Fragt die KI und speichert die Gesamtbeurteilung.
+  static Future<String> verdict(MoveRepo repo, List<Finding> findings, DateTime now) async {
+    final text = (await ask(verdictSystem, verdictLines(repo, findings, now).join('\n'))).trim();
+    await repo.set('${prefix}verdict-${now.millisecondsSinceEpoch}', {'at': now.toIso8601String(), 'text': text});
+    return text;
   }
 
   /// Zusatz für das Wochenresümee: vorige Woche, Vorhaben, freie Zeitfenster.

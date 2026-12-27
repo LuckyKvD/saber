@@ -2628,3 +2628,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Bereich „Gesundheit“: Karte „Wochenplan“ mit KI-Plan, Rückblick auf die vorige Woche und Schalter „KI-Wochenplan automatisch“ (Vorgabe aus; derselbe Schalter wie das bisherige Wochenresümee).
 * Die KI bekommt Aktivitäten, Gesundheitsdaten, Vorhaben und freie Zeitfenster, keine Terminnamen. Der Plan entsteht beim ersten Öffnen von Feder in der Woche.
 * Montags eine Meldung (Uhrzeit wählbar) und ein Fenster. Die Meldung enthält nur Zeiten und Vorhaben, keine Gesundheitswerte; sie wird beim letzten Öffnen davor berechnet.
+* Berichte: „Gesamtbeurteilung (1–2 Seiten)“ verknüpft Arztberichte, EKG-Einordnungen, Blutwerte über die Jahre und Messwerte, mit Auffälligkeiten und Fragen an den Arzt. Entsteht nur auf Knopfdruck nach Rückfrage.

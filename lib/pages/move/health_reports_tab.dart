@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_records.dart';
@@ -24,6 +26,46 @@ class HealthReportsCard extends StatelessWidget {
     if (n != null) note(n);
   }
 
+  /// Nach Rückfrage fragt die KI; die Antwort wird gespeichert und als PDF angeboten.
+  Future<void> _verdict(BuildContext context) async {
+    if (!AiClient.configured) return note('Dafür muss die KI in den Einstellungen eingerichtet sein.');
+    var busy = false;
+    final text = await showDialog<String>(
+      context: context,
+      useRootNavigator: false,
+      barrierDismissible: false,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          title: const Text('Gesamtbeurteilung erstellen?'),
+          content: busy
+              ? const Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(), SizedBox(height: 12), Text('Die KI liest alle Befunde. Das kann einige Minuten dauern.')])
+              : Text('Alle Arztberichte, EKG-Einordnungen, Blutwerte und Messwerte gehen an ${AiClient.provider.label}.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
+            FilledButton(
+              key: const Key('verdict-create'),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      set(() => busy = true);
+                      try {
+                        final result = await HealthCoach.verdict(repo, await HealthFindings.list(), now);
+                        if (d.mounted) Navigator.pop(d, result);
+                      } on Object {
+                        note('Die KI hat nicht geantwortet.');
+                        if (d.mounted) Navigator.pop(d);
+                      }
+                    },
+              child: const Text('Erstellen'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (text == null || !context.mounted) return;
+    await _share(context, 'Gesamtbeurteilung', (_) => HealthReportPdf.verdict('Gesamtbeurteilung', text, now));
+  }
+
   @override
   Widget build(BuildContext context) {
     Widget tile(String key, IconData icon, String title, String subtitle, VoidCallback? onTap) => ListTile(
@@ -42,6 +84,7 @@ class HealthReportsCard extends StatelessWidget {
         child: Column(
           children: [
             tile('health-export', Icons.summarize_outlined, 'Gesamtbericht', 'Alles auf einen Blick, mit Einschätzung der KI', full),
+            tile('report-verdict', Icons.hub_outlined, 'Gesamtbeurteilung (1–2 Seiten)', 'Alle Befunde verknüpft, mit Fragen an den Arzt', () => unawaited(_verdict(context))),
             tile('report-lab', Icons.bloodtype_outlined, 'Blutbericht', 'Alle Werte im Vergleich, jeder erklärt', () => _share(context, 'Blutbericht', (ai) async => HealthReportPdf.lab(await HealthFindings.list(), now, repo: repo, summary: ai), kind: 'lab')),
             tile('report-ekg', Icons.monitor_heart_outlined, 'EKG-Bericht', 'Alle EKGs mit Erklärung der Begriffe', () => _share(context, 'EKG-Bericht', (ai) async => HealthReportPdf.ekg(await HealthFindings.list(), now, originals: HealthFindings.pdf, summary: ai), kind: 'ekg')),
             tile(

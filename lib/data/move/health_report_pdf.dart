@@ -644,6 +644,28 @@ abstract class HealthReportPdf {
     ]);
   }
 
+  /// Die verknüpfte Gesamtbeurteilung: nur der Text, ohne Anhänge. Versteht „## “, „- “ und „[ ] “.
+  static Future<Uint8List> verdict(String title, String text, DateTime now) => _document(title, now, [
+    for (final raw in text.replaceAll('**', '').split('\n'))
+      if (raw.trim().startsWith('#'))
+        head(raw.trim().replaceFirst(RegExp(r'^#+\s*'), ''))
+      else if (RegExp(r'^\s*(- )?\[ ?\]').hasMatch(raw))
+        pw.Padding(
+          padding: const pw.EdgeInsets.only(bottom: 4),
+          child: pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Container(width: 9, height: 9, margin: const pw.EdgeInsets.only(top: 1, right: 6), decoration: pw.BoxDecoration(border: pw.Border.all(width: 0.8))),
+              pw.Expanded(child: line(raw.replaceFirst(RegExp(r'^\s*(- )?\[ ?\]\s*'), ''))),
+            ],
+          ),
+        )
+      else if (raw.trim().isEmpty)
+        pw.SizedBox(height: 4)
+      else
+        line(raw),
+  ]);
+
   /// Alle Blutwerte im Vergleich mit Erklärung, dazu das letzte Gesamtbild der KI.
   static Future<Uint8List> lab(List<Finding> findings, DateTime now, {MoveRepo? repo, SummaryWriter? summary}) async {
     final series = labSeries(findings);

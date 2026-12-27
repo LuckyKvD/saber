@@ -145,4 +145,24 @@ void main() {
       File('${out.path}/$name.pdf').writeAsBytesSync(pdf);
     }
   });
+
+  test('Gesamtbeurteilung: alle Befunde gehen mit, die Antwort wird gespeichert', () async {
+    final repo = MoveRepo(store: MemStore(), exchange: MemExchange({}), device: () => 'aaaa');
+    final findings = [
+      for (var i = 1; i <= 8; i++) Finding(id: 'a$i', kind: FindingKind.arzt, date: DateTime(2020 + i, 1, 1), text: 'Bericht $i'),
+      Finding(id: 'e1', kind: FindingKind.ekg, date: DateTime(2029, 2, 2), text: 'Kurve ruhig'),
+    ];
+    final now = DateTime(2030, 1, 1);
+    final joined = HealthCoach.verdictLines(repo, findings, now).join('\n');
+    for (var i = 1; i <= 8; i++) {
+      expect(joined, contains('Bericht $i'));
+    }
+    expect(joined, contains('Kurve ruhig'));
+    final before = HealthCoach.ask;
+    addTearDown(() => HealthCoach.ask = before);
+    HealthCoach.ask = (_, _) async => '## Kurz gesagt\nAlles erfunden.\n- Punkt\n[ ] Frage eins';
+    final text = await HealthCoach.verdict(repo, findings, now);
+    expect(HealthCoach.reports(repo).single.verdict, isTrue);
+    expect((await HealthReportPdf.verdict('Gesamtbeurteilung', text, now)).length, greaterThan(500));
+  });
 }

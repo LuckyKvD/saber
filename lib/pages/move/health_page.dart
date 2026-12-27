@@ -266,7 +266,7 @@ class _HealthPageState extends State<HealthPage> {
           ),
         ),
         actions: [
-          reportPdfButton(d, '${r.title} ${moveDateKey(_now)}', (ai) => HealthReportPdf.single(r.title, r.text, _now, health: r.lab ? null : health, summary: ai), kind: r.lab ? 'overview' : 'coach'),
+          reportPdfButton(d, '${r.title} ${moveDateKey(_now)}', (ai) => r.verdict ? HealthReportPdf.verdict(r.title, r.text, _now) : HealthReportPdf.single(r.title, r.text, _now, health: r.lab ? null : health, summary: ai), kind: r.verdict ? null : (r.lab ? 'overview' : 'coach')),
           healthAskButton(d, () async => '${r.title}\n${r.text}\n\n${HealthCoach.overall(repo, await HealthFindings.list(), _now).join('\n')}'),
           TextButton(key: const Key('report-close'), onPressed: () => Navigator.pop(d), child: const Text('Schließen')),
         ],
