@@ -1,0 +1,98 @@
+import 'package:saber/data/games/game_stats.dart';
+import 'package:saber/data/games/skat.dart';
+import 'package:saber/data/move/achievements.dart';
+
+/// Ein Spielpokal: der Pokal, die Bedingung in Worten und die Prüfung gegen die Bestenliste.
+class GameTrophy {
+  const GameTrophy(this.trophy, this.how, this.reached);
+  final Trophy trophy;
+  final String how;
+  final bool Function(GameStats s) reached;
+}
+
+typedef _B = TrophyTier;
+typedef _S = TrophyShape;
+
+GameTrophy _g(String id, TrophyTier tier, TrophyShape shape, String title, String cheer, String how, bool Function(GameStats) reached) =>
+    GameTrophy(Trophy(id, tier, shape, title, cheer), how, reached);
+
+/// Zähler über alle drei Computerstufen.
+int _sum(GameStats s, String prefix, int Function(WlRecord) f) => [for (var l = 1; l <= 3; l++) s.duels['$prefix$l']].nonNulls.fold(0, (a, r) => a + f(r));
+int _wins(GameStats s, String p) => _sum(s, p, (r) => r.won);
+int _played(GameStats s, String p) => _sum(s, p, (r) => r.played);
+int _streak(GameStats s, String p) => [for (var l = 1; l <= 3; l++) s.duels['$p$l']?.bestStreak ?? 0].reduce((a, b) => a > b ? a : b);
+int _at(GameStats s, String p, int level) => s.duels['$p$level']?.won ?? 0;
+
+/// Acht Erfolge, die jedes Spiel gegen den Computer hat; die Titel sind je Spiel eigene.
+List<GameTrophy> _duel(String game, String p, TrophyShape shape, List<String> t) => [
+  _g('g_${p}_first', _B.bronze, shape, t[0], '$game: erster Sieg gegen den Computer.', 'Ein Sieg gegen den Computer', (s) => _wins(s, p) >= 1),
+  _g('g_${p}_ten', _B.bronze, _S.flag, t[1], '$game: zehn Partien gespielt.', '10 Partien gegen den Computer', (s) => _played(s, p) >= 10),
+  _g('g_${p}_w5', _B.silver, shape, t[2], '$game: fünf Siege.', '5 Siege', (s) => _wins(s, p) >= 5),
+  _g('g_${p}_w25', _B.gold, _S.cup, t[3], '$game: 25 Siege.', '25 Siege', (s) => _wins(s, p) >= 25),
+  _g('g_${p}_mid', _B.silver, _S.bolt, t[4], '$game: auf „Mittel“ gewonnen.', 'Ein Sieg auf Stufe Mittel oder Schwer', (s) => _at(s, p, 2) + _at(s, p, 3) >= 1),
+  _g('g_${p}_hard', _B.gold, _S.mountain, t[5], '$game: auf „Schwer“ gewonnen!', 'Ein Sieg auf Stufe Schwer', (s) => _at(s, p, 3) >= 1),
+  _g('g_${p}_s3', _B.gold, _S.flame, t[6], '$game: drei Siege in Folge.', '3 Siege in Folge auf einer Stufe', (s) => _streak(s, p) >= 3),
+  _g('g_${p}_s5', _B.diamond, _S.crown, t[7], '$game: fünf Siege in Folge!', '5 Siege in Folge auf einer Stufe', (s) => _streak(s, p) >= 5),
+];
+
+int _solWon(GameStats s) => s.sol1.won + s.sol3.won;
+bool _solTime(GameStats s, int sec) => [s.sol1.bestSeconds, s.sol3.bestSeconds].nonNulls.any((t) => t <= sec);
+bool _skatKind(GameStats s, int kind) => s.skat.history.any((e) => e.kind == kind && e.role == 0 && e.won);
+
+/// Alle Spielpokale, nach Spiel geordnet.
+final Map<String, List<GameTrophy>> gameTrophies = {
+  'Solitär': [
+    _g('g_sol_first', _B.bronze, _S.spade, 'Aufgeräumt', 'Solitär: erstes Spiel geschafft.', 'Ein Spiel gewinnen', (s) => _solWon(s) >= 1),
+    _g('g_sol_p25', _B.bronze, _S.flag, 'Geduldsfaden', 'Solitär: 25 Spiele begonnen.', '25 Spiele beginnen', (s) => s.sol1.played + s.sol3.played >= 25),
+    _g('g_sol_w10', _B.silver, _S.spade, 'Kartenordner', 'Solitär: zehn Siege.', '10 Siege', (s) => _solWon(s) >= 10),
+    _g('g_sol_w50', _B.gold, _S.cup, 'Großmeister der Geduld', 'Solitär: 50 Siege.', '50 Siege', (s) => _solWon(s) >= 50),
+    _g('g_sol_t5', _B.silver, _S.bolt, 'Flinke Finger', 'Solitär in unter fünf Minuten.', 'Sieg in höchstens 5 Minuten', (s) => _solTime(s, 300)),
+    _g('g_sol_t3', _B.diamond, _S.rocket, 'Kartenblitz', 'Solitär in unter drei Minuten!', 'Sieg in höchstens 3 Minuten', (s) => _solTime(s, 180)),
+    _g('g_sol_m', _B.gold, _S.feather, 'Sparfuchs', 'Solitär mit höchstens 120 Zügen.', 'Sieg in höchstens 120 Zügen', (s) => [s.sol1.bestMoves, s.sol3.bestMoves].nonNulls.any((m) => m <= 120)),
+    _g('g_sol_three', _B.gold, _S.mountain, 'Dreierbezwinger', 'Solitär mit drei Karten gewonnen.', 'Sieg beim Ziehen von 3 Karten', (s) => s.sol3.won >= 1),
+  ],
+  'Mau-Mau': [
+    _g('g_mau_first', _B.bronze, _S.spade, 'Mau!', 'Mau-Mau: erster Sieg.', 'Ein Spiel gewinnen', (s) => s.mau.won >= 1),
+    _g('g_mau_p25', _B.bronze, _S.flag, 'Stammtisch', 'Mau-Mau: 25 Spiele.', '25 Spiele', (s) => s.mau.played >= 25),
+    _g('g_mau_w10', _B.silver, _S.spade, 'Mau-Mau!', 'Zehn Siege im Mau-Mau.', '10 Siege', (s) => s.mau.won >= 10),
+    _g('g_mau_w50', _B.gold, _S.cup, 'Bubenkönig', 'Mau-Mau: 50 Siege.', '50 Siege', (s) => s.mau.won >= 50),
+    _g('g_mau_s3', _B.gold, _S.flame, 'Heiße Hand', 'Drei Mau-Mau-Siege in Folge.', '3 Siege in Folge', (s) => s.mau.bestStreak >= 3),
+    _g('g_mau_s5', _B.diamond, _S.crown, 'Unaufhaltsam', 'Fünf Mau-Mau-Siege in Folge!', '5 Siege in Folge', (s) => s.mau.bestStreak >= 5),
+    _g('g_mau_t10', _B.silver, _S.bolt, 'Schnell weg', 'Gewonnen in höchstens zehn Zügen.', 'Sieg in höchstens 10 Zügen', (s) => (s.mau.fewestTurns ?? 999) <= 10),
+    _g('g_mau_t6', _B.diamond, _S.rocket, 'Blitz-Mau', 'Gewonnen in höchstens sechs Zügen!', 'Sieg in höchstens 6 Zügen', (s) => (s.mau.fewestTurns ?? 999) <= 6),
+  ],
+  'Skat': [
+    _g('g_skat_first', _B.bronze, _S.spade, 'Gereizt und gewonnen', 'Skat: erstes Alleinspiel gewonnen.', 'Ein Alleinspiel gewinnen', (s) => s.skat.declaredWon >= 1),
+    _g('g_skat_w10', _B.silver, _S.spade, 'Skatbruder', 'Zehn Alleinspiele gewonnen.', '10 Alleinspiele gewinnen', (s) => s.skat.declaredWon >= 10),
+    _g('g_skat_w50', _B.gold, _S.cup, 'Kartenfuchs', '50 Alleinspiele gewonnen.', '50 Alleinspiele gewinnen', (s) => s.skat.declaredWon >= 50),
+    _g('g_skat_def', _B.bronze, _S.heart, 'Guter Partner', 'Als Gegenspieler gewonnen.', 'Als Gegenspieler gewinnen', (s) => s.skat.defendedWon >= 1),
+    _g('g_skat_def10', _B.silver, _S.heart, 'Bollwerk', 'Zehnmal erfolgreich dagegengehalten.', '10 Siege als Gegenspieler', (s) => s.skat.defendedWon >= 10),
+    _g('g_skat_grand', _B.gold, _S.crown, 'Grand Slam', 'Einen Grand gewonnen.', 'Einen Grand gewinnen', (s) => _skatKind(s, SkatKind.grand.index)),
+    _g('g_skat_null', _B.gold, _S.feather, 'Nullnummer', 'Ein Nullspiel gewonnen.', 'Ein Nullspiel gewinnen', (s) => _skatKind(s, SkatKind.nullGame.index)),
+    _g('g_skat_v48', _B.silver, _S.bolt, 'Hoch gepokert', 'Ein Spiel mit Wert 48 oder mehr.', 'Gewonnenes Spiel mit Spielwert ab 48', (s) => (s.skat.bestValue ?? 0) >= 48),
+    _g('g_skat_v96', _B.diamond, _S.rocket, 'Riesenblatt', 'Spielwert 96 oder mehr!', 'Gewonnenes Spiel mit Spielwert ab 96', (s) => (s.skat.bestValue ?? 0) >= 96),
+    _g('g_skat_100', _B.silver, _S.flag, 'Dauerbrenner', '100 Skatspiele.', '100 Spiele', (s) => s.skat.games >= 100),
+  ],
+  'Schach': _duel('Schach', 'schach', _S.king, const ['Schachmatt', 'Eröffnungskenner', 'Taktiker', 'Großmeister', 'Stratege', 'Rechenknecht-Bezwinger', 'Lauf im Brett', 'Unbesiegbar']),
+  'Dame': _duel('Dame', 'dame', _S.checker, const ['Erste Dame', 'Brettgast', 'Doppelsprung', 'Damenkönig', 'Weitblick', 'Meisterzug', 'Dreierschlag', 'Durchmarsch']),
+  'Ludo': _duel('Ludo', 'ludo', _S.die, const ['Alle im Haus', 'Würfelfreund', 'Rauswerfer', 'Ludo-Legende', 'Glückspilz', 'Würfelzähmer', 'Sechserlauf', 'Fortunas Liebling']),
+  'Sperrstein': _duel('Sperrstein', 'sperr', _S.checker, const ['Durchgekommen', 'Steinsammler', 'Wegefinder', 'Sperrmeister', 'Umgehungsprofi', 'Labyrinthbezwinger', 'Freie Bahn', 'Unaufsperrbar']),
+  'Schebulon': _duel('Schebulon', 'schebulon', _S.die, const ['Erster Block', 'Becherschwinger', 'Straßenbauer', 'Würfelkaiser', 'Volles Haus', 'Fünflingsflüsterer', 'Schreiblauf', 'Block-Buster']),
+  'Backgammon': [
+    ..._duel('Backgammon', 'bg', _S.die, const ['Ausgewürfelt', 'Brettläufer', 'Heimbringer', 'Backgammon-Baron', 'Gute Rechnung', 'Doppelpasch-Meister', 'Rückenwind', 'Orientexpress']),
+    _g('g_bg_gammon', _B.gold, _S.rocket, 'Gammon!', 'Gewonnen, bevor der Gegner einen Stein ausspielte.', 'Ein Gammon gegen den Computer', (s) => _at(s, 'bgG', 1) + _at(s, 'bgG', 2) + _at(s, 'bgG', 3) >= 1),
+  ],
+  'Pyrojet': [
+    _g('g_pyro_first', _B.bronze, _S.rocket, 'Abgehoben', 'Pyrojet: erster Flug.', 'Einen Flug starten', (s) => s.pyro.played >= 1),
+    _g('g_pyro_p25', _B.bronze, _S.flag, 'Vielflieger', '25 Flüge.', '25 Flüge', (s) => s.pyro.played >= 25),
+    _g('g_pyro_b1', _B.silver, _S.flame, 'Volltreffer', 'Die erste Basis ist gefallen.', 'Eine Basis zerstören', (s) => s.pyro.bases >= 1),
+    _g('g_pyro_b10', _B.gold, _S.flame, 'Abrissbirne', 'Zehn Basen zerstört.', '10 Basen zerstören', (s) => s.pyro.bases >= 10),
+    _g('g_pyro_10k', _B.silver, _S.star, 'Punktejäger', '10.000 Punkte.', '10.000 Punkte in einem Flug', (s) => s.pyro.bestScore >= 10000),
+    _g('g_pyro_50k', _B.gold, _S.star, 'Highscore-Held', '50.000 Punkte!', '50.000 Punkte in einem Flug', (s) => s.pyro.bestScore >= 50000),
+    _g('g_pyro_100k', _B.diamond, _S.crown, 'Sechsstellig', '100.000 Punkte. Unglaublich!', '100.000 Punkte in einem Flug', (s) => s.pyro.bestScore >= 100000),
+    _g('g_pyro_s6', _B.gold, _S.compass, 'Halbzeit', 'Abschnitt 6 erreicht.', 'Bis Abschnitt 6 kommen', (s) => s.pyro.bestSection >= 6),
+    _g('g_pyro_s12', _B.diamond, _S.mountain, 'Bis ans Ende', 'Den letzten Abschnitt erreicht!', 'Bis Abschnitt 12 kommen', (s) => s.pyro.bestSection >= 12),
+  ],
+};
+
+GameTrophy? gameTrophyById(String id) => gameTrophies.values.expand((l) => l).where((t) => t.trophy.id == id).firstOrNull;

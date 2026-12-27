@@ -6,7 +6,7 @@ import 'package:saber/data/move/move_state.dart';
 enum TrophyTier { bronze, silver, gold, diamond }
 
 /// Die Form des Pokals: der Kelch oder eine Medaille mit Sinnbild.
-enum TrophyShape { cup, shoe, star, flame, crown, mountain, rocket, heart, scale, feather, moon, book, film, sprout, bolt, compass, flag, drop, masks, sun, hat }
+enum TrophyShape { cup, shoe, star, flame, crown, mountain, rocket, heart, scale, feather, moon, book, film, sprout, bolt, compass, flag, drop, masks, sun, hat, spade, die, king, checker }
 
 /// Ein Pokal des Tages.
 class Trophy {

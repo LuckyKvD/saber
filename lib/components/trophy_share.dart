@@ -110,6 +110,16 @@ Future<void> _tell(BuildContext context, String text) => showDialog<void>(
   ),
 );
 
+/// Großer Pokal für die Feier.
+class TrophyIconOf extends StatelessWidget {
+  const TrophyIconOf(this.trophy, {super.key, this.size = 96});
+  final Trophy trophy;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => TrophyIcon(trophy.tier, shape: trophy.shape, size: size);
+}
+
 /// Die beiden Knöpfe unter einem Pokal.
 class TrophyButtons extends StatelessWidget {
   const TrophyButtons(this.trophy, this.day, {super.key});

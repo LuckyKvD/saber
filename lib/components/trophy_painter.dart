@@ -348,6 +348,39 @@ class TrophyPainter extends CustomPainter {
             f,
           )
           ..drawOval(const Rect.fromLTWH(31, 56, 11, 22), white);
+      case TrophyShape.spade:
+        c
+          ..drawPath(
+            Path()
+              ..moveTo(50, 4)
+              ..cubicTo(62, 26, 94, 40, 94, 60)
+              ..cubicTo(94, 80, 66, 84, 54, 66)
+              ..lineTo(64, 94)
+              ..lineTo(36, 94)
+              ..lineTo(46, 66)
+              ..cubicTo(34, 84, 6, 80, 6, 60)
+              ..cubicTo(6, 40, 38, 26, 50, 4),
+            f,
+          );
+      case TrophyShape.die:
+        c.drawRRect(RRect.fromLTRBR(10, 10, 90, 90, const Radius.circular(18)), f);
+        for (final (x, y) in const [(30.0, 30.0), (70.0, 30.0), (50.0, 50.0), (30.0, 70.0), (70.0, 70.0)]) {
+          c.drawCircle(Offset(x, y), 8, white);
+        }
+      case TrophyShape.king:
+        c
+          ..drawRect(const Rect.fromLTWH(45, 2, 10, 26), f)
+          ..drawRect(const Rect.fromLTWH(36, 8, 28, 9), f)
+          ..drawPath(_poly(const [20, 36, 40, 26, 50, 36, 60, 26, 80, 36, 68, 76, 32, 76]), f)
+          ..drawRRect(RRect.fromLTRBR(20, 80, 80, 94, const Radius.circular(6)), f);
+      case TrophyShape.checker:
+        for (final y in const [66.0, 40.0]) {
+          c
+            ..drawOval(Rect.fromCenter(center: Offset(50, y + 12), width: 84, height: 38), f)
+            ..drawOval(Rect.fromCenter(center: Offset(50, y), width: 84, height: 38), white)
+            ..drawOval(Rect.fromCenter(center: Offset(50, y), width: 74, height: 30), f);
+        }
+        c.drawOval(Rect.fromCenter(center: const Offset(50, 40), width: 44, height: 16), s..color = const Color(0xFFFFFFFF)..strokeWidth = 4);
       case TrophyShape.sun:
         c.drawCircle(const Offset(50, 50), 21, f);
         for (var i = 0; i < 8; i++) {

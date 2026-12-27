@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/drag_reorder.dart';
 import 'package:saber/components/app_shelf.dart';
 import 'package:saber/components/scroll_actions.dart';
+import 'package:saber/data/games/game_awards.dart';
+import 'package:saber/data/games/game_trophies.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/games/game_shelf.dart';
 import 'package:saber/pages/games/backgammon_page.dart';
 import 'package:saber/pages/games/card_style_dialog.dart';
 import 'package:saber/pages/games/chess_page.dart';
@@ -29,6 +33,48 @@ class GamesPage extends StatefulWidget {
 }
 
 class _GamesPageState extends State<GamesPage> {
+  /// Pokale aus dem Flugspiel: erst nach dem Flug feiern, nicht mitten hinein.
+  final _later = <GameTrophy>[];
+
+  @override
+  void initState() {
+    super.initState();
+    stows.gameStats.addListener(_statsChanged);
+    // Legt beim ersten Mal fest, was früher schon erreicht war.
+    unawaited(_award());
+  }
+
+  @override
+  void dispose() {
+    stows.gameStats.removeListener(_statsChanged);
+    super.dispose();
+  }
+
+  void _statsChanged() => unawaited(_award());
+
+  Future<void> _award() async {
+    final got = await GameAwards.check();
+    if (!mounted || got.isEmpty) return;
+    _later.addAll(got.where((t) => t.trophy.id.startsWith('g_pyro')));
+    final now = [...got.where((t) => !t.trophy.id.startsWith('g_pyro'))];
+    if (ModalRoute.of(context)?.isCurrent ?? false) {
+      now.addAll(_later);
+      _later.clear();
+    }
+    if (now.isEmpty) return;
+    // Kurz warten, damit der Gewinn-Bildschirm zuerst steht.
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    if (mounted) await showGameTrophies(context, now);
+  }
+
+  Future<void> _open(Widget Function() page) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page()));
+    if (!mounted || _later.isEmpty) return;
+    final got = [..._later];
+    _later.clear();
+    await showGameTrophies(context, got);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -43,6 +89,7 @@ class _GamesPageState extends State<GamesPage> {
             icon: Icon(stows.gameSound.value ? Icons.volume_up_outlined : Icons.volume_off_outlined),
             onPressed: () => setState(() => stows.gameSound.value = !stows.gameSound.value),
           ),
+          IconButton(key: const Key('games-shelf'), tooltip: 'Pokalregal', icon: const Icon(Icons.military_tech_outlined), onPressed: () => unawaited(_open(gameShelfPage))),
           IconButton(key: const Key('games-stats'), tooltip: 'Bestenliste', icon: const Icon(Icons.emoji_events_outlined), onPressed: () => showGameStats(context))])],
       ),
       body: AppShelfLayout(
@@ -67,7 +114,7 @@ class _GamesPageState extends State<GamesPage> {
                     gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [c1, c2]),
                   ),
                   child: InkWell(
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page())),
+                    onTap: () => unawaited(_open(page)),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
                       child: Column(

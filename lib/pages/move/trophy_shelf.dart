@@ -9,6 +9,9 @@ import 'package:saber/data/move/achievements.dart';
 
 typedef ShelfEntry = ({DateTime day, Trophy trophy, String? place});
 
+/// Eine Gruppe der Übersicht „Alle Erfolge“: je Pokal mit seiner Bedingung.
+typedef CatalogueGroup = ({String name, List<({Trophy trophy, String how})> items});
+
 /// Die Pokale aller Tage, neueste zuerst. „Dabei geblieben“ ist kein Erfolg und bleibt draußen.
 List<ShelfEntry> shelfEntries(Map<DateTime, DayLog> logs, [Map<DateTime, String> diaryPlaces = const {}]) {
   final days = logs.keys.toList()..sort((a, b) => b.compareTo(a));
@@ -33,11 +36,54 @@ Future<List<ShelfEntry>> _loadShelf() async {
   return shelfEntries(await DayLogs.all(), places);
 }
 
+/// Alle Gesundheitspokale mit ihrer Bedingung.
+final List<CatalogueGroup> healthCatalogue = () {
+  List<({Trophy trophy, String how})> g(Map<String, String> m) => [for (final e in m.entries) (trophy: Trophy.all[e.key]!, how: e.value)];
+  return <CatalogueGroup>[
+    (
+      name: 'Schritte',
+      items: g(const {
+        'walk': '5.000 Schritte an einem Tag',
+        'goal': 'Dein Schrittziel erreichen',
+        'over': 'Anderthalbfaches Schrittziel',
+        'ten': '10.000 Schritte an einem Tag',
+        'hike': '20.000 Schritte an einem Tag',
+        'record': 'Mehr als an jedem der letzten 90 Tage (braucht 14 Tage mit Werten)',
+        'comeback': 'Ziel erreicht nach drei Tagen darunter',
+        'weekend': 'Samstag und Sonntag am Ziel',
+        'week70': '70.000 Schritte in sieben Tagen',
+        'streak3': 'Drei Tage in Folge am Ziel',
+        'streak7': 'Sieben Tage in Folge am Ziel',
+        'streak30': '30 Tage in Folge am Ziel',
+      }),
+    ),
+    (
+      name: 'Training (braucht aufgezeichnete Einheiten)',
+      items: g(const {
+        'sweat': 'Eine Trainingseinheit',
+        'round': 'Eine Einheit mit 8 km oder mehr',
+        'hattrick': 'Drei Trainingstage in einer Woche',
+        'active': '150 Minuten Training in einer Woche',
+      }),
+    ),
+    (name: 'Schlaf (braucht Schlafdaten)', items: g(const {'sleep': 'Mindestens sieben Stunden Schlaf', 'sleep5': 'Fünf Nächte in Folge mindestens sieben Stunden'})),
+    (
+      name: 'Werte (brauchen Messungen und Ziele)',
+      items: g(const {'bp': 'Blutdruck im Ziel', 'scale': 'Gewicht gemessen', 'low': 'Neuer Tiefstwert seit dem Start', 'weight': 'Zielgewicht erreicht'}),
+    ),
+    (name: 'Kultur', items: g(const {'read': 'An dem Tag gelesen', 'film': 'An dem Tag einen Film gesehen', 'culture': 'Gelesen und geschaut am selben Tag'})),
+  ];
+}();
+
 const _months = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
 class TrophyShelfPage extends StatefulWidget {
-  const TrophyShelfPage({super.key, this.load = _loadShelf});
+  const TrophyShelfPage({super.key, this.load = _loadShelf, this.title = 'Pokalregal', this.catalogue});
   final Future<List<ShelfEntry>> Function() load;
+  final String title;
+
+  /// Ohne Angabe die Gesundheitspokale.
+  final List<CatalogueGroup>? catalogue;
 
   @override
   State<TrophyShelfPage> createState() => _TrophyShelfPageState();
@@ -60,15 +106,69 @@ class _TrophyShelfPageState extends State<TrophyShelfPage> {
   @override
   Widget build(BuildContext context) {
     final entries = _entries;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Pokalregal')),
-      body: entries == null
-          ? const Center(child: CircularProgressIndicator())
-          : entries.isEmpty
-          ? const Center(
-              child: Padding(padding: EdgeInsets.all(24), child: Text('Noch ist das Regal leer. Der erste Pokal wartet auf dich.', textAlign: TextAlign.center)),
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.title),
+          bottom: const TabBar(tabs: [Tab(text: 'Regal'), Tab(text: 'Alle Erfolge')]),
+        ),
+        body: entries == null
+            ? const Center(child: CircularProgressIndicator())
+            : TabBarView(
+                children: [
+                  entries.isEmpty
+                      ? const Center(
+                          child: Padding(padding: EdgeInsets.all(24), child: Text('Noch ist das Regal leer. Der erste Pokal wartet auf dich.', textAlign: TextAlign.center)),
+                        )
+                      : LayoutBuilder(builder: _shelves),
+                  _catalogue(context),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _catalogue(BuildContext context) {
+    final groups = widget.catalogue ?? healthCatalogue;
+    final got = <String, List<DateTime>>{};
+    for (final e in _entries!) {
+      (got[e.trophy.id] ??= []).add(e.day);
+    }
+    final total = groups.fold(0, (a, g) => a + g.items.length);
+    final done = groups.fold(0, (a, g) => a + g.items.where((i) => got.containsKey(i.trophy.id)).length);
+    final rows = <Widget>[
+      Text('$done von $total erreicht', style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 6),
+      LinearProgressIndicator(value: total == 0 ? 0 : done / total, minHeight: 10, borderRadius: BorderRadius.circular(5)),
+      for (final g in groups) ...[
+        Padding(padding: const EdgeInsets.only(top: 16, bottom: 4), child: Text(g.name, style: Theme.of(context).textTheme.titleMedium)),
+        for (final i in g.items) _line(context, i.trophy, i.how, got[i.trophy.id]),
+      ],
+    ];
+    return ListView.builder(padding: const EdgeInsets.all(12), itemCount: rows.length, itemBuilder: (_, i) => rows[i]);
+  }
+
+  Widget _line(BuildContext context, Trophy t, String how, List<DateTime>? days) {
+    final open = days == null;
+    final icon = TrophyIcon(t.tier, shape: t.shape, size: 48);
+    // Neueste zuerst: das erste Datum ist das letzte Mal.
+    final when = open ? 'noch offen' : '${days.length > 1 ? '${days.length}× · zuletzt' : 'erreicht am'} ${days.first.day}.${days.first.month}.${days.first.year}';
+    return ListTile(
+      key: Key('catalogue-${t.id}'),
+      contentPadding: EdgeInsets.zero,
+      // Offene Erfolge stehen blass und grau da.
+      leading: open
+          ? Opacity(
+              opacity: 0.3,
+              child: ColorFiltered(colorFilter: const ColorFilter.mode(Color(0xFF808080), BlendMode.srcIn), child: icon),
             )
-          : LayoutBuilder(builder: _shelves),
+          : icon,
+      title: Text(t.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text('$how\n$when'),
+      isThreeLine: true,
+      trailing: open ? const Icon(Icons.lock_outline) : const Icon(Icons.check_circle, color: Color(0xFF2F9E44)),
+      onTap: open ? null : () => showTrophy(context, t, days.first),
     );
   }
 

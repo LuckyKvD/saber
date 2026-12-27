@@ -2592,3 +2592,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Gesundheit → Pokalsymbol oben (oder Kachel „Pokalregal“): alle Erfolge nach Monaten im Regal, mit Datum und, soweit bekannt, Ort. Antippen öffnet den Pokal mit „Als Bild teilen“.
 * Quelle ist die Tagesbilanz, die über den Abgleich auf allen Geräten gleich ist. Der Ort ist der Ort, an dem der Pokal festgestellt wurde, ersatzweise der Ort des Tagebucheintrags. Er erscheint nicht auf dem geteilten Bild.
 * Jedes Pokalbild lässt sich auch direkt in die Galerie speichern; ein Fehler beim Teilen wird angezeigt.
+
+## Version 2.0.0 Beta – Spielpokale und „Alle Erfolge“
+
+* Über 80 Spielpokale für alle zehn Spiele, automatisch aus der Bestenliste. Feier nach der Partie (beim Flugspiel nach dem Flug), Teilen und Speichern wie bei den Gesundheitspokalen.
+* Spiele → Medaillensymbol: eigenes Pokalregal mit Datum und, soweit bekannt, Ort; abgeglichen über alle Geräte.
+* Beide Regale haben den Reiter „Alle Erfolge“: erreicht und offen, mit Bedingung.
+* Was beim ersten Start schon erreicht war, steht ohne Feier mit dem heutigen Datum im Regal. Die Bestenliste zählt je Gerät.
