@@ -675,6 +675,8 @@ abstract class HealthReportPdf {
       title: 'EKG-Bericht',
       date: _date(now),
       ai: ai,
+      picture: all.isEmpty ? null : pages[all.first.id]?.firstOrNull,
+      pictureTitle: all.isEmpty ? '' : 'Neueste Aufnahme: ${all.first.title}',
       tiles: [
         (label: 'Aufnahmen', value: '${all.length}', note: ''),
         if (all.isNotEmpty) (label: 'Neueste', value: _date(all.first.date), note: Finding.clock(all.first.date)),

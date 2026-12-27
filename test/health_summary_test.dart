@@ -116,13 +116,28 @@ void main() {
       Finding(id: 'e', kind: FindingKind.ekg, date: DateTime(2030, 9, 3, 9, 30), text: 'Sinusrhythmus, die P-Wellen sind in der ersten Ableitung gut erkennbar. Das heißt: normaler Takt.'),
     ];
     final now = DateTime(2030, 12, 2);
+    final oldRender = HealthReportPdf.renderPages;
+    addTearDown(() => HealthReportPdf.renderPages = oldRender);
+    // Ersatzbild: hellrotes Raster mit dunkler Linie.
+    HealthReportPdf.renderPages = (_) async {
+      const w = 600, h = 220;
+      final px = Uint8List(w * h * 4);
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          final line = (y - (110 - (x % 100 < 8 ? (x % 100) * 8 : 0))).abs() < 2;
+          final grid = x % 25 == 0 || y % 25 == 0;
+          px.setAll((y * w + x) * 4, line ? [20, 20, 20, 255] : (grid ? [240, 190, 190, 255] : [255, 255, 255, 255]));
+        }
+      }
+      return [(rgba: px, width: w, height: h)];
+    };
     Future<SummaryText?> ai(String _) async => SummaryText.parse(_answer);
     final out = Directory('build/summary')..createSync(recursive: true);
     for (final (name, pdf) in [
       ('gesamt', await HealthReportPdf.build(r, findings, now, summary: ai)),
       ('gesamt-ohne-ki', await HealthReportPdf.build(r, findings, now)),
       ('blut', await HealthReportPdf.lab(findings, now, summary: ai)),
-      ('ekg', await HealthReportPdf.ekg(findings, now, summary: ai)),
+      ('ekg', await HealthReportPdf.ekg(findings, now, summary: ai, originals: (_) async => Uint8List(1))),
       ('impf', await HealthReportPdf.vaccines(r, now)),
       ('einzel', await HealthReportPdf.single('EKG vom 3.9.2030', findings.last.text, now, ekg: true, summary: ai)),
     ]) {

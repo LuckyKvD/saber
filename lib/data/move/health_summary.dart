@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:pdf/pdf.dart' hide PdfDocument;
@@ -109,6 +110,8 @@ class SummaryPage {
     this.findings = const [],
     this.steps = const [],
     this.ai,
+    this.picture,
+    this.pictureTitle = '',
   });
   final String title, date;
   final List<({String label, String value, String note})> tiles;
@@ -119,6 +122,10 @@ class SummaryPage {
   final List<SummaryFinding> findings;
   final List<String> steps;
   final SummaryText? ai;
+
+  /// Ein Originalbild (z. B. das neueste EKG); dann passen nur vier Befunde auf die Seite.
+  final ({Uint8List rgba, int width, int height})? picture;
+  final String pictureTitle;
 
   static const width = 539.0;
   static const _navy = PdfColor.fromInt(0xFF0B2A55);
@@ -290,7 +297,7 @@ class SummaryPage {
 
   static pw.Widget _finding(SummaryFinding f, double w) => pw.Container(
     width: w,
-    height: 80,
+    height: 74,
     padding: const pw.EdgeInsets.fromLTRB(10, 7, 8, 6),
     decoration: pw.BoxDecoration(color: _soft[f.level], border: pw.Border(left: pw.BorderSide(color: _colors[f.level], width: 4))),
     child: pw.Column(
@@ -300,19 +307,19 @@ class SummaryPage {
         pw.SizedBox(height: 2),
         _text(_cut(f.title, 60), 9.5, bold: true, lines: 1),
         pw.SizedBox(height: 2),
-        _text(_cut(f.meaning, 165), 8, lines: 4),
+        _text(_cut(f.meaning, 155), 9, lines: 3),
       ],
     ),
   );
 
   pw.Widget build() {
-    final all = ai?.findings.isNotEmpty == true ? ai!.findings : findings;
-    final shown = all.take(6).toList();
+    final all = ai?.findings.isNotEmpty == true ? ai!.findings : ([...findings]..sort((a, b) => b.level.compareTo(a.level)));
+    final shown = all.take(picture == null ? 6 : 4).toList();
     final next = (ai?.steps.isNotEmpty == true ? ai!.steps : steps).take(3).toList();
     final headline = ai?.headline.isNotEmpty == true ? ai!.headline : _plainHeadline();
     final half = (width - 6) / 2;
     final sparks = trends.where((t) => t.points.length > 1).take(4).toList();
-    final counts = [for (var l = 2; l >= 0; l--) (l, all.where((f) => f.level == l).length)];
+    final counts = [for (var l = 2; l >= 0; l--) if (all.where((f) => f.level == l).length case final n when n > 0) (l, n)];
 
     return pw.Column(
       mainAxisSize: pw.MainAxisSize.min,
@@ -370,6 +377,22 @@ class SummaryPage {
             ],
           ),
         ],
+        if (tiles.isNotEmpty && sparks.isNotEmpty)
+          pw.Padding(padding: const pw.EdgeInsets.only(top: 3), child: _text('Kacheln: Mittel der letzten vier Wochen. Kurven: Verlauf mit letztem Wert und Veränderung.', 7, color: _muted)),
+        if (picture case final i?) ...[
+          pw.SizedBox(height: 7),
+          _box(
+            w: width,
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                _text(pictureTitle, 9, bold: true),
+                pw.SizedBox(height: 4),
+                pw.SizedBox(width: width - 16, height: 200, child: pw.Image(pw.RawImage(bytes: i.rgba, width: i.width, height: i.height), fit: pw.BoxFit.contain)),
+              ],
+            ),
+          ),
+        ],
         if (lab.isNotEmpty) ...[pw.SizedBox(height: 6), pw.Row(children: [_ring(), pw.SizedBox(width: 6), _ranges()])],
         if (sparks.isNotEmpty) ...[
           pw.SizedBox(height: 6),
@@ -387,7 +410,7 @@ class SummaryPage {
           _text('Das Wichtigste und was es bedeutet', 12, color: _navy, bold: true),
           pw.SizedBox(height: 5),
           pw.Wrap(spacing: 6, runSpacing: 6, children: [for (final f in shown) _finding(f, half)]),
-          if (all.length > shown.length) pw.Padding(padding: const pw.EdgeInsets.only(top: 4), child: _text('${all.length - shown.length} weitere Punkte ab Seite 2.', 8, color: _muted)),
+          if (all.length > shown.length) pw.Padding(padding: const pw.EdgeInsets.only(top: 4), child: _text(all.length - shown.length == 1 ? 'Ein weiterer Punkt ab Seite 2.' : '${all.length - shown.length} weitere Punkte ab Seite 2.', 8, color: _muted)),
         ],
         if (next.isNotEmpty) ...[
           pw.SizedBox(height: 9),
@@ -445,7 +468,7 @@ class SummaryPage {
   /// Befunde ohne KI aus den auffälligen Blutwerten.
   static List<SummaryFinding> fromLab(List<LabSeries> lab) => [
     for (final s in lab)
-      if (s.last.outside) (title: '${s.name}: ${_n(s.last.value)} ${s.last.unit}'.trim(), meaning: HealthExplain.verdict(s.last), level: 1),
+      if (s.last.outside) (title: '${s.name}: ${_n(s.last.value)} ${s.last.unit}'.trim(), meaning: HealthExplain.verdict(s.last), level: HealthExplain.verdict(s.last).contains('bald abklären') ? 2 : 1),
     if (lab.isNotEmpty && lab.every((s) => !s.last.outside)) (title: 'Blutwerte unauffällig', meaning: 'Alle Werte liegen im Bereich auf dem Laborblatt.', level: 0),
   ];
 }
