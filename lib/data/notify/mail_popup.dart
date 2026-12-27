@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/security/app_lock.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
+import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/data/mail/mail_db.dart';
@@ -40,11 +41,33 @@ class MailPopup {
   final _tracker = NewMailTracker();
   var _showing = false;
 
+  Future<void> _openMail(MailDb db, List<MailAccount> accounts, MailHeader h, ComposeKind? reply) async {
+    final account = accounts.where((a) => a.id == h.acc).firstOrNull;
+    if (account == null) return;
+    final sync = MailSync(account, db);
+    final plan = await kinoNavigatorKey.currentState?.push<PlannedMailAction>(
+      MaterialPageRoute(builder: (_) => MailReadPage(sync: sync, header: h, initialReply: reply)),
+    );
+    if (plan != null) await plan.run(sync);
+  }
+
   Future<void> check(MailDb db, List<MailAccount> accounts) async {
     // Im Hintergrund nichts abhaken: so kommt das Fenster beim Zurückkehren.
     if (_showing || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed || AppLock.isLocked.value) return;
     // Je Konto getrennt, damit ein ruhiges Konto nicht aus der Liste fällt.
-    final fresh = _tracker.fresh([for (final a in accounts) ...db.unifiedInbox([a.id], limit: 20)]);
+    final state = await LauncherApi.takePopupState();
+    if (_showing) return;
+    final inbox = [for (final a in accounts) ...db.unifiedInbox([a.id], limit: 20)];
+    var fresh = _tracker.fresh(inbox);
+    if (state.mail != null && inbox.isNotEmpty) {
+      // „Antworten“/„Weiterleiten“ aus dem Hintergrund-Fenster: neueste ungelesene Mail.
+      final sorted = [...inbox]..sort((a, b) => b.date.compareTo(a.date));
+      final h = sorted.firstWhere((h) => !h.seen, orElse: () => sorted.first);
+      await _openMail(db, accounts, h, state.mail == 'forward' ? ComposeKind.weiterleiten : ComposeKind.antwort);
+      return;
+    }
+    // Schon im Hintergrund-Fenster gezeigt: nicht noch einmal.
+    if (state.mailShown) fresh = const [];
     if (fresh.isEmpty || !PopupRules.allows(PopupKind.mail) || (MailService.instance.mailVisible?.call() ?? false)) return;
     _showing = true;
     try {
@@ -59,18 +82,12 @@ class MailPopup {
           builder: (_) => MailDialog(header: h, more: fresh.length - 1),
         );
         if (choice == null || choice == MailChoice.later) continue;
-        final account = accounts.where((a) => a.id == h.acc).firstOrNull;
-        if (account == null) continue;
-        final sync = MailSync(account, db);
         final kind = switch (choice) {
           MailChoice.reply => ComposeKind.antwort,
           MailChoice.forward => ComposeKind.weiterleiten,
           _ => null,
         };
-        final plan = await kinoNavigatorKey.currentState?.push<PlannedMailAction>(
-          MaterialPageRoute(builder: (_) => MailReadPage(sync: sync, header: h, initialReply: kind)),
-        );
-        if (plan != null) await plan.run(sync);
+        await _openMail(db, accounts, h, kind);
         return;
       }
     } finally {

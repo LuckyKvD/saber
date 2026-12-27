@@ -949,6 +949,8 @@ class Stows {
   final popupWeather = PlainStow('popupWeather', true, volatile: !_isOnMainIsolate);
   final popupNews = PlainStow('popupNews', false, volatile: !_isOnMainIsolate);
   final popupApps = PlainStow('popupApps', true, volatile: !_isOnMainIsolate);
+  /// Absender und Text auch auf dem gesperrten Bildschirm zeigen.
+  final popupLockContent = PlainStow('popupLockContent', false, volatile: !_isOnMainIsolate);
 
   final noticeNews = PlainStow(
     'noticeNews',

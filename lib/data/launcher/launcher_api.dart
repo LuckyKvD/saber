@@ -123,6 +123,41 @@ abstract class LauncherApi {
     }
   }
 
+  /// Einstellungen der Meldefenster an Android (gelten auch, wenn Feder nicht vorn ist).
+  static Future<void> setPopupConfig(List<String> kinds, List<String> apps, {required bool lockContent}) async {
+    if (!supported) return;
+    try {
+      await _channel.invokeMethod<void>('setPopupConfig', {'kinds': kinds, 'apps': apps, 'lockContent': lockContent});
+    } catch (_) {}
+  }
+
+  /// Was im Hintergrund-Fenster passiert ist: gewählte Mail-Aktion und ob schon ein Mail-Fenster da war.
+  static Future<({String? mail, bool mailShown})> takePopupState() async {
+    if (!supported) return (mail: null, mailShown: false);
+    try {
+      final m = await _channel.invokeMapMethod<String, Object?>('takePopupState');
+      return (mail: m?['mail'] as String?, mailShown: m?['mailShown'] == true);
+    } catch (_) {
+      return (mail: null, mailShown: false);
+    }
+  }
+
+  static Future<bool> canOverlay() async {
+    if (!supported) return true;
+    try {
+      return await _channel.invokeMethod<bool>('canOverlay') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> openOverlaySettings() async {
+    if (!supported) return;
+    try {
+      await _channel.invokeMethod<void>('openOverlaySettings');
+    } catch (_) {}
+  }
+
   static Future<void> _pushMessageApps() async {
     if (!supported) return;
     try {

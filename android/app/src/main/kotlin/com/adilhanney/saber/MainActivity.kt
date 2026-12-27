@@ -1055,6 +1055,7 @@ class MainActivity: FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         stoppedAt = 0L
+        FederPopup.foreground = true
         watchdog.onResume()
         launcher.reapplyHide()
         if (musicWanted && musicPlayer?.isPlaying == false) musicPlayer?.start()
@@ -1063,6 +1064,7 @@ class MainActivity: FlutterFragmentActivity() {
     override fun onPause() {
         if (musicPlayer?.isPlaying == true) musicPlayer?.pause()
         watchdog.onPause()
+        FederPopup.foreground = false
         super.onPause()
     }
 

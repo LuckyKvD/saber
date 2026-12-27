@@ -280,7 +280,7 @@ Future<void> startNotices() async {
       }
     };
     await n.init();
-    unawaited(PopupRules.load().then((_) => stows.noticeDialog.waitUntilRead()).then((_) => DuePopup.instance.start()));
+    unawaited(PopupRules.start().then((_) => stows.noticeDialog.waitUntilRead()).then((_) => DuePopup.instance.start()));
     n.onNews = (title, lines, payload) => unawaited(showNewsPopup(title, lines, () => unawaited(n.handleTap(payload, null))));
     Future<void>.delayed(const Duration(seconds: 40), () => unawaited(GesamtsicherungReminder.check()));
     NextcloudDav.onTaskCompleted = (href) => unawaited(AgendaWidget.hideDone(href));

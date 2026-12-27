@@ -447,6 +447,16 @@
             android:foregroundServiceType="dataSync"
             android:exported="false" />
 
+        <!-- Meldefenster im Hintergrund und über dem Sperrbildschirm -->
+        <activity
+            android:name=".FederPopupActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar" />
+
         <!-- Launcher: zählt offene Benachrichtigungen je App für rote Punkte (nur Paketname und Anzahl) -->
         <service
             android:name=".FederNotificationListener"

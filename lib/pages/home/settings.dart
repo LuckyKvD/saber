@@ -313,6 +313,14 @@ class _SettingsPageState extends State<SettingsPage> {
             sliver: SliverToBoxAdapter(
               child: SettingsSearchBody(
                 children: [
+                SettingsSwitch(
+                  title: 'Nicht stören',
+                  subtitle:
+                      'An: keine Meldefenster von Feder, auch nicht im Hintergrund oder auf dem Sperrbildschirm. '
+                      'Die Meldungen in der Statusleiste bleiben.',
+                  icon: Icons.do_not_disturb_on_outlined,
+                  pref: stows.popupDnd,
+                ),
                 const RestartSettingsTile(),
                 SettingsSubtitle(subtitle: 'Netzwerk'),
                 const NetworkSettingsTile(),

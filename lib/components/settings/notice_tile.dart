@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/settings/battery_check_page.dart';
 import 'package:saber/components/settings/settings_selection.dart';
 import 'package:saber/data/android_calendar_mirror.dart';
 import 'package:saber/data/battery_check.dart';
+import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/tasks/nextcloud_dav.dart';
 import 'package:saber/components/settings/settings_subtitle.dart';
 import 'package:saber/components/settings/settings_switch.dart';
@@ -60,12 +63,13 @@ class NoticeSettingsTile extends StatelessWidget {
           icon: Icons.notifications_active_outlined,
           pref: stows.noticeDialog,
         ),
-        const SettingsSubtitle(subtitle: 'Fenster in Feder'),
+        const SettingsSubtitle(subtitle: 'Meldefenster'),
+        const _OverlayTile(),
         SettingsSwitch(
-          title: 'Nicht stören',
-          subtitle: 'An: Feder öffnet keine Meldefenster. Aus: neue Meldungen erscheinen als Fenster, wenn Feder offen ist. Die Statusleiste bleibt unverändert.',
-          icon: Icons.do_not_disturb_on_outlined,
-          pref: stows.popupDnd,
+          title: 'Sperrbildschirm: Inhalt zeigen',
+          subtitle: 'Aus: Auf dem gesperrten Bildschirm steht nur die Art der Meldung, ohne Absender und Text.',
+          icon: Icons.lock_outline,
+          pref: stows.popupLockContent,
         ),
         SettingsSwitch(title: 'Fenster: E-Mail', subtitle: 'Mit Antworten, Weiterleiten, Öffnen und Später.', icon: Icons.mail_outline, pref: stows.popupMail),
         SettingsSwitch(title: 'Fenster: Termine', subtitle: 'Braucht das Erinnerungsfenster.', icon: Icons.event_outlined, pref: stows.popupEvents),
@@ -193,4 +197,48 @@ class _MirrorTileState extends State<_MirrorTile> {
       onChanged: _busy ? null : _set,
     ),
   );
+}
+
+class _OverlayTile extends StatefulWidget {
+  const _OverlayTile();
+
+  @override
+  State<_OverlayTile> createState() => _OverlayTileState();
+}
+
+class _OverlayTileState extends State<_OverlayTile> with WidgetsBindingObserver {
+  var _ok = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final ok = await LauncherApi.canOverlay();
+    if (mounted) setState(() => _ok = ok);
+  }
+
+  @override
+  Widget build(BuildContext context) => _ok
+      ? const SizedBox.shrink()
+      : ListTile(
+          leading: const Icon(Icons.warning_amber_outlined),
+          title: const Text('Fenster im Hintergrund freigeben'),
+          subtitle: const Text('Android braucht „Über anderen Apps einblenden“ für Feder. Antippen öffnet die Einstellung.'),
+          onTap: () => unawaited(LauncherApi.openOverlaySettings()),
+        );
 }

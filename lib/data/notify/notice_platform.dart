@@ -145,7 +145,12 @@ class LocalNoticePlatform implements NoticePlatform {
       importance: r.channel == NoticeChannel.calendar ? Importance.high : (r.channel == NoticeChannel.briefing ? Importance.low : Importance.defaultImportance),
       priority: r.channel == NoticeChannel.calendar ? Priority.high : Priority.defaultPriority,
       category: switch (r.channel) {
-        NoticeChannel.calendar => AndroidNotificationCategory.reminder,
+        // Daran erkennt das Meldefenster Termin, Aufgabe oder sonstige Erinnerung.
+        NoticeChannel.calendar => switch (r.payload['k']) {
+          'e' => AndroidNotificationCategory.event,
+          't' => AndroidNotificationCategory.reminder,
+          _ => AndroidNotificationCategory.recommendation,
+        },
         NoticeChannel.mail => AndroidNotificationCategory.email,
         NoticeChannel.news => AndroidNotificationCategory.social,
         NoticeChannel.weather => AndroidNotificationCategory.status,

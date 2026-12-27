@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:saber/data/launcher/launcher_api.dart';
+import 'package:saber/data/launcher/message_alert.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Welche Meldungen als Fenster erscheinen: der Hauptschalter „Nicht stören“ und je Art ein Schalter.
@@ -17,4 +22,25 @@ abstract class PopupRules {
   static Future<void> load() => Future.wait([
     for (final s in [stows.popupDnd, stows.popupMail, stows.popupEvents, stows.popupTasks, stows.popupWeather, stows.popupNews, stows.popupApps]) s.waitUntilRead(),
   ]);
+
+  static var _started = false;
+
+  /// Gibt die Schalter an Android weiter und hält sie dort aktuell.
+  static Future<void> start() async {
+    await load();
+    await Future.wait([stows.popupLockContent.waitUntilRead(), stows.messageAlertApps.waitUntilRead()]);
+    if (!_started) {
+      _started = true;
+      for (final s in <Listenable>[stows.popupDnd, stows.popupMail, stows.popupEvents, stows.popupTasks, stows.popupWeather, stows.popupNews, stows.popupApps, stows.popupLockContent, stows.messageAlertApps]) {
+        s.addListener(() => unawaited(push()));
+      }
+    }
+    await push();
+  }
+
+  static Future<void> push() => LauncherApi.setPopupConfig(
+    [for (final k in PopupKind.values) if (allows(k)) k.name],
+    MessageApps.parse(stows.messageAlertApps.value),
+    lockContent: stows.popupLockContent.value,
+  );
 }

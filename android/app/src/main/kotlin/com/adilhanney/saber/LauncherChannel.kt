@@ -232,6 +232,27 @@ class LauncherChannel(private val activity: Activity) {
                     "badges" -> result.success(FederNotificationListener.counts)
                     "activeMessages" -> result.success(FederNotificationListener.instance?.snapshotMessages() ?: emptyList<Map<String, Any>>())
                     "dismissMessages" -> result.success(FederNotificationListener.instance?.dismissMessages() ?: 0)
+                    "setPopupConfig" -> {
+                        FederPopup.configure(
+                            activity,
+                            call.argument<List<String>>("kinds") ?: emptyList(),
+                            call.argument<List<String>>("apps") ?: emptyList(),
+                            call.argument<Boolean>("lockContent") ?: false,
+                        )
+                        result.success(null)
+                    }
+                    "takePopupState" -> {
+                        result.success(mapOf("mail" to FederPopup.mailAction, "mailShown" to FederPopup.mailShown))
+                        FederPopup.mailAction = null
+                        FederPopup.mailShown = false
+                    }
+                    "canOverlay" -> result.success(android.provider.Settings.canDrawOverlays(activity))
+                    "openOverlaySettings" -> {
+                        activity.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + activity.packageName)),
+                        )
+                        result.success(null)
+                    }
                     "setMessageApps" -> {
                         FederNotificationListener.alertPackages = (call.argument<List<String>>("packages") ?: emptyList()).toSet()
                         result.success(null)

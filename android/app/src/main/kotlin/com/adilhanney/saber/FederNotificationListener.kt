@@ -41,8 +41,8 @@ class FederNotificationListener : NotificationListenerService() {
      * Der Inhalt wird weder gespeichert noch irgendwohin gesendet.
      */
     private fun maybeAlert(sbn: StatusBarNotification) {
-        val cb = onMessage ?: return
-        if (!alertPackages.contains(sbn.packageName)) return
+        val own = sbn.packageName == applicationContext.packageName
+        if (!own && !alertPackages.contains(sbn.packageName) && !FederPopup.apps(this).contains(sbn.packageName)) return
         val n = sbn.notification
         if (n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_GROUP_SUMMARY) != 0) return
         val extras = n.extras ?: return
@@ -50,12 +50,14 @@ class FederNotificationListener : NotificationListenerService() {
         val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: ""
         if (title.isBlank() && text.isBlank()) return
         // WhatsApp & Co. senden dieselbe Meldung mehrfach: gleiche Meldung nur einmal zeigen.
-        val id = sbn.key + "|" + text.hashCode()
+        // Eigene Meldungen tragen feste Nummern; spätere mit gleichem Text sollen wieder erscheinen.
+        val id = sbn.key + "|" + text.hashCode() + if (own) "|" + title.hashCode() + "|" + (sbn.postTime / 60000) else ""
         synchronized(seen) {
             if (!seen.add(id)) return
             while (seen.size > 80) seen.remove(seen.first())
         }
-        cb(mapOf("package" to sbn.packageName, "title" to title, "text" to text))
+        FederPopup.offer(applicationContext, sbn, title, text)
+        if (!own && alertPackages.contains(sbn.packageName)) onMessage?.invoke(mapOf("package" to sbn.packageName, "title" to title, "text" to text))
     }
 
     /**

@@ -2608,3 +2608,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Wetter: zusätzlich Meldung bei mindestens 8° Unterschied der Höchstwerte von heute auf morgen.
 * Die Fenster erscheinen nur bei offener, entsperrter Feder (Wetter am Standort auch über anderen Apps).
 * Spielpokale zeigen den Namen des Spiels direkt an der Medaille (Regal, Übersicht, Fenster und Bild zum Teilen).
+
+## Version 2.2.0 – Fenster im Hintergrund und auf dem Sperrbildschirm
+
+* „Nicht stören“ steht ganz oben in den Einstellungen.
+* Meldefenster erscheinen auch, wenn Feder nicht vorn ist oder das Gerät gesperrt ist. Nötig: Benachrichtigungszugriff und „Über anderen Apps einblenden“.
+* Auf dem gesperrten Bildschirm ohne Absender und Text, abschaltbar („Sperrbildschirm: Inhalt zeigen“). Antworten, Weiterleiten und Öffnen erst nach dem Entsperren.
+* „Nicht stören“ von Android unterdrückt diese Fenster ebenfalls.
