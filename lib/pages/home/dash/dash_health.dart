@@ -150,10 +150,14 @@ class _DashHealthCardState extends State<DashHealthCard> {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       child: FittedBox(
         fit: BoxFit.contain,
-        child: Column(
-          key: key,
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        // Gleiches Grundmaß für alle Kacheln, damit die Schrift überall gleich groß wird.
+        child: SizedBox(
+          width: 96,
+          height: 66,
+          child: Column(
+            key: key,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -171,8 +175,9 @@ class _DashHealthCardState extends State<DashHealthCard> {
                   child: ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: progress, minHeight: 7)),
                 ),
               ),
-            if (hint != null && !tiny) Text(hint, style: theme.textTheme.bodySmall?.copyWith(fontSize: 10)),
+            if (hint != null && !tiny) Text(hint, style: theme.textTheme.bodySmall?.copyWith(fontSize: 10, height: 1.1)),
           ],
+          ),
         ),
       ),
     );

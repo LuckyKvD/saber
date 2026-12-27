@@ -97,7 +97,7 @@ class _DashBirthdaysCardState extends State<DashBirthdaysCard> {
             builder: (context, box) {
               // Niedrig und breit (z. B. im Wechsel-Widget): zwei Spalten, damit die Schrift lesbar bleibt.
               final two = box.maxHeight < 260 && box.maxWidth >= 320 && next.length > 1;
-              final rows = [for (final b in next.take(5)) _row(theme, b, b.next(now), now)];
+              final rows = [for (final b in next.take(5)) _row(theme, b, b.next(now), now, dense: two)];
               final half = (rows.length + 1) ~/ 2;
               return FittedBox(
                 fit: BoxFit.scaleDown,
@@ -132,19 +132,19 @@ class _DashBirthdaysCardState extends State<DashBirthdaysCard> {
     );
   }
 
-  Widget _row(ThemeData theme, Birthday b, DateTime day, DateTime now) {
+  Widget _row(ThemeData theme, Birthday b, DateTime day, DateTime now, {bool dense = false}) {
     final today = day == DateTime(now.year, now.month, now.day);
     final age = b.year == null || day.year <= b.year! ? null : day.year - b.year!;
     return Container(
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      margin: EdgeInsets.only(top: dense ? 3 : 6),
+      padding: EdgeInsets.symmetric(horizontal: 8, vertical: dense ? 2 : 6),
       decoration: BoxDecoration(
         color: today ? theme.colorScheme.primaryContainer : theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         children: [
-          const Text('🎂', style: TextStyle(fontSize: 22)),
+          const CustomPaint(size: Size(30, 30), painter: CakePainter()),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -160,4 +160,35 @@ class _DashBirthdaysCardState extends State<DashBirthdaysCard> {
       ),
     );
   }
+}
+
+/// Die kleine Torte vor dem Namen: Teller, zwei Böden mit Guss und eine brennende Kerze.
+class CakePainter extends CustomPainter {
+  const CakePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 30, size.height / 30);
+    final p = Paint()..isAntiAlias = true;
+    RRect box(double l, double t, double r, double b, double radius) => RRect.fromLTRBR(l, t, r, b, Radius.circular(radius));
+    canvas.drawRRect(box(1, 26, 29, 29, 1.5), p..color = const Color(0xFFB0BEC5));
+    canvas.drawRRect(box(3, 19, 27, 27, 2), p..color = const Color(0xFF8D5524));
+    canvas.drawRRect(box(6, 12, 24, 20, 2), p..color = const Color(0xFFF6C177));
+    // Guss mit Tropfen auf beiden Böden.
+    p.color = const Color(0xFFFF6FA5);
+    canvas.drawRRect(box(6, 11, 24, 15, 2), p);
+    canvas.drawRRect(box(3, 18.5, 27, 21.5, 1.5), p);
+    for (final x in const [8.0, 13.0, 18.0, 22.0]) {
+      canvas.drawCircle(Offset(x, 15), 1.6, p);
+    }
+    for (final x in const [6.0, 12.0, 18.0, 24.0]) {
+      canvas.drawCircle(Offset(x, 21.5), 1.5, p);
+    }
+    canvas.drawRRect(box(13.8, 5, 16.2, 11.5, 0.8), p..color = const Color(0xFF4DABF7));
+    canvas.drawOval(const Rect.fromLTRB(13, 0, 17, 5.4), p..color = const Color(0xFFFF922B));
+    canvas.drawOval(const Rect.fromLTRB(14, 2, 16, 5), p..color = const Color(0xFFFFE066));
+  }
+
+  @override
+  bool shouldRepaint(CakePainter oldDelegate) => false;
 }
