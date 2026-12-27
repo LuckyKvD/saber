@@ -154,9 +154,12 @@ class _DashHealthCardState extends State<DashHealthCard> {
         child: SizedBox(
           width: 96,
           height: 66,
-          child: Column(
+          // Lange Werte oder große Schrift werden kleiner statt abgeschnitten.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
             key: key,
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -177,6 +180,7 @@ class _DashHealthCardState extends State<DashHealthCard> {
               ),
             if (hint != null && !tiny) Text(hint, style: theme.textTheme.bodySmall?.copyWith(fontSize: 10, height: 1.1)),
           ],
+            ),
           ),
         ),
       ),
