@@ -941,6 +941,15 @@ class Stows {
     true,
     volatile: !_isOnMainIsolate,
   );
+  /// „Nicht stören“: keine Meldefenster in Feder.
+  final popupDnd = PlainStow('popupDnd', false, volatile: !_isOnMainIsolate);
+  final popupMail = PlainStow('popupMail', true, volatile: !_isOnMainIsolate);
+  final popupEvents = PlainStow('popupEvents', true, volatile: !_isOnMainIsolate);
+  final popupTasks = PlainStow('popupTasks', true, volatile: !_isOnMainIsolate);
+  final popupWeather = PlainStow('popupWeather', true, volatile: !_isOnMainIsolate);
+  final popupNews = PlainStow('popupNews', false, volatile: !_isOnMainIsolate);
+  final popupApps = PlainStow('popupApps', true, volatile: !_isOnMainIsolate);
+
   final noticeNews = PlainStow(
     'noticeNews',
     false,

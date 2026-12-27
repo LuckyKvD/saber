@@ -544,6 +544,7 @@ class Notices {
         quiet: fresh.isEmpty,
       ),
     );
+    if (fresh.isNotEmpty) onNews?.call(n == 1 ? items.first.title : '$n neue Nachrichten', [for (final i in items) i.title], {'k': 'n', 'ids': (shown.toList()..sort())});
   }
 
   Future<void> _clearNews() async {
@@ -556,6 +557,9 @@ class Notices {
   }
 
   // --------------------------------------------------------------- Tippen
+
+  /// Nur im Hauptprogramm gesetzt: Fenster zu neuen Artikeln.
+  void Function(String title, List<String> lines, Map<String, Object?> payload)? onNews;
 
   /// Antippen der Meldung oder einer Schaltfläche.
   Future<void> handleTap(Map<String, Object?> payload, String? actionId) async {

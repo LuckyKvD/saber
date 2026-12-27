@@ -41,10 +41,13 @@ import 'package:url_launcher/url_launcher.dart';
 /// Gibt beim Schließen ggf. eine [PlannedMailAction] (Löschen, Verschieben, Archiv) zurück,
 /// die die Liste mit „Rückgängig“ ausführt.
 class MailReadPage extends StatefulWidget {
-  const MailReadPage({super.key, required this.sync, required this.header});
+  const MailReadPage({super.key, required this.sync, required this.header, this.initialReply});
 
   final MailSync sync;
   final MailHeader header;
+
+  /// Aus dem Meldefenster: nach dem Laden gleich antworten oder weiterleiten.
+  final ComposeKind? initialReply;
 
   @override
   State<MailReadPage> createState() => _MailReadPageState();
@@ -55,6 +58,7 @@ class _MailReadPageState extends State<MailReadPage> {
   String? _error;
   var _showHtml = true;
   var _allowRemote = false;
+  var _replied = false;
   final _tempFiles = <File>[];
   late bool _flagged = widget.header.flagged;
   String? _trText;
@@ -230,6 +234,10 @@ class _MailReadPageState extends State<MailReadPage> {
     try {
       final c = await widget.sync.read(widget.header);
       if (mounted) setState(() => _content = c);
+      if (mounted && widget.initialReply != null && !_replied) {
+        _replied = true;
+        unawaited(_reply(widget.initialReply!));
+      }
       if (mounted && stows.translateAuto.value && Translator.target == 'DE' && Translator.available && c.text.trim().isNotEmpty && !Translator.looksGerman(c.text)) {
         unawaited(_translate(auto: true));
       }

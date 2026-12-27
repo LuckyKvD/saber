@@ -60,6 +60,19 @@ class NoticeSettingsTile extends StatelessWidget {
           icon: Icons.notifications_active_outlined,
           pref: stows.noticeDialog,
         ),
+        const SettingsSubtitle(subtitle: 'Fenster in Feder'),
+        SettingsSwitch(
+          title: 'Nicht stören',
+          subtitle: 'An: Feder öffnet keine Meldefenster. Aus: neue Meldungen erscheinen als Fenster, wenn Feder offen ist. Die Statusleiste bleibt unverändert.',
+          icon: Icons.do_not_disturb_on_outlined,
+          pref: stows.popupDnd,
+        ),
+        SettingsSwitch(title: 'Fenster: E-Mail', subtitle: 'Mit Antworten, Weiterleiten, Öffnen und Später.', icon: Icons.mail_outline, pref: stows.popupMail),
+        SettingsSwitch(title: 'Fenster: Termine', subtitle: 'Braucht das Erinnerungsfenster.', icon: Icons.event_outlined, pref: stows.popupEvents),
+        SettingsSwitch(title: 'Fenster: Aufgaben', subtitle: 'Braucht das Erinnerungsfenster.', icon: Icons.task_alt_outlined, pref: stows.popupTasks),
+        SettingsSwitch(title: 'Fenster: Wetter', subtitle: 'Frost, Regen und starker Temperaturwechsel am Standort, auch über anderen Apps. Braucht die Wetterwarnungen.', icon: Icons.thunderstorm_outlined, pref: stows.popupWeather),
+        SettingsSwitch(title: 'Fenster: News', subtitle: 'Neue Artikel der Lesestube. Braucht „News: neue Artikel“.', icon: Icons.newspaper_outlined, pref: stows.popupNews),
+        SettingsSwitch(title: 'Fenster: andere Apps', subtitle: 'Die Apps, die du dafür ausgewählt hast.', icon: Icons.chat_bubble_outline, pref: stows.popupApps),
         SettingsSwitch(
           title: 'News: neue Artikel',
           subtitle:

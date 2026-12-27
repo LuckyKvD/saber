@@ -5,6 +5,7 @@ import 'package:logging/logging.dart';
 import 'package:saber/components/notify/due_dialog.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/notify/notices.dart';
+import 'package:saber/data/notify/popup_rules.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Feder: Zeigt bei offener App ein Fenster in der Mitte, sobald ein Termin oder eine Aufgabe
@@ -43,12 +44,15 @@ class DuePopup with WidgetsBindingObserver {
 
   /// Zeigt fällige Erinnerungen nacheinander. Gleichzeitig nur ein Fenster.
   Future<void> check() async {
-    if (_showing || !stows.noticeDialog.value) return;
+    if (_showing || !stows.noticeDialog.value || stows.popupDnd.value) return;
     _showing = true;
     try {
       final n = Notices.instance;
       for (var guard = 0; guard < 8; guard++) {
-        final due = await n.dueNow();
+        final due = [
+          for (final d in await n.dueNow())
+            if (PopupRules.allows(d.isTask ? PopupKind.task : PopupKind.event)) d,
+        ];
         if (due.isEmpty) return;
         final ctx = kinoNavigatorKey.currentState?.overlay?.context;
         if (ctx == null || !ctx.mounted) return;

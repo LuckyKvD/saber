@@ -5,6 +5,7 @@ import 'package:logging/logging.dart';
 import 'package:saber/data/notify/notice_background.dart';
 import 'package:saber/data/notify/notice_platform.dart';
 import 'package:saber/data/notify/notices.dart';
+import 'package:saber/data/notify/popup_rules.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/weather/weather_places.dart';
 import 'package:saber/data/weather/weather_service.dart';
@@ -23,9 +24,15 @@ const frostLimit = 2.0;
 /// Regen ab dieser Regenwahrscheinlichkeit in den nächsten drei Stunden.
 const rainLimit = 40;
 
+/// Ab diesem Unterschied der Höchstwerte von heute und morgen gilt es als Wetterwechsel.
+const changeLimit = 8.0;
+
 /// Ergebnis der Prüfung einer Vorhersage.
 class WxWarn {
-  const WxWarn({this.frostLow, this.frostAt, this.rainPct, this.rainAt});
+  const WxWarn({this.frostLow, this.frostAt, this.rainPct, this.rainAt, this.change});
+
+  /// Höchstwert morgen minus heute, wenn der Unterschied mindestens [changeLimit] beträgt.
+  final double? change;
 
   /// Tiefste Temperatur der nächsten 24 Stunden, wenn sie höchstens [frostLimit] beträgt.
   final double? frostLow;
@@ -60,7 +67,19 @@ WxWarn assessWarn(WxForecast f, DateTime now) {
       rainAt = t;
     }
   }
+  // Nur vergleichen, wenn beide Tage weitgehend vorliegen.
+  double? high(DateTime d) {
+    final v = [
+      for (var i = 0; i < f.times.length; i++)
+        if (f.times[i].year == d.year && f.times[i].month == d.month && f.times[i].day == d.day) f.temps[i],
+    ];
+    return v.length < 12 ? null : v.reduce((a, b) => a > b ? a : b);
+  }
+
+  final today = high(now), tomorrow = high(DateTime(now.year, now.month, now.day + 1));
+  final diff = today == null || tomorrow == null ? null : tomorrow - today;
   return WxWarn(
+    change: diff != null && diff.abs() >= changeLimit ? diff : null,
     frostLow: low != null && low <= frostLimit ? low : null,
     frostAt: low != null && low <= frostLimit ? lowAt : null,
     rainPct: rainMax != null && rainMax >= rainLimit ? rainMax : null,
@@ -102,6 +121,11 @@ WarnPlan planWarnings(DateTime now, List<WarnItem> items, Map<String, Object?> s
     final st = <String, Object?>{...?(state[it.key] as Map?)?.cast<String, Object?>()};
     final parts = <String>[];
     var f = false, r = false;
+    final change = it.warn.change;
+    if (change != null && now.hour >= 14 && st['c'] != _day(now)) {
+      parts.add('morgen ${change.abs().round()}° ${change > 0 ? 'wärmer' : 'kälter'}');
+      st['c'] = _day(now);
+    }
     if (it.warn.frost && now.hour >= 14 && st['f'] != _day(now)) {
       parts.add('Frost ${it.warn.frostLow!.round()}° gegen ${_hh(it.warn.frostAt)}');
       st['f'] = _day(now);
@@ -126,7 +150,7 @@ WarnPlan planWarnings(DateTime now, List<WarnItem> items, Map<String, Object?> s
     }
   }
   if (lines.isEmpty) return WarnPlan(state: state);
-  String name(bool fr, bool re) => fr && re ? 'Frost- und Regenwarnung' : (fr ? 'Frostwarnung' : 'Regenwarnung');
+  String name(bool fr, bool re) => fr && re ? 'Frost- und Regenwarnung' : (fr ? 'Frostwarnung' : (re ? 'Regenwarnung' : 'Wetterwechsel'));
   return WarnPlan(title: name(anyFrost, anyRain), lines: lines, homeTitle: homeLines.isEmpty ? null : name(homeFrost, homeRain), homeLines: homeLines, state: next);
 }
 
@@ -175,7 +199,8 @@ Future<bool> runWeatherBackground() async {
         payload: const {'k': 'w'},
       ),
     );
-    if (plan.homeLines.isNotEmpty) await _showCenterWindow(plan.homeTitle!, plan.homeLines);
+    await PopupRules.load();
+    if (plan.homeLines.isNotEmpty && PopupRules.allows(PopupKind.weather)) await _showCenterWindow(plan.homeTitle!, plan.homeLines);
     return true;
   } on Object catch (e, st) {
     _log.warning('Wetterwarnung im Hintergrund fehlgeschlagen: $e', e, st);

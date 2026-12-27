@@ -1,0 +1,59 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/mail/mail_db.dart';
+import 'package:saber/data/notify/mail_popup.dart';
+import 'package:saber/data/notify/popup_rules.dart';
+import 'package:saber/data/prefs.dart';
+import 'package:saber/data/weather/weather_warnings.dart';
+
+MailHeader mail(int uid, {bool seen = false}) => MailHeader(
+  acc: 'a',
+  path: 'INBOX',
+  uid: uid,
+  date: DateTime(2030),
+  fromName: 'Muster',
+  fromAddr: 'muster@example.org',
+  to: '',
+  subject: 'Betreff $uid',
+  seen: seen,
+  flagged: false,
+  answered: false,
+  size: 1,
+);
+
+void main() {
+  setUpAll(FlavorConfig.setup);
+
+  test('Nicht stören schlägt jeden Einzelschalter; News ist von Haus aus aus', () {
+    expect(PopupRules.allows(PopupKind.mail), isTrue);
+    expect(PopupRules.allows(PopupKind.news), isFalse);
+    stows.popupDnd.value = true;
+    expect(PopupKind.values.any(PopupRules.allows), isFalse);
+    stows.popupDnd.value = false;
+  });
+
+  test('Neu ist nur, was nach dem ersten Stand ungelesen dazukommt', () {
+    final t = NewMailTracker();
+    expect(t.fresh([mail(3)]), isEmpty);
+    expect(t.fresh([mail(5, seen: true), mail(4), mail(3)]).map((h) => h.uid), [4]);
+    expect(t.fresh([mail(4), mail(3)]), isEmpty);
+  });
+
+  test('Starker Wechsel wird einmal am Nachmittag gemeldet', () {
+    final now = DateTime(2030, 6, 16, 15);
+    const warn = WxWarn(change: -10);
+    final plan = planWarnings(now, [(key: 'k', name: 'Musterstadt', warn: warn)], {}, homeKey: 'k');
+    expect(plan.title, 'Wetterwechsel');
+    expect(plan.lines.single, 'Musterstadt: morgen 10° kälter');
+    expect(planWarnings(now, [(key: 'k', name: 'Musterstadt', warn: warn)], plan.state).any, isFalse);
+  });
+
+  testWidgets('Mail-Fenster hat vier Wege', (t) async {
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: MailDialog(header: mail(1), more: 2))));
+    for (final k in ['mail-reply', 'mail-forward', 'mail-open', 'mail-later']) {
+      expect(find.byKey(Key(k)), findsOneWidget);
+    }
+    expect(find.text('und 2 weitere'), findsOneWidget);
+  });
+}

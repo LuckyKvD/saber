@@ -2600,3 +2600,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Beide Regale haben den Reiter „Alle Erfolge“: erreicht und offen, mit Bedingung.
 * Was beim ersten Start schon erreicht war, steht ohne Feier mit dem heutigen Datum im Regal. Die Bestenliste zählt je Gerät.
 * Dazu viele weitere Gesundheits- und Spielpokale in vier Schwierigkeiten, darunter Zahlenspiele (Schnapszahl, Palindrom) und besondere Tage.
+
+## Version 2.1.0 – Meldefenster
+
+* Einstellungen → Benachrichtigungen → „Fenster in Feder“: Hauptschalter „Nicht stören“ und je ein Schalter für E-Mail, Termine, Aufgaben, Wetter, News (von Haus aus aus) und andere Apps.
+* Neue E-Mail: Fenster mit Antworten, Weiterleiten, Öffnen, Später.
+* Wetter: zusätzlich Meldung bei mindestens 8° Unterschied der Höchstwerte von heute auf morgen.
+* Die Fenster erscheinen nur bei offener, entsperrter Feder (Wetter am Standort auch über anderen Apps).

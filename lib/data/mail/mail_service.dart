@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
+import 'package:saber/data/notify/mail_popup.dart';
 import 'package:saber/data/crypto/feder_session.dart';
 import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/mail/mail_background.dart';
@@ -64,8 +65,10 @@ class MailService with WidgetsBindingObserver {
     try {
       final accounts = await MailAccounts.load();
       if (accounts.isEmpty || !FederSession.isUnlocked) return;
-      MailSync.updateBadge(await MailDb.instance(), accounts);
+      final db = await MailDb.instance();
+      MailSync.updateBadge(db, accounts);
       changed.value++;
+      unawaited(MailPopup.instance.check(db, accounts));
     } on Object catch (_) {}
   }
 
@@ -78,6 +81,8 @@ class MailService with WidgetsBindingObserver {
       final accounts = await MailAccounts.load();
       if (accounts.isEmpty) return;
       final db = await MailDb.instance();
+      // Vor dem Abruf den bekannten Stand merken.
+      unawaited(MailPopup.instance.check(db, accounts));
       try {
         await db.sendDue(accounts); // zeitversetzt geplante Mails
       } on Object catch (e) {
@@ -94,6 +99,7 @@ class MailService with WidgetsBindingObserver {
       }
       MailSync.updateBadge(db, accounts);
       changed.value++;
+      unawaited(MailPopup.instance.check(db, accounts));
       // Läuft der Sofort-Abruf, meldet er selbst (sonst kämen Meldungen doppelt).
       if (fresh.isNotEmpty && stows.mailNotify.value && !stows.mailPush.value && !(_foreground && (mailVisible?.call() ?? false))) {
         await showMailNotice(fresh);

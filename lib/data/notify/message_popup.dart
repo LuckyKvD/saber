@@ -6,6 +6,7 @@ import 'package:saber/components/security/app_lock.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/launcher/message_alert.dart';
+import 'package:saber/data/notify/popup_rules.dart';
 
 /// Großes Fenster bei neuer Nachricht einer vom Nutzer gewählten App (WhatsApp, Signal ...), wie das
 /// Erinnerungsfenster: nur bei offener Feder (also auch auf dem Startbildschirm), nie bei gesperrter App,
@@ -27,7 +28,7 @@ class MessagePopup {
 
   void _incoming(MessageAlert m) {
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
-    if (AppLock.isLocked.value) return;
+    if (AppLock.isLocked.value || !PopupRules.allows(PopupKind.apps)) return;
     if (!_dedupe.accept(m, DateTime.now())) return;
     if (_queue.length >= 5) _queue.removeAt(0);
     _queue.add(m);
