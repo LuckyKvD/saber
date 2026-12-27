@@ -43,6 +43,10 @@ class DayLog {
     if (ids.contains('goal')) ids.remove('walk');
     if (ids.contains('ten') || ids.contains('hike')) ids.remove('walk');
     if (ids.contains('hike')) ids.remove('ten');
+    // Bei den Tagesmarken zählt nur die höchste.
+    const marks = ['walk', 'ten', 'k15', 'hike', 'k30', 'k40'];
+    final top = marks.lastIndexWhere(ids.contains);
+    if (top > 0) ids.removeAll(marks.take(top));
     if (ids.length > 1) ids.remove('dabei');
     return [for (final id in ids) ?Trophy.all[id]];
   }

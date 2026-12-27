@@ -12,7 +12,7 @@ import 'package:saber/pages/move/trophy_shelf.dart';
 
 void main() {
   test('Jedes Spiel hat mindestens acht Erfolge, alle Kennungen sind eindeutig', () {
-    expect(gameTrophies.length, 10);
+    expect(gameTrophies.length, 11);
     expect(gameTrophies.values.every((l) => l.length >= 8), isTrue);
     final ids = [for (final l in gameTrophies.values) for (final t in l) t.trophy.id];
     expect(ids.toSet().length, ids.length);
@@ -22,8 +22,8 @@ void main() {
   test('Ohne Partien gibt es nichts, ein Sieg auf Schwer bringt die passenden Pokale', () {
     expect(GameAwards.fresh(GameStats(), {}), isEmpty);
     final s = GameStats()..duelDone('schach3', true);
-    expect(GameAwards.fresh(s, {}).map((t) => t.trophy.id), ['g_schach_first', 'g_schach_mid', 'g_schach_hard']);
-    expect(GameAwards.fresh(s, {'g_schach_first': const GameAward(1)}).length, 2);
+    expect(GameAwards.fresh(s, {}).map((t) => t.trophy.id), containsAll(['g_schach_first', 'g_schach_mid', 'g_schach_hard']));
+    expect(GameAwards.fresh(s, {'g_schach_first': const GameAward(1)}).map((t) => t.trophy.id), isNot(contains('g_schach_first')));
   });
 
   test('Zusammenführen: der früheste Zeitpunkt zählt, Kaputtes wird ignoriert', () {

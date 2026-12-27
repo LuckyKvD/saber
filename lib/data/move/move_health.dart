@@ -124,6 +124,9 @@ class MoveHealth {
 
   int? stepsOn(DateTime date) => (value('steps', date) as num?)?.round();
 
+  /// Alle Tage, zu denen es Werte dieser Art gibt.
+  Iterable<DateTime> daysOf(String type) => [for (final k in _days[type]?.keys ?? const <String>[]) ?DateTime.tryParse(k)];
+
   List<MoveWalk> walks(DateTime date) => [
     for (final w in (value('walks', date) as List? ?? const []))
       if (w is List && w.length >= 3) MoveWalk(date, (w[0] as num).toInt(), (w[1] as num).toInt(), (w[2] as num).toInt()),

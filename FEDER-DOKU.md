@@ -2599,3 +2599,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Spiele → Medaillensymbol: eigenes Pokalregal mit Datum und, soweit bekannt, Ort; abgeglichen über alle Geräte.
 * Beide Regale haben den Reiter „Alle Erfolge“: erreicht und offen, mit Bedingung.
 * Was beim ersten Start schon erreicht war, steht ohne Feier mit dem heutigen Datum im Regal. Die Bestenliste zählt je Gerät.
+* Dazu viele weitere Gesundheits- und Spielpokale in vier Schwierigkeiten, darunter Zahlenspiele (Schnapszahl, Palindrom) und besondere Tage.

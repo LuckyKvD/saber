@@ -47,6 +47,12 @@ void main() {
     expect(ids(r, ago(3)), isNot(contains('active')));
   });
 
+  test('Verrückte und seltene: Schnapszahl, Palindrom, Marathon', () async {
+    final r = await repo({(sunday, 'steps'): 7777, (sunday, 'sport'): [[360, 620, 43000, 'Laufen']]});
+    expect(ids(r, sunday), containsAll(['pal', 'schnaps', 'early', 'long', 'km42']));
+    expect(DayLog(trophies: const ['walk', 'k15', 'k30']).awarded.map((t) => t.id), ['k30']);
+  });
+
   test('Höhere Stufe verdrängt die niedrigere', () {
     expect(DayLog(trophies: const ['walk', 'ten', 'hike']).awarded.map((t) => t.id), ['hike']);
   });
