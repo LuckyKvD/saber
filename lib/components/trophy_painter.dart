@@ -348,6 +348,17 @@ class TrophyPainter extends CustomPainter {
             f,
           )
           ..drawOval(const Rect.fromLTWH(31, 56, 11, 22), white);
+      case TrophyShape.sun:
+        c.drawCircle(const Offset(50, 50), 21, f);
+        for (var i = 0; i < 8; i++) {
+          final a = i * math.pi / 4, d = Offset(math.cos(a), math.sin(a));
+          c.drawLine(const Offset(50, 50) + d * 33, const Offset(50, 50) + d * 45, s);
+        }
+      case TrophyShape.hat:
+        c
+          ..drawRRect(RRect.fromLTRBR(26, 10, 74, 74, const Radius.circular(6)), f)
+          ..drawRRect(RRect.fromLTRBR(6, 72, 94, 86, const Radius.circular(7)), f)
+          ..drawRect(const Rect.fromLTWH(26, 54, 48, 12), Paint()..color = const Color(0xFFD9364F));
       case TrophyShape.masks:
         for (final (x, y, happy) in const [(4.0, 8.0, true), (46.0, 34.0, false)]) {
           final face = RRect.fromLTRBAndCorners(x, y, x + 50, y + 56, topLeft: const Radius.circular(10), topRight: const Radius.circular(10), bottomLeft: const Radius.circular(26), bottomRight: const Radius.circular(26));

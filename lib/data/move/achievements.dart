@@ -6,7 +6,7 @@ import 'package:saber/data/move/move_state.dart';
 enum TrophyTier { bronze, silver, gold, diamond }
 
 /// Die Form des Pokals: der Kelch oder eine Medaille mit Sinnbild.
-enum TrophyShape { cup, shoe, star, flame, crown, mountain, rocket, heart, scale, feather, moon, book, film, sprout, bolt, compass, flag, drop, masks }
+enum TrophyShape { cup, shoe, star, flame, crown, mountain, rocket, heart, scale, feather, moon, book, film, sprout, bolt, compass, flag, drop, masks, sun, hat }
 
 /// Ein Pokal des Tages.
 class Trophy {
@@ -26,14 +26,14 @@ class Trophy {
     'hike': Trophy('hike', TrophyTier.diamond, TrophyShape.mountain, 'Gipfelstürmer', '20.000 Schritte. Deine Schuhe beantragen Urlaub.'),
     'record': Trophy('record', TrophyTier.gold, TrophyShape.rocket, 'Rekordjäger', 'So viele Schritte hattest du seit drei Monaten nicht!'),
     'comeback': Trophy('comeback', TrophyTier.silver, TrophyShape.bolt, 'Comeback', 'Nach ruhigen Tagen wieder voll da.'),
-    'weekend': Trophy('weekend', TrophyTier.gold, TrophyShape.compass, 'Wochenend-Held', 'Samstag und Sonntag am Ziel. Das Sofa staunt.'),
+    'weekend': Trophy('weekend', TrophyTier.gold, TrophyShape.sun, 'Wochenend-Held', 'Samstag und Sonntag am Ziel. Das Sofa staunt.'),
     'week70': Trophy('week70', TrophyTier.gold, TrophyShape.flag, 'Siebzigtausender', '70.000 Schritte in sieben Tagen.'),
     'streak3': Trophy('streak3', TrophyTier.silver, TrophyShape.flame, 'Dreierserie', 'Drei Tage in Folge am Ziel.'),
     'streak7': Trophy('streak7', TrophyTier.gold, TrophyShape.flame, 'Volle Woche', 'Sieben Tage in Folge am Ziel!'),
     'streak30': Trophy('streak30', TrophyTier.diamond, TrophyShape.crown, 'Monatsheld', 'Dreißig Tage in Folge. Legendär!'),
     'sweat': Trophy('sweat', TrophyTier.bronze, TrophyShape.drop, 'Schweißperle', 'Eine Trainingseinheit im Kasten.'),
     'round': Trophy('round', TrophyTier.silver, TrophyShape.compass, 'Große Runde', 'Acht Kilometer und mehr am Stück.'),
-    'hattrick': Trophy('hattrick', TrophyTier.silver, TrophyShape.bolt, 'Hattrick', 'Drei Trainingstage in einer Woche.'),
+    'hattrick': Trophy('hattrick', TrophyTier.silver, TrophyShape.hat, 'Hattrick', 'Drei Trainingstage in einer Woche.'),
     'active': Trophy('active', TrophyTier.gold, TrophyShape.heart, '150er-Club', '150 Minuten Training in dieser Woche.'),
     'sleep': Trophy('sleep', TrophyTier.bronze, TrophyShape.moon, 'Murmeltier', 'Mindestens sieben Stunden geschlafen.'),
     'sleep5': Trophy('sleep5', TrophyTier.gold, TrophyShape.moon, 'Ausgeschlafen', 'Fünf Nächte in Folge mindestens sieben Stunden.'),

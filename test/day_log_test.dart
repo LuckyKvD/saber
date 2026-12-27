@@ -24,7 +24,7 @@ void main() {
     }
     await repo.set(MoveHealth.key('2030-03-10', 'bp', 'aaaa', MoveHealth.manual), [120, 80]);
     final log = DayLog(trophies: [for (final t in trophiesFor(repo.state, day, read: true)) t.id]);
-    expect(log.trophies, ['goal', 'streak3', 'bp', 'read']);
+    expect(log.trophies, ['goal', 'streak3', 'bp', 'weekend', 'read']);
     expect(DayLog(trophies: trophiesFor(repo.state, DateTime(2030, 4, 1)).map((t) => t.id).toList()).awarded.single.quiet, isTrue);
   });
 
