@@ -2571,3 +2571,8 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Den Text der Seite 1 schreibt auf Wunsch (Schalter beim Weitergeben) die KI; er wird gespeichert, bis sich der Berichtsinhalt ändert. Ohne KI entsteht eine einfache Fassung.
 * Neue Beurteilungen erklären jede Feststellung mit „Das heißt:“; am Ende jedes Berichts steht eine Begriffsliste.
 * „Fragen zu deinen Berichten“: Frage und Antwort mit der KI, nichts wird gespeichert.
+
+## Version 1.99.0 – PDF direkt in die Gesundheit
+
+* Beim Teilen oder Öffnen einer PDF mit Feder und bei PDF-Anhängen in Mails: „Als Blutwerte / EKG / Arzt- oder Klinikbericht ablegen“.
+* Danach auf Wunsch gleich von der KI beurteilen lassen. Schon vorhandene PDFs werden nicht doppelt abgelegt.

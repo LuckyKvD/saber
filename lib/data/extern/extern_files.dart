@@ -32,6 +32,7 @@ import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/main.dart';
 import 'package:saber/pages/attachment_viewer.dart';
+import 'package:saber/pages/move/file_finding.dart';
 
 /// Eine von außen geöffnete Originaldatei (Dateimanager, andere App).
 class ExternalFileInfo {
@@ -284,10 +285,17 @@ class ExternalFiles with WidgetsBindingObserver {
             children: [
               ListTile(key: const Key('extern-pdf-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen'), subtitle: const Text('Ordner wählen, dann dort öffnen'), onTap: () => Navigator.pop(d, 'library')),
               ListTile(key: const Key('extern-pdf-view'), leading: const Icon(Icons.visibility_outlined), title: const Text('Nur ansehen'), subtitle: const Text('Bleibt am Originalort, nicht in der Lesestube'), onTap: () => Navigator.pop(d, 'view')),
+              ...findingTiles(d, 'extern-pdf'),
             ],
           ),
         );
         if (what == null) return;
+        if (findingChoice(what) case final kind?) {
+          final bytes = await PdfLabNative.read(info.uri);
+          final c3 = kinoNavigatorKey.currentContext;
+          if (c3 != null && c3.mounted) await fileAsFinding(c3, kind, bytes);
+          return;
+        }
         if (what == 'library') {
           final bytes = await PdfLabNative.read(info.uri);
           final c2 = kinoNavigatorKey.currentContext;

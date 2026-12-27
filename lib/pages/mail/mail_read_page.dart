@@ -1,3 +1,4 @@
+import 'package:saber/pages/move/file_finding.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/scroll_actions.dart';
@@ -346,7 +347,9 @@ class _MailReadPageState extends State<MailReadPage> {
   Future<void> _attachment(MailAttachment a) async {
     final choice = await showModalBottomSheet<String>(useRootNavigator: false, 
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -364,14 +367,21 @@ class _MailReadPageState extends State<MailReadPage> {
             ListTile(leading: const Icon(Icons.note_add_outlined), title: const Text('Text in Dokument oder Tabelle übernehmen'), subtitle: const Text('docx, xlsx, pdf, txt, csv, html'), onTap: () => Navigator.pop(ctx, 'extract')),
             ListTile(leading: const Icon(Icons.save_alt), title: const Text('Speichern unter …'), onTap: () => Navigator.pop(ctx, 'save')),
             if (attachmentTypeOf(a.name) == AttachmentType.pdf) ListTile(key: const Key('mail-att-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen …'), subtitle: const Text('Ordner wählen'), onTap: () => Navigator.pop(ctx, 'library')),
+            if (attachmentTypeOf(a.name) == AttachmentType.pdf) ...findingTiles(ctx, 'mail-att'),
             if (attachmentTypeOf(a.name) == AttachmentType.pdf) ListTile(key: const Key('mail-att-print'), leading: const Icon(Icons.print_outlined), title: const Text('Drucken …'), subtitle: const Text('mit Auswahl der Seiten'), onTap: () => Navigator.pop(ctx, 'print')),
             ListTile(leading: const Icon(Icons.share), title: const Text('Teilen'), onTap: () => Navigator.pop(ctx, 'share')),
           ],
+        ),
         ),
       ),
     );
     if (choice == null) return;
     try {
+      if (findingChoice(choice) case final kind?) {
+        final bytes = _content?.attachmentBytes(a);
+        if (bytes != null && mounted) await fileAsFinding(context, kind, bytes);
+        return;
+      }
       switch (choice) {
         case 'feder':
           final bytes = _content?.attachmentBytes(a);

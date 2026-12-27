@@ -1,4 +1,5 @@
 import 'package:saber/data/move/move_service.dart';
+import 'package:saber/pages/move/file_finding.dart';
 import 'package:saber/pages/import/attach_shared.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/data/archive/archive_inbox.dart';
@@ -845,6 +846,8 @@ class const App({super.key}) extends StatefulWidget {
             children: [
               ListTile(key: const Key('shared-pdf-library'), leading: const Icon(Icons.local_library_outlined), title: const Text('In Lesestube ablegen'), subtitle: const Text('Ordner wählen, PDF bleibt unverändert'), onTap: () => Navigator.pop(d, 'library')),
               ListTile(key: const Key('shared-pdf-note'), leading: const Icon(Icons.edit_note), title: const Text('Als Notiz bearbeiten'), subtitle: const Text('Zum Schreiben und Unterschreiben'), onTap: () => Navigator.pop(d, 'note')),
+              ...findingTiles(d, 'shared-pdf'),
+              const Divider(),
               ListTile(key: const Key('shared-pdf-archive'), leading: const Icon(Icons.inventory_2_outlined), title: const Text('Ins Archiv'), subtitle: const Text('Mit Fingerabdruck und PIN, für die Suche'), onTap: () => Navigator.pop(d, 'archive')),
               ListTile(key: const Key('shared-pdf-event'), leading: const Icon(Icons.event), title: const Text('An einen Termin hängen'), onTap: () => Navigator.pop(d, 'event')),
               ListTile(key: const Key('shared-pdf-task'), leading: const Icon(Icons.task_alt), title: const Text('An eine Aufgabe hängen'), onTap: () => Navigator.pop(d, 'task')),
@@ -853,6 +856,12 @@ class const App({super.key}) extends StatefulWidget {
           ),
         );
         if (what == null) return;
+        if (findingChoice(what) case final kind?) {
+          final bytes = await File(filePath).readAsBytes();
+          final c6 = kinoNavigatorKey.currentContext;
+          if (c6 != null && c6.mounted) await fileAsFinding(c6, kind, bytes);
+          return;
+        }
         if (what == 'archive') {
           ArchiveInbox.add(filePath);
           final c4 = kinoNavigatorKey.currentContext;

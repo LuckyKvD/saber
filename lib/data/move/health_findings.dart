@@ -228,6 +228,16 @@ abstract class HealthFindings {
     return f;
   }
 
+  /// Eine von Hand geteilte PDF ablegen. Gibt es sie schon, kommt der vorhandene Befund zurück.
+  /// Früher Gelöschtes darf auf diesem Weg wieder herein.
+  static Future<({Finding? added, Finding? existing})> addShared(FindingKind kind, DateTime date, List<int> pdf) async {
+    final hash = '${sha256.convert(pdf)}';
+    final old = (await list()).where((f) => f.hash == hash).firstOrNull;
+    if (old != null) return (added: null, existing: old);
+    if ((await files.names()).contains('$hash.weg')) await files.delete('$hash.weg');
+    return (added: await add(kind, date, pdf), existing: null);
+  }
+
   static Future<void> delete(String id) async {
     // Merken, damit die Datei aus dem Ordner nicht wieder übernommen wird.
     final hash = (await list()).where((f) => f.id == id).firstOrNull?.hash ?? '';
