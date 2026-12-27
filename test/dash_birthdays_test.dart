@@ -1,0 +1,90 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/birthdays/birthdays.dart';
+import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/health_steps.dart';
+import 'package:saber/pages/home/dash/dash_birthdays.dart';
+import 'package:saber/pages/home/dash/dash_health.dart';
+import 'package:saber/pages/home/dash/dash_host.dart';
+
+void main() {
+  FlavorConfig.setup();
+
+  testWidgets('zeigt die nächsten fünf mit Datum und Alter', (t) async {
+    final font = File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+    final icons = File('${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+    await t.runAsync(() async {
+      for (final (name, file) in [('DejaVu', font), ('MaterialIcons', icons)]) {
+        if (!file.existsSync()) continue;
+        final loader = FontLoader(name)..addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+        await loader.load();
+      }
+    });
+    final oldB = dashBirthdaysLoad, oldN = dashBirthdaysNow, oldH = dashHealthLoad;
+    addTearDown(() {
+      dashBirthdaysLoad = oldB;
+      dashBirthdaysNow = oldN;
+      dashHealthLoad = oldH;
+    });
+    dashBirthdaysNow = () => DateTime(2030, 3, 5, 10);
+    dashBirthdaysLoad = () async => [
+      for (final (i, d) in ['1990-03-05', '--03-06', '1975-04-01', '2001-05-02', '--06-03', '1980-07-04'].indexed) Birthday.parse('Person ${i + 1}', d)!,
+    ];
+    dashHealthLoad = () async => StepsStatus.fromMap({
+      'sdk': 3,
+      'granted': true,
+      'state': 'ok',
+      'total': 7532,
+      'goal': 10000,
+      'mode': 'max',
+      'selected': <String>[],
+      'sources': <Object>[],
+      'vitals': {'sys': 122, 'dia': 79, 'pulse': 68, 'spo2': 97.0},
+    });
+    t.view.physicalSize = const Size(800, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final shot = GlobalKey();
+    await t.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(fontFamily: 'DejaVu'),
+        home: RepaintBoundary(
+          key: shot,
+          child: const Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  SizedBox(width: 380, height: 330, child: DashBirthdaysCard()),
+                  SizedBox(height: 16),
+                  SizedBox(width: 380, height: 170, child: DashHealthCard(size: DashSize(4, 2))),
+                  SizedBox(height: 16),
+                  SizedBox(width: 380, height: 80, child: DashHealthCard(size: DashSize(4, 1))),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    await t.pump();
+    expect(find.text('Person 1'), findsOneWidget);
+    expect(find.text('wird 40'), findsOneWidget);
+    expect(find.text('heute'), findsOneWidget);
+    expect(find.text('morgen'), findsOneWidget);
+    expect(find.text('Person 6'), findsNothing);
+    await t.runAsync(() async {
+      final image = await (shot.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage();
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      File('build/summary/widgets.png')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(png!.buffer.asUint8List());
+    });
+  });
+}

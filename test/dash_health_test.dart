@@ -93,4 +93,10 @@ void main() {
     await _show(tester, _status(state: 'err'), editing: true);
     expect(find.byKey(const Key('dash-gesundheit-hinweis')), findsOneWidget);
   });
+
+  test('Kacheln: schmal und hoch untereinander, sonst im Raster', () {
+    expect(dashHealthColumns(6, 400, 56), 6);
+    expect(dashHealthColumns(6, 360, 160), 3);
+    expect(dashHealthColumns(4, 100, 320), 1);
+  });
 }

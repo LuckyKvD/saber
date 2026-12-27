@@ -25,6 +25,9 @@ class BirthdayService with WidgetsBindingObserver {
   static final instance = BirthdayService._();
   static final _log = Logger('Birthdays');
   static const _widget = MethodChannel('de.luckykvd.feder/widget');
+  /// Zählt hoch, wenn neu gelesen wurde.
+  static final revision = ValueNotifier(0);
+
   static const _firstId = 71000, _count = 14;
   static const _slots = _count * 2;
 
@@ -91,6 +94,7 @@ class BirthdayService with WidgetsBindingObserver {
       await file.parent.create(recursive: true);
       await file.writeAsString(jsonEncode([for (final b in all) b.toJson()]), flush: true);
       _loaded = DateTime.now();
+      revision.value++;
       await _widget.invokeMethod<void>('updateBirthdays');
       await plan();
       await check();

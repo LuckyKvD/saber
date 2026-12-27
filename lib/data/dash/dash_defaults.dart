@@ -24,6 +24,7 @@ abstract final class DashTypes {
   static const androidWidget = 'android_widget';
   static const gesundheit = 'gesundheit';
   static const bewegung = 'bewegung';
+  static const geburtstage = 'geburtstage';
 }
 
 /// Standard-Layouts, wenn für Gerät, Ausrichtung und Spaltenzahl noch nichts gespeichert ist.

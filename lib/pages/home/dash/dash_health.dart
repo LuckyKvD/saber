@@ -10,7 +10,7 @@ import 'package:saber/pages/home/dash/dash_host.dart';
 import 'package:saber/pages/home/dash/dash_registry.dart';
 
 /// Widget „Gesundheit“: Schritte (Balken zum Ziel), Blutdruck, durchschnittlicher Puls von heute und
-/// Blutsauerstoff aus Health Connect, alles in einer Zeile, auch in der kleinsten Größe.
+/// Blutsauerstoff aus Health Connect, als Kacheln, die sich der Größe anpassen.
 /// Fehlt ein Wert in Health Connect oder ist er nicht erlaubt, erscheint er nicht.
 void registerDashHealth() {
   DashRegistry.register(
@@ -22,9 +22,9 @@ void registerDashHealth() {
       minW: 3,
       minH: 1,
       defW: 4,
-      defH: 1,
+      defH: 2,
       maxW: 12,
-      maxH: 3,
+      maxH: 4,
       builder: _build,
     ),
   );
@@ -36,6 +36,22 @@ Widget _build(BuildContext context, DashHost host, DashItem item, DashSize size)
 /// Lädt den Stand; in Tests ersetzbar.
 Future<StepsStatus?> Function() dashHealthLoad = HealthSteps.status;
 Future<StepsStatus?> Function() dashHealthRequest = HealthSteps.request;
+
+/// Spaltenzahl, bei der die Kacheln am größten werden (Richtmaß 100 × 70).
+int dashHealthColumns(int n, double width, double height) {
+  var best = 1;
+  var score = 0.0;
+  for (var c = 1; c <= n; c++) {
+    final rows = (n / c).ceil();
+    final w = width / c / 100, h = height / rows / 70;
+    final s = w < h ? w : h;
+    if (s > score) {
+      score = s;
+      best = c;
+    }
+  }
+  return best;
+}
 
 /// Uhrzeit heute, sonst Wochentag (z. B. „08:15“ oder „Mo“).
 String dashHealthWhen(DateTime t, DateTime now) {
@@ -127,50 +143,56 @@ class _DashHealthCardState extends State<DashHealthCard> {
     }
     final now = DateTime.now();
     final tiny = widget.size.tiny;
-    final big = tiny ? 1.0 : (widget.size.h >= 3 ? 1.6 : 1.25);
+    final cs = theme.colorScheme;
     final items = <Widget>[];
-    final style = theme.textTheme.bodyMedium!.copyWith(fontSize: 14 * big, fontWeight: FontWeight.bold);
-    final dim = theme.textTheme.bodySmall!.copyWith(fontSize: 11 * big);
-    Widget item(Key key, IconData icon, String value, {String? hint}) => Row(
-      key: key,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 18 * big, color: theme.colorScheme.primary),
-        SizedBox(width: 4 * big),
-        Text(value, style: style),
-        if (hint != null && !tiny) Padding(padding: EdgeInsets.only(left: 4 * big), child: Text(hint, style: dim)),
-      ],
+    Widget tile(Key key, IconData icon, String label, String value, {String? hint, double? progress}) => Container(
+      decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: Column(
+          key: key,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14, color: cs.primary),
+                const SizedBox(width: 3),
+                Text(label, style: theme.textTheme.bodySmall?.copyWith(fontSize: 11)),
+              ],
+            ),
+            Text(value, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.15)),
+            if (progress != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: SizedBox(
+                  width: 80,
+                  child: ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: progress, minHeight: 7)),
+                ),
+              ),
+            if (hint != null && !tiny) Text(hint, style: theme.textTheme.bodySmall?.copyWith(fontSize: 10)),
+          ],
+        ),
+      ),
     );
     if (s.state == 'ok') {
       final frac = s.goal <= 0 ? 0.0 : (s.total / s.goal).clamp(0.0, 1.0);
-      items.add(Row(
-        key: const Key('gesundheit-schritte'),
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.directions_walk, size: 18 * big, color: theme.colorScheme.primary),
-          SizedBox(width: 4 * big),
-          Text(dashHealthSteps(s.total), style: style),
-          SizedBox(width: 6 * big),
-          SizedBox(
-            width: 56 * big,
-            child: ClipRRect(borderRadius: BorderRadius.circular(5), child: LinearProgressIndicator(value: frac, minHeight: 8 * big)),
-          ),
-        ],
-      ));
+      items.add(tile(const Key('gesundheit-schritte'), Icons.directions_walk, 'Schritte', dashHealthSteps(s.total), progress: frac));
     }
     if (s.hasBloodPressure) {
-      items.add(item(const Key('gesundheit-blutdruck'), Icons.speed, '${s.systolic}/${s.diastolic}', hint: s.bpAt == null ? null : dashHealthWhen(s.bpAt!, now)));
+      items.add(tile(const Key('gesundheit-blutdruck'), Icons.speed, 'Blutdruck', '${s.systolic}/${s.diastolic}', hint: s.bpAt == null ? null : dashHealthWhen(s.bpAt!, now)));
     }
     if (s.pulse != null) {
-      items.add(item(const Key('gesundheit-puls'), Icons.favorite_border, '${s.pulse}', hint: 'Ø heute'));
+      items.add(tile(const Key('gesundheit-puls'), Icons.favorite_border, 'Puls', '${s.pulse}', hint: 'Ø heute'));
     }
     if (s.spo2 != null) {
       final v = s.spo2!;
       final txt = v == v.roundToDouble() ? '${v.round()} %' : '${v.toStringAsFixed(1).replaceAll('.', ',')} %';
-      items.add(item(const Key('gesundheit-sauerstoff'), Icons.air, txt, hint: s.spo2At == null ? null : dashHealthWhen(s.spo2At!, now)));
+      items.add(tile(const Key('gesundheit-sauerstoff'), Icons.air, 'Sauerstoff', txt, hint: s.spo2At == null ? null : dashHealthWhen(s.spo2At!, now)));
     }
-    if (_body.weight case final w?) items.add(item(const Key('gesundheit-gewicht'), Icons.monitor_weight_outlined, moveKg(w)));
-    if (_body.fat case final f?) items.add(item(const Key('gesundheit-koerperfett'), Icons.percent, movePercent(f)));
+    if (_body.weight case final w?) items.add(tile(const Key('gesundheit-gewicht'), Icons.monitor_weight_outlined, 'Gewicht', moveKg(w)));
+    if (_body.fat case final f?) items.add(tile(const Key('gesundheit-koerperfett'), Icons.percent, 'Körperfett', movePercent(f)));
     if (items.isEmpty) {
       return widget.editing ? _note(context, 'Gesundheit: keine Werte in Health Connect gefunden.') : const SizedBox.shrink();
     }
@@ -182,18 +204,24 @@ class _DashHealthCardState extends State<DashHealthCard> {
         key: const Key('gesundheit-tap'),
         onTap: _tap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 16 * big,
-                runSpacing: 6 * big,
-                children: items,
-              ),
-            ),
+          padding: const EdgeInsets.all(5),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final cols = dashHealthColumns(items.length, box.maxWidth, box.maxHeight);
+              return Column(
+                children: [
+                  for (var i = 0; i < items.length; i += cols)
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final t in items.skip(i).take(cols)) Expanded(child: Padding(padding: const EdgeInsets.all(3), child: t)),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ),

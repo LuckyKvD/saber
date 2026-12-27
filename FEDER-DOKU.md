@@ -2616,3 +2616,8 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Auf dem gesperrten Bildschirm ohne Absender und Text, abschaltbar („Sperrbildschirm: Inhalt zeigen“). Antworten, Weiterleiten und Öffnen erst nach dem Entsperren.
 * „Nicht stören“ von Android unterdrückt diese Fenster ebenfalls.
 * Geburtstage der Kontakte: Meldung zur gewählten Uhrzeit, Fenster mit Konfetti (auch im Hintergrund und auf dem Sperrbildschirm) und das Widget „Feder Geburtstage“. Name und Datum liegen dafür im privaten App-Speicher.
+
+## Version 2.3.0 – Widgets der Startseite
+
+* Neues Widget „Geburtstage“: die nächsten fünf mit Torte, Datum und, wenn bekannt, Alter.
+* Widget „Gesundheit“: Kacheln im Raster statt einer langen Zeile; am schönsten ab zwei Zeilen Höhe.
