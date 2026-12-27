@@ -7,6 +7,7 @@ import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_explain.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/move_repo.dart';
+import 'package:saber/pages/move/health_ask.dart';
 import 'package:saber/pages/move/lab_overview_page.dart';
 import 'package:saber/data/move/health_folders.dart';
 import 'package:saber/data/move/health_report_pdf.dart';
@@ -111,7 +112,8 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
           ),
           actions: [
             if (current.text.isNotEmpty)
-              reportPdfButton(d, current.title, () => HealthReportPdf.single(current.title, current.text, widget.now ?? DateTime.now(), values: current.values, ekg: current.kind == FindingKind.ekg)),
+              reportPdfButton(d, current.title, (ai) => HealthReportPdf.single(current.title, current.text, widget.now ?? DateTime.now(), values: current.values, ekg: current.kind == FindingKind.ekg, summary: ai), kind: 'finding-${current.id}'),
+            if (current.text.isNotEmpty) healthAskButton(d, () async => [current.title, current.text, for (final v in current.values) v.text].join('\n')),
             TextButton(
               onPressed: () async {
                 final bytes = await HealthFindings.pdf(current.id);

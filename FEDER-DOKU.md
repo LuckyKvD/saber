@@ -2564,3 +2564,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Der Ortsname wird ab etwa 300 m Ortswechsel neu gesucht (vorher erst ab 3 km).
 * Bleiben die ersten beiden Ortungsquellen leer oder ungenau, wird zusätzlich per GPS geortet.
 * Geortet wird bei jeder Rückkehr und alle 10 Minuten; eine Position, die älter als 30 Minuten ist, steht mit „Stand …“ beim Ort.
+
+## Version 1.98.0 – Gesundheitsberichte verständlicher
+
+* Jeder Bericht beginnt mit genau einer gestalteten Seite „Auf einen Blick“ (Ampel, Kennzahlen, Grafiken, wichtigste Befunde mit Bedeutung, nächste Schritte).
+* Den Text der Seite 1 schreibt auf Wunsch (Schalter beim Weitergeben) die KI; er wird gespeichert, bis sich der Berichtsinhalt ändert. Ohne KI entsteht eine einfache Fassung.
+* Neue Beurteilungen erklären jede Feststellung mit „Das heißt:“; am Ende jedes Berichts steht eine Begriffsliste.
+* „Fragen zu deinen Berichten“: Frage und Antwort mit der KI, nichts wird gespeichert.

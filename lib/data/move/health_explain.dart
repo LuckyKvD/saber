@@ -89,6 +89,29 @@ abstract class HealthExplain {
     Meaning('rsv', 'RSV', 'Atemwegsvirus, gefährlich für Ältere und Babys.'),
   ];
 
+  /// Weitere Begriffe, die in Berichten vorkommen.
+  static const general = [
+    Meaning('herzfrequenzvariab|hrv|rmssd', 'Herzfrequenzvariabilität (HRV)', 'Wie stark der Abstand zwischen den Herzschlägen schwankt; mehr Schwankung spricht eher für Erholung.'),
+    Meaning('vo2', 'VO2max', 'Wie viel Sauerstoff der Körper bei Belastung höchstens nutzen kann; ein Maß für die Ausdauer.'),
+    Meaning('bmi|body.?mass', 'BMI', 'Verhältnis von Gewicht zu Körpergröße; sagt nichts über Muskeln oder Fett.'),
+    Meaning('systol|diastol|blutdruck', 'Blutdruck (oben/unten)', 'Oben: Druck, wenn das Herz pumpt. Unten: Druck in der Pause.'),
+    Meaning('ruhepuls', 'Ruhepuls', 'Herzschläge je Minute in Ruhe.'),
+    Meaning('sauerstoffsätt|spo2', 'Sauerstoffsättigung', 'Anteil des roten Blutfarbstoffs, der Sauerstoff trägt.'),
+    Meaning('sonograph|ultraschall', 'Ultraschall (Sonographie)', 'Bild aus dem Körperinneren mit Schallwellen, ohne Strahlen.'),
+    Meaning(r'\bmrt\b|kernspin', 'MRT (Kernspin)', 'Schnittbilder mit einem Magnetfeld, ohne Röntgenstrahlen.'),
+    Meaning(r'\bct\b|computertomo', 'CT', 'Schnittbilder mit Röntgenstrahlen.'),
+    Meaning('hypertonie', 'Bluthochdruck (Hypertonie)', 'Der Druck in den Gefäßen ist dauerhaft zu hoch.'),
+    Meaning('anämie', 'Blutarmut (Anämie)', 'Zu wenig roter Blutfarbstoff.'),
+    Meaning('insuffizienz', 'Schwäche eines Organs (Insuffizienz)', 'Ein Organ oder eine Klappe arbeitet nicht vollständig.'),
+    Meaning('stenose', 'Verengung (Stenose)', 'Ein Gefäß, Kanal oder eine Klappe ist enger als normal.'),
+  ];
+
+  /// Alle im Text vorkommenden Begriffe; Treffer zählen nur am Wortanfang.
+  static List<Meaning> terms(String text) => [
+    for (final m in [...ekg, ...general, ...lab])
+      if (RegExp('(?<![a-zäöüß])(?:${m.pattern.replaceAll('^', '')})', caseSensitive: false).hasMatch(text)) m,
+  ];
+
   static bool _hit(Meaning m, String text) => RegExp(m.pattern, caseSensitive: false).hasMatch(text);
 
   static Meaning? labMeaning(String name) => lab.where((m) => _hit(m, name)).firstOrNull;

@@ -11,6 +11,7 @@ import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/health_goals.dart';
 import 'package:saber/data/move/health_person.dart';
 import 'package:saber/data/move/health_records.dart';
+import 'package:saber/data/move/health_summary.dart';
 import 'package:saber/data/move/lab_overview.dart';
 import 'package:saber/data/move/medication.dart';
 import 'package:saber/data/move/move_health.dart';
@@ -297,7 +298,7 @@ abstract class HealthReportPdf {
     ),
   );
 
-  static Future<Uint8List> build(MoveRepo repo, List<Finding> findings, DateTime now, {Future<Uint8List?> Function(String id)? originals}) async {
+  static Future<Uint8List> build(MoveRepo repo, List<Finding> findings, DateTime now, {Future<Uint8List?> Function(String id)? originals, SummaryWriter? summary}) async {
     final state = repo.state;
     final health = MoveHealth(state);
     final person = HealthPerson.of(state);
@@ -351,6 +352,33 @@ abstract class HealthReportPdf {
 
     final ekg = findings.where((f) => f.kind == FindingKind.ekg).take(3).toList();
     final ekgPages = await _pages(ekg, originals);
+    final ai = await summary?.call(HealthCoach.overall(repo, findings, now).join('\n'));
+    final due = HealthDue.report(state, findings, now);
+    final first = SummaryPage(
+      title: 'Gesundheitsbericht ${now.year}',
+      date: _date(now),
+      ai: ai,
+      lab: series,
+      tiles: [
+        if (trend(bpHi) case (final a, final b)?)
+          if (trend(bpLo) case (final c, final d)?) (label: 'Blutdruck', value: '${a.round()}/${c.round()}', note: 'Anfang ${b.round()}/${d.round()}'),
+        for (final (label, s) in [(rest.isEmpty ? 'Puls' : 'Ruhepuls', rest.isEmpty ? pulse : rest), ('Gewicht kg', weight), ('Schritte/Tag', steps)])
+          if (trend(s) case (final a, final b)?) (label: label, value: label == 'Gewicht kg' ? _n(a) : '${a.round()}', note: 'Anfang ${label == 'Gewicht kg' ? _n(b) : '${b.round()}'}'),
+        if (trend(sleep) case (final a, final b)?) (label: 'Schlaf Std.', value: _hm(a), note: 'Anfang ${_hm(b)}'),
+      ],
+      trends: [
+        if (weight.length > 1) (label: 'Gewicht kg', points: _weekly(weight)),
+        if (bpHi.length > 1) (label: 'Blutdruck oben', points: _weekly(bpHi)),
+        if (rest.length > 1) (label: 'Ruhepuls', points: _weekly(rest)) else if (pulse.length > 1) (label: 'Puls', points: _weekly(pulse)),
+        if (steps.length > 1) (label: 'Schritte je Tag', points: _weekly(steps)),
+      ],
+      findings: [
+        ...SummaryPage.fromLab(series),
+        for (final f in ekg.take(1)) (title: 'EKG vom ${_date(f.date)}', meaning: _gist(f.text), level: 1),
+        for (final f in findings.where((f) => f.kind == FindingKind.arzt && f.text.isNotEmpty).take(2)) (title: f.title, meaning: _gist(f.text), level: 1),
+      ],
+      steps: [for (final d in due) '${d.title}: ${d.status(now)}'],
+    );
 
     _chapters.clear();
     final body = <pw.Widget>[
@@ -399,7 +427,7 @@ abstract class HealthReportPdf {
           _table(['Wert', 'Zuletzt', 'Am'], other),
       ],
 
-      if (ekg.isNotEmpty) ...[chapter('EKG'), for (final f in ekg) ..._ekgEntry(f, ekgPages), ..._terms([for (final f in ekg) f.text].join(' '))],
+      if (ekg.isNotEmpty) ...[chapter('EKG'), for (final f in ekg) ..._ekgEntry(f, ekgPages)],
 
       if (series.isNotEmpty) ...[
         chapter('Blutwerte'),
@@ -446,6 +474,8 @@ abstract class HealthReportPdf {
 
       if (report != null) ...[chapter('${report.title} (KI)'), for (final p in report.text.split('\n')) line(p)],
 
+      ..._glossary([for (final f in findings) f.text, ?report?.text, for (final s in series) s.name].join(' '), ai),
+
       chapter('Datenquellen und Aussagekraft'),
       _table(['Daten', 'Quelle', 'Aussagekraft'], const [
         ['Blutwerte', 'Laborblatt, von der KI abgelesen', 'hoch, Ablesefehler möglich: Original zählt'],
@@ -460,7 +490,7 @@ abstract class HealthReportPdf {
       line(HealthFindings.note),
     ];
 
-    final doc = pw.Document();
+    final doc = pw.Document()..addPage(first.page());
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
@@ -533,8 +563,38 @@ abstract class HealthReportPdf {
     ];
   }
 
-  static Future<Uint8List> _document(String title, DateTime now, List<pw.Widget> body) async {
+  /// Der Anfang eines Befunds in einer Zeile, für die Fassung ohne KI.
+  static String _gist(String text) {
+    final line = plain(text).split('\n').map((l) => l.trim()).firstWhere((l) => l.length > 30, orElse: () => plain(text).trim());
+    return line.isEmpty ? 'Noch nicht beurteilt.' : line;
+  }
+
+  /// Alle Fachbegriffe, die im Bericht vorkommen, am Ende erklärt.
+  static List<pw.Widget> _glossary(String text, SummaryText? ai) {
+    final terms = <String, String>{for (final m in HealthExplain.terms(text)) m.name: m.what};
+    for (final t in ai?.terms ?? const <(String, String)>[]) {
+      if (!terms.keys.any((k) => k.toLowerCase().contains(t.$1.toLowerCase()))) terms[t.$1] = t.$2;
+    }
+    if (terms.isEmpty) return const [];
+    final names = terms.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return [
+      head('Begriffe einfach erklärt'),
+      for (final n in names)
+        pw.Padding(
+          padding: const pw.EdgeInsets.only(bottom: 3),
+          child: pw.RichText(
+            text: pw.TextSpan(
+              style: const pw.TextStyle(fontSize: 9),
+              children: [pw.TextSpan(text: plain('$n: '), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)), pw.TextSpan(text: plain(terms[n]!))],
+            ),
+          ),
+        ),
+    ];
+  }
+
+  static Future<Uint8List> _document(String title, DateTime now, List<pw.Widget> body, {SummaryPage? first}) async {
     final doc = pw.Document();
+    if (first != null) doc.addPage(first.page());
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
@@ -557,49 +617,102 @@ abstract class HealthReportPdf {
       pw.Padding(padding: const pw.EdgeInsets.only(bottom: 4), child: line(HealthExplain.sentence(s.last))),
   ];
 
-  static List<pw.Widget> _terms(String text) => [
-    if (HealthExplain.ekgTerms(text) case final terms when terms.isNotEmpty) ...[
-      head('Was die Begriffe bedeuten'),
-      for (final m in terms) line('${m.name}: ${m.what}'),
-    ],
-  ];
-
   /// Ein einzelner Bericht: Einschätzung des Coaches oder ein Befund. [health] ergänzt die Kurven.
-  static Future<Uint8List> single(String title, String text, DateTime now, {List<LabValue> values = const [], MoveHealth? health, bool ekg = false}) => _document(title, now, [
-    for (final p in text.split('\n')) line(p),
-    if (values.isNotEmpty) head('Deine Werte, einfach erklärt'),
-    for (final v in values) pw.Padding(padding: const pw.EdgeInsets.only(bottom: 4), child: line('${v.outside ? '* ' : ''}${HealthExplain.sentence(v)}')),
-    if (ekg) ..._terms(text),
-    if (health != null) ..._trends(health, now),
-  ]);
+  static Future<Uint8List> single(String title, String text, DateTime now, {List<LabValue> values = const [], MoveHealth? health, bool ekg = false, SummaryWriter? summary}) async {
+    final series = labSeries([Finding(id: 'single', kind: FindingKind.labor, date: now, values: values)]);
+    final ai = await summary?.call([title, text, for (final v in values) v.text].join('\n'));
+    final first = SummaryPage(
+      title: title,
+      date: _date(now),
+      ai: ai,
+      lab: series,
+      trends: [
+        if (health != null)
+          for (final (label, type, part) in const [('Gewicht kg', 'weight', null), ('Blutdruck oben', 'bp', 0), ('Puls', 'pulse', null), ('Schritte', 'steps', null)])
+            if (healthSeries(health, type, now, index: part) case final s when s.length > 1) (label: label, points: s),
+      ],
+      findings: [...SummaryPage.fromLab(series), if (values.isEmpty) (title: ekg ? 'Ergebnis des EKG' : 'Inhalt', meaning: _gist(text), level: 1)],
+    );
+    return _document(title, now, first: first, [
+      for (final p in text.split('\n')) line(p),
+      if (values.isNotEmpty) head('Deine Werte, einfach erklärt'),
+      for (final v in values) pw.Padding(padding: const pw.EdgeInsets.only(bottom: 4), child: line('${v.outside ? '* ' : ''}${HealthExplain.sentence(v)}')),
+      if (health != null) ..._trends(health, now),
+      ..._glossary([text, for (final v in values) v.name].join(' '), ai),
+    ]);
+  }
 
   /// Alle Blutwerte im Vergleich mit Erklärung, dazu das letzte Gesamtbild der KI.
-  static Future<Uint8List> lab(List<Finding> findings, DateTime now, {MoveRepo? repo}) {
+  static Future<Uint8List> lab(List<Finding> findings, DateTime now, {MoveRepo? repo, SummaryWriter? summary}) async {
     final series = labSeries(findings);
     final overview = repo == null ? null : HealthCoach.reports(repo).where((r) => r.lab).firstOrNull;
-    return _document('Blutbericht', now, [
+    final ai = series.isEmpty ? null : await summary?.call(['Blutwerte:', ...labTable(findings), ?overview?.text].join('\n'));
+    final first = SummaryPage(
+      title: 'Blutbericht',
+      date: _date(now),
+      ai: ai,
+      lab: series,
+      trends: [
+        for (final s in series.where((s) => s.points.length > 1).take(4)) (label: s.name, points: [for (final p in s.points) (p.$1, p.$2.value)]),
+      ],
+      findings: SummaryPage.fromLab(series),
+    );
+    return _document('Blutbericht', now, first: first, [
       if (series.isEmpty) line('Noch keine abgelesenen Blutwerte.'),
       if (overview != null) ...[head('${overview.title} (KI)'), for (final p in overview.text.split('\n')) line(p)],
       ..._labWidgets(series),
       if (series.isNotEmpty) ...[head('Welcher Wert steht wofür?'), ..._meanings(series)],
+      ..._glossary(overview?.text ?? '', ai),
     ]);
   }
 
   /// Alle EKGs mit Einordnung, Originalseiten (die neuesten sechs) und Begriffen.
-  static Future<Uint8List> ekg(List<Finding> findings, DateTime now, {Future<Uint8List?> Function(String id)? originals}) async {
+  static Future<Uint8List> ekg(List<Finding> findings, DateTime now, {Future<Uint8List?> Function(String id)? originals, SummaryWriter? summary}) async {
     final all = findings.where((f) => f.kind == FindingKind.ekg).toList();
     final pages = await _pages(all.take(6), originals);
-    return _document('EKG-Bericht', now, [
+    final ai = all.isEmpty ? null : await summary?.call([for (final f in all.take(6)) 'EKG vom ${f.stamp}: ${f.text}'].join('\n'));
+    final first = SummaryPage(
+      title: 'EKG-Bericht',
+      date: _date(now),
+      ai: ai,
+      tiles: [
+        (label: 'Aufnahmen', value: '${all.length}', note: ''),
+        if (all.isNotEmpty) (label: 'Neueste', value: _date(all.first.date), note: Finding.clock(all.first.date)),
+        (label: 'Beurteilt', value: '${all.where((f) => f.text.isNotEmpty).length}', note: ''),
+      ],
+      findings: [for (final f in all.take(4)) (title: 'EKG vom ${_date(f.date)}', meaning: _gist(f.text), level: 1)],
+    );
+    return _document('EKG-Bericht', now, first: first, [
       if (all.isEmpty) line('Noch keine EKGs.'),
       if (all.isNotEmpty) _table(['Aufnahme', 'Beurteilt'], [for (final f in all) ['${_date(f.date)} ${Finding.clock(f.date)}'.trim(), f.text.isEmpty ? 'noch nicht' : 'ja']]),
       for (final f in all) ..._ekgEntry(f, pages),
-      ..._terms([for (final f in all) f.text].join(' ')),
+      ..._glossary([for (final f in all) f.text].join(' '), ai),
     ]);
   }
 
   static Future<Uint8List> vaccines(MoveRepo repo, DateTime now) {
     final list = HealthRecords.of(repo.state, RecordKind.vaccine);
-    return _document('Impfbericht', now, [
+    final planned = [for (final r in list) (r['name'] ?? '', _planned(repo.state, RecordKind.vaccine, r, now))];
+    final late = [for (final p in planned) if (p.$2[1] == 'überfällig') p.$1];
+    final first = SummaryPage(
+      title: 'Impfbericht',
+      date: _date(now),
+      tiles: [
+        (label: 'Impfungen', value: '${list.length}', note: 'in deiner Akte'),
+        (label: 'Überfällig', value: '${late.length}', note: ''),
+        (label: 'Ohne Termin', value: '${planned.where((p) => p.$2[1] == 'kein Termin eingetragen').length}', note: ''),
+      ],
+      findings: [
+        for (final p in planned)
+          (
+            title: p.$1,
+            meaning: 'Schützt vor: ${HealthExplain.vaccine(p.$1)} ${p.$2[0].isEmpty ? p.$2[1] : 'Nächste: ${p.$2[0]} (${p.$2[1]})'}',
+            level: p.$2[1] == 'überfällig' ? 2 : (p.$2[1] == 'kein Termin eingetragen' ? 1 : 0),
+          ),
+      ]..sort((a, b) => b.level.compareTo(a.level)),
+      steps: [if (late.isNotEmpty) 'Auffrischung mit der Praxis klären: ${late.join(', ')}'],
+    );
+    return _document('Impfbericht', now, first: first, [
       if (list.isEmpty) line('Noch keine Impfungen in der Akte.'),
       if (list.isNotEmpty)
         _table(['Impfung gegen', 'Schützt vor', 'Zuletzt', 'Nächste', 'Stand'], [

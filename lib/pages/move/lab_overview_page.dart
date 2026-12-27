@@ -25,7 +25,7 @@ class LabOverviewPage extends StatelessWidget {
         title: const Text('Blutwerte im Vergleich'),
         actions: [
           if (series.isNotEmpty)
-            Builder(builder: (c) => reportPdfButton(c, 'Blutwerte im Vergleich', () => HealthReportPdf.lab(all, DateTime.now()))),
+            Builder(builder: (c) => reportPdfButton(c, 'Blutwerte im Vergleich', (ai) => HealthReportPdf.lab(all, DateTime.now(), summary: ai), kind: 'compare')),
         ],
       ),
       body: ListView(

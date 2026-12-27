@@ -147,7 +147,8 @@ abstract class HealthFindings {
   /// Regel für alle KI-Texte.
   static const plainLanguage =
       'Schreib in gutem, erwachsenem Deutsch für jemanden, der kein Arzt ist: nicht belehrend und nicht kindlich. Vermeide lateinische, griechische und englische Fachwörter und sag es auf Deutsch. '
-      'Steht ein Fachwort im Dokument und braucht man es zum Wiederfinden, nenne zuerst das Deutsche und das Fachwort einmal in Klammern. Erkläre jede Abkürzung beim ersten Mal. ';
+      'Steht ein Fachwort im Dokument und braucht man es zum Wiederfinden, nenne zuerst das Deutsche und das Fachwort einmal in Klammern. Erkläre jede Abkürzung beim ersten Mal. '
+      'Hinter jede Feststellung gehört, beginnend mit „Das heißt:“, was sie bedeutet bzw. bedeuten kann, auch wenn sie unauffällig ist. Nenne dabei das Wahrscheinliche zuerst und dramatisiere nicht. ';
 
   static const _common =
       '$plainLanguage'
@@ -161,7 +162,7 @@ abstract class HealthFindings {
   static const docSystem =
       '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Datum des Berichts (fehlt es: „DATUM: unbekannt“). Du bekommst einen Arzt- oder Klinikbericht. '
       'Erkläre ihn in einfacher Sprache. Abschnitte: „Worum es geht“, „Was festgestellt wurde“, „Was empfohlen wird“ (Behandlung, Termine, Kontrollen mit Fristen, so wie im Bericht), '
-      '„Was das für dich heißt“, „Begriffe aus dem Bericht“ (die Fachwörter des Berichts auf Deutsch erklärt), „Fragen für den nächsten Arztbesuch“, „Tipps für dich“. Höchstens 450 Wörter. Keine Namen, Geburtsdaten, Anschriften oder Versichertennummern wiederholen. '
+      '„Was das für dich heißt“, „Begriffe aus dem Bericht“ (die Fachwörter des Berichts auf Deutsch erklärt), „Fragen für den nächsten Arztbesuch“, „Tipps für dich“. Höchstens 700 Wörter. Keine Namen, Geburtsdaten, Anschriften oder Versichertennummern wiederholen. '
       'Ist das Dokument ein Impfpass, liste stattdessen verständlich alle Impfungen und was als Nächstes ansteht. '
       'Danach in einer eigenen Zeile genau „DATEN:“ und darunter nur ein JSON-Objekt mit den Listen diagnoses (name, icd, since, status), operations (date, name, place, course), '
       'vaccinations (name = wogegen, date = letzte Impfung als MM/JJJJ, next nur wenn im Dokument), checkups (name, last, next), allergies (nur Namen) und $_appointments. '
@@ -169,7 +170,7 @@ abstract class HealthFindings {
 
   static const labSystem =
       '${_common}Schreib in die erste Zeile nur „DATUM: JJJJ-MM-TT“ mit dem Untersuchungsdatum (fehlt es: „DATUM: unbekannt“). Du bekommst ein Laborblatt. Abschnitte: „Was deine Werte bedeuten“ (je auffälligem oder wichtigem Wert: wofür er steht, dein Wert, was das heißt), „Kurzfristig“ (was fällt auf, was tun), „Langfristig“ (Verlauf gegenüber früheren Werten, falls mitgegeben), '
-      '„Zum Arzt“ (was und wie dringend). Höchstens 500 Wörter. Danach in einer eigenen Zeile genau „WERTE:“ und darunter nur ein JSON-Array der abgelesenen Messwerte mit '
+      '„Zum Arzt“ (was und wie dringend). Höchstens 700 Wörter. Danach in einer eigenen Zeile genau „WERTE:“ und darunter nur ein JSON-Array der abgelesenen Messwerte mit '
       'den Feldern name, value (Zahl), unit, low, high (Referenzbereich, sonst null). Keine Namen, Geburtsdaten oder Anschriften wiederholen.'
       '$_dataBlock';
 
@@ -181,7 +182,7 @@ abstract class HealthFindings {
       'Bei sechs Kanälen (I, II, III, aVR, aVL, aVF; II und III gemessen, die übrigen errechnet) prüfe der Reihe nach Rhythmus, Frequenz, Regelmäßigkeit, P-Wellen, Lagetyp aus I und aVF, '
       'PQ-, QRS- und QT-Zeit (nur wenn ablesbar; üblich PQ 120 bis 200 ms, QRS unter 120 ms) und die T-Wellen. Bei einem Kanal entfällt der Lagetyp. '
       'Sag ausdrücklich: Ein solches EKG erkennt weder Herzinfarkt noch Durchblutungsstörungen; bei Brustschmerz oder Luftnot sofort den Notruf wählen. '
-      'Erkläre zu jeder genannten Größe in einem Satz, was sie bedeutet. Schließe mit „Was das für dich heißt“. Höchstens 400 Wörter. Keine Namen, Geburtsdaten oder Anschriften wiederholen.'
+      'Erkläre zu jeder genannten Größe in einem Satz, was sie bedeutet. Schließe mit „Was das für dich heißt“. Höchstens 650 Wörter. Keine Namen, Geburtsdaten oder Anschriften wiederholen.'
       '$_dataBlock';
 
   /// Prüft die Datei vor dem Ablegen; `null` = in Ordnung.
