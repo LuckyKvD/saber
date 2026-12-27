@@ -7,4 +7,5 @@
     <string name="news_widget_description">Feder Nachrichten: aktuelle Schlagzeilen deiner Lesestube-Quellen</string>
     <string name="mail_widget_description">Feder E-Mail: neueste Mails aus dem Sammeleingang</string>
     <string name="steps_widget_description">Feder Schritte: Tagesschritte aus Health Connect auf einem Balken, Ziel in den Einstellungen</string>
+    <string name="birthday_widget_description">Feder Geburtstage: die nächsten Geburtstage aus den Kontakten</string>
 </resources>

@@ -558,6 +558,9 @@ class Notices {
 
   // --------------------------------------------------------------- Tippen
 
+  /// Verlängert die geplanten Geburtstagsmeldungen (gesetzt in Haupt- und Hintergrundlauf).
+  Future<void> Function()? onPlanBirthdays;
+
   /// Nur im Hauptprogramm gesetzt: Fenster zu neuen Artikeln.
   void Function(String title, List<String> lines, Map<String, Object?> payload)? onNews;
 
@@ -614,6 +617,7 @@ class Notices {
           }
         case 'm':
         case 'b':
+        case 'g':
           if (actionId == null) onOpen?.call(payload);
         case 'n':
           final ids = [for (final i in (payload['ids'] as List? ?? const [])) (i as num).toInt()];
@@ -642,5 +646,6 @@ class Notices {
     }
     await refreshCalendar();
     await checkNews();
+    await onPlanBirthdays?.call();
   }
 }

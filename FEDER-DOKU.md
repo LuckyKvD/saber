@@ -2615,3 +2615,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Meldefenster erscheinen auch, wenn Feder nicht vorn ist oder das Gerät gesperrt ist. Nötig: Benachrichtigungszugriff und „Über anderen Apps einblenden“.
 * Auf dem gesperrten Bildschirm ohne Absender und Text, abschaltbar („Sperrbildschirm: Inhalt zeigen“). Antworten, Weiterleiten und Öffnen erst nach dem Entsperren.
 * „Nicht stören“ von Android unterdrückt diese Fenster ebenfalls.
+* Geburtstage der Kontakte: Meldung zur gewählten Uhrzeit, Fenster mit Konfetti (auch im Hintergrund und auf dem Sperrbildschirm) und das Widget „Feder Geburtstage“. Name und Datum liegen dafür im privaten App-Speicher.

@@ -949,6 +949,11 @@ class Stows {
   final popupWeather = PlainStow('popupWeather', true, volatile: !_isOnMainIsolate);
   final popupNews = PlainStow('popupNews', false, volatile: !_isOnMainIsolate);
   final popupApps = PlainStow('popupApps', true, volatile: !_isOnMainIsolate);
+  final popupBirthdays = PlainStow('popupBirthdays', true, volatile: !_isOnMainIsolate);
+  /// Geburtstage aus den Kontakten: Meldung an/aus, Uhrzeit (Minuten seit Mitternacht), zuletzt gefeiert.
+  final noticeBirthdays = PlainStow('noticeBirthdays', true, volatile: !_isOnMainIsolate);
+  final birthdayMinute = PlainStow('birthdayMinute', 9 * 60, volatile: !_isOnMainIsolate);
+  final birthdayShown = PlainStow('birthdayShown', '', volatile: !_isOnMainIsolate);
   /// Absender und Text auch auf dem gesperrten Bildschirm zeigen.
   final popupLockContent = PlainStow('popupLockContent', false, volatile: !_isOnMainIsolate);
 

@@ -63,6 +63,13 @@ class NoticeSettingsTile extends StatelessWidget {
           icon: Icons.notifications_active_outlined,
           pref: stows.noticeDialog,
         ),
+        SettingsSwitch(
+          title: 'Geburtstage: Meldung',
+          subtitle: 'Geburtstage deiner Kontakte, mit Fenster und Konfetti. Die Uhrzeit wählst du darunter.',
+          icon: Icons.cake_outlined,
+          pref: stows.noticeBirthdays,
+        ),
+        const _BirthdayTimeTile(),
         const SettingsSubtitle(subtitle: 'Meldefenster'),
         const _OverlayTile(),
         SettingsSwitch(
@@ -76,6 +83,7 @@ class NoticeSettingsTile extends StatelessWidget {
         SettingsSwitch(title: 'Fenster: Aufgaben', subtitle: 'Braucht das Erinnerungsfenster.', icon: Icons.task_alt_outlined, pref: stows.popupTasks),
         SettingsSwitch(title: 'Fenster: Wetter', subtitle: 'Frost, Regen und starker Temperaturwechsel am Standort, auch über anderen Apps. Braucht die Wetterwarnungen.', icon: Icons.thunderstorm_outlined, pref: stows.popupWeather),
         SettingsSwitch(title: 'Fenster: News', subtitle: 'Neue Artikel der Lesestube. Braucht „News: neue Artikel“.', icon: Icons.newspaper_outlined, pref: stows.popupNews),
+        SettingsSwitch(title: 'Fenster: Geburtstage', subtitle: 'Mit viel Konfetti.', icon: Icons.cake_outlined, pref: stows.popupBirthdays),
         SettingsSwitch(title: 'Fenster: andere Apps', subtitle: 'Die Apps, die du dafür ausgewählt hast.', icon: Icons.chat_bubble_outline, pref: stows.popupApps),
         SettingsSwitch(
           title: 'News: neue Artikel',
@@ -241,4 +249,23 @@ class _OverlayTileState extends State<_OverlayTile> with WidgetsBindingObserver 
           subtitle: const Text('Android braucht „Über anderen Apps einblenden“ für Feder. Antippen öffnet die Einstellung.'),
           onTap: () => unawaited(LauncherApi.openOverlaySettings()),
         );
+}
+
+class _BirthdayTimeTile extends StatelessWidget {
+  const _BirthdayTimeTile();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: stows.birthdayMinute,
+    builder: (context, minute, _) => ListTile(
+      key: const Key('birthday-time'),
+      leading: const Icon(Icons.schedule_outlined),
+      title: const Text('Geburtstage: Uhrzeit'),
+      subtitle: Text('${minute ~/ 60}:${(minute % 60).toString().padLeft(2, '0')} Uhr'),
+      onTap: () async {
+        final picked = await showTimePicker(context: context, initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60));
+        if (picked != null) stows.birthdayMinute.value = picked.hour * 60 + picked.minute;
+      },
+    ),
+  );
 }

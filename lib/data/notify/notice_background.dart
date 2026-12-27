@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart' show NotificationResponse;
 import 'package:logging/logging.dart';
+import 'package:saber/data/birthdays/birthday_service.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/notify/notice_platform.dart';
@@ -59,6 +60,7 @@ Future<bool> runNoticeBackground() async {
     await prepareNoticeIsolate();
     final n = Notices.instance;
     await n.init();
+    n.onPlanBirthdays = BirthdayService.instance.plan;
     await n.runAll();
     return true;
   } on Object catch (e, st) {

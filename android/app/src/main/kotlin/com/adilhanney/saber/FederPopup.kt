@@ -14,9 +14,11 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
+import android.view.Gravity
 import android.view.ViewGroup
 import android.view.Window
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -37,6 +39,8 @@ object FederPopup {
     /** Aus dem Fenster gewählt: „reply“ oder „forward“; Feder holt es beim nächsten Öffnen ab. */
     @Volatile var mailAction: String? = null
     @Volatile var mailShown = false
+    /** Tag, an dem das Geburtstagsfenster im Hintergrund gezeigt wurde. */
+    @Volatile var birthdayShown: String? = null
 
     val queue = ArrayList<Item>()
 
@@ -65,6 +69,7 @@ object FederPopup {
             "feder_mail" -> "mail"
             "feder_news" -> "news"
             "feder_wetter" -> "weather"
+            "feder_geburtstag" -> "birthday"
             "feder_termine" -> when (n.category) {
                 Notification.CATEGORY_EVENT -> "event"
                 Notification.CATEGORY_REMINDER -> "task"
@@ -93,6 +98,7 @@ object FederPopup {
             queue.add(Item(kind, app, title, text, sbn.notification.contentIntent))
         }
         if (kind == "mail") mailShown = true
+        if (kind == "birthday") birthdayShown = java.time.LocalDate.now().toString()
         try {
             ctx.startActivity(Intent(ctx, FederPopupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Throwable) {
@@ -106,6 +112,7 @@ object FederPopup {
         "task" -> "Aufgabe fällig"
         "news" -> "Neue Artikel"
         "weather" -> "Wetterwarnung"
+        "birthday" -> "Geburtstag"
         else -> "Neue Nachricht"
     }
 }
@@ -184,14 +191,28 @@ class FederPopupActivity : Activity() {
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
             )
         }
-        button("Öffnen") { unlocked { open(item, null) } }
+        if (item.kind != "birthday") button("Öffnen") { unlocked { open(item, null) } }
         if (item.kind == "mail") {
             button("Antworten") { unlocked { open(item, "reply") } }
             button("Weiterleiten") { unlocked { open(item, "forward") } }
         }
-        button("Später") { next() }
+        button(if (item.kind == "birthday") "Schön!" else "Später") { next() }
         val width = (resources.displayMetrics.widthPixels * 0.86f).toInt().coerceAtMost(PhoneUi.dp(this, 420))
-        setContentView(ScrollView(this).apply { addView(card) }, ViewGroup.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val scroll = ScrollView(this).apply { addView(card) }
+        if (item.kind == "birthday") {
+            // Konfetti über den ganzen Bildschirm, das Fenster liegt darunter in der Mitte.
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setContentView(
+                FrameLayout(this).apply {
+                    addView(scroll, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+                    addView(ConfettiView(this@FederPopupActivity), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                },
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            )
+        } else {
+            window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setContentView(scroll, ViewGroup.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
     }
 
     private fun unlocked(then: () -> Unit) {

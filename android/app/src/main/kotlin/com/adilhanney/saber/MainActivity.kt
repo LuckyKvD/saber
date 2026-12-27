@@ -969,6 +969,14 @@ class MainActivity: FlutterFragmentActivity() {
                     result.success(pending)
                 }
                 "activeCall" -> result.success(ActiveCallFile.read(applicationContext))
+                "updateBirthdays" -> {
+                    BirthdayWidget.renderAll(applicationContext)
+                    result.success(null)
+                }
+                "takeBirthdayShown" -> {
+                    result.success(FederPopup.birthdayShown == java.time.LocalDate.now().toString())
+                    FederPopup.birthdayShown = null
+                }
                 "setPreview" -> {
                     QuickNoteWidget.setPreview(applicationContext, call.arguments as? ByteArray)
                     result.success(null)

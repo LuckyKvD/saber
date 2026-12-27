@@ -1,3 +1,4 @@
+import 'package:saber/data/birthdays/birthday_service.dart';
 import 'package:saber/data/notify/news_popup.dart';
 import 'package:saber/data/notify/popup_rules.dart';
 import 'package:saber/data/move/move_service.dart';
@@ -281,6 +282,8 @@ Future<void> startNotices() async {
     };
     await n.init();
     unawaited(PopupRules.start().then((_) => stows.noticeDialog.waitUntilRead()).then((_) => DuePopup.instance.start()));
+    n.onPlanBirthdays = BirthdayService.instance.plan;
+    BirthdayService.instance.start();
     n.onNews = (title, lines, payload) => unawaited(showNewsPopup(title, lines, () => unawaited(n.handleTap(payload, null))));
     Future<void>.delayed(const Duration(seconds: 40), () => unawaited(GesamtsicherungReminder.check()));
     NextcloudDav.onTaskCompleted = (href) => unawaited(AgendaWidget.hideDone(href));
