@@ -149,6 +149,10 @@ class Weather extends ChangeNotifier {
 
   WxForecast? home;
   String place = '';
+
+  /// Zeitpunkt der Position, zu der [place] gehört; null = unbekannt.
+  DateTime? positionAt;
+  DateTime? _located;
   bool loading = false;
 
   /// Grund, warum der letzte Abruf kein Wetter geliefert hat (für die Anzeige); null = alles gut.
@@ -161,6 +165,27 @@ class Weather extends ChangeNotifier {
   Map<String, Object?>? _geo;
 
   static const _homeTtl = Duration(minutes: 20);
+
+  /// Frühestens so oft wird neu geortet, unabhängig vom Alter der Vorhersage.
+  static const locTtl = Duration(minutes: 3);
+
+  /// Ab diesem Abstand zur benannten Stelle wird der Ortsname neu gesucht.
+  static const renameKm = 0.3;
+
+  /// Ohne neuen Namen bleibt der alte nur bis zu diesem Abstand stehen.
+  static const keepNameKm = 1.0;
+
+  /// Älter als so gilt die Position als veraltet und wird so gekennzeichnet.
+  static const staleAfter = Duration(minutes: 30);
+
+  /// Ortsname für die Anzeige; eine alte Position nennt ihren Stand.
+  static String placeLabel(String place, DateTime? at, DateTime now) {
+    final name = place.isEmpty ? 'Aktueller Standort' : place;
+    if (at == null || now.difference(at) < staleAfter) return name;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final sameDay = at.year == now.year && at.month == now.month && at.day == now.day;
+    return '$name · Stand ${sameDay ? '${two(at.hour)}:${two(at.minute)}' : '${at.day}.${at.month}.'}';
+  }
   static const _eventTtl = Duration(hours: 3);
 
   static String _hms(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:${t.second.toString().padLeft(2, '0')}';
@@ -170,7 +195,8 @@ class Weather extends ChangeNotifier {
     _log.info('Wetter: Abruf angefordert um ${_hms(DateTime.now())} (an: ${stows.weatherOn.value}, läuft: $loading, Stand: ${home == null ? 'keiner' : 'vorhanden'})');
     if (!supported || !stows.weatherOn.value || loading) return;
     final h = home;
-    if (!force && h != null && DateTime.now().difference(h.fetched) < _homeTtl) return;
+    final located = _located;
+    if (!force && h != null && DateTime.now().difference(h.fetched) < _homeTtl && located != null && DateTime.now().difference(located) < locTtl) return;
     loading = true;
     stage = 'Standort';
     notifyListeners();
@@ -222,6 +248,7 @@ class Weather extends ChangeNotifier {
     final saved = _savedHome();
     double? lat = saved?.$1, lon = saved?.$2;
     if (place.isEmpty) place = saved?.$3 ?? '';
+    positionAt ??= _savedPositionAt();
     if (lat != null && lon != null) {
       _step('Wetterabruf (gespeicherter Ort)');
       final f = await _forecast(lat, lon, _homeTtl);
@@ -233,7 +260,8 @@ class Weather extends ChangeNotifier {
     }
     _step('Standort');
     // Nur Positionen bis 30 Minuten alt; eine ältere (z. B. von vor Stunden) würde den Ort falsch festhalten.
-    final loc = await Diary.captureLocation(maxAgeMinutes: 30).timeout(const Duration(seconds: 30), onTimeout: () => null);
+    _located = DateTime.now();
+    final loc = await Diary.captureLocation(maxAgeMinutes: 30, gps: true).timeout(const Duration(seconds: 45), onTimeout: () => null);
     final nlat = loc?.lat, nlon = loc?.lon;
     if (loc == null) {
       _log.warning('Wetter: keine aktuelle Position erhalten (gespeicherter Ort bleibt)');
@@ -246,22 +274,25 @@ class Weather extends ChangeNotifier {
       // Der Ortsname gehört zu den Koordinaten, für die er ermittelt wurde. Scheitert die Namenssuche,
       // bleibt der Name leer (statt eines alten Namens von einem anderen Ort).
       final nameAt = _savedNameAt();
-      final nameStale = place.isEmpty || nameAt == null || _km(nameAt.$1, nameAt.$2, nlat, nlon) > 3;
+      final fromName = nameAt == null ? null : _km(nameAt.$1, nameAt.$2, nlat, nlon);
+      final nameStale = place.isEmpty || fromName == null || fromName > renameKm;
       var nameLat = nameAt?.$1, nameLon = nameAt?.$2;
       if (nameStale) {
         _step('Ortsname');
         final n = await _placeName(nlat, nlon);
-        place = n ?? '';
         if (n != null) {
+          place = n;
           nameLat = nlat;
           nameLon = nlon;
-        } else {
+        } else if (fromName == null || fromName > keepNameKm) {
+          place = '';
           nameLat = null;
           nameLon = null;
           _log.warning('Wetter: Ortsname nicht ermittelbar, Anzeige „Aktueller Standort“');
         }
       }
-      stows.weatherHome.value = jsonEncode({'lat': nlat, 'lon': nlon, 'p': place, 'nl': nameLat, 'no': nameLon});
+      positionAt = DateTime.now().subtract(Duration(minutes: loc!.ageMinutes ?? 0));
+      stows.weatherHome.value = jsonEncode({'lat': nlat, 'lon': nlon, 'p': place, 'nl': nameLat, 'no': nameLon, 't': positionAt!.millisecondsSinceEpoch});
       if (moved) {
         _step('Wetterabruf (neuer Ort)');
         final f = await _forecast(nlat, nlon, _homeTtl);
@@ -289,6 +320,15 @@ class Weather extends ChangeNotifier {
       final j = jsonDecode(raw) as Map<String, dynamic>;
       final a = (j['nl'] as num?)?.toDouble(), b = (j['no'] as num?)?.toDouble();
       return a == null || b == null ? null : (a, b);
+    } on Object {
+      return null;
+    }
+  }
+
+  DateTime? _savedPositionAt() {
+    try {
+      final t = (jsonDecode(stows.weatherHome.value) as Map<String, dynamic>)['t'] as num?;
+      return t == null ? null : DateTime.fromMillisecondsSinceEpoch(t.toInt());
     } on Object {
       return null;
     }

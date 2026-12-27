@@ -97,7 +97,7 @@ class WeatherPlaceLine extends StatelessWidget implements PreferredSizeWidget {
                   children: [
                     Icon(Icons.place_outlined, size: 14, color: style?.color),
                     const SizedBox(width: 2),
-                    Flexible(child: Text(w.place.isEmpty ? 'Aktueller Standort' : w.place, key: const Key('weather-place-text'), style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    Flexible(child: Text(Weather.placeLabel(w.place, w.positionAt, DateTime.now()), key: const Key('weather-place-text'), style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
                     if (p == null && !w.loading && w.lastError != null) ...[
                       const SizedBox(width: 10),
                       Icon(Icons.cloud_off_outlined, size: 13, color: style?.color),

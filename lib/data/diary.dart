@@ -190,7 +190,7 @@ abstract class Diary {
   /// Berechtigung für den Standort dauerhaft verweigert (nur noch über die System-Einstellungen).
   static bool locationBlocked = false;
 
-  static Future<DiaryLocation?> captureLocation({int? maxAgeMinutes}) async {
+  static Future<DiaryLocation?> captureLocation({int? maxAgeMinutes, bool gps = false}) async {
     locationStatus = '';
     locationBlocked = false;
     try {
@@ -201,8 +201,9 @@ abstract class Diary {
         return null;
       }
       final raw = await _channel
-          .invokeMethod<Map<Object?, Object?>>('get', maxAgeMinutes == null ? null : {'maxAgeMin': maxAgeMinutes})
-          .timeout(const Duration(seconds: 15));
+          .invokeMethod<Map<Object?, Object?>>('get', {'maxAgeMin': ?maxAgeMinutes, 'gps': gps})
+          // Mit GPS dauert der dritte Versuch länger.
+          .timeout(Duration(seconds: gps ? 40 : 15));
       if (raw == null) {
         locationStatus = 'Android lieferte keine aktuelle Position';
         return null;

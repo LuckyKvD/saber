@@ -2558,3 +2558,9 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 * Unter „Parlamente“ steht die Rubrik „Sport“ mit drei Streams (Kampfsport, Extremsport, Motorsport). Wischen bleibt innerhalb der Rubrik, Adressen sind änderbar.
 * Die Stream-Adressen sind Teil fremder Angebote und können ausfallen.
 * Videos auf Webseiten lassen sich im Feder-Browser im Vollbild ansehen; „Zurück“ beendet zuerst das Vollbild.
+
+## Version 1.97.1 – Ort auf der Startseite
+
+* Der Ortsname wird ab etwa 300 m Ortswechsel neu gesucht (vorher erst ab 3 km).
+* Bleiben die ersten beiden Ortungsquellen leer oder ungenau, wird zusätzlich per GPS geortet.
+* Geortet wird bei jeder Rückkehr und alle 10 Minuten; eine Position, die älter als 30 Minuten ist, steht mit „Stand …“ beim Ort.

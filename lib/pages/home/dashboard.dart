@@ -105,6 +105,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   /// Kein Netz oder zu langsam: ruhiger Hinweis statt roter Fehlerkarte, automatischer neuer Versuch.
   bool _offline = false;
   Timer? _retry;
+  Timer? _weatherTick;
   var _loading = false;
   DateTime? _stand;
   List<CallEntry> _calls = const [];
@@ -144,6 +145,11 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     });
     WidgetsBinding.instance.addObserver(this);
     Weather.instance.addListener(_weatherChanged);
+    // Ort und Wetter auch dann nachführen, wenn die Startseite lange offen bleibt.
+    _weatherTick = Timer.periodic(const Duration(minutes: 10), (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (mounted && (state == null || state == AppLifecycleState.resumed)) unawaited(Weather.instance.refreshHome());
+    });
     unawaited(Weather.instance.refreshHome());
     // Falls der erste Abruf nichts liefert (Einstellungen noch nicht gelesen o. ä.): bald noch einmal versuchen.
     for (final s in const [4, 20, 60]) {
@@ -171,6 +177,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (DockActions.dial == _openDialPad) DockActions.dial = null;
     DockActions.event = DockActions.task = DockActions.voiceEvent = DockActions.voiceTask = DockActions.contact = null;
     _retry?.cancel();
+    _weatherTick?.cancel();
     Weather.instance.removeListener(_weatherChanged);
     stows.weatherOn.removeListener(_weatherChanged);
     WidgetsBinding.instance.removeObserver(this);

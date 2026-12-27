@@ -894,15 +894,20 @@ class MainActivity: FlutterFragmentActivity() {
                         return@setMethodCallHandler
                     }
                     // Reihenfolge: fused und Netzwerk zuerst (klappt auch drinnen), GPS zuletzt.
-                    val order = listOf("fused", "network", "gps").filter { providers.contains(it) }.take(2)
+                    // Der dritte Versuch (GPS) nur auf Wunsch und mit genauer Standortfreigabe.
+                    val gps = call.argument<Boolean>("gps") == true &&
+                        checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    val order = listOf("fused", "network", "gps").filter { providers.contains(it) }.take(if (gps) 3 else 2)
                     if (order.isEmpty()) {
                         reply(last)
                         return@setMethodCallHandler
                     }
                     val handler = android.os.Handler(mainLooper)
+                    // Ungenauer Treffer: nur behalten, falls GPS nichts Besseres liefert.
+                    var coarse: android.location.Location? = null
                     fun attempt(i: Int) {
                         if (i >= order.size) {
-                            reply(last)
+                            reply(coarse ?: last)
                             return
                         }
                         var done = false
@@ -914,13 +919,26 @@ class MainActivity: FlutterFragmentActivity() {
                                 attempt(i + 1)
                             }
                         }
-                        handler.postDelayed(timeout, 6000)
-                        lm.getCurrentLocation(order[i], cancel, mainExecutor) { loc ->
-                            if (!done) {
-                                done = true
-                                handler.removeCallbacks(timeout)
-                                if (loc != null) reply(loc) else attempt(i + 1)
+                        handler.postDelayed(timeout, if (order[i] == "gps") 20000L else 6000L)
+                        try {
+                            lm.getCurrentLocation(order[i], cancel, mainExecutor) { loc ->
+                                if (!done) {
+                                    done = true
+                                    handler.removeCallbacks(timeout)
+                                    if (loc == null) {
+                                        attempt(i + 1)
+                                    } else if (gps && order[i] != "gps" && loc.accuracy > 500f && order.contains("gps")) {
+                                        coarse = loc
+                                        attempt(order.indexOf("gps"))
+                                    } else {
+                                        reply(loc)
+                                    }
+                                }
                             }
+                        } catch (e: SecurityException) {
+                            done = true
+                            handler.removeCallbacks(timeout)
+                            attempt(i + 1)
                         }
                     }
                     attempt(0)
