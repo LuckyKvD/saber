@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/move/move_repo.dart';
+import 'package:saber/data/usage/usage_calc.dart';
 import 'package:saber/data/usage/usage_chart_data.dart';
 import 'package:saber/data/usage/usage_cost.dart';
 import 'package:saber/data/usage/usage_data.dart';
