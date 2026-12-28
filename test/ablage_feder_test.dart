@@ -8,6 +8,8 @@ import 'package:saber/data/ablage/ablage_backend.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
+import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
 
 
@@ -234,4 +236,27 @@ void main() {
     expect(EditSessions.isOpen('/Test/a'), isFalse);
   });
 
+
+  test('Excel-Datei wird im eigenen Format bearbeitet, das Original bleibt daneben', () async {
+    final wb = Workbook();
+    wb.sheets.first.cells[Sheet.key(0, 0)] = SheetCell('alt');
+    final d = (await AblageFeder.put(store, name: 'Liste.xlsx', bytes: XlsxExport.build(wb), folder: 'Tabellen', existing: const [])).native;
+    final e = await AblageFeder.startEdit(store, d, files, edits);
+    expect([e.office, e.kind, e.workPath], [true, FederKind.sheet, '/Tabellen/Aus der Ablage/Liste.ftab']);
+    final work = Workbook.fromJsonString(utf8.decode(files.m[e.workPath]!));
+    work.sheets.first.cells[Sheet.key(0, 0)] = SheetCell('neu');
+    files.m[e.workPath] = _t(work.toJsonString());
+    // Ein vermerktes Original bleibt auch ohne Hinweise beim Lesen erhalten, wenn keep gesetzt ist.
+    final kept = AblageEdit.fromJson({...e.toJson(), 'p': 1});
+    await edits.put(kept);
+    final r = await AblageFeder.finishEdit(store, kept, files, edits, await docs());
+    expect(r.outcome, EditOutcome.saved);
+    final all = await docs();
+    expect({for (final x in all) x.name}, {'Liste.xlsx', 'Liste (Original).xlsx'});
+    final now = XlsxImport.parse(await store.readAll(all.singleWhere((x) => x.name == 'Liste.xlsx')));
+    expect(now.workbook.sheets.first.cells[Sheet.key(0, 0)]!.raw, 'neu');
+    final before = XlsxImport.parse(await store.readAll(all.singleWhere((x) => x.name == 'Liste (Original).xlsx')));
+    expect(before.workbook.sheets.first.cells[Sheet.key(0, 0)]!.raw, 'alt');
+  });
 }
+

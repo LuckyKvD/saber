@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -11,7 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
-import 'package:saber/data/ablage/ablage_drop.dart';
+import 'package:saber/data/ablage/ablage_office.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_import.dart';
@@ -229,32 +230,27 @@ class ExternalFiles with WidgetsBindingObserver {
       return;
     }
 
-    // Verluste oder fehlende Schreibrechte: nie stillschweigend ins Original schreiben.
-    var choice = ExternalChoice.overwrite;
-    if (notes.isNotEmpty || !info.canWrite) {
-      final dialogCtx = kinoNavigatorKey.currentContext;
-      if (dialogCtx == null) return;
-      choice = await _askChoice(dialogCtx, info, notes) ?? ExternalChoice.cancel;
-    }
+    // Immer fragen, wohin gespeichert werden soll.
+    final dialogCtx = kinoNavigatorKey.currentContext;
+    if (dialogCtx == null) return;
+    final choice = await _askChoice(dialogCtx, info, notes) ?? ExternalChoice.cancel;
     if (choice == ExternalChoice.cancel) return;
 
     final direct = choice == ExternalChoice.overwrite;
     if (direct) await _backup(info, bytes);
 
     if (!direct) {
-      // Kopien kommen in die Ablage.
+      // Die Datei kommt unverändert in die Ablage (Ordner nach Wahl) und wird dort bearbeitet.
       try {
-        final saved = await AblageDrop.add(
-          info.isDoc ? FederKind.doc : FederKind.sheet,
-          info.isDoc ? FederKind.doc.root : FederKind.sheet.root,
-          info.baseName,
-          info.isDoc ? doc!.toJsonString() : wb!.toJsonString(),
-        );
-        _snack('Kopie liegt in der Ablage – das Original bleibt unverändert.');
         final ctx = kinoNavigatorKey.currentContext;
-        if (ctx != null && ctx.mounted) await openAblageFile(ctx, saved);
+        if (ctx == null || !ctx.mounted) return;
+        final saved = await saveIntoAblage(ctx, info.name, bytes, start: info.isDoc ? FederKind.doc.root : FederKind.sheet.root);
+        if (saved == null) return;
+        _snack('Gespeichert in Ablage → ${saved.folder.replaceAll('/', ' → ')}.');
+        final next = kinoNavigatorKey.currentContext;
+        if (next != null && next.mounted) await openAblageFile(next, saved);
       } on Object catch (e) {
-        _snack('Kopie nicht angelegt: $e');
+        _snack('Nicht in der Ablage gespeichert: $e');
       }
       return;
     }
@@ -331,23 +327,22 @@ class ExternalFiles with WidgetsBindingObserver {
       context: ctx,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
-        title: Text('„${info.name}“ öffnen'),
+        title: Text('„${info.name}“ – wohin speichern?'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (notes.isNotEmpty) ...[
-                const Text('Diese Teile kann Feder nicht übernehmen und würden beim Zurückschreiben fehlen:'),
+                const Text('Beim Öffnen fiel Feder auf:'),
                 const SizedBox(height: 8),
                 for (final n in shown) Text('• $n'),
                 if (more > 0) Text('… und $more weitere'),
                 const SizedBox(height: 12),
               ],
-              if (!info.canWrite)
-                const Text('Feder darf diese Datei nicht überschreiben (keine Schreibberechtigung).'),
-              if (info.canWrite && notes.isNotEmpty)
-                const Text('Empfehlung: als Kopie bearbeiten. Das Original bleibt dann unverändert.'),
+              Text(info.canWrite
+                  ? 'In die Ablage: Du wählst den Ordner, die Datei behält ihr Format.\nOriginaldatei: Änderungen gehen direkt dorthin zurück.'
+                  : 'Feder darf diese Datei nicht überschreiben. Du kannst sie in die Ablage legen und dort bearbeiten.'),
             ],
           ),
         ),
@@ -356,11 +351,11 @@ class ExternalFiles with WidgetsBindingObserver {
           if (info.canWrite)
             TextButton(
               onPressed: () => Navigator.pop(c, ExternalChoice.overwrite),
-              child: const Text('Original überschreiben'),
+              child: const Text('Originaldatei bearbeiten'),
             ),
           FilledButton(
             onPressed: () => Navigator.pop(c, ExternalChoice.copy),
-            child: const Text('Als Kopie bearbeiten'),
+            child: const Text('In die Ablage'),
           ),
         ],
       ),
@@ -480,7 +475,7 @@ class ExternalSession {
 }
 
 /// Leiste über dem Editor, solange eine Originaldatei bearbeitet wird: sagt, wohin gespeichert wird,
-/// und legt auf Wunsch eine Kopie im Feder-Format in die Ablage.
+/// und legt die Datei auf Wunsch (im selben Format) in die Ablage.
 class ExternalOriginalBar extends StatefulWidget {
   const ExternalOriginalBar({super.key, required this.path, required this.content});
 
@@ -503,9 +498,13 @@ class _ExternalOriginalBarState extends State<ExternalOriginalBar> {
     void say(String text) => ExternalFiles.instance._snack(text);
     final kind = info.isDoc ? FederKind.doc : FederKind.sheet;
     try {
-      final saved = await AblageDrop.add(kind, kind.root, info.baseName, widget.content());
-      if (!mounted) return;
-      say('Jetzt im Feder-Format: Ablage → ${kind.root}. „${info.name}“ behält den Stand bis eben.');
+      final bytes = AblageOffice.write(info.name, Uint8List.fromList(utf8.encode(widget.content())));
+      final saved = await saveIntoAblage(context, info.name, bytes, start: kind.root);
+      if (saved == null || !mounted) {
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
+      say('Gespeichert in Ablage → ${saved.folder.replaceAll('/', ' → ')}. „${info.name}“ behält den Stand bis eben.');
       // Die Originaldatei schließen, damit dort niemand versehentlich weiterschreibt.
       Navigator.of(context).pop();
       final root = kinoNavigatorKey.currentContext;
@@ -538,7 +537,7 @@ class _ExternalOriginalBarState extends State<ExternalOriginalBar> {
             FilledButton.tonal(
               key: const Key('extern-to-feder'),
               onPressed: _busy ? null : () => _convert(session.info),
-              child: const Text('In Feder-Format'),
+              child: const Text('In die Ablage'),
             ),
           ],
         ),

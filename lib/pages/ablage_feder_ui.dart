@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,8 @@ import 'package:saber/data/ablage/ablage_ref.dart';
 import 'package:saber/data/feder_link.dart';
 import 'package:saber/data/ablage/ablage_drop.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/ablage_office.dart';
+import 'package:saber/pages/pptx/pres_editor_page.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/data/ablage/ablage_feder_files.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
@@ -99,6 +102,12 @@ Future<void> editAblageDoc(
     await _problem(context, 'Nicht geöffnet', '$e');
     return;
   }
+  if (edit.notes.isNotEmpty) {
+    if (!context.mounted || !await _confirmNotes(context, edit)) {
+      await AblageFeder.discard(edit, files, edits);
+      return;
+    }
+  }
   final path = edit.workPath.substring(0, edit.workPath.length - edit.kind.extension.length);
   EditSessions.open(path);
   try {
@@ -119,6 +128,60 @@ Future<void> editAblageDoc(
   } finally {
     _saving.remove(edit.docId);
     done.complete();
+  }
+}
+
+Future<bool> _confirmNotes(BuildContext context, AblageEdit edit) async {
+  final shown = edit.notes.take(6).toList();
+  final ok = await showDialog<bool>(
+    useRootNavigator: false,
+    context: context,
+    builder: (x) => AlertDialog(
+      title: Text(edit.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Beim Öffnen fiel Feder auf:'),
+            const SizedBox(height: 8),
+            for (final n in shown) Text('• $n'),
+            if (edit.notes.length > shown.length) Text('… und ${edit.notes.length - shown.length} weitere'),
+            const SizedBox(height: 12),
+            const Text('Was Feder nicht kennt, fehlt nach dem Speichern. Vor der ersten Änderung bleibt das Original als „… (Original)“ daneben liegen.'),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Abbrechen')),
+        FilledButton(key: const Key('ablage-office-open'), onPressed: () => Navigator.pop(x, true), child: const Text('Öffnen')),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+/// Fragt nach dem Ordner und legt die Datei dort unverändert ab. `null`, wenn abgebrochen.
+Future<AblageDoc?> saveIntoAblage(BuildContext context, String name, Uint8List bytes, {String start = 'Dokumente'}) async {
+  final store = await AblageService.open();
+  final docs = (await store.scan(cloudOnlyOk: true)).docs;
+  if (!context.mounted) return null;
+  final folder = await pickAblageFolder(context, docs, start: start, confirm: 'Hier speichern');
+  if (folder == null) return null;
+  final r = await AblageFeder.put(store, name: name, bytes: bytes, folder: folder, existing: docs);
+  AblageAuto.requestSoon();
+  return r.native;
+}
+
+/// Der passende Editor zu einer Arbeitskopie der Ablage.
+Future<void> openFederEditor(BuildContext context, String name, String path) async {
+  switch (FederKind.ofName(name) ?? AblageOffice.kindOf(name)) {
+    case FederKind.pres:
+      await PresEditorPage.open(context, path);
+    case FederKind.sheet:
+      await context.push(RoutePaths.sheetPath(path));
+    case FederKind.doc || null:
+      await context.push(RoutePaths.docPath(path));
   }
 }
 
@@ -247,7 +310,7 @@ Future<void> copyBookToAblage(BuildContext context, PdfBook b, {bool move = fals
 Future<void> openAblageFile(BuildContext context, AblageDoc d) => editAblageDoc(
   context,
   d,
-  openEditor: (path) => context.push(FederKind.ofName(d.name) == FederKind.sheet ? RoutePaths.sheetPath(path) : RoutePaths.docPath(path)),
+  openEditor: (path) => openFederEditor(context, d.name, path),
 );
 
 /// Meldung „liegt in der Ablage“ mit Knopf zum Öffnen. Vor langen Vorgängen aufrufen lassen

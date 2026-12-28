@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
+import 'package:saber/data/ablage/ablage_office.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 
 /// Zugriff auf Feder-Dokumente und -Tabellen (logische Pfade wie `/Dokumente/Ordner/Name.fdoc`).
@@ -39,7 +40,7 @@ enum FederKind {
 
 /// Eine laufende Bearbeitung eines Ablage-Dokuments in Feder (Arbeitskopie im Bereich „Dokumente“ oder „Tabellen“).
 class AblageEdit {
-  const AblageEdit({required this.workPath, required this.kind, required this.docId, required this.blob, required this.name, required this.startSha});
+  const AblageEdit({required this.workPath, required this.kind, required this.docId, required this.blob, required this.name, required this.startSha, this.office = false, this.keep = false, this.notes = const []});
 
   /// Logischer Pfad der Arbeitskopie mit Endung.
   final String workPath;
@@ -55,7 +56,16 @@ class AblageEdit {
   /// SHA-256 der Arbeitskopie direkt nach dem Anlegen.
   final String startSha;
 
-  Map<String, Object?> toJson() => {'w': workPath, 'k': kind.name, 'i': docId, 'b': blob, 'n': name, 's': startSha};
+  /// Die Datei bleibt in ihrem Office-Format; bearbeitet wird eine Arbeitsform.
+  final bool office;
+
+  /// Vor dem ersten Überschreiben das Original daneben aufheben.
+  final bool keep;
+
+  /// Hinweise vom Einlesen (nur direkt nach dem Öffnen).
+  final List<String> notes;
+
+  Map<String, Object?> toJson() => {'w': workPath, 'k': kind.name, 'i': docId, 'b': blob, 'n': name, 's': startSha, if (office) 'o': 1, if (keep) 'p': 1};
 
   static AblageEdit fromJson(Map<String, dynamic> j) => AblageEdit(
     workPath: j['w'] as String,
@@ -64,6 +74,8 @@ class AblageEdit {
     blob: j['b'] as String,
     name: j['n'] as String,
     startSha: j['s'] as String,
+    office: j['o'] == 1,
+    keep: j['p'] == 1,
   );
 }
 
@@ -184,8 +196,9 @@ abstract class AblageFeder {
       _alone(() => _startEdit(store, doc, files, edits));
 
   static Future<AblageEdit> _startEdit(AblageStore store, AblageDoc doc, FederFiles files, AblageEdits edits) async {
-    final kind = FederKind.ofName(doc.name);
-    if (kind == null) throw const AblageException('Das ist keine Feder-Datei (Dokument, Tabelle oder Präsentation).');
+    final own = FederKind.ofName(doc.name);
+    final kind = own ?? AblageOffice.kindOf(doc.name);
+    if (kind == null) throw const AblageException('Diese Datei kann Feder nicht bearbeiten.');
     // Eine Konflikt-Kopie ist keine eigene Datei; sie zu bearbeiten erzeugte immer eine weitere Kopie.
     if (doc.conflictCopy) throw const AblageException('Zu dieser Datei gibt es zwei Fassungen. Bitte zuerst den Konflikt lösen.');
     // Läuft schon eine Bearbeitung dieses Dokuments, wird sie fortgesetzt statt eine zweite Kopie anzulegen.
@@ -196,21 +209,45 @@ abstract class AblageFeder {
     if (bytes.length != doc.size || _sha(bytes) != doc.sha256) {
       throw const AblageException('Der entschlüsselte Inhalt passt nicht zur Prüfsumme. Die Datei wird nicht geöffnet.');
     }
-    final base = doc.name.substring(0, doc.name.length - kind.extension.length);
+    final base = doc.name.substring(0, doc.name.lastIndexOf('.'));
+    var content = bytes;
+    var notes = const <String>[];
+    if (own == null) {
+      final r = AblageOffice.read(doc.name, bytes);
+      content = r.feder;
+      notes = r.notes;
+    }
+    final contentSha = _sha(content);
     var path = '/${kind.root}/$workFolder/$base${kind.extension}';
     for (var n = 2; files.exists(path); n++) {
       path = '/${kind.root}/$workFolder/$base $n${kind.extension}';
     }
-    await files.write(path, bytes);
+    await files.write(path, content);
     final back = await files.read(path);
-    if (back == null || _sha(back) != doc.sha256) {
+    if (back == null || _sha(back) != contentSha) {
       await files.delete(path);
       throw const AblageException('Die Arbeitskopie in Feder konnte nicht geprüft angelegt werden.');
     }
-    final edit = AblageEdit(workPath: path, kind: kind, docId: doc.id, blob: doc.blob, name: doc.name, startSha: doc.sha256);
+    final edit = AblageEdit(
+      workPath: path,
+      kind: kind,
+      docId: doc.id,
+      blob: doc.blob,
+      name: doc.name,
+      startSha: contentSha,
+      office: own == null,
+      keep: own == null && AblageOffice.keepOriginal(doc.name, notes),
+      notes: notes,
+    );
     await edits.put(edit);
     return edit;
   }
+
+  /// Verwirft eine eben erst angelegte, noch unbearbeitete Arbeitskopie.
+  static Future<void> discard(AblageEdit edit, FederFiles files, AblageEdits edits) => _alone(() async {
+    await files.delete(edit.workPath);
+    await edits.remove(edit.workPath);
+  });
 
   /// Schließt eine Bearbeitung ab: Geänderte Arbeitskopien kommen als neue Fassung in die Ablage, unveränderte werden verworfen.
   /// [current] sind die aktuellen Dokumente der Ablage. Die Arbeitskopie wird erst gelöscht, wenn die Ablage die neue
@@ -238,16 +275,18 @@ abstract class AblageFeder {
     List<AblageDoc> current, {
     DateTime? now,
   }) async {
-    final bytes = await files.read(edit.workPath);
-    if (bytes == null) {
+    final work = await files.read(edit.workPath);
+    if (work == null) {
       await edits.remove(edit.workPath);
       return const EditResult(EditOutcome.workCopyMissing);
     }
-    if (_sha(bytes) == edit.startSha) {
+    if (_sha(work) == edit.startSha) {
       await files.delete(edit.workPath);
       await edits.remove(edit.workPath);
       return const EditResult(EditOutcome.unchanged);
     }
+    // Office-Dateien gehen wieder in ihrem eigenen Format zurück.
+    final bytes = edit.office ? AblageOffice.write(edit.name, work) : work;
     final t = now ?? DateTime.now();
     final stamp = t.millisecondsSinceEpoch;
     final doc = current.where((d) => d.id == edit.docId && !d.conflictCopy).firstOrNull;
@@ -269,6 +308,23 @@ abstract class AblageFeder {
       final saved = await put(store, name: copy, bytes: bytes, folder: doc.folder, existing: current, modified: stamp);
       res = EditResult(EditOutcome.savedAsCopy, saved.native);
     } else {
+      final dot = edit.name.lastIndexOf('.');
+      if (edit.keep) {
+        final original = '${edit.name.substring(0, dot)} (Original)${edit.name.substring(dot)}';
+        if (!current.any((d) => d.folder == doc.folder && d.name == original)) {
+          await put(store, name: original, bytes: await store.readAll(doc), folder: doc.folder, existing: current, modified: doc.modified);
+        }
+      }
+      if (edit.office && AblageOffice.hasInk(edit.name, work)) {
+        // Handschrift kennt das Office-Format nicht: als Feder-Dokument daneben sichern.
+        final ink = '${edit.name.substring(0, dot)} (Handschrift)${FederKind.doc.extension}';
+        final old = current.where((d) => d.folder == doc.folder && d.name == ink && !d.conflictCopy).firstOrNull;
+        if (old == null) {
+          await put(store, name: ink, bytes: work, folder: doc.folder, existing: current, modified: stamp);
+        } else {
+          await store.replaceContent(old, BytesSource(work), modified: stamp);
+        }
+      }
       final replaced = await store.replaceContent(doc, BytesSource(bytes), modified: stamp);
       res = EditResult(EditOutcome.saved, replaced);
     }

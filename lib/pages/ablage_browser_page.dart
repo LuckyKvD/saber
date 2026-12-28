@@ -14,6 +14,7 @@ import 'package:saber/data/favorites.dart';
 import 'package:saber/pages/archive/archive_page.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
+import 'package:saber/data/ablage/ablage_office.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_import.dart';
@@ -36,7 +37,6 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/presentations.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
-import 'package:saber/pages/pptx/pres_editor_page.dart';
 import 'package:saber/pages/pptx/pres_export_ui.dart';
 import 'package:saber/pages/ablage_page.dart';
 import 'package:saber/pages/home/doc_templates.dart';
@@ -593,7 +593,6 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
 
   Future<void> _editFeder(AblageDoc d) async {
     final scan = _scan;
-    final sheet = AblageBrowse.extOf(d.name) == 'ftab';
     if (scan != null && !scan.isLocal(d)) {
       var cancel = false;
       final msg = ValueNotifier<String>('Lade „${d.name}“ vom Server …');
@@ -628,9 +627,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     await editAblageDoc(
       context,
       d,
-      openEditor: (path) => AblageBrowse.extOf(d.name) == 'fpres'
-          ? PresEditorPage.open(context, path)
-          : context.push(sheet ? RoutePaths.sheetPath(path) : RoutePaths.docPath(path)),
+      openEditor: (path) => openFederEditor(context, d.name, path),
     );
     if (mounted) unawaited(_load(quiet: true));
   }
@@ -694,7 +691,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
 
   Future<void> _open(AblageDoc d) async {
     final ext = AblageBrowse.extOf(d.name);
-    if (FederKind.ofName(d.name) != null) {
+    if (FederKind.ofName(d.name) != null || AblageOffice.kindOf(d.name) != null) {
       await _editFeder(d);
       return;
     }

@@ -1,9 +1,7 @@
+import 'package:saber/data/ablage/ablage_drop.dart';
 import 'dart:typed_data';
 import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
-import 'package:saber/data/ablage/ablage_store.dart';
-import 'package:saber/data/ablage/ablage_feder.dart';
-import 'package:saber/data/ablage/ablage_drop.dart';
 import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'package:saber/data/odf/odp_io.dart';
 import 'package:saber/data/pptx/pptx_import.dart';
@@ -16,11 +14,9 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/components/pdf_pip.dart';
 import 'package:saber/components/pdf_print.dart';
 import 'package:saber/data/attachments.dart';
-import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/data/pdf_library/pdf_library.dart';
-import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/pages/mail/mail_send_file.dart';
 
 enum AttachmentType { image, pdf, word, excel, other }
@@ -29,8 +25,8 @@ AttachmentType attachmentTypeOf(String name) {
   final n = name.toLowerCase();
   if (RegExp(r'\.(png|jpe?g|gif|webp|bmp)$').hasMatch(n)) return AttachmentType.image;
   if (n.endsWith('.pdf')) return AttachmentType.pdf;
-  if (n.endsWith('.docx')) return AttachmentType.word;
-  if (n.endsWith('.xlsx')) return AttachmentType.excel;
+  if (n.endsWith('.docx') || n.endsWith('.odt')) return AttachmentType.word;
+  if (n.endsWith('.xlsx') || n.endsWith('.ods')) return AttachmentType.excel;
   return AttachmentType.other;
 }
 
@@ -99,43 +95,19 @@ Future<bool> _openPresentation(BuildContext context, String name, Uint8List byte
   return true;
 }
 
+/// Legt den Anhang unverändert in die Ablage (Ordner nach Wahl) und öffnet ihn dort in seinem Format.
 Future<void> _importAndOpen(BuildContext context, String path, String name, {required bool word, Uint8List? data}) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
-  final ok = await showDialog<bool>(useRootNavigator: false, 
-    context: context,
-    builder: (c) => AlertDialog(
-      title: Text(word ? 'In Feder öffnen' : 'In Feder öffnen'),
-      content: Text(
-        word
-            ? '„$name“ wird als Dokument in die Ablage (Ordner „Anhänge“) übernommen und geöffnet. Änderungen betreffen nur diese Kopie, nicht den Anhang.'
-            : '„$name“ wird als Tabelle in die Ablage (Ordner „Anhänge“) übernommen und geöffnet. Änderungen betreffen nur diese Kopie, nicht den Anhang.',
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('Abbrechen')),
-        FilledButton(onPressed: () => Navigator.of(c).pop(true), child: const Text('Importieren und öffnen')),
-      ],
-    ),
-  );
-  if (ok != true) return;
   try {
     final bytes = data ?? await FileManager.readFile(path);
     if (bytes == null) {
       messenger?.showSnackBar(const SnackBar(content: Text('Der Anhang liegt nicht auf diesem Gerät (noch nicht synchronisiert?).')));
       return;
     }
-    final base = name.replaceFirst(RegExp(r'\.(docx|xlsx)$', caseSensitive: false), '');
-    final AblageDoc saved;
-    if (word) {
-      saved = await AblageDrop.add(FederKind.doc, AblageFolders.attachments, base, DocxImport.parse(bytes).doc.toJsonString());
-    } else {
-      saved = await AblageDrop.add(FederKind.sheet, AblageFolders.attachments, base, XlsxImport.parse(bytes).workbook.toJsonString());
-    }
     if (!context.mounted) return;
+    final saved = await saveIntoAblage(context, name, bytes, start: AblageFolders.attachments);
+    if (saved == null || !context.mounted) return;
     await openAblageFile(context, saved);
-  } on DocxImportException catch (e) {
-    messenger?.showSnackBar(SnackBar(content: Text(e.message)));
-  } on XlsxException catch (e) {
-    messenger?.showSnackBar(SnackBar(content: Text(e.message)));
   } catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text('Das Öffnen ist fehlgeschlagen: $e')));
   }
