@@ -5,6 +5,7 @@ import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/launcher/app_search.dart';
 import 'package:saber/data/launcher/launcher_api.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:stow_plain/stow_plain.dart';
 
 /// Die beiden Schnellstart-Knöpfe der Startseite. Jedes Gerät merkt sich seine Wahl selbst.
 enum QuickSlot {

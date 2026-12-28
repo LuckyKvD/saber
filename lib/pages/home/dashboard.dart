@@ -1268,7 +1268,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final now = DateTime.now();
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     final narrow = MediaQuery.sizeOf(context).width < 600;
-    final narrow = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
