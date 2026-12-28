@@ -80,9 +80,11 @@ Set<int> paragraphEnds(Delta doc, int start, int end) {
 
 /// Änderung, die den Absätzen [ends] (Positionen ihrer Zeilenenden) die Vorlage [id] gibt.
 ///
-/// Mit [old] werden nur Merkmale ersetzt, die noch der alten Fassung entsprechen. Ohne [style]
-/// wird nur die Zuordnung entfernt.
-Delta styleChange(Delta doc, Set<int> ends, String id, DocStyle? style, {DocStyle? old}) {
+/// Beim Zuweisen kommt dazu, was die Vorlage nennt; Eigenes (etwa ein kursives Wort) bleibt,
+/// nur das aus der bisherigen Vorlage ([known]) Stammende weicht. Mit [old] (Vorlage geändert)
+/// werden nur Merkmale ersetzt, die noch der alten Fassung entsprechen. Ohne [style] wird nur
+/// die Zuordnung entfernt.
+Delta styleChange(Delta doc, Set<int> ends, String id, DocStyle? style, {DocStyle? old, Map<String, DocStyle> known = const {}}) {
   final fix = Delta();
   var at = 0, done = 0;
   var line = <(int, int, Map<String, dynamic>)>[];
@@ -94,9 +96,17 @@ Delta styleChange(Delta doc, Set<int> ends, String id, DocStyle? style, {DocStyl
     done = pos + len;
   }
 
-  Map<String, dynamic> changes(Map<String, dynamic> now, List<String> keys, Map<String, dynamic> next, Map<String, dynamic>? before) => {
+  Map<String, dynamic> changes(
+    Map<String, dynamic> now,
+    List<String> keys,
+    Map<String, dynamic> next,
+    Map<String, dynamic>? before,
+    Map<String, dynamic>? previous,
+  ) => {
     for (final k in keys)
-      if (now[k] != next[k] && (before == null || now[k] == before[k])) k: next[k],
+      if (now[k] != next[k] &&
+          (before != null ? now[k] == before[k] : next[k] != null || k == 'header' || (previous != null && now[k] == previous[k])))
+        k: next[k],
   };
 
   for (final op in doc.toList()) {
@@ -120,10 +130,11 @@ Delta styleChange(Delta doc, Set<int> ends, String id, DocStyle? style, {DocStyl
         if (style == null) {
           if (attrs[docStyleAttr] != null) retain(at, 1, {docStyleAttr: null});
         } else {
+          final previous = known[attrs[docStyleAttr]];
           for (final (pos, len, a) in line) {
-            retain(pos, len, changes(a, docStyleTextKeys, style.text, old?.text));
+            retain(pos, len, changes(a, docStyleTextKeys, style.text, old?.text, previous?.text));
           }
-          retain(at, 1, {docStyleAttr: id, ...changes(attrs, docStyleBlockKeys, style.block, old?.block)});
+          retain(at, 1, {docStyleAttr: id, ...changes(attrs, docStyleBlockKeys, style.block, old?.block, previous?.block)});
         }
       }
       line = [];

@@ -66,7 +66,7 @@ Future<void> showDocStylesDialog(BuildContext context, FederDoc doc, QuillContro
           final old = doc.styles[key];
           doc.styles = {...doc.styles, key: next};
           final delta = c.document.toDelta();
-          apply(styleChange(delta, id == null ? selected() : styledEnds(delta, key), key, next, old: old));
+          apply(styleChange(delta, id == null ? selected() : styledEnds(delta, key), key, next, old: old, known: doc.styles));
           done();
         }
 
@@ -85,7 +85,7 @@ Future<void> showDocStylesDialog(BuildContext context, FederDoc doc, QuillContro
                     selected: current == e.key,
                     title: Text(e.value.name),
                     onTap: () {
-                      apply(styleChange(c.document.toDelta(), selected(), e.key, e.value));
+                      apply(styleChange(c.document.toDelta(), selected(), e.key, e.value, known: doc.styles));
                       done();
                     },
                     trailing: Row(
