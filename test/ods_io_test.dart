@@ -13,6 +13,14 @@ import 'package:saber/data/sheet/sheet_model.dart';
 
 Workbook _roundtrip(Workbook wb) => OdsImport.parse(OdsExport.build(wb)).workbook;
 
+void _dump(String name, List<int> bytes) {
+  final t = base64Encode(bytes);
+  for (var i = 0; i < t.length; i += 800) {
+    // ignore: avoid_print
+    print('DUMP $name ${t.substring(i, i + 800 > t.length ? t.length : i + 800)}');
+  }
+}
+
 void main() {
   test('Regeln, Filter, Namen, Fixierung, Links, Schutz und Diagramme überstehen den Rundlauf', () {
     final wb = Workbook();
@@ -69,6 +77,7 @@ void main() {
     ]);
 
     final result = OdsImport.parse(OdsExport.build(wb));
+    _dump('ods', OdsExport.build(wb));
     final b = result.workbook.sheets.first;
     expect(b.condRules.map((x) => x.label).toList(), s.condRules.map((x) => x.label).toList());
     expect(b.condRules.first.fmt, red);

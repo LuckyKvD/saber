@@ -49,7 +49,20 @@ void _expectSame(FederDoc doc) {
   }
 }
 
+void _dump(String name, List<int> bytes) {
+  final t = base64Encode(bytes);
+  for (var i = 0; i < t.length; i += 800) {
+    // ignore: avoid_print
+    print('DUMP $name ${t.substring(i, i + 800 > t.length ? t.length : i + 800)}');
+  }
+}
+
 void main() {
+  test('Ausgabe zum Gegenprüfen', () {
+    _dump('odt', OdtExport.build(_sample()));
+    _dump('docx', DocxExport.bytes(_sample()));
+  });
+
   test('Feder-Format behält Textfelder und Formen', () {
     _expectSame(FederDoc.fromBytes(_sample().toBytes()));
   });
