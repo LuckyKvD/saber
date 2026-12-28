@@ -2712,3 +2712,11 @@ Grenzen: Nur Absatzvorlagen (keine Zeichen- oder Tabellenvorlagen), nicht in Tab
 Im Menü „Spalten“: eine bis drei Spalten, Abstand, und auf Wunsch die ersten Absätze (Titel) über die ganze Breite. Gilt im Editor und beim Drucken als PDF, wird aus Word- und OpenDocument-Dateien gelesen und zurückgeschrieben. Fußnoten stehen am Fuß ihrer Spalte.
 
 Grenzen: eine Spalteneinstellung je Dokument (keine wechselnden Abschnitte), kein Spaltenumbruch von Hand, alle Spalten gleich breit, mit Spalten läuft Text nicht um Bilder.
+
+## Pivot-Tabellen
+
+Tabellenmenü → „Pivot-Tabelle …“: Daten samt Überschriftenzeile markieren (oder in den Block tippen), Zeilenfelder, optional ein Spaltenfeld und Werte wählen (Summe, Anzahl, Mittelwert, Minimum, Maximum). Das Ergebnis kommt auf ein neues Blatt. Auf einer Zelle des Ergebnisses: Aktualisieren, Felder ändern, Entfernen.
+
+- Die Werte stehen fest im Blatt; geänderte Quelldaten erscheinen erst nach „Aktualisieren“. Neue Zeilen unterhalb des Bereichs: unter „Felder ändern“ den Bereich erweitern.
+- Excel (.xlsx) und OpenDocument (.ods): Pivot-Tabellen werden gelesen und zurückgeschrieben. Nicht übernommen werden solche mit Filtern, mehreren Spaltenfeldern oder Sonderberechnungen; ihre Zahlen bleiben als Werte erhalten.
+- Gestaltung und Zwischenergebnisse aus der Ursprungsdatei gehen dabei verloren.

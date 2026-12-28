@@ -11,6 +11,8 @@ import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_link.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheet/sheet_pivot.dart';
+import 'package:saber/data/sheet/xlsx_pivot.dart';
 import 'package:saber/data/sheet/sheet_page.dart';
 import 'package:saber/data/sheet/sheet_validation.dart';
 import 'package:xml/xml.dart';
@@ -482,6 +484,7 @@ class _XlsxReader {
       _readCharts(sh, name, doc.rootElement, path);
     }
     _readPrintNames(wb, wbDoc);
+    final lostPivots = _readPivots(wb, wbDoc, rels);
     if (wb.sheets.isEmpty) wb.sheets.add(Sheet('Tabelle1'));
     _names.forEach((k, v) {
       // Blattnamen können durch Umbenennen beim Import abweichen; Bezug nur übernehmen, wenn das Blatt existiert.
@@ -521,8 +524,8 @@ class _XlsxReader {
         'Datumsregeln) werden noch nicht unterstützt.',
       );
     }
-    if (files.keys.any((k) => k.startsWith('xl/pivotTables/'))) {
-      notes.add('Pivot-Tabellen werden nicht übernommen: ihre Werte stehen als feste Zahlen im Blatt.');
+    if (lostPivots > 0) {
+      notes.add('$lostPivots Pivot-Tabelle(n) mit Filtern oder Sonderfunktionen: ihre Werte stehen als feste Zahlen im Blatt.');
     }
     if (_tables > 0) {
       notes.add('$_tables als Tabelle formatierte Bereiche: deren Streifenfarben werden noch nicht übernommen.');
@@ -908,6 +911,67 @@ class _XlsxReader {
       if (id != null && t != null) out[id] = _resolvePart(part, t);
     }
     return out;
+  }
+
+  /// Pivot-Tabellen übernehmen; liefert, wie viele zu besonders dafür sind.
+  int _readPivots(Workbook wb, XmlDocument wbDoc, Map<String, String> rels) {
+    var lost = 0;
+    var i = -1;
+    for (final s in _all(wbDoc, 'sheet')) {
+      i++;
+      final path = rels[_a(s, 'id') ?? ''];
+      if (path == null || i >= wb.sheets.length) continue;
+      for (final part in _relsOf(path).values) {
+        if (!part.contains('pivotTables/')) continue;
+        final p = _readPivot(part);
+        if (p == null || wb.sheetIndexByName(p.source) == null) {
+          lost++;
+        } else {
+          wb.sheets[i].pivots.add(p);
+        }
+      }
+    }
+    return lost;
+  }
+
+  SheetPivot? _readPivot(String part) {
+    final table = _docUtf8(part)?.rootElement;
+    final cachePart = _relsOf(part).values.where((v) => v.contains('pivotCacheDefinition')).firstOrNull;
+    if (table == null || cachePart == null) return null;
+    final cache = _docUtf8(cachePart)?.rootElement;
+    final src = _c(_c(cache, 'cacheSource'), 'worksheetSource');
+    final from = (_a(src, 'ref') ?? '').split(':');
+    final to = (_a(_c(table, 'location'), 'ref') ?? '').split(':');
+    if (from.length != 2 || to.length != 2 || _c(table, 'pageFields') != null) return null;
+    final a = parseCellRef(from[0]), b = parseCellRef(from[1]), c = parseCellRef(to[0]), d = parseCellRef(to[1]);
+    final source = _a(src, 'sheet');
+    if (a == null || b == null || c == null || d == null || source == null) return null;
+    List<int> list(String name) => [
+      for (final f in _cs(_c(table, name), 'field')) int.tryParse(_a(f, 'x') ?? '') ?? -1,
+    ];
+    final cols = [for (final x in list('colFields')) if (x >= 0) x];
+    if (cols.length > 1) return null;
+    final values = <PivotValue>[];
+    for (final f in _cs(_c(table, 'dataFields'), 'dataField')) {
+      final agg = _a(f, 'subtotal') ?? 'sum';
+      if (!pivotAggs.containsKey(agg) || _a(f, 'showDataAs') != null) return null;
+      values.add(PivotValue(int.tryParse(_a(f, 'fld') ?? '') ?? -1, agg));
+    }
+    final p = SheetPivot(
+      source: source,
+      c1: a.col,
+      r1: a.row,
+      c2: b.col,
+      r2: b.row,
+      col: c.col,
+      row: c.row,
+      outW: d.col - c.col + 1,
+      outH: d.row - c.row + 1,
+      rows: [for (final x in list('rowFields')) if (x >= 0) x],
+      column: cols.firstOrNull,
+      values: values,
+    );
+    return p.valid ? p : null;
   }
 
   /// Diagramme eines Blatts (Säulen, Balken, Linie, Fläche, Kreis) mit Daten aus demselben Blatt.
@@ -1511,6 +1575,13 @@ abstract class XlsxExport {
         archive.addFile(ArchiveFile('xl/media/${w.mediaName(i, n)}', bytes.length, bytes));
       }
     }
+    final pivots = exportPivots(wb);
+    for (var k = 0; k < pivots.length; k++) {
+      final p = pivots[k].$2;
+      add('xl/pivotTables/pivotTable${k + 1}.xml', pivotTableXml(wb, p, k + 1));
+      add('xl/pivotTables/_rels/pivotTable${k + 1}.xml.rels', pivotTableRels(k + 1));
+      add('xl/pivotCache/pivotCacheDefinition${k + 1}.xml', pivotCacheXml(wb, p));
+    }
     return Uint8List.fromList(ZipEncoder().encode(archive));
   }
 
@@ -1831,6 +1902,7 @@ class _XlsxWriter {
       '${[for (var i = 0; i < wb.sheets.length; i++) if (_hasDrawing(i)) '<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'].join()}'
       '${wb.sheets.any((s) => s.notes.isNotEmpty) ? '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>' : ''}'
       '${[for (var i = 0; i < wb.sheets.length; i++) if (wb.sheets[i].notes.isNotEmpty) '<Override PartName="/xl/comments${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>'].join()}'
+      '${[for (var k = 1; k <= exportPivots(wb).length; k++) '<Override PartName="/xl/pivotTables/pivotTable$k.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/><Override PartName="/xl/pivotCache/pivotCacheDefinition$k.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/>'].join()}'
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
       '${[for (var i = 0; i < wb.sheets.length; i++) '<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'].join()}'
       '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
@@ -1913,7 +1985,13 @@ class _XlsxWriter {
   String workbookXml() =>
       '$_xmlHead<workbook xmlns="$_nsMain" xmlns:r="$_nsRel"><sheets>'
       '${[for (var i = 0; i < wb.sheets.length; i++) '<sheet name="${_esc(wb.sheets[i].name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>'].join()}'
-      '</sheets>${_definedNames()}</workbook>';
+      '</sheets>${_definedNames()}${_pivotCaches()}</workbook>';
+
+  String _pivotCaches() {
+    final n = exportPivots(wb).length;
+    if (n == 0) return '';
+    return '<pivotCaches>${[for (var k = 1; k <= n; k++) '<pivotCache cacheId="$k" r:id="rIdPc$k"/>'].join()}</pivotCaches>';
+  }
 
   String _definedNames() {
     final all = [for (final e in wb.names.entries) '<definedName name="${_esc(e.key)}">${_esc(_nameRefEn(e.value))}</definedName>'].join() + _printNames();
@@ -1933,6 +2011,7 @@ class _XlsxWriter {
       '${[for (var i = 0; i < wb.sheets.length; i++) '<Relationship Id="rId${i + 1}" Type="$_nsRel/worksheet" Target="worksheets/sheet${i + 1}.xml"/>'].join()}'
       '<Relationship Id="rId${wb.sheets.length + 1}" Type="$_nsRel/styles" Target="styles.xml"/>'
       '<Relationship Id="rId${wb.sheets.length + 2}" Type="$_nsRel/sharedStrings" Target="sharedStrings.xml"/>'
+      '${[for (var k = 1; k <= exportPivots(wb).length; k++) '<Relationship Id="rIdPc$k" Type="$_nsRel/pivotCacheDefinition" Target="pivotCache/pivotCacheDefinition$k.xml"/>'].join()}'
       '</Relationships>';
 
   String stylesXml() =>
@@ -2104,11 +2183,14 @@ class _XlsxWriter {
     final ext = _externalLinks(wb.sheets[i]);
     final images = _hasDrawing(i);
     final notes = wb.sheets[i].notes.isNotEmpty;
-    if (ext.isEmpty && !images && !notes) return null;
+    final pivots = exportPivots(wb);
+    final own = [for (var k = 0; k < pivots.length; k++) if (pivots[k].$1 == i) k + 1];
+    if (ext.isEmpty && !images && !notes && own.isEmpty) return null;
     return '$_xmlHead<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '${[for (var n = 0; n < ext.length; n++) '<Relationship Id="rId${n + 1}" Type="$_nsRel/hyperlink" Target="${_esc(ext[n].value)}" TargetMode="External"/>'].join()}'
         '${notes ? '<Relationship Id="rIdNote" Type="$_nsRel/comments" Target="../comments${i + 1}.xml"/><Relationship Id="rIdVml" Type="$_nsRel/vmlDrawing" Target="../drawings/vmlDrawing${i + 1}.vml"/>' : ''}'
         '${images ? '<Relationship Id="rIdBild" Type="$_nsRel/drawing" Target="../drawings/drawing${i + 1}.xml"/>' : ''}'
+        '${[for (final n in own) '<Relationship Id="rIdPivot$n" Type="$_nsRel/pivotTable" Target="../pivotTables/pivotTable$n.xml"/>'].join()}'
         '</Relationships>';
   }
 

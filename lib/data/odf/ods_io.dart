@@ -11,6 +11,7 @@ import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_image.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheet/sheet_pivot.dart';
 import 'package:saber/data/sheet/sheet_page.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:xml/xml.dart';
@@ -174,9 +175,6 @@ class _OdsReader {
     _loadPages(pkg.xml('styles.xml'));
     _loadPages(content);
     final body = odfChild(odfChild(content, 'body'), 'spreadsheet');
-    if (odfChild(body, 'data-pilot-tables') != null) {
-      notes.add('Pivot-Tabellen werden nicht übernommen: ihre Werte stehen als feste Zahlen im Blatt.');
-    }
     if (body == null) throw OdfException('Die Datei enthält keine Tabelle.');
 
     final wb = Workbook();
@@ -218,6 +216,7 @@ class _OdsReader {
     if (wb.sheets.isEmpty) wb.sheets.add(Sheet('Tabelle1'));
     final namesSkipped = readNamedRanges(wb, body);
     _readFilters(wb, body);
+    _readPivots(wb, body);
     readFreeze(wb, pkg.xml('settings.xml'));
     if (_condSkipped > 0) notes.add('$_condSkipped bedingte Formatierung(en) wurden nicht übernommen.');
     if (_chartsSkipped > 0) notes.add('$_chartsSkipped Diagramm(e) wurden nicht übernommen (Art oder Datenbereich wird nicht unterstützt).');
@@ -363,6 +362,63 @@ class _OdsReader {
       ..headings = print.contains('headers')
       ..centerH = center == 'horizontal' || center == 'both'
       ..centerV = center == 'vertical' || center == 'both';
+  }
+
+  void _readPivots(Workbook wb, XmlElement body) {
+    var lost = 0;
+    for (final t in odfChildren(odfChild(body, 'data-pilot-tables'), 'data-pilot-table')) {
+      final to = parseOdsAddresses(odfAttr(t, 'target-range-address')).firstOrNull;
+      final from = parseOdsAddresses(odfAttr(odfChild(t, 'source-cell-range'), 'cell-range-address')).firstOrNull;
+      final si = to == null ? -1 : wb.sheets.indexWhere((s) => s.name == to.sheet);
+      if (to == null || from == null || si < 0 || from.sheet == null || wb.sheetIndexByName(from.sheet!) == null) {
+        lost++;
+        continue;
+      }
+      final names = pivotFieldNames(wb, from.sheet!, from.c1, from.r1, from.c2);
+      final rows = <int>[];
+      final cols = <int>[];
+      final values = <PivotValue>[];
+      var ok = t.descendantElements.every((e) => e.name.local != 'filter');
+      for (final f in odfChildren(t, 'data-pilot-field')) {
+        final orientation = odfAttr(f, 'orientation');
+        if (odfAttr(f, 'is-data-layout-field') == 'true' || orientation == 'hidden') continue;
+        final i = names.indexOf(odfAttr(f, 'source-field-name') ?? '');
+        if (i < 0) {
+          ok = false;
+        } else if (orientation == 'row') {
+          rows.add(i);
+        } else if (orientation == 'column') {
+          cols.add(i);
+        } else if (orientation == 'data') {
+          final agg = odfAttr(f, 'function') ?? 'sum';
+          values.add(PivotValue(i, agg == 'auto' ? 'sum' : agg));
+        } else {
+          ok = false;
+        }
+      }
+      final p = SheetPivot(
+        source: from.sheet!,
+        c1: from.c1,
+        r1: from.r1,
+        c2: from.c2,
+        r2: from.r2,
+        col: to.c1,
+        row: to.r1,
+        outW: to.c2 - to.c1 + 1,
+        outH: to.r2 - to.r1 + 1,
+        rows: rows,
+        column: cols.firstOrNull,
+        values: values,
+      );
+      if (ok && cols.length <= 1 && p.valid) {
+        wb.sheets[si].pivots.add(p);
+      } else {
+        lost++;
+      }
+    }
+    if (lost > 0) {
+      notes.add('$lost Pivot-Tabelle(n) mit Filtern oder Sonderfunktionen: ihre Werte stehen als feste Zahlen im Blatt.');
+    }
   }
 
   void _readFilters(Workbook wb, XmlElement body) {
@@ -835,12 +891,37 @@ class _OdsReader {
 
 // ================================================================== Export
 
+/// Pivot-Tabellen als `table:data-pilot-tables`.
+String _pivotTablesXml(Workbook wb) {
+  final b = StringBuffer();
+  var no = 0;
+  for (var si = 0; si < wb.sheets.length; si++) {
+    final sh = wb.sheets[si];
+    for (final p in sh.pivots) {
+      if (!p.valid || p.outW == 0 || wb.sheetIndexByName(p.source) == null) continue;
+      final names = pivotFieldNames(wb, p.source, p.c1, p.r1, p.c2);
+      String field(int f, String orientation, [String? function]) =>
+          '<table:data-pilot-field table:source-field-name="${odfEsc(names[f])}" table:orientation="$orientation"${function == null ? '' : ' table:function="$function"'}/>';
+      b.write(
+        '<table:data-pilot-table table:name="Pivot${++no}" table:target-range-address="${odfEsc(odsAddress(sh.name, p.col, p.row, p.col + p.outW - 1, p.row + p.outH - 1))}">'
+        '<table:source-cell-range table:cell-range-address="${odfEsc(odsAddress(p.source, p.c1, p.r1, p.c2, p.r2))}"/>'
+        '${[for (final f in p.rows) field(f, 'row')].join()}'
+        '${p.column == null ? '' : field(p.column!, 'column')}'
+        '${p.values.length < 2 ? '' : '<table:data-pilot-field table:source-field-name="" table:is-data-layout-field="true" table:orientation="column"/>'}'
+        '${[for (final v in p.values) field(v.field, 'data', v.agg)].join()}'
+        '</table:data-pilot-table>',
+      );
+    }
+  }
+  return b.isEmpty ? '' : '<table:data-pilot-tables>$b</table:data-pilot-tables>';
+}
+
 /// Schreibt eine [Workbook] als .ods.
 abstract class OdsExport {
   static Uint8List build(Workbook wb) {
     final w = _OdsWriter(wb);
     final sheets = [for (var i = 0; i < wb.sheets.length; i++) w.sheet(i)];
-    final tail = '${namedRangesXml(wb)}${databaseRangesXml(wb)}';
+    final tail = '${namedRangesXml(wb)}${databaseRangesXml(wb)}${_pivotTablesXml(wb)}';
     final content =
         '$odfXmlHead<office:document-content $odfNs xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" office:version="1.3">'
         '<office:automatic-styles>${w.autoStyles()}</office:automatic-styles>'

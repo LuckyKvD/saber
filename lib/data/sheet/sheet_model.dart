@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_image.dart';
 import 'package:saber/data/sheet/sheet_page.dart';
+import 'package:saber/data/sheet/sheet_pivot.dart';
 import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
@@ -258,6 +259,9 @@ class Sheet {
   final List<CondRule> condRules = [];
   final List<SheetChart> charts = [];
   final List<SheetImage> images = [];
+
+  /// Pivot-Tabellen, deren Ergebnis auf diesem Blatt steht.
+  final List<SheetPivot> pivots = [];
 
   /// Datenüberprüfung (Dropdown-Listen und Eingaberegeln).
   final List<DataValidation> validations = [];
@@ -854,6 +858,11 @@ class Workbook implements EvalHost {
     if (other != null && other != i) return 'Es gibt schon ein Blatt mit diesem Namen.';
     final old = sheets[i].name;
     sheets[i].name = t;
+    for (final sh in sheets) {
+      for (final p in sh.pivots) {
+        if (p.source == old) p.source = t;
+      }
+    }
     final oldLow = old.toLowerCase();
     for (final sh in sheets) {
       for (final c in sh.cells.values) {
@@ -928,6 +937,39 @@ class Workbook implements EvalHost {
 
   bool deleteCols(int si, int at, int count) => _restructure(si, false, at, -count);
 
+  /// Quellbereiche und Ausgabe-Ecken der Pivot-Tabellen mitführen.
+  void _shiftPivots(Sheet changed, bool rows, int at, int delta) {
+    int shift(int v, {bool end = false}) {
+      if (delta > 0) return v < at ? v : v + delta;
+      if (v < at) return v;
+      if (v >= at - delta) return v + delta;
+      return end ? at - 1 : at;
+    }
+
+    for (final sh in sheets) {
+      for (final p in sh.pivots) {
+        if (p.source == changed.name) {
+          if (rows) {
+            p
+              ..r1 = shift(p.r1)
+              ..r2 = shift(p.r2, end: true);
+          } else {
+            p
+              ..c1 = shift(p.c1)
+              ..c2 = shift(p.c2, end: true);
+          }
+        }
+        if (sh == changed) {
+          if (rows) {
+            p.row = shift(p.row);
+          } else {
+            p.col = shift(p.col);
+          }
+        }
+      }
+    }
+  }
+
   bool _restructure(int si, bool rows, int at, int delta) {
     if (si >= 0 && si < sheets.length && sheets[si].protected) return false;
     if (si < 0 || si >= sheets.length || at < 0 || delta == 0) return false;
@@ -954,6 +996,7 @@ class Workbook implements EvalHost {
       }
     }
     _shiftObjects(sh, rows, at, delta);
+    _shiftPivots(sh, rows, at, delta);
     final cells = <int, SheetCell>{};
     sh.cells.forEach((k, cell) {
       final r = Sheet.rowOf(k);
@@ -1570,6 +1613,7 @@ class Workbook implements EvalHost {
           if (sh.colBreaks.isNotEmpty) 'cb': (sh.colBreaks.toList()..sort()),
           if (sh.charts.isNotEmpty) 'ch': [for (final c in sh.charts) c.toJson()],
           if (sh.images.isNotEmpty) 'im': [for (final i in sh.images) i.toJson(imagePool)],
+          if (sh.pivots.isNotEmpty) 'pv': [for (final p in sh.pivots) p.toJson()],
           if (sh.condRules.isNotEmpty) 'cf': [for (final r in sh.condRules) r.toJson()],
           if (sh.validations.isNotEmpty) 'dv': [for (final v in sh.validations) v.toJson()],
           if (sh.colWidths.isNotEmpty)
@@ -1647,6 +1691,11 @@ class Workbook implements EvalHost {
         if (x is! Map) continue;
         final image = SheetImage.fromJson(x.cast<String, dynamic>(), imagePool);
         if (image != null) sh.images.add(image);
+      }
+      for (final x in (m['pv'] as List? ?? const [])) {
+        if (x is! Map) continue;
+        final p = SheetPivot.fromJson(x.cast<String, dynamic>());
+        if (p != null) sh.pivots.add(p);
       }
       for (final x in (m['cf'] as List? ?? const [])) {
         if (x is! Map) continue;

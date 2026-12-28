@@ -21,6 +21,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheet/sheet_pivot.dart';
+import 'package:saber/pages/sheet/pivot_dialog.dart';
 import 'package:saber/data/odf/ods_io.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
@@ -2120,6 +2122,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'freeze', child: Text('Fenster fixieren …')),
                 PopupMenuItem(value: 'sort', child: Text('Sortieren …')),
                 PopupMenuItem(value: 'filter', child: Text('Filter ein/aus')),
+                PopupMenuItem(value: 'pivot', child: Text('Pivot-Tabelle …')),
                 PopupMenuItem(value: 'spell', child: Text('Rechtschreibung prüfen …')),
                 PopupMenuItem(value: 'ai', child: Text('KI: Auswahl prüfen …')),
                 PopupMenuItem(value: 'ai-new', child: Text('KI: Tabelle erstellen …')),
@@ -2169,6 +2172,100 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       return true;
     }
     return false;
+  }
+
+  // ------------------------------------------------------------ Pivot-Tabelle
+
+  Future<void> _pivotMenu() async {
+    _commit();
+    final wb = _wb!;
+    if (wb.pivotAt(_si, _ac, _ar) != null) {
+      return _subMenu('Pivot-Tabelle', const [
+        ('pivot-refresh', Icons.refresh, 'Aktualisieren'),
+        ('pivot-edit', Icons.tune, 'Felder ändern …'),
+        ('pivot-remove', Icons.delete_outline, 'Entfernen'),
+      ]);
+    }
+    final area = _single ? _block(_ac, _ar) : _rng;
+    if (area.r2 <= area.r1) {
+      _snack('Markiere zuerst die Daten samt Überschriftenzeile.');
+      return;
+    }
+    final next = await showPivotDialog(
+      context,
+      wb,
+      SheetPivot(source: wb.sheets[_si].name, c1: area.c1, r1: area.r1, c2: area.c2, r2: area.r2, col: 0, row: 0, rows: [0], values: [PivotValue(area.c2 - area.c1)]),
+    );
+    if (next == null || !mounted) return;
+    _pushUndo();
+    final si = wb.addSheet(wb.uniqueSheetName('Pivot'));
+    final error = wb.putPivot(si, next);
+    if (error != null) {
+      wb.removeSheet(si);
+      _undo.removeLast();
+      _snack(error);
+      return;
+    }
+    _selectSheet(si);
+    _touch();
+    setState(_fitSize);
+  }
+
+  /// Der zusammenhängend gefüllte Block um eine Zelle.
+  CellRange _block(int col, int row) {
+    final sh = _wb!.sheets[_si];
+    bool used(int c, int r) => (sh.at(c, r)?.raw ?? '').isNotEmpty;
+    var c1 = col, c2 = col, r1 = row, r2 = row;
+    var grown = true;
+    bool column(int c) => c >= 0 && [for (var r = r1; r <= r2; r++) r].any((r) => used(c, r));
+    bool line(int r) => r >= 0 && [for (var c = c1; c <= c2; c++) c].any((c) => used(c, r));
+    while (grown) {
+      grown = false;
+      if (column(c1 - 1)) (c1, grown) = (c1 - 1, true);
+      if (column(c2 + 1)) (c2, grown) = (c2 + 1, true);
+      if (line(r1 - 1)) (r1, grown) = (r1 - 1, true);
+      if (line(r2 + 1)) (r2, grown) = (r2 + 1, true);
+    }
+    return (c1: c1, r1: r1, c2: c2, r2: r2);
+  }
+
+  Future<void> _pivotEdit() async {
+    final old = _wb!.pivotAt(_si, _ac, _ar);
+    if (old == null) return;
+    final next = await showPivotDialog(context, _wb!, old);
+    if (next == null || !mounted) return;
+    _pivotApply(old, next);
+  }
+
+  void _pivotApply(SheetPivot? old, [SheetPivot? next]) {
+    if (old == null) return;
+    _pushUndo();
+    final error = _wb!.putPivot(_si, next ?? old.copy(), old: old);
+    if (error != null) {
+      _undo.removeLast();
+      _snack(error);
+      return;
+    }
+    _wb!.chartChanged();
+    _touch();
+    setState(() {
+      _fitSize();
+      _syncField();
+    });
+  }
+
+  void _pivotRemove() {
+    final p = _wb!.pivotAt(_si, _ac, _ar);
+    if (p == null) return;
+    _pushUndo();
+    if (!_wb!.removePivot(_si, p)) {
+      _undo.removeLast();
+      _snack('Das Blatt ist geschützt.');
+      return;
+    }
+    _wb!.chartChanged();
+    _touch();
+    setState(_syncField);
   }
 
   /// Untermenü als Auswahlblatt; wählt der Nutzer einen Eintrag, läuft er wie ein Menüpunkt.
@@ -2284,6 +2381,14 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _series(down: true);
       case 'sright':
         _series(down: false);
+      case 'pivot':
+        unawaited(_pivotMenu());
+      case 'pivot-refresh':
+        _pivotApply(_wb!.pivotAt(_si, _ac, _ar));
+      case 'pivot-edit':
+        unawaited(_pivotEdit());
+      case 'pivot-remove':
+        _pivotRemove();
       case 'ai':
         _aiSheet();
       case 'ai-new':
