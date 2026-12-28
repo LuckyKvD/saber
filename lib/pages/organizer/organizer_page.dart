@@ -8,8 +8,9 @@ import 'package:saber/pages/mail/mail_home.dart';
 import 'package:saber/pages/move/move_page.dart';
 import 'package:saber/pages/organizer/contacts_host.dart';
 import 'package:saber/pages/tasks/tasks_page.dart';
+import 'package:saber/pages/usage/usage_page.dart';
 
-enum OrganizerTab { mail, calendar, todo, contacts, calc, move }
+enum OrganizerTab { mail, calendar, todo, contacts, calc, move, usage }
 
 /// Reihenfolge der Bereiche nach der gespeicherten Einstellung. Unbekannte Namen fallen weg, fehlende kommen hinten dazu.
 List<OrganizerTab> organizerOrderFrom(String saved) {
@@ -74,6 +75,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
     OrganizerTab.contacts: ('Kontakte', Icons.contacts_outlined),
     OrganizerTab.calc: ('Rechner', Icons.calculate_outlined),
     OrganizerTab.move: ('Gesundheit', Icons.favorite_outline),
+    OrganizerTab.usage: ('Verbrauch', Icons.speed_outlined),
   };
 
   static const _pipOf = {
@@ -94,6 +96,7 @@ class _OrganizerPageState extends State<OrganizerPage> {
       OrganizerTab.mail => const MailHome(),
       OrganizerTab.calc => const CalcPage(),
       OrganizerTab.move => const MovePage(),
+      OrganizerTab.usage => const UsagePage(),
     };
   }
 

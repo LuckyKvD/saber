@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
+import 'package:saber/data/usage/usage_service.dart';
 import 'package:saber/data/games/game_sync.dart';
 import 'package:saber/data/move/move_service.dart';
 import 'package:saber/data/net_status.dart';
@@ -344,6 +345,7 @@ abstract class LauncherApi {
     LauncherSync.start();
     GameSync.start();
     MoveService.start();
+    UsageService.start();
     NetStatus.start();
     unawaited(hideFromRecents(stows.hideFromRecents.value));
     stows.hideFromRecents.addListener(() => unawaited(hideFromRecents(stows.hideFromRecents.value)));

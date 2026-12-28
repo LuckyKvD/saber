@@ -1044,6 +1044,8 @@ class FileManager {
         filePath.startsWith('/_Bilder/') ||
         filePath.startsWith('_Bilder/') ||
         filePath.startsWith('/_Gesundheit/') ||
+        filePath.startsWith('/_Verbrauch/') ||
+        filePath.startsWith('_Verbrauch/') ||
         filePath.startsWith('_Gesundheit/') ||
         filePath.startsWith('/_Tagesbilanz/') ||
         filePath.startsWith('_Tagesbilanz/') ||

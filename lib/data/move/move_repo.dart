@@ -32,7 +32,10 @@ class MovePeer {
 
 /// Die Bewegungsdaten dieses Geräts samt Abgleich. Jedes Gerät schreibt nur seine eigene Datei und liest alle.
 class MoveRepo extends ChangeNotifier {
-  MoveRepo({required this.store, required this.exchange, required this.device, DateTime Function()? now}) : _now = now ?? DateTime.now;
+  MoveRepo({required this.store, required this.exchange, required this.device, DateTime Function()? now, this.what = 'Die Bewegungsdaten sind'}) : _now = now ?? DateTime.now;
+
+  /// Satzanfang für die Meldung, wenn der Stand nicht lesbar ist.
+  final String what;
 
   final MoveStore store;
   final MoveExchange exchange;
@@ -76,7 +79,7 @@ class MoveRepo extends ChangeNotifier {
     } on MoveNewerFormat {
       error = 'Der Stand auf diesem Gerät stammt aus einer neueren Feder-Version. Bitte Feder aktualisieren.';
     } on Object {
-      error = 'Die Bewegungsdaten sind gerade nicht lesbar (Feder gesperrt oder Datei beschädigt). Es wird nichts überschrieben.';
+      error = '$what gerade nicht lesbar (Feder gesperrt oder Datei beschädigt). Es wird nichts überschrieben.';
     }
     return false;
   }

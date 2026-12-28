@@ -21,14 +21,16 @@ import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/pdf_library/pdf_state_sync.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/usage/usage_service.dart';
 
 /// Eigener Stand im App-Ordner: verschlüsselt, sobald die Feder-Verschlüsselung aktiv ist, und in einem Zug ersetzt.
 class FileMoveStore implements MoveStore {
-  FileMoveStore({this.directory});
+  FileMoveStore({this.directory, this.name = 'move_state.fdl'});
 
   final Directory? directory;
+  final String name;
 
-  Future<File> _file() async => File('${(directory ?? await getApplicationSupportDirectory()).path}/move_state.fdl');
+  Future<File> _file() async => File('${(directory ?? await getApplicationSupportDirectory()).path}/$name');
 
   @override
   Future<String?> load() async {
@@ -219,6 +221,7 @@ class _Lifecycle extends WidgetsBindingObserver {
 /// und geht beim nächsten Öffnen hinaus.
 Future<bool> runMoveBackgroundUpload() async {
   if (!stows.loggedIn) return true;
+  await runUsageBackground();
   final repo = MoveService.repo;
   repo.onPublished = () async => stows.movePending.value = true;
   await MoveHealthService.importPending(repo);
