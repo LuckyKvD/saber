@@ -197,6 +197,17 @@ Future<Uint8List> usagePdf(
               ],
             ),
           ),
+        for (final (g, line) in report.contracts) pw.Text('${g.label}: $line', style: const pw.TextStyle(fontSize: 9)),
+        if (report.costs.isNotEmpty) ...[
+          pw.Header(level: 1, text: 'Kosten'),
+          _table(
+            ['Monat', 'Gruppe', 'Netto €', 'Brutto €', 'Hinweis'],
+            [
+              for (final (g, year, month, c) in report.costs)
+                ['${usageMonths[month - 1]} $year', g.label, _n(c.net), _n(c.gross), c.preliminary ? 'vorläufig' : (c.estimated ? 'geschätzt' : '')],
+            ],
+          ),
+        ],
         for (final m in report.meters) ...[
           pw.Header(level: 1, text: m.meter.label),
           _chart(monthChart(m.series, report.to.year)),

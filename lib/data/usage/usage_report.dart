@@ -11,8 +11,10 @@ import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/usage/usage_calc.dart';
 import 'package:saber/data/usage/usage_chart_data.dart';
+import 'package:saber/data/usage/usage_contract.dart';
 import 'package:saber/data/usage/usage_data.dart';
 import 'package:saber/data/usage/usage_model.dart';
+import 'package:saber/data/usage/usage_tariff.dart';
 
 class MonthRow {
   const MonthRow(this.year, this.month, this.now, this.before, this.rating);
@@ -39,6 +41,12 @@ class UsageReport {
   final DateTime from, to, created;
   final List<MeterReport> meters;
 
+  /// Kosten je Monat und Gruppe (nur mit Tarifen und wenn berechenbar).
+  List<(UsageGroup, int, int, Cost)> costs = [];
+
+  /// Vertragsende und letzter Kündigungstag je laufendem Vertrag.
+  List<(UsageGroup, String)> contracts = [];
+
   String get range => '${usageDate(from)} – ${usageDate(to)}';
 
   List<Reading> get readings => [for (final m in meters) ...m.readings];
@@ -49,7 +57,7 @@ class UsageReport {
       for (final p in r.photos) (r, p),
   ];
 
-  static UsageReport of(MoveState state, {required Set<UsageGroup> groups, DateTime? from, required DateTime to, DateTime? now}) {
+  static UsageReport of(MoveState state, {required Set<UsageGroup> groups, DateTime? from, required DateTime to, DateTime? now, bool withCosts = true}) {
     final all = state.readings;
     final used = [for (final r in all) if (groups.contains(r.meter.group)) r]..sort((a, b) => a.time.compareTo(b.time));
     final first = dayOf(from ?? (used.isEmpty ? to : used.first.day));
@@ -69,7 +77,26 @@ class UsageReport {
       }
       meters.add(MeterReport(series, end < 0 ? null : series.result(end), months, inside));
     }
-    return UsageReport._(first, last, now ?? DateTime.now(), meters);
+    final report = UsageReport._(first, last, now ?? DateTime.now(), meters);
+    final tariffs = state.tariffs;
+    final today = dayOf(now ?? DateTime.now());
+    final gas = state.gasFactors;
+    for (final m in meters) {
+      if (!withCosts || m.meter == UsageMeter.feed) continue;
+      for (final x in m.months) {
+        final p = x.now;
+        if (p == null) continue;
+        final end = usageDay(x.year, x.month, lastDayOfMonth(x.year, x.month));
+        final t = tariffs.where((t) => t.group == m.meter.group && t.activeOn(end)).lastOrNull;
+        if (t == null) continue;
+        final c = tariffCost(t, m.series, usageTime(p.from), usageTime(p.to), gas: gas, estimated: p.estimated);
+        if (c != null) report.costs.add((m.meter.group, x.year, x.month, c));
+      }
+    }
+    for (final t in tariffs) {
+      if (groups.contains(t.group) && t.group != UsageGroup.water && t.activeOn(today)) report.contracts.add((t.group, contractLine(t, today)));
+    }
+    return report;
   }
 
   // ---------------------------------------------------------------- Excel
@@ -123,6 +150,9 @@ class UsageReport {
         text(res?.rating.reason ?? ''),
       ]);
     }
+    for (final (g, line) in contracts) {
+      row(0, r++, [g.label, text(line)]);
+    }
     wb.sheets[0].freezeRows = 1;
     widths(0, [150, 110, 60, 100, 110, 100, 100, 60, 360]);
 
@@ -168,6 +198,17 @@ class UsageReport {
       }
       wb.sheets[si].freezeRows = 1;
       widths(si, [130, 100, 110, 130, 60, 90]);
+    }
+
+    if (costs.isNotEmpty) {
+      final k = wb.addSheet('Kosten');
+      row(k, 0, ['Monat', 'Gruppe', 'Netto €', 'Brutto €', 'Hinweis'], bold: true);
+      var at = 1;
+      for (final (g, year, month, c) in costs) {
+        row(k, at++, [usageDate(usageDay(year, month, lastDayOfMonth(year, month))), g.label, number(c.net, 2), number(c.gross, 2), c.preliminary ? 'vorläufig' : (c.estimated ? 'geschätzt' : '')]);
+      }
+      wb.sheets[k].freezeRows = 1;
+      widths(k, [100, 80, 90, 90, 90]);
     }
 
     final si = wb.addSheet('Ablesungen');

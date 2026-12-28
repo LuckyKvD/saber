@@ -9,6 +9,7 @@ import 'package:saber/data/usage/usage_model.dart';
 import 'package:saber/data/usage/usage_pdf.dart';
 import 'package:saber/data/usage/usage_photos.dart';
 import 'package:saber/data/usage/usage_report.dart';
+import 'package:saber/data/usage/usage_tariff.dart';
 
 MoveState _state({int photos = 0}) {
   final s = MoveState();
@@ -48,6 +49,25 @@ void main() {
     final chart = utf8.decode(ZipDecoder().decodeBytes(bytes).files.firstWhere((f) => f.name.startsWith('xl/charts/chart')).content as List<int>);
     expect(chart, contains('srgbClr'));
     expect(chart, contains('>Monat<'));
+  });
+
+  test('Kosten und Vertrag im Export', () async {
+    final s = _state();
+    final tariff = Tariff(
+      id: 't',
+      group: UsageGroup.power,
+      provider: 'Beispiel',
+      from: usageDay(2029, 1, 1),
+      components: const [PriceComponent(name: 'Arbeit', values: [Change(null, 0.3)])],
+      contract: Contract(end: usageDay(2031, 12, 31), notice: 3, renew: 12),
+    );
+    s.set('t/t', tariff.toJson(), now: 100000, device: 'a');
+    final r = report(s);
+    expect(r.costs, isNotEmpty);
+    expect(r.contracts.single.$2, contains('30.09.2031'));
+    final wb = XlsxImport.parse(r.xlsx()).workbook;
+    expect(wb.sheets.map((x) => x.name), contains('Kosten'));
+    expect((await usagePdf(r, photos: false)).length, greaterThan(1000));
   });
 
   test('PDF mit 0, 1 und 5 Fotos und fehlendem Foto', () async {

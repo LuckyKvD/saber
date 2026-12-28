@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/move/move_repo.dart';
+import 'package:saber/data/usage/usage_calc.dart';
 import 'package:saber/data/usage/usage_contract.dart';
 import 'package:saber/data/usage/usage_data.dart';
 import 'package:saber/data/usage/usage_model.dart';
@@ -272,7 +273,7 @@ class UsageTariffPage extends StatelessWidget {
       title: Row(
         children: [
           Expanded(child: Text('${b.meter.short} ${usageDate(b.from)} – ${usageDate(b.to)}')),
-          if (!replaced) LightChip(r.light),
+          if (!replaced) LightChip(Rating(r.light, '')),
         ],
       ),
       subtitle: Text(lines.join('\n')),

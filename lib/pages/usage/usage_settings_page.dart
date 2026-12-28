@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/notify/notice_platform.dart';
@@ -106,7 +107,12 @@ class _UsageSettingsPageState extends State<UsageSettingsPage> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 120),
         children: [
-          if (_hint != null) ListTile(leading: const Icon(Icons.warning_amber_outlined), title: Text(_hint!)),
+          if (_hint != null)
+            ListTile(
+              leading: const Icon(Icons.warning_amber_outlined),
+              title: Text(_hint!),
+              trailing: TextButton(onPressed: openAppSettings, child: const Text('Einstellungen öffnen')),
+            ),
           SwitchListTile(
             title: const Text('Erinnerung zum Monatsende'),
             subtitle: const Text('Am letzten Tag und dann täglich bis zum 5., solange etwas fehlt.'),

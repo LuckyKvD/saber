@@ -9,6 +9,7 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/usage/usage_model.dart';
 import 'package:saber/data/usage/usage_pdf.dart';
 import 'package:saber/data/usage/usage_report.dart';
+import 'package:saber/data/usage/usage_tariff.dart';
 
 /// Export: Zeitraum, Gruppen, Format, dann verschlüsselt ablegen oder extern teilen.
 class UsageExportDialog extends StatefulWidget {
@@ -30,7 +31,7 @@ class _UsageExportDialogState extends State<UsageExportDialog> {
   var _year = DateTime.now().year;
   DateTimeRange? _free;
   final _groups = {...UsageGroup.values};
-  var _pdf = true, _photos = true, _busy = false, _cancel = false;
+  var _costs = true, _pdf = true, _photos = true, _busy = false, _cancel = false;
   (int, int)? _progress;
 
   UsageReport get _report {
@@ -41,7 +42,7 @@ class _UsageExportDialogState extends State<UsageExportDialog> {
       'free' => (_free == null ? null : dayOf(_free!.start), _free == null ? now : dayOf(_free!.end)),
       _ => (null, now),
     };
-    return UsageReport.of(widget.repo.state, groups: _groups, from: from, to: to);
+    return UsageReport.of(widget.repo.state, groups: _groups, from: from, to: to, withCosts: _costs);
   }
 
   Future<void> _go(bool share) async {
@@ -167,6 +168,8 @@ class _UsageExportDialogState extends State<UsageExportDialog> {
                         ChoiceChip(label: const Text('Excel'), selected: !_pdf, onSelected: (_) => setState(() => _pdf = false)),
                       ],
                     ),
+                    if (widget.repo.state.tariffs.isNotEmpty)
+                      SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Kosten mitnehmen'), value: _costs, onChanged: (v) => setState(() => _costs = v)),
                     if (_pdf)
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
