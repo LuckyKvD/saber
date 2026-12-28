@@ -2677,3 +2677,10 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 - „Bezahlen“ und „Kundenkarten“: beim ersten Tippen App wählen, danach startet ein Tippen sie. Langes Drücken oder Einstellungen › Startbildschirm ändert die Wahl. Die Wahl gilt je Gerät.
 - Auf schmalen Bildschirmen liegen „Startseite bearbeiten“ und „Aktualisieren“ im Menü ⋮.
+
+## Kommentare in Tabellen und Dokumenten (Dezember 2026)
+
+- Tabelle: Menü „Kommentar …“ und „Alle Kommentare …“, rotes Dreieck an der Zelle. Erhalten in Excel und OpenDocument.
+- Dokument: Leiste oder Auswahlmenü „Kommentar“, gelbe Marke im Text, Menü „Kommentare …“ zum Ändern und Erledigen. Erhalten in Word und OpenDocument, nicht im PDF.
+- Grenzen: Antworten auf Kommentare werden zu einem Text zusammengefasst; Kommentare in Word-Tabellen und Kopf-/Fußzeilen werden beim Öffnen gemeldet und nicht übernommen.
+- Beim Speichern in eine fremde Datei bleibt die Vorlage immer als „(Original)“ erhalten. Änderungsverfolgung und Pivot-Tabellen werden beim Öffnen gemeldet.
