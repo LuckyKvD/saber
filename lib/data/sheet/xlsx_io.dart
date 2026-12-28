@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
+import 'package:saber/data/sheet/sheet_image.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
@@ -230,6 +231,8 @@ class _XlsxReader {
   var _fallbacks = 0;
   var _chartsRead = 0;
   var _chartsSkipped = 0;
+  var _imagesRead = 0;
+  var _imagesSkipped = 0;
   var _merged = 0;
   var _condSkipped = 0;
   var _protected = 0;
@@ -501,6 +504,8 @@ class _XlsxReader {
     if (_chartsRead > 0) {
       notes.add('$_chartsRead Diagramm${_chartsRead == 1 ? '' : 'e'} aus der Excel-Datei übernommen (bleiben mit den Zellen verbunden).');
     }
+    if (_imagesRead > 0) notes.add('$_imagesRead Bild${_imagesRead == 1 ? '' : 'er'} übernommen.');
+    if (_imagesSkipped > 0) notes.add('$_imagesSkipped Bild${_imagesSkipped == 1 ? '' : 'er'} fehlten in der Datei oder waren nur verknüpft.');
     if (_chartsSkipped > 0) {
       notes.add(
         '$_chartsSkipped Diagramm${_chartsSkipped == 1 ? '' : 'e'} konnten nicht übernommen werden '
@@ -939,7 +944,10 @@ class _XlsxReader {
       final kind = anchor.name.local;
       if (kind != 'twoCellAnchor' && kind != 'oneCellAnchor' && kind != 'absoluteAnchor') continue;
       final frame = _all(anchor, 'graphicFrame').firstOrNull;
-      if (frame == null) continue;
+      if (frame == null) {
+        _readImages(sh, anchor, kind, drels, corner, emu);
+        continue;
+      }
       final cref = _all(frame, 'chart').firstOrNull;
       final crid = _a(cref, 'id');
       final cpath = crid == null ? null : drels[crid];
@@ -988,6 +996,44 @@ class _XlsxReader {
         ..h = h.clamp(60, 4000).toDouble();
       sh.charts.add(ch);
       _chartsRead++;
+    }
+  }
+
+  /// Bilder eines Ankers (auch gruppierte), unverändert übernommen.
+  void _readImages(Sheet sh, XmlElement anchor, String kind, Map<String, String> drels, (double, double)? Function(XmlElement?) corner, double Function(String?) emu) {
+    for (final pic in _all(anchor, 'pic')) {
+      final blip = _all(pic, 'blip').firstOrNull;
+      final id = _a(blip, 'embed');
+      final path = id == null ? null : drels[id];
+      final bytes = path == null ? null : files[path];
+      var x = 24.0, y = 24.0, w = 0.0, h = 0.0;
+      if (kind == 'absoluteAnchor') {
+        x = emu(_a(_c(anchor, 'pos'), 'x'));
+        y = emu(_a(_c(anchor, 'pos'), 'y'));
+      } else {
+        final from = corner(_c(anchor, 'from'));
+        if (from != null) {
+          x = from.$1;
+          y = from.$2;
+        }
+      }
+      if (kind == 'twoCellAnchor') {
+        final to = corner(_c(anchor, 'to'));
+        if (to != null) {
+          w = to.$1 - x;
+          h = to.$2 - y;
+        }
+      } else {
+        w = emu(_a(_c(anchor, 'ext'), 'cx'));
+        h = emu(_a(_c(anchor, 'ext'), 'cy'));
+      }
+      if (bytes == null || bytes.isEmpty) {
+        _imagesSkipped++;
+        continue;
+      }
+      final ext = path!.substring(path.lastIndexOf('.') + 1).toLowerCase();
+      sh.images.add(SheetImage(bytes: Uint8List.fromList(bytes), ext: RegExp(r'^[a-z0-9]{1,5}$').hasMatch(ext) ? ext : 'bin', x: x, y: y, w: w <= 0 ? 240 : w, h: h <= 0 ? 180 : h));
+      _imagesRead++;
     }
   }
 
@@ -1321,6 +1367,14 @@ abstract class XlsxExport {
       add('xl/worksheets/sheet${i + 1}.xml', sheetXml[i]);
       final rels = sheetRels[i];
       if (rels != null) add('xl/worksheets/_rels/sheet${i + 1}.xml.rels', rels);
+      final images = wb.sheets[i].images;
+      if (images.isEmpty) continue;
+      add('xl/drawings/drawing${i + 1}.xml', w.drawingXml(i));
+      add('xl/drawings/_rels/drawing${i + 1}.xml.rels', w.drawingRels(i));
+      for (var n = 0; n < images.length; n++) {
+        final bytes = images[n].bytes;
+        archive.addFile(ArchiveFile('xl/media/${w.mediaName(i, n)}', bytes.length, bytes));
+      }
     }
     return Uint8List.fromList(ZipEncoder().encode(archive));
   }
@@ -1637,6 +1691,8 @@ class _XlsxWriter {
       '$_xmlHead<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
       '<Default Extension="xml" ContentType="application/xml"/>'
+      '${[for (final e in {for (final s in wb.sheets) for (final i in s.images) i.ext}) '<Default Extension="$e" ContentType="${_imageType(e)}"/>'].join()}'
+      '${[for (var i = 0; i < wb.sheets.length; i++) if (wb.sheets[i].images.isNotEmpty) '<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'].join()}'
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
       '${[for (var i = 0; i < wb.sheets.length; i++) '<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'].join()}'
       '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
@@ -1702,11 +1758,67 @@ class _XlsxWriter {
   /// Externe Links eines Blatts in Reihenfolge: `rIdN` mit N = Position.
   List<MapEntry<int, String>> _externalLinks(Sheet sh) => [for (final e in (sh.links.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))) if (!SheetLink.isInternal(e.value)) e];
 
+  static String _imageType(String ext) => switch (ext) {
+    'png' => 'image/png',
+    'jpg' || 'jpeg' => 'image/jpeg',
+    'gif' => 'image/gif',
+    'bmp' => 'image/bmp',
+    'webp' => 'image/webp',
+    'emf' => 'image/x-emf',
+    'wmf' => 'image/x-wmf',
+    'tif' || 'tiff' => 'image/tiff',
+    'svg' => 'image/svg+xml',
+    _ => 'application/octet-stream',
+  };
+
+  String mediaName(int si, int n) => 'image${si + 1}_${n + 1}.${wb.sheets[si].images[n].ext}';
+
+  /// Bilder mit fester Größe an ihrer linken oberen Zelle.
+  String drawingXml(int si) {
+    final sh = wb.sheets[si];
+    int emu(double v) => (v / 1.5 * 9525).round();
+    (int, double) cellAt(double pos, Map<int, double> sizes, double fallback) {
+      var i = 0;
+      var start = 0.0;
+      while (i < 100000 && start + (sizes[i] ?? fallback) <= pos) {
+        start += sizes[i] ?? fallback;
+        i++;
+      }
+      return (i, pos - start);
+    }
+
+    final b = StringBuffer(
+      '$_xmlHead<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="$_nsRel">',
+    );
+    for (var n = 0; n < sh.images.length; n++) {
+      final i = sh.images[n];
+      final (col, colOff) = cellAt(i.x < 0 ? 0 : i.x, sh.colWidths, 96);
+      final (row, rowOff) = cellAt(i.y < 0 ? 0 : i.y, sh.rowHeights, 30);
+      final size = 'cx="${emu(i.w)}" cy="${emu(i.h)}"';
+      b.write(
+        '<xdr:oneCellAnchor><xdr:from><xdr:col>$col</xdr:col><xdr:colOff>${emu(colOff)}</xdr:colOff><xdr:row>$row</xdr:row><xdr:rowOff>${emu(rowOff)}</xdr:rowOff></xdr:from>'
+        '<xdr:ext $size/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${n + 2}" name="Bild ${n + 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>'
+        '<xdr:blipFill><a:blip r:embed="rId${n + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>'
+        '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext $size/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>',
+      );
+    }
+    b.write('</xdr:wsDr>');
+    return b.toString();
+  }
+
+  String drawingRels(int si) =>
+      '$_xmlHead<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      '${[for (var n = 0; n < wb.sheets[si].images.length; n++) '<Relationship Id="rId${n + 1}" Type="$_nsRel/image" Target="../media/${mediaName(si, n)}"/>'].join()}'
+      '</Relationships>';
+
   String? sheetRels(int i) {
     final ext = _externalLinks(wb.sheets[i]);
-    if (ext.isEmpty) return null;
+    final images = wb.sheets[i].images.isNotEmpty;
+    if (ext.isEmpty && !images) return null;
     return '$_xmlHead<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '${[for (var n = 0; n < ext.length; n++) '<Relationship Id="rId${n + 1}" Type="$_nsRel/hyperlink" Target="${_esc(ext[n].value)}" TargetMode="External"/>'].join()}'
+        '${images ? '<Relationship Id="rIdBild" Type="$_nsRel/drawing" Target="../drawings/drawing${i + 1}.xml"/>' : ''}'
         '</Relationships>';
   }
 
@@ -1876,6 +1988,7 @@ class _XlsxWriter {
       }
       b.write('</colBreaks>');
     }
+    if (sh.images.isNotEmpty) b.write('<drawing r:id="rIdBild"/>');
     b.write('</worksheet>');
     return b.toString();
   }

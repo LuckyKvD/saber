@@ -2657,3 +2657,5 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Die Angaben gehen mit in die KI-Beurteilung (Schalter im Verlauf, an).
 - E-Mail: je Konto „Zähler oben“ und „Sammeleingang und Meldungen“ (Menü „Zähler und Meldungen“).
 - „Später“ im Nachrichtenfenster fragt, wann es wiederkommen soll (30, 60, 100 Minuten, eigene Minuten oder Uhrzeit). Gelesene, beantwortete und gelöschte Mails sind dann nicht mehr dabei.
+- Archiv → „Ordner abgleichen“: Neues kommt dazu, Geändertes wird eine neue Version (die alte bleibt), Umbenanntes und Verschobenes wird nachgezogen. Im Ordner Gelöschtes wird nur zum Ankreuzen angeboten (Papierkorb). Ein leerer oder unlesbarer Ordner ändert nichts.
+- Tabellen: Bilder einfügen (Menü „Bild einfügen …“), antippen zum Auswählen, lang drücken zum Verschieben, Ecke für die Größe. Bilder aus Excel-Dateien bleiben beim Import und Zurückschreiben erhalten. Grenzen: ODS ohne Bilder; Bilder wandern nicht mit eingefügten Zeilen; Diagramme stehen noch nicht in der exportierten Excel-Datei.

@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:saber/data/sheet/sheet_chart.dart';
+import 'package:saber/data/sheet/sheet_image.dart';
 import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
@@ -243,6 +245,7 @@ class Sheet {
   final List<MergeRange> merges = [];
   final List<CondRule> condRules = [];
   final List<SheetChart> charts = [];
+  final List<SheetImage> images = [];
 
   /// Datenüberprüfung (Dropdown-Listen und Eingaberegeln).
   final List<DataValidation> validations = [];
@@ -1452,7 +1455,7 @@ class Workbook implements EvalHost {
 
   // ---- Speichern
 
-  String toJsonString() => jsonEncode({
+  String toJsonString({List<Uint8List>? imagePool}) => jsonEncode({
     'v': 1,
     if (names.isNotEmpty) 'nm': names,
     if (active > 0) 'a': active,
@@ -1482,6 +1485,7 @@ class Workbook implements EvalHost {
           if (sh.rowBreaks.isNotEmpty) 'rb': (sh.rowBreaks.toList()..sort()),
           if (sh.colBreaks.isNotEmpty) 'cb': (sh.colBreaks.toList()..sort()),
           if (sh.charts.isNotEmpty) 'ch': [for (final c in sh.charts) c.toJson()],
+          if (sh.images.isNotEmpty) 'im': [for (final i in sh.images) i.toJson(imagePool)],
           if (sh.condRules.isNotEmpty) 'cf': [for (final r in sh.condRules) r.toJson()],
           if (sh.validations.isNotEmpty) 'dv': [for (final v in sh.validations) v.toJson()],
           if (sh.colWidths.isNotEmpty)
@@ -1492,7 +1496,7 @@ class Workbook implements EvalHost {
     ],
   });
 
-  static Workbook fromJsonString(String source) {
+  static Workbook fromJsonString(String source, {List<Uint8List>? imagePool}) {
     final j = jsonDecode(source) as Map<String, dynamic>;
     final wb = Workbook();
     wb.sheets.clear();
@@ -1548,6 +1552,11 @@ class Workbook implements EvalHost {
         if (x is! Map) continue;
         final ch = SheetChart.fromJson(x.cast<String, dynamic>());
         if (ch != null) sh.charts.add(ch);
+      }
+      for (final x in (m['im'] as List? ?? const [])) {
+        if (x is! Map) continue;
+        final image = SheetImage.fromJson(x.cast<String, dynamic>(), imagePool);
+        if (image != null) sh.images.add(image);
       }
       for (final x in (m['cf'] as List? ?? const [])) {
         if (x is! Map) continue;

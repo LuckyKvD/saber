@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
+import 'package:saber/data/sheet/sheet_image.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
@@ -453,5 +454,56 @@ void chartTests() {
     );
     expect(r.workbook.sheets.first.charts, isEmpty);
     expect(r.notes.any((n) => n.contains('konnten nicht übernommen')), isTrue);
+  });
+
+  test('Bilder bleiben beim Import und Zurückschreiben erhalten', () {
+    final png = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+    final w = Workbook();
+    w.setInput(0, 0, 0, 'mit Bild');
+    w.sheets[0].images.add(SheetImage(bytes: png, ext: 'png', x: 120, y: 75, w: 300, h: 150));
+    final x = XlsxImport.parse(XlsxExport.build(w));
+    final image = x.workbook.sheets[0].images.single;
+    expect(image.bytes, png);
+    expect(image.ext, 'png');
+    expect(image.x, closeTo(120, 1));
+    expect(image.y, closeTo(75, 1));
+    expect(image.w, closeTo(300, 1));
+    expect(image.h, closeTo(150, 1));
+    expect(x.notes.any((n) => n.contains('Bild')), isTrue);
+    final again = XlsxImport.parse(XlsxExport.build(x.workbook)).workbook;
+    expect(again.sheets[0].images.single.bytes, png);
+  });
+
+  test('Bild zwischen zwei Zellen (wie von Excel) wird gelesen', () {
+    final w = Workbook();
+    w.sheets[0].images.add(SheetImage(bytes: Uint8List.fromList([1, 2, 3]), ext: 'jpg'));
+    final zip = ZipDecoder().decodeBytes(XlsxExport.build(w));
+    const anchor =
+        '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:twoCellAnchor>'
+        '<xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
+        '<xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
+        '<xdr:pic><xdr:blipFill><a:blip r:embed="rId1"/></xdr:blipFill></xdr:pic><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>';
+    final changed = Archive();
+    for (final f in zip) {
+      final content = f.name == 'xl/drawings/drawing1.xml' ? utf8.encode(anchor) : f.content as List<int>;
+      changed.addFile(ArchiveFile(f.name, content.length, content));
+    }
+    final image = XlsxImport.parse(Uint8List.fromList(ZipEncoder().encode(changed)!)).workbook.sheets[0].images.single;
+    expect([image.x, image.y, image.w, image.h], [96, 30, 192, 90]);
+  });
+
+  test('Rückgängig-Stände speichern jedes Bild nur einmal', () {
+    final w = Workbook();
+    final png = Uint8List.fromList(List.filled(5000, 7));
+    w.sheets[0].images.add(SheetImage(bytes: png, ext: 'png'));
+    final pool = <Uint8List>[];
+    final a = w.toJsonString(imagePool: pool);
+    final b = w.toJsonString(imagePool: pool);
+    expect(pool.length, 1);
+    expect(a.length, lessThan(1000));
+    expect(Workbook.fromJsonString(b, imagePool: pool).sheets[0].images.single.bytes, same(png));
+    expect(Workbook.fromJsonString(w.toJsonString()).sheets[0].images.single.bytes, png);
   });
 }

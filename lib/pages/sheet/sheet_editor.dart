@@ -6,6 +6,7 @@ import 'package:saber/data/text_find.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +24,8 @@ import 'package:saber/data/odf/ods_io.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
+import 'package:saber/data/sheet/sheet_image.dart';
+import 'package:saber/pages/document/doc_image_picker.dart';
 import 'package:saber/data/sheet/sheet_spell.dart';
 import 'package:saber/data/spell_check.dart';
 import 'package:saber/data/ai/ai_rework.dart';
@@ -122,6 +125,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
 
   // Diagramme: Auswahl und Ziehen
   int? _chartSel;
+  int? _imageSel;
+  ({bool resize, Offset start, Rect orig})? _imageDrag;
+
+  /// Bilddaten der Rückgängig-Schritte, jedes Bild nur einmal.
+  final _imagePool = <Uint8List>[];
   ({bool resize, Offset start, Rect orig})? _chartDrag;
   ({int c, int r})? _dragAnchor;
   Timer? _autoTimer;
@@ -270,7 +278,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   }
 
   void _pushUndo() {
-    _undo.add(_wb!.toJsonString());
+    _undo.add(_wb!.toJsonString(imagePool: _imagePool));
     if (_undo.length > 60) _undo.removeAt(0);
     _redo.clear();
   }
@@ -280,8 +288,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final to = undo ? _redo : _undo;
     if (from.isEmpty) return;
     _cancelEdit();
-    to.add(_wb!.toJsonString());
-    final wb = Workbook.fromJsonString(from.removeLast());
+    to.add(_wb!.toJsonString(imagePool: _imagePool));
+    final wb = Workbook.fromJsonString(from.removeLast(), imagePool: _imagePool);
+    _imageSel = null;
     setState(() {
       _wb = wb;
       if (_si >= wb.sheets.length) _si = wb.sheets.length - 1;
@@ -811,6 +820,124 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     setState(() => _chartSel = null);
   }
 
+  // ------------------------------------------------------------ Bilder
+
+  Rect _imageRect(SheetImage i) {
+    final g = _geom;
+    final ox = _hc.hasClients ? _hc.offset : 0.0;
+    final oy = _vc.hasClients ? _vc.offset : 0.0;
+    return Rect.fromLTWH(g.headW + i.x * _zoom - ox, g.headH + i.y * _zoom - oy, i.w * _zoom, i.h * _zoom);
+  }
+
+  int? _imageAt(Offset p) {
+    final g = _geom;
+    if (p.dx < g.headW || p.dy < g.headH) return null;
+    final images = _wb!.sheets[_si].images;
+    for (var i = images.length - 1; i >= 0; i--) {
+      if (_imageRect(images[i]).inflate(i == _imageSel ? 10 : 0).contains(p)) return i;
+    }
+    return null;
+  }
+
+  void _imageLongStart(int i, Offset p) {
+    final image = _wb!.sheets[_si].images[i];
+    final rect = _imageRect(image);
+    _pushUndo();
+    HapticFeedback.selectionClick();
+    setState(() {
+      _imageSel = i;
+      _chartSel = null;
+      _imageDrag = (resize: (rect.bottomRight - p).distance < 36, start: p, orig: Rect.fromLTWH(image.x, image.y, image.w, image.h));
+    });
+  }
+
+  void _imageMove(Offset p) {
+    final d = _imageDrag;
+    final i = _imageSel;
+    if (d == null || i == null || i >= _wb!.sheets[_si].images.length) return;
+    final image = _wb!.sheets[_si].images[i];
+    final delta = (p - d.start) / _zoom;
+    if (d.resize) {
+      // Seitenverhältnis bleibt.
+      image.w = math.max(40, d.orig.width + delta.dx);
+      image.h = image.w * d.orig.height / math.max(1, d.orig.width);
+    } else {
+      image.x = math.max(0, d.orig.left + delta.dx);
+      image.y = math.max(0, d.orig.top + delta.dy);
+    }
+    _wb!.chartChanged();
+    setState(() {});
+  }
+
+  void _imageEnd() {
+    if (_imageDrag == null) return;
+    setState(() => _imageDrag = null);
+    _touch();
+  }
+
+  Future<void> _insertImage() async {
+    _commit();
+    final picked = await pickDocImage(context, maxWidthPt: 300);
+    if (picked == null || !mounted) return;
+    final ox = _hc.hasClients ? _hc.offset : 0.0;
+    final oy = _vc.hasClients ? _vc.offset : 0.0;
+    final images = _wb!.sheets[_si].images;
+    _pushUndo();
+    images.add(SheetImage(bytes: picked.data, ext: picked.ext, x: ox / _zoom + 24, y: oy / _zoom + 24, w: 300, h: 300 * picked.hPt / math.max(1, picked.wPt)));
+    _wb!.chartChanged();
+    _touch();
+    setState(() {
+      _imageSel = images.length - 1;
+      _chartSel = null;
+    });
+  }
+
+  void _deleteImage() {
+    final i = _imageSel;
+    if (i == null || i >= _wb!.sheets[_si].images.length) return;
+    _pushUndo();
+    _wb!.sheets[_si].images.removeAt(i);
+    _wb!.chartChanged();
+    _touch();
+    setState(() => _imageSel = null);
+  }
+
+  Widget _imageBar(ColorScheme cs) => Material(
+    color: cs.secondaryContainer,
+    child: Row(
+      children: [
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('Bild')),
+        TextButton.icon(key: const Key('sheet-image-delete'), onPressed: _deleteImage, icon: const Icon(Icons.delete_outline), label: const Text('Löschen')),
+        const Spacer(),
+        const Flexible(child: Text('Lang drücken und ziehen: verschieben, Ecke: Größe', style: TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
+        IconButton(tooltip: 'Auswahl aufheben', icon: const Icon(Icons.close), onPressed: () => setState(() => _imageSel = null)),
+      ],
+    ),
+  );
+
+  Widget _imageLayer(GridGeom g, ColorScheme cs) {
+    final images = _wb!.sheets[_si].images;
+    return ClipRect(
+      clipper: _BodyClip(g.headW, g.headH),
+      child: Stack(
+        children: [
+          for (final (n, i) in images.indexed)
+            Positioned.fromRect(
+              rect: _imageRect(i),
+              child: DecoratedBox(
+                key: Key('sheet-image-$n'),
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(border: n == _imageSel ? Border.all(color: cs.primary, width: 2) : null),
+                child: i.drawable
+                    ? Image.memory(i.bytes, fit: BoxFit.fill, gaplessPlayback: true, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined))
+                    : ColoredBox(color: cs.surfaceContainerHighest, child: Center(child: Text('Bild (.${i.ext}) bleibt erhalten', textAlign: TextAlign.center))),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _chartBar(ColorScheme cs) => Material(
     color: cs.secondaryContainer,
     child: Row(
@@ -828,6 +955,15 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   void _onTap(Offset p) {
     if (_wb == null) return;
     if (!_editing) {
+      final ii = _imageAt(p);
+      if (ii != null) {
+        setState(() {
+          _imageSel = ii;
+          _chartSel = null;
+        });
+        return;
+      }
+      if (_imageSel != null) setState(() => _imageSel = null);
       final ci = _chartAt(p);
       if (ci != null) {
         setState(() => _chartSel = ci);
@@ -1608,6 +1744,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     setState(() {
       _si = i;
       _chartSel = null;
+      _imageSel = null;
       if (!_editing) {
         _ac = _ec = 0;
         _ar = _er = 0;
@@ -1827,6 +1964,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 PopupMenuItem(value: 'pastesp', child: Text('Einfügen speziell …')),
                 PopupMenuItem(value: 'find', child: Text('Suchen und Ersetzen …')),
                 PopupMenuItem(value: 'valid', child: Text('Datenüberprüfung / Dropdown …')),
+                PopupMenuItem(value: 'image', child: Text('Bild einfügen …')),
                 PopupMenuDivider(),
                 PopupMenuItem(value: 'names', child: Text('Benannte Bereiche …')),
                 PopupMenuItem(value: 'm-prot', child: Text('Schutz …')),
@@ -1857,6 +1995,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 _suggestBar(cs),
                 Expanded(child: _mirror.area(_grid(wb, cs))),
                 if (_chartSel != null && _chartSel! < wb.sheets[_si].charts.length) _chartBar(cs),
+                if (_imageSel != null && _imageSel! < wb.sheets[_si].images.length) _imageBar(cs),
                 if (!barOnTop) _formatBar(cs),
                 _tabs(wb, cs),
               ],
@@ -2008,6 +2147,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         _sortDialog();
       case 'filter':
         _toggleFilter();
+      case 'image':
+        unawaited(_insertImage());
       case 'valid':
         _validDialog();
       case 'link':
@@ -3495,6 +3636,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 return;
               }
               if (!_editing) {
+                final ii = _imageAt(p);
+                if (ii != null) {
+                  _imageLongStart(ii, p);
+                  return;
+                }
                 final ci = _chartAt(p);
                 if (ci != null) {
                   _chartLongStart(ci, p);
@@ -3503,8 +3649,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
               }
               _onLongStart(p);
             },
-            onLongPressMoveUpdate: (d) => _chartDrag != null ? _chartMove(d.localPosition) : _onLongMove(d.localPosition),
-            onLongPressEnd: (_) => _chartDrag != null ? _chartEnd() : _onLongEnd(),
+            onLongPressMoveUpdate: (d) => _imageDrag != null ? _imageMove(d.localPosition) : (_chartDrag != null ? _chartMove(d.localPosition) : _onLongMove(d.localPosition)),
+            onLongPressEnd: (_) => _imageDrag != null ? _imageEnd() : (_chartDrag != null ? _chartEnd() : _onLongEnd()),
             dragStartBehavior: DragStartBehavior.down,
             onPanStart: _refMode ? (d) => _onLongStart(d.localPosition) : null,
             onPanUpdate: _refMode ? (d) => _onLongMove(d.localPosition) : null,
@@ -3540,6 +3686,14 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                           selectedChart: _chartSel,
                           spell: _spellLive && _spellSi == _si ? _spell : const {},
                         ),
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: AnimatedBuilder(
+                        animation: Listenable.merge([_hc, _vc]),
+                        builder: (_, _) => _imageLayer(g, cs),
                       ),
                     ),
                   ),
@@ -3921,4 +4075,16 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       ),
     );
   }
+}
+
+/// Bilder nie über die Zeilen- und Spaltenköpfe zeichnen.
+class _BodyClip extends CustomClipper<Rect> {
+  const _BodyClip(this.left, this.top);
+  final double left, top;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(left, top, size.width, size.height);
+
+  @override
+  bool shouldReclip(_BodyClip old) => old.left != left || old.top != top;
 }

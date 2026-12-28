@@ -166,7 +166,12 @@ abstract class SheetPdf {
           if (ch.x + ch.w > g0.totalW) c2 += ((ch.x + ch.w - g0.totalW) / GridGeom.defColW).ceil();
           if (ch.y + ch.h > g0.totalH) r2 += ((ch.y + ch.h - g0.totalH) / GridGeom.defRowH).ceil();
         }
-        if (sh.maxRow < 0 && sh.charts.isEmpty && sh.merges.isEmpty) {
+        for (final i in sh.images) {
+          final g0 = GridGeom(wb, s, c2 + 1, r2 + 1, 1);
+          if (i.x + i.w > g0.totalW) c2 += ((i.x + i.w - g0.totalW) / GridGeom.defColW).ceil();
+          if (i.y + i.h > g0.totalH) r2 += ((i.y + i.h - g0.totalH) / GridGeom.defRowH).ceil();
+        }
+        if (sh.maxRow < 0 && sh.charts.isEmpty && sh.images.isEmpty && sh.merges.isEmpty) {
           continue; // leeres Blatt
         }
       }
@@ -336,6 +341,14 @@ abstract class SheetPdf {
         final img = pngs[ch];
         if (img == null) continue;
         charts.add(pw.Positioned(left: px, top: py, child: pw.SizedBox(width: pw_, height: ph, child: pw.Image(img, fit: pw.BoxFit.fill))));
+      }
+
+      for (final i in sh.images) {
+        if (!i.drawable || i.ext == 'webp') continue;
+        final px = (i.x - g.colPos[c1]) * k;
+        final py = (i.y - g.rowPos[r1]) * k;
+        if (px >= w || py >= h || px + i.w * k <= 0 || py + i.h * k <= 0) continue;
+        charts.add(pw.Positioned(left: px, top: py, child: pw.SizedBox(width: i.w * k, height: i.h * k, child: pw.Image(pw.MemoryImage(i.bytes), fit: pw.BoxFit.fill))));
       }
 
       final grid = o.gridlines;
