@@ -11,9 +11,11 @@ import 'package:saber/data/move/move_state.dart';
 import 'package:saber/data/notify/notice_platform.dart';
 import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/usage/usage_contract.dart';
 import 'package:saber/data/usage/usage_data.dart';
 import 'package:saber/data/usage/usage_model.dart';
 import 'package:saber/data/usage/usage_service.dart';
+import 'package:saber/data/usage/usage_tariff.dart';
 
 typedef UsageDue = ({int id, DateTime at, String month, Set<UsageMeter> missing});
 
@@ -78,6 +80,7 @@ abstract class UsageReminder {
       final platform = Notices.instance.platform;
       await platform.init();
       final now = at ?? DateTime.now();
+      await _applyContracts(repo.state, platform, now);
       final all = plan(repo.state, now);
       final shown = await platform.shownIds();
       final later = DateTime.fromMillisecondsSinceEpoch(stows.usageLater.value);
@@ -113,6 +116,93 @@ abstract class UsageReminder {
     } on Object catch (e) {
       _log.warning('Verbrauchs-Erinnerung nicht geplant: ${e.runtimeType}');
     }
+  }
+
+  // ------------------------------------------------------------ Kündigung, Preisgarantie, Stichtag
+
+  static const contractFirstId = 72400, _perTariff = 8, _maxTariffs = 12;
+  static const _before = [56, 28, 14, 3, 0];
+
+  /// Alle Termine je Vertrag. `until` = bis dahin lohnt das Nachholen.
+  static List<({int id, DateTime at, DateTime until, String tariff, String text})> contractPlan(MoveState s, DateTime now) {
+    final today = dayOf(now);
+    final list = <({int id, DateTime at, DateTime until, String tariff, String text})>[];
+    final tariffs = s.tariffs;
+    DateTime at(DateTime day, [int hour = 10]) => DateTime(day.year, day.month, day.day, hour);
+    for (var i = 0; i < tariffs.length && i < _maxTariffs; i++) {
+      final t = tariffs[i];
+      final base = contractFirstId + i * _perTariff;
+      final name = '${t.group.label}-Vertrag';
+      if (t.billingDay case var day?) {
+        while (day.isBefore(today)) {
+          day = addMonths(day, 12);
+        }
+        list.add((id: base + 7, at: at(day), until: at(day, 23), tariff: t.id, text: '${t.group.label}: Abrechnungsstichtag, bitte ablesen und melden'));
+      }
+      if (t.group == UsageGroup.water) continue;
+      final status = contractStatus(t.contract, today);
+      final last = status.lastDay;
+      if (status.state == ContractState.open && last != null) {
+        for (var k = 0; k < _before.length; k++) {
+          final day = usageDay(last.year, last.month, last.day - _before[k]);
+          final text = '$name: Kündigung bis ${usageDate(last)} (noch ${_before[k]} Tage)';
+          list.add((id: base + k, at: at(day), until: at(last, 23), tariff: t.id, text: text));
+        }
+      }
+      final price = priceReminder(t.contract, today);
+      if (price != null && status.state != ContractState.cancelled) {
+        final until = t.contract.priceUntil!;
+        final latest = price.lastDay == null ? '' : ', Kündigung dafür bis ${usageDate(price.lastDay!)}';
+        list.add((id: base + 5, at: at(price.remind), until: at(until, 23), tariff: t.id, text: '$name: Preisgarantie endet am ${usageDate(until)}$latest'));
+      }
+      final cancelled = t.contract.cancelled;
+      if (cancelled != null && !t.contract.confirmed) {
+        final day = usageDay(cancelled.year, cancelled.month, cancelled.day + 14);
+        list.add((id: base + 6, at: at(day), until: at(usageDay(day.year, day.month, day.day + 30), 23), tariff: t.id, text: '$name: Die Kündigungsbestätigung fehlt noch'));
+      }
+    }
+    return list;
+  }
+
+  static NoticeRequest contractRequest(int id, String text, String tariff, {bool decide = true}) => NoticeRequest(
+    id: id,
+    title: 'Vertrag',
+    body: text,
+    channel: NoticeChannel.usage,
+    payload: {'k': 'v', 'c': tariff},
+    actions: [
+      if (decide) ...const [NoticeAction('usageCancelled', 'Gekündigt', opensApp: true), NoticeAction('usageKeep', 'Vertrag behalten', opensApp: true)],
+      const NoticeAction('usageLater', 'Später', opensApp: true),
+    ],
+  );
+
+  static Future<void> _applyContracts(MoveState s, NoticePlatform platform, DateTime now) async {
+    await stows.usageContractShown.waitUntilRead();
+    final plan = contractPlan(s, now);
+    final shown = await platform.shownIds();
+    final seen = stows.usageContractShown.value.split('|').toSet();
+    // Je Vertrag nur der jüngste verpasste Termin.
+    final missed = <String, ({int id, DateTime at, DateTime until, String tariff, String text})>{};
+    for (final p in plan) {
+      if (p.at.isAfter(now) || p.until.isBefore(now)) continue;
+      final group = '${p.tariff}/${(p.id - contractFirstId) % _perTariff < _before.length ? 'k' : p.id}';
+      if (missed[group] == null || p.at.isAfter(missed[group]!.at)) missed[group] = p;
+    }
+    final keep = {for (final p in missed.values) p.id};
+    final future = {for (final p in plan) if (p.at.isAfter(now)) p.id};
+    for (var id = contractFirstId; id < contractFirstId + _perTariff * _maxTariffs; id++) {
+      if (!future.contains(id) && !(keep.contains(id) && shown.contains(id))) await platform.cancel(id);
+    }
+    bool decide(int id) => (id - contractFirstId) % _perTariff < _before.length;
+    for (final p in plan) {
+      if (p.at.isAfter(now)) await platform.schedule(contractRequest(p.id, p.text, p.tariff, decide: decide(p.id)), p.at);
+    }
+    for (final p in missed.values) {
+      final key = '${p.tariff}/${dayKey(p.at)}/${p.id}';
+      if (!seen.contains(key) && !shown.contains(p.id)) await platform.show(contractRequest(p.id, p.text, p.tariff, decide: decide(p.id)));
+      seen.add(key);
+    }
+    stows.usageContractShown.value = (seen.toList()..removeWhere((e) => e.isEmpty)).reversed.take(100).join('|');
   }
 
   static Future<void> test() async {

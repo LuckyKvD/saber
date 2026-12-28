@@ -963,6 +963,7 @@ class Stows {
   final popupUsage = PlainStow('popupUsage', true, volatile: !_isOnMainIsolate);
   final usageLater = PlainStow('usageLater', 0, volatile: !_isOnMainIsolate);
   final usageShown = PlainStow('usageShown', '', volatile: !_isOnMainIsolate);
+  final usageContractShown = PlainStow('usageContractShown', '', volatile: !_isOnMainIsolate);
   final weekPlanMinute = PlainStow('weekPlanMinute', 8 * 60, volatile: !_isOnMainIsolate);
   final weekPlanShown = PlainStow('weekPlanShown', '', volatile: !_isOnMainIsolate);
   final weekCardOpen = PlainStow('weekCardOpen', false, volatile: !_isOnMainIsolate);

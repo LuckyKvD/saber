@@ -3,16 +3,19 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/usage/usage_calc.dart';
+import 'package:saber/data/usage/usage_contract.dart';
 import 'package:saber/data/usage/usage_data.dart';
 import 'package:saber/data/usage/usage_model.dart';
 import 'package:saber/data/usage/usage_photos.dart';
 import 'package:saber/data/usage/usage_service.dart';
+import 'package:saber/data/usage/usage_tariff.dart';
 import 'package:saber/pages/usage/usage_detail_page.dart';
 import 'package:saber/pages/usage/usage_entry_page.dart';
 import 'package:saber/pages/usage/usage_export_dialog.dart';
 import 'package:saber/pages/usage/usage_settings_page.dart';
 import 'package:saber/pages/usage/usage_import_page.dart';
 import 'package:saber/pages/usage/usage_table_page.dart';
+import 'package:saber/pages/usage/usage_tariff_page.dart';
 import 'package:saber/pages/usage/usage_widgets.dart';
 
 /// Bereich „Verbrauch“ im Organizer.
@@ -45,6 +48,8 @@ class _UsagePageState extends State<UsagePage> {
     switch (v) {
       case 'settings':
         unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UsageSettingsPage(repo: _repo))));
+      case 'tariffs':
+        unawaited(Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => UsageTariffPage(repo: _repo))));
       case 'export':
         unawaited(UsageExportDialog.show(context, _repo));
       case 'table':
@@ -103,6 +108,10 @@ class _UsagePageState extends State<UsagePage> {
                 if (meters.length > 1) Padding(padding: const EdgeInsets.only(top: 8), child: Text(m.short, style: theme.textTheme.titleSmall)),
                 ..._meter(_repo.state.series(m, all)),
               ],
+              // Ohne Tarife bleibt dieser Teil unsichtbar.
+              for (final t in _repo.state.tariffs)
+                if (t.group == group && group != UsageGroup.water && t.activeOn(dayOf(DateTime.now())))
+                  Padding(padding: const EdgeInsets.only(top: 6), child: Text(contractLine(t, dayOf(DateTime.now())))),
             ],
           ),
         ),
@@ -134,6 +143,7 @@ class _UsagePageState extends State<UsagePage> {
               onSelected: _menu,
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'settings', child: Text('Einstellungen')),
+                PopupMenuItem(value: 'tariffs', child: Text('Tarife, Kosten und Rechnungen')),
                 PopupMenuItem(value: 'export', child: Text('Exportieren …')),
                 PopupMenuItem(value: 'table', child: Text('Vergangenheit nacherfassen …')),
                 PopupMenuItem(value: 'import', child: Text('CSV-Datei importieren …')),

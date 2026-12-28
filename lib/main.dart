@@ -8,6 +8,7 @@ import 'package:saber/data/notify/popup_rules.dart';
 import 'package:saber/data/move/move_service.dart';
 import 'package:saber/data/usage/usage_reminder.dart';
 import 'package:saber/data/usage/usage_service.dart';
+import 'package:saber/data/usage/usage_tariff.dart';
 import 'package:saber/pages/move/mood_page.dart';
 import 'package:saber/pages/move/file_finding.dart';
 import 'package:saber/pages/import/attach_shared.dart';
@@ -94,6 +95,7 @@ import 'package:saber/pages/sheet/sheet_editor.dart';
 import 'package:saber/pages/home/home.dart';
 import 'package:saber/pages/logs.dart';
 import 'package:saber/pages/usage/usage_entry_page.dart';
+import 'package:saber/pages/usage/usage_tariff_page.dart';
 import 'package:saber/pages/user/login.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:worker_manager/worker_manager.dart';
@@ -524,6 +526,24 @@ Future<void> openUsageNotice(Map<String, Object?> payload) async {
     final nav = kinoNavigatorKey.currentState;
     final ctx = nav?.overlay?.context;
     if (nav != null && ctx != null && ctx.mounted) {
+      if (payload['c'] != null) {
+        await UsageService.repo.load();
+        final tariff = UsageService.repo.state.tariffs.where((t) => t.id == payload['c']).firstOrNull;
+        if (tariff == null || !ctx.mounted) return;
+        if (payload['a'] == 'usageCancelled') return contractAction(ctx, UsageService.repo, tariff, 'cancel');
+        if (payload['a'] == 'usageKeep') return contractAction(ctx, UsageService.repo, tariff, 'keep');
+        if (payload['a'] == 'usageLater') {
+          final wait = await showLaterDialog(ctx);
+          if (wait == null) return;
+          await Notices.instance.platform.schedule(
+            UsageReminder.contractRequest(72496, 'Vertrag: Kündigungstermin ansehen', tariff.id),
+            DateTime.now().add(wait),
+          );
+          return;
+        }
+        await nav.push(MaterialPageRoute<void>(builder: (_) => UsageTariffPage(repo: UsageService.repo)));
+        return;
+      }
       if (payload['a'] == 'usageLater') {
         final wait = await showLaterDialog(ctx);
         if (wait == null) return;
