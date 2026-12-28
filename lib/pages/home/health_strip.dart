@@ -46,7 +46,7 @@ abstract final class HealthStripModel {
   }
 }
 
-/// Kleine Zeile unter dem Datum: Schritte, Puls (Durchschnitt heute), Blutdruck und Blutsauerstoff.
+/// Zeile über die ganze Breite unter der Kopfzeile: Schritte, Puls (Durchschnitt heute), Blutdruck und Blutsauerstoff.
 /// Fehlende Werte erscheinen nicht.
 class HealthStrip extends StatelessWidget {
   const HealthStrip({super.key});
@@ -72,12 +72,12 @@ class HealthStrip extends StatelessWidget {
         if (!HealthStripModel.hasData(s)) return const SizedBox.shrink();
         final theme = Theme.of(context);
         final color = theme.colorScheme.primary;
-        final style = TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface);
+        final style = TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface);
         Widget item(Key key, IconData icon, String text) => Row(
           key: key,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: color),
+            Icon(icon, size: 18, color: color),
             const SizedBox(width: 3),
             Text(text, style: style),
           ],
@@ -106,7 +106,7 @@ class HealthStrip extends StatelessWidget {
             Row(
               key: const Key('hs-goals'),
               mainAxisSize: MainAxisSize.min,
-              children: [for (final g in body.goals) Padding(padding: const EdgeInsets.only(right: 3), child: GoalDot(g))],
+              children: [for (final g in body.goals) Padding(padding: const EdgeInsets.only(right: 4), child: SizedBox.square(dimension: 23, child: FittedBox(child: GoalDot(g))))],
             ),
           );
         }
@@ -120,7 +120,7 @@ class HealthStrip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (var i = 0; i < items.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 12),
+                  if (i > 0) const SizedBox(width: 16),
                   items[i],
                 ],
               ],

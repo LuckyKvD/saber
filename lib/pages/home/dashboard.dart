@@ -1274,8 +1274,19 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         // Schmale Kopfzeile: Datum klein, Ort und Wetter in derselben Zeile.
         // Ein Tick höher als früher (44); mit den Gesundheitswerten unter dem Datum eine Zeile mehr.
         // Auf schmalen Bildschirmen braucht die größere Wetterzeile darunter etwas mehr.
-        toolbarHeight: 48 + (health && !_editing ? 20 : 0) + (narrow && !_editing && WeatherPlaceLine.visible() ? 10 : 0),
+        toolbarHeight: 48 + (narrow && !_editing && WeatherPlaceLine.visible() ? 10 : 0),
         titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
+        // Die Gesundheitswerte bekommen die volle Breite, damit sie neben den Knöpfen nicht zusammenschrumpfen.
+        bottom: health && !_editing
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(30),
+                child: SizedBox(
+                  height: 30,
+                  width: double.infinity,
+                  child: Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Align(alignment: Alignment.topLeft, child: HealthStrip())),
+                ),
+              )
+            : null,
         title: _editing
             ? const Text('Startseite bearbeiten')
             : narrow
@@ -1298,7 +1309,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                       alignment: Alignment.centerLeft,
                       child: WeatherPlaceLine(compact: true),
                     ),
-                  if (health) const HealthStrip(),
                   if (health) const TrophyWatcher(),
                 ],
               )
@@ -1319,7 +1329,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                         ),
                     ],
                   ),
-                  if (health) const HealthStrip(),
                   // Auch auf breiten Bildschirmen (Tablet) die Pokale feiern.
                   if (health) const TrophyWatcher(),
                 ],
