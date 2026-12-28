@@ -7,7 +7,7 @@ import 'package:saber/data/prefs.dart';
 
 /// Welche Meldungen als Fenster erscheinen: der Hauptschalter „Nicht stören“ und je Art ein Schalter.
 /// Die Meldungen in der Android-Statusleiste bleiben davon unberührt.
-enum PopupKind { mail, event, task, weather, news, apps, birthday, week }
+enum PopupKind { mail, event, task, weather, news, apps, birthday, week, usage }
 
 abstract class PopupRules {
   static bool allows(PopupKind kind) => !stows.popupDnd.value && switch (kind) {
@@ -19,10 +19,11 @@ abstract class PopupRules {
     PopupKind.apps => stows.popupApps.value,
     PopupKind.birthday => stows.popupBirthdays.value,
     PopupKind.week => stows.popupWeek.value,
+    PopupKind.usage => stows.popupUsage.value,
   };
 
   static Future<void> load() => Future.wait([
-    for (final s in [stows.popupDnd, stows.popupMail, stows.popupEvents, stows.popupTasks, stows.popupWeather, stows.popupNews, stows.popupApps, stows.popupBirthdays, stows.popupWeek]) s.waitUntilRead(),
+    for (final s in [stows.popupDnd, stows.popupMail, stows.popupEvents, stows.popupTasks, stows.popupWeather, stows.popupNews, stows.popupApps, stows.popupBirthdays, stows.popupWeek, stows.popupUsage]) s.waitUntilRead(),
   ]);
 
   static var _started = false;
@@ -33,7 +34,7 @@ abstract class PopupRules {
     await Future.wait([stows.popupLockContent.waitUntilRead(), stows.messageAlertApps.waitUntilRead()]);
     if (!_started) {
       _started = true;
-      for (final s in <Listenable>[stows.popupDnd, stows.popupMail, stows.popupEvents, stows.popupTasks, stows.popupWeather, stows.popupNews, stows.popupApps, stows.popupBirthdays, stows.popupWeek, stows.popupLockContent, stows.messageAlertApps]) {
+      for (final s in <Listenable>[stows.popupDnd, stows.popupMail, stows.popupEvents, stows.popupTasks, stows.popupWeather, stows.popupNews, stows.popupApps, stows.popupBirthdays, stows.popupWeek, stows.popupUsage, stows.popupLockContent, stows.messageAlertApps]) {
         s.addListener(() => unawaited(push()));
       }
     }

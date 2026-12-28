@@ -15,7 +15,8 @@ enum NoticeChannel {
   briefing('feder_briefing', 'Briefing', 'Tages-, Wochen- und Monatsbriefing, das du selbst abrufst'),
   birthday('feder_geburtstag', 'Geburtstage', 'Geburtstage deiner Kontakte'),
   week('feder_wochenplan', 'Wochenplan', 'Montags: Rückblick und Vorschläge für die Woche'),
-  mood('feder_befinden', 'Befinden', 'Kurze Frage, wie es dir geht');
+  mood('feder_befinden', 'Befinden', 'Kurze Frage, wie es dir geht'),
+  usage('feder_verbrauch', 'Verbrauch', 'Zählerstände zum Monatsende');
 
   const NoticeChannel(this.id, this.label, this.description);
   final String id, label, description;
@@ -164,6 +165,7 @@ class LocalNoticePlatform implements NoticePlatform {
         NoticeChannel.birthday => AndroidNotificationCategory.event,
         NoticeChannel.week => AndroidNotificationCategory.recommendation,
         NoticeChannel.mood => AndroidNotificationCategory.recommendation,
+        NoticeChannel.usage => AndroidNotificationCategory.recommendation,
       },
       // Mails: auf dem gesperrten Bildschirm nur „neue E-Mail“, ohne Absender/Betreff.
       visibility: r.channel == NoticeChannel.mail || r.channel == NoticeChannel.birthday || r.channel == NoticeChannel.week || r.channel == NoticeChannel.mood ? NotificationVisibility.private : null,

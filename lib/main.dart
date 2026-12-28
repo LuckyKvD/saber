@@ -2,9 +2,12 @@ import 'package:saber/data/birthdays/birthday_service.dart';
 import 'package:saber/data/move/mood.dart';
 import 'package:saber/data/move/mood_notice.dart';
 import 'package:saber/data/move/week_plan.dart';
+import 'package:saber/data/notify/later_dialog.dart';
 import 'package:saber/data/notify/news_popup.dart';
 import 'package:saber/data/notify/popup_rules.dart';
 import 'package:saber/data/move/move_service.dart';
+import 'package:saber/data/usage/usage_reminder.dart';
+import 'package:saber/data/usage/usage_service.dart';
 import 'package:saber/pages/move/mood_page.dart';
 import 'package:saber/pages/move/file_finding.dart';
 import 'package:saber/pages/import/attach_shared.dart';
@@ -90,6 +93,7 @@ import 'package:saber/pages/document/document_editor.dart';
 import 'package:saber/pages/sheet/sheet_editor.dart';
 import 'package:saber/pages/home/home.dart';
 import 'package:saber/pages/logs.dart';
+import 'package:saber/pages/usage/usage_entry_page.dart';
 import 'package:saber/pages/user/login.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:worker_manager/worker_manager.dart';
@@ -251,7 +255,9 @@ Future<void> startNotices() async {
     ]);
     final n = Notices.instance;
     n.onOpen = (payload) {
-      if (payload['k'] == 'mood') {
+      if (payload['k'] == 'v') {
+        unawaited(openUsageNotice(payload));
+      } else if (payload['k'] == 'mood') {
         unawaited(openMoodNotice(payload));
       } else if (payload['k'] == 'p') {
         OrganizerPage.open(OrganizerTab.move);
@@ -295,6 +301,7 @@ Future<void> startNotices() async {
     BirthdayService.instance.start();
     WeekPlanService.instance.start();
     MoodNotices.start();
+    UsageReminder.start();
     n.onNews = (title, lines, payload) => unawaited(showNewsPopup(title, lines, () => unawaited(n.handleTap(payload, null))));
     Future<void>.delayed(const Duration(seconds: 40), () => unawaited(GesamtsicherungReminder.check()));
     NextcloudDav.onTaskCompleted = (href) => unawaited(AgendaWidget.hideDone(href));
@@ -508,6 +515,32 @@ void setupWeatherTask() {
   unawaited(apply());
   for (final s in [stows.weatherWarn, stows.weatherPlaces, stows.syncMobileData, stows.syncRoaming]) {
     s.addListener(() => unawaited(apply(replace: true)));
+  }
+}
+
+/// Antippen der Zählerstands-Meldung: Erfassen, oder mit „Später“ neu vormerken.
+Future<void> openUsageNotice(Map<String, Object?> payload) async {
+  for (var i = 0; i < 40; i++) {
+    final nav = kinoNavigatorKey.currentState;
+    final ctx = nav?.overlay?.context;
+    if (nav != null && ctx != null && ctx.mounted) {
+      if (payload['a'] == 'usageLater') {
+        final wait = await showLaterDialog(ctx);
+        if (wait == null) return;
+        stows.usageLater.value = DateTime.now().add(wait).millisecondsSinceEpoch;
+        await UsageReminder.apply(UsageService.repo);
+        return;
+      }
+      await UsageService.repo.load();
+      final only = UsageReminder.metersOf(payload['z']);
+      await nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => UsageEntryPage(repo: UsageService.repo, only: only.isEmpty ? null : only, month: payload['mo'] as String?),
+        ),
+      );
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 250));
   }
 }
 

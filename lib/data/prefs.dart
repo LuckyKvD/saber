@@ -958,6 +958,11 @@ class Stows {
   final birthdayShown = PlainStow('birthdayShown', '', volatile: !_isOnMainIsolate);
   final noticeWeek = PlainStow('noticeWeek', true, volatile: !_isOnMainIsolate);
   final popupWeek = PlainStow('popupWeek', true, volatile: !_isOnMainIsolate);
+  /// Verbrauch: Erinnerung zum Monatsende, Fenster dazu, „Später“ (ms) und zuletzt nachgeholter Tag.
+  final noticeUsage = PlainStow('noticeUsage', true, volatile: !_isOnMainIsolate);
+  final popupUsage = PlainStow('popupUsage', true, volatile: !_isOnMainIsolate);
+  final usageLater = PlainStow('usageLater', 0, volatile: !_isOnMainIsolate);
+  final usageShown = PlainStow('usageShown', '', volatile: !_isOnMainIsolate);
   final weekPlanMinute = PlainStow('weekPlanMinute', 8 * 60, volatile: !_isOnMainIsolate);
   final weekPlanShown = PlainStow('weekPlanShown', '', volatile: !_isOnMainIsolate);
   final weekCardOpen = PlainStow('weekCardOpen', false, volatile: !_isOnMainIsolate);

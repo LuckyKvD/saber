@@ -85,6 +85,7 @@ object FederPopup {
             "feder_wetter" -> "weather"
             "feder_geburtstag" -> "birthday"
             "feder_wochenplan" -> "week"
+            "feder_verbrauch" -> "usage"
             "feder_termine" -> when (n.category) {
                 Notification.CATEGORY_EVENT -> "event"
                 Notification.CATEGORY_REMINDER -> "task"
@@ -194,6 +195,7 @@ object FederPopup {
         "weather" -> "Wetterwarnung"
         "birthday" -> "Geburtstag"
         "week" -> "Wochenplan"
+        "usage" -> "Zählerstände"
         else -> "Neue Nachricht"
     }
 }

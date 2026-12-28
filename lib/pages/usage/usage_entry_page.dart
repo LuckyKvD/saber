@@ -15,7 +15,10 @@ import 'package:saber/pages/usage/usage_widgets.dart';
 
 /// Sammelerfassung aller Zähler mit gemeinsamem Datum, oder (mit [edit]) eine Ablesung ändern.
 class UsageEntryPage extends StatefulWidget {
-  const UsageEntryPage({super.key, required this.repo, this.edit, this.only, this.today});
+  const UsageEntryPage({super.key, required this.repo, this.edit, this.only, this.today, this.month});
+
+  /// Monat der Erinnerung (`2030-01`): dort kann je Zähler übersprungen werden.
+  final String? month;
 
   final MoveRepo repo;
   final Reading? edit;
@@ -420,6 +423,17 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
         for (final m in _meters) _meter(m),
         const SizedBox(height: 12),
         FilledButton(onPressed: _saving ? null : _save, child: const Text('Speichern')),
+        if (widget.month case final month? when month.isNotEmpty)
+          for (final m in [..._meters])
+            TextButton(
+              onPressed: () async {
+                await widget.repo.set('skip/$month/${m.name}', true);
+                if (!context.mounted) return;
+                setState(() => _meters.remove(m));
+                if (_meters.isEmpty) Navigator.of(context).pop();
+              },
+              child: Text('Diesen Monat überspringen: ${m.label}'),
+            ),
         const SizedBox(height: 80),
       ],
     ),

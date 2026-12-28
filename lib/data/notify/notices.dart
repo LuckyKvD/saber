@@ -608,6 +608,8 @@ class Notices {
             await ack.save(now: _clock());
           }
           if (actionId == null) onOpen?.call(payload);
+        case 'v':
+          onOpen?.call({...payload, 'a': ?actionId});
         case 'w':
           if (actionId == 'off') {
             final ik = payload['ik'] as String?;
