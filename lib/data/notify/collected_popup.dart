@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/security/app_lock.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
+import 'package:saber/data/prefs.dart';
 
 /// Eine Zeile im gemeinsamen Fenster.
 class PopupEntry {
-  const PopupEntry({required this.id, required this.icon, required this.title, required this.text, required this.open, this.reply, this.forward, this.delete});
+  const PopupEntry({required this.id, required this.icon, required this.title, required this.text, required this.open, this.reply, this.forward, this.delete, this.stillNew});
 
   final String id, title, text;
   final IconData icon;
@@ -15,6 +17,9 @@ class PopupEntry {
 
   /// Löscht sofort, das Fenster bleibt offen.
   final Future<void> Function(BuildContext context)? delete;
+
+  /// `false`: inzwischen gelesen oder gelöscht, fällt beim erneuten Zeigen weg.
+  final bool Function()? stillNew;
 }
 
 /// Alle neuen Nachrichten stehen in EINEM Fenster; Neues kommt unten in die offene Liste dazu.
@@ -25,6 +30,24 @@ class CollectedPopup {
 
   final entries = ValueNotifier<List<PopupEntry>>(const []);
   var _showing = false;
+  Timer? _again;
+
+  /// „Später“: nach dieser Zeit kommt das Fenster wieder.
+  static const remindAfter = Duration(minutes: 30);
+
+  /// Darf das Fenster jetzt erscheinen (entsperrt, nicht „Nicht stören“)?
+  static bool Function() allowed = () => !AppLock.isLocked.value && !stows.popupDnd.value;
+
+  void _remind() {
+    _again?.cancel();
+    _again = null;
+    if (entries.value.isEmpty) return;
+    _again = Timer(remindAfter, () {
+      if (!allowed()) return _remind();
+      entries.value = [for (final e in entries.value) if (e.stillNew?.call() ?? true) e];
+      if (entries.value.isNotEmpty) unawaited(add(const []));
+    });
+  }
 
   void remove(String id) => entries.value = [for (final e in entries.value) if (e.id != id) e];
 
@@ -33,6 +56,7 @@ class CollectedPopup {
     final all = [for (final e in entries.value) if (!ids.contains(e.id)) e, ...more];
     entries.value = all.length > max ? all.sublist(all.length - max) : all;
     if (_showing) return;
+    _again?.cancel();
     _showing = true;
     try {
       while (entries.value.isNotEmpty) {
@@ -44,7 +68,8 @@ class CollectedPopup {
           barrierDismissible: false,
           builder: (_) => const CollectedDialog(),
         );
-        if (action == null) return;
+        // „Später“ (oder weggetippt): Einträge bleiben und melden sich wieder.
+        if (action == null) return _remind();
         await action();
       }
     } finally {

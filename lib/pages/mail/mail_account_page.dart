@@ -60,6 +60,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
   late String? _archive = widget.account?.archivePath;
   late var _months = widget.account?.months ?? 6;
   late var _inUnified = widget.account?.inUnified ?? true;
+  late var _countBadge = widget.account?.countBadge ?? true;
   late int? _color = widget.account?.color;
   var _busy = false;
   String? _error;
@@ -97,6 +98,7 @@ class _MailAccountPageState extends State<MailAccountPage> {
       archivePath: _archive,
       months: _months,
       inUnified: _inUnified,
+      countBadge: _countBadge,
       color: color,
     );
     setState(() {
@@ -264,10 +266,16 @@ class _MailAccountPageState extends State<MailAccountPage> {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Im Sammeleingang „Alle Posteingänge“ zeigen'),
-            subtitle: const Text('Aus: Dieses Postfach erscheint nur einzeln.'),
+            title: const Text('Sammeleingang und Meldungen'),
+            subtitle: const Text('Aus: Dieses Postfach erscheint nur einzeln und meldet sich nicht.'),
             value: _inUnified,
             onChanged: (v) => setState(() => _inUnified = v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Im Zähler oben mitzählen'),
+            value: _countBadge,
+            onChanged: (v) => setState(() => _countBadge = v),
           ),
           if (widget.folders.isNotEmpty) ...[
             const SizedBox(height: 8),

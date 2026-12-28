@@ -676,6 +676,20 @@ class const SaberSyncInterface()
     }
   }
 
+  /// Holt eine einzelne Datei, wenn der Server einen neueren Stand hat.
+  static Future<bool> pullFile(String relativePath) async {
+    if (!stows.loggedIn) return false;
+    const interface = SaberSyncInterface();
+    final syncFile = await SaberSyncFile.relative(relativePath);
+    final remote = await _getWebDavFileUncached(syncFile.remotePath);
+    if (remote == null || (remote.size ?? 0) <= 0) return false;
+    syncFile.remoteFile = remote;
+    final best = await getBestFile(syncFile, onLocalFileNotFound: BestFile.remote, onEqualFiles: BestFile.local, preferCache: false);
+    if (best != BestFile.remote) return false;
+    await interface.writeLocalFile(syncFile, await interface.downloadRemoteFile(syncFile), awaitWrite: true);
+    return true;
+  }
+
   static Future<bool> _pullIfNewer(String relativePath) async {
     const interface = SaberSyncInterface();
     var pulled = false;

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/components/trophy_share.dart';
+import 'package:saber/pages/move/mood_page.dart';
 import 'package:saber/pages/move/trophy_shelf.dart';
 import 'package:saber/data/day_log.dart';
 import 'package:saber/data/move/achievements.dart';
@@ -460,6 +461,16 @@ class _HealthPageState extends State<HealthPage> {
                   children: [
                     tab('ueberblick', [
                       DueCard(repo: repo, now: _now),
+                      Card(
+                        child: ListTile(
+                          key: const Key('health-mood-tile'),
+                          leading: const Text('😀', style: TextStyle(fontSize: 28)),
+                          title: const Text('Wie geht es dir?'),
+                          subtitle: const Text('Eintragen, Verlauf und Zeiten der Abfragen'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MoodPage(repo: repo)))),
+                        ),
+                      ),
                       Card(
                         child: ListTile(
                           key: const Key('health-shelf-tile'),

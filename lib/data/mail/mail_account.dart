@@ -23,6 +23,7 @@ class MailAccount {
     this.archivePath,
     this.months = 6,
     this.inUnified = true,
+    this.countBadge = true,
     this.color,
   });
 
@@ -52,6 +53,9 @@ class MailAccount {
   /// Erscheint im Sammeleingang „Alle Posteingänge“.
   final bool inUnified;
 
+  /// Zählt in der roten Zahl in der obersten Leiste.
+  final bool countBadge;
+
   /// Farbe des Randstreifens (ARGB); null = automatisch aus der Kennung.
   final int? color;
 
@@ -60,7 +64,7 @@ class MailAccount {
     return List.generate(12, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
   }
 
-  MailAccount copyWith({String? archivePath, bool clearArchive = false, int? months, bool? inUnified, int? color, bool clearColor = false}) => MailAccount(
+  MailAccount copyWith({String? archivePath, bool clearArchive = false, int? months, bool? inUnified, bool? countBadge, int? color, bool clearColor = false}) => MailAccount(
     id: id,
     name: name,
     senderName: senderName,
@@ -76,6 +80,7 @@ class MailAccount {
     archivePath: clearArchive ? null : (archivePath ?? this.archivePath),
     months: months ?? this.months,
     inUnified: inUnified ?? this.inUnified,
+    countBadge: countBadge ?? this.countBadge,
     color: clearColor ? null : (color ?? this.color),
   );
 
@@ -95,6 +100,7 @@ class MailAccount {
     if (archivePath != null) 'archivePath': archivePath,
     'months': months,
     'inUnified': inUnified,
+    'countBadge': countBadge,
     if (color != null) 'color': color,
   };
 
@@ -116,6 +122,7 @@ class MailAccount {
     password: (j['password'] as String?) ?? '',
     archivePath: j['archivePath'] as String?,
     inUnified: (j['inUnified'] as bool?) ?? true,
+    countBadge: (j['countBadge'] as bool?) ?? true,
     color: (j['color'] as num?)?.toInt(),
     months: (j['months'] as num?)?.toInt() ?? (((j['days'] as num?)?.toInt() ?? 180) / 30).round().clamp(1, 1200),
   );

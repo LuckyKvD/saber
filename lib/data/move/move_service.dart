@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/day_log.dart';
+import 'package:saber/data/move/mood_notice.dart';
 import 'package:saber/data/move/health_folders.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/move/health_coach.dart';
@@ -101,6 +102,7 @@ abstract class MoveService {
   /// Läuft der Dienst (in Tests nicht)? Vorher werden keine Dateien angefasst.
   static bool get started => _started;
   static DateTime? _lastFetch;
+  static DateTime? _lastUpload;
 
   static void start() {
     if (_started) return;
@@ -183,6 +185,13 @@ abstract class MoveService {
   }
 
   static void _resumed() {
+    // Ohne Netz Erfasstes (Befunde, Messwerte) auch ohne App-Neustart nachreichen.
+    final time = DateTime.now();
+    if (stows.loggedIn && (_lastUpload == null || time.difference(_lastUpload!) > const Duration(minutes: 30))) {
+      _lastUpload = time;
+      syncer.downloader.refresh();
+      syncer.uploader.refresh();
+    }
     unawaited(_folders());
     if (repo.state.isEmpty) unawaited(DayLogs.capture());
     if (repo.state.isEmpty) return;
@@ -213,7 +222,16 @@ Future<bool> runMoveBackgroundUpload() async {
   final repo = MoveService.repo;
   repo.onPublished = () async => stows.movePending.value = true;
   await MoveHealthService.importPending(repo);
+  // Angaben der anderen Geräte holen: dort beantwortete Fragen verschwinden auch hier, ohne Netz bleibt alles liegen.
+  try {
+    for (final device in (await repo.exchange.readAll()).keys) {
+      if (device != PdfStateSync.deviceId) await SaberSyncInterface.pullFile(FileMoveExchange.pathFor(device));
+    }
+  } on Object {
+    MoveService._log.fine('Stände der anderen Geräte nicht geholt');
+  }
   await repo.sync();
+  await MoodNotices.apply(repo);
   if (!stows.movePending.value) return true;
   final path = FileMoveExchange.pathFor(PdfStateSync.deviceId);
   final done = Completer<bool>();

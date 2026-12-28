@@ -89,6 +89,7 @@ class MailPopup {
     }
     // Schon im Hintergrund-Fenster gezeigt: nicht noch einmal.
     if (state.mailShown) fresh = const [];
+    fresh = mailForNotice(fresh, accounts);
     if (fresh.isEmpty || !PopupRules.allows(PopupKind.mail) || (MailService.instance.mailVisible?.call() ?? false)) return;
     unawaited(
       CollectedPopup.instance.add([
@@ -102,6 +103,7 @@ class MailPopup {
             reply: () => _openMail(db, accounts, h, ComposeKind.antwort),
             forward: () => _openMail(db, accounts, h, ComposeKind.weiterleiten),
             delete: (context) => _trash(context, db, accounts, h),
+            stillNew: () => db.unifiedInbox([h.acc], limit: 200).any((x) => !x.seen && popupMailKey(x) == popupMailKey(h)),
           ),
       ]),
     );

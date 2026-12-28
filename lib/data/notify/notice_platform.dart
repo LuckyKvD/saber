@@ -14,7 +14,8 @@ enum NoticeChannel {
   weather('feder_wetter', 'Wetterwarnungen', 'Frost und Regen für gemerkte Orte'),
   briefing('feder_briefing', 'Briefing', 'Tages-, Wochen- und Monatsbriefing, das du selbst abrufst'),
   birthday('feder_geburtstag', 'Geburtstage', 'Geburtstage deiner Kontakte'),
-  week('feder_wochenplan', 'Wochenplan', 'Montags: Rückblick und Vorschläge für die Woche');
+  week('feder_wochenplan', 'Wochenplan', 'Montags: Rückblick und Vorschläge für die Woche'),
+  mood('feder_befinden', 'Befinden', 'Kurze Frage, wie es dir geht');
 
   const NoticeChannel(this.id, this.label, this.description);
   final String id, label, description;
@@ -37,6 +38,7 @@ class NoticeRequest {
     required this.body,
     required this.channel,
     this.payload = const {},
+    this.timeout,
     this.actions = const [],
     this.lines = const [],
     this.group,
@@ -44,6 +46,8 @@ class NoticeRequest {
     this.persistent = false,
   });
 
+  /// Danach verschwindet die Meldung von selbst.
+  final Duration? timeout;
   final int id;
   final String title, body;
   final NoticeChannel channel;
@@ -159,10 +163,12 @@ class LocalNoticePlatform implements NoticePlatform {
         NoticeChannel.briefing => AndroidNotificationCategory.status,
         NoticeChannel.birthday => AndroidNotificationCategory.event,
         NoticeChannel.week => AndroidNotificationCategory.recommendation,
+        NoticeChannel.mood => AndroidNotificationCategory.recommendation,
       },
       // Mails: auf dem gesperrten Bildschirm nur „neue E-Mail“, ohne Absender/Betreff.
-      visibility: r.channel == NoticeChannel.mail || r.channel == NoticeChannel.birthday || r.channel == NoticeChannel.week ? NotificationVisibility.private : null,
+      visibility: r.channel == NoticeChannel.mail || r.channel == NoticeChannel.birthday || r.channel == NoticeChannel.week || r.channel == NoticeChannel.mood ? NotificationVisibility.private : null,
       groupKey: r.group,
+      timeoutAfter: r.timeout?.inMilliseconds,
       onlyAlertOnce: r.quiet,
       autoCancel: !r.persistent,
       styleInformation: r.lines.isEmpty

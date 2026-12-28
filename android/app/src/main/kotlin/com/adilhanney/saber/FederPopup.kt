@@ -146,6 +146,33 @@ object FederPopup {
         emptyList()
     }
 
+    private val later = android.os.Handler(android.os.Looper.getMainLooper())
+    private var again: Runnable? = null
+
+    /** „Später“: nach 30 Minuten noch einmal, sofern noch etwas offen ist. */
+    fun remindLater(ctx: Context) {
+        again?.let { later.removeCallbacks(it) }
+        val run = Runnable {
+            if (locked(ctx) || !foreground) {
+                // Ist die Mail-Meldung oben weg, sind die Mails erledigt.
+                val mailOpen = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                    ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.any { it.notification.channelId == "feder_mail" }
+                val rest = synchronized(queue) {
+                    if (!mailOpen) queue.removeAll { it.kind == "mail" }
+                    queue.size
+                }
+                if (rest > 0 && !WeatherAlertReceiver.doNotDisturb(ctx) && Settings.canDrawOverlays(ctx)) {
+                    try {
+                        ctx.startActivity(Intent(ctx, FederPopupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }
+        again = run
+        later.postDelayed(run, 30 * 60_000L)
+    }
+
     /** „Löschen“ im Fenster: Feder führt es beim nächsten Öffnen aus. */
     fun deleteLater(ctx: Context, key: String) {
         val all = HashSet(prefs(ctx).getStringSet("deletes", emptySet()) ?: emptySet())
@@ -296,7 +323,10 @@ class FederPopupActivity : Activity() {
         }
         val bottom = buttons()
         button(bottom, "Alle wegdrücken") { clearAll() }
-        button(bottom, "Später") { finish() }
+        button(bottom, "Später") {
+            FederPopup.remindLater(applicationContext)
+            finish()
+        }
         card.addView(bottom)
 
         val metrics = resources.displayMetrics

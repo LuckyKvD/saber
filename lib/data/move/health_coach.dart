@@ -1,4 +1,5 @@
 import 'package:saber/data/ai/ai_client.dart';
+import 'package:saber/data/move/mood.dart';
 import 'package:saber/data/move/health_due.dart';
 import 'package:saber/data/move/health_findings.dart';
 import 'package:saber/data/move/lab_overview.dart';
@@ -55,6 +56,7 @@ abstract class HealthCoach {
       if (HealthDue.report(repo.state, findings, now) case final due when due.isNotEmpty)
         'Termine (verbindlicher Stand): ${due.map((d) => '${d.title}: ${d.status(now)}').join('; ')}',
       ...healthLines(repo.state, now),
+      ...MoodLog.lines(repo.state, now),
       ...activityLines(MoveHealth(repo.state), now),
       if (table.isNotEmpty) 'Blutwerte über die Zeit:',
       ...table,
@@ -86,6 +88,7 @@ abstract class HealthCoach {
       ..._about(repo, now),
       ...HealthRecords.lines(repo.state, now),
       ...healthLines(repo.state, now),
+      ...MoodLog.lines(repo.state, now),
       ...activityLines(MoveHealth(repo.state), now),
       if (table.isNotEmpty) 'Blutwerte über die Zeit:',
       ...table,

@@ -10,6 +10,7 @@ import 'package:saber/data/mail/mail_rules.dart';
 import 'package:saber/data/mail/mail_sort.dart';
 import 'package:saber/data/mail/mail_sync.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/pages/mail/mail_counts.dart';
 import 'package:saber/pages/mail/mail_account_page.dart';
 import 'package:saber/data/mail/mail_compose.dart';
 import 'package:saber/components/mail_pip.dart';
@@ -924,6 +925,12 @@ class _MailHomeState extends State<MailHome> {
                       showSwipeSettings(context);
                     case 'fetch':
                       showMailFetchSettings(context);
+                    case 'counts':
+                      unawaited(showMailCounts(context).then((_) async {
+                        await _refresh();
+                        final d = _db;
+                        if (d != null) MailSync.updateBadge(d, await MailAccounts.load());
+                      }));
                     case 'sort':
                       _sortAccounts();
                     case 'storage':
@@ -956,6 +963,7 @@ class _MailHomeState extends State<MailHome> {
                   const PopupMenuItem(value: 'fetch', child: Text('Abruf und Meldungen')),
                   const PopupMenuItem(value: 'storage', child: Text('Zwischenspeicher')),
                   if (accounts.length > 1) const PopupMenuItem(value: 'sort', child: Text('Postfächer sortieren')),
+                  const PopupMenuItem(value: 'counts', child: Text('Zähler und Meldungen')),
                   const PopupMenuItem(value: 'edit', child: Text('Konto bearbeiten')),
                   const PopupMenuItem(value: 'new', child: Text('Konto hinzufügen')),
                   const PopupMenuItem(value: 'check', child: Text('Server prüfen')),

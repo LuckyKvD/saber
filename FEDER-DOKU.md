@@ -2648,3 +2648,12 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Befunde: Antippen einer Art zeigt ihre Befunde; der Ordner wird über den Knopf rechts gewählt.
 - Auch bei offener Feder gibt es nur noch ein Fenster für neue Mails und App-Nachrichten.
 - Blutwerte im Vergleich: Spalte „Normal“ neben dem Wert, Legende „Wofür ist welcher Wert da?“, deutlich mehr erklärte Werte.
+
+## 2.7.0
+
+- Befinden-Abfrage bis zu dreimal am Tag (6, 12 und 19 Uhr, änderbar und einzeln abschaltbar): drei Gesichter und freier Text. Verlauf unter Gesundheit → „Wie geht es dir?“, ab dem ersten Eintrag, ohne Nachtragen.
+- Die Meldungen werden zwei Wochen im Voraus gestellt und kommen auch ohne Netz. Eine neue ersetzt die unbeantwortete vorige. Auf einem Gerät Beantwortetes verschwindet nach dem nächsten Abgleich auch auf den anderen.
+- Ohne Netz Erfasstes bleibt auf dem Gerät und geht später in die Nextcloud; dafür stößt Feder beim Zurückkehren höchstens alle 30 Minuten den Abgleich an.
+- Die Angaben gehen mit in die KI-Beurteilung (Schalter im Verlauf, an).
+- E-Mail: je Konto „Zähler oben“ und „Sammeleingang und Meldungen“ (Menü „Zähler und Meldungen“).
+- „Später“ im Nachrichtenfenster zeigt es nach 30 Minuten erneut.

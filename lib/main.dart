@@ -1,8 +1,11 @@
 import 'package:saber/data/birthdays/birthday_service.dart';
+import 'package:saber/data/move/mood.dart';
+import 'package:saber/data/move/mood_notice.dart';
 import 'package:saber/data/move/week_plan.dart';
 import 'package:saber/data/notify/news_popup.dart';
 import 'package:saber/data/notify/popup_rules.dart';
 import 'package:saber/data/move/move_service.dart';
+import 'package:saber/pages/move/mood_page.dart';
 import 'package:saber/pages/move/file_finding.dart';
 import 'package:saber/pages/import/attach_shared.dart';
 import 'package:saber/pages/import/open_special.dart';
@@ -248,7 +251,9 @@ Future<void> startNotices() async {
     ]);
     final n = Notices.instance;
     n.onOpen = (payload) {
-      if (payload['k'] == 'p') {
+      if (payload['k'] == 'mood') {
+        unawaited(openMoodNotice(payload));
+      } else if (payload['k'] == 'p') {
         OrganizerPage.open(OrganizerTab.move);
         App._router.go(pathToFunction(RoutePaths.home)({'subpage': HomePage.calendarSubpage}));
       } else if (payload['k'] == 'm') {
@@ -289,6 +294,7 @@ Future<void> startNotices() async {
     n.onPlanBirthdays = BirthdayService.instance.plan;
     BirthdayService.instance.start();
     WeekPlanService.instance.start();
+    MoodNotices.start();
     n.onNews = (title, lines, payload) => unawaited(showNewsPopup(title, lines, () => unawaited(n.handleTap(payload, null))));
     Future<void>.delayed(const Duration(seconds: 40), () => unawaited(GesamtsicherungReminder.check()));
     NextcloudDav.onTaskCompleted = (href) => unawaited(AgendaWidget.hideDone(href));
@@ -505,6 +511,17 @@ void setupWeatherTask() {
   }
 }
 
+/// Antippen der Befinden-Meldung: Fenster für genau diese Abfrage, auch beim Kaltstart.
+Future<void> openMoodNotice(Map<String, Object?> payload) async {
+  final slot = MoodSlot.values.where((s) => s.name == payload['s']).firstOrNull ?? MoodSlot.at(DateTime.now());
+  final day = DateTime.tryParse('${payload['d']}') ?? DateTime.now();
+  for (var i = 0; i < 40; i++) {
+    final ctx = kinoNavigatorKey.currentState?.overlay?.context;
+    if (ctx != null && ctx.mounted) return showMoodDialog(ctx, MoveService.repo, day, slot);
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+}
+
 const moveTaskName = 'feder-move-sync';
 
 /// „Bewegung“: wartende Änderungen auch im Hintergrund hochladen, sobald die Rubrik benutzt wird.
@@ -517,8 +534,8 @@ void setupMoveTask() {
     await Workmanager().registerPeriodicTask(
       moveTaskName,
       moveTaskName,
-      frequency: const Duration(minutes: 30),
-      existingWorkPolicy: replace ? ExistingPeriodicWorkPolicy.replace : ExistingPeriodicWorkPolicy.keep,
+      frequency: const Duration(minutes: 15),
+      existingWorkPolicy: replace ? ExistingPeriodicWorkPolicy.replace : ExistingPeriodicWorkPolicy.update,
       constraints: Constraints(networkType: SyncOptions.network(mobile: stows.syncMobileData.value, roaming: stows.syncRoaming.value)),
     );
   }

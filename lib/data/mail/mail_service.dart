@@ -113,8 +113,16 @@ class MailService with WidgetsBindingObserver {
   }
 }
 
+/// Konten außerhalb des Sammeleingangs melden sich nicht.
+List<MailHeader> mailForNotice(List<MailHeader> fresh, List<MailAccount> accounts) {
+  final quiet = {for (final a in accounts) if (!a.inUnified) a.id};
+  return [for (final h in fresh) if (!quiet.contains(h.acc)) h];
+}
+
 /// Sammelmeldung für neue Mails (auch aus dem Hintergrundlauf genutzt).
-Future<void> showMailNotice(List<MailHeader> fresh) async {
+Future<void> showMailNotice(List<MailHeader> all) async {
+  final fresh = mailForNotice(all, await MailAccounts.load());
+  if (fresh.isEmpty) return;
   fresh.sort((a, b) => b.date.compareTo(a.date));
   final t = mailNoticeText(fresh, withContent: stows.mailNotifyContent.value);
   final platform = Notices.instance.platform;

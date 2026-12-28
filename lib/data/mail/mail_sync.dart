@@ -857,7 +857,7 @@ class MailSync {
     }
     unawaited(MailWidgetFeed.push(db, accounts));
     var n = 0;
-    for (final a in accounts) {
+    for (final a in accounts.where((a) => a.countBadge)) {
       for (final f in db.folders(a.id)) {
         if (f.flags == 'inbox') n += f.unseen;
       }
