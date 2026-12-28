@@ -6,7 +6,7 @@ import 'package:saber/data/move/mood.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/move/move_service.dart';
 import 'package:saber/data/notify/notice_platform.dart';
-import 'package:saber/data/notify/notice_service.dart';
+import 'package:saber/data/notify/notices.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Meldungen zur Befinden-Abfrage. Sie werden für zwei Wochen im Voraus gestellt und kommen so auch ohne Netz.
