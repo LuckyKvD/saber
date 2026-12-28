@@ -249,8 +249,24 @@ class SheetNote {
   final String author;
 }
 
+/// Eine Zelle, die seit Beginn der Aufzeichnung anders ist.
+class SheetChange {
+  const SheetChange(this.sheet, this.col, this.row, this.before, this.after);
+  final int sheet, col, row;
+  final String before, after;
+}
+
 class Sheet {
   Sheet(this.name);
+
+  /// Aufzeichnen: Inhalt der Zellen beim Einschalten (bzw. nach Annehmen).
+  final Map<int, String> base = {};
+
+  /// Aufzeichnen: Gelöschtes, das sich nicht zellweise zurückholen lässt.
+  final List<String> trackLog = [];
+
+  bool changedAt(int col, int row) =>
+      (base[key(col, row)] ?? '') != (cells[key(col, row)]?.raw ?? '');
 
   /// Kommentare der Zellen (Zellschlüssel → Kommentar).
   final Map<int, SheetNote> notes = {};
@@ -762,6 +778,67 @@ class Workbook implements EvalHost {
     _changed();
   }
 
+  // ------------------------------------------------------- Aufzeichnen
+
+  /// Änderungen werden aufgezeichnet (Inhalte, nicht Formate).
+  bool tracking = false;
+
+  void startTracking() {
+    tracking = true;
+    for (final sh in sheets) {
+      sh.trackLog.clear();
+      sh.base
+        ..clear()
+        ..addAll({
+          for (final e in sh.cells.entries)
+            if (e.value.raw.isNotEmpty) e.key: e.value.raw,
+        });
+    }
+    _changed();
+  }
+
+  void stopTracking() {
+    tracking = false;
+    for (final sh in sheets) {
+      sh.base.clear();
+      sh.trackLog.clear();
+    }
+    _changed();
+  }
+
+  List<SheetChange> trackedChanges() => [
+    if (tracking)
+      for (var si = 0; si < sheets.length; si++)
+        for (final k in ({...sheets[si].base.keys, ...sheets[si].cells.keys}.toList()..sort()))
+          if (sheets[si].changedAt(Sheet.colOf(k), Sheet.rowOf(k)))
+            SheetChange(
+              si,
+              Sheet.colOf(k),
+              Sheet.rowOf(k),
+              sheets[si].base[k] ?? '',
+              sheets[si].cells[k]?.raw ?? '',
+            ),
+  ];
+
+  void acceptChange(SheetChange c) {
+    final sh = sheets[c.sheet];
+    final k = Sheet.key(c.col, c.row);
+    final now = sh.cells[k]?.raw ?? '';
+    if (now.isEmpty) {
+      sh.base.remove(k);
+    } else {
+      sh.base[k] = now;
+    }
+    _changed();
+  }
+
+  /// `false`, wenn die Zelle geschützt ist.
+  bool rejectChange(SheetChange c) {
+    if (isLocked(c.sheet, c.col, c.row)) return false;
+    setRaw(c.sheet, c.col, c.row, c.before);
+    return true;
+  }
+
   void setStyle(int si, int col, int row, CellStyle style) {
     if (isLocked(si, col, row)) return;
     final sh = sheets[si];
@@ -844,7 +921,10 @@ class Workbook implements EvalHost {
 
   bool removeSheet(int i) {
     if (sheets.length <= 1 || i < 0 || i >= sheets.length) return false;
-    sheets.removeAt(i);
+    final gone = sheets.removeAt(i);
+    if (tracking) {
+      sheets.first.trackLog.add('Blatt „${gone.name}“ gelöscht');
+    }
     _changed();
     return true;
   }
@@ -1000,6 +1080,33 @@ class Workbook implements EvalHost {
     }
     _shiftObjects(sh, rows, at, delta);
     _shiftPivots(sh, rows, at, delta);
+    if (tracking) {
+      final lost = [
+        for (final e in sh.cells.entries)
+          if (e.value.raw.isNotEmpty &&
+              mapIdx(rows ? Sheet.rowOf(e.key) : Sheet.colOf(e.key)) == null)
+            e.value.raw,
+      ];
+      if (delta < 0) {
+        final what = rows ? 'Zeile' : 'Spalte';
+        final n = -delta;
+        sh.trackLog.add(
+          '${sh.name}: $n $what${n == 1 ? '' : 'n'} gelöscht'
+          '${lost.isEmpty ? '' : ' (Inhalt: ${lost.take(20).join('; ')})'}',
+        );
+      }
+      final shifted = <int, String>{};
+      sh.base.forEach((k, raw) {
+        final r = Sheet.rowOf(k), c = Sheet.colOf(k);
+        final nv = mapIdx(rows ? r : c);
+        if (nv != null) {
+          shifted[Sheet.key(rows ? c : nv, rows ? nv : r)] = raw;
+        }
+      });
+      sh.base
+        ..clear()
+        ..addAll(shifted);
+    }
     final cells = <int, SheetCell>{};
     sh.cells.forEach((k, cell) {
       final r = Sheet.rowOf(k);
@@ -1234,6 +1341,26 @@ class Workbook implements EvalHost {
     sizes
       ..clear()
       ..addAll(moved);
+    // Der gemerkte Stand zieht seine Formeln genauso nach, sonst gälten sie als geändert.
+    for (final other in sheets) {
+      for (final k in other.base.keys.toList()) {
+        final raw = other.base[k]!;
+        if (!raw.startsWith('=')) continue;
+        try {
+          var changed = false;
+          final n = restructureFormula(
+            FormulaParser.parse(raw.substring(1)),
+            own: other.name,
+            target: sh.name,
+            rows: rows,
+            at: at,
+            delta: delta,
+            onChange: () => changed = true,
+          );
+          if (changed) other.base[k] = '=${formulaText(n)}';
+        } catch (_) {}
+      }
+    }
     for (final other in sheets) {
       for (final c in other.cells.values) {
         if (!c.raw.startsWith('=')) continue;
@@ -1608,6 +1735,7 @@ class Workbook implements EvalHost {
     'v': 1,
     if (names.isNotEmpty) 'nm': names,
     if (active > 0) 'a': active,
+    if (tracking) 'tr': 1,
     's': [
       for (final sh in sheets)
         {
@@ -1622,6 +1750,9 @@ class Workbook implements EvalHost {
                   if (!e.value.style.isDefault) e.value.style.toJson(),
                 ],
           ],
+          if (sh.base.isNotEmpty)
+            'tb': [for (final e in sh.base.entries) [Sheet.colOf(e.key), Sheet.rowOf(e.key), e.value]],
+          if (sh.trackLog.isNotEmpty) 'tl': sh.trackLog,
           if (sh.merges.isNotEmpty)
             'm': [for (final m in sh.merges) [m.c1, m.r1, m.c2, m.r2]],
           if (sh.freezeCols > 0 || sh.freezeRows > 0) 'fz': [sh.freezeCols, sh.freezeRows],
@@ -1653,12 +1784,19 @@ class Workbook implements EvalHost {
     final j = jsonDecode(source) as Map<String, dynamic>;
     final wb = Workbook();
     wb.sheets.clear();
+    wb.tracking = j['tr'] == 1;
     (j['nm'] as Map?)?.forEach((k, v) {
       if (k is String && v is String && validName(k)) wb.names[k] = v;
     });
     for (final s in (j['s'] as List? ?? const [])) {
       final m = (s as Map).cast<String, dynamic>();
       final sh = Sheet((m['n'] as String?) ?? 'Tabelle${wb.sheets.length + 1}');
+      for (final t in (m['tb'] as List? ?? const [])) {
+        if (t is List && t.length == 3 && t[0] is num && t[1] is num) {
+          sh.base[Sheet.key((t[0] as num).toInt(), (t[1] as num).toInt())] = '${t[2]}';
+        }
+      }
+      sh.trackLog.addAll([for (final t in (m['tl'] as List? ?? const [])) '$t']);
       for (final c in (m['c'] as List? ?? const [])) {
         final l = c as List;
         final col = (l[0] as num).toInt();

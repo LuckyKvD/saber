@@ -258,6 +258,21 @@ class GridPainter extends CustomPainter {
       if (cell == null || cell.raw.isEmpty) continue;
       _paintCell(canvas, sh, cell, m.c1, m.r1, mergeRect(m), z, size, spill: false, cf: hasCond ? wb.condAt(si, m.c1, m.r1) : null);
     }
+    // Geleerte Zellen stehen nicht mehr in der Tabelle, ihre Änderung schon.
+    if (wb.tracking) {
+      for (final k in sh.base.keys) {
+        if (sh.cells.containsKey(k)) continue;
+        final c = Sheet.colOf(k), r = Sheet.rowOf(k);
+        if (c >= g.cols || r >= g.rows) continue;
+        canvas.drawRect(
+          cellRect(c, r).deflate(1),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = const Color(0xFF7B1FA2),
+        );
+      }
+    }
 
     // Rahmen
     for (var r = r0; r <= r1; r++) {
@@ -452,6 +467,16 @@ class GridPainter extends CustomPainter {
     if (sh.links.containsKey(Sheet.key(c, r))) {
       final lc = st.color == null && fill == null ? scheme.primary : color;
       style = style.copyWith(color: lc, decoration: TextDecoration.underline, decorationColor: lc);
+    }
+    // Aufgezeichnete Änderung: farbiger Rahmen um die Zelle.
+    if (wb.tracking && sh.changedAt(c, r)) {
+      canvas.drawRect(
+        rect.deflate(1),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = const Color(0xFF7B1FA2),
+      );
     }
     // Kommentar: kleines Dreieck in der rechten oberen Ecke.
     if (sh.notes.containsKey(Sheet.key(c, r))) {

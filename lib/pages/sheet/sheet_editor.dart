@@ -2106,32 +2106,37 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             PopupMenuButton<String>(
               onSelected: _onMenu,
               itemBuilder: (_) => [
+                // Gleiche Reihenfolge wie in Dokumente: Suchen, Kommentare,
+                // Änderungen, Bearbeiten, Prüfen/KI, Ausgabe.
+                const PopupMenuItem(value: 'find', child: Text('Suchen und Ersetzen …')),
                 const PopupMenuItem(value: 'note', child: Text('Kommentar …')),
                 const PopupMenuItem(value: 'notes', child: Text('Alle Kommentare …')),
+                const PopupMenuDivider(),
+                CheckedPopupMenuItem(value: 'track', checked: _wb?.tracking ?? false, child: const Text('Änderungen aufzeichnen')),
+                const PopupMenuItem(value: 'changes', child: Text('Änderungen prüfen …')),
+                const PopupMenuDivider(),
                 const PopupMenuItem(value: 'link', child: Text('Hyperlink …')),
                 if (_wb?.linkAt(_si, _ac, _ar) != null) const PopupMenuItem(value: 'link-open', child: Text('Hyperlink öffnen')),
+                const PopupMenuItem(value: 'image', child: Text('Bild einfügen …')),
+                const PopupMenuItem(value: 'm-fill', child: Text('Ausfüllen …')),
+                const PopupMenuItem(value: 'pastesp', child: Text('Einfügen speziell …')),
+                const PopupMenuItem(value: 'sort', child: Text('Sortieren …')),
+                const PopupMenuItem(value: 'filter', child: Text('Filter ein/aus')),
+                const PopupMenuItem(value: 'pivot', child: Text('Pivot-Tabelle …')),
+                const PopupMenuItem(value: 'valid', child: Text('Datenüberprüfung / Dropdown …')),
+                const PopupMenuItem(value: 'names', child: Text('Benannte Bereiche …')),
+                const PopupMenuItem(value: 'm-prot', child: Text('Schutz …')),
+                const PopupMenuItem(value: 'freeze', child: Text('Fenster fixieren …')),
+                const PopupMenuItem(value: 'm-size', child: Text('Spaltenbreite / Zeilenhöhe …')),
                 const PopupMenuItem(value: 'm-zoom', child: Text('Zoom …')),
-                PopupMenuItem(value: 'm-fill', child: Text('Ausfüllen …')),
-                PopupMenuItem(value: 'pastesp', child: Text('Einfügen speziell …')),
-                PopupMenuItem(value: 'find', child: Text('Suchen und Ersetzen …')),
-                PopupMenuItem(value: 'valid', child: Text('Datenüberprüfung / Dropdown …')),
-                PopupMenuItem(value: 'image', child: Text('Bild einfügen …')),
-                PopupMenuDivider(),
-                PopupMenuItem(value: 'names', child: Text('Benannte Bereiche …')),
-                PopupMenuItem(value: 'm-prot', child: Text('Schutz …')),
-                PopupMenuItem(value: 'freeze', child: Text('Fenster fixieren …')),
-                PopupMenuItem(value: 'sort', child: Text('Sortieren …')),
-                PopupMenuItem(value: 'filter', child: Text('Filter ein/aus')),
-                PopupMenuItem(value: 'pivot', child: Text('Pivot-Tabelle …')),
-                PopupMenuItem(value: 'spell', child: Text('Rechtschreibung prüfen …')),
-                PopupMenuItem(value: 'ai', child: Text('KI: Auswahl prüfen …')),
-                PopupMenuItem(value: 'ai-new', child: Text('KI: Tabelle erstellen …')),
-                PopupMenuItem(value: 'ai-rework', child: Text('KI: Tabelle umarbeiten …')),
-                PopupMenuDivider(),
-                PopupMenuItem(value: 'm-clear', child: Text('Löschen …')),
-                PopupMenuItem(value: 'm-size', child: Text('Spaltenbreite / Zeilenhöhe …')),
-                PopupMenuDivider(),
-                PopupMenuItem(value: 'm-out', child: Text('Drucken / Exportieren …')),
+                const PopupMenuItem(value: 'm-clear', child: Text('Löschen …')),
+                const PopupMenuDivider(),
+                const PopupMenuItem(value: 'spell', child: Text('Rechtschreibung prüfen …')),
+                const PopupMenuItem(value: 'ai', child: Text('KI: Auswahl prüfen …')),
+                const PopupMenuItem(value: 'ai-new', child: Text('KI: Tabelle erstellen …')),
+                const PopupMenuItem(value: 'ai-rework', child: Text('KI: Tabelle umarbeiten …')),
+                const PopupMenuDivider(),
+                const PopupMenuItem(value: 'm-out', child: Text('Drucken / Exportieren …')),
               ],
             ),
         ])],
@@ -2417,6 +2422,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         unawaited(_noteDialog());
       case 'notes':
         unawaited(_noteList());
+      case 'track':
+        unawaited(_toggleTracking());
+      case 'changes':
+        unawaited(_reviewChanges());
       case 'link':
         unawaited(_linkDialog());
       case 'link-open':
@@ -3746,6 +3755,116 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       return sh.currentRegion(_ac, _ar);
     }
     return _rng;
+  }
+
+  Future<void> _toggleTracking() async {
+    _commit();
+    final wb = _wb!;
+    if (!wb.tracking) {
+      _pushUndo();
+      wb.startTracking();
+    } else if (wb.trackedChanges().isNotEmpty || wb.sheets.any((s) => s.trackLog.isNotEmpty)) {
+      final action = await showDialog<String>(
+        useRootNavigator: false,
+        context: context,
+        builder: (d) => AlertDialog(
+          title: const Text('Aufzeichnung beenden?'),
+          content: const Text('Es gibt noch offene Änderungen.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(d).pop(), child: const Text('Abbrechen')),
+            TextButton(onPressed: () => Navigator.of(d).pop('reject'), child: const Text('Verwerfen')),
+            FilledButton(onPressed: () => Navigator.of(d).pop('accept'), child: const Text('Übernehmen')),
+          ],
+        ),
+      );
+      if (action == null || !mounted) return;
+      _pushUndo();
+      if (action == 'reject') {
+        for (final change in wb.trackedChanges()) {
+          wb.rejectChange(change);
+        }
+      }
+      wb.stopTracking();
+    } else {
+      _pushUndo();
+      wb.stopTracking();
+    }
+    _touch();
+    setState(_syncField);
+  }
+
+  /// Aufgezeichnete Änderungen einzeln oder alle annehmen bzw. ablehnen.
+  Future<void> _reviewChanges() async {
+    _commit();
+    await showDialog<void>(
+      useRootNavigator: false,
+      context: context,
+      builder: (dc) => StatefulBuilder(
+        builder: (dc, set) {
+          final wb = _wb!;
+          final items = wb.trackedChanges();
+          final log = [for (final s in wb.sheets) ...s.trackLog];
+          void apply(void Function() change) {
+            _pushUndo();
+            change();
+            _touch();
+            setState(_syncField);
+            set(() {});
+          }
+
+          String show(String raw) => raw.isEmpty ? '(leer)' : raw;
+          return AlertDialog(
+            title: Text('Änderungen (${items.length})'),
+            content: SizedBox(
+              width: 420,
+              child: !wb.tracking
+                  ? const Text('Zum Aufzeichnen im Menü „Änderungen aufzeichnen“ einschalten.')
+                  : ListView(
+                      shrinkWrap: true,
+                      children: [
+                        if (items.isEmpty && log.isEmpty) const Text('Keine Änderungen.'),
+                        for (var i = 0; i < items.length; i++)
+                          ListTile(
+                            key: Key('sheet-change-$i'),
+                            dense: true,
+                            title: Text('${wb.sheets[items[i].sheet].name} · ${wb.refText(items[i].sheet, items[i].col, items[i].row, items[i].col, items[i].row).split('!').last.replaceAll(r'$', '')}'),
+                            subtitle: Text('${show(items[i].before)} → ${show(items[i].after)}', maxLines: 3, overflow: TextOverflow.ellipsis),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(key: Key('sheet-change-ok-$i'), tooltip: 'Annehmen', icon: const Icon(Icons.check), onPressed: () => apply(() => wb.acceptChange(items[i]))),
+                                IconButton(key: Key('sheet-change-no-$i'), tooltip: 'Ablehnen', icon: const Icon(Icons.close), onPressed: () => apply(() => wb.rejectChange(items[i]))),
+                              ],
+                            ),
+                          ),
+                        for (final line in log) Padding(padding: const EdgeInsets.only(top: 8), child: Text(line)),
+                        if (log.isNotEmpty)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: Text('Gelöschte Zeilen, Spalten und Blätter lassen sich nur über „Rückgängig“ zurückholen.'),
+                          ),
+                      ],
+                    ),
+            ),
+            actions: [
+              if (items.isNotEmpty)
+                TextButton(onPressed: () => apply(() => items.forEach(wb.rejectChange)), child: const Text('Alle ablehnen')),
+              if (items.isNotEmpty || log.isNotEmpty)
+                TextButton(
+                  onPressed: () => apply(() {
+                    items.forEach(wb.acceptChange);
+                    for (final s in wb.sheets) {
+                      s.trackLog.clear();
+                    }
+                  }),
+                  child: const Text('Alle annehmen'),
+                ),
+              TextButton(onPressed: () => Navigator.of(dc).pop(), child: const Text('Schließen')),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   void _toggleFilter() {

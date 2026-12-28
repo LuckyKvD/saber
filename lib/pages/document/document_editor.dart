@@ -512,6 +512,16 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           await _reviewChanges();
         case 'notes':
           await _manageEmbeds(docFootnoteEmbed);
+        case 'find':
+          setState(() => _finding = true);
+        case 'comment':
+          await _insertTextEmbed(_controller!, docCommentEmbed);
+        case 'setup':
+          await _pageSetup();
+        case 'spell':
+          await _checkSpelling();
+        case 'ai':
+          await _ai();
         case 'comments':
           await _manageEmbeds(docCommentEmbed);
         case 'marks':
@@ -1091,26 +1101,34 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             onPressed: c == null ? null : _checkSpelling,
           ),
           PopupMenuButton<String>(
-            tooltip: 'Exportieren, teilen und mehr',
-            icon: const Icon(Icons.ios_share),
+            icon: const Icon(Icons.more_vert),
             onSelected: _export,
+            // Gleiche Reihenfolge wie in Tabelle: Suchen, Kommentare,
+            // Änderungen, Bearbeiten, Prüfen/KI, Ausgabe.
             itemBuilder: (_) => [
+              const PopupMenuItem(value: 'find', child: Text('Suchen und Ersetzen …')),
+              const PopupMenuItem(value: 'comment', child: Text('Kommentar …')),
+              const PopupMenuItem(value: 'comments', child: Text('Alle Kommentare …')),
+              const PopupMenuDivider(),
               CheckedPopupMenuItem(value: 'track', checked: _doc.trackChanges, child: const Text('Änderungen aufzeichnen')),
               const PopupMenuItem(value: 'changes', child: Text('Änderungen prüfen …')),
+              const PopupMenuDivider(),
               const PopupMenuItem(value: 'styles', child: Text('Formatvorlagen …')),
               const PopupMenuItem(value: 'columns', child: Text('Spalten …')),
-              const PopupMenuDivider(),
-              const PopupMenuItem(value: 'word', child: Text('Als Word-Datei (.docx) teilen')),
-              const PopupMenuItem(value: 'odt', child: Text('Als OpenDocument-Datei (.odt) teilen')),
-              const PopupMenuItem(value: 'pdf', child: Text('Drucken / als PDF speichern')),
-              const PopupMenuDivider(),
-              const PopupMenuItem(value: 'template', child: Text('Als Vorlage speichern …')),
+              const PopupMenuItem(value: 'setup', child: Text('Seite einrichten …')),
               const PopupMenuItem(value: 'toc', child: Text('Inhaltsverzeichnis erstellen / aktualisieren')),
               const PopupMenuItem(value: 'index', child: Text('Stichwortverzeichnis erstellen / aktualisieren')),
               const PopupMenuItem(value: 'notes', child: Text('Fußnoten verwalten …')),
-              const PopupMenuItem(value: 'comments', child: Text('Kommentare …')),
               const PopupMenuItem(value: 'marks', child: Text('Stichwörter verwalten …')),
               const PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'spell', child: Text('Rechtschreibung prüfen …')),
+              const PopupMenuItem(value: 'ai', child: Text('KI: Text bearbeiten …')),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'pdf', child: Text('Drucken / als PDF speichern')),
+              const PopupMenuItem(value: 'word', child: Text('Als Word-Datei (.docx) teilen')),
+              const PopupMenuItem(value: 'odt', child: Text('Als OpenDocument-Datei (.odt) teilen')),
+              const PopupMenuItem(value: 'template', child: Text('Als Vorlage speichern …')),
             ],
           ),
         ])],
