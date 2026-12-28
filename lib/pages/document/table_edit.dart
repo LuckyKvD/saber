@@ -176,7 +176,7 @@ void insertTableObject(
   List<DocTableRow>? data,
 }) {
   final m = doc.margins;
-  final textW = DocLayout.pageW - (m.left + m.right) * DocLayout.ptPerCm;
+  final textW = doc.pageW - (m.left + m.right) * DocLayout.ptPerCm;
   final id = newDocImageId();
   final tid = newTableId();
   doc.images[id] = DocImage(

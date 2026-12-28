@@ -540,8 +540,8 @@ class DocLayout {
     this._cache,
   );
 
-  static const pageW = 595.28;
-  static const pageH = 841.89;
+  double get pageW => doc.pageW;
+  double get pageH => doc.pageH;
   static const ptPerCm = 28.3465;
   static const lineHeight = 1.15;
   static const headerDist = 1.25 * ptPerCm;
@@ -1952,7 +1952,7 @@ class DocLayout {
     List<(int, int)>? spell,
   }) {
     canvas.drawRect(
-      const Rect.fromLTWH(0, 0, pageW, pageH),
+      Rect.fromLTWH(0, 0, pageW, pageH),
       Paint()..color = const Color(0xFFFFFFFF),
     );
     if (guides) {

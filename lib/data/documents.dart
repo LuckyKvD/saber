@@ -324,6 +324,19 @@ class FederDoc {
 
   bool get hasInk => ink.values.any((l) => l.isNotEmpty);
 
+  /// Seitenmaße in Punkt (Hochformat A4 ist Standard; breiter als hoch = Querformat).
+  double pageW = a4W, pageH = a4H;
+  static const a4W = 595.28, a4H = 841.89;
+  static const minSide = 200.0, maxSide = 2400.0;
+
+  /// Setzt die Seitenmaße; fast genau A4 wird zu A4.
+  void setPage(double w, double h) {
+    double side(double v) => v.clamp(minSide, maxSide).toDouble();
+    double snap(double v) => (v - a4W).abs() < 6 ? a4W : ((v - a4H).abs() < 6 ? a4H : side(v));
+    pageW = snap(w);
+    pageH = snap(h);
+  }
+
   /// Gleiches Dokument mit anderem Text (teilt Kopfzeilen und Bilder).
   FederDoc withDelta(List<dynamic> d) => FederDoc(
     delta: d,
@@ -335,7 +348,7 @@ class FederDoc {
     firstDiff: firstDiff,
     images: images,
     ink: ink,
-  );
+  )..setPage(pageW, pageH);
 
   /// Kopie für ein neues Dokument aus einer Vorlage: `{Datum}` (und im Text auch
   /// `{Tagesdatum}`) wird durch das heutige Datum ersetzt.
@@ -393,6 +406,7 @@ class FederDoc {
   String _encode(List<Uint8List>? blobs) => jsonEncode({
     'v': 2,
     'm': margins.toJson(),
+    if (pageW != a4W || pageH != a4H) 'pg': [pageW, pageH],
     'd': delta,
     if (header.isNotEmpty) 'hd': header,
     if (headerFirst.isNotEmpty) 'h1': headerFirst,
@@ -432,7 +446,8 @@ class FederDoc {
         ];
       }
     }
-    return FederDoc(
+    final pg = json['pg'];
+    final doc = FederDoc(
       ink: inkOut,
       delta: _list(json['d']),
       margins: DocMargins.fromJson(json['m']),
@@ -443,6 +458,8 @@ class FederDoc {
       firstDiff: json['fx'] == true,
       images: im,
     );
+    if (pg is List && pg.length == 2) doc.setPage((pg[0] as num).toDouble(), (pg[1] as num).toDouble());
+    return doc;
   }
 }
 

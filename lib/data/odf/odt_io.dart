@@ -78,6 +78,7 @@ class _OdtReader {
   var _n = 0;
   var skippedImages = 0, skippedObjects = 0, skippedToc = 0;
   var margins = const DocMargins();
+  final _paper = FederDoc();
   var _inCell = false;
   int? _headingLevel;
 
@@ -108,7 +109,7 @@ class _OdtReader {
       footerFirst: hf.footerFirst,
       firstDiff: hf.firstDiff,
       images: images,
-    );
+    )..setPage(_paper.pageW, _paper.pageH);
     return OdtImportResult(doc, notes);
   }
 
@@ -215,9 +216,7 @@ class _OdtReader {
       right: cm('margin-right', 2.0),
     );
     final w = odfCm(odfAttr(pp, 'page-width')), h = odfCm(odfAttr(pp, 'page-height'));
-    if (w != null && h != null && ((w - 21.0).abs() > 0.3 || (h - 29.7).abs() > 0.3)) {
-      notes.add('Das Papierformat ist nicht A4. Feder verwendet immer A4.');
-    }
+    if (w != null && h != null) _paper.setPage(w / 2.54 * 72, h / 2.54 * 72);
   }
 
   static String? _fontFor(String? name) {
@@ -830,7 +829,7 @@ abstract class OdtExport {
 
   static Map<String, List<int>> parts(FederDoc doc) {
     final ctx = _Ctx(doc.images);
-    final contentW = DocLayout.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
+    final contentW = doc.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
 
     final hdr = doc.header.isNotEmpty ? _paragraphs(parseDelta(doc.header), ctx, hf: true, maxImageW: contentW) : '';
     final ftr = doc.footer.isNotEmpty ? _paragraphs(parseDelta(doc.footer), ctx, hf: true, maxImageW: contentW) : '';
@@ -846,7 +845,7 @@ abstract class OdtExport {
         '<office:body><office:text>$body</office:text></office:body></office:document-content>';
 
     final pageLayout =
-        '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" '
+        '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="${_n(doc.pageW / 72 * 2.54)}cm" fo:page-height="${_n(doc.pageH / 72 * 2.54)}cm" style:print-orientation="${doc.pageW > doc.pageH ? 'landscape' : 'portrait'}" '
         'fo:margin-top="${_n(m.top)}cm" fo:margin-bottom="${_n(m.bottom)}cm" fo:margin-left="${_n(m.left)}cm" fo:margin-right="${_n(m.right)}cm"/></style:page-layout>';
     final master = StringBuffer('<style:master-page style:name="Standard" style:page-layout-name="pm1"');
     if (doc.firstDiff) master.write(' style:next-style-name="Standard"');

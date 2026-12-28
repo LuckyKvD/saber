@@ -232,7 +232,7 @@ abstract class DocToc {
       at = insertAtLine.clamp(0, ls.length);
     }
     final rest = [...ls]..removeRange(at, at + removeCount);
-    final contentW = DocLayout.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
+    final contentW = doc.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
     final heads = headings(ls);
     // Zeilennummern der Überschriften im Dokument OHNE altes Verzeichnis
     final restHeads = headings(rest);
@@ -367,7 +367,7 @@ abstract class DocIndex {
       at = insertAtLine.clamp(0, ls.length);
     }
     final rest = [...ls]..removeRange(at, at + removeCount);
-    final contentW = DocLayout.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
+    final contentW = doc.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
     final ms = marks(rest);
     var pages = <int, int>{for (final m in ms) m.$1: 1};
     var result = rest;

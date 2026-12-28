@@ -317,7 +317,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (l == null || !_scroll.hasClients) return;
     final caret = l.caretRect(c.selection.extentOffset);
     if (caret == null) return;
-    final k = _sheetW / DocLayout.pageW;
+    final k = _sheetW / widget.doc.pageW;
     final extent = _pageExtent;
     final y = caret.page * extent + caret.rect.top * k + 8;
     final h = caret.rect.height * k;
@@ -331,7 +331,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   }
 
   double get _sheetW => math.min(_viewW - 16, 900.0) * _zoom;
-  double get _pageH => _sheetW * DocLayout.pageH / DocLayout.pageW;
+  double get _pageH => _sheetW * widget.doc.pageH / widget.doc.pageW;
   double get _pageExtent => _pageH + _gap;
 
   // ------------------------------------------------------- Eingabesystem
@@ -740,7 +740,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     }
   }
 
-  Offset _toPt(Offset local) => local / (_sheetW / DocLayout.pageW);
+  Offset _toPt(Offset local) => local / (_sheetW / widget.doc.pageW);
 
   // Auswahl-Zustand
   var _toolbarVisible = false;
@@ -878,7 +878,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void _longMove(int page, Offset local) {
     final meta = _imgDrag;
     if (meta != null) {
-      final d = (local - _imgDragLocal) / (_sheetW / DocLayout.pageW);
+      final d = (local - _imgDragLocal) / (_sheetW / widget.doc.pageW);
       meta.x = _imgDragStart.dx + d.dx;
       meta.y = _imgDragStart.dy + d.dy;
       _imagesChanged(notify: false, fast: true);
@@ -1203,7 +1203,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (cell == null || l == null) return const [];
     final tc = _geom((offset: cell.offset, col: cell.col, obj: cell.obj, row: cell.row));
     if (tc == null) return const [];
-    final k = _sheetW / DocLayout.pageW;
+    final k = _sheetW / widget.doc.pageW;
     final sy = _scroll.hasClients ? _scroll.offset : 0.0;
     final px = _pageLeft + tc.rect.left * k;
     final py = 8 + tc.page * _pageExtent + tc.rect.top * k - sy;
@@ -1494,7 +1494,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (m == null || m.mode == mode) return;
     if (m.mode == 'inline' && mode != 'inline') {
       final dm = widget.doc.margins;
-      final textW = DocLayout.pageW - (dm.left + dm.right) * DocLayout.ptPerCm;
+      final textW = widget.doc.pageW - (dm.left + dm.right) * DocLayout.ptPerCm;
       m.hrel = 'margin';
       m.vrel = 'para';
       m.x = math.max(0, textW - m.wPt); // zunächst rechts am Textrand
@@ -1560,7 +1560,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final m = _opMeta;
     if (m == null) return;
     final d = (_stackLocal(pointerGlobal) - _opCenter).distance;
-    final w = (_opW * d / _opD0).clamp(m.isTable ? 80.0 : 10.0, DocLayout.pageW * 2).toDouble();
+    final w = (_opW * d / _opD0).clamp(m.isTable ? 80.0 : 10.0, widget.doc.pageW * 2).toDouble();
     if (m.isTable) {
       // Höhe ergibt sich aus dem Inhalt; die linke obere Ecke bleibt stehen
       m.wPt = w;
@@ -1580,12 +1580,12 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void _opStretch(Offset side, Offset pointerGlobal) {
     final m = _opMeta;
     if (m == null || m.isTable) return;
-    final k = _sheetW / DocLayout.pageW;
+    final k = _sheetW / widget.doc.pageW;
     final local = _rot(_stackLocal(pointerGlobal) - _opCenter, -m.rot);
     // Die gegenüberliegende Seite bleibt stehen.
     final half = (side.dx != 0 ? _opW : _opH) * k / 2;
     final along = side.dx != 0 ? local.dx * side.dx : local.dy * side.dy;
-    final size = ((along + half) / k).clamp(10.0, DocLayout.pageW * 2).toDouble();
+    final size = ((along + half) / k).clamp(10.0, widget.doc.pageW * 2).toDouble();
     if (side.dx != 0) {
       m.wPt = size;
     } else {
@@ -1657,7 +1657,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   void _opMove(Offset deltaView) {
     final m = _opMeta;
     if (m == null || !m.isFree) return;
-    final k = _sheetW / DocLayout.pageW;
+    final k = _sheetW / widget.doc.pageW;
     m.x += deltaView.dx / k;
     m.y += deltaView.dy / k;
     _imagesChanged(notify: false, fast: true);
@@ -1676,13 +1676,13 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final at = l.imageAtOffset(o);
     final meta = at == null ? null : widget.doc.images[at.image.id];
     if (at == null || meta == null) return const [];
-    final k = _sheetW / DocLayout.pageW;
+    final k = _sheetW / widget.doc.pageW;
     final sy = _scroll.hasClients ? _scroll.offset : 0.0;
     // über den Seitenrand hinaus verschobene Bilder: auf der Seite zeigen, auf der ihre Mitte liegt
     var r = at.image.rect;
     var shownPage = at.page;
-    while (r.center.dy >= DocLayout.pageH && shownPage < l.pages.length - 1) {
-      r = r.shift(const Offset(0, -DocLayout.pageH));
+    while (r.center.dy >= widget.doc.pageH && shownPage < l.pages.length - 1) {
+      r = r.shift(const Offset(0, -widget.doc.pageH));
       shownPage++;
     }
     final c = Offset(
@@ -1851,14 +1851,14 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   Offset? _viewPos(int docOffset) {
     final cr = _layout?.caretRect(docOffset);
     if (cr == null) return null;
-    final k = _sheetW / DocLayout.pageW;
+    final k = _sheetW / widget.doc.pageW;
     final sy = _scroll.hasClients ? _scroll.offset : 0.0;
     return Offset(_pageLeft + cr.rect.left * k, 8 + cr.page * _pageExtent + cr.rect.bottom * k - sy);
   }
 
   double _lineH(int docOffset) {
     final cr = _layout?.caretRect(docOffset);
-    return cr == null ? 20 : cr.rect.height * (_sheetW / DocLayout.pageW);
+    return cr == null ? 20 : cr.rect.height * (_sheetW / widget.doc.pageW);
   }
 
   bool _handleBase = false;
@@ -1883,7 +1883,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         _scroll.jumpTo(math.min(_scroll.position.maxScrollExtent, _scroll.offset + 14));
       }
     }
-    final k = _sheetW / DocLayout.pageW;
+    final k = _sheetW / widget.doc.pageW;
     final sy = _scroll.hasClients ? _scroll.offset : 0.0;
     final vy = lp.dy - 26 + sy - 8; // Finger liegt unter der Textzeile
     final page = (vy / _pageExtent).floor().clamp(0, l.pages.length - 1);
@@ -2106,7 +2106,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
   }
 
   Widget _page(DocLayout l, int i, double w) {
-    final h = w * DocLayout.pageH / DocLayout.pageW;
+    final h = w * widget.doc.pageH / widget.doc.pageW;
     final ink = widget.ink;
     final inking = ink != null && ink.active;
     final sheet = Material(
@@ -2119,7 +2119,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
       ),
     );
     if (inking) {
-      final k = DocLayout.pageW / w;
+      final k = widget.doc.pageW / w;
       return Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (e) {
@@ -2154,7 +2154,7 @@ class _EditPagePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / DocLayout.pageW);
+    canvas.scale(size.width / widget.doc.pageW);
     final s = state.c.selection;
     layout.paintPage(
       canvas,

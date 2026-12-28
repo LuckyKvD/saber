@@ -620,7 +620,7 @@ abstract class DocxExport {
   }) {
     final c = ctx ?? _DocxCtx(doc?.images ?? {});
     final r = rels ?? _Rels();
-    final contentW = DocLayout.pageW - (m.left + m.right) * DocLayout.ptPerCm;
+    final contentW = (doc?.pageW ?? FederDoc.a4W) - (m.left + m.right) * DocLayout.ptPerCm;
     final body = StringBuffer(_paragraphs(paras, c, r, maxImageW: contentW));
     body.write('<w:sectPr>');
     for (final e in hfRefs.entries) {
@@ -629,7 +629,7 @@ abstract class DocxExport {
       body.write('<w:${parts[0]}Reference w:type="${parts[1]}" r:id="${e.value}"/>');
     }
     body.write(
-      '<w:pgSz w:w="11906" w:h="16838"/>'
+      '${_pgSz(doc?.pageW ?? FederDoc.a4W, doc?.pageH ?? FederDoc.a4H)}'
       '<w:pgMar w:top="${_twips(m.top)}" w:right="${_twips(m.right)}" '
       'w:bottom="${_twips(m.bottom)}" w:left="${_twips(m.left)}" '
       'w:header="709" w:footer="709" w:gutter="0"/>'
@@ -638,6 +638,9 @@ abstract class DocxExport {
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<w:document $_ns><w:body>$body</w:body></w:document>';
   }
+
+  static String _pgSz(double w, double h) =>
+      '<w:pgSz w:w="${(w * 20).round()}" w:h="${(h * 20).round()}"${w > h ? ' w:orient="landscape"' : ''}/>';
 
   /// Inhalt der .docx-Datei als Dateiname → Bytes.
   static Map<String, List<int>> parts(FederDoc doc) {
@@ -649,7 +652,7 @@ abstract class DocxExport {
 
     void hfPart(String kind, String type, List<dynamic> delta, int n) {
       final rels = _Rels();
-      final contentW = DocLayout.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
+      final contentW = doc.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
       final xml = _paragraphs(parseDelta(delta), ctx, rels, hf: true, maxImageW: contentW);
       final root = kind == 'header' ? 'hdr' : 'ftr';
       final name = '$kind$n.xml';
@@ -908,7 +911,7 @@ abstract class PdfExport {
       }
       for (final footer in [false, true]) {
         final hf = layout.hfLayoutFor(footer, pg);
-        final originY = footer ? DocLayout.pageH - DocLayout.headerDist - hf.height : DocLayout.headerDist;
+        final originY = footer ? doc.pageH - DocLayout.headerDist - hf.height : DocLayout.headerDist;
         for (var i = 0; i < hf.paras.length; i++) {
           final lp = hf.paras[i];
           addPara(lp, 0, lp.lineHeights.length, left + lp.x, originY + hf.ys[i]);
@@ -931,7 +934,7 @@ abstract class PdfExport {
 
       pdf.addPage(
         pw.Page(
-          pageFormat: PdfPageFormat.a4,
+          pageFormat: PdfPageFormat(doc.pageW, doc.pageH),
           margin: pw.EdgeInsets.zero,
           build: (ctx) {
             pw.Font fontOf(DocRun r, bool bold) {
@@ -940,13 +943,13 @@ abstract class PdfExport {
             }
 
             return pw.SizedBox(
-              width: DocLayout.pageW,
-              height: DocLayout.pageH,
+              width: doc.pageW,
+              height: doc.pageH,
               child: pw.Stack(
                 overflow: pw.Overflow.visible,
                 children: [
                   pw.CustomPaint(
-                    size: const PdfPoint(DocLayout.pageW, DocLayout.pageH),
+                    size: PdfPoint(doc.pageW, doc.pageH),
                     painter: (canvas, size) {
                       for (final c in cellRects) {
                         final r = c.rect;
@@ -1017,7 +1020,7 @@ abstract class PdfExport {
                   // den Seiteninhalt geschrieben, nicht als abtrennbare Anmerkung.
                   if (withInk && (doc.ink[pg]?.isNotEmpty ?? false))
                     pw.CustomPaint(
-                      size: const PdfPoint(DocLayout.pageW, DocLayout.pageH),
+                      size: PdfPoint(doc.pageW, doc.pageH),
                       painter: (canvas, size) {
                         for (final st in doc.ink[pg]!) {
                           final v = st.pts;

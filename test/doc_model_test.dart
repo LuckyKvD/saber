@@ -9,6 +9,8 @@ import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/data/odf/odt_io.dart';
+import 'package:saber/data/doc_import.dart';
 
 DocImage _img({String mode = 'inline', double rot = 0}) => DocImage(
   data: Uint8List.fromList(List.generate(300, (i) => (i * 7) % 256)),
@@ -512,6 +514,18 @@ void main() {
     await show();
     expect(find.byKey(const Key('extern-to-feder')), findsOneWidget);
     expect(find.textContaining('Liste.xlsx'), findsOneWidget);
+  });
+
+  test('Papierformat und Querformat bleiben in Feder, Word und OpenDocument erhalten', () {
+    final doc = FederDoc(delta: [
+      {'insert': 'Text\n'},
+    ])..setPage(612, 396);
+    for (final back in [FederDoc.fromBytes(doc.toBytes()), DocxImport.parse(DocxExport.bytes(doc)).doc, OdtImport.parse(OdtExport.build(doc)).doc]) {
+      expect([back.pageW, back.pageH], [closeTo(612, 1), closeTo(396, 1)]);
+    }
+    final lay = DocLayout.build(doc);
+    expect(lay.pageW, 612);
+    expect(FederDoc().pageW, FederDoc.a4W);
   });
 }
 

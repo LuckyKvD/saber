@@ -370,7 +370,7 @@ class _MailReadPageState extends State<MailReadPage> {
                 onTap: () => Navigator.pop(ctx, 'feder'),
               ),
             if (!SpecialFiles.handles(a.name, a.mime))
-            ListTile(leading: const Icon(Icons.visibility_outlined), title: const Text('In Feder öffnen'), subtitle: const Text('PDF und Bilder im Betrachter, Word/Excel als Feder-Kopie'), onTap: () => Navigator.pop(ctx, 'feder')),
+            ListTile(leading: const Icon(Icons.visibility_outlined), title: const Text('In Feder öffnen'), subtitle: const Text('PDF und Bilder im Betrachter, Word, Excel und OpenDocument in die Ablage'), onTap: () => Navigator.pop(ctx, 'feder')),
             ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Mit anderer App öffnen'), onTap: () => Navigator.pop(ctx, 'open')),
             ListTile(leading: const Icon(Icons.note_add_outlined), title: const Text('Text in Dokument oder Tabelle übernehmen'), subtitle: const Text('docx, xlsx, pdf, txt, csv, html'), onTap: () => Navigator.pop(ctx, 'extract')),
             ListTile(leading: const Icon(Icons.save_alt), title: const Text('Speichern unter …'), onTap: () => Navigator.pop(ctx, 'save')),

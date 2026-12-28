@@ -42,7 +42,7 @@ void main() {
 
   // Seitenpunkt -> Bildschirmpunkt (800 px breit, Blatt 784 px, oben 8 px Rand)
   Offset view(Offset pt) {
-    final k = 784 / DocLayout.pageW;
+    final k = 784 / FederDoc.a4W;
     return Offset(8 + pt.dx * k, 8 + pt.dy * k);
   }
 

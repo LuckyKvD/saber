@@ -194,7 +194,7 @@ void main() {
       ),
     );
     await tester.pump();
-    final k = 784 / DocLayout.pageW;
+    final k = 784 / FederDoc.a4W;
     Offset view(Offset pt) => Offset(8 + pt.dx * k, 8 + pt.dy * k);
 
     final off = layout!.starts[1]; // erste Tabellenzeile
@@ -301,7 +301,7 @@ void main() {
       ),
     );
     await tester.pump();
-    final k = 784 / DocLayout.pageW;
+    final k = 784 / FederDoc.a4W;
     Offset view(Offset pt) => Offset(8 + pt.dx * k, 8 + pt.dy * k);
 
     final cell = layout!.objCell('o', 1, 1)!;
@@ -337,7 +337,7 @@ void main() {
       mode: 'wrap',
       hrel: 'margin',
       vrel: 'para',
-      y: -DocLayout.pageH,
+      y: -FederDoc.a4H,
       rows: [
         DocTableRow(table: 'o', widths: [0.5, 0.5], cells: [_cell('a'), _cell('b')]),
       ],
@@ -357,7 +357,7 @@ void main() {
     final r = lay.reanchorFor(at);
     expect(r, isNotNull, reason: 'Anker muss wandern');
     expect(r!.offset, lay.starts[0]);
-    expect(r.y, greaterThan(DocLayout.pageH * 0.5));
+    expect(r.y, greaterThan(FederDoc.a4H * 0.5));
   });
 
   testWidgets('Tabellen-Objekt: lang drücken und ziehen verschiebt die Tabelle', (tester) async {
@@ -385,7 +385,7 @@ void main() {
       ),
     );
     await tester.pump();
-    final k = 784 / DocLayout.pageW;
+    final k = 784 / FederDoc.a4W;
     final cell = layout!.objCell('o', 1, 1)!;
     final start = Offset(8 + cell.rect.center.dx * k, 8 + cell.rect.center.dy * k);
     final x0 = doc.images['o']!.x;

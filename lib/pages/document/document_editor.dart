@@ -1,4 +1,6 @@
+import 'dart:math' as math;
 import 'package:saber/data/extern/extern_files.dart';
+import 'package:saber/data/paper.dart';
 import 'package:saber/components/pdf_print.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -198,15 +200,34 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       'Links': TextEditingController(text: m.left.toString()),
       'Rechts': TextEditingController(text: m.right.toString()),
     };
+    final startName = paperName(_doc.pageW, _doc.pageH);
+    var paper = startName ?? '';
+    var landscape = _doc.pageW > _doc.pageH;
     final ok = await showDialog<String>(useRootNavigator: false, 
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => StatefulBuilder(builder: (c, set) => AlertDialog(
         title: const Text('Seite einrichten'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text('Papier', style: Theme.of(c).textTheme.titleSmall),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final name in paperFormats.keys)
+                    ChoiceChip(key: Key('paper-$name'), label: Text(name), selected: paper == name, onSelected: (_) => set(() => paper = name)),
+                  if (startName == null) ChoiceChip(label: const Text('Wie bisher'), selected: paper.isEmpty, onSelected: (_) => set(() => paper = '')),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<bool>(
+                segments: const [ButtonSegment(value: false, label: Text('Hoch')), ButtonSegment(value: true, label: Text('Quer'))],
+                selected: {landscape},
+                onSelectionChanged: (v) => set(() => landscape = v.first),
+              ),
+              const SizedBox(height: 16),
               Text('Ränder (cm)', style: Theme.of(c).textTheme.titleSmall),
               Row(
                 children: [
@@ -236,7 +257,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           TextButton(onPressed: () => Navigator.of(c).pop('no'), child: const Text('Abbrechen')),
           TextButton(onPressed: () => Navigator.of(c).pop('ok'), child: const Text('OK')),
         ],
-      ),
+      )),
     );
     if (ok == 'hf') {
       if (!mounted) return;
@@ -262,6 +283,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
         left: v('Links', m.left),
         right: v('Rechts', m.right),
       );
+      final size = paperFormats[paper] ?? (_doc.pageW, _doc.pageH);
+      final short = math.min(size.$1, size.$2), long = math.max(size.$1, size.$2);
+      _doc.setPage(landscape ? long : short, landscape ? short : long);
       _rev++;
     });
     _markDirty();

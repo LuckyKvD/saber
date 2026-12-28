@@ -272,6 +272,8 @@ class _Importer {
   final numKinds = <int, Map<int, String>>{};
 
   var margins = const DocMargins();
+  /// Merkt sich nur die Seitenmaße.
+  final _paper = FederDoc();
   late _Part _cur; // Teil, aus dem gerade gelesen wird (für Bild-Beziehungen)
   var _hf = false;
   final _fields = <_Fld>[];
@@ -304,7 +306,7 @@ class _Importer {
       _tocHeading = null;
       return;
     }
-    final contentW = DocLayout.pageW - (margins.left + margins.right) * DocLayout.ptPerCm;
+    final contentW = _paper.pageW - (margins.left + margins.right) * DocLayout.ptPerCm;
     if (!out.endsInNewline) out.endPara(const {});
     out.embed(docTocEmbed, '${_tocPending.length}');
     out.text(_tocHeading ?? DocToc.title, {'bold': true, 'size': '16'});
@@ -439,9 +441,8 @@ class _Importer {
       firstDiff = _c(sect, 'titlePg') != null;
       final sz = _c(sect, 'pgSz');
       final w = _num(_a(sz, 'w')), h = _num(_a(sz, 'h'));
-      if (w != null && h != null && ((w - 11906).abs() > 120 || (h - 16838).abs() > 120)) {
-        notes.add('Das Papierformat ist nicht A4. Feder verwendet immer A4.');
-      }
+      // Zwanzigstel Punkt; Querformat steht schon als breiter-als-hoch da.
+      if (w != null && h != null) _paper.setPage(w / 20, h / 20);
     }
 
     final out = _Out();
@@ -492,7 +493,7 @@ class _Importer {
         footerFirst: footerFirst,
         firstDiff: firstDiff,
         images: images,
-      ),
+      )..setPage(_paper.pageW, _paper.pageH),
       notes,
     );
   }
@@ -922,11 +923,11 @@ class _Importer {
     var hrel = 'margin', vrel = 'para';
     var x = 0.0, y = 0.0;
     if (anchor != null) {
-      final contentW = DocLayout.pageW - (margins.left + margins.right) * DocLayout.ptPerCm;
-      final contentH = DocLayout.pageH - (margins.top + margins.bottom) * DocLayout.ptPerCm;
+      final contentW = _paper.pageW - (margins.left + margins.right) * DocLayout.ptPerCm;
+      final contentH = _paper.pageH - (margins.top + margins.bottom) * DocLayout.ptPerCm;
       final ph = _c(anchor, 'positionH'), pv = _c(anchor, 'positionV');
       hrel = _a(ph, 'relativeFrom') == 'page' ? 'page' : 'margin';
-      final baseW = hrel == 'page' ? DocLayout.pageW : contentW;
+      final baseW = hrel == 'page' ? _paper.pageW : contentW;
       final ha = _c(ph, 'align')?.innerText.trim();
       x = switch (ha) {
         'center' => (baseW - w) / 2,
@@ -940,7 +941,7 @@ class _Importer {
         'margin' || 'topMargin' || 'bottomMargin' || 'insideMargin' || 'outsideMargin' => 'margin',
         _ => 'para',
       };
-      final baseH = vrel == 'page' ? DocLayout.pageH : contentH;
+      final baseH = vrel == 'page' ? _paper.pageH : contentH;
       final va = _c(pv, 'align')?.innerText.trim();
       y = switch (va) {
         'center' => (baseH - h) / 2,
