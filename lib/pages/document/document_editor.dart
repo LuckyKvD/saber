@@ -98,6 +98,11 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       selection: const TextSelection.collapsed(offset: 0),
       recording: () => _doc.trackChanges,
     );
+    if (docRevisions(c.document.toDelta()).isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _snack('Das Dokument enthält nachverfolgte Änderungen (Menü „Änderungen prüfen“).');
+      });
+    }
     await _changes?.cancel();
     final old = _controller;
     _changes = c.document.changes.listen((_) => _markDirty());

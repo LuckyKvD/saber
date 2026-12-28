@@ -2694,3 +2694,9 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 - Beim Speichern in Word, Excel und OpenDocument werden die Dokumenteigenschaften der bisherigen Datei mitgenommen, bei Word und Excel auch das Farb- und Schriftdesign.
 - Grenzen: eigene Formatvorlagen, Vorlagenbindung und Makros werden nicht mitgenommen. Das Original bleibt in der Ablage als „(Original)“ erhalten.
+
+## Änderungsverfolgung in Dokumenten (Dezember 2026)
+
+Nachverfolgte Änderungen aus Word- und OpenDocument-Dateien werden farbig angezeigt (eingefügt blau unterstrichen, gelöscht rot durchgestrichen) und bleiben beim Speichern erhalten. Im Menü lässt sich „Änderungen aufzeichnen“ ein- und ausschalten; unter „Änderungen prüfen“ werden sie einzeln oder gesammelt angenommen bzw. abgelehnt. Eigene Änderungen tragen den Namen „Feder“. Code: `lib/data/doc_changes.dart`, Tests: `test/doc_changes_test.dart`.
+
+Grenzen: Reine Format- und Tabellenaufbau-Änderungen werden nicht nachverfolgt (Hinweis beim Öffnen). Änderungen in Tabellenzellen werden je Zeile angenommen oder abgelehnt. In Kopf- und Fußzeilen gelten sie als angenommen.
