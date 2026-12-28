@@ -743,17 +743,16 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     final c = _controller;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_title),
+        // Der Speicherstand steht unter dem Namen, damit ihn die Knopfreihe nicht abschneidet.
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(_dirty || _saving ? 'Speichert …' : 'Gespeichert', maxLines: 1, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
         actions: [ScrollActions(children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Center(
-              child: Text(
-                _dirty || _saving ? 'Speichert …' : 'Gespeichert',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-          ),
           _mirror.button(),
           IconButton(
             key: const Key('doc-find-btn'),

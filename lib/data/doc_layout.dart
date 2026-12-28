@@ -659,7 +659,7 @@ class DocLayout {
       final id = r.image;
       if (id != null) {
         final im = images[id];
-        key.write('\u0004$id:${im?.wPt}:${im?.hPt}:${im?.mode}');
+        key.write('\u0004$id:${im?.wPt}:${im?.hPt}:${im?.mode}:${im?.rot}');
       }
       if (r.row != null) key.write('\u0005${r.row}');
       key.write('\u0002');
@@ -1016,7 +1016,7 @@ class DocLayout {
             final r = rw.refs[k];
             if (r.$2 >= rw.end) break;
             if (r.$3) continue;
-            final rect = k < boxes.length ? boxes[k].toRect().shift(Offset(rw.l - originX, acc)) : Rect.zero;
+            final rect = k < boxes.length ? _inlineRect(boxes[k].toRect(), doc.images[r.$1], avail).shift(Offset(rw.l - originX, acc)) : Rect.zero;
             inlineImgs.add(InlineImg(r.$1, r.$2, rect, false));
           }
         }
@@ -1191,6 +1191,20 @@ class DocLayout {
   static TextPainter get _dummy =>
       _dummyPainter ??= TextPainter(text: const TextSpan(text: ' '), textDirection: TextDirection.ltr)..layout();
 
+  /// Platz eines Bildes im Text: so groß wie sein gedrehter Umriss, höchstens [avail] breit.
+  static Size _inlineBox(DocImage im, double avail) {
+    final box = _rotBounds(Rect.fromLTWH(0, 0, im.wPt, im.hPt), im.rot).size;
+    return box.width <= avail ? box : box * (avail / box.width);
+  }
+
+  /// Das ungedrehte Bild mittig in seinem Platz [box] (gedreht wird beim Zeichnen).
+  static Rect _inlineRect(Rect box, DocImage? im, double avail) {
+    if (im == null || box == Rect.zero) return box;
+    final full = _rotBounds(Rect.fromLTWH(0, 0, im.wPt, im.hPt), im.rot).width;
+    final k = full <= avail ? 1.0 : avail / full;
+    return Rect.fromCenter(center: box.center, width: im.wPt * k, height: im.hPt * k);
+  }
+
   static Rect _rotBounds(Rect r, double rot) {
     if (rot == 0) return r;
     final a = rot * math.pi / 180;
@@ -1321,8 +1335,9 @@ class DocLayout {
           final free = im == null || im.isFree;
           var iw = 0.0, ih = 0.0;
           if (!free) {
-            iw = math.min(im.wPt, availFull);
-            ih = im.hPt * (iw / im.wPt);
+            final box = _inlineBox(im, availFull);
+            iw = box.width;
+            ih = box.height;
           }
           spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
           dims.add(PlaceholderDimensions(size: Size(iw, ih), alignment: PlaceholderAlignment.bottom));
@@ -1383,8 +1398,9 @@ class DocLayout {
         final free = im == null || im.isFree;
         var w = 0.0, h = 0.0;
         if (!free) {
-          w = math.min(im.wPt, avail);
-          h = im.hPt * (w / im.wPt);
+          final box = _inlineBox(im, avail);
+          w = box.width;
+          h = box.height;
         }
         spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
         dims.add(PlaceholderDimensions(size: Size(w, h), alignment: PlaceholderAlignment.bottom));
@@ -1441,7 +1457,8 @@ class DocLayout {
     final imgs = <InlineImg>[];
     for (var k = 0; k < refs.length; k++) {
       final r = refs[k];
-      final rect = k < boxes.length ? boxes[k].toRect() : Rect.zero;
+      var rect = k < boxes.length ? boxes[k].toRect() : Rect.zero;
+      if (!r.$3) rect = _inlineRect(rect, images[r.$1], avail);
       imgs.add(InlineImg(r.$1, r.$2, rect, r.$3));
     }
     final listPad = p.list != null ? _listPad : 0.0;

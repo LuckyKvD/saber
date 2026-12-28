@@ -480,4 +480,21 @@ void main() {
     final without = await PdfExport.build(doc, withInk: false);
     expect(withInk.length, greaterThan(without.length));
   });
+
+  test('Ein gedrehtes Bild im Text bekommt eine höhere Zeile und bleibt in seiner Größe', () {
+    DocLayout lay(double rot) => DocLayout.build(FederDoc(
+      images: {'in': _img(rot: rot)},
+      delta: [
+        {
+          'insert': {docImageEmbed: 'in'},
+        },
+        {'insert': '\n'},
+      ],
+    ));
+    final flat = lay(0).paras.first;
+    final turned = lay(90).paras.first;
+    expect(turned.height, greaterThan(flat.height + 40));
+    final r = lay(90).imageAtOffset(0)!.image.rect;
+    expect([r.width, r.height], [closeTo(100, .1), closeTo(50, .1)]);
+  });
 }

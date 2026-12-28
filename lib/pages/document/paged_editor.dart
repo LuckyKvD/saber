@@ -1576,6 +1576,72 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     _imagesChanged(notify: false, fast: m.isFree);
   }
 
+  /// Zieht an einer Seite: nur Breite ([side].dx) oder nur Höhe ([side].dy) ändert sich.
+  void _opStretch(Offset side, Offset pointerGlobal) {
+    final m = _opMeta;
+    if (m == null || m.isTable) return;
+    final k = _sheetW / DocLayout.pageW;
+    final local = _rot(_stackLocal(pointerGlobal) - _opCenter, -m.rot);
+    // Die gegenüberliegende Seite bleibt stehen.
+    final half = (side.dx != 0 ? _opW : _opH) * k / 2;
+    final along = side.dx != 0 ? local.dx * side.dx : local.dy * side.dy;
+    final size = ((along + half) / k).clamp(10.0, DocLayout.pageW * 2).toDouble();
+    if (side.dx != 0) {
+      m.wPt = size;
+    } else {
+      m.hPt = size;
+    }
+    if (m.isFree) {
+      final shift = _rot(Offset(side.dx * (m.wPt - _opW) / 2, side.dy * (m.hPt - _opH) / 2), m.rot);
+      m.x = _opX + (_opW - m.wPt) / 2 + shift.dx;
+      m.y = _opY + (_opH - m.hPt) / 2 + shift.dy;
+    }
+    _imagesChanged(notify: false, fast: m.isFree);
+  }
+
+  /// Aus „im Text“ wird „Text läuft herum“, ohne dass das Bild springt. [rect] = bisherige Lage auf der Seite.
+  void _floatImage(int offset, Rect rect) {
+    final m = _selImageMeta;
+    final l = _layout;
+    if (m == null || l == null || m.isFree) return;
+    final part = l.partsByPara[l.paraIndexAt(offset)]?.first;
+    m.hrel = 'margin';
+    m.vrel = 'para';
+    m.x = rect.left - l.left;
+    m.y = part == null ? 0 : math.max(0.0, rect.top - part.y);
+    m.mode = 'wrap';
+    _imagesChanged(notify: false);
+  }
+
+  Widget _quickDrag({
+    required Widget child,
+    HitTestBehavior behavior = HitTestBehavior.opaque,
+    GestureDragStartCallback? onStart,
+    GestureDragUpdateCallback? onUpdate,
+    GestureTapCallback? onDoubleTap,
+  }) => RawGestureDetector(
+    behavior: behavior,
+    gestures: {
+      _QuickPan: GestureRecognizerFactoryWithHandlers<_QuickPan>(
+        _QuickPan.new,
+        (r) => r
+          ..dragStartBehavior = DragStartBehavior.down
+          ..onStart = onStart
+          ..onUpdate = onUpdate
+          ..onEnd = ((_) => _opEnd())
+          ..onCancel = () {
+            if (_opMeta != null) _opEnd();
+          },
+      ),
+      if (onDoubleTap != null)
+        DoubleTapGestureRecognizer: GestureRecognizerFactoryWithHandlers<DoubleTapGestureRecognizer>(
+          DoubleTapGestureRecognizer.new,
+          (r) => r.onDoubleTap = onDoubleTap,
+        ),
+    },
+    child: child,
+  );
+
   void _opRotate(Offset pointerGlobal) {
     final m = _opMeta;
     if (m == null || m.isTable) return;
@@ -1643,12 +1709,9 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
           top: p.dy - 22,
           width: 44,
           height: 44,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onPanStart: onStart,
-            onPanUpdate: onUpdate,
-            onPanEnd: (_) => _opEnd(),
-            onPanCancel: _opEnd,
+          child: _quickDrag(
+            onStart: onStart,
+            onUpdate: onUpdate,
             child: Center(child: child),
           ),
         );
@@ -1671,7 +1734,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
           child: CustomPaint(painter: _LinePainter(topMid, rotPos, color)),
         ),
       ),
-      // Körper: verschieben (freie Bilder), Doppeltipp = Eigenschaften
+      // Körper: verschieben, Doppeltipp = Eigenschaften
       Positioned(
         left: c.dx - hw,
         top: c.dy - hh,
@@ -1679,28 +1742,34 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
         height: hh * 2,
         child: Transform.rotate(
           angle: rot * math.pi / 180,
-          child: GestureDetector(
+          // Bildschirmposition statt d.delta: im gedrehten Kasten ist delta mitgedreht
+          child: _quickDrag(
             behavior: HitTestBehavior.translucent,
             onDoubleTap: _imgProps,
-            // Bildschirmposition statt d.delta: im gedrehten Kasten ist delta mitgedreht
-            onPanStart: meta.isFree
-                ? (d) {
-                    _opBegin(meta, c, null);
-                    _opLast = d.globalPosition;
-                  }
-                : null,
-            onPanUpdate: meta.isFree
-                ? (d) {
-                    final dl = d.globalPosition - _opLast;
-                    _opLast = d.globalPosition;
-                    _opMove(dl);
-                  }
-                : null,
-            onPanEnd: meta.isFree ? (_) => _opEnd() : null,
-            onPanCancel: meta.isFree ? _opEnd : null,
+            onStart: (d) {
+              _opBegin(meta, c, null);
+              _opLast = d.globalPosition;
+              // Ein Bild „im Text“ wird beim Ziehen frei, an seiner jetzigen Stelle.
+              if (!meta.isFree) _floatImage(o, r);
+            },
+            onUpdate: (d) {
+              final dl = d.globalPosition - _opLast;
+              _opLast = d.globalPosition;
+              _opMove(dl);
+            },
+            child: const SizedBox.expand(),
           ),
         ),
       ),
+      // Seitenpunkte: nur Breite oder nur Höhe
+      if (!meta.isTable)
+        for (final s in const [Offset(1, 0), Offset(-1, 0), Offset(0, 1), Offset(0, -1)])
+          dot(
+            c + _rot(Offset(s.dx * hw, s.dy * hh), rot),
+            circle(),
+            onStart: (d) => _opBegin(meta, c, d.globalPosition),
+            onUpdate: (d) => _opStretch(s, d.globalPosition),
+          ),
       for (final p in corners)
         dot(
           p,
@@ -2117,4 +2186,25 @@ class _LinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LinePainter old) => old.a != a || old.b != b || old.color != color;
+}
+
+/// Greift schon nach wenigen Punkten Bewegung, bevor das Blatt zu blättern beginnt.
+class _QuickPan extends PanGestureRecognizer {
+  final _down = <int, Offset>{};
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    _down[event.pointer] = event.position;
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    final from = _down[event.pointer];
+    if (event is PointerMoveEvent && from != null && (event.position - from).distance > 3) {
+      _down.remove(event.pointer);
+      resolve(GestureDisposition.accepted);
+    }
+    super.handleEvent(event);
+  }
 }
