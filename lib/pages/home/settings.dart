@@ -1,4 +1,6 @@
 import 'package:saber/pages/ablage_page.dart';
+import 'package:saber/components/launcher/quick_app.dart';
+import 'package:saber/components/settings/quick_app_tile.dart';
 import 'package:saber/components/settings/dragon_settings_tile.dart';
 import 'dart:async';
 import 'dart:io';
@@ -485,6 +487,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 SettingsSubtitle(subtitle: 'Startbildschirm'),
                 const StepsTile(),
                 const LauncherTile(),
+                const QuickAppTile(QuickSlot.pay),
+                const QuickAppTile(QuickSlot.cards),
                 const PhoneRoleTile(),
                 SettingsSubtitle(subtitle: 'Konto und Synchronisierung'),
                 const NextcloudProfile(),

@@ -177,8 +177,8 @@ const odfXmlHead = '<?xml version="1.0" encoding="UTF-8"?>\n';
 /// `META-INF/manifest.xml` für [mime] und die übrigen Dateien [names].
 String odfManifest(String mime, Iterable<String> names) {
   final b = StringBuffer(
-    '$odfXmlHead<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">'
-    '<manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="$mime"/>',
+    '$odfXmlHead<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">'
+    '<manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="$mime"/>',
   );
   for (final n in names) {
     final type = switch (n.substring(n.lastIndexOf('.') + 1)) {

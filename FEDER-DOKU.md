@@ -2665,3 +2665,15 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Dokumente: Gedrehte Bilder werden nicht mehr abgeschnitten. Bilder lassen sich ziehen (ein Bild „im Text“ wird dabei zu „Text läuft herum“) und an den Seitenpunkten in Breite oder Höhe verzerren.
 - Beim direkten Bearbeiten einer Word-/Excel-/OpenDocument-Datei steht oben ein Hinweis mit dem Knopf „In Feder-Format“: Er legt eine Kopie in die Ablage und öffnet sie.
 - Ablage → „In Feder-Format umwandeln“ prüft, ob die neue Datei in der Liste steht, und nennt den Ordner.
+
+## Office-Dateien im Original, Papierformate, Textfelder und Formen (Dezember 2026)
+
+- Word-, Excel- und OpenDocument-Dateien lassen sich im Originalformat bearbeiten und werden in diesem Format in der Ablage gespeichert. Die Umwandlung ins Feder-Format ist ein eigener Menüpunkt.
+- OpenDocument-Tabellen behalten Diagramme, Bilder, Regeln, Filter, Namen, Fixierung, Links und Blattschutz.
+- Dokumente kennen A3, A4, A5, Letter, Legal und weitere Formate, hoch und quer.
+- Textfelder und Formen: einfügen über die Werkzeugleiste, ändern durch Doppeltippen.
+
+## Schnellstart-Knöpfe auf der Startseite
+
+- „Bezahlen“ und „Kundenkarten“: beim ersten Tippen App wählen, danach startet ein Tippen sie. Langes Drücken oder Einstellungen › Startbildschirm ändert die Wahl. Die Wahl gilt je Gerät.
+- Auf schmalen Bildschirmen liegen „Startseite bearbeiten“ und „Aktualisieren“ im Menü ⋮.

@@ -219,12 +219,12 @@ class _Writer {
             '<style:list-level-properties text:space-before="${(l - 1) * 18}pt" text:min-label-width="18pt"/></text:list-level-style-$element>',
     ].join();
     final content =
-        '$odfXmlHead<office:document-content $_ns office:version="1.2"><office:automatic-styles>$_auto'
+        '$odfXmlHead<office:document-content $_ns office:version="1.3"><office:automatic-styles>$_auto'
         '<text:list-style style:name="Lbul">${levels('bullet')}</text:list-style>'
         '<text:list-style style:name="Lnum">${levels('number')}</text:list-style>'
         '</office:automatic-styles><office:body><office:presentation>$body</office:presentation></office:body></office:document-content>';
     final styles =
-        '$odfXmlHead<office:document-styles $_ns office:version="1.2"><office:automatic-styles>'
+        '$odfXmlHead<office:document-styles $_ns office:version="1.3"><office:automatic-styles>'
         '<style:page-layout style:name="PM1"><style:page-layout-properties fo:page-width="${_n(deck.width)}" fo:page-height="${_n(deck.height)}" fo:margin="0pt" style:print-orientation="${deck.width >= deck.height ? 'landscape' : 'portrait'}"/></style:page-layout>'
         '</office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="PM1"/></office:master-styles></office:document-styles>';
     parts['content.xml'] = utf8.encode(content);

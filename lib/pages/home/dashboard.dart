@@ -65,6 +65,7 @@ import 'package:saber/pages/home/dash/dash_registry.dart';
 import 'package:saber/pages/home/dash/dash_util.dart';
 import 'package:saber/pages/home/dash/dash_widgets.dart';
 import 'package:saber/pages/home/dashboard_edit.dart';
+import 'package:saber/components/launcher/quick_app.dart';
 import 'package:saber/pages/home/health_strip.dart';
 import 'package:saber/pages/home/contact_sync_page.dart';
 import 'package:saber/pages/home/contacts_page.dart';
@@ -1146,6 +1147,12 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     );
   }
 
+  void _reload() {
+    unawaited(_loadFavs(force: true));
+    unawaited(_loadCalls());
+    unawaited(_refresh());
+  }
+
   void _setEditing(bool v) {
     if (_editing == v) return;
     setState(() => _editing = v);
@@ -1261,6 +1268,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final now = DateTime.now();
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     final narrow = MediaQuery.sizeOf(context).width < 600;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -1330,26 +1338,23 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 TextButton(key: const Key('dash-done'), onPressed: () => _setEditing(false), child: const Text('Fertig')),
               ])]
             : [
+                const QuickAppButton(QuickSlot.pay),
+                const QuickAppButton(QuickSlot.cards),
                 IconButton(key: const Key('dash-briefing-btn'), tooltip: 'Briefing (Tag, Woche, Monat)', icon: const Icon(Icons.auto_awesome), onPressed: () => showBriefing(context, this)),
-                IconButton(key: const Key('dash-edit-btn'), tooltip: 'Startseite bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => _setEditing(true)),
+                // Auf schmalen Bildschirmen liegen Bearbeiten und Aktualisieren im Menü.
+                if (!narrow) IconButton(key: const Key('dash-edit-btn'), tooltip: 'Startseite bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: () => _setEditing(true)),
                 if (_loading)
                   const Padding(
                     padding: EdgeInsets.all(14),
                     child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
                   )
-                else
-                  IconButton(
-                    tooltip: 'Aktualisieren',
-                    icon: const Icon(Icons.refresh),
-                    onPressed: () {
-                      unawaited(_loadFavs(force: true));
-                      unawaited(_loadCalls());
-                      unawaited(_refresh());
-                    },
-                  ),
+                else if (!narrow)
+                  IconButton(tooltip: 'Aktualisieren', icon: const Icon(Icons.refresh), onPressed: _reload),
                 PopupMenuButton<String>(
                   key: const Key('dash-menu'),
                   onSelected: (v) {
+                    if (v == 'edit') _setEditing(true);
+                    if (v == 'reload') _reload();
                     if (v == 'choose') _choose();
                     if (v == 'dups') _openDuplicates();
                     if (v == 'contacts') _openContacts();
@@ -1357,13 +1362,15 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                     if (v == 'browser') _openBrowser();
                     if (v == 'wallpaper') showWallpaperSheet(context);
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'choose', child: Text('Kalender und Aufgabenlisten wählen …')),
-                    PopupMenuItem(key: Key('new-contact-btn'), value: 'contacts', child: Text('Kontakte, Abgleich und Favoriten …')),
-                    PopupMenuItem(key: Key('bookmarks-btn'), value: 'bookmarks', child: Text('Lesezeichen (Nextcloud) …')),
-                    PopupMenuItem(key: Key('browser-btn'), value: 'browser', child: Text('Browser …')),
-                    PopupMenuItem(key: Key('wallpaper-btn'), value: 'wallpaper', child: Text('Hintergrundbild …')),
-                    PopupMenuItem(key: Key('dup-contacts-btn'), value: 'dups', child: Text('Doppelte Kontakte suchen …')),
+                  itemBuilder: (_) => [
+                    if (narrow) const PopupMenuItem(key: Key('dash-menu-edit'), value: 'edit', child: Text('Startseite bearbeiten')),
+                    if (narrow) const PopupMenuItem(key: Key('dash-menu-reload'), value: 'reload', child: Text('Aktualisieren')),
+                    const PopupMenuItem(value: 'choose', child: Text('Kalender und Aufgabenlisten wählen …')),
+                    const PopupMenuItem(key: Key('new-contact-btn'), value: 'contacts', child: Text('Kontakte, Abgleich und Favoriten …')),
+                    const PopupMenuItem(key: Key('bookmarks-btn'), value: 'bookmarks', child: Text('Lesezeichen (Nextcloud) …')),
+                    const PopupMenuItem(key: Key('browser-btn'), value: 'browser', child: Text('Browser …')),
+                    const PopupMenuItem(key: Key('wallpaper-btn'), value: 'wallpaper', child: Text('Hintergrundbild …')),
+                    const PopupMenuItem(key: Key('dup-contacts-btn'), value: 'dups', child: Text('Doppelte Kontakte suchen …')),
                   ],
                 ),
               ],

@@ -94,6 +94,8 @@ class Stows {
 
   /// Knopfleiste am rechten Rand: angeheftet auf der Startseite / in allen anderen Bereichen,
   /// Höhe (Anteil der Bildschirmhöhe) und die frei setzbaren Fenster-Knöpfe (an/aus, Lage als JSON).
+  final payApp = PlainStow('payApp', '', volatile: !_isOnMainIsolate);
+  final cardsApp = PlainStow('cardsApp', '', volatile: !_isOnMainIsolate);
   final dockPinDash = PlainStow('dockPinDash', true, volatile: !_isOnMainIsolate);
   final dockPinOther = PlainStow('dockPinOther', false, volatile: !_isOnMainIsolate);
   final dockY = PlainStow<double>('dockY', 0.5, volatile: !_isOnMainIsolate);
