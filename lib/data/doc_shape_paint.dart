@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
+import 'package:saber/data/doc_export.dart' show DocDefaults;
 import 'package:saber/data/doc_shape.dart';
 import 'package:saber/data/documents.dart';
 
