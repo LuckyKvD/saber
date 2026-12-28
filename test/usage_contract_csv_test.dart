@@ -182,7 +182,7 @@ void main() {
       to: to,
       gross: true,
       components: [
-        PriceComponent('Arbeitspreis', [Change(from, price)]),
+        PriceComponent(name: 'Arbeitspreis', values: [Change(from, price)]),
       ],
     );
     final state = MoveState();
