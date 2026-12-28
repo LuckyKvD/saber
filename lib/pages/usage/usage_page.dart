@@ -9,6 +9,7 @@ import 'package:saber/data/usage/usage_photos.dart';
 import 'package:saber/data/usage/usage_service.dart';
 import 'package:saber/pages/usage/usage_detail_page.dart';
 import 'package:saber/pages/usage/usage_entry_page.dart';
+import 'package:saber/pages/usage/usage_export_dialog.dart';
 import 'package:saber/pages/usage/usage_import_page.dart';
 import 'package:saber/pages/usage/usage_table_page.dart';
 import 'package:saber/pages/usage/usage_widgets.dart';
@@ -41,6 +42,8 @@ class _UsagePageState extends State<UsagePage> {
 
   void _menu(String v) {
     switch (v) {
+      case 'export':
+        unawaited(UsageExportDialog.show(context, _repo));
       case 'table':
         unawaited(Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => UsageTablePage(repo: _repo))));
       case 'import':
@@ -127,6 +130,7 @@ class _UsagePageState extends State<UsagePage> {
               key: const Key('usage-menu'),
               onSelected: _menu,
               itemBuilder: (_) => const [
+                PopupMenuItem(value: 'export', child: Text('Exportieren …')),
                 PopupMenuItem(value: 'table', child: Text('Vergangenheit nacherfassen …')),
                 PopupMenuItem(value: 'import', child: Text('CSV-Datei importieren …')),
                 PopupMenuItem(value: 'undo-import', child: Text('Letzten Import zurücknehmen …')),

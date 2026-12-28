@@ -18,7 +18,14 @@ class SheetChart {
     this.y = 24,
     this.w = 360,
     this.h = 240,
+    this.colors = const [],
+    this.xTitle = '',
+    this.yTitle = '',
   });
+
+  /// Freiwillig: Farbe je Reihe (ARGB) und Titel der Achsen.
+  List<int> colors;
+  String xTitle, yTitle;
 
   /// column (Säulen), bar (Balken), line (Linie), pie (Kreis)
   String type;
@@ -55,6 +62,9 @@ class SheetChart {
     y: y,
     w: w,
     h: h,
+    colors: [...colors],
+    xTitle: xTitle,
+    yTitle: yTitle,
   );
 
   Map<String, dynamic> toJson() => {
@@ -66,6 +76,9 @@ class SheetChart {
     if (byRows) 'z': 1,
     if (!legend) 'g': 0,
     'p': [x, y, w, h],
+    if (colors.isNotEmpty) 'c': colors,
+    if (xTitle.isNotEmpty) 'xt': xTitle,
+    if (yTitle.isNotEmpty) 'yt': yTitle,
   };
 
   static SheetChart? fromJson(Map<String, dynamic> j) {
@@ -91,6 +104,9 @@ class SheetChart {
       y: p[1],
       w: p[2].clamp(80, 4000).toDouble(),
       h: p[3].clamp(60, 4000).toDouble(),
+      colors: [for (final v in (j['c'] as List?) ?? const []) if (v is num) v.toInt()],
+      xTitle: (j['xt'] as String?) ?? '',
+      yTitle: (j['yt'] as String?) ?? '',
     );
   }
 }

@@ -2155,6 +2155,16 @@ class _XlsxWriter {
         final f = ch.byRows ? ref(left, ch.r1, ch.c2, ch.r1) : ref(ch.c1, top, ch.c1, ch.r2);
         series.write('<c:cat><c:strRef><c:f>$f</c:f><c:strCache>${texts(data.cats)}</c:strCache></c:strRef></c:cat>');
       }
+      // Eigene Farbe nur, wenn angegeben (steht im Schema vor den Werten und Rubriken).
+      final own = k < ch.colors.length ? '<c:spPr><a:solidFill><a:srgbClr val="${(ch.colors[k] & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}"/></a:solidFill></c:spPr>' : '';
+      if (own.isNotEmpty) {
+        final text = series.toString();
+        final at = text.lastIndexOf('<c:cat>');
+        final from = text.lastIndexOf('<c:ser>');
+        series
+          ..clear()
+          ..write(at > from ? '${text.substring(0, at)}$own${text.substring(at)}' : '$text$own');
+      }
       final f = ch.byRows ? ref(left, line, ch.c2, line) : ref(line, top, line, ch.r2);
       series.write(
         '<c:val><c:numRef><c:f>$f</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${values.length}"/>'
@@ -2170,12 +2180,15 @@ class _XlsxWriter {
     };
     String axis(String tag, int own, int other, String pos, String extra) =>
         '<c:$tag><c:axId val="$own"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="$pos"/>$extra<c:crossAx val="$other"/></c:$tag>';
+    String axisTitle(String t) => t.isEmpty
+        ? ''
+        : '<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${_esc(t)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>';
     final title = ch.title.isEmpty
         ? '<c:autoTitleDeleted val="1"/>'
         : '<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${_esc(ch.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>';
     return '$_xmlHead<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="$_nsRel">'
         '<c:chart>$title<c:plotArea><c:layout/>$plot'
-        '${ch.type == 'pie' ? '' : '${axis('catAx', 1, 2, ch.type == 'bar' ? 'l' : 'b', '')}${axis('valAx', 2, 1, ch.type == 'bar' ? 'b' : 'l', '<c:majorGridlines/>')}'}'
+        '${ch.type == 'pie' ? '' : '${axis('catAx', 1, 2, ch.type == 'bar' ? 'l' : 'b', axisTitle(ch.xTitle))}${axis('valAx', 2, 1, ch.type == 'bar' ? 'b' : 'l', '<c:majorGridlines/>${axisTitle(ch.yTitle)}')}'}'
         '</c:plotArea>${ch.legend ? '<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>' : ''}<c:plotVisOnly val="1"/></c:chart></c:chartSpace>';
   }
 
