@@ -10,6 +10,7 @@ import 'package:saber/data/archive/archive_catalog.dart';
 import 'package:saber/data/archive/archive_files.dart';
 import 'package:saber/data/archive/archive_import.dart';
 import 'package:saber/data/archive/archive_keys.dart';
+import 'package:saber/data/archive/archive_mirror.dart';
 import 'package:saber/data/archive/archive_session.dart';
 import 'package:saber/data/archive/archive_text.dart';
 import 'package:saber/data/archive/archive_vault.dart';
@@ -130,6 +131,29 @@ void main() {
     expect(ArchiveText.classify([empty]).cls, TextClass.none);
     expect(ArchiveText.classify([garbage, garbage, text]).cls, TextClass.doubtful);
     expect(ArchiveText.classify([PageText('\uFFFD' * 20)]).cls, TextClass.doubtful);
+  });
+
+  test('Ordnerabgleich: Fassungen, Umbenennen ohne Doppel, Gelöschtes nur als Liste', () async {
+    final key = ArchiveKeys.randomBytes(32);
+    final catalog = ArchiveCatalog.open('${tmp.path}/m.db', await ArchiveKeys.catalogKey(key));
+    addTearDown(catalog.close);
+    final importer = ArchiveImporter(catalog, _files(Directory('${tmp.path}/m')), key, (_) async => const [PageText('Text')]);
+    final a = _data(3000, 1), b = _data(4000, 2), c = _data(5000, 3);
+    Future<ArchiveMirrorPlan> plan(List<ArchiveCandidate> f) => ArchiveMirrorPlan.build(catalog, 'quelle', f);
+    var p = await plan([_file('a.pdf', a), _file('b.pdf', b), _file('c.pdf', c)]);
+    expect((p.fresh, p.gone.length), (3, 0));
+    await importer.run(p.todo);
+    // a geändert, b umbenannt, c gelöscht.
+    final changed = [_file('a.pdf', _data(3100, 4), mod: 2), _file('neu/b2.pdf', b)];
+    p = await plan(changed);
+    expect((p.changed, p.fresh, p.moves.length, p.gone.single.doc.name), (1, 0, 1, 'c.pdf'));
+    p.applyMoves(catalog, 'quelle');
+    final r = await importer.run(p.todo);
+    expect((r.versions, r.added, catalog.count), (1, 0, 3));
+    p = await plan(changed);
+    expect((p.unchanged, p.moves.length, p.gone.length), (2, 0, 1));
+    expect((await plan(const [])).empty, isTrue);
+    expect((await plan(const [])).gone, isEmpty);
   });
 
   test('Import: neu, doppelt, neue Fassung, gleicher Name, Fehler; nichts liegt im Klartext', () async {

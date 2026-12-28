@@ -8,7 +8,7 @@ import 'package:saber/data/archive/archive_text.dart';
 
 /// Eine Datei aus einer Quelle.
 class ArchiveCandidate {
-  const ArchiveCandidate({required this.source, required this.rel, required this.size, required this.modified, required this.open, this.sha});
+  const ArchiveCandidate({required this.source, required this.rel, required this.size, required this.modified, required this.open, this.sha, this.replaces});
 
   /// Kennung der Quelle (gewählter Ordner bzw. die einzelne Datei).
   final String source;
@@ -21,6 +21,11 @@ class ArchiveCandidate {
 
   /// Erwartete Prüfsumme (beim Zurückholen).
   final String? sha;
+
+  /// Kennung des Dokuments, dessen neue Fassung dies ist (Ordnerabgleich).
+  final String? replaces;
+
+  ArchiveCandidate replacing(String doc) => ArchiveCandidate(source: source, rel: rel, size: size, modified: modified, open: open, sha: sha, replaces: doc);
 
   String get name => rel.substring(rel.lastIndexOf('/') + 1);
   String get folder => rel.contains('/') ? rel.substring(0, rel.lastIndexOf('/')) : '';
@@ -143,7 +148,10 @@ class ArchiveImporter {
     final sha = await sourceSha256(source);
     if (f.sha != null && f.sha != sha) throw const AblageException('Die Prüfsumme passt nicht.');
     // Doppelt ist nur derselbe Inhalt mit demselben Namen im selben Ordner.
-    final same = catalog.withSha(sha, folder).where((d) => ArchivePlan.sameName(d.name, f.name)).firstOrNull;
+    final replaced = f.replaces == null ? null : catalog.byId(f.replaces!);
+    final same = replaced != null
+        ? (replaced.sha256 == sha ? replaced : null)
+        : catalog.withSha(sha, folder).where((d) => ArchivePlan.sameName(d.name, f.name)).firstOrNull;
     if (same != null) {
       catalog.rememberSource(f.source, f.rel, f.size, f.modified, same.id);
       report.duplicates++;
@@ -161,6 +169,7 @@ class ArchiveImporter {
     final known = catalog.source(f.source, f.rel);
     var old = known == null ? null : catalog.byId(known.doc);
     if (old != null && (old.folder != folder || !ArchivePlan.sameName(old.name, f.name))) old = null;
+    old = replaced ?? old;
     final cls = ArchiveText.classify(pages);
     final doc = ArchiveDoc(
       id: old?.id ?? blob,

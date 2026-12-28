@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/pages/archive/archive_mirror_page.dart';
 import 'package:saber/pages/archive/archive_folders.dart';
 import 'package:saber/data/archive/archive_catalog.dart';
 import 'package:saber/data/archive/archive_inbox.dart';
@@ -348,6 +349,11 @@ class _ArchivePageState extends State<ArchivePage> {
     );
   }
 
+  Future<void> _mirror() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ArchiveMirrorPage(session: _session!, target: _folder)));
+    if (mounted) setState(() {});
+  }
+
   Future<void> _import({required bool folder}) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -646,6 +652,16 @@ class _ArchivePageState extends State<ArchivePage> {
                             ),
                             ListTile(leading: const Icon(Icons.folder_outlined), title: const Text('Ordner mit Unterordnern'), onTap: () => Navigator.pop(context, true)),
                             ListTile(leading: const Icon(Icons.picture_as_pdf_outlined), title: const Text('Einzelne PDFs'), onTap: () => Navigator.pop(context, false)),
+                            ListTile(
+                              key: const Key('archive-mirror'),
+                              leading: const Icon(Icons.sync_outlined),
+                              title: const Text('Ordner abgleichen'),
+                              subtitle: const Text('Neues und Geändertes übernehmen, nichts doppelt'),
+                              onTap: () {
+                                Navigator.pop(context);
+                                unawaited(_mirror());
+                              },
+                            ),
                           ],
                         ),
                       ),

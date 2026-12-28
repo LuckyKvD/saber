@@ -75,6 +75,7 @@ class ArchiveCatalog {
         pages INTEGER NOT NULL, withText INTEGER NOT NULL, cls INTEGER NOT NULL, version INTEGER NOT NULL);
     ''');
     db.execute('CREATE TABLE IF NOT EXISTS folders(path TEXT PRIMARY KEY)');
+    db.execute('CREATE TABLE IF NOT EXISTS mirror(one INTEGER PRIMARY KEY CHECK(one = 1), source TEXT NOT NULL, label TEXT NOT NULL, target TEXT NOT NULL, keep INTEGER NOT NULL)');
     db.execute('CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v INTEGER NOT NULL)');
     final v = db.select('PRAGMA user_version').first.columnAt(0) as int;
     if (v >= 2) return;
@@ -187,7 +188,7 @@ class ArchiveCatalog {
   /// Alles aus dem Katalog; Schlüssel und Einstellungen liegen woanders und bleiben.
   void wipe() {
     _transaction(() {
-      for (final t in ['fts', 'fmap', 'words', 'docs', 'trash', 'versions', 'pages', 'sources', 'reports', 'job', 'kv', 'folders']) {
+      for (final t in ['fts', 'fmap', 'words', 'docs', 'trash', 'versions', 'pages', 'sources', 'reports', 'job', 'kv', 'folders', 'mirror']) {
         db.execute('DELETE FROM $t');
       }
     });
@@ -372,4 +373,27 @@ class ArchiveCatalog {
       db.execute('INSERT OR REPLACE INTO job VALUES (1, ?, ?, ?, ?)', [source, label, target, keep ? 1 : 0]);
 
   void clearJob() => db.execute('DELETE FROM job');
+
+  /// Der gemerkte Ordner für „Ordner abgleichen“.
+  ({String source, String label, String target, bool keep})? get mirror {
+    final r = db.select('SELECT source, label, target, keep FROM mirror').firstOrNull;
+    return r == null ? null : (source: r['source'] as String, label: r['label'] as String, target: r['target'] as String, keep: r['keep'] == 1);
+  }
+
+  void setMirror(String source, String label, String target, bool keep) =>
+      db.execute('INSERT OR REPLACE INTO mirror VALUES (1, ?, ?, ?, ?)', [source, label, target, keep ? 1 : 0]);
+
+  List<({String rel, String doc})> sourcesOf(String source) => [
+    for (final r in db.select('SELECT rel, doc FROM sources WHERE source = ? ORDER BY rel', [source])) (rel: r['rel'] as String, doc: r['doc'] as String),
+  ];
+
+  void forgetSource(String source, String rel) => db.execute('DELETE FROM sources WHERE source = ? AND rel = ?', [source, rel]);
+
+  /// Umbenennen und Verschieben in einem Schritt.
+  void place(String id, String folder, String name) {
+    final d = byId(id);
+    if (d == null) return;
+    _keep(d.folder);
+    db.execute('UPDATE docs SET folder = ?, name = ? WHERE id = ?', [folder, freeName(folder, name, except: id), id]);
+  }
 }
