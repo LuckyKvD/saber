@@ -43,6 +43,7 @@ void main() {
     expect(wb.sheets.map((s) => s.name), ['Übersicht', 'Gas', 'Strom', 'Wasser', 'Ablesungen']);
     expect(wb.valueAt(4, 3, 1), 1300.0);
     expect(wb.valueAt(4, 0, 1), isA<double>());
+    expect(wb.displayAt(4, 0, 1), '31.01.2030');
     expect(wb.sheets[2].charts.length, 2);
     final names = [for (final f in ZipDecoder().decodeBytes(bytes)) f.name];
     expect(names.where((n) => n.startsWith('xl/charts/chart')).length, 4);
@@ -71,7 +72,7 @@ void main() {
   });
 
   test('dump', () async {
-    final s = _state(photos: 6);
+    final s = _state(photos: 102);
     final t = Tariff(id: 't', group: UsageGroup.power, provider: 'Beispiel', from: usageDay(2029, 1, 1), components: const [PriceComponent(name: 'Arbeit', values: [Change(null, 0.3)])], contract: Contract(end: usageDay(2031, 12, 31), notice: 3, renew: 12));
     s.set('t/t', t.toJson(), now: 100000, device: 'a');
     final picture = img.encodeJpg(img.fill(img.Image(width: 400, height: 260), color: img.ColorRgb8(90, 120, 150)));

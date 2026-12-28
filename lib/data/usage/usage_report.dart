@@ -118,6 +118,9 @@ class UsageReport {
       for (var c = 0; c < cells.length; c++) {
         if (cells[c].isEmpty) continue;
         wb.setRaw(si, at + c, r, cells[c]);
+        // Datumswerte als Datum anzeigen (sonst stünde dort die Tageszahl).
+        final fmt = parseLiteral(cells[c]).fmt;
+        if (fmt != null) wb.setStyle(si, at + c, r, wb.sheets[si].at(at + c, r)!.style.copyWith(fmt: fmt));
         if (bold) {
           final style = wb.sheets[si].at(at + c, r)!.style;
           wb.setStyle(si, at + c, r, style.copyWith(bold: true));
@@ -154,7 +157,7 @@ class UsageReport {
       row(0, r++, [g.label, text(line)]);
     }
     wb.sheets[0].freezeRows = 1;
-    widths(0, [150, 110, 60, 100, 110, 100, 100, 60, 360]);
+    widths(0, [160, 120, 80, 110, 130, 120, 120, 70, 420]);
 
     for (final group in UsageGroup.values) {
       final own = [for (final m in meters) if (m.meter.group == group) m];
@@ -190,14 +193,14 @@ class UsageReport {
               x: 660,
               y: 24 + head * 24.0,
               w: 560,
-              h: 280,
+              h: 380,
             ),
           );
         }
         line += 2;
       }
       wb.sheets[si].freezeRows = 1;
-      widths(si, [130, 100, 110, 130, 60, 90]);
+      widths(si, [150, 120, 120, 150, 70, 90]);
     }
 
     if (costs.isNotEmpty) {

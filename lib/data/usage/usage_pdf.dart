@@ -37,7 +37,9 @@ pw.Widget _chart(ChartSet data) {
   const height = 110.0, axis = 44.0;
   final n = data.labels.length;
   final step = math.max(1, (n / 12).ceil());
-  return pw.Column(
+  // Titel, Säulen und Legende bleiben auf derselben Seite.
+  return pw.Inseparable(
+    child: pw.Column(
     crossAxisAlignment: pw.CrossAxisAlignment.start,
     children: [
       pw.Text('${data.title} (${data.unit})', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
@@ -119,6 +121,7 @@ pw.Widget _chart(ChartSet data) {
       ),
       pw.SizedBox(height: 10),
     ],
+    ),
   );
 }
 
