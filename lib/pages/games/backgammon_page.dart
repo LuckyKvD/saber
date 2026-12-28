@@ -592,6 +592,9 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
     return FigureImages.bgName(false, 2);
   }
 
+  static const _diceSize = 74.0;
+  static const _diceHeight = 90.0;
+
   Widget _diceRow({bool top = false}) {
     final dice = _g.rolled ? _g.dice : (_rolling ? _face : const <int>[]);
     final used = _g.dice.length - _g.rem.length;
@@ -603,22 +606,26 @@ class _BackgammonPageState extends State<BackgammonPage> with WidgetsBindingObse
 
     // Am Tisch gehört die obere Reihe Schwarz, die untere Weiß; sonst gibt es nur die untere.
     final mine = _sg.mode != 'table' || (top ? _g.turn == 1 : _g.turn == 0);
+    // Gewürfelt wird nur auf der Seite, die dran ist; drüben bleibt es still.
+    if (!mine) {
+      return SizedBox(key: Key(top ? 'bg-roll-top' : 'bg-roll'), height: _diceHeight);
+    }
     return GestureDetector(
       key: Key(top ? 'bg-roll-top' : 'bg-roll'),
       behavior: HitTestBehavior.opaque,
-      onTap: _canRoll && mine ? _tapRoll : null,
+      onTap: _canRoll ? _tapRoll : null,
       child: SizedBox(
-        height: 64,
+        height: _diceHeight,
         child: Center(
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (dice.isEmpty && !_rolling)
-                Die3D(key: Key(top ? 'bg-die-idle-top' : 'bg-die-idle'), value: _face[0], size: 52, rolling: false, color: Colors.brown.shade700, ring: _canRoll && mine, dim: !(_canRoll && mine)),
+                Die3D(key: Key(top ? 'bg-die-idle-top' : 'bg-die-idle'), value: _face[0], size: _diceSize, rolling: false, color: Colors.brown.shade700, ring: _canRoll, dim: !_canRoll),
               if (dice.isEmpty && !_rolling) const SizedBox(width: 10),
-              if (dice.isEmpty && !_rolling) Die3D(value: _face[1], size: 52, rolling: false, color: Colors.brown.shade700, ring: _canRoll && mine, dim: !(_canRoll && mine)),
+              if (dice.isEmpty && !_rolling) Die3D(value: _face[1], size: _diceSize, rolling: false, color: Colors.brown.shade700, ring: _canRoll, dim: !_canRoll),
               for (var i = 0; i < dice.length; i++) ...[
-                Die3D(key: Key(top ? 'bg-die-top-$i' : 'bg-die-$i'), value: _rolling ? _face[i % 2] : dice[i], size: dice.length == 4 ? 46 : 52, rolling: _rolling, color: Colors.brown.shade700, dim: isUsed(i)),
+                Die3D(key: Key(top ? 'bg-die-top-$i' : 'bg-die-$i'), value: _rolling ? _face[i % 2] : dice[i], size: dice.length == 4 ? _diceSize - 10 : _diceSize, rolling: _rolling, color: Colors.brown.shade700, dim: isUsed(i)),
                 const SizedBox(width: 10),
               ],
             ],

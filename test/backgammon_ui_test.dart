@@ -142,4 +142,18 @@ void main() {
     expect(find.byKey(const Key('rules-sheet')), findsOneWidget);
     expect(find.text('Würfeln und Ziehen'), findsOneWidget);
   });
+
+  testWidgets('Backgammon am Tisch: nur wer dran ist, hat Würfel', (t) async {
+    tester(t);
+    final g = Backgammon.start()..setDice(3, 2);
+    SavedGames.upsert(
+      SavedGame(id: 'x', game: 'backgammon', name: 'Tisch', mode: 'table', level: 1, p1: 'Weiß', p2: 'Schwarz')
+        ..extra = {'g': g.toJson()},
+    );
+    await t.pumpWidget(MaterialApp(home: page(resume: true)));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('bg-die-0')), findsOneWidget);
+    expect(find.byKey(const Key('bg-die-top-0')), findsNothing);
+    expect(find.byKey(const Key('bg-die-idle-top')), findsNothing);
+  });
 }

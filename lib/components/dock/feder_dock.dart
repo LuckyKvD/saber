@@ -354,6 +354,7 @@ class _DockHostState extends State<DockHost> {
     stows.dockLeft,
     stows.dockOrder,
     stows.dragon,
+    stows.popupDnd,
     ...[for (final k in PipKind.values) FederPip.notifier(k)],
     MailBadge.unread,
   ]);
@@ -366,7 +367,7 @@ class _DockHostState extends State<DockHost> {
         final screen = MediaQuery.sizeOf(context);
         FederDock.s = federButtonScale(screen);
         final open = FederDock._open.value || FederDock.pinned;
-        const items = 7; // Nadel + sechs Knöpfe
+        const items = 8; // Nadel + sieben Knöpfe
         final panelH = items * FederDock.cell + 8;
         final top = (stows.dockY.value * screen.height).clamp(8.0, (screen.height - panelH - 8).clamp(8.0, double.infinity)).toDouble();
         return Stack(
@@ -473,13 +474,14 @@ class _DockHostState extends State<DockHost> {
     );
   }
 
-  /// Die sechs Knöpfe unter der Nadel; lang drücken und ziehen ordnet sie um.
+  /// Die sieben Knöpfe unter der Nadel; lang drücken und ziehen ordnet sie um.
   List<Widget> _movable(BuildContext context) {
     void closeBar() {
       if (!FederDock.pinned) FederDock._open.value = false;
     }
 
     final buttons = <String, Widget>{
+      'dnd': _dnd(context),
       'apps': _btn(context, const Key('dock-apps'), Icons.apps, 'Favoriten (lang drücken: Alle Apps)', (c) => FederDock.openApps(c), badge: true),
       'camera': _btn(context, const Key('dock-camera'), Icons.photo_camera_outlined, 'Kamera starten', FederDock.openCamera),
       'voice': _mic(context),
@@ -632,6 +634,36 @@ class _DockHostState extends State<DockHost> {
           height: FederDock.cell,
           child: Center(
             child: _round(context, Icon(on ? Icons.pets : Icons.pets_outlined, size: 18 * FederDock.s, color: on ? scheme.onPrimary : scheme.onPrimaryContainer), color: on ? scheme.primary : null),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// „Nicht stören“: von jeder Seite aus, auch mitten im Spiel.
+  Widget _dnd(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final on = stows.popupDnd.value;
+    return Semantics(
+      label: on ? 'Nicht stören ist an: Meldefenster wieder zulassen' : 'Nicht stören: keine Meldefenster',
+      button: true,
+      child: GestureDetector(
+        key: const Key('dock-dnd'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          stows.popupDnd.value = !on;
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text(on ? 'Meldefenster sind wieder an.' : 'Nicht stören: keine Meldefenster von Feder.'),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        },
+        child: SizedBox(
+          width: FederDock.cell,
+          height: FederDock.cell,
+          child: Center(
+            child: _round(context, Icon(on ? Icons.do_not_disturb_on : Icons.do_not_disturb_on_outlined, size: 18 * FederDock.s, color: on ? scheme.onError : scheme.onPrimaryContainer), color: on ? scheme.error : null),
           ),
         ),
       ),
