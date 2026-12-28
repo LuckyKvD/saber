@@ -2104,6 +2104,8 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             PopupMenuButton<String>(
               onSelected: _onMenu,
               itemBuilder: (_) => [
+                const PopupMenuItem(value: 'note', child: Text('Kommentar …')),
+                const PopupMenuItem(value: 'notes', child: Text('Alle Kommentare …')),
                 const PopupMenuItem(value: 'link', child: Text('Hyperlink …')),
                 if (_wb?.linkAt(_si, _ac, _ar) != null) const PopupMenuItem(value: 'link-open', child: Text('Hyperlink öffnen')),
                 const PopupMenuItem(value: 'm-zoom', child: Text('Zoom …')),
@@ -2146,6 +2148,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                 if (wb.sheets[_si].protected) _protectBanner(cs),
                 _formulaBar(cs),
                 _linkBar(cs),
+                _noteBar(cs),
                 _suggestBar(cs),
                 Expanded(child: _mirror.area(_grid(wb, cs))),
                 if (_chartSel != null && _chartSel! < wb.sheets[_si].charts.length) _chartBar(cs),
@@ -2305,6 +2308,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         unawaited(_insertImage());
       case 'valid':
         _validDialog();
+      case 'note':
+        unawaited(_noteDialog());
+      case 'notes':
+        unawaited(_noteList());
       case 'link':
         unawaited(_linkDialog());
       case 'link-open':
@@ -3433,6 +3440,102 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         ),
       ),
     );
+  }
+
+  /// Kommentar der gewählten Zelle.
+  Widget _noteBar(ColorScheme cs) {
+    final wb = _wb;
+    if (wb == null || _editing || _si >= wb.sheets.length) return const SizedBox.shrink();
+    final n = wb.noteAt(_si, _ac, _ar);
+    if (n == null) return const SizedBox.shrink();
+    return Material(
+      color: cs.tertiaryContainer,
+      child: InkWell(
+        key: const Key('note-bar'),
+        onTap: () => unawaited(_noteDialog()),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            children: [
+              Icon(Icons.comment_outlined, size: 18, color: cs.onTertiaryContainer),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(n.author.isEmpty ? n.text : '${n.author}: ${n.text}', maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onTertiaryContainer)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Kommentar der gewählten Zelle schreiben, ändern oder erledigen (entfernen).
+  Future<void> _noteDialog() async {
+    _commit();
+    final wb = _wb!;
+    final si = _si, col = _ac, row = _ar;
+    final cur = wb.noteAt(si, col, row);
+    final ctl = TextEditingController(text: cur?.text ?? '');
+    final res = await showDialog<String>(
+      useRootNavigator: false,
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Kommentar zu ${cellName(col, row)}'),
+        content: TextField(
+          contextMenuBuilder: federContextMenu,
+          key: const Key('note-field'),
+          controller: ctl,
+          autofocus: true,
+          minLines: 3,
+          maxLines: 8,
+          decoration: const InputDecoration(border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(c).pop(), child: const Text('Abbrechen')),
+          if (cur != null) TextButton(key: const Key('note-done'), onPressed: () => Navigator.of(c).pop(''), child: const Text('Erledigt (entfernen)')),
+          FilledButton(key: const Key('note-ok'), onPressed: () => Navigator.of(c).pop(ctl.text), child: const Text('Speichern')),
+        ],
+      ),
+    );
+    ctl.dispose();
+    if (res == null || !mounted || res.trimRight() == (cur?.text ?? '')) return;
+    _pushUndo();
+    wb.setNote(si, col, row, res, cur?.author ?? '');
+    _touch();
+    setState(() {});
+  }
+
+  /// Alle Kommentare der Datei; Antippen springt zur Zelle.
+  Future<void> _noteList() async {
+    _commit();
+    final wb = _wb!;
+    final all = [
+      for (var i = 0; i < wb.sheets.length; i++)
+        for (final k in wb.sheets[i].notes.keys.toList()..sort()) (si: i, col: Sheet.colOf(k), row: Sheet.rowOf(k), note: wb.sheets[i].notes[k]!),
+    ];
+    if (all.isEmpty) {
+      _snack('Keine Kommentare.');
+      return;
+    }
+    final hit = await showDialog<int>(
+      useRootNavigator: false,
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('Kommentare'),
+        children: [
+          for (var i = 0; i < all.length; i++)
+            SimpleDialogOption(
+              key: Key('note-item-$i'),
+              onPressed: () => Navigator.of(c).pop(i),
+              child: Text('${wb.sheets[all[i].si].name} ${cellName(all[i].col, all[i].row)}: ${all[i].note.text}', maxLines: 3, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+      ),
+    );
+    if (hit == null || !mounted) return;
+    final h = all[hit];
+    _selectSheet(h.si);
+    _select(h.col, h.row);
   }
 
   Future<void> _validDialog() async {

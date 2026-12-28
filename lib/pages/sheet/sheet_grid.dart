@@ -442,6 +442,18 @@ class GridPainter extends CustomPainter {
       final lc = st.color == null && fill == null ? scheme.primary : color;
       style = style.copyWith(color: lc, decoration: TextDecoration.underline, decorationColor: lc);
     }
+    // Kommentar: kleines Dreieck in der rechten oberen Ecke.
+    if (sh.notes.containsKey(Sheet.key(c, r))) {
+      final a = 7 * z;
+      canvas.drawPath(
+        Path()
+          ..moveTo(rect.right - a, rect.top)
+          ..lineTo(rect.right, rect.top)
+          ..lineTo(rect.right, rect.top + a)
+          ..close(),
+        Paint()..color = const Color(0xFFD32F2F),
+      );
+    }
     final pad = 4 * z;
     if (st.wrap && v is String) {
       final wtp = GridGeom.wrapPainter(

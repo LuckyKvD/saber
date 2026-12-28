@@ -239,8 +239,19 @@ class MergeRange {
   int get hashCode => Object.hash(c1, r1, c2, r2);
 }
 
+/// Kommentar an einer Zelle.
+class SheetNote {
+  const SheetNote(this.text, [this.author = '']);
+
+  final String text;
+  final String author;
+}
+
 class Sheet {
   Sheet(this.name);
+
+  /// Kommentare der Zellen (Zellschlüssel → Kommentar).
+  final Map<int, SheetNote> notes = {};
 
   final List<MergeRange> merges = [];
   final List<CondRule> condRules = [];
@@ -961,6 +972,17 @@ class Workbook implements EvalHost {
     sh.links
       ..clear()
       ..addAll(movedLinks);
+    final movedNotes = <int, SheetNote>{};
+    sh.notes.forEach((k, note) {
+      final r = Sheet.rowOf(k);
+      final c = Sheet.colOf(k);
+      final nv = mapIdx(rows ? r : c);
+      if (nv == null) return;
+      movedNotes[Sheet.key(rows ? c : nv, rows ? nv : r)] = note;
+    });
+    sh.notes
+      ..clear()
+      ..addAll(movedNotes);
     final newMerges = <MergeRange>[];
     for (final m in sh.merges) {
       final a = rows ? m.r1 : m.c1;
@@ -1475,6 +1497,22 @@ class Workbook implements EvalHost {
     _changed();
   }
 
+  /// Kommentar einer Zelle (`null` = keiner).
+  SheetNote? noteAt(int si, int col, int row) => sheets[si].notes[Sheet.key(col, row)];
+
+  /// Setzt den Kommentar einer Zelle; leerer Text entfernt ihn.
+  void setNote(int si, int col, int row, String text, [String author = '']) {
+    final sh = sheets[si];
+    final k = Sheet.key(col, row);
+    if (text.trim().isEmpty) {
+      if (sh.notes.remove(k) == null) return;
+    } else {
+      sh.notes[k] = SheetNote(text.trimRight(), author);
+    }
+    sh.dirty();
+    _changed();
+  }
+
   /// Legt für den Bereich eine Regel an (`v == null` entfernt sie). Bestehende Regeln
   /// werden im Bereich zurückgeschnitten.
   void setValidation(int si, int c1, int r1, int c2, int r2, DataValidation? v) {
@@ -1520,6 +1558,8 @@ class Workbook implements EvalHost {
           if (sh.filter != null) 'fl': sh.filter!.toJson(),
           if (sh.links.isNotEmpty)
             'hl': [for (final e in sh.links.entries) [Sheet.colOf(e.key), Sheet.rowOf(e.key), e.value]],
+          if (sh.notes.isNotEmpty)
+            'nt': [for (final e in sh.notes.entries) [Sheet.colOf(e.key), Sheet.rowOf(e.key), e.value.text, if (e.value.author.isNotEmpty) e.value.author]],
           if (sh.rowBreaks.isNotEmpty) 'rb': (sh.rowBreaks.toList()..sort()),
           if (sh.colBreaks.isNotEmpty) 'cb': (sh.colBreaks.toList()..sort()),
           if (sh.charts.isNotEmpty) 'ch': [for (final c in sh.charts) c.toJson()],
@@ -1578,6 +1618,11 @@ class Workbook implements EvalHost {
       for (final x in (m['hl'] as List? ?? const [])) {
         if (x is List && x.length >= 3 && x[0] is num && x[1] is num && x[2] is String && (x[2] as String).isNotEmpty) {
           sh.links[Sheet.key((x[0] as num).toInt(), (x[1] as num).toInt())] = x[2] as String;
+        }
+      }
+      for (final x in (m['nt'] as List? ?? const [])) {
+        if (x is List && x.length >= 3 && x[0] is num && x[1] is num && x[2] is String && (x[2] as String).isNotEmpty) {
+          sh.notes[Sheet.key((x[0] as num).toInt(), (x[1] as num).toInt())] = SheetNote(x[2] as String, x.length > 3 && x[3] is String ? x[3] as String : '');
         }
       }
       for (final x in (m['rb'] as List? ?? const [])) {

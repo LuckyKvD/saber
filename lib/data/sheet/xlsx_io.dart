@@ -477,6 +477,7 @@ class _XlsxReader {
       }
       _readSheet(sh, doc.rootElement);
       _readLinks(sh, doc.rootElement, path!);
+      _readNotes(sh, path);
       _readCharts(sh, name, doc.rootElement, path);
     }
     if (wb.sheets.isEmpty) wb.sheets.add(Sheet('Tabelle1'));
@@ -517,6 +518,9 @@ class _XlsxReader {
         '$_condSkipped Regeln der bedingten Formatierung (z. B. Datenbalken, Symbolsätze, '
         'Datumsregeln) werden noch nicht unterstützt.',
       );
+    }
+    if (files.keys.any((k) => k.startsWith('xl/pivotTables/'))) {
+      notes.add('Pivot-Tabellen werden nicht übernommen: ihre Werte stehen als feste Zahlen im Blatt.');
     }
     if (_tables > 0) {
       notes.add('$_tables als Tabelle formatierte Bereiche: deren Streifenfarben werden noch nicht übernommen.');
@@ -1229,6 +1233,49 @@ class _XlsxReader {
 
   var _linksSkipped = 0;
 
+  /// Kommentare des Blatts. Neuere Unterhaltungen (mit Antworten) werden zu einem Text je Zelle.
+  void _readNotes(Sheet sh, String sheetPath) {
+    final slash = sheetPath.lastIndexOf('/');
+    final dir = sheetPath.substring(0, slash + 1);
+    final relDoc = _docUtf8('${dir}_rels/${sheetPath.substring(slash + 1)}.rels');
+    if (relDoc == null) return;
+    String? part(String type) {
+      for (final r in _all(relDoc, 'Relationship')) {
+        final t = _a(r, 'Target');
+        if (t == null || !(_a(r, 'Type') ?? '').endsWith(type)) continue;
+        if (t.startsWith('/')) return t.substring(1);
+        return Uri.parse(dir).resolve(t).path;
+      }
+      return null;
+    }
+
+    void put(String? ref, String text, String author) {
+      final at = ref == null ? null : parseCellRef(ref);
+      if (at == null || text.trim().isEmpty || at.col >= maxSheetCols || at.row >= maxSheetRows) return;
+      sh.notes[Sheet.key(at.col, at.row)] = SheetNote(text.trimRight(), author);
+    }
+
+    final plain = part('/comments');
+    final doc = plain == null ? null : _docUtf8(plain);
+    if (doc != null) {
+      final authors = [for (final a in _all(doc, 'author')) a.innerText];
+      for (final c in _all(doc, 'comment')) {
+        final id = int.tryParse(_a(c, 'authorId') ?? '') ?? -1;
+        put(_a(c, 'ref'), _all(c, 't').map((t) => t.innerText).join(), id >= 0 && id < authors.length ? authors[id] : '');
+      }
+    }
+    final threaded = part('/threadedComment');
+    final talk = threaded == null ? null : _docUtf8(threaded);
+    if (talk != null) {
+      final byRef = <String, List<String>>{};
+      for (final c in _all(talk, 'threadedComment')) {
+        final ref = _a(c, 'ref');
+        if (ref != null) (byRef[ref] ??= []).add(_all(c, 'text').map((t) => t.innerText).join());
+      }
+      byRef.forEach((ref, texts) => put(ref, texts.join('\n'), ''));
+    }
+  }
+
   void _readBreaks(Sheet sh, XmlElement root) {
     for (final b in _cs(_c(root, 'rowBreaks'), 'brk')) {
       final id = int.tryParse(_a(b, 'id') ?? '');
@@ -1376,6 +1423,10 @@ abstract class XlsxExport {
     add('xl/sharedStrings.xml', w.sharedStringsXml());
     for (var i = 0; i < sheetXml.length; i++) {
       add('xl/worksheets/sheet${i + 1}.xml', sheetXml[i]);
+      if (wb.sheets[i].notes.isNotEmpty) {
+        add('xl/comments${i + 1}.xml', w.commentsXml(i));
+        add('xl/drawings/vmlDrawing${i + 1}.vml', w.notesVml(i));
+      }
       final rels = sheetRels[i];
       if (rels != null) add('xl/worksheets/_rels/sheet${i + 1}.xml.rels', rels);
       final images = wb.sheets[i].images;
@@ -1709,11 +1760,41 @@ class _XlsxWriter {
       '${[for (final e in {for (final s in wb.sheets) for (final i in s.images) i.ext}) '<Default Extension="$e" ContentType="${_imageType(e)}"/>'].join()}'
       '${[for (var i = 0; i < wb.sheets.length; i++) for (var n = 0; n < wb.sheets[i].charts.length; n++) '<Override PartName="/xl/charts/${chartName(i, n)}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>'].join()}'
       '${[for (var i = 0; i < wb.sheets.length; i++) if (_hasDrawing(i)) '<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'].join()}'
+      '${wb.sheets.any((s) => s.notes.isNotEmpty) ? '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>' : ''}'
+      '${[for (var i = 0; i < wb.sheets.length; i++) if (wb.sheets[i].notes.isNotEmpty) '<Override PartName="/xl/comments${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>'].join()}'
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
       '${[for (var i = 0; i < wb.sheets.length; i++) '<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'].join()}'
       '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
       '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
       '</Types>';
+
+  String commentsXml(int si) {
+    final entries = wb.sheets[si].notes.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    final authors = <String>[for (final a in {for (final e in entries) e.value.author}) a];
+    return '$_xmlHead<comments xmlns="$_nsMain"><authors>${[for (final a in authors) '<author>${_esc(a)}</author>'].join()}</authors><commentList>'
+        '${[for (final e in entries) '<comment ref="${cellName(Sheet.colOf(e.key), Sheet.rowOf(e.key))}" authorId="${authors.indexOf(e.value.author)}"><text><r><t xml:space="preserve">${_esc(e.value.text)}</t></r></text></comment>'].join()}'
+        '</commentList></comments>';
+  }
+
+  /// Excel zeigt Kommentare nur, wenn es zu jedem eine (verborgene) Zeichnung gibt.
+  String notesVml(int si) {
+    final keys = wb.sheets[si].notes.keys.toList()..sort();
+    final b = StringBuffer(
+      '<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">'
+      '<o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout>'
+      '<v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>',
+    );
+    var id = 1024 + si * 1000;
+    for (final k in keys) {
+      b.write(
+        '<v:shape id="_x0000_s${++id}" type="#_x0000_t202" style="position:absolute;width:160pt;height:60pt;z-index:1;visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto">'
+        '<v:shadow on="t" color="black" obscured="t"/><v:textbox/>'
+        '<x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:AutoFill>False</x:AutoFill><x:Row>${Sheet.rowOf(k)}</x:Row><x:Column>${Sheet.colOf(k)}</x:Column></x:ClientData></v:shape>',
+      );
+    }
+    b.write('</xml>');
+    return b.toString();
+  }
 
   String rootRels() =>
       '$_xmlHead<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -1908,9 +1989,11 @@ class _XlsxWriter {
   String? sheetRels(int i) {
     final ext = _externalLinks(wb.sheets[i]);
     final images = _hasDrawing(i);
-    if (ext.isEmpty && !images) return null;
+    final notes = wb.sheets[i].notes.isNotEmpty;
+    if (ext.isEmpty && !images && !notes) return null;
     return '$_xmlHead<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '${[for (var n = 0; n < ext.length; n++) '<Relationship Id="rId${n + 1}" Type="$_nsRel/hyperlink" Target="${_esc(ext[n].value)}" TargetMode="External"/>'].join()}'
+        '${notes ? '<Relationship Id="rIdNote" Type="$_nsRel/comments" Target="../comments${i + 1}.xml"/><Relationship Id="rIdVml" Type="$_nsRel/vmlDrawing" Target="../drawings/vmlDrawing${i + 1}.vml"/>' : ''}'
         '${images ? '<Relationship Id="rIdBild" Type="$_nsRel/drawing" Target="../drawings/drawing${i + 1}.xml"/>' : ''}'
         '</Relationships>';
   }
@@ -2082,6 +2165,7 @@ class _XlsxWriter {
       b.write('</colBreaks>');
     }
     if (sh.images.isNotEmpty || sh.charts.isNotEmpty) b.write('<drawing r:id="rIdBild"/>');
+    if (sh.notes.isNotEmpty) b.write('<legacyDrawing r:id="rIdVml"/>');
     b.write('</worksheet>');
     return b.toString();
   }

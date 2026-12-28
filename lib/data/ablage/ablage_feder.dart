@@ -236,7 +236,8 @@ abstract class AblageFeder {
       name: doc.name,
       startSha: contentSha,
       office: own == null,
-      keep: own == null && AblageOffice.keepOriginal(doc.name, notes),
+      // Feder erkennt nicht jeden Verlust: das Original wird immer aufgehoben.
+      keep: own == null,
       notes: notes,
     );
     await edits.put(edit);

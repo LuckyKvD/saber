@@ -69,10 +69,6 @@ abstract class AblageOffice {
     _ => throw ArgumentError('Kein Office-Format: $name'),
   };
 
-  /// Ob vor dem ersten Überschreiben das Original aufgehoben wird: immer, wenn beim Lesen etwas auffiel,
-  /// und bei Text und Folien auch sonst, weil Feder dort nicht jeden Verlust erkennt.
-  static bool keepOriginal(String name, List<String> notes) => notes.isNotEmpty || kindOf(name) != FederKind.sheet;
-
   /// Handschrift passt in keines der Formate.
   static bool hasInk(String name, Uint8List feder) => kindOf(name) == FederKind.doc && FederDoc.fromBytes(feder).ink.values.any((s) => s.isNotEmpty);
 }

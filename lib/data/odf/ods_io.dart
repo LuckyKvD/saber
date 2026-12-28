@@ -171,6 +171,9 @@ class _OdsReader {
     _loadStyles(pkg.xml('styles.xml'));
     _loadStyles(content);
     final body = odfChild(odfChild(content, 'body'), 'spreadsheet');
+    if (odfChild(body, 'data-pilot-tables') != null) {
+      notes.add('Pivot-Tabellen werden nicht übernommen: ihre Werte stehen als feste Zahlen im Blatt.');
+    }
     if (body == null) throw OdfException('Die Datei enthält keine Tabelle.');
 
     final wb = Workbook();
@@ -446,7 +449,7 @@ class _OdsReader {
           final rep = int.tryParse(odfAttr(r, 'number-rows-repeated') ?? '') ?? 1;
           _noteValidations(r, row, rep);
           if (row > 0 && rowBreakStyles.contains(odfAttr(r, 'style-name'))) sh.rowBreaks.add(row);
-          final isEmpty = !r.childElements.any((c) => c.attributes.any((a) => a.name.local == 'value-type') || odfAttr(c, 'style-name') != null || odfAttr(c, 'formula') != null || odfChild(c, 'frame') != null || c.descendantElements.any((e) => e.name.local == 'a'));
+          final isEmpty = !r.childElements.any((c) => c.attributes.any((a) => a.name.local == 'value-type') || odfAttr(c, 'style-name') != null || odfAttr(c, 'formula') != null || odfChild(c, 'frame') != null || odfChild(c, 'annotation') != null || c.descendantElements.any((e) => e.name.local == 'a'));
           if (isEmpty) {
             row += rep;
             continue;
@@ -502,9 +505,10 @@ class _OdsReader {
       }
       final hasValue = odfAttr(tc, 'value-type') != null || odfAttr(tc, 'formula') != null;
       final styleName = odfAttr(tc, 'style-name');
-      final anchor = tc.descendantElements.where((e) => e.name.local == 'a').firstOrNull;
+      final note = _note(tc);
+      final anchor = odfChildren(tc, 'p').expand((p) => p.descendantElements).where((e) => e.name.local == 'a').firstOrNull;
       final link = anchor == null ? null : linkFromOdf(odfAttr(anchor, 'href') ?? '');
-      if (!hasValue && link == null && (styleName == null || rep > 64 || _style(styleName).isDefault)) {
+      if (!hasValue && link == null && note == null && (styleName == null || rep > 64 || _style(styleName).isDefault)) {
         col += rep;
         continue;
       }
@@ -530,6 +534,7 @@ class _OdsReader {
           sh.cells[Sheet.key(c, row)] = SheetCell(raw, style);
         }
         if (link != null) sh.links[Sheet.key(c, row)] = link;
+        if (note != null && k == 0) sh.notes[Sheet.key(c, row)] = note;
         if ((cs > 1 || rs > 1) && k == 0) {
           sh.merges.add(MergeRange(c, row, math.min(c + cs - 1, maxSheetCols - 1), row + rs - 1));
           _merged++;
@@ -537,6 +542,14 @@ class _OdsReader {
       }
       col += rep;
     }
+  }
+
+  SheetNote? _note(XmlElement tc) {
+    final a = odfChild(tc, 'annotation');
+    if (a == null) return null;
+    final text = _cellText(a).trimRight();
+    if (text.isEmpty) return null;
+    return SheetNote(text, odfChild(a, 'creator')?.innerText ?? '');
   }
 
   void _placeImages(Sheet sh) {
@@ -959,6 +972,7 @@ class _OdsWriter {
     }
 
     var lastCol = math.max(maxCol, sh.colWidths.keys.fold<int>(-1, math.max));
+    lastCol = sh.notes.keys.fold(lastCol, (a, k) => math.max(a, Sheet.colOf(k)));
     lastCol = sh.links.keys.fold(lastCol, (a, k) => math.max(a, Sheet.colOf(k)));
     lastCol = sh.colBreaks.fold(lastCol, math.max);
     lastCol = rules.fold(lastCol, (a, r) => math.max(a, math.min(r.$1.c2, a + 200)));
@@ -979,6 +993,7 @@ class _OdsWriter {
       }
     }
     var lastRow = math.max(maxRow, sh.merges.fold<int>(-1, (a, m) => math.max(a, m.r2)));
+    lastRow = sh.notes.keys.fold(lastRow, (a, k) => math.max(a, Sheet.rowOf(k)));
     lastRow = sh.links.keys.fold(lastRow, (a, k) => math.max(a, Sheet.rowOf(k)));
     lastRow = sh.rowBreaks.fold(lastRow, math.max);
     lastRow = rules.fold(lastRow, (a, r) => math.max(a, r.$2));
@@ -993,7 +1008,7 @@ class _OdsWriter {
     for (var r = 0; r <= lastRow; r++) {
       final keys = <int>[
         for (var c = 0; c <= lastCol; c++)
-          if (sh.cells.containsKey(Sheet.key(c, r)) || covered.contains(Sheet.key(c, r)) || master.containsKey(Sheet.key(c, r)) || sh.links.containsKey(Sheet.key(c, r)) || ruleAt(c, r) != null) c,
+          if (sh.cells.containsKey(Sheet.key(c, r)) || covered.contains(Sheet.key(c, r)) || master.containsKey(Sheet.key(c, r)) || sh.links.containsKey(Sheet.key(c, r)) || sh.notes.containsKey(Sheet.key(c, r)) || ruleAt(c, r) != null) c,
       ];
       final h = sh.rowHeights[r];
       final brk = sh.rowBreaks.contains(r);
@@ -1043,14 +1058,18 @@ class _OdsWriter {
       if (cs > 1) attrs.write(' table:number-columns-spanned="$cs"');
       if (rs > 1) attrs.write(' table:number-rows-spanned="$rs"');
     }
+    final note = sh.notes[Sheet.key(c, r)];
+    final memo = note == null
+        ? ''
+        : '<office:annotation>${note.author.isEmpty ? '' : '<dc:creator>${odfText(note.author)}</dc:creator>'}${note.text.split('\n').map((l) => '<text:p>${odfText(l)}</text:p>').join()}</office:annotation>';
     if (cell.raw.isEmpty) {
-      if (link == null) return '<table:table-cell$attrs/>';
-      return '<table:table-cell$attrs><text:p>${anchor(link)}</text:p></table:table-cell>';
+      if (link == null) return memo.isEmpty ? '<table:table-cell$attrs/>' : '<table:table-cell$attrs>$memo</table:table-cell>';
+      return '<table:table-cell$attrs>$memo<text:p>${anchor(link)}</text:p></table:table-cell>';
     }
     final p = cell.parsed;
     final fmt = cell.style.fmt ?? parseLiteral(cell.raw).fmt ?? NumFmt.general;
     final shown = wb.displayAt(si, c, r);
-    String paras(String t) => t.split('\n').map((l) => '<text:p>${anchor(l)}</text:p>').join();
+    String paras(String t) => '$memo${t.split('\n').map((l) => '<text:p>${anchor(l)}</text:p>').join()}';
     Object? value;
     String? formula;
     if (p.formula != null) {
@@ -1063,7 +1082,7 @@ class _OdsWriter {
     }
     final f = formula == null ? '' : ' table:formula="${odfEsc(formula)}"';
     if (value is SheetError) {
-      return '<table:table-cell$attrs$f office:value-type="string" office:string-value="" calcext:value-type="error"><text:p>${odfText(value.code)}</text:p></table:table-cell>';
+      return '<table:table-cell$attrs$f office:value-type="string" office:string-value="" calcext:value-type="error">$memo<text:p>${odfText(value.code)}</text:p></table:table-cell>';
     }
     if (value is bool) {
       return '<table:table-cell$attrs$f office:value-type="boolean" office:boolean-value="$value" calcext:value-type="boolean">${paras(shown)}</table:table-cell>';
@@ -1084,7 +1103,7 @@ class _OdsWriter {
       }
       return '<table:table-cell$attrs$f office:value-type="float" office:value="$lit" calcext:value-type="float">${paras(shown)}</table:table-cell>';
     }
-    if (value == null) return '<table:table-cell$attrs$f/>';
+    if (value == null) return memo.isEmpty ? '<table:table-cell$attrs$f/>' : '<table:table-cell$attrs$f>$memo</table:table-cell>';
     return '<table:table-cell$attrs$f office:value-type="string" calcext:value-type="string">${paras('$value')}</table:table-cell>';
   }
 }
