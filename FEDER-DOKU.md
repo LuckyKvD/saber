@@ -2656,4 +2656,4 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Ohne Netz Erfasstes bleibt auf dem Gerät und geht später in die Nextcloud; dafür stößt Feder beim Zurückkehren höchstens alle 30 Minuten den Abgleich an.
 - Die Angaben gehen mit in die KI-Beurteilung (Schalter im Verlauf, an).
 - E-Mail: je Konto „Zähler oben“ und „Sammeleingang und Meldungen“ (Menü „Zähler und Meldungen“).
-- „Später“ im Nachrichtenfenster zeigt es nach 30 Minuten erneut.
+- „Später“ im Nachrichtenfenster fragt, wann es wiederkommen soll (30, 60, 100 Minuten, eigene Minuten oder Uhrzeit). Gelesene, beantwortete und gelöschte Mails sind dann nicht mehr dabei.

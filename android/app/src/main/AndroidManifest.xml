@@ -459,6 +459,7 @@
                 android:resource="@xml/birthday_widget_info" />
         </receiver>
 
+        <receiver android:name=".FederLaterReceiver" android:exported="false" />
         <!-- Meldefenster im Hintergrund und über dem Sperrbildschirm -->
         <activity
             android:name=".FederPopupActivity"

@@ -71,6 +71,13 @@ class MailPopup {
     // Je Konto getrennt, damit ein ruhiges Konto nicht aus der Liste fällt.
     final state = await LauncherApi.takePopupState();
     final inbox = [for (final a in accounts) ...db.unifiedInbox([a.id], limit: 20)];
+    // Erledigtes auch aus den wartenden Fenstern nehmen, hier und über anderen Apps.
+    CollectedPopup.instance.prune();
+    unawaited(LauncherApi.keepPopupMails([
+      for (final a in accounts)
+        for (final h in db.unifiedInbox([a.id], limit: 200))
+          if (!h.seen && !h.answered) popupMailKey(h),
+    ]));
     var fresh = _tracker.fresh(inbox);
     if (state.deletes.isNotEmpty) {
       // Im Sammelfenster gelöscht: jetzt ausführen, genau die gewählten Mails.
@@ -103,7 +110,7 @@ class MailPopup {
             reply: () => _openMail(db, accounts, h, ComposeKind.antwort),
             forward: () => _openMail(db, accounts, h, ComposeKind.weiterleiten),
             delete: (context) => _trash(context, db, accounts, h),
-            stillNew: () => db.unifiedInbox([h.acc], limit: 200).any((x) => !x.seen && popupMailKey(x) == popupMailKey(h)),
+            stillNew: () => db.unifiedInbox([h.acc], limit: 200).any((x) => !x.seen && !x.answered && popupMailKey(x) == popupMailKey(h)),
           ),
       ]),
     );

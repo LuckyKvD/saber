@@ -146,31 +146,30 @@ object FederPopup {
         emptyList()
     }
 
-    private val later = android.os.Handler(android.os.Looper.getMainLooper())
-    private var again: Runnable? = null
+    /** „Später“: Wecker, der auch im Ruhezustand kommt. */
+    fun remindLater(ctx: Context, delayMs: Long) {
+        val intent = android.app.PendingIntent.getBroadcast(
+            ctx, 0, Intent(ctx, FederLaterReceiver::class.java),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        ctx.getSystemService(android.app.AlarmManager::class.java)
+            .setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + delayMs, intent)
+    }
 
-    /** „Später“: nach 30 Minuten noch einmal, sofern noch etwas offen ist. */
-    fun remindLater(ctx: Context) {
-        again?.let { later.removeCallbacks(it) }
-        val run = Runnable {
-            if (locked(ctx) || !foreground) {
-                // Ist die Mail-Meldung oben weg, sind die Mails erledigt.
-                val mailOpen = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
-                    ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.any { it.notification.channelId == "feder_mail" }
-                val rest = synchronized(queue) {
-                    if (!mailOpen) queue.removeAll { it.kind == "mail" }
-                    queue.size
-                }
-                if (rest > 0 && !WeatherAlertReceiver.doNotDisturb(ctx) && Settings.canDrawOverlays(ctx)) {
-                    try {
-                        ctx.startActivity(Intent(ctx, FederPopupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (_: Throwable) {
-                    }
-                }
-            }
+    fun showAgain(ctx: Context) {
+        if (foreground && !locked(ctx)) return
+        // Ist die Mail-Meldung oben weg, sind die Mails erledigt.
+        val mailOpen = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            ctx.getSystemService(android.app.NotificationManager::class.java).activeNotifications.any { it.notification.channelId == "feder_mail" }
+        val rest = synchronized(queue) {
+            if (!mailOpen) queue.removeAll { it.kind == "mail" }
+            queue.size
         }
-        again = run
-        later.postDelayed(run, 30 * 60_000L)
+        if (rest == 0 || WeatherAlertReceiver.doNotDisturb(ctx) || !Settings.canDrawOverlays(ctx)) return
+        try {
+            ctx.startActivity(Intent(ctx, FederPopupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) {
+        }
     }
 
     /** „Löschen“ im Fenster: Feder führt es beim nächsten Öffnen aus. */
@@ -222,6 +221,49 @@ class FederPopupActivity : Activity() {
     private fun remove(item: FederPopup.Item) {
         synchronized(FederPopup.queue) { FederPopup.queue.remove(item) }
         render()
+    }
+
+    private fun later(minutes: Long) {
+        FederPopup.remindLater(applicationContext, minutes * 60_000L)
+        finish()
+    }
+
+    private fun chooseLater() {
+        val theme = android.R.style.Theme_Material_Dialog_Alert
+        val choices = arrayOf("In 30 Minuten", "In 60 Minuten", "In 100 Minuten", "Eigene Minuten …", "Um eine Uhrzeit …")
+        android.app.AlertDialog.Builder(this, theme)
+            .setTitle("Wann noch einmal?")
+            .setItems(choices) { _, which ->
+                when (which) {
+                    0 -> later(30)
+                    1 -> later(60)
+                    2 -> later(100)
+                    3 -> {
+                        val field = android.widget.EditText(this)
+                        field.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                        field.setTextColor(Color.WHITE)
+                        android.app.AlertDialog.Builder(this, theme)
+                            .setTitle("In wie vielen Minuten?")
+                            .setView(field)
+                            .setPositiveButton("OK") { _, _ ->
+                                val m = field.text.toString().toLongOrNull()
+                                if (m != null && m in 1..1440) later(m)
+                            }
+                            .setNegativeButton("Abbrechen", null)
+                            .show()
+                    }
+                    else -> {
+                        val now = java.time.LocalTime.now()
+                        android.app.TimePickerDialog(this, theme, { _, h, m ->
+                            var diff = (h * 60 + m) - (now.hour * 60 + now.minute)
+                            if (diff <= 0) diff += 1440
+                            later(diff.toLong())
+                        }, now.hour, now.minute, true).show()
+                    }
+                }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
     }
 
     private fun clearAll() {
@@ -324,8 +366,7 @@ class FederPopupActivity : Activity() {
         val bottom = buttons()
         button(bottom, "Alle wegdrücken") { clearAll() }
         button(bottom, "Später") {
-            FederPopup.remindLater(applicationContext)
-            finish()
+            chooseLater()
         }
         card.addView(bottom)
 
@@ -389,4 +430,9 @@ class FederPopupActivity : Activity() {
         }
         finish()
     }
+}
+
+/** Weckt das Meldefenster nach „Später“. */
+class FederLaterReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = FederPopup.showAgain(context)
 }

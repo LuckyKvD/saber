@@ -143,6 +143,14 @@ abstract class LauncherApi {
     }
   }
 
+  /// Im Fenster über anderen Apps nur diese Mails behalten.
+  static Future<void> keepPopupMails(List<String> keys) async {
+    if (!supported) return;
+    try {
+      await _channel.invokeMethod<void>('keepPopupMails', keys);
+    } catch (_) {}
+  }
+
   static Future<bool> canOverlay() async {
     if (!supported) return true;
     try {

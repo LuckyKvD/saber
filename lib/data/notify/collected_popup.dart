@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/security/app_lock.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
+import 'package:saber/data/notify/later_dialog.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Eine Zeile im gemeinsamen Fenster.
@@ -31,20 +32,35 @@ class CollectedPopup {
   final entries = ValueNotifier<List<PopupEntry>>(const []);
   var _showing = false;
   Timer? _again;
+  DateTime? _due;
 
-  /// „Später“: nach dieser Zeit kommt das Fenster wieder.
-  static const remindAfter = Duration(minutes: 30);
+  /// Für das nächste „Später“ gewählt.
+  Duration remindIn = const Duration(minutes: 30);
 
   /// Darf das Fenster jetzt erscheinen (entsperrt, nicht „Nicht stören“)?
   static bool Function() allowed = () => !AppLock.isLocked.value && !stows.popupDnd.value;
 
-  void _remind() {
+  /// Gelesene, beantwortete und gelöschte Mails fliegen raus.
+  void prune() {
+    final rest = [for (final e in entries.value) if (e.stillNew?.call() ?? true) e];
+    if (rest.length != entries.value.length) entries.value = rest;
+  }
+
+  void _stop() {
     _again?.cancel();
     _again = null;
+  }
+
+  void _remind() {
+    _stop();
     if (entries.value.isEmpty) return;
-    _again = Timer(remindAfter, () {
-      if (!allowed()) return _remind();
-      entries.value = [for (final e in entries.value) if (e.stillNew?.call() ?? true) e];
+    _due = DateTime.now().add(remindIn);
+    remindIn = const Duration(minutes: 30);
+    // Mit der Uhr verglichen: ein langer Schlaf des Geräts verschiebt nichts.
+    _again = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (DateTime.now().isBefore(_due!) || !allowed()) return;
+      _stop();
+      prune();
       if (entries.value.isNotEmpty) unawaited(add(const []));
     });
   }
@@ -56,7 +72,7 @@ class CollectedPopup {
     final all = [for (final e in entries.value) if (!ids.contains(e.id)) e, ...more];
     entries.value = all.length > max ? all.sublist(all.length - max) : all;
     if (_showing) return;
-    _again?.cancel();
+    _stop();
     _showing = true;
     try {
       while (entries.value.isNotEmpty) {
@@ -157,7 +173,17 @@ class CollectedDialog extends StatelessWidget {
             },
             child: const Text('Alle wegdrücken'),
           ),
-          FilledButton(key: const Key('popup-later'), onPressed: () => Navigator.pop(context), child: const Text('Später')),
+          FilledButton(
+            key: const Key('popup-later'),
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              final wait = await showLaterDialog(context);
+              if (wait == null) return;
+              popup.remindIn = wait;
+              navigator.pop();
+            },
+            child: const Text('Später'),
+          ),
         ],
       ),
     );

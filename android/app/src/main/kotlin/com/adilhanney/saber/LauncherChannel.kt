@@ -247,6 +247,11 @@ class LauncherChannel(private val activity: Activity) {
                         FederPopup.mailKey = null
                         FederPopup.mailShown = false
                     }
+                    "keepPopupMails" -> {
+                        val keep = (call.arguments as? List<*>)?.filterIsInstance<String>()?.toHashSet() ?: hashSetOf<String>()
+                        synchronized(FederPopup.queue) { FederPopup.queue.removeAll { it.mail != null && !keep.contains(it.mail) } }
+                        result.success(null)
+                    }
                     "canOverlay" -> result.success(android.provider.Settings.canDrawOverlays(activity))
                     "openOverlaySettings" -> {
                         activity.startActivity(

@@ -5,6 +5,7 @@ import 'package:saber/data/mail/mail_account.dart';
 import 'package:saber/data/move/mood.dart';
 import 'package:saber/data/move/mood_notice.dart';
 import 'package:saber/data/move/move_repo.dart';
+import 'package:saber/data/notify/later_dialog.dart';
 import 'package:saber/pages/move/mood_page.dart';
 
 class _Store implements MoveStore {
@@ -73,6 +74,22 @@ void main() {
     final b = MailAccount.fromJson(a.copyWith(countBadge: false, inUnified: false).toJson());
     expect(b.countBadge, isFalse);
     expect(b.inUnified, isFalse);
+  });
+
+  test('Uhrzeit für „Später“: heute oder morgen', () {
+    expect(untilClock(now, 14, 30), const Duration(minutes: 90));
+    expect(untilClock(now, 12, 0), const Duration(hours: 23));
+  });
+
+  testWidgets('„Später“ fragt nach der Zeit', (t) async {
+    Duration? got;
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (c) => TextButton(onPressed: () async => got = await showLaterDialog(c), child: const Text('los'))))));
+    await t.tap(find.text('los'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('later-minutes')), '45');
+    await t.tap(find.byKey(const Key('later-ok')));
+    await t.pumpAndSettle();
+    expect(got, const Duration(minutes: 45));
   });
 
   testWidgets('Eintragen und im Verlauf sehen', (t) async {
