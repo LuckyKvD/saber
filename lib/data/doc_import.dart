@@ -8,6 +8,7 @@ import 'package:saber/data/doc_changes.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/doc_shape.dart';
 import 'package:saber/data/doc_toc.dart';
+import 'package:saber/data/doc_styles.dart';
 import 'package:saber/data/documents.dart';
 import 'package:xml/xml.dart';
 
@@ -179,7 +180,8 @@ _Pp _ppr(XmlElement? e) {
 }
 
 class _Style {
-  _Style(this.id, this.type, this.name, this.basedOn, this.pp, this.rp, this.isDefault);
+  _Style(this.id, this.type, this.name, this.basedOn, this.pp, this.rp, this.isDefault, {this.custom = false});
+  final bool custom;
   final String id, type, name;
   final String? basedOn;
   final _Pp pp;
@@ -521,12 +523,40 @@ class _Importer {
         images: images,
       )
         ..setPage(_paper.pageW, _paper.pageH)
-        ..trackChanges = track,
+        ..trackChanges = track
+        ..styles = _docStyles(),
       notes,
     );
   }
 
   // ----------------------------------------------------------- Formatvorlagen
+
+  final _used = <String>{};
+
+  /// Die eigenen und die benutzten Absatzvorlagen (ohne Standard, Überschriften, Verzeichnisse).
+  Map<String, DocStyle> _docStyles() {
+    final out = <String, DocStyle>{};
+    for (final st in styles.values) {
+      if (st.type != 'paragraph' || st.id == _defParaStyle) continue;
+      if (!st.custom && !_used.contains(st.id)) continue;
+      if (_tocEntryStyle.hasMatch(st.name) || _tocHeadingStyle.hasMatch(st.name.trim())) continue;
+      final (sp, sr) = _style(st.id);
+      if (sp.heading != null) continue;
+      final pp = _Pp()
+        ..over(_defPp)
+        ..over(sp);
+      final lh = pp.line;
+      out[st.id] = DocStyle(
+        st.name,
+        text: _attrs(_defRp.copy()..over(sr)),
+        block: {
+          if (pp.align != null && pp.align != 'left') 'align': pp.align,
+          if (lh != null && lh >= 0.5 && lh <= 3 && (lh - 1.15).abs() > 0.01) 'line-height': (lh * 100).round() / 100,
+        },
+      );
+    }
+    return out;
+  }
 
   void _loadStyles() {
     final root = _xml('word/styles.xml');
@@ -547,6 +577,7 @@ class _Importer {
         _ppr(_c(s, 'pPr')),
         _rpr(_c(s, 'rPr')),
         _a(s, 'default') == '1' || _a(s, 'default') == 'true',
+        custom: _a(s, 'customStyle') == '1' || _a(s, 'customStyle') == 'true',
       );
       styles[id] = st;
       if (type == 'paragraph' && st.isDefault) _defParaStyle = id;
@@ -755,6 +786,10 @@ class _Importer {
         final c = _change(e);
         block[c.$1] = c.$2;
       }
+    }
+    if (!_hf && !_inCell && styleId != null && styleId != _defParaStyle && pp.heading == null && styles.containsKey(styleId)) {
+      block[docStyleAttr] = styleId;
+      _used.add(styleId);
     }
     _block = block;
     // Überschriften: Größe und Fett kommen aus Feder, nicht aus der Word-Vorlage

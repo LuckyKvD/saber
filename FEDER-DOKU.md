@@ -2700,3 +2700,9 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 Nachverfolgte Änderungen aus Word- und OpenDocument-Dateien werden farbig angezeigt (eingefügt blau unterstrichen, gelöscht rot durchgestrichen) und bleiben beim Speichern erhalten. Im Menü lässt sich „Änderungen aufzeichnen“ ein- und ausschalten; unter „Änderungen prüfen“ werden sie einzeln oder gesammelt angenommen bzw. abgelehnt. Eigene Änderungen tragen den Namen „Feder“. Code: `lib/data/doc_changes.dart`, Tests: `test/doc_changes_test.dart`.
 
 Grenzen: Reine Format- und Tabellenaufbau-Änderungen werden nicht nachverfolgt (Hinweis beim Öffnen). Änderungen in Tabellenzellen werden je Zeile angenommen oder abgelehnt. In Kopf- und Fußzeilen gelten sie als angenommen.
+
+## Formatvorlagen in Dokumenten (Dezember 2026)
+
+Absatzvorlagen aus Word- und OpenDocument-Dateien bleiben erhalten. Im Menü „Formatvorlagen“ lassen sie sich zuweisen, neu anlegen (aus dem Absatz an der Schreibmarke), ändern und löschen. Beim Ändern folgen alle zugeordneten Absätze; von Hand abweichend Formatiertes bleibt. Code: `lib/data/doc_styles.dart`, `lib/pages/document/style_dialog.dart`, Tests: `test/doc_styles_test.dart`.
+
+Grenzen: Nur Absatzvorlagen (keine Zeichen- oder Tabellenvorlagen), nicht in Tabellenzellen sowie Kopf- und Fußzeilen. Überschriften laufen weiter über die Ebenen 1–3.

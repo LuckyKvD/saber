@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:saber/data/doc_styles.dart';
 import 'package:logging/logging.dart';
 import 'package:saber/data/doc_shape.dart';
 import 'package:saber/data/feder_pack.dart';
@@ -347,6 +348,9 @@ class FederDoc {
   /// Änderungsverfolgung: eigene Eingaben werden aufgezeichnet.
   bool trackChanges = false;
 
+  /// Formatvorlagen: Kennung → Vorlage.
+  Map<String, DocStyle> styles = <String, DocStyle>{};
+
   /// Zeichenebene: Striche je Seitennummer (ab 0).
   Map<int, List<DocStroke>> ink;
 
@@ -378,7 +382,8 @@ class FederDoc {
     ink: ink,
   )
     ..setPage(pageW, pageH)
-    ..trackChanges = trackChanges;
+    ..trackChanges = trackChanges
+    ..styles = styles;
 
   /// Kopie für ein neues Dokument aus einer Vorlage: `{Datum}` (und im Text auch
   /// `{Tagesdatum}`) wird durch das heutige Datum ersetzt.
@@ -444,6 +449,7 @@ class FederDoc {
     if (footerFirst.isNotEmpty) 'f1': footerFirst,
     if (firstDiff) 'fx': true,
     if (trackChanges) 'tc': true,
+    if (styles.isNotEmpty) 'st': {for (final e in styles.entries) e.key: e.value.toJson()},
     if (images.isNotEmpty) 'im': {for (final e in images.entries) e.key: e.value.toJson(blobs)},
     if (hasInk)
       'ik': {
@@ -490,6 +496,8 @@ class FederDoc {
       images: im,
     );
     doc.trackChanges = json['tc'] == true;
+    final st = json['st'];
+    if (st is Map) doc.styles = {for (final e in st.entries) '${e.key}': DocStyle.fromJson(e.value)};
     if (pg is List && pg.length == 2) doc.setPage((pg[0] as num).toDouble(), (pg[1] as num).toDouble());
     return doc;
   }

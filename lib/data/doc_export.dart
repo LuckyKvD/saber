@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:saber/data/doc_changes.dart';
+import 'package:saber/data/doc_styles.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/doc_shape.dart';
 import 'package:saber/data/documents.dart';
@@ -167,6 +168,7 @@ class DocPara {
 
   /// Änderungsverfolgung am Absatzende (Zeilenumbruch eingefügt bzw. gelöscht).
   String? markIns, markDel;
+  String? style; // Kennung der Formatvorlage
   int? header; // 1–3
   String? list; // bullet, ordered, checked, unchecked
   int indent = 0;
@@ -261,6 +263,7 @@ List<DocPara> parseDelta(List<dynamic> ops) {
         cur
           ..markIns = ins
           ..markDel = del
+          ..style = attrs[docStyleAttr] as String?
           ..align = attrs['align'] as String?
           ..header = attrs['header'] as int?
           ..list = attrs['list'] as String?
@@ -292,6 +295,7 @@ int countWords(List<dynamic> ops) {
 class _DocxCtx {
   _DocxCtx(this.images);
   final Map<String, DocImage> images;
+  Map<String, DocStyle> styles = const {};
 
   /// Bild-ID → Dateiname in `word/media/`.
   final media = <String, String>{};
@@ -342,7 +346,7 @@ abstract class DocxExport {
   static const _imgRel =
       'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
 
-  static String _rpr(DocPara para, DocRun run) {
+  static String _rpr(DocPara para, DocRun run, [DocStyle? style]) {
     final font = DocDefaults.fonts[run.font ?? DocDefaults.defaultFont] ?? 'Arial';
     final headerSize = para.header == null ? null : DocDefaults.headerSizes[para.header];
     final size = run.size ?? headerSize ?? DocDefaults.fontSize;
@@ -367,7 +371,62 @@ abstract class DocxExport {
     if (run.script != null) {
       rpr.write('<w:vertAlign w:val="${run.script == 'sub' ? 'subscript' : 'superscript'}"/>');
     }
-    return rpr.toString();
+    var out = rpr.toString();
+    if (style == null) return out;
+    // Was die Vorlage schon sagt, nicht noch einmal am Text festschreiben; Abweichendes
+    // ausdrücklich ausschalten.
+    final t = style.text;
+    String drop(String o, String key, String tag, bool on, String off) {
+      if (t[key] != true) return o;
+      return on ? o.replaceFirst(tag, '') : '$o$off';
+    }
+
+    out = drop(out, 'bold', '<w:b/>', bold, '<w:b w:val="0"/>');
+    out = drop(out, 'italic', '<w:i/>', run.italic, '<w:i w:val="0"/>');
+    out = drop(out, 'strike', '<w:strike/>', run.strike, '<w:strike w:val="0"/>');
+    out = drop(out, 'underline', '<w:u w:val="single"/>', run.underline, '<w:u w:val="none"/>');
+    if (t['font'] != null && t['font'] == run.font) out = out.replaceFirst(RegExp('<w:rFonts[^>]*/>'), '');
+    if (t['size'] != null && double.tryParse('${t['size']}') == run.size) {
+      out = out.replaceFirst(RegExp('<w:sz [^>]*/>'), '').replaceFirst(RegExp('<w:szCs [^>]*/>'), '');
+    }
+    if (t['color'] != null) {
+      if (run.color == null) {
+        out = '$out<w:color w:val="auto"/>';
+      } else if (run.color == parseDocColor(t['color'])) {
+        out = out.replaceFirst(RegExp('<w:color [^>]*/>'), '');
+      }
+    }
+    return out;
+  }
+
+  /// Die Formatvorlagen als `word/styles.xml`.
+  static String _stylesXml(Map<String, DocStyle> styles) {
+    final out = StringBuffer(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles $_ns>'
+      '<w:style w:type="paragraph" w:default="1" w:styleId="Standard"><w:name w:val="Normal"/></w:style>',
+    );
+    for (final e in styles.entries) {
+      final sample = parseDelta([
+        {'insert': 'x', 'attributes': e.value.text},
+        {'insert': '\n', 'attributes': e.value.block},
+      ]).first;
+      final jc = switch (sample.align) {
+        'center' => 'center',
+        'right' => 'right',
+        'justify' => 'both',
+        _ => null,
+      };
+      final lh = sample.lineHeight;
+      final ppr =
+          '${lh == null ? '' : '<w:spacing w:line="${(lh * 240).round()}" w:lineRule="auto"/>'}'
+          '${jc == null ? '' : '<w:jc w:val="$jc"/>'}';
+      out.write(
+        '<w:style w:type="paragraph" w:customStyle="1" w:styleId="${_esc(e.key)}"><w:name w:val="${_esc(e.value.name)}"/>'
+        '<w:basedOn w:val="Standard"/><w:qFormat/><w:pPr>$ppr</w:pPr><w:rPr>${_rpr(sample, sample.runs.first)}</w:rPr></w:style>',
+      );
+    }
+    out.write('</w:styles>');
+    return out.toString();
   }
 
   static String _revAttrs(_DocxCtx ctx, String value) {
@@ -386,8 +445,8 @@ abstract class DocxExport {
     return out;
   }
 
-  static String _runXml(DocPara para, DocRun run, {String? textOverride}) {
-    final out = StringBuffer('<w:r><w:rPr>${_rpr(para, run)}</w:rPr>');
+  static String _runXml(DocPara para, DocRun run, {String? textOverride, DocStyle? style}) {
+    final out = StringBuffer('<w:r><w:rPr>${_rpr(para, run, style)}</w:rPr>');
     final text = textOverride ?? run.text;
     final segments = text.split('\t');
     for (var i = 0; i < segments.length; i++) {
@@ -570,7 +629,9 @@ abstract class DocxExport {
         _ => null,
       };
       final tabPos = maxImageW < 5000 ? (maxImageW * 20).round() : 9000;
+      final style = !hf && !tight && para.style != null ? ctx.styles[para.style] : null;
       final ppr = StringBuffer('<w:pPr>')
+        ..write(style == null ? '' : '<w:pStyle w:val="${_esc(para.style!)}"/>')
         ..write(tocEntry ? '<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="$tabPos"/></w:tabs>' : '')
         ..write(
           (hf || tight)
@@ -641,7 +702,7 @@ abstract class DocxExport {
         if (tocEntry) {
           final m = RegExp(r'^(.*?)\s*\.{3,}[\s\u200A]*(\d[\d, ]*)$').firstMatch(run.text);
           if (m != null) {
-            body.write(_tracked(ctx, run, _runXml(para, run, textOverride: '${m.group(1)}\t${m.group(2)}')));
+            body.write(_tracked(ctx, run, _runXml(para, run, textOverride: '${m.group(1)}\t${m.group(2)}', style: style)));
             continue;
           }
         }
@@ -671,7 +732,7 @@ abstract class DocxExport {
         } else if (hf && _token.hasMatch(run.text)) {
           body.write(_tracked(ctx, run, _fieldRuns(para, run)));
         } else {
-          body.write(_tracked(ctx, run, _runXml(para, run)));
+          body.write(_tracked(ctx, run, _runXml(para, run, style: style)));
         }
       }
       body.write('</w:p>');
@@ -781,6 +842,7 @@ abstract class DocxExport {
   /// Inhalt der .docx-Datei als Dateiname → Bytes.
   static Map<String, List<int>> parts(FederDoc doc) {
     final ctx = _DocxCtx(doc.images);
+    ctx.styles = doc.styles;
     final docRels = _Rels();
     final out = <String, List<int>>{};
     final overrides = StringBuffer();
@@ -870,6 +932,12 @@ abstract class DocxExport {
       overrides.write('<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>');
     }
 
+    if (doc.styles.isNotEmpty) {
+      out['word/styles.xml'] = utf8.encode(_stylesXml(doc.styles));
+      docRels.items['rIdStyles'] = 'styles.xml';
+      overrides.write('<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>');
+    }
+
     final relXml = StringBuffer(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
@@ -878,6 +946,8 @@ abstract class DocxExport {
       final isHf = e.value.startsWith('header') || e.value.startsWith('footer');
       final type = e.value == 'footnotes.xml'
           ? 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes'
+          : e.value == 'styles.xml'
+          ? 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles'
           : e.value == 'settings.xml'
           ? 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings'
           : e.value == 'comments.xml'

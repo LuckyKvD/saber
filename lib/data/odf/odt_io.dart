@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:image/image.dart' as img;
 import 'package:saber/data/doc_changes.dart';
 import 'package:saber/data/doc_export.dart';
+import 'package:saber/data/doc_styles.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/doc_shape.dart';
@@ -30,8 +31,13 @@ abstract class OdtImport {
   }
 }
 
+/// Kennzeichen der von Feder geschriebenen Vorlagennamen.
+const _ownStylePrefix = 'F_';
+
 class _St {
   String? parent;
+  bool named = false;
+  String? display;
   String family = '';
   final text = <String, String>{};
   final para = <String, String>{};
@@ -173,7 +179,8 @@ class _OdtReader {
       images: images,
     )
       ..setPage(_paper.pageW, _paper.pageH)
-      ..trackChanges = tracked != null && odfAttr(tracked, 'track-changes') != 'false';
+      ..trackChanges = tracked != null && odfAttr(tracked, 'track-changes') != 'false'
+      ..styles = _docStyles();
     return OdtImportResult(doc, notes);
   }
 
@@ -191,6 +198,8 @@ class _OdtReader {
             if (name == null) continue;
             final st = _St()
               ..parent = odfAttr(s, 'parent-style-name')
+              ..named = g == 'styles'
+              ..display = odfAttr(s, 'display-name')
               ..family = odfAttr(s, 'family') ?? ''
               ..listStyle = odfAttr(s, 'list-style-name')
               ..master = odfAttr(s, 'master-page-name');
@@ -418,6 +427,11 @@ class _OdtReader {
       out.endPara(const {});
     }
     _headingLevel = heading;
+    final named = heading == null ? _namedStyle(styleName) : null;
+    if (named != null) {
+      attrs[docStyleAttr] = named;
+      _usedStyles.add(named);
+    }
     _inline(p.children, out, base, attrs);
     _headingLevel = null;
     out.endPara(attrs);
@@ -425,6 +439,52 @@ class _OdtReader {
       out.embed(docBreakEmbed, '1');
       out.endPara(const {});
     }
+  }
+
+  final _usedStyles = <String>{};
+
+  /// Die benannte Vorlage hinter [name] (ohne Standard, Überschriften, Verzeichnisse).
+  String? _namedStyle(String? name) {
+    var n = name;
+    for (var i = 0; n != null && i < 12; i++) {
+      final st = styles['paragraph:$n'];
+      if (st == null) return null;
+      if (st.named) return _plainStyle.hasMatch(n) ? null : n;
+      n = st.parent;
+    }
+    return null;
+  }
+
+  static final _plainStyle = RegExp(r'^(Standard|Heading|Title_|Footnote|Header|Footer|Contents|Index|Table_20_Contents|Table_20_Heading)', caseSensitive: false);
+
+  /// Die Vorlagen für das Feder-Dokument: benutzte und selbst angelegte.
+  Map<String, DocStyle> _docStyles() {
+    final out = <String, DocStyle>{};
+    for (final e in styles.entries) {
+      if (!e.key.startsWith('paragraph:') || !e.value.named) continue;
+      final id = e.key.substring('paragraph:'.length);
+      if (_plainStyle.hasMatch(id)) continue;
+      // Mitgelieferte, unbenutzte Vorlagen der Schreibprogramme weglassen.
+      if (!_usedStyles.contains(id) && !id.startsWith(_ownStylePrefix)) continue;
+      final (pt, pp) = _props('paragraph', id);
+      final lh = pp['line-height'];
+      final v = lh != null && lh.endsWith('%') ? double.tryParse(lh.substring(0, lh.length - 1)) : null;
+      final align = switch (pp['text-align']) {
+        'center' => 'center',
+        'end' || 'right' => 'right',
+        'justify' => 'justify',
+        _ => null,
+      };
+      out[id] = DocStyle(
+        e.value.display ?? id.replaceAll('_20_', ' '),
+        text: _textAttrs(pt),
+        block: {
+          'align': ?align,
+          if (v != null && (v - 115).abs() > 1) 'line-height': double.parse((v / 100).toStringAsFixed(2)),
+        },
+      );
+    }
+    return out;
   }
 
   void _inline(Iterable<XmlNode> nodes, _Out out, Map<String, dynamic> base, Map<String, dynamic> blockAttrs) {
@@ -441,6 +501,9 @@ class _OdtReader {
           final a = {...base, ..._textAttrs(tp, heading: hl != null, headerSize: hl == null ? null : DocDefaults.headerSizes[hl.clamp(1, 3)])};
           if (tp['font-weight'] == 'normal') a.remove('bold');
           if (tp['font-style'] == 'normal') a.remove('italic');
+          if (tp['text-underline-style'] == 'none') a.remove('underline');
+          if (tp['text-line-through-style'] == 'none') a.remove('strike');
+          if (odfColor(tp['color']) == '#000000') a.remove('color');
           _inline(n.children, out, a, blockAttrs);
         case 's':
           out.text(' ' * (int.tryParse(odfAttr(n, 'c') ?? '') ?? 1), base);
@@ -787,7 +850,7 @@ class _Ctx {
   _Ctx(this.images);
   final Map<String, DocImage> images;
   final textStyles = <String, String>{};
-  final paraStyles = <String, String>{};
+  final paraStyles = <(String, String), String>{};
   final media = <String, String>{};
   final footnotes = <String>[];
   var tables = 0;
@@ -811,7 +874,15 @@ class _Ctx {
   final tableStyles = StringBuffer();
 
   String textStyle(String props) => textStyles.putIfAbsent(props, () => 'T${textStyles.length + 1}');
-  String paraStyle(String key) => paraStyles.putIfAbsent(key, () => 'P${paraStyles.length + 1}');
+  String paraStyle(String key, [String parent = 'Standard']) =>
+      paraStyles.putIfAbsent((key, parent), () => 'P${paraStyles.length + 1}');
+  Map<String, DocStyle> styles = const {};
+
+  /// XML-Name einer Vorlage; eigene tragen ein Präfix, damit sie beim Lesen erhalten bleiben.
+  String styleName(String id) {
+    final safe = id.replaceAll(RegExp('[^A-Za-z0-9_]'), '_');
+    return safe.startsWith(_ownStylePrefix) ? safe : '$_ownStylePrefix$safe';
+  }
 
   String mediaName(String imageId) {
     final meta = images[imageId]!;
@@ -823,7 +894,7 @@ class _Ctx {
 abstract class OdtExport {
   static String _hex(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 
-  static String _textProps(DocPara para, DocRun run) {
+  static String _textProps(DocPara para, DocRun run, [DocStyle? style]) {
     final font = DocDefaults.fonts[run.font ?? DocDefaults.defaultFont] ?? 'Arial';
     final headerSize = para.header == null ? null : DocDefaults.headerSizes[para.header];
     final size = run.size ?? headerSize ?? DocDefaults.fontSize;
@@ -836,12 +907,61 @@ abstract class OdtExport {
     if (run.color != null) b.write(' fo:color="${_hex(run.color!)}"');
     if (run.bg != null) b.write(' fo:background-color="${_hex(run.bg!)}"');
     if (run.script != null) b.write(' style:text-position="${run.script == 'sub' ? 'sub 58%' : 'super 58%'}"');
-    return b.toString();
+    var out = b.toString();
+    if (style == null) return out;
+    // Wie bei Word: Was die Vorlage sagt, nicht wiederholen; Abweichendes ausschalten.
+    final t = style.text;
+    if (t['bold'] == true) out = bold ? out.replaceFirst(' fo:font-weight="bold"', '') : '$out fo:font-weight="normal"';
+    if (t['italic'] == true) out = run.italic ? out.replaceFirst(' fo:font-style="italic"', '') : '$out fo:font-style="normal"';
+    if (t['underline'] == true) {
+      out = run.underline
+          ? out.replaceFirst(RegExp(' style:text-underline-style="solid"[^/]*font-color"'), '')
+          : '$out style:text-underline-style="none"';
+    }
+    if (t['strike'] == true) {
+      out = run.strike ? out.replaceFirst(' style:text-line-through-style="solid"', '') : '$out style:text-line-through-style="none"';
+    }
+    if (t['font'] != null && t['font'] == run.font) out = out.replaceFirst('fo:font-family="$font" style:font-name="$font" ', '');
+    if (t['size'] != null && double.tryParse('${t['size']}') == run.size) out = out.replaceFirst('fo:font-size="${_n(size)}pt"', '');
+    if (t['color'] != null) {
+      if (run.color == null) {
+        out = '$out fo:color="#000000"';
+      } else if (run.color == parseDocColor(t['color'])) {
+        out = out.replaceFirst(' fo:color="${_hex(run.color!)}"', '');
+      }
+    }
+    return out.trim();
   }
+
+  /// Die benannten Absatzvorlagen für `styles.xml`.
+  static String _namedStyles(_Ctx ctx) {
+    final out = StringBuffer();
+    for (final e in ctx.styles.entries) {
+      final sample = parseDelta([
+        {'insert': 'x', 'attributes': e.value.text},
+        {'insert': '\n', 'attributes': e.value.block},
+      ]).first;
+      final align = switch (sample.align) {
+        'center' => 'center',
+        'right' => 'end',
+        'justify' => 'justify',
+        _ => null,
+      };
+      final lh = sample.lineHeight;
+      out.write(
+        '<style:style style:name="${_xml(ctx.styleName(e.key))}" style:display-name="${_xml(e.value.name)}" style:family="paragraph" style:parent-style-name="Standard">'
+        '<style:paragraph-properties${align == null ? '' : ' fo:text-align="$align"'}${lh == null ? '' : ' fo:line-height="${(lh * 100).round()}%"'}/>'
+        '<style:text-properties ${_textProps(sample, sample.runs.first)}/></style:style>',
+      );
+    }
+    return out.toString();
+  }
+
+  static String _xml(String s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
   static String _n(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(2);
 
-  static String _paraKey(DocPara p, {bool tight = false, bool listItem = false}) {
+  static String _paraKey(DocPara p, {bool tight = false, bool listItem = false, DocStyle? style}) {
     final b = StringBuffer();
     final align = switch (p.align) {
       'center' => 'center',
@@ -849,18 +969,18 @@ abstract class OdtExport {
       'justify' => 'justify',
       _ => 'start',
     };
-    b.write('fo:text-align="$align"');
+    if (style == null || style.block['align'] != p.align) b.write('fo:text-align="$align"');
     final lh = ((p.lineHeight ?? 1.15) * 100).round();
-    b.write(' fo:line-height="$lh%"');
+    if (style == null || style.block['line-height'] != p.lineHeight) b.write(' fo:line-height="$lh%"');
     b.write(tight ? ' fo:margin-top="0cm" fo:margin-bottom="0cm"' : ' fo:margin-top="0cm" fo:margin-bottom="0.21cm"');
     if (!listItem && p.indent > 0) b.write(' fo:margin-left="${_n(p.indent * DocDefaults.indentCm)}cm"');
     return b.toString();
   }
 
-  static String _runXml(_Ctx ctx, DocPara para, DocRun run, {String? textOverride}) {
+  static String _runXml(_Ctx ctx, DocPara para, DocRun run, {String? textOverride, DocStyle? style}) {
     final text = textOverride ?? run.text;
     if (text.isEmpty) return '';
-    final st = ctx.textStyle(_textProps(para, run));
+    final st = ctx.textStyle(_textProps(para, run, style));
     return '<text:span text:style-name="$st">${_withTokens(text)}</text:span>';
   }
 
@@ -1074,7 +1194,11 @@ abstract class OdtExport {
       }
 
       // Tabellen als Objekt (Einbettung `DocImage.rows`) werden nur als Text übergangen.
-      final ps = ctx.paraStyle(_paraKey(para, tight: hf, listItem: isList));
+      final style = !hf && para.style != null ? ctx.styles[para.style] : null;
+      final ps = ctx.paraStyle(
+        _paraKey(para, tight: hf, listItem: isList, style: style),
+        style == null ? 'Standard' : ctx.styleName(para.style!),
+      );
       final headerLevel = para.header;
       final prefix = !hf && (para.list == 'checked' || para.list == 'unchecked') ? (para.list == 'checked' ? '☑\t' : '☐\t') : null;
       final inner = StringBuffer();
@@ -1139,7 +1263,7 @@ abstract class OdtExport {
           inner.write(_inserted(ctx, run, _frame(ctx, id, maxImageW), track));
           continue;
         }
-        inner.write(_inserted(ctx, run, _runXml(ctx, para, run), track));
+        inner.write(_inserted(ctx, run, _runXml(ctx, para, run, style: style), track));
       }
       flushDeleted();
       if (track && para.markIns != null) {
@@ -1171,7 +1295,7 @@ abstract class OdtExport {
       b.write('<style:style style:name="${e.value}" style:family="text"><style:text-properties ${e.key}/></style:style>');
     }
     for (final e in ctx.paraStyles.entries) {
-      b.write('<style:style style:name="${e.value}" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties ${e.key}/></style:style>');
+      b.write('<style:style style:name="${e.value}" style:family="paragraph" style:parent-style-name="${e.key.$2}"><style:paragraph-properties ${e.key.$1}/></style:style>');
     }
     b.write(
       '<style:style style:name="PB" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-after="page"/></style:style>'
@@ -1198,7 +1322,7 @@ abstract class OdtExport {
   }
 
   static Map<String, List<int>> parts(FederDoc doc) {
-    final ctx = _Ctx(doc.images);
+    final ctx = _Ctx(doc.images)..styles = doc.styles;
     final contentW = doc.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
 
     final hdr = doc.header.isNotEmpty ? _paragraphs(parseDelta(doc.header), ctx, hf: true, track: false, maxImageW: contentW) : '';
@@ -1235,6 +1359,7 @@ abstract class OdtExport {
         '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="11pt" fo:language="de" fo:country="DE"/></style:default-style>'
         '<style:style style:name="Standard" style:family="paragraph" style:class="text"/>'
         '<style:style style:name="Footnote" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:font-size="9pt"/></style:style>'
+        '${_namedStyles(ctx)}'
         '</office:styles>'
         '<office:automatic-styles>$pageLayout$auto</office:automatic-styles>'
         '<office:master-styles>$master</office:master-styles></office:document-styles>';

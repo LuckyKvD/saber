@@ -18,6 +18,7 @@ import 'package:saber/data/voice_notes.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:saber/data/doc_changes.dart';
 import 'package:saber/data/doc_export.dart';
+import 'package:saber/pages/document/style_dialog.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_toc.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -497,6 +498,14 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           _doc.trackChanges = !_doc.trackChanges;
           _markDirty();
           _snack(_doc.trackChanges ? 'Änderungen werden aufgezeichnet.' : 'Änderungen werden nicht mehr aufgezeichnet.');
+        case 'styles':
+          final c = _controller;
+          if (c != null) {
+            await showDocStylesDialog(context, _doc, c, () {
+              _rev++;
+              _markDirty();
+            });
+          }
         case 'changes':
           await _reviewChanges();
         case 'notes':
@@ -964,6 +973,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             itemBuilder: (_) => [
               CheckedPopupMenuItem(value: 'track', checked: _doc.trackChanges, child: const Text('Änderungen aufzeichnen')),
               const PopupMenuItem(value: 'changes', child: Text('Änderungen prüfen …')),
+              const PopupMenuItem(value: 'styles', child: Text('Formatvorlagen …')),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'word', child: Text('Als Word-Datei (.docx) teilen')),
               const PopupMenuItem(value: 'odt', child: Text('Als OpenDocument-Datei (.odt) teilen')),
