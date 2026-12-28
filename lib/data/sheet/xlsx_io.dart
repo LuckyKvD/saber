@@ -232,6 +232,7 @@ class _XlsxReader {
   final Map<String, List<int>> files;
   final notes = <String>[];
   var _fallbacks = 0;
+  var _sheetNames = <String>[];
   var _chartsRead = 0;
   var _chartsSkipped = 0;
   var _imagesSkipped = 0;
@@ -242,7 +243,6 @@ class _XlsxReader {
   final Map<String, String> _names = {};
   Set<String> get _nameSet => {for (final k in _names.keys) k.toUpperCase()};
   final _dxfs = <CondFmt>[];
-  var _tables = 0;
   final _shared = <String>[];
   final _themeColors = <int>[..._officeTheme];
   final _numFmts = <int, String>{};
@@ -454,6 +454,7 @@ class _XlsxReader {
     wb.sheets.clear();
     var skippedNames = 0;
     final sheetNames = [for (final s in _all(wbDoc, 'sheet')) _a(s, 'name') ?? ''];
+    _sheetNames = sheetNames;
     for (final dn in _all(wbDoc, 'definedName')) {
       final nm = _a(dn, 'name') ?? '';
       if (nm.startsWith('_xlnm') || _a(dn, 'localSheetId') != null || _truth(_a(dn, 'hidden'))) continue;
@@ -481,7 +482,15 @@ class _XlsxReader {
       _readSheet(sh, doc.rootElement);
       _readLinks(sh, doc.rootElement, path!);
       _readNotes(sh, path);
+      _readTables(sh, path);
       _readCharts(sh, name, doc.rootElement, path);
+    }
+    // Diagramme anderer Blätter auf die (vielleicht angepassten) Namen lenken.
+    for (final sh in wb.sheets) {
+      for (final ch in sh.charts) {
+        final i = ch.src == null ? -1 : sheetNames.indexOf(ch.src!);
+        if (i >= 0 && i < wb.sheets.length) ch.src = wb.sheets[i].name;
+      }
     }
     _readPrintNames(wb, wbDoc);
     final lostPivots = _readPivots(wb, wbDoc, rels);
@@ -513,22 +522,19 @@ class _XlsxReader {
     if (_chartsSkipped > 0) {
       notes.add(
         '$_chartsSkipped Diagramm${_chartsSkipped == 1 ? '' : 'e'} konnten nicht übernommen werden '
-        '(Streu-/Netz-/Kombidiagramme, Daten von anderen Blättern oder aus verstreuten Zellen; in Feder neu anlegen).',
+        '(Streu-/Netz-/Kombidiagramme oder Daten aus verstreuten Zellen; in Feder neu anlegen).',
       );
     }
     if (_merged > 0) notes.add('$_merged verbundene Bereiche konnten nicht übernommen werden.');
     if (_linksSkipped > 0) notes.add('$_linksSkipped Hyperlinks mit unbekanntem oder unerlaubtem Ziel wurden nicht übernommen.');
     if (_condSkipped > 0) {
       notes.add(
-        '$_condSkipped Regeln der bedingten Formatierung (z. B. Datenbalken, Symbolsätze, '
+        '$_condSkipped Regeln der bedingten Formatierung (z. B. Symbolsätze, '
         'Datumsregeln) werden noch nicht unterstützt.',
       );
     }
     if (lostPivots > 0) {
       notes.add('$lostPivots Pivot-Tabelle(n) mit Filtern oder Sonderfunktionen: ihre Werte stehen als feste Zahlen im Blatt.');
-    }
-    if (_tables > 0) {
-      notes.add('$_tables als Tabelle formatierte Bereiche: deren Streifenfarben werden noch nicht übernommen.');
     }
     var filled = 0;
     var total = 0;
@@ -583,7 +589,6 @@ class _XlsxReader {
     final seen = <int>{};
     var usedR = -1;
     var usedC = -1;
-    _tables += _cs(_c(root, 'tableParts'), 'tablePart').length;
     final masters = <String, ({int c, int r, Node node})>{};
     for (final row in _cs(_c(root, 'sheetData'), 'row')) {
       final rn = int.tryParse(_a(row, 'r') ?? '');
@@ -627,6 +632,74 @@ class _XlsxReader {
     _readCond(sh, root);
     _readValidations(sh, root);
     sh.protected = protectedFlag;
+    sh.dirty();
+  }
+
+  /// „Als Tabelle formatiert“: Überschrift und Streifen werden als feste
+  /// Farben übernommen. Zellen mit eigener Füllung bleiben, wie sie sind.
+  void _readTables(Sheet sh, String sheetPath) {
+    final slash = sheetPath.lastIndexOf('/');
+    final dir = sheetPath.substring(0, slash + 1);
+    final rels = _docUtf8('${dir}_rels/${sheetPath.substring(slash + 1)}.rels');
+    if (rels == null) return;
+    for (final r in _all(rels, 'Relationship')) {
+      final t = _a(r, 'Target');
+      if (t == null || !(_a(r, 'Type') ?? '').endsWith('/table')) continue;
+      final path = t.startsWith('/')
+          ? t.substring(1)
+          : Uri.parse(dir).resolve(t).path;
+      final table = _docUtf8(path)?.rootElement;
+      if (table != null) _paintTable(sh, table);
+    }
+  }
+
+  void _paintTable(Sheet sh, XmlElement table) {
+    final parts = (_a(table, 'ref') ?? '').split(':');
+    final a = parseCellRef(parts.first);
+    final b = parseCellRef(parts.last);
+    if (a == null || b == null) return;
+    if ((b.row - a.row + 1) * (b.col - a.col + 1) > 200000) return;
+    final info = _c(table, 'tableStyleInfo');
+    final m = RegExp(r'^TableStyle(Light|Medium|Dark)(\d+)$')
+        .firstMatch(_a(info, 'name') ?? '');
+    if (m == null) return;
+    // Je Siebenergruppe: neutral, dann die sechs Akzentfarben des Designs.
+    final k = (int.parse(m.group(2)!) - 1) % 7;
+    final base = k == 0 ? _themeColors[1] : _themeColors[3 + k];
+    final kind = m.group(1)!;
+    final head = (_a(table, 'headerRowCount') ?? '1') != '0';
+    final total = (int.tryParse(_a(table, 'totalsRowCount') ?? '') ?? 0) > 0;
+    final stripes = _truth(_a(info, 'showRowStripes'));
+    for (var r = a.row; r <= b.row; r++) {
+      final isHead = head && r == a.row;
+      final isTotal = total && r == b.row;
+      final odd = (r - a.row - (head ? 1 : 0)).isEven;
+      int? fill;
+      int? color;
+      var bold = isHead || isTotal;
+      if (isHead && kind != 'Light') {
+        fill = kind == 'Dark' ? _themeColors[1] : base;
+        color = 0xFFFFFFFF;
+      } else if (stripes && !isHead && !isTotal && odd) {
+        fill = _tint(base, kind == 'Dark' ? 0.6 : 0.8);
+      }
+      if (fill == null && !bold) continue;
+      for (var c = a.col; c <= b.col; c++) {
+        final key = Sheet.key(c, r);
+        final cell = sh.cells[key] ?? (sh.cells[key] = SheetCell(''));
+        final st = cell.style;
+        // Eigene Füllung der Zelle geht vor, samt ihrer Schriftfarbe.
+        if (st.fill != null) continue;
+        cell.style = st.copyWith(
+          fill: fill,
+          color: st.color ?? color,
+          bold: st.bold || bold,
+        );
+      }
+    }
+    if (sh.filter == null && head && _c(table, 'autoFilter') != null) {
+      if (b.row > a.row) sh.filter = SheetFilter(a.col, a.row, b.col, b.row);
+    }
     sh.dirty();
   }
 
@@ -858,6 +931,20 @@ class _XlsxReader {
           vals.add(_a(v, 'val') ?? '0');
         }
         return [for (final rg in ranges) make(rg, 'scale', colors: [for (final c in cols) c!], kinds: kinds, vals: vals)];
+      case 'dataBar':
+        final db = _c(rule, 'dataBar');
+        final vo = _cs(db, 'cfvo');
+        final col = _cs(db, 'color').map(_color).firstOrNull;
+        if (vo.length != 2 || col == null) return null;
+        final kinds = <String>[];
+        final vals = <String>[];
+        for (final v in vo) {
+          final k = _a(v, 'type');
+          if (k != 'min' && k != 'max' && k != 'num' && k != 'percent' && k != 'percentile') return null;
+          kinds.add(k!);
+          vals.add(_a(v, 'val') ?? '0');
+        }
+        return [for (final rg in ranges) make(rg, 'bar', colors: [col], kinds: kinds, vals: vals)];
       case 'top10':
         return [
           for (final rg in ranges)
@@ -1119,8 +1206,8 @@ class _XlsxReader {
     }
   }
 
-  /// Verweis wie `'Blatt 1'!$A$1:$B$5`; null bei fremdem Blatt oder Unsinn.
-  ({int c1, int r1, int c2, int r2})? _chartRef(String? f, String sheetName) {
+  /// Verweis wie `'Blatt 1'!$A$1:$B$5`; null bei unbekanntem Blatt oder Unsinn.
+  ({String sheet, int c1, int r1, int c2, int r2})? _chartRef(String? f) {
     if (f == null) return null;
     final t = f.trim();
     final bang = t.lastIndexOf('!');
@@ -1129,13 +1216,14 @@ class _XlsxReader {
     if (sn.startsWith("'") && sn.endsWith("'") && sn.length >= 2) {
       sn = sn.substring(1, sn.length - 1).replaceAll("''", "'");
     }
-    if (sn != sheetName) return null;
+    if (!_sheetNames.contains(sn)) return null;
     final parts = t.substring(bang + 1).split(':');
     if (parts.isEmpty || parts.length > 2) return null;
     final a = parseCellRef(parts.first);
     final b = parseCellRef(parts.last);
     if (a == null || b == null) return null;
     return (
+      sheet: sn,
       c1: math.min(a.col, b.col),
       r1: math.min(a.row, b.row),
       c2: math.max(a.col, b.col),
@@ -1166,19 +1254,21 @@ class _XlsxReader {
     if (group == null || type == null) return null;
     final sers = _cs(group, 'ser').toList();
     if (sers.isEmpty || sers.length > 24) return null;
-    final vals = <({int c1, int r1, int c2, int r2})>[];
-    final txs = <({int c1, int r1, int c2, int r2})?>[];
-    ({int c1, int r1, int c2, int r2})? cat;
+    final vals = <({String sheet, int c1, int r1, int c2, int r2})>[];
+    final txs = <({String sheet, int c1, int r1, int c2, int r2})?>[];
+    ({String sheet, int c1, int r1, int c2, int r2})? cat;
     for (final ser in sers) {
-      final v = _chartRef(_c(_c(_c(ser, 'val'), 'numRef'), 'f')?.innerText, sheetName);
+      final v = _chartRef(_c(_c(_c(ser, 'val'), 'numRef'), 'f')?.innerText);
       if (v == null) return null;
+      if (vals.isNotEmpty && v.sheet != vals.first.sheet) return null;
       vals.add(v);
       final tx = _c(_c(_c(ser, 'tx'), 'strRef'), 'f');
-      txs.add(tx == null ? null : _chartRef(tx.innerText, sheetName));
+      final t = tx == null ? null : _chartRef(tx.innerText);
+      txs.add(t?.sheet == v.sheet ? t : null);
       final cc = _c(ser, 'cat');
       final cf = _c(_c(cc, 'strRef'), 'f') ?? _c(_c(cc, 'numRef'), 'f');
-      final cr = cf == null ? null : _chartRef(cf.innerText, sheetName);
-      if (cf != null && cr == null) return null;
+      final cr = cf == null ? null : _chartRef(cf.innerText);
+      if (cf != null && cr?.sheet != v.sheet) return null;
       if (cr != null) {
         if (cat != null && (cat.c1 != cr.c1 || cat.r1 != cr.r1 || cat.c2 != cr.c2 || cat.r2 != cr.r2)) return null;
         cat = cr;
@@ -1189,6 +1279,7 @@ class _XlsxReader {
     final rowMode = !colMode && first.r1 == first.r2;
     if (!colMode && !rowMode) return null;
     var header = false, labels = false;
+    int? lc;
     int c1, r1, c2, r2;
     if (colMode) {
       for (var i = 0; i < vals.length; i++) {
@@ -1197,8 +1288,9 @@ class _XlsxReader {
       }
       final last = vals.last;
       if (cat != null) {
-        if (cat.c1 != cat.c2 || cat.c1 != first.c1 - 1 || cat.r1 != first.r1 || cat.r2 != first.r2) return null;
+        if (cat.c1 != cat.c2 || cat.r1 != first.r1 || cat.r2 != first.r2) return null;
         labels = true;
+        if (cat.c1 != first.c1 - 1) lc = cat.c1;
       }
       if (txs.every((t) => t != null)) {
         for (var i = 0; i < vals.length; i++) {
@@ -1207,7 +1299,7 @@ class _XlsxReader {
         }
         header = true;
       }
-      c1 = labels ? first.c1 - 1 : first.c1;
+      c1 = labels && lc == null ? first.c1 - 1 : first.c1;
       c2 = last.c1;
       r1 = header ? first.r1 - 1 : first.r1;
       r2 = first.r2;
@@ -1218,8 +1310,9 @@ class _XlsxReader {
       }
       final last = vals.last;
       if (cat != null) {
-        if (cat.r1 != cat.r2 || cat.r1 != first.r1 - 1 || cat.c1 != first.c1 || cat.c2 != first.c2) return null;
+        if (cat.r1 != cat.r2 || cat.c1 != first.c1 || cat.c2 != first.c2) return null;
         header = true;
+        if (cat.r1 != first.r1 - 1) lc = cat.r1;
       }
       if (txs.every((t) => t != null)) {
         for (var i = 0; i < vals.length; i++) {
@@ -1230,7 +1323,7 @@ class _XlsxReader {
       }
       c1 = labels ? first.c1 - 1 : first.c1;
       c2 = first.c2;
-      r1 = header ? first.r1 - 1 : first.r1;
+      r1 = header && lc == null ? first.r1 - 1 : first.r1;
       r2 = last.r1;
     }
     if (c2 >= maxSheetCols || r2 >= maxSheetRows) return null;
@@ -1251,6 +1344,9 @@ class _XlsxReader {
       labels: labels,
       byRows: rowMode,
       legend: lg != null && !_on(_c(lg, 'delete')),
+      src: first.sheet == sheetName ? null : first.sheet,
+      lc: lc,
+      hole: group.name.local == 'doughnutChart',
     );
   }
 
@@ -1829,6 +1925,10 @@ class _XlsxWriter {
           rule = '<cfRule type="colorScale" priority="$prio"$stop><colorScale>'
               '${[for (var i = 0; i < r.kinds.length; i++) '<cfvo type="${r.kinds[i]}"${r.kinds[i] == 'min' || r.kinds[i] == 'max' ? '' : ' val="${_esc(r.vals[i])}"'}/>'].join()}'
               '${[for (final c in r.colors) '<color rgb="${_argb(c)}"/>'].join()}</colorScale></cfRule>';
+        case 'bar':
+          rule = '<cfRule type="dataBar" priority="$prio"$stop><dataBar>'
+              '${[for (var i = 0; i < r.kinds.length; i++) '<cfvo type="${r.kinds[i]}"${r.kinds[i] == 'min' || r.kinds[i] == 'max' ? ' val="0"' : ' val="${_esc(r.vals[i])}"'}/>'].join()}'
+              '<color rgb="${_argb(r.colors.first)}"/></dataBar></cfRule>';
         case 'top':
           rule = '<cfRule type="top10"$dx priority="$prio"$stop rank="${r.rank}"${r.percent ? ' percent="1"' : ''}${r.op == 'bottom' ? ' bottom="1"' : ''}/>';
         case 'avg':
@@ -2129,7 +2229,8 @@ class _XlsxWriter {
   String chartXml(int si, int n) {
     final ch = wb.sheets[si].charts[n];
     final data = buildChartData(wb, si, ch);
-    final sheet = "'${wb.sheets[si].name.replaceAll("'", "''")}'";
+    final di = ch.dataSheet(wb, si);
+    final sheet = "'${wb.sheets[di < 0 ? si : di].name.replaceAll("'", "''")}'";
     String col(int c) {
       var s = '';
       for (var i = c + 1; i > 0; i = (i - 1) ~/ 26) {
@@ -2141,7 +2242,7 @@ class _XlsxWriter {
     String ref(int c1, int r1, int c2, int r2) => _esc("$sheet!\$${col(c1)}\$${r1 + 1}${c1 == c2 && r1 == r2 ? '' : ':\$${col(c2)}\$${r2 + 1}'}");
     String texts(List<String> l) => '<c:ptCount val="${l.length}"/>${[for (var i = 0; i < l.length; i++) '<c:pt idx="$i"><c:v>${_esc(l[i])}</c:v></c:pt>'].join()}';
 
-    final top = ch.r1 + (ch.header ? 1 : 0), left = ch.c1 + (ch.labels ? 1 : 0);
+    final top = ch.top, left = ch.left;
     final series = StringBuffer();
     for (var k = 0; k < data.series.length; k++) {
       final values = data.series[k];
@@ -2152,7 +2253,9 @@ class _XlsxWriter {
         series.write('<c:tx><c:strRef><c:f>$f</c:f><c:strCache>${texts([data.names[k]])}</c:strCache></c:strRef></c:tx>');
       }
       if (ch.byRows ? ch.header : ch.labels) {
-        final f = ch.byRows ? ref(left, ch.r1, ch.c2, ch.r1) : ref(ch.c1, top, ch.c1, ch.r2);
+        final f = ch.byRows
+            ? ref(left, ch.lc ?? ch.r1, ch.c2, ch.lc ?? ch.r1)
+            : ref(ch.lc ?? ch.c1, top, ch.lc ?? ch.c1, ch.r2);
         series.write('<c:cat><c:strRef><c:f>$f</c:f><c:strCache>${texts(data.cats)}</c:strCache></c:strRef></c:cat>');
       }
       // Eigene Farbe nur, wenn angegeben (steht im Schema vor den Werten und Rubriken).
@@ -2174,6 +2277,8 @@ class _XlsxWriter {
     }
     const axes = '<c:axId val="1"/><c:axId val="2"/>';
     final plot = switch (ch.type) {
+      'pie' when ch.hole =>
+        '<c:doughnutChart><c:varyColors val="1"/>$series<c:firstSliceAng val="0"/><c:holeSize val="52"/></c:doughnutChart>',
       'pie' => '<c:pieChart><c:varyColors val="1"/>$series<c:firstSliceAng val="0"/></c:pieChart>',
       'line' => '<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>$series<c:marker val="1"/>$axes</c:lineChart>',
       _ => '<c:barChart><c:barDir val="${ch.type == 'bar' ? 'bar' : 'col'}"/><c:grouping val="clustered"/><c:varyColors val="0"/>$series$axes</c:barChart>',

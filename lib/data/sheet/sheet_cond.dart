@@ -13,13 +13,25 @@ class CondFmt {
     this.italic = false,
     this.strike = false,
     this.underline = false,
+    this.bar,
+    this.barColor,
   });
+
+  /// Datenbalken (Ergebnis einer Regel): Länge 0 bis 1 und Farbe.
+  final double? bar;
+  final int? barColor;
 
   final int? fill, color;
   final bool bold, italic, strike, underline;
 
   bool get isEmpty =>
-      fill == null && color == null && !bold && !italic && !strike && !underline;
+      fill == null &&
+      color == null &&
+      !bold &&
+      !italic &&
+      !strike &&
+      !underline &&
+      bar == null;
 
   /// Eigene Werte gelten, Lücken werden aus [o] gefüllt (die Regel mit höherer Priorität gewinnt).
   CondFmt fillGaps(CondFmt o) => CondFmt(
@@ -29,6 +41,8 @@ class CondFmt {
     italic: italic || o.italic,
     strike: strike || o.strike,
     underline: underline || o.underline,
+    bar: bar ?? o.bar,
+    barColor: bar != null ? barColor : o.barColor,
   );
 
   /// Wendet die Änderung auf einen Zellstil an.
@@ -67,10 +81,13 @@ class CondFmt {
       o.bold == bold &&
       o.italic == italic &&
       o.strike == strike &&
-      o.underline == underline;
+      o.underline == underline &&
+      o.bar == bar &&
+      o.barColor == barColor;
 
   @override
-  int get hashCode => Object.hash(fill, color, bold, italic, strike, underline);
+  int get hashCode =>
+      Object.hash(fill, color, bold, italic, strike, underline, bar, barColor);
 }
 
 /// Eine Regel der bedingten Formatierung für einen rechteckigen Bereich.
@@ -209,6 +226,7 @@ class CondRule {
       'text' => 'Text ${textOps[op] ?? op} „${args.firstOrNull ?? ''}“',
       'expr' => 'Formel =${args.firstOrNull ?? ''}',
       'scale' => '${colors.length}-Farben-Skala',
+      'bar' => 'Datenbalken',
       'top' => '${op == 'bottom' ? 'Niedrigste' : 'Höchste'} $rank${percent ? ' %' : ''}',
       'avg' => switch (op) {
         'below' => 'Unter dem Durchschnitt',
@@ -389,6 +407,19 @@ int? _scaleColor(Workbook wb, int si, CondRule rule, double v) {
   return rule.colors.last;
 }
 
+/// Länge eines Datenbalkens: wie Excel zwischen 10 und 90 Prozent der Zelle.
+double? _barLength(Workbook wb, int si, CondRule rule, double v) {
+  if (rule.colors.isEmpty || rule.kinds.length < 2 || rule.vals.length < 2) {
+    return null;
+  }
+  final st = _stats(wb, si, rule);
+  if (st.nums.isEmpty) return null;
+  final lo = _point(st, rule.kinds[0], rule.vals[0]);
+  final hi = _point(st, rule.kinds[1], rule.vals[1]);
+  final t = hi <= lo ? 1.0 : ((v - lo) / (hi - lo)).clamp(0.0, 1.0);
+  return 0.1 + 0.8 * t;
+}
+
 /// Bedingte Formatierung an einer Zelle: Regeln in Reihenfolge, die erste gewinnt je Eigenschaft.
 CondFmt? evaluateConditional(Workbook wb, int si, int c, int r) {
   final rules = wb.sheets[si].condRules;
@@ -406,6 +437,13 @@ CondFmt? evaluateConditional(Workbook wb, int si, int c, int r) {
       if (v is double) {
         final col = _scaleColor(wb, si, rule, v);
         if (col != null) hit = CondFmt(fill: col);
+      }
+    } else if (rule.type == 'bar') {
+      if (v is double) {
+        final len = _barLength(wb, si, rule, v);
+        if (len != null) {
+          hit = CondFmt(bar: len, barColor: rule.colors.first);
+        }
       }
     } else if (_matches(wb, si, rule, c, r, v)) {
       hit = rule.fmt;

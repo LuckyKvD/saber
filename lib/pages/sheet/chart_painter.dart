@@ -98,7 +98,7 @@ void paintChart(
   final plot = Rect.fromLTRB(pad, top, size.width - pad, math.max(top + 20 * s, bottom));
 
   if (pie) {
-    _pie(canvas, plot, d, fg, bg, s);
+    _pie(canvas, plot, d, fg, bg, s, hole: ch.hole);
     return;
   }
 
@@ -231,7 +231,15 @@ void paintChart(
   }
 }
 
-void _pie(Canvas canvas, Rect plot, ChartData d, Color fg, Color bg, double s) {
+void _pie(
+  Canvas canvas,
+  Rect plot,
+  ChartData d,
+  Color fg,
+  Color bg,
+  double s, {
+  bool hole = false,
+}) {
   final vals = <double>[for (final v in d.series.first) (v ?? 0) > 0 ? v! : 0];
   final sum = vals.fold<double>(0, (a, b) => a + b);
   if (sum <= 0) {
@@ -260,11 +268,13 @@ void _pie(Canvas canvas, Rect plot, ChartData d, Color fg, Color bg, double s) {
     final pct = vals[i] / sum * 100;
     if (pct >= 4) {
       final mid = start + sweep / 2;
-      final o = c + Offset(math.cos(mid), math.sin(mid)) * (r * 0.62);
+      final o =
+          c + Offset(math.cos(mid), math.sin(mid)) * (r * (hole ? 0.76 : 0.62));
       final col = chartColor(i).computeLuminance() > 0.5 ? Colors.black : Colors.white;
       final t = _text('${formatGeneral(double.parse(pct.toStringAsFixed(pct >= 10 ? 0 : 1)))} %', 11 * s, col, bold: true);
       t.paint(canvas, o - Offset(t.width / 2, t.height / 2));
     }
     start += sweep;
   }
+  if (hole) canvas.drawCircle(c, r * 0.52, Paint()..color = bg);
 }

@@ -21,7 +21,28 @@ class SheetChart {
     this.colors = const [],
     this.xTitle = '',
     this.yTitle = '',
+    this.src,
+    this.lc,
+    this.hole = false,
   });
+
+  /// Blatt mit den Daten, falls das Diagramm auf einem anderen Blatt liegt.
+  String? src;
+
+  /// Eigene Spalte (bei Reihen in Zeilen: Zeile) der Rubriken, wenn sie nicht
+  /// direkt neben den Werten steht.
+  int? lc;
+
+  /// Kreis mit Loch (Ring).
+  bool hole;
+
+  /// Nummer des Blatts, aus dem die Zahlen kommen.
+  int dataSheet(Workbook wb, int si) =>
+      src == null ? si : (wb.sheetIndexByName(src!) ?? -1);
+
+  /// Erste Zeile und Spalte der Werte.
+  int get top => r1 + (header && !(byRows && lc != null) ? 1 : 0);
+  int get left => c1 + (labels && !(!byRows && lc != null) ? 1 : 0);
 
   /// Freiwillig: Farbe je Reihe (ARGB) und Titel der Achsen.
   List<int> colors;
@@ -65,6 +86,9 @@ class SheetChart {
     colors: [...colors],
     xTitle: xTitle,
     yTitle: yTitle,
+    src: src,
+    lc: lc,
+    hole: hole,
   );
 
   Map<String, dynamic> toJson() => {
@@ -79,6 +103,9 @@ class SheetChart {
     if (colors.isNotEmpty) 'c': colors,
     if (xTitle.isNotEmpty) 'xt': xTitle,
     if (yTitle.isNotEmpty) 'yt': yTitle,
+    if (src != null) 'src': src,
+    if (lc != null) 'lc': lc,
+    if (hole) 'o': 1,
   };
 
   static SheetChart? fromJson(Map<String, dynamic> j) {
@@ -107,6 +134,9 @@ class SheetChart {
       colors: [for (final v in (j['c'] as List?) ?? const []) if (v is num) v.toInt()],
       xTitle: (j['xt'] as String?) ?? '',
       yTitle: (j['yt'] as String?) ?? '',
+      src: j['src'] is String ? j['src'] as String : null,
+      lc: j['lc'] is num ? (j['lc'] as num).toInt() : null,
+      hole: j['o'] == 1,
     );
   }
 }
@@ -131,11 +161,13 @@ ChartData buildChartData(Workbook wb, int si, SheetChart ch) {
   // Höchstens 400 Zeilen/Spalten, damit riesige Bereiche nichts ausbremsen.
   final r2 = ch.r2 < ch.r1 + 400 ? ch.r2 : ch.r1 + 400;
   final c2 = ch.c2 < ch.c1 + 400 ? ch.c2 : ch.c1 + 400;
-  final top = ch.r1 + (ch.header ? 1 : 0);
-  final left = ch.c1 + (ch.labels ? 1 : 0);
-  String show(int c, int r) => wb.displayAt(si, c, r);
+  final top = ch.top;
+  final left = ch.left;
+  final di = ch.dataSheet(wb, si);
+  if (di < 0) return ChartData(const [], const [], const []);
+  String show(int c, int r) => wb.displayAt(di, c, r);
   double? num(int c, int r) {
-    final v = wb.valueAt(si, c, r);
+    final v = wb.valueAt(di, c, r);
     return v is double ? v : null;
   }
 
@@ -145,7 +177,7 @@ ChartData buildChartData(Workbook wb, int si, SheetChart ch) {
   if (top > r2 || left > c2) return ChartData(cats, names, series);
   if (!ch.byRows) {
     for (var r = top; r <= r2; r++) {
-      cats.add(ch.labels ? show(ch.c1, r) : '${r - top + 1}');
+      cats.add(ch.labels ? show(ch.lc ?? ch.c1, r) : '${r - top + 1}');
     }
     for (var c = left; c <= c2 && series.length < 24; c++) {
       names.add(ch.header ? show(c, ch.r1) : 'Reihe ${c - left + 1}');
@@ -153,7 +185,7 @@ ChartData buildChartData(Workbook wb, int si, SheetChart ch) {
     }
   } else {
     for (var c = left; c <= c2; c++) {
-      cats.add(ch.header ? show(c, ch.r1) : '${c - left + 1}');
+      cats.add(ch.header ? show(c, ch.lc ?? ch.r1) : '${c - left + 1}');
     }
     for (var r = top; r <= r2 && series.length < 24; r++) {
       names.add(ch.labels ? show(ch.c1, r) : 'Reihe ${r - top + 1}');

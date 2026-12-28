@@ -53,7 +53,11 @@ Future<SheetChart?> showChartEditor(BuildContext context, SheetChart initial, {r
                 TextField(contextMenuBuilder: federContextMenu, controller: title, decoration: const InputDecoration(labelText: 'Titel (optional)')),
                 TextField(contextMenuBuilder: federContextMenu, 
                   controller: range,
-                  decoration: const InputDecoration(labelText: 'Datenbereich', hintText: 'A1:C6'),
+                  decoration: InputDecoration(
+                    labelText: 'Datenbereich',
+                    hintText: 'A1:C6',
+                    helperText: initial.src == null ? null : 'Zahlen vom Blatt „${initial.src}“',
+                  ),
                 ),
                 CheckboxListTile(
                   dense: true,
@@ -112,6 +116,14 @@ Future<SheetChart?> showChartEditor(BuildContext context, SheetChart initial, {r
                 ..labels = labels
                 ..byRows = byRows
                 ..legend = legend;
+              // Eigene Rubrikenspalte gilt nur für den bisherigen Bereich.
+              if (ch.c1 != initial.c1 ||
+                  ch.r1 != initial.r1 ||
+                  ch.c2 != initial.c2 ||
+                  ch.r2 != initial.r2 ||
+                  ch.byRows != initial.byRows) {
+                ch.lc = null;
+              }
               Navigator.of(c).pop(ch);
             },
             child: const Text('OK'),

@@ -859,6 +859,9 @@ class Workbook implements EvalHost {
     final old = sheets[i].name;
     sheets[i].name = t;
     for (final sh in sheets) {
+      for (final ch in sh.charts) {
+        if (ch.src == old) ch.src = t;
+      }
       for (final p in sh.pivots) {
         if (p.source == old) p.source = t;
       }
@@ -1061,8 +1064,30 @@ class Workbook implements EvalHost {
     brk
       ..clear()
       ..addAll(moved2);
+    // Diagramme anderer Blätter, die Zahlen von diesem holen, ziehen mit.
     final keepCharts = <SheetChart>[];
-    for (final ch in sh.charts) {
+    final foreign = [
+      for (final other in sheets)
+        if (!identical(other, sh))
+          for (final ch in other.charts)
+            if (ch.src == sh.name) ch,
+    ];
+    for (final ch in [...sh.charts, ...foreign]) {
+      final own = sh.charts.contains(ch);
+      if (ch.src != null && ch.src != sh.name) {
+        keepCharts.add(ch);
+        continue;
+      }
+      final label = ch.lc;
+      if (label != null && rows == ch.byRows) {
+        if (delta > 0) {
+          if (label >= at) ch.lc = label + delta;
+        } else if (label >= at - delta) {
+          ch.lc = label + delta;
+        } else if (label >= at) {
+          ch.lc = null;
+        }
+      }
       final a = rows ? ch.r1 : ch.c1;
       final b = rows ? ch.r2 : ch.c2;
       int na, nb;
@@ -1082,7 +1107,7 @@ class Workbook implements EvalHost {
         ch.c1 = na;
         ch.c2 = nb;
       }
-      keepCharts.add(ch);
+      if (own) keepCharts.add(ch);
     }
     sh.charts
       ..clear()

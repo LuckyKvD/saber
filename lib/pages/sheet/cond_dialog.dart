@@ -27,6 +27,13 @@ const _fillChoices = <(String, int)>[
   ('Grau', 0xFFD9D9D9),
 ];
 
+const _barChoices = <(String, int)>[
+  ('Blau', 0xFF5A8AC6),
+  ('Grün', 0xFF63BE7B),
+  ('Orange', 0xFFD9822B),
+  ('Rot', 0xFFF8696B),
+];
+
 const _textChoices = <(String, int)>[
   ('Dunkelrot', 0xFF9C0006),
   ('Dunkelgelb', 0xFF9C5700),
@@ -41,6 +48,7 @@ const _typeNames = {
   'text': 'Text',
   'expr': 'Formel',
   'scale': 'Farbskala',
+  'bar': 'Datenbalken',
   'top': 'Höchste / niedrigste Werte',
   'avg': 'Durchschnitt',
   'dup': 'Doppelte / eindeutige Werte',
@@ -116,7 +124,7 @@ Future<void> showCondManager(
                           dense: true,
                           leading: CircleAvatar(
                             radius: 10,
-                            backgroundColor: rules[i].type == 'scale'
+                            backgroundColor: rules[i].type == 'scale' || rules[i].type == 'bar'
                                 ? Color(rules[i].colors.isEmpty ? 0xFFCCCCCC : rules[i].colors.last)
                                 : Color(rules[i].fmt.fill ?? 0xFFFFFFFF),
                             child: rules[i].fmt.color == null
@@ -180,6 +188,7 @@ Future<CondRule?> showCondRuleEditor(
   var preset = 0;
   var rank = initial?.rank ?? 10;
   var percent = initial?.percent ?? false;
+  var barColor = initial?.type == 'bar' && initial!.colors.isNotEmpty ? initial.colors.first : _barChoices.first.$2;
   var fmt = initial?.fmt ?? const CondFmt(fill: 0xFFFFC7CE, color: 0xFF9C0006);
   String? error;
   final a1 = TextEditingController(
@@ -297,6 +306,10 @@ Future<CondRule?> showCondRuleEditor(
                 onChanged: (v) => setState(() => preset = v ?? 0),
               ),
             );
+          case 'bar':
+            cs.add(const SizedBox(height: 8));
+            cs.add(const Text('Balkenfarbe'));
+            cs.add(chips(_barChoices, barColor, (v) => barColor = v ?? barColor));
           case 'top':
             cs.add(opMenu(const {'top': 'Höchste', 'bottom': 'Niedrigste'}));
             cs.add(
@@ -331,7 +344,7 @@ Future<CondRule?> showCondRuleEditor(
         }
         cs.add(const SizedBox(height: 8));
         cs.add(TextField(contextMenuBuilder: federContextMenu, controller: rangeCtl, decoration: const InputDecoration(labelText: 'Bereich', hintText: 'A1:C20')));
-        if (type != 'scale') {
+        if (type != 'scale' && type != 'bar') {
           cs.addAll([
             const SizedBox(height: 12),
             const Text('Hintergrund'),
@@ -396,7 +409,9 @@ Future<CondRule?> showCondRuleEditor(
           }
           final r = (int.tryParse(rankCtl.text) ?? 10).clamp(1, 1000);
           CondRule rule;
-          if (type == 'scale') {
+          if (type == 'bar') {
+            rule = CondRule(c1: rg.c1, r1: rg.r1, c2: rg.c2, r2: rg.r2, type: 'bar', colors: [barColor], kinds: ['min', 'max'], vals: ['0', '0']);
+          } else if (type == 'scale') {
             final p = _scalePresets[preset];
             rule = CondRule(c1: rg.c1, r1: rg.r1, c2: rg.c2, r2: rg.r2, type: 'scale', colors: [...p.$2], kinds: [...p.$3], vals: [...p.$4]);
           } else {

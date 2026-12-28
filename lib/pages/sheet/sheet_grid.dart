@@ -204,8 +204,19 @@ class GridPainter extends CustomPainter {
       for (var c = c0; c <= c1; c++) {
         if (visMerges.isNotEmpty && sh.mergeAt(c, r) != null) continue;
         final cell = sh.at(c, r);
-        final fill = (hasCond ? wb.condAt(si, c, r)?.fill : null) ?? cell?.style.fill;
+        final cf = hasCond ? wb.condAt(si, c, r) : null;
+        final fill = cf?.fill ?? cell?.style.fill;
         if (fill != null) canvas.drawRect(cellRect(c, r), Paint()..color = Color(fill));
+        final bar = cf?.bar;
+        if (bar != null) {
+          final rc = cellRect(c, r).deflate(2 * z);
+          if (!rc.isEmpty) {
+            canvas.drawRect(
+              Rect.fromLTWH(rc.left, rc.top, rc.width * bar, rc.height),
+              Paint()..color = Color(cf!.barColor!).withValues(alpha: 0.45),
+            );
+          }
+        }
       }
     }
 

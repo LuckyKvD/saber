@@ -1449,9 +1449,12 @@ abstract interface class EvalHost {
 }
 
 class EvalCtx {
-  const EvalCtx(this.host, this.sheet);
+  const EvalCtx(this.host, this.sheet, {this.array = false});
   final EvalHost host;
   final int sheet;
+
+  /// In Matrix-Argumenten (SUMMENPRODUKT) wird zellweise gerechnet.
+  final bool array;
 }
 
 class SheetEx implements Exception {
@@ -1552,17 +1555,76 @@ Object? evalNode(Node n, EvalCtx x) {
       math.max(n.a.row, n.b.row),
     );
   }
-  if (n is UnaryNode) return -_num(_scalar(evalNode(n.e, x), x));
-  if (n is PercentNode) return _num(_scalar(evalNode(n.e, x), x)) / 100;
+  if (n is UnaryNode) {
+    return _each(evalNode(n.e, x), x, (v) => -_num(v));
+  }
+  if (n is PercentNode) {
+    return _each(evalNode(n.e, x), x, (v) => _num(v) / 100);
+  }
   if (n is BinaryNode) return _binary(n, x);
   if (n is CallNode) return _call(n, x);
   throw SheetEx(SheetError.formula);
 }
 
+/// Größte Zahl an Zellen, die eine Matrixrechnung anfassen darf.
+const _maxArrayCells = 200000;
+
+/// Bereich oder Matrix als Zeilenliste; null bei Einzelwerten.
+List<List<Object?>>? _matrix(Object? v, EvalCtx x) {
+  if (v is ArrayVal) return v.rows;
+  if (v is! RangeVal || (v.rows == 1 && v.cols == 1)) return null;
+  // Ganze Spalten nur bis zum Ende der Daten.
+  final end = math.min(v.r2, math.max(v.r1, x.host.maxRow(v.sheet)));
+  if ((end - v.r1 + 1) * v.cols > _maxArrayCells) {
+    throw SheetEx(SheetError.value);
+  }
+  return [
+    for (var r = v.r1; r <= end; r++)
+      [for (var c = v.c1; c <= v.c2; c++) x.host.valueAt(v.sheet, c, r)],
+  ];
+}
+
+Object? _each(Object? v, EvalCtx x, Object? Function(Object?) f) {
+  final m = x.array ? _matrix(v, x) : null;
+  if (m == null) return f(_scalar(v, x));
+  return ArrayVal([
+    for (final row in m) [for (final e in row) f(e)],
+  ]);
+}
+
 Object? _binary(BinaryNode n, EvalCtx x) {
-  final a = _scalar(evalNode(n.l, x), x);
-  final b = _scalar(evalNode(n.r, x), x);
-  switch (n.op) {
+  final va = evalNode(n.l, x);
+  final vb = evalNode(n.r, x);
+  if (x.array) {
+    final ma = _matrix(va, x);
+    final mb = _matrix(vb, x);
+    if (ma != null || mb != null) {
+      final shape = ma ?? mb!;
+      if (ma != null &&
+          mb != null &&
+          (ma.length != mb.length || ma.first.length != mb.first.length)) {
+        throw SheetEx(SheetError.value);
+      }
+      final sa = ma == null ? _scalar(va, x) : null;
+      final sb = mb == null ? _scalar(vb, x) : null;
+      return ArrayVal([
+        for (var r = 0; r < shape.length; r++)
+          [
+            for (var c = 0; c < shape.first.length; c++)
+              _apply(
+                n.op,
+                ma == null ? sa : ma[r][c],
+                mb == null ? sb : mb[r][c],
+              ),
+          ],
+      ]);
+    }
+  }
+  return _apply(n.op, _scalar(va, x), _scalar(vb, x));
+}
+
+Object _apply(String op, Object? a, Object? b) {
+  switch (op) {
     case '&':
       return _str(a) + _str(b);
     case '=':
@@ -1581,7 +1643,7 @@ Object? _binary(BinaryNode n, EvalCtx x) {
   final p = _num(a);
   final q = _num(b);
   double r;
-  switch (n.op) {
+  switch (op) {
     case '+':
       r = p + q;
     case '-':
@@ -2996,18 +3058,27 @@ Object? _call(CallNode n, EvalCtx x) {
       return v ?? 0.0;
     case 'SUMPRODUCT':
       need(1);
-      final rs = [for (var i = 0; i < args.length; i++) rv(i)];
-      final h = rs.first.rows;
-      final w = rs.first.cols;
-      for (final r in rs) {
-        if (r.rows != h || r.cols != w) throw SheetEx(SheetError.value);
+      final inner = EvalCtx(x.host, x.sheet, array: true);
+      final ms = <List<List<Object?>>>[];
+      for (final a in args) {
+        final v = evalNode(a, inner);
+        ms.add(_matrix(v, inner) ?? [
+          [_scalar(v, inner)],
+        ]);
+      }
+      final h = ms.first.length;
+      final w = ms.first.first.length;
+      for (final m in ms) {
+        if (m.length != h || m.first.length != w) {
+          throw SheetEx(SheetError.value);
+        }
       }
       var total = 0.0;
       for (var dr = 0; dr < h; dr++) {
         for (var dc = 0; dc < w; dc++) {
           var p = 1.0;
-          for (final r in rs) {
-            final v = x.host.valueAt(r.sheet, r.c1 + dc, r.r1 + dr);
+          for (final m in ms) {
+            final v = m[dr][dc];
             if (v is SheetError) throw SheetEx(v);
             p *= v is double ? v : 0.0;
           }

@@ -202,6 +202,8 @@ const _scaleTypes = {'min': 'minimum', 'max': 'maximum', 'num': 'number', 'perce
 String condXml(Sheet sh, String Function(CondFmt) styleName) {
   final groups = <String, List<String>>{};
   for (final r in sh.condRules) {
+    // Datenbalken kennt der ODS-Schreiber noch nicht.
+    if (r.type == 'bar') continue;
     final area = odsAddress(sh.name, r.c1, r.r1, r.c2, r.r2);
     final base = '${_quoted(sh.name)}.${colNameOf(r.c1)}${r.r1 + 1}';
     final String xml;
@@ -536,21 +538,24 @@ const _chartClass = {'column': 'chart:bar', 'bar': 'chart:bar', 'line': 'chart:l
 
 /// `content.xml` des eingebetteten Diagrammobjekts.
 String chartContentXml(Workbook wb, int si, SheetChart c) {
-  final sh = wb.sheets[si];
+  final data = c.dataSheet(wb, si);
+  final di = data < 0 ? si : data;
+  final sh = wb.sheets[di];
   String cm(double px) => '${(px / 2 * 2.54 / 72).toStringAsFixed(3)}cm';
-  final catStart = c.byRows ? (c.c1 + (c.labels ? 1 : 0)) : (c.r1 + (c.header ? 1 : 0));
+  final catStart = c.byRows ? c.left : c.top;
   final catEnd = c.byRows ? c.c2 : c.r2;
-  final first = c.byRows ? (c.r1 + (c.header ? 1 : 0)) : (c.c1 + (c.labels ? 1 : 0));
+  final first = c.byRows ? c.top : c.left;
+  final labelLine = c.lc ?? (c.byRows ? c.r1 : c.c1);
   var last = c.byRows ? c.r2 : c.c2;
   if (c.type == 'pie') last = first;
   final hasNames = c.byRows ? c.labels : c.header;
   final hasCats = c.byRows ? c.header : c.labels;
 
   String line(int i, int from, int to) => c.byRows ? odsAddress(sh.name, from, i, to, i) : odsAddress(sh.name, i, from, i, to);
-  String cellOf(int series, int cat) => c.byRows ? wb.displayAt(si, cat, series) : wb.displayAt(si, series, cat);
-  Object? valueOf(int series, int cat) => c.byRows ? wb.valueAt(si, cat, series) : wb.valueAt(si, series, cat);
-  String nameOf(int series) => c.byRows ? wb.displayAt(si, c.c1, series) : wb.displayAt(si, series, c.r1);
-  String catOf(int cat) => c.byRows ? wb.displayAt(si, cat, c.r1) : wb.displayAt(si, c.c1, cat);
+  String cellOf(int series, int cat) => c.byRows ? wb.displayAt(di, cat, series) : wb.displayAt(di, series, cat);
+  Object? valueOf(int series, int cat) => c.byRows ? wb.valueAt(di, cat, series) : wb.valueAt(di, series, cat);
+  String nameOf(int series) => c.byRows ? wb.displayAt(di, c.c1, series) : wb.displayAt(di, series, c.r1);
+  String catOf(int cat) => c.byRows ? wb.displayAt(di, cat, labelLine) : wb.displayAt(di, labelLine, cat);
 
   final series = StringBuffer();
   for (var i = first; i <= last; i++) {
@@ -560,7 +565,7 @@ String chartContentXml(Workbook wb, int si, SheetChart c) {
       '<chart:data-point chart:repeated="${catEnd - catStart + 1}"/></chart:series>',
     );
   }
-  final cats = hasCats ? '<chart:categories table:cell-range-address="${odfEsc(line(c.byRows ? c.r1 : c.c1, catStart, catEnd))}"/>' : '';
+  final cats = hasCats ? '<chart:categories table:cell-range-address="${odfEsc(line(labelLine, catStart, catEnd))}"/>' : '';
 
   String textCell(String t) => '<table:table-cell office:value-type="string"><text:p>${odfText(t)}</text:p></table:table-cell>';
   final rows = StringBuffer('<table:table-header-rows><table:table-row><table:table-cell><text:p/></table:table-cell>');
