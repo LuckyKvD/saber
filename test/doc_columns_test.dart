@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:saber/data/doc_styles.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_import.dart';
@@ -45,6 +47,27 @@ void main() {
     expect(out.colGap, closeTo(1.25, 0.05));
     expect(parseDelta(out.delta).length, parseDelta(sample(lines: 3).delta).length);
   }
+
+  test('dump', () {
+    final doc = sample(lines: 120)
+      ..styles = {'m': DocStyle('Merksatz', text: {'bold': true, 'color': '#c00000'}, block: {'align': 'center'})};
+    doc.delta = [
+      {'insert': 'Titel über alles'},
+      {'insert': '\n', 'attributes': {'fsty': 'm', 'align': 'center'}},
+      ...doc.delta.skip(0),
+    ];
+    doc.colSpan = 1;
+    void dump(String n, List<int> b) {
+      final s = base64Encode(b);
+      for (var i = 0; i < s.length; i += 4000) {
+        // ignore: avoid_print
+        print('DUMP $n ${s.substring(i, i + 4000 > s.length ? s.length : i + 4000)}');
+      }
+    }
+
+    dump('s.docx', DocxExport.bytes(doc));
+    dump('s.odt', OdtExport.build(doc));
+  });
 
   test('Speichern und Laden', () {
     check(FederDoc.fromBytes(sample(lines: 3).toBytes()));
