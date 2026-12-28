@@ -446,7 +446,7 @@ class _OdsReader {
           final rep = int.tryParse(odfAttr(r, 'number-rows-repeated') ?? '') ?? 1;
           _noteValidations(r, row, rep);
           if (row > 0 && rowBreakStyles.contains(odfAttr(r, 'style-name'))) sh.rowBreaks.add(row);
-          final isEmpty = !r.childElements.any((c) => c.attributes.any((a) => a.name.local == 'value-type') || odfAttr(c, 'style-name') != null || odfAttr(c, 'formula') != null || odfChild(c, 'frame') != null);
+          final isEmpty = !r.childElements.any((c) => c.attributes.any((a) => a.name.local == 'value-type') || odfAttr(c, 'style-name') != null || odfAttr(c, 'formula') != null || odfChild(c, 'frame') != null || c.descendantElements.any((e) => e.name.local == 'a'));
           if (isEmpty) {
             row += rep;
             continue;
@@ -502,7 +502,9 @@ class _OdsReader {
       }
       final hasValue = odfAttr(tc, 'value-type') != null || odfAttr(tc, 'formula') != null;
       final styleName = odfAttr(tc, 'style-name');
-      if (!hasValue && (styleName == null || rep > 64 || _style(styleName).isDefault)) {
+      final anchor = tc.descendantElements.where((e) => e.name.local == 'a').firstOrNull;
+      final link = anchor == null ? null : linkFromOdf(odfAttr(anchor, 'href') ?? '');
+      if (!hasValue && link == null && (styleName == null || rep > 64 || _style(styleName).isDefault)) {
         col += rep;
         continue;
       }
@@ -527,8 +529,6 @@ class _OdsReader {
         if (raw.isNotEmpty || !style.isDefault) {
           sh.cells[Sheet.key(c, row)] = SheetCell(raw, style);
         }
-        final href = tc.descendantElements.where((e) => e.name.local == 'a').firstOrNull;
-        final link = href == null ? null : linkFromOdf(odfAttr(href, 'href') ?? '');
         if (link != null) sh.links[Sheet.key(c, row)] = link;
         if ((cs > 1 || rs > 1) && k == 0) {
           sh.merges.add(MergeRange(c, row, math.min(c + cs - 1, maxSheetCols - 1), row + rs - 1));
