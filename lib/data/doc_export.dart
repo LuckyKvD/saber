@@ -65,6 +65,9 @@ class DocRun {
   /// Fußnotentext, wenn dieses Zeichen eine Fußnotenmarke ist.
   final String? fn;
 
+  /// Kommentar-Marke an dieser Stelle, siehe `docComment`.
+  final String? cm;
+
   /// Stichwort, wenn dieses Zeichen eine (unsichtbare) Stichwortmarke ist.
   final String? idx;
 
