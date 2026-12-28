@@ -20,6 +20,7 @@ Future<PrintChoice?> showPrintDialog(
     header: initial.header,
     footer: initial.footer,
     margin: initial.margin,
+    paper: initial.paper,
   );
   final percent = TextEditingController(text: '${o.percent}');
   final header = TextEditingController(text: o.header);
@@ -60,9 +61,9 @@ Future<PrintChoice?> showPrintDialog(
                   ),
                   const SizedBox(height: 8),
                   SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('A4 hoch'), icon: Icon(Icons.stay_current_portrait)),
-                      ButtonSegment(value: true, label: Text('A4 quer'), icon: Icon(Icons.stay_current_landscape)),
+                    segments: [
+                      ButtonSegment(value: false, label: Text('${o.paper} hoch'), icon: const Icon(Icons.stay_current_portrait)),
+                      ButtonSegment(value: true, label: Text('${o.paper} quer'), icon: const Icon(Icons.stay_current_landscape)),
                     ],
                     selected: {o.landscape},
                     onSelectionChanged: (s) => setState(() => o.landscape = s.first),

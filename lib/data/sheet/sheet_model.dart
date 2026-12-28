@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_image.dart';
+import 'package:saber/data/sheet/sheet_page.dart';
 import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
@@ -266,6 +267,9 @@ class Sheet {
 
   /// Manuelle Seitenumbrüche beim Drucken: vor dieser Zeile bzw. Spalte (0-basiert).
   final Set<int> rowBreaks = {}, colBreaks = {};
+
+  /// Seitenlayout aus der Datei; `null` = Feders Vorgaben.
+  SheetPage? page;
 
   /// Fixierte Spalten links und Zeilen oben (Fenster fixieren).
   int freezeCols = 0, freezeRows = 0;
@@ -1004,6 +1008,7 @@ class Workbook implements EvalHost {
     sh.merges
       ..clear()
       ..addAll(newMerges);
+    sh.page?.shift(rows, at, delta);
     final brk = rows ? sh.rowBreaks : sh.colBreaks;
     final moved2 = <int>{};
     for (final v in brk) {
@@ -1560,6 +1565,7 @@ class Workbook implements EvalHost {
             'hl': [for (final e in sh.links.entries) [Sheet.colOf(e.key), Sheet.rowOf(e.key), e.value]],
           if (sh.notes.isNotEmpty)
             'nt': [for (final e in sh.notes.entries) [Sheet.colOf(e.key), Sheet.rowOf(e.key), e.value.text, if (e.value.author.isNotEmpty) e.value.author]],
+          if (sh.page != null) 'pg': sh.page!.toJson(),
           if (sh.rowBreaks.isNotEmpty) 'rb': (sh.rowBreaks.toList()..sort()),
           if (sh.colBreaks.isNotEmpty) 'cb': (sh.colBreaks.toList()..sort()),
           if (sh.charts.isNotEmpty) 'ch': [for (final c in sh.charts) c.toJson()],
@@ -1625,6 +1631,7 @@ class Workbook implements EvalHost {
           sh.notes[Sheet.key((x[0] as num).toInt(), (x[1] as num).toInt())] = SheetNote(x[2] as String, x.length > 3 && x[3] is String ? x[3] as String : '');
         }
       }
+      if (m['pg'] is Map) sh.page = SheetPage.fromJson((m['pg'] as Map).cast<String, dynamic>());
       for (final x in (m['rb'] as List? ?? const [])) {
         if (x is num && x >= 0) sh.rowBreaks.add(x.toInt());
       }

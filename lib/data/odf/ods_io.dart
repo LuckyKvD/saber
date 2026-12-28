@@ -11,6 +11,7 @@ import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_image.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheet/sheet_page.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:xml/xml.dart';
 
@@ -170,6 +171,8 @@ class _OdsReader {
     if (content == null) throw OdfException('content.xml ist nicht lesbar.');
     _loadStyles(pkg.xml('styles.xml'));
     _loadStyles(content);
+    _loadPages(pkg.xml('styles.xml'));
+    _loadPages(content);
     final body = odfChild(odfChild(content, 'body'), 'spreadsheet');
     if (odfChild(body, 'data-pilot-tables') != null) {
       notes.add('Pivot-Tabellen werden nicht übernommen: ihre Werte stehen als feste Zahlen im Blatt.');
@@ -184,6 +187,7 @@ class _OdsReader {
       final sh = Sheet(name);
       wb.sheets.add(sh);
       _frames.clear();
+      _readPage(sh, t);
       for (final f in odfChildren(odfChild(t, 'shapes'), 'frame')) {
         _frames.add((f, null, null));
       }
@@ -236,6 +240,129 @@ class _OdsReader {
   CondFmt _condFmt(String style) {
     final s = _style(style);
     return CondFmt(fill: s.fill, color: s.color, bold: s.bold, italic: s.italic, strike: s.strike, underline: s.underline > 0);
+  }
+
+  final _pageLayouts = <String, XmlElement>{};
+  final _masters = <String, XmlElement>{};
+  final _tableMasters = <String, String>{};
+
+  void _loadPages(XmlDocument? doc) {
+    if (doc == null) return;
+    for (final e in doc.descendantElements) {
+      final name = odfAttr(e, 'name');
+      if (name == null) continue;
+      if (e.name.local == 'page-layout') {
+        _pageLayouts[name] = e;
+      } else if (e.name.local == 'master-page') {
+        _masters[name] = e;
+      } else if (e.name.local == 'style' && odfAttr(e, 'family') == 'table') {
+        final m = odfAttr(e, 'master-page-name');
+        if (m != null) _tableMasters[name] = m;
+      }
+    }
+  }
+
+  void _readPage(Sheet sh, XmlElement table) {
+    final areas = parseOdsAddresses(odfAttr(table, 'print-ranges'));
+    final a = areas.firstOrNull;
+    if (a != null) (sh.page ??= SheetPage()).area = MergeRange(a.c1, a.r1, a.c2, a.r2);
+    final master = _masters[_tableMasters[odfAttr(table, 'style-name')]];
+    if (master == null) return;
+    final props = odfChild(_pageLayouts[odfAttr(master, 'page-layout-name')], 'page-layout-properties');
+    String bar(String kind) {
+      final e = odfChild(master, kind);
+      if (e == null || odfAttr(e, 'display') == 'false') return '';
+      String text(XmlElement? region) {
+        if (region == null) return '';
+        final b = StringBuffer();
+        void walk(XmlNode n) {
+          if (n is XmlText) {
+            if (n.parentElement?.name.local == 'p' || n.parentElement?.name.local == 'span') b.write(n.value);
+            return;
+          }
+          if (n is! XmlElement) return;
+          switch (n.name.local) {
+            case 'page-number':
+              b.write('{Seite}');
+            case 'page-count':
+              b.write('{Seiten}');
+            case 'sheet-name':
+              b.write('{Blatt}');
+            case 'date':
+              b.write('{Datum}');
+            case 'time':
+              b.write('{Zeit}');
+            case 's':
+              b.write(' ' * (int.tryParse(odfAttr(n, 'c') ?? '') ?? 1).clamp(1, 80));
+            default:
+              n.children.forEach(walk);
+          }
+        }
+
+        for (final p in odfChildren(region, 'p')) {
+          if (b.isNotEmpty) b.write(' ');
+          walk(p);
+        }
+        return b.toString().replaceAll('|', '/').trim();
+      }
+
+      final l = text(odfChild(e, 'region-left')), r = text(odfChild(e, 'region-right'));
+      final c = odfChild(e, 'region-center');
+      return SheetPage.join(l, c == null && l.isEmpty && r.isEmpty ? text(e) : text(c), r);
+    }
+
+    final header = bar('header'), footer = bar('footer');
+    if (props == null && header.isEmpty && footer.isEmpty) return;
+    final p = sh.page ??= SheetPage();
+    p
+      ..header = header
+      ..footer = footer;
+    if (props == null) return;
+    double pt(String n, double d) => odfPt(odfAttr(props, n)) ?? d;
+    final w = pt('page-width', 595.28), h = pt('page-height', 841.89);
+    final all = odfPt(odfAttr(props, 'margin'));
+    p
+      ..paper = SheetPage.paperFor(w, h)
+      ..landscape = w > h
+      ..left = pt('margin-left', all ?? p.left)
+      ..right = pt('margin-right', all ?? p.right)
+      ..top = pt('margin-top', all ?? p.top)
+      ..bottom = pt('margin-bottom', all ?? p.bottom);
+    double barHeight(String kind) {
+      final s = odfChild(odfChild(_pageLayouts[odfAttr(master, 'page-layout-name')], kind), 'header-footer-properties');
+      return odfPt(odfAttr(s, 'min-height')) ?? odfPt(odfAttr(s, 'height')) ?? 21.6;
+    }
+
+    if (header.isNotEmpty) {
+      p.headerDist = p.top;
+      p.top += barHeight('header-style');
+    }
+    if (footer.isNotEmpty) {
+      p.footerDist = p.bottom;
+      p.bottom += barHeight('footer-style');
+    }
+    final scale = int.tryParse((odfAttr(props, 'scale-to') ?? '').replaceAll('%', ''));
+    if (scale != null) p.scale = scale.clamp(10, 400);
+    final pages = int.tryParse(odfAttr(props, 'scale-to-pages') ?? '');
+    final x = int.tryParse(odfAttr(props, 'scale-to-X') ?? ''), y = int.tryParse(odfAttr(props, 'scale-to-Y') ?? '');
+    if (pages != null && pages > 0) {
+      p
+        ..fit = true
+        ..fitW = 1
+        ..fitH = pages;
+    } else if (x != null || y != null) {
+      p
+        ..fit = true
+        ..fitW = x ?? 0
+        ..fitH = y ?? 0;
+    }
+    final print = (odfAttr(props, 'print') ?? '').split(' ');
+    final center = odfAttr(props, 'table-centering') ?? '';
+    p
+      ..gridlines = print.contains('grid')
+      ..headings = print.contains('headers')
+      ..centerH = center == 'horizontal' || center == 'both'
+      ..centerV = center == 'vertical' || center == 'both';
   }
 
   void _readFilters(Workbook wb, XmlElement body) {
@@ -435,7 +562,9 @@ class _OdsReader {
             col++;
           }
         } else if (n == 'table-columns' || n == 'table-header-columns' || n == 'table-column-group') {
+          final from = col;
           cols(c);
+          if (n == 'table-header-columns' && col > from) (sh.page ??= SheetPage()).repeatCols = (from, col - 1);
         }
       }
     }
@@ -460,7 +589,9 @@ class _OdsReader {
           }
           row += rep;
         } else if (n == 'table-row-group' || n == 'table-rows' || n == 'table-header-rows') {
+          final from = row;
           rows(r);
+          if (n == 'table-header-rows' && row > from) (sh.page ??= SheetPage()).repeatRows = (from, row - 1);
         }
       }
     }
@@ -719,7 +850,7 @@ abstract class OdsExport {
         '<style:default-style style:family="table-cell"><style:text-properties fo:font-family="Arial" fo:font-size="11pt"/></style:default-style>'
         '<style:style style:name="Default" style:family="table-cell"/>'
         '${w.condStyles()}'
-        '</office:styles></office:document-styles>';
+        '</office:styles>${w.pageStylesXml()}</office:document-styles>';
     final parts = <String, List<int>>{
       'content.xml': utf8.encode(content),
       'styles.xml': utf8.encode(styles),
@@ -905,8 +1036,65 @@ class _OdsWriter {
     }
   }
 
+  /// Seitenvorlagen der Blätter mit eigenem Layout (für `styles.xml`).
+  String pageStylesXml() {
+    final layouts = StringBuffer(), masters = StringBuffer();
+    String cm(double pt) => '${_n(pt * 2.54 / 72)}cm';
+    for (var i = 0; i < wb.sheets.length; i++) {
+      final p = wb.sheets[i].page;
+      if (p == null) continue;
+      final (pw, ph) = SheetPage.papers[p.paper] ?? SheetPage.papers['A4']!;
+      final hasH = p.header.isNotEmpty, hasF = p.footer.isNotEmpty;
+      final print = ['objects', 'charts', 'drawings', 'zero-values', if (p.gridlines) 'grid', if (p.headings) 'headers'];
+      final center = p.centerH && p.centerV ? 'both' : (p.centerH ? 'horizontal' : (p.centerV ? 'vertical' : null));
+      String barStyle(String tag, bool has, double height) =>
+          has ? '<style:$tag><style:header-footer-properties fo:min-height="${cm(height < 0 ? 0 : height)}"/></style:$tag>' : '<style:$tag/>';
+      layouts.write(
+        '<style:page-layout style:name="pm$i"><style:page-layout-properties '
+        'fo:page-width="${cm(p.landscape ? ph : pw)}" fo:page-height="${cm(p.landscape ? pw : ph)}" style:print-orientation="${p.landscape ? 'landscape' : 'portrait'}" '
+        'fo:margin-left="${cm(p.left)}" fo:margin-right="${cm(p.right)}" fo:margin-top="${cm(hasH ? p.headerDist : p.top)}" fo:margin-bottom="${cm(hasF ? p.footerDist : p.bottom)}"'
+        '${p.fit ? ' style:scale-to-X="${p.fitW}" style:scale-to-Y="${p.fitH}"' : ' style:scale-to="${p.scale}%"'}'
+        '${center == null ? '' : ' style:table-centering="$center"'} style:print="${print.join(' ')}"/>'
+        '${barStyle('header-style', hasH, p.top - p.headerDist)}${barStyle('footer-style', hasF, p.bottom - p.footerDist)}</style:page-layout>',
+      );
+      String text(String s) {
+        var o = odfText(s);
+        const fields = {
+          '{Seite}': '<text:page-number>1</text:page-number>',
+          '{Seiten}': '<text:page-count>1</text:page-count>',
+          '{Blatt}': '<text:sheet-name>?</text:sheet-name>',
+          '{Datum}': '<text:date/>',
+          '{Zeit}': '<text:time/>',
+        };
+        for (final e in fields.entries) {
+          o = o.replaceAll(e.key, e.value);
+        }
+        return '<text:p>$o</text:p>';
+      }
+
+      String bar(String tag, String s) {
+        if (s.isEmpty) return '<style:$tag style:display="false"/>';
+        final (l, m, r) = SheetPage.split(s);
+        return '<style:$tag>${[
+          if (l.isNotEmpty) '<style:region-left>${text(l)}</style:region-left>',
+          '<style:region-center>${m.isEmpty ? '' : text(m)}</style:region-center>',
+          if (r.isNotEmpty) '<style:region-right>${text(r)}</style:region-right>',
+        ].join()}</style:$tag>';
+      }
+
+      masters.write('<style:master-page style:name="Seite$i" style:page-layout-name="pm$i">${bar('header', p.header)}${bar('footer', p.footer)}</style:master-page>');
+    }
+    if (masters.isEmpty) return '';
+    return '<office:automatic-styles>$layouts</office:automatic-styles><office:master-styles>$masters</office:master-styles>';
+  }
+
   String autoStyles() {
     final b = StringBuffer();
+    for (var i = 0; i < wb.sheets.length; i++) {
+      if (wb.sheets[i].page != null) {
+        b.write('<style:style style:name="ta$i" style:family="table" style:master-page-name="Seite$i"><style:table-properties table:display="true"/></style:style>');
+      }
+    }
     for (final e in _numStyles.entries) {
       b.write(_numberXml(e.key, e.value));
     }
@@ -932,6 +1120,15 @@ class _OdsWriter {
   String sheet(int si) {
     final sh = wb.sheets[si];
     final b = StringBuffer('<table:table table:name="${odfEsc(sh.name)}"');
+    final page = sh.page;
+    if (page != null) {
+      b.write(' table:style-name="ta$si"');
+      final a = page.area;
+      if (a != null) {
+        final q = "'${sh.name.replaceAll("'", "''")}'";
+        b.write(' table:print-ranges="${odfEsc('$q.${colNameOf(a.c1)}${a.r1 + 1}:$q.${colNameOf(a.c2)}${a.r2 + 1}')}"');
+      }
+    }
     if (sh.protected) {
       b.write(' table:protected="true"');
       final key = protectionKey(sh.protectHash);
@@ -976,10 +1173,14 @@ class _OdsWriter {
     lastCol = sh.links.keys.fold(lastCol, (a, k) => math.max(a, Sheet.colOf(k)));
     lastCol = sh.colBreaks.fold(lastCol, math.max);
     lastCol = rules.fold(lastCol, (a, r) => math.max(a, math.min(r.$1.c2, a + 200)));
+    final headCols = page?.repeatCols, headRows = page?.repeatRows;
+    if (headCols != null) lastCol = math.max(lastCol, headCols.$2);
     for (var c = 0; c <= lastCol; c++) {
       final w = sh.colWidths[c];
       final brk = sh.colBreaks.contains(c);
+      if (c == headCols?.$1) b.write('<table:table-header-columns>');
       b.write('<table:table-column${w == null && !brk ? '' : ' table:style-name="${_colStyle(w, brk)}"'} table:default-cell-style-name="Default"/>');
+      if (c == headCols?.$2) b.write('</table:table-header-columns>');
     }
     // Verbundene Bereiche: Hauptzelle → Ausdehnung; übrige Zellen → verdeckt
     final master = <int, MergeRange>{};
@@ -996,6 +1197,7 @@ class _OdsWriter {
     lastRow = sh.notes.keys.fold(lastRow, (a, k) => math.max(a, Sheet.rowOf(k)));
     lastRow = sh.links.keys.fold(lastRow, (a, k) => math.max(a, Sheet.rowOf(k)));
     lastRow = sh.rowBreaks.fold(lastRow, math.max);
+    if (headRows != null) lastRow = math.max(lastRow, headRows.$2);
     lastRow = rules.fold(lastRow, (a, r) => math.max(a, r.$2));
     var gapRows = 0;
     void flushGap() {
@@ -1012,7 +1214,13 @@ class _OdsWriter {
       ];
       final h = sh.rowHeights[r];
       final brk = sh.rowBreaks.contains(r);
-      if (keys.isEmpty && h == null && !brk && !hidden.contains(r)) {
+      // Wiederholungszeilen stehen in einem eigenen Block; davor und danach darf nicht zusammengefasst werden.
+      final inHead = headRows != null && r >= headRows.$1 && r <= headRows.$2;
+      if (headRows != null && (r == headRows.$1 || r == headRows.$2 + 1)) {
+        flushGap();
+        b.write(r == headRows.$1 ? '<table:table-header-rows>' : '</table:table-header-rows>');
+      }
+      if (keys.isEmpty && h == null && !brk && !hidden.contains(r) && !inHead) {
         gapRows++;
         continue;
       }
@@ -1040,6 +1248,7 @@ class _OdsWriter {
       b.write('</table:table-row>');
     }
     flushGap();
+    if (headRows != null && headRows.$2 == lastRow) b.write('</table:table-header-rows>');
     b.write(condXml(sh, _condStyle));
     b.write('</table:table>');
     return b.toString();

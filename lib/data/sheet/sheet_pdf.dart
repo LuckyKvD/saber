@@ -9,6 +9,7 @@ import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheet/sheet_page.dart';
 import 'package:saber/pages/sheet/chart_painter.dart';
 import 'package:saber/pages/sheet/sheet_grid.dart';
 
@@ -28,7 +29,24 @@ class SheetPrintOptions {
     this.header = '',
     this.footer = 'Seite {Seite} von {Seiten}',
     this.margin = 36,
+    this.paper = 'A4',
   });
+
+  /// Vorgaben aus dem Seitenlayout einer Datei.
+  factory SheetPrintOptions.fromPage(SheetPage p, {PrintScope scope = PrintScope.sheet}) => SheetPrintOptions(
+    scope: scope,
+    paper: p.paper,
+    landscape: p.landscape,
+    fit: !p.fit ? PrintFit.none : (p.fitH == 0 ? PrintFit.width : PrintFit.page),
+    percent: p.scale,
+    gridlines: p.gridlines,
+    headings: p.headings,
+    header: p.header,
+    footer: p.footer,
+  );
+
+  /// Papierformat, siehe [SheetPage.papers].
+  String paper;
 
   PrintScope scope;
   bool landscape;
@@ -47,7 +65,7 @@ class SheetPrintOptions {
   double margin;
 }
 
-/// Erzeugt das PDF einer Tabelle (A4).
+/// Erzeugt das PDF einer Tabelle.
 abstract class SheetPdf {
   static const _pt = 0.75; // Bildschirmpixel -> Punkt
 
@@ -73,16 +91,16 @@ abstract class SheetPdf {
   static PdfColor _col(int argb) => PdfColor.fromInt(argb);
 
   /// Teilt [n] Elemente mit den Größen [size] in Seitengruppen (erster, letzter Index).
-  static List<(int, int)> groups(int from, int to, double Function(int) size, double limit, Set<int> breaks) {
+  static List<(int, int)> groups(int from, int to, double Function(int) size, double limit, Set<int> breaks, {double Function(int start)? extra}) {
     final out = <(int, int)>[];
     var start = from;
-    var acc = 0.0;
+    var acc = extra?.call(from) ?? 0.0;
     for (var i = from; i <= to; i++) {
       final s = size(i);
       if (i > start && (acc + s > limit + 0.01 || breaks.contains(i))) {
         out.add((start, i - 1));
         start = i;
-        acc = 0;
+        acc = extra?.call(i) ?? 0;
       }
       acc += s;
     }
@@ -129,16 +147,13 @@ abstract class SheetPdf {
     DateTime? now,
   }) async {
     final stamp = now ?? DateTime.now();
-    final fmt = o.landscape ? PdfPageFormat.a4.landscape : PdfPageFormat.a4;
+    final (paperW, paperH) = SheetPage.papers[o.paper] ?? SheetPage.papers['A4']!;
+    final fmt = o.landscape ? PdfPageFormat(paperH, paperW) : PdfPageFormat(paperW, paperH);
     final fonts = <String, List<pw.Font>>{for (final n in _files.keys) n: await _family(n)};
     final sheetIdx = o.scope == PrintScope.all ? [for (var i = 0; i < wb.sheets.length; i++) i] : [si];
 
     final hasHeader = o.header.trim().isNotEmpty;
     final hasFooter = o.footer.trim().isNotEmpty;
-    final top = o.margin + (hasHeader ? 14 : 0);
-    final bottom = o.margin + (hasFooter ? 14 : 0);
-    final printW = fmt.width - 2 * o.margin;
-    final printH = fmt.height - top - bottom;
     final hx = o.headings ? 26.0 : 0.0;
     final hy = o.headings ? 14.0 : 0.0;
 
@@ -146,6 +161,13 @@ abstract class SheetPdf {
     final plans = <_Page>[];
     for (final s in sheetIdx) {
       final sh = wb.sheets[s];
+      final page = sh.page;
+      // Ränder: aus der Datei, sonst Feders Vorgabe.
+      final left = page?.left ?? o.margin, right = page?.right ?? o.margin;
+      final top = page == null ? o.margin + (hasHeader ? 14 : 0) : math.max(page.top, hasHeader ? page.headerDist + 14 : page.top);
+      final bottom = page == null ? o.margin + (hasFooter ? 14 : 0) : math.max(page.bottom, hasFooter ? page.footerDist + 14 : page.bottom);
+      final printW = math.max(72.0, fmt.width - left - right);
+      final printH = math.max(72.0, fmt.height - top - bottom);
       var c1 = 0, r1 = 0;
       var c2 = math.max(0, sh.maxCol);
       var r2 = math.max(0, sh.maxRow);
@@ -155,6 +177,12 @@ abstract class SheetPdf {
         r1 = sel.r1;
         c2 = sel.c2;
         r2 = sel.r2;
+      } else if (page?.area != null) {
+        final a = page!.area!;
+        c1 = a.c1;
+        r1 = a.r1;
+        c2 = a.c2;
+        r2 = a.r2;
       } else {
         for (final m in sh.merges) {
           c2 = math.max(c2, m.c2);
@@ -186,11 +214,22 @@ abstract class SheetPdf {
         PrintFit.none => o.percent.clamp(10, 400) / 100,
       };
       final k = _pt * scale;
-      final rowG = groups(r1, r2, (r) => g.rowH(r) * k, printH - hy, sh.rowBreaks);
-      final colG = groups(c1, c2, (c) => g.colW(c) * k, printW - hx, sh.colBreaks);
+      // Wiederholte Zeilen/Spalten: nur auf Seiten, die hinter ihnen beginnen.
+      final rr = sel == null ? page?.repeatRows : null, rc = sel == null ? page?.repeatCols : null;
+      double span(List<double> pos, (int, int)? x, int count) => x == null || x.$2 >= count ? 0 : (pos[x.$2 + 1] - pos[x.$1]) * k;
+      final repH = span(g.rowPos, rr, r2 + 1), repW = span(g.colPos, rc, c2 + 1);
+      final rowG = groups(r1, r2, (r) => g.rowH(r) * k, printH - hy, sh.rowBreaks, extra: (start) => rr != null && start > rr.$2 ? repH : 0);
+      final colG = groups(c1, c2, (c) => g.colW(c) * k, printW - hx, sh.colBreaks, extra: (start) => rc != null && start > rc.$2 ? repW : 0);
       for (final cg in colG) {
         for (final rg in rowG) {
-          plans.add(_Page(s, g, k, rg, cg, (c1: c1, r1: r1, c2: c2, r2: r2), sel != null));
+          plans.add(
+            _Page(
+              s, g, k, rg, cg, (c1: c1, r1: r1, c2: c2, r2: r2), sel != null,
+              repeatRows: rr != null && repH > 0 && rg.$1 > rr.$2 ? rr : null,
+              repeatCols: rc != null && repW > 0 && cg.$1 > rc.$2 ? rc : null,
+              margins: (l: left, t: top, r: right, b: bottom),
+            ),
+          );
         }
       }
     }
@@ -209,10 +248,17 @@ abstract class SheetPdf {
       final k = p.k;
       final (r1, r2) = p.rows;
       final (c1, c2) = p.cols;
-      double x(int c) => hx + (g.colPos[c] - g.colPos[c1]) * k;
-      double y(int r) => hy + (g.rowPos[r] - g.rowPos[r1]) * k;
-      final w = x(c2 + 1);
-      final h = y(r2 + 1);
+      final rr = p.repeatRows, rc = p.repeatCols;
+      final repH = rr == null ? 0.0 : (g.rowPos[rr.$2 + 1] - g.rowPos[rr.$1]) * k;
+      final repW = rc == null ? 0.0 : (g.colPos[rc.$2 + 1] - g.colPos[rc.$1]) * k;
+      final rowList = [if (rr != null) for (var r = rr.$1; r <= rr.$2; r++) r, for (var r = r1; r <= r2; r++) r];
+      final colList = [if (rc != null) for (var c = rc.$1; c <= rc.$2; c++) c, for (var c = c1; c <= c2; c++) c];
+      double x(int c) => rc != null && c >= rc.$1 && c <= rc.$2 && c < c1 ? hx + (g.colPos[c] - g.colPos[rc.$1]) * k : hx + repW + (g.colPos[c] - g.colPos[c1]) * k;
+      double y(int r) => rr != null && r >= rr.$1 && r <= rr.$2 && r < r1 ? hy + (g.rowPos[r] - g.rowPos[rr.$1]) * k : hy + repH + (g.rowPos[r] - g.rowPos[r1]) * k;
+      double xr(int c) => x(c) + g.colW(c) * k;
+      double yb(int r) => y(r) + g.rowH(r) * k;
+      final w = x(c2) + g.colW(c2) * k;
+      final h = y(r2) + g.rowH(r2) * k;
 
       final fills = <(Rect4, int)>[];
       final lines = <(double, double, double, double, double, int)>[]; // x1,y1,x2,y2,Breite,Farbe
@@ -222,21 +268,21 @@ abstract class SheetPdf {
         const hc = 0xFFE8E8E8;
         fills.add((((l: 0.0, t: 0.0, r: w, b: hy)), hc));
         fills.add((((l: 0.0, t: 0.0, r: hx, b: h)), hc));
-        for (var c = c1; c <= c2; c++) {
-          texts.add(pw.Positioned(left: x(c), top: 0, child: pw.SizedBox(width: x(c + 1) - x(c), height: hy, child: pw.Center(child: pw.Text(colNameOf(c), style: headStyle)))));
-          lines.add((x(c + 1), 0.0, x(c + 1), h, 0.5, 0xFF999999));
+        for (final c in colList) {
+          texts.add(pw.Positioned(left: x(c), top: 0, child: pw.SizedBox(width: xr(c) - x(c), height: hy, child: pw.Center(child: pw.Text(colNameOf(c), style: headStyle)))));
+          lines.add((xr(c), 0.0, xr(c), h, 0.5, 0xFF999999));
         }
-        for (var r = r1; r <= r2; r++) {
-          if (y(r + 1) - y(r) <= 0) continue;
-          texts.add(pw.Positioned(left: 0, top: y(r), child: pw.SizedBox(width: hx, height: y(r + 1) - y(r), child: pw.Center(child: pw.Text('${r + 1}', style: headStyle)))));
-          lines.add((0.0, y(r + 1), w, y(r + 1), 0.5, 0xFF999999));
+        for (final r in rowList) {
+          if (yb(r) - y(r) <= 0) continue;
+          texts.add(pw.Positioned(left: 0, top: y(r), child: pw.SizedBox(width: hx, height: yb(r) - y(r), child: pw.Center(child: pw.Text('${r + 1}', style: headStyle)))));
+          lines.add((0.0, yb(r), w, yb(r), 0.5, 0xFF999999));
         }
         lines.add((0.0, hy, w, hy, 0.5, 0xFF999999));
         lines.add((hx, 0.0, hx, h, 0.5, 0xFF999999));
       }
       final merged = <MergeRange>[
         for (final m in sh.merges)
-          if (m.c1 >= c1 && m.c1 <= c2 && m.r1 >= r1 && m.r1 <= r2) m,
+          if (colList.contains(m.c1) && rowList.contains(m.r1)) m,
       ];
 
       void borders(Rect4 r, CellStyle st) {
@@ -303,19 +349,19 @@ abstract class SheetPdf {
         );
       }
 
-      for (var r = r1; r <= r2; r++) {
-        if (y(r + 1) - y(r) <= 0) continue;
-        for (var c = c1; c <= c2; c++) {
+      for (final r in rowList) {
+        if (yb(r) - y(r) <= 0) continue;
+        for (final c in colList) {
           if (sh.mergeAt(c, r) != null) continue;
-          cellContent(sh.at(c, r), c, r, (l: x(c), t: y(r), r: x(c + 1), b: y(r + 1)));
+          cellContent(sh.at(c, r), c, r, (l: x(c), t: y(r), r: xr(c), b: yb(r)));
         }
       }
       for (final m in merged) {
         final rect = (
           l: x(m.c1),
           t: y(m.r1),
-          r: x(math.min(m.c2, c2) + 1),
-          b: y(math.min(m.r2, r2) + 1),
+          r: xr(rc != null && m.c1 < c1 ? math.min(m.c2, rc.$2) : math.min(m.c2, c2)),
+          b: yb(rr != null && m.r1 < r1 ? math.min(m.r2, rr.$2) : math.min(m.r2, r2)),
         );
         cellContent(sh.at(m.c1, m.r1), m.c1, m.r1, rect);
       }
@@ -323,8 +369,8 @@ abstract class SheetPdf {
       // Diagramme dieser Seite
       final charts = <pw.Widget>[];
       for (final ch in sh.charts) {
-        final px = (ch.x - g.colPos[c1]) * k;
-        final py = (ch.y - g.rowPos[r1]) * k;
+        final px = repW + (ch.x - g.colPos[c1]) * k;
+        final py = repH + (ch.y - g.rowPos[r1]) * k;
         final pw_ = ch.w * k;
         final ph = ch.h * k;
         if (px >= w || py >= h || px + pw_ <= 0 || py + ph <= 0) continue;
@@ -345,15 +391,15 @@ abstract class SheetPdf {
 
       for (final i in sh.images) {
         if (!i.drawable || i.ext == 'webp') continue;
-        final px = (i.x - g.colPos[c1]) * k;
-        final py = (i.y - g.rowPos[r1]) * k;
+        final px = repW + (i.x - g.colPos[c1]) * k;
+        final py = repH + (i.y - g.rowPos[r1]) * k;
         if (px >= w || py >= h || px + i.w * k <= 0 || py + i.h * k <= 0) continue;
         charts.add(pw.Positioned(left: px, top: py, child: pw.SizedBox(width: i.w * k, height: i.h * k, child: pw.Image(pw.MemoryImage(i.bytes), fit: pw.BoxFit.fill))));
       }
 
       final grid = o.gridlines;
-      final gridCols = [for (var c = c1; c <= c2 + 1; c++) x(c)];
-      final gridRows = [for (var r = r1; r <= r2 + 1; r++) y(r)];
+      final gridCols = [for (final c in colList) x(c), w];
+      final gridRows = [for (final r in rowList) y(r), h];
       final content = pw.SizedBox(
         width: w,
         height: h,
@@ -403,22 +449,28 @@ abstract class SheetPdf {
         ),
       );
 
-      pw.Widget bar(String spec, double top, {required bool isTop}) {
+      final m = p.margins;
+      final page = sh.page;
+      final printW = fmt.width - m.l - m.r;
+      final dx = page != null && page.centerH ? math.max(0.0, (printW - w) / 2) : 0.0;
+      final dy = page != null && page.centerV ? math.max(0.0, (fmt.height - m.t - m.b - h) / 2) : 0.0;
+
+      pw.Widget bar(String spec, double top) {
         final filled = _fill(spec, n + 1, plans.length, sh.name, stamp);
         final parts = filled.split('|');
         final l = parts.length > 1 ? parts[0] : '';
-        final m = parts.length > 2 ? parts[1] : (parts.length == 1 ? parts[0] : parts[1]);
+        final mid = parts.length > 2 ? parts[1] : (parts.length == 1 ? parts[0] : parts[1]);
         final r = parts.length > 2 ? parts[2] : '';
         final style = pw.TextStyle(font: fonts['LiberationSans']![0], fontSize: 9, color: PdfColors.grey800);
         return pw.Positioned(
-          left: o.margin,
+          left: m.l,
           top: top,
           child: pw.SizedBox(
             width: printW,
             child: pw.Row(
               children: [
                 pw.Expanded(child: pw.Text(l, style: style)),
-                pw.Expanded(child: pw.Text(m, style: style, textAlign: pw.TextAlign.center)),
+                pw.Expanded(child: pw.Text(mid, style: style, textAlign: pw.TextAlign.center)),
                 pw.Expanded(child: pw.Text(r, style: style, textAlign: pw.TextAlign.right)),
               ],
             ),
@@ -432,9 +484,9 @@ abstract class SheetPdf {
           margin: pw.EdgeInsets.zero,
           build: (_) => pw.Stack(
             children: [
-              pw.Positioned(left: o.margin, top: top, child: content),
-              if (hasHeader) bar(o.header, o.margin * 0.6 + 4, isTop: true),
-              if (hasFooter) bar(o.footer, fmt.height - o.margin * 0.6 - 14, isTop: false),
+              pw.Positioned(left: m.l + dx, top: m.t + dy, child: content),
+              if (hasHeader) bar(o.header, page?.headerDist ?? o.margin * 0.6 + 4),
+              if (hasFooter) bar(o.footer, fmt.height - (page == null ? o.margin * 0.6 + 14 : page.footerDist + 11)),
             ],
           ),
         ),
@@ -448,7 +500,9 @@ typedef Rect4 = ({double l, double t, double r, double b});
 typedef Color4 = int;
 
 class _Page {
-  _Page(this.si, this.geom, this.k, this.rows, this.cols, this.range, this.selectionOnly);
+  _Page(this.si, this.geom, this.k, this.rows, this.cols, this.range, this.selectionOnly, {this.repeatRows, this.repeatCols, required this.margins});
+  final (int, int)? repeatRows, repeatCols;
+  final ({double l, double t, double r, double b}) margins;
   final int si;
   final GridGeom geom;
   final double k;

@@ -11,6 +11,7 @@ import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_link.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
+import 'package:saber/data/sheet/sheet_page.dart';
 import 'package:saber/data/sheet/sheet_validation.dart';
 import 'package:xml/xml.dart';
 
@@ -480,6 +481,7 @@ class _XlsxReader {
       _readNotes(sh, path);
       _readCharts(sh, name, doc.rootElement, path);
     }
+    _readPrintNames(wb, wbDoc);
     if (wb.sheets.isEmpty) wb.sheets.add(Sheet('Tabelle1'));
     _names.forEach((k, v) {
       // Blattnamen können durch Umbenennen beim Import abweichen; Bezug nur übernehmen, wenn das Blatt existiert.
@@ -618,6 +620,7 @@ class _XlsxReader {
     }
     _readMerges(sh, root);
     _readBreaks(sh, root);
+    _readPage(sh, root);
     _readCond(sh, root);
     _readValidations(sh, root);
     sh.protected = protectedFlag;
@@ -1276,6 +1279,72 @@ class _XlsxReader {
     }
   }
 
+  void _readPage(Sheet sh, XmlElement root) {
+    final margins = _c(root, 'pageMargins');
+    final setup = _c(root, 'pageSetup');
+    final hf = _c(root, 'headerFooter');
+    final opts = _c(root, 'printOptions');
+    final fit = _truth(_a(_c(_c(root, 'sheetPr'), 'pageSetUpPr'), 'fitToPage'));
+    final header = SheetPage.fromExcelText(_c(hf, 'oddHeader')?.innerText ?? '');
+    final footer = SheetPage.fromExcelText(_c(hf, 'oddFooter')?.innerText ?? '');
+    // Nur Seitenränder allein sind Excels Vorgabe und bedeuten kein eigenes Layout.
+    if (setup == null && hf == null && opts == null && !fit) return;
+    final p = SheetPage(header: header, footer: footer);
+    double inch(String n, double d) {
+      final v = double.tryParse(_a(margins, n) ?? '');
+      return v == null || v < 0 || v > 8 ? d : v * 72;
+    }
+
+    p
+      ..left = inch('left', p.left)
+      ..right = inch('right', p.right)
+      ..top = inch('top', p.top)
+      ..bottom = inch('bottom', p.bottom)
+      ..headerDist = inch('header', p.headerDist)
+      ..footerDist = inch('footer', p.footerDist);
+    final size = int.tryParse(_a(setup, 'paperSize') ?? '');
+    for (final e in SheetPage.excelPaper.entries) {
+      if (e.value == size) p.paper = e.key;
+    }
+    p
+      ..landscape = _a(setup, 'orientation') == 'landscape'
+      ..scale = (int.tryParse(_a(setup, 'scale') ?? '') ?? 100).clamp(10, 400)
+      ..fit = fit
+      ..fitW = int.tryParse(_a(setup, 'fitToWidth') ?? '') ?? 1
+      ..fitH = int.tryParse(_a(setup, 'fitToHeight') ?? '') ?? 1
+      ..gridlines = _truth(_a(opts, 'gridLines'))
+      ..headings = _truth(_a(opts, 'headings'))
+      ..centerH = _truth(_a(opts, 'horizontalCentered'))
+      ..centerV = _truth(_a(opts, 'verticalCentered'));
+    sh.page = p;
+  }
+
+  /// Druckbereich und Wiederholungszeilen/-spalten stehen als besondere Namen in der Mappe.
+  void _readPrintNames(Workbook wb, XmlDocument wbDoc) {
+    for (final dn in _all(wbDoc, 'definedName')) {
+      final nm = _a(dn, 'name') ?? '';
+      if (nm != '_xlnm.Print_Area' && nm != '_xlnm.Print_Titles') continue;
+      final si = int.tryParse(_a(dn, 'localSheetId') ?? '') ?? -1;
+      if (si < 0 || si >= wb.sheets.length) continue;
+      final sh = wb.sheets[si];
+      final ref = dn.innerText.replaceAll('\$', '');
+      if (nm == '_xlnm.Print_Area') {
+        final m = RegExp(r'!([A-Z]{1,3})(\d+):([A-Z]{1,3})(\d+)$').firstMatch(ref.split(',').first);
+        if (m == null) continue;
+        (sh.page ??= SheetPage()).area = MergeRange(_colIndex(m[1]!), int.parse(m[2]!) - 1, _colIndex(m[3]!), int.parse(m[4]!) - 1);
+      } else {
+        for (final m in RegExp(r'!(\d+):(\d+)').allMatches(ref)) {
+          (sh.page ??= SheetPage()).repeatRows = (int.parse(m[1]!) - 1, int.parse(m[2]!) - 1);
+        }
+        for (final m in RegExp(r'!([A-Z]{1,3}):([A-Z]{1,3})(?![A-Z0-9])').allMatches(ref)) {
+          (sh.page ??= SheetPage()).repeatCols = (_colIndex(m[1]!), _colIndex(m[2]!));
+        }
+      }
+    }
+  }
+
+  static int _colIndex(String name) => name.codeUnits.fold(0, (a, c) => a * 26 + c - 64) - 1;
+
   void _readBreaks(Sheet sh, XmlElement root) {
     for (final b in _cs(_c(root, 'rowBreaks'), 'brk')) {
       final id = int.tryParse(_a(b, 'id') ?? '');
@@ -1801,10 +1870,55 @@ class _XlsxWriter {
       '<Relationship Id="rId1" Type="$_nsRel/officeDocument" Target="xl/workbook.xml"/>'
       '</Relationships>';
 
+  String _printNames() {
+    final b = StringBuffer();
+    for (var i = 0; i < wb.sheets.length; i++) {
+      final p = wb.sheets[i].page;
+      if (p == null) continue;
+      final q = "'${wb.sheets[i].name.replaceAll("'", "''")}'";
+      String col(int c) => colNameOf(c);
+      final a = p.area;
+      if (a != null) {
+        b.write('<definedName name="_xlnm.Print_Area" localSheetId="$i">${_esc('$q!\$${col(a.c1)}\$${a.r1 + 1}:\$${col(a.c2)}\$${a.r2 + 1}')}</definedName>');
+      }
+      final titles = [
+        if (p.repeatCols case final c?) '$q!\$${col(c.$1)}:\$${col(c.$2)}',
+        if (p.repeatRows case final r?) '$q!\$${r.$1 + 1}:\$${r.$2 + 1}',
+      ];
+      if (titles.isNotEmpty) b.write('<definedName name="_xlnm.Print_Titles" localSheetId="$i">${_esc(titles.join(','))}</definedName>');
+    }
+    return b.toString();
+  }
+
+  String _pageXml(Sheet sh) {
+    final p = sh.page;
+    if (p == null) return '';
+    String inch(double v) => (v / 72).toStringAsFixed(4);
+    final opts = [
+      if (p.centerH) 'horizontalCentered="1"',
+      if (p.centerV) 'verticalCentered="1"',
+      if (p.headings) 'headings="1"',
+      if (p.gridlines) 'gridLines="1"',
+    ];
+    final hf = [
+      if (p.header.isNotEmpty) '<oddHeader>${_esc(SheetPage.toExcelText(p.header))}</oddHeader>',
+      if (p.footer.isNotEmpty) '<oddFooter>${_esc(SheetPage.toExcelText(p.footer))}</oddFooter>',
+    ];
+    return '${opts.isEmpty ? '' : '<printOptions ${opts.join(' ')}/>'}'
+        '<pageMargins left="${inch(p.left)}" right="${inch(p.right)}" top="${inch(p.top)}" bottom="${inch(p.bottom)}" header="${inch(p.headerDist)}" footer="${inch(p.footerDist)}"/>'
+        '<pageSetup paperSize="${SheetPage.excelPaper[p.paper] ?? 9}" scale="${p.scale}"${p.fit ? ' fitToWidth="${p.fitW}" fitToHeight="${p.fitH}"' : ''} orientation="${p.landscape ? 'landscape' : 'portrait'}"/>'
+        '${hf.isEmpty ? '' : '<headerFooter>${hf.join()}</headerFooter>'}';
+  }
+
   String workbookXml() =>
       '$_xmlHead<workbook xmlns="$_nsMain" xmlns:r="$_nsRel"><sheets>'
       '${[for (var i = 0; i < wb.sheets.length; i++) '<sheet name="${_esc(wb.sheets[i].name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>'].join()}'
-      '</sheets>${wb.names.isEmpty ? '' : '<definedNames>${[for (final e in wb.names.entries) '<definedName name="${_esc(e.key)}">${_esc(_nameRefEn(e.value))}</definedName>'].join()}</definedNames>'}</workbook>';
+      '</sheets>${_definedNames()}</workbook>';
+
+  String _definedNames() {
+    final all = [for (final e in wb.names.entries) '<definedName name="${_esc(e.key)}">${_esc(_nameRefEn(e.value))}</definedName>'].join() + _printNames();
+    return all.isEmpty ? '' : '<definedNames>$all</definedNames>';
+  }
 
   static String _nameRefEn(String ref) {
     try {
@@ -2018,6 +2132,7 @@ class _XlsxWriter {
   String sheetXml(int si) {
     final sh = wb.sheets[si];
     final b = StringBuffer('$_xmlHead<worksheet xmlns="$_nsMain" xmlns:r="$_nsRel">');
+    if (sh.page?.fit ?? false) b.write('<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
     if (sh.freezeCols > 0 || sh.freezeRows > 0) {
       final fc = sh.freezeCols, fr = sh.freezeRows;
       final pane = fc > 0 && fr > 0 ? 'bottomRight' : (fr > 0 ? 'bottomLeft' : 'topRight');
@@ -2148,6 +2263,7 @@ class _XlsxWriter {
     b.write(_condXml(sh));
     b.write(_validXml(sh));
     b.write(_linksXml(sh));
+    b.write(_pageXml(sh));
     if (sh.rowBreaks.isNotEmpty) {
       final ids = (sh.rowBreaks.where((r) => r > 0).toList()..sort());
       b.write('<rowBreaks count="${ids.length}" manualBreakCount="${ids.length}">');

@@ -3742,9 +3742,11 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     _commit();
     final wb = _wb!;
     final hasSel = !_single;
-    final choice = await showPrintDialog(context, initial: _printOpts, hasSelection: hasSel);
+    // Bringt das Blatt ein Seitenlayout aus der Datei mit, ist es die Vorgabe.
+    final page = wb.sheets[_si].page;
+    final choice = await showPrintDialog(context, initial: page == null ? _printOpts : SheetPrintOptions.fromPage(page, scope: _printOpts.scope), hasSelection: hasSel);
     if (choice == null) return;
-    _printOpts = choice.options;
+    if (page == null) _printOpts = choice.options;
     try {
       final bytes = await SheetPdf.build(wb, choice.options, si: _si, selection: hasSel ? _rng : null);
       final safe = _title.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
