@@ -8,15 +8,6 @@ import 'package:saber/data/doc_import.dart';
 import 'package:saber/data/documents.dart';
 import 'package:saber/data/odf/odt_io.dart';
 
-
-void _dump(String name, List<int> bytes) {
-  final b = base64Encode(bytes);
-  for (var i = 0; i < b.length; i += 4000) {
-    // ignore: avoid_print
-    print('DUMP $name ${b.substring(i, i + 4000 > b.length ? b.length : i + 4000)}');
-  }
-}
-
 void main() {
   final doc = FederDoc(
     delta: [
@@ -54,15 +45,6 @@ void main() {
     }
     final back = DocxImport.parse(Uint8List.fromList(ZipEncoder().encode(zip)));
     expect(comment(back.doc.delta), docCommentValue('Autor A', 'Bitte prüfen <&>\nzweite Zeile'));
-  });
-
-  test('dump', () {
-    final zip = Archive();
-    for (final e in DocxExport.parts(doc).entries) {
-      zip.addFile(ArchiveFile(e.key, e.value.length, e.value));
-    }
-    _dump('docx', ZipEncoder().encode(zip));
-    _dump('odt', OdtExport.build(doc));
   });
 
   test('OpenDocument: Anmerkung, hin und zurück', () {
