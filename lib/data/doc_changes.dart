@@ -119,6 +119,8 @@ Delta trackedFixup({
       fix.insert(s.data, {...?a, docDelAttr: a?[docDelAttr] ?? mark});
     }
   }
+  // Reines Weiterrücken ist keine Nacharbeit (Quill nimmt eine leere Änderung nicht an).
+  fix.trim();
   return fix;
 }
 
@@ -207,7 +209,8 @@ Delta resolveChanges(Delta doc, {required bool accept, DocRevision? only}) {
   final fix = Delta();
   var pos = 0;
   final segs = only == null ? _segments(doc) : _range(doc, only.start, only.start + only.length);
-  final total = doc.length;
+  // Zeichen zählen: `Delta.length` wäre die Zahl der Blöcke.
+  final total = doc.toList().fold(0, (n, op) => n + op.length!);
   for (final s in segs) {
     final a = s.attrs;
     final ins = !cellsOnly && a?[docInsAttr] != null && (only == null || !only.deleted);
@@ -228,6 +231,7 @@ Delta resolveChanges(Delta doc, {required bool accept, DocRevision? only}) {
       fix.retain(s.len, {if (ins) docInsAttr: null, if (del) docDelAttr: null});
     }
   }
+  fix.trim();
   return fix;
 }
 
