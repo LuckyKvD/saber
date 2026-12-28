@@ -265,6 +265,7 @@ class _Importer {
   var _n = 0;
   var skippedImages = 0, skippedShapes = 0;
   var simplifiedShapes = 0, mixedShapeText = 0;
+  var _lostComments = 0;
 
   final styles = <String, _Style>{};
   final _resolved = <String, (_Pp, _Rp)>{};
@@ -359,8 +360,7 @@ class _Importer {
 
   Map<String, String>? _comments;
 
-  /// Word-Kommentar [id] als Text „Kommentar (Autor): …“. Feder kennt keine Randkommentare;
-  /// sie erscheinen an der Stelle als Fußnote, damit nichts verloren geht.
+  /// Word-Kommentar [id] als Wert der Kommentar-Marke.
   String? _commentText(String? id) {
     if (id == null) return null;
     var m = _comments;
@@ -370,15 +370,12 @@ class _Importer {
       for (final c in _cs(root, 'comment')) {
         final cid = _a(c, 'id');
         if (cid == null) continue;
-        final sb = StringBuffer();
-        for (final t in c.descendantElements) {
-          if (t.name.local == 't') sb.write(t.innerText);
-          if (t.name.local == 'p' && sb.isNotEmpty) sb.write(' ');
-        }
-        final text = sb.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+        final text = [
+          for (final p in c.descendantElements)
+            if (p.name.local == 'p') p.descendantElements.where((t) => t.name.local == 't').map((t) => t.innerText).join(),
+        ].join('\n').trim();
         if (text.isEmpty) continue;
-        final author = (_a(c, 'author') ?? '').trim();
-        m[cid] = author.isEmpty ? 'Kommentar: $text' : 'Kommentar ($author): $text';
+        m[cid] = docCommentValue((_a(c, 'author') ?? '').trim(), text);
       }
     }
     return m[id];
@@ -484,6 +481,12 @@ class _Importer {
     }
     if (skippedShapes > 0) {
       notes.add('$skippedShapes Textfeld(er)/Form(en)/Zeichnung(en) wurden nicht übernommen.');
+    }
+    if (_lostComments > 0) {
+      notes.add('$_lostComments Kommentar(e) in Tabellen oder Kopf-/Fußzeilen wurden nicht übernommen.');
+    }
+    if (docRoot.descendantElements.any((e) => e.name.local == 'ins' || e.name.local == 'del')) {
+      notes.add('Änderungsverfolgung: Die Änderungen wurden übernommen, als wären sie angenommen.');
     }
     if (simplifiedShapes > 0) {
       notes.add('$simplifiedShapes Form(en) mit unbekanntem Umriss wurden als Rechteck übernommen.');
@@ -830,7 +833,9 @@ class _Importer {
         case 'commentReference':
           if (!_hf && !_inCell && !_suppressed) {
             final t = _commentText(_a(k, 'id'));
-            if (t != null) out.embed(docFootnoteEmbed, t);
+            if (t != null) out.embed(docCommentEmbed, t);
+          } else if (!_suppressed) {
+            _lostComments++;
           }
         case 'endnoteReference':
           if (!_hf && !_inCell && !_suppressed) {

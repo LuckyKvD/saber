@@ -173,6 +173,16 @@ const docTocEmbed = 'ftoc';
 /// Fußnote: Einbettung im Text, Wert = Fußnotentext. Die Nummer ergibt sich aus der Reihenfolge.
 const docFootnoteEmbed = 'ffn';
 
+/// Kommentar: Einbettung (Marke) im Text, Wert = `Autor\u001FText`, siehe [docComment].
+const docCommentEmbed = 'fcm';
+
+({String author, String text}) docComment(String value) {
+  final i = value.indexOf('\u001F');
+  return i < 0 ? (author: '', text: value) : (author: value.substring(0, i), text: value.substring(i + 1));
+}
+
+String docCommentValue(String author, String text) => '$author\u001F$text';
+
 /// Stichwort für das Stichwortverzeichnis: Einbettung (unsichtbar) an der Fundstelle, Wert = Stichwort.
 const docIndexEmbed = 'fidx';
 

@@ -31,6 +31,7 @@ class DocRun {
     this.pageBreak = false,
     this.toc,
     this.fn,
+    this.cm,
     this.idx,
     this.idxl,
   });
@@ -86,6 +87,7 @@ class DocRun {
     pageBreak: pageBreak,
     toc: toc,
     fn: fn,
+    cm: cm,
     idx: idx,
     idxl: idxl,
   );
@@ -106,6 +108,7 @@ class DocRun {
     pageBreak: pageBreak,
     toc: toc,
     fn: fn,
+    cm: cm,
     idx: idx,
     idxl: idxl,
   );
@@ -176,6 +179,8 @@ List<DocPara> parseDelta(List<dynamic> ops) {
       if (toc != null) cur.runs.add(DocRun('\uFFFC', toc: int.tryParse('$toc') ?? 0));
       final fn = insert[docFootnoteEmbed];
       if (fn != null) cur.runs.add(DocRun('\uFFFC', fn: '$fn'));
+      final cm = insert[docCommentEmbed];
+      if (cm != null) cur.runs.add(DocRun('\uFFFC', cm: '$cm'));
       final idx = insert[docIndexEmbed];
       if (idx != null) cur.runs.add(DocRun('\uFFFC', idx: '$idx'));
       final idxl = insert[docIndexListEmbed];
@@ -242,6 +247,7 @@ class _DocxCtx {
 
   /// Fußnotentexte in der Reihenfolge ihrer Marken (Word-Nummer = Index + 1).
   final footnotes = <String>[];
+  final comments = <String>[];
   var _drawingId = 0;
 
   int nextDrawing() => ++_drawingId;
@@ -537,6 +543,14 @@ abstract class DocxExport {
           }
           continue;
         }
+        if (run.cm != null) {
+          if (!hf && !tight) {
+            final id = ctx.comments.length;
+            ctx.comments.add(run.cm!);
+            body.write('<w:commentRangeStart w:id="$id"/><w:commentRangeEnd w:id="$id"/><w:r><w:commentReference w:id="$id"/></w:r>');
+          }
+          continue;
+        }
         if (run.idx != null) {
           // Word-Indexeintrag (Feld XE), damit Word ein eigenes Stichwortverzeichnis bauen kann
           if (!hf && !tight) {
@@ -756,6 +770,22 @@ abstract class DocxExport {
       );
     }
 
+    if (ctx.comments.isNotEmpty) {
+      final cm = StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:comments $_ns>');
+      for (var i = 0; i < ctx.comments.length; i++) {
+        final c = docComment(ctx.comments[i]);
+        cm.write('<w:comment w:id="$i" w:author="${_esc(c.author.isEmpty ? 'Feder' : c.author)}">');
+        for (final line in c.text.split('\n')) {
+          cm.write('<w:p><w:r><w:t xml:space="preserve">${_esc(line)}</w:t></w:r></w:p>');
+        }
+        cm.write('</w:comment>');
+      }
+      cm.write('</w:comments>');
+      out['word/comments.xml'] = utf8.encode(cm.toString());
+      docRels.items['rIdComments'] = 'comments.xml';
+      overrides.write('<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/>');
+    }
+
     final relXml = StringBuffer(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
@@ -764,6 +794,8 @@ abstract class DocxExport {
       final isHf = e.value.startsWith('header') || e.value.startsWith('footer');
       final type = e.value == 'footnotes.xml'
           ? 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes'
+          : e.value == 'comments.xml'
+          ? 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments'
           : isHf
           ? 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/${e.value.startsWith('header') ? 'header' : 'footer'}'
           : _imgRel;

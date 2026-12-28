@@ -488,6 +488,8 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           _updateIndex();
         case 'notes':
           await _manageEmbeds(docFootnoteEmbed);
+        case 'comments':
+          await _manageEmbeds(docCommentEmbed);
         case 'marks':
           await _manageEmbeds(docIndexEmbed);
         case 'words':
@@ -686,20 +688,21 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   Future<void> _insertTextEmbed(QuillController c, String key) async {
     final s = c.selection;
     final foot = key == docFootnoteEmbed;
+    final comment = key == docCommentEmbed;
     var initial = '';
-    if (!foot && !s.isCollapsed) {
+    if (!foot && !comment && !s.isCollapsed) {
       final all = c.document.toPlainText();
       if (s.end <= all.length) initial = all.substring(s.start, s.end).replaceAll('\uFFFC', '').replaceAll('\n', ' ').trim();
     }
     final t = await _askText(
-      foot ? 'Fußnote einfügen' : 'Stichwort markieren',
-      foot ? 'Text der Fußnote' : 'Stichwort',
+      comment ? 'Kommentar einfügen' : (foot ? 'Fußnote einfügen' : 'Stichwort markieren'),
+      comment ? 'Kommentar' : (foot ? 'Text der Fußnote' : 'Stichwort'),
       initial: initial,
-      lines: foot ? 3 : 1,
+      lines: foot || comment ? 3 : 1,
     );
     if (t == null || t.isEmpty) return;
     final at = s.end.clamp(0, c.document.length - 1);
-    c.replaceText(at, 0, Embeddable(key, t), TextSelection.collapsed(offset: at + 1));
+    c.replaceText(at, 0, Embeddable(key, comment ? docCommentValue('', t) : t), TextSelection.collapsed(offset: at + 1));
     _rev++;
     _markDirty();
   }
@@ -729,17 +732,18 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     final c = _controller;
     if (c == null) return;
     final foot = key == docFootnoteEmbed;
+    final comment = key == docCommentEmbed;
     await showDialog<void>(useRootNavigator: false, 
       context: context,
       builder: (dc) => StatefulBuilder(
         builder: (dc, set) {
           final items = _embedsOf(key);
           return AlertDialog(
-            title: Text(foot ? 'Fußnoten' : 'Stichwörter'),
+            title: Text(comment ? 'Kommentare' : (foot ? 'Fußnoten' : 'Stichwörter')),
             content: SizedBox(
               width: 420,
               child: items.isEmpty
-                  ? Text(foot ? 'Noch keine Fußnoten. In der Leiste „Fußnote“ einfügen.' : 'Noch keine Stichwörter markiert.')
+                  ? Text(comment ? 'Noch keine Kommentare. In der Leiste „Kommentar einfügen“.' : (foot ? 'Noch keine Fußnoten. In der Leiste „Fußnote“ einfügen.' : 'Noch keine Stichwörter markiert.'))
                   : ListView(
                       shrinkWrap: true,
                       children: [
@@ -747,21 +751,27 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                           ListTile(
                             key: Key('embed-item-$i'),
                             dense: true,
-                            leading: foot ? Text('${i + 1}') : const Icon(Icons.label_outline, size: 18),
-                            title: Text(items[i].value, maxLines: 2, overflow: TextOverflow.ellipsis),
+                            leading: foot ? Text('${i + 1}') : Icon(comment ? Icons.comment_outlined : Icons.label_outline, size: 18),
+                            title: Text(comment ? docComment(items[i].value).text : items[i].value, maxLines: comment ? 6 : 2, overflow: TextOverflow.ellipsis),
                             subtitle: Text('… ${items[i].before}', maxLines: 1, overflow: TextOverflow.ellipsis),
                             onTap: () async {
-                              final t = await _askText(foot ? 'Fußnote ändern' : 'Stichwort ändern', foot ? 'Text der Fußnote' : 'Stichwort', initial: items[i].value, lines: foot ? 3 : 1);
+                              final old = comment ? docComment(items[i].value) : (author: '', text: items[i].value);
+                              final t = await _askText(
+                                comment ? 'Kommentar ändern' : (foot ? 'Fußnote ändern' : 'Stichwort ändern'),
+                                comment ? 'Kommentar' : (foot ? 'Text der Fußnote' : 'Stichwort'),
+                                initial: old.text,
+                                lines: foot || comment ? 3 : 1,
+                              );
                               if (t == null || t.isEmpty) return;
-                              c.replaceText(items[i].offset, 1, Embeddable(key, t), null);
+                              c.replaceText(items[i].offset, 1, Embeddable(key, comment ? docCommentValue(old.author, t) : t), null);
                               _rev++;
                               _markDirty();
                               set(() {});
                             },
                             trailing: IconButton(
                               key: Key('embed-del-$i'),
-                              tooltip: 'Löschen',
-                              icon: const Icon(Icons.delete_outline),
+                              tooltip: comment ? 'Erledigt (entfernen)' : 'Löschen',
+                              icon: Icon(comment ? Icons.check : Icons.delete_outline),
                               onPressed: () {
                                 c.replaceText(items[i].offset, 1, '', null);
                                 _rev++;
@@ -884,6 +894,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               PopupMenuItem(value: 'toc', child: Text('Inhaltsverzeichnis erstellen / aktualisieren')),
               PopupMenuItem(value: 'index', child: Text('Stichwortverzeichnis erstellen / aktualisieren')),
               PopupMenuItem(value: 'notes', child: Text('Fußnoten verwalten …')),
+              PopupMenuItem(value: 'comments', child: Text('Kommentare …')),
               PopupMenuItem(value: 'marks', child: Text('Stichwörter verwalten …')),
               PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
             ],
@@ -914,6 +925,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                               cc ?? c,
                               onPageBreak: cc == null ? () => _insertPageBreak(c) : null,
                               onFootnote: cc == null ? () => _insertTextEmbed(c, docFootnoteEmbed) : null,
+                              onComment: cc == null ? () => _insertTextEmbed(c, docCommentEmbed) : null,
                               onIndexMark: cc == null ? () => _insertTextEmbed(c, docIndexEmbed) : null,
                             ),
                           ),
@@ -937,6 +949,10 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       ink: _ink,
       spell: true,
       onToc: _updateToc,
+      onComment: () {
+        final c = _controller;
+        if (c != null) unawaited(_insertTextEmbed(c, docCommentEmbed));
+      },
       onIndexMark: () {
         final c = _controller;
         if (c != null) unawaited(_insertTextEmbed(c, docIndexEmbed));

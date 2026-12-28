@@ -399,11 +399,14 @@ class _OdtReader {
           final body = odfChild(n, 'note-body');
           final txt = body == null ? '' : body.descendants.whereType<XmlText>().map((t) => t.value).join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
           if (txt.isNotEmpty) out.embed(docFootnoteEmbed, txt);
+        case 'annotation':
+          final note = [for (final x in n.childElements) if (x.name.local == 'p') x.descendants.whereType<XmlText>().map((t) => t.value).join()].join('\n').trim();
+          if (note.isNotEmpty) out.embed(docCommentEmbed, docCommentValue(odfChild(n, 'creator')?.innerText ?? '', note));
         case 'frame':
           _frame(n, out);
         case 'rect' || 'ellipse' || 'circle' || 'line' || 'polygon' || 'custom-shape':
           _shape(n, out);
-        case 'soft-page-break' || 'bookmark' || 'bookmark-start' || 'bookmark-end' || 'annotation' || 'annotation-end' || 'change-start' || 'change-end' || 'tracked-changes':
+        case 'soft-page-break' || 'bookmark' || 'bookmark-start' || 'bookmark-end' || 'annotation-end' || 'change-start' || 'change-end' || 'tracked-changes':
           break;
         default:
           // unbekanntes Textelement (z. B. Datumsfeld, Verweis): Text darin übernehmen
@@ -964,6 +967,16 @@ abstract class OdtExport {
       if (prefix != null) inner.write(_runXml(ctx, para, DocRun('', font: para.runs.firstOrNull?.font), textOverride: prefix));
       for (final run in para.runs) {
         if (run.toc != null || run.idxl != null) continue;
+        if (run.cm != null) {
+          if (!hf) {
+            final c = docComment(run.cm!);
+            inner.write(
+              '<office:annotation>${c.author.isEmpty ? '' : '<dc:creator>${odfText(c.author)}</dc:creator>'}'
+              '${c.text.split('\n').map((l) => '<text:p>${odfText(l)}</text:p>').join()}</office:annotation>',
+            );
+          }
+          continue;
+        }
         if (run.fn != null) {
           if (!hf) {
             ctx.footnotes.add(run.fn!);

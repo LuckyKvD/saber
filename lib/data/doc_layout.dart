@@ -120,10 +120,21 @@ class LaidPara {
   /// Nummern der Fußnotenmarken (parallel zu [fnRefs]); setzt [DocLayout.build] je Aufbau.
   List<int> fnNos = const [];
 
-  /// Zeichnet die Nummern der Fußnotenmarken (hochgestellt) an ihre Platzhalter.
+  /// Platzhalter der Kommentar-Marken dieses Absatzes.
+  List<int> cmPlaces = const [];
+
+  /// Zeichnet Kommentar-Marken und die Nummern der Fußnotenmarken (hochgestellt) an ihre Platzhalter.
   void paintFnMarks(Canvas canvas) {
-    if (fnRefs.isEmpty || flow != null) return;
+    if ((fnRefs.isEmpty && cmPlaces.isEmpty) || flow != null) return;
     final boxes = tp.inlinePlaceholderBoxes ?? const <TextBox>[];
+    final mark = Paint()..color = const Color(0xFFF9A825);
+    for (final pl in cmPlaces) {
+      if (pl >= boxes.length) continue;
+      final b = boxes[pl];
+      final top = b.bottom - 15;
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.left, top, 9, 7), const Radius.circular(1.5)), mark);
+      canvas.drawPath(Path()..moveTo(b.left + 2, top + 7)..lineTo(b.left + 2, top + 10)..lineTo(b.left + 5, top + 7)..close(), mark);
+    }
     for (var k = 0; k < fnRefs.length && k < fnNos.length; k++) {
       final pl = fnRefs[k].place;
       if (pl >= boxes.length) continue;
@@ -408,7 +419,7 @@ class PlacedDeco {
       sb.write('\uFFFC');
       runAt.add(ri);
     } else {
-      sb.write(r.pageBreak || r.toc != null || r.fn != null || r.idx != null || r.idxl != null ? '\uFFFC' : DocLayout.shown(r));
+      sb.write(r.pageBreak || r.toc != null || r.fn != null || r.cm != null || r.idx != null || r.idxl != null ? '\uFFFC' : DocLayout.shown(r));
       for (var k = 0; k < r.text.length; k++) {
         runAt.add(ri);
       }
@@ -594,7 +605,7 @@ class DocLayout {
 
   /// Angezeigter Text eines Laufs (gleiche Länge wie [DocRun.text]).
   static String shown(DocRun r) {
-    if (r.pageBreak || r.toc != null || r.fn != null || r.idx != null || r.idxl != null) return '\u200B';
+    if (r.pageBreak || r.toc != null || r.fn != null || r.cm != null || r.idx != null || r.idxl != null) return '\u200B';
     if (r.script == null) return r.text;
     return _scriptMapped(r) ?? r.text;
   }
@@ -655,7 +666,7 @@ class DocLayout {
     for (final r in p.runs) {
       key.write(
         '${r.text}\u0001${r.bold ? 1 : 0}${r.italic ? 1 : 0}${r.underline ? 1 : 0}${r.strike ? 1 : 0}'
-        '${r.size}\u0001${r.font}\u0001${r.color}\u0001${r.script}\u0001${r.bg}\u0001${r.pageBreak ? 1 : 0}${r.toc}\u0001${r.fn}\u0001${r.idx}\u0001${r.idxl}',
+        '${r.size}\u0001${r.font}\u0001${r.color}\u0001${r.script}\u0001${r.bg}\u0001${r.pageBreak ? 1 : 0}${r.toc}\u0001${r.fn}\u0001${r.cm}\u0001${r.idx}\u0001${r.idxl}',
       );
       final id = r.image;
       if (id != null) {
@@ -1385,6 +1396,7 @@ class DocLayout {
     final dims = <PlaceholderDimensions>[];
     final refs = <(String, int, bool)>[];
     final fnRefs = <FnRef>[];
+    final cmPlaces = <int>[];
     var length = 0;
     TableLayout? table;
     for (final r in p.runs) {
@@ -1410,6 +1422,11 @@ class DocLayout {
       } else if (r.toc != null || r.idx != null || r.idxl != null) {
         spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
         dims.add(const PlaceholderDimensions(size: Size(0, 1), alignment: PlaceholderAlignment.bottom));
+        length += 1;
+      } else if (r.cm != null) {
+        cmPlaces.add(dims.length);
+        spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
+        dims.add(const PlaceholderDimensions(size: Size(fnMarkW, 1), alignment: PlaceholderAlignment.bottom));
         length += 1;
       } else if (r.fn != null) {
         // Platz für die hochgestellte Nummer (bis zu zwei Stellen); die Zahl wird beim Malen gesetzt.
@@ -1466,6 +1483,7 @@ class DocLayout {
     final lp = LaidPara(tp, x, marker, x - listPad + 2, tops, hs, length, imgs, src: p);
     lp.table = table;
     lp.fnRefs = fnRefs;
+    lp.cmPlaces = cmPlaces;
     return lp;
   }
 

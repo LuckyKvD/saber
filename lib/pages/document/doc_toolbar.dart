@@ -8,6 +8,7 @@ Widget buildDocToolbar(
   QuillController c, {
   bool multiRows = false,
   VoidCallback? onPageBreak,
+  VoidCallback? onComment,
   VoidCallback? onFootnote,
   VoidCallback? onIndexMark,
 }) {
@@ -43,6 +44,12 @@ Widget buildDocToolbar(
             icon: const Icon(Icons.vertical_align_bottom),
             tooltip: 'Fußnote einfügen',
             onPressed: onFootnote,
+          ),
+        if (onComment != null)
+          QuillToolbarCustomButtonOptions(
+            icon: const Icon(Icons.add_comment_outlined),
+            tooltip: 'Kommentar einfügen',
+            onPressed: onComment,
           ),
         if (onIndexMark != null)
           QuillToolbarCustomButtonOptions(
