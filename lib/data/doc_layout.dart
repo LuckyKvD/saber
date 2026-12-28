@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_images.dart';
+import 'package:saber/data/doc_shape_paint.dart';
 import 'package:saber/data/documents.dart';
 
 /// Ein Stück eines Absatzes auf einer Seite (ganze Zeilen).
@@ -1775,14 +1776,17 @@ class DocLayout {
       canvas.restore();
       return;
     }
-    final image = ImageStore.request(id, meta);
+    final shape = meta.shape;
+    final image = shape == null ? ImageStore.request(id, meta) : null;
     canvas.save();
     if (rot != 0) {
       canvas.translate(r.center.dx, r.center.dy);
       canvas.rotate(rot * math.pi / 180);
       canvas.translate(-r.center.dx, -r.center.dy);
     }
-    if (image == null) {
+    if (shape != null) {
+      paintDocShape(canvas, r, shape);
+    } else if (image == null) {
       canvas.drawRect(r, Paint()..color = const Color(0xFFE5E7EB));
     } else {
       canvas.drawImageRect(

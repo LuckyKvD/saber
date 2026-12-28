@@ -185,7 +185,7 @@ abstract class ImageStore {
 
   /// Liefert das Bild oder startet das Dekodieren und liefert null.
   static ui.Image? request(String id, DocImage meta) {
-    if (meta.rows != null) return null;
+    if (meta.rows != null || meta.shape != null) return null;
     final i = _images[id];
     if (i != null) return i;
     if (!_failed.contains(id) && _loading.add(id)) {

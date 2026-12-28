@@ -22,7 +22,7 @@ Future<bool> showImageProps(BuildContext context, DocImage meta) async {
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(
-        title: const Text('Bild'),
+        title: Text(meta.shape != null ? 'Größe und Lage' : 'Bild'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

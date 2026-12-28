@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:saber/data/doc_layout.dart';
+import 'package:saber/data/doc_shape.dart';
 import 'package:saber/data/documents.dart';
 
 /// Ein Textabschnitt mit einheitlicher Formatierung.
@@ -348,12 +349,56 @@ abstract class DocxExport {
     return out.toString();
   }
 
+  /// Form bzw. Textfeld als Word-Zeichnungsform (wps).
+  static String _shapeGraphic(DocImage m, int cx, int cy, int rot) {
+    final s = m.shape!;
+    String clr(int c) => (c & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase();
+    final prst = switch (s.kind) {
+      'round' => 'roundRect',
+      'ellipse' => 'ellipse',
+      'triangle' => 'triangle',
+      'diamond' => 'diamond',
+      'arrow' => 'rightArrow',
+      'line' || 'lineArrow' => 'line',
+      _ => 'rect',
+    };
+    final fill = s.fill == null || s.isLine ? '<a:noFill/>' : '<a:solidFill><a:srgbClr val="${clr(s.fill!)}"/></a:solidFill>';
+    final ln = s.line == null
+        ? '<a:ln><a:noFill/></a:ln>'
+        : '<a:ln w="${(s.lineWidth * 12700).round()}"><a:solidFill><a:srgbClr val="${clr(s.line!)}"/></a:solidFill>'
+              '${s.kind == 'lineArrow' ? '<a:tailEnd type="triangle"/>' : ''}</a:ln>';
+    final text = StringBuffer();
+    if (!s.isLine && s.text.isNotEmpty) {
+      final jc = switch (s.align) { 'center' => 'center', 'right' => 'right', _ => 'left' };
+      final rpr =
+          '<w:rPr>${s.bold ? '<w:b/>' : ''}${s.italic ? '<w:i/>' : ''}<w:color w:val="${clr(s.color)}"/>'
+          '<w:sz w:val="${(s.size * 2).round()}"/></w:rPr>';
+      text.write('<wps:txbx><w:txbxContent>');
+      for (final line in s.text.split('\n')) {
+        text.write(
+          '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="$jc"/></w:pPr>'
+          '<w:r>$rpr<w:t xml:space="preserve">${_esc(line)}</w:t></w:r></w:p>',
+        );
+      }
+      text.write('</w:txbxContent></wps:txbx>');
+    }
+    return '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        '<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+        '<wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
+        '${s.kind == 'textbox' ? '<wps:cNvSpPr txBox="1"/>' : '<wps:cNvSpPr/>'}'
+        '<wps:spPr><a:xfrm${rot != 0 ? ' rot="$rot"' : ''}${s.flip ? ' flipV="1"' : ''}><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
+        '<a:prstGeom prst="$prst"><a:avLst/></a:prstGeom>$fill$ln</wps:spPr>$text'
+        '<wps:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" anchor="${s.kind == 'textbox' ? 't' : 'ctr'}"/>'
+        '</wps:wsp></a:graphicData></a:graphic>';
+  }
+
   static String _drawing(DocImage m, String relId, int n) {
     final cx = (m.wPt * 12700).round();
     final cy = (m.hPt * 12700).round();
     final rot = (m.rot * 60000).round();
-    final graphic =
-        '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+    final graphic = m.shape != null
+        ? _shapeGraphic(m, cx, cy, rot)
+        : '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
         '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
         '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
         '<pic:nvPicPr><pic:cNvPr id="$n" name="Bild $n"/><pic:cNvPicPr/></pic:nvPicPr>'
@@ -529,8 +574,9 @@ abstract class DocxExport {
             vrel: meta.vrel,
             x: meta.x,
             y: meta.y,
+            shape: meta.shape,
           );
-          final rel = rels.image(ctx, id);
+          final rel = meta.shape != null ? '' : rels.image(ctx, id);
           body.write('<w:r>${_drawing(shown, rel, ctx.nextDrawing())}</w:r>');
         } else if (hf && _token.hasMatch(run.text)) {
           body.write(_fieldRuns(para, run));
@@ -809,6 +855,96 @@ abstract class PdfExport {
     return _cache[key] = fonts;
   }
 
+  static pw.Widget _pdfShape(DocShape s, double w, double h, List<pw.Font> fonts) {
+    PdfColor clr(int c) => PdfColor.fromInt(c);
+    void paint(PdfGraphics g, PdfPoint size) {
+      // Ursprung im PDF ist unten links.
+      final w = size.x, h = size.y;
+      void finish() {
+        final fill = s.fill != null && !s.isLine, line = s.line != null;
+        if (fill) g.setFillColor(clr(s.fill!));
+        if (line) {
+          g
+            ..setStrokeColor(clr(s.line!))
+            ..setLineWidth(s.lineWidth);
+        }
+        if (fill && line) {
+          g.fillAndStrokePath();
+        } else if (fill) {
+          g.fillPath();
+        } else if (line) {
+          g.strokePath();
+        }
+      }
+
+      if (s.isLine) {
+        if (s.line == null) return;
+        final flat = h <= 4;
+        final ax = 0.0, ay = flat ? h / 2 : (s.flip ? 0.0 : h);
+        final bx = w, by = flat ? h / 2 : (s.flip ? h : 0.0);
+        g.drawLine(ax, ay, bx, by);
+        finish();
+        if (s.kind == 'lineArrow') {
+          final dir = math.atan2(by - ay, bx - ax);
+          final len = 6 + s.lineWidth * 2;
+          g
+            ..moveTo(bx, by)
+            ..lineTo(bx - len * math.cos(dir - 0.45), by - len * math.sin(dir - 0.45))
+            ..lineTo(bx - len * math.cos(dir + 0.45), by - len * math.sin(dir + 0.45))
+            ..closePath()
+            ..setFillColor(clr(s.line!))
+            ..fillPath();
+        }
+        return;
+      }
+      final points = DocShape.outline(s.kind);
+      if (points != null) {
+        g.moveTo(points.first.$1 * w, (1 - points.first.$2) * h);
+        for (final (x, y) in points.skip(1)) {
+          g.lineTo(x * w, (1 - y) * h);
+        }
+        g.closePath();
+      } else if (s.kind == 'ellipse') {
+        g.drawEllipse(w / 2, h / 2, w / 2, h / 2);
+      } else if (s.kind == 'round') {
+        final r = math.min(w, h) / 6;
+        g.drawRRect(0, 0, w, h, r, r);
+      } else {
+        g.drawRect(0, 0, w, h);
+      }
+      finish();
+    }
+
+    return pw.SizedBox(
+      width: w,
+      height: h,
+      child: pw.Stack(
+        children: [
+          pw.Positioned.fill(child: pw.CustomPaint(size: PdfPoint(w, h), painter: paint)),
+          if (!s.isLine && s.text.isNotEmpty)
+            pw.Positioned.fill(
+              child: pw.Container(
+                padding: const pw.EdgeInsets.symmetric(horizontal: 7.2, vertical: 3.6),
+                alignment: s.kind == 'textbox' ? pw.Alignment.topLeft : pw.Alignment.center,
+                child: pw.SizedBox(
+                  width: double.infinity,
+                  child: pw.Text(
+                    s.text,
+                    textAlign: switch (s.align) {
+                      'center' => pw.TextAlign.center,
+                      'right' => pw.TextAlign.right,
+                      _ => pw.TextAlign.left,
+                    },
+                    style: pw.TextStyle(font: fonts[(s.bold ? 1 : 0) + (s.italic ? 2 : 0)], fontSize: s.size, color: clr(s.color)),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// Erzeugt das PDF aus demselben Seitenlayout wie der Editor: gleiche
   /// Zeilenumbrüche, gleiche Seiten, gleicher Textumfluss um Bilder.
   static Future<Uint8List> build(FederDoc doc, {bool withInk = true}) async {
@@ -819,8 +955,13 @@ abstract class PdfExport {
     final provider = <DocImage, pw.MemoryImage>{};
 
     pw.Widget picture(DocImage meta, double w, double h) {
-      final img = provider[meta] ??= pw.MemoryImage(meta.data);
-      final box = pw.SizedBox(width: w, height: h, child: pw.Image(img, fit: pw.BoxFit.fill));
+      final pw.Widget box;
+      if (meta.shape != null) {
+        box = _pdfShape(meta.shape!, w, h, fonts[DocDefaults.defaultFont]!);
+      } else {
+        final img = provider[meta] ??= pw.MemoryImage(meta.data);
+        box = pw.SizedBox(width: w, height: h, child: pw.Image(img, fit: pw.BoxFit.fill));
+      }
       // Im PDF dreht ein positiver Winkel gegen den Uhrzeigersinn.
       return meta.rot == 0 ? box : pw.Transform.rotate(angle: -meta.rot * math.pi / 180, child: box);
     }

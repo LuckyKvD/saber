@@ -1,3 +1,4 @@
+import 'package:saber/pages/document/shape_dialog.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -1479,6 +1480,16 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (notify) widget.onDocChanged?.call();
   }
 
+  Future<void> _shapeProps() async {
+    final m = _selImageMeta;
+    final shape = m?.shape;
+    if (m == null || shape == null) return;
+    final changed = await showShapeDialog(context, shape);
+    if (changed == null || !mounted) return;
+    m.shape = changed;
+    _imagesChanged();
+  }
+
   Future<void> _imgProps() async {
     final m = _selImageMeta;
     if (m == null) return;
@@ -1745,7 +1756,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
           // Bildschirmposition statt d.delta: im gedrehten Kasten ist delta mitgedreht
           child: _quickDrag(
             behavior: HitTestBehavior.translucent,
-            onDoubleTap: _imgProps,
+            onDoubleTap: meta.shape != null ? _shapeProps : _imgProps,
             onStart: (d) {
               _opBegin(meta, c, null);
               _opLast = d.globalPosition;
@@ -1803,9 +1814,16 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (meta.shape != null)
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  tooltip: 'Text und Farben (auch: Doppeltipp)',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _shapeProps,
+                ),
               IconButton(
                 icon: const Icon(Icons.tune, size: 20),
-                tooltip: 'Eigenschaften (auch: Doppeltipp)',
+                tooltip: meta.shape != null ? 'Größe und Lage' : 'Eigenschaften (auch: Doppeltipp)',
                 visualDensity: VisualDensity.compact,
                 onPressed: _imgProps,
               ),
@@ -1821,7 +1839,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                   const PopupMenuItem(value: 'free', child: Text('Vor dem Text')),
                 ],
               ),
-              if (!meta.isTable)
+              if (!meta.isTable && meta.shape == null)
                 IconButton(
                   icon: const Icon(Icons.auto_fix_high, size: 20),
                   tooltip: 'Hintergrund entfernen',
@@ -1830,7 +1848,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
                 ),
               IconButton(
                 icon: const Icon(Icons.delete_outline, size: 20),
-                tooltip: 'Bild löschen',
+                tooltip: meta.shape != null ? 'Form löschen' : 'Bild löschen',
                 visualDensity: VisualDensity.compact,
                 onPressed: _imgDelete,
               ),

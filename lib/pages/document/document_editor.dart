@@ -7,6 +7,7 @@ import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/second_screen/screen_mirror.dart';
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
@@ -20,6 +21,8 @@ import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_toc.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/data/doc_shape.dart';
+import 'package:saber/pages/document/shape_dialog.dart';
 import 'package:saber/data/odf/odt_io.dart';
 import 'package:saber/data/sheets.dart';
 import 'package:saber/pages/document/sheet_table_dialog.dart';
@@ -330,6 +333,31 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
         SnackBar(content: Text(items.length == 1 ? 'Als Bild übernommen. Antippen zum Verschieben, Größe und Textumfluss ändern.' : '${items.length} Zeichnungen als Bilder übernommen.')),
       );
     }
+  }
+
+  Future<void> _insertShape(String kind) async {
+    final c = _controller;
+    if (c == null) return;
+    var shape = DocShape.create(kind);
+    if (kind == 'textbox') {
+      final filled = await showShapeDialog(context, shape);
+      if (filled == null || !mounted) return;
+      shape = filled;
+    }
+    final (double w, double h) = switch (kind) {
+      'textbox' => (200, 60),
+      'line' || 'lineArrow' => (160, 2),
+      'arrow' => (120, 60),
+      _ => (120, 80),
+    };
+    final id = newDocImageId();
+    _doc.images[id] = DocImage(data: Uint8List(0), ext: 'shp', wPt: w, hPt: h, shape: shape);
+    final s = c.selection;
+    final at = s.start.clamp(0, c.document.length - 1);
+    c.replaceText(at, s.end - s.start, Embeddable(docImageEmbed, id), TextSelection.collapsed(offset: at + 1));
+    c.updateSelection(TextSelection(baseOffset: at, extentOffset: at + 1), ChangeSource.local);
+    _rev++;
+    _markDirty();
   }
 
   Future<void> _insertImage() async {
@@ -811,6 +839,16 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             tooltip: 'Bild einfügen',
             icon: const Icon(Icons.add_photo_alternate_outlined),
             onPressed: c == null ? null : _insertImage,
+          ),
+          PopupMenuButton<String>(
+            key: const Key('doc-shapes'),
+            tooltip: 'Textfeld oder Form einfügen',
+            icon: const Icon(Icons.category_outlined),
+            enabled: c != null,
+            onSelected: _insertShape,
+            itemBuilder: (_) => [
+              for (final e in DocShape.kinds.entries) PopupMenuItem(value: e.key, child: Text(e.value)),
+            ],
           ),
           IconButton(
             tooltip: 'Tabelle einfügen',

@@ -6,6 +6,7 @@ import 'package:image/image.dart' as img;
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
+import 'package:saber/data/doc_shape.dart';
 import 'package:saber/data/odf/odf_common.dart';
 import 'package:xml/xml.dart';
 
@@ -33,6 +34,7 @@ class _St {
   String family = '';
   final text = <String, String>{};
   final para = <String, String>{};
+  final graphic = <String, String>{};
   String? listStyle;
   String? master;
 }
@@ -76,7 +78,7 @@ class _OdtReader {
   final colWidths = <String, String>{};
   _St _defPara = _St();
   var _n = 0;
-  var skippedImages = 0, skippedObjects = 0, skippedToc = 0;
+  var skippedImages = 0, skippedObjects = 0, skippedToc = 0, simplifiedShapes = 0;
   var margins = const DocMargins();
   final _paper = FederDoc();
   var _inCell = false;
@@ -99,6 +101,7 @@ class _OdtReader {
     final hf = _headerFooter(stylesRoot);
     if (skippedImages > 0) notes.add('$skippedImages Bild(er) ließen sich nicht übernehmen.');
     if (skippedObjects > 0) notes.add('$skippedObjects eingebettete(s) Objekt(e) (Formeln, Diagramme, Zeichnungen) wurden ausgelassen.');
+    if (simplifiedShapes > 0) notes.add('$simplifiedShapes Form(en) mit unbekanntem Umriss wurden als Rechteck übernommen.');
     if (skippedToc > 0) notes.add('Verzeichnisse wurden als normaler Text übernommen.');
     final doc = FederDoc(
       delta: out.ops,
@@ -138,6 +141,11 @@ class _OdtReader {
             for (final p in odfChildren(s, 'paragraph-properties')) {
               for (final a in p.attributes) {
                 st.para[a.name.local] = a.value;
+              }
+            }
+            for (final p in odfChildren(s, 'graphic-properties')) {
+              for (final a in p.attributes) {
+                st.graphic[a.name.local] = a.value;
               }
             }
             styles['${st.family}:$name'] = st;
@@ -393,6 +401,8 @@ class _OdtReader {
           if (txt.isNotEmpty) out.embed(docFootnoteEmbed, txt);
         case 'frame':
           _frame(n, out);
+        case 'rect' || 'ellipse' || 'circle' || 'line' || 'polygon' || 'custom-shape':
+          _shape(n, out);
         case 'soft-page-break' || 'bookmark' || 'bookmark-start' || 'bookmark-end' || 'annotation' || 'annotation-end' || 'change-start' || 'change-end' || 'tracked-changes':
           break;
         default:
@@ -404,8 +414,153 @@ class _OdtReader {
 
   // --------------------------------------------------------------- Bilder
 
+  Map<String, String> _graphicProps(String? name) {
+    final out = <String, String>{};
+    final chain = <_St>[];
+    var cur = name;
+    var guard = 0;
+    while (cur != null && guard++ < 20) {
+      final st = styles['graphic:$cur'];
+      if (st == null) break;
+      chain.insert(0, st);
+      cur = st.parent;
+    }
+    for (final st in chain) {
+      out.addAll(st.graphic);
+    }
+    return out;
+  }
+
+  static int? _rgb(String? s) {
+    if (s == null || !s.startsWith('#') || s.length != 7) return null;
+    final v = int.tryParse(s.substring(1), radix: 16);
+    return v == null ? null : 0xFF000000 | v;
+  }
+
+  /// Text und Schrift eines Textfelds oder einer Form (einheitlich nach dem ersten Abschnitt).
+  void _shapeText(XmlElement holder, DocShape shape) {
+    final lines = <String>[];
+    var styled = false;
+    for (final p in holder.descendantElements.where((e) => e.name.local == 'p')) {
+      final (pt, pp) = _props('paragraph', odfAttr(p, 'style-name'));
+      final line = StringBuffer();
+      void walk(XmlNode n, Map<String, String> props) {
+        if (n is XmlText) {
+          if (n.value.trim().isEmpty && n.value.contains('\n')) return;
+          if (!styled && n.value.isNotEmpty) {
+            styled = true;
+            shape.size = odfPt(props['font-size']) ?? 11;
+            shape.color = _rgb(props['color']) ?? 0xFF000000;
+            shape.bold = props['font-weight'] == 'bold';
+            shape.italic = props['font-style'] == 'italic';
+            shape.align = switch (pp['text-align']) { 'center' => 'center', 'end' || 'right' => 'right', _ => 'left' };
+          }
+          line.write(n.value);
+          return;
+        }
+        if (n is! XmlElement) return;
+        switch (n.name.local) {
+          case 's':
+            line.write(' ' * (int.tryParse(odfAttr(n, 'c') ?? '') ?? 1).clamp(1, 1000));
+          case 'tab':
+            line.write('\t');
+          case 'line-break':
+            line.write('\n');
+          default:
+            final own = n.name.local == 'span' ? {...props, ..._props('text', odfAttr(n, 'style-name')).$1} : props;
+            for (final c in n.children) {
+              walk(c, own);
+            }
+        }
+      }
+
+      for (final c in p.children) {
+        walk(c, pt);
+      }
+      lines.add(line.toString());
+    }
+    while (lines.isNotEmpty && lines.last.isEmpty) {
+      lines.removeLast();
+    }
+    shape.text = lines.join('\n');
+  }
+
+  void _shape(XmlElement el, _Out out) {
+    final local = el.name.local;
+    final name = odfAttr(el, 'name') ?? '';
+    var kind = switch (local) {
+      'rect' => (odfPt(odfAttr(el, 'corner-radius')) ?? 0) > 0 ? 'round' : 'rect',
+      'ellipse' || 'circle' => 'ellipse',
+      'line' => 'line',
+      'polygon' => name.startsWith('Feder-') ? name.split('-')[1] : '',
+      'custom-shape' => switch (odfAttr(odfChild(el, 'enhanced-geometry'), 'type')) {
+        'rectangle' => 'rect',
+        'round-rectangle' => 'round',
+        'ellipse' => 'ellipse',
+        'isosceles-triangle' => 'triangle',
+        'diamond' => 'diamond',
+        'right-arrow' => 'arrow',
+        _ => '',
+      },
+      _ => '',
+    };
+    if (!DocShape.kinds.containsKey(kind)) {
+      kind = 'rect';
+      simplifiedShapes++;
+    }
+    final gp = _graphicProps(odfAttr(el, 'style-name'));
+    final shape = DocShape(
+      kind: kind,
+      fill: gp['fill'] == 'solid' ? _rgb(gp['fill-color']) : null,
+      line: gp['stroke'] == 'none' ? null : _rgb(gp['stroke-color']) ?? 0xFF000000,
+    );
+    final sw = odfPt(gp['stroke-width']);
+    if (sw != null && sw > 0) shape.lineWidth = sw;
+    var w = odfPt(odfAttr(el, 'width')) ?? 0;
+    var h = odfPt(odfAttr(el, 'height')) ?? 0;
+    if (local == 'line') {
+      final x1 = odfPt(odfAttr(el, 'x1')) ?? 0, x2 = odfPt(odfAttr(el, 'x2')) ?? 0;
+      final y1 = odfPt(odfAttr(el, 'y1')) ?? 0, y2 = odfPt(odfAttr(el, 'y2')) ?? 0;
+      w = math.max((x2 - x1).abs(), 2);
+      h = math.max((y2 - y1).abs(), 2);
+      shape.flip = (x2 - x1) * (y2 - y1) < 0;
+      if ((gp['marker-end'] ?? '').isNotEmpty || (gp['marker-start'] ?? '').isNotEmpty) shape.kind = 'lineArrow';
+    }
+    if (w <= 0 || h <= 0) {
+      skippedObjects++;
+      return;
+    }
+    _shapeText(el, shape);
+    _addShape(shape, w, h, out);
+  }
+
+  void _addShape(DocShape shape, double w, double h, _Out out) {
+    final id = 'o${_n++}';
+    images[id] = DocImage(data: Uint8List(0), ext: 'shp', wPt: w, hPt: h, shape: shape);
+    out.embed(docImageEmbed, id);
+  }
+
   void _frame(XmlElement f, _Out out) {
     final image = odfChild(f, 'image');
+    final box = odfChild(f, 'text-box');
+    if (image == null && box != null) {
+      final gp = _graphicProps(odfAttr(f, 'style-name'));
+      final shape = DocShape(
+        fill: gp['fill'] == 'solid' ? _rgb(gp['fill-color']) : null,
+        line: gp['stroke'] == 'solid' || gp['stroke'] == 'dash' ? _rgb(gp['stroke-color']) ?? 0xFF000000 : null,
+      );
+      final sw = odfPt(gp['stroke-width']);
+      if (sw != null && sw > 0) shape.lineWidth = sw;
+      _shapeText(box, shape);
+      final w = odfPt(odfAttr(f, 'width')) ?? 0;
+      final h = odfPt(odfAttr(f, 'height')) ?? odfPt(odfAttr(box, 'min-height')) ?? 0;
+      if (w <= 0) {
+        skippedObjects++;
+        return;
+      }
+      _addShape(shape, w, h > 0 ? h : (shape.text.split('\n').length * shape.size * 1.2 + 10), out);
+      return;
+    }
     if (image == null) {
       skippedObjects++;
       return;
@@ -568,6 +723,7 @@ class _Ctx {
   final media = <String, String>{};
   final footnotes = <String>[];
   var tables = 0;
+  var shapes = 0;
   final tableStyles = StringBuffer();
 
   String textStyle(String props) => textStyles.putIfAbsent(props, () => 'T${textStyles.length + 1}');
@@ -654,9 +810,55 @@ abstract class OdtExport {
     if (meta == null || meta.rows != null) return '';
     final w = math.min(meta.wPt, maxW);
     final h = meta.hPt * (w / meta.wPt);
+    if (meta.shape != null) return _shapeXml(ctx, meta.shape!, w, h);
     final name = ctx.mediaName(id);
     return '<draw:frame draw:style-name="fr1" draw:name="Bild${ctx.media.length}" text:anchor-type="as-char" svg:width="${_n(w)}pt" svg:height="${_n(h)}pt">'
         '<draw:image xlink:href="$name" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>';
+  }
+
+  static String _shapeXml(_Ctx ctx, DocShape s, double w, double h) {
+    String clr(int c) => '#${(c & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    final n = ++ctx.shapes;
+    final style = 'gr$n';
+    final gp = StringBuffer()
+      ..write(s.fill == null || s.isLine ? 'draw:fill="none"' : 'draw:fill="solid" draw:fill-color="${clr(s.fill!)}"')
+      ..write(s.line == null ? ' draw:stroke="none"' : ' draw:stroke="solid" svg:stroke-color="${clr(s.line!)}" svg:stroke-width="${_n(s.lineWidth)}pt"')
+      ..write(s.kind == 'lineArrow' ? ' draw:marker-end="Arrow" draw:marker-end-width="${_n(6 + s.lineWidth * 2)}pt"' : '')
+      ..write(' draw:textarea-vertical-align="${s.kind == 'textbox' ? 'top' : 'middle'}"')
+      ..write(' draw:auto-grow-height="false" fo:padding="3.6pt"');
+    ctx.tableStyles.write('<style:style style:name="$style" style:family="graphic"><style:graphic-properties $gp/></style:style>');
+    final text = StringBuffer();
+    if (!s.isLine && s.text.isNotEmpty) {
+      final ps = 'grP$n';
+      final align = switch (s.align) { 'center' => 'center', 'right' => 'end', _ => 'start' };
+      ctx.tableStyles.write(
+        '<style:style style:name="$ps" style:family="paragraph"><style:paragraph-properties fo:text-align="$align"/>'
+        '<style:text-properties fo:font-size="${_n(s.size)}pt" fo:color="${clr(s.color)}"'
+        '${s.bold ? ' fo:font-weight="bold"' : ''}${s.italic ? ' fo:font-style="italic"' : ''}/></style:style>',
+      );
+      for (final line in s.text.split('\n')) {
+        text.write('<text:p text:style-name="$ps">${odfText(line)}</text:p>');
+      }
+    }
+    final head = 'draw:style-name="$style" text:anchor-type="as-char"';
+    final size = 'svg:width="${_n(w)}pt" svg:height="${_n(h)}pt"';
+    if (s.isLine) {
+      final flat = h <= 4;
+      final y1 = flat ? h / 2 : (s.flip ? h : 0.0), y2 = flat ? h / 2 : (s.flip ? 0.0 : h);
+      return '<draw:line $head draw:name="Feder-${s.kind}-$n" svg:x1="0pt" svg:y1="${_n(y1)}pt" svg:x2="${_n(w)}pt" svg:y2="${_n(y2)}pt"/>';
+    }
+    if (s.kind == 'textbox') {
+      return '<draw:frame $head draw:name="Feder-textbox-$n" $size><draw:text-box>$text</draw:text-box></draw:frame>';
+    }
+    final points = DocShape.outline(s.kind);
+    if (points != null) {
+      final vw = (w * 100).round(), vh = (h * 100).round();
+      final pts = [for (final (x, y) in points) '${(x * vw).round()},${(y * vh).round()}'].join(' ');
+      return '<draw:polygon $head draw:name="Feder-${s.kind}-$n" $size svg:viewBox="0 0 $vw $vh" draw:points="$pts">$text</draw:polygon>';
+    }
+    final tag = s.kind == 'ellipse' ? 'draw:ellipse' : 'draw:rect';
+    final radius = s.kind == 'round' ? ' draw:corner-radius="${_n(math.min(w, h) / 6)}pt"' : '';
+    return '<$tag $head draw:name="Feder-${s.kind}-$n" $size$radius>$text</$tag>';
   }
 
   static String _paragraphs(List<DocPara> paras, _Ctx ctx, {bool hf = false, double maxImageW = 450}) {
@@ -858,6 +1060,7 @@ abstract class OdtExport {
     final stylesXml =
         '$odfXmlHead<office:document-styles $odfNs office:version="1.3">'
         '<office:styles>'
+        '<draw:marker draw:name="Arrow" svg:viewBox="0 0 20 30" svg:d="M10 0l-10 30h20z"/>'
         '<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="11pt" fo:language="de" fo:country="DE"/></style:default-style>'
         '<style:style style:name="Standard" style:family="paragraph" style:class="text"/>'
         '<style:style style:name="Footnote" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:font-size="9pt"/></style:style>'

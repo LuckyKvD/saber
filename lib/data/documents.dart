@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
+import 'package:saber/data/doc_shape.dart';
 import 'package:saber/data/feder_pack.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 
@@ -51,6 +52,7 @@ class DocImage {
     this.x = 0,
     this.y = 0,
     this.rows,
+    this.shape,
   });
 
   /// Gesetzt, wenn dieses Objekt eine Tabelle ist (statt eines Bildes): ihre
@@ -59,6 +61,9 @@ class DocImage {
   List<DocTableRow>? rows;
 
   bool get isTable => rows != null;
+
+  /// Gesetzt, wenn dieses Objekt ein Textfeld oder eine Form ist; [data] ist dann leer.
+  DocShape? shape;
 
   /// JPEG- oder PNG-Bytes.
   Uint8List data;
@@ -87,7 +92,12 @@ class DocImage {
 
   /// Mit [blobs] wandert das Bild unverändert in den Behälter, im JSON steht nur seine Nummer.
   Map<String, dynamic> toJson([List<Uint8List>? blobs]) => {
-    if (blobs == null) 'd': base64Encode(data) else 'db': (blobs..add(data)).length - 1,
+    if (shape != null)
+      'sh': shape!.toJson()
+    else if (blobs == null)
+      'd': base64Encode(data)
+    else
+      'db': (blobs..add(data)).length - 1,
     'e': ext,
     'w': wPt,
     'h': hPt,
@@ -101,7 +111,12 @@ class DocImage {
   };
 
   static DocImage fromJson(Map<String, dynamic> j, [List<Uint8List> blobs = const []]) => DocImage(
-    data: j['db'] is int ? Uint8List.fromList(blobs[j['db'] as int]) : base64Decode(j['d'] as String),
+    shape: j['sh'] is Map ? DocShape.fromJson((j['sh'] as Map).cast<String, dynamic>()) : null,
+    data: j['sh'] is Map
+        ? Uint8List(0)
+        : j['db'] is int
+        ? Uint8List.fromList(blobs[j['db'] as int])
+        : base64Decode(j['d'] as String),
     ext: (j['e'] as String?) ?? 'jpg',
     wPt: (j['w'] as num).toDouble(),
     hPt: (j['h'] as num).toDouble(),

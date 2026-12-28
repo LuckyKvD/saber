@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:image/image.dart' as img;
 import 'package:saber/data/doc_layout.dart';
+import 'package:saber/data/doc_shape.dart';
 import 'package:saber/data/doc_toc.dart';
 import 'package:saber/data/documents.dart';
 import 'package:xml/xml.dart';
@@ -263,6 +264,7 @@ class _Importer {
   final images = <String, DocImage>{};
   var _n = 0;
   var skippedImages = 0, skippedShapes = 0;
+  var simplifiedShapes = 0, mixedShapeText = 0;
 
   final styles = <String, _Style>{};
   final _resolved = <String, (_Pp, _Rp)>{};
@@ -482,6 +484,12 @@ class _Importer {
     }
     if (skippedShapes > 0) {
       notes.add('$skippedShapes Textfeld(er)/Form(en)/Zeichnung(en) wurden nicht übernommen.');
+    }
+    if (simplifiedShapes > 0) {
+      notes.add('$simplifiedShapes Form(en) mit unbekanntem Umriss wurden als Rechteck übernommen.');
+    }
+    if (mixedShapeText > 0) {
+      notes.add('In $mixedShapeText Textfeld(ern) wurde unterschiedliche Formatierung vereinheitlicht.');
     }
     return DocxImportResult(
       FederDoc(
@@ -876,7 +884,13 @@ class _Importer {
       }
     }
     if (blip == null) {
-      skippedShapes++;
+      final wsp = el.descendantElements.where((x) => x.name.local == 'wsp').toList();
+      // Gruppen und Diagramme lassen sich nicht als einzelne Form darstellen.
+      if (wsp.length != 1 || el.descendantElements.any((x) => x.name.local == 'wgp')) {
+        skippedShapes++;
+        return;
+      }
+      _shape(el, anchor, wsp.single, out);
       return;
     }
     final target = _cur.rels[_a(blip, 'embed') ?? ''];
@@ -919,6 +933,24 @@ class _Importer {
         break;
       }
     }
+    final place = _placement(anchor, w, h);
+    final id = 'w${_n++}';
+    images[id] = DocImage(
+      data: data,
+      ext: outExt,
+      wPt: w,
+      hPt: h,
+      rot: rot,
+      mode: place.mode,
+      hrel: place.hrel,
+      vrel: place.vrel,
+      x: place.x,
+      y: place.y,
+    );
+    out.embed(docImageEmbed, id);
+  }
+
+  ({String mode, String hrel, String vrel, double x, double y}) _placement(XmlElement? anchor, double w, double h) {
     var mode = 'inline';
     var hrel = 'margin', vrel = 'para';
     var x = 0.0, y = 0.0;
@@ -955,18 +987,144 @@ class _Importer {
           ? 'wrap'
           : 'free';
     }
+    return (mode: mode, hrel: hrel, vrel: vrel, x: x, y: y);
+  }
+
+  // ---------------------------------------------------------------- Formen
+
+  /// Standardfarben eines Office-Designs, falls die Datei keines mitbringt.
+  static const _officeTheme = {
+    'dk1': 0xFF000000, 'lt1': 0xFFFFFFFF, 'dk2': 0xFF44546A, 'lt2': 0xFFE7E6E6,
+    'accent1': 0xFF4472C4, 'accent2': 0xFFED7D31, 'accent3': 0xFFA5A5A5,
+    'accent4': 0xFFFFC000, 'accent5': 0xFF5B9BD5, 'accent6': 0xFF70AD47,
+  };
+
+  int? _color(XmlElement? holder) {
+    if (holder == null) return null;
+    for (final c in holder.childElements) {
+      final v = _a(c, 'val');
+      if (c.name.local == 'srgbClr' && v != null) {
+        final rgb = int.tryParse(v, radix: 16);
+        return rgb == null ? null : 0xFF000000 | rgb;
+      }
+      if (c.name.local == 'sysClr') {
+        final rgb = int.tryParse(_a(c, 'lastClr') ?? '', radix: 16);
+        return rgb == null ? null : 0xFF000000 | rgb;
+      }
+      if (c.name.local == 'schemeClr' && v != null) {
+        final name = const {'tx1': 'dk1', 'bg1': 'lt1', 'tx2': 'dk2', 'bg2': 'lt2'}[v] ?? v;
+        final theme = _xml('word/theme/theme1.xml');
+        if (theme != null) {
+          for (final e in theme.descendantElements) {
+            if (e.name.local != name) continue;
+            final own = e.childElements.firstOrNull;
+            if (own != null && own.name.local != 'schemeClr') return _color(e);
+          }
+        }
+        return _officeTheme[name];
+      }
+    }
+    return null;
+  }
+
+  void _shape(XmlElement el, XmlElement? anchor, XmlElement wsp, _Out out) {
+    final extent = _c(el, 'extent');
+    var w = (_num(_a(extent, 'cx')) ?? 0) / 12700;
+    var h = (_num(_a(extent, 'cy')) ?? 0) / 12700;
+    final spPr = _c(wsp, 'spPr');
+    final xfrm = _c(spPr, 'xfrm');
+    final prst = _a(_c(spPr, 'prstGeom'), 'prst');
+    final ln = _c(spPr, 'ln');
+    final arrowEnd = [_c(ln, 'tailEnd'), _c(ln, 'headEnd')].any((e) => e != null && (_a(e, 'type') ?? 'none') != 'none');
+    final textBox = _a(_c(wsp, 'cNvSpPr'), 'txBox') == '1';
+    var known = true;
+    var kind = switch (prst) {
+      'rect' || null => textBox ? 'textbox' : 'rect',
+      'roundRect' => 'round',
+      'ellipse' => 'ellipse',
+      'triangle' => 'triangle',
+      'diamond' => 'diamond',
+      'rightArrow' => 'arrow',
+      'line' || 'straightConnector1' => arrowEnd ? 'lineArrow' : 'line',
+      _ => '',
+    };
+    if (kind.isEmpty || (prst == null && _c(spPr, 'custGeom') != null)) {
+      known = false;
+      kind = 'rect';
+    }
+    final shape = DocShape(kind: kind, flip: _a(xfrm, 'flipV') == '1' || _a(xfrm, 'flipH') == '1');
+    if (shape.isLine) {
+      w = math.max(w, 2);
+      h = math.max(h, 2);
+    }
+    if (w <= 0 || h <= 0) {
+      skippedShapes++;
+      return;
+    }
+    // Füllung und Linie: eigene Angabe, sonst die der Formatvorlage (wps:style).
+    final style = _c(wsp, 'style');
+    int? styled(String name) {
+      final ref = _c(style, name);
+      return ref == null || _a(ref, 'idx') == '0' ? null : _color(ref);
+    }
+
+    shape.fill = _c(spPr, 'noFill') != null ? null : _color(_c(spPr, 'solidFill')) ?? styled('fillRef');
+    shape.line = _c(ln, 'noFill') != null ? null : _color(_c(ln, 'solidFill')) ?? styled('lnRef');
+    final lw = _num(_a(ln, 'w'));
+    if (lw != null && lw > 0) shape.lineWidth = lw / 12700;
+
+    final content = _c(_c(wsp, 'txbx'), 'txbxContent');
+    if (content != null) {
+      final lines = <String>[];
+      final styles = <String>{};
+      XmlElement? firstRun;
+      String? align;
+      for (final p in content.descendantElements.where((e) => e.name.local == 'p')) {
+        align ??= _a(_c(_c(p, 'pPr'), 'jc'), 'val');
+        final line = StringBuffer();
+        for (final r in p.descendantElements.where((e) => e.name.local == 'r')) {
+          for (final k in r.childElements) {
+            if (k.name.local == 't') line.write(k.innerText);
+            if (k.name.local == 'tab') line.write('\t');
+            if (k.name.local == 'br') line.write('\n');
+          }
+          if (r.childElements.any((k) => k.name.local == 't')) {
+            firstRun ??= r;
+            styles.add(_c(r, 'rPr')?.toXmlString() ?? '');
+          }
+        }
+        lines.add(line.toString());
+      }
+      while (lines.isNotEmpty && lines.last.isEmpty) {
+        lines.removeLast();
+      }
+      shape.text = lines.join('\n');
+      final rp = _rpr(_c(firstRun, 'rPr'));
+      shape.size = rp.sz ?? 11;
+      final rPr = _c(firstRun, 'rPr');
+      shape.bold = _c(rPr, 'b') != null;
+      shape.italic = _c(rPr, 'i') != null;
+      final col = int.tryParse(_a(_c(rPr, 'color'), 'val') ?? '', radix: 16);
+      if (col != null) shape.color = 0xFF000000 | col;
+      shape.align = switch (align) { 'center' => 'center', 'right' || 'end' => 'right', _ => 'left' };
+      if (styles.length > 1) mixedShapeText++;
+    }
+    if (!known) simplifiedShapes++;
+    var rot = (_num(_a(xfrm, 'rot')) ?? 0) / 60000 % 360;
+    final place = _placement(anchor, w, h);
     final id = 'w${_n++}';
     images[id] = DocImage(
-      data: data,
-      ext: outExt,
+      data: Uint8List(0),
+      ext: 'shp',
       wPt: w,
       hPt: h,
       rot: rot,
-      mode: mode,
-      hrel: hrel,
-      vrel: vrel,
-      x: x,
-      y: y,
+      mode: place.mode,
+      hrel: place.hrel,
+      vrel: place.vrel,
+      x: place.x,
+      y: place.y,
+      shape: shape,
     );
     out.embed(docImageEmbed, id);
   }
