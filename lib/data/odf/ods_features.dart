@@ -390,7 +390,18 @@ List<OdsRange> mergeRuns(List<OdsRange> runs) {
       out.add(r);
     }
   }
-  return out;
+  // Danach nebeneinanderliegende Rechtecke mit gleichen Zeilen verbinden.
+  out.sort((a, b) => a.r1 != b.r1 ? a.r1 - b.r1 : (a.r2 != b.r2 ? a.r2 - b.r2 : a.c1 - b.c1));
+  final wide = <OdsRange>[];
+  for (final r in out) {
+    final last = wide.isEmpty ? null : wide.last;
+    if (last != null && last.r1 == r.r1 && last.r2 == r.r2 && r.c1 <= last.c2 + 1) {
+      wide[wide.length - 1] = (sheet: null, c1: last.c1, r1: last.r1, c2: math.max(last.c2, r.c2), r2: last.r2);
+    } else {
+      wide.add(r);
+    }
+  }
+  return wide;
 }
 
 // ------------------------------------------------------------ Filter und Namen
