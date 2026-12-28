@@ -126,7 +126,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
   // Diagramme: Auswahl und Ziehen
   int? _chartSel;
   int? _imageSel;
-  ({bool resize, Offset start, Rect orig})? _imageDrag;
+  ({int hx, int hy, bool turn, Offset start, Rect orig})? _imageDrag;
+
+  /// Fläche des Gitters, um Fingerpositionen umzurechnen.
+  final _gridKey = GlobalKey();
 
   /// Bilddaten der Rückgängig-Schritte, jedes Bild nur einmal.
   final _imagePool = <Uint8List>[];
@@ -834,38 +837,88 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     if (p.dx < g.headW || p.dy < g.headH) return null;
     final images = _wb!.sheets[_si].images;
     for (var i = images.length - 1; i >= 0; i--) {
-      if (_imageRect(images[i]).inflate(i == _imageSel ? 10 : 0).contains(p)) return i;
+      final rect = _imageRect(images[i]);
+      final local = _turn(p - rect.center, -images[i].rot * math.pi / 180);
+      if (local.dx.abs() <= rect.width / 2 && local.dy.abs() <= rect.height / 2) return i;
     }
     return null;
   }
 
-  void _imageLongStart(int i, Offset p) {
-    final image = _wb!.sheets[_si].images[i];
-    final rect = _imageRect(image);
+  static Offset _turn(Offset o, double a) => Offset(o.dx * math.cos(a) - o.dy * math.sin(a), o.dx * math.sin(a) + o.dy * math.cos(a));
+
+  SheetImage? get _selectedImage {
+    final i = _imageSel;
+    final images = _wb!.sheets[_si].images;
+    return i == null || i >= images.length ? null : images[i];
+  }
+
+  /// Beginn eines Ziehens: verschieben, an einer Seite/Ecke verzerren ([hx], [hy] = -1, 0, 1) oder drehen.
+  void _imageDragStart(Offset global, {int hx = 0, int hy = 0, bool turn = false}) {
+    final image = _selectedImage;
+    if (image == null) return;
     _pushUndo();
     HapticFeedback.selectionClick();
+    final box = _gridKey.currentContext?.findRenderObject() as RenderBox?;
+    setState(() {
+      _imageDrag = (hx: hx, hy: hy, turn: turn, start: box?.globalToLocal(global) ?? global, orig: Rect.fromLTWH(image.x, image.y, image.w, image.h));
+    });
+  }
+
+  void _imageDragTo(Offset global) {
+    final box = _gridKey.currentContext?.findRenderObject() as RenderBox?;
+    _imageMove(box?.globalToLocal(global) ?? global);
+  }
+
+  void _imageLongStart(int i, Offset p) {
+    _pushUndo();
+    HapticFeedback.selectionClick();
+    final image = _wb!.sheets[_si].images[i];
     setState(() {
       _imageSel = i;
       _chartSel = null;
-      _imageDrag = (resize: (rect.bottomRight - p).distance < 36, start: p, orig: Rect.fromLTWH(image.x, image.y, image.w, image.h));
+      _imageDrag = (hx: 0, hy: 0, turn: false, start: p, orig: Rect.fromLTWH(image.x, image.y, image.w, image.h));
     });
   }
 
   void _imageMove(Offset p) {
     final d = _imageDrag;
-    final i = _imageSel;
-    if (d == null || i == null || i >= _wb!.sheets[_si].images.length) return;
-    final image = _wb!.sheets[_si].images[i];
+    final image = _selectedImage;
+    if (d == null || image == null) return;
     final delta = (p - d.start) / _zoom;
-    if (d.resize) {
-      // Seitenverhältnis bleibt.
-      image.w = math.max(40, d.orig.width + delta.dx);
-      image.h = image.w * d.orig.height / math.max(1, d.orig.width);
-    } else {
+    if (d.turn) {
+      final v = p - _imageRect(image).center;
+      var deg = (math.atan2(v.dy, v.dx) * 180 / math.pi + 90) % 360;
+      // Nahe 0°, 90°, 180°, 270° rastet es ein.
+      final near = (deg / 90).round() * 90.0;
+      if ((deg - near).abs() < 5) deg = near % 360;
+      image.rot = deg;
+    } else if (d.hx == 0 && d.hy == 0) {
       image.x = math.max(0, d.orig.left + delta.dx);
       image.y = math.max(0, d.orig.top + delta.dy);
+    } else {
+      final a = image.rot * math.pi / 180;
+      final local = _turn(delta, -a);
+      final w = math.max(20.0, d.orig.width + d.hx * local.dx);
+      final h = math.max(20.0, d.orig.height + d.hy * local.dy);
+      // Die gegenüberliegende Seite bleibt stehen.
+      final center = d.orig.center + _turn(Offset(d.hx * (w - d.orig.width) / 2, d.hy * (h - d.orig.height) / 2), a);
+      image
+        ..w = w
+        ..h = h
+        ..x = center.dx - w / 2
+        ..y = center.dy - h / 2;
     }
     _wb!.chartChanged();
+    setState(() {});
+  }
+
+  void _rotateImage() {
+    final image = _selectedImage;
+    if (image == null) return;
+    _pushUndo();
+    image.rot = ((image.rot / 90).floor() * 90 + 90) % 360;
+    _wb!.chartChanged();
+    _touch();
     setState(() {});
   }
 
@@ -908,12 +961,37 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       children: [
         const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('Bild')),
         TextButton.icon(key: const Key('sheet-image-delete'), onPressed: _deleteImage, icon: const Icon(Icons.delete_outline), label: const Text('Löschen')),
-        const Spacer(),
-        const Flexible(child: Text('Lang drücken und ziehen: verschieben, Ecke: Größe', style: TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
+        IconButton(key: const Key('sheet-image-rotate90'), tooltip: 'Um 90° drehen', onPressed: _rotateImage, icon: const Icon(Icons.rotate_90_degrees_cw_outlined)),
+        const Expanded(child: Text('Punkte: Größe · Kreis oben: drehen', style: TextStyle(fontSize: 11), maxLines: 2)),
         IconButton(tooltip: 'Auswahl aufheben', icon: const Icon(Icons.close), onPressed: () => setState(() => _imageSel = null)),
       ],
     ),
   );
+
+  Widget _picture(SheetImage i, ColorScheme cs) {
+    if (!i.drawable) return ColoredBox(color: cs.surfaceContainerHighest, child: Center(child: Text('Bild (.${i.ext}) bleibt erhalten', textAlign: TextAlign.center)));
+    return LayoutBuilder(
+      builder: (_, box) {
+        final w = box.maxWidth / math.max(0.05, 1 - i.cropL - i.cropR);
+        final h = box.maxHeight / math.max(0.05, 1 - i.cropT - i.cropB);
+        Widget child = ClipRect(
+          child: Stack(
+            children: [
+              Positioned(
+                left: -i.cropL * w,
+                top: -i.cropT * h,
+                width: w,
+                height: h,
+                child: Image.memory(i.bytes, fit: BoxFit.fill, gaplessPlayback: true, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined)),
+              ),
+            ],
+          ),
+        );
+        if (i.flipH || i.flipV) child = Transform.flip(flipX: i.flipH, flipY: i.flipV, child: child);
+        return child;
+      },
+    );
+  }
 
   Widget _imageLayer(GridGeom g, ColorScheme cs) {
     final images = _wb!.sheets[_si].images;
@@ -924,16 +1002,85 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           for (final (n, i) in images.indexed)
             Positioned.fromRect(
               rect: _imageRect(i),
-              child: DecoratedBox(
-                key: Key('sheet-image-$n'),
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(border: n == _imageSel ? Border.all(color: cs.primary, width: 2) : null),
-                child: i.drawable
-                    ? Image.memory(i.bytes, fit: BoxFit.fill, gaplessPlayback: true, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined))
-                    : ColoredBox(color: cs.surfaceContainerHighest, child: Center(child: Text('Bild (.${i.ext}) bleibt erhalten', textAlign: TextAlign.center))),
+              child: Transform.rotate(
+                angle: i.rot * math.pi / 180,
+                child: DecoratedBox(
+                  key: Key('sheet-image-$n'),
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(border: n == _imageSel ? Border.all(color: cs.primary, width: 2) : null),
+                  child: _picture(i, cs),
+                ),
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  /// Anfasser des ausgewählten Bildes: acht Punkte, Drehgriff und ✕.
+  Widget _imageHandles(GridGeom g, ColorScheme cs) {
+    final image = _selectedImage;
+    if (image == null || _editing) return const SizedBox.shrink();
+    final rect = _imageRect(image);
+    final a = image.rot * math.pi / 180;
+    Offset at(double dx, double dy) => rect.center + _turn(Offset(dx, dy), a);
+    final hw = rect.width / 2, hh = rect.height / 2;
+
+    Widget spot(Offset c, Key key, Widget child, {GestureTapCallback? onTap, int hx = 0, int hy = 0, bool turn = false, double size = 36}) => Positioned(
+      key: key,
+      left: c.dx - size / 2,
+      top: c.dy - size / 2,
+      width: size,
+      height: size,
+      child: _EagerDrag(
+        onTap: onTap,
+        onStart: onTap != null ? null : (p) => _imageDragStart(p, hx: hx, hy: hy, turn: turn),
+        onUpdate: onTap != null ? null : _imageDragTo,
+        onEnd: onTap != null ? null : _imageEnd,
+        child: Center(child: child),
+      ),
+    );
+
+    Widget dot() => Container(
+      width: 14,
+      height: 14,
+      decoration: BoxDecoration(color: cs.surface, shape: BoxShape.circle, border: Border.all(color: cs.primary, width: 3)),
+    );
+    Widget round(IconData icon, Color back, Color front) => Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(color: back, shape: BoxShape.circle),
+      child: Icon(icon, size: 18, color: front),
+    );
+    // Drehgriff über dem Bild, am oberen Blattrand darunter; das ✕ bleibt immer im sichtbaren Teil.
+    var turnAt = at(0, -hh - 36);
+    if (turnAt.dy < g.headH + 16) turnAt = at(0, hh + 36);
+    final corner = at(hw + 26, -hh - 26);
+    return LayoutBuilder(
+      builder: (_, box) => ClipRect(
+        clipper: _BodyClip(g.headW, g.headH),
+        child: Stack(
+          children: [
+            // Ziehen im Bild selbst verschiebt das ausgewählte Bild sofort.
+            Positioned.fromRect(
+              rect: rect,
+              child: Transform.rotate(
+                angle: a,
+                child: _EagerDrag(onStart: _imageDragStart, onUpdate: _imageDragTo, onEnd: _imageEnd, child: const SizedBox.expand()),
+              ),
+            ),
+            for (final (hx, hy) in const [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)])
+              spot(at(hx * hw, hy * hh), Key('sheet-image-handle-$hx-$hy'), dot(), hx: hx, hy: hy),
+            spot(turnAt, const Key('sheet-image-turn'), round(Icons.rotate_right, cs.primary, cs.onPrimary), turn: true, size: 40),
+            spot(
+              Offset(corner.dx.clamp(g.headW + 18, math.max(g.headW + 18, box.maxWidth - 18)), corner.dy.clamp(g.headH + 18, math.max(g.headH + 18, box.maxHeight - 18))),
+              const Key('sheet-image-x'),
+              round(Icons.close, cs.error, cs.onError),
+              onTap: _deleteImage,
+              size: 40,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -945,8 +1092,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('Diagramm')),
         TextButton.icon(onPressed: _editChart, icon: const Icon(Icons.edit_outlined), label: const Text('Ändern')),
         TextButton.icon(onPressed: _deleteChart, icon: const Icon(Icons.delete_outline), label: const Text('Löschen')),
-        const Spacer(),
-        const Flexible(child: Text('Lang drücken und ziehen: verschieben, Ecke: Größe', style: TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
+        const Expanded(child: Text('Lang drücken und ziehen: verschieben, Ecke: Größe', style: TextStyle(fontSize: 11), maxLines: 2)),
         IconButton(tooltip: 'Auswahl aufheben', icon: const Icon(Icons.close), onPressed: () => setState(() => _chartSel = null)),
       ],
     ),
@@ -3657,6 +3803,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             onPanEnd: _refMode ? (_) => _onLongEnd() : null,
             onPanCancel: _refMode ? _onDragCancel : null,
             child: ClipRect(
+              key: _gridKey,
               child: Stack(
                 children: [
                   SingleChildScrollView(
@@ -3701,6 +3848,12 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                     child: AnimatedBuilder(
                       animation: Listenable.merge([_hc, _vc]),
                       builder: (_, _) => _resizeHandles(g),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([_hc, _vc]),
+                      builder: (_, _) => _imageHandles(g, cs),
                     ),
                   ),
                 ],
@@ -3926,6 +4079,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             _tool(Icons.copy, 'Kopieren', _copy),
             _tool(Icons.content_cut, 'Ausschneiden', () => _copy(cut: true)),
             _tool(Icons.paste, 'Einfügen', _paste),
+            _tool(Icons.add_photo_alternate_outlined, 'Bild einfügen', () => unawaited(_insertImage())),
             _tool(
               Icons.format_paint_outlined,
               _painter == null ? 'Format übertragen: erst Quellzelle wählen, dann tippen' : 'Format auf Auswahl anwenden',
@@ -4087,4 +4241,40 @@ class _BodyClip extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_BodyClip old) => old.left != left || old.top != top;
+}
+
+/// Zieht sofort, ohne dass Blättern oder langes Drücken des Gitters dazwischenkommen.
+class _EagerDrag extends StatelessWidget {
+  const _EagerDrag({required this.child, this.onStart, this.onUpdate, this.onEnd, this.onTap});
+  final Widget child;
+  final void Function(Offset global)? onStart, onUpdate;
+  final VoidCallback? onEnd, onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (onTap != null) return GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: child);
+    return RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      gestures: {
+        _EagerPan: GestureRecognizerFactoryWithHandlers<_EagerPan>(
+          _EagerPan.new,
+          (r) => r
+            ..dragStartBehavior = DragStartBehavior.down
+            ..onStart = ((d) => onStart?.call(d.globalPosition))
+            ..onUpdate = ((d) => onUpdate?.call(d.globalPosition))
+            ..onEnd = ((_) => onEnd?.call())
+            ..onCancel = onEnd,
+        ),
+      },
+      child: child,
+    );
+  }
+}
+
+class _EagerPan extends PanGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
 }

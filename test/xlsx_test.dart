@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:saber/data/odf/ods_io.dart';
 import 'package:saber/data/sheet/sheet_chart.dart';
 import 'package:saber/data/sheet/sheet_cond.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
@@ -469,7 +470,7 @@ void chartTests() {
     expect(image.y, closeTo(75, 1));
     expect(image.w, closeTo(300, 1));
     expect(image.h, closeTo(150, 1));
-    expect(x.notes.any((n) => n.contains('Bild')), isTrue);
+    expect(x.notes, isEmpty);
     final again = XlsxImport.parse(XlsxExport.build(x.workbook)).workbook;
     expect(again.sheets[0].images.single.bytes, png);
   });
@@ -505,5 +506,70 @@ void chartTests() {
     expect(a.length, lessThan(1000));
     expect(Workbook.fromJsonString(b, imagePool: pool).sheets[0].images.single.bytes, same(png));
     expect(Workbook.fromJsonString(w.toJsonString()).sheets[0].images.single.bytes, png);
+  });
+
+  test('Drehung, Zuschnitt und Spiegelung bleiben erhalten', () {
+    for (final rot in [30.0, 90.0, 180.0, 270.0]) {
+      final w = Workbook();
+      w.sheets[0].images.add(SheetImage(bytes: Uint8List.fromList([1, 2, 3]), ext: 'png', x: 300, y: 300, w: 240, h: 90, rot: rot, cropL: .1, cropT: .2, cropR: .05, cropB: .15, flipH: true));
+      final i = XlsxImport.parse(XlsxExport.build(w)).workbook.sheets[0].images.single;
+      expect(i.rot, closeTo(rot, .01));
+      expect([i.x, i.y, i.w, i.h], [for (final v in [300, 300, 240, 90]) closeTo(v, 1)]);
+      expect([i.cropL, i.cropT, i.cropR, i.cropB], [for (final v in [.1, .2, .05, .15]) closeTo(v, .001)]);
+      expect(i.flipH, isTrue);
+      expect(i.flipV, isFalse);
+    }
+  });
+
+  test('Diagramme stehen in der geschriebenen Excel-Datei', () {
+    final w = Workbook();
+    for (final (c, r, v) in [(1, 0, 'Jan'), (2, 0, 'Feb'), (0, 1, 'Nord'), (0, 2, 'Süd'), (1, 1, '3'), (2, 1, '4'), (1, 2, '5'), (2, 2, '6')]) {
+      w.setInput(0, c, r, v);
+    }
+    for (final type in SheetChart.typeNames.keys) {
+      w.addChart(0, SheetChart(type: type, c1: 0, r1: 0, c2: 2, r2: 2, title: 'Titel <$type>', x: 96, y: 150, w: 384, h: 240));
+    }
+    w.addChart(0, SheetChart(type: 'column', c1: 0, r1: 0, c2: 2, r2: 2, byRows: true, legend: false));
+    final back = XlsxImport.parse(XlsxExport.build(w)).workbook.sheets[0].charts;
+    expect(back.length, w.sheets[0].charts.length);
+    for (var n = 0; n < back.length; n++) {
+      final a = w.sheets[0].charts[n], b = back[n];
+      expect([b.type, b.title, b.c1, b.r1, b.c2, b.r2, b.header, b.labels, b.byRows, b.legend], [a.type, a.title, a.c1, a.r1, a.c2, a.r2, a.header, a.labels, a.byRows, a.legend]);
+      expect([b.x, b.y, b.w, b.h], [for (final v in [a.x, a.y, a.w, a.h]) closeTo(v, 1)]);
+    }
+  });
+
+  test('Bilder wandern mit Zeilen und Spalten', () {
+    final w = Workbook();
+    w.setInput(0, 0, 0, 'x');
+    final i = SheetImage(bytes: Uint8List.fromList([1]), ext: 'png', x: 200, y: 100, w: 50, h: 50);
+    w.sheets[0].images.add(i);
+    expect(w.insertRows(0, 1, 2), isTrue);
+    expect(i.y, 160);
+    expect(w.deleteRows(0, 1, 2), isTrue);
+    expect(i.y, 100);
+    expect(w.insertCols(0, 0, 1), isTrue);
+    expect(i.x, 296);
+    expect(w.insertRows(0, 20, 1), isTrue);
+    expect(i.y, 100);
+    w.setColWidth(0, 0, 196);
+    expect(i.x, 396);
+  });
+
+  test('OpenDocument behält Bilder mit Drehung und Zuschnitt', () {
+    // PNG-Kopf 192 × 96 Punkte, für den Zuschnitt in Längen.
+    final png = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 192, 0, 0, 0, 96, 8, 2, 0, 0, 0, 0, 0, 0, 0]);
+    final w = Workbook();
+    w.setInput(0, 0, 0, 'x');
+    w.sheets[0].images
+      ..add(SheetImage(bytes: png, ext: 'png', x: 120, y: 75, w: 300, h: 150, cropL: .25, cropB: .1))
+      ..add(SheetImage(bytes: png, ext: 'png', x: 400, y: 200, w: 200, h: 100, rot: 90, flipH: true));
+    final back = OdsImport.parse(OdsExport.build(w)).workbook.sheets[0].images;
+    expect(back.length, 2);
+    expect(back[0].bytes, png);
+    expect([back[0].x, back[0].y, back[0].w, back[0].h], [for (final v in [120, 75, 300, 150]) closeTo(v, 1)]);
+    expect([back[0].cropL, back[0].cropB], [closeTo(.25, .01), closeTo(.1, .01)]);
+    expect([back[1].x, back[1].y, back[1].rot], [closeTo(400, 1), closeTo(200, 1), closeTo(90, .1)]);
+    expect(back[1].flipH, isTrue);
   });
 }

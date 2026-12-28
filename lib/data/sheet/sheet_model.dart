@@ -882,6 +882,33 @@ class Workbook implements EvalHost {
   /// Löscht [count] Zeilen ab Zeile [at]; Bezüge darauf werden zu #BEZUG!.
   bool deleteRows(int si, int at, int count) => _restructure(si, true, at, -count);
 
+  static double _start(Map<int, double> sizes, int index, double fallback) {
+    var v = index * fallback;
+    for (final e in sizes.entries) {
+      if (e.key < index) v += e.value - fallback;
+    }
+    return v;
+  }
+
+  /// Bilder und Diagramme wandern mit eingefügten und gelöschten Zeilen/Spalten.
+  void _shiftObjects(Sheet sh, bool rows, int at, int delta) {
+    final sizes = rows ? sh.rowHeights : sh.colWidths;
+    final fallback = rows ? 30.0 : 96.0;
+    final from = _start(sizes, at, fallback);
+    final gone = delta < 0 ? _start(sizes, at - delta, fallback) - from : 0.0;
+    double move(double p) {
+      if (delta > 0) return p >= from ? p + delta * fallback : p;
+      return p >= from + gone ? p - gone : (p > from ? from : p);
+    }
+
+    for (final i in sh.images) {
+      rows ? i.y = move(i.y) : i.x = move(i.x);
+    }
+    for (final c in sh.charts) {
+      rows ? c.y = move(c.y) : c.x = move(c.x);
+    }
+  }
+
   bool insertCols(int si, int at, int count) => _restructure(si, false, at, count);
 
   bool deleteCols(int si, int at, int count) => _restructure(si, false, at, -count);
@@ -911,6 +938,7 @@ class Workbook implements EvalHost {
         if (v >= at && v + delta >= limit) return false;
       }
     }
+    _shiftObjects(sh, rows, at, delta);
     final cells = <int, SheetCell>{};
     sh.cells.forEach((k, cell) {
       final r = Sheet.rowOf(k);
@@ -1309,6 +1337,16 @@ class Workbook implements EvalHost {
   }
 
   void setColWidth(int si, int col, double? w) {
+    // Was rechts der Spalte liegt, rückt mit.
+    final sheet = sheets[si];
+    final edge = _start(sheet.colWidths, col + 1, 96);
+    final diff = (w ?? 96.0) - (sheet.colWidths[col] ?? 96.0);
+    for (final i in sheet.images) {
+      if (i.x >= edge) i.x += diff;
+    }
+    for (final c in sheet.charts) {
+      if (c.x >= edge) c.x += diff;
+    }
     if (w == null) {
       sheets[si].colWidths.remove(col);
     } else {

@@ -231,7 +231,6 @@ class _XlsxReader {
   var _fallbacks = 0;
   var _chartsRead = 0;
   var _chartsSkipped = 0;
-  var _imagesRead = 0;
   var _imagesSkipped = 0;
   var _merged = 0;
   var _condSkipped = 0;
@@ -504,7 +503,6 @@ class _XlsxReader {
     if (_chartsRead > 0) {
       notes.add('$_chartsRead Diagramm${_chartsRead == 1 ? '' : 'e'} aus der Excel-Datei übernommen (bleiben mit den Zellen verbunden).');
     }
-    if (_imagesRead > 0) notes.add('$_imagesRead Bild${_imagesRead == 1 ? '' : 'er'} übernommen.');
     if (_imagesSkipped > 0) notes.add('$_imagesSkipped Bild${_imagesSkipped == 1 ? '' : 'er'} fehlten in der Datei oder waren nur verknüpft.');
     if (_chartsSkipped > 0) {
       notes.add(
@@ -1032,8 +1030,21 @@ class _XlsxReader {
         continue;
       }
       final ext = path!.substring(path.lastIndexOf('.') + 1).toLowerCase();
-      sh.images.add(SheetImage(bytes: Uint8List.fromList(bytes), ext: RegExp(r'^[a-z0-9]{1,5}$').hasMatch(ext) ? ext : 'bin', x: x, y: y, w: w <= 0 ? 240 : w, h: h <= 0 ? 180 : h));
-      _imagesRead++;
+      final image = SheetImage(bytes: Uint8List.fromList(bytes), ext: RegExp(r'^[a-z0-9]{1,5}$').hasMatch(ext) ? ext : 'bin', x: x, y: y, w: w <= 0 ? 240 : w, h: h <= 0 ? 180 : h);
+      final xfrm = _all(pic, 'xfrm').firstOrNull;
+      image
+        ..rot = (int.tryParse(_a(xfrm, 'rot') ?? '') ?? 0) / 60000 % 360
+        ..flipH = const {'1', 'true'}.contains(_a(xfrm, 'flipH'))
+        ..flipV = const {'1', 'true'}.contains(_a(xfrm, 'flipV'));
+      final src = _all(pic, 'srcRect').firstOrNull;
+      double cut(String side) => ((int.tryParse(_a(src, side) ?? '') ?? 0) / 100000).clamp(0.0, 0.95).toDouble();
+      image
+        ..cropL = cut('l')
+        ..cropT = cut('t')
+        ..cropR = cut('r')
+        ..cropB = cut('b');
+      if (image.sideways) _swapSides(image);
+      sh.images.add(image);
     }
   }
 
@@ -1368,7 +1379,11 @@ abstract class XlsxExport {
       final rels = sheetRels[i];
       if (rels != null) add('xl/worksheets/_rels/sheet${i + 1}.xml.rels', rels);
       final images = wb.sheets[i].images;
-      if (images.isEmpty) continue;
+      final charts = wb.sheets[i].charts;
+      if (images.isEmpty && charts.isEmpty) continue;
+      for (var n = 0; n < charts.length; n++) {
+        add('xl/charts/${w.chartName(i, n)}', w.chartXml(i, n));
+      }
       add('xl/drawings/drawing${i + 1}.xml', w.drawingXml(i));
       add('xl/drawings/_rels/drawing${i + 1}.xml.rels', w.drawingRels(i));
       for (var n = 0; n < images.length; n++) {
@@ -1692,7 +1707,8 @@ class _XlsxWriter {
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
       '<Default Extension="xml" ContentType="application/xml"/>'
       '${[for (final e in {for (final s in wb.sheets) for (final i in s.images) i.ext}) '<Default Extension="$e" ContentType="${_imageType(e)}"/>'].join()}'
-      '${[for (var i = 0; i < wb.sheets.length; i++) if (wb.sheets[i].images.isNotEmpty) '<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'].join()}'
+      '${[for (var i = 0; i < wb.sheets.length; i++) for (var n = 0; n < wb.sheets[i].charts.length; n++) '<Override PartName="/xl/charts/${chartName(i, n)}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>'].join()}'
+      '${[for (var i = 0; i < wb.sheets.length; i++) if (_hasDrawing(i)) '<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'].join()}'
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
       '${[for (var i = 0; i < wb.sheets.length; i++) '<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'].join()}'
       '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
@@ -1773,7 +1789,11 @@ class _XlsxWriter {
 
   String mediaName(int si, int n) => 'image${si + 1}_${n + 1}.${wb.sheets[si].images[n].ext}';
 
-  /// Bilder mit fester Größe an ihrer linken oberen Zelle.
+  bool _hasDrawing(int i) => wb.sheets[i].images.isNotEmpty || wb.sheets[i].charts.isNotEmpty;
+
+  String chartName(int si, int n) => 'chart${si + 1}_${n + 1}.xml';
+
+  /// Bilder und Diagramme, verankert an ihrer linken oberen Zelle.
   String drawingXml(int si) {
     final sh = wb.sheets[si];
     int emu(double v) => (v / 1.5 * 9525).round();
@@ -1787,20 +1807,38 @@ class _XlsxWriter {
       return (i, pos - start);
     }
 
+    String mark(String tag, double x, double y) {
+      final (col, colOff) = cellAt(x < 0 ? 0 : x, sh.colWidths, 96);
+      final (row, rowOff) = cellAt(y < 0 ? 0 : y, sh.rowHeights, 30);
+      return '<xdr:$tag><xdr:col>$col</xdr:col><xdr:colOff>${emu(colOff)}</xdr:colOff><xdr:row>$row</xdr:row><xdr:rowOff>${emu(rowOff)}</xdr:rowOff></xdr:$tag>';
+    }
+
     final b = StringBuffer(
       '$_xmlHead<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
       'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="$_nsRel">',
     );
+    var id = 2;
     for (var n = 0; n < sh.images.length; n++) {
       final i = sh.images[n];
-      final (col, colOff) = cellAt(i.x < 0 ? 0 : i.x, sh.colWidths, 96);
-      final (row, rowOff) = cellAt(i.y < 0 ? 0 : i.y, sh.rowHeights, 30);
-      final size = 'cx="${emu(i.w)}" cy="${emu(i.h)}"';
+      final bw = i.sideways ? i.h : i.w, bh = i.sideways ? i.w : i.h;
+      final left = i.x + (i.w - bw) / 2, top = i.y + (i.h - bh) / 2;
+      final turn = '${i.rot % 360 == 0 ? '' : ' rot="${(i.rot % 360 * 60000).round()}"'}${i.flipH ? ' flipH="1"' : ''}${i.flipV ? ' flipV="1"' : ''}';
+      String part(double v) => '${(v * 100000).round()}';
+      final crop = i.cropped ? '<a:srcRect l="${part(i.cropL)}" t="${part(i.cropT)}" r="${part(i.cropR)}" b="${part(i.cropB)}"/>' : '';
       b.write(
-        '<xdr:oneCellAnchor><xdr:from><xdr:col>$col</xdr:col><xdr:colOff>${emu(colOff)}</xdr:colOff><xdr:row>$row</xdr:row><xdr:rowOff>${emu(rowOff)}</xdr:rowOff></xdr:from>'
-        '<xdr:ext $size/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${n + 2}" name="Bild ${n + 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>'
-        '<xdr:blipFill><a:blip r:embed="rId${n + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>'
-        '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext $size/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>',
+        '<xdr:oneCellAnchor>${mark('from', left, top)}'
+        '<xdr:ext cx="${emu(bw)}" cy="${emu(bh)}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${id++}" name="Bild ${n + 1}"/><xdr:cNvPicPr/></xdr:nvPicPr>'
+        '<xdr:blipFill><a:blip r:embed="rId${n + 1}"/>$crop<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>'
+        '<xdr:spPr><a:xfrm$turn><a:off x="${emu(i.x < 0 ? 0 : i.x)}" y="${emu(i.y < 0 ? 0 : i.y)}"/><a:ext cx="${emu(i.w)}" cy="${emu(i.h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>',
+      );
+    }
+    for (var n = 0; n < sh.charts.length; n++) {
+      final c = sh.charts[n];
+      b.write(
+        '<xdr:twoCellAnchor>${mark('from', c.x, c.y)}${mark('to', c.x + c.w, c.y + c.h)}'
+        '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${id++}" name="Diagramm ${n + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>'
+        '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+        '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdC${n + 1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>',
       );
     }
     b.write('</xdr:wsDr>');
@@ -1810,11 +1848,66 @@ class _XlsxWriter {
   String drawingRels(int si) =>
       '$_xmlHead<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
       '${[for (var n = 0; n < wb.sheets[si].images.length; n++) '<Relationship Id="rId${n + 1}" Type="$_nsRel/image" Target="../media/${mediaName(si, n)}"/>'].join()}'
+      '${[for (var n = 0; n < wb.sheets[si].charts.length; n++) '<Relationship Id="rIdC${n + 1}" Type="$_nsRel/chart" Target="../charts/${chartName(si, n)}"/>'].join()}'
       '</Relationships>';
+
+  /// Säulen, Balken, Linie oder Kreis mit Bezügen auf die Zellen und den aktuellen Werten.
+  String chartXml(int si, int n) {
+    final ch = wb.sheets[si].charts[n];
+    final data = buildChartData(wb, si, ch);
+    final sheet = "'${wb.sheets[si].name.replaceAll("'", "''")}'";
+    String col(int c) {
+      var s = '';
+      for (var i = c + 1; i > 0; i = (i - 1) ~/ 26) {
+        s = String.fromCharCode(65 + (i - 1) % 26) + s;
+      }
+      return s;
+    }
+
+    String ref(int c1, int r1, int c2, int r2) => _esc("$sheet!\$${col(c1)}\$${r1 + 1}${c1 == c2 && r1 == r2 ? '' : ':\$${col(c2)}\$${r2 + 1}'}");
+    String texts(List<String> l) => '<c:ptCount val="${l.length}"/>${[for (var i = 0; i < l.length; i++) '<c:pt idx="$i"><c:v>${_esc(l[i])}</c:v></c:pt>'].join()}';
+
+    final top = ch.r1 + (ch.header ? 1 : 0), left = ch.c1 + (ch.labels ? 1 : 0);
+    final series = StringBuffer();
+    for (var k = 0; k < data.series.length; k++) {
+      final values = data.series[k];
+      final line = ch.byRows ? top + k : left + k;
+      series.write('<c:ser><c:idx val="$k"/><c:order val="$k"/>');
+      if (ch.byRows ? ch.labels : ch.header) {
+        final f = ch.byRows ? ref(ch.c1, line, ch.c1, line) : ref(line, ch.r1, line, ch.r1);
+        series.write('<c:tx><c:strRef><c:f>$f</c:f><c:strCache>${texts([data.names[k]])}</c:strCache></c:strRef></c:tx>');
+      }
+      if (ch.byRows ? ch.header : ch.labels) {
+        final f = ch.byRows ? ref(left, ch.r1, ch.c2, ch.r1) : ref(ch.c1, top, ch.c1, ch.r2);
+        series.write('<c:cat><c:strRef><c:f>$f</c:f><c:strCache>${texts(data.cats)}</c:strCache></c:strRef></c:cat>');
+      }
+      final f = ch.byRows ? ref(left, line, ch.c2, line) : ref(line, top, line, ch.r2);
+      series.write(
+        '<c:val><c:numRef><c:f>$f</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${values.length}"/>'
+        '${[for (var i = 0; i < values.length; i++) if (values[i] != null) '<c:pt idx="$i"><c:v>${values[i]}</c:v></c:pt>'].join()}'
+        '</c:numCache></c:numRef></c:val></c:ser>',
+      );
+    }
+    const axes = '<c:axId val="1"/><c:axId val="2"/>';
+    final plot = switch (ch.type) {
+      'pie' => '<c:pieChart><c:varyColors val="1"/>$series<c:firstSliceAng val="0"/></c:pieChart>',
+      'line' => '<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>$series<c:marker val="1"/>$axes</c:lineChart>',
+      _ => '<c:barChart><c:barDir val="${ch.type == 'bar' ? 'bar' : 'col'}"/><c:grouping val="clustered"/><c:varyColors val="0"/>$series$axes</c:barChart>',
+    };
+    String axis(String tag, int own, int other, String pos, String extra) =>
+        '<c:$tag><c:axId val="$own"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="$pos"/>$extra<c:crossAx val="$other"/></c:$tag>';
+    final title = ch.title.isEmpty
+        ? '<c:autoTitleDeleted val="1"/>'
+        : '<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>${_esc(ch.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>';
+    return '$_xmlHead<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="$_nsRel">'
+        '<c:chart>$title<c:plotArea><c:layout/>$plot'
+        '${ch.type == 'pie' ? '' : '${axis('catAx', 1, 2, ch.type == 'bar' ? 'l' : 'b', '')}${axis('valAx', 2, 1, ch.type == 'bar' ? 'b' : 'l', '<c:majorGridlines/>')}'}'
+        '</c:plotArea>${ch.legend ? '<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>' : ''}<c:plotVisOnly val="1"/></c:chart></c:chartSpace>';
+  }
 
   String? sheetRels(int i) {
     final ext = _externalLinks(wb.sheets[i]);
-    final images = wb.sheets[i].images.isNotEmpty;
+    final images = _hasDrawing(i);
     if (ext.isEmpty && !images) return null;
     return '$_xmlHead<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '${[for (var n = 0; n < ext.length; n++) '<Relationship Id="rId${n + 1}" Type="$_nsRel/hyperlink" Target="${_esc(ext[n].value)}" TargetMode="External"/>'].join()}'
@@ -1988,7 +2081,7 @@ class _XlsxWriter {
       }
       b.write('</colBreaks>');
     }
-    if (sh.images.isNotEmpty) b.write('<drawing r:id="rIdBild"/>');
+    if (sh.images.isNotEmpty || sh.charts.isNotEmpty) b.write('<drawing r:id="rIdBild"/>');
     b.write('</worksheet>');
     return b.toString();
   }
@@ -2018,3 +2111,13 @@ final _xlfnRe = RegExp('(?<![A-Za-z0-9_.])(${_xlfnNames.join('|')})\\(');
 
 /// Setzt beim Schreiben das `_xlfn.`-Präfix, das Excel/Planmaker für neuere Funktionen verlangen.
 String _withXlfn(String f) => f.replaceAllMapped(_xlfnRe, (m) => '_xlfn.${m[1]}(');
+
+/// Breite und Höhe tauschen, die Mitte bleibt.
+void _swapSides(SheetImage i) {
+  final cx = i.x + i.w / 2, cy = i.y + i.h / 2, w = i.w;
+  i
+    ..w = i.h
+    ..h = w
+    ..x = cx - i.w / 2
+    ..y = cy - i.h / 2;
+}

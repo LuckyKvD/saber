@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:saber/data/odf/odf_common.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
+import 'package:saber/data/sheet/sheet_image.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:xml/xml.dart';
@@ -148,6 +149,9 @@ class _OdsReader {
   final _resolved = <String, CellStyle>{};
   var _fallbacks = 0;
   var _merged = 0;
+  final _graphicStyles = <String, ({String? clip, bool mirror})>{};
+  /// Bilder mit ihrer Ankerzelle (null = frei auf dem Blatt).
+  final _frames = <(XmlElement, int?, int?)>[];
   final _unsupported = <String>{};
 
   XlsxImportResult run() {
@@ -165,7 +169,12 @@ class _OdsReader {
       final name = wb.uniqueSheetName(raw.length > 31 ? raw.substring(0, 31) : raw);
       final sh = Sheet(name);
       wb.sheets.add(sh);
+      _frames.clear();
+      for (final f in odfChildren(odfChild(t, 'shapes'), 'frame')) {
+        _frames.add((f, null, null));
+      }
       _readSheet(sh, t);
+      _placeImages(sh);
     }
     if (wb.sheets.isEmpty) wb.sheets.add(Sheet('Tabelle1'));
     for (final d in content.descendantElements) {
@@ -194,6 +203,12 @@ class _OdsReader {
 
   void _loadStyles(XmlElement? root) {
     if (root == null) return;
+    for (final s in root.descendantElements) {
+      if (s.name.local != 'style' || odfAttr(s, 'family') != 'graphic') continue;
+      final props = odfChild(s, 'graphic-properties');
+      final name = odfAttr(s, 'name');
+      if (name != null) _graphicStyles[name] = (clip: odfAttr(props, 'clip'), mirror: odfAttr(props, 'mirror')?.contains('horizontal') ?? false);
+    }
     for (final grp in root.childElements) {
       final g = grp.name.local;
       if (g != 'styles' && g != 'automatic-styles') continue;
@@ -348,7 +363,7 @@ class _OdsReader {
         final n = r.name.local;
         if (n == 'table-row') {
           final rep = int.tryParse(odfAttr(r, 'number-rows-repeated') ?? '') ?? 1;
-          final isEmpty = !r.childElements.any((c) => c.attributes.any((a) => a.name.local == 'value-type') || odfAttr(c, 'style-name') != null || odfAttr(c, 'formula') != null);
+          final isEmpty = !r.childElements.any((c) => c.attributes.any((a) => a.name.local == 'value-type') || odfAttr(c, 'style-name') != null || odfAttr(c, 'formula') != null || odfChild(c, 'frame') != null);
           if (isEmpty) {
             row += rep;
             continue;
@@ -376,6 +391,9 @@ class _OdsReader {
       final n = tc.name.local;
       if (n != 'table-cell' && n != 'covered-table-cell') continue;
       final rep = int.tryParse(odfAttr(tc, 'number-columns-repeated') ?? '') ?? 1;
+      for (final f in odfChildren(tc, 'frame')) {
+        _frames.add((f, col, row));
+      }
       if (n == 'covered-table-cell') {
         col += rep;
         continue;
@@ -413,6 +431,57 @@ class _OdsReader {
         }
       }
       col += rep;
+    }
+  }
+
+  void _placeImages(Sheet sh) {
+    double start(Map<int, double> sizes, int index, double fallback) {
+      var v = 0.0;
+      for (var i = 0; i < index; i++) {
+        v += sizes[i] ?? fallback;
+      }
+      return v;
+    }
+
+    // Länge (cm, mm, in, pt) in Blattpunkte.
+    double px(String? v) => (odfPt(v) ?? 0) * 2;
+    for (final (frame, col, row) in _frames) {
+      final href = odfAttr(odfChild(frame, 'image'), 'href');
+      if (href == null) continue;
+      final path = href.startsWith('./') ? href.substring(2) : href;
+      final bytes = pkg.files[path];
+      if (bytes == null || bytes.isEmpty) continue;
+      final ext = path.substring(path.lastIndexOf('.') + 1).toLowerCase();
+      final w = px(odfAttr(frame, 'width')), h = px(odfAttr(frame, 'height'));
+      if (w <= 0 || h <= 0) continue;
+      var x = px(odfAttr(frame, 'x')), y = px(odfAttr(frame, 'y')), rot = 0.0;
+      final transform = odfAttr(frame, 'transform');
+      if (transform != null) {
+        // ODF dreht um die linke obere Ecke (gegen den Uhrzeigersinn) und verschiebt danach.
+        final turn = double.tryParse(RegExp(r'rotate\s*\(([^)]*)\)').firstMatch(transform)?.group(1)?.trim() ?? '') ?? 0;
+        final move = RegExp(r'translate\s*\(\s*(\S+)[\s,]+([^)\s]+)').firstMatch(transform);
+        final a = -turn;
+        final cx = w / 2 * math.cos(a) - h / 2 * math.sin(a) + px(move?.group(1));
+        final cy = w / 2 * math.sin(a) + h / 2 * math.cos(a) + px(move?.group(2));
+        x = cx - w / 2;
+        y = cy - h / 2;
+        rot = a * 180 / math.pi % 360;
+      }
+      if (col != null) x += start(sh.colWidths, col, 96);
+      if (row != null) y += start(sh.rowHeights, row, 30);
+      final style = _graphicStyles[odfAttr(frame, 'style-name')];
+      final image = SheetImage(bytes: Uint8List.fromList(bytes), ext: RegExp(r'^[a-z0-9]{1,5}$').hasMatch(ext) ? ext : 'bin', x: x, y: y, w: w, h: h, rot: rot, flipH: style?.mirror ?? false);
+      final natural = image.naturalCm;
+      final clip = RegExp(r'rect\(([^)]*)\)').firstMatch(style?.clip ?? '')?.group(1)?.split(RegExp(r'[,\s]+')).where((e) => e.isNotEmpty).toList();
+      if (natural != null && clip != null && clip.length == 4) {
+        double part(String v, double full) => ((odfCm(v) ?? 0) / full).clamp(0.0, 0.95).toDouble();
+        image
+          ..cropT = part(clip[0], natural.$2)
+          ..cropR = part(clip[1], natural.$1)
+          ..cropB = part(clip[2], natural.$2)
+          ..cropL = part(clip[3], natural.$1);
+      }
+      sh.images.add(image);
     }
   }
 
@@ -513,6 +582,7 @@ abstract class OdsExport {
         '$odfXmlHead<office:document-meta $odfNs office:version="1.3"><office:meta><meta:generator>Feder</meta:generator></office:meta></office:document-meta>',
       ),
     };
+    parts.addAll(w.pictures);
     parts['META-INF/manifest.xml'] = utf8.encode(odfManifest(odsMime, parts.keys));
     return OdfPackage.build(odsMime, parts);
   }
@@ -526,6 +596,44 @@ class _OdsWriter {
   final _numStyles = <NumFmt, String>{};
   final _colStyles = <double, String>{};
   final _rowStyles = <double, String>{};
+  final _graphicStyles = <String>[];
+  final pictures = <String, List<int>>{};
+
+  /// Bilder frei auf dem Blatt, mit Drehung und Zuschnitt.
+  String _shapes(int si) {
+    final images = wb.sheets[si].images;
+    if (images.isEmpty) return '';
+    String cm(double px) => '${(px / 2 * 2.54 / 72).toStringAsFixed(4)}cm';
+    final b = StringBuffer('<table:shapes>');
+    for (var n = 0; n < images.length; n++) {
+      final i = images[n];
+      final name = 'Pictures/img${si + 1}_${n + 1}.${i.ext}';
+      pictures[name] = i.bytes;
+      var style = '';
+      final natural = i.naturalCm;
+      if ((i.cropped && natural != null) || i.flipH) {
+        style = 'gr${_graphicStyles.length + 1}';
+        String part(double f, double full) => '${(f * full).toStringAsFixed(4)}cm';
+        final clip = i.cropped && natural != null ? ' fo:clip="rect(${part(i.cropT, natural.$2)}, ${part(i.cropR, natural.$1)}, ${part(i.cropB, natural.$2)}, ${part(i.cropL, natural.$1)})"' : '';
+        _graphicStyles.add('<style:style style:name="$style" style:family="graphic"><style:graphic-properties$clip${i.flipH ? ' style:mirror="horizontal"' : ''}/></style:style>');
+      }
+      final String place;
+      if (i.rot % 360 == 0) {
+        place = 'svg:x="${cm(i.x)}" svg:y="${cm(i.y)}"';
+      } else {
+        final a = i.rot % 360 * math.pi / 180;
+        final tx = i.x + i.w / 2 - (i.w / 2 * math.cos(a) - i.h / 2 * math.sin(a));
+        final ty = i.y + i.h / 2 - (i.w / 2 * math.sin(a) + i.h / 2 * math.cos(a));
+        place = 'draw:transform="rotate (${(-a).toStringAsFixed(6)}) translate (${cm(tx)} ${cm(ty)})"';
+      }
+      b.write(
+        '<draw:frame draw:name="Bild ${n + 1}" draw:z-index="$n"${style.isEmpty ? '' : ' draw:style-name="$style"'} svg:width="${cm(i.w)}" svg:height="${cm(i.h)}" $place>'
+        '<draw:image xlink:href="$name" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>',
+      );
+    }
+    b.write('</table:shapes>');
+    return b.toString();
+  }
 
   static String _hex(int argb) => '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
   static String _n(double v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(3);
@@ -611,6 +719,7 @@ class _OdsWriter {
       b.write('<style:style style:name="${e.value}" style:family="table-row"><style:table-row-properties style:row-height="${_n(_rowPxToPt(e.key))}pt" style:use-optimal-row-height="false"/></style:style>');
     }
     b.writeAll(_cellStyleXml);
+    b.writeAll(_graphicStyles);
     return b.toString();
   }
 
@@ -619,6 +728,7 @@ class _OdsWriter {
     final b = StringBuffer('<table:table table:name="${odfEsc(sh.name)}"');
     if (sh.protected) b.write(' table:protected="true"');
     b.write('>');
+    b.write(_shapes(si));
     final maxCol = sh.maxCol;
     final maxRow = sh.maxRow;
     final hidden = wb.hiddenRowSet(si);

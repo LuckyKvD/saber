@@ -181,7 +181,15 @@ String odfManifest(String mime, Iterable<String> names) {
     '<manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="$mime"/>',
   );
   for (final n in names) {
-    final type = n.endsWith('.xml') ? 'text/xml' : (n.endsWith('.png') ? 'image/png' : (n.endsWith('.jpg') ? 'image/jpeg' : ''));
+    final type = switch (n.substring(n.lastIndexOf('.') + 1)) {
+      'xml' => 'text/xml',
+      'png' => 'image/png',
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'gif' => 'image/gif',
+      'bmp' => 'image/bmp',
+      'webp' => 'image/webp',
+      _ => '',
+    };
     b.write('<manifest:file-entry manifest:full-path="${odfEsc(n)}" manifest:media-type="$type"/>');
   }
   b.write('</manifest:manifest>');

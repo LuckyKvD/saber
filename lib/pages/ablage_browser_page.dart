@@ -872,10 +872,16 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       final r = await AblageFeder.put(store, name: '$base$newExt', bytes: out, folder: d.folder, existing: _scan?.docs ?? const [], modified: DateTime.now().millisecondsSinceEpoch);
       AblageAuto.requestSoon();
       await _load(quiet: true);
+      // Nachsehen, ob die neue Datei wirklich in der Liste steht.
+      if (!(_scan?.docs.any((x) => x.id == r.native.id) ?? false)) {
+        await _problem('Nicht gefunden', '„${r.native.name}“ wurde geschrieben, steht aber nicht in der Ablage. Bitte melde diesen Text. Das Original ist unverändert.');
+        return;
+      }
+      final where = d.folder.isEmpty ? 'Ablage' : 'Ablage → ${d.folder.replaceAll('/', ' → ')}';
       if (notes.isNotEmpty) {
-        await _problem('Umgewandelt, mit Hinweisen', '„${r.native.name}“ liegt neben dem Original. Nicht alles ließ sich übernehmen:\n\n${notes.take(8).join('\n')}${notes.length > 8 ? '\n… und ${notes.length - 8} weitere' : ''}');
+        await _problem('Umgewandelt, mit Hinweisen', '„${r.native.name}“ liegt in „$where“ neben dem Original. Nicht alles ließ sich übernehmen:\n\n${notes.take(8).join('\n')}${notes.length > 8 ? '\n… und ${notes.length - 8} weitere' : ''}');
       } else {
-        _snack('„${r.native.name}“ liegt neben dem Original. Das Original ist unverändert.');
+        _snack('„${r.native.name}“ liegt in „$where“ neben dem Original. Das Original ist unverändert.');
       }
     } on Object catch (e) {
       await _problem('Nicht umgewandelt', '$e');
