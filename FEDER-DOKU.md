@@ -2684,3 +2684,8 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 - Dokument: Leiste oder Auswahlmenü „Kommentar“, gelbe Marke im Text, Menü „Kommentare …“ zum Ändern und Erledigen. Erhalten in Word und OpenDocument, nicht im PDF.
 - Grenzen: Antworten auf Kommentare werden zu einem Text zusammengefasst; Kommentare in Word-Tabellen und Kopf-/Fußzeilen werden beim Öffnen gemeldet und nicht übernommen.
 - Beim Speichern in eine fremde Datei bleibt die Vorlage immer als „(Original)“ erhalten. Änderungsverfolgung und Pivot-Tabellen werden beim Öffnen gemeldet.
+
+## Seitenlayout der Tabellen (Dezember 2026)
+
+- Papierformat, Ausrichtung, Ränder, Skalierung, Druckbereich, Wiederholungszeilen und -spalten sowie Kopf- und Fußzeile werden aus Excel und OpenDocument übernommen, beim Drucken vorgeschlagen und wieder mitgespeichert.
+- Grenzen: Schriftangaben in Kopf- und Fußzeilen und getrennte Fassungen für die erste oder für gerade Seiten werden nicht übernommen.
