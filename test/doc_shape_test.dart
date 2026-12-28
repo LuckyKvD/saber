@@ -64,7 +64,7 @@ void main() {
   });
 
   test('OpenDocument: Formen schreiben und wieder lesen', () {
-    final result = OdtImport.read(OdtExport.build(_sample()));
+    final result = OdtImport.parse(OdtExport.build(_sample()));
     expect(result.notes, isEmpty);
     _expectSame(result.doc);
   });
