@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/usage/usage_calc.dart';
 import 'package:saber/data/usage/usage_model.dart';

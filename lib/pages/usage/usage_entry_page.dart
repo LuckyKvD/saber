@@ -96,7 +96,7 @@ class _UsageEntryPageState extends State<UsageEntryPage> {
     }
     if (draft.isNotEmpty) {
       draft['d'] = dayKey(_day);
-      draft['t'] = ?_minute;
+      if (_minute != null) draft['t'] = _minute;
     }
     // Zähler, die hier gerade nicht angeboten werden, behalten ihren Entwurf.
     unawaited(
