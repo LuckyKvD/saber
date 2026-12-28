@@ -2689,3 +2689,8 @@ Neue Bibliothek: androidx.biometric 1.1.0 (Apache 2.0).
 
 - Papierformat, Ausrichtung, Ränder, Skalierung, Druckbereich, Wiederholungszeilen und -spalten sowie Kopf- und Fußzeile werden aus Excel und OpenDocument übernommen, beim Drucken vorgeschlagen und wieder mitgespeichert.
 - Grenzen: Schriftangaben in Kopf- und Fußzeilen und getrennte Fassungen für die erste oder für gerade Seiten werden nicht übernommen.
+
+## Eigenschaften und Design beim Speichern (Dezember 2026)
+
+- Beim Speichern in Word, Excel und OpenDocument werden die Dokumenteigenschaften der bisherigen Datei mitgenommen, bei Word und Excel auch das Farb- und Schriftdesign.
+- Grenzen: eigene Formatvorlagen, Vorlagenbindung und Makros werden nicht mitgenommen. Das Original bleibt in der Ablage als „(Original)“ erhalten.

@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:saber/data/ablage/ablage_browse.dart';
 import 'package:saber/data/ablage/ablage_import.dart';
 import 'package:saber/data/ablage/ablage_office.dart';
+import 'package:saber/data/ablage/office_carry.dart';
 import 'package:saber/data/ablage/ablage_store.dart';
 
 /// Zugriff auf Feder-Dokumente und -Tabellen (logische Pfade wie `/Dokumente/Ordner/Name.fdoc`).
@@ -287,10 +288,12 @@ abstract class AblageFeder {
       return const EditResult(EditOutcome.unchanged);
     }
     // Office-Dateien gehen wieder in ihrem eigenen Format zurück.
-    final bytes = edit.office ? AblageOffice.write(edit.name, work) : work;
+    var bytes = edit.office ? AblageOffice.write(edit.name, work) : work;
     final t = now ?? DateTime.now();
     final stamp = t.millisecondsSinceEpoch;
     final doc = current.where((d) => d.id == edit.docId && !d.conflictCopy).firstOrNull;
+    // Eigenschaften und Design aus der bisherigen Datei mitnehmen.
+    if (edit.office && doc != null) bytes = OfficeCarry.apply(edit.name, await store.readAll(doc), bytes);
     EditResult res;
     if (doc == null) {
       // Das Dokument ist in der Ablage endgültig verschwunden: nichts verlieren, als neues Dokument im Eingang ablegen.

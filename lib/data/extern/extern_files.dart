@@ -13,6 +13,7 @@ import 'package:saber/pages/import/open_special.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_office.dart';
+import 'package:saber/data/ablage/office_carry.dart';
 import 'package:saber/data/crypto/local_crypto.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_import.dart';
@@ -256,7 +257,7 @@ class ExternalFiles with WidgetsBindingObserver {
     }
     final path = '$workDir/${DateTime.now().millisecondsSinceEpoch}/${info.baseName}';
     // Sitzung zuerst anlegen, aber den Start-Zustand nicht zurückschreiben.
-    sessions[path] = ExternalSession(info: info, path: path, skipFirst: true);
+    sessions[path] = ExternalSession(info: info, path: path, skipFirst: true, original: bytes);
     if (doc != null) {
       await Documents.save(path, doc);
     } else if (wb != null) {
@@ -395,8 +396,10 @@ class ExternalFiles with WidgetsBindingObserver {
 
   Future<void> _writeBack(ExternalSession s, Uint8List Function() job) async {
     try {
-      final bytes = job();
+      var bytes = job();
       if (bytes.isEmpty) throw StateError('leere Datei');
+      final original = s.original;
+      if (original != null) bytes = OfficeCarry.apply(s.info.name, original, bytes);
       final ok = await _channel.invokeMethod<bool>('write', {'uri': s.info.uri, 'bytes': bytes}) ?? false;
       if (!ok) throw StateError('Schreiben abgelehnt');
       s.failed = false;
@@ -465,7 +468,10 @@ class ExternalFiles with WidgetsBindingObserver {
 }
 
 class ExternalSession {
-  ExternalSession({required this.info, required this.path, this.skipFirst = false});
+  ExternalSession({required this.info, required this.path, this.skipFirst = false, this.original});
+
+  /// Die Datei, wie sie geöffnet wurde: daraus kommen Eigenschaften und Design.
+  final Uint8List? original;
   final ExternalFileInfo info;
   final String path;
   bool skipFirst;
