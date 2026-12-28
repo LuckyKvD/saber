@@ -10,6 +10,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:dart_quill_delta/dart_quill_delta.dart';
 import 'package:flutter_quill/flutter_quill.dart';
+import 'package:saber/data/doc_changes.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/spell_check.dart';
 import 'package:saber/data/doc_images.dart';
@@ -982,9 +983,10 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
             ]
           : d,
     );
-    final ctl = QuillController(
+    final ctl = TrackingController(
       document: doc,
       selection: TextSelection.collapsed(offset: math.max(0, doc.length - 1)),
+      recording: () => widget.doc.trackChanges,
     );
     final sub = ctl.document.changes.listen((_) {
       _cellTimer?.cancel();

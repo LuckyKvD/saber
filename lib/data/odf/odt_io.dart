@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
+import 'package:saber/data/doc_changes.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/documents.dart';
@@ -42,8 +43,12 @@ class _St {
 class _Out {
   final ops = <Map<String, dynamic>>[];
 
-  void text(String t, Map<String, dynamic> attrs) {
+  /// Merkmale der Änderungsverfolgung für alles, was gerade gelesen wird.
+  Map<String, dynamic> track = const {};
+
+  void text(String t, Map<String, dynamic> base) {
     if (t.isEmpty) return;
+    final attrs = {...base, ...track};
     if (ops.isNotEmpty) {
       final l = ops.last;
       final li = l['insert'];
@@ -57,9 +62,13 @@ class _Out {
 
   void embed(String key, String v) => ops.add({
     'insert': {key: v},
+    if (track.isNotEmpty) 'attributes': {...track},
   });
 
-  void endPara(Map<String, dynamic> attrs) => ops.add({'insert': '\n', if (attrs.isNotEmpty) 'attributes': attrs});
+  void endPara(Map<String, dynamic> base) {
+    final attrs = {...base, ...track};
+    ops.add({'insert': '\n', if (attrs.isNotEmpty) 'attributes': attrs});
+  }
 
   bool get endsInNewline {
     if (ops.isEmpty) return true;
@@ -84,6 +93,53 @@ class _OdtReader {
   var _inCell = false;
   int? _headingLevel;
 
+  /// Änderungsbereiche: ID → Einfügung oder Löschung (mit dem gelöschten Inhalt).
+  final _changes = <String, ({bool deleted, String value, XmlElement element})>{};
+
+  void _loadChanges(XmlElement body) {
+    for (final region in odfChildren(odfChild(body, 'tracked-changes'), 'changed-region')) {
+      final id = odfAttr(region, 'id');
+      if (id == null) continue;
+      for (final e in region.childElements) {
+        final kind = e.name.local;
+        if (kind == 'format-change') {
+          if (!notes.any((n) => n.startsWith('Änderungsverfolgung'))) {
+            notes.add('Änderungsverfolgung: Nachverfolgte Formatänderungen wurden übernommen, als wären sie angenommen.');
+          }
+          continue;
+        }
+        if (kind != 'insertion' && kind != 'deletion') continue;
+        final info = odfChild(e, 'change-info');
+        final author = (odfChild(info, 'creator')?.innerText ?? '').replaceAll('\u001F', ' ');
+        _changes[id] = (deleted: kind == 'deletion', value: '$author\u001F${odfChild(info, 'date')?.innerText ?? ''}', element: e);
+      }
+    }
+  }
+
+  /// Verarbeitet eine Änderungsmarke (`change-start`, `change-end`, `change`).
+  void _changeMark(XmlElement mark, _Out out) {
+    final c = _changes[odfAttr(mark, 'change-id')];
+    if (c == null) return;
+    switch (mark.name.local) {
+      case 'change-start':
+        if (!c.deleted) out.track = {docInsAttr: c.value};
+      case 'change-end':
+        if (!c.deleted) out.track = const {};
+      case 'change':
+        if (!c.deleted) return;
+        final gone = _Out();
+        _blocks(c.element.childElements.where((e) => e.name.local != 'change-info'), gone, 0, null);
+        // Der letzte Zeilenumbruch gehört zum umgebenden Absatz, nicht zum Gelöschten.
+        if (gone.ops.isNotEmpty && gone.ops.last['insert'] == '\n') gone.ops.removeLast();
+        for (final op in gone.ops) {
+          out.ops.add({
+            ...op,
+            'attributes': {...?op['attributes'] as Map?, docDelAttr: c.value},
+          });
+        }
+    }
+  }
+
   OdtImportResult run() {
     final content = pkg.xml('content.xml');
     if (content == null) throw OdfException('content.xml ist nicht lesbar.');
@@ -94,9 +150,12 @@ class _OdtReader {
 
     final body = odfChild(odfChild(content, 'body'), 'text');
     if (body == null) throw OdfException('Das Dokument hat keinen Text.');
+    _loadChanges(body);
     final out = _Out();
     _blocks(body.childElements, out, 0, null);
+    out.track = const {};
     if (!out.endsInNewline || out.ops.isEmpty) out.endPara(const {});
+    final tracked = odfChild(body, 'tracked-changes');
 
     final hf = _headerFooter(stylesRoot);
     if (skippedImages > 0) notes.add('$skippedImages Bild(er) ließen sich nicht übernehmen.');
@@ -112,7 +171,9 @@ class _OdtReader {
       footerFirst: hf.footerFirst,
       firstDiff: hf.firstDiff,
       images: images,
-    )..setPage(_paper.pageW, _paper.pageH);
+    )
+      ..setPage(_paper.pageW, _paper.pageH)
+      ..trackChanges = tracked != null && odfAttr(tracked, 'track-changes') != 'false';
     return OdtImportResult(doc, notes);
   }
 
@@ -292,6 +353,8 @@ class _OdtReader {
           if (!_inCell) _table(e, out);
         case 'section':
           _blocks(e.childElements, out, listDepth, listStyle);
+        case 'change-start' || 'change-end' || 'change':
+          _changeMark(e, out);
         case 'table-of-content' || 'alphabetical-index' || 'illustration-index' || 'table-index' || 'user-index' || 'bibliography':
           skippedToc++;
           final src = odfChild(e, 'index-body');
@@ -406,7 +469,9 @@ class _OdtReader {
           _frame(n, out);
         case 'rect' || 'ellipse' || 'circle' || 'line' || 'polygon' || 'custom-shape':
           _shape(n, out);
-        case 'soft-page-break' || 'bookmark' || 'bookmark-start' || 'bookmark-end' || 'annotation-end' || 'change-start' || 'change-end' || 'tracked-changes':
+        case 'change-start' || 'change-end' || 'change':
+          _changeMark(n, out);
+        case 'soft-page-break' || 'bookmark' || 'bookmark-start' || 'bookmark-end' || 'annotation-end' || 'tracked-changes':
           break;
         default:
           // unbekanntes Textelement (z. B. Datumsfeld, Verweis): Text darin übernehmen
@@ -663,7 +728,7 @@ class _OdtReader {
             w += k < cols.length ? cols[k] : 100.0;
           }
           gi += span;
-          final co = _Out();
+          final co = _Out()..track = out.track;
           final was = _inCell;
           _inCell = true;
           _blocks(tc.childElements, co, 0, null);
@@ -727,6 +792,22 @@ class _Ctx {
   final footnotes = <String>[];
   var tables = 0;
   var shapes = 0;
+
+  /// Änderungsbereiche für `text:tracked-changes`.
+  final changes = <String>[];
+
+  String change(String value, {String? deleted}) {
+    final id = 'ct${changes.length + 1}';
+    final c = docChange(value);
+    final info = '<office:change-info><dc:creator>${odfText(c.author)}</dc:creator>'
+        '<dc:date>${odfText(c.date.isEmpty ? '1970-01-01T00:00:00' : c.date.replaceAll('Z', ''))}</dc:date></office:change-info>';
+    changes.add(
+      '<text:changed-region xml:id="$id" text:id="$id">'
+      '${deleted == null ? '<text:insertion>$info</text:insertion>' : '<text:deletion>$info$deleted</text:deletion>'}'
+      '</text:changed-region>',
+    );
+    return id;
+  }
   final tableStyles = StringBuffer();
 
   String textStyle(String props) => textStyles.putIfAbsent(props, () => 'T${textStyles.length + 1}');
@@ -864,8 +945,41 @@ abstract class OdtExport {
     return '<$tag $head draw:name="Feder-${s.kind}-$n" $size$radius>$text</$tag>';
   }
 
-  static String _paragraphs(List<DocPara> paras, _Ctx ctx, {bool hf = false, double maxImageW = 450}) {
+  /// Ein gelöschter Zeilenumbruch verbindet in ODF die beiden Absätze; der Umbruch steht dann
+  /// im Änderungsbereich. Hier wird er als eigener Lauf zwischen die Absätze gesetzt.
+  static List<DocPara> _joinDeleted(List<DocPara> paras) {
+    final out = <DocPara>[];
+    DocPara? open;
+    for (final p in paras) {
+      var cur = p;
+      if (open != null) {
+        cur = DocPara()
+          ..align = p.align
+          ..header = p.header
+          ..list = p.list
+          ..indent = p.indent
+          ..lineHeight = p.lineHeight
+          ..markIns = p.markIns
+          ..markDel = p.markDel;
+        cur.runs
+          ..addAll(open.runs)
+          ..add(DocRun('\n', del: open.markDel))
+          ..addAll(p.runs);
+        open = null;
+      }
+      if (cur.markDel != null && cur.row == null && !identical(p, paras.last)) {
+        open = cur;
+      } else {
+        out.add(cur);
+      }
+    }
+    return out;
+  }
+
+  static String _paragraphs(List<DocPara> paras, _Ctx ctx, {bool hf = false, bool track = true, double maxImageW = 450}) {
     final body = StringBuffer();
+    String? insertedBreak;
+    if (track) paras = _joinDeleted(paras);
     // offene Listen: Ebene → Art
     final open = <String>[];
     void closeLists([int keep = 0]) {
@@ -965,7 +1079,37 @@ abstract class OdtExport {
       final prefix = !hf && (para.list == 'checked' || para.list == 'unchecked') ? (para.list == 'checked' ? '☑\t' : '☐\t') : null;
       final inner = StringBuffer();
       if (prefix != null) inner.write(_runXml(ctx, para, DocRun('', font: para.runs.firstOrNull?.font), textOverride: prefix));
+      if (insertedBreak != null) {
+        inner.write('<text:change-end text:change-id="$insertedBreak"/>');
+        insertedBreak = null;
+      }
+      final gone = <DocRun>[];
+      void flushDeleted() {
+        if (gone.isEmpty) return;
+        final region = StringBuffer('<text:p text:style-name="$ps">');
+        for (final r in gone) {
+          if (r.text == '\n') {
+            region.write('</text:p><text:p text:style-name="$ps">');
+          } else if (r.image != null) {
+            region.write(_frame(ctx, r.image!, maxImageW));
+          } else if (r.fn == null && r.cm == null && r.idx == null && r.row == null && !r.pageBreak) {
+            region.write(_runXml(ctx, para, r));
+          }
+        }
+        region.write('</text:p>');
+        inner.write('<text:change text:change-id="${ctx.change(gone.first.del!, deleted: '$region')}"/>');
+        gone.clear();
+      }
+
       for (final run in para.runs) {
+        if (run.del != null) {
+          if (track) {
+            if (gone.isNotEmpty && gone.first.del != run.del) flushDeleted();
+            gone.add(run);
+          }
+          continue;
+        }
+        flushDeleted();
         if (run.toc != null || run.idxl != null) continue;
         if (run.cm != null) {
           if (!hf) {
@@ -992,10 +1136,15 @@ abstract class OdtExport {
         if (run.pageBreak) continue;
         final id = run.image;
         if (id != null) {
-          inner.write(_frame(ctx, id, maxImageW));
+          inner.write(_inserted(ctx, run, _frame(ctx, id, maxImageW), track));
           continue;
         }
-        inner.write(_runXml(ctx, para, run));
+        inner.write(_inserted(ctx, run, _runXml(ctx, para, run), track));
+      }
+      flushDeleted();
+      if (track && para.markIns != null) {
+        insertedBreak = ctx.change(para.markIns!);
+        inner.write('<text:change-start text:change-id="$insertedBreak"/>');
       }
       if (headerLevel != null) {
         body.write('<text:h text:style-name="$ps" text:outline-level="$headerLevel">$inner</text:h>');
@@ -1008,6 +1157,12 @@ abstract class OdtExport {
     closeLists();
     if (paras.isEmpty) body.write('<text:p/>');
     return body.toString();
+  }
+
+  static String _inserted(_Ctx ctx, DocRun run, String xml, bool track) {
+    if (!track || run.ins == null || xml.isEmpty) return xml;
+    final id = ctx.change(run.ins!);
+    return '<text:change-start text:change-id="$id"/>$xml<text:change-end text:change-id="$id"/>';
   }
 
   static String _autoStyles(_Ctx ctx) {
@@ -1046,18 +1201,21 @@ abstract class OdtExport {
     final ctx = _Ctx(doc.images);
     final contentW = doc.pageW - (doc.margins.left + doc.margins.right) * DocLayout.ptPerCm;
 
-    final hdr = doc.header.isNotEmpty ? _paragraphs(parseDelta(doc.header), ctx, hf: true, maxImageW: contentW) : '';
-    final ftr = doc.footer.isNotEmpty ? _paragraphs(parseDelta(doc.footer), ctx, hf: true, maxImageW: contentW) : '';
-    final hdrFirst = doc.firstDiff ? _paragraphs(parseDelta(doc.headerFirst), ctx, hf: true, maxImageW: contentW) : '';
-    final ftrFirst = doc.firstDiff ? _paragraphs(parseDelta(doc.footerFirst), ctx, hf: true, maxImageW: contentW) : '';
+    final hdr = doc.header.isNotEmpty ? _paragraphs(parseDelta(doc.header), ctx, hf: true, track: false, maxImageW: contentW) : '';
+    final ftr = doc.footer.isNotEmpty ? _paragraphs(parseDelta(doc.footer), ctx, hf: true, track: false, maxImageW: contentW) : '';
+    final hdrFirst = doc.firstDiff ? _paragraphs(parseDelta(doc.headerFirst), ctx, hf: true, track: false, maxImageW: contentW) : '';
+    final ftrFirst = doc.firstDiff ? _paragraphs(parseDelta(doc.footerFirst), ctx, hf: true, track: false, maxImageW: contentW) : '';
     final body = _paragraphs(parseDelta(doc.delta), ctx, maxImageW: contentW);
     final auto = _autoStyles(ctx);
+    final tracked = ctx.changes.isEmpty && !doc.trackChanges
+        ? ''
+        : '<text:tracked-changes text:track-changes="${doc.trackChanges}">${ctx.changes.join()}</text:tracked-changes>';
 
     final m = doc.margins;
     final content =
         '$odfXmlHead<office:document-content $odfNs office:version="1.3">'
         '<office:automatic-styles>$auto</office:automatic-styles>'
-        '<office:body><office:text>$body</office:text></office:body></office:document-content>';
+        '<office:body><office:text>$tracked$body</office:text></office:body></office:document-content>';
 
     final pageLayout =
         '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="${_n(doc.pageW / 72 * 2.54)}cm" fo:page-height="${_n(doc.pageH / 72 * 2.54)}cm" style:print-orientation="${doc.pageW > doc.pageH ? 'landscape' : 'portrait'}" '

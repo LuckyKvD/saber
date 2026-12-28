@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:saber/data/doc_changes.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/doc_shape.dart';
 import 'package:saber/data/documents.dart';
@@ -34,6 +35,8 @@ class DocRun {
     this.cm,
     this.idx,
     this.idxl,
+    this.ins,
+    this.del,
   });
 
   final String text;
@@ -68,6 +71,9 @@ class DocRun {
   /// Kommentar-Marke an dieser Stelle, siehe `docComment`.
   final String? cm;
 
+  /// Änderungsverfolgung: eingefügt bzw. gelöscht, siehe `docChange`.
+  final String? ins, del;
+
   /// Stichwort, wenn dieses Zeichen eine (unsichtbare) Stichwortmarke ist.
   final String? idx;
 
@@ -93,6 +99,31 @@ class DocRun {
     cm: cm,
     idx: idx,
     idxl: idxl,
+    ins: ins,
+    del: del,
+  );
+
+  DocRun tracked(String? ins, String? del) => DocRun(
+    text,
+    bold: bold,
+    italic: italic,
+    underline: underline,
+    strike: strike,
+    size: size,
+    font: font,
+    color: color,
+    image: image,
+    row: row,
+    script: script,
+    bg: bg,
+    pageBreak: pageBreak,
+    toc: toc,
+    fn: fn,
+    cm: cm,
+    idx: idx,
+    idxl: idxl,
+    ins: ins,
+    del: del,
   );
 
   DocRun withBold() => DocRun(
@@ -114,6 +145,8 @@ class DocRun {
     cm: cm,
     idx: idx,
     idxl: idxl,
+    ins: ins,
+    del: del,
   );
 }
 
@@ -131,6 +164,9 @@ int? parseDocColor(Object? v) {
 class DocPara {
   final runs = <DocRun>[];
   String? align; // left, center, right, justify
+
+  /// Änderungsverfolgung am Absatzende (Zeilenumbruch eingefügt bzw. gelöscht).
+  String? markIns, markDel;
   int? header; // 1–3
   String? list; // bullet, ordered, checked, unchecked
   int indent = 0;
@@ -172,7 +208,11 @@ List<DocPara> parseDelta(List<dynamic> ops) {
   for (final op in ops) {
     if (op is! Map) continue;
     final insert = op['insert'];
+    final attrs = (op['attributes'] as Map?)?.cast<String, dynamic>() ?? {};
+    final ins = attrs[docInsAttr] as String?;
+    final del = attrs[docDelAttr] as String?;
     if (insert is Map) {
+      final from = cur.runs.length;
       final id = insert[docImageEmbed];
       if (id is String) cur.runs.add(DocRun('\uFFFC', image: id));
       final row = insert[docRowEmbed];
@@ -188,10 +228,14 @@ List<DocPara> parseDelta(List<dynamic> ops) {
       if (idx != null) cur.runs.add(DocRun('\uFFFC', idx: '$idx'));
       final idxl = insert[docIndexListEmbed];
       if (idxl != null) cur.runs.add(DocRun('\uFFFC', idxl: int.tryParse('$idxl') ?? 0));
+      if (ins != null || del != null) {
+        for (var k = from; k < cur.runs.length; k++) {
+          cur.runs[k] = cur.runs[k].tracked(ins, del);
+        }
+      }
       continue;
     }
     if (insert is! String) continue;
-    final attrs = (op['attributes'] as Map?)?.cast<String, dynamic>() ?? {};
     final parts = insert.split('\n');
     for (var i = 0; i < parts.length; i++) {
       final text = parts[i];
@@ -208,11 +252,15 @@ List<DocPara> parseDelta(List<dynamic> ops) {
             color: parseDocColor(attrs['color']),
             script: attrs['script'] == 'sub' || attrs['script'] == 'super' ? attrs['script'] as String : null,
             bg: parseDocColor(attrs['background']),
+            ins: ins,
+            del: del,
           ),
         );
       }
       if (i < parts.length - 1) {
         cur
+          ..markIns = ins
+          ..markDel = del
           ..align = attrs['align'] as String?
           ..header = attrs['header'] as int?
           ..list = attrs['list'] as String?
@@ -231,7 +279,7 @@ List<DocPara> parseDelta(List<dynamic> ops) {
 int countWords(List<dynamic> ops) {
   var n = 0;
   for (final op in ops) {
-    if (op is Map && op['insert'] is String) {
+    if (op is Map && op['insert'] is String && (op['attributes'] as Map?)?[docDelAttr] == null) {
       n += RegExp(r'\S+').allMatches(op['insert'] as String).length;
     }
   }
@@ -252,8 +300,10 @@ class _DocxCtx {
   final footnotes = <String>[];
   final comments = <String>[];
   var _drawingId = 0;
+  var _revision = 1000;
 
   int nextDrawing() => ++_drawingId;
+  int nextRevision() => ++_revision;
 
   String mediaFor(String id) =>
       media.putIfAbsent(id, () => 'image${media.length + 1}.${images[id]?.ext == 'png' ? 'png' : 'jpg'}');
@@ -318,6 +368,22 @@ abstract class DocxExport {
       rpr.write('<w:vertAlign w:val="${run.script == 'sub' ? 'subscript' : 'superscript'}"/>');
     }
     return rpr.toString();
+  }
+
+  static String _revAttrs(_DocxCtx ctx, String value) {
+    final c = docChange(value);
+    return 'w:id="${ctx.nextRevision()}" w:author="${_esc(c.author)}"${c.date.isEmpty ? '' : ' w:date="${_esc(c.date)}"'}';
+  }
+
+  /// Umschließt [xml] mit den Elementen der Änderungsverfolgung.
+  static String _tracked(_DocxCtx ctx, DocRun run, String xml) {
+    var out = xml;
+    if (run.del != null) {
+      out = out.replaceAll('<w:t ', '<w:delText ').replaceAll('<w:t>', '<w:delText>').replaceAll('</w:t>', '</w:delText>');
+      out = '<w:del ${_revAttrs(ctx, run.del!)}>$out</w:del>';
+    }
+    if (run.ins != null) out = '<w:ins ${_revAttrs(ctx, run.ins!)}>$out</w:ins>';
+    return out;
   }
 
   static String _runXml(DocPara para, DocRun run, {String? textOverride}) {
@@ -519,6 +585,13 @@ abstract class DocxExport {
         );
       }
       if (jc != null) ppr.write('<w:jc w:val="$jc"/>');
+      if (para.markIns != null || para.markDel != null) {
+        ppr
+          ..write('<w:rPr>')
+          ..write(para.markIns == null ? '' : '<w:ins ${_revAttrs(ctx, para.markIns!)}/>')
+          ..write(para.markDel == null ? '' : '<w:del ${_revAttrs(ctx, para.markDel!)}/>')
+          ..write('</w:rPr>');
+      }
       ppr.write('</w:pPr>');
 
       if (!hf && !tight) {
@@ -568,7 +641,7 @@ abstract class DocxExport {
         if (tocEntry) {
           final m = RegExp(r'^(.*?)\s*\.{3,}[\s\u200A]*(\d[\d, ]*)$').firstMatch(run.text);
           if (m != null) {
-            body.write(_runXml(para, run, textOverride: '${m.group(1)}\t${m.group(2)}'));
+            body.write(_tracked(ctx, run, _runXml(para, run, textOverride: '${m.group(1)}\t${m.group(2)}')));
             continue;
           }
         }
@@ -594,11 +667,11 @@ abstract class DocxExport {
             shape: meta.shape,
           );
           final rel = meta.shape != null ? '' : rels.image(ctx, id);
-          body.write('<w:r>${_drawing(shown, rel, ctx.nextDrawing())}</w:r>');
+          body.write(_tracked(ctx, run, '<w:r>${_drawing(shown, rel, ctx.nextDrawing())}</w:r>'));
         } else if (hf && _token.hasMatch(run.text)) {
-          body.write(_fieldRuns(para, run));
+          body.write(_tracked(ctx, run, _fieldRuns(para, run)));
         } else {
-          body.write(_runXml(para, run));
+          body.write(_tracked(ctx, run, _runXml(para, run)));
         }
       }
       body.write('</w:p>');
@@ -773,6 +846,14 @@ abstract class DocxExport {
       );
     }
 
+    if (doc.trackChanges) {
+      out['word/settings.xml'] = utf8.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings $_ns><w:trackRevisions/></w:settings>',
+      );
+      docRels.items['rIdSettings'] = 'settings.xml';
+      overrides.write('<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>');
+    }
+
     if (ctx.comments.isNotEmpty) {
       final cm = StringBuffer('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:comments $_ns>');
       for (var i = 0; i < ctx.comments.length; i++) {
@@ -797,6 +878,8 @@ abstract class DocxExport {
       final isHf = e.value.startsWith('header') || e.value.startsWith('footer');
       final type = e.value == 'footnotes.xml'
           ? 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes'
+          : e.value == 'settings.xml'
+          ? 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings'
           : e.value == 'comments.xml'
           ? 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments'
           : isHf

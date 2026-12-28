@@ -344,6 +344,9 @@ class FederDoc {
   bool firstDiff;
   Map<String, DocImage> images;
 
+  /// Änderungsverfolgung: eigene Eingaben werden aufgezeichnet.
+  bool trackChanges = false;
+
   /// Zeichenebene: Striche je Seitennummer (ab 0).
   Map<int, List<DocStroke>> ink;
 
@@ -373,7 +376,9 @@ class FederDoc {
     firstDiff: firstDiff,
     images: images,
     ink: ink,
-  )..setPage(pageW, pageH);
+  )
+    ..setPage(pageW, pageH)
+    ..trackChanges = trackChanges;
 
   /// Kopie für ein neues Dokument aus einer Vorlage: `{Datum}` (und im Text auch
   /// `{Tagesdatum}`) wird durch das heutige Datum ersetzt.
@@ -438,6 +443,7 @@ class FederDoc {
     if (footer.isNotEmpty) 'fd': footer,
     if (footerFirst.isNotEmpty) 'f1': footerFirst,
     if (firstDiff) 'fx': true,
+    if (trackChanges) 'tc': true,
     if (images.isNotEmpty) 'im': {for (final e in images.entries) e.key: e.value.toJson(blobs)},
     if (hasInk)
       'ik': {
@@ -483,6 +489,7 @@ class FederDoc {
       firstDiff: json['fx'] == true,
       images: im,
     );
+    doc.trackChanges = json['tc'] == true;
     if (pg is List && pg.length == 2) doc.setPage((pg[0] as num).toDouble(), (pg[1] as num).toDouble());
     return doc;
   }

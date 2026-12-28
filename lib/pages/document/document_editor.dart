@@ -16,6 +16,7 @@ import 'package:saber/components/scroll_actions.dart';
 import 'package:saber/components/voice/dictation_dialog.dart';
 import 'package:saber/data/voice_notes.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:saber/data/doc_changes.dart';
 import 'package:saber/data/doc_export.dart';
 import 'package:saber/data/doc_images.dart';
 import 'package:saber/data/doc_toc.dart';
@@ -90,11 +91,12 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     final doc = await Documents.load(widget.path);
     final linked = await refreshLinkedTables(doc);
     if (!mounted) return;
-    final c = QuillController(
+    final c = TrackingController(
       document: doc.delta.isEmpty
           ? Document()
           : Document.fromJson(doc.delta),
       selection: const TextSelection.collapsed(offset: 0),
+      recording: () => _doc.trackChanges,
     );
     await _changes?.cancel();
     final old = _controller;
@@ -486,6 +488,12 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           _updateToc();
         case 'index':
           _updateIndex();
+        case 'track':
+          _doc.trackChanges = !_doc.trackChanges;
+          _markDirty();
+          _snack(_doc.trackChanges ? 'Änderungen werden aufgezeichnet.' : 'Änderungen werden nicht mehr aufgezeichnet.');
+        case 'changes':
+          await _reviewChanges();
         case 'notes':
           await _manageEmbeds(docFootnoteEmbed);
         case 'comments':
@@ -581,7 +589,12 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       _snack('Das Dokument wurde währenddessen geändert. Es wurde nichts übernommen.');
       return;
     }
-    c.compose(AiRework.docDelta(paras, edits), c.selection, ChangeSource.local);
+    final rework = AiRework.docDelta(paras, edits);
+    if (c is TrackingController) {
+      c.composeTracked(rework, c.selection);
+    } else {
+      c.compose(rework, c.selection, ChangeSource.local);
+    }
     _rev++;
     _markDirty();
     _snack('${edits.count} Änderung${edits.count == 1 ? '' : 'en'} übernommen. Rückgängig mit dem Pfeil oben.');
@@ -790,6 +803,64 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     );
   }
 
+  /// Nachverfolgte Änderungen einzeln oder alle annehmen bzw. ablehnen.
+  Future<void> _reviewChanges() async {
+    final c = _controller;
+    if (c == null) return;
+    await showDialog<void>(useRootNavigator: false,
+      context: context,
+      builder: (dc) => StatefulBuilder(
+        builder: (dc, set) {
+          final items = docRevisions(c.document.toDelta());
+          void resolve(bool accept, [DocRevision? only]) {
+            final fix = resolveChanges(c.document.toDelta(), accept: accept, only: only);
+            if (fix.isEmpty) return;
+            c.document.compose(fix, ChangeSource.local);
+            c.updateSelection(TextSelection.collapsed(offset: c.selection.start.clamp(0, c.document.length - 1)), ChangeSource.local);
+            _rev++;
+            _markDirty();
+            set(() {});
+          }
+
+          return AlertDialog(
+            title: Text('Änderungen (${items.length})'),
+            content: SizedBox(
+              width: 420,
+              child: items.isEmpty
+                  ? const Text('Keine Änderungen. Zum Aufzeichnen im Menü „Änderungen aufzeichnen“ einschalten.')
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: items.length,
+                      itemBuilder: (_, i) {
+                        final r = items[i];
+                        final kind = r.inCells ? 'In Tabelle' : (r.deleted ? 'Gelöscht' : 'Eingefügt');
+                        return ListTile(
+                          key: Key('change-item-$i'),
+                          dense: true,
+                          title: Text(r.text.replaceAll('\n', '¶'), maxLines: 3, overflow: TextOverflow.ellipsis),
+                          subtitle: Text('$kind · ${r.author.isEmpty ? 'ohne Namen' : r.author}'),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(key: Key('change-ok-$i'), tooltip: 'Annehmen', icon: const Icon(Icons.check), onPressed: () => resolve(true, r)),
+                              IconButton(key: Key('change-no-$i'), tooltip: 'Ablehnen', icon: const Icon(Icons.close), onPressed: () => resolve(false, r)),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            actions: [
+              if (items.isNotEmpty) TextButton(onPressed: () => resolve(false), child: const Text('Alle ablehnen')),
+              if (items.isNotEmpty) TextButton(onPressed: () => resolve(true), child: const Text('Alle annehmen')),
+              TextButton(onPressed: () => Navigator.of(dc).pop(), child: const Text('Schließen')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   /// Fügt an der Schreibmarke einen harten Seitenumbruch als eigenen Absatz ein.
   void _insertPageBreak(QuillController c) {
     final at = c.selection.start.clamp(0, c.document.length - 1);
@@ -885,18 +956,21 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
             tooltip: 'Exportieren, teilen und mehr',
             icon: const Icon(Icons.ios_share),
             onSelected: _export,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'word', child: Text('Als Word-Datei (.docx) teilen')),
-              PopupMenuItem(value: 'odt', child: Text('Als OpenDocument-Datei (.odt) teilen')),
-              PopupMenuItem(value: 'pdf', child: Text('Drucken / als PDF speichern')),
-              PopupMenuDivider(),
-              PopupMenuItem(value: 'template', child: Text('Als Vorlage speichern …')),
-              PopupMenuItem(value: 'toc', child: Text('Inhaltsverzeichnis erstellen / aktualisieren')),
-              PopupMenuItem(value: 'index', child: Text('Stichwortverzeichnis erstellen / aktualisieren')),
-              PopupMenuItem(value: 'notes', child: Text('Fußnoten verwalten …')),
-              PopupMenuItem(value: 'comments', child: Text('Kommentare …')),
-              PopupMenuItem(value: 'marks', child: Text('Stichwörter verwalten …')),
-              PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
+            itemBuilder: (_) => [
+              CheckedPopupMenuItem(value: 'track', checked: _doc.trackChanges, child: const Text('Änderungen aufzeichnen')),
+              const PopupMenuItem(value: 'changes', child: Text('Änderungen prüfen …')),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'word', child: Text('Als Word-Datei (.docx) teilen')),
+              const PopupMenuItem(value: 'odt', child: Text('Als OpenDocument-Datei (.odt) teilen')),
+              const PopupMenuItem(value: 'pdf', child: Text('Drucken / als PDF speichern')),
+              const PopupMenuDivider(),
+              const PopupMenuItem(value: 'template', child: Text('Als Vorlage speichern …')),
+              const PopupMenuItem(value: 'toc', child: Text('Inhaltsverzeichnis erstellen / aktualisieren')),
+              const PopupMenuItem(value: 'index', child: Text('Stichwortverzeichnis erstellen / aktualisieren')),
+              const PopupMenuItem(value: 'notes', child: Text('Fußnoten verwalten …')),
+              const PopupMenuItem(value: 'comments', child: Text('Kommentare …')),
+              const PopupMenuItem(value: 'marks', child: Text('Stichwörter verwalten …')),
+              const PopupMenuItem(value: 'words', child: Text('Wörter zählen')),
             ],
           ),
         ])],

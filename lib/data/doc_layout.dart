@@ -622,10 +622,11 @@ class DocLayout {
       fontWeight: (r.bold || hs != null) ? FontWeight.bold : FontWeight.normal,
       fontStyle: r.italic ? FontStyle.italic : FontStyle.normal,
       height: p.lineHeight ?? lineHeight,
-      color: Color(r.color ?? 0xFF000000),
+      // Änderungsverfolgung: Gelöschtes rot durchgestrichen, Eingefügtes blau unterstrichen.
+      color: Color(r.del != null ? 0xFFB3261E : (r.ins != null ? 0xFF1A5FB4 : r.color ?? 0xFF000000)),
       decoration: TextDecoration.combine([
-        if (r.underline) TextDecoration.underline,
-        if (r.strike) TextDecoration.lineThrough,
+        if (r.underline || r.ins != null) TextDecoration.underline,
+        if (r.strike || r.del != null) TextDecoration.lineThrough,
       ]),
     );
   }

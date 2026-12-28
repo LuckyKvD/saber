@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:image/image.dart' as img;
+import 'package:saber/data/doc_changes.dart';
 import 'package:saber/data/doc_layout.dart';
 import 'package:saber/data/doc_shape.dart';
 import 'package:saber/data/doc_toc.dart';
@@ -208,8 +209,12 @@ class _Fld {
 class _Out {
   final ops = <Map<String, dynamic>>[];
 
-  void text(String t, Map<String, dynamic> attrs) {
+  /// Merkmale der Änderungsverfolgung für alles, was gerade gelesen wird.
+  Map<String, dynamic> track = const {};
+
+  void text(String t, Map<String, dynamic> base) {
     if (t.isEmpty) return;
+    final attrs = {...base, ...track};
     if (ops.isNotEmpty) {
       final l = ops.last;
       final li = l['insert'];
@@ -223,10 +228,13 @@ class _Out {
 
   void embed(String key, String v) => ops.add({
     'insert': {key: v},
+    if (track.isNotEmpty) 'attributes': {...track},
   });
 
-  void endPara(Map<String, dynamic> attrs) =>
-      ops.add({'insert': '\n', if (attrs.isNotEmpty) 'attributes': attrs});
+  void endPara(Map<String, dynamic> base) {
+    final attrs = {...base, ...track};
+    ops.add({'insert': '\n', if (attrs.isNotEmpty) 'attributes': attrs});
+  }
 
   bool get endsInNewline {
     if (ops.isEmpty) return true;
@@ -485,8 +493,13 @@ class _Importer {
     if (_lostComments > 0) {
       notes.add('$_lostComments Kommentar(e) in Tabellen oder Kopf-/Fußzeilen wurden nicht übernommen.');
     }
-    if (docRoot.descendantElements.any((e) => e.name.local == 'ins' || e.name.local == 'del')) {
-      notes.add('Änderungsverfolgung: Die Änderungen wurden übernommen, als wären sie angenommen.');
+    if (docRoot.descendantElements.any((e) => const {'rPrChange', 'pPrChange', 'tblPrChange', 'sectPrChange'}.contains(e.name.local))) {
+      notes.add('Änderungsverfolgung: Nachverfolgte Formatänderungen wurden übernommen, als wären sie angenommen.');
+    }
+    if (docRoot.descendantElements.any(
+      (e) => const {'ins', 'del'}.contains(e.name.local) && const {'trPr', 'tcPr'}.contains(e.parentElement?.name.local),
+    )) {
+      notes.add('Änderungsverfolgung: Nachverfolgte Änderungen am Tabellenaufbau wurden nicht als Änderung übernommen.');
     }
     if (simplifiedShapes > 0) {
       notes.add('$simplifiedShapes Form(en) mit unbekanntem Umriss wurden als Rechteck übernommen.');
@@ -494,6 +507,8 @@ class _Importer {
     if (mixedShapeText > 0) {
       notes.add('In $mixedShapeText Textfeld(ern) wurde unterschiedliche Formatierung vereinheitlicht.');
     }
+    final settings = _xml('word/settings.xml');
+    final track = settings != null && _c(settings, 'trackRevisions') != null;
     return DocxImportResult(
       FederDoc(
         delta: out.ops,
@@ -504,7 +519,9 @@ class _Importer {
         footerFirst: footerFirst,
         firstDiff: firstDiff,
         images: images,
-      )..setPage(_paper.pageW, _paper.pageH),
+      )
+        ..setPage(_paper.pageW, _paper.pageH)
+        ..trackChanges = track,
       notes,
     );
   }
@@ -587,8 +604,10 @@ class _Importer {
         case 'sdt':
           final content = _c(e, 'sdtContent');
           if (content != null) _blocks(content.childElements, out);
-        case 'customXml' || 'ins':
+        case 'customXml':
           _blocks(e.childElements, out);
+        case 'ins' || 'moveTo' || 'del' || 'moveFrom':
+          _trackedInto(e, out, () => _blocks(e.childElements, out));
       }
     }
   }
@@ -730,6 +749,13 @@ class _Importer {
     } else if ((pp.left ?? 0) >= 360) {
       block['indent'] = (pp.left! / 720).round().clamp(1, 8);
     }
+    // Änderungsverfolgung am Absatzende
+    for (final e in _c(pPr, 'rPr')?.childElements ?? const <XmlElement>[]) {
+      if (const {'ins', 'del', 'moveFrom', 'moveTo'}.contains(e.name.local)) {
+        final c = _change(e);
+        block[c.$1] = c.$2;
+      }
+    }
     _block = block;
     // Überschriften: Größe und Fett kommen aus Feder, nicht aus der Word-Vorlage
     final heading = pp.heading != null && nid == null;
@@ -770,8 +796,10 @@ class _Importer {
       switch (e.name.local) {
         case 'r':
           _run(e, base, out);
-        case 'hyperlink' || 'ins' || 'smartTag' || 'customXml' || 'moveTo':
+        case 'hyperlink' || 'smartTag' || 'customXml':
           _inline(e.childElements, base, out);
+        case 'ins' || 'moveTo' || 'del' || 'moveFrom':
+          _trackedInto(e, out, () => _inline(e.childElements, base, out));
         case 'sdt':
           final content = _c(e, 'sdtContent');
           if (content != null) _inline(content.childElements, base, out);
@@ -789,6 +817,20 @@ class _Importer {
     }
   }
 
+  static (String, String) _change(XmlElement e) {
+    final deleted = e.name.local == 'del' || e.name.local == 'moveFrom';
+    final author = (_a(e, 'author') ?? '').replaceAll('\u001F', ' ');
+    return (deleted ? docDelAttr : docInsAttr, '$author\u001F${_a(e, 'date') ?? ''}');
+  }
+
+  void _trackedInto(XmlElement e, _Out out, void Function() read) {
+    final before = out.track;
+    final c = _change(e);
+    out.track = {...before, c.$1: c.$2};
+    read();
+    out.track = before;
+  }
+
   void _run(XmlElement r, _Rp base, _Out out) {
     final rp = base.copy();
     final cs = _a(_c(_c(r, 'rPr'), 'rStyle'), 'val');
@@ -798,7 +840,7 @@ class _Importer {
     final symbolFont = (rp.font ?? '').toLowerCase().contains(RegExp(r'wingdings|symbol|webdings'));
     for (final k in r.childElements) {
       switch (k.name.local) {
-        case 't':
+        case 't' || 'delText':
           if (_suppressed) break;
           var t = k.innerText;
           if (symbolFont) {
