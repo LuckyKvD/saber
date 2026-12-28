@@ -82,7 +82,7 @@ String pivotTableXml(Workbook wb, SheetPivot p, int no) {
   }
   final cols = [?p.column, if (p.values.length > 1) -2];
   return '$_head<pivotTableDefinition xmlns="$_main" name="Pivot$no" cacheId="$no" dataCaption="Werte" compact="0" compactData="0" outline="0" outlineData="0">'
-      '<location ref="${cellName(p.col, p.row)}:${cellName(p.col + p.outW - 1, p.row + p.outH - 1)}" firstHeaderRow="1" firstDataRow="1" firstDataCol="${p.rows.length}"/>'
+      '<location ref="${cellName(p.col, p.row)}:${cellName(p.col + p.outW - 1, p.row + p.outH - 1)}" firstHeaderRow="1" firstDataRow="${p.column != null && p.values.length == 1 ? 2 : 1}" firstDataCol="${p.rows.length}"/>'
       '<pivotFields count="${p.fields}">$fields</pivotFields>'
       '<rowFields count="${p.rows.length}">${[for (final f in p.rows) '<field x="$f"/>'].join()}</rowFields>'
       '${cols.isEmpty ? '' : '<colFields count="${cols.length}">${[for (final f in cols) '<field x="$f"/>'].join()}</colFields>'}'

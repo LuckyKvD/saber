@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/odf/ods_io.dart';
@@ -46,22 +44,11 @@ List<List<String>> _shown(Workbook wb) {
 }
 
 void main() {
-  test('dump', () {
-    final wb = _sample();
-    wb.putPivot(1, _pivot(wb, column: 1));
-    for (final (name, bytes) in [('pv.xlsx', XlsxExport.build(wb)), ('pv.ods', OdsExport.build(wb))]) {
-      final b = base64Encode(bytes);
-      for (var i = 0; i < b.length; i += 4000) {
-        // ignore: avoid_print
-        print('DUMP $name ${b.substring(i, i + 4000 > b.length ? b.length : i + 4000)}');
-      }
-    }
-  });
-
   test('Summen mit Spaltenfeld und Gesamtergebnis', () {
     final wb = _sample();
     expect(wb.putPivot(1, _pivot(wb, column: 1)), isNull);
     expect(_shown(wb), [
+      ['Summe von Menge', 'Jahr', '', ''],
       ['Ort', '2025', '2026', 'Gesamtergebnis'],
       ['Nord', '13', '7', '20'],
       ['Süd', '5,5', '', '5,5'],

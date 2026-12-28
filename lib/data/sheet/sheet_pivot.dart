@@ -193,7 +193,14 @@ List<List<PivotCell>> pivotGrid(Workbook wb, SheetPivot p) {
     ];
   }
 
+  final width = p.rows.length + (colKeys.length + 1) * p.values.length;
   return [
+    // Kopfzeile wie in Excel und Calc: Wertname links, Name des Spaltenfelds darüber.
+    if (p.column case final cf? when p.values.length == 1)
+      [
+        for (var i = 0; i < width; i++)
+          text(i == 0 ? valueName(p.values.first) : (i == p.rows.length ? names[cf] : ''), bold: true),
+      ],
     [
       for (final f in p.rows) text(names[f], bold: true),
       for (final k in colKeys)
