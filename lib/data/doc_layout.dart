@@ -56,6 +56,9 @@ typedef FnRef = ({int offset, int place, String text});
 
 /// Breite des Platzhalters für die Nummer und Schriftgröße der Nummer im Text.
 const fnMarkW = 8.0;
+
+/// Platz für die Sprechblase eines Kommentars.
+const cmMarkW = 17.0;
 const fnMarkSize = 6.5;
 
 /// Abstand über dem Fußnotenblock (Trennlinie) in pt.
@@ -128,6 +131,9 @@ class LaidPara {
   /// Platzhalter der Kommentar-Marken dieses Absatzes.
   List<int> cmPlaces = const [];
 
+  /// Stelle jeder Kommentarmarke im Absatz, gleiche Reihenfolge wie [cmPlaces].
+  List<int> cmOffsets = const [];
+
   /// Zeichnet Kommentar-Marken und die Nummern der Fußnotenmarken (hochgestellt) an ihre Platzhalter.
   void paintFnMarks(Canvas canvas) {
     if ((fnRefs.isEmpty && cmPlaces.isEmpty) || flow != null) return;
@@ -136,9 +142,13 @@ class LaidPara {
     for (final pl in cmPlaces) {
       if (pl >= boxes.length) continue;
       final b = boxes[pl];
-      final top = b.bottom - 15;
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.left, top, 9, 7), const Radius.circular(1.5)), mark);
-      canvas.drawPath(Path()..moveTo(b.left + 2, top + 7)..lineTo(b.left + 2, top + 10)..lineTo(b.left + 5, top + 7)..close(), mark);
+      final top = b.bottom - 20;
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.left + .5, top, 16, 12.5), const Radius.circular(3)), mark);
+      canvas.drawPath(Path()..moveTo(b.left + 3.5, top + 12)..lineTo(b.left + 3.5, top + 17)..lineTo(b.left + 9, top + 12)..close(), mark);
+      // Zwei Zeilen „Text“ in der Blase.
+      final ink = Paint()..color = const Color(0xFFFFFFFF)..strokeWidth = 1.4;
+      canvas.drawLine(Offset(b.left + 4, top + 4.5), Offset(b.left + 13, top + 4.5), ink);
+      canvas.drawLine(Offset(b.left + 4, top + 8.2), Offset(b.left + 10.5, top + 8.2), ink);
     }
     for (var k = 0; k < fnRefs.length && k < fnNos.length; k++) {
       final pl = fnRefs[k].place;
@@ -1443,6 +1453,7 @@ class DocLayout {
     final refs = <(String, int, bool)>[];
     final fnRefs = <FnRef>[];
     final cmPlaces = <int>[];
+    final cmOffsets = <int>[];
     var length = 0;
     TableLayout? table;
     for (final r in p.runs) {
@@ -1471,8 +1482,9 @@ class DocLayout {
         length += 1;
       } else if (r.cm != null) {
         cmPlaces.add(dims.length);
+        cmOffsets.add(length);
         spans.add(const WidgetSpan(child: SizedBox.shrink(), alignment: PlaceholderAlignment.bottom));
-        dims.add(const PlaceholderDimensions(size: Size(fnMarkW, 1), alignment: PlaceholderAlignment.bottom));
+        dims.add(const PlaceholderDimensions(size: Size(cmMarkW, 1), alignment: PlaceholderAlignment.bottom));
         length += 1;
       } else if (r.fn != null) {
         // Platz für die hochgestellte Nummer (bis zu zwei Stellen); die Zahl wird beim Malen gesetzt.
@@ -1530,6 +1542,7 @@ class DocLayout {
     lp.table = table;
     lp.fnRefs = fnRefs;
     lp.cmPlaces = cmPlaces;
+    lp.cmOffsets = cmOffsets;
     return lp;
   }
 
@@ -1838,6 +1851,28 @@ class DocLayout {
   }
 
   /// Bild unter dem Punkt [pt] auf Seite [page] (oberstes zuerst).
+  /// Dokumentstelle des Kommentars, dessen Sprechblase bei [pt] liegt. Die
+  /// Trefferfläche ist größer als die Blase, damit der Finger sie findet.
+  int? commentAt(int page, Offset pt) {
+    for (final part in pages[page].parts) {
+      final lp = paras[part.para];
+      if (lp.cmPlaces.isEmpty || lp.flow != null) continue;
+      final boxes = lp.tp.inlinePlaceholderBoxes ?? const <TextBox>[];
+      for (var k = 0; k < lp.cmPlaces.length; k++) {
+        final pl = lp.cmPlaces[k];
+        if (pl >= boxes.length) continue;
+        final b = boxes[pl];
+        final j = lp.lineAtY(b.bottom - 1);
+        if (j < part.firstLine || j >= part.endLine) continue;
+        final r = Rect.fromLTWH(b.left, b.bottom - 20, cmMarkW, 17)
+            .shift(Offset(left + part.dx + lp.x, part.y - part.paintOffset))
+            .inflate(7);
+        if (r.contains(pt)) return starts[part.para] + lp.cmOffsets[k];
+      }
+    }
+    return null;
+  }
+
   PlacedImage? imageAt(int page, Offset pt) {
     final free = pages[page].free;
     for (var k = free.length - 1; k >= 0; k--) {

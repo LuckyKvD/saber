@@ -42,6 +42,7 @@ class PagedEditor extends StatefulWidget {
     this.onToc,
     this.onIndexMark,
     this.onComment,
+    this.onCommentTap,
   });
 
   /// Langer Druck → Auswahlleiste: „Inhaltsverzeichnis“ (erstellen oder aktualisieren). Nur im Haupttext.
@@ -50,6 +51,9 @@ class PagedEditor extends StatefulWidget {
   /// Auswahl als Stichwort für das Stichwortverzeichnis markieren.
   final VoidCallback? onIndexMark;
   final VoidCallback? onComment;
+
+  /// Antippen einer Sprechblase, mit ihrer Stelle im Dokument.
+  final ValueChanged<int>? onCommentTap;
 
   /// Zeichenebene (Unterschrift, Markierung) über den Seiten; null = keine.
   final DocInk? ink;
@@ -788,6 +792,15 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     if (ob != null) {
       _showToolbar(false);
       _openCell(obj: ob.id, row: ob.row, col: ob.col);
+      return;
+    }
+    final note = widget.onCommentTap == null
+        ? null
+        : l.commentAt(page, _toPt(local));
+    if (note != null) {
+      _stopCell();
+      _showToolbar(false);
+      widget.onCommentTap!(note);
       return;
     }
     final hit = l.imageAt(page, _toPt(local));

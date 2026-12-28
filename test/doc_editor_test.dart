@@ -165,4 +165,37 @@ void main() {
     await tester.pump();
     expect(layout!.paras[0].height, greaterThan(20));
   });
+
+  testWidgets('Kommentarblase antippen meldet die Stelle im Dokument', (tester) async {
+    final doc = FederDoc(
+      delta: [
+        {'insert': 'Ein Satz'},
+        {
+          'insert': {docCommentEmbed: docCommentValue('', 'Bitte prüfen')},
+        },
+        {'insert': ' mit Ende.\n'},
+      ],
+    );
+    final controller = QuillController(
+      document: Document.fromJson(doc.delta),
+      selection: const TextSelection.collapsed(offset: 0),
+    );
+    DocLayout? layout;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(width: 800, height: 1100, child: PagedEditor(controller: controller, doc: doc, onLayout: (l) => layout = l)),
+        ),
+      ),
+    );
+    await tester.pump();
+    final found = <int>{};
+    for (var x = 0.0; x < layout!.pageW; x += 4) {
+      for (var y = 0.0; y < 200; y += 4) {
+        final at = layout!.commentAt(0, Offset(x, y));
+        if (at != null) found.add(at);
+      }
+    }
+    expect(found, {8});
+  });
 }

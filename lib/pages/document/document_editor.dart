@@ -756,6 +756,60 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     return out;
   }
 
+  /// Der angetippte Kommentar: lesen, ändern oder löschen.
+  Future<void> _openComment(int offset) async {
+    final c = _controller;
+    if (c == null) return;
+    final found = _embedsOf(docCommentEmbed)
+        .where((e) => e.offset == offset)
+        .firstOrNull;
+    if (found == null) return;
+    final old = docComment(found.value);
+    final text = TextEditingController(text: old.text);
+    final action = await showDialog<String>(
+      useRootNavigator: false,
+      context: context,
+      builder: (dc) => AlertDialog(
+        title: Text(old.author.isEmpty ? 'Kommentar' : 'Kommentar von ${old.author}'),
+        content: SizedBox(
+          width: 420,
+          child: TextField(
+            key: const Key('comment-text'),
+            controller: text,
+            contextMenuBuilder: federContextMenu,
+            minLines: 3,
+            maxLines: 8,
+            textCapitalization: TextCapitalization.sentences,
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('comment-delete'),
+            onPressed: () => Navigator.of(dc).pop('delete'),
+            child: const Text('Löschen'),
+          ),
+          TextButton(onPressed: () => Navigator.of(dc).pop(), child: const Text('Schließen')),
+          FilledButton(
+            key: const Key('comment-save'),
+            onPressed: () => Navigator.of(dc).pop('save'),
+            child: const Text('Speichern'),
+          ),
+        ],
+      ),
+    );
+    final next = text.text.trim();
+    if (!mounted || action == null) return;
+    if (action == 'delete' || next.isEmpty) {
+      c.replaceText(offset, 1, '', TextSelection.collapsed(offset: offset));
+    } else if (next != old.text) {
+      c.replaceText(offset, 1, Embeddable(docCommentEmbed, docCommentValue(old.author, next)), null);
+    } else {
+      return;
+    }
+    _rev++;
+    _markDirty();
+  }
+
   /// Liste der Fußnoten bzw. Stichwörter zum Ändern und Löschen.
   Future<void> _manageEmbeds(String key) async {
     final c = _controller;
@@ -1113,6 +1167,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
         final c = _controller;
         if (c != null) unawaited(_insertTextEmbed(c, docCommentEmbed));
       },
+      onCommentTap: (offset) => unawaited(_openComment(offset)),
       onIndexMark: () {
         final c = _controller;
         if (c != null) unawaited(_insertTextEmbed(c, docIndexEmbed));
