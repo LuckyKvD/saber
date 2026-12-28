@@ -1682,7 +1682,7 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     var r = at.image.rect;
     var shownPage = at.page;
     while (r.center.dy >= widget.doc.pageH && shownPage < l.pages.length - 1) {
-      r = r.shift(const Offset(0, -widget.doc.pageH));
+      r = r.shift(Offset(0, -widget.doc.pageH));
       shownPage++;
     }
     final c = Offset(
@@ -2154,7 +2154,7 @@ class _EditPagePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / widget.doc.pageW);
+    canvas.scale(size.width / layout.pageW);
     final s = state.c.selection;
     layout.paintPage(
       canvas,

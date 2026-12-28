@@ -735,7 +735,7 @@ class DocLayout {
       if (im.rows != null) im.hPt = objTable(im).height;
     }
     final m = doc.margins;
-    final contentW = pageW - (m.left + m.right) * ptPerCm;
+    final contentW = doc.pageW - (m.left + m.right) * ptPerCm;
     final dparas = reuse?._dparas ?? parseDelta(doc.delta);
     // Zeilen-Zwischenspeicher für Umfluss: bleibt beim schnellen Neusetzen
     // (Bild verschieben) erhalten, solange dieselben Absatzobjekte benutzt werden
@@ -762,7 +762,7 @@ class DocLayout {
 
     double bottom(HfLayout h) {
       final base = m.bottom * ptPerCm;
-      return pageH - (h.height > 0 ? math.max(base, headerDist + h.height + 8) : base);
+      return doc.pageH - (h.height > 0 ? math.max(base, headerDist + h.height + 8) : base);
     }
 
     final tops = [top(hdr(true)), top(hdr(false))];
@@ -864,7 +864,7 @@ class DocLayout {
         wrapPlaced['$i|${im.offset}'] = (pg, base);
         final r = _rotBounds(base, meta.rot).inflate(8);
         if (meta.mode == 'tb') {
-          list.add(_Obst(Rect.fromLTRB(0, r.top, pageW, r.bottom)));
+          list.add(_Obst(Rect.fromLTRB(0, r.top, doc.pageW, r.bottom)));
         } else if (meta.rot % 90 != 0) {
           list.add(_Obst(r, _corners(base, meta.rot)));
         } else {
@@ -873,10 +873,10 @@ class DocLayout {
       }
       // Ragt ein Bild über den Seitenrand hinaus, wirkt es auch auf den Folgeseiten
       for (var k = 0; k < 6; k++) {
-        final shifted = [for (final r in list) r.shift(-pageH * k)];
+        final shifted = [for (final r in list) r.shift(-doc.pageH * k)];
         final hit = [
           for (final r in shifted)
-            if (r.rect.bottom > 0 && r.rect.top < pageH) r,
+            if (r.rect.bottom > 0 && r.rect.top < doc.pageH) r,
         ];
         if (hit.isNotEmpty) (obstacles[pg + k] ??= {})[i] = hit;
       }
@@ -1168,10 +1168,10 @@ class DocLayout {
         freeByOffset[placed.docOffset] = (pg, placed);
         // Ragt das Bild in die nächste(n) Seite(n), dort ebenfalls zeichnen
         for (var k = 1; k < 4 && pg + k < pages.length; k++) {
-          final r2 = _rotBounds(rect, meta.rot).shift(Offset(0, -pageH * k));
-          if (r2.bottom <= 0 || r2.top >= pageH) continue;
+          final r2 = _rotBounds(rect, meta.rot).shift(Offset(0, -doc.pageH * k));
+          if (r2.bottom <= 0 || r2.top >= doc.pageH) continue;
           pages[pg + k].free.add(
-            PlacedImage(im.id, rect.shift(Offset(0, -pageH * k)), meta.rot, placed.docOffset, inline: false),
+            PlacedImage(im.id, rect.shift(Offset(0, -doc.pageH * k)), meta.rot, placed.docOffset, inline: false),
           );
         }
       }
@@ -1717,11 +1717,11 @@ class DocLayout {
     var rect = f.$2.rect;
     // Das Bild kann über den Seitenrand hinaus verschoben sein: Seite bestimmen
     while (rect.center.dy >= pageH && pg < pages.length - 1) {
-      rect = rect.shift(const Offset(0, -pageH));
+      rect = rect.shift(Offset(0, -pageH));
       pg++;
     }
     while (rect.center.dy < 0 && pg > 0) {
-      rect = rect.shift(const Offset(0, pageH));
+      rect = rect.shift(Offset(0, pageH));
       pg--;
     }
     final parts = pages[pg].parts;
