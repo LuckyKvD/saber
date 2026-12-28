@@ -99,7 +99,7 @@ void main() {
   testWidgets('Alle Bewegungsdaten löschen erst nach Rückfrage', (t) async {
     await repo.set('freeEvenings', 2);
     await pump(t, MovePage(repo: repo, device: 'aaaa'));
-    await t.tap(find.text('Einrichten').last);
+    await t.tap(find.descendant(of: find.byKey(const Key('move-section')), matching: find.text('Einrichten')));
     await t.pumpAndSettle();
     await t.scrollUntilVisible(find.byKey(const Key('move-wipe')), 200, scrollable: find.byType(Scrollable).first);
     await t.tap(find.byKey(const Key('move-wipe')));
