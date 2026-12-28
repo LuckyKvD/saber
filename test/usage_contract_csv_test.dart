@@ -109,13 +109,13 @@ void main() {
     save(state, plan(state).finish());
     final power = state.tariffs.firstWhere((t) => t.group == UsageGroup.power);
     final series = Series(UsageMeter.draw, [
-      Reading(id: 'a', meter: UsageMeter.draw, day: usageDay(2029, 12, 31), value: 0),
-      Reading(id: 'b', meter: UsageMeter.draw, day: usageDay(2030, 12, 31), value: 365),
+      Reading(id: 'a', meter: UsageMeter.draw, day: usageDay(2030, 1, 1), value: 0),
+      Reading(id: 'b', meter: UsageMeter.draw, day: usageDay(2030, 12, 31), value: 364),
     ]);
-    // Ein kWh je Tag: 181 Tage zu 30 ct mit 19 %, 184 Tage zu 32 ct mit 16 %.
-    final cost = tariffCost(power, series, usageTime(usageDay(2029, 12, 31)), usageTime(usageDay(2030, 12, 31)))!;
-    expect(cost.net, closeTo(181 * 0.30 + 184 * 0.32, 0.02));
-    expect(cost.gross, closeTo(181 * 0.30 * 1.19 + 184 * 0.32 * 1.16, 0.02));
+    // Ein kWh je Tag: 181 Tage zu 30 ct mit 19 %, 183 Tage zu 32 ct mit 16 %.
+    final cost = tariffCost(power, series, usageTime(usageDay(2030, 1, 1)), usageTime(usageDay(2030, 12, 31)))!;
+    expect(cost.net, closeTo(181 * 0.30 + 183 * 0.32, 0.02));
+    expect(cost.gross, closeTo(181 * 0.30 * 1.19 + 183 * 0.32 * 1.16, 0.02));
 
     expect(priceMissingFrom(power, usageDay(2031, 3, 1)), usageDay(2031, 1, 1));
     final later = Series(UsageMeter.draw, [
@@ -130,11 +130,11 @@ void main() {
 
     final water = state.tariffs.firstWhere((t) => t.group == UsageGroup.water);
     final used = Series(UsageMeter.water, [
-      Reading(id: 'a', meter: UsageMeter.water, day: usageDay(2029, 12, 31), value: 0),
+      Reading(id: 'a', meter: UsageMeter.water, day: usageDay(2030, 1, 1), value: 0),
       Reading(id: 'b', meter: UsageMeter.water, day: usageDay(2030, 12, 31), value: 100),
     ]);
     expect(
-      tariffCost(water, used, usageTime(usageDay(2029, 12, 31)), usageTime(usageDay(2030, 12, 31)))!.net,
+      tariffCost(water, used, usageTime(usageDay(2030, 1, 1)), usageTime(usageDay(2030, 12, 31)))!.net,
       closeTo(270, 0.02),
     );
   });

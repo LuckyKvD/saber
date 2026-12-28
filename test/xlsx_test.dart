@@ -281,20 +281,20 @@ void main() {
     });
     final r = XlsxImport.parse(bytes);
     final w = r.workbook;
-    expect(w.sheets[0].condRules.length, 3);
+    expect(w.sheets[0].condRules.length, 4);
     expect(w.condAt(0, 0, 0)?.fill, 0xFFFFC7CE);
     expect(w.condAt(0, 0, 0)?.bold, true);
     expect(w.condAt(0, 1, 0)?.color, 0xFF9C0006);
     expect(w.condAt(0, 0, 1)?.fill, 0xFFC6EFCE);
     expect(w.condAt(0, 1, 2)?.fill, 0xFFFFC7CE);
-    expect(r.notes.any((n) => n.contains('Datenbalken')), isTrue);
+    expect(w.sheets[0].condRules.last.type, 'bar');
 
     // Rückweg: Export und erneuter Import behalten die Regeln.
     final again = XlsxImport.parse(XlsxExport.build(w)).workbook;
-    expect(again.sheets[0].condRules.length, 3);
+    expect(again.sheets[0].condRules.length, 4);
     expect(again.condAt(0, 0, 0)?.fill, 0xFFFFC7CE);
     expect(again.condAt(0, 0, 1)?.fill, 0xFFC6EFCE);
-    expect(again.sheets[0].condRules.last.type, 'scale');
+    expect(again.sheets[0].condRules.last.type, 'bar');
   });
 
   test('Excel-Datei lesen: Inline-Text, der wie Zahl/Formel aussieht, bleibt Text', () {

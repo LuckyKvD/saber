@@ -2731,3 +2731,10 @@ Bereich im Organizer. Vier Zähler (Gas, Strom Abnahme, Strom Einlieferung, Wass
 - Tarife: Preisbestandteile mit „gültig ab“, Abschläge, Boni, Rechnungsprüfung, Stand zum Stichtag, Kündigungstermine für Gas und Strom. Ohne Tarife unsichtbar.
 - Export: Excel mit verknüpften Diagrammen oder PDF (A4, mit Fotos), in die Ablage oder extern.
 - Abgleich: eigener Ordner `_Verbrauch`, je Gerät eine verschlüsselte Datei; in der Gesamtsicherung enthalten.
+- Vertragsdaten-CSV (erkannt an der Kopfzeile, Formatversion 1): Verträge, Fristen, Preise, Umrechnung, Abschläge, Boni, Zählerwechsel und Ablesungen. Vorschau je Vertrag, Abweichungen nur auf ausdrückliche Auswahl, zweites Einlesen ohne Doppelte, Zurücknehmen im Menü (seither Geändertes bleibt). „Abrechnung JJJJ“ in der Notiz meint das Abrechnungsjahr, das in JJJJ endet. Jede Kostenposition wird auf Cent gerundet; fehlende Preise werden gemeldet statt geraten.
+
+## Tabelle: Änderungen aufzeichnen
+
+Menü (⋮) → „Änderungen aufzeichnen“. Feder merkt sich den Stand; geänderte Zellen bekommen einen Rahmen, „Änderungen prüfen“ nimmt sie einzeln oder alle an oder lehnt sie ab. Aufgezeichnet werden Inhalte, keine Formate, ohne Autor und Uhrzeit. Gelöschte Zeilen, Spalten und Blätter werden nur vermerkt (zurück mit „Rückgängig“). Die Markierungen bleiben in Feder; Excel zeigt sie nicht.
+
+Das Dreipunkte-Menü ist in Dokumente und Tabelle gleich geordnet: Suchen, Kommentare, Änderungen, Bearbeiten, Rechtschreibung und KI, Ausgabe.
