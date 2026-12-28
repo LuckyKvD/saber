@@ -49,25 +49,12 @@ void _expectSame(FederDoc doc) {
   }
 }
 
-void _dump(String name, List<int> bytes) {
-  final t = base64Encode(bytes);
-  for (var i = 0; i < t.length; i += 800) {
-    // ignore: avoid_print
-    print('DUMP $name ${t.substring(i, i + 800 > t.length ? t.length : i + 800)}');
-  }
-}
-
 void main() {
   test('ODT: Inhaltsverzeichnis und Inhalt nennen dieselbe Version (sonst lehnt LibreOffice die Datei ab)', () {
     final zip = ZipDecoder().decodeBytes(OdtExport.build(_sample()));
     String part(String n) => utf8.decode(zip.findFile(n)!.content as List<int>);
     expect(part('META-INF/manifest.xml'), contains('manifest:version="1.3"'));
     expect(part('content.xml'), contains('office:version="1.3"'));
-  });
-
-  test('Ausgabe zum Gegenprüfen', () {
-    _dump('odt', OdtExport.build(_sample()));
-    _dump('docx', DocxExport.bytes(_sample()));
   });
 
   test('Feder-Format behält Textfelder und Formen', () {
