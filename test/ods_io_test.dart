@@ -4,12 +4,97 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/odf/odf_common.dart';
 import 'package:saber/data/odf/ods_io.dart';
+import 'package:saber/data/sheet/sheet_chart.dart';
+import 'package:saber/data/sheet/sheet_cond.dart';
+import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
+import 'package:saber/data/sheet/sheet_validation.dart';
 import 'package:saber/data/sheet/sheet_model.dart';
 
 Workbook _roundtrip(Workbook wb) => OdsImport.parse(OdsExport.build(wb)).workbook;
 
 void main() {
+  test('Regeln, Filter, Namen, Fixierung, Links, Schutz und Diagramme überstehen den Rundlauf', () {
+    final wb = Workbook();
+    final s = wb.sheets.first;
+    var r = 0;
+    for (final row in const [
+      ['Monat', 'A', 'B'],
+      ['Jan', '1', '4'],
+      ['Feb', '2', '5'],
+      ['Mär', '3', '6'],
+    ]) {
+      for (var c = 0; c < row.length; c++) {
+        s.cells[Sheet.key(c, r)] = SheetCell(row[c], c == 1 && r == 1 ? const CellStyle(unlocked: true) : CellStyle.none);
+      }
+      r++;
+    }
+    const red = CondFmt(fill: 0xFFFF0000, bold: true);
+    CondRule rule(String type, {String op = '', List<String>? args, int row = 0}) =>
+        CondRule(c1: 0, r1: 10 + row, c2: 1, r2: 12 + row, type: type, op: op, args: args, fmt: red);
+    s.condRules.addAll([
+      rule('cell', op: 'gt', args: ['1'], row: 0),
+      rule('cell', op: 'between', args: ['1', '2,5'], row: 3),
+      rule('text', op: 'begins', args: ['J'], row: 6),
+      rule('expr', args: ['SUMME(A1;B1)>3'], row: 9),
+      rule('top', op: 'bottom', row: 12),
+      rule('avg', op: 'below', row: 15),
+      rule('dup', op: 'unique', row: 18),
+      rule('blank', op: 'blank', row: 21),
+      CondRule(c1: 2, r1: 1, c2: 2, r2: 3, type: 'scale', colors: [0xFF00FF00, 0xFFFF0000], kinds: ['min', 'max'], vals: ['', '']),
+    ]);
+    s.validations.addAll([
+      DataValidation(c1: 4, r1: 1, c2: 4, r2: 3, a: 'ja;nein'),
+      DataValidation(c1: 5, r1: 1, c2: 6, r2: 2, kind: 'whole', a: '1', b: '10', stop: false, message: 'Nur 1 bis 10'),
+      DataValidation(c1: 7, r1: 1, c2: 7, r2: 1, kind: 'date', op: 'gt', a: '01.02.2026'),
+      DataValidation(c1: 8, r1: 1, c2: 8, r2: 1, kind: 'len', op: 'le', a: '3'),
+    ]);
+    s.links[Sheet.key(0, 6)] = 'https://example.org/x';
+    s.links[Sheet.key(1, 6)] = '#Tabelle1!B2';
+    s.freezeCols = 1;
+    s.freezeRows = 1;
+    s.filter = SheetFilter(0, 0, 2, 3, {
+      0: {'Mär'},
+    });
+    s.protected = true;
+    s.protectHash = Sheet.passwordHash('geheim');
+    s.rowBreaks.add(5);
+    s.colBreaks.add(3);
+    expect(wb.setName('Werte', wb.refText(0, 1, 1, 1, 3)), isTrue);
+    s.charts.addAll([
+      SheetChart(type: 'column', c1: 0, r1: 0, c2: 2, r2: 3, title: 'Titel'),
+      SheetChart(type: 'bar', c1: 0, r1: 0, c2: 2, r2: 3, legend: false),
+      SheetChart(type: 'line', c1: 0, r1: 0, c2: 2, r2: 3, byRows: true),
+      SheetChart(type: 'pie', c1: 0, r1: 0, c2: 1, r2: 3),
+    ]);
+
+    final result = OdsImport.parse(OdsExport.build(wb));
+    final b = result.workbook.sheets.first;
+    expect(b.condRules.map((x) => x.label).toList(), s.condRules.map((x) => x.label).toList());
+    expect(b.condRules.first.fmt, red);
+    expect(b.validations.map((v) => '${v.c1},${v.r1},${v.c2},${v.r2},${v.kind},${v.op},${v.a},${v.stop},${v.message}').toSet(), {
+      '4,1,4,3,list,between,ja;nein,true,',
+      '5,1,6,2,whole,between,1,false,Nur 1 bis 10',
+      '7,1,7,1,date,gt,01.02.2026,true,',
+      '8,1,8,1,len,le,3,true,',
+    });
+    expect(b.links, s.links);
+    expect([b.freezeCols, b.freezeRows], [1, 1]);
+    expect(b.filter!.hide, {
+      0: {'Mär'},
+    });
+    expect(b.hiddenRows, isEmpty);
+    expect(b.protected, isTrue);
+    expect(b.protectHash, s.protectHash);
+    expect(b.at(1, 1)!.style.unlocked, isTrue);
+    expect(b.rowBreaks, {5});
+    expect(b.colBreaks, {3});
+    expect(result.workbook.names, wb.names);
+    String chart(SheetChart c) => '${c.type},${c.c1},${c.r1},${c.c2},${c.r2},${c.header},${c.labels},${c.byRows},${c.legend},${c.title}';
+    expect(b.charts.map(chart).toList(), s.charts.map(chart).toList());
+    expect(result.notes, isEmpty);
+  });
+
   group('Formelumwandlung', () {
     test('nach ODF', () {
       expect(toOdfFormula('SUM(A1:B2,C3)'), 'of:=SUM([.A1:.B2];[.C3])');

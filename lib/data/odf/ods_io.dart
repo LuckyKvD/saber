@@ -3,6 +3,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:saber/data/odf/odf_common.dart';
+import 'package:saber/data/odf/ods_features.dart';
+import 'package:saber/data/sheet/sheet_cond.dart';
+import 'package:saber/data/sheet/sheet_filter.dart';
+import 'package:saber/data/sheet/sheet_validation.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
 import 'package:saber/data/sheet/sheet_image.dart';
@@ -145,6 +149,13 @@ class _OdsReader {
   final cellStyles = <String, _Sty>{};
   final colWidths = <String, double>{};
   final rowHeights = <String, double>{};
+  final rowBreakStyles = <String>{};
+  final colBreakStyles = <String>{};
+  final validationRules = <String, DataValidation>{};
+  /// Zellstreifen je Gültigkeitsregel des Blatts, das gerade gelesen wird.
+  final _validationRuns = <String, List<OdsRange>>{};
+  final _filterRows = <Sheet, Set<int>>{};
+  var _condSkipped = 0, _chartsSkipped = 0, _lockedByPassword = 0;
   final numFmts = <String, NumFmt>{};
   final _resolved = <String, CellStyle>{};
   var _fallbacks = 0;
@@ -173,18 +184,38 @@ class _OdsReader {
       for (final f in odfChildren(odfChild(t, 'shapes'), 'frame')) {
         _frames.add((f, null, null));
       }
+      if (odfAttr(t, 'protected') == 'true') {
+        sh.protected = true;
+        final key = odfAttr(t, 'protection-key');
+        if (key != null) {
+          final bytes = base64Decode(key);
+          if (bytes.length == 2) {
+            sh.protectHash = ((bytes[0] << 8) | bytes[1]).toRadixString(16).toUpperCase().padLeft(4, '0');
+          } else {
+            _lockedByPassword++;
+          }
+        }
+      }
+      _validationRuns.clear();
       _readSheet(sh, t);
       _placeImages(sh);
+      _condSkipped += readConditions(sh, t, _condFmt);
+      for (final e in _validationRuns.entries) {
+        final rule = validationRules[e.key];
+        if (rule == null) continue;
+        for (final r in mergeRuns(e.value)) {
+          sh.validations.add(rule.copyAt(r.c1, r.r1, r.c2, r.r2));
+        }
+      }
     }
     if (wb.sheets.isEmpty) wb.sheets.add(Sheet('Tabelle1'));
-    for (final d in content.descendantElements) {
-      final n = d.name.local;
-      if (n == 'conditional-formats') _unsupported.add('bedingte Formatierung');
-      if (n == 'content-validations') _unsupported.add('Gültigkeitsregeln');
-      if (n == 'chart' || (n == 'object' && odfAttr(d, 'href') != null)) _unsupported.add('Diagramme');
-      if (n == 'database-ranges') _unsupported.add('Datenbereiche und Filter');
-      if (n == 'named-expressions') _unsupported.add('benannte Bereiche');
-    }
+    final namesSkipped = readNamedRanges(wb, body);
+    _readFilters(wb, body);
+    readFreeze(wb, pkg.xml('settings.xml'));
+    if (_condSkipped > 0) notes.add('$_condSkipped bedingte Formatierung(en) wurden nicht übernommen.');
+    if (_chartsSkipped > 0) notes.add('$_chartsSkipped Diagramm(e) wurden nicht übernommen (Art oder Datenbereich wird nicht unterstützt).');
+    if (namesSkipped > 0) notes.add('$namesSkipped benannte(r) Bereich(e) wurden nicht übernommen.');
+    if (_lockedByPassword > 0) notes.add('Der Blattschutz bleibt, sein Kennwort wurde nicht übernommen.');
     if (_unsupported.isNotEmpty) notes.add('Nicht übernommen: ${(_unsupported.toList()..sort()).join(', ')}.');
     if (_fallbacks > 0) notes.add('$_fallbacks Formel(n) ließen sich nicht übernehmen; stattdessen steht der zuletzt berechnete Wert in der Zelle.');
     if (_merged > 0) notes.add('$_merged verbundene Bereiche wurden übernommen.');
@@ -199,10 +230,54 @@ class _OdsReader {
     return XlsxImportResult(wb, notes, summary: summary);
   }
 
+  CondFmt _condFmt(String style) {
+    final s = _style(style);
+    return CondFmt(fill: s.fill, color: s.color, bold: s.bold, italic: s.italic, strike: s.strike, underline: s.underline > 0);
+  }
+
+  void _readFilters(Workbook wb, XmlElement body) {
+    for (final d in odfChildren(odfChild(body, 'database-ranges'), 'database-range')) {
+      final r = parseOdsAddresses(odfAttr(d, 'target-range-address')).firstOrNull;
+      final si = r == null ? -1 : wb.sheets.indexWhere((s) => s.name == r.sheet);
+      if (r == null || si < 0 || odfAttr(d, 'display-filter-buttons') != 'true') continue;
+      final filter = SheetFilter(r.c1, r.r1, r.c2, r.r2);
+      for (final c in d.descendantElements.where((e) => e.name.local == 'filter-condition')) {
+        final col = r.c1 + (int.tryParse(odfAttr(c, 'field-number') ?? '') ?? -1);
+        if (col < r.c1 || col > r.c2 || odfAttr(c, 'operator') != '=') {
+          _unsupported.add('besondere Filterbedingungen');
+          continue;
+        }
+        final shown = {for (final i in odfChildren(c, 'filter-set-item')) odfAttr(i, 'value') ?? ''};
+        if (shown.isEmpty) shown.add(odfAttr(c, 'value') ?? '');
+        final hide = <String>{};
+        for (var row = r.r1 + 1; row <= math.min(r.r2, wb.sheets[si].maxRow); row++) {
+          final t = wb.displayAt(si, col, row);
+          if (!shown.contains(t)) hide.add(t);
+        }
+        if (hide.isNotEmpty) filter.hide[col] = hide;
+      }
+      wb.sheets[si].filter = filter;
+    }
+    // Vom Filter ausgeblendete Zeilen bleiben nur ohne Filter von Hand ausgeblendet.
+    for (final e in _filterRows.entries) {
+      if (e.key.filter == null || !e.key.filter!.active) e.key.hiddenRows.addAll(e.value);
+    }
+  }
+
   // ---------------------------------------------------------------- Stile
 
   void _loadStyles(XmlElement? root) {
     if (root == null) return;
+    for (final v in root.descendantElements.where((e) => e.name.local == 'content-validation')) {
+      final name = odfAttr(v, 'name');
+      final rule = validationFromXml(v);
+      if (name == null) continue;
+      if (rule == null) {
+        _unsupported.add('einzelne Gültigkeitsregeln');
+      } else {
+        validationRules[name] = rule;
+      }
+    }
     for (final s in root.descendantElements) {
       if (s.name.local != 'style' || odfAttr(s, 'family') != 'graphic') continue;
       final props = odfChild(s, 'graphic-properties');
@@ -222,9 +297,11 @@ class _OdsReader {
             if (fam == 'table-column') {
               final w = odfCm(odfAttr(odfChild(s, 'table-column-properties'), 'column-width'));
               if (w != null) colWidths[name] = _cmToColPx(w);
+              if (odfAttr(odfChild(s, 'table-column-properties'), 'break-before') == 'page') colBreakStyles.add(name);
             } else if (fam == 'table-row') {
               final h = odfPt(odfAttr(odfChild(s, 'table-row-properties'), 'row-height'));
               if (h != null) rowHeights[name] = _ptToRowPx(h);
+              if (odfAttr(odfChild(s, 'table-row-properties'), 'break-before') == 'page') rowBreakStyles.add(name);
             } else if (fam == 'table-cell') {
               final st = _Sty()
                 ..parent = odfAttr(s, 'parent-style-name')
@@ -239,6 +316,8 @@ class _OdsReader {
                 st.para[a.name.local] = a.value;
               }
               cellStyles[name] = st;
+              final shown = odfAttr(s, 'display-name');
+              if (shown != null) cellStyles[shown] = st;
             }
           case 'number-style' || 'percentage-style' || 'currency-style' || 'date-style':
             numFmts[name] = _numFmt(s);
@@ -310,6 +389,7 @@ class _OdsReader {
       underline: u == null || u == 'none' ? 0 : (text['text-underline-type'] == 'double' ? 2 : 1),
       strike: st != null && st != 'none',
       wrap: cell['wrap-option'] == 'wrap',
+      unlocked: cell['cell-protect'] == 'none',
       fill: fillS == null ? null : 0xFF000000 | int.parse(fillS.substring(1), radix: 16),
       color: colS == null || colS == '#000000' ? null : 0xFF000000 | int.parse(colS.substring(1), radix: 16),
       size: sz != null && (sz - 11).abs() > 0.01 ? sz : null,
@@ -346,6 +426,7 @@ class _OdsReader {
         if (n == 'table-column') {
           final rep = int.tryParse(odfAttr(c, 'number-columns-repeated') ?? '') ?? 1;
           final w = colWidths[odfAttr(c, 'style-name')];
+          if (col > 0 && colBreakStyles.contains(odfAttr(c, 'style-name'))) sh.colBreaks.add(col);
           for (var i = 0; i < rep && col < maxSheetCols; i++) {
             if (w != null && col < 200) sh.colWidths[col] = w;
             col++;
@@ -363,6 +444,8 @@ class _OdsReader {
         final n = r.name.local;
         if (n == 'table-row') {
           final rep = int.tryParse(odfAttr(r, 'number-rows-repeated') ?? '') ?? 1;
+          _noteValidations(r, row, rep);
+          if (row > 0 && rowBreakStyles.contains(odfAttr(r, 'style-name'))) sh.rowBreaks.add(row);
           final isEmpty = !r.childElements.any((c) => c.attributes.any((a) => a.name.local == 'value-type') || odfAttr(c, 'style-name') != null || odfAttr(c, 'formula') != null || odfChild(c, 'frame') != null);
           if (isEmpty) {
             row += rep;
@@ -382,10 +465,29 @@ class _OdsReader {
     rows(table);
   }
 
+  void _noteValidations(XmlElement tr, int row, int rows) {
+    var col = 0;
+    for (final tc in tr.childElements) {
+      final rep = int.tryParse(odfAttr(tc, 'number-columns-repeated') ?? '') ?? 1;
+      final name = odfAttr(tc, 'content-validation-name');
+      if (name != null && col < maxSheetCols && row < maxSheetRows) {
+        (_validationRuns[name] ??= []).add((
+          sheet: null,
+          c1: col,
+          r1: row,
+          c2: math.min(col + rep, maxSheetCols) - 1,
+          r2: math.min(row + rows, maxSheetRows) - 1,
+        ));
+      }
+      col += rep;
+    }
+  }
+
   void _readRow(Sheet sh, XmlElement tr, int row) {
     final h = rowHeights[odfAttr(tr, 'style-name')];
     if (h != null) sh.rowHeights[row] = h;
-    if (odfAttr(tr, 'visibility') == 'collapse' || odfAttr(tr, 'visibility') == 'filter') sh.hiddenRows.add(row);
+    if (odfAttr(tr, 'visibility') == 'collapse') sh.hiddenRows.add(row);
+    if (odfAttr(tr, 'visibility') == 'filter') (_filterRows[sh] ??= {}).add(row);
     var col = 0;
     for (final tc in tr.childElements) {
       final n = tc.name.local;
@@ -425,6 +527,9 @@ class _OdsReader {
         if (raw.isNotEmpty || !style.isDefault) {
           sh.cells[Sheet.key(c, row)] = SheetCell(raw, style);
         }
+        final href = tc.descendantElements.where((e) => e.name.local == 'a').firstOrNull;
+        final link = href == null ? null : linkFromOdf(odfAttr(href, 'href') ?? '');
+        if (link != null) sh.links[Sheet.key(c, row)] = link;
         if ((cs > 1 || rs > 1) && k == 0) {
           sh.merges.add(MergeRange(c, row, math.min(c + cs - 1, maxSheetCols - 1), row + rs - 1));
           _merged++;
@@ -446,6 +551,11 @@ class _OdsReader {
     // Länge (cm, mm, in, pt) in Blattpunkte.
     double px(String? v) => (odfPt(v) ?? 0) * 2;
     for (final (frame, col, row) in _frames) {
+      final object = odfAttr(odfChild(frame, 'object'), 'href');
+      if (object != null) {
+        _placeChart(sh, frame, object, px(odfAttr(frame, 'x')) + (col == null ? 0 : start(sh.colWidths, col, 96)), px(odfAttr(frame, 'y')) + (row == null ? 0 : start(sh.rowHeights, row, 30)), px);
+        continue;
+      }
       final href = odfAttr(odfChild(frame, 'image'), 'href');
       if (href == null) continue;
       final path = href.startsWith('./') ? href.substring(2) : href;
@@ -483,6 +593,26 @@ class _OdsReader {
       }
       sh.images.add(image);
     }
+  }
+
+  void _placeChart(Sheet sh, XmlElement frame, String href, double x, double y, double Function(String?) px) {
+    final dir = href.startsWith('./') ? href.substring(2) : href;
+    final doc = pkg.xml('$dir/content.xml');
+    final chart = doc == null ? null : chartFromXml(doc, sh.name);
+    if (chart == null) {
+      _chartsSkipped++;
+      return;
+    }
+    final w = px(odfAttr(frame, 'width')), h = px(odfAttr(frame, 'height'));
+    chart
+      ..x = x
+      ..y = y;
+    if (w > 0 && h > 0) {
+      chart
+        ..w = w
+        ..h = h;
+    }
+    sh.charts.add(chart);
   }
 
   String _cellText(XmlElement tc) {
@@ -566,14 +696,16 @@ abstract class OdsExport {
   static Uint8List build(Workbook wb) {
     final w = _OdsWriter(wb);
     final sheets = [for (var i = 0; i < wb.sheets.length; i++) w.sheet(i)];
+    final tail = '${namedRangesXml(wb)}${databaseRangesXml(wb)}';
     final content =
         '$odfXmlHead<office:document-content $odfNs xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" office:version="1.3">'
         '<office:automatic-styles>${w.autoStyles()}</office:automatic-styles>'
-        '<office:body><office:spreadsheet>${sheets.join()}</office:spreadsheet></office:body></office:document-content>';
+        '<office:body><office:spreadsheet>${w.validationsXml()}${sheets.join()}$tail</office:spreadsheet></office:body></office:document-content>';
     final styles =
         '$odfXmlHead<office:document-styles $odfNs office:version="1.3"><office:styles>'
         '<style:default-style style:family="table-cell"><style:text-properties fo:font-family="Arial" fo:font-size="11pt"/></style:default-style>'
         '<style:style style:name="Default" style:family="table-cell"/>'
+        '${w.condStyles()}'
         '</office:styles></office:document-styles>';
     final parts = <String, List<int>>{
       'content.xml': utf8.encode(content),
@@ -583,7 +715,14 @@ abstract class OdsExport {
       ),
     };
     parts.addAll(w.pictures);
-    parts['META-INF/manifest.xml'] = utf8.encode(odfManifest(odsMime, parts.keys));
+    parts.addAll(w.objects);
+    parts['settings.xml'] = utf8.encode(settingsXml(wb));
+    var manifest = odfManifest(odsMime, parts.keys);
+    if (w.objectDirs.isNotEmpty) {
+      final dirs = [for (final d in w.objectDirs) '<manifest:file-entry manifest:full-path="$d/" manifest:media-type="application/vnd.oasis.opendocument.chart"/>'].join();
+      manifest = manifest.replaceFirst('</manifest:manifest>', '$dirs</manifest:manifest>');
+    }
+    parts['META-INF/manifest.xml'] = utf8.encode(manifest);
     return OdfPackage.build(odsMime, parts);
   }
 }
@@ -594,15 +733,59 @@ class _OdsWriter {
   final _cellStyles = <String, String>{};
   final _cellStyleXml = <String>[];
   final _numStyles = <NumFmt, String>{};
-  final _colStyles = <double, String>{};
-  final _rowStyles = <double, String>{};
+  final _colStyles = <(double?, bool), String>{};
+  final _rowStyles = <(double?, bool), String>{};
+  final _condStyles = <String, (String, CondFmt)>{};
+  final _validations = <String>[];
+  final objects = <String, List<int>>{};
+  final objectDirs = <String>[];
+
+  String _condStyle(CondFmt f) => _condStyles.putIfAbsent(jsonEncode(f.toJson()), () => ('cf${_condStyles.length + 1}', f)).$1;
+
+  String condStyles() {
+    final b = StringBuffer();
+    for (final (name, f) in _condStyles.values) {
+      final text = StringBuffer();
+      if (f.color != null) text.write(' fo:color="${_hex(f.color!)}"');
+      if (f.bold) text.write(' fo:font-weight="bold"');
+      if (f.italic) text.write(' fo:font-style="italic"');
+      if (f.underline) text.write(' style:text-underline-style="solid"');
+      if (f.strike) text.write(' style:text-line-through-style="solid"');
+      b.write(
+        '<style:style style:name="$name" style:family="table-cell" style:parent-style-name="Default">'
+        '${f.fill == null ? '' : '<style:table-cell-properties fo:background-color="${_hex(f.fill!)}"/>'}'
+        '${text.isEmpty ? '' : '<style:text-properties$text/>'}</style:style>',
+      );
+    }
+    return b.toString();
+  }
+
+  String validationsXml() => _validations.isEmpty ? '' : '<table:content-validations>${_validations.join()}</table:content-validations>';
+
+  /// Diagramme als eingebettete Objekte.
+  String _chartFrames(int si) {
+    final b = StringBuffer();
+    String cm(double px) => '${(px / 2 * 2.54 / 72).toStringAsFixed(4)}cm';
+    for (final c in wb.sheets[si].charts) {
+      final dir = 'Object ${objectDirs.length + 1}';
+      objectDirs.add(dir);
+      objects['$dir/content.xml'] = utf8.encode(chartContentXml(wb, si, c));
+      objects['$dir/styles.xml'] = utf8.encode('$odfXmlHead<office:document-styles $odfNs office:version="1.3"/>');
+      b.write(
+        '<draw:frame draw:name="Diagramm ${objectDirs.length}" svg:x="${cm(c.x)}" svg:y="${cm(c.y)}" svg:width="${cm(c.w)}" svg:height="${cm(c.h)}">'
+        '<draw:object xlink:href="./$dir" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>',
+      );
+    }
+    return b.toString();
+  }
   final _graphicStyles = <String>[];
   final pictures = <String, List<int>>{};
 
   /// Bilder frei auf dem Blatt, mit Drehung und Zuschnitt.
   String _shapes(int si) {
     final images = wb.sheets[si].images;
-    if (images.isEmpty) return '';
+    final charts = _chartFrames(si);
+    if (images.isEmpty && charts.isEmpty) return '';
     String cm(double px) => '${(px / 2 * 2.54 / 72).toStringAsFixed(4)}cm';
     final b = StringBuffer('<table:shapes>');
     for (var n = 0; n < images.length; n++) {
@@ -631,6 +814,7 @@ class _OdsWriter {
         '<draw:image xlink:href="$name" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>',
       );
     }
+    b.write(charts);
     b.write('</table:shapes>');
     return b.toString();
   }
@@ -640,8 +824,8 @@ class _OdsWriter {
 
   String _numStyle(NumFmt f) => _numStyles.putIfAbsent(f, () => 'N${_numStyles.length + 1}');
 
-  String _colStyle(double px) => _colStyles.putIfAbsent(px, () => 'co${_colStyles.length + 1}');
-  String _rowStyle(double px) => _rowStyles.putIfAbsent(px, () => 'ro${_rowStyles.length + 1}');
+  String _colStyle(double? px, bool brk) => _colStyles.putIfAbsent((px, brk), () => 'co${_colStyles.length + 1}');
+  String _rowStyle(double? px, bool brk) => _rowStyles.putIfAbsent((px, brk), () => 'ro${_rowStyles.length + 1}');
 
   String? _cellStyle(CellStyle s) {
     if (s.isDefault) return null;
@@ -655,6 +839,7 @@ class _OdsWriter {
     final cellProps = StringBuffer();
     if (s.fill != null) cellProps.write(' fo:background-color="${_hex(s.fill!)}"');
     if (s.wrap) cellProps.write(' fo:wrap-option="wrap"');
+    if (s.unlocked) cellProps.write(' style:cell-protect="none"');
     if (s.border != 0) {
       final color = _hex(s.borderColor ?? s.color ?? 0xFF000000);
       String b(int shift, String attr) {
@@ -713,10 +898,18 @@ class _OdsWriter {
       b.write(_numberXml(e.key, e.value));
     }
     for (final e in _colStyles.entries) {
-      b.write('<style:style style:name="${e.value}" style:family="table-column"><style:table-column-properties style:column-width="${_n(_colPxToCm(e.key))}cm"/></style:style>');
+      final (px, brk) = e.key;
+      b.write(
+        '<style:style style:name="${e.value}" style:family="table-column"><style:table-column-properties'
+        '${brk ? ' fo:break-before="page"' : ''}${px == null ? '' : ' style:column-width="${_n(_colPxToCm(px))}cm"'}/></style:style>',
+      );
     }
     for (final e in _rowStyles.entries) {
-      b.write('<style:style style:name="${e.value}" style:family="table-row"><style:table-row-properties style:row-height="${_n(_rowPxToPt(e.key))}pt" style:use-optimal-row-height="false"/></style:style>');
+      final (px, brk) = e.key;
+      b.write(
+        '<style:style style:name="${e.value}" style:family="table-row"><style:table-row-properties'
+        '${brk ? ' fo:break-before="page"' : ''}${px == null ? '' : ' style:row-height="${_n(_rowPxToPt(px))}pt" style:use-optimal-row-height="false"'}/></style:style>',
+      );
     }
     b.writeAll(_cellStyleXml);
     b.writeAll(_graphicStyles);
@@ -726,20 +919,53 @@ class _OdsWriter {
   String sheet(int si) {
     final sh = wb.sheets[si];
     final b = StringBuffer('<table:table table:name="${odfEsc(sh.name)}"');
-    if (sh.protected) b.write(' table:protected="true"');
+    if (sh.protected) {
+      b.write(' table:protected="true"');
+      final key = protectionKey(sh.protectHash);
+      if (key != null) {
+        b.write(' table:protection-key="$key" table:protection-key-digest-algorithm="http://docs.oasis-open.org/office/ns/table/legacy-hash-excel"');
+      }
+    }
     b.write('>');
     b.write(_shapes(si));
     final maxCol = sh.maxCol;
     final maxRow = sh.maxRow;
     final hidden = wb.hiddenRowSet(si);
-    if (maxCol < 0 && maxRow < 0 && sh.colWidths.isEmpty) {
-      b.write('<table:table-column table:default-cell-style-name="Default"/><table:table-row><table:table-cell/></table:table-row></table:table>');
+    if (maxCol < 0 && maxRow < 0 && sh.colWidths.isEmpty && sh.validations.isEmpty && sh.links.isEmpty) {
+      b.write('<table:table-column table:default-cell-style-name="Default"/><table:table-row><table:table-cell/></table:table-row>');
+      b.write(condXml(sh, _condStyle));
+      b.write('</table:table>');
       return b.toString();
     }
-    final lastCol = math.max(maxCol, sh.colWidths.keys.fold<int>(-1, math.max));
+    // Gültigkeitsregeln: je Zelle vermerkt; sehr große Bereiche werden begrenzt.
+    final rules = <(DataValidation, int, String)>[];
+    for (final v in sh.validations) {
+      final condition = validationCondition(v);
+      if (condition == null) continue;
+      final name = 'val${_validations.length + 1}';
+      final base = "'${sh.name.replaceAll("'", "''")}'.${colNameOf(v.c1)}${v.r1 + 1}";
+      _validations.add(
+        '<table:content-validation table:name="$name" table:condition="${odfEsc(condition)}" table:allow-empty-cell="${v.allowBlank}" table:base-cell-address="${odfEsc(base)}">'
+        '<table:error-message table:message-type="${v.stop ? 'stop' : 'warning'}" table:display="true">'
+        '${v.message.isEmpty ? '' : '<text:p>${odfText(v.message)}</text:p>'}</table:error-message></table:content-validation>',
+      );
+      rules.add((v, math.min(v.r2, math.max(maxRow, v.r1) + 999), name));
+    }
+    String? ruleAt(int c, int r) {
+      for (final (v, last, name) in rules) {
+        if (c >= v.c1 && c <= v.c2 && r >= v.r1 && r <= last) return name;
+      }
+      return null;
+    }
+
+    var lastCol = math.max(maxCol, sh.colWidths.keys.fold<int>(-1, math.max));
+    lastCol = sh.links.keys.fold(lastCol, (a, k) => math.max(a, Sheet.colOf(k)));
+    lastCol = sh.colBreaks.fold(lastCol, math.max);
+    lastCol = rules.fold(lastCol, (a, r) => math.max(a, math.min(r.$1.c2, a + 200)));
     for (var c = 0; c <= lastCol; c++) {
       final w = sh.colWidths[c];
-      b.write('<table:table-column${w == null ? '' : ' table:style-name="${_colStyle(w)}"'} table:default-cell-style-name="Default"/>');
+      final brk = sh.colBreaks.contains(c);
+      b.write('<table:table-column${w == null && !brk ? '' : ' table:style-name="${_colStyle(w, brk)}"'} table:default-cell-style-name="Default"/>');
     }
     // Verbundene Bereiche: Hauptzelle → Ausdehnung; übrige Zellen → verdeckt
     final master = <int, MergeRange>{};
@@ -752,7 +978,10 @@ class _OdsWriter {
         }
       }
     }
-    final lastRow = math.max(maxRow, sh.merges.fold<int>(-1, (a, m) => math.max(a, m.r2)));
+    var lastRow = math.max(maxRow, sh.merges.fold<int>(-1, (a, m) => math.max(a, m.r2)));
+    lastRow = sh.links.keys.fold(lastRow, (a, k) => math.max(a, Sheet.rowOf(k)));
+    lastRow = sh.rowBreaks.fold(lastRow, math.max);
+    lastRow = rules.fold(lastRow, (a, r) => math.max(a, r.$2));
     var gapRows = 0;
     void flushGap() {
       if (gapRows > 0) {
@@ -764,17 +993,18 @@ class _OdsWriter {
     for (var r = 0; r <= lastRow; r++) {
       final keys = <int>[
         for (var c = 0; c <= lastCol; c++)
-          if (sh.cells.containsKey(Sheet.key(c, r)) || covered.contains(Sheet.key(c, r)) || master.containsKey(Sheet.key(c, r))) c,
+          if (sh.cells.containsKey(Sheet.key(c, r)) || covered.contains(Sheet.key(c, r)) || master.containsKey(Sheet.key(c, r)) || sh.links.containsKey(Sheet.key(c, r)) || ruleAt(c, r) != null) c,
       ];
       final h = sh.rowHeights[r];
-      if (keys.isEmpty && h == null && !hidden.contains(r)) {
+      final brk = sh.rowBreaks.contains(r);
+      if (keys.isEmpty && h == null && !brk && !hidden.contains(r)) {
         gapRows++;
         continue;
       }
       flushGap();
       b.write('<table:table-row');
-      if (h != null) b.write(' table:style-name="${_rowStyle(h)}"');
-      if (hidden.contains(r)) b.write(' table:visibility="collapse"');
+      if (h != null || brk) b.write(' table:style-name="${_rowStyle(h, brk)}"');
+      if (hidden.contains(r)) b.write(' table:visibility="${sh.hiddenRows.contains(r) ? 'collapse' : 'filter'}"');
       b.write('>');
       var c = 0;
       for (final k in keys) {
@@ -785,7 +1015,7 @@ class _OdsWriter {
         if (covered.contains(key)) {
           b.write('<table:covered-table-cell/>');
         } else {
-          b.write(_cell(si, sh, k, r, master[key]));
+          b.write(_cell(si, sh, k, r, master[key], ruleAt(k, r)));
         }
         c = k + 1;
       }
@@ -795,25 +1025,32 @@ class _OdsWriter {
       b.write('</table:table-row>');
     }
     flushGap();
+    b.write(condXml(sh, _condStyle));
     b.write('</table:table>');
     return b.toString();
   }
 
-  String _cell(int si, Sheet sh, int c, int r, MergeRange? m) {
+  String _cell(int si, Sheet sh, int c, int r, MergeRange? m, String? rule) {
     final cell = sh.at(c, r) ?? SheetCell('');
     final style = _cellStyle(cell.style);
     final attrs = StringBuffer();
     if (style != null) attrs.write(' table:style-name="$style"');
+    if (rule != null) attrs.write(' table:content-validation-name="$rule"');
+    final link = sh.links[Sheet.key(c, r)];
+    String anchor(String t) => link == null ? odfText(t) : '<text:a xlink:type="simple" xlink:href="${odfEsc(linkToOdf(link))}">${odfText(t)}</text:a>';
     if (m != null) {
       final cs = m.c2 - m.c1 + 1, rs = m.r2 - m.r1 + 1;
       if (cs > 1) attrs.write(' table:number-columns-spanned="$cs"');
       if (rs > 1) attrs.write(' table:number-rows-spanned="$rs"');
     }
-    if (cell.raw.isEmpty) return '<table:table-cell$attrs/>';
+    if (cell.raw.isEmpty) {
+      if (link == null) return '<table:table-cell$attrs/>';
+      return '<table:table-cell$attrs><text:p>${anchor(link)}</text:p></table:table-cell>';
+    }
     final p = cell.parsed;
     final fmt = cell.style.fmt ?? parseLiteral(cell.raw).fmt ?? NumFmt.general;
     final shown = wb.displayAt(si, c, r);
-    String paras(String t) => t.split('\n').map((l) => '<text:p>${odfText(l)}</text:p>').join();
+    String paras(String t) => t.split('\n').map((l) => '<text:p>${anchor(l)}</text:p>').join();
     Object? value;
     String? formula;
     if (p.formula != null) {
