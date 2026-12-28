@@ -478,3 +478,70 @@ class ExternalSession {
   Timer? timer;
   Uint8List Function()? pending;
 }
+
+/// Leiste über dem Editor, solange eine Originaldatei bearbeitet wird: sagt, wohin gespeichert wird,
+/// und legt auf Wunsch eine Kopie im Feder-Format in die Ablage.
+class ExternalOriginalBar extends StatefulWidget {
+  const ExternalOriginalBar({super.key, required this.path, required this.content});
+
+  /// Pfad der Arbeitskopie, wie ihn der Editor führt.
+  final String path;
+
+  /// Der aktuelle Stand des Editors im Feder-Format.
+  final String Function() content;
+
+  @override
+  State<ExternalOriginalBar> createState() => _ExternalOriginalBarState();
+}
+
+class _ExternalOriginalBarState extends State<ExternalOriginalBar> {
+  var _busy = false;
+
+  Future<void> _convert(ExternalFileInfo info) async {
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final kind = info.isDoc ? FederKind.doc : FederKind.sheet;
+    try {
+      final saved = await AblageDrop.add(kind, kind.root, info.baseName, widget.content());
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('Jetzt im Feder-Format: Ablage → ${kind.root}. „${info.name}“ behält den Stand bis eben.')));
+      // Die Originaldatei schließen, damit dort niemand versehentlich weiterschreibt.
+      Navigator.of(context).pop();
+      final root = kinoNavigatorKey.currentContext;
+      if (root != null && root.mounted) await openAblageFile(root, saved);
+    } on Object catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Kopie nicht angelegt: $e')));
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = ExternalFiles.instance.sessions[widget.path];
+    if (session == null) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Du bearbeitest die Originaldatei „${session.info.name}“.',
+                maxLines: 2,
+                style: TextStyle(color: cs.onSecondaryContainer),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonal(
+              key: const Key('extern-to-feder'),
+              onPressed: _busy ? null : () => _convert(session.info),
+              child: const Text('In Feder-Format'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

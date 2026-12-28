@@ -1,3 +1,5 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/extern/extern_files.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -497,4 +499,19 @@ void main() {
     final r = lay(90).imageAtOffset(0)!.image.rect;
     expect([r.width, r.height], [closeTo(100, .1), closeTo(50, .1)]);
   });
+
+  testWidgets('Die Leiste zur Originaldatei erscheint nur beim direkten Bearbeiten', (tester) async {
+    Future<void> show() => tester.pumpWidget(MaterialApp(home: Scaffold(body: ExternalOriginalBar(key: UniqueKey(), path: '/_Extern/1/Liste', content: () => ''))));
+    await show();
+    expect(find.byKey(const Key('extern-to-feder')), findsNothing);
+    ExternalFiles.instance.sessions['/_Extern/1/Liste'] = ExternalSession(
+      info: const ExternalFileInfo(uri: 'x', name: 'Liste.xlsx', canWrite: true),
+      path: '/_Extern/1/Liste',
+    );
+    addTearDown(ExternalFiles.instance.sessions.clear);
+    await show();
+    expect(find.byKey(const Key('extern-to-feder')), findsOneWidget);
+    expect(find.textContaining('Liste.xlsx'), findsOneWidget);
+  });
 }
+

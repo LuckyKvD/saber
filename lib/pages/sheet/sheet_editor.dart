@@ -1,3 +1,4 @@
+import 'package:saber/data/extern/extern_files.dart';
 import 'package:saber/components/pdf_print.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -2134,6 +2135,13 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
+                ExternalOriginalBar(
+                  path: widget.path,
+                  content: () {
+                    if (_editing) _applyEdit();
+                    return wb.toJsonString();
+                  },
+                ),
                 if (barOnTop) _formatBar(cs),
                 if (wb.sheets[_si].protected) _protectBanner(cs),
                 _formulaBar(cs),

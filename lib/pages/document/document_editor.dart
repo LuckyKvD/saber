@@ -1,3 +1,4 @@
+import 'package:saber/data/extern/extern_files.dart';
 import 'package:saber/components/pdf_print.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
@@ -831,6 +832,14 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
+                ExternalOriginalBar(
+                  path: widget.path,
+                  content: () {
+                    _doc.delta = c.document.toDelta().toJson();
+                    _doc.pruneImages();
+                    return _doc.toJsonString();
+                  },
+                ),
                 ListenableBuilder(
                   listenable: _ink,
                   builder: (_, _) => _ink.active
