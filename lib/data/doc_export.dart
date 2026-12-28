@@ -818,20 +818,44 @@ abstract class DocxExport {
     final c = ctx ?? _DocxCtx(doc?.images ?? {});
     final r = rels ?? _Rels();
     final contentW = (doc?.pageW ?? FederDoc.a4W) - (m.left + m.right) * DocLayout.ptPerCm;
-    final body = StringBuffer(_paragraphs(paras, c, r, maxImageW: contentW));
-    body.write('<w:sectPr>');
-    for (final e in hfRefs.entries) {
-      // Schlüssel: header-default, header-first, footer-default, footer-first
-      final parts = e.key.split('-');
-      body.write('<w:${parts[0]}Reference w:type="${parts[1]}" r:id="${e.value}"/>');
+    final columns = doc?.columns ?? 1;
+    final gap = doc?.colGap ?? 1.25;
+    final colW = columns > 1 ? (contentW - gap * DocLayout.ptPerCm * (columns - 1)) / columns : contentW;
+    // Die ersten [span] Absätze gehen über die ganze Breite: in Word ein eigener Abschnitt.
+    final span = columns > 1 ? math.min(doc!.colSpan, paras.length) : 0;
+    String sectPr({required bool cols, required bool continuous, required bool title}) {
+      final s = StringBuffer('<w:sectPr>');
+      for (final e in hfRefs.entries) {
+        // Schlüssel: header-default, header-first, footer-default, footer-first
+        final parts = e.key.split('-');
+        s.write('<w:${parts[0]}Reference w:type="${parts[1]}" r:id="${e.value}"/>');
+      }
+      s.write(
+        '${continuous ? '<w:type w:val="continuous"/>' : ''}'
+        '${_pgSz(doc?.pageW ?? FederDoc.a4W, doc?.pageH ?? FederDoc.a4H)}'
+        '<w:pgMar w:top="${_twips(m.top)}" w:right="${_twips(m.right)}" '
+        'w:bottom="${_twips(m.bottom)}" w:left="${_twips(m.left)}" '
+        'w:header="709" w:footer="709" w:gutter="0"/>'
+        '${cols ? '<w:cols w:num="$columns" w:space="${_twips(gap)}"/>' : ''}'
+        '${title ? '<w:titlePg/>' : ''}</w:sectPr>',
+      );
+      return s.toString();
     }
-    body.write(
-      '${_pgSz(doc?.pageW ?? FederDoc.a4W, doc?.pageH ?? FederDoc.a4H)}'
-      '<w:pgMar w:top="${_twips(m.top)}" w:right="${_twips(m.right)}" '
-      'w:bottom="${_twips(m.bottom)}" w:left="${_twips(m.left)}" '
-      'w:header="709" w:footer="709" w:gutter="0"/>'
-      '${doc != null && doc.firstDiff ? '<w:titlePg/>' : ''}</w:sectPr>',
-    );
+
+    final body = StringBuffer();
+    if (span > 0) {
+      final head = _paragraphs(paras.sublist(0, span), c, r, maxImageW: contentW);
+      final section = sectPr(cols: false, continuous: false, title: doc!.firstDiff);
+      final at = head.lastIndexOf('</w:pPr>');
+      if (head.endsWith('</w:p>') && at >= 0) {
+        body.write('${head.substring(0, at)}$section${head.substring(at)}');
+      } else {
+        body.write('$head<w:p><w:pPr>$section</w:pPr></w:p>');
+      }
+    }
+    body
+      ..write(_paragraphs(paras.sublist(span), c, r, maxImageW: colW))
+      ..write(sectPr(cols: columns > 1, continuous: span > 0, title: span == 0 && doc != null && doc.firstDiff));
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<w:document $_ns><w:body>$body</w:body></w:document>';
   }
@@ -1214,7 +1238,7 @@ abstract class PdfExport {
 
       for (final part in layout.pages[pg].parts) {
         final lp = layout.paras[part.para];
-        final ox = left + lp.x;
+        final ox = left + part.dx + lp.x;
         final oy = part.y - part.paintOffset;
         addPara(lp, part.firstLine, part.endLine, ox, oy);
         if (lp.marker != null && part.firstLine == 0) {
@@ -1224,17 +1248,17 @@ abstract class PdfExport {
             final String o => o,
             _ => '',
           };
-          marks.add((text: mk, x: left + lp.markerX, y: part.y + lineBaseline(lp, 0)));
+          marks.add((text: mk, x: left + part.dx + lp.markerX, y: part.y + lineBaseline(lp, 0)));
         }
       }
       // Fußnoten am Seitenende: Trennlinie und gesetzte Absätze
       final pnotes = layout.pages[pg].notes;
-      if (pnotes.isNotEmpty) {
-        final ny = layout.notesTop(pg) + fnSep;
-        decos.add((d: PlacedDeco(left, left + layout.contentW * 0.3, layout.notesTop(pg) + fnSep / 2, 0.5, 0xFF000000), x: 0, y: 0));
-        var yy = ny;
-        for (final n in pnotes) {
-          addPara(n.lp, 0, n.lp.lineHeights.length, left, yy);
+      for (final dx in {for (final n in pnotes) n.dx}) {
+        final top = layout.notesTop(pg, dx);
+        decos.add((d: PlacedDeco(left + dx, left + dx + layout.columnW * 0.3, top + fnSep / 2, 0.5, 0xFF000000), x: 0, y: 0));
+        var yy = top + fnSep;
+        for (final n in pnotes.where((n) => n.dx == dx)) {
+          addPara(n.lp, 0, n.lp.lineHeights.length, left + dx, yy);
           yy += n.height;
         }
       }

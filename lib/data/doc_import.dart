@@ -459,6 +459,7 @@ class _Importer {
     _blocks(body.childElements, out);
     _flushToc(out);
     if (!out.endsInNewline || out.ops.isEmpty) out.endPara(const {});
+    final columns = _columns(sect);
 
     List<dynamic> hf(String kind, String type) {
       if (sect == null) return const [];
@@ -524,9 +525,32 @@ class _Importer {
       )
         ..setPage(_paper.pageW, _paper.pageH)
         ..trackChanges = track
-        ..styles = _docStyles(),
+        ..styles = _docStyles()
+        ..columns = columns.$1
+        ..colGap = columns.$2
+        ..colSpan = columns.$3,
       notes,
     );
+  }
+
+  // ----------------------------------------------------------------- Spalten
+
+  /// Abschnittsenden im Text: (Zahl der Absätze bis dahin, Spalten).
+  final _sections = <(int, int)>[];
+
+  static int _colCount(XmlElement? sect) =>
+      (int.tryParse(_a(_c(sect, 'cols'), 'num') ?? '') ?? 1).clamp(1, 3);
+
+  /// Spalten, Abstand (cm) und Absätze über die ganze Breite.
+  (int, double, int) _columns(XmlElement? sect) {
+    final n = _colCount(sect);
+    final twips = _num(_a(_c(sect, 'cols'), 'space'));
+    final gap = twips == null ? 1.25 : (twips / 567).clamp(0.2, 4.0).toDouble();
+    final differs = _sections.any((s) => s.$2 != n);
+    if (!differs) return (n, gap, 0);
+    if (n > 1 && _sections.every((s) => s.$2 == 1)) return (n, gap, _sections.last.$1);
+    notes.add('Unterschiedliche Spalten je Abschnitt wurden vereinheitlicht.');
+    return (n, gap, 0);
   }
 
   // ----------------------------------------------------------- Formatvorlagen
@@ -807,6 +831,15 @@ class _Importer {
     _inline(p.childElements, baseRp, out);
     // Absatz, der nur den Umbruch enthielt: keinen leeren Absatz auf der neuen Seite erzeugen
     if (!(_brHere && out.endsInNewline)) out.endPara(block);
+    final section = _c(pPr, 'sectPr');
+    if (section != null && !_hf && !_inCell) {
+      var count = 0;
+      for (final op in out.ops) {
+        final data = op is Map ? op['insert'] : null;
+        if (data is String) count += '\n'.allMatches(data).length;
+      }
+      _sections.add((count, _colCount(section)));
+    }
     _fields.clear();
   }
 

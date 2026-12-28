@@ -16,8 +16,12 @@ class PagePart {
     required this.height,
     required this.paintOffset,
     required this.page,
+    this.dx = 0,
+    required this.width,
   });
 
+  /// Versatz der Spalte vom linken Rand und Breite der Spalte (pt).
+  final double dx, width;
   final int para;
   final int firstLine, endLine; // endLine exklusiv
   final double y; // Oberkante auf der Seite (pt)
@@ -59,7 +63,8 @@ const fnSep = 10.0;
 
 /// Eine Fußnote am Seitenende: gesetzter Text samt Höhe.
 class FnNote {
-  FnNote(this.no, this.lp);
+  FnNote(this.no, this.lp, [this.dx = 0]);
+  final double dx;
   final int no;
   final LaidPara lp;
   double get height => lp.height;
@@ -573,6 +578,10 @@ class DocLayout {
   double get left => doc.margins.left * ptPerCm;
   double get contentW => pageW - (doc.margins.left + doc.margins.right) * ptPerCm;
 
+  int get columns => doc.columns.clamp(1, 3);
+  double get columnGap => doc.colGap * ptPerCm;
+  double get columnW => (contentW - columnGap * (columns - 1)) / columns;
+
   /// Oberkante / Unterkante des Textbereichs auf Seite [page] (pt).
   double topOf(int page) => page == 0 ? _tops[0] : _tops[1];
   double bottomOf(int page) => page == 0 ? _bottoms[0] : _bottoms[1];
@@ -790,7 +799,11 @@ class DocLayout {
       final used = <String>{};
       final counters = <int, int>{};
       var off = 0;
-      for (final p in dparas) {
+      final nCols = doc.columns.clamp(1, 3);
+      final colWidth = (contentW - doc.colGap * ptPerCm * (nCols - 1)) / nCols;
+      for (var i = 0; i < dparas.length; i++) {
+        final p = dparas[i];
+        final paraW = nCols > 1 && i >= doc.colSpan ? colWidth : contentW;
         final indentPt = p.indent * DocDefaults.indentCm * ptPerCm;
         final isList = p.list != null;
         final x = indentPt + (isList ? _listPad : 0);
@@ -812,7 +825,7 @@ class DocLayout {
         } else {
           counters.clear();
         }
-        final lp = _laid(p, x, marker, contentW, doc.images, cache, used);
+        final lp = _laid(p, x, marker, paraW, doc.images, cache, used);
         laid.add(lp);
         starts.add(off);
         off += lp.length + 1;
@@ -833,8 +846,13 @@ class DocLayout {
     }
     // Gesetzte Fußnoten (nur für Absätze mit Marken), erst bei Bedarf
     final noteLaid = <int, List<LaidPara>>{};
+    final nCols = doc.columns.clamp(1, 3);
+    final gapPt = doc.colGap * ptPerCm;
+    final colWidth = (contentW - gapPt * (nCols - 1)) / nCols;
+    bool inCols(int i) => nCols > 1 && i >= doc.colSpan;
+    double widthOf(int i) => inCols(i) ? colWidth : contentW;
     List<LaidPara> notesOf(int i) => noteLaid[i] ??= [
-      for (var k = 0; k < laid[i].fnRefs.length; k++) notePara(laid[i].fnNos[k], laid[i].fnRefs[k].text, contentW),
+      for (var k = 0; k < laid[i].fnRefs.length; k++) notePara(laid[i].fnNos[k], laid[i].fnRefs[k].text, widthOf(i)),
     ];
 
     final pages = <PageLayout>[PageLayout()];
@@ -939,6 +957,7 @@ class DocLayout {
             height: y - partTop,
             paintOffset: partAcc,
             page: pg,
+            width: contentW,
           ),
         );
       }
@@ -1054,14 +1073,30 @@ class DocLayout {
       );
     }
 
+    // Spalten: aktuelle Spalte, ihre Oberkante und die Höhe ihrer Fußnoten
+    var col = 0;
+    var colTop = 0.0;
+    var colNoteH = 0.0;
+    void newPage() {
+      pages.add(PageLayout());
+      y = 0;
+      col = 0;
+      colTop = 0;
+      colNoteH = 0;
+    }
+
     for (var i = 0; i < laid.length; i++) {
-      if (i > 0 && dparas[i - 1].hasBreak) {
-        pages.add(PageLayout());
-        y = 0;
+      if (i > 0 && dparas[i - 1].hasBreak) newPage();
+      if (nCols > 1 && i == doc.colSpan) {
+        colTop = y;
+        colNoteH = 0;
       }
       final lp = laid[i];
-      var needFlow = lp.table == null && hasWrap(lp);
-      if (!needFlow && lp.table == null) {
+      final w = widthOf(i);
+      double dx() => inCols(i) ? col * (colWidth + gapPt) : 0;
+      // Mit Spalten läuft Text nicht um Bilder.
+      var needFlow = nCols == 1 && lp.table == null && hasWrap(lp);
+      if (nCols == 1 && !needFlow && lp.table == null) {
         final obs = obstacles[pages.length - 1];
         if (obs != null) {
           final absY = topOf(pages.length - 1) + y;
@@ -1098,9 +1133,9 @@ class DocLayout {
             exH += notesOf(i)[k].height;
           }
         }
-        final used = pages[pg].noteH;
+        final used = colNoteH;
         final need = exH + (used == 0 && exH > 0 ? fnSep : 0);
-        if (y + h + used + need > contentH + 0.01 && y > 0) {
+        if (y + h + used + need > contentH + 0.01 && y > (inCols(i) ? colTop : 0)) {
           if (j > start) {
             add(
               PagePart(
@@ -1111,23 +1146,31 @@ class DocLayout {
                 height: y - partTop,
                 paintOffset: lp.lineTops[start],
                 page: pg,
+                dx: dx(),
+                width: w,
               ),
             );
           }
-          pages.add(PageLayout());
-          y = 0;
-          partTop = 0;
+          if (inCols(i) && col < nCols - 1) {
+            col++;
+            y = colTop;
+            colNoteH = 0;
+          } else {
+            newPage();
+          }
+          partTop = y;
           start = j;
           pg = pages.length - 1;
         }
         if (nk != null) {
           final pl = pages[pg];
-          if (pl.noteH == 0) pl.noteH = fnSep;
+          if (colNoteH == 0) colNoteH = fnSep;
           for (final k in nk) {
             final nl = notesOf(i)[k];
-            pl.notes.add(FnNote(lp.fnNos[k], nl));
-            pl.noteH += nl.height;
+            pl.notes.add(FnNote(lp.fnNos[k], nl, dx()));
+            colNoteH += nl.height;
           }
+          pl.noteH = math.max(pl.noteH, colNoteH);
         }
         y += h;
       }
@@ -1141,6 +1184,8 @@ class DocLayout {
           height: y - partTop,
           paintOffset: lp.lineTops[start],
           page: pg,
+          dx: dx(),
+          width: w,
         ),
       );
       final nxt = i + 1 < laid.length ? laid[i + 1].table : null;
@@ -1595,13 +1640,14 @@ class DocLayout {
   int offsetAtPoint(int page, Offset pt) {
     final parts = pages[page].parts;
     if (parts.isEmpty) return 0;
-    PagePart part = parts.first;
-    for (final p in parts) {
+    final inColumn = _partsAt(page, pt.dx);
+    PagePart part = inColumn.first;
+    for (final p in inColumn) {
       part = p;
       if (pt.dy < p.y + p.height + spaceAfter / 2) break;
     }
     final lp = paras[part.para];
-    final local = Offset(pt.dx - left - lp.x, pt.dy - part.y + part.paintOffset);
+    final local = Offset(pt.dx - left - part.dx - lp.x, pt.dy - part.y + part.paintOffset);
     // in den Zeilenbereich des Stücks begrenzen
     final minY = lp.lineTops[part.firstLine];
     final lastLine = part.endLine - 1;
@@ -1609,6 +1655,18 @@ class DocLayout {
     final clamped = Offset(local.dx, local.dy.clamp(minY, maxY).toDouble());
     final pos = lp.offsetAtLocal(clamped);
     return starts[part.para] + pos.clamp(0, lp.length);
+  }
+
+  /// Die Stücke der Seite, deren Spalte bei [x] liegt (ohne Spalten: alle).
+  List<PagePart> _partsAt(int page, double x) {
+    final parts = pages[page].parts;
+    if (columns == 1) return parts;
+    final half = columnGap / 2;
+    final hit = [
+      for (final p in parts)
+        if (x >= left + p.dx - half && x <= left + p.dx + p.width + half) p,
+    ];
+    return hit.isEmpty ? parts : hit;
   }
 
   /// Seite und Rechteck (Seitenkoordinaten) des Cursors bei [docOffset].
@@ -1628,7 +1686,7 @@ class DocLayout {
     final top = part.y + (lp.lineTops[j] - part.paintOffset);
     return (
       page: part.page,
-      rect: Rect.fromLTWH(left + lp.x + o.dx, top, 1.2, h),
+      rect: Rect.fromLTWH(left + part.dx + lp.x + o.dx, top, 1.2, h),
     );
   }
 
@@ -1640,6 +1698,24 @@ class DocLayout {
     final lh = c.rect.height;
     var page = c.page;
     var y = c.rect.center.dy + dir * lh;
+    // Am Fuß bzw. Kopf einer Spalte in die Nachbarspalte derselben Seite wechseln.
+    if (columns > 1) {
+      final step = columnW + columnGap;
+      final mine = _partsAt(page, x);
+      if (mine.isNotEmpty) {
+        final end = mine.map((p) => p.y + p.height).reduce(math.max);
+        final begin = mine.map((p) => p.y).reduce(math.min);
+        final nx = x + dir * step;
+        final other = [
+          for (final p in pages[page].parts)
+            if (nx >= left + p.dx && nx <= left + p.dx + p.width && p.width < contentW - 1) p,
+        ];
+        if (other.isNotEmpty && ((dir > 0 && y > end) || (dir < 0 && y < begin))) {
+          final target = dir > 0 ? other.first : other.last;
+          return offsetAtPoint(page, Offset(nx, dir > 0 ? target.y + 1 : target.y + target.height - 1));
+        }
+      }
+    }
     if (y < topOf(page)) {
       if (page == 0) return 0;
       page -= 1;
@@ -1677,21 +1753,21 @@ class DocLayout {
           if (cy < minY || cy > maxY) continue;
           out.add(
             Rect.fromLTRB(
-              left + lp.x + box.left,
+              left + part.dx + lp.x + box.left,
               part.y + box.top - part.paintOffset,
-              left + lp.x + box.right,
+              left + part.dx + lp.x + box.right,
               part.y + box.bottom - part.paintOffset,
             ),
           );
         }
       } else if (lp.length == 0) {
-        out.add(Rect.fromLTWH(left + lp.x, part.y, 6, part.height));
+        out.add(Rect.fromLTWH(left + part.dx + lp.x, part.y, 6, part.height));
       }
       // Absatzende mitmarkieren, wenn die Auswahl darüber hinausgeht
       if (b > pe && part.endLine == lp.lineHeights.length) {
         final lastTop = part.y + lp.lineTops[lastLine] - part.paintOffset;
         final lm = lp.caretXY(lp.length);
-        out.add(Rect.fromLTWH(left + lp.x + lm.dx, lastTop, 5, lp.textHeightOf(lastLine)));
+        out.add(Rect.fromLTWH(left + part.dx + lp.x + lm.dx, lastTop, 5, lp.textHeightOf(lastLine)));
       }
     }
     return out;
@@ -1719,7 +1795,7 @@ class DocLayout {
       final part = _partOfLine(i, j);
       final meta = doc.images[im.id];
       if (part == null || meta == null) return null;
-      final r = im.rect.shift(Offset(left + lp.x, part.y - part.paintOffset));
+      final r = im.rect.shift(Offset(left + part.dx + lp.x, part.y - part.paintOffset));
       return (page: part.page, image: PlacedImage(im.id, r, meta.rot, docOffset, inline: true));
     }
     return null;
@@ -1775,7 +1851,7 @@ class DocLayout {
         if (j < part.firstLine || j >= part.endLine) continue;
         final meta = doc.images[im.id];
         if (meta == null) continue;
-        final r = im.rect.shift(Offset(left + lp.x, part.y - part.paintOffset));
+        final r = im.rect.shift(Offset(left + part.dx + lp.x, part.y - part.paintOffset));
         final placed = PlacedImage(im.id, r, meta.rot, starts[part.para] + im.offset, inline: true);
         if (placed.hit(pt)) return placed;
       }
@@ -1837,8 +1913,8 @@ class DocLayout {
       final lp = paras[part.para];
       final t = lp.table;
       if (t == null) continue;
-      final x0 = left + lp.x;
-      if (pt.dy < part.y || pt.dy > part.y + part.height || pt.dx < x0 - 4 || pt.dx > x0 + contentW + 4) continue;
+      final x0 = left + part.dx + lp.x;
+      if (pt.dy < part.y || pt.dy > part.y + part.height || pt.dx < x0 - 4 || pt.dx > x0 + part.width + 4) continue;
       var col = 0;
       for (var k = 0; k < t.cells.length; k++) {
         if (pt.dx - x0 >= t.cells[k].rect.left) col = k;
@@ -1905,7 +1981,7 @@ class DocLayout {
     final c = t.cells[col].rect;
     return (
       page: part.page,
-      rect: Rect.fromLTWH(left + paras[i].x + c.left, part.y + c.top, c.width, c.height),
+      rect: Rect.fromLTWH(left + part.dx + paras[i].x + c.left, part.y + c.top, c.width, c.height),
       header: t.header,
       cols: t.cells.length,
     );
@@ -1998,9 +2074,9 @@ class DocLayout {
       final lp = paras[part.para];
       canvas.save();
       canvas.clipRect(
-        Rect.fromLTWH(left + lp.x - 2, part.y, contentW - lp.x + 4, part.height + 1),
+        Rect.fromLTWH(left + part.dx + lp.x - 2, part.y, part.width - lp.x + 4, part.height + 1),
       );
-      canvas.translate(left + lp.x, part.y - part.paintOffset);
+      canvas.translate(left + part.dx + lp.x, part.y - part.paintOffset);
       lp.paintText(canvas);
       for (final im in lp.images) {
         if (im.free) continue;
@@ -2022,7 +2098,7 @@ class DocLayout {
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        mp.paint(canvas, Offset(left + lp.markerX, part.y));
+        mp.paint(canvas, Offset(left + part.dx + lp.markerX, part.y));
       }
     }
     _paintNotes(canvas, index);
@@ -2047,27 +2123,31 @@ class DocLayout {
   }
 
   /// Obere Kante des Fußnotenblocks von Seite [index] (Seitenkoordinaten).
-  double notesTop(int index) => bottomOf(index) - pages[index].noteH;
+  double notesTop(int index, [double dx = 0]) {
+    final h = pages[index].notes.where((n) => n.dx == dx).fold(0.0, (s, n) => s + n.height);
+    return bottomOf(index) - (h == 0 ? 0 : h + fnSep);
+  }
 
   /// Trennlinie und Fußnoten am unteren Textrand.
   void _paintNotes(Canvas canvas, int index) {
     final pn = pages[index];
-    if (pn.notes.isEmpty) return;
-    final top = notesTop(index);
-    canvas.drawLine(
-      Offset(left, top + fnSep / 2),
-      Offset(left + contentW * 0.3, top + fnSep / 2),
-      Paint()
-        ..color = const Color(0xFF000000)
-        ..strokeWidth = 0.5,
-    );
-    var y = top + fnSep;
-    for (final n in pn.notes) {
-      canvas.save();
-      canvas.translate(left, y);
-      n.lp.paintText(canvas);
-      canvas.restore();
-      y += n.height;
+    for (final dx in {for (final n in pn.notes) n.dx}) {
+      final top = notesTop(index, dx);
+      canvas.drawLine(
+        Offset(left + dx, top + fnSep / 2),
+        Offset(left + dx + columnW * 0.3, top + fnSep / 2),
+        Paint()
+          ..color = const Color(0xFF000000)
+          ..strokeWidth = 0.5,
+      );
+      var y = top + fnSep;
+      for (final n in pn.notes.where((n) => n.dx == dx)) {
+        canvas.save();
+        canvas.translate(left + dx, y);
+        n.lp.paintText(canvas);
+        canvas.restore();
+        y += n.height;
+      }
     }
   }
 

@@ -506,6 +506,8 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               _markDirty();
             });
           }
+        case 'columns':
+          await _pickColumns();
         case 'changes':
           await _reviewChanges();
         case 'notes':
@@ -817,6 +819,74 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
     );
   }
 
+  /// Spaltenzahl, Abstand und die Absätze über die ganze Breite (Titel).
+  Future<void> _pickColumns() async {
+    final c = _controller;
+    if (c == null) return;
+    // Absätze bis einschließlich dem an der Schreibmarke
+    final text = c.document.toPlainText();
+    final at = c.selection.start.clamp(0, text.length);
+    final here = '\n'.allMatches(text.substring(0, at)).length + 1;
+    var n = _doc.columns;
+    var gap = _doc.colGap;
+    var span = _doc.colSpan;
+    final ok = await showDialog<bool>(useRootNavigator: false,
+      context: context,
+      builder: (dc) => StatefulBuilder(
+        builder: (dc, set) => AlertDialog(
+          title: const Text('Spalten'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SegmentedButton<int>(
+                key: const Key('columns-count'),
+                segments: const [
+                  ButtonSegment(value: 1, label: Text('1')),
+                  ButtonSegment(value: 2, label: Text('2')),
+                  ButtonSegment(value: 3, label: Text('3')),
+                ],
+                selected: {n},
+                onSelectionChanged: (v) => set(() => n = v.first),
+              ),
+              DropdownButtonFormField<double>(
+                decoration: const InputDecoration(labelText: 'Abstand'),
+                initialValue: gap,
+                items: [
+                  for (final g in {0.5, 0.75, 1.0, 1.25, 1.5, 2.0, gap}.toList()..sort())
+                    DropdownMenuItem(value: g, child: Text('${g.toStringAsFixed(2).replaceAll('.', ',')} cm')),
+                ],
+                onChanged: (v) => set(() => gap = v ?? gap),
+              ),
+              DropdownButtonFormField<int>(
+                decoration: const InputDecoration(labelText: 'Über die ganze Breite (oben)'),
+                initialValue: span,
+                items: [
+                  for (final s in {0, here, span}.toList()..sort())
+                    DropdownMenuItem(value: s, child: Text(s == 0 ? 'Nichts' : (s == 1 ? 'Erster Absatz' : 'Erste $s Absätze'))),
+                ],
+                onChanged: (v) => set(() => span = v ?? span),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dc).pop(), child: const Text('Abbrechen')),
+            TextButton(key: const Key('columns-ok'), onPressed: () => Navigator.of(dc).pop(true), child: const Text('OK')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _doc
+        ..columns = n
+        ..colGap = gap
+        ..colSpan = n > 1 ? span : 0;
+      _rev++;
+    });
+    _markDirty();
+  }
+
   /// Nachverfolgte Änderungen einzeln oder alle annehmen bzw. ablehnen.
   Future<void> _reviewChanges() async {
     final c = _controller;
@@ -974,6 +1044,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
               CheckedPopupMenuItem(value: 'track', checked: _doc.trackChanges, child: const Text('Änderungen aufzeichnen')),
               const PopupMenuItem(value: 'changes', child: Text('Änderungen prüfen …')),
               const PopupMenuItem(value: 'styles', child: Text('Formatvorlagen …')),
+              const PopupMenuItem(value: 'columns', child: Text('Spalten …')),
               const PopupMenuDivider(),
               const PopupMenuItem(value: 'word', child: Text('Als Word-Datei (.docx) teilen')),
               const PopupMenuItem(value: 'odt', child: Text('Als OpenDocument-Datei (.odt) teilen')),

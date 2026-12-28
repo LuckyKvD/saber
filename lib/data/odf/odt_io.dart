@@ -180,11 +180,16 @@ class _OdtReader {
     )
       ..setPage(_paper.pageW, _paper.pageH)
       ..trackChanges = tracked != null && odfAttr(tracked, 'track-changes') != 'false'
-      ..styles = _docStyles();
+      ..styles = _docStyles()
+      ..columns = columns
+      ..colGap = colGap
+      ..colSpan = colSpan;
     return OdtImportResult(doc, notes);
   }
 
   // ---------------------------------------------------------------- Stile
+
+  final _sectionColumns = <String, XmlElement>{};
 
   void _loadStyles(XmlElement? root) {
     if (root == null) return;
@@ -196,6 +201,8 @@ class _OdtReader {
           if (n == 'style') {
             final name = odfAttr(s, 'name');
             if (name == null) continue;
+            final cols = odfChild(odfChild(s, 'section-properties'), 'columns');
+            if (cols != null) _sectionColumns[name] = cols;
             final st = _St()
               ..parent = odfAttr(s, 'parent-style-name')
               ..named = g == 'styles'
@@ -274,6 +281,19 @@ class _OdtReader {
     return (text, para);
   }
 
+  int columns = 1, colSpan = 0;
+  double colGap = 1.25;
+
+  void _readColumns(XmlElement? cols) {
+    final n = (int.tryParse(odfAttr(cols, 'column-count') ?? '') ?? 1).clamp(1, 3);
+    if (n < 2) return;
+    columns = n;
+    var gap = odfCm(odfAttr(cols, 'column-gap'));
+    final col = odfChild(cols, 'column');
+    if (gap == null && col != null) gap = (odfCm(odfAttr(col, 'end-indent')) ?? 0) * 2;
+    colGap = (gap ?? 1.25).clamp(0.2, 4.0).toDouble();
+  }
+
   void _loadMargins(XmlElement? stylesRoot, XmlElement content) {
     XmlElement? pl;
     for (final root in [stylesRoot, content]) {
@@ -286,6 +306,7 @@ class _OdtReader {
     }
     final pp = odfChild(pl, 'page-layout-properties');
     if (pp == null) return;
+    _readColumns(odfChild(pp, 'columns'));
     double cm(String n, double d) => (odfCm(odfAttr(pp, n)) ?? d).clamp(0.3, 8.0).toDouble();
     margins = DocMargins(
       top: cm('margin-top', 2.5),
@@ -361,6 +382,17 @@ class _OdtReader {
         case 'table':
           if (!_inCell) _table(e, out);
         case 'section':
+          // Mehrspaltiger Bereich: davor Stehendes geht über die ganze Breite.
+          final cols = _sectionColumns[odfAttr(e, 'style-name')];
+          if (cols != null && columns == 1) {
+            var count = 0;
+            for (final op in out.ops) {
+              final data = op is Map ? op['insert'] : null;
+              if (data is String) count += '\n'.allMatches(data).length;
+            }
+            _readColumns(cols);
+            if (columns > 1) colSpan = count;
+          }
           _blocks(e.childElements, out, listDepth, listStyle);
         case 'change-start' || 'change-end' || 'change':
           _changeMark(e, out);
@@ -1329,8 +1361,21 @@ abstract class OdtExport {
     final ftr = doc.footer.isNotEmpty ? _paragraphs(parseDelta(doc.footer), ctx, hf: true, track: false, maxImageW: contentW) : '';
     final hdrFirst = doc.firstDiff ? _paragraphs(parseDelta(doc.headerFirst), ctx, hf: true, track: false, maxImageW: contentW) : '';
     final ftrFirst = doc.firstDiff ? _paragraphs(parseDelta(doc.footerFirst), ctx, hf: true, track: false, maxImageW: contentW) : '';
-    final body = _paragraphs(parseDelta(doc.delta), ctx, maxImageW: contentW);
-    final auto = _autoStyles(ctx);
+    final paras = parseDelta(doc.delta);
+    final columns = doc.columns;
+    final colW = (contentW - doc.colGap * DocLayout.ptPerCm * (columns - 1)) / columns;
+    final span = columns > 1 ? math.min(doc.colSpan, paras.length) : 0;
+    final cols = columns > 1 ? '<style:columns fo:column-count="$columns" fo:column-gap="${_n(doc.colGap)}cm"/>' : '';
+    // Mit Absätzen über die ganze Breite steht der Rest in einem mehrspaltigen Bereich.
+    final body = span == 0
+        ? _paragraphs(paras, ctx, maxImageW: colW)
+        : '${_paragraphs(paras.sublist(0, span), ctx, maxImageW: contentW)}'
+              '<text:section text:style-name="Sect1" text:name="Spalten">'
+              '${_paragraphs(paras.sublist(span), ctx, maxImageW: colW)}</text:section>';
+    final sect = span == 0
+        ? ''
+        : '<style:style style:name="Sect1" style:family="section"><style:section-properties text:dont-balance-text-columns="true">$cols</style:section-properties></style:style>';
+    final auto = '${_autoStyles(ctx)}$sect';
     final tracked = ctx.changes.isEmpty && !doc.trackChanges
         ? ''
         : '<text:tracked-changes text:track-changes="${doc.trackChanges}">${ctx.changes.join()}</text:tracked-changes>';
@@ -1343,7 +1388,8 @@ abstract class OdtExport {
 
     final pageLayout =
         '<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="${_n(doc.pageW / 72 * 2.54)}cm" fo:page-height="${_n(doc.pageH / 72 * 2.54)}cm" style:print-orientation="${doc.pageW > doc.pageH ? 'landscape' : 'portrait'}" '
-        'fo:margin-top="${_n(m.top)}cm" fo:margin-bottom="${_n(m.bottom)}cm" fo:margin-left="${_n(m.left)}cm" fo:margin-right="${_n(m.right)}cm"/></style:page-layout>';
+        'fo:margin-top="${_n(m.top)}cm" fo:margin-bottom="${_n(m.bottom)}cm" fo:margin-left="${_n(m.left)}cm" fo:margin-right="${_n(m.right)}cm">'
+        '${span == 0 ? cols : ''}</style:page-layout-properties></style:page-layout>';
     final master = StringBuffer('<style:master-page style:name="Standard" style:page-layout-name="pm1"');
     if (doc.firstDiff) master.write(' style:next-style-name="Standard"');
     master.write('>');

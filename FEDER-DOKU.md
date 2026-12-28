@@ -2706,3 +2706,9 @@ Grenzen: Reine Format- und Tabellenaufbau-Änderungen werden nicht nachverfolgt 
 Absatzvorlagen aus Word- und OpenDocument-Dateien bleiben erhalten. Im Menü „Formatvorlagen“ lassen sie sich zuweisen, neu anlegen (aus dem Absatz an der Schreibmarke), ändern und löschen. Beim Ändern folgen alle zugeordneten Absätze; von Hand abweichend Formatiertes bleibt. Code: `lib/data/doc_styles.dart`, `lib/pages/document/style_dialog.dart`, Tests: `test/doc_styles_test.dart`.
 
 Grenzen: Nur Absatzvorlagen (keine Zeichen- oder Tabellenvorlagen), nicht in Tabellenzellen sowie Kopf- und Fußzeilen. Überschriften laufen weiter über die Ebenen 1–3.
+
+## Spalten in Dokumenten (Dezember 2026)
+
+Im Menü „Spalten“: eine bis drei Spalten, Abstand, und auf Wunsch die ersten Absätze (Titel) über die ganze Breite. Gilt im Editor und beim Drucken als PDF, wird aus Word- und OpenDocument-Dateien gelesen und zurückgeschrieben. Fußnoten stehen am Fuß ihrer Spalte.
+
+Grenzen: eine Spalteneinstellung je Dokument (keine wechselnden Abschnitte), kein Spaltenumbruch von Hand, alle Spalten gleich breit, mit Spalten läuft Text nicht um Bilder.

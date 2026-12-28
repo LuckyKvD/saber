@@ -348,6 +348,11 @@ class FederDoc {
   /// Änderungsverfolgung: eigene Eingaben werden aufgezeichnet.
   bool trackChanges = false;
 
+  /// Spalten (1–3), Abstand in cm und wie viele Absätze am Anfang über die ganze Breite gehen.
+  int columns = 1;
+  double colGap = 1.25;
+  int colSpan = 0;
+
   /// Formatvorlagen: Kennung → Vorlage.
   Map<String, DocStyle> styles = <String, DocStyle>{};
 
@@ -383,6 +388,9 @@ class FederDoc {
   )
     ..setPage(pageW, pageH)
     ..trackChanges = trackChanges
+    ..columns = columns
+    ..colGap = colGap
+    ..colSpan = colSpan
     ..styles = styles;
 
   /// Kopie für ein neues Dokument aus einer Vorlage: `{Datum}` (und im Text auch
@@ -449,6 +457,7 @@ class FederDoc {
     if (footerFirst.isNotEmpty) 'f1': footerFirst,
     if (firstDiff) 'fx': true,
     if (trackChanges) 'tc': true,
+    if (columns > 1) 'co': [columns, colGap, colSpan],
     if (styles.isNotEmpty) 'st': {for (final e in styles.entries) e.key: e.value.toJson()},
     if (images.isNotEmpty) 'im': {for (final e in images.entries) e.key: e.value.toJson(blobs)},
     if (hasInk)
@@ -496,6 +505,13 @@ class FederDoc {
       images: im,
     );
     doc.trackChanges = json['tc'] == true;
+    final co = json['co'];
+    if (co is List && co.length >= 3) {
+      doc
+        ..columns = (co[0] as num).toInt().clamp(1, 3)
+        ..colGap = (co[1] as num).toDouble()
+        ..colSpan = (co[2] as num).toInt();
+    }
     final st = json['st'];
     if (st is Map) doc.styles = {for (final e in st.entries) '${e.key}': DocStyle.fromJson(e.value)};
     if (pg is List && pg.length == 2) doc.setPage((pg[0] as num).toDouble(), (pg[1] as num).toDouble());
