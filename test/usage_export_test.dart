@@ -71,21 +71,6 @@ void main() {
     expect((await usagePdf(r, photos: false)).length, greaterThan(1000));
   });
 
-  test('dump', () async {
-    final s = _state(photos: 102);
-    final t = Tariff(id: 't', group: UsageGroup.power, provider: 'Beispiel', from: usageDay(2029, 1, 1), components: const [PriceComponent(name: 'Arbeit', values: [Change(null, 0.3)])], contract: Contract(end: usageDay(2031, 12, 31), notice: 3, renew: 12));
-    s.set('t/t', t.toJson(), now: 100000, device: 'a');
-    final picture = img.encodeJpg(img.fill(img.Image(width: 400, height: 260), color: img.ColorRgb8(90, 120, 150)));
-    final r = report(s);
-    for (final (name, bytes) in [('a.xlsx', r.xlsx()), ('a.pdf', await usagePdf(r, load: (_) async => picture))]) {
-      final b = base64Encode(bytes);
-      for (var i = 0; i < b.length; i += 3000) {
-        // ignore: avoid_print
-        print('DUMP $name ${b.substring(i, i + 3000 > b.length ? b.length : i + 3000)}');
-      }
-    }
-  });
-
   test('PDF mit 0, 1 und 5 Fotos und fehlendem Foto', () async {
     final picture = img.encodeJpg(img.Image(width: 60, height: 40));
     for (final count in [0, 1, 5]) {

@@ -186,18 +186,20 @@ class UsageReport {
               r1: head,
               c2: 2,
               r2: line - 1,
-              title: '${m.meter.label}: Monate (${years.first}–${years.last})',
+              title: '${m.meter.short} je Monat',
               colors: [usageColor(m.meter, previous: true), usageColor(m.meter)],
               xTitle: 'Monat',
               yTitle: m.meter.unit,
               x: 660,
-              y: 24 + head * 24.0,
+              // Der Excel-Schreiber rechnet mit 30 px je Zeile.
+              y: head * 30.0,
               w: 560,
-              h: 380,
+              h: 560,
             ),
           );
         }
-        line += 2;
+        // Platz, damit sich die Diagramme untereinander nicht überdecken.
+        line = line + 2 > head + 21 ? line + 2 : head + 21;
       }
       wb.sheets[si].freezeRows = 1;
       widths(si, [150, 120, 120, 150, 70, 90]);
