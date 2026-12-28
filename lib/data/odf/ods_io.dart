@@ -246,7 +246,7 @@ class _OdsReader {
   final _masters = <String, XmlElement>{};
   final _tableMasters = <String, String>{};
 
-  void _loadPages(XmlDocument? doc) {
+  void _loadPages(XmlNode? doc) {
     if (doc == null) return;
     for (final e in doc.descendantElements) {
       final name = odfAttr(e, 'name');
