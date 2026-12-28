@@ -62,19 +62,41 @@ class _Point {
 
 DateTime _date(double time) => DateTime.fromMillisecondsSinceEpoch(time.floor() * 86400000, isUtc: true);
 
+/// Zählernummer je Ablesung. Ohne Nummer (nachgetragen, importiert) gilt die
+/// der Nachbarn, damit daraus kein Zählerwechsel wird.
+List<String> effectiveNumbers(List<Reading> list) {
+  var last = list.map((r) => r.number).firstWhere((n) => n.isNotEmpty, orElse: () => '');
+  return [
+    for (final r in list) r.number.isEmpty ? last : (last = r.number),
+  ];
+}
+
 /// Alle Ablesungen eines Zählers, zeitlich geordnet, mit den daraus bekannten Verbrauchsabschnitten.
 class Series {
   Series(this.meter, Iterable<Reading> all, {Map<String, MeterSwap> swaps = const {}, this.settings = const MeterSettings()})
     : readings = [for (final r in all) if (r.meter == meter) r]..sort((a, b) => a.time != b.time ? a.time.compareTo(b.time) : a.id.compareTo(b.id)) {
+    final numbers = effectiveNumbers(readings);
     for (var i = 1; i < readings.length; i++) {
       final a = readings[i - 1], b = readings[i];
-      if (a.number == b.number) {
+      // Ohne Zählernummern: ein wartender Wechsel erklärt den gefallenen Stand.
+      final waiting = numbers[i - 1] == numbers[i] && b.value < a.value && !b.over
+          ? swaps.entries
+                .where(
+                  (e) =>
+                      e.key.startsWith('@') &&
+                      !e.value.day!.isBefore(a.day) &&
+                      !e.value.day!.isAfter(b.day),
+                )
+                .firstOrNull
+                ?.value
+          : null;
+      if (numbers[i - 1] == numbers[i] && waiting == null) {
         var amount = b.value - a.value;
         if (b.over) amount += math.pow(10, settings.digits > 0 ? settings.digits : a.value.floor().toString().length).toDouble();
         if (amount >= 0) _add(a.time, b.time, amount);
         continue;
       }
-      final swap = swaps[b.number] ?? const MeterSwap();
+      final swap = waiting ?? swaps[numbers[i]] ?? const MeterSwap();
       final old = swap.end == null ? null : swap.end! - a.value;
       final young = swap.start == null ? null : b.value - swap.start!;
       final at = swap.day == null ? null : usageTime(swap.day!).clamp(a.time, b.time).toDouble();

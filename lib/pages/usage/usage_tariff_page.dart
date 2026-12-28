@@ -76,14 +76,17 @@ class UsageTariffPage extends StatelessWidget {
     final state = repo.state;
     final series = state.series(t.group == UsageGroup.gas ? UsageMeter.gas : (t.group == UsageGroup.water ? UsageMeter.water : UsageMeter.draw));
     final o = costOverview(t, series, today, gas: state.gasFactors);
+    final missing = priceMissingFrom(t, today);
     final lines = <String>[
+      if (missing != null)
+        'Preis fehlt ab ${usageDate(missing)}${t.carryOn ? ': es wird mit den letzten Preisen weitergerechnet (vorläufig).' : '.'}',
       if (!t.hasPrices)
         'Noch keine Preise eingetragen.'
       else if (o.soFar == null)
         'Kosten noch nicht berechenbar (Ablesungen${t.group == UsageGroup.gas ? ', Brennwert und Zustandszahl' : ''}).'
       else ...[
         'Kosten seit ${usageDate(o.start)}: ${euro(o.soFar!.gross)}${o.soFar!.preliminary ? ' (vorläufig)' : ''}',
-        if (t.installments.isNotEmpty) 'Abschläge bisher: ${euro(o.paid)}',
+        if (t.hasInstallments) 'Abschläge bisher: ${euro(o.paid)}',
         if (o.balance != null)
           'Voraussichtlich ${o.balance! >= 0 ? 'Guthaben' : 'Nachzahlung'}: ${euro(o.balance!.abs())}'
         else if (o.forecast == null)
@@ -110,6 +113,14 @@ class UsageTariffPage extends StatelessWidget {
           },
         ),
       ),
+      if (missing != null && !t.carryOn)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: () => unawaited(repo.saveTariff(Tariff.fromJson(t.id, {...t.toJson(), 'co': true})!)),
+            child: const Text('Mit letzten Preisen weiterrechnen'),
+          ),
+        ),
       if (t.group != UsageGroup.water && status.state == ContractState.open)
         Wrap(
           spacing: 8,

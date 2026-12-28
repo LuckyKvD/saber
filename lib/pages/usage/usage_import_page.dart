@@ -1,9 +1,11 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/move/move_repo.dart';
+import 'package:saber/data/usage/usage_contract_csv.dart';
 import 'package:saber/data/usage/usage_csv.dart';
 import 'package:saber/data/usage/usage_data.dart';
 import 'package:saber/data/usage/usage_model.dart';
+import 'package:saber/pages/usage/usage_contract_import_page.dart';
 import 'package:saber/pages/usage/usage_swap_dialog.dart';
 
 /// Vorschau des CSV-Imports; gespeichert wird erst bei „Übernehmen“.
@@ -18,7 +20,12 @@ class UsageImportPage extends StatefulWidget {
     if (picked == null) return;
     final CsvFile file;
     try {
-      file = CsvFile.parse(await picked.readAsBytes());
+      final bytes = await picked.readAsBytes();
+      if (isContractCsv(bytes)) {
+        if (context.mounted) await UsageContractImportPage.open(context, repo, bytes);
+        return;
+      }
+      file = CsvFile.parse(bytes);
     } on FormatException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Import nicht möglich: ${e.message}')));
       return;

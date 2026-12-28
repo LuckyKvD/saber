@@ -21,7 +21,7 @@ String decodeCsv(Uint8List bytes) {
   }
 }
 
-List<List<String>> _rows(String text) {
+List<List<String>> csvRows(String text) {
   final rows = <List<String>>[];
   var row = <String>[];
   final cell = StringBuffer();
@@ -103,7 +103,7 @@ class CsvFile {
 
   /// Wirft [FormatException], wenn die Kopfzeile nicht passt.
   static CsvFile parse(Uint8List bytes) {
-    final rows = _rows(decodeCsv(bytes));
+    final rows = csvRows(decodeCsv(bytes));
     if (rows.isEmpty) throw const FormatException('Die Datei ist leer.');
     final head = [for (final h in rows.first) h.trim()];
     for (final name in _required) {

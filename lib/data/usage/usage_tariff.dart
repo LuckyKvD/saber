@@ -13,28 +13,45 @@ DateTime? _day(Object? v) => parseDayKey(v);
 double? _num(Object? v) => v is num ? v.toDouble() : null;
 String? _key(DateTime? d) => d == null ? null : dayKey(d);
 
-/// Ein Wert, gültig ab einem Tag (`null` = von Anfang an).
+/// Ein Wert, gültig ab einem Tag (`null` = von Anfang an), auf Wunsch befristet.
 class Change {
-  const Change(this.from, this.value);
+  const Change(this.from, this.value, [this.to]);
   final DateTime? from;
   final double value;
 
-  List<Object?> toJson() => [_key(from), value];
+  /// Letzter Tag der Gültigkeit; `null` = bis auf Weiteres.
+  final DateTime? to;
+
+  List<Object?> toJson() => [_key(from), value, if (to != null) _key(to)];
 
   static List<Change> list(Object? j) => [
     for (final e in (j is List ? j : const []))
-      if (e is List && e.length == 2 && e[1] is num) Change(_day(e[0]), (e[1] as num).toDouble()),
+      if (e is List && e.length >= 2 && e[1] is num)
+        Change(
+          _day(e[0]),
+          (e[1] as num).toDouble(),
+          e.length > 2 ? _day(e[2]) : null,
+        ),
   ];
 
   /// Der am Zeitpunkt [t] gültige Wert.
   static double? at(List<Change> changes, double t) {
+    final best = latest(changes, t);
+    return best == null || best.endedAt(t) ? null : best.value;
+  }
+
+  bool endedAt(double t) => to != null && t >= usageTime(to!) + 1;
+
+  /// Der zuletzt begonnene Eintrag am Zeitpunkt [t], auch wenn er schon
+  /// abgelaufen ist.
+  static Change? latest(List<Change> changes, double t) {
     Change? best;
     for (final c in changes) {
       final start = c.from == null ? double.negativeInfinity : usageTime(c.from!);
       if (start > t) continue;
       if (best == null || best.from == null || (c.from != null && c.from!.isAfter(best.from!))) best = c;
     }
-    return best?.value;
+    return best;
   }
 }
 
@@ -65,13 +82,55 @@ class PriceComponent {
   }
 }
 
+/// Ein Zahltermin ([from] gleich [to]) oder die Summe eines Zeitraums.
+class Payment {
+  const Payment({
+    required this.from,
+    required this.to,
+    required this.amount,
+    this.year,
+    this.skipped = false,
+    this.name = 'Abschlag',
+  });
+  final DateTime from, to;
+  final double amount;
+
+  /// Zählt zur Abrechnung dieses Jahres.
+  final int? year;
+  final bool skipped;
+  final String name;
+
+  Map<String, Object?> toJson() => {
+    'f': dayKey(from),
+    't': dayKey(to),
+    'a': amount,
+    'y': ?year,
+    if (skipped) 's': true,
+    'n': name,
+  };
+
+  static List<Payment> list(Object? j) => [
+    for (final m in (j is List ? j : const []))
+      if (m is Map && _day(m['f']) != null && m['a'] is num)
+        Payment(
+          from: _day(m['f'])!,
+          to: _day(m['t']) ?? _day(m['f'])!,
+          amount: (m['a'] as num).toDouble(),
+          year: _num(m['y'])?.toInt(),
+          skipped: m['s'] == true,
+          name: '${m['n'] ?? 'Abschlag'}',
+        ),
+  ]..sort((a, b) => a.from.compareTo(b.from));
+}
+
 class Bonus {
-  const Bonus({required this.amount, required this.day, this.onBill = false, this.received = false});
+  const Bonus({required this.amount, required this.day, this.onBill = false, this.received = false, this.name = ''});
+  final String name;
   final double amount;
   final DateTime day;
   final bool onBill, received;
 
-  Map<String, Object?> toJson() => {'a': amount, 'd': dayKey(day), if (onBill) 'b': true, if (received) 'r': true};
+  Map<String, Object?> toJson() => {'a': amount, 'd': dayKey(day), if (onBill) 'b': true, if (received) 'r': true, if (name.isNotEmpty) 'n': name};
 
   bool overdue(DateTime today) => !onBill && !received && today.difference(day).inDays > 14;
 }
@@ -164,7 +223,17 @@ class Tariff {
     this.boni = const [],
     this.billingDay,
     this.contract = const Contract(),
+    this.payments = const [],
+    this.carryOn = false,
   });
+
+  /// Einzelne Zahlungen; gibt es welche, ersetzen sie den Abschlagsplan.
+  final List<Payment> payments;
+
+  /// Fehlende Preise: mit den letzten bekannten weiterrechnen.
+  final bool carryOn;
+
+  bool get hasInstallments => installments.isNotEmpty || payments.isNotEmpty;
 
   final String id, provider;
   final UsageGroup group;
@@ -200,6 +269,8 @@ class Tariff {
     'bo': [for (final b in boni) b.toJson()],
     'bd': _key(billingDay),
     'v': contract.toJson(),
+    'z': [for (final p in payments) p.toJson()],
+    if (carryOn) 'co': true,
   }..removeWhere((_, v) => v == null || (v is List && v.isEmpty));
 
   static Tariff? fromJson(String id, Object? j) {
@@ -223,10 +294,12 @@ class Tariff {
       boni: [
         for (final b in (j['bo'] is List ? j['bo'] as List : const []))
           if (b is Map && b['a'] is num && _day(b['d']) != null)
-            Bonus(amount: (b['a'] as num).toDouble(), day: _day(b['d'])!, onBill: b['b'] == true, received: b['r'] == true),
+            Bonus(amount: (b['a'] as num).toDouble(), day: _day(b['d'])!, onBill: b['b'] == true, received: b['r'] == true, name: '${b['n'] ?? ''}'),
       ],
       billingDay: _day(j['bd']),
       contract: Contract.fromJson(j['v']),
+      payments: Payment.list(j['z']),
+      carryOn: j['co'] == true,
     );
   }
 
@@ -344,6 +417,8 @@ Cost? tariffCost(Tariff t, Series series, double from, double to, {List<GasFacto
   for (final c in t.components) {
     for (final v in [...c.values, ...c.tax]) {
       cut(v.from);
+      final end = v.to;
+      if (end != null) cut(usageDay(end.year, end.month, end.day + 1));
     }
   }
   for (final v in [...t.tax, ...t.feedPrice]) {
@@ -382,16 +457,40 @@ Cost? tariffCost(Tariff t, Series series, double from, double to, {List<GasFacto
     final date = DateTime.fromMillisecondsSinceEpoch(mid.floor() * 86400000, isUtc: true);
     final yearDays = DateTime.utc(date.year + 1).difference(DateTime.utc(date.year)).inDays;
     for (final c in t.components) {
-      final price = Change.at(c.values, mid);
-      if (price == null) continue;
+      var price = Change.at(c.values, mid);
+      if (price == null) {
+        final ended = Change.latest(c.values, mid);
+        if (ended == null) continue;
+        // Preis abgelaufen: ohne ausdrücklichen Wunsch wird nichts geraten.
+        if (!t.carryOn) return null;
+        price = ended.value;
+        preliminary = true;
+      }
       final value = c.perYear ? price * (b - a) / yearDays : price * billed * c.share / 100;
       final own = c.tax.isEmpty ? rate : Change.at(c.tax, mid) ?? rate;
       final factor = 1 + own / 100;
-      net += t.gross ? value / factor : value;
-      gross += t.gross ? value : value * factor;
+      // Jede Position kaufmännisch auf Cent, wie auf der Rechnung.
+      net += _cents(t.gross ? value / factor : value);
+      gross += _cents(t.gross ? value : value * factor);
     }
   }
   return Cost(net, gross, estimated: estimated, preliminary: preliminary);
+}
+
+double _cents(double v) => (v * 100).roundToDouble() / 100;
+
+/// Ab wann ein Preisbestandteil abgelaufen ist, ohne Nachfolger.
+DateTime? priceMissingFrom(Tariff t, DateTime today) {
+  DateTime? first;
+  for (final c in t.components) {
+    final last = Change.latest(c.values, usageTime(today));
+    final end = last?.to;
+    if (end == null || !end.isBefore(today)) continue;
+    final from = usageDay(end.year, end.month, end.day + 1);
+    if (t.to != null && from.isAfter(t.to!)) continue;
+    if (first == null || from.isBefore(first)) first = from;
+  }
+  return first;
 }
 
 /// Das laufende Abrechnungsjahr eines Tarifs, das [today] enthält.
@@ -417,8 +516,20 @@ Cost? tariffCost(Tariff t, Series series, double from, double to, {List<GasFacto
 }
 
 /// Abschläge mit Fälligkeit in [start, bis] ohne die als nicht gezahlt markierten.
-double installmentsPaid(Tariff t, DateTime start, DateTime until) {
+double installmentsPaid(Tariff t, DateTime start, DateTime until, {DateTime? yearEnd}) {
   var sum = 0.0;
+  if (t.payments.isNotEmpty) {
+    final last = (yearEnd ?? addMonths(start, 12)).subtract(const Duration(days: 1));
+    for (final p in t.payments) {
+      final belongs = p.year != null
+          ? p.year == last.year
+          : !p.from.isBefore(start) && !p.to.isAfter(last);
+      // Bis zum Jahresende zählt alles, was zum Jahr gehört.
+      final due = !until.isBefore(last) || !p.to.isAfter(until);
+      if (belongs && due && !p.skipped) sum += p.amount;
+    }
+    return sum;
+  }
   for (var m = usageDay(start.year, start.month, 1); !m.isAfter(until); m = usageDay(m.year, m.month + 1, 1)) {
     final due = usageDay(m.year, m.month, math.min(math.max(t.dueDay, 1), lastDayOfMonth(m.year, m.month)));
     if (due.isBefore(start) || due.isAfter(until)) continue;
@@ -458,10 +569,10 @@ CostOverview costOverview(Tariff t, Series series, DateTime today, {List<GasFact
       if (next != null) forecast = soFar + next;
     }
   }
-  final paid = installmentsPaid(t, start, today);
+  final paid = installmentsPaid(t, start, today, yearEnd: end);
   double? balance;
-  if (forecast != null && t.installments.isNotEmpty) {
-    final all = installmentsPaid(t, start, end.subtract(const Duration(days: 1)));
+  if (forecast != null && t.hasInstallments) {
+    final all = installmentsPaid(t, start, end.subtract(const Duration(days: 1)), yearEnd: end);
     final credit = t.boni.where((b) => b.onBill && !b.day.isBefore(start) && !b.day.isAfter(end)).fold(0.0, (s, b) => s + b.amount);
     balance = all + credit - forecast.gross;
   }
@@ -478,7 +589,9 @@ CostOverview costOverview(Tariff t, Series series, DateTime today, {List<GasFact
   for (var i = 1; i < series.readings.length; i++) {
     final a = series.readings[i - 1], b = series.readings[i];
     if (a.time < t && t < b.time) {
-      if (a.number != b.number || b.over || b.time - a.time > 75.5) return null;
+      final swapped =
+          a.number.isNotEmpty && b.number.isNotEmpty && a.number != b.number;
+      if (swapped || b.over || b.time - a.time > 75.5) return null;
       return (value: a.value + (b.value - a.value) * (t - a.time) / (b.time - a.time), estimated: true);
     }
   }

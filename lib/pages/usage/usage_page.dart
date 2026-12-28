@@ -9,6 +9,7 @@ import 'package:saber/data/usage/usage_model.dart';
 import 'package:saber/data/usage/usage_photos.dart';
 import 'package:saber/data/usage/usage_service.dart';
 import 'package:saber/data/usage/usage_tariff.dart';
+import 'package:saber/pages/usage/usage_contract_import_page.dart';
 import 'package:saber/pages/usage/usage_detail_page.dart';
 import 'package:saber/pages/usage/usage_entry_page.dart';
 import 'package:saber/pages/usage/usage_export_dialog.dart';
@@ -58,6 +59,8 @@ class _UsagePageState extends State<UsagePage> {
         unawaited(UsageImportPage.pick(context, _repo));
       case 'undo-import':
         unawaited(_undoImport());
+      case 'undo-contracts':
+        unawaited(UsageContractImportPage.undo(context, _repo));
     }
   }
 
@@ -148,6 +151,7 @@ class _UsagePageState extends State<UsagePage> {
                 PopupMenuItem(value: 'table', child: Text('Vergangenheit nacherfassen …')),
                 PopupMenuItem(value: 'import', child: Text('CSV-Datei importieren …')),
                 PopupMenuItem(value: 'undo-import', child: Text('Letzten Import zurücknehmen …')),
+                PopupMenuItem(value: 'undo-contracts', child: Text('Letzten Vertragsimport zurücknehmen …')),
               ],
             ),
           ],

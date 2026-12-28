@@ -14,9 +14,31 @@ extension UsageData on MoveState {
 
   MeterSettings meterSettings(UsageMeter m) => MeterSettings.fromJson(value('set/${m.name}'));
 
-  Map<String, MeterSwap> swaps(UsageMeter m) => {
-    for (final e in withPrefix('swap/${m.name}/').entries) e.key: MeterSwap.fromJson(e.value),
-  };
+  Map<String, MeterSwap> swaps(UsageMeter m) {
+    final out = {
+      for (final e in withPrefix('swap/${m.name}/').entries) e.key: MeterSwap.fromJson(e.value),
+    };
+    // Importierte Wechsel warten, bis passende Ablesungen da sind.
+    final waiting = withPrefix('pswap/${m.name}/');
+    if (waiting.isEmpty) return out;
+    final list = Series(m, readings).readings;
+    final numbers = effectiveNumbers(list);
+    for (final entry in waiting.values) {
+      final swap = MeterSwap.fromJson(entry);
+      final day = swap.day;
+      if (day == null) continue;
+      var matched = false;
+      for (var i = 1; i < list.length; i++) {
+        if (numbers[i - 1] == numbers[i]) continue;
+        if (list[i - 1].day.isAfter(day) || list[i].day.isBefore(day)) continue;
+        out.putIfAbsent(numbers[i], () => swap);
+        matched = true;
+        break;
+      }
+      if (!matched) out['@${dayKey(day)}'] = swap;
+    }
+    return out;
+  }
 
   Series series(UsageMeter m, [List<Reading>? all]) => Series(m, all ?? readings, swaps: swaps(m), settings: meterSettings(m));
 

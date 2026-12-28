@@ -64,6 +64,7 @@ class _UsageDetailPageState extends State<UsageDetailPage> {
     final swaps = widget.repo.state.swaps(m);
     final numbers = <String>[];
     for (final r in series.readings) {
+      if (r.number.isEmpty) continue;
       if (numbers.isEmpty || numbers.last != r.number) numbers.add(r.number);
     }
     return Column(

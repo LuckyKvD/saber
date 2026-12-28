@@ -75,6 +75,8 @@ class _UsageTariffEditPageState extends State<UsageTariffEditPage> {
       dueDay: (int.tryParse(_dueDay.text.trim()) ?? 1).clamp(1, 31),
       unpaid: _months0(_unpaid.text),
       boni: _boni,
+      payments: _old?.payments ?? const [],
+      carryOn: _old?.carryOn ?? false,
       billingDay: _billingDay,
       contract: _group == UsageGroup.water
           ? const Contract()
@@ -198,6 +200,8 @@ class _UsageTariffEditPageState extends State<UsageTariffEditPage> {
           ),
           if (_group == UsageGroup.power) ChangeList(label: 'Vergütung für Einlieferung', suffix: 'ct je $_unit', scale: 100, values: _feed, onChanged: (v) => setState(() => _feed = v)),
           _title('Abschläge und Boni'),
+          if (_old?.payments.isNotEmpty ?? false)
+            Text('${_old!.payments.length} importierte Zahlungen ersetzen den Abschlagsplan darunter.'),
           ChangeList(label: 'Abschlag', suffix: '€', values: _installments, onChanged: (v) => setState(() => _installments = v)),
           textField(_dueDay, 'Zahlungstag im Monat', number: true),
           textField(_unpaid, 'Nicht gezahlte Monate (MM.JJJJ, mit Komma)'),
