@@ -23,7 +23,21 @@ void _expect(Workbook wb) {
   expect(wb.sheets.first.at(0, 1)?.raw, '12', reason: 'Der Kommentar gehört nicht zum Zellinhalt');
 }
 
+
+void _dump(String name, List<int> bytes) {
+  final b = base64Encode(bytes);
+  for (var i = 0; i < b.length; i += 4000) {
+    // ignore: avoid_print
+    print('DUMP $name ${b.substring(i, i + 4000 > b.length ? b.length : i + 4000)}');
+  }
+}
+
 void main() {
+  test('dump', () {
+    _dump('xlsx', XlsxExport.build(_sample()));
+    _dump('ods', OdsExport.build(_sample()));
+  });
+
   test('Kommentare überstehen Feder-Format, Excel und ODS', () {
     _expect(Workbook.fromJsonString(_sample().toJsonString()));
     _expect(XlsxImport.parse(XlsxExport.build(_sample())).workbook);
