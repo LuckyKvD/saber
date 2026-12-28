@@ -4,8 +4,10 @@ import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/usage/usage_data.dart';
 import 'package:saber/data/usage/usage_draft.dart';
 import 'package:saber/data/usage/usage_model.dart';
+import 'package:saber/data/usage/usage_tariff.dart';
 import 'package:saber/pages/usage/usage_entry_page.dart';
 import 'package:saber/pages/usage/usage_page.dart';
+import 'package:saber/pages/usage/usage_tariff_page.dart';
 
 class _Store implements MoveStore {
   String? text;
@@ -48,6 +50,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.state.readings.where((r) => r.meter == UsageMeter.water).single.value, 12.5);
     expect(repo.state.readings.length, 3);
+  });
+
+  testWidgets('Tarif anlegen und anzeigen', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _repo('a', _Exchange());
+    await repo.saveReadings([_r('1', UsageMeter.draw, 1, 100), _r('2', UsageMeter.draw, 2, 400)]);
+    await tester.pumpWidget(MaterialApp(home: UsageTariffPage(repo: repo)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('usage-tariff-add-power')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('usage-tariff-save')));
+    await tester.pumpAndSettle();
+    expect(repo.state.tariffs.single.group, UsageGroup.power);
+    expect(find.text('Kündigungstermin fehlt', findRichText: true), findsNothing);
+    expect(find.textContaining('Noch keine Preise eingetragen.'), findsOneWidget);
   });
 
   test('Zwei Geräte offline: beides bleibt, Löschen wirkt überall', () async {

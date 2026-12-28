@@ -2720,3 +2720,14 @@ Tabellenmenü → „Pivot-Tabelle …“: Daten samt Überschriftenzeile markie
 - Die Werte stehen fest im Blatt; geänderte Quelldaten erscheinen erst nach „Aktualisieren“. Neue Zeilen unterhalb des Bereichs: unter „Felder ändern“ den Bereich erweitern.
 - Excel (.xlsx) und OpenDocument (.ods): Pivot-Tabellen werden gelesen und zurückgeschrieben. Nicht übernommen werden solche mit Filtern, mehreren Spaltenfeldern oder Sonderberechnungen; ihre Zahlen bleiben als Werte erhalten.
 - Gestaltung und Zwischenergebnisse aus der Ursprungsdatei gehen dabei verloren.
+
+## Verbrauch (Gas, Strom, Wasser)
+
+Bereich im Organizer. Vier Zähler (Gas, Strom Abnahme, Strom Einlieferung, Wasser); gespeichert werden nur Ablesungen und Angaben, alle Werte werden daraus berechnet.
+
+- Erfassen: Sammelseite, Zählerfoto mit Licht (verschlüsselt, ohne Aufnahmedaten, höchstens 3 je Ablesung), Tabelle zum Nacherfassen, CSV-Import mit Vorschau und Zurücknehmen.
+- Ampel: Verbrauch je Tag gegen das Vorjahr (Gelb über 5 %, Rot über 15 %, mit Bagatellgrenze; Einlieferung nie Rot). Fehlende Stände werden nur in engen Grenzen umgerechnet und als „geschätzt“ gekennzeichnet.
+- Erinnerung: letzter Tag des Monats bis zum 5., nur für fehlende Zähler; eigener Meldungskanal und Fenster.
+- Tarife: Preisbestandteile mit „gültig ab“, Abschläge, Boni, Rechnungsprüfung, Stand zum Stichtag, Kündigungstermine für Gas und Strom. Ohne Tarife unsichtbar.
+- Export: Excel mit verknüpften Diagrammen oder PDF (A4, mit Fotos), in die Ablage oder extern.
+- Abgleich: eigener Ordner `_Verbrauch`, je Gerät eine verschlüsselte Datei; in der Gesamtsicherung enthalten.
