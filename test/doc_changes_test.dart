@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -142,6 +143,19 @@ void main() {
     expect(docRevisions(d).map((r) => r.author).toSet(), {'Anna Muster'});
     expect(out.trackChanges, isTrue);
   }
+
+  test('dump', () {
+    void dump(String n, List<int> b) {
+      final s = base64Encode(b);
+      for (var i = 0; i < s.length; i += 4000) {
+        // ignore: avoid_print
+        print('DUMP $n ${s.substring(i, i + 4000 > s.length ? s.length : i + 4000)}');
+      }
+    }
+
+    dump('c.docx', DocxExport.bytes(sample()));
+    dump('c.odt', OdtExport.build(sample()));
+  });
 
   test('Speichern und Laden', () {
     check(FederDoc.fromBytes(sample().toBytes()));
