@@ -12,6 +12,7 @@ import 'package:saber/data/sheet/xlsx_io.dart';
 import 'package:saber/data/usage/usage_calc.dart';
 import 'package:saber/data/usage/usage_chart_data.dart';
 import 'package:saber/data/usage/usage_contract.dart';
+import 'package:saber/data/usage/usage_cost.dart';
 import 'package:saber/data/usage/usage_data.dart';
 import 'package:saber/data/usage/usage_model.dart';
 import 'package:saber/data/usage/usage_tariff.dart';
@@ -43,6 +44,10 @@ class UsageReport {
 
   /// Kosten je Monat und Gruppe (nur mit Tarifen und wenn berechenbar).
   List<(UsageGroup, int, int, Cost)> costs = [];
+
+  /// Tarife und Gas-Umrechnung für die Kostendiagramme.
+  List<Tariff> tariffs = [];
+  List<GasFactor> gas = [];
 
   /// Vertragsende und letzter Kündigungstag je laufendem Vertrag.
   List<(UsageGroup, String)> contracts = [];
@@ -81,15 +86,15 @@ class UsageReport {
     final tariffs = state.tariffs;
     final today = dayOf(now ?? DateTime.now());
     final gas = state.gasFactors;
+    if (withCosts) {
+      report.tariffs = tariffs;
+      report.gas = gas;
+    }
     for (final m in meters) {
       if (!withCosts || m.meter == UsageMeter.feed) continue;
       for (final x in m.months) {
-        final p = x.now;
-        if (p == null) continue;
-        final end = usageDay(x.year, x.month, lastDayOfMonth(x.year, x.month));
-        final t = tariffs.where((t) => t.group == m.meter.group && t.activeOn(end)).lastOrNull;
-        if (t == null) continue;
-        final c = tariffCost(t, m.series, usageTime(p.from), usageTime(p.to), gas: gas, estimated: p.estimated);
+        if (x.now == null) continue;
+        final c = monthCost(tariffs, m.series, x.year, x.month, gas: gas);
         if (c != null) report.costs.add((m.meter.group, x.year, x.month, c));
       }
     }

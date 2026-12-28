@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/data/move/move_state.dart';
 import 'package:saber/data/usage/usage_calc.dart';
 import 'package:saber/data/usage/usage_contract_csv.dart';
+import 'package:saber/data/usage/usage_cost.dart';
 import 'package:saber/data/usage/usage_data.dart';
 import 'package:saber/data/usage/usage_model.dart';
 import 'package:saber/data/usage/usage_tariff.dart';
@@ -149,5 +150,58 @@ void main() {
     final series = state.series(UsageMeter.water);
     // 20 bis zum Endstand, 20 seit dem Anfangsstand.
     expect(series.between(usageTime(usageDay(2030, 5, 1)), usageTime(usageDay(2030, 5, 20))), closeTo(40, 1e-6));
+  });
+
+  test('Vertrag ohne Beginn übernimmt Preise, Abschläge und Notizen', () {
+    final state = MoveState();
+    const lines = [
+      'FORMAT;;;Version;1;Zahl;;;;;;',
+      'VERTRAG;GAS-9;Gas;Tarif;Musterwerk;Text;;;;;laufend;Eigene Bemerkung',
+      'FRIST;GAS-9;Gas;Kündigungsfrist;2;Wochen;;;;;;',
+      'PREIS;GAS-9;Gas;Arbeitspreis;10,00;ct/kWh;19;100;01.04.2029;;bestätigt;',
+      'ABSCHLAG;GAS-9;Gas;Abschlag;50,00;EUR brutto;;;01.02.2029;01.02.2029;geplant;',
+    ];
+    final first = plan(state, lines);
+    expect(first.problems, isEmpty);
+    expect(first.notes.single, contains('Vertragsbeginn nicht angegeben'));
+    save(state, first.finish());
+    final gas = state.tariffs.single;
+    expect(gas.from, usageDay(2029, 2, 1));
+    expect(gas.components.single.values.length, 1);
+    expect(gas.payments.single.amount, 50);
+    expect(gas.contract.note, 'Eigene Bemerkung');
+    expect(plan(state, lines).finish(), isEmpty);
+  });
+
+  test('Kosten je Monat: Tarifwechsel teilt den Monat, ohne Tarif Lücke', () {
+    Tariff power(String id, DateTime from, DateTime? to, double price) => Tariff(
+      id: id,
+      group: UsageGroup.power,
+      provider: 'Musterstrom',
+      from: from,
+      to: to,
+      gross: true,
+      components: [
+        PriceComponent('Arbeitspreis', [Change(from, price)]),
+      ],
+    );
+    final state = MoveState();
+    // 10 kWh je Tag.
+    save(state, {
+      for (final (i, day, value) in [(1, usageDay(2029, 12, 31), 0.0), (2, usageDay(2030, 1, 31), 310.0), (3, usageDay(2030, 2, 28), 590.0)])
+        'r/c$i': Reading(id: 'c$i', meter: UsageMeter.draw, day: day, value: value).toJson(),
+    });
+    final series = state.series(UsageMeter.draw);
+    final tariffs = [
+      power('a', usageDay(2030, 1, 1), usageDay(2030, 1, 16), 0.30),
+      power('b', usageDay(2030, 1, 17), null, 0.40),
+    ];
+    // 16 Tage zu 30 ct, 15 Tage zu 40 ct.
+    expect(monthCost(tariffs, series, 2030, 1)!.gross, closeTo(48 + 60, 0.01));
+    expect(monthCost(tariffs, series, 2030, 2)!.gross, closeTo(280 * 0.40, 0.01));
+    expect(monthCost([tariffs.last], series, 2030, 1), isNull);
+    final year = yearCost(tariffs, series, 2030)!;
+    expect(year.months, 2);
+    expect(year.cost.gross, closeTo(220, 0.01));
   });
 }

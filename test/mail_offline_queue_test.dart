@@ -63,6 +63,19 @@ void main() {
     expect(ops.single.data['flagged'], 1);
   });
 
+  test('Alle gelesen ohne Netz: geladene Mails gelesen und vorgemerkt', () async {
+    await sync.markAllRead('INBOX');
+    expect(db.headers('a1', 'INBOX').every((x) => x.seen), isTrue);
+    expect(db.unseenUids('a1', 'INBOX'), isEmpty);
+    final op = (await OfflineQueue.instance.ops(prefix: 'mail.')).single;
+    expect(op.kind, 'mail.flags');
+    expect(op.data['seen'], 1);
+    expect((op.data['uids']! as List).length, 3);
+    // Nichts Ungelesenes mehr: es kommt nichts dazu.
+    await sync.markAllRead('INBOX');
+    expect((await OfflineQueue.instance.ops(prefix: 'mail.')).length, 1);
+  });
+
   test('Verschieben und Löschen ohne Netz: Mail verschwindet sofort, Reihenfolge bleibt', () async {
     await sync.setFlags(_h(2), seen: true);
     await sync.move('INBOX', [2], 'Archiv');

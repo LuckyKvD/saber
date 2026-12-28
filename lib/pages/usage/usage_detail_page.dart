@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/move/move_repo.dart';
 import 'package:saber/data/usage/usage_chart_data.dart';
+import 'package:saber/data/usage/usage_cost.dart';
 import 'package:saber/data/usage/usage_data.dart';
 import 'package:saber/data/usage/usage_model.dart';
 import 'package:saber/data/usage/usage_photos.dart';
+import 'package:saber/data/usage/usage_tariff.dart';
 import 'package:saber/pages/usage/usage_chart.dart';
 import 'package:saber/pages/usage/usage_entry_page.dart';
 import 'package:saber/pages/usage/usage_swap_dialog.dart';
+import 'package:saber/pages/usage/usage_tariff_page.dart' show euro;
 import 'package:saber/pages/usage/usage_widgets.dart';
 
 /// Diagramme und alle Ablesungen einer Verbrauchsgruppe.
@@ -51,6 +54,44 @@ class _UsageDetailPageState extends State<UsageDetailPage> {
         )
         .closed;
     if (!undone) unawaited(UsagePhotos.sweep(repo, after: const Duration(seconds: 5)));
+  }
+
+  /// Kosten mit den jeweils gültigen Preisen (brutto).
+  List<Widget> _costs(Series series) {
+    final theme = Theme.of(context);
+    final tariffs = widget.repo.state.tariffs, gas = widget.repo.state.gasFactors;
+    final feed = series.meter == UsageMeter.feed;
+    final own = [
+      for (final t in tariffs)
+        if (t.group == series.meter.group && (feed ? t.feedPrice.isNotEmpty : t.hasPrices)) t,
+    ];
+    if (own.isEmpty) {
+      // Ohne Einspeisevergütung gibt es zur Einlieferung nichts zu zeigen.
+      return [if (!feed) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('Kosten: noch keine Preise. Unter „Tarife“ eintragen oder Vertragsdaten importieren.'))];
+    }
+    final months = costMonthChart(tariffs, series, _year, gas: gas);
+    final year = yearCost(tariffs, series, _year, gas: gas);
+    final open = [
+      for (var m = 1; m <= 12; m++)
+        if (series.month(_year, m) != null && monthCost(tariffs, series, _year, m, gas: gas) == null) usageMonths[m - 1],
+    ];
+    final what = feed ? 'Gutschrift' : 'Kosten';
+    return [
+      const SizedBox(height: 16),
+      Text('$what je Monat (brutto)', style: theme.textTheme.titleSmall),
+      UsageChart(months),
+      if (year != null)
+        Text(
+          '$_year: ${euro(year.cost.gross)} für ${year.months} ${year.months == 1 ? 'Monat' : 'Monate'}'
+          '${year.amount > 0 && !feed ? ' · Ø ${usageNumber(year.cost.gross / year.amount, digits: 3)} € je ${series.meter.unit} inkl. Grundpreis' : ''}'
+          '${year.cost.preliminary ? ' (vorläufig)' : ''}',
+        ),
+      if (open.isNotEmpty)
+        Text('Ohne $what: ${open.join(', ')} $_year (Tarif, Preis oder Gas-Umrechnung fehlt).'),
+      const SizedBox(height: 16),
+      Text('$what je Jahr (* unvollständig)', style: theme.textTheme.titleSmall),
+      UsageChart(costYearChart(tariffs, series, gas: gas)),
+    ];
   }
 
   Widget _meter(UsageMeter m) {
@@ -98,6 +139,7 @@ class _UsageDetailPageState extends State<UsageDetailPage> {
         const SizedBox(height: 16),
         Text('Jahressummen (* unvollständig)', style: theme.textTheme.titleSmall),
         UsageChart(yearChart(series)),
+        ..._costs(series),
         for (var i = 1; i < numbers.length; i++)
           ListTile(
             leading: const Icon(Icons.swap_horiz),

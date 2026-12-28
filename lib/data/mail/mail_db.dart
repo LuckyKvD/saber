@@ -321,6 +321,16 @@ class MailDb {
     return list;
   }
 
+  List<int> unseenUids(String acc, String path) => [
+    for (final r in db.select('SELECT uid FROM msgs WHERE acc = ? AND path = ? AND seen = 0', [acc, path]))
+      r['uid'] as int,
+  ];
+
+  void markAllSeen(String acc, String path) {
+    db.execute('UPDATE msgs SET seen = 1 WHERE acc = ? AND path = ?', [acc, path]);
+    setUnseen(acc, path, 0);
+  }
+
   void setUnseen(String acc, String path, int unseen) =>
       db.execute('UPDATE folders SET unseen = ? WHERE acc = ? AND path = ?', [unseen, acc, path]);
 

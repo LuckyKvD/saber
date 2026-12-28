@@ -2732,6 +2732,9 @@ Bereich im Organizer. Vier Zähler (Gas, Strom Abnahme, Strom Einlieferung, Wass
 - Export: Excel mit verknüpften Diagrammen oder PDF (A4, mit Fotos), in die Ablage oder extern.
 - Abgleich: eigener Ordner `_Verbrauch`, je Gerät eine verschlüsselte Datei; in der Gesamtsicherung enthalten.
 - Vertragsdaten-CSV (erkannt an der Kopfzeile, Formatversion 1): Verträge, Fristen, Preise, Umrechnung, Abschläge, Boni, Zählerwechsel und Ablesungen. Vorschau je Vertrag, Abweichungen nur auf ausdrückliche Auswahl, zweites Einlesen ohne Doppelte, Zurücknehmen im Menü (seither Geändertes bleibt). „Abrechnung JJJJ“ in der Notiz meint das Abrechnungsjahr, das in JJJJ endet. Jede Kostenposition wird auf Cent gerundet; fehlende Preise werden gemeldet statt geraten.
+- Ein Vertrag ohne Beginn wird übernommen: er gilt ab dem ersten Preis oder Abschlag, die Vorschau sagt das. Notizen aus Vertrag, Fristen und Boni landen in der Vertragsnotiz.
+- Auswertungen mit Preisen: Kosten je Monat und je Jahr (brutto) in der Gruppenansicht und im PDF. Ein Tarif- oder Preiswechsel teilt den Monat; fehlt Tarif, Preis oder Gas-Umrechnung, bleibt der Monat leer.
+- E-Mail: „Alle E-Mails als gelesen markieren“ im Menü, für den offenen Ordner oder alle Posteingänge; mit Netz auch nicht geladene Mails, ohne Netz die geladenen (vorgemerkt).
 
 ## Tabelle: Änderungen aufzeichnen
 

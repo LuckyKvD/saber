@@ -9,6 +9,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:saber/data/usage/usage_calc.dart';
 import 'package:saber/data/usage/usage_chart_data.dart';
+import 'package:saber/data/usage/usage_cost.dart';
 import 'package:saber/data/usage/usage_model.dart';
 import 'package:saber/data/usage/usage_photos.dart';
 import 'package:saber/data/usage/usage_report.dart';
@@ -215,6 +216,8 @@ Future<Uint8List> usagePdf(
           pw.Header(level: 1, text: m.meter.label),
           _chart(monthChart(m.series, report.to.year)),
           _chart(yearChart(m.series)),
+          if (costMonthChart(report.tariffs, m.series, report.to.year, gas: report.gas) case final c when !c.isEmpty) _chart(c),
+          if (costYearChart(report.tariffs, m.series, gas: report.gas) case final c when !c.isEmpty) _chart(c),
           if (m.months.isNotEmpty)
             _table(
               ['Monat', 'Verbrauch ${m.meter.unit}', 'Vorjahr ${m.meter.unit}', 'Änderung je Tag', 'Ampel'],

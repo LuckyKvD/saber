@@ -133,7 +133,7 @@ class ContractPlan {
     final plan = ContractPlan._(state, newId, importId);
     // Verträge zuerst, damit Fristen und Preise ihren Vertrag finden.
     for (final row in list) {
-      if (row.kind == 'VERTRAG') plan._contract(row);
+      if (row.kind == 'VERTRAG') plan._contract(row, _earliest(list, row.contract));
     }
     for (final row in list) {
       switch (row.kind) {
@@ -161,6 +161,7 @@ class ContractPlan {
       for (final r in list)
         if (r.kind == 'UMRECHNUNG') r,
     ]);
+    plan._contractNotes(list);
     return plan;
   }
 
@@ -209,10 +210,31 @@ class ContractPlan {
     }
   }
 
-  void _contract(_Row row) {
-    final group = row.group, from = row.from;
-    if (row.contract.isEmpty || group == null || from == null) {
-      return _bad(row, 'Vertrag ohne Kennung, Gruppe oder Beginn');
+  /// Frühestes Datum der Preise und Zahlungen eines Vertrags.
+  static DateTime? _earliest(List<_Row> rows, String contract) {
+    DateTime? first;
+    for (final r in rows) {
+      if (r.contract != contract ||
+          !const ['PREIS', 'ABSCHLAG', 'BONUS'].contains(r.kind)) {
+        continue;
+      }
+      final d = r.from;
+      if (d != null && (first == null || d.isBefore(first))) first = d;
+    }
+    return first;
+  }
+
+  void _contract(_Row row, DateTime? earliest) {
+    final group = row.group;
+    if (row.contract.isEmpty || group == null) {
+      return _bad(row, 'Vertrag ohne Kennung oder Gruppe');
+    }
+    // Ohne bekannten Beginn gilt der Tarif ab dem ersten Preis bzw. Abschlag.
+    final from = row.from ?? earliest ?? usageDay(2000, 1, 1);
+    if (row.from == null) {
+      notes.add(
+        '${row.contract}: Vertragsbeginn nicht angegeben, gerechnet wird ab ${usageDate(from)}.',
+      );
     }
     final key = keyOf(row.contract);
     final next = [group.name, row.value, dayKey(from), _dayOrNull(row.to)];
@@ -578,6 +600,34 @@ class ContractPlan {
           };
         },
       );
+    }
+  }
+
+  /// Notizen aus Vertrag, Fristen und Boni gehen in die Notiz des Vertrags.
+  void _contractNotes(List<_Row> rows) {
+    final byContract = <String, List<String>>{};
+    for (final r in rows) {
+      if (!const ['VERTRAG', 'FRIST', 'BONUS'].contains(r.kind)) continue;
+      final text = r['Notiz'];
+      if (text.isEmpty || r.contract.isEmpty) continue;
+      final label = r.kind == 'VERTRAG' ? '' : '${r.name}: ';
+      byContract.putIfAbsent(r.contract, () => []).add('$label$text');
+    }
+    for (final e in byContract.entries) {
+      final key = keyOf(e.key);
+      final t = _current(key);
+      if (t == null) continue;
+      final v = (t['v'] as Map?)?.cast<String, Object?>() ?? <String, Object?>{};
+      final old = '${v['no'] ?? ''}';
+      // Nur ergänzen, was noch nicht dasteht; Eigenes bleibt.
+      final more = [
+        for (final line in e.value)
+          if (!old.contains(line)) line,
+      ];
+      if (more.isEmpty) continue;
+      t['v'] = {...v, 'no': [if (old.isNotEmpty) old, ...more].join('\n')};
+      _changed[key] = t;
+      _count(added, e.key);
     }
   }
 

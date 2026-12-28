@@ -79,7 +79,7 @@ class _UsageTariffEditPageState extends State<UsageTariffEditPage> {
       carryOn: _old?.carryOn ?? false,
       billingDay: _billingDay,
       contract: _group == UsageGroup.water
-          ? const Contract()
+          ? Contract(note: _c.note)
           : Contract(
               end: _end,
               start: _start,

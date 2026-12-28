@@ -523,6 +523,36 @@ class MailSync {
 
   static int? _bit(bool? b) => b == null ? null : (b ? 1 : 0);
 
+  /// Alles in einem Ordner als gelesen markieren, auch Mails, die nicht geladen
+  /// sind. Ohne Netz werden nur die geladenen ungelesenen vorgemerkt.
+  Future<void> markAllRead(String path) async {
+    final known = db.unseenUids(account.id, path);
+    await _orQueue(
+      () async {
+        final c = await _connect();
+        try {
+          await c.selectMailboxByPath(path);
+          final found = await c.uidSearchMessages(searchCriteria: 'UNSEEN');
+          final uids = found.matchingSequence?.toList() ?? const <int>[];
+          // In Portionen, damit kein Server eine zu lange Zeile ablehnt.
+          for (var i = 0; i < uids.length; i += 500) {
+            final end = i + 500 < uids.length ? i + 500 : uids.length;
+            await c.uidMarkSeen(MessageSequence.fromIds(uids.sublist(i, end), isUid: true));
+          }
+          db.markAllSeen(account.id, path);
+        } finally {
+          await _close(c);
+        }
+      },
+      () async {
+        if (known.isEmpty) return;
+        await _queue('mail.flags', path, known, {'seen': 1}, () {
+          db.markAllSeen(account.id, path);
+        });
+      },
+    );
+  }
+
   Future<void> setFlagsBulkNow(String path, List<int> uids, {bool? seen, bool? flagged, int? expectValidity}) async {
     if (uids.isEmpty) return;
     final c = await _connect();

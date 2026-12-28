@@ -944,11 +944,14 @@ class _MailHomeState extends State<MailHome> {
                       _setRange();
                     case 'empty':
                       _emptyTrash();
+                    case 'allread':
+                      unawaited(_markAllRead());
                     case 'check':
                       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ServerCheckPage()));
                   }
                 },
                 itemBuilder: (_) => [
+                  if (_unified || _folder != null) const PopupMenuItem(value: 'allread', child: Text('Alle E-Mails als gelesen markieren')),
                   if (!_unified && _folder?.flags == 'trash') const PopupMenuItem(value: 'empty', child: Text('Papierkorb leeren')),
                   if (!_unified && _folder != null) const PopupMenuItem(value: 'range', child: Text('Zeitraum dieses Ordners (Monate laden)')),
                   if (!_unified) const PopupMenuItem(value: 'folders', child: Text('Ordner verwalten')),
@@ -1242,6 +1245,50 @@ class _MailHomeState extends State<MailHome> {
       (m[(h.acc, h.path)] ??= []).add(h);
     }
     return m;
+  }
+
+  /// Der offene Ordner, im Sammeleingang alle Posteingänge darin.
+  Future<void> _markAllRead() async {
+    final db = _db;
+    if (db == null) return;
+    final accounts = _accounts ?? const <MailAccount>[];
+    final targets = <(MailAccount, String)>[
+      if (_unified)
+        for (final a in accounts.where((a) => a.inUnified))
+          for (final f in db.folders(a.id).where((f) => f.flags == 'inbox')) (a, f.path)
+      else if (_acc != null && _folder != null)
+        (_acc!, _folder!.path),
+    ];
+    if (targets.isEmpty) return;
+    final ok = await showDialog<bool>(
+      useRootNavigator: false,
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Alle als gelesen markieren?'),
+        content: Text(_unified ? 'Alle Mails in allen Posteingängen.' : 'Alle Mails im Ordner „${_folder?.name}“.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('Abbrechen')),
+          FilledButton(key: const Key('mail-allread-ok'), onPressed: () => Navigator.of(d).pop(true), child: const Text('Als gelesen markieren')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    final failed = <String>[];
+    for (final (account, path) in targets) {
+      try {
+        await MailSync(account, db).markAllRead(path);
+      } catch (e) {
+        failed.add('${account.label}: $e');
+      }
+    }
+    MailSync.updateBadge(db, accounts);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (failed.isNotEmpty) _error = 'Fehlgeschlagen: ${failed.join(' · ')}';
+    });
+    _showLocal();
   }
 
   Future<void> _bulkFlags({bool? seen, bool? flagged}) async {
