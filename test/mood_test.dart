@@ -69,7 +69,7 @@ void main() {
   });
 
   test('Konto: Zähler und Meldungen bleiben beim Speichern erhalten', () {
-    const a = MailAccount(id: 'x', name: 'Muster', email: 'a@example.org', imapHost: 'imap.example.org', smtpHost: 'smtp.example.org', user: 'a', password: 'p');
+    final a = MailAccount(id: 'x', name: 'Muster', email: 'a@example.org', imapHost: 'imap.example.org', smtpHost: 'smtp.example.org', user: 'a', password: 'p');
     expect(a.countBadge, isTrue);
     final b = MailAccount.fromJson(a.copyWith(countBadge: false, inUnified: false).toJson());
     expect(b.countBadge, isFalse);
