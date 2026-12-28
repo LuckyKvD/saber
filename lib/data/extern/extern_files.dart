@@ -499,18 +499,19 @@ class _ExternalOriginalBarState extends State<ExternalOriginalBar> {
 
   Future<void> _convert(ExternalFileInfo info) async {
     setState(() => _busy = true);
-    final messenger = ScaffoldMessenger.of(context);
+    // Die Editoren bringen nicht alle denselben Scaffold mit: Meldungen über den Haupt-Navigator.
+    void say(String text) => ExternalFiles.instance._snack(text);
     final kind = info.isDoc ? FederKind.doc : FederKind.sheet;
     try {
       final saved = await AblageDrop.add(kind, kind.root, info.baseName, widget.content());
       if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text('Jetzt im Feder-Format: Ablage → ${kind.root}. „${info.name}“ behält den Stand bis eben.')));
+      say('Jetzt im Feder-Format: Ablage → ${kind.root}. „${info.name}“ behält den Stand bis eben.');
       // Die Originaldatei schließen, damit dort niemand versehentlich weiterschreibt.
       Navigator.of(context).pop();
       final root = kinoNavigatorKey.currentContext;
       if (root != null && root.mounted) await openAblageFile(root, saved);
     } on Object catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Kopie nicht angelegt: $e')));
+      say('Kopie nicht angelegt: $e');
       if (mounted) setState(() => _busy = false);
     }
   }
