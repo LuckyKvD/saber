@@ -153,6 +153,27 @@ class PhoneState extends ChangeNotifier {
     }
   }
 
+  /// Ob Anrufe ohne Rufnummer klingeln und angezeigt werden.
+  Future<bool> hiddenCallsAccepted() async {
+    try {
+      return await _ch.invokeMethod<bool>('hiddenCalls') ?? true;
+    } on PlatformException {
+      return true;
+    } on MissingPluginException {
+      return true;
+    }
+  }
+
+  Future<bool> setHiddenCallsAccepted(bool accept) async {
+    try {
+      return await _ch.invokeMethod<bool>('setHiddenCalls', {'accept': accept}) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// Die fünf eigenen SMS-Texte zum Ablehnen.
   Future<List<String>?> rejectReplies() async {
     try {

@@ -33,6 +33,9 @@ object PhoneCalls {
     val calls = ArrayList<Call>()
     var service: FederInCallService? = null
 
+    /** Anrufe ohne Rufnummer, die nicht angezeigt werden sollen. */
+    val quiet = HashSet<Call>()
+
     private var appContext: Context? = null
     private val listeners = ArrayList<() -> Unit>()
     private val names = HashMap<String, String?>()
@@ -60,7 +63,7 @@ object PhoneCalls {
     fun stateOf(c: Call): Int = c.state
 
     /** Nur Anrufe der obersten Ebene: Teilnehmer einer Konferenz stehen unter ihrem Konferenz-Anruf. */
-    fun top(): List<Call> = calls.filter { it.parent == null }
+    fun top(): List<Call> = calls.filter { it.parent == null && !(it in quiet && stateOf(it) == Call.STATE_RINGING) }
 
     /** Der Anruf, der gerade im Vordergrund stehen soll: klingelnder zuerst, dann laufender, dann gehaltener. */
     fun primary(): Call? = top().let { calls ->

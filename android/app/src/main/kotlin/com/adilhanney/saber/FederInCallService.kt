@@ -4,6 +4,7 @@ import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.DisconnectCause
 import android.telecom.InCallService
+import android.telecom.TelecomManager
 
 /**
  * Feders Anruf-Dienst. Android bindet ihn, sobald Feder die Rolle „Telefon“ hat, und meldet
@@ -29,6 +30,15 @@ class FederInCallService : InCallService() {
         PhoneCalls.attach(this)
         PhoneCalls.calls.add(call)
         call.registerCallback(PhoneCalls.callback)
+        if (PhoneCalls.stateOf(call) == Call.STATE_RINGING && HiddenCalls.quiet(this, call.details)) {
+            PhoneCalls.quiet.add(call)
+            try {
+                getSystemService(TelecomManager::class.java)?.silenceRinger()
+            } catch (_: Throwable) {
+            }
+            PhoneCalls.sync()
+            return
+        }
         PhoneCalls.sync()
         PhoneCalls.openUi(this)
     }
@@ -38,7 +48,9 @@ class FederInCallService : InCallService() {
         try {
             val cause = call.details?.disconnectCause?.code
             val number = PhoneCalls.number(call)
-            if (cause == DisconnectCause.MISSED) {
+            if (PhoneCalls.quiet.contains(call)) {
+                // Bewusst nicht angezeigt: auch keine Erinnerung an einen verpassten Anruf.
+            } else if (cause == DisconnectCause.MISSED) {
                 MissedCalls.record(this, number)
             } else if (number != null && PhoneCalls.wasAnswered(call)) {
                 // Zurückgerufen oder angenommen: zu dieser Nummer gibt es nichts mehr zu erinnern.
@@ -51,6 +63,7 @@ class FederInCallService : InCallService() {
         } catch (_: Throwable) {
         }
         PhoneCalls.calls.remove(call)
+        PhoneCalls.quiet.remove(call)
         PhoneCalls.sync()
     }
 

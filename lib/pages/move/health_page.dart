@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/ai_busy.dart';
 import 'package:saber/components/day_line.dart';
 import 'package:saber/components/trophy_share.dart';
 import 'package:saber/pages/move/mood_page.dart';
@@ -318,7 +319,7 @@ class _HealthPageState extends State<HealthPage> {
       });
       String? failed;
       try {
-        await HealthCoach.create(repo, lines, _now);
+        await withAiBusy(context, 'Die KI schreibt deine Einschätzung', HealthCoach.create(repo, lines, _now));
       } on AiException catch (e) {
         failed = e.toString();
       } on Object {

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/ai_busy.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/kino/kino_player_service.dart';
 import 'package:saber/data/notify/notice_platform.dart';
@@ -140,9 +141,9 @@ Future<void> fileAsFinding(BuildContext context, FindingKind kind, List<int> pdf
     ),
   );
   if (assess != true) return;
-  say('Die KI beurteilt den Befund. Das kann ein paar Minuten dauern.');
+  if (!context.mounted) return;
   unawaited(
-    HealthFindings.assess(added!).then(
+    withAiBusy(context, 'Die KI beurteilt den Befund', HealthFindings.assess(added!)).then(
       (f) async {
         HealthFolders.changed.value++;
         say('${f.title} ist beurteilt (Gesundheit → Berichte).');

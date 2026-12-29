@@ -194,6 +194,8 @@ class CallStateChannel(private val activity: Activity) {
                     },
                 )
                 "replies" -> result.success(RejectReplies.load(activity))
+                "hiddenCalls" -> result.success(HiddenCalls.accept(activity))
+                "setHiddenCalls" -> result.success(HiddenCalls.setAccept(activity, call.argument<Boolean>("accept") != false))
                 "setReplies" -> result.success(RejectReplies.save(activity, call.argument<List<String>>("texts").orEmpty()))
                 "openBlockedNumbers" -> result.success(
                     try {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/ai_busy.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_explain.dart';
@@ -97,7 +98,7 @@ class _HealthFindingsCardState extends State<HealthFindingsCard> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (working) const LinearProgressIndicator(),
+                  if (working) const AiBusy(),
                   if (error != null) Text(error!),
                   if (current.text.isEmpty)
                     Text('Noch nicht beurteilt. Beim Beurteilen geht die ganze PDF an ${AiClient.provider.label}, auch Name und Geburtsdatum darin.')

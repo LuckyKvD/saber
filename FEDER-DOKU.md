@@ -2767,3 +2767,8 @@ Feder steht wie Saber unter GPL-3.0. Google ML Kit ist kein freier Quelltext; da
 ## Gesundheit: Einzelbefunde unter „Berichte“ (2.13.0)
 
 Alle Befunde (Blutwerte, EKG, Arztbericht), auch noch nicht beurteilte, stehen zusätzlich oben im Reiter „Berichte“. Schlägt die KI-Beurteilung fehl, erscheint ein Fenster statt nur einer Einblendung.
+
+## Fortschritt bei KI-Berichten, Anrufe ohne Rufnummer (2.13.0)
+
+- KI-Beurteilung und Berichte zeigen ein Fenster mit Laufbalken und Zeit; „Ausblenden“ lässt die Arbeit weiterlaufen.
+- Schalter „Anrufe ohne Rufnummer annehmen“ (Einstellungen, Telefon). Aus: stumm und ohne Anrufbildschirm, nicht abgewiesen. Dafür gibt es einen CallScreeningService, der nie sperrt. Androids eigene Sperre unbekannter Anrufer liegt davor.

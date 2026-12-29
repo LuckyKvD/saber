@@ -405,6 +405,15 @@
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
         </service>
+        <service
+            android:name=".FederScreeningService"
+            android:process=":call"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
         <activity
             android:name=".InCallActivity"
             android:process=":call"

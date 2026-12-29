@@ -24,6 +24,7 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
   bool? _held;
   bool? _overlay;
   bool _missedOn = true;
+  bool _hiddenOn = true;
   String? _message;
 
   static bool get _supported => !kIsWeb && Platform.isAndroid;
@@ -50,11 +51,13 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
     final h = await _phone.roleHeld();
     final o = await _phone.overlayAllowed();
     final mo = await MissedReminder.enabled();
+    final hi = await _phone.hiddenCallsAccepted();
     if (mounted) {
       setState(() {
         _held = h;
         _overlay = o;
         _missedOn = mo;
+        _hiddenOn = hi;
       });
     }
     unawaited(_phone.loadNative());
@@ -140,6 +143,26 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
           onChanged: (v) async {
             await MissedReminder.set(on: v);
             if (mounted) setState(() => _missedOn = v);
+          },
+        ),
+        SwitchListTile(
+          key: const Key('phone-hidden-calls'),
+          secondary: const Icon(Icons.visibility_off_outlined),
+          title: const Text('Anrufe ohne Rufnummer annehmen'),
+          subtitle: const Text(
+            'An: Sie klingeln und erscheinen wie jeder Anruf. Aus: kein Klingeln und kein Anrufbildschirm, abgewiesen wird nicht. Nach einem Notruf klingelt es trotzdem. Sperrt Android selbst unbekannte Anrufer (siehe „Gesperrte und unbekannte Anrufer“), erreicht der Anruf Feder gar nicht.',
+          ),
+          value: _hiddenOn,
+          onChanged: (v) async {
+            final ok = await _phone.setHiddenCallsAccepted(v);
+            if (!mounted) return;
+            setState(() {
+              if (ok) {
+                _hiddenOn = v;
+              } else {
+                _message = 'Die Einstellung ließ sich nicht speichern.';
+              }
+            });
           },
         ),
         SettingsButton(

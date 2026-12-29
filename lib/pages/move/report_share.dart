@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/ai_busy.dart';
 import 'package:saber/data/ablage/ablage_feder.dart';
 import 'package:saber/data/ablage/ablage_service.dart';
 import 'package:saber/data/ai/ai_client.dart';
@@ -50,7 +51,11 @@ Future<String?> shareHealthPdf(BuildContext context, String name, Future<Uint8Li
   // Schrägstriche und Punkte aus Datumsangaben taugen nicht als Dateiname.
   final file = '${name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '-')}.pdf';
   try {
-    final bytes = await build(withAi ? (report) => HealthSummaryAi.write(kind!, report) : null);
+    final bytes = await withAiBusy(
+      context,
+      withAi ? 'Die KI schreibt den Bericht' : 'Der Bericht wird erstellt',
+      build(withAi ? (report) => HealthSummaryAi.write(kind!, report) : null),
+    );
     if (way == 'share') {
       if (context.mounted) await FileManager.exportFile(file, bytes, context: context);
       return null;

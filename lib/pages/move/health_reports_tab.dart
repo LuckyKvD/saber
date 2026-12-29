@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/ai_busy.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/move/health_coach.dart';
 import 'package:saber/data/move/health_findings.dart';
@@ -38,7 +39,7 @@ class HealthReportsCard extends StatelessWidget {
         builder: (d, set) => AlertDialog(
           title: const Text('Gesamtbeurteilung erstellen?'),
           content: busy
-              ? const Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(), SizedBox(height: 12), Text('Die KI liest alle Befunde. Das kann einige Minuten dauern.')])
+              ? const Column(mainAxisSize: MainAxisSize.min, children: [Text('Die KI liest alle Befunde. Das kann einige Minuten dauern.'), SizedBox(height: 12), AiBusy()])
               : Text('Alle Arztberichte, EKG-Einordnungen, Blutwerte und Messwerte gehen an ${AiClient.provider.label}.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d), child: const Text('Abbrechen')),
