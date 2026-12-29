@@ -47,6 +47,6 @@ String callDurationLabel(int seconds) {
   return m >= 60 ? '${m ~/ 60}:${(m % 60).toString().padLeft(2, '0')}:$s Std' : '$m:$s Min';
 }
 
-/// Nur verpasste (und abgelehnte) Anrufe, wenn [missedOnly].
+/// Nur verpasste, abgelehnte und gesperrte Anrufe, wenn [missedOnly].
 List<CallEntry> filterCalls(List<CallEntry> all, {required bool missedOnly}) =>
-    missedOnly ? [for (final e in all) if (e.missed) e] : all;
+    missedOnly ? [for (final e in all) if (e.missed || e.blocked) e] : all;

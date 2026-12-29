@@ -179,6 +179,24 @@ class CallStateChannel(private val activity: Activity) {
                 )
                 "roleHeld" -> result.success(roleHeld())
                 "requestRole" -> result.success(requestRole())
+                "openBlockedNumbers" -> result.success(
+                    try {
+                        val telecom = activity.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+                        @Suppress("DEPRECATION")
+                        activity.startActivityForResult(telecom.createManageBlockedNumbersIntent(), 4718)
+                        true
+                    } catch (_: Throwable) {
+                        false
+                    },
+                )
+                "openCallSettings" -> result.success(
+                    try {
+                        activity.startActivity(Intent(TelecomManager.ACTION_SHOW_CALL_SETTINGS))
+                        true
+                    } catch (_: Throwable) {
+                        false
+                    },
+                )
                 "openDefaultApps" -> result.success(
                     try {
                         activity.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))

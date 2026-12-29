@@ -142,6 +142,21 @@ class PhoneState extends ChangeNotifier {
     }
   }
 
+  /// Androids Liste gesperrter Nummern, dort auch „unbekannte Anrufer sperren“.
+  Future<bool> openBlockedNumbers() => _open('openBlockedNumbers');
+
+  /// Die Anrufeinstellungen des Telefons (Anrufer-ID, Rufumleitung, Anklopfen).
+  Future<bool> openCallSettings() => _open('openCallSettings');
+
+  Future<bool> _open(String what) async {
+    if (kIsWeb || !Platform.isAndroid) return false;
+    try {
+      return await _ch.invokeMethod<bool>(what) ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
   /// Öffnet Androids Seite „Standard-Apps“, dort lässt sich die Telefon-App zurückgeben.
   Future<bool> openDefaultApps() async {
     if (kIsWeb || !Platform.isAndroid) return false;

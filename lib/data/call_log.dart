@@ -33,6 +33,9 @@ class CallEntry {
 
   bool get missed => type == 3 || type == 5;
   bool get outgoing => type == 2;
+
+  /// Von Android gesperrt, bevor es geklingelt hat.
+  bool get blocked => type == 6;
   String get label => (name != null && name!.trim().isNotEmpty) ? name!.trim() : (number.isEmpty ? 'Unbekannt' : number);
 }
 

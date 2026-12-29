@@ -125,6 +125,26 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
           },
         ),
         SettingsButton(
+          key: const Key('phone-blocked'),
+          title: 'Gesperrte und unbekannte Anrufer',
+          subtitle: 'Öffnet Androids Sperrliste. Ist dort das Sperren unbekannter Anrufer an, klingelt es bei unterdrückter Rufnummer nicht.',
+          icon: Icons.block_outlined,
+          onPressed: () async {
+            final ok = await _phone.openBlockedNumbers();
+            if (!ok && mounted) setState(() => _message = 'Die Sperrliste lässt sich nur öffnen, wenn Feder die Telefon-App ist.');
+          },
+        ),
+        SettingsButton(
+          key: const Key('phone-call-settings'),
+          title: 'Anrufeinstellungen des Telefons',
+          subtitle: 'Eigene Nummer dauerhaft anzeigen oder unterdrücken, Rufumleitung, Anklopfen. Was dort angeboten wird, hängt von Gerät und Netz ab.',
+          icon: Icons.settings_phone_outlined,
+          onPressed: () async {
+            final ok = await _phone.openCallSettings();
+            if (!ok && mounted) setState(() => _message = 'Dieses Gerät bietet die Seite nicht an.');
+          },
+        ),
+        SettingsButton(
           key: const Key('phone-role-open-settings'),
           title: 'Telefon-App zurückgeben',
           subtitle: 'Öffnet Androids Standard-Apps. Dort „Telefon-App“ wählen und Samsung Telefon festlegen.',

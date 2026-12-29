@@ -65,6 +65,17 @@ void main() {
       expect(e.outgoing, isTrue);
     });
 
+    test('gesperrte Anrufe stehen auch unter „Verpasst“', () {
+      expect(filterCalls([_e(type: 1), _e(type: 6)], missedOnly: true).single.blocked, isTrue);
+    });
+
+    test('Nummer unterdrücken: Vorsatz nur bei normalen Rufnummern', () {
+      expect(Phone.dialString('0123456789', hide: true), '#31#0123456789');
+      expect(Phone.dialString('0123456789', hide: false), '0123456789');
+      expect(Phone.dialString('1234', hide: true), '1234');
+      expect(Phone.dialString('*100#', hide: true), '*100#');
+    });
+
     test('verpasst und abgelehnt zählen bei „Verpasst“', () {
       final all = [_e(type: 1), _e(type: 3), _e(type: 5), _e(type: 2)];
       expect(filterCalls(all, missedOnly: true).length, 2);

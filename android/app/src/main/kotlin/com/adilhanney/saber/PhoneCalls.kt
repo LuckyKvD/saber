@@ -166,7 +166,7 @@ object PhoneCalls {
         return contact
             ?: d?.callerDisplayName?.takeIf { it.isNotBlank() }
             ?: num
-            ?: "Unbekannter Anrufer"
+            ?: if (d?.handlePresentation == TelecomManager.PRESENTATION_RESTRICTED) "Rufnummer unterdrückt" else "Unbekannter Anrufer"
     }
 
     /** Name der SIM-Karte, nur wenn das Telefon mehrere hat (sonst wäre es Lärm). */

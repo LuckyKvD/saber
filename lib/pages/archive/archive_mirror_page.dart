@@ -8,6 +8,7 @@ import 'package:saber/data/archive/archive_platform.dart';
 import 'package:saber/data/archive/archive_session.dart';
 import 'package:saber/data/pdf_lab/pdf_lab_native.dart';
 import 'package:saber/pages/archive/archive_import_page.dart';
+import 'package:saber/pages/archive/archive_widgets.dart';
 
 /// Gemerkten Ordner vergleichen, Vorschau, abgleichen.
 class ArchiveMirrorPage extends StatefulWidget {
@@ -81,6 +82,9 @@ class _ArchiveMirrorPageState extends State<ArchiveMirrorPage> {
       _message = 'Wird abgeglichen …';
     });
     _s.stopRequested = false;
+    // Stand in der Sitzung: so ist er auch nach dem Sperren wieder zu sehen.
+    _s.progressLabel = 'Abgleich';
+    _s.progress.value = (done: 0, total: plan.todo.length);
     await _service(true);
     try {
       final trash = [for (final g in plan.gone) if (_delete.contains(g.doc.id)) g.doc.id];
@@ -92,7 +96,9 @@ class _ArchiveMirrorPageState extends State<ArchiveMirrorPage> {
           keepStructure: mirror.keep,
           stop: () => _s.stopRequested,
           onProgress: (d, t) {
-            if (mounted) setState(() => _message = 'Wird abgeglichen … $d von $t');
+            _s.progress.value = (done: d, total: t);
+            // Zahl in der Benachrichtigung nachführen.
+            if (d > 0 && d % 20 == 0) unawaited(_service(true, 'Archiv: Abgleich $d von $t'));
           },
         );
         if (!r.stopped && trash.isNotEmpty) catalog.trash(trash, DateTime.now().millisecondsSinceEpoch);
@@ -107,14 +113,15 @@ class _ArchiveMirrorPageState extends State<ArchiveMirrorPage> {
     } on Object {
       if (mounted) setState(() => _message = 'Der Abgleich ist abgebrochen. Starte ihn einfach noch einmal.');
     } finally {
+      _s.progress.value = null;
       await _service(false);
       if (mounted) setState(() => _running = false);
     }
   }
 
-  Future<void> _service(bool on) async {
+  Future<void> _service(bool on, [String text = 'Archiv: Abgleich läuft']) async {
     try {
-      await SafBackend.invoke(on ? 'ablSvcStart' : 'ablSvcStop', {'uri': _s.vault.config!.tree, 'text': 'Archiv: Abgleich läuft'});
+      await SafBackend.invoke(on ? 'ablSvcStart' : 'ablSvcStop', {'uri': _s.vault.config!.tree, 'text': text});
     } on Object {
       // Läuft auch ohne Dienst, solange Feder offen ist.
     }
@@ -183,6 +190,10 @@ class _ArchiveMirrorPageState extends State<ArchiveMirrorPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(_message!, textAlign: TextAlign.center),
+              if (_running)
+                ArchiveImportProgress(session: _s)
+              else if (_message!.endsWith('…'))
+                const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
               if (_running) TextButton(onPressed: () => _s.stopRequested = true, child: const Text('Anhalten')),
             ],
           ),

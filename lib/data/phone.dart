@@ -64,9 +64,21 @@ class Phone {
     }
   }
 
+  /// Gilt nur für den nächsten Anruf und wird nicht gespeichert.
+  static var hideNextNumber = false;
+
+  /// Netzweiter Vorsatz `#31#`: die eigene Rufnummer wird bei diesem Anruf nicht
+  /// übertragen. Kurznummern (Notrufe) und Steuercodes bleiben unverändert.
+  static String dialString(String clean, {required bool hide}) =>
+      hide && clean.length > 4 && !clean.startsWith('*') && !clean.startsWith('#')
+      ? '#31#$clean'
+      : clean;
+
   static Future<bool> call(String number, {String? sim}) async {
-    final clean = number.replaceAll(RegExp(r'[^0-9+*#]'), '');
+    var clean = number.replaceAll(RegExp(r'[^0-9+*#]'), '');
     if (clean.isEmpty) return false;
+    clean = dialString(clean, hide: hideNextNumber);
+    hideNextNumber = false;
     if (!kIsWeb && Platform.isAndroid) {
       try {
         final s = sim ?? savedSim();
@@ -76,7 +88,7 @@ class Phone {
         // weiter mit dem Wähler
       }
     }
-    return launchUrl(Uri.parse('tel:${telNumber(number)}'));
+    return launchUrl(Uri.parse('tel:${telNumber(clean)}'));
   }
 
   /// Ruft die Mailbox der gewählten (oder gemerkten) SIM an.

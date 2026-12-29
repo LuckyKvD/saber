@@ -112,6 +112,7 @@ class _DialPadState extends State<_DialPad> {
     widget.liveContacts?.addListener(_liveChanged);
     _phone.addListener(_phoneChanged);
     _phone.start(ask: true);
+    Phone.hideNextNumber = false;
     _liveChanged();
     unawaited(_loadSims());
   }
@@ -288,6 +289,15 @@ class _DialPadState extends State<_DialPad> {
         _row(const [('*', null), ('0', '+'), ('#', null)]),
         const SizedBox(height: 6),
         if (_sims.length >= 2) _simChips(),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilterChip(
+            key: const Key('dial-hide-number'),
+            label: const Text('Nächster Anruf ohne meine Nummer'),
+            selected: Phone.hideNextNumber,
+            onSelected: (v) => setState(() => Phone.hideNextNumber = v),
+          ),
+        ),
         Row(
           children: [
             Expanded(
@@ -391,11 +401,11 @@ class _DialPadState extends State<_DialPad> {
                   itemBuilder: (context, i) {
                     final e = shown[i];
                     final cs = Theme.of(context).colorScheme;
-                    final color = e.missed ? cs.error : cs.onSurfaceVariant;
-                    final parts = [callTimeLabel(e.date, now), callDurationLabel(e.duration), if (e.sim != null) e.sim!];
+                    final color = e.missed || e.blocked ? cs.error : cs.onSurfaceVariant;
+                    final parts = [if (e.blocked) 'Blockiert', callTimeLabel(e.date, now), callDurationLabel(e.duration), if (e.sim != null) e.sim!];
                     return ListTile(
                       dense: true,
-                      leading: Icon(e.missed ? Icons.call_missed : (e.outgoing ? Icons.call_made : Icons.call_received), color: color),
+                      leading: Icon(e.blocked ? Icons.block : e.missed ? Icons.call_missed : (e.outgoing ? Icons.call_made : Icons.call_received), color: color),
                       title: Text(callEntryTitle(e, _nameIndex), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: e.missed ? cs.error : null)),
                       subtitle: Text(parts.join('  ·  '), maxLines: 1, overflow: TextOverflow.ellipsis),
                       trailing: _isUnknown(e) || CallNotes.linkFor(e) != null
