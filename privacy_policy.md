@@ -1,3 +1,7 @@
+> **Feder:** Der folgende Text stammt von der Ursprungs-App Saber und gilt nicht für Feder.
+> Feder verschickt keine Fehlerberichte (Sentry wird beim Bau entfernt) und betreibt keinen eigenen Server.
+> Welche Verbindungen Feder aufbaut, steht in `FEDER-DOKU.md`, Abschnitt „Datenverbindungen“.
+
 # Saber's Privacy Policy
 
 Saber is an application developed by Adil Hanney that

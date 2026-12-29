@@ -530,6 +530,18 @@
            android:grantUriPermissions="true" >
        </provider>
 
+        <!-- Feder: keine Nutzungsmeldungen an Google. ML Kit verschickt seine Messwerte über
+             "datatransport"; ohne den Versandweg (CCT) kann nichts gesendet werden. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            android:exported="false">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
+        </service>
+        <!-- Feder: WebView sendet keine Nutzungsstatistik. -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -2741,3 +2741,19 @@ Bereich im Organizer. Vier Zähler (Gas, Strom Abnahme, Strom Einlieferung, Wass
 Menü (⋮) → „Änderungen aufzeichnen“. Feder merkt sich den Stand; geänderte Zellen bekommen einen Rahmen, „Änderungen prüfen“ nimmt sie einzeln oder alle an oder lehnt sie ab. Aufgezeichnet werden Inhalte, keine Formate, ohne Autor und Uhrzeit. Gelöschte Zeilen, Spalten und Blätter werden nur vermerkt (zurück mit „Rückgängig“). Die Markierungen bleiben in Feder; Excel zeigt sie nicht.
 
 Das Dreipunkte-Menü ist in Dokumente und Tabelle gleich geordnet: Suchen, Kommentare, Änderungen, Bearbeiten, Rechtschreibung und KI, Ausgabe.
+
+## Datenverbindungen (Stand 2.13.0)
+
+Feder hat keinen eigenen Server. Sentry und der Onyx-Baustein werden vor dem Bau entfernt. Eine automatische Update-Prüfung gibt es nicht.
+
+**Von selbst, sobald eingerichtet:** Nextcloud (Sync, Kalender, Aufgaben, Kontakte, News, Talk, Ablage, Spielstände), Mailserver (IMAP/SMTP), Wetter und Warnungen (open-meteo.com, erhält die Koordinaten der gemerkten Orte), eingeschaltete Kalender-Ebenen (openligadb.de, abonnierte ICS-Adressen), KI-Anbieter nur bei den freigegebenen Automatiken.
+
+**Nur durch eine Handlung:** KI-Anbieter, DeepL, TMDB, Trakt, Mediathek und Live-TV (Sender-Server), Browser und Suchmaschine, Kartenkacheln (openstreetmap.org), Whisper-Modelle (huggingface.co), ML-Kit-Sprachmodelle (Google).
+
+**Android-Dienste:** Spracheingabe nutzt die Android-Erkennung; ohne Offline-Sprachpaket kann deren Anbieter die Aufnahme erhalten. Die Offline-Abschrift mit Whisper braucht kein Netz. Die WebView prüft Adressen weiter mit Safe Browsing.
+
+**Google-Messwerte:** ML Kit will Nutzungsdaten an Google senden. Der Versandweg ist im Manifest entfernt (auf dem Gerät nicht nachgemessen).
+
+## Lizenzstand
+
+Feder steht wie Saber unter GPL-3.0. Google ML Kit ist kein freier Quelltext; das verträgt sich nicht mit der Weitergabe eines GPL-Programms ohne Ausnahmeerlaubnis der Rechteinhaber. Die Prüfung `scripts/license_scan.py` listet im Prüflauf die Lizenzen der Pakete.
