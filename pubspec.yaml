@@ -73,7 +73,7 @@ dependencies:
   crypto: ^3.0.2
   cryptography: 2.9.0
   pointycastle: ^4.0.0  # Saber-Altentschlüsselung (Import); vorher encrypt-Paket
-  enough_mail: 3.0.6  # Feder-Post: IMAP/SMTP (MPL-2.0, unverändert genutzt)
+  enough_mail: 3.0.4  # Feder-Post: IMAP/SMTP (MPL-2.0, unverändert genutzt)
   flutter_foreground_task: ^11.0.3  # Feder-Post: Sofort-Abruf (dauerhafter Dienst mit IMAP IDLE, MIT)
   html: ^0.15.6  # Feder-Post: HTML-Mails bereinigen (BSD-3-Clause)
   flutter_widget_from_html_core: ^0.17.4  # Feder-Post: HTML-Mails anzeigen, ohne JavaScript (MIT)
@@ -117,8 +117,8 @@ dependencies:
   worker_manager: ^7.0.1
   workmanager: ^0.10.7
 
-  archive: ^4.8.3
-  xml: ^7.0.1
+  archive: ^4.0.3
+  xml: 6.6.1
   flutter_map: 8.3.2  # Feder-Tagebuch: Weltkarte (OpenStreetMap)
   latlong2: 0.9.1
 
