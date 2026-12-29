@@ -37,6 +37,7 @@ import 'package:saber/data/prefs.dart';
 import 'package:saber/data/presentations.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/ablage_feder_ui.dart';
+import 'package:saber/pages/ablage_use_ui.dart';
 import 'package:saber/pages/pptx/pres_export_ui.dart';
 import 'package:saber/pages/ablage_page.dart';
 import 'package:saber/pages/home/doc_templates.dart';
@@ -517,6 +518,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
           children: [
             ListTile(title: Text(d.name, style: Theme.of(x).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis)),
             ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Öffnen'), onTap: () => Navigator.pop(x, 'open')),
+            ListTile(key: const Key('ablage-use'), leading: const Icon(Icons.send_and_archive_outlined), title: const Text('Verwenden in …'), subtitle: const Text('E-Mail, Dokument, Tabelle, Aufgabe, Termin'), onTap: () => Navigator.pop(x, 'use')),
             if (_conflictsOf(d).isNotEmpty)
               ListTile(
                 key: const Key('ablage-resolve'),
@@ -546,6 +548,8 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
     switch (c) {
       case 'open':
         await _open(d);
+      case 'use':
+        await _use([d]);
       case 'resolve':
         await _resolve(d);
       case 'office':
@@ -565,6 +569,22 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
       case 'info':
         await _info(d);
     }
+  }
+
+  Future<void> _use(List<AblageDoc> docs) async {
+    if (docs.isEmpty) return;
+    final target = await askAblageUse(context, [for (final d in docs) d.name]);
+    if (target == null) return;
+    final files = <UseFile>[];
+    for (final d in docs) {
+      final bytes = await _bytesOf(d);
+      if (bytes == null || !mounted) return;
+      files.add((name: d.name, bytes: bytes));
+    }
+    if (!mounted) return;
+    setState(_selected.clear);
+    await useAblageFiles(context, target, files);
+    if (mounted) await _load(quiet: true);
   }
 
   Future<void> _info(AblageDoc d) {
@@ -1173,6 +1193,7 @@ class _AblageBrowserPageState extends State<AblageBrowserPage> {
               setState(() => _selected.addAll([for (final d in l.files) d.metaFile]));
             },
           ),
+          IconButton(key: const Key('ablage-sel-use'), tooltip: 'Verwenden in …', icon: const Icon(Icons.send_and_archive_outlined), onPressed: () => _use([for (final d in docs) if (!d.conflictCopy) d])),
           IconButton(key: const Key('ablage-sel-move'), tooltip: 'Verschieben', icon: const Icon(Icons.drive_file_move_outlined), onPressed: () => _moveDocs([for (final d in docs) if (!d.conflictCopy) d])),
           IconButton(key: const Key('ablage-sel-trash'), tooltip: 'In den Papierkorb', icon: const Icon(Icons.delete_outline), onPressed: () => _trashDocs([for (final d in docs) if (!d.conflictCopy) d])),
         ],

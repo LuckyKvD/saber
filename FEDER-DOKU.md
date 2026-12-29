@@ -2782,3 +2782,11 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 - Vor dem Teilen aus Feder fragt ein Fenster: „Per E-Mail senden“ (neue Mail mit Anhang) oder „Teilen …“. Ohne Mailkonto wird nicht gefragt.
 - Wird aus einer anderen App an Feder geteilt, steht „Per E-Mail senden“ in der Auswahl; ebenso beim Öffnen einer PDF mit Feder.
 - Ausnahmen: die Gesamtsicherung und die Sicherung beim Auflösen der Kontakte. Beide müssen nachweislich gespeichert sein.
+
+## Ablage: „Verwenden in …“ (2.13.0)
+
+- In der Ablage öffnet der Eintrag „Verwenden in …“ (Datei-Menü oder Auswahl mehrerer Dateien) die Ziele E-Mail, Dokument, Tabelle, Aufgabe und Termin.
+- E-Mail, Aufgabe und Termin nehmen jede Datei als Anhang.
+- Dokument: Bilder, PDF (bis 30 Seiten als Bilder), Text, Word (.docx), OpenOffice (.odt) und Feder-Dokumente; neu oder an ein vorhandenes angehängt.
+- Tabelle: Excel/OpenOffice/Feder-Tabellen als zusätzliche Blätter, CSV in Spalten, Text zeilenweise, Bilder und PDF-Seiten als Bilder. Formeln aus Textdateien bleiben Text.
+- Für E-Mail und Anhänge entsteht kurz eine Klartextkopie im privaten Zwischenspeicher, die danach gelöscht wird.
