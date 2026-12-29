@@ -339,7 +339,9 @@ void main() {
     await menu(2, 'Ausblenden');
     await menu(3, 'Ausblenden'); // zweite Zeile ausblenden
     expect(wb.sheets[0].hiddenRows.length, 2);
-    await menu(1, 'Einblenden');
+    await menu(1, 'Einblenden'); // nur die angrenzende
+    expect(wb.sheets[0].hiddenRows, {4});
+    await menu(1, 'Einblenden'); // daneben nichts mehr: alle
     expect(wb.sheets[0].hiddenRows, isEmpty);
   });
 
