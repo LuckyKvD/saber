@@ -93,9 +93,7 @@ Future<void> _failed(BuildContext context, Finding f, Object error) async {
     builder: (d) => AlertDialog(
       key: const Key('finding-failed'),
       title: const Text('Noch nicht beurteilt'),
-      content: Text('${f.title} ist gespeichert, die KI hat aber nicht geantwortet: $error
-
-Unter Gesundheit → Berichte antippen und „Von der KI beurteilen“ wählen.'),
+      content: Text('${f.title} ist gespeichert, die KI hat aber nicht geantwortet: $error\n\nUnter Gesundheit → Berichte antippen und „Von der KI beurteilen“ wählen.'),
       actions: [FilledButton(onPressed: () => Navigator.pop(d), child: const Text('OK'))],
     ),
   );
