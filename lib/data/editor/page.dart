@@ -351,6 +351,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     List<EditorImage>? images,
     QuillStruct? quill,
     List<FreeTextBox>? textBoxes,
+    MindMap? mind,
     String? bookmark,
     EditorImage? backgroundImage,
   }) => EditorPage(
@@ -359,6 +360,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     images: images ?? this.images,
     quill: quill ?? this.quill,
     textBoxes: textBoxes ?? this.textBoxes,
+    mind: mind ?? this.mind,
     bookmark: bookmark ?? this.bookmark,
     backgroundImage: backgroundImage ?? this.backgroundImage,
   );
