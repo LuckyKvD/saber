@@ -1941,7 +1941,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       child: Row(
         children: [
           SizedBox(width: 32, child: icon == null ? null : Icon(icon, size: 20)),
-          Text(text),
+          Flexible(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis)),
         ],
       ),
     );
