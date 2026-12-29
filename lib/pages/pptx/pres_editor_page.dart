@@ -890,6 +890,14 @@ class _PresEditorPageState extends State<PresEditorPage> {
     // Was zum ausgewählten Objekt gehört, steht vorn.
     return Ribbon(
       id: 'pres',
+      quick: slimEditor(context)
+          ? [
+              _button('pres-search', 'Suchen', Icons.search, _search),
+              _button('pres-undo', 'Rückgängig', Icons.undo, _undo.isEmpty ? null : _undoLast),
+              _button('pres-present', 'Vollbild-Präsentation', Icons.slideshow, () => _present(false)),
+              _button('pres-second', 'Auf zweiten Bildschirm', Icons.cast, () => _present(true)),
+            ]
+          : const [],
       tabs: [
         RibbonTab('Start', [
           if (chars.isNotEmpty) _two('Zeichen', chars),
@@ -1197,7 +1205,7 @@ class _PresEditorPageState extends State<PresEditorPage> {
   Widget build(BuildContext context) {
     final name = widget.path.substring(widget.path.lastIndexOf('/') + 1);
     return Scaffold(
-      appBar: AppBar(
+      appBar: slimEditor(context) && _loaded ? null : AppBar(
         title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           if (_loaded) ...[

@@ -1,20 +1,57 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart' show BuildContext;
+
+/// Ein Reiter. Dateien der Ablage werden über ihre Kennung geführt: Die Arbeitskopie verschwindet
+/// nach dem Zurückschreiben, deshalb merkt sich der Reiter, wie er die Datei neu öffnet.
+class OpenDoc {
+  const OpenDoc({required this.sheet, required this.path, required this.id, this.folder, this.reopen});
+
+  final bool sheet;
+
+  /// Pfad ohne Endung, unter dem der Editor gerade arbeitet.
+  final String path;
+  final String id;
+  final String? folder;
+  final Future<void> Function(BuildContext context)? reopen;
+
+  String get title => path.split('/').last;
+}
+
 /// Die in dieser Sitzung geöffneten Dokumente und Tabellen (für die Reiter im Editor).
 /// Nur im Speicher: Nach einem Neustart ist die Liste leer.
 abstract class OpenDocs {
   static const max = 8;
-  static final files = <({bool sheet, String path})>[];
+  static final files = <OpenDoc>[];
+  static final _pending = <String, ({String id, String? folder, Future<void> Function(BuildContext) reopen})>{};
 
-  static void add(String path, {required bool sheet}) {
-    if (files.any((f) => f.path == path && f.sheet == sheet)) return;
-    files.add((sheet: sheet, path: path));
-    if (files.length > max) files.removeAt(0);
+  /// Die Ablage meldet vor dem Öffnen, zu welcher Datei die Arbeitskopie [path] gehört.
+  static void bind(String path, {required String id, String? folder, required Future<void> Function(BuildContext) reopen}) =>
+      _pending[path] = (id: id, folder: folder, reopen: reopen);
+
+  static OpenDoc add(String path, {required bool sheet}) {
+    final b = _pending[path];
+    final f = OpenDoc(sheet: sheet, path: path, id: b?.id ?? path, folder: b?.folder, reopen: b?.reopen);
+    final i = files.indexWhere((x) => x.id == f.id && x.sheet == sheet);
+    if (i >= 0) {
+      files[i] = f;
+    } else {
+      files.add(f);
+      if (files.length > max) files.removeAt(0);
+    }
+    return f;
   }
 
   /// Schließt einen Reiter und liefert den Nachbarn, auf den gewechselt werden kann.
-  static ({bool sheet, String path})? remove(String path, {required bool sheet}) {
-    final i = files.indexWhere((f) => f.path == path && f.sheet == sheet);
+  static OpenDoc? remove(String id, {required bool sheet}) {
+    final i = files.indexWhere((f) => f.id == id && f.sheet == sheet);
     if (i < 0) return null;
     files.removeAt(i);
     return files.isEmpty ? null : files[i < files.length ? i : files.length - 1];
+  }
+
+  static void clear() {
+    files.clear();
+    _pending.clear();
   }
 }

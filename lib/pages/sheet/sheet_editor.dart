@@ -23,6 +23,9 @@ import 'package:saber/data/sheet/sheet_filter.dart';
 import 'package:saber/data/sheet/sheet_link.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:saber/components/open_docs_bar.dart';
+import 'package:saber/components/file_actions.dart';
+import 'package:saber/components/scroll_rail.dart';
+import 'package:saber/data/open_docs.dart';
 import 'package:saber/components/ribbon.dart';
 import 'package:saber/data/sheet/sheet_format.dart';
 import 'package:saber/data/sheet/sheet_formula.dart';
@@ -2369,8 +2372,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     // Tablets (kürzere Seite ≥ 480 dp, z. B. 8"-Tablets): Formatleiste oben statt unten; Rückgängig, Wiederholen
     // und KI bleiben in der Titelleiste.
     final barOnTop = useRibbon(context);
+    final slim = slimEditor(context);
     return Scaffold(
-      appBar: AppBar(
+      appBar: slim ? null : AppBar(
         title: Text(
           (wb?.sheets[_si].protected ?? false) ? '$_title · geschützt' : _title,
           overflow: TextOverflow.ellipsis,
@@ -2446,7 +2450,9 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
       ),
       body: wb == null
           ? const Center(child: CircularProgressIndicator())
-          : Column(
+          : SafeArea(
+              bottom: false,
+              child: Column(
               children: [
                 ExternalOriginalBar(
                   path: widget.path,
@@ -2456,20 +2462,40 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
                   },
                 ),
                 if (barOnTop) _ribbon(wb),
-                if (widget.persist) OpenDocsBar(path: widget.path, sheet: true),
+                if (slim && widget.persist) OpenDocsBar(path: widget.path, sheet: true),
                 if (wb.sheets[_si].protected) _protectBanner(cs),
                 _formulaBar(cs),
                 _linkBar(cs),
                 _noteBar(cs),
                 _suggestBar(cs),
-                Expanded(child: _mirror.area(_grid(wb, cs))),
+                Expanded(
+                  child: !barOnTop
+                      ? _mirror.area(_grid(wb, cs))
+                      : Column(
+                          children: [
+                            Expanded(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(child: _mirror.area(_grid(wb, cs))),
+                                  ScrollRail(key: const Key('sheet-rail-v'), controller: _vc, axis: Axis.vertical),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(right: ScrollRail.size),
+                              child: ScrollRail(key: const Key('sheet-rail-h'), controller: _hc, axis: Axis.horizontal),
+                            ),
+                          ],
+                        ),
+                ),
                 if (_chartSel != null && _chartSel! < wb.sheets[_si].charts.length) _chartBar(cs),
                 if (_imageSel != null && _imageSel! < wb.sheets[_si].images.length) _imageBar(cs),
                 if (!barOnTop) _formatBar(cs),
                 _tabs(wb, cs),
                 if (barOnTop) _statusBar(wb, cs),
               ],
-            ),
+            )),
     );
   }
 
@@ -4791,7 +4817,13 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
     final sh = wb.sheets[_si];
     Widget m(IconData icon, String label, String value) => ribbonAction(icon, label, () => _onMenu(value), key: Key('rb-$value'));
     final file = RibbonTab('Datei', [
-      RibbonGroup('Speichern', [
+      if (widget.persist)
+        RibbonGroup('Datei', const [], big: [
+          ribbonBig(Icons.note_add_outlined, 'Neu …', () => unawaited(newEditorFile(context, sheet: true, path: widget.path)), key: const Key('rb-new')),
+          ribbonBig(Icons.folder_open_outlined, 'Öffnen', () => unawaited(openEditorFile(context, sheet: true)), key: const Key('rb-open')),
+          ribbonBig(Icons.close, 'Schließen', _closeSelf, key: const Key('rb-close')),
+        ]),
+      RibbonGroup('Ausgabe', [
         [m(Icons.save_as_outlined, 'Speichern unter (Kopie) …', 'saveas')],
         [m(Icons.print_outlined, 'Drucken / Exportieren …', 'm-out')],
       ]),
@@ -4810,7 +4842,7 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         ],
       ]),
       RibbonGroup('Zeichen', [
-        [_fontMenu(), _sizeMenu(), _tool(Icons.format_color_text, 'Schriftfarbe', _pickTextColor)],
+        [_fontMenu(box: true), _sizeMenu(box: true), _tool(Icons.format_color_text, 'Schriftfarbe', _pickTextColor)],
         [
           _tool(Icons.format_bold, 'Fett', _toggleBold, on: st.bold),
           _tool(Icons.format_italic, 'Kursiv', _toggleItalic, on: st.italic),
@@ -4830,8 +4862,10 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         ],
       ]),
       RibbonGroup('Zahl', [
-        [_numMenu()],
+        [_numMenu(box: true)],
         [
+          _tool(Icons.percent, 'Prozent', () => _setFmt(const NumFmt(FmtKind.percent, decimals: 0))),
+          _tool(Icons.euro, 'Währung Euro', () => _setFmt(const NumFmt(FmtKind.currency))),
           _tool(Icons.exposure_neg_1, 'Eine Nachkommastelle weniger', () => _decimals(-1)),
           _tool(Icons.exposure_plus_1, 'Eine Nachkommastelle mehr', () => _decimals(1)),
         ],
@@ -4895,14 +4929,55 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
         [m(Icons.view_compact_alt_outlined, 'Fenster fixieren …', 'freeze')],
       ]),
     ]);
-    return Ribbon(id: 'sheet', tabs: [start, file, insert, layout, formulas, data, review, view]);
+    return Ribbon(
+      id: 'sheet',
+      tabs: [start, file, insert, layout, formulas, data, review, view],
+      quick: [
+        _mirror.button(),
+        _tool(Icons.undo, 'Rückgängig', _undo.isEmpty ? null : () => _undoRedo(true)),
+        _tool(Icons.redo, 'Wiederholen', _redo.isEmpty ? null : () => _undoRedo(false)),
+        IconButton(key: const Key('sheet-find-btn'), tooltip: 'Suchen und Ersetzen', icon: const Icon(Icons.search), onPressed: _findReplace),
+        IconButton(
+          key: const Key('sheet-ai-btn'),
+          tooltip: 'KI',
+          icon: const Icon(Icons.auto_awesome),
+          onPressed: () => _subMenu('KI', [
+            ('ai', Icons.fact_check_outlined, 'Auswahl prüfen, erklären, Formel …'),
+            ('ai-new', Icons.table_chart_outlined, 'Tabelle erstellen …'),
+          ]),
+        ),
+      ],
+    );
   }
 
-  Widget _fontMenu() {
+  void _closeSelf() {
+    final f = OpenDocs.files.where((f) => f.path == widget.path && f.sheet).firstOrNull;
+    if (f != null) closeTab(context, f, current: true);
+  }
+
+  /// Auswahlfeld mit sichtbarem Wert (Menüband).
+  Widget _box(String text, double width) => Container(
+    width: width,
+    height: 26,
+    padding: const EdgeInsets.only(left: 6),
+    decoration: BoxDecoration(
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+      borderRadius: BorderRadius.circular(3),
+    ),
+    child: Row(
+      children: [
+        Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+        const Icon(Icons.arrow_drop_down, size: 18),
+      ],
+    ),
+  );
+
+  Widget _fontMenu({bool box = false}) {
     final st = _activeStyle;
     return PopupMenuButton<String?>(
               tooltip: 'Schriftart',
-              icon: const Icon(Icons.font_download_outlined),
+              icon: box ? null : const Icon(Icons.font_download_outlined),
+              child: box ? _box(_fontChoices[st.font] ?? 'Standard', 120) : null,
               onSelected: (v) => _setFont(v == '' ? null : v),
               itemBuilder: (_) => [
                 for (final e in _fontChoices.entries)
@@ -4915,11 +4990,13 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             );
   }
 
-  Widget _sizeMenu() {
+  Widget _sizeMenu({bool box = false}) {
     final st = _activeStyle;
+    final size = st.size ?? CellStyle.defaultSize;
     return PopupMenuButton<int>(
               tooltip: 'Schriftgröße',
-              icon: const Icon(Icons.format_size),
+              icon: box ? null : const Icon(Icons.format_size),
+              child: box ? _box('${size.round()}', 52) : null,
               onSelected: (v) => _setSize(v == 11 ? null : v.toDouble()),
               itemBuilder: (_) => [
                 for (final z in _sizeChoices)
@@ -4951,10 +5028,19 @@ class _SheetEditorPageState extends State<SheetEditorPage> {
             );
   }
 
-  Widget _numMenu() {
+  Widget _numMenu({bool box = false}) {
+    final f = _activeStyle.fmt;
+    final label = switch (f?.kind) {
+      null || FmtKind.general => 'Standard',
+      FmtKind.number => f!.decimals == 0 && !f.thousands ? 'Ganzzahl' : 'Zahl',
+      FmtKind.currency => 'Währung',
+      FmtKind.percent => 'Prozent',
+      FmtKind.date => 'Datum',
+    };
     return PopupMenuButton<String>(
               tooltip: 'Zahlenformat',
-              icon: const Icon(Icons.pin_outlined),
+              icon: box ? null : const Icon(Icons.pin_outlined),
+              child: box ? _box(label, 130) : null,
               onSelected: (v) {
                 switch (v) {
                   case 'g':

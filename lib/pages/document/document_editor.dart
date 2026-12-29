@@ -8,6 +8,8 @@ import 'package:saber/components/pdf_print.dart';
 import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:saber/components/second_screen/screen_mirror.dart';
+import 'package:saber/components/file_actions.dart';
+import 'package:saber/data/open_docs.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -1031,8 +1033,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   @override
   Widget build(BuildContext context) {
     final c = _controller;
+    final slim = slimEditor(context);
     return Scaffold(
-      appBar: AppBar(
+      appBar: slim ? null : AppBar(
         // Der Speicherstand steht unter dem Namen, damit ihn die Knopfreihe nicht abschneidet.
         title: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1144,7 +1147,9 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
       ),
       body: c == null
           ? const Center(child: CircularProgressIndicator())
-          : Column(
+          : SafeArea(
+              bottom: false,
+              child: Column(
               children: [
                 ExternalOriginalBar(
                   path: widget.path,
@@ -1162,7 +1167,7 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                           valueListenable: _cellCtl,
                           builder: (context, cc, _) => KeyedSubtree(
                             key: ValueKey(cc ?? c),
-                            child: useRibbon(context) ? _ribbon(c, cc) : buildDocToolbar(
+                            child: slim ? _ribbon(c, cc) : buildDocToolbar(
                               cc ?? c,
                               onPageBreak: cc == null ? () => _insertPageBreak(c) : null,
                               onFootnote: cc == null ? () => _insertTextEmbed(c, docFootnoteEmbed) : null,
@@ -1172,13 +1177,19 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
                           ),
                         ),
                 ),
-                OpenDocsBar(path: widget.path, sheet: false),
+                if (slim) OpenDocsBar(path: widget.path, sheet: false),
                 if (_finding) DocFindBar(key: ValueKey(c), controller: c, onClose: () => setState(() => _finding = false), onEdited: _markDirty),
                 const Divider(height: 1),
                 Expanded(child: _mirror.area(_sheet(c))),
-                if (useRibbon(context)) DocStatusBar(controller: c, pages: () => _pageOf(c), words: () => countWords(c.document.toDelta().toJson())),
+                if (useRibbon(context))
+                  DocStatusBar(
+                    controller: c,
+                    pages: () => _pageOf(c),
+                    words: () => countWords(c.document.toDelta().toJson()),
+                    state: _dirty || _saving ? 'Speichert …' : 'Gespeichert',
+                  ),
               ],
-            ),
+            )),
     );
   }
 
@@ -1195,30 +1206,44 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
   Widget _ribbon(QuillController c, QuillController? cc) {
     Widget m(IconData icon, String label, String value) => ribbonAction(icon, label, () => unawaited(_export(value)), key: Key('rb-$value'));
     Widget a(IconData icon, String label, VoidCallback onPressed) => ribbonAction(icon, label, onPressed);
+    Widget q(String key, String tip, IconData icon, VoidCallback onPressed, {bool on = false}) =>
+        IconButton(key: Key(key), tooltip: tip, isSelected: on, icon: Icon(icon), onPressed: onPressed);
     return Ribbon(
       id: 'doc',
+      quick: [
+        _mirror.button(),
+        q('doc-undo', 'Rückgängig', Icons.undo, c.undo),
+        q('doc-redo', 'Wiederholen', Icons.redo, c.redo),
+        q('doc-find-btn', 'Suchen und Ersetzen', Icons.search, () => setState(() => _finding = !_finding), on: _finding),
+        if (VoiceNotes.supported) q('doc-dictate', 'Diktieren (Text wird automatisch abgeschrieben)', Icons.keyboard_voice_outlined, () => unawaited(_dictate())),
+      ],
       tabs: [
         RibbonTab('Start', buildDocRibbonGroups(cc ?? c)),
         RibbonTab('Datei', [
-          RibbonGroup('Speichern', [
-            [m(Icons.save_as_outlined, 'Speichern unter (Kopie) …', 'saveas'), m(Icons.note_add_outlined, 'Als Vorlage …', 'template')],
-            [m(Icons.print_outlined, 'Drucken / PDF', 'pdf'), m(Icons.share_outlined, 'Word teilen', 'word'), m(Icons.share_outlined, 'ODT teilen', 'odt')],
+          RibbonGroup('Datei', const [], big: [
+            ribbonBig(Icons.note_add_outlined, 'Neu …', () => unawaited(newEditorFile(context, sheet: false, path: widget.path)), key: const Key('rb-new')),
+            ribbonBig(Icons.folder_open_outlined, 'Öffnen', () => unawaited(openEditorFile(context, sheet: false)), key: const Key('rb-open')),
+            ribbonBig(Icons.close, 'Schließen', () => _closeSelf(), key: const Key('rb-close')),
           ]),
+          RibbonGroup('Speichern', [
+            [m(Icons.save_as_outlined, 'Speichern unter (Kopie) …', 'saveas')],
+            [m(Icons.bookmark_add_outlined, 'Als Vorlage …', 'template')],
+          ]),
+          RibbonGroup('Ausgabe', [
+            [m(Icons.share_outlined, 'Word teilen', 'word')],
+            [m(Icons.share_outlined, 'ODT teilen', 'odt')],
+          ], big: [ribbonBig(Icons.print_outlined, 'Drucken / PDF', () => unawaited(_export('pdf')), key: const Key('rb-pdf'))]),
         ]),
         RibbonTab('Einfügen', [
-          RibbonGroup('Objekte', [
-            [
-              a(Icons.image_outlined, 'Bild', () => unawaited(_insertImage())),
-              a(Icons.table_chart_outlined, 'Tabelle', () async {
-                await chooseAndInsertTable(context, c, _doc);
-                _rev++;
-                _markDirty();
-              }),
-              a(Icons.draw_outlined, 'Zeichnen', () => _ink.setActive(true)),
-            ],
-            [
-              for (final e in DocShape.kinds.entries) a(Icons.category_outlined, e.value, () => _insertShape(e.key)),
-            ],
+          RibbonGroup('Objekte', const [], big: [
+            ribbonBig(Icons.image_outlined, 'Bild', () => unawaited(_insertImage())),
+            ribbonBig(Icons.table_chart_outlined, 'Tabelle', () async {
+              await chooseAndInsertTable(context, c, _doc);
+              _rev++;
+              _markDirty();
+            }),
+            ribbonDrop(Icons.category_outlined, 'Formen', DocShape.kinds, _insertShape, key: const Key('doc-shapes')),
+            ribbonBig(Icons.draw_outlined, 'Zeichnen', () => _ink.setActive(true)),
           ]),
           if (cc == null)
             RibbonGroup('Text', [
@@ -1255,6 +1280,11 @@ class _DocumentEditorPageState extends State<DocumentEditorPage> {
         ]),
       ],
     );
+  }
+
+  void _closeSelf() {
+    final f = OpenDocs.files.where((f) => f.path == widget.path && !f.sheet).firstOrNull;
+    if (f != null) closeTab(context, f, current: true);
   }
 
   Widget _sheet(QuillController c) {

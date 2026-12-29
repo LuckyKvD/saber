@@ -11,10 +11,26 @@ abstract class EditSessions {
 
   static bool isOpen(String path) => _open.containsKey(path);
 
+  static final _editorGone = <String, List<Completer<void>>>{};
+
+  /// Meldet, dass der Editor zu [path] zu ist (nur noch der Auftraggeber hält die Sitzung).
+  /// Nötig, weil ein per push geöffnetes Fenster nie „zurückkehrt“, wenn die obere Leiste
+  /// oder ein Reiter es per go() ablöst.
+  static Future<void> editorGone(String path) {
+    final c = Completer<void>();
+    (_editorGone[path] ??= []).add(c);
+    return c.future;
+  }
+
   /// Gibt [path] frei, sobald [lastWrite] abgeschlossen ist.
   static void close(String path, [Future<void>? lastWrite]) {
     void release() {
       final left = (_open[path] ?? 1) - 1;
+      if (left <= 1) {
+        for (final c in _editorGone.remove(path) ?? const <Completer<void>>[]) {
+          c.complete();
+        }
+      }
       if (left > 0) {
         _open[path] = left;
         return;

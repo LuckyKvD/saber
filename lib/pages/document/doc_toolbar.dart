@@ -111,6 +111,7 @@ List<RibbonGroup> buildDocRibbonGroups(QuillController c) {
     bool align = false,
     bool lineHeight = false,
     bool clear = false,
+    bool clip = false,
   }) => QuillSimpleToolbar(
     controller: c,
     config: QuillSimpleToolbarConfig(
@@ -142,17 +143,20 @@ List<RibbonGroup> buildDocRibbonGroups(QuillController c) {
       showQuote: false,
       showLink: false,
       showSmallButton: false,
-      showClipboardCut: false,
-      showClipboardCopy: false,
-      showClipboardPaste: false,
+      showClipboardCut: clip,
+      showClipboardCopy: clip,
+      showClipboardPaste: clip,
       showSearchButton: false,
       showDirection: false,
+      toolbarSectionSpacing: 0,
+      toolbarRunSpacing: 0,
       buttonOptions: docButtonOptions,
     ),
   );
   return [
+    // Rückgängig und Wiederholen stehen neben den Reitern.
     RibbonGroup('Bearbeiten', [
-      [part(history: true)],
+      [part(clip: true)],
       [part(clear: true)],
     ]),
     RibbonGroup('Zeichen', [

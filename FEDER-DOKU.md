@@ -2810,3 +2810,11 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 - Sind mehrere Dokumente oder Tabellen geöffnet worden, erscheinen Reiter zum Wechseln (bis 8, nur bis zum Neustart).
 - Druck: Der Android-Dialog bekommt das Papierformat des PDFs mit, Querformat bleibt quer. Ohne Vorgabe aus der Datei schlägt Feder Ausrichtung und Größe passend vor.
 - Bilder in Präsentationen werden beim Einfügen wie in Dokumenten verkleinert (höchstens 1920 px).
+
+## Editoren auf Tablets: schmales Menüband, feste Reiter, Schieber
+
+- **Ohne Titelzeile:** Ab 480 dp kürzerer Seite entfällt die alte Titelzeile in Dokument, Tabelle und Präsentation; zurück geht es über „Office“ in der oberen Leiste oder die Zurück-Geste. Ist die obere Leiste abgeschaltet, bleibt die Titelzeile.
+- **Menüband:** Reiterzeile 30, Band 66 hoch; große Knöpfe mit Beschriftung darunter, kleine in zwei Zeilen. Rückgängig, Wiederholen, Suchen und zweiter Bildschirm stehen rechts neben den Reitern.
+- **Datei:** Neu …, Öffnen, Schließen (Ablage). Tabellen zeigen Schriftart, Größe und Zahlenformat als Auswahlfelder.
+- **Reiter offener Dateien:** ab der ersten Datei sichtbar, höchstens 200 breit. Ein Wechsel schließt den Editor (speichert und schreibt in die Ablage zurück) und öffnet die andere Datei neu.
+- **Schieber:** rechts und unten in Tabelle und Dokument.

@@ -34,12 +34,26 @@ void main() {
     await tester.tap(f);
   }
 
-  /// Öffnet ein Untermenü des Drei-Punkte-Menüs und wählt den Eintrag.
+  /// Tippt im Menüband auf den Reiter [tab] und dort auf [item].
+  Future<void> rib(WidgetTester tester, String tab, String item) async {
+    if (find.byKey(Key('ribbon-band-$tab')).evaluate().isEmpty) {
+      await tester.tap(find.byKey(Key('ribbon-tab-$tab')));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(find.text(item));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(item));
+    await tester.pumpAndSettle();
+  }
+
+  /// Öffnet ein Untermenü über das Menüband und wählt den Eintrag.
   Future<void> sub(WidgetTester tester, String menu, String item) async {
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(menu));
-    await tester.pumpAndSettle();
+    final (tab, label) = switch (menu) {
+      'Ausfüllen …' => ('Formeln', 'Ausfüllen …'),
+      'Schutz …' => ('Überprüfen', 'Schutz …'),
+      _ => ('Start', menu),
+    };
+    await rib(tester, tab, label);
     await tester.tap(find.text(item));
     await tester.pumpAndSettle();
   }
@@ -92,7 +106,7 @@ void main() {
     final st = wb.styleAt(0, 0, 2);
     expect(st.bold, isTrue);
     expect(st.align, 2);
-    await tapTool(tester, find.byIcon(Icons.pin_outlined));
+    await tapTool(tester, find.byTooltip('Zahlenformat'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Währung Euro (1.234,00 €)'));
     await tester.pumpAndSettle();
@@ -186,10 +200,7 @@ void main() {
     await type(tester, '3'); // A2
     await type(tester, '1'); // A3
     await type(tester, '2'); // A4
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Filter ein/aus'));
-    await tester.pumpAndSettle();
+    await rib(tester, 'Daten', 'Filter ein/aus');
     final f = wb.sheets[0].filter!;
     expect((f.c1, f.r1, f.c2, f.r2), (0, 0, 0, 3));
     // Pfeil rechts in A1 antippen, Z -> A sortieren
@@ -207,10 +218,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(wb.hiddenRowSet(0), {2});
     // Fenster fixieren: oberste Zeile
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Fenster fixieren …'));
-    await tester.pumpAndSettle();
+    await rib(tester, 'Ansicht', 'Fenster fixieren …');
     await tester.tap(find.text('Oberste Zeile fixieren'));
     await tester.pumpAndSettle();
     expect(wb.sheets[0].freezeRows, 1);
@@ -525,10 +533,7 @@ void main() {
     }
     await tester.tapAt(cell(tester, 0, 0));
     await tester.pump();
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Filter ein/aus'));
-    await tester.pumpAndSettle();
+    await rib(tester, 'Daten', 'Filter ein/aus');
     final f = wb.sheets[0].filter!;
     expect((f.c1, f.r1, f.c2, f.r2), (0, 0, 1, 4));
     // Spalte B: Wert 12 ausblenden
@@ -561,10 +566,7 @@ void main() {
     await type(tester, '5');
     await tester.tapAt(cell(tester, 0, 0));
     await tester.pump();
-    await tester.tap(find.byTooltip('Show menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Benannte Bereiche …'));
-    await tester.pumpAndSettle();
+    await rib(tester, 'Formeln', 'Benannte Bereiche …');
     await tester.tap(find.byKey(const Key('name-new')));
     await tester.pumpAndSettle();
     for (final bad in ['A1', '1x', 'Mein Name']) {

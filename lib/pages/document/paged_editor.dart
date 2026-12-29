@@ -1,4 +1,6 @@
 import 'package:saber/pages/document/shape_dialog.dart';
+import 'package:saber/components/ribbon.dart';
+import 'package:saber/components/scroll_rail.dart';
 import 'package:saber/components/theming/feder_context_menu.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -2072,7 +2074,8 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
     final l = _layout;
     if (l == null) return const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
-    return Focus(
+    final rails = useRibbon(context);
+    final view = Focus(
       focusNode: _focus,
       onKeyEvent: _onKey,
       child: LayoutBuilder(
@@ -2138,6 +2141,25 @@ class _PagedEditorState extends State<PagedEditor> implements TextInputClient {
           );
         },
       ),
+    );
+    if (!rails) return view;
+    // Schieber rechts (auf und ab) und unten (seitwärts beim Vergrößern).
+    return Column(
+      children: [
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: view),
+              ScrollRail(key: const Key('doc-rail-v'), controller: _scroll, axis: Axis.vertical),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(right: ScrollRail.size),
+          child: ScrollRail(key: const Key('doc-rail-h'), controller: _hScroll, axis: Axis.horizontal),
+        ),
+      ],
     );
   }
 

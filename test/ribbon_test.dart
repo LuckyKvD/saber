@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/open_docs_bar.dart';
 import 'package:saber/components/ribbon.dart';
+import 'package:saber/data/ablage/edit_sessions.dart';
 import 'package:saber/data/open_docs.dart';
 
 void main() {
@@ -46,7 +48,7 @@ void main() {
   });
 
   test('Offene Dateien: ohne Doppelte, höchstens acht, Schließen liefert den Nachbarn', () {
-    OpenDocs.files.clear();
+    OpenDocs.clear();
     for (var i = 0; i < 10; i++) {
       OpenDocs.add('/x/$i', sheet: false);
     }
@@ -54,6 +56,37 @@ void main() {
     expect(OpenDocs.files.length, OpenDocs.max);
     expect(OpenDocs.remove('/x/5', sheet: false)?.path, '/x/6');
     expect(OpenDocs.remove('/x/9', sheet: false)?.path, '/x/8');
-    OpenDocs.files.clear();
+    OpenDocs.clear();
+  });
+
+  test('Ablage-Reiter: eine neue Arbeitskopie derselben Datei bleibt ein Reiter', () {
+    OpenDocs.clear();
+    Future<void> reopen(BuildContext c) async {}
+    OpenDocs.bind('/w/1/Plan', id: 'a', reopen: reopen);
+    OpenDocs.add('/w/1/Plan', sheet: false);
+    OpenDocs.bind('/w/2/Plan', id: 'a', reopen: reopen);
+    OpenDocs.add('/w/2/Plan', sheet: false);
+    expect(OpenDocs.files.single.path, '/w/2/Plan');
+    OpenDocs.clear();
+  });
+
+  test('Editor zu: wird auch gemeldet, wenn das Öffnen nie zurückkehrt', () async {
+    EditSessions.open('/w/x'); // Auftraggeber
+    final gone = EditSessions.editorGone('/w/x');
+    EditSessions.open('/w/x'); // Editor
+    EditSessions.close('/w/x');
+    await gone.timeout(const Duration(seconds: 1));
+    EditSessions.close('/w/x');
+    expect(EditSessions.isOpen('/w/x'), isFalse);
+  });
+
+  testWidgets('Reiter bleiben, höchstens 200 breit', (tester) async {
+    OpenDocs.clear();
+    OpenDocs.add('/x/Ein sehr langer Name, der sonst die ganze Zeile belegen würde und noch mehr', sheet: false);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Column(children: [OpenDocsBar(path: '/x/Kurz', sheet: false)]))));
+    expect(find.byKey(const Key('open-docs')), findsOneWidget);
+    final long = find.byKey(const Key('open-doc-Ein sehr langer Name, der sonst die ganze Zeile belegen würde und noch mehr'));
+    expect(tester.getSize(long).width, lessThanOrEqualTo(200));
+    OpenDocs.clear();
   });
 }

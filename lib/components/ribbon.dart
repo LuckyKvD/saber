@@ -1,11 +1,13 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/data/prefs.dart';
 
-/// Eine beschriftete Gruppe im Menüband: bis zu zwei Zeilen Knöpfe.
+/// Eine beschriftete Gruppe im Menüband: große Knöpfe und bis zu zwei Zeilen kleine.
 class RibbonGroup {
-  const RibbonGroup(this.label, this.rows);
+  const RibbonGroup(this.label, this.rows, {this.big = const []});
   final String label;
   final List<List<Widget>> rows;
+  final List<Widget> big;
 }
 
 class RibbonTab {
@@ -17,23 +19,68 @@ class RibbonTab {
 /// Ab dieser kürzeren Seite (kleines Tablet) gibt es das Menüband; schmale Geräte behalten die Leiste.
 bool useRibbon(BuildContext context) => MediaQuery.sizeOf(context).shortestSide >= 480;
 
+/// Mit Menüband entfällt im Editor die Titelzeile, sofern die obere Leiste als Rückweg da ist.
+bool slimEditor(BuildContext context) => useRibbon(context) && stows.navBarMode.value != 0;
+
+const _rowHeight = 32.0;
+const _bandHeight = 66.0;
+
+Widget _bigFace(IconData icon, String label, Color color, {bool menu = false}) => Container(
+  constraints: const BoxConstraints(minWidth: 52, maxWidth: 92),
+  padding: const EdgeInsets.symmetric(horizontal: 6),
+  child: Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 22, color: color),
+      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: color)),
+      if (menu) Icon(Icons.arrow_drop_down, size: 14, color: color),
+    ],
+  ),
+);
+
+/// Großer Knopf mit Beschriftung darunter.
+Widget ribbonBig(IconData icon, String label, VoidCallback? onPressed, {Key? key}) => Builder(
+  builder: (context) {
+    final cs = Theme.of(context).colorScheme;
+    return InkWell(key: key, onTap: onPressed, child: _bigFace(icon, label, onPressed == null ? cs.outline : cs.onSurface));
+  },
+);
+
+/// Großer Knopf mit Auswahlliste.
+Widget ribbonDrop(IconData icon, String label, Map<String, String> items, void Function(String value) onSelected, {Key? key}) => Builder(
+  builder: (context) => PopupMenuButton<String>(
+    key: key,
+    tooltip: label,
+    onSelected: onSelected,
+    itemBuilder: (_) => [for (final e in items.entries) PopupMenuItem(value: e.key, child: Text(e.value))],
+    child: _bigFace(icon, label, Theme.of(context).colorScheme.onSurface, menu: true),
+  ),
+);
+
 /// Knopf mit Beschriftung für das Menüband.
 Widget ribbonAction(IconData icon, String label, VoidCallback? onPressed, {Key? key}) => TextButton.icon(
   key: key,
   onPressed: onPressed,
   style: TextButton.styleFrom(
     visualDensity: VisualDensity.compact,
-    padding: const EdgeInsets.symmetric(horizontal: 8),
+    padding: const EdgeInsets.symmetric(horizontal: 6),
+    minimumSize: const Size(0, 28),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    textStyle: const TextStyle(fontSize: 12),
     alignment: Alignment.centerLeft,
   ),
-  icon: Icon(icon, size: 20),
+  icon: Icon(icon, size: 16),
   label: Text(label),
 );
 
 /// Menüband mit Reitern. Waagerecht verschiebbar (Finger, Maus, Mausrad), als Ganzes einklappbar
 /// (Pfeil rechts oder nochmal auf den aktiven Reiter) und je Gruppe (Tippen auf ihren Namen).
 class Ribbon extends StatefulWidget {
-  const Ribbon({super.key, required this.id, required this.tabs});
+  const Ribbon({super.key, required this.id, required this.tabs, this.quick = const []});
+
+  /// Immer sichtbare Knöpfe rechts neben den Reitern (Rückgängig, Suchen …).
+  final List<Widget> quick;
 
   /// Merkt sich Reiter und eingeklappte Teile je Editor, solange die App läuft.
   final String id;
@@ -92,13 +139,14 @@ class _RibbonState extends State<Ribbon> {
                             }
                           }),
                           child: Container(
-                            height: 32,
+                            height: 30,
                             alignment: Alignment.center,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
                             color: t.name == tab.name && open ? cs.surfaceContainer : null,
                             child: Text(
                               t.name,
                               style: TextStyle(
+                                fontSize: 13,
                                 color: t.name == tab.name && open ? cs.onSurface : cs.onPrimaryContainer,
                                 fontWeight: t.name == tab.name ? FontWeight.w600 : null,
                               ),
@@ -109,10 +157,11 @@ class _RibbonState extends State<Ribbon> {
                   ),
                 ),
               ),
+              if (widget.quick.isNotEmpty) _compact(cs.onPrimaryContainer, Row(mainAxisSize: MainAxisSize.min, children: widget.quick)),
               InkWell(
                 key: const Key('ribbon-collapse'),
                 onTap: () => setState(() => open ? _closed.add(id) : _closed.remove(id)),
-                child: SizedBox(width: 44, height: 32, child: Icon(open ? Icons.expand_less : Icons.expand_more, color: cs.onPrimaryContainer)),
+                child: SizedBox(width: 36, height: 30, child: Icon(open ? Icons.expand_less : Icons.expand_more, color: cs.onPrimaryContainer)),
               ),
             ],
           ),
@@ -121,8 +170,8 @@ class _RibbonState extends State<Ribbon> {
           Material(
             color: cs.surfaceContainer,
             child: SizedBox(
-              height: 92,
-              child: Listener(
+              height: _bandHeight,
+              child: _compact(cs.onSurface, Listener(
                 onPointerSignal: _wheel,
                 child: ScrollConfiguration(
                   behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
@@ -136,12 +185,32 @@ class _RibbonState extends State<Ribbon> {
                     ),
                   ),
                 ),
-              ),
+              )),
             ),
           ),
       ],
     );
   }
+
+  /// Schmale Knöpfe und gedeckelte Schriftvergrößerung, damit das Band niedrig bleibt.
+  Widget _compact(Color color, Widget child) => Builder(
+    builder: (context) => MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.1,
+      child: IconButtonTheme(
+        data: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            foregroundColor: color,
+            minimumSize: const Size(30, 28),
+            padding: const EdgeInsets.all(2),
+            iconSize: 18,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
+        child: child,
+      ),
+    ),
+  );
 
   Widget _group(ColorScheme cs, String key, RibbonGroup g) {
     final closed = _closedGroups.contains(key);
@@ -152,7 +221,7 @@ class _RibbonState extends State<Ribbon> {
         InkWell(
           onTap: () => setState(() => closed ? _closedGroups.remove(key) : _closedGroups.add(key)),
           child: Container(
-            width: 20,
+            width: 18,
             color: cs.surfaceContainerHighest,
             alignment: Alignment.center,
             child: RotatedBox(
@@ -161,19 +230,29 @@ class _RibbonState extends State<Ribbon> {
                 closed ? '${g.label} ▸' : g.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
               ),
             ),
           ),
         ),
-        if (!closed)
+        if (!closed) ...g.big,
+        if (!closed && g.rows.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final row in g.rows) SizedBox(height: 44, child: Row(mainAxisSize: MainAxisSize.min, children: row)),
+                // Höhere Bausteine werden verkleinert statt abgeschnitten.
+                for (final row in g.rows)
+                  SizedBox(
+                    height: _rowHeight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: row),
+                    ),
+                  ),
               ],
             ),
           ),

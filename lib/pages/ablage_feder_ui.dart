@@ -6,6 +6,7 @@ import 'package:saber/components/theming/feder_context_menu.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:saber/data/open_docs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/data/ablage/ablage_ref.dart';
 import 'package:saber/data/feder_link.dart';
@@ -112,8 +113,11 @@ Future<void> editAblageDoc(
   }
   final path = edit.workPath.substring(0, edit.workPath.length - edit.kind.extension.length);
   EditSessions.open(path);
+  if (edit.kind != FederKind.pres) {
+    OpenDocs.bind(path, id: d.id, folder: d.folder, reopen: (c) => openAblageFile(c, d));
+  }
   try {
-    await openEditor(path);
+    await Future.any([openEditor(path), EditSessions.editorGone(path)]);
   } finally {
     EditSessions.close(path);
   }

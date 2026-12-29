@@ -6,7 +6,10 @@ import 'package:material_ui/material_ui.dart';
 /// Statuszeile unter dem Dokument: Seite der Schreibmarke, Wörter und Zeichen.
 /// Gezählt wird mit kurzer Verzögerung, damit Tippen flüssig bleibt.
 class DocStatusBar extends StatefulWidget {
-  const DocStatusBar({super.key, required this.controller, required this.pages, required this.words});
+  const DocStatusBar({super.key, required this.controller, required this.pages, required this.words, this.state = ''});
+
+  /// Speicherstand (steht rechts, weil es im Menüband keine Titelzeile gibt).
+  final String state;
 
   final QuillController controller;
 
@@ -67,7 +70,12 @@ class _DocStatusBarState extends State<DocStatusBar> {
       width: double.infinity,
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Text(_text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+      child: Row(
+        children: [
+          Expanded(child: Text(_text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+          Text(widget.state, style: const TextStyle(fontSize: 12)),
+        ],
+      ),
     ),
   );
 }
