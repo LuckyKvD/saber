@@ -955,12 +955,22 @@ class EditorState extends State<Editor> {
       case (final HistoricMind historic):
         historic.page.mind = MindMap.fromJson(historic.before);
         final strokes = historic.page.strokes;
-        for (var i = 0; i < historic.added.length; i++) {
-          final at = strokes.indexOf(historic.added[i]);
-          if (at >= 0) strokes[at] = historic.removed[i];
+        // Paarweise zurücktauschen; Eingefügtes verschwindet, Entferntes kommt wieder.
+        for (var i = 0; i < historic.added.length || i < historic.removed.length; i++) {
+          final at = i < historic.added.length ? strokes.indexOf(historic.added[i]) : -1;
+          if (i >= historic.removed.length) {
+            if (at >= 0) strokes.removeAt(at);
+          } else if (at >= 0) {
+            strokes[at] = historic.removed[i];
+          } else {
+            historic.page.insertStroke(historic.removed[i]);
+          }
+        }
+        for (final (box, before, _) in historic.boxes) {
+          box.rect = before;
         }
         historic.page.redrawStrokes();
-        _mind.selected = null;
+        _mind.clear();
 
       case (final HistoricTextBoxAdd historic):
         // rückgängig: Textfeld wieder entfernen
@@ -1111,8 +1121,8 @@ class EditorState extends State<Editor> {
   static const changePageThreshold = 50.0;
 
   late final MindController _mind = MindController(
-    record: (page, before, removed, added) {
-      history.recordChange(HistoricMind(page: page, before: before, after: page.mind?.toJson(), removed: removed, added: added));
+    record: (page, before, removed, added, boxes) {
+      history.recordChange(HistoricMind(page: page, before: before, after: page.mind?.toJson(), removed: removed, added: added, boxes: boxes));
       autosaveAfterDelay();
       if (mounted) setState(() {});
     },
@@ -1525,6 +1535,12 @@ class EditorState extends State<Editor> {
             ),
           );
           select.selectResult.pageIndexStart = select.selectResult.pageIndex;
+        } else if (MindController.inside(page, select.selectResult.path..close()) case final found when found.isNotEmpty) {
+          // Feder: Lasso um Mindmap-Kästchen öffnet sie mit dieser Auswahl.
+          shouldSave = false;
+          Select.currentSelect.unselect();
+          _mind.editing = true;
+          _mind.mark(page, found);
         } else {
           shouldSave = false;
           select.onDragEnd(page.strokes, [
@@ -4112,6 +4128,8 @@ class EditorState extends State<Editor> {
         child: Toolbar(
           readOnly: coreInfo.readOnly,
           setTool: (tool) {
+            // Ein anderes Werkzeug beendet die Mindmap-Bearbeitung, sonst bliebe das Zeichnen gesperrt.
+            _mind.editing = false;
             if (tool is Eraser && currentTool is Eraser) {
               // setTool(Eraser) is a special case to toggle the eraser on/off
               tool = _lastNonEraserTool;
@@ -4142,6 +4160,7 @@ class EditorState extends State<Editor> {
           insertTemplate: _insertTemplate,
           addTextBox: _addTextBox,
           mindMap: _toggleMind,
+          mindMapActive: _mind.editing,
           addLink: _addLinkBox,
           sendTextToNextcloud: _sendTextToNextcloud,
           extendTable: _extendTable,
@@ -4349,7 +4368,7 @@ class EditorState extends State<Editor> {
         child: canvasShown,
         builder: (context, child) => Column(
           children: [
-            if (_mind.editing) MindBar(controller: _mind, currentPage: () => coreInfo.pages[currentPageIndex.clamp(0, coreInfo.pages.length - 1).toInt()]),
+            if (_mind.editing) MindBar(controller: _mind, pageIndex: coreInfo.pages.indexOf, currentPage: () => coreInfo.pages[currentPageIndex.clamp(0, coreInfo.pages.length - 1).toInt()]),
             Expanded(child: child!),
           ],
         ),

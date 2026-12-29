@@ -87,7 +87,7 @@ void main() {
 
   test('Mindmap: Vorlage, verbinden, anordnen, speichern, Tinte wandert mit', () {
     const page = Size(1000, 1400);
-    final m = MindMap.template(MindKind.mindmap, page);
+    final m = MindMap.template(MindTemplate.mindmap, page);
     expect(m.nodes, hasLength(5));
     expect(m.edges, hasLength(4));
     final root = m.nodes.first;
@@ -98,11 +98,19 @@ void main() {
     expect(m.edges, hasLength(6));
     m.toggleEdge(child.id, m.nodes[1].id);
     expect(m.edges, hasLength(5));
-    for (final kind in MindKind.values) {
-      final t = MindMap.template(kind, page)..arrange(page);
-      expect(t.nodes.every((n) => n.rect.left >= 0 && n.rect.right <= page.width && n.rect.top >= 0), isTrue, reason: kind.name);
+    for (final template in MindTemplate.values) {
+      final t = MindMap.template(template, page);
+      bool fits() => t.nodes.every((n) => n.rect.left >= -0.1 && n.rect.right <= page.width + 0.1 && n.rect.top >= -0.1 && n.rect.bottom <= page.height + 0.1);
+      expect(fits(), isTrue, reason: template.name);
+      t.arrange(page);
+      expect(fits(), isTrue, reason: '${template.name} angeordnet');
     }
-    m.edges.first.arrow = true;
+    m.edges.first
+      ..arrow = true
+      ..back = true
+      ..line = MindLine.elbow
+      ..width = MindWidth.thin
+      ..dash = MindDash.dotted;
     final back = MindMap.fromJson(m.toJson())!;
     expect(back.toJson(), m.toJson());
     m.remove(child.id);
@@ -130,10 +138,10 @@ void main() {
     addTearDown(tester.view.reset);
     final page = EditorPage(width: 900, height: 1200);
     var changes = 0;
-    final mind = MindController(record: (_, _, _, _) => changes++)..editing = true;
+    final mind = MindController(record: (_, _, _, _, _) => changes++)..editing = true;
     mind.change(page, (m) => m.add(const Rect.fromLTWH(200, 300, 160, 80)));
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [
-      SizedBox(width: 900, height: 1100, child: MindLayer(page: page, controller: mind)),
+      SizedBox(width: 900, height: 900, child: MindLayer(page: page, controller: mind)),
       Expanded(child: MindBar(controller: mind, currentPage: () => page)),
     ]))));
     await tester.tap(find.byKey(const Key('mind-node-1')));
@@ -153,5 +161,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(page.mind!.node(2)!.text, 'Ziel');
     expect(changes, 4);
+
+    // Verbinden bleibt an, bis das zweite Kästchen angetippt ist.
+    await tester.tap(find.byKey(const Key('mind-connect')));
+    await tester.pump();
+    expect(mind.connecting, isTrue);
+    await tester.tap(find.byKey(const Key('mind-node-1')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(page.mind!.edges, isEmpty, reason: 'bestehende Verbindung wird getrennt');
+
+    await tester.tap(find.byKey(const Key('mind-copy')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('mind-paste')));
+    await tester.pumpAndSettle();
+    expect(page.mind!.nodes, hasLength(3));
+  });
+
+  test('Mindmap: Handschrift wandert beim Anordnen und Kopieren mit', () {
+    final page = EditorPage(width: 1000, height: 1400);
+    final mind = MindController(record: (_, _, _, _, _) {})..editing = true;
+    mind.change(page, (m) {
+      final root = m.add(const Rect.fromLTWH(100, 100, 200, 100));
+      final child = m.add(const Rect.fromLTWH(700, 900, 200, 100));
+      m.edges.add(MindEdge(root.id, child.id));
+    });
+    Stroke ink() => Stroke(
+      color: Colors.black,
+      pressureEnabled: true,
+      options: StrokeOptions(),
+      pageIndex: 0,
+      page: const HasSize(Size(1000, 1400)),
+      toolId: ToolId.fountainPen,
+    )..points.addAll([PointVector(720, 920, 0.5), PointVector(740, 940, 0.5)]);
+    page.insertStroke(ink());
+    Offset inNode() {
+      final r = page.mind!.node(2)!.rect;
+      return Offset(page.strokes.first.points.first.x - r.left, page.strokes.first.points.first.y - r.top);
+    }
+
+    mind.change(page, (m) => m.arrange(page.size));
+    expect(page.mind!.node(2)!.rect.topLeft, isNot(const Offset(700, 900)));
+    expect((inNode() - const Offset(20, 20)).distance, lessThan(0.01));
+
+    mind.select(page, 2);
+    mind.copy();
+    mind.paste(page, 0);
+    expect(page.strokes, hasLength(2));
+    expect(page.mind!.nodes, hasLength(3));
   });
 }

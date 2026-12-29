@@ -73,6 +73,7 @@ class Toolbar extends StatefulWidget {
     required this.insertTemplate,
     required this.addTextBox,
     this.mindMap,
+    this.mindMapActive = false,
     required this.addLink,
     required this.sendTextToNextcloud,
     required this.extendTable,
@@ -145,6 +146,7 @@ class Toolbar extends StatefulWidget {
 
   /// Feder: Mindmap bearbeiten.
   final VoidCallback? mindMap;
+  final bool mindMapActive;
 
   /// Feder: Textfeld als Verknüpfung auf eine andere Notiz.
   final VoidCallback addLink;
@@ -447,6 +449,14 @@ class _ToolbarState extends State<Toolbar> {
           widget.setTool(Select.currentSelect);
         },
       ),
+      if (widget.mindMap != null)
+        _ToolItem(
+          tooltip: 'Mindmap',
+          icon: Icons.account_tree_outlined,
+          selected: widget.mindMapActive,
+          enabled: !readOnly,
+          onTap: widget.mindMap!,
+        ),
       _ToolItem(
         tooltip: t.editor.toolbar.undo,
         icon: Icons.undo,
@@ -975,13 +985,6 @@ class _ToolbarState extends State<Toolbar> {
                 tooltip: 'Textfeld hinzufügen',
                 onPressed: widget.addTextBox,
               ),
-              if (widget.mindMap != null)
-                IconButton(
-                  key: const Key('mind-open'),
-                  icon: const Icon(Icons.account_tree_outlined),
-                  tooltip: 'Mindmap',
-                  onPressed: widget.mindMap,
-                ),
               IconButton(
                 icon: const Icon(Icons.add_link),
                 tooltip: 'Verknüpfung zu einer Notiz',

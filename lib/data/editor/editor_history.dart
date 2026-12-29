@@ -153,13 +153,16 @@ sealed class Historic {
 
 /// Feder: Änderung an der Mindmap; [removed]/[added] ist die mitgewanderte Tinte.
 class HistoricMind extends Historic {
-  const HistoricMind({required this.page, required this.before, required this.after, required this.removed, required this.added});
+  const HistoricMind({required this.page, required this.before, required this.after, required this.removed, required this.added, this.boxes = const []});
   final EditorPage page;
   final Map<String, dynamic>? before, after;
   final List<Stroke> removed, added;
 
+  /// Mitgewanderte Textfelder: Lage vorher und nachher.
+  final List<(FreeTextBox, Rect, Rect)> boxes;
+
   @override
-  HistoricMind reverse() => HistoricMind(page: page, before: after, after: before, removed: added, added: removed);
+  HistoricMind reverse() => HistoricMind(page: page, before: after, after: before, removed: added, added: removed, boxes: [for (final (b, from, to) in boxes) (b, to, from)]);
 }
 
 /// A stroke or image was drawn/added.

@@ -2820,9 +2820,12 @@ Solange eine Notiz offen ist, pausieren die Handschrift-Erkennung für den Suchi
 
 ## Mindmap in Notizen
 
-- Knopf „Mindmap“ in der Werkzeugleiste neben „Textfeld“; „＋ Vorlage“: Mindmap, Baumdiagramm, Fischgräte, freies Diagramm.
-- Im Bearbeiten-Modus: ziehen verschiebt, „+“ legt Nachbarn verbunden an, Griffe ändern ein Kästchen oder das ganze Gebilde; Leiste: Text, Form, Füllung, Rand, Verbinden, Pfeil, Löschen, Neu anordnen.
-- Mit „Fertig“ schreibt der Stift normal in die Kästchen. Tinte, die darin liegt, wandert beim Verschieben und Vergrößern mit.
+- Eigener Knopf „Mindmap“ in der Werkzeugleiste. „＋ Vorlage“: 19 Vorlagen (u. a. Mindmap, Organigramm, Flussdiagramm, Zeitstrahl, Kreislauf, Fischgräte, SWOT, Venn, Pyramide).
+- Im Bearbeiten-Modus: ziehen verschiebt, „+“ legt Nachbarn verbunden an, Griffe ändern ein Kästchen oder das ganze Gebilde; Leiste: Lasso, Kopieren, Ast kopieren, Einfügen (auch auf anderer Seite), Text, Form, Füllung, Rand, Verbinden/Trennen, Löschen, Neu anordnen.
+- „Linien“: Verlauf, Stärke, Strichart und Pfeile für die gewählten Kästchen, ohne Auswahl für alle.
+- Das normale Lasso um Kästchen öffnet den Bearbeiten-Modus mit dieser Auswahl. Ein anderes Werkzeug beendet ihn.
+- Handschrift (mindestens zur Hälfte im Kästchen) und Textfelder darin wandern beim Verschieben, Vergrößern und Anordnen mit.
+- Mit „Fertig“ schreibt der Stift normal in die Kästchen. 
 - Gespeichert je Seite unter `mm`. Ältere Versionen zeigen die Mindmap nicht und entfernen sie beim Speichern der Notiz: auf allen Geräten dieselbe Version installieren.
 - Getippter Text in Kästchen wird von der Suche nicht erfasst.
 

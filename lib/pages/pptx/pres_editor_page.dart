@@ -934,16 +934,6 @@ class _PresEditorPageState extends State<PresEditorPage> {
           RibbonGroup('Einfügen', const [], big: _insertTools(big: true)),
           if (!_editingMaster) RibbonGroup('Folie', const [], big: _slideTools(big: true)),
         ]),
-        RibbonTab('Einfügen', [RibbonGroup('Einfügen', const [], big: _insertTools(big: true))]),
-        RibbonTab('Entwurf', [RibbonGroup('Folie', const [], big: _slideTools(big: true))]),
-        RibbonTab('Präsentation', [
-          RibbonGroup('Zeigen', [
-            [
-              ribbonAction(Icons.slideshow, 'Vollbild', () => _present(false)),
-              ribbonAction(Icons.cast, 'Zweiter Bildschirm', () => _present(true)),
-            ],
-          ]),
-        ]),
         RibbonTab('Datei', [
           if (slimEditor(context))
             RibbonGroup('Datei', const [], big: [
@@ -961,6 +951,16 @@ class _PresEditorPageState extends State<PresEditorPage> {
               ribbonAction(Icons.share_outlined, '.pptx', () => _export('pptx')),
               ribbonAction(Icons.share_outlined, '.odp', () => _export('odp')),
               ribbonAction(Icons.file_open_outlined, 'Folien einfügen', () => _export('import')),
+            ],
+          ]),
+        ]),
+        RibbonTab('Einfügen', [RibbonGroup('Einfügen', const [], big: _insertTools(big: true))]),
+        RibbonTab('Entwurf', [RibbonGroup('Folie', const [], big: _slideTools(big: true))]),
+        RibbonTab('Präsentation', [
+          RibbonGroup('Zeigen', [
+            [
+              ribbonAction(Icons.slideshow, 'Vollbild', () => _present(false)),
+              ribbonAction(Icons.cast, 'Zweiter Bildschirm', () => _present(true)),
             ],
           ]),
         ]),
