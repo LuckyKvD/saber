@@ -9,8 +9,9 @@ def kind(text):
     u = ' '.join(text.split()).lower()
     for needle, name in (
         ('gnu affero general public license version 3', 'AGPL'),
-        ('gnu lesser general public license', 'LGPL'),
+        # MPL vor LGPL: der MPL-Text nennt die GNU-Lizenzen selbst.
         ('mozilla public license', 'MPL-2.0'),
+        ('gnu lesser general public license', 'LGPL'),
         ('gnu general public license version', 'GPL'),
         ('apache license', 'Apache-2.0'),
         ('redistribution and use in source and binary', 'BSD'),
