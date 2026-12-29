@@ -68,6 +68,19 @@ abstract class CallLogReader {
     return [for (final r in raw) if (r is Map) CallEntry.fromMap(r)];
   }
 
+  /// Löscht den Eintrag [only] oder ohne ihn alle Einträge der Nummer [number] aus der
+  /// Anrufliste von Android. Gibt die Zahl der gelöschten Einträge zurück, -1 bei Fehler.
+  static Future<int> delete(String number, {CallEntry? only}) async {
+    try {
+      if (!(await _channel.invokeMethod<bool>('requestWrite') ?? false)) return -1;
+      return await _channel.invokeMethod<int>('delete', {'number': number, 'date': only?.date.millisecondsSinceEpoch}) ?? -1;
+    } on PlatformException {
+      return -1;
+    } on MissingPluginException {
+      return -1;
+    }
+  }
+
   /// Alle Anrufe seit [millis] (für das Anrufjournal).
   static Future<List<CallEntry>> since(int millis) async {
     final raw = await _channel.invokeMethod<List<Object?>>('recent', {'limit': 1000000, 'since': millis}) ?? const [];

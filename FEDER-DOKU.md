@@ -2757,3 +2757,9 @@ Feder hat keinen eigenen Server. Sentry und der Onyx-Baustein werden vor dem Bau
 ## Lizenzstand
 
 Feder steht wie Saber unter GPL-3.0. Google ML Kit ist kein freier Quelltext; das verträgt sich nicht mit der Weitergabe eines GPL-Programms ohne Ausnahmeerlaubnis der Rechteinhaber. Die Prüfung `scripts/license_scan.py` listet im Prüflauf die Lizenzen der Pakete.
+
+## Telefon: Ergänzungen (2.13.0)
+
+- Im Gespräch: „Weiteren Anruf starten“ (Nummer oder Android-Kontakt); Android hält das erste Gespräch.
+- Eingehend: „Mit SMS ablehnen“ mit fünf eigenen Texten (Einstellungen), nur wenn die SMS-App das unterstützt. Die SMS verschickt Android; Feder braucht dafür keine SMS-Berechtigung.
+- Anrufliste (lange drücken): Nummer sperren (nur als Telefon-App), Eintrag oder alle Einträge der Nummer löschen (Berechtigung `WRITE_CALL_LOG`, mit Rückfrage). Feders Anrufjournal bleibt.

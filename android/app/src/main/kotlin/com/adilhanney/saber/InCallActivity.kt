@@ -1,7 +1,13 @@
 package com.adilhanney.saber
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Color
+import android.net.Uri
+import android.provider.ContactsContract
+import android.text.InputType
+import android.widget.EditText
+import android.widget.Toast
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -32,6 +38,7 @@ class InCallActivity : Activity() {
         /** Wahr, solange der Anrufbildschirm sichtbar ist (dann braucht es keine Mini-Leiste). */
         @Volatile
         var visible = false
+        private const val PICK_CONTACT = 4719
     }
 
     private lateinit var tvState: TextView
@@ -225,6 +232,7 @@ class InCallActivity : Activity() {
     private fun render() {
         val call = PhoneCalls.primary()
         if (call == null) {
+            dialog?.dismiss()
             finish()
             return
         }
@@ -272,6 +280,9 @@ class InCallActivity : Activity() {
                 r.addView(action("Ablehnen", R.drawable.ic_phone_call_end, PhoneUi.red, 76) { safe { call.reject(false, null) } })
                 r.addView(action(if (others.isEmpty()) "Annehmen" else "Halten + annehmen", R.drawable.ic_phone_call, PhoneUi.green, 76) { safe { call.answer(VideoProfile.STATE_AUDIO_ONLY) } })
                 controls.addView(r)
+                if (num(call) != null && call.details?.can(Call.Details.CAPABILITY_RESPOND_VIA_TEXT) == true) {
+                    controls.addView(pill("Mit SMS ablehnen", PhoneUi.grey) { chooseReply(call) })
+                }
                 if (others.isNotEmpty()) {
                     // Laufendes Gespräch beenden und den neuen Anruf annehmen.
                     controls.addView(pill("Auflegen + annehmen", PhoneUi.blue) {
@@ -328,8 +339,90 @@ class InCallActivity : Activity() {
                 }
                 controls.addView(a)
                 routeRow(audio)?.let { controls.addView(it) }
+                if (others.isEmpty() && (st == Call.STATE_ACTIVE || st == Call.STATE_HOLDING)) {
+                    controls.addView(pill("Weiteren Anruf starten", PhoneUi.grey) { askSecondNumber(call) })
+                }
                 controls.addView(hangupRow(call))
             }
+        }
+    }
+
+    private fun num(call: Call) = PhoneCalls.number(call)
+
+    private var dialog: AlertDialog? = null
+
+    private fun dialogBuilder() = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+
+    /** Die eigenen Ablehn-Texte; Android verschickt die SMS über die SMS-App. */
+    private fun chooseReply(call: Call) {
+        val texts = RejectReplies.load(this).filter { it.isNotBlank() }
+        val items = (texts + "Eigener Text …").toTypedArray()
+        dialog = dialogBuilder()
+            .setTitle("Ablehnen und SMS senden")
+            .setItems(items) { _, i ->
+                if (i < texts.size) safe { call.reject(true, texts[i]) } else typeReply(call)
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun typeReply(call: Call) {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
+        dialog = dialogBuilder()
+            .setTitle("SMS-Text")
+            .setView(input)
+            .setPositiveButton("Senden") { _, _ ->
+                val t = input.text.toString().trim()
+                if (t.isNotEmpty()) safe { call.reject(true, t) }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private var secondInput: EditText? = null
+    private var secondAccount: PhoneAccountHandle? = null
+
+    /** Zweiter Anruf: Nummer tippen oder aus den Kontakten wählen; Android hält das erste Gespräch. */
+    private fun askSecondNumber(call: Call) {
+        secondAccount = call.details?.accountHandle
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_PHONE
+            hint = "Nummer"
+        }
+        secondInput = input
+        dialog = dialogBuilder()
+            .setTitle("Weiteren Anruf starten")
+            .setView(input)
+            .setPositiveButton("Anrufen") { _, _ -> placeSecond(input.text.toString()) }
+            .setNeutralButton("Kontakte") { _, _ ->
+                safe { startActivityForResult(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), PICK_CONTACT) }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != PICK_CONTACT || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        safe {
+            contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use {
+                if (it.moveToFirst()) placeSecond(it.getString(0).orEmpty())
+            }
+        }
+    }
+
+    private fun placeSecond(raw: String) {
+        val number = raw.filter { it.isDigit() || it == '+' || it == '*' || it == '#' }
+        if (number.isEmpty()) return
+        try {
+            val extras = Bundle()
+            secondAccount?.let { extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it) }
+            getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", number, null), extras)
+        } catch (_: Throwable) {
+            Toast.makeText(this, "Der zweite Anruf ließ sich nicht starten.", Toast.LENGTH_LONG).show()
         }
     }
 

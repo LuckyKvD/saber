@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:saber/components/settings/reject_replies_dialog.dart';
 import 'package:saber/components/settings/settings_button.dart';
 import 'package:saber/data/missed_reminder.dart';
 import 'package:saber/data/phone_state.dart';
@@ -78,6 +79,23 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
     await _load();
   }
 
+  Future<void> _editReplies() async {
+    final old = await _phone.rejectReplies();
+    if (!mounted) return;
+    if (old == null) {
+      setState(() => _message = 'Die Texte ließen sich nicht laden.');
+      return;
+    }
+    final texts = await showDialog<List<String>>(
+      useRootNavigator: false,
+      context: context,
+      builder: (_) => RejectRepliesDialog(texts: old),
+    );
+    if (texts == null) return;
+    final ok = await _phone.saveRejectReplies(texts);
+    if (mounted) setState(() => _message = ok ? 'Texte gespeichert.' : 'Die Texte ließen sich nicht speichern.');
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_supported) return const SizedBox.shrink();
@@ -123,6 +141,13 @@ class _PhoneRoleTileState extends State<PhoneRoleTile> with WidgetsBindingObserv
             await MissedReminder.set(on: v);
             if (mounted) setState(() => _missedOn = v);
           },
+        ),
+        SettingsButton(
+          key: const Key('phone-replies'),
+          title: 'SMS beim Ablehnen',
+          subtitle: 'Fünf eigene Texte. Bei einem eingehenden Anruf erscheint „Mit SMS ablehnen“, wenn die SMS-App das unterstützt. Es gelten die SMS-Kosten deines Tarifs.',
+          icon: Icons.sms_outlined,
+          onPressed: _editReplies,
         ),
         SettingsButton(
           key: const Key('phone-blocked'),

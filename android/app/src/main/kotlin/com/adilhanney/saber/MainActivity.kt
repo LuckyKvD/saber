@@ -511,6 +511,36 @@ class MainActivity: FlutterFragmentActivity() {
                             requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), 4711)
                         }
                     }
+                    "requestWrite" -> {
+                        if (checkSelfPermission(Manifest.permission.WRITE_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {
+                            result.success(true)
+                        } else if (callPermResult != null) {
+                            result.error("busy", "Anfrage läuft bereits", null)
+                        } else {
+                            callPermResult = result
+                            requestPermissions(arrayOf(Manifest.permission.WRITE_CALL_LOG), 4711)
+                        }
+                    }
+                    "delete" -> {
+                        // Ein Eintrag (Zeitpunkt und Nummer) oder alle Einträge einer Nummer.
+                        val number = call.argument<String>("number").orEmpty()
+                        val date = call.argument<Number>("date")?.toLong()
+                        result.success(
+                            try {
+                                if (date != null) {
+                                    contentResolver.delete(
+                                        CallLog.Calls.CONTENT_URI,
+                                        CallLog.Calls.DATE + " = ? AND IFNULL(" + CallLog.Calls.NUMBER + ", '') = ?",
+                                        arrayOf(date.toString(), number),
+                                    )
+                                } else if (number.isNotEmpty()) {
+                                    contentResolver.delete(CallLog.Calls.CONTENT_URI, CallLog.Calls.NUMBER + " = ?", arrayOf(number))
+                                } else 0
+                            } catch (_: Throwable) {
+                                -1
+                            },
+                        )
+                    }
                     "recent" -> {
                         if (!granted) {
                             result.error("denied", "Keine Berechtigung", null)

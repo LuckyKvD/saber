@@ -143,6 +143,37 @@ class PhoneState extends ChangeNotifier {
   }
 
   /// Androids Liste gesperrter Nummern, dort auch „unbekannte Anrufer sperren“.
+  Future<bool> blockNumber(String number) async {
+    try {
+      return await _ch.invokeMethod<bool>('blockNumber', {'number': number}) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Die fünf eigenen SMS-Texte zum Ablehnen.
+  Future<List<String>?> rejectReplies() async {
+    try {
+      return (await _ch.invokeMethod<List<Object?>>('replies'))?.map((e) => e is String ? e : '').toList();
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  Future<bool> saveRejectReplies(List<String> texts) async {
+    try {
+      return await _ch.invokeMethod<bool>('setReplies', {'texts': texts}) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   Future<bool> openBlockedNumbers() => _open('openBlockedNumbers');
 
   /// Die Anrufeinstellungen des Telefons (Anrufer-ID, Rufumleitung, Anklopfen).

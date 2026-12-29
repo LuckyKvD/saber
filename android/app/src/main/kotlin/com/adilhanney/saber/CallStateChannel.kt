@@ -3,10 +3,12 @@ package com.adilhanney.saber
 import android.Manifest
 import android.app.Activity
 import android.app.role.RoleManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.BlockedNumberContract
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.telephony.PhoneStateListener
@@ -179,6 +181,20 @@ class CallStateChannel(private val activity: Activity) {
                 )
                 "roleHeld" -> result.success(roleHeld())
                 "requestRole" -> result.success(requestRole())
+                "blockNumber" -> result.success(
+                    try {
+                        val number = call.argument<String>("number").orEmpty().trim()
+                        if (number.isNotEmpty() && BlockedNumberContract.canCurrentUserBlockNumbers(activity)) {
+                            val values = ContentValues()
+                            values.put(BlockedNumberContract.BlockedNumbers.COLUMN_ORIGINAL_NUMBER, number)
+                            activity.contentResolver.insert(BlockedNumberContract.BlockedNumbers.CONTENT_URI, values) != null
+                        } else false
+                    } catch (_: Throwable) {
+                        false
+                    },
+                )
+                "replies" -> result.success(RejectReplies.load(activity))
+                "setReplies" -> result.success(RejectReplies.save(activity, call.argument<List<String>>("texts").orEmpty()))
                 "openBlockedNumbers" -> result.success(
                     try {
                         val telecom = activity.getSystemService(Context.TELECOM_SERVICE) as TelecomManager

@@ -431,7 +431,7 @@ class _DialPadState extends State<_DialPad> {
                             )
                           : const Icon(Icons.call),
                       onTap: e.number.isEmpty ? null : () => widget.onCallNumber(e.number),
-                      onLongPress: e.number.isEmpty ? null : () => _numberActions(e),
+                      onLongPress: () => _numberActions(e),
                     );
                   },
                 ),
@@ -532,13 +532,61 @@ class _DialPadState extends State<_DialPad> {
     );
   }
 
-  /// Lange drücken auf einen Eintrag der Anrufliste: Nummer sehen, kopieren oder teilen (Mail, WhatsApp …).
+  void _note(String text) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<bool> _confirm(String title, String text, String yes) async =>
+      await showDialog<bool>(
+        useRootNavigator: false,
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(text),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Abbrechen')),
+            FilledButton(key: const Key('dial-log-confirm'), onPressed: () => Navigator.of(ctx).pop(true), child: Text(yes)),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> _block(CallEntry e) async {
+    if (!await _confirm('Nummer sperren?', '${e.number} erreicht dich dann nicht mehr. Aufheben kannst du das in den Einstellungen unter „Gesperrte und unbekannte Anrufer“.', 'Sperren')) return;
+    final ok = await _phone.blockNumber(e.number);
+    _note(ok ? 'Nummer gesperrt.' : 'Sperren geht nur, wenn Feder die Telefon-App ist.');
+  }
+
+  Future<void> _deleteEntries(CallEntry e, {required bool all}) async {
+    final ok = await _confirm(
+      all ? 'Alle Einträge dieser Nummer löschen?' : 'Diesen Eintrag löschen?',
+      'Gelöscht wird in der Anrufliste von Android, also auch für andere Apps. Feders Anrufjournal und Notizen bleiben.',
+      'Löschen',
+    );
+    if (!ok) return;
+    final n = await CallLogReader.delete(e.number, only: all ? null : e);
+    if (n <= 0) {
+      _note('Nichts gelöscht. Feder braucht dafür die Berechtigung „Anrufliste“.');
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _log = [
+        for (final x in _log ?? const <CallEntry>[])
+          if (all ? x.number != e.number : !(x.number == e.number && x.date == e.date)) x,
+      ];
+    });
+  }
+
+  /// Lange drücken auf einen Eintrag der Anrufliste: Nummer sehen, kopieren, teilen, sperren, löschen.
   Future<void> _numberActions(CallEntry e) async {
     await showModalBottomSheet<void>(
       useRootNavigator: false,
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -557,6 +605,7 @@ class _DialPadState extends State<_DialPad> {
                   unawaited(_assignNumber(e.number));
                 },
               ),
+            if (e.number.isNotEmpty)
             ListTile(
               key: const Key('dial-log-copy'),
               leading: const Icon(Icons.copy),
@@ -567,6 +616,7 @@ class _DialPadState extends State<_DialPad> {
                 if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nummer kopiert.')));
               },
             ),
+            if (e.number.isNotEmpty)
             ListTile(
               key: const Key('dial-log-share'),
               leading: const Icon(Icons.share),
@@ -576,7 +626,37 @@ class _DialPadState extends State<_DialPad> {
                 await SharePlus.instance.share(ShareParams(text: e.number));
               },
             ),
+            if (e.number.isNotEmpty)
+              ListTile(
+                key: const Key('dial-log-block'),
+                leading: const Icon(Icons.block),
+                title: const Text('Nummer sperren'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  unawaited(_block(e));
+                },
+              ),
+            ListTile(
+              key: const Key('dial-log-delete'),
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Diesen Eintrag löschen'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_deleteEntries(e, all: false));
+              },
+            ),
+            if (e.number.isNotEmpty)
+              ListTile(
+                key: const Key('dial-log-delete-all'),
+                leading: const Icon(Icons.delete_sweep_outlined),
+                title: const Text('Alle Einträge dieser Nummer löschen'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  unawaited(_deleteEntries(e, all: true));
+                },
+              ),
           ],
+        ),
         ),
       ),
     );
