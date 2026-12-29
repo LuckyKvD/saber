@@ -1,3 +1,5 @@
+import 'package:saber/data/editor/page.dart';
+import 'package:saber/components/canvas/mind_layer.dart';
 import 'package:sbn/tool_id.dart';
 import 'package:sbn/has_size.dart';
 import 'package:saber/data/editor/mind_map.dart';
@@ -120,5 +122,36 @@ void main() {
     final moved = MindMap.moved(ink, from, to);
     expect(Offset(moved.points.first.x, moved.points.first.y), const Offset(320, 120));
     expect(ink.points.first.x, 110);
+  });
+
+  testWidgets('Mindmap bedienen: wählen, Nachbar anlegen, ziehen, Text tippen', (tester) async {
+    tester.view.physicalSize = const Size(900, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final page = EditorPage(width: 900, height: 1200);
+    var changes = 0;
+    final mind = MindController(record: (_, _, _, _) => changes++)..editing = true;
+    mind.change(page, (m) => m.add(const Rect.fromLTWH(200, 300, 160, 80)));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [
+      SizedBox(width: 900, height: 1100, child: MindLayer(page: page, controller: mind)),
+      Expanded(child: MindBar(controller: mind, currentPage: () => page)),
+    ]))));
+    await tester.tap(find.byKey(const Key('mind-node-1')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const Key('mind-add-right')));
+    await tester.pumpAndSettle();
+    expect(page.mind!.nodes, hasLength(2));
+    expect(page.mind!.edges, hasLength(1));
+    final before = page.mind!.node(2)!.rect;
+    await tester.drag(find.byKey(const Key('mind-node-2')), const Offset(0, 200));
+    await tester.pumpAndSettle();
+    expect(page.mind!.node(2)!.rect.top, greaterThan(before.top + 100));
+    await tester.tap(find.byKey(const Key('mind-edit-text')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('mind-text')), 'Ziel');
+    await tester.tap(find.byKey(const Key('mind-text-ok')));
+    await tester.pumpAndSettle();
+    expect(page.mind!.node(2)!.text, 'Ziel');
+    expect(changes, 4);
   });
 }
